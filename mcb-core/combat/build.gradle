@@ -1,6 +1,17 @@
 // Combat: the team book (teams, claims, roles, strategy) and the per-bot tactical directive.
 dependencies {
     api project(':base')
+    api project(':route')  // FallDamage: what a smash's miss costs the body
     implementation project(':reach')
+    implementation "com.google.code.gson:gson:${rootProject.versions.gson}"  // the wind-lift table
     testImplementation project(':sim')
+}
+
+// How high a wind charge lifts the body: the one committed table the live measurement rewrites
+// (scripts/combat-trial.py --measure wind-lift).
+tasks.named('processResources') {
+    from(file('../../knowledge/measured/wind_lift-26.3.json')) {
+        rename { 'wind_lift.json' }
+        into 'com/vulpine/mcb/core/combat'
+    }
 }

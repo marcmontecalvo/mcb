@@ -7,6 +7,7 @@ import static com.vulpine.mcb.core.combat.Weapons.SNIPE_KEEP;
 import static com.vulpine.mcb.core.combat.Weapons.SWING_KINDS;
 import static com.vulpine.mcb.core.combat.Weapons.TRIDENT;
 
+import com.vulpine.mcb.core.body.FightOrder.Lift;
 import com.vulpine.mcb.core.body.FightOrder.Style;
 import com.vulpine.mcb.core.body.FightOrder.Tactic;
 import com.vulpine.mcb.core.body.Inventory;
@@ -107,12 +108,17 @@ public final class Tactics {
 
     /** As {@link #tactic(String, Inventory, boolean)}, weighing each weapon against the foe's armor too. */
     public static Plan tactic(Foe foe, Inventory inventory, boolean loyal) {
+        return tactic(foe, inventory, loyal, Scene.NONE);
+    }
+
+    /** As {@link #tactic(Foe, Inventory, boolean)}, with the room to be lifted that a mace smash needs. */
+    public static Plan tactic(Foe foe, Inventory inventory, boolean loyal, Scene scene) {
         Profile profile = Profiles.of(foe.type());
-        Plan chosen = firstStep(profile.steps(), Kit.of(inventory, foe), loyal);
+        Plan chosen = firstStep(profile.steps(), Kit.of(inventory, foe), loyal, scene);
         if (chosen == null) return AVOID;
         if (!profile.noGaze()) return chosen;
         Tactic t = chosen.tactic();
-        return new Plan(chosen.weapon(), new Tactic(t.style(), t.crit(), t.sweep(), t.keepMin(), t.keepMax(), t.melee(), true));
+        return new Plan(chosen.weapon(), new Tactic(t.style(), t.crit(), t.sweep(), t.keepMin(), t.keepMax(), t.melee(), true, t.lift()));
     }
 
     /**
@@ -139,7 +145,7 @@ public final class Tactics {
     /** As {@link #rangedTactic(String, Inventory, boolean)}, for a foe whose armor is known. */
     public static Optional<Plan> rangedTactic(Foe foe, Inventory inventory, boolean loyal) {
         if (Profiles.neverEngaged(foe.type())) return Optional.empty();
-        return Optional.ofNullable(firstStep(RANGED_STEPS, Kit.of(inventory, foe), loyal));
+        return Optional.ofNullable(firstStep(RANGED_STEPS, Kit.of(inventory, foe), loyal, Scene.NONE));
     }
 
     /**
@@ -154,13 +160,21 @@ public final class Tactics {
 
     /** As {@link #orderedTactic(String, Inventory, boolean, boolean)}, for a foe whose armor is known. */
     public static Plan orderedTactic(Foe foe, Inventory inventory, boolean loyal, boolean kiting) {
+        return orderedTactic(foe, inventory, loyal, kiting, Scene.NONE);
+    }
+
+    /** As {@link #orderedTactic(Foe, Inventory, boolean, boolean)}; a mace smashes even what the guard avoids. */
+    public static Plan orderedTactic(Foe foe, Inventory inventory, boolean loyal, boolean kiting, Scene scene) {
         if (kiting) {
             Optional<Plan> ranged = rangedTactic(foe, inventory, loyal);
             if (ranged.isPresent()) return ranged.get();
         }
-        Plan plan = tactic(foe, inventory, loyal);
+        Plan plan = tactic(foe, inventory, loyal, scene);
         if (!plan.avoids()) return plan;
-        Plan melee = step(Step.MELEE, Kit.of(inventory, foe));
+        Kit kit = Kit.of(inventory, foe);
+        Plan smash = step(Step.SMASH, kit, scene);
+        if (smash != null) return smash;
+        Plan melee = step(Step.MELEE, kit, scene);
         return melee != null ? melee : fists();
     }
 
@@ -175,6 +189,11 @@ public final class Tactics {
 
     /** As {@link #forcedTactic(String, String, Inventory, boolean)}, for a foe whose armor is known. */
     public static Optional<Plan> forcedTactic(String weapon, Foe foe, Inventory inventory, boolean loyal) {
+        return forcedTactic(weapon, foe, inventory, loyal, Scene.NONE);
+    }
+
+    /** As {@link #forcedTactic(String, Foe, Inventory, boolean)}; a named mace opens with a wind-charge smash when that beats its swing. */
+    public static Optional<Plan> forcedTactic(String weapon, Foe foe, Inventory inventory, boolean loyal, Scene scene) {
         Kit kit = Kit.of(inventory, foe);
         if (kit.counts().getOrDefault(weapon, 0) <= 0) return Optional.empty();
         if (weapon.equals(TRIDENT) && loyal) return Optional.ofNullable(throwPlan(kit));
@@ -185,6 +204,10 @@ public final class Tactics {
             return Optional.of(snipePlan(w, kit));
         }
         if (w.kind() == Kind.SPEAR) return Optional.of(new Plan(w.item(), Tactic.LANCE));
+        if (w.kind() == Kind.MACE) {
+            Plan smash = smash(kit, scene, kit.killTicks(w, Profiles.health(foe.type())));
+            if (smash != null) return Optional.of(smash);
+        }
         return Optional.of(new Plan(w.item(), tac(Style.MELEE, true, true)));
     }
 
@@ -231,12 +254,67 @@ public final class Tactics {
         return new Tactic(style, crit, sweep, 0, 0, null, false);
     }
 
-    private static Plan firstStep(List<Step> steps, Kit kit, boolean loyal) {
-        for (Step step : steps) {
-            Plan chosen = step == Step.THROW ? (loyal ? throwPlan(kit) : null) : step(step, kit);
+    /**
+     * The first step that yields a plan. A melee step with a smash after it in the profile looks ahead: once a mace is
+     * held, the mace itself is a swing weapon and the later smash step would never be reached, so a smash that beats the
+     * ground kill is taken in its place.
+     */
+    private static Plan firstStep(List<Step> steps, Kit kit, boolean loyal, Scene scene) {
+        for (int i = 0; i < steps.size(); i++) {
+            Step step = steps.get(i);
+            if (GROUND_STEPS.contains(step) && steps.subList(i + 1, steps.size()).contains(Step.SMASH)) {
+                Plan smash = step(Step.SMASH, kit, scene);
+                if (smash != null) return smash;
+            }
+            Plan chosen = step == Step.THROW ? (loyal ? throwPlan(kit) : null) : step(step, kit, scene);
             if (chosen != null) return chosen;
         }
         return null;
+    }
+
+    /** The steps that close in and trade blows on the ground. */
+    private static final Set<Step> GROUND_STEPS = Set.of(Step.MELEE, Step.SHIELDED, Step.HIT_AND_BACK, Step.CHARGE);
+    /**
+     * Where the mace's blow lands inside the launch's fall: the body strikes this far above the ground, so the fall it
+     * counts is the launch's peak less this (to be tuned from live measurement).
+     */
+    public static final double STRIKE_SLACK = 0.5;
+    /** Ticks from the decision to the top of the lift: the jump, the charge selected and thrown at its apex (to be tuned live). */
+    public static final double SETUP_TICKS = 6;
+
+    /** Ticks the quickest held melee weapon, mace included, takes to kill {@code health} on the flat. */
+    private static double groundTicks(Kit kit, double health) {
+        double best = Double.MAX_VALUE;
+        for (Weapon w : held(kit, MELEE_KINDS)) best = Math.min(best, kit.killTicks(w, health));
+        return best;
+    }
+
+    /**
+     * The mace as an opener: a wind charge lifts the body, the mace strikes the one blow on the way down, and the quickest
+     * sword or axe finishes. Taken only when that opener plus the finisher kills in fewer ticks than {@code ground}.
+     * Null unless a mace and a wind charge are held, the scene has room to rise, no teammate is in the splash, the fall
+     * passes the smash's minimum and a miss would leave the body at its health floor. The body never walks to a ledge
+     * or builds a pillar for it.
+     */
+    private static Plan smash(Kit kit, Scene scene, double ground) {
+        Weapon mace = best(kit, Kind.MACE);
+        Scene.Launch launch = scene.launch();
+        if (mace == null || launch == null || kit.counts().getOrDefault(Scenes.WIND_CHARGE, 0) <= 0 || scene.crowded()) return null;
+        double fall = launch.peak() - STRIKE_SLACK;
+        if (fall <= Weapons.SMASH_MIN_FALL || !scene.survives(launch.peak())) return null;
+        double health = Profiles.health(kit.foe().type());
+        Weapon melee = quickest(kit.without(mace.item()), SWING_KINDS, health);
+        double rest = health - Weapons.smashHit(mace, kit.on(mace), kit.foe(), fall);
+        double cost = SETUP_TICKS + 2 * Weapons.fallTicks(launch.peak()) + (rest <= 0 ? 0 : finishTicks(kit, mace, melee, rest));
+        if (cost >= ground) return null;
+        return new Plan(mace.item(), Tactic.smash(Lift.WIND, melee == null ? null : melee.item()));
+    }
+
+    /** Ticks to finish {@code rest} health on the ground after a smash: each swing waits out the reset cooldown. */
+    private static double finishTicks(Kit kit, Weapon mace, Weapon melee, double rest) {
+        double best = kit.hits(mace, rest) * mace.cycle();
+        if (melee != null) best = Math.min(best, kit.hits(melee, rest) * melee.cycle());
+        return best;
     }
 
     private static boolean hasArrows(Map<String, Integer> held) {
@@ -318,9 +396,12 @@ public final class Tactics {
         return new Plan(TRIDENT, new Tactic(Style.THROW, false, true, SNIPE_KEEP[0], SNIPE_KEEP[1], backup == null ? null : backup.item(), false));
     }
 
-    private static Plan step(Step step, Kit kit) {
+    private static Plan step(Step step, Kit kit, Scene scene) {
         String target = kit.foe().type();
         switch (step) {
+            case SMASH -> {
+                return smash(kit, scene, groundTicks(kit, Profiles.health(target)));
+            }
             case SNIPE -> {
                 Weapon bow = best(kit, Kind.BOW);
                 if (bow == null || !hasArrows(kit.counts())) return null;

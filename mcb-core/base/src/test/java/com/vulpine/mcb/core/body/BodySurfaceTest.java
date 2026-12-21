@@ -272,6 +272,34 @@ class BodySurfaceTest {
     }
 
     @Test
+    void fightReportCarriesTheMaceSmashTally() {
+        FightReport.Details smashed = new FightReport.Details(18.0, "clear", 0, 0, 0, null, null, null, null, null,
+            4, 61.5, 3.0, "no_charge");
+        assertEquals(4, smashed.smashes());
+        assertEquals(61.5, smashed.smashDamage());
+        assertEquals(3.0, smashed.fallTaken());
+        assertEquals("no_charge", smashed.smashGivenUp());
+        Map<String, Object> out = new LinkedHashMap<>();
+        new FightReport(4, true, null, 4, 4, 61.5, 0, 90, 1.0, "", smashed).putStepFields(out);
+        assertEquals(4, out.get("smashes"));
+        assertEquals(61.5, out.get("smash_damage"));
+        assertEquals(3.0, out.get("fall_taken"));
+        assertEquals("no_charge", out.get("smash_given_up"));
+
+        // The older ten-part form has no smash tally, and writes none.
+        FightReport.Details plain = new FightReport.Details(null, "clear", 0, 0, 0, null, null, null, null, null);
+        assertEquals(0, plain.smashes());
+        assertEquals("", plain.smashGivenUp());
+        Map<String, Object> quiet = new LinkedHashMap<>();
+        new FightReport(1, true, null, 1, 0, 6, 0, 20, 1.0, "", plain).putStepFields(quiet);
+        assertFalse(quiet.containsKey("smashes"));
+        assertFalse(quiet.containsKey("smash_damage"));
+        assertFalse(quiet.containsKey("fall_taken"));
+        assertFalse(quiet.containsKey("smash_given_up"));
+        assertEquals(0, FightReport.Details.NONE.smashes());
+    }
+
+    @Test
     void escapeReportAndActionHandleRecordEscapeTelemetry() {
         EscapeReport full = new EscapeReport("clear", 28, 4, 14.5, 19.2, 11.0);
         Map<String, Object> out = new LinkedHashMap<>();

@@ -21,7 +21,7 @@ public final class Profiles {
 
     /** One way of fighting a profile may name; {@link Tactics} turns the first one the kit allows into a tactic. */
     public enum Step {
-        MELEE, SNIPE, THROW, CHARGE, HIT_AND_BACK, SHIELDED, HUNT
+        MELEE, SNIPE, THROW, CHARGE, HIT_AND_BACK, SHIELDED, HUNT, SMASH
     }
 
     /**
@@ -97,8 +97,11 @@ public final class Profiles {
         Map<String, Profile> out = new HashMap<>();
         // A bow alone beats running from a mob best met in melee: shoot it as it comes. "player" is a commanded
         // attack's target (the owner's order): a 20-health melee target, never an animal to hunt.
-        put(out, new Profile(Step.MELEE, Step.SNIPE), "zombie husk drowned zombie_villager spider cave_spider silverfish "
-                + "endermite slime magma_cube witch vindicator hoglin zoglin piglin_brute wither_skeleton player");
+        put(out, new Profile(Step.MELEE, Step.SNIPE), "silverfish endermite slime magma_cube witch");
+        // a mace smash from a ledge: first against the brutes and the zombie groups (they walk to the foot of any drop and
+        // a smash one-shots them), after plain melee for the rest (they are small, quick, or armored enough to be a trade)
+        put(out, new Profile(Step.SMASH, Step.MELEE, Step.SNIPE), "zombie husk drowned zombie_villager vindicator");
+        put(out, new Profile(Step.MELEE, Step.SMASH, Step.SNIPE), "spider cave_spider hoglin zoglin piglin_brute wither_skeleton player");
         // the breeze deflects arrows; a vex is too small and quick to shoot
         put(out, new Profile(Step.MELEE), "breeze vex");
         // it flees a player inside 8 blocks: melee landed 0-1 hits in 10 trials while its vexes wore the bot down
@@ -109,7 +112,7 @@ public final class Profiles {
         put(out, new Profile(Step.SNIPE, Step.CHARGE, Step.THROW, Step.HIT_AND_BACK), "creeper");
         // a ravager (100 health, a 12-point bite) is met only behind a shield (a blocked bite can stun it); else it
         // is shot as it comes, never met
-        put(out, new Profile(Step.SHIELDED, Step.SNIPE, Step.THROW), "ravager");
+        put(out, new Profile(Step.SMASH, Step.SHIELDED, Step.SNIPE, Step.THROW), "ravager");
         put(out, new Profile(Step.SNIPE, Step.THROW), "phantom blaze ghast");
         put(out, new Profile(List.of(Step.MELEE), true, false), "enderman");
         put(out, new Profile(), "warden guardian elder_guardian ender_dragon wither");

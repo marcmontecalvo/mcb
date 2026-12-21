@@ -25,7 +25,7 @@ public final class PlayerPhysics extends Mover {
     private double waterDepth;
     private boolean sneaking, sprinting, jumped;
     private int jumpDelay;
-    private double damage, sprinted, swum;
+    private double damage, sprinted, swum, fallTaken;
     private FallDamage.Body fallBody = FallDamage.Body.HEALTHY;
 
     public PlayerPhysics(PhysicsWorld world, double x, double y, double z) {
@@ -83,8 +83,35 @@ public final class PlayerPhysics extends Mover {
 
     @Override
     protected void landed(double blocks, String block) {
-        damage += FallDamage.damage(blocks, block, fallBody);
+        double hurt = FallDamage.damage(blocks, block, fallBody);
+        damage += hurt;
+        fallTaken += hurt;
     }
+
+    /**
+     * A shove upward that carries the body {@code rise} blocks higher than where it is, under this tick-by-tick gravity and
+     * drag (a wind charge popped at the feet). Nothing holds it up any more.
+     */
+    public void launch(double rise) {
+        double low = 0, high = 4;
+        for (int i = 0; i < 40; i++) {
+            double mid = (low + high) / 2;
+            if (riseOf(mid) < rise) low = mid;
+            else high = mid;
+        }
+        vy = high;
+        leaveGround();
+    }
+
+    /** How far a body thrown upward at {@code speed} climbs before it turns. */
+    static double riseOf(double speed) {
+        double height = 0;
+        for (double v = speed; v > 0; v = (v - GRAVITY) * AIR_DRAG) height += v;
+        return height;
+    }
+
+    /** Health lost to landings over the body's whole life (not reset by {@link #takeDamage}). */
+    public double fallTaken() { return fallTaken; }
 
     /** One tick of motion under these controls. */
     public void tick(Controls controls) {

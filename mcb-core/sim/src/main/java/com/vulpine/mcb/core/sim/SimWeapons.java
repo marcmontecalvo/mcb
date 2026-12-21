@@ -16,8 +16,24 @@ final class SimWeapons {
     private static final Map<String, double[]> AXES = Map.of("wood", new double[] {7, .8}, "gold", new double[] {7, 1}, "stone", new double[] {9, .8},
         "copper", new double[] {9, .8}, "iron", new double[] {9, .9}, "diamond", new double[] {9, 1}, "netherite", new double[] {10, 1});
 
+    /** The mace: 6 damage, one swing every 33.3 ticks; it smashes only after a fall of more than {@link #SMASH_MIN_FALL}. */
+    static final String MACE = "minecraft:mace";
+    static final double SMASH_MIN_FALL = 1.5;
+    static final String WIND_CHARGE = "minecraft:wind_charge";
+    /** A charge popped at the feet at the top of a jump: the body's peak above where it started (the planning figure of the lift table). */
+    static final double WIND_PEAK = 7;
+
+    /** What a fall of this many blocks adds to the mace's blow (4 a block to 3, 2 to 8, then 1), 0 when it is too short. */
+    static double smashBonus(double fall) {
+        if (fall <= SMASH_MIN_FALL) return 0;
+        if (fall <= 3) return 4 * fall;
+        if (fall <= 8) return 12 + 2 * (fall - 3);
+        return 22 + (fall - 8);
+    }
+
     /** Damage and attacks per second of an item (null: the hand). */
     private static double[] attack(String item) {
+        if (MACE.equals(item)) return new double[] {6, .6};
         ItemFacts.Tool tool = item == null ? null : ItemFacts.vanilla().tool(item);
         if (tool == null) return HAND;
         int bonus = BONUS.getOrDefault(tool.tier(), 0);
@@ -43,6 +59,7 @@ final class SimWeapons {
 
     /** Uses one hit costs: a weapon one, a tool two. */
     static int wear(String item) {
+        if (MACE.equals(item)) return 1;
         ItemFacts.Tool tool = item == null ? null : ItemFacts.vanilla().tool(item);
         if (tool == null || tool.kind().equals("shears")) return 0;
         return tool.kind().equals("sword") ? 1 : 2;

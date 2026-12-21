@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.combat.Burrow;
 import com.vulpine.mcb.core.combat.DefensePolicy;
 import com.vulpine.mcb.core.combat.Directive;
 import com.vulpine.mcb.core.combat.FoeWeights;
@@ -18,6 +19,8 @@ import com.vulpine.mcb.core.combat.Medic;
 import com.vulpine.mcb.core.combat.Point;
 import com.vulpine.mcb.core.combat.Profiles;
 import com.vulpine.mcb.core.combat.Pursuit;
+import com.vulpine.mcb.core.combat.Scene;
+import com.vulpine.mcb.core.combat.Scenes;
 import com.vulpine.mcb.core.combat.Tactics;
 import com.vulpine.mcb.core.combat.TargetPicker;
 import com.vulpine.mcb.core.combat.TargetPicker.Found;
@@ -98,6 +101,10 @@ public final class AttackJob implements Job {
     /** A roster person this close to an entity of no body is that entity. */
     static final double NAME_RADIUS = 1.5;
     static final String STEP = "job_step";
+    /** A teammate this close to the foe is the foe's own entry in the match, not a mate in the splash. */
+    static final double FOE_OWN_SPOT = 0.75;
+    /** What the planner knows of blocks, shared by every fight. */
+    private static final Burrow.Knowledge KNOWLEDGE = Burrow.Knowledge.vanilla();
 
     private enum Pending { USE, WALK, FIGHT }
 
@@ -476,16 +483,17 @@ public final class AttackJob implements Job {
         int floor = medic.fightFloor(base);
         Inventory inventory = body.inventory();
         boolean loyal = Tactics.loyal(inventory);
+        Scene scene = scene(found, pose, match, inventory, floor);
         String named = weapon;
         if (named == null && directive.weapon() != null && Weapons.ALL.containsKey(directive.weapon())
-                && Tactics.forcedTactic(directive.weapon(), found.foe(), inventory, loyal).isPresent()) {
+                && Tactics.forcedTactic(directive.weapon(), found.foe(), inventory, loyal, scene).isPresent()) {
             named = directive.weapon();
         }
         boolean kiting = directive.mode() == Directive.Mode.KITE && named == null;
         if (TargetPicker.PLAYER.equals(found.type()) && found.uuid() != null && !kiting) {
             kiting = kiting(found, here, inventory, named != null);
         }
-        Tactics.Plan plan = plan(found, named, inventory, kiting);
+        Tactics.Plan plan = plan(found, named, inventory, kiting, scene);
         if (plan == null) return;
         double distance = here.dist(found.at());
         stage = "attacking";
@@ -506,15 +514,29 @@ public final class AttackJob implements Job {
         hold(body.fight(order), Pending.FIGHT);
     }
 
+    /**
+     * What a mace smash needs to know of the fight: room to be lifted by a wind charge, the body's fall and who stands in
+     * the splash. Nothing is read unless a mace and a charge are held (the check is not free) or the foe's place is unknown.
+     */
+    private Scene scene(Victim found, Pose pose, MatchView match, Inventory inventory, int floor) {
+        if (!Scenes.wanted(inventory) || found.at() == null) return Scene.NONE;
+        Cell self = new Cell((int) Math.floor(pose.x()), (int) Math.floor(pose.y() + 1e-6), (int) Math.floor(pose.z()));
+        List<Point> mates = new ArrayList<>();
+        for (Point mate : TargetPicker.teammatePositions(match, body.id())) {
+            if (mate.dist(found.at()) >= FOE_OWN_SPOT) mates.add(mate);
+        }
+        return Scenes.base(context.world(), self, body.vitals(), floor, KNOWLEDGE).at(found.at(), mates);
+    }
+
     /** The plan for the foe, or null with the job failed. */
-    private Tactics.Plan plan(Victim found, String named, Inventory inventory, boolean kiting) {
+    private Tactics.Plan plan(Victim found, String named, Inventory inventory, boolean kiting, Scene scene) {
         if (Profiles.neverEngaged(found.type())) {
             fail("too_dangerous", "I won't fight a " + label + ": it is too dangerous");
             return null;
         }
         boolean loyal = Tactics.loyal(inventory);
         if (named != null) {
-            var forced = Tactics.forcedTactic(named, found.foe(), inventory, loyal);
+            var forced = Tactics.forcedTactic(named, found.foe(), inventory, loyal, scene);
             if (forced.isEmpty()) {
                 String item = bare(named);
                 fail("no_weapon", inventory.count(named) > 0 ? "I have a " + item + " but no arrows for it"
@@ -523,7 +545,7 @@ public final class AttackJob implements Job {
             }
             return forced.get();
         }
-        Tactics.Plan plan = Tactics.orderedTactic(found.foe(), inventory, loyal, kiting);
+        Tactics.Plan plan = Tactics.orderedTactic(found.foe(), inventory, loyal, kiting, scene);
         if (plan.avoids()) {
             fail("too_dangerous", "I won't fight a " + label + ": it is too dangerous");
             return null;

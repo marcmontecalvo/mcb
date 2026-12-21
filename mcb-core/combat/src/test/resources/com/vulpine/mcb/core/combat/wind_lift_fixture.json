@@ -1,0 +1,11 @@
+{
+  "game": "test",
+  "measured": true,
+  "note": "A fixed table for unit tests: the committed one changes when the live measurement is rerun.",
+  "cooldown_ticks": 8,
+  "peaks": {
+    "stand": 5.0,
+    "jump": 7.0,
+    "sprint_jump": 7.5
+  }
+}

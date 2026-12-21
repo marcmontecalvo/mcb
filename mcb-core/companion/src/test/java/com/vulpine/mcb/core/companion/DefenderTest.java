@@ -117,6 +117,20 @@ class DefenderTest {
     }
 
     @Test
+    void aWindSmashFightIsOrderedAndReportedAsOne() {
+        body.onCall(settle("fight", h -> h.done("", new FightReport(1, true, null, 1, 0, 25.0, 0, 40, 0.6, ""))));
+        FightOrder.Tactic smash = FightOrder.Tactic.smash(FightOrder.Lift.WIND, SWORD);
+        GuardAction action = new GuardAction(Kind.FIGHT, "why", "z1", M + "mace", null, null, null, List.of(ZOMBIE), smash);
+        Map<String, Object> out = step(action, 5);
+        assertEquals("smash", out.get("style"));
+        assertEquals(M + "mace", out.get("weapon"));
+        FightOrder order = (FightOrder) body.calls().getFirst().args().getFirst();
+        assertEquals(smash, order.tactic());
+        assertEquals(FightOrder.Lift.WIND, order.tactic().lift());
+        assertEquals(SWORD, order.tactic().melee());
+    }
+
+    @Test
     void aFightThatDidLittleWaitsOutTheRestOfTenTicks() {
         body.onCall(settle("fight", h -> h.done("", new FightReport(0, false, null, 0, 0, 0, 0, 4, FightReport.NONE, ""))));
         defender.start(fight(), 100);

@@ -183,8 +183,43 @@ describe("caps, validation, and built-in read-only protection", () => {
       food: 16,
       goldenApples: 2,
       potions: 2,
+      windCharges: 0,
       slotsUsed: 10,
     });
+  });
+
+  it("counts wind charges against their own cap", () => {
+    const kit = [
+      { item: "minecraft:mace", count: 1 },
+      { item: "minecraft:iron_sword", count: 1 },
+      { item: "minecraft:wind_charge", count: 16 },
+    ];
+    expect(consumableCounts(kit, DEFAULT_CATALOG).windCharges).toBe(16);
+    expect(validateDraftKit({ name: "Opener", description: "", items: kit }, DEFAULT_CATALOG)).toEqual(
+      [],
+    );
+    const over = validateDraftKit(
+      {
+        name: "Too many",
+        description: "",
+        items: [
+          { item: "minecraft:mace", count: 1 },
+          { item: "minecraft:wind_charge", count: 17 },
+        ],
+      },
+      DEFAULT_CATALOG,
+    );
+    expect(over.join(" ").toLowerCase()).toContain("wind charge");
+  });
+
+  it("keeps wind charges in their own utility slot through a round trip", () => {
+    const items = [
+      { item: "minecraft:mace", count: 1 },
+      { item: "minecraft:wind_charge", count: 6 },
+    ];
+    const slots = itemsToSlots(items, DEFAULT_CATALOG);
+    expect(slots.utility).toEqual([{ item: "minecraft:wind_charge", count: 6 }]);
+    expect(slotsToItems(slots)).toEqual(items);
   });
 
   it("flags cap violations, missing potions, and empty names", () => {
@@ -255,6 +290,33 @@ describe("power tier estimation and formatting", () => {
     );
     expect(maceCrossbow.bot_notes.join(" ").toLowerCase()).toContain("mace");
     expect(maceCrossbow.bot_notes.join(" ").toLowerCase()).toContain("crossbow");
+    expect(maceCrossbow.bot_notes.join(" ").toLowerCase()).toContain("like a club");
+  });
+
+  it("tells the builder when a mace has its wind-charge opener and when it does not", () => {
+    const opener = estimateKitPower(
+      [
+        { item: "minecraft:mace", count: 1 },
+        { item: "minecraft:iron_sword", count: 1 },
+        { item: "minecraft:wind_charge", count: 8 },
+      ],
+      DEFAULT_CATALOG,
+    );
+    const note = opener.bot_notes.join(" ").toLowerCase();
+    expect(note).toContain("wind-charge launch");
+    expect(note).toContain("switch to their sword or axe");
+    expect(opener.breakdown.consumables).toBe(
+      estimateKitPower(
+        [{ item: "minecraft:mace", count: 1 }, { item: "minecraft:iron_sword", count: 1 }],
+        DEFAULT_CATALOG,
+      ).breakdown.consumables,
+    );
+
+    const orphan = estimateKitPower(
+      [{ item: "minecraft:iron_sword", count: 1 }, { item: "minecraft:wind_charge", count: 4 }],
+      DEFAULT_CATALOG,
+    );
+    expect(orphan.bot_notes.join(" ")).toContain("only thrown by bots carrying a mace");
   });
 
   it("formats enchantments and Roman numerals cleanly", () => {

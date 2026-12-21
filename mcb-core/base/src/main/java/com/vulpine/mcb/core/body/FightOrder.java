@@ -25,7 +25,17 @@ public record FightOrder(String entity, String weapon, Tactic tactic, int radius
 
     /** How the body moves and strikes; the mod's fight styles. */
     public enum Style {
-        MELEE, POKE, LANCE, HIT_AND_BACK, SNIPE, THROW, HUNT
+        MELEE, POKE, LANCE, HIT_AND_BACK, SNIPE, THROW, HUNT, SMASH
+    }
+
+    /**
+     * How a smash gets the body above its target. The mace is an opener, never a ledge hunt: a body is lifted
+     * only by something that costs it no walking, and strikes the one blow from the air before it swaps to a sword
+     * or an axe. An elytra dive joins this when the elytra slice lands.
+     */
+    public enum Lift {
+        /** A wind charge thrown at its own feet during a jump. */
+        WIND
     }
 
     /**
@@ -33,18 +43,31 @@ public record FightOrder(String entity, String weapon, Tactic tactic, int radius
      * @param sweep let a sword hit what stands beside the target
      * @param keepMin nearest the body lets the target come; with {@code keepMax} 0 for no stand-off
      * @param keepMax farthest it lets the target get
-     * @param melee item id swung when the target comes too near for the weapon, or null
+     * @param melee item id swung when the target comes too near for the weapon (or, for a smash, once the blow is struck), or null
      * @param noGaze never look the target in the eyes
+     * @param lift how a smash is lifted; null unless the style is {@link Style#SMASH}
      */
-    public record Tactic(Style style, boolean crit, boolean sweep, double keepMin, double keepMax, String melee, boolean noGaze) {
+    public record Tactic(Style style, boolean crit, boolean sweep, double keepMin, double keepMax, String melee, boolean noGaze, Lift lift) {
         /** Walk up and swing, with critical hits. */
         public static final Tactic MELEE = new Tactic(Style.MELEE, true, true, 0, 0, null, false);
         /** Charge with a spear held out. */
         public static final Tactic LANCE = new Tactic(Style.LANCE, false, true, 0, 0, null, false);
 
+        /** Any tactic that needs no lift. */
+        public Tactic(Style style, boolean crit, boolean sweep, double keepMin, double keepMax, String melee, boolean noGaze) {
+            this(style, crit, sweep, keepMin, keepMax, melee, noGaze, null);
+        }
+
         public Tactic {
             Objects.requireNonNull(style, "style");
             if (keepMin < 0 || keepMax < keepMin) throw new IllegalArgumentException("a stand-off needs 0 <= near <= far: " + keepMin + ", " + keepMax);
+            if (style == Style.SMASH && lift == null) throw new IllegalArgumentException("a smash needs a lift");
+            if (style != Style.SMASH && lift != null) throw new IllegalArgumentException("only a smash has a lift");
+        }
+
+        /** Strike the opening blow with the mace from the air a {@code lift} gives, then swing {@code melee}. */
+        public static Tactic smash(Lift lift, String melee) {
+            return new Tactic(Style.SMASH, false, false, 0, 0, melee, false, lift);
         }
 
         /** Shoot at the target from between {@code near} and {@code far} blocks, following what runs. */

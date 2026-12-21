@@ -83,7 +83,9 @@ final class OpOutcome {
         String killedBy = data.get("killed_by") instanceof String s ? s : null;
         Map<String, Integer> lance = intMap(data.get("lance"));
         List<Map<String, Object>> chargeLog = chargeLog(data.get("charge_log"));
-        var details = new FightReport.Details(health, end, flees, raises, blockTicks, killTypes, hurtBy, killedBy, lance, chargeLog);
+        var details = new FightReport.Details(health, end, flees, raises, blockTicks, killTypes, hurtBy, killedBy, lance, chargeLog,
+                num(data.get("smashes"), 0).intValue(), num(data.get("smash_damage"), 0).doubleValue(),
+                num(data.get("fall_taken"), 0).doubleValue(), data.get("smash_given_up") instanceof String s ? s : "");
         return new FightReport(num(data.get("kills"), 0).intValue(), Boolean.TRUE.equals(data.get("killed")), where,
                 num(data.get("hits"), 0).intValue(), num(data.get("crits"), 0).intValue(),
                 num(data.get("damage"), 0).doubleValue(), num(data.get("shots"), 0).intValue(),

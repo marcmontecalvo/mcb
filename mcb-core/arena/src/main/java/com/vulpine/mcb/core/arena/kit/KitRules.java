@@ -32,6 +32,7 @@ public final class KitRules {
         int food = 0;
         int goldenApples = 0;
         int potions = 0;
+        int windCharges = 0;
         int slots = 0;
         var armorSlots = new HashSet<String>();
         var offhandCounts = new HashMap<String, Integer>();
@@ -66,6 +67,7 @@ public final class KitRules {
                     else food += entry.count();
                 }
                 case "potion" -> potions += entry.count();
+                case "utility" -> windCharges += entry.count();
                 default -> { }
             }
         }
@@ -77,6 +79,8 @@ public final class KitRules {
         cap(issues, goldenApples > limits.maxGoldenApples(),
                 "Kits may carry at most " + limits.maxGoldenApples() + " golden apples");
         cap(issues, potions > limits.maxPotions(), "Kits may carry at most " + limits.maxPotions() + " potions");
+        cap(issues, windCharges > limits.maxWindCharges(),
+                "Kits may carry at most " + limits.maxWindCharges() + " wind charges");
         cap(issues, limits.countSlots() && slots > limits.maxGive(),
                 "The kit needs " + slots + " inventory slots; the most is " + limits.maxGive());
         return issues;
@@ -91,6 +95,7 @@ public final class KitRules {
         return switch (item.group()) {
             case "ammo" -> limits.ammoEntryMax();
             case "potion" -> limits.potionEntryMax();
+            case "utility" -> limits.windChargeEntryMax();
             case "food" -> item.category().equals("golden_apple") ? limits.goldenAppleEntryMax() : limits.foodEntryMax();
             default -> 1;
         };

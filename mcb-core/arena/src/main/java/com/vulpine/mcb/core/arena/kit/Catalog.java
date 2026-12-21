@@ -18,7 +18,8 @@ public final class Catalog {
 
     /**
      * One allowed item. {@code category} is the weapon type, armor piece or kind ("sword", "helmet", "shield",
-     * "ammo"...); {@code group} is melee/ranged/armor/offhand/ammo/food/potion; {@code slot} is the library slot.
+     * "ammo"...); {@code group} is melee/ranged/armor/offhand/ammo/food/potion/utility; {@code slot} is the library
+     * slot.
      */
     public record Item(String id, String label, String category, String group, String slot, int maxStack,
             boolean damageable, boolean requiresPotion, int powerPoints) {}
@@ -71,6 +72,8 @@ public final class Catalog {
         for (var bottle : List.of("potion", "splash_potion", "lingering_potion")) {
             add(bottle, null, "potion", "potion", "potion", 1, false, true, 3);
         }
+        // A wind charge launches the bot for its mace opener; on its own it adds no strength to a kit.
+        add("wind_charge", null, "wind_charge", "utility", "utility", 64, false, false, 0);
 
         var potions = new ArrayList<String>();
         for (var id : List.of("healing", "strong_healing", "regeneration", "long_regeneration", "strong_regeneration",

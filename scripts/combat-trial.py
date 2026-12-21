@@ -12,6 +12,13 @@ never an MCP tool), so the mod's request sequence stays the host's.
     uv run --locked python scripts/combat-trial.py --weapons spear+sword \
         --arena=-281,77,-37
 
+    uv run --locked python scripts/combat-trial.py --measure wind-lift --repeat 20
+
+--measure wind-lift launches the bot on flat ground by a wind charge at its feet
+(standing, jumping and sprint-jumping, --repeat times each) and rewrites
+knowledge/measured/wind_lift-26.3.json from the peak heights and the charge cooldown
+it saw: the table the mace-opener planner reads. It runs no mob trial.
+
 Give --arena with "=" when a coordinate is negative (argparse reads "-281" as a flag).
 A weapon cell may join several (``spear+sword``: the charge hands over to the sword).
 A mob cell is a mob or a group (``zombie*3``, ``zombie*2+skeleton``); a group trial
@@ -70,6 +77,32 @@ def _sha() -> str | None:
     return done.stdout.strip() or None
 
 
+WIND_TABLE = ROOT / "knowledge" / "measured" / "wind_lift-26.3.json"
+
+
+def measure(args) -> int:
+    """``--measure wind-lift``: the launch table, rewritten from live throws."""
+    if args.repeat < 1:
+        print("combat-trial: --repeat must be at least 1", file=sys.stderr)
+        return 2
+    try:
+        client = ApiClient.from_runtime()
+        client.events(0, wait=0)
+    except ApiUnavailable as error:
+        print(f"combat-trial: {error}", file=sys.stderr)
+        return 2
+    try:
+        table = ct.measure_wind_lift(
+            client, table=WIND_TABLE, repeat=args.repeat, echo=print
+        )
+    except RuntimeError as error:
+        print(f"combat-trial: {error}", file=sys.stderr)
+        return 1
+    print(json.dumps(table, indent=2))
+    print(f"TABLE {WIND_TABLE}")
+    return 0
+
+
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--weapons", default=DEFAULT_WEAPONS)
@@ -122,8 +155,15 @@ def main(argv=None) -> int:
         help="a cell that fails the same way N times running ends with that "
         "reason (0: never)",
     )  # fmt: skip
+    parser.add_argument(
+        "--measure",
+        choices=("wind-lift",),
+        help="measure a game number instead of running the weapon x mob matrix",
+    )
     args = parser.parse_args(argv)
     os.environ.setdefault("MCLAB_INSTANCE", "play")  # never the lab
+    if args.measure:
+        return measure(args)
     weapons = [w for w in (args.kit or args.weapons).split(",") if w]
     mobs = [m for m in args.mobs.split(",") if m]
     gear = {"tier": args.tier, "armor": args.armor}

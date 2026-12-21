@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.combat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -84,7 +85,9 @@ class GuardTest {
         boolean canHeal = true;
         Set<String> outOfReach = Set.of();
         boolean loyal;
+        Scene scene = Scene.NONE;
 
+        Sit scene(Scene v) { scene = v; return this; }
         Sit health(double v) { health = v; return this; }
         Sit seen(Sighting... v) { seen = List.of(v); return this; }
         Sit inventory(Inventory v) { inventory = v; return this; }
@@ -98,7 +101,7 @@ class GuardTest {
 
         Situation build() {
             return new Situation(new Vitals(health, 20, 20, 5), HERE, seen, inventory, "MCBot", base, weapons, canBurrow, night,
-                    canHeal, outOfReach, loyal);
+                    canHeal, outOfReach, loyal, scene);
         }
 
         GuardAction decide() {
@@ -465,6 +468,50 @@ class GuardTest {
         GuardAction fight = sit().seen(player(), mob()).inventory(sword).decide();
         assertEquals(Kind.FIGHT, fight.kind());
         assertEquals(mob().uuid(), fight.target());  // the zombie, not Marc
+    }
+
+    // --- the mace opener on the guard's own path -----------------------------------------
+
+    private static final Scene ROOM = new Scene(new Scene.Launch(7), com.vulpine.mcb.body.FallDamage.Body.HEALTHY,
+            com.vulpine.mcb.body.FallDamage.HEALTH_FLOOR, null, List.of());
+
+    @Test
+    void theGuardOpensOnAVindicatorWithAWindSmashWhenTheBodyHasRoom() {
+        Inventory kit = kit("mace", "stone_sword", "wind_charge");
+        GuardAction fight = sit().seen(mob("vindicator")).inventory(kit).scene(ROOM).decide();
+        assertEquals(Kind.FIGHT, fight.kind());
+        assertEquals(M + "mace", fight.item());
+        assertEquals(Style.SMASH, fight.tactic().style());
+        assertEquals(com.vulpine.mcb.core.body.FightOrder.Lift.WIND, fight.tactic().lift());
+        assertEquals(M + "stone_sword", fight.tactic().melee());
+    }
+
+    @Test
+    void theGuardSwingsTheMaceWithNoRoomNoChargeOrNoScene() {
+        Inventory kit = kit("mace", "stone_sword", "wind_charge");
+        assertNotEquals(Style.SMASH, sit().seen(mob("vindicator")).inventory(kit).scene(Scene.NONE).decide().tactic().style());
+        assertNotEquals(Style.SMASH, sit().seen(mob("vindicator")).inventory(kit).decide().tactic().style());
+        Inventory noCharge = kit("mace", "stone_sword");
+        assertNotEquals(Style.SMASH, sit().seen(mob("vindicator")).inventory(noCharge).scene(ROOM).decide().tactic().style());
+    }
+
+    @Test
+    void anAllyBesideTheThreatKeepsTheGuardFromSmashingAndOneFarOffDoesNot() {
+        Inventory kit = kit("mace", "stone_sword", "wind_charge");
+        Sighting foe = mob("vindicator", 4.5, "v");
+        GuardAction near = sit().seen(foe, player("Marc", 5.5)).inventory(kit).scene(ROOM).decide();
+        assertEquals(Kind.FIGHT, near.kind());
+        assertNotEquals(Style.SMASH, near.tactic().style());
+        GuardAction far = sit().seen(foe, player("Marc", -3.5)).inventory(kit).scene(ROOM).decide();
+        assertEquals(Style.SMASH, far.tactic().style());
+    }
+
+    @Test
+    void theSceneTakesEachThreatsOwnPlace() {
+        // two vindicators: the smash is planned per threat, so the scene's target follows the one being weighed
+        Inventory kit = kit("mace", "stone_sword", "wind_charge");
+        GuardAction fight = sit().seen(mob("vindicator", 4.5, "a"), mob("vindicator", 6.5, "b")).inventory(kit).scene(ROOM).decide();
+        assertEquals(Style.SMASH, fight.tactic().style());
     }
 
     @Test

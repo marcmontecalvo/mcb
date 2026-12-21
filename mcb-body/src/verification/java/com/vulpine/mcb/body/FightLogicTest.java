@@ -160,6 +160,12 @@ public final class FightLogicTest {
         var up = FightLogic.chase(foot, 4.5, 67, 0.5, 1.0, slab, 4096);
         check(up != null && up.get(0)[1] == 66.5, "a slab is a half-block stance on the way");
 
+        // The loud cap: a launch whose fall would leave the body under the health floor is never taken (it is said in the result)
+        var healthy = com.vulpine.mcb.body.FallDamage.Body.HEALTHY;
+        check(!FightLogic.unsurvivable(4, healthy) && !FightLogic.unsurvivable(8, healthy), "a healthy body takes a launch's fall");
+        check(FightLogic.unsurvivable(8, healthy.withHealth(9)), "a hurt body does not");
+        check(!FightLogic.unsurvivable(3, healthy.withHealth(7)), "a harmless drop never ends a fight");
+        check("unsurvivable_drop".equals(FightLogic.UNSURVIVABLE), "the reason");
         // damage dealt to the target between two ticks: a drop in health, never a heal, never below zero
         check(FightLogic.dealt(20, 14) == 6, "a hit");
         check(FightLogic.dealt(5, -2) == 5, "a kill counts the health it had");

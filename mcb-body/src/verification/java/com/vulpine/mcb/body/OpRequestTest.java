@@ -88,8 +88,19 @@ public final class OpRequestTest {
         }
         for (var style : FightOrder.Style.values()) {
             checks++;
-            CombatLogic.parseTactic(OpRequest.fight(FightOrder.target("u1", null, new FightOrder.Tactic(style, false, false, 0, 0, null, false))));
+            var each = style == FightOrder.Style.SMASH ? FightOrder.Tactic.smash(FightOrder.Lift.WIND, null)
+                    : new FightOrder.Tactic(style, false, false, 0, 0, null, false);
+            CombatLogic.parseTactic(OpRequest.fight(FightOrder.target("u1", null, each)));
         }
+        // A smash on a wind-charge launch names its lift and the finisher, and the op reads both back.
+        var wind = OpRequest.fight(FightOrder.target("u1", "mace", FightOrder.Tactic.smash(FightOrder.Lift.WIND, "iron_sword")));
+        is(wind, "{\"entity\":\"u1\",\"weapon\":\"minecraft:mace\",\"radius\":12,\"floor\":6,\"max_ticks\":600,"
+                + "\"tactic\":{\"style\":\"smash\",\"crit\":false,\"sweep\":false,\"melee\":\"minecraft:iron_sword\","
+                + "\"lift\":\"wind\",\"no_gaze\":false}," + NEVER + "}");
+        var read = CombatLogic.parseTactic(wind);
+        checks++;
+        if (!read.style().equals("smash") || !"wind".equals(read.lift()) || !"minecraft:iron_sword".equals(read.melee()))
+            throw new AssertionError("the op reads a wind smash as " + read);
 
         // A guard keeps to a post and may take a player; the old orders send neither.
         is(OpRequest.fight(FightOrder.target("u1", null, FightOrder.Tactic.hunt(false)).guarding(AT, 9).allowingPlayer()),

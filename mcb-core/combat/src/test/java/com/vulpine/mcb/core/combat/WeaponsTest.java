@@ -248,6 +248,86 @@ class WeaponsTest {
         assertFalse(new Armor(0, 0, 2).none());
     }
 
+    // --- the mace and its smash (MaceItem.getAttackDamageBonus, canSmashAttack; COMBAT_ABILITIES §1) ------------------
+
+    @Test
+    void theMaceIsASixDamageCritClubWithAThirtyThreeTickCooldown() {
+        Weapon mace = weapon("mace");
+        assertEquals(Kind.MACE, mace.kind());
+        assertEquals(6.0, mace.damage());
+        assertEquals(20 / 0.6, mace.cooldown(), 1e-9);
+        assertTrue(mace.crits());
+        assertEquals(9.0, mace.hit(), 1e-9);  // a crit of the base 6, as on the flat
+        assertTrue(Weapons.MELEE_KINDS.contains(Kind.MACE));
+        assertEquals(1, mace.wear());
+    }
+
+    @Test
+    void theSmashBonusIsFourADropToThreeThenTwoThenOne() {
+        // fall d <= 3: 4d; 3 < d <= 8: 12 + 2(d - 3); d > 8: 22 + (d - 8)
+        assertEquals(8.0, Weapons.smash(2, 0), 1e-9);
+        assertEquals(12.0, Weapons.smash(3, 0), 1e-9);
+        assertEquals(16.0, Weapons.smash(5, 0), 1e-9);
+        assertEquals(22.0, Weapons.smash(8, 0), 1e-9);
+        assertEquals(24.0, Weapons.smash(10, 0), 1e-9);
+        assertEquals(14.0, Weapons.smash(4, 0), 1e-9);
+        assertEquals(12 + 2 * 1.5, Weapons.smash(4.5, 0), 1e-9);
+    }
+
+    @Test
+    void densityAddsHalfAPointALevelForEveryBlockFallen() {
+        assertEquals(8.0 + 5.0, Weapons.smash(2, 5), 1e-9);
+        assertEquals(12.0 + 7.5, Weapons.smash(3, 5), 1e-9);
+        assertEquals(16.0 + 12.5, Weapons.smash(5, 5), 1e-9);
+        assertEquals(22.0 + 20.0, Weapons.smash(8, 5), 1e-9);
+        assertEquals(24.0 + 25.0, Weapons.smash(10, 5), 1e-9);
+    }
+
+    @Test
+    void aFallOfOneAndAHalfBlocksOrLessIsNoSmash() {
+        // canSmashAttack: fallDistance > 1.5
+        assertEquals(0.0, Weapons.smash(1.5, 0), 1e-9);
+        assertEquals(0.0, Weapons.smash(1.25, 5), 1e-9);
+        assertEquals(0.0, Weapons.smash(0, 0), 1e-9);
+        assertTrue(Weapons.smash(1.6, 0) > 0);
+    }
+
+    @Test
+    void aSmashHitIsTheMacesBaseWithNoCritPlusTheFallsBonus() {
+        Weapon mace = weapon("mace");
+        // "one smash from 5 blocks does 6 + 16 = 22"
+        assertEquals(22.0, Weapons.smashHit(mace, Map.of(), ZOMBIE, 5), 1e-9);
+        assertEquals(6.0, Weapons.smashHit(mace, Map.of(), ZOMBIE, 1.0), 1e-9);  // no fall to speak of: the plain base
+        assertEquals(6.0 + 16 + 12.5, Weapons.smashHit(mace, enchanted("density", 5), ZOMBIE, 5), 1e-9);
+    }
+
+    @Test
+    void breachKeepsAnArmoredPlayerFromBlockingAShare() {
+        Weapon mace = weapon("mace");
+        Foe diamond = armored(20, 8, 0);
+        // 22 on armor 20 / toughness 8: g = clamp(20 - 22/4, 4, 20) = 14.5 -> 22 x (1 - 0.58) = 9.24
+        assertEquals(9.24, Weapons.smashHit(mace, Map.of(), diamond, 5), 1e-9);
+        // Breach IV takes 0.6 off the 0.58 blocked: all 22 gets through
+        assertEquals(22.0, Weapons.smashHit(mace, enchanted("breach", 4), diamond, 5), 1e-9);
+        assertEquals(22.0 * (1 - (0.58 - 0.30)), Weapons.smashHit(mace, enchanted("breach", 2), diamond, 5), 1e-9);
+    }
+
+    @Test
+    void aFallTakesAboutTenTicksFromFourBlocksAndMoreFromHigher() {
+        // v = (v + 0.08) x 0.98 a tick, the fall summed: 4 blocks take 10 ticks, 8 take 15, 20 take 24
+        assertEquals(10, Weapons.fallTicks(4));
+        assertEquals(15, Weapons.fallTicks(8));
+        assertEquals(24, Weapons.fallTicks(20));
+        assertEquals(0, Weapons.fallTicks(0));
+    }
+
+    @Test
+    void theMaceRanksLastOnTheFlat() {
+        List<String> ranked = Weapons.MELEE_RANKED;
+        assertEquals(M + "mace", ranked.getLast());
+        assertTrue(ranked.indexOf(M + "wooden_spear") < ranked.indexOf(M + "mace"));
+    }
+
     @Test
     void meleeWeaponsRankBestFirst() {
         List<String> ranked = Weapons.MELEE_RANKED;

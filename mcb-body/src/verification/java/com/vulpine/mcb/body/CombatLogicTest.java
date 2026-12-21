@@ -49,6 +49,16 @@ public final class CombatLogicTest {
         check(tactic("{\"tactic\":{\"style\":\"melee\",\"crit\":true,\"sweep\":true,\"no_gaze\":true}}").noGaze(), "no gaze");
         var thrown = tactic("{\"tactic\":{\"style\":\"throw\",\"keep\":[8,15],\"melee\":\"minecraft:iron_sword\"}}");
         check(thrown.style().equals("throw") && thrown.keepMax() == 15, "a trident's throw");
+        // a smash names the lift that launches it: a wind charge, and nothing else (no ledge, no pillar)
+        var wind = tactic("{\"tactic\":{\"style\":\"smash\",\"lift\":\"wind\",\"melee\":\"minecraft:iron_sword\"}}");
+        check(wind.style().equals("smash") && "wind".equals(wind.lift()) && "minecraft:iron_sword".equals(wind.melee()), "a wind smash");
+        check(d.lift() == null, "a plain tactic has no lift");
+        rejects("{\"tactic\":{\"style\":\"smash\"}}"); rejects("{\"tactic\":{\"style\":\"smash\",\"lift\":\"rocket\"}}");
+        rejects("{\"tactic\":{\"style\":\"smash\",\"lift\":\"ledge\",\"perch\":[1,2,3]}}");
+        rejects("{\"tactic\":{\"style\":\"smash\",\"lift\":\"pillar\"}}");
+        rejects("{\"tactic\":{\"style\":\"melee\",\"lift\":\"wind\"}}");
+        rejects("{\"tactic\":{\"style\":\"smash\",\"lift\":5}}");
+        check(CombatLogic.kind("minecraft:mace") == CombatLogic.Kind.MACE && CombatLogic.Kind.MACE.crits(), "a mace swings and can crit");
         rejects("{\"tactic\":5}"); rejects("{\"tactic\":{\"style\":\"dance\"}}"); rejects("{\"tactic\":{\"style\":\"avoid\"}}");
         rejects("{\"tactic\":{\"style\":\"poke\",\"keep\":[4,2]}}"); rejects("{\"tactic\":{\"style\":\"poke\",\"keep\":[1]}}");
         rejects("{\"tactic\":{\"style\":\"melee\",\"crit\":\"yes\"}}"); rejects("{\"tactic\":{\"style\":\"snipe\",\"melee\":\"\"}}");

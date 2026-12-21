@@ -1155,6 +1155,128 @@ def _track(row, cell, streak, stopped, limit, echo) -> None:
                  f"{row['stopped_identical']}")  # fmt: skip
 
 
+# --- measuring the wind-charge self-launch (COMBAT_ABILITIES §3.2) -------------------
+# The mace opens a fight from the top of a wind-charge launch. How high each way of
+# launching lifts the body, and how long the charge's cooldown lasts, is not known:
+# knowledge/measured/wind_lift-26.3.json holds estimates until this fills it from live
+# throws (the body's ``wind_lift`` op, one launch per call, through the trial route).
+WIND_METHODS = ("stand", "jump", "sprint_jump")  # mcb-core combat WindLift.Method keys
+WIND_CHARGES = 4  # given before each sample, so a spent charge never ends the run
+WIND_FIELDS = ("peak", "cooldown_ticks", "air_ticks", "health_lost")
+
+
+def wind_scene(method: str) -> dict:
+    """The trial op's request for one measured launch: a bare surface, healed, with
+    wind charges only. ``measure`` makes the host run the body's ``wind_lift`` op after
+    the scene (no mob, so the guard never takes the body from it)."""
+    if method not in WIND_METHODS:
+        raise ValueError(f"method must be one of {', '.join(WIND_METHODS)}")
+    return {
+        "surface": True,
+        "clear": CLEAR,
+        "clear_inventory": True,
+        "heal": True,
+        "time": DAY,
+        "give": [{"item": M + "wind_charge", "count": WIND_CHARGES}],
+        "measure": "wind_lift",
+        "method": method,
+    }
+
+
+def measure_one(client, method: str, clock=time.monotonic) -> dict:
+    """One launch: wait for a quiet bot, set the scene, read the body's measurement.
+    ``{"method", "ok": True, peak, cooldown_ticks, air_ticks, health_lost}`` or
+    ``{"method", "ok": False, "error"}``."""
+    spec = wind_scene(method)
+    settle(client, clock)
+    reply = client.trial(spec)
+    if not reply.get("ok"):
+        return {"method": method, "ok": False, "error": reply.get("error")}
+    lift = (reply.get("result") or {}).get("lift") or {}
+    row = {k: lift.get(k) for k in WIND_FIELDS}
+    if not _number(row["peak"]) or not _number(row["cooldown_ticks"]):
+        return {"method": method, "ok": False, "error": f"no measurement: {lift!r}"}
+    return {"method": method, "ok": True, **row}
+
+
+def lift_table(samples: list[dict], base: dict) -> dict:
+    """The wind-lift table from the good ``samples``: per method the median peak (a
+    method with none keeps ``base``'s estimate), the median cooldown over every
+    sample, and the spread of each, kept for the audit. ``measured`` is true only
+    when every method has a sample."""
+    good = [s for s in samples if s.get("ok")]
+    peaks = dict(base.get("peaks") or {})
+    spread = {}
+    for method in WIND_METHODS:
+        rises = [s["peak"] for s in good if s["method"] == method]
+        if rises:
+            peaks[method] = round(statistics.median(rises), 2)
+            spread[method] = {"n": len(rises), **(_spread(rises) or {})}
+    cooldowns = [s["cooldown_ticks"] for s in good]
+    table = {
+        **{k: v for k, v in base.items() if k not in ("peaks", "samples")},
+        "measured": all(m in spread for m in WIND_METHODS),
+        "peaks": peaks,
+        "samples": spread,
+    }
+    if cooldowns:
+        table["cooldown_ticks"] = round(statistics.median(cooldowns))
+        table["cooldown_spread"] = _spread(cooldowns)
+    if table["measured"]:
+        table.pop("note", None)
+    return table
+
+
+def measure_wind_lift(
+    client,
+    *,
+    table: Path | str,
+    repeat: int,
+    methods=WIND_METHODS,
+    clock=time.monotonic,
+    echo=None,
+    measure=measure_one,
+) -> dict:
+    """``repeat`` launches of each method, round by round (so drift spreads over every
+    method), then the table file rewritten from them. A refused or failed launch is
+    echoed and left out of the medians; the file is written after every round, so a
+    stopped run keeps what it measured. Returns the table."""
+    table = Path(table)
+    base = json.loads(table.read_text(encoding="utf-8"))
+    samples: list[dict] = []
+    result = base
+    failed = None
+    for _ in range(repeat):
+        for method in methods:
+            row = measure(client, method, clock)
+            samples.append(row)
+            if echo is not None:
+                echo(_lift_line(method, row))
+            if row["ok"]:
+                failed = None
+                continue
+            error = str(row.get("error") or "unknown")
+            if failed == error:  # the same failure twice running: stop
+                _write_table(table, lift_table(samples, base))
+                raise RuntimeError(
+                    f"the same failure twice running ({method}): {error}"
+                )
+            failed = error
+        result = lift_table(samples, base)
+        _write_table(table, result)
+    return result
+
+
+def _lift_line(method: str, row: dict) -> str:
+    if not row["ok"]:
+        return f"{method} FAILED {row.get('error')}"
+    return f"{method} peak={row.get('peak')} cooldown={row.get('cooldown_ticks')}"
+
+
+def _write_table(path: Path, table: dict) -> None:
+    path.write_text(json.dumps(table, indent=2) + "\n", encoding="utf-8")
+
+
 def _number(value) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 

@@ -1,0 +1,11 @@
+{
+  "game": "26.3",
+  "measured": false,
+  "note": "UNMEASURED estimates. Replace by running: uv run --locked python scripts/combat-trial.py --measure wind-lift --repeat 20 (it rewrites this file from live throws).",
+  "cooldown_ticks": 10,
+  "peaks": {
+    "stand": 6.0,
+    "jump": 7.0,
+    "sprint_jump": 7.0
+  }
+}

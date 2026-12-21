@@ -40,6 +40,7 @@ OP_TIMEOUTS = {
     "break_block": 45.0,
     "attack_entity": 30.0,
     "eat": 20.0,
+    "wind_lift": 30.0,  # a run-up, the throw, the cooldown and the landing
 }
 # The lab episode a companion job runs in: the mod's companion cap (NaturalRun,
 # ~16.7 h). 100 000 ticks (83 min) ended run 20261117T200337044791Z mid-roof, and
@@ -193,6 +194,13 @@ class CompanionBody:
         """Operator combat trials only (BODY_ACTION_OPS ``trial``): clear the area and
         the inventory, give, heal, set the time, summon. Never an intent or a tool."""
         return self.op("trial", **spec)
+
+    def wind_lift(self, method: str = "jump") -> Result:
+        """Operator measurement only (BODY_ACTION_OPS ``wind_lift``): launch the body
+        once on flat ground by a wind charge at its feet, ``method`` ``stand``, ``jump``
+        or ``sprint_jump``, and report the ``peak`` rise, the ``cooldown_ticks`` and
+        the ``air_ticks`` of that one throw. Never an intent or a tool."""
+        return self.op("wind_lift", method=method)
 
     def wear(self) -> Result:
         """Put on the best armor carried in each slot and a shield in the off hand

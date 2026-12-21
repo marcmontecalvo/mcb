@@ -27,6 +27,11 @@ class CatalogTest {
         assertEquals(64, Catalog.item("minecraft:arrow").maxStack());
         assertFalse(Catalog.item("minecraft:totem_of_undying").damageable());
         assertTrue(Catalog.item("minecraft:shield").damageable());
+        var charge = Catalog.item("minecraft:wind_charge");
+        assertEquals("utility", charge.group());
+        assertEquals("utility", charge.slot());
+        assertEquals(64, charge.maxStack());
+        assertEquals(0, charge.powerPoints());
         assertNull(Catalog.item("minecraft:enchanted_golden_apple"));
         assertNull(Catalog.item("minecraft:diamond_pickaxe"));
         assertNull(Catalog.item(null));
@@ -79,6 +84,7 @@ class CatalogTest {
         assertEquals(64, caps.get("max_food").getAsInt());
         assertEquals(8, caps.get("max_golden_apples").getAsInt());
         assertEquals(6, caps.get("max_potions").getAsInt());
+        assertEquals(16, caps.get("max_wind_charges").getAsInt());
         assertEquals(40, caps.get("max_name_len").getAsInt());
         assertEquals(200, caps.get("max_description_len").getAsInt());
         var ids = new java.util.HashSet<String>();

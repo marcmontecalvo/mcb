@@ -56,7 +56,7 @@ export type CatalogItem = {
   id: string;
   label: string;
   category: string;
-  group: "melee" | "ranged" | "armor" | "offhand" | "ammo" | "food" | "potion";
+  group: "melee" | "ranged" | "armor" | "offhand" | "ammo" | "food" | "potion" | "utility";
   slot: string;
   max_stack: number;
   damageable: boolean;
@@ -86,6 +86,7 @@ export type CatalogCaps = {
   max_food: number;
   max_golden_apples: number;
   max_potions: number;
+  max_wind_charges: number;
   max_name_len: number;
   max_description_len: number;
 };
@@ -113,6 +114,7 @@ export type KitSlots = {
   ammo: KitItemSpec[];
   food: KitItemSpec[];
   potions: KitItemSpec[];
+  utility: KitItemSpec[];
 };
 
 export type ConsumableCounts = {
@@ -121,6 +123,7 @@ export type ConsumableCounts = {
   food: number;
   goldenApples: number;
   potions: number;
+  windCharges: number;
   slotsUsed: number;
 };
 
@@ -225,6 +228,7 @@ function buildDefaultItems(): CatalogItem[] {
     { id: "minecraft:potion", label: "Potion", category: "potion", group: "potion", slot: "potion", max_stack: 1, damageable: false, requires_potion: true, power_points: 3 },
     { id: "minecraft:splash_potion", label: "Splash Potion", category: "potion", group: "potion", slot: "potion", max_stack: 1, damageable: false, requires_potion: true, power_points: 3 },
     { id: "minecraft:lingering_potion", label: "Lingering Potion", category: "potion", group: "potion", slot: "potion", max_stack: 1, damageable: false, requires_potion: true, power_points: 3 },
+    { id: "minecraft:wind_charge", label: "Wind Charge", category: "wind_charge", group: "utility", slot: "utility", max_stack: 64, damageable: false, requires_potion: false, power_points: 0 },
   );
   return items;
 }
@@ -361,6 +365,7 @@ export const DEFAULT_CATALOG: KitCatalog = {
     max_food: 64,
     max_golden_apples: 8,
     max_potions: 6,
+    max_wind_charges: 16,
     max_name_len: 40,
     max_description_len: 200,
   },
@@ -405,6 +410,7 @@ export function emptySlots(): KitSlots {
     ammo: [],
     food: [],
     potions: [],
+    utility: [],
   };
 }
 
@@ -427,6 +433,7 @@ export function itemsToSlots(items: KitItemSpec[], catalog: KitCatalog): KitSlot
     else if (meta.group === "ammo") slots.ammo.push(entry);
     else if (meta.group === "food") slots.food.push(entry);
     else if (meta.group === "potion") slots.potions.push(entry);
+    else if (meta.group === "utility") slots.utility.push(entry);
   }
 
   if (melee.length > 0) {
@@ -462,6 +469,7 @@ export function slotsToItems(slots: KitSlots): KitItemSpec[] {
   for (const a of slots.ammo) out.push(cloneItem(a));
   for (const f of slots.food) out.push(cloneItem(f));
   for (const p of slots.potions) out.push(cloneItem(p));
+  for (const u of slots.utility) out.push(cloneItem(u));
   return out;
 }
 
@@ -546,6 +554,7 @@ export function consumableCounts(
   let food = 0;
   let goldenApples = 0;
   let potions = 0;
+  let windCharges = 0;
   let slotsUsed = 0;
 
   for (const entry of items) {
@@ -557,10 +566,11 @@ export function consumableCounts(
     else if (meta.category === "food") food += count;
     else if (meta.category === "golden_apple") goldenApples += count;
     else if (meta.group === "potion") potions += count;
+    else if (meta.group === "utility") windCharges += count;
     slotsUsed += Math.ceil(count / meta.max_stack);
   }
 
-  return { weapons, arrows, food, goldenApples, potions, slotsUsed };
+  return { weapons, arrows, food, goldenApples, potions, windCharges, slotsUsed };
 }
 
 export function canEditKit(kit: Pick<KitRecord, "builtin">): boolean {
@@ -663,6 +673,11 @@ export function validateDraftKit(
   if (counts.potions > catalog.caps.max_potions) {
     errors.push(`At most ${catalog.caps.max_potions} potions allowed (have ${counts.potions}).`);
   }
+  if (counts.windCharges > catalog.caps.max_wind_charges) {
+    errors.push(
+      `At most ${catalog.caps.max_wind_charges} wind charges allowed (have ${counts.windCharges}).`,
+    );
+  }
   if (counts.slotsUsed > catalog.caps.max_give) {
     errors.push(
       `Kit uses ${counts.slotsUsed} inventory slots (limit ${catalog.caps.max_give}).`,
@@ -748,7 +763,17 @@ export function estimateKitPower(items: KitItemSpec[], catalog: KitCatalog): Kit
     bot_notes.push("Bots have limited crossbow support; humans can use it normally.");
   }
   if (itemIds.has("minecraft:mace")) {
-    bot_notes.push("Bots have limited mace support (no aerial smash); best for human players.");
+    if (itemIds.has("minecraft:wind_charge")) {
+      bot_notes.push(
+        "Bots open with a mace smash on a wind-charge launch, then switch to their sword or axe; with no charges left they swing the mace.",
+      );
+    } else {
+      bot_notes.push(
+        "Bots swing a mace like a club; add wind charges for the smash opener (they never walk to a ledge for it).",
+      );
+    }
+  } else if (itemIds.has("minecraft:wind_charge")) {
+    bot_notes.push("Wind charges are only thrown by bots carrying a mace.");
   }
   if (itemIds.has("minecraft:totem_of_undying")) {
     bot_notes.push("Totem of Undying triggers automatically in offhand; bots prefer a shield.");

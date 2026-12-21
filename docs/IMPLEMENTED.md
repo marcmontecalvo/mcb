@@ -869,6 +869,39 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Tests.** `WeaponsTest`, `TacticsTest`, `FallDamageTest`, `ArmorTest`, `ProfilesTest`, `GuardTest`, `TargetPickerTest`
   (hand-computed numbers). Parity matrix A11 (Python never computed any of this). **Not yet live:** `LiveEntities.armor`
   is compile-checked only; the sim's worn armor has no enchantments, so the sim fall estimate is unchanged.
+## Mace opener on a wind-charge launch (December 18, combat slice 2)
+
+- **What a player does.** A player with a mace and wind charges on flat ground jumps, throws a charge at their own feet,
+  rises over the mob and brings the mace down on the last tick before landing: a fall of six blocks is a kill in one blow
+  and, because the blow lands, the fall costs nothing. Then they swap to the sword or axe to finish what is left. They do
+  not walk to a ledge or build a pillar to do it (two axe crits are faster), nor launch with a friend standing where the
+  blast lands, nor under a ceiling.
+- **What the code does.** `Weapons.smash` is the damage table of the design (4 a block to 3, 2 to 8, then 1; needs a fall
+  over 1.5 blocks; Density 0.5 a block a level). `Profiles.Step.SMASH` comes first for brutes (ravager, vindicator, zombie
+  groups), after melee for the rest. `Tactics.step(SMASH)` plans the opener with `Lift.WIND` only when the opener plus the
+  finisher kills sooner than the ground kill (setup ticks, the fall, the finishing blows, against the best ground weapon),
+  charges are held, the rise has headroom, the fall is survivable against the health floor by `FallDamage`, and no
+  teammate is within 3.5 of the impact. `WindLift` reads the committed self-launch table
+  (`knowledge/measured/wind_lift-26.3.json`: peaks for stand, jump and sprint-jump, the item cooldown; `measured:false`
+  until the trial is run). `Scenes` builds the `Scene` for every caller (`AttackJob`, `GuardLayer`/`Guard`, `Defender`), so
+  a defending bot opens with the mace too. `FightOrder.Tactic` carries `lift` (`WIND`, `DIVE` reserved). In the mod,
+  `WindLogic` decides the launch each tick (aim straight down, jump, throw at the apex, cooldown), `SmashLogic` the fall (drift,
+  swing before landing, swap to the finisher) and `FightLogic` prices a drop by `FallDamage` for the smash style
+  (`SMASH_MAX_DROP=8`, `UNSURVIVABLE` the loud never-cap); `BodyEntity.FightTask` runs CLOSE_IN, LAUNCH, AIR and OVER and
+  gives a smash up loudly (`smash_given_up`: no mace, no charge, launch stuck, unsurvivable drop, unsupported lift) so the
+  fight goes on as melee. The fight report carries `smashes`, `smash_damage`, `fall_taken` and `smash_given_up`
+  (`FightReport.Details`, `OpOutcome`). The simulator fights a wind smash too (`SimFight`, `PlayerPhysics.launch`,
+  `Mover.forgiveFall`). **Measuring:** the body op `wind_lift` (`WindLiftTask`, `LiftMeter`) launches the body and reports
+  peak and cooldown; `uv run --locked python scripts/combat-trial.py --measure wind-lift --repeat 20` throws from each
+  method on flat ground and rewrites the table with the medians. **Kit:** the mace is a kit part, with wind charges as a
+  utility item (`ui/src/kits.ts`, `src/mclab/arena_kits.py`, cap 16).
+- **Tests.** `WeaponsTest`, `ProfilesTest`, `TacticsTest`, `WindLiftTest`, `ScenesTest`, `GuardTest`, `GuardLayerTest`,
+  `DefenderTest`, `AttackJobTest`, `SmashFightTest` and `PlayerPhysicsTest` (sim), `BodySurfaceTest`; mod `SmashLogicTest`,
+  `WindLogicTest`, `LiftMeterTest`, `CombatLogicTest`, `FightLogicTest`, `OpRequestTest`, `OpOutcomeTest`;
+  `tests/test_combat_trial.py`, `tests/test_arena_kits.py`, `ui/src/kits.test.ts`. Parity matrix #47. **Not yet live:** the
+  launch height is unmeasured and the step-4 trial has not run; the throw-at-the-feet aim and the forward-only air drift are
+  untried in the game. The elytra dive is the next lift.
+
 ## A hand-off stack floating on water is fetched (December 18)
 
 - **What a player does.** A player handed something over onto a pond wades in and picks it up, and waits for what is

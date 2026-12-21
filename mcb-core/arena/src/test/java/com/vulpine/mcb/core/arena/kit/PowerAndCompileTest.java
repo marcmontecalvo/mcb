@@ -110,6 +110,24 @@ class PowerAndCompileTest {
     }
 
     @Test
+    void theMaceNotesSayWhatTheWindChargesAreFor() {
+        var opener = PowerScore.of(List.of(g("mace", 1), g("iron_axe", 1), g("wind_charge", 8)));
+        assertTrue(opener.botNotes().stream().anyMatch(n -> n.contains("smash on a wind-charge launch")));
+        assertEquals(PowerScore.of(List.of(g("mace", 1), g("iron_axe", 1))).score(), opener.score());
+        assertTrue(PowerScore.of(List.of(g("mace", 1))).botNotes().stream().anyMatch(n -> n.contains("add wind charges")));
+        assertTrue(PowerScore.of(List.of(g("iron_sword", 1), g("wind_charge", 4))).botNotes().stream()
+                .anyMatch(n -> n.contains("only thrown by bots carrying a mace")));
+    }
+
+    @Test
+    void aGiveListKeepsTheWindChargeCapAndARolePresetIsAuthored() {
+        var many = List.of(g("wind_charge", 16), g("wind_charge", 1));
+        assertFalse(KitRules.check(many, Limits.GIVE_LIST).isEmpty());
+        assertTrue(KitRules.check(List.of(g("wind_charge", 16)), Limits.GIVE_LIST).isEmpty());
+        assertTrue(KitRules.check(List.of(g("wind_charge", 64)), Limits.ROLE_PRESET).isEmpty());
+    }
+
+    @Test
     void compileSplitsEntriesByMaxStackAndKeepsEnchantsAndPotions() {
         var out = KitCompiler.compile(List.of(g("arrow", 128), g("cooked_beef", 16), p("splash_potion", 3, "healing"),
                 g("iron_sword", 1, "sharpness", 2)));

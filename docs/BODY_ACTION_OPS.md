@@ -16,6 +16,7 @@ under `interact_reach`; these ops never walk.
 | Op | Request fields | `_done` data |
 |---|---|---|
 | `dump_knowledge` | `dir` | `pack_id`, `path`, `counts` (event `knowledge_dumped` / `knowledge_failed`) |
+| `wind_lift` | `method` (`stand`, `jump`, `sprint_jump`) | `method`, `peak` (blocks over the take-off), `cooldown_ticks` (wind-charge item cooldown), `air_ticks`, `health_lost`, `inventory`; refuses `no_charge` / `launch_stuck`. A measurement: the body throws a held wind charge at its own feet (`WindLogic`, `LiftMeter`) and reports how high it rose. Used by `combat-trial.py --measure wind-lift` |
 | `craft` | `recipe`, `times` (1–256), `table` `[x,y,z]` if not 2×2, `uses?` (`{item: maxCount}` ingredient budget) | `recipe`, `crafted`, `crafted_items`, `stopped` |
 | `furnace` | `pos`, `action` `load` (`input`, `count`, `fuel`, `fuel_count`), `collect` or `peek` (moves nothing) | `input_moved`/`fuel_moved` or `collected`/`collected_item`, `furnace{input,fuel,output,lit,cook_progress}` |
 | `equip` | `item` | `item`, `hotbar_slot` |

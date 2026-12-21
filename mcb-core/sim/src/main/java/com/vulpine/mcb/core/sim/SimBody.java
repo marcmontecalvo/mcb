@@ -226,6 +226,9 @@ public final class SimBody implements Body {
 
     BodyHealth health() { return health; }
 
+    /** The body's own physics, for a fight that falls on its target. */
+    com.vulpine.mcb.core.sim.physics.PlayerPhysics physics() { return travel.physics(); }
+
     /** Shears or milks an animal in reach; nothing else is done to one. */
     @Override public Action useEntity(String entity, String item) { return instant(() -> BodyOps.useEntity(this, entity, item)); }
 

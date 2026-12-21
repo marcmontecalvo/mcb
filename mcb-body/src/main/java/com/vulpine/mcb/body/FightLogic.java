@@ -16,6 +16,13 @@ final class FightLogic {
     /** Candidate feet offsets for the next cell: level, one-block step up (jump), then drops up to 3. */
     static final int[] STEP_OFFSETS = {0, 1, -1, -2, -3};
     static final int MAX_DROP = 3;
+    /** Why a smash is given up rather than launched when its fall would leave the body under the health floor. */
+    static final String UNSURVIVABLE = "unsurvivable_drop";
+
+    /** True when a fall of {@code blocks} onto a plain block would leave the body under the health floor. */
+    static boolean unsurvivable(double blocks, FallDamage.Body body) {
+        return !FallDamage.leaves(body, FallDamage.damage(blocks, null, body));
+    }
 
     /**
      * Validated request. anchor is null when absent (no leash). neverEngage is the set the order carried (Profiles'

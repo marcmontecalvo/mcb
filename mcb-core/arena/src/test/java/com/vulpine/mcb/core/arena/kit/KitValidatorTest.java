@@ -57,11 +57,12 @@ class KitValidatorTest {
                   "offhand":{"item":"minecraft:shield","count":1},
                   "ammo":[{"item":"minecraft:spectral_arrow","count":32}],
                   "food":[{"item":"minecraft:golden_carrot","count":16},{"item":"minecraft:golden_apple","count":2}],
-                  "potions":[{"item":"minecraft:lingering_potion","count":1,"potion":"minecraft:strong_healing"}]}}
+                  "potions":[{"item":"minecraft:lingering_potion","count":1,"potion":"minecraft:strong_healing"}],
+                  "utility":[{"item":"minecraft:wind_charge","count":8}]}}
                 """);
         assertTrue(result.ok(), () -> result.issues().toString());
         assertEquals("Slot Kit", result.kit().name());
-        assertEquals(11, result.kit().items().size());
+        assertEquals(12, result.kit().items().size());
         assertEquals("minecraft:diamond_sword", result.kit().items().get(0).item());
         assertNull(result.kit().id());
     }
@@ -172,7 +173,14 @@ class KitValidatorTest {
                 Arguments.of("7 potions", "[" + splash4 + ",{\"item\":\"minecraft:potion\",\"count\":3,"
                         + "\"potion\":\"minecraft:swiftness\"}]", false),
                 Arguments.of("7 potions in one entry", "[{\"item\":\"minecraft:potion\",\"count\":7,"
-                        + "\"potion\":\"minecraft:swiftness\"}]", false));
+                        + "\"potion\":\"minecraft:swiftness\"}]", false),
+                Arguments.of("mace, axe and 8 wind charges", "[{\"item\":\"minecraft:mace\",\"count\":1},"
+                        + "{\"item\":\"minecraft:iron_axe\",\"count\":1},"
+                        + "{\"item\":\"minecraft:wind_charge\",\"count\":8}]", true),
+                Arguments.of("16 wind charges", "[{\"item\":\"minecraft:wind_charge\",\"count\":16}]", true),
+                Arguments.of("17 wind charges in one entry", "[{\"item\":\"minecraft:wind_charge\",\"count\":17}]", false),
+                Arguments.of("17 wind charges over two entries", "[{\"item\":\"minecraft:wind_charge\",\"count\":16},"
+                        + "{\"item\":\"minecraft:wind_charge\",\"count\":1}]", false));
     }
 
     @ParameterizedTest(name = "{0}")

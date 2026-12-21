@@ -63,6 +63,11 @@ public class Mover {
         onGround = !world.free(box().expand(0, -1e-4, 0), stance(false));
     }
 
+    /** A blow that lands on something breaks the fall, as the mace's does: nothing is taken on the landing after it. */
+    public final void forgiveFall() {
+        fallDistance = 0;
+    }
+
     protected void resetFall() {
         fallDistance = 0;
     }

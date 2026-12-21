@@ -34,6 +34,7 @@ public final class KitJson {
         caps.addProperty("max_food", lib.maxFood());
         caps.addProperty("max_golden_apples", lib.maxGoldenApples());
         caps.addProperty("max_potions", lib.maxPotions());
+        caps.addProperty("max_wind_charges", lib.maxWindCharges());
         caps.addProperty("max_name_len", Limits.MAX_NAME_LEN);
         caps.addProperty("max_description_len", Limits.MAX_DESCRIPTION_LEN);
         out.add("caps", caps);

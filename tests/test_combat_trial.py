@@ -1,5 +1,7 @@
 """The combat trial runner (scripts/combat-trial.py) against a fake control API."""
 
+import json
+
 import pytest
 
 from mclab import combat_trial as ct
@@ -2532,19 +2534,24 @@ def test_a_matrix_run_updates_the_ladder_file_and_flags_regressions(tmp_path):
 # --- the command line ----------------
 
 
-def _script():
+def _script(monkeypatch):
     import importlib.util
-    from pathlib import Path
 
-    path = Path(__file__).resolve().parents[1] / "scripts" / "combat-trial.py"
-    spec = importlib.util.spec_from_file_location("combat_trial_script", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
+    from mclab.paths import ROOT
+
+    monkeypatch.setenv("MCLAB_INSTANCE", "play")
+    spec = importlib.util.spec_from_file_location(
+        "combat_trial_script", ROOT / "scripts/combat-trial.py"
+    )
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
-def test_the_script_refuses_a_boss_without_ordered_and_an_unknown_scene(capsys):
-    script = _script()
+def test_the_script_refuses_a_boss_without_ordered_and_an_unknown_scene(
+    monkeypatch, capsys
+):
+    script = _script(monkeypatch)
     for argv in (
         ["--mobs", "warden", "--crew", "1"],
         ["--scene", "moat"],
@@ -2561,7 +2568,7 @@ def test_the_script_refuses_a_boss_without_ordered_and_an_unknown_scene(capsys):
 def test_the_script_hands_the_stage_crews_and_ladder_to_the_matrix(
     monkeypatch, tmp_path
 ):
-    script = _script()
+    script = _script(monkeypatch)
     seen = {}
 
     class Client:
@@ -2621,7 +2628,7 @@ def test_the_script_hands_the_stage_crews_and_ladder_to_the_matrix(
 
 
 def test_the_script_stages_hard_unless_told_otherwise(monkeypatch, tmp_path):
-    script = _script()
+    script = _script(monkeypatch)
     seen = []
 
     class Client:
@@ -2648,6 +2655,260 @@ def test_the_script_stages_hard_unless_told_otherwise(monkeypatch, tmp_path):
 
 
 def test_the_scripts_default_ladder_is_the_committed_file(monkeypatch, tmp_path):
-    script = _script()
+    script = _script(monkeypatch)
     assert script.DEFAULT_LADDER.parts[-3:] == ("results", "companion", "ladder.json")
     assert script.DEFAULT_LADDER.parts[-4:-3] != ("tests",)
+
+
+# --- measuring the wind-charge self-launch -------------------------------------------
+
+
+def _lift_reply(peak=7.1, cooldown=10, air=16, lost=3.0):
+    lift = {"method": "jump", "peak": peak, "cooldown_ticks": cooldown}
+    lift |= {"air_ticks": air, "health_lost": lost}
+    return {"ok": True, "result": {"lift": lift}}
+
+
+class LiftClient(FakeClient):
+    """Answers each measured trial with the next scripted reply."""
+
+    def __init__(self, clock, replies):
+        super().__init__(clock)
+        self.replies = list(replies)
+
+    def trial(self, spec):
+        self.trials.append(spec)
+        return self.replies.pop(0)
+
+
+def test_a_measured_launch_scene_is_bare_ground_with_charges_only():
+    spec = ct.wind_scene("sprint_jump")
+    assert spec["measure"] == "wind_lift" and spec["method"] == "sprint_jump"
+    assert spec["surface"] and spec["heal"] and spec["clear_inventory"]
+    assert spec["give"] == [{"item": "minecraft:wind_charge", "count": ct.WIND_CHARGES}]
+    assert "summon" not in spec  # no mob: the guard never takes the body from the throw
+    with pytest.raises(ValueError, match="method must be one of"):
+        ct.wind_scene("flying")
+
+
+def test_one_measured_launch_reads_the_bodys_numbers():
+    client = LiftClient(
+        FakeClock(), [_lift_reply(peak=6.9, cooldown=11, air=15, lost=2.5)]
+    )
+    row = ct.measure_one(client, "jump", client.clock)
+    assert row == {"method": "jump", "ok": True, "peak": 6.9, "cooldown_ticks": 11,
+                   "air_ticks": 15, "health_lost": 2.5}  # fmt: skip
+    assert client.trials[0]["method"] == "jump"
+
+
+def test_a_refused_launch_scene_or_a_reply_without_numbers_is_a_failed_sample():
+    why = "trial failed: wind_lift no_charge"
+    refused = LiftClient(FakeClock(), [{"ok": False, "error": why}])
+    assert ct.measure_one(refused, "stand", refused.clock) == {
+        "method": "stand",
+        "ok": False,
+        "error": why,
+    }
+    empty = LiftClient(FakeClock(), [{"ok": True, "result": {}}])
+    row = ct.measure_one(empty, "stand", empty.clock)
+    assert row["ok"] is False and row["error"].startswith("no measurement")
+
+
+BASE = {"game": "26.3", "measured": False, "note": "UNMEASURED", "cooldown_ticks": 10,
+        "peaks": {"stand": 6.0, "jump": 7.0, "sprint_jump": 7.0}}  # fmt: skip
+
+
+def _sample(method, peak, cooldown=10):
+    return {"method": method, "ok": True, "peak": peak, "cooldown_ticks": cooldown,
+            "air_ticks": 16, "health_lost": 3.0}  # fmt: skip
+
+
+def test_the_table_takes_each_methods_median_peak_and_the_median_cooldown():
+    samples = [
+        _sample("stand", 5.8, 11),
+        _sample("stand", 6.0, 11),
+        _sample("stand", 9.0, 11),
+        _sample("jump", 7.4, 10),
+        _sample("jump", 7.5, 12),
+        _sample("sprint_jump", 7.9, 10),
+        {"method": "jump", "ok": False, "error": "boom"},
+    ]
+    table = ct.lift_table(samples, BASE)
+    assert table["peaks"] == {"stand": 6.0, "jump": 7.45, "sprint_jump": 7.9}
+    assert table["cooldown_ticks"] == 11
+    assert table["measured"] is True and "note" not in table
+    assert (
+        table["samples"]["stand"]["n"] == 3 and table["samples"]["stand"]["max"] == 9.0
+    )
+    assert table["game"] == "26.3"
+
+
+def test_a_method_never_measured_keeps_its_estimate_and_the_table_stays_unmeasured():
+    table = ct.lift_table([_sample("jump", 7.5)], BASE)
+    assert table["peaks"] == {"stand": 6.0, "jump": 7.5, "sprint_jump": 7.0}
+    assert table["measured"] is False and table["note"] == "UNMEASURED"
+    assert ct.lift_table([], BASE)["cooldown_ticks"] == 10
+
+
+def test_a_measurement_run_rewrites_the_table_after_every_round(tmp_path):
+    table = tmp_path / "wind_lift.json"
+    table.write_text(json.dumps(BASE), encoding="utf-8")
+    rounds = iter([6.0, 6.2, 7.0, 7.2, 7.8, 8.0])
+    written = []
+
+    def measure(_client, method, _clock):
+        return _sample(method, next(rounds))
+
+    def echo(line):
+        written.append(line)
+        if (
+            len(written) == 4
+        ):  # the first round is on disk before the second's first throw
+            first = json.loads(table.read_text(encoding="utf-8"))
+            assert first["measured"] is True and first["peaks"]["stand"] == 6.0
+
+    out = ct.measure_wind_lift(None, table=table, repeat=2, echo=echo, measure=measure)
+    on_disk = json.loads(table.read_text(encoding="utf-8"))
+    assert on_disk == out
+    assert on_disk["measured"] is True
+    assert on_disk["peaks"] == {"stand": 6.6, "jump": 7.0, "sprint_jump": 7.5}
+    assert len(written) == 6 and written[0].startswith("stand peak=")
+
+
+def test_a_launch_that_fails_the_same_way_twice_stops_the_run_with_the_reason(tmp_path):
+    table = tmp_path / "wind_lift.json"
+    table.write_text(json.dumps(BASE), encoding="utf-8")
+    seen = []
+
+    def measure(_client, method, _clock):
+        seen.append(method)
+        if method == "stand":
+            return _sample(method, 6.0)
+        return {
+            "method": method,
+            "ok": False,
+            "error": "trial failed: wind_lift launch_stuck",
+        }
+
+    with pytest.raises(RuntimeError, match="twice running .*launch_stuck"):
+        ct.measure_wind_lift(None, table=table, repeat=5, measure=measure)
+    assert seen == ["stand", "jump", "sprint_jump"]  # no third try
+    assert json.loads(table.read_text(encoding="utf-8"))["peaks"]["stand"] == 6.0
+
+
+def test_one_failed_launch_is_left_out_and_the_run_goes_on(tmp_path):
+    table = tmp_path / "wind_lift.json"
+    table.write_text(json.dumps(BASE), encoding="utf-8")
+    failed = {"method": "jump", "ok": False, "error": "x"}
+    replies = iter([_sample("stand", 6.0), failed, _sample("sprint_jump", 7.5)])
+    lines = []
+    out = ct.measure_wind_lift(None, table=table, repeat=1, echo=lines.append,
+                               measure=lambda *_: next(replies))  # fmt: skip
+    assert out["peaks"]["jump"] == 7.0 and out["measured"] is False
+    assert lines[1] == "jump FAILED x"
+
+
+def test_the_script_measures_the_wind_lift_into_its_table(
+    monkeypatch, tmp_path, capsys
+):
+    mod = _script(monkeypatch)
+    table = tmp_path / "wind_lift.json"
+    table.write_text(json.dumps(BASE), encoding="utf-8")
+    mod.WIND_TABLE = table
+    client = LiftClient(
+        FakeClock(),
+        [_lift_reply(peak=6.0), _lift_reply(peak=7.0), _lift_reply(peak=8.0)],
+    )
+    monkeypatch.setattr(mod.ApiClient, "from_runtime", classmethod(lambda cls: client))
+    client.events = lambda after=0, wait=0: {"latest": 0, "events": []}
+    assert mod.main(["--measure", "wind-lift", "--repeat", "1"]) == 0
+    assert json.loads(table.read_text(encoding="utf-8"))["peaks"] == {
+        "stand": 6.0, "jump": 7.0, "sprint_jump": 8.0}  # fmt: skip
+    assert "TABLE" in capsys.readouterr().out
+    assert mod.main(["--measure", "wind-lift", "--repeat", "0"]) == 2
+
+
+def test_the_script_reports_a_repeated_launch_failure_and_a_down_host(
+    monkeypatch, tmp_path, capsys
+):
+    mod = _script(monkeypatch)
+    table = tmp_path / "wind_lift.json"
+    table.write_text(json.dumps(BASE), encoding="utf-8")
+    mod.WIND_TABLE = table
+    bad = {"ok": False, "error": "trial failed: wind_lift not_on_ground"}
+    client = LiftClient(FakeClock(), [bad, bad])
+    client.events = lambda after=0, wait=0: {"latest": 0, "events": []}
+    monkeypatch.setattr(mod.ApiClient, "from_runtime", classmethod(lambda cls: client))
+    assert mod.main(["--measure", "wind-lift", "--repeat", "3"]) == 1
+    assert "not_on_ground" in capsys.readouterr().err
+
+    def down(cls):
+        raise mod.ApiUnavailable("no host")
+
+    monkeypatch.setattr(mod.ApiClient, "from_runtime", classmethod(down))
+    assert mod.main(["--measure", "wind-lift", "--repeat", "1"]) == 2
+
+
+def test_the_session_runs_the_body_lift_after_the_scene_and_returns_it():
+    from types import SimpleNamespace
+
+    from mclab import companion_session as cs
+
+    calls = []
+
+    class Body:
+        def trial(self, **spec):
+            calls.append(("trial", spec))
+            return SimpleNamespace(
+                ok=True, reason=None, data={"inventory": [1], "cleared": 0}
+            )
+
+        def wait_ticks(self, n):
+            calls.append(("wait", n))
+
+        def wind_lift(self, method):
+            calls.append(("lift", method))
+            data = {"peak": 7.1, "cooldown_ticks": 10, "inventory": [2]}
+            return SimpleNamespace(ok=True, reason=None, data=data)
+
+    session = SimpleNamespace(body=Body())
+    out = cs.Session.trial(
+        session, {"clear": 24, "measure": "wind_lift", "method": "stand"}
+    )
+    assert out == {"cleared": 0, "lift": {"peak": 7.1, "cooldown_ticks": 10}}
+    assert [c[0] for c in calls] == ["trial", "wait", "lift"]
+    assert calls[0][1] == {
+        "clear": 24
+    }  # the body's trial op never sees the measure keys
+    assert calls[2] == ("lift", "stand")
+
+
+def test_a_session_trial_without_a_measure_is_the_scene_and_failures_are_refusals():
+    from types import SimpleNamespace
+
+    from mclab import companion_session as cs
+
+    class Body:
+        lift_ok = False
+
+        def trial(self, **spec):
+            return SimpleNamespace(
+                ok="bad" not in spec, reason="nope", data={"cleared": 1}
+            )
+
+        def wait_ticks(self, n):
+            pass
+
+        def wind_lift(self, method):
+            return SimpleNamespace(ok=False, reason="no_charge", data={})
+
+    session = SimpleNamespace(body=Body())
+    assert cs.Session.trial(session, {"clear": 1}) == {"cleared": 1}
+    with pytest.raises(ValueError, match="trial failed: nope"):
+        cs.Session.trial(session, {"bad": 1})
+    with pytest.raises(ValueError, match="wind_lift no_charge"):
+        cs.Session.trial(session, {"measure": "wind_lift"})
+    with pytest.raises(ValueError, match="unknown_measure"):
+        cs.Session.trial(session, {"measure": "gravity"})
+    with pytest.raises(ValueError, match="body_not_ready"):
+        cs.Session.trial(SimpleNamespace(body=None), {})

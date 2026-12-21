@@ -44,6 +44,31 @@ class PlayerPhysicsTest {
     }
 
     @Test
+    void aLaunchCarriesTheBodyTheAskedRiseThenItFallsBackAndLands() {
+        floor(-2, 6);
+        for (double rise : new double[] {3, 6, 7}) {
+            player.launch(rise);
+            assertFalse(player.onGround());
+            double top = player.y();
+            for (int i = 0; i < 80 && !player.onGround(); i++) {
+                run(1, Controls.STOP);
+                top = Math.max(top, player.y());
+            }
+            assertEquals(64 + rise, top, .05, "peak for a rise of " + rise);
+            assertTrue(player.onGround());
+            assertEquals(64, player.y(), 1e-9);
+        }
+    }
+
+    @Test
+    void aSmallLaunchStillLeavesTheGround() {
+        floor(-2, 6);
+        player.launch(1);
+        run(1, Controls.STOP);
+        assertTrue(player.y() > 64);
+    }
+
+    @Test
     void walksAndSprintsAtTheGamesSpeeds() {
         floor(-2, 60);
         run(20, forward());

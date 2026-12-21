@@ -83,10 +83,11 @@ public final class Guard {
      * @param canHeal fed enough to regenerate, or food held
      * @param outOfReach uuids a hand-to-hand fight found no way to (a ledge): fought only from range
      * @param loyal a carried trident has Loyalty: it is thrown, and comes back
+     * @param scene what a wind-charge smash needs that does not depend on the foe ({@link Scenes#base}); {@link Scene#NONE} for none
      */
     public record Situation(Vitals vitals, Point position, List<Sighting> seen, Inventory inventory, String name, Point base,
                             List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,
-                            boolean loyal) {
+                            boolean loyal, Scene scene) {
     }
 
     /**
@@ -156,6 +157,7 @@ public final class Guard {
         Point base = s.base() != null && s.base().dist(s.position()) <= policy.baseRadius() ? s.base() : null;
         boolean low = s.vitals().health() <= policy.floorHealth();
         String near = a(seen.get(0)) + " near";  // every reason says what the bot reacts to
+        List<Point> mates = friends.stream().map(Ally::position).toList();  // the smash'"'"'s splash would hurt them
 
         if (low) {
             String hurt = "hurt, " + near;
@@ -172,7 +174,7 @@ public final class Guard {
         Threat target = null;
         Plan plan = null;
         for (Threat t : seen) {
-            Plan p = Tactics.tactic(t.foe(), s.inventory(), s.loyal());
+            Plan p = Tactics.tactic(t.foe(), s.inventory(), s.loyal(), s.scene().at(t.position(), mates));
             if (p.avoids()) continue;
             if (s.outOfReach().contains(t.uuid()) && !RANGED_STYLES.contains(p.tactic().style())) continue;
             if (target == null || (!Profiles.first(target.type()) && Profiles.first(t.type()))) {

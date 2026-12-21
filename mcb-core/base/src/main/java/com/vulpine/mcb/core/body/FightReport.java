@@ -19,7 +19,8 @@ import java.util.Map;
  * @param ticks how long the fight ran
  * @param closest the nearest a target came, in blocks; {@link #NONE} when none was seen
  * @param reason why a failed fight ended (a short code such as {@code low_health}); empty for one that finished
- * @param details extra fight telemetry (health, end, flees, shield raises, typed kills, damage taken, lance log)
+ * @param details extra fight telemetry (health, end, flees, shield raises, typed kills, damage taken, lance log, mace
+ *        smashes with the damage they dealt, the fall taken, and why a smash was given up)
  */
 public record FightReport(int kills, boolean killed, At where, int hits, int crits, double damage, int shots, int ticks,
         double closest, String reason, Details details) {
@@ -32,10 +33,19 @@ public record FightReport(int kills, boolean killed, At where, int hits, int cri
     /** Extended fight telemetry carried into defense and job steps. */
     public record Details(Double health, String end, int flees, int raises, int blockTicks,
             Map<String, Integer> killTypes, Map<String, Double> hurtBy, String killedBy,
-            Map<String, Integer> lance, List<Map<String, Object>> chargeLog) {
+            Map<String, Integer> lance, List<Map<String, Object>> chargeLog,
+            int smashes, double smashDamage, double fallTaken, String smashGivenUp) {
         public static final Details NONE = new Details(null, "", 0, 0, 0, Map.of(), Map.of(), null, Map.of(), List.of());
 
+        /** The telemetry of a fight with no mace smash: nothing smashed, no fall taken, no smash given up. */
+        public Details(Double health, String end, int flees, int raises, int blockTicks,
+                Map<String, Integer> killTypes, Map<String, Double> hurtBy, String killedBy,
+                Map<String, Integer> lance, List<Map<String, Object>> chargeLog) {
+            this(health, end, flees, raises, blockTicks, killTypes, hurtBy, killedBy, lance, chargeLog, 0, 0, 0, "");
+        }
+
         public Details {
+            smashGivenUp = smashGivenUp == null ? "" : smashGivenUp;
             end = end == null ? "" : end;
             killTypes = copyMap(killTypes);
             hurtBy = copyMap(hurtBy);
@@ -94,5 +104,11 @@ public record FightReport(int kills, boolean killed, At where, int hits, int cri
         if (details.killedBy() != null && !details.killedBy().isEmpty()) out.put("killed_by", details.killedBy());
         if (!details.lance().isEmpty()) out.put("lance", details.lance());
         if (!details.chargeLog().isEmpty()) out.put("charge_log", details.chargeLog());
+        if (details.smashes() > 0) {
+            out.put("smashes", details.smashes());
+            out.put("smash_damage", details.smashDamage());
+        }
+        if (details.fallTaken() > 0) out.put("fall_taken", details.fallTaken());
+        if (!details.smashGivenUp().isEmpty()) out.put("smash_given_up", details.smashGivenUp());
     }
 }

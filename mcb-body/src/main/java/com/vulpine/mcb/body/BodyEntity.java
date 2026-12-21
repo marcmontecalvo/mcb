@@ -2,6 +2,7 @@ package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.Hostiles;
+import com.vulpine.mcb.core.combat.WindLift;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
@@ -96,9 +97,19 @@ final class BodyEntity {
 
     // ---- melee technique, shared by attack_entity and fight (rules in CombatLogic)
 
-    private static String heldId(ServerPlayer player) {
+    static String heldId(ServerPlayer player) {
         var held = player.getMainHandItem();
         return held.isEmpty() ? null : BuiltInRegistries.ITEM.getKey(held.getItem()).toString();
+    }
+
+    /** The stack of `item` in the main inventory, or null. */
+    static ItemStack carried(ServerPlayer player, String item) {
+        var inv = player.getInventory();
+        for (int i = 0; i < 36; i++) {
+            var stack = inv.getItem(i);
+            if (!stack.isEmpty() && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(item)) return stack;
+        }
+        return null;
     }
 
     /** This tick's swing: jump for a crit, strike (sprinting to spare bystanders a sweep), or wait. */
@@ -513,6 +524,7 @@ final class BodyEntity {
                 case "lance" -> { lowerShield(player); lance(player, target, distance); }
                 case "hit_and_back" -> hitAndBack(player, target, distance);
                 case "throw" -> throwTrident(player, target, distance);
+                case "smash" -> smash(player, target);
                 default -> melee(player, target, params.weapon());  // melee and hunt
             }
             return null;
@@ -870,16 +882,6 @@ final class BodyEntity {
             shoot(player, target, distance, CombatLogic.TRIDENT_DRAW, CombatLogic.TRIDENT_SPEED);
         }
 
-        /** The stack of `item` in the main inventory, or null. */
-        private static ItemStack carried(ServerPlayer player, String item) {
-            var inv = player.getInventory();
-            for (int i = 0; i < 36; i++) {
-                var stack = inv.getItem(i);
-                if (!stack.isEmpty() && BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(item)) return stack;
-            }
-            return null;
-        }
-
         /** Bow: keep the band, draw 20 ticks, aim with drop and lead, release. */
         private void snipe(ServerPlayer player, LivingEntity target, double distance) {
             shoot(player, target, distance, CombatLogic.FULL_DRAW, CombatLogic.ARROW_SPEED);
@@ -921,6 +923,149 @@ final class BodyEntity {
             hits++;
         }
 
+        // -- smash: the mace on the way down from a wind-charge launch (rules in WindLogic and SmashLogic;
+        //    docs/design/COMBAT_ABILITIES_2026-12-18.md 3.2). A player never walks to a ledge for it: the launch is its own.
+
+        /** Where the smash is: walking to the target, launching, falling on it, or over (the melee weapon's fight). */
+        private enum Smash { CLOSE_IN, LAUNCH, AIR, OVER }
+
+        private Smash smashing = Smash.CLOSE_IN;
+        /** Ticks spent in the phase; the loud caps' counter. */
+        private int phaseTicks;
+        /** The wind charge of this launch has gone, and whether the fall has struck. */
+        private boolean thrown, launchStruck;
+        /** The line from the body to the target at the launch, which the body looks along while it throws. */
+        private double lineX = 1, lineZ;
+        /** Why the smash was given up and the fight went on in melee (null: not given up), for the result. */
+        private String smashGivenUp;
+        /** Smash evidence: swings that smashed, the damage they dealt, and launches begun. */
+        private int smashes, launches;
+        private double smashDamage;
+        /** The planned rise of a launch, from the committed table: what a miss's fall is priced with. */
+        private static final double LAUNCH_PEAK = WindLift.vanilla().planningPeak();
+
+        private void giveUpSmash(String reason) {
+            if (smashGivenUp == null) smashGivenUp = reason;
+            smashing = Smash.OVER;
+            chase = null;
+            noPathSince = -1;
+        }
+
+        /**
+         * Mace smash: walk to within a few blocks of the target holding the mace, look straight down, jump and throw a
+         * wind charge at the top of the jump, drift toward the target on the way down and swing on the last airborne
+         * tick; on the ground again it is the melee weapon's fight. Anything the smash cannot do (no mace, no charge, a
+         * launch that will not go, a launch that would leave the body under the health floor, a blow that missed) is
+         * said loudly in the result and left to the plain fight, never retried in a loop.
+         */
+        private void smash(ServerPlayer player, LivingEntity target) {
+            switch (smashing) {
+                case CLOSE_IN -> closeIn(player, target);
+                case LAUNCH -> launch(player, target);
+                case AIR -> fall(player, target);
+                case OVER -> melee(player, target, tactic.melee());
+            }
+        }
+
+        /** Get the target to within the launch gap on foot; the mace and a charge are checked first. */
+        private void closeIn(ServerPlayer player, LivingEntity target) {
+            holdWeapon(player, params.weapon());
+            String lacking = carried(player, WindLogic.CHARGE) == null ? "no_charge"
+                    : CombatLogic.kind(heldId(player)) != CombatLogic.Kind.MACE ? "no_mace"
+                    : ++phaseTicks > WindLogic.CLOSE_IN_WALK ? "launch_late" : null;
+            if (lacking != null) { giveUpSmash(lacking); melee(player, target, tactic.melee()); return; }
+            double dx = target.getX() - player.getX(), dz = target.getZ() - player.getZ(), flat = Math.hypot(dx, dz);
+            if (flat > WindLogic.LAUNCH_GAP || !player.onGround()) {
+                aim(player, target);
+                approach(player, target);
+                return;
+            }
+            if (FightLogic.unsurvivable(LAUNCH_PEAK, LiveSense.fallBody(player))) {
+                giveUpSmash(FightLogic.UNSURVIVABLE);
+                melee(player, target, tactic.melee());
+                return;
+            }
+            if (flat > 1e-6) { lineX = dx / flat; lineZ = dz / flat; }
+            smashing = Smash.LAUNCH;
+            phaseTicks = 0;
+            thrown = false;
+            launchStruck = false;
+            launches++;
+            launch(player, target);
+        }
+
+        /** Look straight down, jump, and throw the charge once the jump has turned (WindLogic). */
+        private void launch(ServerPlayer player, LivingEntity target) {
+            var charge = carried(player, WindLogic.CHARGE);
+            if (charge == null || ++phaseTicks > WindLogic.LAUNCH_WAIT) {
+                giveUpSmash(charge == null ? "no_charge" : "launch_late");
+                melee(player, target, tactic.melee());
+                return;
+            }
+            BodyBuild.aim(player, FightLogic.yaw(lineX, lineZ), WindLogic.PITCH_DOWN);
+            player.setSprinting(false);
+            var step = WindLogic.decide(new WindLogic.View(WindLift.PLANNED, player.onGround(), player.getDeltaMovement().y,
+                    WindLogic.CHARGE.equals(heldId(player)), player.getCooldowns().isOnCooldown(charge)));
+            if (step.selectCharge()) BodyBuild.selectItem(player, WindLogic.CHARGE);
+            jump = step.jump();
+            if (step.throwNow()
+                    && player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND).consumesAction()) {
+                thrown = true;
+                smashing = Smash.AIR;
+                phaseTicks = 0;
+            }
+        }
+
+        /** The fall on the target: the mace in hand, drift toward it, swing on the last tick in reach, then the melee weapon. */
+        private void fall(ServerPlayer player, LivingEntity target) {
+            holdWeapon(player, params.weapon());
+            var view = smashView(player, target);
+            var act = SmashLogic.decide(view);
+            if (act.wield() == SmashLogic.Wield.MELEE) {  // landed
+                if (!launchStruck) giveUpSmash("missed"); else smashing = Smash.OVER;
+                melee(player, target, tactic.melee());
+                return;
+            }
+            player.setSprinting(false);
+            faceLine(player, target);
+            forward = act.move() == SmashLogic.Move.DRIFT ? 1 : -1;
+            if (act.strike() && player.isWithinEntityInteractionRange(target, 0)) {
+                float before = target.getHealth();
+                strike(player, target);
+                smashes++;
+                smashDamage += FightLogic.dealt(before, target.getHealth());
+                launchStruck = true;
+            }
+        }
+
+        /** Face along the line to the target, the pitch on the target. */
+        private void faceLine(ServerPlayer player, LivingEntity target) {
+            Vec3 eye = player.getEyePosition(), at = target.getBoundingBox().getCenter();
+            BodyBuild.aim(player, FightLogic.yaw(lineX, lineZ), PlacementLogic.pitchTo(at.x - eye.x, at.y - eye.y, at.z - eye.z));
+        }
+
+        /** One look at the fall for SmashLogic: everything measured along the line from the body to the target. */
+        private SmashLogic.View smashView(ServerPlayer player, LivingEntity target) {
+            double dx = target.getX() - player.getX(), dz = target.getZ() - player.getZ(), flat = Math.hypot(dx, dz);
+            if (flat > 1e-6) { lineX = dx / flat; lineZ = dz / flat; }  // steered at the target every tick
+            double gap = dx * lineX + dz * lineZ, lateral = -dx * lineZ + dz * lineX;
+            double seen = Double.NaN, lateralV = 0;
+            if (targetStep != null) {
+                seen = targetStep[0] * lineX + targetStep[1] * lineZ;
+                lateralV = -targetStep[0] * lineZ + targetStep[1] * lineX;
+            }
+            boolean chasing = target instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() == player;
+            boolean archer = target instanceof net.minecraft.world.entity.monster.RangedAttackMob
+                    && target.getMainHandItem().getItem() instanceof net.minecraft.world.item.ProjectileWeaponItem;
+            double speed = target.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED);
+            double intent = CritForecast.intent(chasing, archer, gap, Double.isNaN(seen) ? 0 : seen, speed);
+            if (Double.isNaN(seen)) seen = intent;  // a new target: as it heads
+            var motion = player.getDeltaMovement();
+            return new SmashLogic.View(player.onGround(), player.getY() - target.getY(), player.fallDistance, motion.y, gap,
+                    target.getBbWidth() / 2, lateral, lateralV, seen, intent, target.onGround(),
+                    motion.x * lineX + motion.z * lineZ, target.getBbHeight(), player.entityInteractionRange());
+        }
+
         /** Aim at the target; an enderman's legs, never its eyes (looking at them provokes it). */
         private void aim(ServerPlayer player, LivingEntity target) {
             if (!tactic.noGaze()) { aimAt(player, target); return; }
@@ -946,12 +1091,8 @@ final class BodyEntity {
             var velocity = player.getDeltaMovement();
             var pose = new RouteMotor.Pose(player.getX(), player.getY(), player.getZ(), velocity.x, velocity.z,
                     player.getYRot(), true, player.getFoodData().getFoodLevel());
-            Double next = stance(new RouteGeometry(reader.apply(player)), pose, cx, y, cz);
+            Double next = FightLogic.stance(new RouteGeometry(reader.apply(player)), pose, cx, y, cz, params.anchor(), params.leash());
             return next == null ? 0 : next > y ? 2 : 1;
-        }
-
-        private Double stance(RouteGeometry geometry, RouteMotor.Pose pose, int cx, double y, int cz) {
-            return FightLogic.stance(geometry, pose, cx, y, cz, params.anchor(), params.leash());
         }
 
         /**
@@ -1036,6 +1177,13 @@ final class BodyEntity {
             if (Double.isFinite(closest)) out.put("closest", round1(closest));
             if (!lanceMoves.isEmpty()) out.put("lance", new LinkedHashMap<>(lanceMoves));
             if (!chargeLog.isEmpty()) out.put("charge_log", chargeLog);
+            if ("smash".equals(tactic.style())) {
+                out.put("smashes", smashes);
+                out.put("smash_damage", Math.round(smashDamage * 10) / 10.0);
+                out.put("fall_taken", hurt.taken().getOrDefault("fall", 0.0));
+                out.put("launches", launches);
+                if (smashGivenUp != null) out.put("smash_given_up", smashGivenUp);
+            }
             if (requested != null) {
                 out.put("killed", kills.has(requested.toString()));
                 if (diedAt != null) out.put("at", diedAt);

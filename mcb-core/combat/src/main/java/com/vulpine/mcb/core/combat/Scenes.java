@@ -1,0 +1,69 @@
+package com.vulpine.mcb.core.combat;
+
+import com.vulpine.mcb.body.FallDamage;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
+
+/**
+ * Builds the {@link Scene} a fight is planned in from what the companion layer can see. One builder serves every
+ * place a fight is planned: the guard, the defender's guard layer and a commanded attack.
+ */
+public final class Scenes {
+    private static final String RESISTANCE = "minecraft:resistance", SLOW_FALLING = "minecraft:slow_falling";
+    /** A body stands this tall: its head clears the cell above its feet cell unaided, the rise has to clear the rest. */
+    private static final double BODY_HEIGHT = 1.8;
+    private static final double EPS = 1e-9;
+
+    private Scenes() {}
+
+    /**
+     * The body as a fall finds it, from its vitals. The armor's enchantments are not in the vitals, so a fall is priced
+     * as if none protected it: the plan errs toward fewer smashes, and the live body checks the exact fall again as it drops.
+     */
+    public static FallDamage.Body fallBody(Vitals vitals) {
+        int resistance = 0;
+        boolean slow = false;
+        for (Vitals.Effect effect : vitals.effects()) {
+            if (RESISTANCE.equals(effect.id())) resistance = Math.max(resistance, effect.amplifier() + 1);
+            if (SLOW_FALLING.equals(effect.id())) slow = true;
+        }
+        return new FallDamage.Body(vitals.health(), vitals.absorption(), FallDamage.SAFE_FALL, 1, 0, resistance, slow);
+    }
+
+    /** Whether a smash can be planned at all: a mace and a wind charge to lift the body. */
+    public static boolean wanted(Inventory inventory) {
+        return inventory.counts().getOrDefault(Weapons.MACE, 0) > 0 && inventory.counts().getOrDefault(WIND_CHARGE, 0) > 0;
+    }
+
+    /** The item that lifts the body. */
+    public static final String WIND_CHARGE = "minecraft:wind_charge";
+
+    /** As {@link #base(WorldView, Cell, Vitals, double, Burrow.Knowledge, WindLift)}, with the committed lift table. */
+    public static Scene base(WorldView world, Cell self, Vitals vitals, double healthFloor, Burrow.Knowledge knowledge) {
+        return base(world, self, vitals, healthFloor, knowledge, WindLift.vanilla());
+    }
+
+    /**
+     * The part of a scene that does not depend on the target: whether the column over a body at {@code self} is clear
+     * for the rise {@code table} gives (the cells its head passes through, from the second above its feet to the one
+     * the highest point reaches; an unknown cell counts as blocked), its own fall and the health a miss may not take
+     * it below. Add the target and the teammates the splash would reach with {@link Scene#at}.
+     */
+    public static Scene base(WorldView world, Cell self, Vitals vitals, double healthFloor, Burrow.Knowledge knowledge, WindLift table) {
+        Scene.Launch launch = clear(world, self, table.planningPeak(), knowledge) ? new Scene.Launch(table.planningPeak()) : null;
+        return new Scene(launch, fallBody(vitals), healthFloor, null, java.util.List.of());
+    }
+
+    private static boolean clear(WorldView view, Cell self, double peak, Burrow.Knowledge knowledge) {
+        ReachWorld world = new ReachWorld(view, knowledge.shapes(), knowledge.blocks());
+        int top = self.y() + (int) Math.floor(peak + BODY_HEIGHT - EPS);
+        for (int y = self.y() + 2; y <= top; y++) {
+            Cell at = new Cell(self.x(), y, self.z());
+            if (world.state(at) == null || !world.collision(at).isEmpty()) return false;
+        }
+        return true;
+    }
+}

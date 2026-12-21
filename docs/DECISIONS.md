@@ -518,7 +518,9 @@ design is [COMPANION_LLM_PLAN_2026-11-23.md](COMPANION_LLM_PLAN_2026-11-23.md).
   Weapon and armor materials are separate dropdowns (default iron) rather than
   one checkbox per tier per item, so diamond or netherite gear is one choice. A
   mace is not offered until the mod's `CombatLogic` knows its smash attack: a
-  kit part the bot cannot fight with would only make runs fail. Rejected: a
+  kit part the bot cannot fight with would only make runs fail. **Closed Dec 18:**
+  `CombatLogic` knows the smash (combat slice 2), so the mace is a kit part (with wind
+  charges as a utility item, `ui/src/kits.ts`, `src/mclab/arena_kits.py`). Rejected: a
   hand-written form per mission (it drifts from the scripts).
 - **A match waits for its people, who say `/mcb ready` (Nov 24).** Marc started a
   match naming himself before the server was up; the mod refused it at once
@@ -1782,3 +1784,23 @@ doing the rest of the prep, with nothing placed. Wanted (not built):
   block or air (overlapping builds) fails the job up front, before a tree is cut or a cell cleared, naming the cell and
   what is on it, and tells whoever asked: the lab driver's result, the player in game chat, or the MCP caller's job
   result.
+
+## The mace is an opener on a wind-charge launch, never a ledge hunt (December 18)
+
+- **Decision.** The bot swings the mace only for the first blow after a self-launch (a wind charge thrown at its own feet
+  while jumping; an elytra dive is the next lift), then swaps to the quickest held sword or axe to finish. It never walks to
+  a ledge, never pillars up, and never waits on a perch for a smash. `Lift` is `WIND` (`DIVE` reserved); `Perches`,
+  `Perch`, `Lift.LEDGE` and the perch search in `Scenes` are deleted.
+- **Why.** Marc's rule: a player does not walk to a ledge or build a pillar to smash one mob, because two axe crits on the
+  ground are faster. The mace earns its place only when a launch is nearly free: a wind charge in the bag turns flat ground
+  into a fall. `Tactics` takes the opener only when opener plus finisher kills sooner than the ground kill, so a strong
+  sword still wins its own fights.
+- **No charges, no smash; ceiling and friends checked.** Without a charge the fight is plain melee (no fallback walk to a
+  ledge). The planner checks headroom for the rise and refuses when a teammate is within 3.5 blocks of the impact. The same
+  scene builder serves `AttackJob`, `Guard`, `Defender` and `GuardLayer`, so a defending bot smashes too (abilities are
+  always on).
+- **The launch height is unmeasured.** The model reads one committed table (`knowledge/measured/wind_lift-26.3.json`, stand,
+  jump and sprint-jump peaks and the item cooldown) marked `measured: false`. `scripts/combat-trial.py --measure wind-lift
+  --repeat 20` launches a trial bot on flat ground, records peak height and cooldown per throw and rewrites the table. Until
+  the operator runs it the heights are estimates, and a launch that comes up short is a loud `smash_given_up`, not a cap.
+

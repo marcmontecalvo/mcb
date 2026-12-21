@@ -246,6 +246,8 @@ qualification round is owed for all of it. Where everything stands and what come
    `terrain_sections`; `CompanionBody` is a thin client (observe, op, trial, wear), and `body_ops`, `body_walk`
    and the Python `markers` are gone (the markers are Java now). Open: the live check scripts moved to `jobs_client.walk` (see IMPLEMENTED) are
    unrun. (The `sections` preset went in chunk D2: there is one awareness profile now.)
+   Combat abilities (`design/COMBAT_ABILITIES_2026-12-18.md`, movement half `#118`): slices 0, 1a, 1b done; slice
+   2+3 (mace opener on a wind-charge launch, never a ledge walk) in progress.
 9. People building alongside bots: simulator scenarios with the scripted human, then manual
    testing in the lab world.
 10. Then delete the remaining Python build, supply, gather, companion-body and combat

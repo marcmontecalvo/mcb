@@ -7,6 +7,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.body.FallDamage;
+import com.vulpine.mcb.core.body.FightOrder.Lift;
 import com.vulpine.mcb.core.body.FightOrder.Style;
 import com.vulpine.mcb.core.body.FightOrder.Tactic;
 import com.vulpine.mcb.core.body.Inventory;
@@ -580,5 +582,207 @@ class TacticsTest {
         Plan p = Tactics.orderedTactic(M + "warden", ARENA_KIT, true, true);
         assertEquals(Style.MELEE, style(p));  // the ordered fallback, not a shot at a warden
         assertTrue(Tactics.rangedTactic(M + "warden", ARENA_KIT, true).isEmpty());
+    }
+
+
+    // --- the mace as an opener on a wind-charge launch (COMBAT_ABILITIES §3.2, decided Dec 18) ---------------------------
+
+    private static final Point AT = new Point(0.5, 64, 0.5);
+
+    /** A body with room to rise {@code peak} blocks on a wind charge, a target beside it, no teammate near. */
+    private static Scene lifted(double peak) {
+        return new Scene(new Scene.Launch(peak), FallDamage.Body.HEALTHY, FallDamage.HEALTH_FLOOR, AT, List.of());
+    }
+
+    private static Scene liftedWith(double peak, FallDamage.Body body, List<Point> teammates) {
+        return new Scene(new Scene.Launch(peak), body, FallDamage.HEALTH_FLOOR, AT, teammates);
+    }
+
+    private static Plan smashOf(String target, Inventory inventory, Scene scene) {
+        return Tactics.tactic(Foe.of(M + target), inventory, false, scene);
+    }
+
+    @Test
+    void aMaceAndASwordOnFlatGroundWithNoRoomTakeTheSword() {
+        Inventory kit = inv("mace", "iron_sword", "wind_charge");
+        assertEquals(M + "iron_sword", smashOf("zombie", kit, Scene.NONE).weapon());
+        assertEquals(Style.MELEE, style(smashOf("zombie", kit, Scene.NONE)));
+        assertEquals(M + "iron_sword", tactic("zombie", kit).weapon());  // the guard's default has no scene either
+        Scene capped = new Scene(null, FallDamage.Body.HEALTHY, FallDamage.HEALTH_FLOOR, AT, List.of());
+        assertEquals(M + "iron_sword", smashOf("zombie", kit, capped).weapon());  // a ceiling over the body
+    }
+
+    @Test
+    void aMaceAloneOnTheFlatIsAClubThatCrits() {
+        Plan t = smashOf("zombie", inv("mace"), Scene.NONE);
+        assertEquals(M + "mace", t.weapon());
+        assertEquals(Style.MELEE, style(t));
+        assertTrue(t.tactic().crit());
+        assertNull(t.tactic().lift());
+    }
+
+    @Test
+    void aMaceAndAChargeOnFlatGroundAreAWindSmash() {
+        Plan t = smashOf("zombie", inv("mace", "wind_charge"), lifted(7));
+        assertEquals(Style.SMASH, style(t));
+        assertEquals(M + "mace", t.weapon());
+        assertEquals(Lift.WIND, t.tactic().lift());
+        assertFalse(t.tactic().crit());
+        assertNull(t.tactic().melee(), "the mace is all it holds");
+    }
+
+    @Test
+    void noChargeIsNoSmashWhateverTheRoom() {
+        Plan t = smashOf("zombie", inv("mace"), lifted(7));
+        assertEquals(Style.MELEE, style(t));
+        assertEquals(M + "mace", t.weapon());
+        assertEquals(Style.MELEE, style(smashOf("zombie", inv("mace", "iron_sword"), lifted(7))));
+    }
+
+    @Test
+    void theBodyNeverWalksToALedgeOrBuildsAPillar() {
+        assertEquals(List.of(Lift.WIND), List.of(Lift.values()));
+        for (var component : Tactic.class.getRecordComponents()) assertNotEquals("perch", component.getName());
+        assertNull(Tactic.MELEE.lift());
+    }
+
+    @Test
+    void theQuickestSwordOrAxeFinishesWhatTheBlowLeaves() {
+        // a ravager (100 health) outlives the one blow; a stone sword's hits then finish it sooner than the mace's
+        Plan t = smashOf("ravager", inv("mace", "stone_sword", "wind_charge"), lifted(7));
+        assertEquals(Style.SMASH, style(t));
+        assertEquals(M + "mace", t.weapon());
+        assertEquals(M + "stone_sword", t.tactic().melee());
+    }
+
+    @Test
+    void anOpenerThatDoesNotBeatTheGroundKillIsNotTaken() {
+        // a diamond sword's two crits kill a zombie in 12.5 ticks: the lift alone takes longer
+        Plan t = smashOf("zombie", inv("mace", "diamond_sword", "wind_charge"), lifted(7));
+        assertEquals(Style.MELEE, style(t));
+        assertEquals(M + "diamond_sword", t.weapon());
+    }
+
+    @Test
+    void aLaunchTooLowForASmashIsNoSmash() {
+        // fallDistance must exceed 1.5 where the blow lands: the peak less the strike slack
+        Inventory kit = inv("mace", "wind_charge");
+        assertEquals(Style.MELEE, style(smashOf("zombie", kit, lifted(1))));
+        assertEquals(Style.MELEE, style(smashOf("zombie", kit, lifted(2))));  // 2 - 0.5 = 1.5
+        assertEquals(Style.SMASH, style(smashOf("zombie", kit, lifted(3))));
+    }
+
+    @Test
+    void aSmashWhoseMissWouldTakeTheBodyBelowTheFloorIsNotTaken() {
+        // an 8-block drop costs 5 points: 10 health would be left at 5, under the floor
+        Inventory kit = inv("mace", "stone_sword", "wind_charge");
+        FallDamage.Body hurt = FallDamage.Body.HEALTHY.withHealth(10);
+        assertEquals(Style.MELEE, style(Tactics.tactic(Foe.of(M + "vindicator"), kit, false, liftedWith(8, hurt, List.of()))));
+        assertEquals(Style.SMASH, style(Tactics.tactic(Foe.of(M + "vindicator"), kit, false, liftedWith(8, FallDamage.Body.HEALTHY, List.of()))));
+        // feather falling takes the points back
+        FallDamage.Body padded = new FallDamage.Body(10, 0, FallDamage.SAFE_FALL, 1, 12, 0, false);
+        assertEquals(Style.SMASH, style(Tactics.tactic(Foe.of(M + "vindicator"), kit, false, liftedWith(8, padded, List.of()))));
+    }
+
+    @Test
+    void aTeammateWithinTheSmashSplashOfTheTargetStopsTheSmash() {
+        Inventory kit = inv("mace", "wind_charge");
+        assertEquals(Style.MELEE, style(Tactics.tactic(Foe.of(M + "zombie"), kit, false,
+                liftedWith(7, FallDamage.Body.HEALTHY, List.of(new Point(3.9, 64, 0.5))))));  // 3.4 away
+        assertEquals(Style.SMASH, style(Tactics.tactic(Foe.of(M + "zombie"), kit, false,
+                liftedWith(7, FallDamage.Body.HEALTHY, List.of(new Point(4.2, 64, 0.5))))));  // 3.7 away
+    }
+
+    @Test
+    void anArmoredPlayerIsSmashedWhenTheSwordIsHopelessAgainstTheArmor() {
+        Foe diamond = new Foe(PLAYER, new Armor(20, 8, 0));
+        Stack charges = new Stack(2, M + "wind_charge", 4);
+        Inventory breach = bag(stack(0, "mace", Map.of(M + "breach", 4)), stack(1, "netherite_sword", Map.of()), charges);
+        Inventory plain = bag(stack(0, "mace", Map.of()), stack(1, "netherite_sword", Map.of()), charges);
+        Scene scene = lifted(8);
+        Plan smash = Tactics.tactic(diamond, breach, false, scene);
+        assertEquals(Style.SMASH, style(smash));  // all 21 through: a 20-health player in one blow
+        assertEquals(M + "netherite_sword", smash.tactic().melee());
+        assertEquals(M + "mace", smash.weapon());
+        // a plain mace's blow is cut by the armor, but the netherite sword's swings are cut as much: the opener still beats them
+        Plan plainSmash = Tactics.tactic(diamond, plain, false, scene);
+        assertEquals(Style.SMASH, style(plainSmash));
+        assertEquals(M + "netherite_sword", plainSmash.tactic().melee());
+        // and with no charge to rise on, the armored player is swung at
+        Inventory grounded = bag(stack(0, "mace", Map.of()), stack(1, "netherite_sword", Map.of()));
+        assertNotEquals(Style.SMASH, style(Tactics.tactic(diamond, grounded, false, scene)));
+    }
+
+    @Test
+    void aPlayerTargetIsSmashedAsAMobIs() {
+        assertEquals(Style.SMASH, style(smashOf("player", inv("mace", "wind_charge"), lifted(7))));
+    }
+
+    @Test
+    void mobsThatKeepTheirDistanceOrBlowUpAreNeverSmashed() {
+        Scene scene = lifted(7);
+        for (String type : List.of("skeleton", "stray", "pillager", "creeper", "ghast", "blaze")) {
+            Plan t = Tactics.tactic(Foe.of(M + type), inv(16, "mace", "bow", "iron_sword", "wind_charge"), false, scene);
+            assertTrue(t.avoids() || style(t) != Style.SMASH, type);
+        }
+        // a skeleton met with only a mace is clubbed, not dropped on
+        assertNotEquals(Style.SMASH, style(smashOf("skeleton", inv("mace", "wind_charge"), scene)));
+    }
+
+    @Test
+    void aRavagerAndAVindicatorAreSmashedBeforeAnythingElse() {
+        Scene scene = lifted(8);
+        // fall 7.5: 6 + 12 + 9 = 27: a vindicator (24) in one blow, sooner than a stone sword's crits
+        assertEquals(Style.SMASH, style(smashOf("vindicator", inv("mace", "stone_sword", "wind_charge"), scene)));
+        // an iron sword's two crit intervals kill it sooner than the lift and the fall take
+        assertEquals(Style.MELEE, style(smashOf("vindicator", inv("mace", "iron_sword", "wind_charge"), scene)));
+        // a ravager (100): the smash opens, even with a shield and a bow in the bag
+        Plan ravager = Tactics.tactic(Foe.of(M + "ravager"), inv(16, "mace", "bow", "shield", "stone_sword", "wind_charge"), false, scene);
+        assertEquals(Style.SMASH, style(ravager));
+    }
+
+    @Test
+    void aBowStillShootsAMobTheMaceCouldOnlyClubWithoutALift() {
+        Plan t = smashOf("zombie", inv(16, "mace", "bow"), Scene.NONE);
+        assertEquals(M + "mace", t.weapon());  // melee first: a zombie closes in
+        assertEquals(Style.MELEE, style(t));
+    }
+
+    @Test
+    void anOrderedFightWithAMaceSmashesAWardenAndAnythingItWouldAvoid() {
+        Inventory kit = inv("mace", "wooden_sword", "wind_charge");
+        // (Profiles.health knows no warden: the default 20, so the one blow is priced as a kill)
+        Plan p = Tactics.orderedTactic(Foe.of(M + "warden"), kit, false, false, lifted(8));
+        assertEquals(Style.SMASH, style(p));
+        // without a lift it is the ordinary ordered melee
+        assertEquals(Style.MELEE, style(Tactics.orderedTactic(Foe.of(M + "warden"), kit, false, false, Scene.NONE)));
+        assertEquals(Style.MELEE, style(Tactics.orderedTactic(Foe.of(M + "warden"), kit, false, false)));
+    }
+
+    @Test
+    void anOrderedMaceIsSmashedWhenItBeatsTheSwingAndOtherwiseSwung() {
+        Inventory kit = inv("mace", "iron_sword", "wind_charge");
+        Plan smash = Tactics.forcedTactic(M + "mace", Foe.of(M + "vindicator"), kit, false, lifted(8)).orElseThrow();
+        assertEquals(Style.SMASH, style(smash));
+        assertEquals(M + "iron_sword", smash.tactic().melee());
+        Plan club = Tactics.forcedTactic(M + "mace", Foe.of(M + "zombie"), kit, false, Scene.NONE).orElseThrow();
+        assertEquals(plan("mace", Style.MELEE, true, true, 0, 0, null), club);
+        // another named weapon is not a smash
+        assertEquals(Style.MELEE, style(Tactics.forcedTactic(M + "iron_sword", Foe.of(M + "zombie"), kit, false, lifted(8)).orElseThrow()));
+    }
+
+    @Test
+    void aSceneKnowsWhoStandsInTheSplash() {
+        Scene crowded = liftedWith(7, FallDamage.Body.HEALTHY, List.of(new Point(3.0, 64, 0.5)));
+        assertTrue(crowded.crowded());
+        assertFalse(lifted(7).crowded());
+        assertFalse(Scene.NONE.crowded());
+        assertNull(Scene.NONE.launch());
+    }
+
+    @Test
+    void theSmashStepNeedsAMaceInTheBag() {
+        assertEquals(Style.MELEE, style(smashOf("zombie", inv("iron_sword", "wind_charge"), lifted(7))));
+        assertEquals(Style.MELEE, style(smashOf("zombie", inv("iron_sword", "iron_axe", "wind_charge"), lifted(7))));
     }
 }

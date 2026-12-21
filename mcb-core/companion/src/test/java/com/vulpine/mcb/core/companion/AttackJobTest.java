@@ -52,6 +52,7 @@ class AttackJobTest {
         final String state;
         final int index;
         final List<Mob> mobs;
+        List<Participant> people = List.of();
 
         Match(String state, int index, Mob... mobs) {
             this.state = state;
@@ -59,12 +60,18 @@ class AttackJobTest {
             this.mobs = List.of(mobs);
         }
 
+        /** The same match with these bodies in it. */
+        Match with(Participant... who) {
+            people = List.of(who);
+            return this;
+        }
+
         @Override public String mode() { return "waves"; }
         @Override public String state() { return state; }
         @Override public int waveIndex() { return index; }
         @Override public int waves() { return 2; }
         @Override public List<Mob> waveMobs() { return mobs; }
-        @Override public List<Participant> participants() { return List.of(); }
+        @Override public List<Participant> participants() { return people; }
         @Override public List<TeamMob> teamMobs() { return List.of(); }
     }
 
@@ -482,6 +489,93 @@ class AttackJobTest {
         assertEquals(BOW, order.weapon());
         assertEquals(SWORD, order.tactic().melee());
         assertEquals(Style.SNIPE, order.tactic().style());
+    }
+
+    // --- a mace smash: the opener on a wind-charge launch -----------------------------
+
+    private static final String MACE = M + "mace";
+    private static final String CHARGE = M + "wind_charge";
+    private static final String STONE_SWORD = M + "stone_sword";
+    private static final String VINDICATOR = M + "vindicator";
+
+    /** Open sky over the body's column: the rise a wind charge gives has room. */
+    private void openSky() {
+        for (int y = 64; y <= 90; y++) rig.world.set(new Cell(0, y, 0), "minecraft:air");
+    }
+
+    private void vindicatorAhead() {
+        openSky();
+        rig.seen.add(foe("v1", VINDICATOR, 6.5));
+    }
+
+    @Test
+    void aMaceAndAChargeSmashAVindicatorFromTheAirThenSwingTheSword() {
+        vindicatorAhead();
+        bot.inventory(held(STONE_SWORD, MACE, CHARGE));
+        fights.add(kill(1));
+        run(target("mob", VINDICATOR));
+        FightOrder order = orders().getFirst();
+        assertEquals(MACE, order.weapon(), String.valueOf(order));
+        assertEquals(Style.SMASH, order.tactic().style());
+        assertEquals(FightOrder.Lift.WIND, order.tactic().lift());
+        assertEquals(STONE_SWORD, order.tactic().melee());
+    }
+
+    @Test
+    void withoutAChargeTheMaceIsSwung() {
+        vindicatorAhead();
+        bot.inventory(held(STONE_SWORD, MACE));
+        fights.add(kill());
+        run(target("mob", VINDICATOR));
+        assertNotEquals(Style.SMASH, orders().getFirst().tactic().style());
+    }
+
+    @Test
+    void withoutAMaceTheChargeIsNotThrown() {
+        vindicatorAhead();
+        bot.inventory(held(STONE_SWORD, CHARGE));
+        fights.add(kill());
+        run(target("mob", VINDICATOR));
+        assertNotEquals(Style.SMASH, orders().getFirst().tactic().style());
+    }
+
+    @Test
+    void aCeilingOverTheBodyLeavesNoRoomToRise() {
+        vindicatorAhead();
+        rig.world.set(new Cell(0, 70, 0), "minecraft:stone");
+        bot.inventory(held(STONE_SWORD, MACE, CHARGE));
+        fights.add(kill());
+        run(target("mob", VINDICATOR));
+        assertNotEquals(Style.SMASH, orders().getFirst().tactic().style());
+    }
+
+    @Test
+    void anUnknownSkyOverTheBodyCountsAsBlocked() {
+        vindicatorAhead();
+        rig.world.unload(new Cell(0, 70, 0));  // a cell of the column that is not loaded
+        bot.inventory(held(STONE_SWORD, MACE, CHARGE));
+        fights.add(kill());
+        run(target("mob", VINDICATOR));
+        assertNotEquals(Style.SMASH, orders().getFirst().tactic().style());
+    }
+    private FightOrder arenaFight(MatchView.Participant... others) {
+        openSky();
+        bot.inventory(held(STONE_SWORD, MACE, CHARGE));
+        arenaHere = "pit";
+        views.add(new Match("running", 0, mob("v1", VINDICATOR, 6.5)).with(others));
+        views.add(new Match("won", 1));
+        fights.add(kill());
+        run(Map.of("target", Map.of("arena", true)));
+        return orders().getFirst();
+    }
+    @Test
+    void aTeammateInTheSplashStopsTheSmashAndOneOutsideItDoesNot() {
+        assertEquals(Style.SMASH, arenaFight(new MatchView.Participant("u-mate", "mate", "red", true, new Point(20.5, 64, 0.5))).tactic().style());
+    }
+
+    @Test
+    void aTeammateInTheSplashStopsTheSmash() {
+        assertNotEquals(Style.SMASH, arenaFight(new MatchView.Participant("u-mate", "mate", "red", true, new Point(8.5, 64, 0.5))).tactic().style());
     }
 
     // --- a trident -------------------------------------------------------------------

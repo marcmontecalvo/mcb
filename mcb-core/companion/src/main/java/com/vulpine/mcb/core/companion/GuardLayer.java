@@ -9,6 +9,8 @@ import com.vulpine.mcb.core.combat.Guard;
 import com.vulpine.mcb.core.combat.GuardAction;
 import com.vulpine.mcb.core.combat.GuardAction.Kind;
 import com.vulpine.mcb.core.combat.Point;
+import com.vulpine.mcb.core.combat.Scene;
+import com.vulpine.mcb.core.combat.Scenes;
 import com.vulpine.mcb.core.combat.Tactics;
 import com.vulpine.mcb.core.combat.TargetPicker.Person;
 import com.vulpine.mcb.core.combat.TargetPicker.Sighting;
@@ -287,16 +289,27 @@ public final class GuardLayer {
             weapons = weaponsNear(body.id(), base, s);
         }
         boolean night = sky.timeOfDay(body) % 24000 >= 12000;
+        Scene scene = scene(body, pose, inventory, s);
         Guard.Situation situation = new Guard.Situation(body.vitals(), at, seen, inventory, null, base, weapons, true, night,
-            s.defender.canHeal(), s.defender.outOfReach(tick), loyal);
+            s.defender.canHeal(), s.defender.outOfReach(tick), loyal, scene);
         GuardAction action = Guard.decide(situation, s.policy);
         // the burrow is planned only when it is the choice, as the Python guard did: a plan per tick is wasted work
         if (action.kind() == Kind.BURROW && !s.defender.canBurrow()) {
             situation = new Guard.Situation(situation.vitals(), at, seen, inventory, null, base, weapons, false, night,
-                situation.canHeal(), situation.outOfReach(), loyal);
+                situation.canHeal(), situation.outOfReach(), loyal, scene);
             action = Guard.decide(situation, s.policy);
         }
         return action;
+    }
+
+    /**
+     * What a wind-charge smash needs that does not depend on the foe: room above the body and its own fall. The column is
+     * read only when a mace and a charge are held (the check is not free); the guard adds each threat and the allies near it.
+     */
+    private Scene scene(Body body, Pose pose, Inventory inventory, State s) {
+        if (!Scenes.wanted(inventory)) return Scene.NONE;
+        Cell self = new Cell((int) Math.floor(pose.x()), (int) Math.floor(pose.y() + 1e-6), (int) Math.floor(pose.z()));
+        return Scenes.base(feeds.apply(body).world(), self, body.vitals(), s.policy.floorHealth(), knowledge);
     }
 
     private List<Guard.Stocked> weaponsNear(String id, Point base, State s) {

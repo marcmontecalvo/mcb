@@ -23,10 +23,12 @@ final class CombatLogic {
     /** A thrown trident: TridentItem releases after 10 ticks of use, at 2.5 a tick (no Riptide); an arrow's drag and drop. */
     static final int TRIDENT_DRAW = 10;
     static final double TRIDENT_SPEED = 2.5;
-    private static final Set<String> STYLES = Set.of("melee", "poke", "lance", "hit_and_back", "snipe", "throw", "hunt");
+    private static final Set<String> STYLES = Set.of("melee", "poke", "lance", "hit_and_back", "snipe", "throw", "hunt", "smash");
+    /** The lifts a smash may name (FightOrder.Lift, lowercase). */
+    static final Set<String> LIFTS = Set.of("wind");
 
     enum Kind {
-        SWORD, AXE, SPEAR, TRIDENT, BOW, OTHER;
+        SWORD, AXE, SPEAR, TRIDENT, BOW, MACE, OTHER;
         /** Swung through Player.attack, which can crit whatever is held; a spear jab and an arrow cannot. */
         boolean crits() { return this != SPEAR && this != BOW; }
     }
@@ -38,11 +40,17 @@ final class CombatLogic {
         if (item.endsWith("_spear")) return Kind.SPEAR;
         if (item.equals("minecraft:trident")) return Kind.TRIDENT;
         if (item.equals("minecraft:bow")) return Kind.BOW;
+        if (item.equals("minecraft:mace")) return Kind.MACE;
         return Kind.OTHER;
     }
 
-    /** keepMin/keepMax are 0 without a stand-off band. */
-    record Tactic(String style, boolean crit, boolean sweep, double keepMin, double keepMax, String melee, boolean noGaze) {}
+    /** keepMin/keepMax are 0 without a stand-off band. A smash names the lift that launches it (today only a wind charge). */
+    record Tactic(String style, boolean crit, boolean sweep, double keepMin, double keepMax, String melee, boolean noGaze,
+                  String lift) {
+        Tactic(String style, boolean crit, boolean sweep, double keepMin, double keepMax, String melee, boolean noGaze) {
+            this(style, crit, sweep, keepMin, keepMax, melee, noGaze, null);
+        }
+    }
 
     static final Tactic DEFAULT = new Tactic("melee", true, true, 0, 0, null, false);
 
@@ -78,8 +86,17 @@ final class CombatLogic {
                 throw new BodyActions.Fail("bad_request");
             melee = m.getAsString();
         }
-        return new Tactic(t.get("style").getAsString(), flag(t, "crit", false), flag(t, "sweep", true), min, max, melee,
-                flag(t, "no_gaze", false));
+        var style = t.get("style").getAsString();
+        String lift = null;
+        if (t.has("lift")) {
+            var l = t.get("lift");
+            if (!l.isJsonPrimitive() || !l.getAsJsonPrimitive().isString() || !LIFTS.contains(l.getAsString()))
+                throw new BodyActions.Fail("bad_request");
+            lift = l.getAsString();
+        }
+        // Only a smash lifts, and a smash cannot do without its lift.
+        if (style.equals("smash") != (lift != null)) throw new BodyActions.Fail("bad_request");
+        return new Tactic(style, flag(t, "crit", false), flag(t, "sweep", true), min, max, melee, flag(t, "no_gaze", false), lift);
     }
 
     enum Act { NONE, JUMP, STRIKE, SPRINT_STRIKE }

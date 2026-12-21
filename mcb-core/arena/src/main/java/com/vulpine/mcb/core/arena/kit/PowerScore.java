@@ -33,6 +33,7 @@ public record PowerScore(int score, String tier, Map<String, Integer> breakdown,
         boolean infinityBow = false;
         boolean crossbow = false;
         boolean mace = false;
+        boolean windCharge = false;
         boolean totem = false;
         boolean lingering = false;
         boolean bow = false;
@@ -78,6 +79,7 @@ public record PowerScore(int score, String tier, Map<String, Integer> breakdown,
                     potions += (strong ? 4 : 3) * entry.count();
                     lingering |= item.id().equals("minecraft:lingering_potion");
                 }
+                case "utility" -> windCharge |= item.category().equals("wind_charge");
                 default -> { }
             }
         }
@@ -103,7 +105,15 @@ public record PowerScore(int score, String tier, Map<String, Integer> breakdown,
 
         var notes = new ArrayList<String>();
         if (crossbow) notes.add("Bots have limited crossbow support; humans can use it normally.");
-        if (mace) notes.add("Bots have limited mace support (no aerial smash); best for human players.");
+        if (mace && windCharge) {
+            notes.add("Bots open with a mace smash on a wind-charge launch, then switch to their sword or axe; "
+                    + "with no charges left they swing the mace.");
+        } else if (mace) {
+            notes.add("Bots swing a mace like a club; add wind charges for the smash opener "
+                    + "(they never walk to a ledge for it).");
+        } else if (windCharge) {
+            notes.add("Wind charges are only thrown by bots carrying a mace.");
+        }
         if (totem) notes.add("Totem of Undying triggers automatically in offhand; bots prefer a shield.");
         if (lingering) notes.add("Bots may not optimally throw lingering potions.");
         if ((bow || crossbow) && arrows == 0 && !infinityBow) notes.add("Ranged weapon included without arrows.");

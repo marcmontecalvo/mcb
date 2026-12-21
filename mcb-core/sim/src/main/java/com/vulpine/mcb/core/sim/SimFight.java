@@ -27,12 +27,29 @@ final class SimFight {
     private static final int GIVE_UP = 40, REPLAN = 20, CHASE = 24, TURN = 60;
     private static final int[][] WAYS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
+    /**
+     * A smash on a wind-charge launch: the walk to within a jump of the target, the jump and the charge popped at the top
+     * of it, the fall onto the target; once it is over (or given up) the fight is plain melee with the finisher.
+     */
+    private enum Phase { CLOSE_IN, LAUNCH, AIR, OVER }
+
+    /** Ticks to get within a jump of the target, and to get off the ground once there; past either the smash is given up, loudly. */
+    private static final int CLOSE_IN_WALK = 300, LAUNCH_WAIT = 40;
+    /** The launch is from this far (blocks, level) of the target; in the air the body drifts toward it until within {@link #OVER_IT}. */
+    private static final double LAUNCH_GAP = 3, OVER_IT = .8;
+    /** The jump has turned (vertical speed at most this) when the charge is popped. */
+    private static final double APEX = .1;
+    /** Gravity and drag a tick: the next tick's fall, to strike on the last one before landing. */
+    private static final double GRAVITY = .08, DRAG = .98;
+
     private final SimBody body;
     private final FightOrder order;
     private final SimCreature target;
-    private String weapon;
-    private int ticks, charged, hits;
-    private double dealt, closest = FightReport.NONE;
+    private final double fallStart;
+    private Phase phase = Phase.OVER;
+    private String weapon, smashGivenUp = "";
+    private int ticks, charged, hits, smashes, phaseTicks;
+    private double dealt, smashDamage, closest = FightReport.NONE, launchY;
     private boolean killed;
     private FightReport.At where;
     private Controls controls = Controls.STOP;
@@ -44,13 +61,27 @@ final class SimFight {
         this.body = body;
         this.order = order;
         this.target = target;
+        fallStart = body.physics().fallTaken();
+        if (order.tactic().style() == FightOrder.Style.SMASH) {
+            if (body.items().count(SimWeapons.MACE) == 0) smashGivenUp = "no_mace";
+            else if (body.items().count(SimWeapons.WIND_CHARGE) == 0) smashGivenUp = "no_charge";
+            else phase = Phase.CLOSE_IN;
+        }
         pathTick = -REPLAN;
         hold();
     }
 
-    /** Holds the ordered weapon while carried, else the best one; a change makes the next blow charge afresh. */
+    /**
+     * Holds the ordered weapon while carried (the mace through a smash, the melee weapon after it), else the best one; a
+     * change makes the next blow charge afresh.
+     */
     private void hold() {
-        String best = order.weapon() != null && body.items().count(order.weapon()) > 0 ? order.weapon() : SimWeapons.best(body.items());
+        String wanted = order.weapon();
+        String melee = order.tactic().melee();
+        if (order.tactic().style() == FightOrder.Style.SMASH && phase == Phase.OVER && melee != null && body.items().count(melee) > 0) {
+            wanted = melee;
+        }
+        String best = wanted != null && body.items().count(wanted) > 0 ? wanted : SimWeapons.best(body.items());
         if (Objects.equals(best, weapon)) return;
         weapon = best;
         charged = 0;
@@ -59,7 +90,9 @@ final class SimFight {
 
     /** What the fight counted so far. Crits are not simulated, and no arrows fly. */
     FightReport report() {
-        return new FightReport(killed ? 1 : 0, killed, where, hits, 0, Math.round(dealt * 10) / 10.0, 0, ticks, closest, "");
+        var details = new FightReport.Details(null, "", 0, 0, 0, Map.of(), Map.of(), null, Map.of(), List.of(),
+            smashes, Math.round(smashDamage * 10) / 10.0, Math.round((body.physics().fallTaken() - fallStart) * 10) / 10.0, smashGivenUp);
+        return new FightReport(killed ? 1 : 0, killed, where, hits, 0, Math.round(dealt * 10) / 10.0, 0, ticks, closest, "", details);
     }
 
     /** What the body holds this tick. */
@@ -78,7 +111,8 @@ final class SimFight {
         if (closest == FightReport.NONE || distance < closest) closest = distance;
         if (distance > order.radius()) return "done";
         hold();
-        if (BodyOps.touches(body, target) != null) return approach(distance);
+        if (phase != Phase.OVER && smash()) return killed ? "done" : null;
+        if (BodyOps.touches(body, target) != null) return approach(target.feet(), false, distance);
         lostAt = -1;
         controls = face(target.at(), 0, false);
         if (SimWeapons.strength(weapon, charged) > STRONG) strike();
@@ -104,8 +138,83 @@ final class SimFight {
         return "";
     }
 
+    /**
+     * One tick of a wind-charge smash: the walk to within a jump of the target, the jump and the charge popped at its top,
+     * and the blow on the last tick of the fall before landing. False once the smash is over or given up, so the same tick
+     * carries on as melee.
+     */
+    private boolean smash() {
+        phaseTicks++;
+        var legs = body.physics();
+        Vec at = target.at();
+        double gap = Math.hypot(at.x() - legs.x(), at.z() - legs.z());
+        if (phase == Phase.CLOSE_IN) {
+            if (gap <= LAUNCH_GAP && legs.onGround()) {
+                phase = Phase.LAUNCH;
+                phaseTicks = 0;
+                path = List.of();
+            } else {
+                if (phaseTicks > CLOSE_IN_WALK) return giveUp("launch_late");
+                String why = approach(target.feet(), false, gap);
+                return why == null || giveUp("no_route");
+            }
+        }
+        if (phase == Phase.LAUNCH) {
+            if (phaseTicks > LAUNCH_WAIT) return giveUp("launch_late");
+            if (legs.onGround()) {
+                launchY = legs.y();
+                controls = face(at, 0, true);
+            } else if (legs.vy() <= APEX) {
+                body.items().remove(SimWeapons.WIND_CHARGE, 1);
+                legs.launch(Math.max(0, SimWeapons.WIND_PEAK - (legs.y() - launchY)));
+                phase = Phase.AIR;
+                controls = face(at, 0, false);
+            } else {
+                controls = face(at, 0, true);
+            }
+            return true;
+        }
+        boolean air = !legs.onGround();
+        if (!air) {  // down again without a blow: the target moved off, the fight goes on as melee
+            smashGivenUp = "missed";
+            phase = Phase.OVER;
+            return false;
+        }
+        double fall = legs.fallDistance();
+        if (air && fall > SimWeapons.SMASH_MIN_FALL && BodyOps.touches(body, target) == null && landsNext(legs)) {
+            strike(SimWeapons.smashBonus(fall));
+            smashes++;
+            legs.forgiveFall();
+            phase = Phase.OVER;
+            return true;
+        }
+        controls = face(at, gap > OVER_IT ? 1 : 0, false);  // in the air it drifts over the target and brakes there
+        return true;
+    }
+
+    /** Whether the next tick of the fall reaches the target's own footing: the last chance for a blow in the air. */
+    private boolean landsNext(com.vulpine.mcb.core.sim.physics.PlayerPhysics legs) {
+        double next = (legs.vy() - GRAVITY) * DRAG;
+        return legs.y() + next <= target.at().y();
+    }
+
+    /** The smash is called off, and the reason kept for the report; the fight goes on as melee. Always false. */
+    private boolean giveUp(String why) {
+        phase = Phase.OVER;
+        smashGivenUp = why;
+        path = List.of();
+        pathTick = -REPLAN;
+        lostAt = -1;
+        return false;
+    }
+
     private void strike() {
-        double damage = SimWeapons.damage(weapon, charged);
+        strike(0);
+    }
+
+    private void strike(double bonus) {
+        double damage = SimWeapons.damage(weapon, charged) + bonus;
+        if (bonus > 0) smashDamage += damage;
         charged = 0;
         body.exhaust(ATTACK_EXHAUSTION);
         for (int i = SimWeapons.wear(weapon); i > 0; i--) body.items().wear(weapon);
@@ -119,9 +228,9 @@ final class SimFight {
     }
 
     /** A step along the way to it; with none the body holds still and lets it come for a while. */
-    private String approach(double distance) {
+    private String approach(Cell goal, boolean exact, double distance) {
         if (ticks - pathTick >= REPLAN) {
-            path = new ArrayList<>(way(body.feet(), target.feet()));
+            path = new ArrayList<>(way(body.feet(), goal, exact));
             pathTick = ticks;
         }
         while (!path.isEmpty() && near(path.getFirst())) path.removeFirst();
@@ -151,15 +260,18 @@ final class SimFight {
         return new Controls(Math.abs(turn) > TURN ? 0 : forward, turn, jump, forward > 0, false);
     }
 
-    /** The shortest walk over standable cells, a step up or down at a time; empty when there is none. */
-    private List<Cell> way(Cell from, Cell goal) {
+    /**
+     * The shortest walk over standable cells, a step up or down at a time, to beside the goal (to the goal itself when
+     * {@code exact}); empty when there is none.
+     */
+    private List<Cell> way(Cell from, Cell goal, boolean exact) {
         Map<Cell, Cell> came = new HashMap<>();
         var queue = new ArrayDeque<Cell>();
         came.put(from, from);
         queue.add(from);
         while (!queue.isEmpty()) {
             Cell at = queue.poll();
-            if (at.distanceSquared(goal) <= 1) {
+            if (exact ? at.equals(goal) : at.distanceSquared(goal) <= 1) {
                 List<Cell> out = new ArrayList<>();
                 for (Cell c = at; !c.equals(from); c = came.get(c)) out.add(c);
                 Collections.reverse(out);

@@ -34,12 +34,14 @@ public final class Weapons {
     public static final Set<String> ARROWS = Set.of(M + "arrow", M + "spectral_arrow", M + "tipped_arrow");
     public static final String SHIELD = M + "shield";
     public static final String TRIDENT = M + "trident";
-    public static final Set<Kind> MELEE_KINDS = Set.of(Kind.SWORD, Kind.AXE, Kind.TRIDENT, Kind.SPEAR);
+    public static final Set<Kind> MELEE_KINDS = Set.of(Kind.SWORD, Kind.AXE, Kind.TRIDENT, Kind.SPEAR, Kind.MACE);
     /** Swung through Player.attack: they crit. */
-    public static final Set<Kind> SWING_KINDS = Set.of(Kind.SWORD, Kind.AXE, Kind.TRIDENT);
+    public static final Set<Kind> SWING_KINDS = Set.of(Kind.SWORD, Kind.AXE, Kind.TRIDENT, Kind.MACE);
+    /** A fall must pass this many blocks to smash (MaceItem.canSmashAttack: fallDistance > 1.5). */
+    public static final double SMASH_MIN_FALL = 1.5;
 
     public enum Kind {
-        SWORD, AXE, SPEAR, TRIDENT, BOW
+        SWORD, AXE, SPEAR, TRIDENT, BOW, MACE
     }
 
     /**
@@ -102,6 +104,8 @@ public final class Weapons {
     public static final String BANE_OF_ARTHROPODS = M + "bane_of_arthropods";
     public static final String BREACH = M + "breach";
     public static final String MACE = M + "mace";
+    public static final String DENSITY = M + "density";
+    private static final double FALL_ACCEL = 0.08, FALL_DRAG = 0.98;
     /** Armor points the game counts at most (CombatRules clamps the blocked share to 20 of 25). */
     private static final double ARMOR_CAP = 20, ARMOR_SHARE = 25;
     /** Each Breach level takes this much off the blocked fraction (enchantment/breach.json armor_effectiveness). */
@@ -180,11 +184,45 @@ public final class Weapons {
 
     /**
      * What Density adds to a mace smash: half a point a level for each block fallen (enchantment/density.json
-     * smash_damage_per_fallen_block). The smash itself is not modelled here yet.
+     * smash_damage_per_fallen_block).
      */
     public static double densityBonus(int level, double fallBlocks) {
         if (level <= 0 || fallBlocks <= 0) return 0;
         return DENSITY_PER_BLOCK_LEVEL * level * fallBlocks;
+    }
+
+    /**
+     * What a fall of {@code fall} blocks adds to a mace blow (MaceItem.getAttackDamageBonus): 4 a block to 3, 2 a block to
+     * 8, then 1 a block, plus Density's half a point a level a block; nothing unless the fall passes
+     * {@link #SMASH_MIN_FALL}.
+     */
+    public static double smash(double fall, int density) {
+        if (fall <= SMASH_MIN_FALL) return 0;
+        double bonus;
+        if (fall <= 3) bonus = 4 * fall;
+        else if (fall <= 8) bonus = 12 + 2 * (fall - 3);
+        else bonus = 22 + (fall - 8);
+        return bonus + densityBonus(density, fall);
+    }
+
+    /**
+     * The mace's blow after a fall of {@code fall} blocks: its base plus {@link #smash}, never a crit (a smash is not a
+     * jump crit), then Breach, armor and enchantment protection as for any blow.
+     */
+    public static double smashHit(Weapon mace, Map<String, Integer> enchantments, Foe foe, double fall) {
+        return landed(mace, mace.damage() + smash(fall, level(enchantments, DENSITY)), enchantments, foe);
+    }
+
+    /** Ticks a body takes to fall {@code blocks} from rest: v = (v + 0.08) x 0.98 a tick, summed until it has gone that far. */
+    public static int fallTicks(double blocks) {
+        double v = 0, d = 0;
+        int ticks = 0;
+        while (d < blocks - 1e-9 && ticks < 1000) {
+            v = (v + FALL_ACCEL) * FALL_DRAG;
+            d += v;
+            ticks++;
+        }
+        return ticks;
     }
 
     private static Map<String, Weapon> table() {
@@ -200,6 +238,7 @@ public final class Weapons {
                 {"iron", 3, 0.95, 0.95}, {"diamond", 4, 1.05, 1.075}, {"netherite", 5, 1.15, 1.2}};
         for (Object[] s : spears) add(out, s[0] + "_spear", Kind.SPEAR, (int) s[1], (double) s[2] * 20, (double) s[3]);
         add(out, "trident", Kind.TRIDENT, 9, 20 / 1.1, 0);
+        add(out, "mace", Kind.MACE, 6, 20 / 0.6, 0);
         add(out, "bow", Kind.BOW, 6, 20.0, 0);
         return Collections.unmodifiableMap(out);
     }
@@ -211,7 +250,8 @@ public final class Weapons {
     private static List<String> ranked() {
         List<Weapon> melee = new ArrayList<>();
         for (Weapon w : ALL.values()) if (MELEE_KINDS.contains(w.kind())) melee.add(w);
-        melee.sort(Comparator.comparingDouble((Weapon w) -> -w.dps()));  // stable: table order breaks ties
+        // stable: table order breaks ties. The mace is last: on the flat it is a slow club, its worth is the fall
+        melee.sort(Comparator.comparing((Weapon w) -> w.kind() == Kind.MACE).thenComparingDouble(w -> -w.dps()));
         return melee.stream().map(Weapon::item).toList();
     }
 }

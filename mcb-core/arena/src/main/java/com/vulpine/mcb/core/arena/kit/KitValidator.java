@@ -22,7 +22,7 @@ public final class KitValidator {
     /** Fields the library adds when it lists a kit: tolerated on the way back in, never stored. */
     static final Set<String> STORE_META = Set.of("builtin", "created_at", "updated_at", "power", "compiled");
     static final List<String> SLOT_ORDER = List.of("primary", "secondary", "weapons", "helmet", "chestplate", "leggings",
-            "boots", "offhand", "ammo", "food", "potions");
+            "boots", "offhand", "ammo", "food", "potions", "utility");
     private static final Set<String> ENTRY_FIELDS = Set.of("item", "count", "enchantments", "potion");
 
     private KitValidator() {}

@@ -201,6 +201,47 @@ class GuardLayerTest {
         assertEquals(FightOrder.Style.MELEE, orders().getFirst().tactic().style());
     }
 
+    private static final String MACE = M + "mace", CHARGE = M + "wind_charge";
+
+    /** A mace and, when asked, wind charges in the bag. */
+    private void carriesMace(int charges) {
+        List<Inventory.Stack> rows = charges > 0
+            ? List.of(new Inventory.Stack(0, MACE, 1), new Inventory.Stack(1, CHARGE, charges))
+            : List.of(new Inventory.Stack(0, MACE, 1));
+        bot.inventory(new Inventory(charges > 0 ? Map.of(MACE, 1, CHARGE, charges) : Map.of(MACE, 1), 30, Map.of(), rows));
+    }
+
+    @Test
+    void aMaceAndAChargeOnOpenGroundAreAWindSmashTheGuardOpensWith() {
+        carriesMace(4);
+        zombie(5.5);
+        tick(1);
+        assertEquals("fight", last("defense").data().get("action"));
+        FightOrder order = orders().getFirst();
+        assertEquals(FightOrder.Style.SMASH, order.tactic().style());
+        assertEquals(FightOrder.Lift.WIND, order.tactic().lift());
+        assertEquals(MACE, order.weapon());
+    }
+
+    @Test
+    void aMaceWithNoChargeIsClubbedByTheGuard() {
+        carriesMace(0);
+        zombie(5.5);
+        tick(1);
+        FightOrder order = orders().getFirst();
+        assertEquals(FightOrder.Style.MELEE, order.tactic().style());
+        assertNull(order.tactic().lift());
+    }
+
+    @Test
+    void aCeilingOverTheGuardedBodyIsNoRoomToRiseAndTheMaceIsClubbed() {
+        carriesMace(4);
+        rig.world.set(new com.vulpine.mcb.core.world.Cell(0, 66, 0), "minecraft:stone");
+        zombie(5.5);
+        tick(1);
+        assertEquals(FightOrder.Style.MELEE, orders().getFirst().tactic().style());
+    }
+
     @Test
     void anIdleBodyIsGuardedWithNoJob() {
         zombie(5.5);

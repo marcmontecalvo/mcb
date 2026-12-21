@@ -120,7 +120,9 @@ final class OpRequest {
             keep.add(order.tactic().keepMax());
             tactic.add("keep", keep);
         }
-        with(tactic, "melee", order.tactic().melee()).addProperty("no_gaze", order.tactic().noGaze());
+        with(tactic, "melee", order.tactic().melee());
+        if (order.tactic().lift() != null) tactic.addProperty("lift", order.tactic().lift().name().toLowerCase(Locale.ROOT));
+        tactic.addProperty("no_gaze", order.tactic().noGaze());
         request.add("tactic", tactic);
         if (order.anchor() != null) {
             request.add("anchor", cell(order.anchor()));

@@ -42,6 +42,7 @@ log = logging.getLogger(__name__)
 
 PLAYER = "minecraft:player"
 SPAWN_TIMEOUT_S = 60.0
+WIND_LIFT_SETTLE_TICKS = 20  # a lift measurement waits for the body to stand first
 KEEP_EVENTS = 2000  # bridge.trim while idle
 HALT_TIMEOUT_S = 5.0
 # the guard in the mod decides and carries out every defence; these are its settings
@@ -462,10 +463,23 @@ class Session:
         body checks every field; a refusal raises ValueError with its reason."""
         if self.body is None:  # respawning after a lost fight
             raise ValueError("trial failed: body_not_ready")
+        spec = dict(spec)
+        measure = spec.pop("measure", None)
+        method = spec.pop("method", "jump")
+        if measure not in (None, "wind_lift"):
+            raise ValueError(f"trial failed: unknown_measure {measure!r}")
         result = self.body.trial(**spec)
         if not result.ok:
             raise ValueError(f"trial failed: {result.reason}")
-        return {k: v for k, v in (result.data or {}).items() if k != "inventory"}
+        scene = {k: v for k, v in (result.data or {}).items() if k != "inventory"}
+        if measure is None:
+            return scene
+        self.body.wait_ticks(WIND_LIFT_SETTLE_TICKS)  # the surface drop lands first
+        lift = self.body.wind_lift(method=method)
+        if not lift.ok:
+            raise ValueError(f"trial failed: wind_lift {lift.reason}")
+        measured = {k: v for k, v in (lift.data or {}).items() if k != "inventory"}
+        return {**scene, "lift": measured}
 
     # --- jobs: the mod runs and queues them ------------------------------------------
     def prepare(self, intent: str, args: dict, actor) -> JobSpec:

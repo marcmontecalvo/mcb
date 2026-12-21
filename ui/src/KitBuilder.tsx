@@ -502,6 +502,9 @@ export function KitBuilder({ selectedKitId, onSelectKit, onChange }: KitBuilderP
             <span className={counts.potions > catalog.caps.max_potions ? "warn" : ""}>
               Potions: <strong>{counts.potions}</strong>/{catalog.caps.max_potions}
             </span>
+            <span className={counts.windCharges > catalog.caps.max_wind_charges ? "warn" : ""}>
+              Wind Charges: <strong>{counts.windCharges}</strong>/{catalog.caps.max_wind_charges}
+            </span>
             <span className={counts.slotsUsed > catalog.caps.max_give ? "warn" : ""}>
               Slots: <strong>{counts.slotsUsed}</strong>/{catalog.caps.max_give}
             </span>
@@ -988,6 +991,68 @@ export function KitBuilder({ selectedKitId, onSelectKit, onChange }: KitBuilderP
                     }
                   >
                     + Add potion
+                  </Button>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Wind charges: the mace opener's launch */}
+          <div className="field-group">
+            <h4>Wind Charges</h4>
+            <div style={{ display: "grid", gap: 8, margin: "12px 0" }}>
+              {draftSlots.utility.map((entry, idx) => (
+                <div
+                  key={idx}
+                  style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}
+                >
+                  <span>Wind Charge</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={catalog.caps.max_wind_charges}
+                    disabled={isReadOnly}
+                    value={entry.count}
+                    style={{ width: 72 }}
+                    onChange={(e) =>
+                      setDraftSlots((s) => ({
+                        ...s,
+                        utility: s.utility.map((u, i) =>
+                          i === idx ? { ...u, count: Math.max(1, Number(e.target.value) || 1) } : u,
+                        ),
+                      }))
+                    }
+                  />
+                  {!isReadOnly && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() =>
+                        setDraftSlots((s) => ({
+                          ...s,
+                          utility: s.utility.filter((_, i) => i !== idx),
+                        }))
+                      }
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </div>
+              ))}
+              {!isReadOnly && (
+                <div>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={counts.windCharges >= catalog.caps.max_wind_charges}
+                    onClick={() =>
+                      setDraftSlots((s) => ({
+                        ...s,
+                        utility: [...s.utility, { item: "minecraft:wind_charge", count: 4 }],
+                      }))
+                    }
+                  >
+                    + Add wind charges
                   </Button>
                 </div>
               )}
