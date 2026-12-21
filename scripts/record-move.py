@@ -14,6 +14,7 @@ import argparse
 from datetime import UTC, datetime
 
 from live_common import at, call, feet_cell, kit, results_folder
+from move_scenarios import SCENARIOS as BLOCK_SCENARIOS
 
 from mclab.companion_body import end_session, open_bridge, start_session
 from mclab.paths import ROOT
@@ -64,6 +65,8 @@ SCENARIOS["powder-snow-boots"] = {
     "setup": {"place": powder_snow_strip(), "equip": BOOTS},
     "play": POWDER_WALK,
 }
+
+SCENARIOS.update(BLOCK_SCENARIOS)
 
 
 def scenario_parts(entry):
