@@ -160,6 +160,17 @@ public final class SeriesDriver {
         finish("stopped", why);
     }
 
+    /** Ends the series over a fault of ours; the match in it is cut when that still works. */
+    void broke(RuntimeException fault) {
+        var why = "internal: " + fault;
+        try {
+            stop(why);
+        } catch (RuntimeException again) {
+            fault.addSuppressed(again);
+        }
+        finish("failed", why);
+    }
+
     /** What happened, with only the notes and rows after the first {@code notesAfter} and {@code rowsAfter}. */
     public JsonObject status(int notesAfter, int rowsAfter) {
         var out = new JsonObject();
@@ -182,5 +193,5 @@ public final class SeriesDriver {
     private static <T> List<T> after(List<T> all, int seen) { return all.subList(Math.clamp(seen, 0, all.size()), all.size()); }
 
     /** The match being played, for whoever follows its teams; null between matches and without bots in it. */
-    public JsonObject hunting() { return run == null ? null : run.hunting(); }
+    public JsonObject hunting() { return run == null || over() ? null : run.hunting(); }
 }

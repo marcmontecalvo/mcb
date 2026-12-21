@@ -23,6 +23,8 @@ final class FakeField implements Field {
     Refused refuseDress;
     Refused refuseOp;
     boolean refuseTeam;
+    /** Thrown by every look at a body or a match. */
+    RuntimeException fault;
     boolean carried = true;
     final Map<String, Refused> refuseAttack = new HashMap<>();
     /** What the arena's match is after a stop. */
@@ -43,7 +45,10 @@ final class FakeField implements Field {
 
     @Override public Person person(String name) { return people.get(key(name)); }
 
-    @Override public Bot body(String name) { return bots.get(key(name)); }
+    @Override public Bot body(String name) {
+        if (fault != null) throw fault;
+        return bots.get(key(name));
+    }
 
     @Override public void say(String player, String text) { said.add(player + " < " + text); }
 
@@ -66,7 +71,10 @@ final class FakeField implements Field {
         return answer;
     }
 
-    @Override public JsonObject match(String arena) { return match; }
+    @Override public JsonObject match(String arena) {
+        if (fault != null) throw fault;
+        return match;
+    }
 
     @Override public void stop(String arena) {
         calls.add("stop " + arena);
