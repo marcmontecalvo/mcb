@@ -18,12 +18,28 @@ public final class PowderSnowFloor {
 
     private PowderSnowFloor() { }
 
+    private static final Map<String, Object> OPEN = Map.of("block", "minecraft:air", "fluid", "minecraft:empty",
+            "collision_boxes", List.of());
+
     /** The world as a body sees it: with leather boots the powder snow is a floor, else the world itself. */
     public static RouteGeometry.Reader of(RouteGeometry.Reader world, boolean leatherBoots) {
-        if (!leatherBoots) return world;
-        return (x, y, z) -> {
+        return of(world, leatherBoots, false);
+    }
+
+    /**
+     * As {@link #of(RouteGeometry.Reader, boolean)}, and a body that already sits inside powder snow without boots
+     * wades: no collision stops it (the block has none), so every powder snow cell reads open and the planner finds the
+     * way out over the floor under the snow, rather than a start that is no stance and a body boxed in.
+     */
+    public static RouteGeometry.Reader of(RouteGeometry.Reader world, boolean leatherBoots, boolean inside) {
+        if (leatherBoots) return (x, y, z) -> {
             var cell = world.cell(x, y, z);
             return cell != null && POWDER_SNOW.equals(cell.get("block")) ? FLOOR : cell;
+        };
+        if (!inside) return world;
+        return (x, y, z) -> {
+            var cell = world.cell(x, y, z);
+            return cell != null && POWDER_SNOW.equals(cell.get("block")) ? OPEN : cell;
         };
     }
 }

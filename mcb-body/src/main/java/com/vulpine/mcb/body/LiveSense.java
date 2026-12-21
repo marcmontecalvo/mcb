@@ -6,11 +6,14 @@ import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.nav.BodySense;
 import com.vulpine.mcb.core.nav.Condition;
+import com.vulpine.mcb.core.nav.Frost;
 import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.world.EntityView;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
@@ -46,7 +49,13 @@ final class LiveSense implements BodySense, EntityView {
         if (p == null) return Condition.STILL;
         var v = p.getDeltaMovement();
         return new Condition(v.x, v.z, p.isInWater(), p.isUnderWater(), p.getAirSupply(), p.getMaxAirSupply(),
-                LiveBody.vitals(p), fallBody(p), breathBody(p));
+                LiveBody.vitals(p), fallBody(p), breathBody(p)).withFrost(frost(p));
+    }
+
+    /** Freeze ticks and leather as the game counts them: boots stand on powder snow, any leather piece stops the freezing. */
+    static Frost frost(ServerPlayer p) {
+        boolean boots = p.getItemBySlot(EquipmentSlot.FEET).is(Items.LEATHER_BOOTS);
+        return new Frost(p.getTicksFrozen(), boots, boots || !p.canFreeze(), p.isInPowderSnow);
     }
 
     /** Underwater oxygen state read from live air, OXYGEN_BONUS attribute, and breathing effects. */

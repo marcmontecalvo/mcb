@@ -54,7 +54,7 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
         var worn = body.worn();
         boolean boots = isLeather(worn.get("boots"));
         boolean any = boots || isLeather(worn.get("helmet")) || isLeather(worn.get("chestplate")) || isLeather(worn.get("leggings"));
-        return new Frost(physics.powderSnow().ticksFrozen(), boots, any);
+        return new Frost(physics.powderSnow().ticksFrozen(), boots, any, physics.powderSnow().inPowderSnow());
     }
 
     /** Reads the worn armour into the physics: leather boots stand on powder snow, any leather piece stops the freezing. */

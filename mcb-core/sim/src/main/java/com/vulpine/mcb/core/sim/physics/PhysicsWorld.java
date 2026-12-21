@@ -100,6 +100,21 @@ public final class PhysicsWorld {
             && java.util.Objects.equals(BlockState.property(below, "facing"), BlockState.property(state, "facing")) ? name : null;
     }
 
+    /**
+     * Whether the body's box (half width, height, a hair shrunk like vanilla's checkInsideBlocks) overlaps a cell of this
+     * block: the box, not the feet cell, is what an entity is inside of.
+     */
+    boolean overlaps(String block, double x, double y, double z, double halfWidth, double height) {
+        double e = 1e-5;
+        for (int cx = floor(x - halfWidth + e); cx <= floor(x + halfWidth - e); cx++)
+            for (int cy = floor(y + e); cy <= floor(y + height - e); cy++)
+                for (int cz = floor(z - halfWidth + e); cz <= floor(z + halfWidth - e); cz++) {
+                    String state = view.state(new Cell(cx, cy, cz));
+                    if (state != null && BlockState.name(state).equals(block)) return true;
+                }
+        return false;
+    }
+
     /** The block whose top the feet rest on (vanilla's getOnPos), by name; null where nothing is loaded. */
     String landedOn(double x, double y, double z) {
         String state = view.state(new Cell(floor(x), floor(y - 1e-5), floor(z)));

@@ -48,4 +48,24 @@ class PowderSnowWalkTest {
         sim.step();
         assertFalse(body.health().condition(body.physics()).frost().leatherBoots());
     }
+
+    @Test
+    void aBodyFallenIntoPowderSnowClimbsOutToItsGoal() {
+        // A body stands on a stone pillar in a pit of powder snow; the pillar goes and the body drops in.
+        var world = new SimWorld().fill(new Box(new Cell(-2, 0, -4), new Cell(8, 0, 4)), "minecraft:stone")
+            .fill(new Box(new Cell(2, 1, -1), new Cell(4, 3, 1)), "minecraft:powder_snow")
+            .fill(new Box(new Cell(3, 1, 0), new Cell(3, 3, 0)), "minecraft:stone");
+        var sim = new Simulation(world);
+        var body = sim.addBody("walker", new Cell(3, 4, 0));
+        sim.step();
+        world.fill(new Box(new Cell(3, 1, 0), new Cell(3, 3, 0)), "minecraft:powder_snow");
+        for (int i = 0; i < 40; i++) sim.step();
+        assertTrue(body.physics().powderSnow().inPowderSnow(), "the body is in the snow");
+        var goal = Goal.near(new Cell(7, 1, 0), 1);
+        var action = body.goTo(goal);
+        sim.runUntil(s -> action.status().terminal(), 600);
+        assertEquals(Action.Status.DONE, action.status(), action.detail() + " at " + body.pose().x() + "," + body.pose().y() + "," + body.pose().z()
+            + " frozen=" + body.physics().powderSnow().ticksFrozen());
+        assertTrue(goal.contains(body.feet()));
+    }
 }

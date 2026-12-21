@@ -215,7 +215,7 @@ public final class PlayerPhysics extends Mover {
         } else {
             walk(forward, controls.jump());
         }
-        powder.end("minecraft:powder_snow".equals(climbing()));
+        powder.end(world().overlaps("minecraft:powder_snow", x(), y(), z(), WIDTH / 2, HEIGHT));
         double travelled = Math.hypot(x() - fromX, z() - fromZ);
         if (inWater()) swum += travelled;
         else if (sprinting && onGround()) sprinted += travelled;
