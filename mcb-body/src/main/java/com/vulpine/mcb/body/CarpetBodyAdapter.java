@@ -234,7 +234,7 @@ public final class CarpetBodyAdapter {
 
     public void controls(BodyRuntime.Controls control) {
         heldNow = new com.vulpine.mcb.core.body.MoveScript.Held(control.forward(), control.strafe(), control.yaw_delta(),
-                control.jump(), control.sprint(), control.sneak(), control.use_hold());
+                control.jump(), control.sprint(), control.sneak(), control.use_hold(), control.pitch_delta(), null);
         var pack = pack();
         // Preserve a continuous mining action across renewed holds (do not reset break progress).
         // A body has no client, so the client's input stage is ours (InputStage): use, sneak, crawl and Swift Sneak

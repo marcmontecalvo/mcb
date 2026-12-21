@@ -369,12 +369,12 @@ public final class BodyRuntime implements AutoCloseable {
         if (recorder == null || !recorder.playing() || body == null || body.player() == null) return;
         var held = recorder.next();
         int tick = server.getTickCount();
-        body.controls(new Controls("move_record", tick - 1, tick, tick + 2, 1, held.forward(), held.strafe(), held.turn(), 0,
-                held.jump(), held.sneak(), held.sprint(), false, false, held.use(), false, 0));
+        body.controls(new Controls("move_record", tick - 1, tick, tick + 2, 1, held.forward(), held.strafe(), held.turn(), held.tilt(),
+                held.jump(), held.sneak(), held.sprint(), false, false, held.use(), held.act() != null, 0));
         expiryTick = tick + 2;
     }
 
-    /** {@code move_record}: {@code path} and optionally {@code play} ([{ticks, forward, turn, jump, sprint, sneak, use}]) begin a
+    /** {@code move_record}: {@code path} and optionally {@code play} ([{ticks, forward, strafe, turn, tilt, jump, sprint, sneak, use, act}]; {@code act} is the sim's item-action string, recorded as given, and uses the held item once) begin a
      *  recording; {@code stop: true} (or the end of a playlist) writes it. */
     private void moveRecord(JsonObject request, long sequence) {
         try {
@@ -384,7 +384,8 @@ public final class BodyRuntime implements AutoCloseable {
             if (request.has("play")) for (var element : request.getAsJsonArray("play")) {
                 var step = element.getAsJsonObject();
                 var held = new com.vulpine.mcb.core.body.MoveScript.Held(num(step, "forward"), num(step, "strafe"), num(step, "turn"),
-                        flag(step, "jump"), flag(step, "sprint"), flag(step, "sneak"), flag(step, "use"));
+                        flag(step, "jump"), flag(step, "sprint"), flag(step, "sneak"), flag(step, "use"),
+                        num(step, "tilt"), step.has("act") ? step.get("act").getAsString() : null);
                 for (int i = 0, n = step.has("ticks") ? step.get("ticks").getAsInt() : 1; i < n; i++) playlist.add(held);
             }
             recorder = MoveRecorder.start(body.player(), request, playlist);
