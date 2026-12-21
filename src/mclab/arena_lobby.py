@@ -782,6 +782,14 @@ class ArenaLobby:
             else:
                 slot["error"] = str(reply.get("error") or "bot provisioning failed")
 
+    def _follow_bots_locked(self) -> None:
+        """While the lobby waits: show each bot's status as it changes, and start the
+        countdown when the last thing missing was a bot."""
+        before = copy.deepcopy(self._state["bots"])
+        self._reconcile_bots_locked()
+        if self._maybe_start_countdown_locked() or self._state["bots"] != before:
+            self._save_to_disk()
+
     def _validation_errors_locked(self) -> list[str]:
         info = self._map_info()
         mode = self._state["mode"]
@@ -2099,15 +2107,6 @@ class ArenaLobby:
             self._save_to_disk()
             return copy.deepcopy(slot)
 
-    def sync_bots(self) -> dict[str, Any]:
-        """Reconcile requested bot slots with live companion fleet status."""
-        with self._lock:
-            self._sync_from_disk()
-            self._reconcile_bots_locked()
-            self._maybe_start_countdown_locked()
-            self._save_to_disk()
-            return self.snapshot()
-
     def rename_bot(
         self,
         actor: str,
@@ -2358,10 +2357,14 @@ class ArenaLobby:
             return self.snapshot()
 
     def tick(self, now: float | None = None) -> dict[str, Any] | None:
-        """Advance countdown timer; atomically launches match when complete."""
+        """Follow the bots while the lobby waits, then the countdown: launches the
+        match, atomically, when it ends."""
         launch_cfg: dict[str, Any] | None = None
         with self._lock:
             self._sync_from_disk()
+            if self._state["phase"] == "open" and self._state["bots"]:
+                self._follow_bots_locked()
+                return None
             if self._state["phase"] != "countdown":
                 return None
             current_time = self._clock() if now is None else float(now)

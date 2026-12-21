@@ -272,7 +272,7 @@ def test_bot_provisioning_tracks_requested_vs_connected_and_failures(tmp_path):
     lobby.retry_bot("Alice", "mcbot2")
     fleet.mark_ready("default")
     fleet.mark_ready("mcbot2")
-    lobby.sync_bots()
+    lobby.tick()
     snap = lobby.snapshot()
     assert snap["bots_ready"] is True
     assert all(b["status"] == "connected" for b in snap["bots"].values())
@@ -291,14 +291,14 @@ def test_a_lobby_bot_missing_from_the_fleet_is_spawned_again(tmp_path):
     fleet.running.clear()  # the host restarted
     fleet.added.clear()
     fleet.instant = False
-    lobby.sync_bots()
+    lobby.tick()
     assert sorted(fleet.added) == ["default", "mcbot2"]  # spawned again
     assert {b["status"] for b in lobby.snapshot()["bots"].values()} == {"connecting"}
-    lobby.sync_bots()
+    lobby.tick()
     assert len(fleet.added) == 2  # spawning, not spawned twice
     fleet.mark_ready("default")
     fleet.mark_ready("mcbot2")
-    lobby.sync_bots()
+    lobby.tick()
     snap = lobby.snapshot()
     assert snap["bots_ready"] is True
     lobby.ready("Alice", seen_revision=snap["revision"])
@@ -314,17 +314,47 @@ def test_a_bot_that_cannot_be_spawned_again_is_retried_later_not_stranded(tmp_pa
     fleet.running.clear()
     fleet.added.clear()
     fleet.fail_ids.add("default")  # the host is still starting
-    lobby.sync_bots()
+    lobby.tick()
     assert fleet.added == ["default"]
     slot = lobby.snapshot()["bots"]["default"]
     assert slot["status"] == "connecting" and "spawn failed" in slot["error"]
-    lobby.sync_bots()
+    lobby.tick()
     assert fleet.added == ["default"]  # not hammered every sync
     fleet.fail_ids.clear()
     clock.advance(lobby_module.BOT_RESPAWN_S + 1)
-    lobby.sync_bots()
+    lobby.tick()
     assert fleet.added == ["default", "default"]
     assert lobby.snapshot()["bots"]["default"]["status"] == "connected"
+
+
+def test_the_tick_sees_a_bot_connect_and_starts_what_waited_for_it(tmp_path):
+    # Everyone is ready while the bot still connects: nobody clicks again.
+    fleet = FakeFleet(instant=False)
+    lobby, _, clock = make_lobby(tmp_path, fleet=fleet)
+    lobby.join("Alice", "red")
+    lobby.add_bot("Alice", "blue")
+    revision = lobby.snapshot()["revision"]
+    lobby.tick()
+    assert lobby.snapshot()["bots"]["default"]["status"] == "connecting"
+    lobby.ready("Alice", seen_revision=revision)
+    assert lobby.snapshot()["phase"] == "open"
+    fleet.mark_ready("default")
+    lobby.tick()
+    snap = lobby.snapshot()
+    assert snap["bots"]["default"]["status"] == "connected"
+    assert snap["revision"] == revision  # nobody has to ready up again
+    assert snap["phase"] == "countdown"
+
+
+def test_a_tick_that_changes_nothing_writes_nothing(tmp_path, monkeypatch):
+    lobby, _, _ = make_lobby(tmp_path)
+    lobby.join("Alice", "red")
+    lobby.add_bot("Alice", "blue")
+    lobby.tick()
+    saves = []
+    monkeypatch.setattr(lobby, "_save_to_disk", lambda: saves.append(1))
+    lobby.tick()
+    assert saves == []
 
 
 def test_a_new_server_launch_starts_a_fresh_lobby(tmp_path):
