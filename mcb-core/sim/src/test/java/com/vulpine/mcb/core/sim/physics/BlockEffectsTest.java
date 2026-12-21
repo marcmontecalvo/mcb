@@ -72,9 +72,10 @@ class BlockEffectsTest {
     void iceCutsTheGroundPushByTheCubeOfItsFriction() {
         floor("minecraft:ice");
         player.tick(forward());
-        // 0.1 * 0.21600002 / (0.98 * 0.91)^3 on the keys, then the friction of the same tick
-        double grip = .98 * .91;
-        assertEquals(KEYS * .1 * 0.21600002 / (grip * grip * grip) * grip, player.vx(), TOLERANCE);
+        // Entity.getFrictionInfluencedSpeed: 0.1 * 0.21600002 / 0.98^3 on the keys (the block's own friction, as the
+        // live recording of ice shows), then the friction of the same tick (0.98 * 0.91)
+        double block = .98;
+        assertEquals(KEYS * .1 * 0.21600002 / (block * block * block) * block * .91, player.vx(), TOLERANCE);
     }
 
     @Test

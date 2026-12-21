@@ -29,6 +29,12 @@ public final class PlayerPhysics extends Mover {
     private double waterDepth;
     private boolean sneaking, sprinting, jumped;
     private int jumpDelay;
+    private boolean wasGrounded;
+    private boolean inWeb;
+    /** Entity.baseTick: wasEyeInWater is last tick's eye flag, so a swim starts a tick after the eyes go under. */
+    private boolean eyeUnder, wasEyeUnder, wasWasEyeUnder;
+    /** Cobweb's stuck multiplier (0.25, 0.05, 0.25): the next move is scaled and the velocity then zeroed. */
+    private static final double[] COBWEB = {.25, .05, .25};
     private double damage, sprinted, swum, fallTaken, hurtTotal;
     /** The height the burst it rides hit it at, {@link #NOWHERE} when it rides none: a fall counts in full. */
     private double launchedFrom = NOWHERE;
@@ -68,7 +74,10 @@ public final class PlayerPhysics extends Mover {
     protected boolean walksOnPowderSnow() { return powder != null && powder.walksOn(); }
 
     @Override
-    protected double[] stuck() { return powder == null ? null : powder.stuck(); }
+    protected double[] stuck() {
+        double[] snow = powder == null ? null : powder.stuck();
+        return snow != null ? snow : inWeb ? COBWEB : null;
+    }
 
     /** Elytra, rockets and Riptide. */
     public Gliding gliding() { return gliding; }
@@ -217,15 +226,21 @@ public final class PlayerPhysics extends Mover {
         powder.begin();
         impulses.apply();
         if (jumpDelay > 0) jumpDelay--;
+        // live recordings (head-bump, honey-jump) rejump the tick after landing, however few ticks the hop took: landing ends the delay
+        if (onGround() && !wasGrounded) jumpDelay = 0;
+        wasGrounded = onGround();
         yaw += controls.turn();
         pitch = Math.clamp(pitch + controls.tilt(), -90, 90);
         sneaking = controls.sneak();
         waterDepth = world().waterOver(box());
+        wasWasEyeUnder = wasEyeUnder;
+        wasEyeUnder = eyeUnder;
+        eyeUnder = eyeInWater();
         // the client's input stage: use, sneak and crawl slow the keys, and a sprint ends on a wall, hunger or wading
         var keys = InputStage.apply(new InputStage.State(controls.forward(), controls.strafe(), sneaking || crouchedByFit, controls.sprint(), crawling || crawledByFit, using,
-                false, InputStage.sneakSpeed(swiftSneak), food, false, false, inWater(), eyeInWater(), sprinting, horizontalCollision(), swimming));
+                false, InputStage.sneakSpeed(swiftSneak), food, false, false, inWater(), wasWasEyeUnder, sprinting, horizontalCollision(), swimming));
         sprinting = keys.sprint();
-        swimming = sprinting && inWater() && (swimming || eyeInWater());
+        swimming = sprinting && inWater() && (swimming || wasWasEyeUnder);
         settleSpeed();
         double forward = keys.forward();
         double strafe = keys.strafe();
@@ -234,11 +249,14 @@ public final class PlayerPhysics extends Mover {
         if (gliding.active()) {
             gliding.tick(controls);
         } else if (inWater()) {
-            swim(forward, strafe);
+            swim(forward, strafe, controls.jump());
         } else {
             walk(forward, strafe, controls.jump());
         }
         powder.end(world().count("minecraft:powder_snow", x(), y(), z(), WIDTH / 2, HEIGHT));
+        // WebBlock.entityInside: a body in a cobweb is stuck for its next move and the fall is forgiven
+        inWeb = world().count("minecraft:cobweb", x(), y(), z(), WIDTH / 2, HEIGHT) > 0;
+        if (inWeb) forgiveFall();
         double travelled = Math.hypot(x() - fromX, z() - fromZ);
         if (inWater()) swum += travelled;
         else if (sprinting && onGround()) sprinted += travelled;
@@ -323,8 +341,13 @@ public final class PlayerPhysics extends Mover {
         if (vy < 0 && sneaking && !ItemIds.SCAFFOLDING.equals(climbing())) vy = 0;
     }
 
-    private void swim(double forward, double strafe) {
+    private void swim(double forward, double strafe, boolean jumping) {
         double before = y();
+        if (swimming) {
+            // LivingEntity.travelInWater: a swimming body's rise or sink eases toward where it looks
+            double look = Gliding.look(yaw, pitch())[1];
+            if (look <= 0 || jumping || world().underWater(x(), y() + 1 - .1, z())) vy += (look - vy) * (look < -.2 ? .085 : .06);
+        }
         accelerate(forward, strafe, potions.swimSpeed(SWIM));
         blocks.current();
         moveByVelocity(true, false);
@@ -342,7 +365,7 @@ public final class PlayerPhysics extends Mover {
 
     private boolean climbsOut(double up) {
         Aabb lifted = box().move(vx, up, vz);
-        return world().free(lifted, stance(false)) && world().waterOver(lifted) == 0;
+        return world().free(lifted, stance(false)) && !world().containsLiquid(lifted);
     }
 
     /**

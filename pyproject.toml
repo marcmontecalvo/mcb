@@ -31,6 +31,8 @@ select = ["E", "F", "I", "B", "UP"]
 # Throwaway analysis scripts: long printf-style lines and late imports are fine.
 "scripts/analysis/*" = ["E501", "E402"]
 # Arena validator messages and block-name lists read better unwrapped.
+# Scene scripts for the live recorder: long docstrings describe the scene kit.
+"scripts/record-scenarios.py" = ["E501"]
 "src/mclab/arena/*" = ["E501"]
 "tests/test_arena_*" = ["E501"]
 # Golden-fixture generators: dense table-like lines are deliberate.

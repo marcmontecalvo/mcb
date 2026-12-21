@@ -108,6 +108,17 @@ public final class PhysicsWorld {
         return count(block, x, y, z, halfWidth, height) > 0;
     }
 
+    /** {@code Level.containsAnyLiquid}: any cell the box touches holds water or lava, however low its surface. */
+    boolean containsLiquid(Aabb box) {
+        for (int x = floor(box.minX()); x < Math.ceil(box.maxX()); x++)
+            for (int y = floor(box.minY()); y < Math.ceil(box.maxY()); y++)
+                for (int z = floor(box.minZ()); z < Math.ceil(box.maxZ()); z++) {
+                    String state = view.state(new Cell(x, y, z));
+                    if (water(state) || lava(state)) return true;
+                }
+        return false;
+    }
+
     /** How many cells of the block the box overlaps. */
     int count(String block, double x, double y, double z, double halfWidth, double height) {
         int found = 0;

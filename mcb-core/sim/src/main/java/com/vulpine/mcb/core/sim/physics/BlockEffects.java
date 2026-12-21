@@ -55,12 +55,12 @@ final class BlockEffects {
 
     /**
      * The speed a body on the ground accelerates by: the game scales it by the block's grip (slippery floors give less push,
-     * 0.21600002 / friction^3 once friction passes stone's) and Soul Speed adds to the base walking speed on soul blocks.
+     * 0.21600002 / friction^3 whenever the block is not the default 0.6) and Soul Speed adds to the base walking speed on soul blocks.
      */
     double groundSpeed(double speed, double base) {
-        double grip = friction(base) * .91;
+        double grip = friction(base);
         if (soulSpeed > 0 && SOUL_SPEED_BLOCKS.contains(under())) speed *= 1 + (.0405 + .0105 * (soulSpeed - 1)) / .1;
-        return grip > .6 ? speed * 0.21600002 / (grip * grip * grip) : speed;
+        return grip != base ? speed * 0.21600002 / (grip * grip * grip) : speed;
     }
 
     /** A factor on the jump's push from the block stood in or on (honey). */

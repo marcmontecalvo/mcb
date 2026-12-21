@@ -1317,3 +1317,6 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 
 - `PowderSnow` (mcb-core/sim) behind the `PlayerPhysics` hook: stuck scale, leather-boot floor, 2.5-block sink, climb-out jump, freeze ticks and freeze damage, numbers from the 26.3 game code (`docs/MOVEMENT_RULES.md`). `PowderSnowTest` and `PowderSnowWalkTest` cover them. Live-recorded (bare and boots) and replayed with 0 diffs; the recorder writes header `gear` and per-row `frozen`; powder snow has no ladder fall cap; the freeze counter takes +2 on a tick that reaches another powder snow cell.
 - Route and nav: `PowderSnowFloor` (boots make powder snow a floor; a body inside wades out), `Frost` on `Condition`, `LiveSense.frost` reads the live ticks, boots and armour.
+
+## Movement recordings, block-only (Dec 21)
+- 49 live recordings of vanilla 26.3 under `tests/data/moves` (walk, sprint, jump, ice family, slime, honey, head bump, step up, falls, water, powder snow, cobweb) replay with 0 diffs at 0.001; `MoveReplayTest` replays every file. Scenarios: `scripts/move_scenarios.py`, driver `scripts/record-scenarios.py`, catalogue `docs/MOVEMENT_RECORDINGS.md`; mechanisms in `docs/MOVEMENT_RULES.md`.

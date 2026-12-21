@@ -1,0 +1,220 @@
+# ruff: noqa: E501
+"""Block-only movement scenarios for scripts/record-move.py (docs/MOVEMENT_RECORDINGS.md, groups A to D).
+
+A scenario is {"setup": <lab kit fields>, "play": <holds>}. Offsets are from the home feet cell (y 0 is the
+body's feet, y -1 the stone floor); the body faces +z (yaw 0), so everything is laid ahead along +z.
+"""
+
+IDLE = 10
+
+
+def hold(ticks, **keys):
+    return {"ticks": ticks, **keys}
+
+
+def cell(state, x, y, z):
+    return {"state": state, "offset": [x, y, z]}
+
+
+def box(state, xs, ys, zs):
+    """Every cell of the box (inclusive ranges as (lo, hi))."""
+    return [
+        cell(state, x, y, z)
+        for x in range(xs[0], xs[1] + 1)
+        for y in range(ys[0], ys[1] + 1)
+        for z in range(zs[0], zs[1] + 1)
+    ]
+
+
+def floor(state, z0=-1, z1=14, half=1):
+    """The floor row (y -1) replaced by one block, a strip along +z."""
+    return box(state, (-half, half), (-1, -1), (z0, z1))
+
+
+def pit(depth, bottom="minecraft:stone", z0=3, z1=5):
+    """A 3 wide shaft dug into the floor, `depth` cells deep, with `bottom` under it."""
+    return box("minecraft:air", (-1, 1), (-depth, -1), (z0, z1)) + box(
+        bottom, (-1, 1), (-depth - 1, -depth - 1), (z0, z1)
+    )
+
+
+def pool(depth, z0=3, z1=9, half=2):
+    """A water pool replacing the floor: `depth` cells of water over stone."""
+    return box("minecraft:water", (-half, half), (-depth, -1), (z0, z1)) + box(
+        "minecraft:stone", (-half, half), (-depth - 1, -depth - 1), (z0, z1)
+    )
+
+
+def on(setup, play):
+    return {"setup": setup, "play": play}
+
+
+def bare(play):
+    return {"setup": {}, "play": play}
+
+
+WALK40 = [hold(IDLE), hold(40, forward=1), hold(IDLE)]
+SPRINT30_STOP = [hold(IDLE), hold(30, forward=1, sprint=True), hold(40)]
+WALK30_STOP = [hold(IDLE), hold(30, forward=1), hold(40)]
+
+
+def falls():
+    out = {}
+    for height in (3, 4, 5, 10):
+        out[f"fall-{height}"] = on(
+            {"place": pit(height)}, [hold(IDLE), hold(30, forward=1), hold(40)]
+        )
+    out["fall-water-1"] = on(
+        {
+            "place": pit(20, "minecraft:stone")
+            + box("minecraft:water", (-1, 1), (-20, -20), (3, 5))
+        },
+        WALK40,
+    )
+    return out
+
+
+def fluids():
+    out = {}
+    out["water-walk-in"] = on(
+        {"place": pool(3)}, [hold(IDLE), hold(60, forward=1), hold(IDLE)]
+    )
+    out["water-sprint-in"] = on(
+        {"place": pool(3)}, [hold(IDLE), hold(60, forward=1, sprint=True), hold(IDLE)]
+    )
+    out["water-sink"] = on(
+        {"place": pool(5, 2, 8)}, [hold(IDLE), hold(30, forward=1), hold(40)]
+    )
+    out["water-surface"] = on(
+        {"place": pool(5, 2, 8)},
+        [hold(IDLE), hold(30, forward=1), hold(30), hold(40, jump=True)],
+    )
+    out["water-sneak"] = on(
+        {"place": pool(5, 2, 8)},
+        [hold(IDLE), hold(30, forward=1), hold(30, sneak=True)],
+    )
+    out["water-shallow"] = on(
+        {"place": pool(1)}, [hold(IDLE), hold(60, forward=1, sprint=True), hold(IDLE)]
+    )
+    out["water-bank-jump"] = on(
+        {"place": pool(3, 3, 7) + box("minecraft:stone", (-2, 2), (0, 0), (8, 12))},
+        [hold(IDLE), hold(60, forward=1, jump=True), hold(IDLE)],
+    )
+    return out
+
+
+def surfaces():
+    out = {}
+    for name, block in (
+        ("ice", "minecraft:ice"),
+        ("packed-ice", "minecraft:packed_ice"),
+        ("blue-ice", "minecraft:blue_ice"),
+        ("slime", "minecraft:slime_block"),
+        ("soul-sand", "minecraft:soul_sand"),
+        ("honey", "minecraft:honey_block"),
+    ):
+        # The body stands on the surface from the start: idle, move, release.
+        out[f"{name}-sprint"] = on({"place": floor(block, -1, 14)}, SPRINT30_STOP)
+        out[f"{name}-walk"] = on({"place": floor(block, -1, 14)}, WALK30_STOP)
+        out[f"{name}-jump"] = on(
+            {"place": floor(block, -1, 14)},
+            [hold(IDLE), hold(30, forward=1, sprint=True, jump=True), hold(40)],
+        )
+    out["fall-slime"] = on(
+        {"place": pit(10, "minecraft:slime_block")},
+        [hold(IDLE), hold(30, forward=1), hold(120)],
+    )
+    out["fall-honey"] = on(
+        {"place": pit(10, "minecraft:honey_block")},
+        [hold(IDLE), hold(30, forward=1), hold(60)],
+    )
+    out["cobweb-walk"] = on(
+        {"place": box("minecraft:cobweb", (0, 0), (0, 1), (3, 5))}, WALK40
+    )
+    out["ladder-up"] = on(
+        {
+            "place": box("minecraft:stone", (0, 0), (0, 5), (4, 4))
+            + [cell("minecraft:ladder[facing=north]", 0, y, 3) for y in range(0, 5)]
+        },
+        [hold(IDLE), hold(25, forward=1), hold(30), hold(30, forward=1)],
+    )
+    return out
+
+
+def on_foot():
+    out = {
+        "sprint-stop": bare(SPRINT30_STOP),
+        "walk-stop": bare(WALK30_STOP),
+        "sneak-stop": bare([hold(IDLE), hold(30, forward=1, sneak=True), hold(40)]),
+        "sprint-jump-stop": bare(
+            [
+                hold(IDLE),
+                hold(10, forward=1, sprint=True),
+                hold(1, forward=1, sprint=True, jump=True),
+                hold(40),
+            ]
+        ),
+        "head-bump": on(
+            {"place": box("minecraft:stone", (-1, 1), (2, 2), (-1, 1))},
+            [hold(IDLE), hold(30, jump=True), hold(IDLE)],
+        ),
+        "step-up-walk": on(
+            {
+                "place": [cell("minecraft:stone", 0, 0, 3)]
+                + [cell("minecraft:stone", -1, 0, 3), cell("minecraft:stone", 1, 0, 3)]
+            },
+            WALK40,
+        ),
+        "step-up-jump": on(
+            {"place": box("minecraft:stone", (-1, 1), (0, 0), (3, 3))},
+            [hold(IDLE), hold(40, forward=1, jump=True), hold(IDLE)],
+        ),
+        "slab-walk": on(
+            {
+                "place": box(
+                    "minecraft:stone_slab[type=bottom]", (-1, 1), (0, 0), (3, 6)
+                )
+            },
+            WALK40,
+        ),
+        "stair-walk": on(
+            {
+                "place": box(
+                    "minecraft:stone_stairs[facing=east,half=bottom]",
+                    (-1, 1),
+                    (0, 0),
+                    (3, 3),
+                )
+            },
+            WALK40,
+        ),
+        "sneak-edge": on(
+            {
+                "place": box("minecraft:air", (-1, 1), (-1, -1), (3, 9))
+                + box("minecraft:stone", (-1, 1), (-3, -3), (3, 9))
+            },
+            [hold(IDLE), hold(60, forward=1, sneak=True), hold(IDLE)],
+        ),
+        "walk-off-edge": on(
+            {
+                "place": box("minecraft:air", (-1, 1), (-1, -1), (3, 9))
+                + box("minecraft:stone", (-1, 1), (-3, -3), (3, 9))
+            },
+            [hold(IDLE), hold(30, forward=1), hold(30)],
+        ),
+        "crawl": on(
+            {"place": box("minecraft:stone", (-1, 1), (1, 1), (3, 8))},
+            [hold(IDLE), hold(40, forward=1), hold(IDLE)],
+        ),
+    }
+    return out
+
+
+def batch_one():
+    scenarios = {}
+    for group in (on_foot(), falls(), fluids(), surfaces()):
+        scenarios.update(group)
+    return scenarios
+
+
+SCENARIOS = batch_one()
