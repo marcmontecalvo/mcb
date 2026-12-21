@@ -28,7 +28,15 @@ public record MoveScript(Header header, List<Row> rows) {
      * What the file says about itself. {@code world} is the blocks around the move as fills (air is not listed:
      * a cell no fill covers is air); {@code note} is free text.
      */
-    public record Header(String game, String java, long seed, Start start, List<Fill> world, String note) {}
+    public record Header(String game, String java, long seed, Start start, List<Fill> world, String note, Gear gear) {
+        /** A header with nothing worn and no frost (what a recording of plain ground has). */
+        public Header(String game, String java, long seed, Start start, List<Fill> world, String note) {
+            this(game, java, seed, start, world, note, null);
+        }
+    }
+
+    /** What the body wears and carries into the move: leather boots (they stand on powder snow) and its freeze ticks. */
+    public record Gear(boolean leatherBoots, int ticksFrozen) {}
 
     /** The body before the first tick (feet position, look, velocity). */
     public record Start(double x, double y, double z, double yaw, boolean onGround, double vx, double vy, double vz) {}
@@ -43,7 +51,12 @@ public record MoveScript(Header header, List<Row> rows) {
 
     /** The body after one tick. */
     public record Seen(double x, double y, double z, double vx, double vy, double vz, boolean onGround, String pose,
-                       boolean sprinting) {}
+                       boolean sprinting, Integer frozen) {
+        /** A state without the freeze ticks ({@code frozen} null: not recorded, so a replay does not compare it). */
+        public Seen(double x, double y, double z, double vx, double vy, double vz, boolean onGround, String pose, boolean sprinting) {
+            this(x, y, z, vx, vy, vz, onGround, pose, sprinting, null);
+        }
+    }
 
     /** One tick. {@code seen} is null in a script that is only to be replayed. */
     public record Row(int tick, Held held, Seen seen) {}

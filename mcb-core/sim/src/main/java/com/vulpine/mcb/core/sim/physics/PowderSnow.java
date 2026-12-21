@@ -3,7 +3,7 @@ package com.vulpine.mcb.core.sim.physics;
 /**
  * Powder snow and the freezing it brings. A hook slice of {@link PlayerPhysics}. Numbers are Minecraft 26.3's:
  * PowderSnowBlock.entityInside (stuck multiplier 0.9, 1.5, 0.9, the fall forgiven), Entity.move (a stuck move is scaled
- * and then the whole velocity is zeroed), LivingEntity.aiStep (freeze ticks: +1 a tick inside, -2 outside, capped at
+ * and then the whole velocity is zeroed), LivingEntity.aiStep (freeze ticks: +1 a tick inside, +2 when the box reaches another snow cell (measured live), -2 outside, capped at
  * 140; 1 damage every 40 ticks at the cap; a movement speed modifier of -0.05 a full freeze) and canFreeze (any leather
  * armour piece is immune). The block's collision shape and its being climbable live in {@link PhysicsWorld} (see
  * docs/MOVEMENT_RULES.md).
@@ -17,6 +17,7 @@ public final class PowderSnow {
 
     private final PlayerPhysics body;
     private boolean leatherBoots, immune, inside;
+    private int cells;
     private int ticksFrozen;
     private long tickCount;
 
@@ -61,12 +62,17 @@ public final class PowderSnow {
 
     /**
      * The end of a tick: the block effects (stuck, and a fall that is over) and the freezing (LivingEntity.aiStep).
-     * {@code cellIsSnow} is whether the body's feet cell holds powder snow.
+     * {@code snowCells} is how many powder snow cells the body's box overlaps.
      */
-    void end(boolean cellIsSnow) {
-        inside = cellIsSnow;
+    void end(int snowCells) {
+        boolean was = inside;
+        inside = snowCells > 0;
         if (inside) body.forgiveFall();
-        if (inside && canFreeze()) ticksFrozen = Math.min(FULL_FREEZE, ticksFrozen + 1);
+        // recorded in 26.3: a tick in which the box reaches one more powder snow cell than the tick before, while
+        // already inside, freezes twice (the entry tick itself counts once)
+        int step = inside && was && snowCells > cells ? 2 : 1;
+        cells = snowCells;
+        if (inside && canFreeze()) ticksFrozen = Math.min(FULL_FREEZE, ticksFrozen + step);
         else ticksFrozen = Math.max(0, ticksFrozen - 2);
         if (tickCount % HURT_EVERY == 0 && fullyFrozen() && canFreeze()) body.take(1);
     }

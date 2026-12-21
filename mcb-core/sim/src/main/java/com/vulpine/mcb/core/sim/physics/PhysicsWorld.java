@@ -105,14 +105,20 @@ public final class PhysicsWorld {
      * block: the box, not the feet cell, is what an entity is inside of.
      */
     boolean overlaps(String block, double x, double y, double z, double halfWidth, double height) {
+        return count(block, x, y, z, halfWidth, height) > 0;
+    }
+
+    /** How many cells of the block the box overlaps. */
+    int count(String block, double x, double y, double z, double halfWidth, double height) {
+        int found = 0;
         double e = 1e-5;
         for (int cx = floor(x - halfWidth + e); cx <= floor(x + halfWidth - e); cx++)
             for (int cy = floor(y + e); cy <= floor(y + height - e); cy++)
                 for (int cz = floor(z - halfWidth + e); cz <= floor(z + halfWidth - e); cz++) {
                     String state = view.state(new Cell(cx, cy, cz));
-                    if (state != null && BlockState.name(state).equals(block)) return true;
+                    if (state != null && BlockState.name(state).equals(block)) found++;
                 }
-        return false;
+        return found;
     }
 
     /** The block whose top the feet rest on (vanilla's getOnPos), by name; null where nothing is loaded. */

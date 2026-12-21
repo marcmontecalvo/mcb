@@ -61,6 +61,9 @@ public final class MoveReplay {
             maxVelocity = Math.max(maxVelocity, compare(row.tick(), "vz", seen.vz(), body.vz(), tolerance.velocity(), all));
             flag(row.tick(), "onGround", seen.onGround(), body.onGround(), all);
             flag(row.tick(), "sprinting", seen.sprinting(), body.sprinting(), all);
+            if (seen.frozen() != null && seen.frozen() != body.powderSnow().ticksFrozen()) {
+                all.add(new Diff(row.tick(), "frozen", String.valueOf(seen.frozen()), String.valueOf(body.powderSnow().ticksFrozen())));
+            }
             if (seen.pose() != null && !seen.pose().equals(body.pose())) {
                 all.add(new Diff(row.tick(), "pose", seen.pose(), body.pose()));
             }
@@ -108,6 +111,11 @@ public final class MoveReplay {
         var body = new PlayerPhysics(terrain, s.x(), s.y(), s.z());
         body.yaw(s.yaw());
         body.velocity(s.vx(), s.vy(), s.vz());
+        var gear = header.gear();
+        if (gear != null) {
+            body.powderSnow().leatherBoots(gear.leatherBoots());
+            body.powderSnow().ticksFrozen(gear.ticksFrozen());
+        }
         return body;
     }
 
@@ -118,6 +126,6 @@ public final class MoveReplay {
     }
 
     private static MoveScript.Seen seen(PlayerPhysics b) {
-        return new MoveScript.Seen(b.x(), b.y(), b.z(), b.vx(), b.vy(), b.vz(), b.onGround(), b.pose(), b.sprinting());
+        return new MoveScript.Seen(b.x(), b.y(), b.z(), b.vx(), b.vy(), b.vz(), b.onGround(), b.pose(), b.sprinting(), b.powderSnow().ticksFrozen());
     }
 }

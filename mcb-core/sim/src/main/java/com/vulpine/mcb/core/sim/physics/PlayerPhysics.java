@@ -220,7 +220,7 @@ public final class PlayerPhysics extends Mover {
         } else {
             walk(forward, controls.jump());
         }
-        powder.end(world().overlaps("minecraft:powder_snow", x(), y(), z(), WIDTH / 2, HEIGHT));
+        powder.end(world().count("minecraft:powder_snow", x(), y(), z(), WIDTH / 2, HEIGHT));
         double travelled = Math.hypot(x() - fromX, z() - fromZ);
         if (inWater()) swum += travelled;
         else if (sprinting && onGround()) sprinted += travelled;
@@ -250,8 +250,10 @@ public final class PlayerPhysics extends Mover {
         double friction = (grounded ? blocks.friction(GROUND_FRICTION) : 1) * FRICTION;
         double speed = (sprinting ? SPRINT : WALK) * blocks.speedFactor() * potions.speedFactor() * powder.speedFactor();
         accelerate(forward * (grounded ? blocks.groundSpeed(speed, GROUND_FRICTION) : sprinting ? AIR_SPRINT : AIR_WALK));
-        boolean climbing = climbing() != null;
-        if (climbing) holdOn();
+        // powder snow is only climbable for the climb-out below: it has no ladder slide cap (vanilla clamps in handleOnClimbable
+        // for the CLIMBABLE tag alone), so a fast fall enters it at full speed
+        String climbable = climbing();
+        if (climbable != null && !"minecraft:powder_snow".equals(climbable)) holdOn();
         moveByVelocity(false, sneaking);
         if ((horizontalCollision() || jumpHeld) && climbing() != null) vy = CLIMB;
         blocks.afterMove();

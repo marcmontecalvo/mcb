@@ -34,6 +34,7 @@ CHECKS_WITH_FLAGS = {
     "gather-job",  # --only, --start, --seed, --timeout
     "goto",  # --only (the battery's hill-* checks)
     "natural-ops",
+    "record-move",  # --only, --start, --radius
     "scaffold-challenges",  # names, --level, --subject, --player, --origin, ...
 }
 

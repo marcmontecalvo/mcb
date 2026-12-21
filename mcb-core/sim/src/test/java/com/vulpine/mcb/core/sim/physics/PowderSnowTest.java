@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Numbers are Minecraft 26.3's: PowderSnowBlock.entityInside (stuck multiplier 0.9, 1.5, 0.9), getCollisionShape
  * (leather boots stand on it; a fall over 2.5 blocks sinks through its 0.9 high shape), LivingEntity.aiStep (freezing:
- * +1 a tick inside, -2 outside, 1 damage every 40 ticks at 140) and handleOnClimbable (powder snow counts as climbable).
+ * +1 a tick inside (+2 when the box reaches another snow cell), -2 outside, 1 damage every 40 ticks at 140) and handleOnClimbable (powder snow counts as climbable).
  */
 class PowderSnowTest {
     private static final String SNOW = "minecraft:powder_snow";
@@ -48,6 +48,39 @@ class PowderSnowTest {
         run(1, Controls.STOP);
         // (0 - gravity) * drag, then scaled by the 1.5 vertical stuck factor: the body creeps down
         assertEquals(-.08 * .98 * 1.5, player.y() - before, 1e-9);
+    }
+
+    @Test
+    void powderSnowDoesNotCapTheFallSpeedLikeALadder() {
+        pit(70);
+        // 71.2 is the height from which the box meets the snow top at 71 with a speed past the ladder cap of 0.15
+        player = new PlayerPhysics(terrain, .5, 71.2, .5);
+        while (!player.powderSnow().inPowderSnow()) player.tick(Controls.STOP);
+        double vy = player.vy();
+        double before = player.y();
+        assertTrue(vy < -.2, "past the ladder cap: " + vy);
+        player.tick(Controls.STOP);
+        assertEquals(1.5 * vy, player.y() - before, 1e-6);
+    }
+
+    @Test
+    void aTickThatReachesAnotherSnowCellWhileInsideFreezesTwice() {
+        pit(70);
+        player = new PlayerPhysics(terrain, .5, 80, .5);
+        while (!player.powderSnow().inPowderSnow()) player.tick(Controls.STOP);
+        int cells = player.world().count("minecraft:powder_snow", player.x(), player.y(), player.z(), .3, 1.8);
+        int frozen = player.powderSnow().ticksFrozen();
+        int doubled = 0;
+        for (int i = 0; i < 30; i++) {
+            player.tick(Controls.STOP);
+            int now = player.world().count("minecraft:powder_snow", player.x(), player.y(), player.z(), .3, 1.8);
+            int step = player.powderSnow().ticksFrozen() - frozen;
+            assertEquals(now > cells ? 2 : 1, step, "tick " + i + " cells " + cells + " -> " + now);
+            if (step == 2) doubled++;
+            cells = now;
+            frozen = player.powderSnow().ticksFrozen();
+        }
+        assertTrue(doubled >= 1, "sinking into the pit reaches new cells");
     }
 
     @Test

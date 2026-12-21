@@ -98,7 +98,8 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `blk` blocked on
 | honey-wall-slide | sprint into a honey side while falling | -0.05 slide | todo |
 | cobweb-walk | through cobweb | stuck multiplier (0.25, 0.05, 0.25) | blk: cobweb in sim |
 | berry-bush-walk | sweet berry bush | stuck (0.8, 0.75, 0.8) | blk: berry in sim |
-| powder-snow-in, powder-snow-boots, powder-snow-out | 3 deep column; leather boots; jump out | stuck, sink, vy 0.2 climb | todo (powder snow thread) |
+| powder-snow-bare, powder-snow-boots | walk into a column, bare and in leather boots | stuck, sink, freeze counter | rec (0 diffs, 2026-12-21) |
+| powder-snow-out | jump out | vy 0.2 climb | todo |
 | ladder-up, ladder-down, ladder-sneak, vine-up, scaffolding-up/down | climb, hold with sneak | 0.2 up, 0.15 down | todo |
 | trapdoor-ladder | open trapdoor over a ladder | climbable | todo |
 | carpet, snow-layers, soul-soil, mud, sand | each floor | speed factors (mud, snow layers 8) | todo |
