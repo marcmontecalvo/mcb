@@ -472,8 +472,8 @@ class GuardTest {
 
     // --- the mace opener on the guard's own path -----------------------------------------
 
-    private static final Scene ROOM = new Scene(new Scene.Launch(7), com.vulpine.mcb.body.FallDamage.Body.HEALTHY,
-            com.vulpine.mcb.body.FallDamage.HEALTH_FLOOR, null, List.of());
+    private static final Scene ROOM = new Scene(List.of(new Scene.Launch(com.vulpine.mcb.core.body.FightOrder.Lift.WIND, 12.09)),
+            com.vulpine.mcb.body.FallDamage.Body.HEALTHY, com.vulpine.mcb.body.FallDamage.HEALTH_FLOOR, null, null, List.of());
 
     @Test
     void theGuardOpensOnAVindicatorWithAWindSmashWhenTheBodyHasRoom() {

@@ -2,10 +2,12 @@ package com.vulpine.mcb.body;
 
 /**
  * The mace blow on the way down from a wind-charge launch (pure, checked by SmashLogicTest). A smash needs the body
- * falling past 1.5 blocks and not gliding when the blow lands; the fall is forgiven on a hit and taken in full on a miss.
+ * falling past 1.5 blocks and not gliding when the blow lands; the fall is forgiven on a hit, and a miss costs only
+ * what lies below the launch.
  * The mace's bonus is not scaled by the attack strength, so the blow needs no wait for a full charge. The body drifts
  * toward the target while it falls, then swings on the last airborne tick in reach, where the fall, and with it the
- * blow, is greatest. Once it stands again the melee weapon is back in hand.
+ * blow, is greatest; at a target that swings, on the last tick before the body drops into its hits, which costs at most
+ * its height in fall and not a hit. Once it stands again the melee weapon is back in hand.
  *
  * <p>It starts from "airborne above the target with a fall past 1.5", not from how the body got there: an elytra dive
  * feeds the same decision (docs/design/COMBAT_ABILITIES_2026-12-18.md section 3.9).
@@ -15,6 +17,8 @@ final class SmashLogic {
 
     /** MaceItem.canSmashAttack: the fall must pass this many blocks. */
     static final double MIN_FALL = 1.5;
+    /** How far below the feet the ground is looked for: more than the longest tick of any fall. */
+    static final double LOOK_DOWN = 4;
     /** The body drifts toward the target while its box is farther than this from the target's. */
     static final double CLOSE = 0.5;
 
@@ -29,6 +33,7 @@ final class SmashLogic {
      *
      * @param onGround the body stands on something
      * @param feet the body's feet above the target's feet
+     * @param clear the body's feet above the ground it comes down on, which may lie higher or lower than the target's
      * @param fall blocks fallen so far
      * @param vy the body's vertical velocity, per tick
      * @param gap centre to centre along the line, from the body to the target
@@ -41,9 +46,10 @@ final class SmashLogic {
      * @param bodyV the body's velocity toward the target
      * @param targetHeight the target's box height
      * @param reach the body's entity interaction range
+     * @param mobReach the flat gap the target hits the body within, along the line; 0 when it does not swing
      */
-    record View(boolean onGround, double feet, double fall, double vy, double gap, double half, double lateral, double lateralV,
-                double targetV, double intent, boolean targetGround, double bodyV, double targetHeight, double reach) {}
+    record View(boolean onGround, double feet, double clear, double fall, double vy, double gap, double half, double lateral, double lateralV,
+                double targetV, double intent, boolean targetGround, double bodyV, double targetHeight, double reach, double mobReach) {}
 
     /**
      * @param move the movement input this tick
@@ -61,48 +67,42 @@ final class SmashLogic {
         if (v.fall() > MIN_FALL && reaches(v, now.feet, gap, v.lateral())) {
             State next = now.copy();
             next.air(true);
-            if (next.feet <= 0) {
+            if (v.clear() + (next.feet - now.feet) <= 0) {
                 strike = true;  // the next tick lands and the fall resets: this is the last one
             } else {
-                double away = CritForecast.target(v.targetV(), v.intent(), v.targetGround(), 1)[0];
+                double away = CritForecast.target(v.targetV(), v.intent(), v.targetGround() ? 0 : 1, 1)[0];
                 double lat = v.lateral() + v.lateralV();
-                strike = !reaches(v, next.feet, gap + away - (next.at - now.at), lat);  // the next tick leaves reach
+                double nextGap = gap + away - (next.at - now.at);
+                strike = !reaches(v, next.feet, nextGap, lat)  // the next tick leaves reach
+                        || hits(v, next.feet, nextGap, lat);  // or lets the target hit first
             }
         }
         boolean drift = gap - v.half() > CLOSE;
         return new Act(drift ? Move.DRIFT : Move.BRAKE, strike, Wield.MACE);
     }
 
-    /** Ticks a body takes to fall {@code blocks} from rest: v = (v + 0.08) x 0.98 a tick, summed until it has gone that far. */
-    static int fallTicks(double blocks) {
-        double v = 0, d = 0;
-        int ticks = 0;
-        while (d < blocks - 1e-9 && ticks < 1000) {
-            v = (v + CritForecast.GRAVITY) * CritForecast.FALL_DRAG;
-            d += v;
-            ticks++;
-        }
-        return ticks;
-    }
-
     /** Whether the eye is within reach of the target's box (the margin keeps the forecast's error inside the real reach). */
     private static boolean reaches(View v, double feet, double gap, double lateral) {
         double h = Math.hypot(Math.max(0, Math.abs(gap) - v.half()), Math.max(0, Math.abs(lateral) - v.half()));
         double eye = CritForecast.EYE + feet;
-        double up = Math.max(0, eye - v.targetHeight());
+        double up = Math.max(0, Math.max(eye - v.targetHeight(), -eye));  // over its head, or under its feet
         return Math.hypot(h, up) < v.reach() - CritForecast.REACH_MARGIN;
+    }
+
+    /** Whether the target can hit the body there: its hits reach as high as its own box does. */
+    private static boolean hits(View v, double feet, double gap, double lateral) {
+        return v.mobReach() > 0 && feet < v.targetHeight() && Math.hypot(gap, lateral) <= v.mobReach();
     }
 
     /** The body along the fall, a tick at a time. */
     private static final class State {
-        double at, v, feet, vy, fall;
+        double at, v, feet, vy;
 
         static State of(View view) {
             State s = new State();
             s.v = view.bodyV();
             s.feet = view.feet();
             s.vy = view.vy();
-            s.fall = view.fall();
             return s;
         }
 
@@ -112,7 +112,6 @@ final class SmashLogic {
             s.v = v;
             s.feet = feet;
             s.vy = vy;
-            s.fall = fall;
             return s;
         }
 
@@ -121,9 +120,8 @@ final class SmashLogic {
             if (forward) v += CritForecast.AIR_WALK * CritForecast.INPUT;
             at += v;
             v *= CritForecast.AIR_DRAG;
+            feet += vy;  // LivingEntity.travel moves first, then takes gravity and drag
             vy = (vy - CritForecast.GRAVITY) * CritForecast.FALL_DRAG;
-            feet += vy;
-            fall += -vy;
         }
     }
 }

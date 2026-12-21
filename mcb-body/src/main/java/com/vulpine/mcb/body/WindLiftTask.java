@@ -1,7 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
-import com.vulpine.mcb.core.combat.WindLift.Method;
+import com.vulpine.mcb.body.WindLift.Method;
 import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -13,9 +13,9 @@ import net.minecraft.world.item.Items;
 /**
  * The wind_lift op: one measured launch for the wind-lift table ({@code scripts/combat-trial.py --measure wind-lift}).
  * The body, standing on flat ground with a wind charge, launches itself the way {@code method} says (WindLogic: stand,
- * jump or sprint_jump) and a {@link LiftMeter} records the greatest height of the feet above the start and the ticks
- * the charge's item cooldown lasts. The reply carries both. One sample a call; the script repeats it and heals the body
- * between throws (the landing costs health).
+ * jump or sprint_jump; {@code throw_after_jump} ticks apart when the request names another timing) and a {@link LiftMeter}
+ * records the greatest height of the feet above the start and the ticks the charge's item cooldown lasts. The reply
+ * carries both, and the health the landing cost. One sample a call; the script repeats it.
  */
 final class WindLiftTask implements BodyEntity.Task {
     /** A sprint jump runs this many ticks on the ground before the jump. */
@@ -25,6 +25,8 @@ final class WindLiftTask implements BodyEntity.Task {
 
     private final long sequence;
     private final Method method;
+    private final int throwAfterJump;
+    private final WindLogic.Launch launch;
     private final float yaw;
     private final float healthBefore;
     private final LiftMeter meter = new LiftMeter();
@@ -34,8 +36,9 @@ final class WindLiftTask implements BodyEntity.Task {
     private boolean jump;
     private boolean run;
 
-    private WindLiftTask(long sequence, Method method, float yaw, float healthBefore) {
-        this.sequence = sequence; this.method = method; this.yaw = yaw; this.healthBefore = healthBefore;
+    private WindLiftTask(long sequence, Method method, int throwAfterJump, float yaw, float healthBefore) {
+        this.sequence = sequence; this.method = method; this.throwAfterJump = throwAfterJump;
+        this.launch = new WindLogic.Launch(method, throwAfterJump); this.yaw = yaw; this.healthBefore = healthBefore;
     }
 
     /** The launch the request names ({@code method}: stand, jump or sprint_jump; default jump). */
@@ -46,11 +49,20 @@ final class WindLiftTask implements BodyEntity.Task {
         throw new BodyActions.Fail("unknown_method");
     }
 
+    /** Ticks from the jump to the throw the request asks for (default: the launch's own timing). */
+    static int throwAfterJump(JsonObject request) {
+        if (!request.has("throw_after_jump")) return WindLogic.THROW_AFTER_JUMP;
+        int ticks = request.get("throw_after_jump").getAsInt();
+        if (Math.abs(ticks) > WindLogic.MAX_THROW_AFTER_JUMP) throw new BodyActions.Fail("bad_throw_after_jump");
+        return ticks;
+    }
+
     static WindLiftTask start(ServerPlayer player, JsonObject request, long sequence) {
         var method = method(request);
+        int throwAfterJump = throwAfterJump(request);
         if (BodyEntity.carried(player, WindLogic.CHARGE) == null) throw new BodyActions.Fail("no_charge");
         if (!player.onGround()) throw new BodyActions.Fail("not_on_ground");
-        return new WindLiftTask(sequence, method, player.getYRot(), player.getHealth());
+        return new WindLiftTask(sequence, method, throwAfterJump, player.getYRot(), player.getHealth());
     }
 
     @Override public String name() { return "wind_lift"; }
@@ -70,14 +82,14 @@ final class WindLiftTask implements BodyEntity.Task {
             if (!cooling && WindLogic.CHARGE.equals(BodyEntity.heldId(player))) meter.start(player.getY());
         }
         if (meter.started()) {
-            var step = WindLogic.decide(new WindLogic.View(method, player.onGround(), player.getDeltaMovement().y,
-                    WindLogic.CHARGE.equals(BodyEntity.heldId(player)), cooling));
+            var step = launch.next(player.onGround(), player.getDeltaMovement().horizontalDistance(), WindLogic.CHARGE.equals(BodyEntity.heldId(player)), cooling);
             if (step.selectCharge()) BodyBuild.selectItem(player, WindLogic.CHARGE);
             jump = step.jump();
             run = method == Method.SPRINT_JUMP && !meter.thrown();
-            if (step.throwNow() && !meter.thrown()
+            if (step.throwNow()
                     && player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND).consumesAction()) {
                 threw = true;
+                launch.threw();
                 cooling = player.getCooldowns().isOnCooldown(probe);
             }
             meter.observe(player.onGround(), player.getY(), threw, cooling);
@@ -98,6 +110,7 @@ final class WindLiftTask implements BodyEntity.Task {
         var sample = meter.sample();
         var out = new LinkedHashMap<String, Object>();
         out.put("method", method.key());
+        out.put("throw_after_jump", throwAfterJump);
         out.put("peak", Math.round(sample.peak() * 1000) / 1000.0);
         out.put("cooldown_ticks", sample.cooldownTicks());
         out.put("air_ticks", sample.airTicks());

@@ -11,7 +11,7 @@ server still loads one mod jar. Architecture and rules: `docs/ARCHITECTURE_CONTR
 | Project    | Packages                                  | Depends on            |
 |------------|-------------------------------------------|-----------------------|
 | `base`     | `com.vulpine.mcb.core.{world,body,job,item}` | Gson (server's copy) |
-| `route`    | `com.vulpine.mcb.body` (moved from mcb-body) | Gson (server's copy) |
+| `route`    | `com.vulpine.mcb.body` (moved from mcb-body; `WindLift` table too) | base, Gson (server's copy) |
 | `reach`    | `com.vulpine.mcb.core.reach`              | base, route (`RouteGeometry`) |
 | `nav`      | `com.vulpine.mcb.core.nav`                | base, route, reach    |
 | `supply`   | `com.vulpine.mcb.core.supply`             | base, reach           |
@@ -19,7 +19,7 @@ server still loads one mod jar. Architecture and rules: `docs/ARCHITECTURE_CONTR
 | `building` | `com.vulpine.mcb.core.build`              | base, reach, supply, trees |
 | `sim`      | `com.vulpine.mcb.core.sim`                | base, reach           |
 | `gather`   | `com.vulpine.mcb.core.gather`             | base, reach, supply, trees |
-| `combat`   | `com.vulpine.mcb.core.combat`             | base, reach           |
+| `combat`   | `com.vulpine.mcb.core.combat`             | base, reach, route (`FallDamage`, `WindLift`) |
 | `companion`| `com.vulpine.mcb.core.companion`          | base, combat, reach   |
 | `arena`    | `com.vulpine.mcb.core.arena`              | base, Gson (server's copy) |
 

@@ -23,6 +23,13 @@ public record FightOrder(String entity, String weapon, Tactic tactic, int radius
     public static final int DEFAULT_FLOOR = 6;
     public static final int DEFAULT_MAX_TICKS = 600;
 
+    /**
+     * How far (level, blocks) from its target a smash launches. The mob goes on walking in while the body stands still,
+     * throws and leaves the ground, and a mob that arrives first knocks the launch away: a vindicator covers two blocks
+     * of it. What is left the body drifts while it is up, on the standing launch too.
+     */
+    public static final double LAUNCH_GAP = 4.5;
+
     /** How the body moves and strikes; the mod's fight styles. */
     public enum Style {
         MELEE, POKE, LANCE, HIT_AND_BACK, SNIPE, THROW, HUNT, SMASH
@@ -34,8 +41,10 @@ public record FightOrder(String entity, String weapon, Tactic tactic, int radius
      * or an axe. An elytra dive joins this when the elytra slice lands.
      */
     public enum Lift {
-        /** A wind charge thrown at its own feet during a jump. */
-        WIND
+        /** A wind charge thrown at its own feet and a jump on top of the burst: the high launch, the hardest blow. */
+        WIND,
+        /** The wind charge alone, thrown standing: about half as high, so down again sooner, and it fits a lower ceiling. */
+        WIND_STAND
     }
 
     /**

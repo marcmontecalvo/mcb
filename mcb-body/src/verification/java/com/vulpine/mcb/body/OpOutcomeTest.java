@@ -102,9 +102,9 @@ public final class OpOutcomeTest {
 
         // A mace fight's smash tally rides the reply.
         var smashed = settle("fight_done", Map.of("kills", 1, "killed", true, "smashes", 2, "smash_damage", 41.5,
-                "fall_taken", 3.0, "smash_given_up", "no_charge")).fight().orElseThrow().details();
+                "fall_taken", 3.0, "smash_given_up", "no_charge", "smash_log", List.of(Map.of("rise", 12.1)))).fight().orElseThrow().details();
         check(smashed.smashes() == 2 && smashed.smashDamage() == 41.5 && smashed.fallTaken() == 3.0
-                && smashed.smashGivenUp().equals("no_charge"), "a smash tally is carried: " + smashed);
+                && smashed.smashGivenUp().equals("no_charge") && smashed.smashLog().equals(List.of(Map.of("rise", 12.1))), "a smash tally is carried: " + smashed);
         var unsmashed = open.fight().orElseThrow().details();
         check(unsmashed.smashes() == 0 && unsmashed.smashDamage() == 0 && unsmashed.fallTaken() == 0
                 && unsmashed.smashGivenUp().isEmpty(), "no smash keys read as none: " + unsmashed);

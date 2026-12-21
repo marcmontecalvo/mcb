@@ -48,7 +48,7 @@ ARENA_WAIT = 120.0
 DONE = ("succeeded", "failed", "cancelled")
 # The parts a kit is made of, in the dashboard's order: part -> (label, group, what
 # it is). A new part is one entry here and its give entries in ``kit``; the dashboard
-# offers it at once. (A mace waits on the bot fighting with one: CombatLogic.kind.)
+# offers it at once.
 KIT_GROUPS = ("Weapons", "Protection", "Supplies")
 KIT_PARTS = {
     "sword": ("Sword", "Weapons", "Quick hits; a jump makes a critical hit."),
@@ -56,6 +56,8 @@ KIT_PARTS = {
     "spear": ("Spear", "Weapons", "Long reach, with a charge attack."),
     "bow": ("Bow and 64 arrows", "Weapons", "Shoots from range."),
     "trident": ("Trident", "Weapons", "Thrown or held; Loyalty III brings it back."),
+    "mace": ("Mace", "Weapons", "Hits hardest from a fall: give it wind charges."),
+    "wind_charge": ("8 wind charges", "Weapons", "Lift the bot for a mace blow."),
     "shield": ("Shield", "Protection", "Blocks hits and arrows."),
     "armor": ("Armor", "Protection", "Helmet, chestplate, leggings and boots."),
     "food": ("Food", "Supplies", "16 cooked beef and 2 golden apples."),
@@ -74,6 +76,7 @@ WEAPON_TIERS = ("wooden", "stone", "copper", "golden", "iron", "diamond", "nethe
 ARMOR_TIERS = ("leather", "chainmail", "copper", "golden", "iron", "diamond",
                "netherite")  # fmt: skip
 DEFAULT_TIER = "iron"
+KIT_CHARGES = 8  # one lifts one mace blow
 TIERED = ("sword", "axe", "spear")  # the parts made of the weapon material
 FOOD = ((M + "cooked_beef", 16), (M + "golden_apple", 2))
 # (item, potion, how many): what mcb-core/combat UsePicker drinks, splashes on itself
@@ -117,6 +120,7 @@ MOBS = {
 _NAME = re.compile(r"[a-z][a-z_]{0,31}")
 STEP_SUMS = ("kills", "hits", "crits", "shots", "damage", "jumps", "ticks", "flees",
              "raises", "block_ticks")  # fmt: skip
+SMASH_SUMS = ("smashes", "smash_damage", "fall_taken")  # FightReport's mace figures
 CHARGE_LOG = 8  # a fight's charge hits kept (the mod reports its first eight)
 
 
@@ -167,9 +171,10 @@ def kit(
 ) -> list[dict]:
     """The give entries for a kit: a weapon, or several parts joined by ``+``
     (``spear+sword``): one of each, arrows for a bow, Loyalty on a trident, a
-    shield, ``armor`` (a full set), ``food`` (FOOD) and ``potions`` (POTIONS, one
-    entry each). The fist is an empty kit of its own; ``all`` is every weapon at
-    once (``all+armor+shield``). Swords, axes and spears are made of ``tier``
+    shield, a mace, ``wind_charge`` (KIT_CHARGES), ``armor`` (a full set), ``food``
+    (FOOD) and ``potions`` (POTIONS, one entry each). The fist is an empty kit of
+    its own; ``all`` is every weapon at once (``all+armor+shield``). Swords, axes
+    and spears are made of ``tier``
     (WEAPON_TIERS), the armor of ``armor`` (ARMOR_TIERS; default: ``tier``).
     ``I`` and ``E`` are the mob ladder's iron and endgame kits."""
     if weapon == "E":
@@ -197,8 +202,10 @@ def kit(
         elif part == "trident":
             out.append({"item": M + "trident", "count": 1,
                         "enchantments": {M + "loyalty": LOYALTY}})  # fmt: skip
-        elif part == "shield":
-            out.append({"item": M + "shield", "count": 1})
+        elif part in ("shield", "mace"):
+            out.append({"item": M + part, "count": 1})
+        elif part == "wind_charge":
+            out.append({"item": M + part, "count": KIT_CHARGES})
         elif part == "armor":
             out += [{"item": f"{M}{armor}_{piece}", "count": 1} for piece in ARMOR]
         elif part == "food":
@@ -385,6 +392,9 @@ def summarize(events: list[dict]) -> dict:
     picks: Counter = Counter()  # fight steps per "target weapon style"
     kill_types: Counter = Counter()  # kills per mob type (an evoker's vexes apart)
     hurt: Counter = Counter()  # damage taken per source type, over the steps
+    smash: Counter = Counter()  # mace smashes, their damage and the fall taken
+    given_up: Counter = Counter()  # why a smash was not struck
+    smash_log: list = []  # each launch: how high it rose, the fall at the blow
     killed_by = None
     for event in events:
         data = event.get("data") or {}
@@ -417,6 +427,11 @@ def summarize(events: list[dict]) -> dict:
                 hurt.update(
                     {_bare(k): v for k, v in data["hurt_by"].items() if _number(v)}
                 )
+            smash.update({k: data[k] for k in SMASH_SUMS if _number(data.get(k))})
+            if isinstance(data.get("smash_log"), list):
+                smash_log += data["smash_log"]
+            if data.get("smash_given_up"):
+                given_up[data["smash_given_up"]] += 1
             if data.get("killed_by") is not None:
                 killed_by = _bare(data["killed_by"])
     out = {
@@ -431,6 +446,11 @@ def summarize(events: list[dict]) -> dict:
     if lance:
         out["lance"] = dict(sorted(lance.items()))
         out["charge_log"] = charge_log[: 2 * CHARGE_LOG]
+    out.update({k: round(v, 1) for k, v in smash.items() if v})
+    if given_up:
+        out["smash_given_up"] = dict(sorted(given_up.items()))
+    if smash_log:
+        out["smash_log"] = smash_log
     if picks:
         out["picks"] = dict(sorted(picks.items()))
     if kill_types:
@@ -1160,18 +1180,20 @@ def _track(row, cell, streak, stopped, limit, echo) -> None:
 # launching lifts the body, and how long the charge's cooldown lasts, is not known:
 # knowledge/measured/wind_lift-26.3.json holds estimates until this fills it from live
 # throws (the body's ``wind_lift`` op, one launch per call, through the trial route).
-WIND_METHODS = ("stand", "jump", "sprint_jump")  # mcb-core combat WindLift.Method keys
+WIND_METHODS = ("stand", "jump", "sprint_jump")  # mcb-core route WindLift.Method keys
+WIND_TIMINGS = tuple(range(-3, 5))  # ticks from the jump to the throw, both ways
 WIND_CHARGES = 4  # given before each sample, so a spent charge never ends the run
 WIND_FIELDS = ("peak", "cooldown_ticks", "air_ticks", "health_lost")
 
 
-def wind_scene(method: str) -> dict:
+def wind_scene(method: str, throw_after_jump: int | None = None) -> dict:
     """The trial op's request for one measured launch: a bare surface, healed, with
     wind charges only. ``measure`` makes the host run the body's ``wind_lift`` op after
-    the scene (no mob, so the guard never takes the body from it)."""
+    the scene (no mob, so the guard never takes the body from it).
+    ``throw_after_jump`` asks for another timing than the body's own."""
     if method not in WIND_METHODS:
         raise ValueError(f"method must be one of {', '.join(WIND_METHODS)}")
-    return {
+    scene = {
         "surface": True,
         "clear": CLEAR,
         "clear_inventory": True,
@@ -1181,13 +1203,18 @@ def wind_scene(method: str) -> dict:
         "measure": "wind_lift",
         "method": method,
     }
+    if throw_after_jump is not None:
+        scene["throw_after_jump"] = throw_after_jump
+    return scene
 
 
-def measure_one(client, method: str, clock=time.monotonic) -> dict:
+def measure_one(
+    client, method: str, clock=time.monotonic, throw_after_jump: int | None = None
+) -> dict:
     """One launch: wait for a quiet bot, set the scene, read the body's measurement.
     ``{"method", "ok": True, peak, cooldown_ticks, air_ticks, health_lost}`` or
     ``{"method", "ok": False, "error"}``."""
-    spec = wind_scene(method)
+    spec = wind_scene(method, throw_after_jump)
     settle(client, clock)
     reply = client.trial(spec)
     if not reply.get("ok"):
@@ -1245,26 +1272,66 @@ def measure_wind_lift(
     base = json.loads(table.read_text(encoding="utf-8"))
     samples: list[dict] = []
     result = base
-    failed = None
+    repeated = _RepeatedFailure()
     for _ in range(repeat):
         for method in methods:
             row = measure(client, method, clock)
             samples.append(row)
             if echo is not None:
                 echo(_lift_line(method, row))
-            if row["ok"]:
-                failed = None
-                continue
-            error = str(row.get("error") or "unknown")
-            if failed == error:  # the same failure twice running: stop
+            if repeated.seen(row):  # the same failure twice running: stop
                 _write_table(table, lift_table(samples, base))
-                raise RuntimeError(
-                    f"the same failure twice running ({method}): {error}"
-                )
-            failed = error
+                raise RuntimeError(repeated.reason(method))
         result = lift_table(samples, base)
         _write_table(table, result)
     return result
+
+
+def sweep_wind_timing(
+    client,
+    *,
+    repeat: int,
+    timings=WIND_TIMINGS,
+    method: str = "jump",
+    clock=time.monotonic,
+    echo=None,
+    measure=measure_one,
+) -> dict:
+    """How high ``method`` lifts the body by the ticks between its jump and its throw
+    (negative: the throw goes first), ``repeat`` launches of each, round by round.
+    ``{"method", "timings": {ticks: {n, median, ...}}, "best"}``: what the body's
+    ``WindLogic.THROW_AFTER_JUMP`` is set from. The lift table is not touched."""
+    peaks: dict[int, list[float]] = {t: [] for t in timings}
+    repeated = _RepeatedFailure()
+    for _ in range(repeat):
+        for ticks in timings:
+            row = measure(client, method, clock, throw_after_jump=ticks)
+            label = f"{method} throw_after_jump={ticks}"
+            if echo is not None:
+                echo(_lift_line(label, row))
+            if row["ok"]:
+                peaks[ticks].append(row["peak"])
+            if repeated.seen(row):
+                raise RuntimeError(repeated.reason(label))
+    rows = {t: {"n": len(p), **_spread(p)} for t, p in peaks.items() if p}
+    best = max(rows, key=lambda t: rows[t]["median"]) if rows else None
+    return {"method": method, "timings": rows, "best": best}
+
+
+class _RepeatedFailure:
+    """Whether a run of launches has failed the same way twice running."""
+
+    def __init__(self):
+        self.error = None
+
+    def seen(self, row: dict) -> bool:
+        error = None if row["ok"] else str(row.get("error") or "unknown")
+        again = error is not None and error == self.error
+        self.error = error
+        return again
+
+    def reason(self, label: str) -> str:
+        return f"the same failure twice running ({label}): {self.error}"
 
 
 def _lift_line(method: str, row: dict) -> str:

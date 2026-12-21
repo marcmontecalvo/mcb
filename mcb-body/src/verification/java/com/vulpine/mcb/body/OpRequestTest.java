@@ -101,6 +101,11 @@ public final class OpRequestTest {
         checks++;
         if (!read.style().equals("smash") || !"wind".equals(read.lift()) || !"minecraft:iron_sword".equals(read.melee()))
             throw new AssertionError("the op reads a wind smash as " + read);
+        for (var lift : FightOrder.Lift.values()) {
+            checks++;
+            var back = CombatLogic.parseTactic(OpRequest.fight(FightOrder.target("u1", "mace", FightOrder.Tactic.smash(lift, null))));
+            if (!lift.name().toLowerCase(java.util.Locale.ROOT).equals(back.lift())) throw new AssertionError(lift + " is read as " + back);
+        }
 
         // A guard keeps to a post and may take a player; the old orders send neither.
         is(OpRequest.fight(FightOrder.target("u1", null, FightOrder.Tactic.hunt(false)).guarding(AT, 9).allowingPlayer()),

@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.body.FallDamage;
+import com.vulpine.mcb.body.WindLift;
 import com.vulpine.mcb.core.body.FightOrder.Lift;
 import com.vulpine.mcb.core.body.FightOrder.Style;
 import com.vulpine.mcb.core.body.FightOrder.Tactic;
@@ -590,12 +591,26 @@ class TacticsTest {
     private static final Point AT = new Point(0.5, 64, 0.5);
 
     /** A body with room to rise {@code peak} blocks on a wind charge, a target beside it, no teammate near. */
+    /** How high a wind charge lifts a jumping body, as measured on play (knowledge/measured/wind_lift-26.3.json). */
+    private static final double WIND_PEAK = WindLift.vanilla().peak(Lift.WIND);
+
     private static Scene lifted(double peak) {
-        return new Scene(new Scene.Launch(peak), FallDamage.Body.HEALTHY, FallDamage.HEALTH_FLOOR, AT, List.of());
+        return liftedWith(peak, FallDamage.Body.HEALTHY, List.of());
+    }
+
+    private static Scene.Launch high(double peak) {
+        return new Scene.Launch(Lift.WIND, peak);
+    }
+
+    /** Room for both launches: 12 blocks with a jump, 6 from standing. */
+    private static final List<Scene.Launch> BOTH = List.of(high(12), new Scene.Launch(Lift.WIND_STAND, 6));
+
+    private static Scene over(List<Scene.Launch> launches, FallDamage.Body body, double targetY) {
+        return new Scene(launches, body, FallDamage.HEALTH_FLOOR, AT, new Point(AT.x(), targetY, AT.z()), List.of());
     }
 
     private static Scene liftedWith(double peak, FallDamage.Body body, List<Point> teammates) {
-        return new Scene(new Scene.Launch(peak), body, FallDamage.HEALTH_FLOOR, AT, teammates);
+        return new Scene(List.of(high(peak)), body, FallDamage.HEALTH_FLOOR, AT, AT, teammates);
     }
 
     private static Plan smashOf(String target, Inventory inventory, Scene scene) {
@@ -608,7 +623,7 @@ class TacticsTest {
         assertEquals(M + "iron_sword", smashOf("zombie", kit, Scene.NONE).weapon());
         assertEquals(Style.MELEE, style(smashOf("zombie", kit, Scene.NONE)));
         assertEquals(M + "iron_sword", tactic("zombie", kit).weapon());  // the guard's default has no scene either
-        Scene capped = new Scene(null, FallDamage.Body.HEALTHY, FallDamage.HEALTH_FLOOR, AT, List.of());
+        Scene capped = new Scene(List.of(), FallDamage.Body.HEALTHY, FallDamage.HEALTH_FLOOR, AT, AT, List.of());
         assertEquals(M + "iron_sword", smashOf("zombie", kit, capped).weapon());  // a ceiling over the body
     }
 
@@ -628,7 +643,7 @@ class TacticsTest {
         assertEquals(M + "mace", t.weapon());
         assertEquals(Lift.WIND, t.tactic().lift());
         assertFalse(t.tactic().crit());
-        assertNull(t.tactic().melee(), "the mace is all it holds");
+        assertEquals(M + "mace", t.tactic().melee(), "the mace is all it holds");
     }
 
     @Test
@@ -641,7 +656,7 @@ class TacticsTest {
 
     @Test
     void theBodyNeverWalksToALedgeOrBuildsAPillar() {
-        assertEquals(List.of(Lift.WIND), List.of(Lift.values()));
+        assertEquals(List.of(Lift.WIND, Lift.WIND_STAND), List.of(Lift.values()));
         for (var component : Tactic.class.getRecordComponents()) assertNotEquals("perch", component.getName());
         assertNull(Tactic.MELEE.lift());
     }
@@ -649,7 +664,7 @@ class TacticsTest {
     @Test
     void theQuickestSwordOrAxeFinishesWhatTheBlowLeaves() {
         // a ravager (100 health) outlives the one blow; a stone sword's hits then finish it sooner than the mace's
-        Plan t = smashOf("ravager", inv("mace", "stone_sword", "wind_charge"), lifted(7));
+        Plan t = smashOf("ravager", inv("mace", "stone_sword", "wind_charge"), lifted(WIND_PEAK));
         assertEquals(Style.SMASH, style(t));
         assertEquals(M + "mace", t.weapon());
         assertEquals(M + "stone_sword", t.tactic().melee());
@@ -664,24 +679,69 @@ class TacticsTest {
     }
 
     @Test
+    void theGroundKillPaysForTheStepsAndTheJumpBeforeItsFirstHit() {
+        // measured on play: 7 ticks from the launch's range to the first crit, so a stone sword's four hits on a
+        // vindicator take 7 + 37.5, and the high launch's one blow 6 + 34
+        Inventory kit = inv("mace", "stone_sword", "wind_charge");
+        assertEquals(Style.SMASH, style(smashOf("vindicator", kit, lifted(WIND_PEAK))));
+        // three hits of an iron sword take 7 + 25
+        assertEquals(Style.MELEE, style(smashOf("vindicator", inv("mace", "iron_sword", "wind_charge"), lifted(WIND_PEAK))));
+    }
+
+    @Test
     void aLaunchTooLowForASmashIsNoSmash() {
         // fallDistance must exceed 1.5 where the blow lands: the peak less the strike slack
         Inventory kit = inv("mace", "wind_charge");
         assertEquals(Style.MELEE, style(smashOf("zombie", kit, lifted(1))));
-        assertEquals(Style.MELEE, style(smashOf("zombie", kit, lifted(2))));  // 2 - 0.5 = 1.5
-        assertEquals(Style.SMASH, style(smashOf("zombie", kit, lifted(3))));
+        assertEquals(Style.MELEE, style(smashOf("zombie", kit, lifted(4))));  // 4 - 2.5 = 1.5
+        assertEquals(Style.SMASH, style(smashOf("zombie", kit, lifted(5))));
     }
 
     @Test
-    void aSmashWhoseMissWouldTakeTheBodyBelowTheFloorIsNotTaken() {
-        // an 8-block drop costs 5 points: 10 health would be left at 5, under the floor
+    void aHurtBodyStillSmashesOnTheLevelBecauseAMissThereCostsNothing() {
+        Inventory kit = inv("mace", "stone_sword", "wind_charge");
+        FallDamage.Body hurt = FallDamage.Body.HEALTHY.withHealth(7);
+        assertEquals(Style.SMASH, style(smashOf("vindicator", kit, over(List.of(high(WIND_PEAK)), hurt, 64))));
+        assertEquals(Style.SMASH, style(smashOf("vindicator", kit, over(List.of(high(WIND_PEAK)), hurt, 65))));  // the target a block up
+    }
+
+    @Test
+    void aSmashWhoseMissWouldDropTheBodyBelowTheFloorIsNotTaken() {
+        // the target stands 8 blocks down: past the launch point the fall counts, 5 points of it
         Inventory kit = inv("mace", "stone_sword", "wind_charge");
         FallDamage.Body hurt = FallDamage.Body.HEALTHY.withHealth(10);
-        assertEquals(Style.MELEE, style(Tactics.tactic(Foe.of(M + "vindicator"), kit, false, liftedWith(8, hurt, List.of()))));
-        assertEquals(Style.SMASH, style(Tactics.tactic(Foe.of(M + "vindicator"), kit, false, liftedWith(8, FallDamage.Body.HEALTHY, List.of()))));
+        assertEquals(Style.MELEE, style(smashOf("vindicator", kit, over(List.of(high(8)), hurt, 56))));
+        assertEquals(Style.SMASH, style(smashOf("vindicator", kit, over(List.of(high(8)), FallDamage.Body.HEALTHY, 56))));
         // feather falling takes the points back
         FallDamage.Body padded = new FallDamage.Body(10, 0, FallDamage.SAFE_FALL, 1, 12, 0, false);
-        assertEquals(Style.SMASH, style(Tactics.tactic(Foe.of(M + "vindicator"), kit, false, liftedWith(8, padded, List.of()))));
+        assertEquals(Style.SMASH, style(smashOf("vindicator", kit, over(List.of(high(8)), padded, 56))));
+    }
+
+    @Test
+    void theLaunchThatEndsTheFightSoonestIsTaken() {
+        Inventory kit = inv("mace", "stone_sword", "wind_charge");
+        // a spider (16): the low launch's blow is enough, and it is down again sooner
+        Inventory mace = inv("mace", "wind_charge");
+        assertEquals(Lift.WIND_STAND, smashOf("spider", mace, over(BOTH, FallDamage.Body.HEALTHY, 64)).tactic().lift());
+        // a zombie (20) outlives that, struck at its head and not at its feet (17.8 dealt on play); the high launch's blow ends it
+        assertEquals(Lift.WIND, smashOf("zombie", mace, over(BOTH, FallDamage.Body.HEALTHY, 64)).tactic().lift());
+        // and so a vindicator (24)
+        assertEquals(Lift.WIND, smashOf("vindicator", kit, over(BOTH, FallDamage.Body.HEALTHY, 64)).tactic().lift());
+    }
+
+    @Test
+    void underALowCeilingTheStandingLaunchIsTheOneThereIsRoomFor() {
+        // in the open a vindicator is taken from the high launch; the low one's blow leaves 5 of its 24 for the mace to finish
+        Plan t = smashOf("vindicator", inv("mace", "wind_charge"), over(BOTH.subList(1, 2), FallDamage.Body.HEALTHY, 64));
+        assertEquals(Style.SMASH, style(t));
+        assertEquals(Lift.WIND_STAND, t.tactic().lift());
+    }
+
+    @Test
+    void aTargetAlmostAsHighAsTheLaunchLeavesNoFallToSmashWith() {
+        Inventory kit = inv("mace", "wind_charge");
+        assertEquals(Style.MELEE, style(smashOf("zombie", kit, over(List.of(high(6)), FallDamage.Body.HEALTHY, 68))));  // 6 - 4 - 2.5
+        assertEquals(Style.SMASH, style(smashOf("zombie", kit, over(List.of(high(6)), FallDamage.Body.HEALTHY, 65))));
     }
 
     @Test
@@ -699,7 +759,7 @@ class TacticsTest {
         Stack charges = new Stack(2, M + "wind_charge", 4);
         Inventory breach = bag(stack(0, "mace", Map.of(M + "breach", 4)), stack(1, "netherite_sword", Map.of()), charges);
         Inventory plain = bag(stack(0, "mace", Map.of()), stack(1, "netherite_sword", Map.of()), charges);
-        Scene scene = lifted(8);
+        Scene scene = lifted(WIND_PEAK);
         Plan smash = Tactics.tactic(diamond, breach, false, scene);
         assertEquals(Style.SMASH, style(smash));  // all 21 through: a 20-health player in one blow
         assertEquals(M + "netherite_sword", smash.tactic().melee());
@@ -731,8 +791,8 @@ class TacticsTest {
 
     @Test
     void aRavagerAndAVindicatorAreSmashedBeforeAnythingElse() {
-        Scene scene = lifted(8);
-        // fall 7.5: 6 + 12 + 9 = 27: a vindicator (24) in one blow, sooner than a stone sword's crits
+        Scene scene = lifted(WIND_PEAK);
+        // fall 9.6: 6 + 12 + 10 + 1.6 = 29.6: a vindicator (24) in one blow, sooner than a stone sword's crits
         assertEquals(Style.SMASH, style(smashOf("vindicator", inv("mace", "stone_sword", "wind_charge"), scene)));
         // an iron sword's two crit intervals kill it sooner than the lift and the fall take
         assertEquals(Style.MELEE, style(smashOf("vindicator", inv("mace", "iron_sword", "wind_charge"), scene)));
@@ -777,7 +837,7 @@ class TacticsTest {
         assertTrue(crowded.crowded());
         assertFalse(lifted(7).crowded());
         assertFalse(Scene.NONE.crowded());
-        assertNull(Scene.NONE.launch());
+        assertTrue(Scene.NONE.launches().isEmpty());
     }
 
     @Test

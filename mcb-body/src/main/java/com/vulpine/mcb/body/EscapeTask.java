@@ -89,6 +89,14 @@ final class EscapeTask implements BodyEntity.Task {
      * flee from a swelling creeper.
      */
     static Steer steer(ServerPlayer player, RouteGeometry geometry, java.util.List<double[]> mobs, int current) {
+        var steer = look(player, geometry, mobs, current);
+        if (steer.heading() >= 0)
+            BodyBuild.aim(player, FightLogic.yaw(EscapeLogic.DX[steer.heading()], EscapeLogic.DZ[steer.heading()]), 0);
+        return steer;
+    }
+
+    /** The steer a grounded body would take, without turning to it. */
+    static Steer look(ServerPlayer player, RouteGeometry geometry, java.util.List<double[]> mobs, int current) {
         var velocity = player.getDeltaMovement();
         var pose = new RouteMotor.Pose(player.getX(), player.getY(), player.getZ(), velocity.x, velocity.z,
                 player.getYRot(), true, player.getFoodData().getFoodLevel());
@@ -104,7 +112,6 @@ final class EscapeTask implements BodyEntity.Task {
         int heading = EscapeLogic.heading(player.getX(), player.getZ(), mobs, safe, current);
         if (heading < 0) return new Steer(-1, false, false);
         int dx = EscapeLogic.DX[heading], dz = EscapeLogic.DZ[heading];
-        BodyBuild.aim(player, (float) Math.toDegrees(Math.atan2(-dx, dz)), 0);
         boolean sprint = EscapeLogic.sprint(player.getFoodData().getFoodLevel());
         if (rise[heading] > 0) return new Steer(heading, sprint, true);  // a step up needs a jump at any pace
         // sprint-jump only over level ground: the landing is two cells on

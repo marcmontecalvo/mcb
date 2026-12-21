@@ -1,55 +1,144 @@
 package com.vulpine.mcb.body;
 
-import com.vulpine.mcb.core.combat.WindLift.Method;
+import com.vulpine.mcb.body.WindLift.Method;
+import com.vulpine.mcb.core.body.FightOrder;
+import java.util.function.DoublePredicate;
 
 /**
  * The wind-charge launch (pure, checked by WindLogicTest): the body looks straight down and throws a wind charge at its
- * own feet; the burst carries it up (docs/design/COMBAT_ABILITIES_2026-12-18.md section 3.2). By the method: STAND
- * throws from the ground; JUMP and SPRINT_JUMP jump first and throw at the top of the jump, so the whole rise on top of
- * the jump is the burst's and the figure measured for the table is repeatable. A charge is thrown only once its item
- * cooldown is over.
+ * own feet; the burst carries it up (docs/design/COMBAT_ABILITIES_2026-12-18.md section 3.2). STAND throws from the
+ * ground; JUMP and SPRINT_JUMP also jump, a tick after the throw ({@link #THROW_AFTER_JUMP}): the burst then meets a body
+ * that has just left the ground, at the jump's full speed and still near it, and adds to that speed. The launch starts
+ * only once the charge's item cooldown is over and, but for a sprint jump, the body stands still.
  */
 final class WindLogic {
     private WindLogic() {}
 
     /** Straight down: the thrown charge bursts under the feet. */
     static final float PITCH_DOWN = 90f;
-    /** The jump has turned (vertical speed per tick at most this) when the charge goes. */
-    static final double APEX_VY = 0.1;
+    /**
+     * Ticks from pressing jump to throwing (negative: the throw goes first). Measured live, 3 rounds each
+     * (combat-trial.py --measure wind-timing): -2 lifts 6.1 blocks, -1 12.1, 0 9.1, 1 7.0, 2 5.5, 3 4.5, 4 3.9.
+     */
+    static final int THROW_AFTER_JUMP = -1;
+    /** The timings that can be asked for, either way: a jump is on its way down after this many ticks. */
+    static final int MAX_THROW_AFTER_JUMP = 6;
     /** Ticks the body may take to get its launch off the ground (the cooldown of a charge just thrown is under 2 s); past it the smash is given up, loudly. */
     static final int LAUNCH_WAIT = 60;
     /** Ticks the body may walk to reach the launch gap before the smash is given up, loudly. */
     static final int CLOSE_IN_WALK = 300;
-    /** The launch starts with the target this near on the flat: the body comes down on it after a rise and a fall of about this drift. */
-    static final double LAUNCH_GAP = 3.0;
+    /** Blocks a tick at which the body counts as standing still: a walk runs out to this in four ticks. */
+    static final double STILL = .03;
+    /** Ticks from reaching the launch gap to leaving the ground: the walk runs out, the charge is taken, thrown, and the jump. */
+    static final int PREPARE = 7;
+    /** Ticks a walking hop onto a block one up keeps the body off the ground: it cannot launch in them. */
+    static final int CLIMB = 9;
+    /** Blocks a hop onto a step carries the body forward: as from a stand, for the step's side stops its run. */
+    static final double CLIMB_ADVANCE = CritForecast.body(0, CritForecast.Step.HOLD, 0, CritForecast.Hop.WALK)[CLIMB - 1];
     /** The item a launch throws. */
     static final String CHARGE = "minecraft:wind_charge";
 
     /**
-     * @param method how the body gets its launch off the ground
-     * @param onGround the body stands on something
-     * @param vy the body's vertical velocity, per tick
-     * @param holdingCharge a wind charge is in the main hand
-     * @param onCooldown the charge item is cooling down from the last throw
-     */
-    record View(Method method, boolean onGround, double vy, boolean holdingCharge, boolean onCooldown) {}
-
-    /**
      * @param selectCharge take the charge into the main hand
-     * @param jump press jump (from the ground, only once a throw would go)
-     * @param throwNow use the item now
+     * @param jump press jump
+     * @param throwNow use the item now; tell the launch when it went ({@link Launch#threw})
      * The body always looks straight down while it launches.
      */
     record Step(boolean selectCharge, boolean jump, boolean throwNow) {}
 
-    /** The next input of the launch. */
-    static Step decide(View v) {
-        if (!v.holdingCharge()) return new Step(true, false, false);
-        if (v.onGround()) {
-            if (v.onCooldown()) return new Step(false, false, false);
-            return v.method() == Method.STAND ? new Step(false, false, true) : new Step(false, true, false);
+    /**
+     * The launch a spot has room for: the ordered one, else the standing one, which rises half as high, else null.
+     *
+     * @param clear whether the body can rise this many blocks from where it stands
+     */
+    static Method fit(Method ordered, DoublePredicate clear) {
+        WindLift table = WindLift.vanilla();
+        if (clear.test(table.peak(ordered))) return ordered;
+        return clear.test(table.peak(Method.STAND)) ? Method.STAND : null;
+    }
+
+    /**
+     * Whether a mob that swings reaches the body before it is off the ground: its hit is a knock, and the launch is lost.
+     *
+     * @param gap blocks between the two on the flat, centre to centre
+     * @param mobReach the gap it hits within ({@link CritForecast#mobReach})
+     * @param closing blocks a tick it walks in at (negative: backing off)
+     * @param speed the body's own motion toward it, blocks a tick: the body slides on that much, less each tick, until it stands
+     */
+    static boolean pressed(double gap, double mobReach, double closing, double speed) {
+        return gap - slide(Math.max(0, speed)) <= mobReach + Math.max(0, closing) * PREPARE;
+    }
+
+    /** Blocks a body on the ground moving at this speed (its stored velocity, blocks a tick) still slides before it rests. */
+    static double slide(double speed) { return speed / (1 - CritForecast.GROUND_DRAG); }
+
+    /** What the body does about the gap to the mob this tick: step at it, stand and let it come, or launch. */
+    enum Go { STEP, HOLD, LAUNCH }
+
+    /**
+     * The approach to the launch: it goes within {@link FightOrder#LAUNCH_GAP}, or further off when another step would
+     * leave the body {@link #pressed} (a fast mob, or one on the diagonal, where its box reaches further). A step up is a
+     * hop, and in the air there is no launch: none is made that would carry the body over the launch gap, which is
+     * launched from this side of the step; nor one that gives a mob walking in the time to get there. That one is waited
+     * for, not launched at: from there the body falls short of it if it stops.
+     *
+     * @param stepUp the next step toward it is a hop onto a block one up
+     */
+    static Go go(double gap, double mobReach, double closing, boolean stepUp) {
+        double ran = CritForecast.RUN * CritForecast.GROUND_DRAG, in = Math.max(0, closing);
+        if (gap <= FightOrder.LAUNCH_GAP || pressed(gap - CritForecast.RUN - in, mobReach, closing, ran)) return Go.LAUNCH;
+        if (!stepUp) return Go.STEP;
+        double after = gap - CLIMB_ADVANCE;
+        if (after <= FightOrder.LAUNCH_GAP) return Go.LAUNCH;
+        return pressed(after - in * CLIMB, mobReach, closing, ran) ? Go.HOLD : Go.STEP;
+    }
+
+    /** One launch, asked once a tick for the body's next input. */
+    static final class Launch {
+        private static final int NOT_YET = -1;
+        private static final Step WAIT = new Step(false, false, false);
+
+        private final boolean jumps, running;
+        private final int throwAfterJump;
+        private int sinceJump = NOT_YET, sinceThrow = NOT_YET;
+
+        Launch(Method method) { this(method, THROW_AFTER_JUMP); }
+
+        /** A launch with its own timing, for measuring (the wind_lift op). */
+        Launch(Method method, int throwAfterJump) {
+            if (Math.abs(throwAfterJump) > MAX_THROW_AFTER_JUMP) throw new IllegalArgumentException("throw_after_jump out of range: " + throwAfterJump);
+            this.jumps = method != Method.STAND;
+            this.running = method == Method.SPRINT_JUMP;
+            this.throwAfterJump = throwAfterJump;
         }
-        boolean top = v.vy() <= APEX_VY && v.method() != Method.STAND;
-        return new Step(false, false, top && !v.onCooldown());
+
+        /**
+         * The next input.
+         *
+         * @param onGround the body stands on something
+         * @param speed its speed over the ground, blocks a tick
+         * @param holdingCharge a wind charge is in the main hand
+         * @param onCooldown the charge item is cooling down
+         */
+        Step next(boolean onGround, double speed, boolean holdingCharge, boolean onCooldown) {
+            if (sinceJump >= 0) sinceJump++;
+            if (sinceThrow >= 0) sinceThrow++;
+            if (!holdingCharge && !thrown()) return new Step(true, false, false);
+            boolean begun = sinceJump >= 0 || thrown();
+            if (!begun && (!onGround || onCooldown || !running && speed > STILL)) return WAIT;
+            boolean jump = jumps && sinceJump < 0 && onGround && (throwAfterJump >= 0 ? !begun : sinceThrow >= -throwAfterJump);
+            if (jump) sinceJump = 0;
+            boolean mayThrow = !jumps || throwAfterJump < 0 || sinceJump >= throwAfterJump;
+            return new Step(false, jump, !thrown() && mayThrow && !onCooldown);
+        }
+
+        /** The throw asked for went. */
+        void threw() { sinceThrow = 0; }
+
+        /** The charge has gone. */
+        boolean thrown() { return sinceThrow >= 0; }
+
+        /** The launch is over: the charge has gone and the body is off the ground. */
+        boolean away(boolean onGround) { return thrown() && !onGround; }
     }
 }

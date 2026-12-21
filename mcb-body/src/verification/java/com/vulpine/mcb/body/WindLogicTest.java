@@ -1,60 +1,171 @@
 package com.vulpine.mcb.body;
 
-import com.vulpine.mcb.body.WindLogic.Step;
-import com.vulpine.mcb.body.WindLogic.View;
-import com.vulpine.mcb.core.combat.WindLift.Method;
+import static com.vulpine.mcb.core.body.FightOrder.LAUNCH_GAP;
 
-/** The wind-charge launch: look straight down, jump, throw at the top of the jump, never before the item's cooldown ends. */
+import com.vulpine.mcb.body.WindLogic.Go;
+import com.vulpine.mcb.body.WindLogic.Launch;
+import com.vulpine.mcb.body.WindLogic.Step;
+import com.vulpine.mcb.body.WindLift.Method;
+
+/** The wind-charge launch: look straight down, jump and throw the set number of ticks apart, never before the item's cooldown ends. */
 public final class WindLogicTest {
     private static void check(boolean yes, String label) { if (!yes) throw new AssertionError(label); }
 
-    private static View jump(boolean ground, double vy, boolean holding, boolean cooling) {
-        return new View(Method.JUMP, ground, vy, holding, cooling);
+    private static final Step WAIT = new Step(false, false, false);
+    private static final Step SELECT = new Step(true, false, false);
+    private static final Step JUMP = new Step(false, true, false);
+    private static final Step THROW = new Step(false, false, true);
+    private static final Step BOTH = new Step(false, true, true);
+
+    private static void is(Step want, Step got, String label) { check(want.equals(got), label + ": " + got); }
+
+    /** One tick with the charge in hand and cooled down; a throw asked for goes. */
+    private static Step tick(Launch launch, boolean ground) {
+        Step step = launch.next(ground, 0, true, false);
+        if (step.throwNow()) launch.threw();
+        return step;
     }
 
     public static void main(String[] args) {
         check(WindLogic.PITCH_DOWN == 90f, "the charge is thrown straight down");
 
-        // not holding the charge: take it first, nothing else
-        Step s = WindLogic.decide(jump(true, 0, false, false));
-        check(s.selectCharge() && !s.jump() && !s.throwNow(), "select the charge first " + s);
-        s = WindLogic.decide(jump(false, 0.3, false, false));
-        check(s.selectCharge() && !s.jump() && !s.throwNow(), "in the air too " + s);
+        // not holding the charge: take it first, nothing else; on the ground with the cooldown running: wait, no jump
+        for (Method method : Method.values()) {
+            var launch = new Launch(method);
+            is(SELECT, launch.next(true, 0, false, false), method + " selects the charge first");
+            is(WAIT, launch.next(true, 0, true, true), method + " waits out the cooldown on the ground");
+            is(WAIT, launch.next(false, 0, true, false), method + " starts from the ground only");
+            check(!launch.thrown() && !launch.away(false), method + " has not launched yet");
+        }
 
-        // on the ground, charge in hand, cooldown over: the jump input is what lifts the body
-        s = WindLogic.decide(jump(true, 0, true, false));
-        check(s.jump() && !s.throwNow() && !s.selectCharge(), "aim down with a jump gives the lift input " + s);
-        // on the ground with the cooldown still running: wait, no jump
-        s = WindLogic.decide(jump(true, 0, true, true));
-        check(!s.jump() && !s.throwNow(), "wait out the cooldown on the ground " + s);
+        // thrown and jumped in the same tick
+        var together = new Launch(Method.JUMP, 0);
+        is(BOTH, tick(together, true), "both at once");
+        check(together.thrown(), "the charge has gone");
+        check(!together.away(true) && together.away(false), "the launch is over once the body is off the ground");
+        is(WAIT, tick(together, false), "one throw and one jump a launch");
+        is(WAIT, tick(together, true), "and no second one back on the ground");
 
-        // rising: keep going, no throw before the top
-        s = WindLogic.decide(jump(false, 0.42, true, false));
-        check(!s.jump() && !s.throwNow(), "rising: not yet " + s);
-        s = WindLogic.decide(jump(false, WindLogic.APEX_VY + 0.01, true, false));
-        check(!s.throwNow(), "just under the top: not yet " + s);
-        // at the top: throw
-        s = WindLogic.decide(jump(false, WindLogic.APEX_VY, true, false));
-        check(s.throwNow() && !s.jump(), "at the top of the jump: throw " + s);
-        s = WindLogic.decide(jump(false, -0.2, true, false));
-        check(s.throwNow(), "already turning: throw " + s);
-        // at the top with the item cooling down: no throw
-        s = WindLogic.decide(jump(false, 0, true, true));
-        check(!s.throwNow(), "never throw on cooldown " + s);
+        // the jump first, the throw two ticks into it, rising or not
+        var late = new Launch(Method.JUMP, 2);
+        is(JUMP, tick(late, true), "the jump first");
+        is(WAIT, tick(late, false), "one tick up: not yet");
+        check(!late.away(false), "in the air without the throw is no launch");
+        is(THROW, tick(late, false), "two ticks up: throw");
+        check(late.away(false), "thrown and in the air");
+
+        // the throw first, the jump two ticks after it; the cooldown of the charge just thrown does not hold the jump
+        var early = new Launch(Method.JUMP, -2);
+        is(THROW, tick(early, true), "the throw first");
+        is(WAIT, early.next(true, 0, true, true), "one tick later: not yet");
+        is(JUMP, early.next(true, 0, true, true), "two ticks later: jump, cooling or not");
+        is(WAIT, early.next(false, 0, true, false), "nothing more");
+        // blown off the ground before its jump: there is nothing to jump from any more
+        var blown = new Launch(Method.JUMP, -2);
+        tick(blown, true);
+        is(WAIT, blown.next(false, 0, true, true), "lifted by the burst");
+        is(WAIT, blown.next(false, 0, true, true), "no jump in the air");
+        check(blown.away(false), "and the launch is under way");
+
+        // a throw that did not go is tried again until it does
+        var refused = new Launch(Method.JUMP, 1);
+        is(JUMP, refused.next(true, 0, true, false), "jump");
+        is(THROW, refused.next(false, 0, true, false), "throw");
+        check(!refused.thrown(), "the use was refused");
+        is(THROW, refused.next(false, 0, true, false), "throw again");
 
         // a sprint jump launches the same way (the run-up is the caller's)
-        s = WindLogic.decide(new View(Method.SPRINT_JUMP, true, 0, true, false));
-        check(s.jump() && !s.throwNow(), "a sprint jump jumps first " + s);
-        s = WindLogic.decide(new View(Method.SPRINT_JUMP, false, -0.1, true, false));
-        check(s.throwNow(), "and throws at the top " + s);
+        var sprint = new Launch(Method.SPRINT_JUMP, 1);
+        is(JUMP, tick(sprint, true), "a sprint jump jumps first");
+        is(THROW, tick(sprint, false), "and throws a tick later");
 
-        // from a stand the charge goes off the ground with no jump, and never again in the air
-        s = WindLogic.decide(new View(Method.STAND, true, 0, true, false));
-        check(s.throwNow() && !s.jump(), "a stand throws from the ground " + s);
-        s = WindLogic.decide(new View(Method.STAND, true, 0, true, true));
-        check(!s.throwNow() && !s.jump(), "a stand waits out the cooldown " + s);
-        s = WindLogic.decide(new View(Method.STAND, false, 0.5, true, false));
-        check(!s.throwNow() && !s.jump(), "a stand in the air does nothing " + s);
+        // the walk up to the launch is stood out first: a body still sliding leaves its own burst, and the jump (live: rise 5.9 of 12)
+        for (Method method : new Method[] {Method.STAND, Method.JUMP}) {
+            var sliding = new Launch(method);
+            is(WAIT, sliding.next(true, .2, true, false), method + " waits for the walk to run out");
+            check(sliding.next(true, WindLogic.STILL, true, false).throwNow(), method + " goes once it stands still");
+            sliding.threw();
+            check(sliding.next(true, .2, true, false).jump() == (method == Method.JUMP), "a push after the throw does not hold the jump");
+        }
+        check(new Launch(Method.SPRINT_JUMP, 1).next(true, .28, true, false).jump(), "a sprint jump keeps its run-up");
+
+        // from a stand the charge goes off the ground with no jump at all
+        var stand = new Launch(Method.STAND);
+        is(THROW, tick(stand, true), "a stand throws from the ground");
+        for (int i = 0; i < 5; i++) is(WAIT, tick(stand, true), "a stand never jumps");
+        check(!stand.away(true) && stand.away(false), "a stand is away when the burst has lifted it");
+
+        // the standing order of the launches the planner and the table use
+        var planned = new Launch(Method.JUMP);
+        is(THROW, tick(planned, true), "the charge goes first");
+        is(JUMP, tick(planned, true), "and the jump a tick later: measured, the highest of all the timings");
+
+        // the launch a spot has room for: the ordered one, else the standing one, else none
+        double high = WindLift.vanilla().peak(Method.JUMP), low = WindLift.vanilla().peak(Method.STAND);
+        check(WindLogic.fit(Method.JUMP, rise -> true) == Method.JUMP, "open sky takes the ordered launch");
+        check(WindLogic.fit(Method.STAND, rise -> true) == Method.STAND, "and never a higher one than ordered");
+        check(WindLogic.fit(Method.JUMP, rise -> rise < high) == Method.STAND, "a ceiling under the high rise leaves the standing one");
+        check(WindLogic.fit(Method.JUMP, rise -> rise < low) == null, "under both there is no launch");
+        try {
+            new Launch(Method.JUMP, WindLogic.MAX_THROW_AFTER_JUMP + 1);
+            throw new AssertionError("a timing past the jump's own length is refused");
+        } catch (IllegalArgumentException expected) { /* refused */ }
+
+        // a mob that will hit the body before it is off the ground presses it: a hit is a knock, and the launch is lost
+        double zombie = .117, vindicator = .27, reach = 1.43;
+        check(WindLogic.pressed(1.4, reach, 0, 0), "in its reach");
+        check(WindLogic.pressed(2.0, reach, zombie, 0), "a zombie two blocks off arrives before the throw");
+        check(!WindLogic.pressed(2.6, reach, zombie, 0), "one further off does not");
+        check(WindLogic.pressed(2.6, reach, vindicator, 0), "a vindicator does");
+        check(!WindLogic.pressed(LAUNCH_GAP, reach, vindicator, 0), "from the launch gap even that one is too late");
+        check(!WindLogic.pressed(2.0, reach, -.2, 0), "nor one backing off");
+        check(WindLogic.pressed(2.6, reach, zombie, .16), "a run at it slides on toward it before the body stands");
+        check(!WindLogic.pressed(2.6, reach, zombie, -.16), "and a run away from it does not");
+
+        // the launch begins at the launch gap, or before a fast mob would press the body on the next tick
+        check(WindLogic.go(LAUNCH_GAP, reach, zombie, false) == Go.LAUNCH, "at the launch gap");
+        check(WindLogic.go(LAUNCH_GAP + .1, reach, zombie, false) == Go.STEP, "a zombie further off is walked at");
+        double corner = reach * Math.sqrt(2);  // a mob's box reaches further along the diagonal
+        check(WindLogic.go(LAUNCH_GAP + .2, corner, vindicator, false) == Go.LAUNCH, "a vindicator on the diagonal is launched at sooner");
+        check(WindLogic.go(8, corner, vindicator, false) == Go.STEP, "but not from anywhere");
+        for (double closing : new double[] {0, zombie, vindicator, .4})
+            for (double hits : new double[] {reach, corner, 2.6})
+                for (double from = 8; from < 9; from += .05) {  // both run at each other: the launch comes before the press
+                    double gap = from;
+                    Go go;
+                    while ((go = WindLogic.go(gap, hits, closing, false)) == Go.STEP) gap -= CritForecast.RUN + closing;
+                    check(go == Go.LAUNCH, "on the flat there is nothing to wait for");
+                    check(!WindLogic.pressed(gap, hits, closing, CritForecast.RUN * CritForecast.GROUND_DRAG),
+                            "launched in time at a mob walking in at " + closing + " that hits from " + hits + ", first seen at " + from);
+                }
+
+        // a step up is a hop: the body cannot launch until it is down again, so the launch goes before it
+        check(WindLogic.go(LAUNCH_GAP + .1, 0, 0, true) == Go.LAUNCH, "a hop that would carry it over the launch gap is not made: launch first");
+        check(WindLogic.go(LAUNCH_GAP + WindLogic.CLIMB_ADVANCE + .1, reach, 0, true) == Go.STEP, "one that lands short of it is made");
+        check(WindLogic.go(6.3, reach, vindicator, true) == Go.HOLD,
+                "nor does it hop while a vindicator walks in under it: it stands and lets that one come, for from here the launch falls short of one that stops");
+        check(WindLogic.go(6.3, reach, 0, true) == Go.STEP, "and hops on once it no longer comes");
+        for (double closing : new double[] {0, zombie, vindicator, .4})
+            for (double hits : new double[] {reach, corner, 2.6})
+                for (double from = 12; from < 14; from += .05) {  // a stair of steps, every one of them a hop
+                    double gap = from;
+                    Go go;
+                    while ((go = WindLogic.go(gap, hits, closing, true)) != Go.LAUNCH)
+                        gap -= go == Go.HOLD ? closing : WindLogic.CLIMB_ADVANCE + closing * WindLogic.CLIMB;
+                    check(!WindLogic.pressed(gap, hits, closing, CritForecast.RUN * CritForecast.GROUND_DRAG),
+                            "launched in time up a stair at a mob walking in at " + closing + ", first seen at " + from);
+                    check(closing > vindicator || gap <= 6, "and near enough to come down on one that stops: " + gap);
+                }
+        double[] feet = CritForecast.feet(0);
+        check(feet[WindLogic.CLIMB - 2] > 1 && feet[WindLogic.CLIMB - 1] <= 1.03, "a hop onto the next block is down again after CLIMB ticks");
+        check(WindLogic.CLIMB_ADVANCE > .7 && WindLogic.CLIMB_ADVANCE < 1.2, "and a block or so further on, for the step stops its run (.76 and 1.2 measured): " + WindLogic.CLIMB_ADVANCE);
+
+        // a body still moving comes to rest further on: the charge must burst on the block under that spot
+        check(WindLogic.slide(0) == 0, "a standing body rests where it is");
+        double at = 0, v = .118;
+        for (int t = 0; t < 40; t++) { at += v; v *= CritForecast.GROUND_DRAG; }
+        check(Math.abs(WindLogic.slide(.118) - at) < 1e-6, "the slide is the walk run out");
+        check(WindLogic.slide(-.118) == -WindLogic.slide(.118), "either way");
 
         check(WindLogic.LAUNCH_WAIT > 20, "the launch cap leaves room for a cooldown");
     }

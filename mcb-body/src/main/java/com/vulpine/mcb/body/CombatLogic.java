@@ -1,7 +1,11 @@
 package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.body.FightOrder;
+import java.util.Arrays;
+import java.util.Locale;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Pure combat technique of the fight op (no Minecraft types), checked by CombatLogicTest.
@@ -25,7 +29,8 @@ final class CombatLogic {
     static final double TRIDENT_SPEED = 2.5;
     private static final Set<String> STYLES = Set.of("melee", "poke", "lance", "hit_and_back", "snipe", "throw", "hunt", "smash");
     /** The lifts a smash may name (FightOrder.Lift, lowercase). */
-    static final Set<String> LIFTS = Set.of("wind");
+    static final Set<String> LIFTS = Arrays.stream(FightOrder.Lift.values()).map(l -> l.name().toLowerCase(Locale.ROOT))
+            .collect(Collectors.toUnmodifiableSet());
 
     enum Kind {
         SWORD, AXE, SPEAR, TRIDENT, BOW, MACE, OTHER;
@@ -44,7 +49,7 @@ final class CombatLogic {
         return Kind.OTHER;
     }
 
-    /** keepMin/keepMax are 0 without a stand-off band. A smash names the lift that launches it (today only a wind charge). */
+    /** keepMin/keepMax are 0 without a stand-off band. A smash names the lift that launches it (a wind charge, with a jump or without). */
     record Tactic(String style, boolean crit, boolean sweep, double keepMin, double keepMax, String melee, boolean noGaze,
                   String lift) {
         Tactic(String style, boolean crit, boolean sweep, double keepMin, double keepMax, String melee, boolean noGaze) {

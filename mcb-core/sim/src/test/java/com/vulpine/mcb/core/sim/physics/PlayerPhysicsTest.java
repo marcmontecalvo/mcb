@@ -60,6 +60,51 @@ class PlayerPhysicsTest {
         }
     }
 
+    private void fall() {
+        for (int i = 0; i < 120 && !player.onGround(); i++) run(1, Controls.STOP);
+        assertTrue(player.onGround());
+    }
+
+    @Test
+    void landingWhereALaunchBeganCostsNothing() {
+        // LivingEntity.causeFallDamage: a wind charge's own burst is remembered, and only the drop below it counts
+        floor(-2, 6);
+        player.launch(12);
+        fall();
+        assertEquals(0, player.fallTaken(), 1e-9);
+    }
+
+    @Test
+    void landingBelowALaunchCostsTheDropBelowIt() {
+        floor(-2, 6);
+        world.fill(new Box(new Cell(-2, 63, -3), new Cell(6, 63, 3)), "minecraft:air");
+        world.fill(new Box(new Cell(-2, 53, -3), new Cell(6, 53, 3)), "minecraft:stone");
+        player.launch(6);
+        fall();
+        assertEquals(54, player.y(), 1e-9);
+        assertEquals(7, player.fallTaken(), 1e-9, "10 blocks down, 3 of them free");
+    }
+
+    @Test
+    void theNextFallAfterALaunchCountsInFull() {
+        floor(-2, 6);
+        player.launch(6);
+        fall();
+        player.place(player.x(), 74, player.z());
+        fall();
+        assertEquals(7, player.fallTaken(), 1e-9);
+    }
+
+    @Test
+    void aBodyPutSomewhereMidLaunchRidesItNoMore() {
+        floor(-2, 6);
+        player.launch(6);
+        run(3, Controls.STOP);
+        player.place(player.x(), 74, player.z());
+        fall();
+        assertEquals(7, player.fallTaken(), 1e-9);
+    }
+
     @Test
     void aSmallLaunchStillLeavesTheGround() {
         floor(-2, 6);

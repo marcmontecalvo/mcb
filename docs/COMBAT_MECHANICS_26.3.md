@@ -163,6 +163,33 @@ Not yet settled (a trial or a later javap read settles each before its slice bui
 | Evoker fang patterns, vex count and lifespan | L4, logged from `defense_step` damage sources |
 | Phantom geometry | Already listed as unverified in §7 |
 
+## 15. Wind-charge self-launch (measured on the play server, Dec 21)
+
+A charge thrown straight down at the body's own feet, on flat stone, peak of the feet above the take-off
+(`knowledge/measured/wind_lift-26.3.json`, 20 launches a row, no spread; `scripts/combat-trial.py --measure wind-lift`):
+
+| Launch | Peak | Up and down again |
+|---|---|---|
+| Standing | 6.07 blocks | 24 ticks |
+| Jumping (standing or sprinting) | 12.09 blocks | 35 ticks |
+
+The item's cooldown is 10 ticks. The jump's height hangs on the tick of the throw (`--measure wind-timing`; ticks after
+the jump input, negative before it):
+
+| Throw | -3, -2 | **-1** | 0 | 1 | 2 | 3 | 4 |
+|---|---|---|---|---|---|---|---|
+| Peak | 6.07 | **12.09** | 9.09 | 6.95 | 5.48 | 4.50 | 3.88 |
+
+So the charge goes off under the body on the tick it leaves the ground: a throw at the top of the jump is the worst of
+them. A body still sliding when it throws leaves the burst's centre behind and is thrown forward instead of up: it stands
+still first (`WindLogic.STILL`).
+
+- **The launch resets the fall.** `fallDistance` counts from the peak; past the launch point only what lies below it
+  hurts (the impulse point), so a smash that misses on level ground costs nothing.
+- **A mob's hits reach as high as its box** (`Mob.isWithinMeleeAttackRange` intersects its widened box with the target's):
+  a falling body can be hit from 1.95 blocks above a zombie's feet down. Level, along a block axis, that box
+  reaches 1.43 blocks centre to centre; on the diagonal, where its corner points, 2.0.
+
 ## Unverified / caveats
 - Whether a spear hit through the normal entity-interact ATTACK packet (instead of STAB) is rejected: not checked.
 - Whether a connectionless bot ServerPlayer has `handleClientTickEnd` zeroing `lastKnownClientMovement` (affects spear charge speed and sweep check): not checked; set it yourself each tick.

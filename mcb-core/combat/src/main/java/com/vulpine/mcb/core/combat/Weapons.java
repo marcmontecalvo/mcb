@@ -213,12 +213,38 @@ public final class Weapons {
         return landed(mace, mace.damage() + smash(fall, level(enchantments, DENSITY)), enchantments, foe);
     }
 
+    /**
+     * As {@link #smashHit(Weapon, Map, Foe, double)}, {@code ticks} after the mace was taken in hand, which starts its swing
+     * afresh. As Player.attack has it, only the base (0.2 + 0.8 s² of it) and the enchantments (s of them) wait for the
+     * strength s; the fall's bonus counts whole.
+     */
+    public static double smashHit(Weapon mace, Map<String, Integer> enchantments, Foe foe, double fall, int ticks) {
+        double s = Math.min(1, (ticks + 0.5) / mace.cooldown());
+        double unready = mace.damage() * 0.8 * (1 - s * s) + (1 - s) * enchantBonus(enchantments, foe.type());
+        return landed(mace, mace.damage() - unready + smash(fall, level(enchantments, DENSITY)), enchantments, foe);
+    }
+
     /** Ticks a body takes to fall {@code blocks} from rest: v = (v + 0.08) x 0.98 a tick, summed until it has gone that far. */
     public static int fallTicks(double blocks) {
         double v = 0, d = 0;
         int ticks = 0;
         while (d < blocks - 1e-9 && ticks < 1000) {
             v = (v + FALL_ACCEL) * FALL_DRAG;
+            d += v;
+            ticks++;
+        }
+        return ticks;
+    }
+
+    /**
+     * Ticks a body thrown upward takes to reach {@code blocks} over where it left: the climb run back from its top, where
+     * the tick before a speed of v was v / 0.98 + 0.08. Drag works with gravity on the way up, so it is quicker than the fall.
+     */
+    public static int riseTicks(double blocks) {
+        double v = 0, d = 0;
+        int ticks = 0;
+        while (d < blocks - 1e-9 && ticks < 1000) {
+            v = v / FALL_DRAG + FALL_ACCEL;
             d += v;
             ticks++;
         }

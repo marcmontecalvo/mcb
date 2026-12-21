@@ -148,7 +148,8 @@ into the void may not come back (unverified): the fight refuses the throw when t
 > **Decided Dec 18 (Marc): the mace is an opener, never a ledge hunt.** A player does not walk to a 4-6 high ledge
 > or pillar up to drop on a zombie: two axe crits kill it sooner. The mace is used for the **first blow** after a
 > **wind-charge launch** (3.3) or an **elytra dive** (3.8), then the body **switches to the sword or axe** for the
-> rest. So: no perch search, no walk to a ledge, no `Lift.LEDGE` or `PILLAR`; the lifts are `WIND` and `DIVE`. The
+> rest. So: no perch search, no walk to a ledge, no `Lift.LEDGE` or `PILLAR`; the lifts are `WIND` (the jump launch) and
+> `WIND_STAND` (the standing one, lower and sooner down), later the dive. The
 > strike-in-fall core (smash table, timing the blow before landing, the fall forgiven on a hit, the swap back to the
 > finisher) stays and is what 3.3 and 3.8 build on. The perch text below is kept as history, superseded by this note.
 
@@ -200,15 +201,15 @@ the decider does not smash when a teammate is within 3.5 of the impact point.
 
 ### 3.3 Wind charges
 
-**A player** uses wind charges three ways: (1) **lift**: throw one at their feet while jumping to go up ~7 blocks
+**A player** uses wind charges three ways: (1) **lift**: throw one at their feet while jumping to go up 12 blocks
 (to smash with a mace, or to climb a ledge without placing blocks); (2) **push**: throw one at a creeper or a mob
 near a cliff, lava or the void to knock it away or off; (3) **cushion**: throw one at the ground just before a long
 fall lands (vanilla 1.21 resets the fall from the impulse point; unverified on 26.3). They choose a wind lift over a
 pillar when time matters (mid-fight) and over a ledge when no ledge is near.
 
 **Mechanics.** §1: thrown at 1.5, burst radius 1.2; the burst's knockback on the thrower scales by
-`JUMP_SCALE 0.25` on top of the explosion. Heights and cooldown are **unverified** (§1 list): slice 3 measures them
-first on the play server (stand, jump, sprint-jump; 20 throws each) and records a table in COMBAT_MECHANICS.
+`JUMP_SCALE 0.25` on top of the explosion. Heights and cooldown are measured (Dec 21, 20 throws
+each): 6.07 blocks standing, 12.09 jumping, 10 ticks (COMBAT_MECHANICS §15, with the timing of the throw).
 
 **Code.**
 - Lift for a smash: `Lift.WIND` in `mcb-core/combat` with the measured height table; `Tactics.step(SMASH)` can then

@@ -1,9 +1,10 @@
-package com.vulpine.mcb.core.combat;
+package com.vulpine.mcb.body;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.vulpine.mcb.core.body.FightOrder.Lift;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -14,8 +15,7 @@ import java.util.Map;
 /**
  * How high a wind charge thrown at the body's own feet lifts it, per way of launching, and how long the charge's item
  * cooldown lasts. The committed table ({@code knowledge/measured/wind_lift-26.3.json}) is written by
- * {@code scripts/combat-trial.py --measure wind-lift}; until a live run has replaced the estimates it says
- * {@link #measured()} is false.
+ * {@code scripts/combat-trial.py --measure wind-lift}; a table of estimates says {@link #measured()} is false.
  *
  * @param measured whether the numbers come from live throws
  * @param cooldownTicks ticks before the next charge can be thrown
@@ -24,21 +24,26 @@ import java.util.Map;
 public record WindLift(boolean measured, int cooldownTicks, Map<Method, Double> peaks) {
     /** How the body gets off the ground as it throws. */
     public enum Method {
-        /** Throws standing still. */
+        /** Throws standing still, and stays standing: the burst alone lifts it. */
         STAND,
-        /** Throws at the top of a standing jump. */
+        /** Throws and jumps a tick later, so that the burst adds to the jump: about twice the height of the throw alone. */
         JUMP,
-        /** Throws at the top of a sprinting jump. */
+        /** As {@link #JUMP}, at a sprint. */
         SPRINT_JUMP;
 
         /** The key a table file names this launch by. */
         public String key() {
             return name().toLowerCase(Locale.ROOT);
         }
-    }
 
-    /** The launch the planner prices a smash with: the jump, which the body does on any ground. */
-    public static final Method PLANNED = Method.JUMP;
+        /** How the body launches for a smash's {@code lift}. */
+        public static Method of(Lift lift) {
+            return switch (lift) {
+                case WIND -> JUMP;
+                case WIND_STAND -> STAND;
+            };
+        }
+    }
 
     private static final String RESOURCE = "wind_lift.json";
 
@@ -58,9 +63,9 @@ public record WindLift(boolean measured, int cooldownTicks, Map<Method, Double> 
         return peaks.get(method);
     }
 
-    /** The height the planner counts on: {@link #PLANNED}'s. */
-    public double planningPeak() {
-        return peak(PLANNED);
+    /** The greatest height a smash's {@code lift} takes the feet to. */
+    public double peak(Lift lift) {
+        return peak(Method.of(lift));
     }
 
     /** The committed table. */

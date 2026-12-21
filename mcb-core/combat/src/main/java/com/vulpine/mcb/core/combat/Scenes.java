@@ -1,11 +1,15 @@
 package com.vulpine.mcb.core.combat;
 
 import com.vulpine.mcb.body.FallDamage;
+import com.vulpine.mcb.body.WindLift;
+import com.vulpine.mcb.core.body.FightOrder.Lift;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * Builds the {@link Scene} a fight is planned in from what the companion layer can see. One builder serves every
@@ -47,14 +51,16 @@ public final class Scenes {
     }
 
     /**
-     * The part of a scene that does not depend on the target: whether the column over a body at {@code self} is clear
-     * for the rise {@code table} gives (the cells its head passes through, from the second above its feet to the one
-     * the highest point reaches; an unknown cell counts as blocked), its own fall and the health a miss may not take
-     * it below. Add the target and the teammates the splash would reach with {@link Scene#at}.
+     * The part of a scene that does not depend on the target: the launches of {@code table} the column over a body at
+     * {@code self} is clear for (the cells its head passes through, from the second above its feet to the one the highest
+     * point reaches; an unknown cell counts as blocked), its own fall and the health a miss may not take it below. Add the target and the teammates the splash would reach with {@link Scene#at}.
      */
     public static Scene base(WorldView world, Cell self, Vitals vitals, double healthFloor, Burrow.Knowledge knowledge, WindLift table) {
-        Scene.Launch launch = clear(world, self, table.planningPeak(), knowledge) ? new Scene.Launch(table.planningPeak()) : null;
-        return new Scene(launch, fallBody(vitals), healthFloor, null, java.util.List.of());
+        List<Scene.Launch> launches = new ArrayList<>();
+        for (Lift lift : Lift.values()) {
+            if (clear(world, self, table.peak(lift), knowledge)) launches.add(new Scene.Launch(lift, table.peak(lift)));
+        }
+        return new Scene(launches, fallBody(vitals), healthFloor, new Point(self.x() + 0.5, self.y(), self.z() + 0.5), null, List.of());
     }
 
     private static boolean clear(WorldView view, Cell self, double peak, Burrow.Knowledge knowledge) {

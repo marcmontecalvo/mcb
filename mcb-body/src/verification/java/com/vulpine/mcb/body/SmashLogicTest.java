@@ -14,22 +14,29 @@ public final class SmashLogicTest {
     private static void check(boolean yes, String label) { if (!yes) throw new AssertionError(label); }
 
     static final double ZOMBIE_HALF = 0.3, ZOMBIE_HIGH = 1.95, REACH = 3.0;
+    /** The flat gap a zombie hits within along a block axis, and on the diagonal. */
+    static final double ZOMBIE_REACH = CritForecast.mobReach(ZOMBIE_HALF, 1, 0), DIAGONAL = CritForecast.mobReach(ZOMBIE_HALF, Math.sqrt(.5), Math.sqrt(.5));
 
     private static View air(double feet, double fall, double vy, double gap) {
-        return new View(false, feet, fall, vy, gap, ZOMBIE_HALF, 0, 0, 0, 0, true, 0.15, ZOMBIE_HIGH, REACH);
+        return new View(false, feet, feet, fall, vy, gap, ZOMBIE_HALF, 0, 0, 0, 0, true, 0.15, ZOMBIE_HIGH, REACH, 0);
     }
 
     /** One tick of the body's physics as the game runs it, driven by the act, so the test checks the timing end to end. */
     private static final class Body {
         double at, v = 0, feet, vy, fall;
+        /** How far the target stands above the ground the body comes down on. */
+        final double step;
         boolean ground;
         int tick, struck = -1;
         double struckFall, struckGap;
+        /** The flat gap the target hits within (0: it does not swing), and whether it could hit before the blow. */
+        double mobReach;
+        boolean exposed;
 
-        Body(double feet) { this.feet = feet; }
+        Body(double feet, double step) { this.feet = feet; this.step = step; }
 
         View view(double gap, double lateral, double lateralV) {
-            return new View(ground, feet, fall, vy, gap - at, ZOMBIE_HALF, lateral, lateralV, 0, 0, true, v, ZOMBIE_HIGH, REACH);
+            return new View(ground, feet - step, feet, fall, vy, gap - at, ZOMBIE_HALF, lateral, lateralV, 0, 0, true, v, ZOMBIE_HIGH, REACH, mobReach);
         }
 
         void apply(Act a, double gap) {
@@ -38,16 +45,22 @@ public final class SmashLogicTest {
             if (a.move() == Move.DRIFT) v += CritForecast.AIR_WALK * CritForecast.INPUT;
             at += v;
             v *= CritForecast.AIR_DRAG;
-            vy = (vy - CritForecast.GRAVITY) * CritForecast.FALL_DRAG;
-            feet += vy;
+            feet += vy;  // LivingEntity.travel moves first, then takes gravity and drag
             fall += -vy;
+            vy = (vy - CritForecast.GRAVITY) * CritForecast.FALL_DRAG;
             if (feet <= 0) { feet = 0; ground = true; }
+            if (struck < 0 && feet - step < ZOMBIE_HIGH && Math.abs(gap - at) <= mobReach) exposed = true;
         }
     }
 
     /** Runs the whole fall from `height` at a zombie `gap` blocks off, moving `lateralV` a tick sideways. */
     private static Body run(double height, double gap, double lateral, double lateralV, int ticks) {
-        Body b = new Body(height);
+        return run(height, gap, lateral, lateralV, ticks, 0);
+    }
+
+    /** As above, the zombie standing {@code step} above the ground the body comes down on. */
+    private static Body run(double height, double gap, double lateral, double lateralV, int ticks, double step) {
+        Body b = new Body(height, step);
         for (int i = 0; i < ticks; i++) {
             double side = lateral + lateralV * b.tick;
             Act a = SmashLogic.decide(b.view(gap, side, lateralV));
@@ -60,7 +73,6 @@ public final class SmashLogicTest {
     public static void main(String[] args) {
         // --- the smash's own condition and the physics it reuses
         check(SmashLogic.MIN_FALL == 1.5, "canSmashAttack: fallDistance > 1.5");
-        check(SmashLogic.fallTicks(4) == 10, "four blocks take ten ticks");
 
         // --- in the air: no swing before the fall passes 1.5 (the eye is in reach from the start of a 4-block fall)
         Act a = SmashLogic.decide(air(3.0, 1.0, -0.4, 0.5));
@@ -71,7 +83,7 @@ public final class SmashLogicTest {
         a = SmashLogic.decide(air(1.0, 3.0, -0.7, 0.5));
         check(!a.strike(), "in reach with a tick to spare: wait for the last tick " + a);
         // the last airborne tick: the next one lands, the fall resets, swing now (no charge wait: the mace is not at strength yet)
-        a = SmashLogic.decide(air(0.236, 3.764, -0.764, 0.5));
+        a = SmashLogic.decide(air(0.7, 3.3, -0.764, 0.5));
         check(a.strike() && a.wield() == Wield.MACE, "the tick before the landing: swing " + a);
         // out of reach: no swing however far it has fallen
         a = SmashLogic.decide(air(0.236, 3.764, -0.764, 5.0));
@@ -83,7 +95,7 @@ public final class SmashLogicTest {
         check(a.move() == Move.BRAKE, "right over it: no input " + a);
 
         // --- landed: the mace has done its work, back to the sword
-        a = SmashLogic.decide(new View(true, 0, 0, 0, 0.6, ZOMBIE_HALF, 0, 0, 0, 0, true, 0, ZOMBIE_HIGH, REACH));
+        a = SmashLogic.decide(new View(true, 0, 0, 0, 0, 0.6, ZOMBIE_HALF, 0, 0, 0, 0, true, 0, ZOMBIE_HIGH, REACH, 0));
         check(a.wield() == Wield.MELEE && !a.strike() && a.move() == Move.BRAKE, "on the ground again: melee " + a);
 
         // --- end to end: the fall from a launch's peak lands in the zombie's box and swings with the fall's full weight
@@ -96,6 +108,35 @@ public final class SmashLogicTest {
             check(sep < REACH, "the zombie was in reach at the swing: " + sep);
             check(b.tick < 40, "the whole fall took " + b.tick + " ticks");
         }
+        // uneven ground: the landing is the body's own ground, not the target's. Judged from a zombie a block down the
+        // last airborne tick never came and the blow was never struck; from one a block up it came a tick early
+        for (double height = 5.5; height < 13; height += 0.13) {  // wherever in its last tick the body meets the ground
+            for (double step : new double[] {-1, -0.5, 0, 0.5, 1}) {
+                Body b = run(height, 1.0, 0, 0, 80, step);
+                check(b.struck == b.tick, "from " + height + " a zombie " + step + " up is struck on the last airborne tick: "
+                        + b.struck + " of " + b.tick);
+            }
+        }
+        // a target that swings: the blow falls before the body drops into its hits, a tick or two sooner, and the fall
+        // that counts is what it was at the target's head and not at its feet
+        for (double height : new double[] {6.07, 9.09, 12.09}) {
+            for (double reach : new double[] {ZOMBIE_REACH, DIAGONAL}) {
+                for (double gap = 0; gap < 2.5; gap += 0.1) {
+                    Body b = new Body(height, 0);
+                    b.mobReach = reach;
+                    while (!b.ground) b.apply(SmashLogic.decide(b.view(gap, 0, 0)), gap);
+                    check(b.struck > 0 && !b.exposed, "from " + height + " at " + gap + ": struck before it could hit, " + b.struck);
+                    check(b.struckFall > height - ZOMBIE_HIGH - 1.3, "from " + height + " at " + gap + ": no sooner than need be, " + b.struckFall);
+                }
+            }
+        }
+        // out of its reach the whole way down there is nothing to forestall: the last airborne tick
+        Body wide = new Body(6.07, 0);
+        wide.mobReach = 0.5;
+        while (!wide.ground) wide.apply(SmashLogic.decide(new View(false, wide.feet, wide.feet, wide.fall, wide.vy, 1.5, ZOMBIE_HALF, 0, 0, 0, 0,
+                true, 0, ZOMBIE_HIGH, REACH, wide.mobReach)), 1.5);
+        check(wide.struck == wide.tick, "beyond its reach: the last airborne tick, " + wide.struck + " of " + wide.tick);
+
         // a lower peak: a shorter fall, a swing all the same
         Body low = run(3, 0.5, 0, 0, 80);
         check(low.struck > 0 && low.struckFall > 2, "a 3-block fall swings after " + low.struckFall + " blocks of fall");

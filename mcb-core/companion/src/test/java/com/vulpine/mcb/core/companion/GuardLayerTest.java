@@ -219,7 +219,7 @@ class GuardLayerTest {
         assertEquals("fight", last("defense").data().get("action"));
         FightOrder order = orders().getFirst();
         assertEquals(FightOrder.Style.SMASH, order.tactic().style());
-        assertEquals(FightOrder.Lift.WIND, order.tactic().lift());
+        assertEquals(FightOrder.Lift.WIND, order.tactic().lift(), "the blow of the high launch kills a zombie, that of the lower one does not");
         assertEquals(MACE, order.weapon());
     }
 

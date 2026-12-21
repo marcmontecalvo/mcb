@@ -869,38 +869,69 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Tests.** `WeaponsTest`, `TacticsTest`, `FallDamageTest`, `ArmorTest`, `ProfilesTest`, `GuardTest`, `TargetPickerTest`
   (hand-computed numbers). Parity matrix A11 (Python never computed any of this). **Not yet live:** `LiveEntities.armor`
   is compile-checked only; the sim's worn armor has no enchantments, so the sim fall estimate is unchanged.
-## Mace opener on a wind-charge launch (December 18, combat slice 2)
 
-- **What a player does.** A player with a mace and wind charges on flat ground jumps, throws a charge at their own feet,
-  rises over the mob and brings the mace down on the last tick before landing: a fall of six blocks is a kill in one blow
-  and, because the blow lands, the fall costs nothing. Then they swap to the sword or axe to finish what is left. They do
-  not walk to a ledge or build a pillar to do it (two axe crits are faster), nor launch with a friend standing where the
-  blast lands, nor under a ceiling.
-- **What the code does.** `Weapons.smash` is the damage table of the design (4 a block to 3, 2 to 8, then 1; needs a fall
-  over 1.5 blocks; Density 0.5 a block a level). `Profiles.Step.SMASH` comes first for brutes (ravager, vindicator, zombie
-  groups), after melee for the rest. `Tactics.step(SMASH)` plans the opener with `Lift.WIND` only when the opener plus the
-  finisher kills sooner than the ground kill (setup ticks, the fall, the finishing blows, against the best ground weapon),
-  charges are held, the rise has headroom, the fall is survivable against the health floor by `FallDamage`, and no
-  teammate is within 3.5 of the impact. `WindLift` reads the committed self-launch table
-  (`knowledge/measured/wind_lift-26.3.json`: peaks for stand, jump and sprint-jump, the item cooldown; `measured:false`
-  until the trial is run). `Scenes` builds the `Scene` for every caller (`AttackJob`, `GuardLayer`/`Guard`, `Defender`), so
-  a defending bot opens with the mace too. `FightOrder.Tactic` carries `lift` (`WIND`, `DIVE` reserved). In the mod,
-  `WindLogic` decides the launch each tick (aim straight down, jump, throw at the apex, cooldown), `SmashLogic` the fall (drift,
-  swing before landing, swap to the finisher) and `FightLogic` prices a drop by `FallDamage` for the smash style
-  (`SMASH_MAX_DROP=8`, `UNSURVIVABLE` the loud never-cap); `BodyEntity.FightTask` runs CLOSE_IN, LAUNCH, AIR and OVER and
-  gives a smash up loudly (`smash_given_up`: no mace, no charge, launch stuck, unsurvivable drop, unsupported lift) so the
-  fight goes on as melee. The fight report carries `smashes`, `smash_damage`, `fall_taken` and `smash_given_up`
-  (`FightReport.Details`, `OpOutcome`). The simulator fights a wind smash too (`SimFight`, `PlayerPhysics.launch`,
-  `Mover.forgiveFall`). **Measuring:** the body op `wind_lift` (`WindLiftTask`, `LiftMeter`) launches the body and reports
-  peak and cooldown; `uv run --locked python scripts/combat-trial.py --measure wind-lift --repeat 20` throws from each
-  method on flat ground and rewrites the table with the medians. **Kit:** the mace is a kit part, with wind charges as a
-  utility item (`ui/src/kits.ts`, `src/mclab/arena_kits.py`, cap 16).
+## Mace opener on a wind-charge launch (December 18-21, combat slice 2+3)
+
+- **What a player does.** A player with a mace and wind charges stops a few blocks short of the mob, throws a charge at
+  their own feet as they jump, rises twelve blocks, comes down on the mob and lands the mace just before the ground: that
+  blow kills most mobs and, because it lands, the fall costs nothing. Then they swap to the sword or axe to finish what is
+  left. They do not walk to a ledge or build a pillar to do it (two axe crits are faster), nor launch with a friend
+  standing where the blast lands, nor under a ceiling, nor with the mob already in their face.
+- **Whether.** `Weapons.smash` is the damage table of the design (4 a block to 3, 2 to 8, then 1; needs a fall over 1.5
+  blocks; Density 0.5 a block a level). `Tactics.step(SMASH)` plans the opener only when opener plus finisher kills sooner
+  than the best ground weapon, charges are held, the rise has headroom, the fall is survivable against the health floor
+  by `FallDamage`, and no teammate is within 3.5 of the impact. So a stone axe fights a zombie or a vindicator on the
+  ground, and a stone sword opens on the vindicator with the mace. `WindLift` reads the measured self-launch table
+  (`knowledge/measured/wind_lift-26.3.json`: standing 6.07 blocks, jumping 12.09, cooldown 10 ticks). `FightOrder.Lift` is
+  `WIND` or `WIND_STAND` (a lower ceiling). `Scenes` builds the `Scene` for every caller (`AttackJob`,
+  `GuardLayer`/`Guard`, `Defender`), so a defending bot opens with the mace too.
+- **How, on foot.** `WindLogic.go` decides each tick of the approach: step, hold or launch. It launches within
+  `LAUNCH_GAP` (4.5), or sooner when one more step would leave the mob time to hit the body before it is off the ground. A
+  step up is a hop, and there is no launch in the air: a hop that would carry it over the gap is not made (launch from
+  this side), and while a fast mob walks in under it the body stands and lets it come. It launches only where the charge
+  bursts under its feet: near a ledge's lip it stops short (a charge thrown past the lip lifted 4 blocks instead of 12).
+  A hop keeps the forward key held until the body is over the step (`FightLogic.Climb`); before that a body standing
+  against a step hopped in place.
+- **How, in the air.** `WindLogic.Launch` throws one tick before the jump, so the burst meets the body as it leaves the
+  ground, from a stand. `SmashLogic` drifts toward the target and swings as late as it can, but before the mob's own reach
+  gets to the falling body; then the finisher comes out.
+- **Said loudly.** The report carries `smashes`, `smash_damage`, `fall_taken`, `launches`, `smash_log` (one row a launch:
+  gap, rise, fall, damage dealt and taken, how far off it ended, swings refused and why; `SmashFlight`) and
+  `smash_given_up` (`no_mace`, `no_charge`, `launch_late`, `pressed`, `no_room`, `unsurvivable_drop`, ...); a smash given up is
+  the melee weapon's fight.
+- **Measuring.** `scripts/combat-trial.py --measure wind-lift` rewrites the table with the medians; `--measure wind-timing`
+  sweeps the throw's tick. **Kit:** the mace is a kit part, wind charges a utility item (`ui/src/kits.ts`,
+  `src/mclab/arena_kits.py`, cap 16).
+- **Live (play server, a snowy hillside of one-block steps, December 21).** Hard difficulty, stone tier, no armor, a mace,
+  8 charges and a finisher, one mob on flat snow. With a stone sword, the vindicator died to a single smash in 16 of 16
+  fights (launched 4.1-5.4 blocks off, 12.1 up, 24 dealt, no damage taken, no fall damage); the zombie is quicker with the
+  sword, 16 of 16. With a stone axe the axe is the quicker weapon against both: zombie 16 of 16, vindicator 15 of 16, the
+  one loss before the melee fix below. Before the footing check and the climb fix, launches from a ledge's lip rose 4
+  blocks and missed.
 - **Tests.** `WeaponsTest`, `ProfilesTest`, `TacticsTest`, `WindLiftTest`, `ScenesTest`, `GuardTest`, `GuardLayerTest`,
   `DefenderTest`, `AttackJobTest`, `SmashFightTest` and `PlayerPhysicsTest` (sim), `BodySurfaceTest`; mod `SmashLogicTest`,
-  `WindLogicTest`, `LiftMeterTest`, `CombatLogicTest`, `FightLogicTest`, `OpRequestTest`, `OpOutcomeTest`;
-  `tests/test_combat_trial.py`, `tests/test_arena_kits.py`, `ui/src/kits.test.ts`. Parity matrix #47. **Not yet live:** the
-  launch height is unmeasured and the step-4 trial has not run; the throw-at-the-feet aim and the forward-only air drift are
-  untried in the game. The elytra dive is the next lift.
+  `SmashFlightTest`, `WindLogicTest`, `LiftMeterTest`, `CombatLogicTest`, `FightLogicTest`, `OpRequestTest`,
+  `OpOutcomeTest`, `CritForecastTest`; `tests/test_combat_trial.py`, `tests/test_arena_kits.py`, `ui/src/kits.test.ts`. Parity matrix #47. The
+  elytra dive is the next lift (slice 9).
+
+## An axe through its cooldown (December 21, melee forecast)
+
+- **What a player does.** A player with an axe hits, steps back out of the mob's reach while the axe recovers (25 ticks for
+  stone), and jumps in again when it is ready. They do not stand in front of a vindicator waiting for the swing.
+- **What went wrong.** A stone axe lost four of seven fights with a vindicator, each to one blow of 19.5 in the axe's
+  cooldown. The trace showed four causes: a mob knocked into the air was forecast to coast away for good, so the body
+  stood and waited; the forecast stopped at the strike, so a hop at the mob carried the body on into its arms; a chase
+  path left over from the way in kept the forecast off even in reach; and a step up behind cost the backing body a hop on the spot.
+- **Now.** `CritForecast` lands a knocked-up mob (`airTicks`) and walks it in again, and follows the body from the strike
+  to the ground (`knocked`, `recoil`: the back key goes down on the strike). A strike that leaves it in the mob's reach
+  is taken only when no other lands (a golem is not knocked back). `Ways` says which ways are open. With no level cell
+  behind, the body turns and runs round it, as it does from a creeper (`EscapeTask.look`); a flee in the air keeps facing
+  its heading. A chase path is dropped as soon as the walk straight in is open (`FightLogic.open`).
+- **Live (play server, hard difficulty, stone tier, no armor, December 21).** Axe against a vindicator: 10 of 10, not one hit taken
+  (3 of 7 before). Then axe and sword against zombie, husk, vindicator, spider, creeper and skeleton, 5 each: 60 of 60; only
+  the skeletons' arrows did damage. The few zombie fights over 7 s are the reinforcements zombies call on hard
+  difficulty (64-88 damage dealt where one zombie has 20 health).
+- **Tests.** `CritForecastTest` (with a tick-by-tick axe duel from seven starting gaps), `FightLogicTest`. Parity matrix #75.
 
 ## A hand-off stack floating on water is fetched (December 18)
 

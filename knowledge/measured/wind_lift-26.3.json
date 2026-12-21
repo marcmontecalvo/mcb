@@ -1,11 +1,43 @@
 {
   "game": "26.3",
-  "measured": false,
-  "note": "UNMEASURED estimates. Replace by running: uv run --locked python scripts/combat-trial.py --measure wind-lift --repeat 20 (it rewrites this file from live throws).",
+  "measured": true,
   "cooldown_ticks": 10,
+  "cooldown_spread": {
+    "median": 10.0,
+    "mean": 10.0,
+    "min": 10,
+    "max": 10,
+    "p90": 10
+  },
   "peaks": {
-    "stand": 6.0,
-    "jump": 7.0,
-    "sprint_jump": 7.0
+    "stand": 6.07,
+    "jump": 12.09,
+    "sprint_jump": 12.09
+  },
+  "samples": {
+    "stand": {
+      "n": 20,
+      "median": 6.0735,
+      "mean": 6.0729500000000005,
+      "min": 6.067,
+      "max": 6.076,
+      "p90": 6.075
+    },
+    "jump": {
+      "n": 20,
+      "median": 12.088,
+      "mean": 12.08685,
+      "min": 12.075,
+      "max": 12.092,
+      "p90": 12.092
+    },
+    "sprint_jump": {
+      "n": 20,
+      "median": 12.088,
+      "mean": 12.08665,
+      "min": 12.073,
+      "max": 12.092,
+      "p90": 12.091
+    }
   }
 }

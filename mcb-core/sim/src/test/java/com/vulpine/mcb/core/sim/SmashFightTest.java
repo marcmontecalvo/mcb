@@ -10,7 +10,7 @@ import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.world.Box;
 import org.junit.jupiter.api.Test;
 
-/** A mace opener on flat ground: the body jumps, pops a wind charge at its feet, falls on the target and finishes with the sword. */
+/** A mace opener on flat ground: the body pops a wind charge at its feet, falls on the target and finishes with the sword. */
 class SmashFightTest {
     private static final String MACE = "minecraft:mace", SWORD = "minecraft:iron_sword", CHARGE = "minecraft:wind_charge";
     private static final String ZOMBIE = "minecraft:zombie", VINDICATOR = "minecraft:vindicator", ZOGLIN = "minecraft:zoglin";
@@ -24,7 +24,11 @@ class SmashFightTest {
     }
 
     private static FightOrder smash(String id) {
-        return new FightOrder(id, MACE, FightOrder.Tactic.smash(FightOrder.Lift.WIND, SWORD), 32, 6, 600);
+        return smash(id, FightOrder.Lift.WIND);
+    }
+
+    private static FightOrder smash(String id, FightOrder.Lift lift) {
+        return new FightOrder(id, MACE, FightOrder.Tactic.smash(lift, SWORD), 32, 6, 600);
     }
 
     private static com.vulpine.mcb.core.sim.SimBody armed(Simulation sim, int charges) {
@@ -64,6 +68,37 @@ class SmashFightTest {
         assertEquals(1, report.hits(), "the blow from the air is the only one: " + report);
         assertEquals(0, report.details().fallTaken(), 1e-9);
         assertEquals(0, body.items().count(CHARGE));
+    }
+
+    @Test
+    void theTopOfTheLaunchIsNotOutOfTheFightsRadius() {
+        var sim = flat();
+        var body = armed(sim, 1);
+        sim.addMob("z", ZOMBIE, c(4, 1, 0), 1);
+        Action fight = body.fight(new FightOrder("z", MACE, FightOrder.Tactic.smash(FightOrder.Lift.WIND, SWORD), 8, 6, 600));
+        T.run(sim, fight, 600);
+        var report = fight.fight().orElseThrow();
+        assertTrue(report.killed(), "a 12-block rise over a target 4 blocks off, in a fight of radius 8: " + report);
+        assertEquals(1, report.details().smashes(), "" + report);
+    }
+
+    @Test
+    void theHigherLaunchStrikesHarder() {
+        double[] dealt = new double[2];
+        for (FightOrder.Lift lift : FightOrder.Lift.values()) {
+            var sim = flat();
+            var body = armed(sim, 1);
+            sim.addMob("r", ZOGLIN, c(4, 1, 0), 1);
+            Action fight = body.fight(smash("r", lift));
+            T.run(sim, fight, 1200);
+            var report = fight.fight().orElseThrow();
+            assertEquals(1, report.details().smashes(), lift + ": " + report);
+            assertEquals(0, report.details().fallTaken(), 1e-9);
+            dealt[lift.ordinal()] = report.details().smashDamage();
+        }
+        // the bonus alone: 22 + (12 - 8) from the high launch, 12 + 2 x (6 - 3) from the standing one, less the last of the fall
+        assertTrue(dealt[0] > 24, "high: " + dealt[0]);
+        assertTrue(dealt[1] > 14 && dealt[1] < 22, "standing: " + dealt[1]);
     }
 
     @Test

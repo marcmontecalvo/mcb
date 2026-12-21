@@ -302,6 +302,17 @@ class WeaponsTest {
     }
 
     @Test
+    void aSmashSoonAfterTheMaceIsDrawnLosesPartOfItsBaseAndNoneOfTheFallsBonus() {
+        // the swap back from the wind charge starts the mace's swing afresh: s = (12 + 0.5) / 33.3 = 0.375 of it is back,
+        // the base counts 0.2 + 0.8 s^2 = 0.3125 of its 6, the fall's 16 counts whole
+        Weapon mace = weapon("mace");
+        assertEquals(6 * 0.3125 + 16, Weapons.smashHit(mace, Map.of(), ZOMBIE, 5, 12), 1e-6);
+        assertEquals(22.0, Weapons.smashHit(mace, Map.of(), ZOMBIE, 5, 33), 1e-9);  // the whole swing back
+        // Smite is scaled by the strength itself: 2.5 a level x 0.375
+        assertEquals(6 * 0.3125 + 16 + 5 * 0.375, Weapons.smashHit(mace, enchanted("smite", 2), ZOMBIE, 5, 12), 1e-6);
+    }
+
+    @Test
     void breachKeepsAnArmoredPlayerFromBlockingAShare() {
         Weapon mace = weapon("mace");
         Foe diamond = armored(20, 8, 0);
@@ -319,6 +330,16 @@ class WeaponsTest {
         assertEquals(15, Weapons.fallTicks(8));
         assertEquals(24, Weapons.fallTicks(20));
         assertEquals(0, Weapons.fallTicks(0));
+    }
+
+    @Test
+    void aRiseTakesALittleLessTimeThanTheFallBack() {
+        // measured on the play server, launch to landing: 24 ticks for a 6.07 rise, 35 for a 12.09 one
+        assertEquals(12, Weapons.riseTicks(6.07));
+        assertEquals(17, Weapons.riseTicks(12.09));
+        assertEquals(24, Weapons.riseTicks(6.07) + Weapons.fallTicks(6.07), 1);
+        assertEquals(35, Weapons.riseTicks(12.09) + Weapons.fallTicks(12.09), 1);
+        assertEquals(0, Weapons.riseTicks(0));
     }
 
     @Test

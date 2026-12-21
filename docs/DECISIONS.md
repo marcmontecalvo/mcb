@@ -1789,7 +1789,7 @@ doing the rest of the prep, with nothing placed. Wanted (not built):
 
 - **Decision.** The bot swings the mace only for the first blow after a self-launch (a wind charge thrown at its own feet
   while jumping; an elytra dive is the next lift), then swaps to the quickest held sword or axe to finish. It never walks to
-  a ledge, never pillars up, and never waits on a perch for a smash. `Lift` is `WIND` (`DIVE` reserved); `Perches`,
+  a ledge, never pillars up, and never waits on a perch for a smash. `Lift` is `WIND` or, under a low ceiling, `WIND_STAND`; `Perches`,
   `Perch`, `Lift.LEDGE` and the perch search in `Scenes` are deleted.
 - **Why.** Marc's rule: a player does not walk to a ledge or build a pillar to smash one mob, because two axe crits on the
   ground are faster. The mace earns its place only when a launch is nearly free: a wind charge in the bag turns flat ground
@@ -1799,8 +1799,11 @@ doing the rest of the prep, with nothing placed. Wanted (not built):
   ledge). The planner checks headroom for the rise and refuses when a teammate is within 3.5 blocks of the impact. The same
   scene builder serves `AttackJob`, `Guard`, `Defender` and `GuardLayer`, so a defending bot smashes too (abilities are
   always on).
-- **The launch height is unmeasured.** The model reads one committed table (`knowledge/measured/wind_lift-26.3.json`, stand,
-  jump and sprint-jump peaks and the item cooldown) marked `measured: false`. `scripts/combat-trial.py --measure wind-lift
-  --repeat 20` launches a trial bot on flat ground, records peak height and cooldown per throw and rewrites the table. Until
-  the operator runs it the heights are estimates, and a launch that comes up short is a loud `smash_given_up`, not a cap.
+- **The launch is measured, not estimated (December 21).** The model reads one committed table
+  (`knowledge/measured/wind_lift-26.3.json`), written by `scripts/combat-trial.py --measure wind-lift --repeat 20`: 6.07
+  blocks from a stand, 12.09 with a jump, no spread. The throw goes one tick before the jump; a throw at the top of the
+  jump is the worst of them (3.9 blocks).
+- **Launch from where the body can come down on the mob, not from anywhere.** From more than about six blocks the drift
+  covers the way only if the mob keeps walking in; one that stops is missed. So a body that cannot step on in time waits for the mob
+  rather than launching from afar.
 

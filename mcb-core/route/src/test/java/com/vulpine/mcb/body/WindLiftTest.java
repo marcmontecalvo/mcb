@@ -1,11 +1,11 @@
-package com.vulpine.mcb.core.combat;
+package com.vulpine.mcb.body;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.vulpine.mcb.core.combat.WindLift.Method;
+import com.vulpine.mcb.body.WindLift.Method;
+import com.vulpine.mcb.core.body.FightOrder.Lift;
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -33,15 +33,20 @@ class WindLiftTest {
     }
 
     @Test
-    void theModelPlansWithTheJumpLaunch() {
-        assertEquals(7.0, fixture().planningPeak(), 1e-9);
+    void aSmashsLiftNamesItsLaunch() {
+        assertEquals(Method.JUMP, Method.of(Lift.WIND));
+        assertEquals(Method.STAND, Method.of(Lift.WIND_STAND));
+        assertEquals(7.0, fixture().peak(Lift.WIND), 1e-9);
+        assertEquals(5.0, fixture().peak(Lift.WIND_STAND), 1e-9);
     }
 
+
     @Test
-    void theCommittedTableLoadsAndSaysWhetherItWasMeasured() {
+    void theCommittedTableComesFromLiveThrows() {
         WindLift committed = WindLift.vanilla();
-        assertFalse(committed.measured(), "the table stays marked unmeasured until a live run rewrites it");
-        for (Method m : Method.values()) assertTrue(committed.peak(m) > Weapons.SMASH_MIN_FALL, m + " lifts past the smash's minimum fall");
+        assertTrue(committed.measured(), "scripts/combat-trial.py --measure wind-lift writes the table");
+        for (Method m : Method.values()) assertTrue(committed.peak(m) > 1.5, m + " lifts past the smash's minimum fall");
+        assertTrue(committed.peak(Method.JUMP) > committed.peak(Method.STAND), "a jump adds to the burst");
         assertTrue(committed.cooldownTicks() > 0);
     }
 

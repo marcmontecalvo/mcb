@@ -195,12 +195,19 @@ class CompanionBody:
         the inventory, give, heal, set the time, summon. Never an intent or a tool."""
         return self.op("trial", **spec)
 
-    def wind_lift(self, method: str = "jump") -> Result:
+    def wind_lift(
+        self, method: str = "jump", throw_after_jump: int | None = None
+    ) -> Result:
         """Operator measurement only (BODY_ACTION_OPS ``wind_lift``): launch the body
         once on flat ground by a wind charge at its feet, ``method`` ``stand``, ``jump``
         or ``sprint_jump``, and report the ``peak`` rise, the ``cooldown_ticks`` and
-        the ``air_ticks`` of that one throw. Never an intent or a tool."""
-        return self.op("wind_lift", method=method)
+        the ``air_ticks`` of that one throw. ``throw_after_jump`` asks for another
+        timing than the body's own, in ticks (negative: the throw goes first). Never
+        an intent or a tool."""
+        timing = {}
+        if throw_after_jump is not None:
+            timing["throw_after_jump"] = throw_after_jump
+        return self.op("wind_lift", method=method, **timing)
 
     def wear(self) -> Result:
         """Put on the best armor carried in each slot and a shield in the off hand

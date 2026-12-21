@@ -18,6 +18,8 @@ never an MCP tool), so the mod's request sequence stays the host's.
 (standing, jumping and sprint-jumping, --repeat times each) and rewrites
 knowledge/measured/wind_lift-26.3.json from the peak heights and the charge cooldown
 it saw: the table the mace-opener planner reads. It runs no mob trial.
+--measure wind-timing prints how high the jump launch goes for each number of ticks
+between the jump and the throw (WindLogic.THROW_AFTER_JUMP is set from it).
 
 Give --arena with "=" when a coordinate is negative (argparse reads "-281" as a flag).
 A weapon cell may join several (``spear+sword``: the charge hands over to the sword).
@@ -81,7 +83,8 @@ WIND_TABLE = ROOT / "knowledge" / "measured" / "wind_lift-26.3.json"
 
 
 def measure(args) -> int:
-    """``--measure wind-lift``: the launch table, rewritten from live throws."""
+    """``--measure wind-lift``: the launch table, rewritten from live throws.
+    ``--measure wind-timing``: how high each jump-to-throw timing goes, printed only."""
     if args.repeat < 1:
         print("combat-trial: --repeat must be at least 1", file=sys.stderr)
         return 2
@@ -92,6 +95,12 @@ def measure(args) -> int:
         print(f"combat-trial: {error}", file=sys.stderr)
         return 2
     try:
+        if args.measure == "wind-timing":
+            sweep = ct.sweep_wind_timing(client, repeat=args.repeat, echo=print)
+            for ticks, row in sweep["timings"].items():
+                print(f"throw_after_jump={ticks} {json.dumps(row)}")
+            print(f"BEST throw_after_jump={sweep['best']}")
+            return 0
         table = ct.measure_wind_lift(
             client, table=WIND_TABLE, repeat=args.repeat, echo=print
         )
@@ -157,7 +166,7 @@ def main(argv=None) -> int:
     )  # fmt: skip
     parser.add_argument(
         "--measure",
-        choices=("wind-lift",),
+        choices=("wind-lift", "wind-timing"),
         help="measure a game number instead of running the weapon x mob matrix",
     )
     args = parser.parse_args(argv)

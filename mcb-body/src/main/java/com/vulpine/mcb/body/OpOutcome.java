@@ -82,10 +82,11 @@ final class OpOutcome {
         Map<String, Double> hurtBy = doubleMap(data.get("hurt_by"));
         String killedBy = data.get("killed_by") instanceof String s ? s : null;
         Map<String, Integer> lance = intMap(data.get("lance"));
-        List<Map<String, Object>> chargeLog = chargeLog(data.get("charge_log"));
+        List<Map<String, Object>> chargeLog = rows(data.get("charge_log"));
         var details = new FightReport.Details(health, end, flees, raises, blockTicks, killTypes, hurtBy, killedBy, lance, chargeLog,
                 num(data.get("smashes"), 0).intValue(), num(data.get("smash_damage"), 0).doubleValue(),
-                num(data.get("fall_taken"), 0).doubleValue(), data.get("smash_given_up") instanceof String s ? s : "");
+                num(data.get("fall_taken"), 0).doubleValue(), data.get("smash_given_up") instanceof String s ? s : "",
+                rows(data.get("smash_log")));
         return new FightReport(num(data.get("kills"), 0).intValue(), Boolean.TRUE.equals(data.get("killed")), where,
                 num(data.get("hits"), 0).intValue(), num(data.get("crits"), 0).intValue(),
                 num(data.get("damage"), 0).doubleValue(), num(data.get("shots"), 0).intValue(),
@@ -125,7 +126,7 @@ final class OpOutcome {
         return out;
     }
 
-    private static List<Map<String, Object>> chargeLog(Object raw) {
+    private static List<Map<String, Object>> rows(Object raw) {
         if (!(raw instanceof List<?> rows) || rows.isEmpty()) return List.of();
         var out = new ArrayList<Map<String, Object>>(rows.size());
         for (var row : rows) {

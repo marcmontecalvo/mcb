@@ -273,8 +273,10 @@ class BodySurfaceTest {
 
     @Test
     void fightReportCarriesTheMaceSmashTally() {
+        Map<String, Object> flight = new LinkedHashMap<>(Map.of("lift", "wind", "rise", 12.1));
         FightReport.Details smashed = new FightReport.Details(18.0, "clear", 0, 0, 0, null, null, null, null, null,
-            4, 61.5, 3.0, "no_charge");
+            4, 61.5, 3.0, "no_charge", List.of(flight));
+        flight.clear();
         assertEquals(4, smashed.smashes());
         assertEquals(61.5, smashed.smashDamage());
         assertEquals(3.0, smashed.fallTaken());
@@ -285,6 +287,7 @@ class BodySurfaceTest {
         assertEquals(61.5, out.get("smash_damage"));
         assertEquals(3.0, out.get("fall_taken"));
         assertEquals("no_charge", out.get("smash_given_up"));
+        assertEquals(List.of(Map.of("lift", "wind", "rise", 12.1)), out.get("smash_log"));
 
         // The older ten-part form has no smash tally, and writes none.
         FightReport.Details plain = new FightReport.Details(null, "clear", 0, 0, 0, null, null, null, null, null);
@@ -296,6 +299,7 @@ class BodySurfaceTest {
         assertFalse(quiet.containsKey("smash_damage"));
         assertFalse(quiet.containsKey("fall_taken"));
         assertFalse(quiet.containsKey("smash_given_up"));
+        assertFalse(quiet.containsKey("smash_log"));
         assertEquals(0, FightReport.Details.NONE.smashes());
     }
 

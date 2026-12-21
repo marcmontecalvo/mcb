@@ -20,12 +20,15 @@ public final class PlayerPhysics extends Mover {
     private static final double STILL = .003;
     private static final int JUMP_DELAY = 10;
     private static final double SHALLOW = .4;
+    private static final double NOWHERE = Double.POSITIVE_INFINITY;
 
     private double yaw;
     private double waterDepth;
     private boolean sneaking, sprinting, jumped;
     private int jumpDelay;
     private double damage, sprinted, swum, fallTaken;
+    /** The height the burst it rides hit it at, {@link #NOWHERE} when it rides none: a fall counts in full. */
+    private double launchedFrom = NOWHERE;
     private FallDamage.Body fallBody = FallDamage.Body.HEALTHY;
 
     public PlayerPhysics(PhysicsWorld world, double x, double y, double z) {
@@ -83,14 +86,22 @@ public final class PlayerPhysics extends Mover {
 
     @Override
     protected void landed(double blocks, String block) {
-        double hurt = FallDamage.damage(blocks, block, fallBody);
+        double counted = Math.min(blocks, Math.max(0, launchedFrom - y()));
+        double hurt = FallDamage.damage(counted, block, fallBody);
         damage += hurt;
         fallTaken += hurt;
     }
 
+    @Override
+    protected void resetFall() {
+        super.resetFall();
+        launchedFrom = NOWHERE;
+    }
+
     /**
      * A shove upward that carries the body {@code rise} blocks higher than where it is, under this tick-by-tick gravity and
-     * drag (a wind charge popped at the feet). Nothing holds it up any more.
+     * drag (a wind charge popped at the feet). Nothing holds it up any more. The landing after it costs only what lies below
+     * where it was launched (LivingEntity.causeFallDamage).
      */
     public void launch(double rise) {
         double low = 0, high = 4;
@@ -100,6 +111,7 @@ public final class PlayerPhysics extends Mover {
             else high = mid;
         }
         vy = high;
+        launchedFrom = y();
         leaveGround();
     }
 

@@ -160,7 +160,18 @@ public final class FightLogicTest {
         var up = FightLogic.chase(foot, 4.5, 67, 0.5, 1.0, slab, 4096);
         check(up != null && up.get(0)[1] == 66.5, "a slab is a half-block stance on the way");
 
-        // The loud cap: a launch whose fall would leave the body under the health floor is never taken (it is said in the result)
+        // the straight way open again: the walk round is done with (live: an axe stood in a vindicator's reach through
+        // its cooldown because a walk round a step it had long passed still held the crit forecast off)
+        check(FightLogic.open(foot, 4.5, 66, 2.5, 6, flat), "flat: open");
+        check(FightLogic.open(foot, .5, 66, .5, 6, blocked), "in its own cell: open");
+        check(!FightLogic.open(foot, 4.5, 68, .5, 6, walk), "a ledge two up in between: not open");
+        check(FightLogic.open(foot, 4.5, 67, .5, 6, slab), "a slab and a step: open");
+        check(!FightLogic.open(foot, 9.5, 66, .5, 6, flat), "farther than asked: not open");
+
+        // The loud cap: a launch whose miss would leave the body under the health floor is never taken (it is said in the result).
+        // The game takes back a wind charge's own rise: only the drop below the launch counts.
+        check(FightLogic.missDrop(64, 64) == 0 && FightLogic.missDrop(64, 66) == 0, "a target level with the launch or above it");
+        check(FightLogic.missDrop(64, 59) == 5, "a target below it");
         var healthy = com.vulpine.mcb.body.FallDamage.Body.HEALTHY;
         check(!FightLogic.unsurvivable(4, healthy) && !FightLogic.unsurvivable(8, healthy), "a healthy body takes a launch's fall");
         check(FightLogic.unsurvivable(8, healthy.withHealth(9)), "a hurt body does not");
@@ -174,6 +185,7 @@ public final class FightLogicTest {
         check(FightLogic.direction(3, 1)[0] == 1 && FightLogic.direction(3, 1)[1] == 0, "east");
         check(FightLogic.direction(-3, 1)[0] == -1, "west");
         check(FightLogic.direction(1, 3)[1] == 1 && FightLogic.direction(1, -3)[1] == -1, "south and north");
+        climbs();
         check(FightLogic.withinLeash(null, 1, 100, 100, 100), "no anchor, no leash");
         double[] anchor = {0.5, 64, 0.5};
         check(FightLogic.withinLeash(anchor, 6, 6, 64, 0), "on the leash edge");
@@ -181,6 +193,7 @@ public final class FightLogicTest {
         check(!FightLogic.withinLeash(anchor, 6, 0, 71, 0), "leash counts height");
 
         frozenPond();
+        aloft();
         facing();
 
         // No path to the target: wait while it comes closer, give up on one that does not
@@ -230,18 +243,65 @@ public final class FightLogicTest {
         check("minecraft:iron_sword".equals(FightLogic.desiredWeapon("minecraft:stone_sword", false, "minecraft:iron_sword")), "requested broke, best instead");
         check(FightLogic.desiredWeapon(null, false, null) == null, "empty hand when nothing");
         check(!FightLogic.needsReselect(null, null) && FightLogic.needsReselect(null, "a") && !FightLogic.needsReselect("a", "a"), "reselect");
+        int wood = FightLogic.weaponScore(true, false, false, 59), iron = FightLogic.weaponScore(true, false, false, 250);
+        int axe = FightLogic.weaponScore(false, true, false, 1561), mace = FightLogic.weaponScore(false, false, true, 500);
+        check(iron > wood && wood > axe && axe > mace && mace > 0, "sword, axe, then the mace");
+        check(FightLogic.weaponScore(false, false, false, 64) == 0, "anything else is no better than fists");
         System.out.println("FightLogicTest ok");
     }
 
     private record Key(int x, int y, int z) { }
     private static final java.util.Map<String, Object> AIR = java.util.Map.of("block", "minecraft:air",
             "collision_boxes", List.of(), "fluid", "minecraft:empty");
+    /**
+     * Live trial 20261221T103953Z, mace smashes: at the top of a 12-block launch the target two blocks away was out of
+     * the fight's radius and its height band, so three fights of five ended "done" in mid-air with the target alive.
+     * While its own launch carries the body, the fight looks from where it left the ground.
+     */
+    private static void aloft() {
+        var aloft = FightLogic.seen("z", "minecraft:zombie", 10, 64, 0, new double[] {8, 76, 0}, 64.0, true);
+        check(aloft.distance() == 2 && aloft.dy() == 0, "seen from the ground it left: " + aloft);
+        check(FightLogic.pick("z", List.of(aloft), 12, NEVER) == aloft, "the requested target is kept");
+        check(FightLogic.pick(null, List.of(aloft), 12, NEVER) == aloft, "and one picked by itself");
+        var fallen = FightLogic.seen("z", "minecraft:zombie", 10, 64, 0, new double[] {8, 76, 0}, null, true);
+        check(fallen.dy() == -12 && Math.abs(fallen.distance() - Math.hypot(2, 12)) < 1e-9, "on its own feet the height counts: " + fallen);
+        check(FightLogic.pick("z", List.of(fallen), 12, NEVER) == null, "a target a dozen blocks below a ledge is let go");
+        var off = FightLogic.seen("z", "minecraft:zombie", 28, 64, 0, new double[] {8, 76, 0}, 64.0, true);
+        check(FightLogic.pick("z", List.of(off), 12, NEVER) == null, "one that ran off is let go, aloft or not");
+    }
+
     private static java.util.Map<String, Object> solid(String block) {
         return java.util.Map.of("block", block, "collision_boxes", List.of(List.of(0, 0, 0, 1, 1, 1)),
                 "fluid", "minecraft:empty");
     }
 
     /** Each chase step is swept along its own heading: a hole south of the start never blocks a step east. */
+    /** A hop up a step keeps the key held until the body's middle is over it: from a standstill against the step nothing else carries it on. */
+    private static void climbs() {
+        var east = FightLogic.Climb.of(-308.3, 4.7, new int[] {1, 0}, 1);
+        check(east.forward() == 1 && east.pushing(-308.3, 4.7), "against the step: push");
+        check(east.pushing(-308.01, 5.2), "its middle is still short of it");
+        check(!east.pushing(-307.95, 4.7), "over the step: let go, the next one is not looked at yet");
+        var north = FightLogic.Climb.of(2.5, 8.2, new int[] {0, -1}, -1);
+        check(north.forward() == -1 && north.pushing(2.5, 8.0) && north.pushing(3.4, 8.0), "backing up a step, along z");
+        check(!north.pushing(2.5, 7.99), "and over it");
+        // the hop itself, from a standstill with the box against the step: with the key held it gets there, with one tick of it it does not
+        for (boolean held : new boolean[] {true, false}) {
+            double x = -.3, v = 0;
+            var climb = FightLogic.Climb.of(x, 0, new int[] {1, 0}, 1);
+            double[] feet = CritForecast.feet(0);
+            int t = 0;
+            for (; t < feet.length && (t == 0 || feet[t] > 1 || feet[t] > feet[t - 1]); t++) {
+                boolean push = t == 0 || held && climb.pushing(x, 0);
+                v += push ? (t == 0 ? CritForecast.WALK : CritForecast.AIR_WALK) * CritForecast.INPUT : 0;
+                if (feet[t] < 1) v = 0;  // the step's face
+                x += v;
+                v *= CritForecast.AIR_DRAG;
+            }
+            check(x > -.3 == held, (held ? "the held key" : "one tick of it") + " ends at " + x);
+        }
+    }
+
     private static void facing() {
         var cells = new java.util.HashMap<Key, java.util.Map<String, Object>>();
         for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {

@@ -7,7 +7,6 @@ import static com.vulpine.mcb.core.combat.Weapons.SNIPE_KEEP;
 import static com.vulpine.mcb.core.combat.Weapons.SWING_KINDS;
 import static com.vulpine.mcb.core.combat.Weapons.TRIDENT;
 
-import com.vulpine.mcb.core.body.FightOrder.Lift;
 import com.vulpine.mcb.core.body.FightOrder.Style;
 import com.vulpine.mcb.core.body.FightOrder.Tactic;
 import com.vulpine.mcb.core.body.Inventory;
@@ -275,12 +274,18 @@ public final class Tactics {
     /** The steps that close in and trade blows on the ground. */
     private static final Set<Step> GROUND_STEPS = Set.of(Step.MELEE, Step.SHIELDED, Step.HIT_AND_BACK, Step.CHARGE);
     /**
-     * Where the mace's blow lands inside the launch's fall: the body strikes this far above the ground, so the fall it
-     * counts is the launch's peak less this (to be tuned from live measurement).
+     * Where the mace's blow lands inside the launch's fall: the body strikes this far above the target's feet, so the
+     * fall it counts is the launch's peak less this. It strikes before it drops into the target's hits, which reach as
+     * high as its head: a man-high mob's 1.95 blocks and half a tick of the fall (SmashLogic in mcb-body).
      */
-    public static final double STRIKE_SLACK = 0.5;
-    /** Ticks from the decision to the top of the lift: the jump, the charge selected and thrown at its apex (to be tuned live). */
+    public static final double STRIKE_SLACK = 2.5;
+    /** Ticks from the decision to the launch: the look down, the charge selected and thrown (to be tuned live). */
     public static final double SETUP_TICKS = 6;
+    /**
+     * Ticks from the launch's range to the first hit of a fight on the ground: the last steps and the crit's jump. Measured
+     * on play (December 21): the kill 50 ticks after the summon, 18 of them the walk to that range and 25 the cooldowns.
+     */
+    public static final double SWING_LEAD_TICKS = 7;
 
     /** Ticks the quickest held melee weapon, mace included, takes to kill {@code health} on the flat. */
     private static double groundTicks(Kit kit, double health) {
@@ -291,30 +296,39 @@ public final class Tactics {
 
     /**
      * The mace as an opener: a wind charge lifts the body, the mace strikes the one blow on the way down, and the quickest
-     * sword or axe finishes. Taken only when that opener plus the finisher kills in fewer ticks than {@code ground}.
-     * Null unless a mace and a wind charge are held, the scene has room to rise, no teammate is in the splash, the fall
-     * passes the smash's minimum and a miss would leave the body at its health floor. The body never walks to a ledge
-     * or builds a pillar for it.
+     * sword or axe finishes. Of the launches there is room for, the one that ends the fight soonest: the higher one
+     * strikes harder, the lower one is down again sooner. Taken only when that opener plus the finisher kills sooner
+     * than {@code ground}, the ticks from the first hit on the ground to the kill. Null unless a mace and a wind charge are held, the scene has room to rise, no teammate is
+     * in the splash, the fall passes the smash's minimum and a miss would leave the body at its health floor. The body
+     * never walks to a ledge or builds a pillar for it.
      */
     private static Plan smash(Kit kit, Scene scene, double ground) {
         Weapon mace = best(kit, Kind.MACE);
-        Scene.Launch launch = scene.launch();
-        if (mace == null || launch == null || kit.counts().getOrDefault(Scenes.WIND_CHARGE, 0) <= 0 || scene.crowded()) return null;
-        double fall = launch.peak() - STRIKE_SLACK;
-        if (fall <= Weapons.SMASH_MIN_FALL || !scene.survives(launch.peak())) return null;
+        if (mace == null || kit.counts().getOrDefault(Scenes.WIND_CHARGE, 0) <= 0 || scene.crowded() || !scene.survivesMiss()) return null;
         double health = Profiles.health(kit.foe().type());
         Weapon melee = quickest(kit.without(mace.item()), SWING_KINDS, health);
-        double rest = health - Weapons.smashHit(mace, kit.on(mace), kit.foe(), fall);
-        double cost = SETUP_TICKS + 2 * Weapons.fallTicks(launch.peak()) + (rest <= 0 ? 0 : finishTicks(kit, mace, melee, rest));
-        if (cost >= ground) return null;
-        return new Plan(mace.item(), Tactic.smash(Lift.WIND, melee == null ? null : melee.item()));
+        Plan soonest = null;
+        double least = SWING_LEAD_TICKS + ground;
+        for (Scene.Launch launch : scene.launches()) {
+            double fall = scene.fall(launch) - STRIKE_SLACK;
+            if (fall <= Weapons.SMASH_MIN_FALL) continue;
+            int air = Weapons.riseTicks(launch.peak()) + Weapons.fallTicks(scene.fall(launch));
+            // the mace is drawn as the body leaves the ground, so its swing recovers over the whole flight
+            double rest = health - Weapons.smashHit(mace, kit.on(mace), kit.foe(), fall, air);
+            // the mace finishes when it is alone, or sooner than what else is held
+            Weapon finisher = melee == null || rest > 0 && finishTicks(kit, mace, rest) < finishTicks(kit, melee, rest) ? mace : melee;
+            double cost = SETUP_TICKS + air + (rest <= 0 ? 0 : finishTicks(kit, finisher, rest));
+            if (cost < least) {
+                least = cost;
+                soonest = new Plan(mace.item(), Tactic.smash(launch.lift(), finisher.item()));
+            }
+        }
+        return soonest;
     }
 
-    /** Ticks to finish {@code rest} health on the ground after a smash: each swing waits out the reset cooldown. */
-    private static double finishTicks(Kit kit, Weapon mace, Weapon melee, double rest) {
-        double best = kit.hits(mace, rest) * mace.cycle();
-        if (melee != null) best = Math.min(best, kit.hits(melee, rest) * melee.cycle());
-        return best;
+    /** Ticks {@code w} takes to finish {@code rest} health on the ground after a smash: each swing waits out the reset cooldown. */
+    private static double finishTicks(Kit kit, Weapon w, double rest) {
+        return kit.hits(w, rest) * w.cycle();
     }
 
     private static boolean hasArrows(Map<String, Integer> held) {

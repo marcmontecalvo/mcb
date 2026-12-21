@@ -58,7 +58,7 @@ public class Mover {
         y = ny;
         z = nz;
         vx = vy = vz = 0;
-        fallDistance = 0;
+        resetFall();
         horizontalCollision = false;
         onGround = !world.free(box().expand(0, -1e-4, 0), stance(false));
     }
@@ -68,6 +68,7 @@ public class Mover {
         fallDistance = 0;
     }
 
+    /** The fall so far is over: footing, water or a climb took it, or the body was put somewhere. */
     protected void resetFall() {
         fallDistance = 0;
     }
@@ -116,13 +117,13 @@ public class Mover {
         onGround = (hitY && wantY < 0)
             || (onGround && wantY == 0 && !world.free(box().expand(0, -1e-4, 0), stance(descending())));
         if (inWater) {
-            fallDistance = 0;
+            resetFall();
         } else if (d[1] < 0) {
             fallDistance -= d[1];
         }
         if (onGround) {
             if (fallDistance > 0) landed(fallDistance, world.landedOn(x, y, z));
-            fallDistance = 0;
+            resetFall();
         }
         if (hitX) vx = 0;
         if (hitZ) vz = 0;

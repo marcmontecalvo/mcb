@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.sim;
 
+import com.vulpine.mcb.body.WindLift;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Pose;
@@ -28,17 +29,16 @@ final class SimFight {
     private static final int[][] WAYS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
     /**
-     * A smash on a wind-charge launch: the walk to within a jump of the target, the jump and the charge popped at the top
-     * of it, the fall onto the target; once it is over (or given up) the fight is plain melee with the finisher.
+     * A smash on a wind-charge launch: the walk to near the target, where the charge popped at the feet lifts the body as
+     * high as the lift table says, and the fall onto the target; once it is over (or given up) the fight is plain melee with the finisher.
      */
-    private enum Phase { CLOSE_IN, LAUNCH, AIR, OVER }
+    private enum Phase { CLOSE_IN, AIR, OVER }
 
-    /** Ticks to get within a jump of the target, and to get off the ground once there; past either the smash is given up, loudly. */
-    private static final int CLOSE_IN_WALK = 300, LAUNCH_WAIT = 40;
-    /** The launch is from this far (blocks, level) of the target; in the air the body drifts toward it until within {@link #OVER_IT}. */
-    private static final double LAUNCH_GAP = 3, OVER_IT = .8;
-    /** The jump has turned (vertical speed at most this) when the charge is popped. */
-    private static final double APEX = .1;
+    /** Ticks to get near the target; past it the smash is given up, loudly. */
+    private static final int CLOSE_IN_WALK = 300;
+    private static final WindLift LIFTS = WindLift.vanilla();
+    /** In the air the body drifts toward the target until it is this near (blocks, level). */
+    private static final double OVER_IT = .8;
     /** Gravity and drag a tick: the next tick's fall, to strike on the last one before landing. */
     private static final double GRAVITY = .08, DRAG = .98;
 
@@ -49,7 +49,7 @@ final class SimFight {
     private Phase phase = Phase.OVER;
     private String weapon, smashGivenUp = "";
     private int ticks, charged, hits, smashes, phaseTicks;
-    private double dealt, smashDamage, closest = FightReport.NONE, launchY;
+    private double dealt, smashDamage, launchedFrom, closest = FightReport.NONE;
     private boolean killed;
     private FightReport.At where;
     private Controls controls = Controls.STOP;
@@ -91,7 +91,7 @@ final class SimFight {
     /** What the fight counted so far. Crits are not simulated, and no arrows fly. */
     FightReport report() {
         var details = new FightReport.Details(null, "", 0, 0, 0, Map.of(), Map.of(), null, Map.of(), List.of(),
-            smashes, Math.round(smashDamage * 10) / 10.0, Math.round((body.physics().fallTaken() - fallStart) * 10) / 10.0, smashGivenUp);
+            smashes, Math.round(smashDamage * 10) / 10.0, Math.round((body.physics().fallTaken() - fallStart) * 10) / 10.0, smashGivenUp, List.of());
         return new FightReport(killed ? 1 : 0, killed, where, hits, 0, Math.round(dealt * 10) / 10.0, 0, ticks, closest, "", details);
     }
 
@@ -109,7 +109,9 @@ final class SimFight {
         Pose pose = body.pose();
         double distance = new Vec(pose.x(), pose.y(), pose.z()).distance(target.at());
         if (closest == FightReport.NONE || distance < closest) closest = distance;
-        if (distance > order.radius()) return "done";
+        // on its own launch the body looks from the ground it left: the rise is the attack, not a retreat
+        double away = phase == Phase.AIR ? new Vec(pose.x(), launchedFrom, pose.z()).distance(target.at()) : distance;
+        if (away > order.radius()) return "done";
         hold();
         if (phase != Phase.OVER && smash()) return killed ? "done" : null;
         if (BodyOps.touches(body, target) != null) return approach(target.feet(), false, distance);
@@ -139,9 +141,9 @@ final class SimFight {
     }
 
     /**
-     * One tick of a wind-charge smash: the walk to within a jump of the target, the jump and the charge popped at its top,
-     * and the blow on the last tick of the fall before landing. False once the smash is over or given up, so the same tick
-     * carries on as melee.
+     * One tick of a wind-charge smash: the walk to near the target, the charge popped at the feet there, and the blow on
+     * the last tick of the fall before landing. False once the smash is over or given up, so the same tick carries on as
+     * melee.
      */
     private boolean smash() {
         phaseTicks++;
@@ -149,30 +151,19 @@ final class SimFight {
         Vec at = target.at();
         double gap = Math.hypot(at.x() - legs.x(), at.z() - legs.z());
         if (phase == Phase.CLOSE_IN) {
-            if (gap <= LAUNCH_GAP && legs.onGround()) {
-                phase = Phase.LAUNCH;
-                phaseTicks = 0;
-                path = List.of();
-            } else {
-                if (phaseTicks > CLOSE_IN_WALK) return giveUp("launch_late");
-                String why = approach(target.feet(), false, gap);
-                return why == null || giveUp("no_route");
-            }
-        }
-        if (phase == Phase.LAUNCH) {
-            if (phaseTicks > LAUNCH_WAIT) return giveUp("launch_late");
-            if (legs.onGround()) {
-                launchY = legs.y();
-                controls = face(at, 0, true);
-            } else if (legs.vy() <= APEX) {
+            if (gap <= FightOrder.LAUNCH_GAP && legs.onGround()) {
                 body.items().remove(SimWeapons.WIND_CHARGE, 1);
-                legs.launch(Math.max(0, SimWeapons.WIND_PEAK - (legs.y() - launchY)));
+                launchedFrom = legs.y();
+                legs.launch(LIFTS.peak(order.tactic().lift()));
+                charged = 0;  // back from the charge to the mace: its swing starts afresh
                 phase = Phase.AIR;
+                path = List.of();
                 controls = face(at, 0, false);
-            } else {
-                controls = face(at, 0, true);
+                return true;
             }
-            return true;
+            if (phaseTicks > CLOSE_IN_WALK) return giveUp("launch_late");
+            String why = approach(target.feet(), false, gap);
+            return why == null || giveUp("no_route");
         }
         boolean air = !legs.onGround();
         if (!air) {  // down again without a blow: the target moved off, the fight goes on as melee

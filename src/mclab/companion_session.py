@@ -466,6 +466,7 @@ class Session:
         spec = dict(spec)
         measure = spec.pop("measure", None)
         method = spec.pop("method", "jump")
+        timing = spec.pop("throw_after_jump", None)
         if measure not in (None, "wind_lift"):
             raise ValueError(f"trial failed: unknown_measure {measure!r}")
         result = self.body.trial(**spec)
@@ -475,7 +476,7 @@ class Session:
         if measure is None:
             return scene
         self.body.wait_ticks(WIND_LIFT_SETTLE_TICKS)  # the surface drop lands first
-        lift = self.body.wind_lift(method=method)
+        lift = self.body.wind_lift(method=method, throw_after_jump=timing)
         if not lift.ok:
             raise ValueError(f"trial failed: wind_lift {lift.reason}")
         measured = {k: v for k, v in (lift.data or {}).items() if k != "inventory"}

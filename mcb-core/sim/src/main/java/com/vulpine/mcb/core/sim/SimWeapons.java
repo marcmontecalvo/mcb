@@ -20,8 +20,6 @@ final class SimWeapons {
     static final String MACE = "minecraft:mace";
     static final double SMASH_MIN_FALL = 1.5;
     static final String WIND_CHARGE = "minecraft:wind_charge";
-    /** A charge popped at the feet at the top of a jump: the body's peak above where it started (the planning figure of the lift table). */
-    static final double WIND_PEAK = 7;
 
     /** What a fall of this many blocks adds to the mace's blow (4 a block to 3, 2 to 8, then 1), 0 when it is too short. */
     static double smashBonus(double fall) {
@@ -72,7 +70,7 @@ final class SimWeapons {
         for (String item : items.contents().keySet()) {
             String kind = SimItems.toolClass(item);
             int durability = ItemFacts.vanilla().durability(item);
-            int score = kind.equals("sword") ? 100_000 + durability : kind.equals("axe") ? durability + 1 : 0;
+            int score = kind.equals("sword") ? 100_000 + durability : kind.equals("axe") ? durability + 1 : item.equals(MACE) ? 1 : 0;
             if (score <= bestScore) continue;
             best = item;
             bestScore = score;

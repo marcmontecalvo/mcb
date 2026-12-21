@@ -19,6 +19,14 @@ final class FightLogic {
     /** Why a smash is given up rather than launched when its fall would leave the body under the health floor. */
     static final String UNSURVIVABLE = "unsurvivable_drop";
 
+    /**
+     * Blocks of a missed smash's fall that hurt: only what lies below the launch. The game takes back the rise of a wind
+     * charge's own burst (LivingEntity.causeFallDamage), so a miss on level ground costs nothing.
+     */
+    static double missDrop(double feetY, double targetY) {
+        return Math.max(0, feetY - targetY);
+    }
+
     /** True when a fall of {@code blocks} onto a plain block would leave the body under the health floor. */
     static boolean unsurvivable(double blocks, FallDamage.Body body) {
         return !FallDamage.leaves(body, FallDamage.damage(blocks, null, body));
@@ -33,6 +41,16 @@ final class FightLogic {
 
     /** A candidate living entity. distance is 3D, dy is target minus body. */
     record Mob(String uuid, String type, double distance, double dy, boolean lineOfSight) {}
+
+    /**
+     * The candidate as the fight looks at it, target at (x, y, z). While the body is on its own launch it looks from the
+     * ground it left ({@code launchedFrom}, else null): the rise is the attack, not a retreat, and must not put the
+     * target out of the fight's radius or its height band.
+     */
+    static Mob seen(String uuid, String type, double x, double y, double z, double[] body, Double launchedFrom, boolean lineOfSight) {
+        double dx = x - body[0], dy = y - (launchedFrom == null ? body[1] : launchedFrom), dz = z - body[2];
+        return new Mob(uuid, type, Math.sqrt(dx * dx + dy * dy + dz * dz), dy, lineOfSight);
+    }
 
     private static int integer(JsonObject request, String key, int fallback, int min, int max) {
         if (!request.has(key)) return fallback;
@@ -213,6 +231,23 @@ final class FightLogic {
                 new RouteMotor.Pose(x + .5, y, z + .5, 0, 0, yaw(dx, dz), true, food), x + dx, y, z + dz, anchor, leash);
     }
 
+    /**
+     * Whether the straight walk from the stance at start {x, feet y, z} is open all the way to the target's column
+     * (dominant axis first, as the fight steps), within `most` steps.
+     */
+    static boolean open(double[] start, double tx, double ty, double tz, int most, Steps steps) {
+        int x = (int) start[0], z = (int) start[2], ex = (int) Math.floor(tx), ez = (int) Math.floor(tz);
+        double y = start[1];
+        for (int i = 0; x != ex || z != ez; i++) {
+            if (i == most) return false;
+            int[] dir = direction(tx - (x + .5), tz - (z + .5));
+            Double next = steps.next(x, y, z, dir[0], dir[1]);
+            if (next == null) return false;
+            x += dir[0]; z += dir[1]; y = next;
+        }
+        return Math.abs(ty - y) <= 1.5;
+    }
+
     /** Minecraft yaw (degrees) facing the step (dx, dz): 0 is +z (south), 90 is -x (west). */
     static float yaw(double dx, double dz) {
         return (float) Math.toDegrees(Math.atan2(-dx, dz));
@@ -359,11 +394,38 @@ final class FightLogic {
         return Math.abs(dx) >= Math.abs(dz) ? new int[]{dx >= 0 ? 1 : -1, 0} : new int[]{0, dz >= 0 ? 1 : -1};
     }
 
+    /**
+     * A hop up a step: the key stays held until the body's middle is over the next cell. Only the jump tick reads the
+     * ground, so a body that lets go there gets up on its run-up alone, and one standing against the step comes down
+     * where it was, hop after hop.
+     *
+     * @param alongX the step goes along x (else z)
+     * @param from the cell it leaves, on that axis
+     * @param forward the key: 1 facing the step, -1 backing up it
+     */
+    record Climb(boolean alongX, int from, int forward) {
+        static Climb of(double x, double z, int[] direction, int forward) {
+            boolean alongX = direction[0] != 0;
+            return new Climb(alongX, (int) Math.floor(alongX ? x : z), forward);
+        }
+
+        /** Whether the body, at (x, z) in the air, still pushes. */
+        boolean pushing(double x, double z) { return Math.floor(alongX ? x : z) == from; }
+    }
+
     /** True when the cell centre is within leash of the anchor (always true without an anchor). */
     static boolean withinLeash(double[] anchor, int leash, int cellX, double cellY, int cellZ) {
         if (anchor == null) return true;
         double dx = cellX + .5 - anchor[0], dy = cellY - anchor[1], dz = cellZ + .5 - anchor[2];
         return Math.sqrt(dx * dx + dy * dy + dz * dz) <= leash;
+    }
+
+    /**
+     * How a carried item ranks as the weapon of a plain fight: swords, then axes, by durability (ponytail: a proxy for
+     * tier), then a mace, which on the ground is slow but beats fists; 0 for anything else.
+     */
+    static int weaponScore(boolean sword, boolean axe, boolean mace, int durability) {
+        return sword ? 100_000 + durability : axe ? durability + 1 : mace ? 1 : 0;
     }
 
     /** The weapon to hold: the requested item while carried, else the best one; null means an empty hand. */

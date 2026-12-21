@@ -52,6 +52,7 @@ public final class CombatLogicTest {
         // a smash names the lift that launches it: a wind charge, and nothing else (no ledge, no pillar)
         var wind = tactic("{\"tactic\":{\"style\":\"smash\",\"lift\":\"wind\",\"melee\":\"minecraft:iron_sword\"}}");
         check(wind.style().equals("smash") && "wind".equals(wind.lift()) && "minecraft:iron_sword".equals(wind.melee()), "a wind smash");
+        check("wind_stand".equals(tactic("{\"tactic\":{\"style\":\"smash\",\"lift\":\"wind_stand\"}}").lift()), "the lower launch");
         check(d.lift() == null, "a plain tactic has no lift");
         rejects("{\"tactic\":{\"style\":\"smash\"}}"); rejects("{\"tactic\":{\"style\":\"smash\",\"lift\":\"rocket\"}}");
         rejects("{\"tactic\":{\"style\":\"smash\",\"lift\":\"ledge\",\"perch\":[1,2,3]}}");

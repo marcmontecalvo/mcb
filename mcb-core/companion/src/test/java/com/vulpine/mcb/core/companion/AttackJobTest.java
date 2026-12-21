@@ -540,6 +540,18 @@ class AttackJobTest {
     }
 
     @Test
+    void aCeilingTooLowForTheHighLaunchLeavesTheStandingOne() {
+        vindicatorAhead();
+        rig.world.set(new Cell(0, 73, 0), "minecraft:stone");  // 9 blocks over the feet: the standing launch needs 8
+        bot.inventory(held(STONE_SWORD, MACE, CHARGE));
+        fights.add(kill(1));
+        run(target("mob", VINDICATOR));
+        FightOrder order = orders().getFirst();
+        assertEquals(Style.SMASH, order.tactic().style());
+        assertEquals(FightOrder.Lift.WIND_STAND, order.tactic().lift());
+    }
+
+    @Test
     void aCeilingOverTheBodyLeavesNoRoomToRise() {
         vindicatorAhead();
         rig.world.set(new Cell(0, 70, 0), "minecraft:stone");

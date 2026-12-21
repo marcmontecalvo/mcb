@@ -2691,6 +2691,60 @@ def test_a_measured_launch_scene_is_bare_ground_with_charges_only():
         ct.wind_scene("flying")
 
 
+def test_a_launch_scene_names_its_timing_only_when_asked():
+    assert "throw_after_jump" not in ct.wind_scene("jump")
+    assert ct.wind_scene("jump", -2)["throw_after_jump"] == -2
+
+
+def _timed(peaks):
+    """A measure whose peak is by timing; the call log keeps the order."""
+    calls = []
+
+    def measure(client, method, clock, throw_after_jump=None):
+        calls.append((method, throw_after_jump))
+        return _sample(method, peaks[throw_after_jump])
+
+    return measure, calls
+
+
+def test_the_timing_sweep_goes_round_by_round_and_names_the_highest():
+    peaks = {-1: 6.0, 0: 8.0, 1: 7.0}
+    measure, calls = _timed(peaks)
+    lines = []
+    out = ct.sweep_wind_timing(
+        None, repeat=2, timings=(-1, 0, 1), echo=lines.append, measure=measure
+    )
+    assert calls == [("jump", t) for t in (-1, 0, 1)] * 2
+    assert {t: row["median"] for t, row in out["timings"].items()} == peaks
+    assert out["timings"][0]["n"] == 2
+    assert out["best"] == 0
+    assert len(lines) == 6 and "throw_after_jump=0" in lines[1]
+
+
+def test_the_timing_sweep_stops_on_the_same_failure_twice_running():
+    def measure(client, method, clock, throw_after_jump=None):
+        return {"method": method, "ok": False, "error": "launch_stuck"}
+
+    with pytest.raises(RuntimeError, match="twice running.*launch_stuck"):
+        ct.sweep_wind_timing(None, repeat=3, timings=(0, 1), measure=measure)
+
+
+def test_the_script_sweeps_the_timing_and_leaves_the_table_alone(
+    tmp_path, monkeypatch, capsys
+):
+    mod = _script(monkeypatch)
+    table = tmp_path / "wind_lift.json"
+    mod.WIND_TABLE = table
+    replies = [_lift_reply(peak=5.0 + i) for i in range(len(ct.WIND_TIMINGS))]
+    client = LiftClient(FakeClock(), replies)
+    monkeypatch.setattr(mod.ApiClient, "from_runtime", classmethod(lambda cls: client))
+    client.events = lambda after=0, wait=0: {"latest": 0, "events": []}
+    assert mod.main(["--measure", "wind-timing", "--repeat", "1"]) == 0
+    assert [t["throw_after_jump"] for t in client.trials] == list(ct.WIND_TIMINGS)
+    assert f"BEST throw_after_jump={ct.WIND_TIMINGS[-1]}" in capsys.readouterr().out
+    assert not table.exists()
+
+
 def test_one_measured_launch_reads_the_bodys_numbers():
     client = LiftClient(
         FakeClock(), [_lift_reply(peak=6.9, cooldown=11, air=15, lost=2.5)]
@@ -2866,8 +2920,8 @@ def test_the_session_runs_the_body_lift_after_the_scene_and_returns_it():
         def wait_ticks(self, n):
             calls.append(("wait", n))
 
-        def wind_lift(self, method):
-            calls.append(("lift", method))
+        def wind_lift(self, method, throw_after_jump):
+            calls.append(("lift", method, throw_after_jump))
             data = {"peak": 7.1, "cooldown_ticks": 10, "inventory": [2]}
             return SimpleNamespace(ok=True, reason=None, data=data)
 
@@ -2880,7 +2934,10 @@ def test_the_session_runs_the_body_lift_after_the_scene_and_returns_it():
     assert calls[0][1] == {
         "clear": 24
     }  # the body's trial op never sees the measure keys
-    assert calls[2] == ("lift", "stand")
+    assert calls[2] == ("lift", "stand", None)
+    calls.clear()
+    cs.Session.trial(session, {"measure": "wind_lift", "throw_after_jump": -1})
+    assert calls[0] == ("trial", {}) and calls[2] == ("lift", "jump", -1)
 
 
 def test_a_session_trial_without_a_measure_is_the_scene_and_failures_are_refusals():
@@ -2899,7 +2956,7 @@ def test_a_session_trial_without_a_measure_is_the_scene_and_failures_are_refusal
         def wait_ticks(self, n):
             pass
 
-        def wind_lift(self, method):
+        def wind_lift(self, method, throw_after_jump):
             return SimpleNamespace(ok=False, reason="no_charge", data={})
 
     session = SimpleNamespace(body=Body())
@@ -2912,3 +2969,33 @@ def test_a_session_trial_without_a_measure_is_the_scene_and_failures_are_refusal
         cs.Session.trial(session, {"measure": "gravity"})
     with pytest.raises(ValueError, match="body_not_ready"):
         cs.Session.trial(SimpleNamespace(body=None), {})
+
+
+def test_a_mace_and_wind_charges_are_kit_parts():
+    assert ct.kit("mace+wind_charge+sword", tier="stone") == [
+        {"item": M + "mace", "count": 1},
+        {"item": M + "wind_charge", "count": 8},
+        {"item": M + "stone_sword", "count": 1},
+    ]
+
+
+def test_the_summary_counts_the_smashes_and_says_why_one_was_given_up():
+    def step(**data):
+        return {"type": "defense_step", "data": {"action": "fight", **data}}
+
+    out = ct.summarize(
+        [
+            step(smashes=1, smash_damage=21.5, smash_log=[{"rise": 12.1}]),
+            step(smash_given_up="missed", fall_taken=2.0, smash_log=[{"rise": 6.0}]),
+            step(smashes=1, smash_damage=20.0),
+        ]
+    )
+    assert out["smashes"] == 2
+    assert out["smash_damage"] == 41.5
+    assert out["fall_taken"] == 2.0
+    assert out["smash_given_up"] == {"missed": 1}
+    assert out["smash_log"] == [{"rise": 12.1}, {"rise": 6.0}]  # launch by launch
+    # a fight with no smash in it carries none of it
+    assert not [
+        key for key in ct.summarize([step()]) if "smash" in key or "fall" in key
+    ]
