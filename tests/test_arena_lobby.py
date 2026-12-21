@@ -648,19 +648,12 @@ def test_automated_lab_match_runs_with_zero_humans(tmp_path):
     assert lobby.snapshot()["phase"] == "running"
 
 
-def test_board_rows_fit_sidebar_and_status_text_is_readable(tmp_path):
+def test_status_text_is_readable(tmp_path):
     lobby, _, _ = make_lobby(tmp_path)
     lobby.join("Alice", "red")
     lobby.join("Bob", "blue")
     lobby.join("Cara", "green")
     lobby.add_bot("Alice", "yellow")
-    title, sections = lobby.board_rows()
-    assert 1 <= len(title) <= 64
-    assert 1 <= len(sections) <= 16  # the mod fits the sections to 15 lines
-    rows = [r for s in sections for r in [s.get("head"), *s["members"]] if r]
-    assert 1 <= len(rows) <= 128
-    assert all(len(r["text"]) <= 40 and len(r.get("value", "")) <= 16 for r in rows)
-    assert set(sections[0]) == {"head", "members"}
     text = lobby.status_text()
     assert "crossroads" in text.lower()
     assert "Alice" in text and "Bob" in text
@@ -940,13 +933,9 @@ def test_play_and_all_handle_action_verbs_and_cycling(tmp_path):
         "Alice", {"action": "mob_move", "group_id": gid, "team": "blue"}
     )
     assert lobby.snapshot()["mob_groups"][0]["team"] == "blue"
-    # Status text & board rows with mob groups and spectators
+    # Status text with mob groups and spectators
     lobby.handle_action("Spec", {"action": "watch"})
     assert "skeleton" in lobby.status_text()
-    title, sections = lobby.board_rows()
-    texts = [r["text"] for s in sections for r in [s.get("head"), *s["members"]] if r]
-    assert title and any("Watching" in t for t in texts)
-    assert any("kele" in t.lower() for t in texts)  # the mob group's row
     lobby.handle_action("Alice", {"action": "mob_remove", "group_id": gid})
     assert lobby.snapshot()["mob_groups"] == []
 
@@ -958,9 +947,7 @@ def test_play_and_all_handle_action_verbs_and_cycling(tmp_path):
     lobby.handle_action("Alice", {"action": "ready"})
     lobby.handle_action("Bob", {"action": "ready_toggle"})
     assert lobby.snapshot()["phase"] == "countdown"
-    # Board during countdown
-    cd_title, _ = lobby.board_rows()
-    assert "Starting in" in cd_title
+    assert "Lobby (starting)" in lobby.status_text()
     lobby.handle_action("Alice", {"action": "reopen"})
     assert lobby.snapshot()["phase"] == "open"
     lobby.handle_action("Alice", {"action": "ready"})
@@ -968,15 +955,15 @@ def test_play_and_all_handle_action_verbs_and_cycling(tmp_path):
     lobby.handle_action("Bob", {"action": "ready"})
     clock.advance(6.0)
     assert lobby.tick() is not None
-    assert "Live" in lobby.board_rows()[0]
+    assert "Lobby (match running)" in lobby.status_text()
 
     # Play during running match auto-watches & queues
     lobby.play("LateJoiner")
     assert "LateJoiner" in lobby.snapshot()["queued_next"]
 
-    # Complete match -> recap board -> play_again / change_teams / host / leave
+    # Complete match -> recap -> play_again / change_teams / host / leave
     lobby.complete_match({"winner": "red", "outcome": "won"})
-    assert "Recap" in lobby.board_rows()[0]
+    assert "Lobby (match over)" in lobby.status_text()
     lobby.handle_action("Alice", {"action": "rematch"})
     assert lobby.snapshot()["phase"] == "open"
     lobby.handle_action("Alice", {"action": "change_teams"})
@@ -1134,7 +1121,6 @@ def test_ingress_board_updates_and_dashboard_error_codes(tmp_path, monkeypatch):
     from mclab.companion_intents import Actor
 
     lobby, _, clock = make_lobby(tmp_path)
-    boards = []
     tells = []
 
     class HostStub:
@@ -1158,7 +1144,6 @@ def test_ingress_board_updates_and_dashboard_error_codes(tmp_path, monkeypatch):
         if batches
         else {"latest_sequence": 1, "events": []},
         lobby=lobby,
-        board=lambda name, title, rows: boards.append((name, title, rows)),
     )
     alice = Actor("command", "Alice", "u-a", None)
     bob = Actor("command", "Bob", "u-b", None)
@@ -1166,7 +1151,6 @@ def test_ingress_board_updates_and_dashboard_error_codes(tmp_path, monkeypatch):
     ingress._command(bob, {"command": "lobby", "action": "join", "team": "blue"})
     ingress._command(bob, {"command": "lobby", "action": "map", "map": "duel"})
     assert any("host" in text.lower() for _, text in tells)
-    assert boards and boards[-1][0] == "lobby"
 
     # Tick runs in poll_once
     ingress._command(alice, {"command": "lobby", "action": "ready"})
@@ -1248,7 +1232,6 @@ def test_fail_match_resets_running_lobby_cleanly(tmp_path):
 def test_make_arena_launcher_runs_match_forwards_respawns_and_completes_recap(tmp_path):
     from mclab import arena_lobby
 
-    boards: list[tuple[str, str, list[dict]]] = []
     prepared: list[tuple[str, str]] = []
     launched_series: list[dict] = []
     record_file = tmp_path / "record.json"
@@ -1295,7 +1278,6 @@ def test_make_arena_launcher_runs_match_forwards_respawns_and_completes_recap(tm
     launcher = arena_lobby.make_arena_launcher(
         runtime_dir=tmp_path,
         lobby_getter=lambda: holder["lobby"],
-        board=lambda arena_name, title, rows: boards.append((arena_name, title, rows)),
         prepare_fn=fake_prepare,
         run_series_fn=fake_run_series,
         admin_factory=lambda: admin_stub,
@@ -1333,7 +1315,6 @@ def test_make_arena_launcher_runs_match_forwards_respawns_and_completes_recap(tm
     snap = lobby.snapshot()
     assert snap["phase"] == "recap"
     assert snap["last_recap"]["winner"] == "red"
-    assert boards and boards[-1][0] == "lobby" and "Recap" in boards[-1][1]
 
 
 def _launcher_lobby(tmp_path, runs):
@@ -1480,7 +1461,6 @@ def test_make_arena_launcher_recovers_to_open_on_failure_and_attaches_on_launch(
 ):
     from mclab import arena_lobby
 
-    boards: list[tuple[str, str, list[dict]]] = []
     holder: dict[str, ArenaLobby] = {}
 
     def failing_prepare(admin, arena_name, *, echo):
@@ -1489,7 +1469,6 @@ def test_make_arena_launcher_recovers_to_open_on_failure_and_attaches_on_launch(
     launcher = arena_lobby.make_arena_launcher(
         runtime_dir=tmp_path,
         lobby_getter=lambda: holder["lobby"],
-        board=lambda arena_name, title, rows: boards.append((arena_name, title, rows)),
         prepare_fn=failing_prepare,
         admin_factory=lambda: type("A", (), {"require_protocol": lambda self: {}})(),
         api_factory=lambda: object(),
@@ -1510,7 +1489,6 @@ def test_make_arena_launcher_recovers_to_open_on_failure_and_attaches_on_launch(
     assert lobby._state["active_match"] is None
     assert snap["ready_revisions"] == {}
     assert "bridge disconnected" in snap["last_change_reason"]
-    assert boards and boards[-1][0] == "lobby"
 
     # default_lobby attaches on_launch when an existing instance had None
     rt = tmp_path / "cached_rt"
@@ -1826,11 +1804,25 @@ def test_bot_add_with_team_auto_and_no_name_picks_a_team_and_a_name(tmp_path):
     assert len(lobby.snapshot()["bots"]) == 1 and fleet.added
 
 
-def test_board_rows_and_status_are_plain_english(tmp_path):
+def test_status_is_plain_english(tmp_path):
     lobby, _, _ = _hosted(tmp_path)
-    snap = lobby.snapshot()
-    cells = [str(c) for row in lobby.board_rows(snap) for c in row]
-    text = " ".join(cells) + " " + lobby.status_text(snap)
+    text = lobby.status_text()
     assert "rev #" not in text and "#" not in text
     assert "Elim" not in text and "NoMob" not in text and "P:" not in text
     assert "Team Battle" in text
+
+
+@pytest.mark.parametrize(
+    ("mode", "count", "words"),
+    [
+        ("elimination", 0, "No respawns · no mobs"),
+        ("player", 1, "1 respawn each · no mobs"),
+        ("player", 3, "3 respawns each · no mobs"),
+        ("team", 5, "5 respawns per team, shared · no mobs"),
+    ],
+)
+def test_status_says_the_respawn_rule_in_words(tmp_path, mode, count, words):
+    lobby, _, _ = _hosted(tmp_path)
+    if mode != "elimination":
+        lobby.set_respawns(lobby.snapshot()["host"], mode, count)
+    assert words in lobby.status_text()

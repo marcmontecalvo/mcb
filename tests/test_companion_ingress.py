@@ -618,24 +618,14 @@ def test_default_source_reads_instance_state(monkeypatch, bridge, tmp_path):
 class FakePublisher:
     def __init__(self, fail=False):
         self.shown, self.sent, self.ticks, self.fail = [], [], 0, fail
-        self.drafts, self.cleared = {}, []
 
-    def publish(self, snap=None, *, show=None, close=None, actionbar=None):
+    def publish(self, **answer):
         if self.fail:
             raise RuntimeError("arena server down")
-        if show is not None:
-            self.shown.append((snap, show))
-        self.sent.append(
-            {"snap": snap, "show": show, "close": close, "actionbar": actionbar}
-        )
+        if "show" in answer:
+            self.shown.append(answer["show"])
+        self.sent.append(answer)
         return True
-
-    def update_draft(self, name, changes):
-        self.drafts.setdefault(name, {}).update(changes)
-
-    def clear_draft(self, name):
-        self.drafts.pop(name, None)
-        self.cleared.append(name)
 
     def tick(self):
         self.ticks += 1
@@ -686,8 +676,7 @@ def test_a_lobby_action_answers_with_the_screen_and_a_green_notice():
         _ann(),
         {"command": "lobby", "action": "join", "team": "red", "menu_screen": "teams"},
     )
-    ((snap, show),) = pub.shown
-    assert snap == {"rev": 1}
+    (show,) = pub.shown
     assert show == {
         "Ann": {
             "screen": "teams",
@@ -705,7 +694,7 @@ def test_then_wins_over_menu_screen_and_home_is_the_default():
         {"command": "lobby", "action": "x", "then": "home", "menu_screen": "settings"},
     )
     ingress._command(_ann(), {"command": "lobby", "action": "x"})
-    assert [s["Ann"]["screen"] for _, s in pub.shown] == ["home", "home"]
+    assert [s["Ann"]["screen"] for s in pub.shown] == ["home", "home"]
 
 
 def test_a_refused_action_shows_the_error_in_red_and_still_tells_chat():
@@ -716,7 +705,7 @@ def test_a_refused_action_shows_the_error_in_red_and_still_tells_chat():
     ingress._command(
         _ann(), {"command": "lobby", "action": "join", "menu_screen": "teams"}
     )
-    ((_, show),) = pub.shown
+    (show,) = pub.shown
     assert show["Ann"]["screen"] == "teams"
     assert show["Ann"]["notice"] == {"text": "The Red Team is full.", "color": "red"}
     assert any("full" in text for _, text in host.tells())
@@ -726,7 +715,7 @@ def test_an_unexpected_error_shows_a_plain_red_notice():
     pub = FakePublisher()
     ingress, _ = _lobby_ingress(FakeLobby(RuntimeError("boom")), pub)
     ingress._command(_ann(), {"command": "lobby", "action": "ready"})
-    ((_, show),) = pub.shown
+    (show,) = pub.shown
     assert show["Ann"]["notice"] == {
         "text": "Something went wrong. Try again.",
         "color": "red",
@@ -738,7 +727,7 @@ def test_the_menu_action_opens_home_with_no_notice_and_no_chat():
     lobby = FakeLobby()
     ingress, host = _lobby_ingress(lobby, pub)
     ingress._command(_ann(), {"command": "lobby", "action": "menu"})
-    assert pub.shown == [(None, {"Ann": {"screen": "home"}})]
+    assert pub.shown == [{"Ann": {"screen": "home"}}]
     assert lobby.actions == [] and host.tells() == []
 
 
@@ -746,7 +735,7 @@ def test_the_menu_action_can_open_another_screen():
     pub = FakePublisher()
     ingress, _ = _lobby_ingress(publisher=pub)
     ingress._command(_ann(), {"command": "lobby", "action": "menu", "then": "teams"})
-    assert pub.shown == [(None, {"Ann": {"screen": "teams"}})]
+    assert pub.shown == [{"Ann": {"screen": "teams"}}]
 
 
 def test_the_publisher_ticks_after_the_lobby_and_its_failures_are_swallowed():
@@ -765,7 +754,7 @@ def test_actions_work_without_a_publisher():
     ingress, host = _lobby_ingress()
     ingress._command(_ann(), {"command": "lobby", "action": "ready"})
     assert host.tells()
-    ingress._command(_ann(), {"command": "lobby", "action": "settings_draft"})
+    ingress._command(_ann(), {"command": "lobby", "action": "menu"})
     ingress._command(_ann(), {"command": "lobby", "action": "ready", "station": "x"})
 
 
@@ -779,9 +768,6 @@ def test_a_station_click_answers_on_the_action_bar_and_opens_no_menu():
     assert pub.shown == []
     assert pub.sent == [
         {
-            "snap": {"rev": 1},
-            "show": None,
-            "close": None,
             "actionbar": {
                 "Ann": {"text": "Ann joined the Red Team.", "color": "green"}
             },
@@ -826,42 +812,25 @@ def test_a_menu_click_that_starts_the_countdown_closes_the_menu():
     }
 
 
-def test_a_settings_draft_click_changes_the_draft_and_not_the_lobby():
-    pub = FakePublisher()
-    lobby = FakeLobby()
-    ingress, host = _lobby_ingress(lobby, pub)
-    ingress._command(
-        _ann(),
-        {
-            "command": "lobby",
-            "action": "settings_draft",
-            "mode": "race",
-            "then": "settings",
-            "menu_screen": "set_mode",
-        },
-    )
-    assert lobby.actions == [] and host.tells() == []
-    assert pub.drafts == {"Ann": {"mode": "race"}}
-    assert pub.shown == [(None, {"Ann": {"screen": "settings"}})]
+SAVE = {
+    "command": "lobby",
+    "action": "settings",
+    "mode": "race",
+    "then": "home",
+    "menu_screen": "settings",
+}
 
 
-def test_cancel_drops_the_draft_and_a_save_clears_it():
+def test_a_save_tells_the_mod_that_the_hosts_draft_was_saved():
     pub = FakePublisher()
     lobby = FakeLobby()
     ingress, _ = _lobby_ingress(lobby, pub)
-    pub.update_draft("Ann", {"mode": "race"})
-    ingress._command(
-        _ann(), {"command": "lobby", "action": "settings_cancel", "then": "home"}
-    )
-    assert lobby.actions == [] and "Ann" not in pub.drafts
-    assert pub.shown[-1] == (None, {"Ann": {"screen": "home"}})
-    pub.update_draft("Ann", {"mode": "race"})
-    ingress._command(
-        _ann(),
-        {"command": "lobby", "action": "settings", "mode": "race", "then": "home"},
-    )
-    assert lobby.actions and "Ann" not in pub.drafts
-    assert pub.shown[-1][1]["Ann"]["screen"] == "home"
+    ingress._command(_ann(), SAVE)
+    assert lobby.actions == [("Ann", SAVE)]
+    assert pub.sent[-1]["saved"] == ["Ann"]
+    assert pub.sent[-1]["show"]["Ann"]["screen"] == "home"
+    ingress._command(_ann(), {"command": "lobby", "action": "ready"})
+    assert "saved" not in pub.sent[-1]
 
 
 def test_a_refused_save_keeps_the_draft_and_stays_on_settings():
@@ -870,19 +839,19 @@ def test_a_refused_save_keeps_the_draft_and_stays_on_settings():
     pub = FakePublisher()
     lobby = FakeLobby(LobbyError("Kill Race needs mob waves."))
     ingress, _ = _lobby_ingress(lobby, pub)
-    pub.update_draft("Ann", {"mode": "race"})
-    ingress._command(
-        _ann(),
-        {
-            "command": "lobby",
-            "action": "settings",
-            "then": "home",
-            "menu_screen": "settings",
-        },
-    )
-    assert pub.drafts == {"Ann": {"mode": "race"}}
-    assert pub.shown[-1][1]["Ann"]["screen"] == "settings"
-    assert pub.shown[-1][1]["Ann"]["notice"]["color"] == "red"
+    ingress._command(_ann(), SAVE)
+    (sent,) = pub.sent
+    assert "saved" not in sent
+    assert sent["show"]["Ann"]["screen"] == "settings"
+    assert sent["show"]["Ann"]["notice"]["color"] == "red"
+
+
+def test_a_notice_is_cut_to_what_the_mod_takes():
+    pub = FakePublisher()
+    lobby = FakeLobby(result={"ok": True, "message": "x" * 300, "lobby": {}})
+    ingress, _ = _lobby_ingress(lobby, pub)
+    ingress._command(_ann(), {"command": "lobby", "action": "ready"})
+    assert len(pub.shown[0]["Ann"]["notice"]["text"]) == 200
 
 
 def test_ingress_emits_player_join_and_leave_after_baseline():

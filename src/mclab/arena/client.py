@@ -37,7 +37,6 @@ OPS = (
     "arena_spawn",
     "arena_op",
     "arena_kit",
-    "arena_board",
     "arena_lobby_view",
     "arena_plan",
     "arena_kits",
@@ -62,7 +61,10 @@ OPS = (
 # 12: arena_start's series is {id, match, of} and the mod keeps the series' record
 # (standings between matches, the final table, totals in the status); arena_board
 # takes sections for the mod to fit; arena_recap is gone.
-PROTOCOL = 12
+# 13: arena_lobby_view is {state, show, close, actionbar, saved}: the mod words and
+# draws the lobby's menus, signs, floating board and sidebar from the state, and keeps
+# the hosts' settings drafts; arena_board is gone.
+PROTOCOL = 13
 RESPAWN_MODES = ("elimination", "player", "team")
 MAX_RESPAWNS = 99
 MAX_RESPAWN_DELAY_TICKS = 1200
@@ -998,22 +1000,12 @@ class ArenaClient:
     def stop(self, name: str) -> dict:
         return self.call("arena_stop", name=name)
 
-    # -- what the players at an arena see between matches
-    def board(self, name: str, title: str, sections: Sequence[dict]) -> dict:
-        """A sidebar board (the lobby's): ``sections``, each an optional ``head``
-        row that always shows and ``members`` rows that fold; a row has ``text``
-        and optional ``value``, ``color``, ``bold``, ``struck``. The mod fits the
-        sections to the sidebar's 15 lines (core.arena.standings.Fit)."""
-        return self.call("arena_board", name=name, title=title, sections=list(sections))
-
-    def lobby_view(self, name: str = "lobby", **fields) -> dict:
-        """The lobby's game menu, signs and floating board (``docs/LOBBY_MENU.md``):
-        any of ``signs``, ``display``, ``menus``, ``show``, ``close``, ``announce``,
-        ``strip`` and ``actionbar``."""
-        return self.call("arena_lobby_view", name=name, **fields)
-
-    def clear_board(self, name: str) -> dict:
-        return self.call("arena_board", name=name, clear=True)
+    # -- what the players in the lobby see
+    def lobby_view(self, state: dict, *, name: str = "lobby", **answer) -> dict:
+        """The lobby's state (``ArenaLobby.snapshot()``), which the mod words and draws
+        (``docs/LOBBY_MENU.md``), with any answer to a player: ``show``, ``close``,
+        ``actionbar`` and ``saved``."""
+        return self.call("arena_lobby_view", name=name, state=state, **answer)
 
     # -- the world and its players
     def spawn(self, position) -> dict:

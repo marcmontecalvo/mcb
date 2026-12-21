@@ -38,7 +38,6 @@ from pathlib import Path
 from typing import Any
 
 from mclab import arena_kit_directory
-from mclab import arena_lobby_menu as words
 from mclab.arena import client as arena_client
 from mclab.arena_kit_directory import KitDirectory, KitDirectoryError
 from mclab.companion_names import BotNames, bot_id_for
@@ -62,6 +61,46 @@ NOT_STARTED = frozenset({"not_started", "refused", "error"})
 BOT_RESPAWN_S = 15.0
 PLAYER_RE = re.compile(r"[A-Za-z0-9_]{1,16}")
 MOB_RE = re.compile(r"[a-z0-9_.-]+:[a-z0-9_./-]+")
+MODE_LABELS = {"teams": "Team Battle", "waves": "Co-op Waves", "race": "Kill Race"}
+# ids the mod's menu sends (core.arena.lobby)
+CURRENT_KIT = "current"  # "the lobby's own kit", for one that is not in the library
+AUTO_TEAM = "auto"  # the bot form's "any team with room"
+
+
+def mode_label(mode: str) -> str:
+    return MODE_LABELS.get(mode, str(mode).replace("_", " ").title())
+
+
+def map_label(name: str) -> str:
+    return str(name).replace("_", " ").replace("-", " ").title()
+
+
+def team_label(team: str) -> str:
+    return f"{str(team).replace('_', ' ').title()} Team"
+
+
+def respawn_value(mode: str, count: int) -> str:
+    """The respawn setting, short: "None", "3 each", "5 per team, shared"."""
+    if mode == "player":
+        return f"{count} each"
+    if mode == "team":
+        return f"{count} per team, shared"
+    return "None"
+
+
+def rules_text(snap: dict[str, Any]) -> str:
+    """ "No respawns · no mobs": the rules that matter to the current mode."""
+    parts = []
+    if snap["mode"] == "teams":
+        mode, count = snap["respawn_mode"], snap["respawn_count"]
+        respawns = f"{count} respawn{'' if count == 1 else 's'}"
+        parts.append(
+            {"player": f"{respawns} each", "team": f"{respawns} per team, shared"}.get(
+                mode, "No respawns"
+            )
+        )
+    parts.append("mob waves" if snap["hazards_enabled"] else "no mobs")
+    return " · ".join(parts)
 
 
 class LobbyError(ValueError):
@@ -743,17 +782,17 @@ class ArenaLobby:
         mode = self._state["mode"]
         errors: list[str] = []
         if mode not in info.compatible_modes:
-            avail = ", ".join(words.mode_label(m) for m in info.compatible_modes)
+            avail = ", ".join(mode_label(m) for m in info.compatible_modes)
             errors.append(
-                f"{words.mode_label(mode)} does not work on "
-                f"{words.map_label(info.name)} (it supports: {avail})."
+                f"{mode_label(mode)} does not work on "
+                f"{map_label(info.name)} (it supports: {avail})."
             )
         if (
             mode in WAVE_MODES
             and not self._state["waves"]
             and not self._state["waves_preset"]
         ):
-            errors.append(f"{words.mode_label(mode)} requires mob waves.")
+            errors.append(f"{mode_label(mode)} requires mob waves.")
 
         player_counts = self._team_counts()
         # allied mobs fight only in Team Battle (the launcher sends them nowhere else)
@@ -783,13 +822,12 @@ class ArenaLobby:
             for team, count in player_counts.items():
                 if team not in info.teams:
                     errors.append(
-                        f"The {words.team_label(team)} is not on "
-                        f"{words.map_label(info.name)}."
+                        f"The {team_label(team)} is not on {map_label(info.name)}."
                     )
                 elif count > info.per_team:
                     errors.append(
-                        f"The {words.team_label(team)} has {count} players; "
-                        f"{words.map_label(info.name)} holds at most "
+                        f"The {team_label(team)} has {count} players; "
+                        f"{map_label(info.name)} holds at most "
                         f"{info.per_team} per team."
                     )
         else:
@@ -799,22 +837,19 @@ class ArenaLobby:
                     continue
                 if team not in info.teams:
                     errors.append(
-                        f"The {words.team_label(team)} is not on "
-                        f"{words.map_label(info.name)}."
+                        f"The {team_label(team)} is not on {map_label(info.name)}."
                     )
                     continue
                 p_count = player_counts.get(team, 0)
                 if p_count > info.per_team:
                     errors.append(
-                        f"The {words.team_label(team)} has {p_count} players; "
-                        f"{words.map_label(info.name)} holds at most "
+                        f"The {team_label(team)} has {p_count} players; "
+                        f"{map_label(info.name)} holds at most "
                         f"{info.per_team} per team."
                     )
                 active_teams[team] = count
             if len(active_teams) < 2:
-                errors.append(
-                    f"{words.mode_label(mode)} needs players on at least 2 teams."
-                )
+                errors.append(f"{mode_label(mode)} needs players on at least 2 teams.")
             elif not self._state["allow_uneven"]:
                 sizes = set(active_teams.values())
                 if len(sizes) > 1:
@@ -832,7 +867,7 @@ class ArenaLobby:
                 if not (
                     self._state["team_kits"].get(team) or overrides.get(f"team:{team}")
                 ):
-                    errors.append(f"Pick a kit for the {words.team_label(team)}.")
+                    errors.append(f"Pick a kit for the {team_label(team)}.")
         return errors
 
     def _bot_blocking_reasons_locked(self) -> list[str]:
@@ -1106,14 +1141,12 @@ class ArenaLobby:
                 old_team = existing["team"]
                 existing["team"] = team_name
                 self._bump_revision(
-                    f"{player} moved from the {words.team_label(old_team)} "
-                    f"to the {words.team_label(team_name)}."
+                    f"{player} moved from the {team_label(old_team)} "
+                    f"to the {team_label(team_name)}."
                 )
             else:
                 self._state["humans"].append({"name": player, "team": team_name})
-                self._bump_revision(
-                    f"{player} joined the {words.team_label(team_name)}."
-                )
+                self._bump_revision(f"{player} joined the {team_label(team_name)}.")
             self._save_to_disk()
             return self.snapshot()
 
@@ -1284,10 +1317,8 @@ class ArenaLobby:
                     and not self._state["waves_preset"]
                 ):
                     self._state["waves_preset"] = _default_wave_preset()
-                extra = f" (the mode is now {words.mode_label(self._state['mode'])})"
-            self._bump_revision(
-                f"{actor} chose the map {words.map_label(info.name)}{extra}."
-            )
+                extra = f" (the mode is now {mode_label(self._state['mode'])})"
+            self._bump_revision(f"{actor} chose the map {map_label(info.name)}{extra}.")
             self._save_to_disk()
             return self.snapshot()
 
@@ -1345,9 +1376,7 @@ class ArenaLobby:
                 self._state["waves_preset"] = None
             elif not self._state["waves"] and not self._state["waves_preset"]:
                 self._state["waves_preset"] = _default_wave_preset()
-            self._bump_revision(
-                f"{actor} set the mode to {words.mode_label(mode_name)}."
-            )
+            self._bump_revision(f"{actor} set the mode to {mode_label(mode_name)}.")
             self._save_to_disk()
             return self.snapshot()
 
@@ -1712,7 +1741,7 @@ class ArenaLobby:
             self._state["respawn_mode"] = rmode
             self._state["respawn_count"] = count
             self._bump_revision(
-                f"{actor} set respawns to {words.respawn_value(rmode, count)}."
+                f"{actor} set respawns to {respawn_value(rmode, count)}."
             )
             self._save_to_disk()
             return self.snapshot()
@@ -1802,8 +1831,7 @@ class ArenaLobby:
                     raise LobbyError(f"Unknown game mode {raw_mode!r}.", revision=rev)
                 if cand not in info.compatible_modes:
                     raise LobbyError(
-                        f"{words.mode_label(cand)} does not work on "
-                        f"{words.map_label(info.name)}.",
+                        f"{mode_label(cand)} does not work on {map_label(info.name)}.",
                         code="incompatible_mode",
                         revision=rev,
                     )
@@ -1827,7 +1855,7 @@ class ArenaLobby:
                         raise LobbyError("No mob waves are available.", revision=rev)
                 elif mode in WAVE_MODES:
                     raise LobbyError(
-                        f"{words.mode_label(mode)} needs mob waves.", revision=rev
+                        f"{mode_label(mode)} needs mob waves.", revision=rev
                     )
                 else:
                     waves, preset = [], None
@@ -1864,7 +1892,7 @@ class ArenaLobby:
 
             kit = st["kit"]
             raw_kit = settings.get("kit")
-            if raw_kit not in (None, "", words.CURRENT, kit):
+            if raw_kit not in (None, "", CURRENT_KIT, kit):
                 cand_kit = str(raw_kit).strip().lower()
                 if cand_kit != arena_kit_directory.RANDOM_SENTINEL and not (
                     self._kit_exists(cand_kit)
@@ -1887,8 +1915,7 @@ class ArenaLobby:
                     continue
                 if team not in info.teams:
                     raise LobbyError(
-                        f"The {words.team_label(team)} is not on "
-                        f"{words.map_label(info.name)}.",
+                        f"The {team_label(team)} is not on {map_label(info.name)}.",
                         revision=rev,
                     )
                 cand = str(raw).strip().lower()
@@ -2040,7 +2067,7 @@ class ArenaLobby:
             }
             self._state["bots"][bot_id] = slot
             self._bump_revision(
-                f"{display_name} (bot) joined the {words.team_label(team_name)}."
+                f"{display_name} (bot) joined the {team_label(team_name)}."
             )
             self._save_to_disk()
             return copy.deepcopy(slot)
@@ -2719,7 +2746,7 @@ class ArenaLobby:
             bot_name = str(payload.get("name") or "").strip()
             slot = self.add_bot(
                 actor,
-                None if team in ("", words.AUTO) else team,
+                None if team in ("", AUTO_TEAM) else team,
                 name=bot_name or None,
                 operator=operator,
                 expected_revision=exp,
@@ -2811,101 +2838,7 @@ class ArenaLobby:
             }
         raise LobbyError(f"Unknown lobby action: {action!r}")
 
-    # --- sidebar board & chat formatting --------------------------------------
-
-    def board_rows(
-        self, snap: dict[str, Any] | None = None
-    ) -> tuple[str, list[dict[str, Any]]]:
-        """Format lobby state for ``ArenaClient.board``: the title and the sections
-        (a ``head`` row that always shows, ``members`` that fold); the mod fits them
-        to the sidebar (<= 40 chars a row)."""
-        s = snap if snap is not None else self.snapshot()
-        phase = s["phase"]
-        map_name = words.map_label(s["map"])
-        if phase == "countdown" and s["countdown_remaining_s"] is not None:
-            title = f"Starting in {words.countdown_seconds(s)}s · {map_name}"
-        elif phase == "recap":
-            title = f"Recap · {map_name}"
-        elif phase == "running":
-            title = f"Live · {map_name} · {words.mode_label(s['mode'])}"
-        else:
-            title = f"Lobby · {map_name} · {words.mode_label(s['mode'])}"
-        title = title[:64]
-
-        sections: list[dict[str, Any]] = []
-        sections.append(
-            {
-                "head": {
-                    "text": f"Host: {s['host'] or 'nobody yet'}"[:40],
-                    "color": "gold",
-                },
-                "members": [
-                    {"text": words.rules_text(s)[:40], "color": "gray"},
-                    {
-                        "text": (
-                            "Uneven teams are OK"
-                            if s["allow_uneven"]
-                            else "Teams must be even"
-                        )[:40],
-                        "color": "gray",
-                    },
-                ],
-            }
-        )
-        rev = s["revision"]
-        ready = s["ready_revisions"]
-        show_ready = phase in ("open", "countdown")
-        for i, (team, info) in enumerate(s["teams"].items()):
-            color = words.color_for(team, i)
-            head = {
-                "text": words.team_label(team)[:40],
-                "value": f"{info['player_count']}/{info['capacity']}"[:16],
-                "color": color,
-                "bold": True,
-            }
-            members: list[dict[str, Any]] = []
-            for name in info["humans"]:
-                row: dict[str, Any] = {"text": f" {name}"[:40], "color": color}
-                if show_ready:
-                    ok = ready.get(name.lower()) == rev
-                    row["value"] = "✔ Ready" if ok else "Not ready"
-                members.append(row)
-            for bot in info["bots"]:
-                status = {
-                    "connected": "(bot)",
-                    "failed": "Failed",
-                }.get(bot["status"], "Connecting")
-                members.append(
-                    {
-                        "text": f" {bot['name']}"[:40],
-                        "value": status,
-                        "color": "red" if bot["status"] == "failed" else color,
-                    }
-                )
-            for grp in info["mob_groups"]:
-                short = words.item_label(grp["mob"])
-                members.append(
-                    {
-                        "text": f" {short}"[:40],
-                        "value": f"x{grp['count']}"[:16],
-                        "color": color,
-                    }
-                )
-            if info["active"] or len(s["teams"]) <= 2:
-                sections.append({"head": head, "members": members})
-        if s["spectators"]:
-            val = (
-                f"{len(s['spectators'])} ({len(s['queued_next'])} next)"
-                if s["queued_next"]
-                else str(len(s["spectators"]))
-            )
-            sections.append(
-                {
-                    "head": {"text": "Watching", "value": val[:16], "color": "aqua"},
-                    "members": [],
-                }
-            )
-        return title, sections
+    # --- chat formatting -------------------------------------------------------
 
     def status_text(self, snap: dict[str, Any] | None = None) -> str:
         """One concise chat summary for in-game ``/mcb lobby status``."""
@@ -2917,9 +2850,8 @@ class ArenaLobby:
             "recap": "match over",
         }.get(s["phase"], s["phase"])
         parts = [
-            f"Lobby ({stage}): {words.map_label(s['map'])} · "
-            f"{words.mode_label(s['mode'])}",
-            words.rules_text(s),
+            f"Lobby ({stage}): {map_label(s['map'])} · {mode_label(s['mode'])}",
+            rules_text(s),
             f"host: {s['host'] or 'nobody yet'}",
         ]
         team_bits = []
@@ -2934,7 +2866,7 @@ class ArenaLobby:
                     )
                     m_str = f"{m_str}, {mobs}" if m_str else mobs
                 team_bits.append(
-                    f"{words.team_label(team)} "
+                    f"{team_label(team)} "
                     f"({info['player_count']}/{info['capacity']}): {m_str}"
                 )
         if team_bits:
@@ -2954,7 +2886,6 @@ def make_arena_launcher(
     *,
     runtime_dir: Path,
     lobby_getter: Callable[[], ArenaLobby],
-    board: Callable[[str, str, list[dict[str, Any]]], Any] | None = None,
     prepare_fn: Callable[..., dict[str, Any]] | None = None,
     run_series_fn: Callable[..., Any] | None = None,
     admin_factory: Callable[[], Any] | None = None,
@@ -2966,16 +2897,6 @@ def make_arena_launcher(
 ) -> Callable[[dict[str, Any]], None]:
     """Build an ``on_launch`` hook running headless lobby matches via ``arena_hunt``."""
     rt_dir = Path(runtime_dir)
-
-    def _update_board(snap: dict[str, Any] | None = None) -> None:
-        if board is None:
-            return
-        try:
-            lobby = lobby_getter()
-            title, sections = lobby.board_rows(snap)
-            board("lobby", title, sections)
-        except Exception:  # noqa: BLE001
-            pass
 
     def _run(cfg: dict[str, Any]) -> None:
         try:
@@ -3071,7 +2992,6 @@ def make_arena_launcher(
                 if bots_map
                 else None
             )
-            _update_board()
             runner = run_series_fn or arena_hunt.run_series
             record_path = runner(
                 api,
@@ -3102,8 +3022,7 @@ def make_arena_launcher(
                 last_run = runs[-1] if runs else {}
                 if last_run.get("outcome") in NOT_STARTED:
                     detail = last_run.get("error") or last_run.get("outcome")
-                    snap = lobby_getter().fail_match(str(detail))
-                    _update_board(snap)
+                    lobby_getter().fail_match(str(detail))
                     return
                 recap = {
                     key: last_run.get(key)
@@ -3120,11 +3039,9 @@ def make_arena_launcher(
                     if last_run.get(key) is not None
                 }
                 recap["record_path"] = str(record_path)
-            snap = lobby_getter().complete_match(recap)
-            _update_board(snap)
+            lobby_getter().complete_match(recap)
         except Exception as error:  # noqa: BLE001
-            snap = lobby_getter().fail_match(str(error))
-            _update_board(snap)
+            lobby_getter().fail_match(str(error))
 
     def launch(cfg: dict[str, Any]) -> None:
         payload = copy.deepcopy(cfg)

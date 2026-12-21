@@ -12,7 +12,6 @@ import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
 import java.nio.file.Files;
 import com.vulpine.mcb.core.arena.kit.KitLibrary;
-import com.vulpine.mcb.core.arena.standings.Fit;
 import com.vulpine.mcb.core.arena.standings.PlainText;
 import com.vulpine.mcb.core.arena.standings.Seg;
 import com.vulpine.mcb.core.arena.standings.SeriesBoard;
@@ -96,7 +95,7 @@ public final class ArenaRuntime {
         this.server = server;
         this.registry = registry;
         this.kits = kits;
-        this.lobby = new ArenaLobby(server);
+        this.lobby = new ArenaLobby(server, kits);
     }
 
     public ArenaLobby lobby() { return lobby; }
@@ -194,7 +193,7 @@ public final class ArenaRuntime {
             if (BOARD_NAME.matcher(objective.getName()).matches()) scoreboard.removeObjective(objective);
         }
         for (var level : server.getAllLevels()) {
-            // a lobby board from an earlier run goes too: Python publishes the board again
+            // a lobby board from an earlier run goes too: the lobby draws its board again
             for (var entity : level.getAllEntities())
                 if (hasArenaTag(entity) || entity.entityTags().contains(ArenaLobby.DISPLAY_TAG)) entity.discard();
         }
@@ -249,7 +248,6 @@ public final class ArenaRuntime {
                 case "arena_spawn" -> data.putAll(spawn(request));
                 case "arena_op" -> data.putAll(op(request));
                 case "arena_kit" -> data.putAll(kit(request));
-                case "arena_board" -> data.putAll(board(request));
                 case "arena_lobby_view" -> data.putAll(lobbyView(request));
                 case "arena_kits" -> data.putAll(kits(request));
                 default -> throw new ArenaFail("unknown_op", op);
@@ -535,8 +533,8 @@ public final class ArenaRuntime {
         if (seriesRecord != null) seriesRecords.put(record.name(), seriesRecord);
         else seriesRecords.remove(record.name());
         seriesDue.remove(record.name());
-        var lobbyBoard = seriesBoards.get(record.name());
-        if (lobbyBoard != null) lobbyBoard.hide();
+        var seriesBoard = seriesBoards.get(record.name());
+        if (seriesBoard != null) seriesBoard.hide();
         matches.put(record.name(), match);
         holdChunks(record, level);
         registry.save();
@@ -649,7 +647,7 @@ public final class ArenaRuntime {
         return Map.of("players", given);
     }
 
-    // ---- the series (the board between matches, the standings at its end) and the lobby's board
+    // ---- the series (the board between matches, the standings at its end)
 
     /** How long a match's own final board stays before the series board replaces it (ticks). */
     static final int SERIES_BOARD_DELAY_TICKS = 100;
@@ -662,23 +660,6 @@ public final class ArenaRuntime {
 
     private ArenaBoard seriesBoard(String arena) {
         return seriesBoards.computeIfAbsent(arena, n -> new ArenaBoard(server, ArenaLogic.seriesBoardName(n)));
-    }
-
-    /** The arena's lobby board on the sidebar (until a match's own board takes it), or taken down. */
-    private Map<String, Object> board(JsonObject request) {
-        var req = ArenaRequests.parseBoard(request);
-        var record = require(req.name());
-        var board = seriesBoard(record.name());
-        seriesDue.remove(record.name());
-        int shown = 0;
-        if (req.clear()) {
-            board.hide();
-        } else {
-            var lines = Fit.fit(req.sections(), Fit.BOARD_LINES);
-            board.show(req.title(), lines);
-            shown = lines.size();
-        }
-        return Map.of("name", record.name(), "rows", shown, "shown", !req.clear());
     }
 
     /**
@@ -718,8 +699,8 @@ public final class ArenaRuntime {
     }
 
     /**
-     * What the lobby shows (docs/LOBBY_MENU.md): each player's game menu, the station signs, the floating board, screens
-     * to open or close now, and titles. The whole request is checked before anything changes.
+     * The lobby's state (docs/LOBBY_MENU.md), which the menus, signs and boards are drawn from, and its answers: screens to
+     * open or close now and action bar lines. The whole request is checked before anything changes.
      */
     private Map<String, Object> lobbyView(JsonObject request) {
         var view = ArenaLobbyMenu.parseView(request);

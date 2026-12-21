@@ -135,7 +135,6 @@ def _fake_adapters(monkeypatch, log, *, fail=()):
                 source,
                 players,
                 kwargs.get("lobby"),
-                kwargs.get("board"),
                 kwargs.get("publisher"),
                 kwargs.get("poll_s"),
             )
@@ -179,7 +178,6 @@ def test_adapters_are_wired_and_the_handshake_written(tmp_path, monkeypatch):
             None,
             None,
             None,
-            None,
         ),
         ("start", "ingress"),
     ]
@@ -204,7 +202,6 @@ def test_a_failing_adapter_does_not_stop_the_others(tmp_path, monkeypatch):
             None,
             None,
             None,
-            None,
         ),
         ("start", "ingress"),
     ]
@@ -212,7 +209,7 @@ def test_a_failing_adapter_does_not_stop_the_others(tmp_path, monkeypatch):
     assert len(stops) == 1
 
 
-def test_arena_instance_wires_lobby_and_board_into_ingress(tmp_path, monkeypatch):
+def test_arena_instance_wires_lobby_and_its_sender_into_ingress(tmp_path, monkeypatch):
     import types as pytypes
 
     from mclab import paths
@@ -228,8 +225,7 @@ def test_arena_instance_wires_lobby_and_board_into_ingress(tmp_path, monkeypatch
         "fleet", {"companion_port": 8777}, "tok", tmp_path
     )
     ingress_call = next(e for e in log if e[0] == "ingress")
-    lobby_obj, board_cb = ingress_call[4], ingress_call[5]
-    publisher, poll_s = ingress_call[6], ingress_call[7]
+    lobby_obj, publisher, poll_s = ingress_call[4:7]
     for _ in range(100):  # the refresh runs on its own thread
         if refreshed:
             break
@@ -237,7 +233,6 @@ def test_arena_instance_wires_lobby_and_board_into_ingress(tmp_path, monkeypatch
     assert refreshed == [publisher]
     assert lobby_obj is not None
     assert callable(lobby_obj._on_launch)
-    assert board_cb is None  # the publisher owns the floating board
     assert publisher.lobby is lobby_obj
     assert poll_s == 0.25
     assert len(stops) == 2
@@ -280,41 +275,25 @@ def test_the_lobby_refresh_gives_up_after_its_attempts():
     assert sleeps == [1.0, 1.0]
 
 
-def test_the_lobby_publisher_sends_through_the_arena_client_and_skips_bots():
-    sent, skipped = [], []
+def test_the_lobby_sender_sends_through_a_fresh_arena_client_each_time():
+    sent, clients = [], []
 
     class Client:
+        def __init__(self):
+            clients.append(self)  # the server may have restarted with a new token
+
         def lobby_view(self, **fields):
             sent.append(fields)
-            return {"ok": True}
-
-    class Fleet:
-        def bots(self):
-            return [{"name": "MCBot"}, {"id": "x"}]
 
     class Lobby:
         def snapshot(self):
-            raise RuntimeError("not needed here")
+            return {"phase": "open", "countdown_remaining_s": None}
 
-    publisher = companion_host._lobby_publisher(
-        Lobby(),
-        Fleet(),
-        None,
-        client_factory=Client,
-        players=lambda: ["Ann", "MCBot"],
-    )
-    publisher._send(signs={})
-    assert sent == [{"signs": {}}]
-    assert list(publisher._skip()) == ["MCBot"]
-
-    class Broken:
-        def bots(self):
-            raise OSError("fleet down")
-
-    broken = companion_host._lobby_publisher(
-        Lobby(), Broken(), None, client_factory=Client, players=lambda: []
-    )
-    assert list(broken._skip()) == skipped
+    sender = companion_host._lobby_sender(Lobby(), client_factory=Client)
+    assert sender.publish() and sender.publish(close=["Ann"])
+    state = {"phase": "open", "countdown_remaining_s": None}
+    assert sent == [{"state": state}, {"state": state, "close": ["Ann"]}]
+    assert len(clients) == 2
 
 
 def test_a_member_is_a_host_and_a_talker_under_the_bots_own_name(tmp_path, monkeypatch):

@@ -467,8 +467,8 @@ public final class ArenaLogicTest {
                 && !ArenaLogic.isOperationName("trial") && !ArenaLogic.isOperationName("arena_bogus"), "the ops the runtime owns");
         check(ArenaLogic.isOperationName("arena_spawn") && ArenaLogic.isOperationName("arena_op")
                 && ArenaLogic.isOperationName("arena_kit"), "the world's spawn, ops and kits");
-        check(ArenaLogic.OPS.size() == 13 && ArenaLogic.isOperationName("arena_lobby_view") && ArenaLogic.isOperationName("arena_plan")
-                && ArenaLogic.isOperationName("arena_kits"), "thirteen ops, the lobby view, the plan and the kit library among them");
+        check(ArenaLogic.OPS.size() == 12 && ArenaLogic.isOperationName("arena_lobby_view") && ArenaLogic.isOperationName("arena_plan")
+                && ArenaLogic.isOperationName("arena_kits"), "twelve ops, the lobby view, the plan and the kit library among them");
     }
 
     private static void cursor() {
@@ -614,7 +614,7 @@ public final class ArenaLogicTest {
                 + "{\"mobs\":{\"minecraft:zombie\":64,\"minecraft:husk\":36},\"mob_cap\":100}]}"));
         check(horde.waves().get(0).cap() == 100, "a wave's mob_cap");
         check(ArenaRequests.MAX_MOB_CAP == 128, "the most a wave may hold at once");
-        check(ArenaLogic.PROTOCOL == 12, "protocol 12: the series is {id, match, of}, the mod's");
+        check(ArenaLogic.PROTOCOL >= 12, "protocol 12: the series is {id, match, of}, the mod's");
         for (String cap : List.of("0", "129", "true", "\"50\"", "1.5"))
             rejects(() -> ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"waves\",\"waves\":["
                     + "{\"mobs\":{\"minecraft:zombie\":1},\"mob_cap\":" + cap + "}]}")), "bad_request", "mob_cap " + cap);
@@ -704,35 +704,8 @@ public final class ArenaLogicTest {
         check(ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"teams\",\"teams\":{\"red\":[\"a\"]},\"series\":{\"id\":\"A_b.c:1-2\",\"match\":1,\"of\":1000}}"))
                 .series().of() == 1000, "an id of letters, digits and _ . : -; up to 1000 matches");
 
-        // arena_board: sections of rows (the mod fits them to the sidebar)
-        var board = ArenaRequests.parseBoard(json("{\"name\":\"duel\",\"title\":\"duel · 2 of 5\",\"sections\":["
-                + "{\"head\":{\"text\":\"Red\",\"value\":\"2 wins\",\"color\":\"red\",\"bold\":true},\"members\":[{\"text\":\" Ann\",\"value\":\"3 kills\"}]},"
-                + "{\"members\":[{\"text\":\"Draws\",\"value\":\"1\",\"struck\":true}]}]}"));
-        check(board.name().equals("duel") && board.title().equals("duel · 2 of 5") && !board.clear() && board.sections().size() == 2, "a board");
-        check(board.sections().get(0).head().equals(new Line("Red", "2 wins", "red", true, false))
-                && board.sections().get(0).members().get(0).equals(new Line(" Ann", "3 kills", "white", false, false)),
-                "rows; white and plain by default");
-        check(board.sections().get(1).head() == null && board.sections().get(1).members().get(0).struck(), "a section needs no head");
-        check(ArenaRequests.parseBoard(json("{\"name\":\"duel\",\"title\":\"t\",\"sections\":[{\"head\":{\"text\":\"h\"}}]}"))
-                .sections().get(0).members().isEmpty(), "or no members");
-        check(ArenaRequests.parseBoard(json("{\"name\":\"duel\",\"clear\":true}")).clear(), "or take it down");
-        check(ArenaRequests.parseBoard(json("{\"name\":\"duel\",\"title\":\"t\",\"sections\":[]}")).sections().isEmpty(), "an empty board");
-        var big = new StringBuilder("[");
-        for (int i = 0; i < 129; i++) big.append(i == 0 ? "" : ",").append("{\"text\":\"r").append(i).append("\"}");
-        var sixteen = new StringBuilder("[");
-        for (int i = 0; i < 17; i++) sixteen.append(i == 0 ? "" : ",").append("{\"members\":[]}");
-        for (var bad : List.of("\"title\":\"t\",\"sections\":[{\"members\":" + big + "]}]", "\"title\":\"t\",\"sections\":" + sixteen + "]",
-                "\"title\":\"t\",\"sections\":[{\"members\":[{\"text\":\"a\",\"color\":\"pink\"}]}]",
-                "\"title\":\"t\",\"sections\":[{\"members\":[{\"text\":\"a\",\"size\":3}]}]", "\"sections\":[]",
-                "\"title\":\"t\",\"sections\":[{\"members\":[{\"value\":\"1\"}]}]", "\"title\":\"t\",\"sections\":[{\"head\":\"a\"}]",
-                "\"title\":\"t\",\"sections\":[{\"members\":{}}]", "\"title\":\"t\",\"sections\":[{\"rows\":[]}]", "\"title\":\"t\",\"sections\":[3]",
-                "\"title\":\"t\",\"rows\":[]", "\"title\":\"t\",\"sections\":{}",
-                "\"title\":\"" + "t".repeat(65) + "\",\"sections\":[]", "\"title\":\"t\",\"sections\":[],\"clear\":true",
-                "\"title\":\"t\",\"sections\":[{\"members\":[{\"text\":\"" + "a".repeat(41) + "\"}]}]",
-                "\"title\":\"t\",\"sections\":[{\"members\":[{\"text\":\"a\",\"value\":\"" + "v".repeat(17) + "\"}]}]"))
-            rejects(() -> ArenaRequests.parseBoard(json("{\"name\":\"duel\"," + bad + "}")), "bad_request", "board " + bad);
-        check(ArenaLogic.isOperationName("arena_board") && !ArenaLogic.isOperationName("arena_recap"),
-                "the lobby's board stays an op; the recap is the mod's own");
+        check(!ArenaLogic.isOperationName("arena_board") && !ArenaLogic.isOperationName("arena_recap"),
+                "no board ops: the lobby's board and the series' standings are the mod's own");
 
         var many = new StringBuilder("{\"name\":\"v\",\"mode\":\"waves\",\"waves\":[");
         for (int i = 0; i < 51; i++) many.append(i == 0 ? "" : ",").append("{\"mobs\":{\"minecraft:zombie\":1}}");

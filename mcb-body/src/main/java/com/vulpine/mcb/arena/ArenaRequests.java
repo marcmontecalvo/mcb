@@ -13,9 +13,7 @@ import com.vulpine.mcb.core.arena.kit.KitError;
 import com.vulpine.mcb.core.arena.kit.KitTweak;
 import com.vulpine.mcb.core.arena.kit.MatchKitsRequest;
 import com.vulpine.mcb.core.arena.kit.RolesRequest;
-import com.vulpine.mcb.core.arena.standings.Line;
 import com.vulpine.mcb.core.arena.standings.Palette;
-import com.vulpine.mcb.core.arena.standings.Section;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -83,16 +81,8 @@ public final class ArenaRequests {
      */
     public record Series(String id, int match, int of) {}
 
-    /**
-     * A sidebar board for an arena (the lobby's state board): a title and its sections, or clear to take it down. The mod
-     * fits the sections into the sidebar's fifteen lines (standings.Fit).
-     */
-    public record Board(String name, String title, List<Section> sections, boolean clear) {}
-
-    public static final int MAX_SERIES = 1000, MAX_TITLE = 64, MAX_ROW_TEXT = 40, MAX_ROW_VALUE = 16, MAX_SECTIONS = 16,
-            MAX_BOARD_ROWS = 128, MAX_SERIES_ID = 64;
+    public static final int MAX_SERIES = 1000;
     private static final Pattern SERIES_ID = Pattern.compile("[A-Za-z0-9_.:-]{1,64}");
-    private static final Set<String> ROW_FIELDS = Set.of("text", "value", "color", "bold", "struck");
 
     /** Give or take away a player's operator status. */
     public record Op(String player, boolean op) {}
@@ -342,51 +332,6 @@ public final class ArenaRequests {
         if (!SERIES_ID.matcher(id).matches()) throw bad("series.id must match " + SERIES_ID.pattern());
         int of = whole(o.get("of"), "series.of", 1, MAX_SERIES);
         return new Series(id, whole(o.get("match"), "series.match", 1, of), of);
-    }
-
-    /**
-     * A board: {@code sections}, each {@code {head?: row, members: [row...]}}, a row being {text, value?, color?, bold?,
-     * struck?}; or {@code clear} to take it down.
-     */
-    public static Board parseBoard(JsonObject request) {
-        only(request, Set.of("name", "title", "sections", "clear"));
-        String name = name(request);
-        if (flag(request, "clear")) {
-            if (request.has("title") || request.has("sections")) throw bad("clear takes nothing else");
-            return new Board(name, null, List.of(), true);
-        }
-        String title = bounded(text(request, "title"), "title", MAX_TITLE);
-        if (!request.has("sections") || !request.get("sections").isJsonArray()) throw bad("sections must be a list of sections");
-        var list = request.getAsJsonArray("sections");
-        if (list.size() > MAX_SECTIONS) throw bad("a board holds at most " + MAX_SECTIONS + " sections");
-        var sections = new ArrayList<Section>();
-        int rows = 0;
-        for (int i = 0; i < list.size(); i++) {
-            String where = "sections[" + i + "]";
-            if (!list.get(i).isJsonObject()) throw bad(where + " must be an object");
-            var o = list.get(i).getAsJsonObject();
-            for (var key : o.keySet()) if (!key.equals("head") && !key.equals("members")) throw bad(where + " has unknown field " + key);
-            Line head = o.has("head") ? row(o.get("head"), where + ".head") : null;
-            var members = new ArrayList<Line>();
-            if (o.has("members")) {
-                if (!o.get("members").isJsonArray()) throw bad(where + ".members must be a list of rows");
-                var rowList = o.getAsJsonArray("members");
-                for (int j = 0; j < rowList.size(); j++) members.add(row(rowList.get(j), where + ".members[" + j + "]"));
-            }
-            rows +=members.size() + (head == null ? 0 : 1);
-            if (rows > MAX_BOARD_ROWS) throw bad("a board holds at most " + MAX_BOARD_ROWS + " rows");
-            sections.add(new Section(head, List.copyOf(members)));
-        }
-        return new Board(name, title, List.copyOf(sections), false);
-    }
-
-    private static Line row(JsonElement e, String where) {
-        if (!e.isJsonObject()) throw bad(where + " must be an object");
-        var o = e.getAsJsonObject();
-        for (var key : o.keySet()) if (!ROW_FIELDS.contains(key)) throw bad(where + " has unknown field " + key);
-        return new Line(bounded(text(o, "text"), where + ".text", MAX_ROW_TEXT),
-                o.has("value") ? bounded(text(o, "value"), where + ".value", MAX_ROW_VALUE) : "", color(o, where),
-                flag(o, "bold"), flag(o, "struck"));
     }
 
     static String bounded(String value, String where, int max) {

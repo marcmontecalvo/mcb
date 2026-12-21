@@ -779,32 +779,24 @@ def test_the_bridge_routes_arena_ops_to_the_body_mod():
         "arena_spawn",
         "arena_op",
         "arena_kit",
-        "arena_board",
         "arena_lobby_view",
         "arena_plan",
         "arena_kits",
     )
-    assert not hasattr(arena.ArenaClient, "recap")  # the series table is the mod's
+    # the series table and the lobby's sidebar are the mod's
+    assert not hasattr(arena.ArenaClient, "recap")
+    assert not hasattr(arena.ArenaClient, "board")
 
 
-def test_a_match_of_a_series_names_it_and_the_lobby_gets_its_board_in_sections():
+def test_a_match_of_a_series_names_it():
     t = FakeTransport()
-    c = client(t)
-    c.start(
+    client(t).start(
         "duel", "teams", teams={"red": ["Ann"], "blue": ["Bo"]},
         series=("20261220T101500Z", 2, 5),
     )  # fmt: skip
-    sections = [
-        {"head": {"text": "Red", "value": "2 wins", "color": "red", "bold": True},
-         "members": [{"text": " Ann", "value": "3 kills"}]},
-    ]  # fmt: skip
-    c.board("duel", "duel · 2 of 5", sections)
-    c.clear_board("duel")
-    fields = [{k: v for k, v in p.items() if k not in arena.ENVELOPE} for p in t.sent]
-    assert fields[0]["series"] == {"id": "20261220T101500Z", "match": 2, "of": 5}
-    assert fields[1] == {"name": "duel", "title": "duel · 2 of 5", "sections": sections}
-    assert fields[2] == {"name": "duel", "clear": True}
-    assert [p["op"] for p in t.sent] == ["arena_start", "arena_board", "arena_board"]
+    (sent,) = t.sent
+    assert sent["op"] == "arena_start"
+    assert sent["series"] == {"id": "20261220T101500Z", "match": 2, "of": 5}
 
 
 def test_names_match_the_runtime_rule():
@@ -948,14 +940,19 @@ def test_start_sends_team_mobs_and_team_mob_kits_only_in_teams_mode():
     assert len(t.sent) == 1
 
 
-def test_the_lobby_view_op_carries_the_menu_fields_to_the_named_lobby():
+def test_the_lobby_view_op_carries_the_state_and_answers_to_the_named_lobby():
     t = FakeTransport()
     c = client(t)
-    c.lobby_view(signs={"ready": ["Ready"]}, close=["Ann"])
-    c.lobby_view("hub", show={"Ann": {"screen": "home"}})
+    state = {"phase": "open"}
+    c.lobby_view(state, close=["Ann"], saved=["Ann"])
+    c.lobby_view(state, name="hub", show={"Ann": {"screen": "home"}})
     sent = [{k: v for k, v in p.items() if k not in arena.ENVELOPE} for p in t.sent]
-    assert sent[0] == {"name": "lobby", "signs": {"ready": ["Ready"]}, "close": ["Ann"]}
-    assert sent[1] == {"name": "hub", "show": {"Ann": {"screen": "home"}}}
+    assert sent[0] == {
+        "name": "lobby", "state": state, "close": ["Ann"], "saved": ["Ann"],
+    }  # fmt: skip
+    assert sent[1] == {
+        "name": "hub", "state": state, "show": {"Ann": {"screen": "home"}},
+    }  # fmt: skip
     assert [p["op"] for p in t.sent] == ["arena_lobby_view"] * 2
 
 
@@ -1053,15 +1050,5 @@ def test_a_refused_kit_raises_with_the_mods_issues():
     assert plain.issues == []
 
 
-def test_protocol_8_adds_the_lobby_views_strip_and_action_bar():
-    assert arena.PROTOCOL >= 8
-    t = FakeTransport()
-    client(t).lobby_view(
-        strip=["Ann"], actionbar={"Ann": {"text": "Ready!", "color": "green"}}
-    )
-    (sent,) = [{k: v for k, v in p.items() if k not in arena.ENVELOPE} for p in t.sent]
-    assert sent == {
-        "name": "lobby",
-        "strip": ["Ann"],
-        "actionbar": {"Ann": {"text": "Ready!", "color": "green"}},
-    }
+def test_protocol_13_sends_the_lobbys_state_and_drops_the_board_op():
+    assert arena.PROTOCOL >= 13

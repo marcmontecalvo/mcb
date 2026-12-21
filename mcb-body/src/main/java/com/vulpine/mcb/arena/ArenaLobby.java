@@ -2,6 +2,17 @@ package com.vulpine.mcb.arena;
 
 import carpet.patches.EntityPlayerMPFake;
 import com.vulpine.mcb.body.McbCommand;
+import com.vulpine.mcb.core.arena.kit.KitError;
+import com.vulpine.mcb.core.arena.kit.KitLibrary;
+import com.vulpine.mcb.core.arena.kit.StoredKit;
+import com.vulpine.mcb.core.arena.lobby.FloatingBoard;
+import com.vulpine.mcb.core.arena.lobby.LobbyDesk;
+import com.vulpine.mcb.core.arena.lobby.LobbyEvents;
+import com.vulpine.mcb.core.arena.lobby.LobbySidebar;
+import com.vulpine.mcb.core.arena.lobby.LobbyState;
+import com.vulpine.mcb.core.arena.lobby.Menu;
+import com.vulpine.mcb.core.arena.lobby.StationSigns;
+import com.vulpine.mcb.core.arena.standings.Fit;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Iterator;
@@ -44,9 +55,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The lobby's game menu, signs and floating board in the world (docs/LOBBY_MENU.md): each player's cached menu and the
- * dialogs drawn from it, the {@code mcb:menu} clicks coming back, the station signs' text, the text display above the
- * spawn, and the Game Menu compass. It lives in the ArenaRuntime (one server run). Server thread only.
+ * The lobby's game menu, signs, floating board and sidebar in the world (docs/LOBBY_MENU.md), all drawn from the last
+ * lobby state this server was sent: each player's dialogs, the {@code mcb:menu} clicks coming back, the station signs'
+ * text, the text display above the spawn, and the Game Menu compass. It lives in the ArenaRuntime (one server run). A
+ * server that restarts knows no state until the next one comes. Server thread only.
  */
 public final class ArenaLobby {
     private static final Logger LOG = LoggerFactory.getLogger("mcb-arena");
@@ -61,12 +73,18 @@ public final class ArenaLobby {
     private static final int DISPLAY_BACKGROUND = 0xA0000000, DISPLAY_LINE_WIDTH = 320;
 
     private final MinecraftServer server;
+    private final KitLibrary kits;
+    private final LobbyDesk desk = new LobbyDesk();
     private final ArenaLobbyMenu.Sessions sessions = new ArenaLobbyMenu.Sessions();
-    /** The last sign text and board per arena, applied again when that arena is (re)built. */
-    private final Map<String, Map<String, List<ArenaLobbyMenu.Line>>> signs = new HashMap<>();
-    private final Map<String, List<ArenaLobbyMenu.Line>> boards = new HashMap<>();
-    /** The board entity this run placed per arena: any other tagged board is stale. */
-    private final Map<String, UUID> boardEntities = new HashMap<>();
+    /** The kits as last read, for a menu drawn while the kit file cannot be. */
+    private List<StoredKit> known = List.of();
+    /** What the signs, the floating board and the sidebar say now (empty or null: not drawn): only a change is written. */
+    private Map<String, List<Menu.Line>> signs = Map.of();
+    private List<Menu.Line> board = List.of();
+    private LobbySidebar sidebar;
+    private final ArenaBoard sidebarBoard;
+    /** The floating board's entity placed by this run: any other tagged board is stale. */
+    private UUID boardEntity;
     /** Real players who joined, and the tick their greeting title is due. */
     private final Map<UUID, Integer> greetings = new HashMap<>();
     /** Players whose match gear goes once they stand in the lobby, and the tick that stops being asked. */
@@ -74,7 +92,11 @@ public final class ArenaLobby {
     /** How long a strip waits for its player to come back to the lobby (a player who wandered off keeps their things). */
     static final int STRIP_WINDOW = 200;
 
-    ArenaLobby(MinecraftServer server) { this.server = server; }
+    ArenaLobby(MinecraftServer server, KitLibrary kits) {
+        this.server = server;
+        this.kits = kits;
+        this.sidebarBoard = new ArenaBoard(server, ArenaLogic.seriesBoardName(ArenaLobbyStations.LOBBY_ARENA));
+    }
 
     private static CompoundTag mark() {
         var tag = new CompoundTag();
@@ -88,42 +110,31 @@ public final class ArenaLobby {
 
     // ---- the op
 
-    /** arena_lobby_view: menus, then signs, the board, shows, closes and titles. Offline players are skipped. */
+    /**
+     * arena_lobby_view: the new state is drawn, then come its answers (shows, closes, action bar lines) and what the change
+     * itself does to the players: the results open when a match ends and its gear goes, menus close when one starts, and
+     * whoever must ready up again is told why. Offline players are skipped.
+     */
     Map<String, Object> view(ArenaRecord record, ServerLevel level, ArenaLobbyMenu.View view) {
-        int menus = 0, shown = 0, written = 0;
-        for (var entry : view.menus().entrySet()) {
+        var events = desk.update(view.state());
+        view.saved().forEach(desk::saved);
+        int written = draw(record, level);
+        var show = new LinkedHashMap<String, ArenaLobbyMenu.Show>();
+        for (var name : events.results()) show.put(ArenaLobbyMenu.Sessions.key(name), new ArenaLobbyMenu.Show("recap", null));
+        view.show().forEach((name, wanted) -> show.put(ArenaLobbyMenu.Sessions.key(name), wanted));  // an answer wins
+        int shown = 0;
+        for (var entry : show.entrySet()) {
             var player = online(entry.getKey());
             if (player == null) continue;
-            sessions.menu(entry.getKey(), entry.getValue());
-            menus++;
-        }
-        if (view.signs() != null) {
-            signs.computeIfAbsent(record.name(), n -> new LinkedHashMap<>()).putAll(view.signs());
-            written = writeSigns(record, level, view.signs());
-        }
-        if (view.display() != null) {
-            boards.put(record.name(), view.display());
-            placeBoard(record, level, view.display());
-        }
-        for (var entry : view.show().entrySet()) {
-            var player = online(entry.getKey());
-            var session = sessions.get(entry.getKey());
-            if (player == null || session == null || session.menu() == null) continue;
-            showScreen(player, session, session.target(entry.getValue().screen()), entry.getValue().notice());
+            showScreen(player, sessions.of(entry.getKey()), entry.getValue().screen(), entry.getValue().notice());
             shown++;
         }
-        for (var name : view.close()) {
+        for (var name : view.close()) closeMenu(online(name));
+        var people = events.closeMenus() || events.stripGear() ? people() : List.<ServerPlayer>of();
+        if (events.closeMenus()) people.forEach(this::closeMenu);  // nothing hides the countdown's titles, nor the match
+        for (var name : events.readyAgain()) {
             var player = online(name);
-            if (player == null) continue;
-            var session = sessions.get(name);
-            if (session != null) session.answered();
-            ArenaLobbyDialogs.clear(player);
-        }
-        for (var announce : view.announce()) {
-            for (var name : announce.players()) {
-                var player = online(name);
-                if (player != null) title(player, Component.literal(announce.title()), Component.literal(announce.subtitle()));
-            }
+            if (player != null) title(player, Component.literal(LobbyEvents.READY_AGAIN), Component.literal(events.reason()));
         }
         for (var entry : view.actionbar().entrySet()) {
             var player = online(entry.getKey());
@@ -131,18 +142,32 @@ public final class ArenaLobby {
             if (player != null) player.sendOverlayMessage(ArenaBoard.text(line.text(), line.color(), false, false));
         }
         int stripped = 0;
-        for (var name : view.strip()) {
-            // a player still on the way back from the arena is stripped once they stand in the lobby (see tick)
-            if (online(name) != null) strips.put(name, now() + STRIP_WINDOW);
+        if (events.stripGear()) {
+            for (var player : people) {
+                // one still on the way back from the arena is stripped once they stand in the lobby (see tick)
+                String name = player.getName().getString();
+                strips.put(name, now() + STRIP_WINDOW);
+                if (stripDue(name, record, level)) stripped++;
+            }
         }
-        for (var name : view.strip()) if (stripDue(name, record, level)) stripped++;
         var out = new LinkedHashMap<String, Object>();
         out.put("name", record.name());
-        out.put("menus", menus);
         out.put("shown", shown);
         out.put("signs", written);
         out.put("stripped", stripped);
         return out;
+    }
+
+    private void closeMenu(ServerPlayer player) {
+        if (player == null) return;
+        var session = sessions.get(player.getName().getString());
+        if (session != null) session.answered();
+        ArenaLobbyDialogs.clear(player);
+    }
+
+    /** Every real player on the server. */
+    private List<ServerPlayer> people() {
+        return server.getPlayerList().getPlayers().stream().filter(p -> !fake(p)).toList();
     }
 
     /**
@@ -171,10 +196,25 @@ public final class ArenaLobby {
         return player == null || fake(player) ? null : player;
     }
 
-    private void showScreen(ServerPlayer player, ArenaLobbyMenu.Session session, String id, ArenaLobbyMenu.Line notice) {
+    /**
+     * Shows the player {@code wanted} of their menu as it is now (null or not in it: its home). The menu is drawn afresh
+     * each time, so what the lobby and the kit library say now is what they see.
+     */
+    private void showScreen(ServerPlayer player, ArenaLobbyMenu.Session session, String wanted, Menu.Line notice) {
+        session.menu(desk.menu(player.getName().getString(), library()));
+        String id = session.target(wanted);
         var screen = session.showing(id);
-        if (screen == null) return;
-        send(player, ArenaLobbyDialogs.screen(id, screen, notice));
+        if (screen != null) send(player, ArenaLobbyDialogs.screen(id, screen, notice));
+    }
+
+    /** The kit library, or the kits as last read when its file cannot be: a menu opens all the same. */
+    private List<StoredKit> library() {
+        try {
+            known = kits.listKits();
+        } catch (KitError error) {
+            LOG.warn("lobby menu: {}", error.getMessage());
+        }
+        return known;
     }
 
     private void send(ServerPlayer player, Dialog dialog) {
@@ -194,24 +234,23 @@ public final class ArenaLobby {
 
     // ---- opening and clicks
 
-    /** The compass, the Esc screen's button, /mcb menu and the help sign: the cached home, or ask Python for the menu. */
+    /** The compass, the Esc screen's button, /mcb menu and the help sign: the menu's home. */
     void open(ServerPlayer player) { open(player, null); }
 
-    /** Opens the menu at {@code screen} (null or not in the menu: its home); with no menu cached, asks Python for it. */
+    /** Opens the menu at {@code screen} (null or not in the menu: its home); before the first state, asks the lobby for it. */
     void open(ServerPlayer player, String screen) {
         if (fake(player)) return;
-        String name = player.getName().getString();
-        var session = sessions.get(name);
-        if (session != null && session.menu() != null) {
-            showScreen(player, session, session.target(screen), null);
+        var session = sessions.of(player.getName().getString());
+        if (desk.state() != null) {
+            showScreen(player, session, screen, null);
             return;
         }
         send(player, ArenaLobbyDialogs.notice(ArenaLobbyMenu.LOADING, "gray"));
-        sessions.of(name).loading(now());
+        session.loading(now());
         McbCommand.dispatch(player, "lobby", screen == null ? Map.of("action", "menu") : Map.of("action", "menu", "then", screen));
     }
 
-    /** An {@code mcb:menu} click: page to a cached screen, dispatch to Python, close, or open the menu. */
+    /** An {@code mcb:menu} click: page to a screen, change the unsaved settings, dispatch to the lobby, close, or open the menu. */
     void click(ServerPlayer player, Optional<Tag> payload) {
         if (fake(player)) return;
         var values = ArenaLobbyDialogs.values(payload);
@@ -228,20 +267,24 @@ public final class ArenaLobby {
         String name = player.getName().getString();
         var session = sessions.get(name);
         if (session == null || session.menu() == null) {
-            // no menu here (the server restarted under an open dialog, or it was dropped): start over
+            // no menu here (the server restarted under an open dialog): start over
             if (ArenaLobbyMenu.CLOSE_TOKEN.equals(token)) ArenaLobbyDialogs.clear(player);
             else open(player);
             return;
         }
         switch (session.click(token, values, now())) {
-            case ArenaLobbyMenu.Go go -> showScreen(player, session, session.target(go.screen()), null);
-            case ArenaLobbyMenu.Dispatch dispatch -> McbCommand.dispatch(player, "lobby", dispatch.payload());
+            case ArenaLobbyMenu.Go go -> showScreen(player, session, go.screen(), null);
+            case ArenaLobbyMenu.Dispatch dispatch -> {
+                String next = desk.draft(name, dispatch.payload());
+                if (next != null) showScreen(player, session, next, null);
+                else McbCommand.dispatch(player, "lobby", dispatch.payload());
+            }
             case ArenaLobbyMenu.Close close -> ArenaLobbyDialogs.clear(player);
             case ArenaLobbyMenu.Open reopen -> open(player, reopen.screen());
             case ArenaLobbyMenu.Ignored ignored -> {
                 LOG.debug("lobby click from {} ignored: {}", name, ignored.why());
                 // a click on something no longer there: show the home that is
-                if (!ignored.why().startsWith("waiting")) showScreen(player, session, session.menu().home(), null);
+                if (!ignored.why().startsWith("waiting")) showScreen(player, session, null, null);
             }
         }
     }
@@ -296,7 +339,7 @@ public final class ArenaLobby {
             var player = online(entry.getKey());
             if (player == null) continue;
             if (due.isEmpty() || session.menu() == null) send(player, ArenaLobbyDialogs.retry());
-            else showScreen(player, session, session.target(due), new ArenaLobbyMenu.Line(ArenaLobbyMenu.NO_ANSWER, "red", false));
+            else showScreen(player, session, due, new Menu.Line(ArenaLobbyMenu.NO_ANSWER, "red", false));
         }
         if (!greetings.isEmpty()) {
             for (Iterator<Map.Entry<UUID, Integer>> it = greetings.entrySet().iterator(); it.hasNext(); ) {
@@ -372,9 +415,28 @@ public final class ArenaLobby {
         for (var slot : menu.slots) if (slot.container != inventory && isMenuCompass(slot.getItem())) slot.set(ItemStack.EMPTY);
     }
 
-    // ---- signs and the floating board
+    // ---- signs, the floating board and the sidebar
 
-    private int writeSigns(ArenaRecord record, ServerLevel level, Map<String, List<ArenaLobbyMenu.Line>> text) {
+    /** Draws what the state changed; how many signs were written. */
+    private int draw(ArenaRecord record, ServerLevel level) {
+        if (desk.state() == null) return 0;
+        var lines = StationSigns.of(desk.state());
+        var changed = new LinkedHashMap<String, List<Menu.Line>>();
+        for (var entry : lines.entrySet())
+            if (!entry.getValue().equals(signs.get(entry.getKey()))) changed.put(entry.getKey(), entry.getValue());
+        int written = writeSigns(record, level, changed);
+        signs = lines;
+        var display = FloatingBoard.of(desk.state());
+        if (!display.equals(board)) placeBoard(record, level, display);
+        board = display;
+        // only on a change: showing it takes the sidebar back from a match's own board
+        var side = LobbySidebar.of(desk.state());
+        if (!side.equals(sidebar)) sidebarBoard.show(side.title(), Fit.fit(side.sections(), Fit.BOARD_LINES));
+        sidebar = side;
+        return written;
+    }
+
+    private int writeSigns(ArenaRecord record, ServerLevel level, Map<String, List<Menu.Line>> text) {
         int written = 0;
         int[] origin = record.origin();
         for (var entry : text.entrySet()) {
@@ -395,16 +457,15 @@ public final class ArenaLobby {
         return written;
     }
 
-    private void placeBoard(ArenaRecord record, ServerLevel level, List<ArenaLobbyMenu.Line> lines) {
-        var keep = boardEntities.get(record.name());
+    private void placeBoard(ArenaRecord record, ServerLevel level, List<Menu.Line> lines) {
         Display.TextDisplay board = null;
         for (var found : level.getEntitiesOfClass(Display.TextDisplay.class, area(record), e -> e.entityTags().contains(DISPLAY_TAG))) {
-            if (board == null && (keep == null || found.getUUID().equals(keep))) board = found;
+            if (board == null && (boardEntity == null || found.getUUID().equals(boardEntity))) board = found;
             else found.discard();
         }
         if (lines.isEmpty()) {
             if (board != null) board.discard();
-            boardEntities.remove(record.name());
+            boardEntity = null;
             return;
         }
         var text = Component.empty();
@@ -426,7 +487,7 @@ public final class ArenaLobby {
         } else {
             board.setText(text);
         }
-        boardEntities.put(record.name(), board.getUUID());
+        boardEntity = board.getUUID();
     }
 
     private static AABB area(ArenaRecord record) {
@@ -434,25 +495,30 @@ public final class ArenaLobby {
         return new AABB(box.minX(), box.minY(), box.minZ(), box.maxX() + 1.0, box.maxY() + 1.0, box.maxZ() + 1.0);
     }
 
-    /** The arena finished building: its signs and board come back (a rebuilt lobby has blank signs). */
+    /** An arena finished building: when it is the lobby, its signs, board and sidebar are drawn again (the signs are blank). */
     void built(ArenaRecord record, ServerLevel level) {
-        var text = signs.get(record.name());
-        if (text != null) writeSigns(record, level, text);
-        var board = boards.get(record.name());
-        if (board != null) placeBoard(record, level, board);
+        if (!isLobby(record)) return;
+        signs = Map.of();
+        board = List.of();
+        draw(record, level);
     }
 
-    /** The arena is being removed: its board goes (the text is kept for a rebuild). */
+    /** An arena is being removed: when it is the lobby, its board and sidebar go. */
     void removed(ArenaRecord record, ServerLevel level) {
+        if (!isLobby(record)) return;
         for (var found : level.getEntitiesOfClass(Display.TextDisplay.class, area(record), e -> e.entityTags().contains(DISPLAY_TAG)))
             found.discard();
-        boardEntities.remove(record.name());
+        boardEntity = null;
+        sidebarBoard.hide();
+        sidebar = null;
     }
+
+    private static boolean isLobby(ArenaRecord record) { return record.name().equals(ArenaLobbyStations.LOBBY_ARENA); }
 
     /** A board loaded from a chunk file that this run did not place: left from an earlier run or a duplicate. */
     boolean staleBoard(Entity entity) {
         return entity instanceof Display.TextDisplay && entity.entityTags().contains(DISPLAY_TAG)
-                && !boardEntities.containsValue(entity.getUUID());
+                && !entity.getUUID().equals(boardEntity);
     }
 
     void close() {

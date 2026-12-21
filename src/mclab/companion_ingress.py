@@ -147,7 +147,6 @@ class Ingress:
         poll_s=1.0,
         players=None,
         lobby=None,
-        board=None,
         publisher=None,
     ):
         """``host`` and ``talker`` may be a ``Fleet`` (several bots): then ``/mcb stop``
@@ -157,8 +156,7 @@ class Ingress:
         self.bot, self.poll_s = bot, poll_s
         self.players = players  # () -> online player names, or None when unknown
         self.lobby = lobby
-        self.board = board
-        self.publisher = publisher  # LobbyPublisher: the menus, signs and display
+        self.publisher = publisher  # LobbySender: the lobby's state for the mod
         self.cursor: int | None = None
         self.launch_id = None
         self.gaps = 0
@@ -363,12 +361,6 @@ class Ingress:
         then, where = data.get("then"), data.get("menu_screen")
         if action == "menu":
             return self._show(actor, then or "home", None)
-        if action == "settings_draft":  # the host's unsaved settings: no lobby change
-            self._draft(actor, data)
-            return self._show(actor, then or where or "settings", None)
-        if action == "settings_cancel":
-            self._draft(actor, None)
-            return self._show(actor, then or "home", None)
         # a station sign or button: answer above the hotbar and open no menu
         station = bool(data.get("station")) and not where
         try:
@@ -389,62 +381,38 @@ class Ingress:
                 else "Lobby: something went wrong.",
             )
         message = result.get("message") or "Lobby updated."
-        snap = result.get("lobby")
-        if action == "settings":
-            self._draft(actor, None)
-        if self.board is not None:
-            try:
-                title, sections = lobby.board_rows(snap)
-                self.board("lobby", title, sections)
-            except Exception:
-                pass
+        # the mod keeps the host's settings draft until a save went through
+        saved = {"saved": [actor.name]} if action == "settings" else {}
         if station:
-            return self._bar(actor, message, "green", snap=snap)
+            return self._bar(actor, message, "green", **saved)
         self._tell(actor, message)
-        if isinstance(snap, dict) and snap.get("phase") == "countdown":
+        if (result.get("lobby") or {}).get("phase") == "countdown":
             # the countdown's titles must not hide behind the menu
-            return self._bar(actor, message, "green", snap=snap, close=True)
-        self._show(actor, then or where or "home", (message, "green"), snap=snap)
+            return self._bar(actor, message, "green", close=[actor.name], **saved)
+        self._show(actor, then or where or "home", (message, "green"), **saved)
 
-    def _draft(self, actor, data):
-        """Fold a settings_draft click into the host's draft (None: forget it)."""
-        if self.publisher is None:
-            return
-        try:
-            if data is None:
-                self.publisher.clear_draft(actor.name)
-            else:
-                from mclab.arena_lobby_menu import draft_changes
-
-                self.publisher.update_draft(actor.name, draft_changes(data))
-        except Exception as error:
-            print(f"companion-ingress: lobby draft {type(error).__name__}", flush=True)
-
-    def _show(self, actor, screen, notice, *, snap=None):
+    def _show(self, actor, screen, notice, **answer):
         """Answer a lobby action by opening ``screen`` for the actor with ``notice``
-        (text, colour). Never raises: the screens must not break the chat reply."""
-        if self.publisher is None:
-            return
+        (text, colour)."""
         entry = {"screen": screen}
         if notice and notice[0]:
             entry["notice"] = {"text": notice[0][:200], "color": notice[1]}
-        try:
-            self.publisher.publish(snap, show={actor.name: entry})
-        except Exception as error:
-            print(f"companion-ingress: lobby show {type(error).__name__}", flush=True)
+        self._answer(show={actor.name: entry}, **answer)
 
-    def _bar(self, actor, text, color, *, snap=None, close=False):
-        """Answer on the actor's action bar (and shut their menu with ``close``)."""
+    def _bar(self, actor, text, color, **answer):
+        """Answer on the actor's action bar."""
+        bar = {"text": text[:200], "color": color}
+        self._answer(actionbar={actor.name: bar}, **answer)
+
+    def _answer(self, **answer):
+        """Send ``answer`` with the lobby's state (``LobbySender.publish``). Never
+        raises: the screens must not break the chat reply."""
         if self.publisher is None:
             return
         try:
-            self.publisher.publish(
-                snap,
-                close=[actor.name] if close else None,
-                actionbar={actor.name: {"text": text[:200], "color": color}},
-            )
+            self.publisher.publish(**answer)
         except Exception as error:
-            print(f"companion-ingress: lobby bar {type(error).__name__}", flush=True)
+            print(f"companion-ingress: lobby view {type(error).__name__}", flush=True)
 
     def _attack(self, actor, data):
         """``/mcb attack <word> [weapon]``: the word is an online player's name first,

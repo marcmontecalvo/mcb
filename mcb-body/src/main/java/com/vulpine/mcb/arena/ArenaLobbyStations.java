@@ -10,8 +10,8 @@ import java.util.Map;
  * The mod's view of the lobby's physical stations (pure; docs/LOBBY_MENU.md, "Station layout"). The table itself is
  * {@link LobbyStations} in core, which the lobby design builds from too; this only reads it in plain coordinates.
  * Right-clicking a station's sign or its stone button dispatches its payload plus {@code "station": id} as a {@code "lobby"}
- * player command; the help sign (no button, an empty payload) opens the game menu instead. Python rewrites the sign text
- * through {@code arena_lobby_view}.
+ * player command; the help sign (no button, an empty payload) opens the game menu instead. ArenaLobby writes the signs'
+ * text from the lobby's state.
  */
 public final class ArenaLobbyStations {
     public static final String LOBBY_ARENA = Slots.LOBBY;
@@ -25,7 +25,7 @@ public final class ArenaLobbyStations {
                     Map.copyOf(s.payload()));
         }
 
-        /** The help sign: the mod opens the game menu for it, with no Python round trip. */
+        /** The help sign: the mod opens the game menu for it, without asking the lobby. */
         public boolean help() { return payload.isEmpty(); }
 
         public boolean hasButton() { return !(buttonX == -1 && buttonY == -1 && buttonZ == -1); }

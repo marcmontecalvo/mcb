@@ -1,5 +1,6 @@
 package com.vulpine.mcb.arena;
 
+import com.vulpine.mcb.core.arena.lobby.Menu;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -36,7 +37,7 @@ import net.minecraft.server.dialog.input.TextInput;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * Draws the lobby's menu screens (ArenaLobbyMenu.Screen) as vanilla server-sent dialogs, which stock 26.3 clients show
+ * Draws the lobby's menu screens (Menu.Screen) as vanilla server-sent dialogs, which stock 26.3 clients show
  * without a mod. Every button sends the custom click {@code mcb:menu} carrying only a token ({@link ArenaLobbyMenu#TOKEN_KEY});
  * a submit button's click also carries the screen's input values (a dynamic custom click). Server thread only.
  *
@@ -56,8 +57,8 @@ final class ArenaLobbyDialogs {
      * are one text block: a client draws each plain message as its own bordered, focusable box, so one box per line made a
      * short screen tall and tabbable.
      */
-    static Dialog screen(String id, ArenaLobbyMenu.Screen screen, ArenaLobbyMenu.Line notice) {
-        var lines = new ArrayList<ArenaLobbyMenu.Line>();
+    static Dialog screen(String id, Menu.Screen screen, Menu.Line notice) {
+        var lines = new ArrayList<Menu.Line>();
         if (notice != null) lines.add(notice);
         lines.addAll(screen.body());
         var body = new ArrayList<DialogBody>();
@@ -74,16 +75,16 @@ final class ArenaLobbyDialogs {
 
     /** A notice of the mod's own (loading, not here): one line and a Close button. */
     static Dialog notice(String text, String color) {
-        var close = new ArenaLobbyMenu.Button("Close", null, "white", 0, ArenaLobbyMenu.Kind.CLOSE, null, Map.of());
-        return new NoticeDialog(common("MCB Arena", List.of(message(new ArenaLobbyMenu.Line(text, color, false))), List.of()),
+        var close = new Menu.Button("Close", null, "white", 0, Menu.Kind.CLOSE, null, Map.of());
+        return new NoticeDialog(common("MCB Arena", List.of(message(new Menu.Line(text, color, false))), List.of()),
                 button(close, ArenaLobbyMenu.CLOSE_TOKEN));
     }
 
     /** The menu was asked for and never came: say so, with Try Again (asks again) and Close. */
     static Dialog retry() {
-        var again = new ArenaLobbyMenu.Button("Try Again", null, "green", 0, ArenaLobbyMenu.Kind.CLOSE, null, Map.of());
-        var close = new ArenaLobbyMenu.Button("Close", null, "white", 0, ArenaLobbyMenu.Kind.CLOSE, null, Map.of());
-        var common = common("MCB Arena", List.of(message(new ArenaLobbyMenu.Line(ArenaLobbyMenu.NO_ANSWER, "red", false))), List.of());
+        var again = new Menu.Button("Try Again", null, "green", 0, Menu.Kind.CLOSE, null, Map.of());
+        var close = new Menu.Button("Close", null, "white", 0, Menu.Kind.CLOSE, null, Map.of());
+        var common = common("MCB Arena", List.of(message(new Menu.Line(ArenaLobbyMenu.NO_ANSWER, "red", false))), List.of());
         return new MultiActionDialog(common, List.of(button(again, ArenaLobbyMenu.OPEN_TOKEN)),
                 Optional.of(button(close, ArenaLobbyMenu.CLOSE_TOKEN)), 1);
     }
@@ -93,10 +94,10 @@ final class ArenaLobbyDialogs {
                 List.copyOf(inputs));
     }
 
-    private static DialogBody message(ArenaLobbyMenu.Line line) { return message(List.of(line)); }
+    private static DialogBody message(Menu.Line line) { return message(List.of(line)); }
 
     /** One plain message of {@code lines}, each in its own colour, joined by newlines. */
-    private static DialogBody message(List<ArenaLobbyMenu.Line> lines) {
+    private static DialogBody message(List<Menu.Line> lines) {
         var text = Component.empty();
         for (int i = 0; i < lines.size(); i++) {
             var line = lines.get(i);
@@ -106,30 +107,30 @@ final class ArenaLobbyDialogs {
         return new PlainMessage(text, BODY_WIDTH);
     }
 
-    private static ActionButton button(ArenaLobbyMenu.Button button, String token) {
+    private static ActionButton button(Menu.Button button, String token) {
         var label = ArenaBoard.text(button.label(), button.color(), false, false);
         var data = new CommonButtonData(label, Optional.ofNullable(button.tooltip()).map(Component::literal),
                 button.width() > 0 ? button.width() : BUTTON_WIDTH);
         var tag = new CompoundTag();
         tag.putString(ArenaLobbyMenu.TOKEN_KEY, token);
-        Action action = button.kind() == ArenaLobbyMenu.Kind.SUBMIT
+        Action action = button.kind() == Menu.Kind.SUBMIT
                 ? new CustomAll(CLICK, Optional.of(tag))
                 : new StaticAction(new ClickEvent.Custom(CLICK, Optional.of(tag)));
         return new ActionButton(data, Optional.of(action));
     }
 
-    private static net.minecraft.server.dialog.Input input(ArenaLobbyMenu.Input input) {
+    private static net.minecraft.server.dialog.Input input(Menu.Input input) {
         var label = Component.literal(input.label());
         InputControl control = switch (input) {
-            case ArenaLobbyMenu.Dropdown d -> {
+            case Menu.Dropdown d -> {
                 var entries = new ArrayList<SingleOptionInput.Entry>();
                 for (var option : d.options())
                     entries.add(new SingleOptionInput.Entry(option.id(), Optional.of(Component.literal(option.label())), option.id().equals(d.initial())));
                 yield new SingleOptionInput(INPUT_WIDTH, List.copyOf(entries), label, true);
             }
-            case ArenaLobbyMenu.Toggle t -> new BooleanInput(label, t.initial(), "true", "false");
-            case ArenaLobbyMenu.Text t -> new TextInput(INPUT_WIDTH, label, true, t.initial(), t.maxLength(), Optional.empty());
-            case ArenaLobbyMenu.Slider s -> new NumberRangeInput(INPUT_WIDTH, label, "options.generic_value",
+            case Menu.Toggle t -> new BooleanInput(label, t.initial(), "true", "false");
+            case Menu.Text t -> new TextInput(INPUT_WIDTH, label, true, t.initial(), t.maxLength(), Optional.empty());
+            case Menu.Slider s -> new NumberRangeInput(INPUT_WIDTH, label, "options.generic_value",
                     new NumberRangeInput.RangeInfo(s.min(), s.max(), Optional.of((float) s.initial()), Optional.of((float) s.step())));
         };
         return new net.minecraft.server.dialog.Input(input.key(), control);

@@ -1202,27 +1202,19 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
 
         if paths.INSTANCE.name == "arena":
             from mclab import arena_lobby
-            from mclab.arena import client as arena_client
-
-            def _lobby_board(arena_name: str, title: str, rows: list[dict]) -> None:
-                try:
-                    arena_client.ArenaClient.from_state().board(arena_name, title, rows)
-                except Exception:  # noqa: BLE001
-                    log.debug("lobby board update failed", exc_info=True)
 
             launcher = arena_lobby.make_arena_launcher(
                 runtime_dir=runtime,
                 lobby_getter=lambda: arena_lobby.default_lobby(
                     fleet=fleet, runtime_dir=runtime
                 ),
-                board=None,  # the publisher owns the floating board
             )
             lobby = arena_lobby.default_lobby(
                 fleet=fleet, runtime_dir=runtime, on_launch=launcher
             )
             if lobby.new_server(_server_launch_id()):
                 log.info("arena server rebooted: the lobby starts over")
-            publisher = _lobby_publisher(lobby, fleet, _lobby_board)
+            publisher = _lobby_sender(lobby)
             ingress = companion_ingress.Ingress(
                 fleet,
                 fleet,
@@ -1293,31 +1285,14 @@ def _server_launch_id(state_path=None) -> str | None:
     return str(launch) if launch else None
 
 
-def _lobby_publisher(lobby, fleet, board, *, client_factory=None, players=None):
-    """The lobby's game menu, signs and floating board, sent to the arena server.
-
-    Companion bots are not players: they never get a menu."""
-    from mclab import arena_lobby_menu, companion_ingress
+def _lobby_sender(lobby, *, client_factory=None):
+    """The lobby's state, sent to the arena server, which draws its game menu, signs,
+    floating board and sidebar."""
     from mclab.arena import client as arena_client
+    from mclab.arena_lobby_view import LobbySender
 
     factory = client_factory or arena_client.ArenaClient.from_state
-
-    def send(**fields):
-        return factory().lobby_view(**fields)
-
-    def bot_names():
-        try:
-            return [row["name"] for row in fleet.bots() if row.get("name")]
-        except Exception:  # noqa: BLE001
-            return []
-
-    return arena_lobby_menu.LobbyPublisher(
-        send,
-        players or companion_ingress.bridge_players_source(),
-        lobby,
-        board=board,
-        skip=bot_names,
-    )
+    return LobbySender(lambda **fields: factory().lobby_view(**fields), lobby)
 
 
 def main(argv=None) -> int:

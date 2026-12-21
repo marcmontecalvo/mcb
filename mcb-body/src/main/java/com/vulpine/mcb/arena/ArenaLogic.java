@@ -20,7 +20,7 @@ public final class ArenaLogic {
 
     /** The ops the arena runtime owns. */
     public static final Set<String> OPS = Set.of("arena_build", "arena_plan", "arena_remove", "arena_list", "arena_status", "arena_start",
-            "arena_stop", "arena_spawn", "arena_op", "arena_kit", "arena_board", "arena_lobby_view", "arena_kits");
+            "arena_stop", "arena_spawn", "arena_op", "arena_kit", "arena_lobby_view", "arena_kits");
 
     public static boolean isOperationName(String op) { return OPS.contains(op); }
 
@@ -41,8 +41,10 @@ public final class ArenaLogic {
      * status and events report the kit assignment.
      * 12: arena_start's series is {id, match, of}: the mod keeps the series record, draws its board between matches and its
      * standings at the end, and reports it in arena_status and match-end events; arena_recap is gone; arena_board takes sections.
+     * 13: arena_lobby_view takes the lobby's state, which the mod draws the menus, signs, floating board and sidebar from, and
+     * the answers to it (show, close, actionbar, saved), in place of the drawn text; arena_board is gone.
      */
-    public static final int PROTOCOL = 12;
+    public static final int PROTOCOL = 13;
 
     /** What happens to a player's inventory when they die. */
     public enum DeathInventory { DROP, CLEAR, KEEP }
@@ -360,7 +362,7 @@ public final class ArenaLogic {
     /** The match's kill board (the sidebar objective): 13 characters, one per arena. */
     public static String objectiveName(String arena) { return String.format("mcbk_%08x", arena.hashCode()); }
 
-    /** The series standings board a lobby shows between matches (the arena_board op): one per arena. */
+    /** The sidebar board between matches: a series' standings on its arena, the lobby's state on the lobby. One per arena. */
     public static String seriesBoardName(String arena) { return String.format("mcbs_%08x", arena.hashCode()); }
 
     // ---- the games
