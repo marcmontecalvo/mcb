@@ -42,9 +42,19 @@ All trig uses the game's float sine table (`Mth.sin(d) = SIN[(int)(long)(d*10430
 - **Rocket** (`rocket(lifetime)`, `rocketLifetime = 10*(flight+1) + rand(0..5) + rand(0..6)`): every tick of its life, each axis `+= look*0.1 + (look*1.5 - axis)*0.5`, before the glide step. Needs a flight.
 - **Riptide** (`riptide(level)`): needs water at the body; impulse `0.75*(1+level)` (1.5, 2.25, 3.0) along the look; a grounded body is first lifted 1.1999999284744263; a 20-tick `SPIN_ATTACK` pose that a horizontal collision ends at once. Normal travel applies while spinning.
 
+## Pushes from outside: knockback, explosions, wind bursts
+
+Code: `Impulses` (mcb-core/sim), a hook of `PlayerPhysics`. Pushes are queued when they happen and applied in order at the start of the next tick. Numbers read from the 26.3 game code (`LivingEntity.knockback`, `ServerExplosion.hurtEntities` and `getSeenPercent`, `AbstractWindCharge`, `ServerPlayer.onExplosionHit`).
+
+- **Hit knockback** (`knockback(strength, dx, dz, resistance)`, vanilla hit strength 0.4): strength *= 1 - KNOCKBACK_RESISTANCE; nothing happens when that is <= 0 (checked before any halving). Direction = (dx, dz) normalised, pointing from the body to the attacker. vx = vx/2 - dirX * strength, vz likewise; on the ground vy = min(0.4, vy/2 + strength), in the air vy is kept. A zero direction picks a random one in the game; the simulator uses +x.
+- **Explosion** (`explosion(cx, cy, cz, radius, multiplier, resistance)`): reach is 2 * radius, `dist = |feet - centre| / reach`, nothing when dist > 1. Direction = (eye position - centre) normalised. Push = (1 - dist) * seen * multiplier * (1 - EXPLOSION_KNOCKBACK_RESISTANCE), added to the velocity (the player receives it in `ClientboundExplodePacket.playerKnockback` and adds it).
+- **Seen share** (`Impulses.seen`): a grid across the body's box, step 1 / (2 * size + 1) on each axis, offset (1 - floor(1/step) * step) / 2 on x and z; a ray from each grid point to the centre counts when no solid shape stops it. Result = clear rays / all rays. A wall between centre and body gives 0.
+- **Wind charge burst** (`windBurst(cx, cy, cz)`): radius 1.2, multiplier 1.22, no damage to entities. A body inside its reach also has its fall forgiven above the point it was at (`setIgnoreFallDamageFromCurrentImpulse`, set only for wind-charge causes; a plain TNT blast does not), which the simulator models with `launchedFrom` (the same counting as `launch`).
+- Not modelled: the Breeze's wind charge, a creative-flight body (multiplier 0), shields, the random direction of a zero-vector hit.
+
 ## Not simulated yet
 
-Explosion knockback, ice, slime, honey, soul sand, currents, potion and enchantment effects (Speed, Slowness, Jump Boost, Slow Falling, Depth Strider, Soul Speed). Crawling and item use are inputs to `PlayerPhysics` (`crawling`, `using`, `swiftSneak`, `food`) but nothing sets them from a scenario yet.
+Ice, slime, honey, soul sand, currents, potion and enchantment effects (Speed, Slowness, Jump Boost, Slow Falling, Depth Strider, Soul Speed). Crawling and item use are inputs to `PlayerPhysics` (`crawling`, `using`, `swiftSneak`, `food`) but nothing sets them from a scenario yet.
 
 ## One script format (built)
 

@@ -1304,3 +1304,7 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 ## Gliding, rockets and Riptide in the simulator (issue #118)
 
 - `Gliding` (mcb-core/sim) behind the `PlayerPhysics` hook: elytra start on a jump press, the 26.3 `updateFallFlyingMovement` step, wall damage `(before - after) * 10 - 3`, the 1-block fall cap while the dive is shallow, firework-rocket pull (`look*0.1 + (look*1.5 - v)*0.5` per tick of its life) and Riptide (impulse 0.75*(1+level), 1.2 lift from the ground, 20-tick spin). Numbers read from the 26.3 jar, formulas in `docs/MOVEMENT_RULES.md`; `GlidingTest` covers each. `PlayerPhysics` gained `pitch`, `gliding()` and a `take` damage hook.
+
+## Knockback, explosion and wind-burst impulses (issue #118, slice knockback)
+
+- `Impulses` (mcb-core/sim) is the simulator's push hook: hit knockback with knockback resistance, explosions (distance falloff, the seen-share ray grid, explosion resistance) and the wind-charge burst (radius 1.2, multiplier 1.22, forgives the fall above the burst like the game's wind-charge-only `setIgnoreFallDamageFromCurrentImpulse`). Numbers read from the 26.3 game code; formulas in `docs/MOVEMENT_RULES.md`. `ImpulsesTest` covers every formula.
