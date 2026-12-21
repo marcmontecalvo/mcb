@@ -250,9 +250,10 @@ qualification round is owed for all of it. Where everything stands and what come
    opener on a wind-charge launch) and 3b (push, Wind Burst) done; next the movement measurements (distance, speed,
    acceleration and stopping for elytra, Riptide, pearls, wind charges and plain movement on each kind of ground), then
    4 (wind jump, 3-gap and water-clutch route edges) planned on those numbers.
-   Movement slice A (shared move script, live recorder, simulator replay; key scale fixed) done; slice B (ice, slime,
-   honey, soul sand, currents, potion effects, Depth Strider) next, plus a swim script. Powder snow and freezing (simulator, boots floor, wade out, frost) done on branch powder-snow; live trial script still to record. Gliding, firework rockets and
-   Riptide are in the simulator (`Gliding`, formulas in `MOVEMENT_RULES.md`); a live elytra recording is still to do.
+   Movement slice A (shared move script, live recorder, simulator replay; key scale fixed) done; block effects (ice, slime,
+   honey, soul sand with Soul Speed, bubble columns, currents) done (`BlockEffects`); potion effects, Depth Strider next,
+   plus a swim script. Gliding, firework rockets and Riptide are in the simulator (`Gliding`, formulas in
+   `MOVEMENT_RULES.md`); a live elytra recording is still to do. Powder snow and freezing (simulator, boots floor, wade out, frost) done (`PowderSnow`); its live trial is still to record.
 9. People building alongside bots: simulator scenarios with the scripted human, then manual
    testing in the lab world.
 10. Then delete the remaining Python build, supply, gather, companion-body and combat

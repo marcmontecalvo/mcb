@@ -104,6 +104,11 @@ public final class PlayerPhysics extends Mover {
     /** Swift Sneak level on the leggings (0 to 3). */
     public void swiftSneak(int level) { swiftSneak = level; }
 
+    /** Soul Speed level on the boots (0 to 3). */
+    public void soulSpeed(int level) { blocks.soulSpeed(level); }
+
+    @Override protected double bounced(double wanted, double moved, String block) { return blocks.bounce(wanted, moved, block); }
+
     /** Food level (sprinting needs more than {@value InputStage#SPRINT_FOOD}). */
     public void food(int level) { food = level; }
 
@@ -244,7 +249,7 @@ public final class PlayerPhysics extends Mover {
         boolean grounded = onGround();
         double friction = (grounded ? blocks.friction(GROUND_FRICTION) : 1) * FRICTION;
         double speed = (sprinting ? SPRINT : WALK) * blocks.speedFactor() * potions.speedFactor() * powder.speedFactor();
-        accelerate(forward * (grounded ? speed : sprinting ? AIR_SPRINT : AIR_WALK));
+        accelerate(forward * (grounded ? blocks.groundSpeed(speed, GROUND_FRICTION) : sprinting ? AIR_SPRINT : AIR_WALK));
         boolean climbing = climbing() != null;
         if (climbing) holdOn();
         moveByVelocity(false, sneaking);
@@ -253,6 +258,7 @@ public final class PlayerPhysics extends Mover {
         vy = potions.gravity(vy, (vy - GRAVITY) * AIR_DRAG);
         vx *= friction;
         vz *= friction;
+        blocks.settle();
     }
 
     /** On a ladder, vine or scaffolding a body moves slowly, slides down slowly and holds on when sneaking (not on scaffolding). */
@@ -278,6 +284,7 @@ public final class PlayerPhysics extends Mover {
         if (!sprinting) vy = falling && Math.abs(vy - .005) >= STILL && Math.abs(vy - WATER_SINK) < STILL ? -STILL : vy - WATER_SINK;
         // At the bank: a body pressed against it hops out when there is room above.
         if (horizontalCollision() && climbsOut(vy + .6 - y() + before)) vy = .3;
+        blocks.settle();
     }
 
     private boolean climbsOut(double up) {

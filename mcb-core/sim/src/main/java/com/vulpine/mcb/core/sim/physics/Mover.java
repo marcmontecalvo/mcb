@@ -110,6 +110,11 @@ public class Mover {
         return null;
     }
 
+    /** The vertical speed a body keeps after it hits the ground moving {@code wanted}, having moved {@code moved} (slime sends it back up). */
+    protected double bounced(double wanted, double moved, String block) {
+        return 0;
+    }
+
     final PhysicsWorld.Stance stance(boolean descending) {
         return new PhysicsWorld.Stance(y, descending, fallDistance, walksOnPowderSnow());
     }
@@ -148,7 +153,7 @@ public class Mover {
         }
         if (hitX) vx = 0;
         if (hitZ) vz = 0;
-        if (hitY) vy = 0;
+        if (hitY) vy = wantY < 0 ? bounced(wantY, d[1], world.landedOn(x, y, z)) : 0;
         // Entity.move: a stuck body loses all its motion once it has moved
         if (stuck != null) vx = vy = vz = 0;
     }

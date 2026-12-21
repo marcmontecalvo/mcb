@@ -55,6 +55,7 @@ final class VanillaShapes {
             case "cactus" -> new Shape(List.of(px(1, 0, 1, 15, 15, 15)), List.of(px(1, 0, 1, 15, 16, 15)));
             case "farmland", "dirt_path" -> Shape.solid(px(0, 0, 0, 16, 15, 16));
             case "soul_sand", "mud" -> new Shape(List.of(px(0, 0, 0, 16, 14, 16)), List.of(Box3.FULL));
+            case "honey_block" -> Shape.solid(px(1, 0, 1, 15, 15, 15));
             case "hopper" -> hopper();
             case "enchanting_table" -> Shape.solid(px(0, 0, 0, 16, 12, 16));
             case "repeater", "comparator" -> Shape.solid(px(0, 0, 0, 16, 2, 16));
