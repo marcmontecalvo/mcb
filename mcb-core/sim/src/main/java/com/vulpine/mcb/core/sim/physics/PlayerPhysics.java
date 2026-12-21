@@ -45,6 +45,9 @@ public final class PlayerPhysics extends Mover {
         waterDepth = world.waterOver(box());
     }
 
+    /** The status effects and enchantments that change motion; set them here. */
+    public PotionEffects potions() { return potions; }
+
     public double yaw() { return yaw; }
 
     public void yaw(double degrees) { yaw = degrees; }
@@ -199,7 +202,7 @@ public final class PlayerPhysics extends Mover {
         } else if (inWater() && (!onGround() || waterDepth > SHALLOW)) {
             vy += SWIM_UP;
         } else if (onGround() && jumpDelay == 0) {
-            vy = Math.max(potions.jump(JUMP) * blocks.jumpFactor(), vy);
+            vy = Math.max(potions.jump(JUMP * blocks.jumpFactor()), vy);
             if (sprinting) accelerate(SPRINT_JUMP);
             jumpDelay = JUMP_DELAY;
             jumped = true;
@@ -237,7 +240,7 @@ public final class PlayerPhysics extends Mover {
         blocks.current();
         moveByVelocity(true, false);
         if (horizontalCollision() && climbing() != null) vy = CLIMB;
-        double drag = sprinting ? WATER_SPRINT_DRAG : WATER_DRAG;
+        double drag = potions.waterDrag(sprinting ? WATER_SPRINT_DRAG : WATER_DRAG);
         boolean falling = vy <= 0;
         vx *= drag;
         vz *= drag;

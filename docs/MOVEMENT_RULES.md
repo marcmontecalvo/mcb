@@ -30,9 +30,20 @@ Because of the 0.8 rule a sneaking body (0.294) cannot sprint, and Swift Sneak I
 - Water: swim acceleration 0.02, drag 0.8 (0.9 sprinting), sink 0.08/16, swim up +0.04, bank hop 0.3.
 - Fall damage: `FallDamage` (distance - 3, armor, Feather Falling, Resistance, blocks that cancel or reduce).
 
+## Potion and enchantment effects (`PotionEffects`, read from the 26.3 game code)
+
+Set through `PlayerPhysics.potions()`; amplifier 0 is level I. Every effect is off by default.
+
+- Speed `a`: walk-speed attribute modifier `+0.2 (a+1)`, Slowness `a`: `-0.15 (a+1)`, both multiplicative (`ADD_MULTIPLIED_TOTAL`), so the walk factor is `max(0, (1 + 0.2(s+1)) * (1 - 0.15(w+1)))`; Slowness VII or higher stands still. It scales the ground acceleration only (the air acceleration is not an attribute).
+- Jump Boost `a`: jump power is `0.42 * blockJumpFactor + 0.1 (a+1)`, the boost added after the block factor. (Its +1 safe fall distance per level is `FallDamage.Body.safeFall`.)
+- Slow Falling: while `vy <= 0` gravity is `min(0.08, 0.01)`; the fall distance resets each tick.
+- Levitation `a`: after the move `vy' = (vy + (0.05 (a+1) - vy) * 0.2) * 0.98`, instead of gravity, in air only; the fall distance resets each tick. It wins over Slow Falling.
+- Depth Strider `n` (1 to 3): water movement efficiency `e = n/3`, halved when not on the ground. Water drag becomes `drag + (0.546 - drag) e` and the swim acceleration `0.02 + (walkSpeed - 0.02) e`, where `walkSpeed` is 0.1 (0.13 sprinting) times the Speed/Slowness factor.
+- Dolphin's Grace: water drag is fixed at 0.96 (after Depth Strider's blend). The vertical water drag (0.8) is untouched by both.
+
 ## Not simulated yet
 
-Gliding, rockets, Riptide, explosion knockback, ice, slime, honey, soul sand, currents, potion and enchantment effects (Speed, Slowness, Jump Boost, Slow Falling, Depth Strider, Soul Speed). Crawling and item use are inputs to `PlayerPhysics` (`crawling`, `using`, `swiftSneak`, `food`) but nothing sets them from a scenario yet.
+Gliding, rockets, Riptide, explosion knockback, ice, slime, honey, soul sand, currents, Soul Speed. Crawling and item use are inputs to `PlayerPhysics` (`crawling`, `using`, `swiftSneak`, `food`) but nothing sets them from a scenario yet.
 
 ## One script format (built)
 
