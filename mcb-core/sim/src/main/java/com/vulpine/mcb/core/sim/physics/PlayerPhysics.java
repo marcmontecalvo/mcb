@@ -130,6 +130,12 @@ public final class PlayerPhysics extends Mover {
         fallTaken += hurt;
     }
 
+    /** The pushes from outside (hits, explosions, wind bursts); they apply at the start of the next tick. */
+    Impulses impulses() { return impulses; }
+
+    /** A wind burst's push: the landing after it costs only what lies below this height. */
+    void forgiveFallFromHere() { launchedFrom = y(); }
+
     @Override
     protected void resetFall() {
         super.resetFall();
