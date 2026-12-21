@@ -31,6 +31,7 @@ import net.minecraft.core.registries.Registries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.network.protocol.game.ServerboundClientCommandPacket;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -678,8 +679,11 @@ final class ArenaMatch {
 
     private boolean live(UUID id) {
         var player = resolvePlayer(id);
-        return player != null && player.isAlive() && player.level() == level
-                && arena.box().containsPoint(player.getX(), player.getY(), player.getZ());
+        return player != null && player.isAlive() && inArena(player);
+    }
+
+    private boolean inArena(ServerPlayer player) {
+        return player.level() == level && arena.box().containsPoint(player.getX(), player.getY(), player.getZ());
     }
 
     private boolean anyLive() {
@@ -1147,15 +1151,20 @@ final class ArenaMatch {
         emit.emit(event, data);
     }
 
-    /** Participants still inside the arena step out to the exit cell; when that is the arena server's lobby, bots to its pads. */
+    /** Participants still inside the arena step out to the exit cell ({@link ArenaLogic#wayOut}). */
     private void sendToExit() {
         if (exit == null) return;
         boolean lobby = new Cell(exit[0], exit[1], exit[2]).equals(Slots.LOBBY_SPAWN);
         for (var id : participants) {
             var player = server.getPlayerList().getPlayer(id);
-            if (player == null || !live(id)) continue;
-            if (lobby && ArenaLobby.fake(player)) ArenaLobby.toPad(player, level);
-            else player.teleportTo(level, exit[0] + .5, exit[1], exit[2] + .5, Set.of(), player.getYRot(), 0f, true);
+            if (player == null) continue;
+            switch (ArenaLogic.wayOut(inArena(player), !player.isAlive(), ArenaLobby.fake(player), lobby)) {
+                case STAY -> { }
+                case PAD -> ArenaLobby.toPad(player, level);
+                case EXIT -> player.teleportTo(level, exit[0] + .5, exit[1], exit[2] + .5, Set.of(), player.getYRot(), 0f, true);
+                case RESPAWN -> player.connection.handleClientCommand(  // as if they clicked Respawn
+                        new ServerboundClientCommandPacket(ServerboundClientCommandPacket.Action.PERFORM_RESPAWN));
+            }
         }
     }
 

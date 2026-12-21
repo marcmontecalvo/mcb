@@ -76,6 +76,19 @@ public final class ArenaLogic {
         if (dead) throw new ArenaFail("participant_dead", name + " is dead: wait for them to respawn");
     }
 
+    /** How a participant leaves a finished match that has an exit. */
+    public enum WayOut { STAY, EXIT, PAD, RESPAWN }
+
+    /**
+     * Nobody is left on the death screen when a match ends: its results would open over it, and the next match would
+     * wait for a click the player no longer sees. A dead bot rejoins by itself; the lobby's bots stand on its pads.
+     */
+    public static WayOut wayOut(boolean inArena, boolean dead, boolean bot, boolean lobby) {
+        if (!inArena || (dead && bot)) return WayOut.STAY;
+        if (dead) return WayOut.RESPAWN;
+        return bot && lobby ? WayOut.PAD : WayOut.EXIT;
+    }
+
     /** An item used within this many blocks of an arena's bounds counts as used on it (a bucket's ray reaches). */
     public static final int INTERACT_MARGIN = 6;
     /** A derived spawn (a vex, a split slime) is credited to a wave mob this near. */

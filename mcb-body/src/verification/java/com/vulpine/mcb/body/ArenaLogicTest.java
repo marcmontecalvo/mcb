@@ -77,6 +77,14 @@ public final class ArenaLogicTest {
         // alive and ignored their respawn click; their team was out before the match began.
         ArenaLogic.requireAlive("Ann", false);
         rejects(() -> ArenaLogic.requireAlive("Ann", true), "participant_dead", "a dead participant is refused");
+        // Out of a finished match: found live, the lobby menu opened over a player still on the death screen.
+        check(ArenaLogic.wayOut(true, false, false, true) == ArenaLogic.WayOut.EXIT, "a player goes to the exit");
+        check(ArenaLogic.wayOut(true, false, true, true) == ArenaLogic.WayOut.PAD, "a bot goes to a lobby pad");
+        check(ArenaLogic.wayOut(true, false, true, false) == ArenaLogic.WayOut.EXIT, "without a lobby a bot goes to the exit");
+        check(ArenaLogic.wayOut(true, true, false, true) == ArenaLogic.WayOut.RESPAWN, "a dead player respawns, no click needed");
+        check(ArenaLogic.wayOut(true, true, true, true) == ArenaLogic.WayOut.STAY, "a dead bot rejoins by itself");
+        check(ArenaLogic.wayOut(false, false, false, true) == ArenaLogic.WayOut.STAY
+                && ArenaLogic.wayOut(false, true, false, true) == ArenaLogic.WayOut.STAY, "whoever left the arena is left alone");
         // Arena deaths never drop items on the floor: a keep_inventory match keeps what they carry across respawn,
         // every other arena or match death clears their inventory, and deaths outside every arena/match use vanilla.
         check(ArenaLogic.onPlayerDeath(false, false, false) == ArenaLogic.DeathInventory.DROP, "outside arena/match: vanilla drops");
