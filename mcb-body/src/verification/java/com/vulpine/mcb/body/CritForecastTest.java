@@ -4,6 +4,7 @@ import com.vulpine.mcb.body.CritForecast.Hop;
 import com.vulpine.mcb.body.CritForecast.Scene;
 import com.vulpine.mcb.body.CritForecast.Step;
 import com.vulpine.mcb.body.CritForecast.Ways;
+import java.util.EnumSet;
 
 /** Numbers from docs/MOB_MOVEMENT_26.3.md (sections 1, 2 and 4). */
 public final class CritForecastTest {
@@ -15,7 +16,7 @@ public final class CritForecastTest {
 
     static final double VINDICATOR = -0.2698;  // speed 0.35: walks in faster than a body backs off (0.216)
     static final double KNOCK = CritForecast.KNOCK;
-    static final Ways PENNED = new Ways(true, true, false, false, true);
+    static final Ways PENNED = new Ways(EnumSet.of(Hop.STAND, Hop.WALK, Hop.SPRINT), true, false, false, true);
 
     /** A 0.6-wide, 1.95-tall mob level with the body, `gap` centre to centre. */
     private static Scene scene(double gap, double bodyV, double targetV, double intent, double mobReach, double toFull) {
@@ -70,11 +71,16 @@ public final class CritForecastTest {
                 Ways.ALL);
         check(chase.hop() == Hop.SPRINT, "skeleton: sprint jump " + chase);
         var walkOnly = CritForecast.plan(scene(4.6, SPRINTING, CritForecast.ARCHER_BACK, CritForecast.ARCHER_BACK, 0, 0),
-                new Ways(true, true, true, true, false));
+                new Ways(EnumSet.of(Hop.STAND, Hop.BACK, Hop.WALK), true, true, true, false));
         check(walkOnly.hop() != Hop.SPRINT, "no sprint (hungry): no sprint jump " + walkOnly);
         var blocked = CritForecast.plan(scene(4.6, 0, CritForecast.ARCHER_BACK, CritForecast.ARCHER_BACK, 0, 0),
-                new Ways(false, false, true, true, true));
+                new Ways(EnumSet.of(Hop.STAND, Hop.BACK), false, true, true, true));
         check(blocked.hop() == null || blocked.hop() == Hop.STAND || blocked.hop() == Hop.BACK, "no forward step " + blocked);
+
+        // lava where a sprint jump would come down (SafeHop): it does not take that one, and walks on in
+        var shore = CritForecast.plan(scene(4.6, SPRINTING, CritForecast.ARCHER_BACK, CritForecast.ARCHER_BACK, 0, 0),
+                new Ways(EnumSet.of(Hop.STAND, Hop.BACK), true, true, true, true));
+        check(shore.hop() == null && shore.step() == Step.APPROACH, "only a hop that comes down safely " + shore);
 
         // --- far off: walk in
         var far = CritForecast.plan(scene(9, 0, 0, 0, 1.43, 0), Ways.ALL);

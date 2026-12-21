@@ -64,6 +64,7 @@ public final class EscapeLogicTest {
         check("cornered".equals(EscapeLogic.end(5, 200, 0, EscapeLogic.CORNERED_TICKS)), "cornered long enough");
         check("timeout".equals(EscapeLogic.end(201, 200, 0, 0)), "timeout");
         headingsFaceTheirWay();
+        aWayOutGoesOnOverSteps();
         System.out.println("EscapeLogicTest ok");
     }
 
@@ -90,5 +91,34 @@ public final class EscapeLogicTest {
         }
         check(EscapeTask.nextCell(geometry, facingSouth, 0, 0, 63, east) != null, "east along the trench");
         check(EscapeTask.nextCell(geometry, facingSouth, 0, 0, 63, south) == null, "south into it is closed");
+    }
+
+    /** The top of the ground in a column. */
+    private interface Ground { int at(int x, int z); }
+
+    private static boolean outruns(Ground ground, double y, boolean grounded, double run) {
+        var air = java.util.Map.<String, Object>of("block", "minecraft:air", "collision_boxes", List.of(),
+                "fluid", "minecraft:empty");
+        var stone = java.util.Map.<String, Object>of("block", "minecraft:stone",
+                "collision_boxes", List.of(List.of(0, 0, 0, 1, 1, 1)), "fluid", "minecraft:empty");
+        var geometry = new RouteGeometry((x, cy, z) -> cy < ground.at(x, z) ? stone : air);
+        var pose = new RouteMotor.Pose(.5, y, .5, 0, 0, 0, grounded, 20);
+        return EscapeTask.outruns(geometry, pose, 4.8, .5, 6, run);
+    }
+
+    /**
+     * The search for a way out of a blast walks on from each cell it reaches: a creeper to the east of a body on a slope
+     * of one-block steps is run from (live, December 21: pushed off with a charge in the open), up it or down it.
+     */
+    private static void aWayOutGoesOnOverSteps() {
+        double run = 28 * .28;
+        check(outruns((x, z) -> 63, 63, true, run), "over level ground");
+        check(outruns((x, z) -> x < 0 ? 64 : 63, 63, true, run), "up a step");
+        check(outruns((x, z) -> 63 + Math.floorDiv(-x, 2), 63, true, run), "up a slope");
+        check(outruns((x, z) -> 63 - Math.floorDiv(-x, 2), 63, true, run), "down a slope");
+        check(outruns((x, z) -> 63, 64.17, false, run), "from the top of a hop");
+        check(outruns((x, z) -> 63, 63.42, false, run), "from the start of one");
+        check(!outruns((x, z) -> x < 0 ? 66 : z != 0 ? 66 : 63, 63, true, run), "not up walls");
+        check(!outruns((x, z) -> 63, 63, true, 1), "nor with no time to");
     }
 }

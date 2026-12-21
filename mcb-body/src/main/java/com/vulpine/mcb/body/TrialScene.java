@@ -12,22 +12,22 @@ import java.util.function.Function;
 /**
  * The scene presets of a trial (pure, checked by TrialLogicTest): the blocks a preset sets around the body,
  * relative to its feet, and the ledger that puts every cell back as it was. The mob ladder's design
- * (docs/design/MOB_LADDER_2026-12-18.md section 5) names twelve scenes; the four of L0 are built here, the rest
- * are known names that the host refuses with {@code scene_not_built_yet} until the slice that needs one builds it.
+ * (docs/design/MOB_LADDER_2026-12-18.md section 5) names the scenes; the {@link #BUILT} ones are built here, the
+ * rest are known names that the host refuses with {@code scene_not_built_yet} until the slice that needs one builds it.
  */
 final class TrialScene {
     private TrialScene() {}
 
     static final String NONE = "none";
     static final List<String> KNOWN = List.of("flat", "step-4", "pool", "alcove", "nether-flat", "fortress",
-            "end-island", "end-city", "water-box", "pit", "warden-box", "end-fight");
-    static final List<String> BUILT = List.of("flat", "step-4", "pool", "alcove");
+            "end-island", "end-city", "water-box", "pit", "warden-box", "end-fight", "corridor", "lava-ring");
+    static final List<String> BUILT = List.of("flat", "step-4", "pool", "alcove", "corridor", "lava-ring");
 
     /** Every preset covers this many cells either side of the body and this many above its feet. */
     static final int RADIUS = 14, HEIGHT = 8;
 
     private static final String AIR = "minecraft:air", GRASS = "minecraft:grass_block", STONE = "minecraft:stone",
-            WATER = "minecraft:water";
+            WATER = "minecraft:water", LAVA = "minecraft:lava";
 
     /** One cell set: (dx, dy, dz) from the body's feet cell to the block's registry id (default state). */
     record Edit(int dx, int dy, int dz, String block) {}
@@ -67,6 +67,21 @@ final class TrialScene {
                 for (int sx : new int[] {-2, 2})
                     for (int sz : new int[] {-2, 2})
                         for (int dy = 0; dy < 2; dy++) put(cells, sx, dy, sz, STONE);
+            }
+            case "corridor" -> {  // a lane one wide east of the body, walled three high and closed at its back: no way round, no step back
+                for (int dy = 0; dy < 3; dy++) {
+                    put(cells, -1, dy, 0, STONE);
+                    for (int dx = -1; dx <= RADIUS; dx++)
+                        for (int side : new int[] {-1, 1}) put(cells, dx, dy, side, STONE);
+                }
+            }
+            case "lava-ring" -> {  // lava level with the ground, three wide, all round the body from five cells off, on a stone bed
+                for (int dx = -7; dx <= 7; dx++)
+                    for (int dz = -7; dz <= 7; dz++) {
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) < 5) continue;
+                        put(cells, dx, -2, dz, STONE);
+                        put(cells, dx, -1, dz, LAVA);
+                    }
             }
             default -> {}  // flat
         }

@@ -9,7 +9,7 @@ import java.util.function.DoublePredicate;
  * own feet; the burst carries it up (docs/design/COMBAT_ABILITIES_2026-12-18.md section 3.2). STAND throws from the
  * ground; JUMP and SPRINT_JUMP also jump, a tick after the throw ({@link #THROW_AFTER_JUMP}): the burst then meets a body
  * that has just left the ground, at the jump's full speed and still near it, and adds to that speed. The launch starts
- * only once the charge's item cooldown is over and, but for a sprint jump, the body stands still.
+ * only once the charge's item cooldown is over and, but for a sprint jump, the body stands still: it brakes ({@link Ground}).
  */
 final class WindLogic {
     private WindLogic() {}
@@ -27,10 +27,10 @@ final class WindLogic {
     static final int LAUNCH_WAIT = 60;
     /** Ticks the body may walk to reach the launch gap before the smash is given up, loudly. */
     static final int CLOSE_IN_WALK = 300;
-    /** Blocks a tick at which the body counts as standing still: a walk runs out to this in four ticks. */
+    /** Blocks a tick at which the body counts as standing still. */
     static final double STILL = .03;
-    /** Ticks from reaching the launch gap to leaving the ground: the walk runs out, the charge is taken, thrown, and the jump. */
-    static final int PREPARE = 7;
+    /** Ticks from standing still to off the ground: the throw, the jump a tick later, and one the mob's own step may be ahead by. */
+    private static final int LEAVE = 3;
     /** Ticks a walking hop onto a block one up keeps the body off the ground: it cannot launch in them. */
     static final int CLIMB = 9;
     /** Blocks a hop onto a step carries the body forward: as from a stand, for the step's side stops its run. */
@@ -63,14 +63,14 @@ final class WindLogic {
      * @param gap blocks between the two on the flat, centre to centre
      * @param mobReach the gap it hits within ({@link CritForecast#mobReach})
      * @param closing blocks a tick it walks in at (negative: backing off)
-     * @param speed the body's own motion toward it, blocks a tick: the body slides on that much, less each tick, until it stands
+     * @param speed the body's own motion toward it, blocks a tick: it brakes, and slides on that much, until it stands
+     * @param ground what it brakes on
      */
-    static boolean pressed(double gap, double mobReach, double closing, double speed) {
-        return gap - slide(Math.max(0, speed)) <= mobReach + Math.max(0, closing) * PREPARE;
+    static boolean pressed(double gap, double mobReach, double closing, double speed, Ground ground) {
+        var stop = ground.stop(speed);
+        int ticks = Math.max(1, stop.ticks()) + LEAVE;  // the charge is taken in hand meanwhile, a tick at the least
+        return gap - Math.max(0, stop.distance()) <= mobReach + Math.max(0, closing) * ticks;
     }
-
-    /** Blocks a body on the ground moving at this speed (its stored velocity, blocks a tick) still slides before it rests. */
-    static double slide(double speed) { return speed / (1 - CritForecast.GROUND_DRAG); }
 
     /** What the body does about the gap to the mob this tick: step at it, stand and let it come, or launch. */
     enum Go { STEP, HOLD, LAUNCH }
@@ -83,14 +83,15 @@ final class WindLogic {
      * for, not launched at: from there the body falls short of it if it stops.
      *
      * @param stepUp the next step toward it is a hop onto a block one up
+     * @param ground what the body runs on, and brakes on
      */
-    static Go go(double gap, double mobReach, double closing, boolean stepUp) {
-        double ran = CritForecast.RUN * CritForecast.GROUND_DRAG, in = Math.max(0, closing);
-        if (gap <= FightOrder.LAUNCH_GAP || pressed(gap - CritForecast.RUN - in, mobReach, closing, ran)) return Go.LAUNCH;
+    static Go go(double gap, double mobReach, double closing, boolean stepUp, Ground ground) {
+        double ran = CritForecast.RUN * ground.drag(), in = Math.max(0, closing);
+        if (gap <= FightOrder.LAUNCH_GAP || pressed(gap - CritForecast.RUN - in, mobReach, closing, ran, ground)) return Go.LAUNCH;
         if (!stepUp) return Go.STEP;
         double after = gap - CLIMB_ADVANCE;
         if (after <= FightOrder.LAUNCH_GAP) return Go.LAUNCH;
-        return pressed(after - in * CLIMB, mobReach, closing, ran) ? Go.HOLD : Go.STEP;
+        return pressed(after - in * CLIMB, mobReach, closing, ran, ground) ? Go.HOLD : Go.STEP;
     }
 
     /** One launch, asked once a tick for the body's next input. */
@@ -100,6 +101,7 @@ final class WindLogic {
 
         private final boolean jumps, running;
         private final int throwAfterJump;
+        private String held;
         private int sinceJump = NOT_YET, sinceThrow = NOT_YET;
 
         Launch(Method method) { this(method, THROW_AFTER_JUMP); }
@@ -123,6 +125,8 @@ final class WindLogic {
         Step next(boolean onGround, double speed, boolean holdingCharge, boolean onCooldown) {
             if (sinceJump >= 0) sinceJump++;
             if (sinceThrow >= 0) sinceThrow++;
+            held = thrown() ? null : !holdingCharge ? "hand" : !onGround && sinceJump < 0 ? "air" : onCooldown ? "cooldown"
+                    : !running && sinceJump < 0 && speed > STILL ? "moving" : "refused";
             if (!holdingCharge && !thrown()) return new Step(true, false, false);
             boolean begun = sinceJump >= 0 || thrown();
             if (!begun && (!onGround || onCooldown || !running && speed > STILL)) return WAIT;
@@ -133,7 +137,13 @@ final class WindLogic {
         }
 
         /** The throw asked for went. */
-        void threw() { sinceThrow = 0; }
+        void threw() { sinceThrow = 0; held = null; }
+
+        /** Why the charge has not gone by the end of this tick: hand, air, cooldown, moving, or refused by the game (null: it has). */
+        String held() { return held; }
+
+        /** The body has to stand still for it, and it has not begun: brake ({@link Ground#brake}). */
+        boolean stands() { return !running && sinceJump < 0 && !thrown(); }
 
         /** The charge has gone. */
         boolean thrown() { return sinceThrow >= 0; }

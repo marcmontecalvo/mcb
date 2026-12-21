@@ -181,7 +181,7 @@ in Java `TrialLogic` and the host `POST /trial`.
 | `--crew 1,2,4,8` | A matrix axis: for each cell, N bots fight the one mob. Bots come from `--bots` (names) or are added as `trial1..N` through the host's add-bot route; removed at the end (only bots this run added) |
 | `--tactic auto\|focus\|flank\|split` | The team directive posted before each trial (`set_teams` plus `tactic`); the default is `focus` for crews |
 | `--ordered` | The trial posts an `attack` job at the mob (for bosses, required) instead of waiting for the guard |
-| `--scene flat\|step-4\|pool\|alcove\|nether-flat\|fortress\|end-island\|end-city\|water-box\|pit\|warden-box\|end-fight` | A structured scene preset that `TrialLogic` builds (cleared and restored after); the default is `flat` |
+| `--scene flat\|step-4\|pool\|alcove\|nether-flat\|fortress\|end-island\|end-city\|water-box\|pit\|warden-box\|end-fight\|corridor\|lava-ring` | A structured scene preset that `TrialLogic` builds (cleared and restored after); the default is `flat` |
 | `--dimension overworld\|the_nether\|the_end` | The scene's dimension (bots are moved by the trial op the way an operator `/execute in … tp` stages it; never during a trial) |
 | `--kit I\|E\|<cell>` | The kit presets of §2 (keeps `--weapons`/`--tier`/`--armor` for single-weapon cells) |
 | `--time noon\|midnight`, `--weather clear\|rain\|thunder`, `--difficulty hard\|normal` | Staging, recorded in each row. Hard is the default for every cell (Marc, Dec 18: "we always play on hard") |

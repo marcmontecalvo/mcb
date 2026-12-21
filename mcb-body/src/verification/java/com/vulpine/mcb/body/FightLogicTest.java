@@ -123,6 +123,18 @@ public final class FightLogicTest {
                 mob("creeper", "minecraft:creeper", 2.2, 0, true));
         check(FightLogic.pick("pillager", creeper, 24, NEVER).uuid().equals("pillager"), "a creeper is never fought for it");
 
+        // Live trial 20261221T131042Z: a creeper hit on ice slid 13 blocks off while the body backed away from it, the fight
+        // ended "clear" and the guard stood down beside a hurt creeper in plain view. A player goes back and finishes it.
+        var knocked = List.of(mob("hurt", "minecraft:creeper", 13.5, 0, true), mob("other", "minecraft:zombie", 13, 0, true));
+        check(FightLogic.pick("hurt", knocked, 12, NEVER) == null, "past the fight's radius");
+        check(FightLogic.unfinished("hurt", knocked, NEVER).uuid().equals("hurt"), "the foe it has hit is still its own");
+        check(FightLogic.unfinished(null, knocked, NEVER) == null, "one it never hit is not looked for out there");
+        check(FightLogic.unfinished("gone", knocked, NEVER) == null, "nor one that died");
+        check(FightLogic.unfinished("hurt", List.of(mob("hurt", "minecraft:creeper", FightLogic.UNFINISHED + .1, 0, true)), NEVER) == null, "past the range a mob follows from it is let go");
+        check(FightLogic.unfinished("hurt", List.of(mob("hurt", "minecraft:creeper", 13, 0, false)), NEVER) == null, "and out of sight");
+        check(FightLogic.unfinished("hurt", List.of(mob("hurt", "minecraft:creeper", 13, -FightLogic.MAX_DY - 1, true)), NEVER) == null, "and one knocked down a drop");
+        check(FightLogic.unfinished("hurt", knocked, java.util.Set.of("minecraft:creeper")) == null, "and one it may not engage");
+
         // a stand-off band past the radius widens it: a bow never backs out of its own fight
         check(FightLogic.reach(12, 0) == 12, "no band: the radius");
         check(FightLogic.reach(12, 15) == 15 + FightLogic.KEEP_MARGIN, "band max plus a margin");

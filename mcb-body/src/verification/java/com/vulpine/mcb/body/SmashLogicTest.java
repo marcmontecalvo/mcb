@@ -32,6 +32,9 @@ public final class SmashLogicTest {
         /** The flat gap the target hits within (0: it does not swing), and whether it could hit before the blow. */
         double mobReach;
         boolean exposed;
+        /** How fast a Wind Burst mace throws the body up off each blow (0: it has none), and the fall each blow counted. */
+        double burst;
+        final java.util.List<Double> falls = new java.util.ArrayList<>();
 
         Body(double feet, double step) { this.feet = feet; this.step = step; }
 
@@ -42,11 +45,13 @@ public final class SmashLogicTest {
         void apply(Act a, double gap) {
             tick++;
             if (a.strike() && struck < 0) { struck = tick; struckFall = fall; struckGap = gap - at; }
+            if (a.strike()) falls.add(fall);
+            if (a.strike() && burst > 0) { vy = burst; fall = 0; }
             if (a.move() == Move.DRIFT) v += CritForecast.AIR_WALK * CritForecast.INPUT;
             at += v;
             v *= CritForecast.AIR_DRAG;
             feet += vy;  // LivingEntity.travel moves first, then takes gravity and drag
-            fall += -vy;
+            fall += Math.max(0, -vy);  // Entity.checkFallDamage counts the way down only
             vy = (vy - CritForecast.GRAVITY) * CritForecast.FALL_DRAG;
             if (feet <= 0) { feet = 0; ground = true; }
             if (struck < 0 && feet - step < ZOMBIE_HIGH && Math.abs(gap - at) <= mobReach) exposed = true;
@@ -136,6 +141,15 @@ public final class SmashLogicTest {
         while (!wide.ground) wide.apply(SmashLogic.decide(new View(false, wide.feet, wide.feet, wide.fall, wide.vy, 1.5, ZOMBIE_HALF, 0, 0, 0, 0,
                 true, 0, ZOMBIE_HIGH, REACH, wide.mobReach)), 1.5);
         check(wide.struck == wide.tick, "beyond its reach: the last airborne tick, " + wide.struck + " of " + wide.tick);
+
+        // Wind Burst: each blow throws the body up again, and it comes down on the target with another
+        for (double burst : new double[] {1.2, 1.75, 2.2}) {
+            Body again = new Body(7, 0);
+            again.burst = burst;
+            for (int i = 0; i < 400 && again.falls.size() < 4 && !again.ground; i++) again.apply(SmashLogic.decide(again.view(.8, 0, 0)), .8);
+            check(again.falls.size() == 4, "thrown up at " + burst + " it strikes blow after blow: " + again.falls);
+            check(again.falls.get(3) > 5.5, "each on a full fall: " + again.falls);
+        }
 
         // a lower peak: a shorter fall, a swing all the same
         Body low = run(3, 0.5, 0, 0, 80);

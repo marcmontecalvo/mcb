@@ -75,6 +75,28 @@ public final class WindLogicTest {
         is(THROW, refused.next(false, 0, true, false), "throw again");
 
         // a sprint jump launches the same way (the run-up is the caller's)
+        // what holds a launch up is told, for the smash log
+        var held = new Launch(Method.STAND);
+        held.next(true, 0, false, false);
+        check("hand".equals(held.held()), "the charge is not in hand yet");
+        held.next(false, 0, true, false);
+        check("air".equals(held.held()), "off the ground");
+        held.next(true, 0, true, true);
+        check("cooldown".equals(held.held()), "the charge is cooling");
+        held.next(true, .2, true, false);
+        check("moving".equals(held.held()), "still sliding");
+        held.next(true, 0, true, false);
+        check("refused".equals(held.held()), "asked for, and not yet gone");
+        held.threw();
+        check(held.held() == null, "gone: nothing holds it");
+
+        // a body brakes until its charge goes, a sprint jump never
+        var braking = new Launch(Method.JUMP);
+        check(braking.stands(), "it has to stand first");
+        braking.threw();
+        check(!braking.stands(), "the push of the burst is not braked");
+        check(!new Launch(Method.SPRINT_JUMP).stands(), "a sprint jump keeps its run-up");
+
         var sprint = new Launch(Method.SPRINT_JUMP, 1);
         is(JUMP, tick(sprint, true), "a sprint jump jumps first");
         is(THROW, tick(sprint, false), "and throws a tick later");
@@ -113,46 +135,46 @@ public final class WindLogicTest {
 
         // a mob that will hit the body before it is off the ground presses it: a hit is a knock, and the launch is lost
         double zombie = .117, vindicator = .27, reach = 1.43;
-        check(WindLogic.pressed(1.4, reach, 0, 0), "in its reach");
-        check(WindLogic.pressed(2.0, reach, zombie, 0), "a zombie two blocks off arrives before the throw");
-        check(!WindLogic.pressed(2.6, reach, zombie, 0), "one further off does not");
-        check(WindLogic.pressed(2.6, reach, vindicator, 0), "a vindicator does");
-        check(!WindLogic.pressed(LAUNCH_GAP, reach, vindicator, 0), "from the launch gap even that one is too late");
-        check(!WindLogic.pressed(2.0, reach, -.2, 0), "nor one backing off");
-        check(WindLogic.pressed(2.6, reach, zombie, .16), "a run at it slides on toward it before the body stands");
-        check(!WindLogic.pressed(2.6, reach, zombie, -.16), "and a run away from it does not");
+        check(WindLogic.pressed(1.4, reach, 0, 0, Ground.ORDINARY), "in its reach");
+        check(WindLogic.pressed(1.85, reach, zombie, 0, Ground.ORDINARY), "a zombie half a block out of reach is there before a standing body is up");
+        check(!WindLogic.pressed(2.6, reach, zombie, 0, Ground.ORDINARY), "one further off does not");
+        check(WindLogic.pressed(2.45, reach, vindicator, 0, Ground.ORDINARY), "a vindicator is there from a block out");
+        check(!WindLogic.pressed(LAUNCH_GAP, reach, vindicator, 0, Ground.ORDINARY), "from the launch gap even that one is too late");
+        check(!WindLogic.pressed(2.0, reach, -.2, 0, Ground.ORDINARY), "nor one backing off");
+        check(WindLogic.pressed(2.1, reach, zombie, .16, Ground.ORDINARY), "a run at it slides on toward it before the body stands");
+        check(!WindLogic.pressed(2.1, reach, zombie, -.16, Ground.ORDINARY), "and a run away from it does not");
 
         // the launch begins at the launch gap, or before a fast mob would press the body on the next tick
-        check(WindLogic.go(LAUNCH_GAP, reach, zombie, false) == Go.LAUNCH, "at the launch gap");
-        check(WindLogic.go(LAUNCH_GAP + .1, reach, zombie, false) == Go.STEP, "a zombie further off is walked at");
+        check(WindLogic.go(LAUNCH_GAP, reach, zombie, false, Ground.ORDINARY) == Go.LAUNCH, "at the launch gap");
+        check(WindLogic.go(LAUNCH_GAP + .1, reach, zombie, false, Ground.ORDINARY) == Go.STEP, "a zombie further off is walked at");
         double corner = reach * Math.sqrt(2);  // a mob's box reaches further along the diagonal
-        check(WindLogic.go(LAUNCH_GAP + .2, corner, vindicator, false) == Go.LAUNCH, "a vindicator on the diagonal is launched at sooner");
-        check(WindLogic.go(8, corner, vindicator, false) == Go.STEP, "but not from anywhere");
-        for (double closing : new double[] {0, zombie, vindicator, .4})
+        check(WindLogic.go(LAUNCH_GAP + .2, corner, .4, false, Ground.ORDINARY) == Go.LAUNCH, "a fast mob on the diagonal is launched at sooner");
+        check(WindLogic.go(8, corner, .4, false, Ground.ORDINARY) == Go.STEP, "but not from anywhere");
+        for (var on : new Ground[] {Ground.ORDINARY, new Ground(.98)}) for (double closing : new double[] {0, zombie, vindicator, .4})
             for (double hits : new double[] {reach, corner, 2.6})
-                for (double from = 8; from < 9; from += .05) {  // both run at each other: the launch comes before the press
+                for (double from = 9; from < 10; from += .05) {  // both run at each other: the launch comes before the press
                     double gap = from;
                     Go go;
-                    while ((go = WindLogic.go(gap, hits, closing, false)) == Go.STEP) gap -= CritForecast.RUN + closing;
+                    while ((go = WindLogic.go(gap, hits, closing, false, on)) == Go.STEP) gap -= CritForecast.RUN + closing;
                     check(go == Go.LAUNCH, "on the flat there is nothing to wait for");
-                    check(!WindLogic.pressed(gap, hits, closing, CritForecast.RUN * CritForecast.GROUND_DRAG),
+                    check(!WindLogic.pressed(gap, hits, closing, CritForecast.RUN * on.drag(), on),
                             "launched in time at a mob walking in at " + closing + " that hits from " + hits + ", first seen at " + from);
                 }
 
         // a step up is a hop: the body cannot launch until it is down again, so the launch goes before it
-        check(WindLogic.go(LAUNCH_GAP + .1, 0, 0, true) == Go.LAUNCH, "a hop that would carry it over the launch gap is not made: launch first");
-        check(WindLogic.go(LAUNCH_GAP + WindLogic.CLIMB_ADVANCE + .1, reach, 0, true) == Go.STEP, "one that lands short of it is made");
-        check(WindLogic.go(6.3, reach, vindicator, true) == Go.HOLD,
+        check(WindLogic.go(LAUNCH_GAP + .1, 0, 0, true, Ground.ORDINARY) == Go.LAUNCH, "a hop that would carry it over the launch gap is not made: launch first");
+        check(WindLogic.go(LAUNCH_GAP + WindLogic.CLIMB_ADVANCE + .1, reach, 0, true, Ground.ORDINARY) == Go.STEP, "one that lands short of it is made");
+        check(WindLogic.go(6.3, reach, vindicator, true, Ground.ORDINARY) == Go.HOLD,
                 "nor does it hop while a vindicator walks in under it: it stands and lets that one come, for from here the launch falls short of one that stops");
-        check(WindLogic.go(6.3, reach, 0, true) == Go.STEP, "and hops on once it no longer comes");
+        check(WindLogic.go(6.3, reach, 0, true, Ground.ORDINARY) == Go.STEP, "and hops on once it no longer comes");
         for (double closing : new double[] {0, zombie, vindicator, .4})
             for (double hits : new double[] {reach, corner, 2.6})
                 for (double from = 12; from < 14; from += .05) {  // a stair of steps, every one of them a hop
                     double gap = from;
                     Go go;
-                    while ((go = WindLogic.go(gap, hits, closing, true)) != Go.LAUNCH)
+                    while ((go = WindLogic.go(gap, hits, closing, true, Ground.ORDINARY)) != Go.LAUNCH)
                         gap -= go == Go.HOLD ? closing : WindLogic.CLIMB_ADVANCE + closing * WindLogic.CLIMB;
-                    check(!WindLogic.pressed(gap, hits, closing, CritForecast.RUN * CritForecast.GROUND_DRAG),
+                    check(!WindLogic.pressed(gap, hits, closing, CritForecast.RUN * CritForecast.GROUND_DRAG, Ground.ORDINARY),
                             "launched in time up a stair at a mob walking in at " + closing + ", first seen at " + from);
                     check(closing > vindicator || gap <= 6, "and near enough to come down on one that stops: " + gap);
                 }
@@ -160,13 +182,16 @@ public final class WindLogicTest {
         check(feet[WindLogic.CLIMB - 2] > 1 && feet[WindLogic.CLIMB - 1] <= 1.03, "a hop onto the next block is down again after CLIMB ticks");
         check(WindLogic.CLIMB_ADVANCE > .7 && WindLogic.CLIMB_ADVANCE < 1.2, "and a block or so further on, for the step stops its run (.76 and 1.2 measured): " + WindLogic.CLIMB_ADVANCE);
 
-        // a body still moving comes to rest further on: the charge must burst on the block under that spot
-        check(WindLogic.slide(0) == 0, "a standing body rests where it is");
-        double at = 0, v = .118;
-        for (int t = 0; t < 40; t++) { at += v; v *= CritForecast.GROUND_DRAG; }
-        check(Math.abs(WindLogic.slide(.118) - at) < 1e-6, "the slide is the walk run out");
-        check(WindLogic.slide(-.118) == -WindLogic.slide(.118), "either way");
+        // Live trial 20261221T131042Z: the body ran onto ice and slid for 15 ticks while the vindicator walked up and hit it.
+        // It brakes there, and it starts further off by as much as braking on that ground takes.
+        var ice = new Ground(.98);
+        double vin = .27, run = .24;
+        check(!WindLogic.pressed(4.5, reach, vin, run, Ground.ORDINARY), "from four and a half blocks off a run stops in time on ordinary ground");
+        check(WindLogic.pressed(4.5, reach, vin, run, ice), "on ice it is too late there");
+        check(!WindLogic.pressed(4.5, reach, vin, 0, ice), "but not for a body that stands");
+        check(WindLogic.go(LAUNCH_GAP + .5, reach, vin, false, Ground.ORDINARY) == Go.STEP, "so on ordinary ground it walks on");
+        check(WindLogic.go(LAUNCH_GAP + .5, reach, vin, false, ice) == Go.LAUNCH, "and on ice it begins to brake");
 
-        check(WindLogic.LAUNCH_WAIT > 20, "the launch cap leaves room for a cooldown");
+                check(WindLogic.LAUNCH_WAIT > 20, "the launch cap leaves room for a cooldown");
     }
 }

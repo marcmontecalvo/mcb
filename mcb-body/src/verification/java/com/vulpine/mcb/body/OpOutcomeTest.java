@@ -109,6 +109,14 @@ public final class OpOutcomeTest {
         check(unsmashed.smashes() == 0 && unsmashed.smashDamage() == 0 && unsmashed.fallTaken() == 0
                 && unsmashed.smashGivenUp().isEmpty(), "no smash keys read as none: " + unsmashed);
 
+        // So does a tally of the foes pushed off with wind charges, in a fight and in an escape.
+        var push = Map.<String, Object>of("tick", 12, "why", "blast", "flew", 2.1);
+        var pushed = settle("fight_done", Map.of("kills", 0, "pushes", 1, "push_log", List.of(push))).fight().orElseThrow().details();
+        check(pushed.pushes() == 1 && pushed.pushLog().equals(List.of(push)), "a push tally is carried: " + pushed);
+        check(unsmashed.pushes() == 0 && unsmashed.pushLog().isEmpty(), "no push keys read as none: " + unsmashed);
+        var ran = settle("escape_done", Map.of("end", "clear", "ticks", 35, "jumps", 5, "pushes", 2, "push_log", List.of(push))).escape().orElseThrow();
+        check(ran.pushes() == 2 && ran.pushLog().equals(List.of(push)), "an escape's too: " + ran);
+
         // Full fight telemetry and fatal died reports (even with only killed_by/hurt_by).
         var chargeRow = new LinkedHashMap<String, Object>();
         chargeRow.put("tick", 24);

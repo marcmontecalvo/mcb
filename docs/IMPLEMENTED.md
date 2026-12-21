@@ -914,6 +914,38 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   `OpOutcomeTest`, `CritForecastTest`; `tests/test_combat_trial.py`, `tests/test_arena_kits.py`, `ui/src/kits.test.ts`. Parity matrix #47. The
   elytra dive is the next lift (slice 9).
 
+## Wind-charge push and Wind Burst (December 21, combat slice 3b)
+
+- **What a player does.** A player with wind charges uses one to throw a creeper off that is about to blow with no way to run,
+  or to knock a mob into lava or over an edge it already stands beside. On open ground they just back away from the
+  creeper. With Wind Burst on the mace they ride the bounce of the first blow into a second, much harder one.
+- **Push.** `WindPush` (pure) reckons the shot, both knocks (the hit's own and the burst's), the foe's flight and where it
+  ends, from the numbers in `COMBAT_MECHANICS_26.3.md` section 16. `WindPusher` throws in a fight and in an escape: at a lit creeper
+  when the body cannot run out of its blast before the fuse is down (`EscapeTask.outruns`), and at any other foe within
+  4.5 blocks when the flight surely ends in the void, lava or a deadly fall. It holds back when a block or someone else is in the
+  way, when the burst would work a door or button, or when the foe would land by another player.
+- **Wind Burst.** `Weapons.bounce` gives the height of a bounce by level; `Tactics.smash` counts the further blows, so the
+  planner launches from a stand (6 blocks) with Wind Burst where a plain mace takes the jump (12). `SmashFlight` follows each bounce.
+- **Footing.** A back step sweeps the whole body for lava, fire and the like (`RouteGeometry.footing`), and a hop is flown to
+  its landing before the jump (`SafeHop`). Before this the body backed or hopped into lava in every fight in a lava ring.
+- **Ice.** `Ground` reckons drag, thrust and stopping from the block's friction. The body brakes with the opposite key
+  before a launch and launches as much sooner as it needs; on ice it used to slide 15 to 20 ticks and launch late or not at all.
+- **A foe struck and knocked off is finished.** The foe last struck stays the target to 16 blocks in view, past the
+  fight's 12; a creeper that slid away on ice used to end the fight `clear`, alive.
+- **Said loudly.** `pushes` and `push_log` in the fight's and the escape's result, `waited` and `bounces` in a `smash_log`
+  row (`BODY_ACTION_OPS.md`). Trial scenes `corridor` and `lava-ring`, weapon part `burst_mace`.
+- **Live (play server, hard difficulty, stone tier, no armor, spots partly on ice, December 21).** Creeper on open ground: sword,
+  axe, and sword with charges 12 of 12, 20 health left, no charge wasted. Creeper in a dead-end corridor: 5 of 5, no damage; the
+  6 creepers pushed in the trials before flew 5.6 to 7.0 blocks and none blew up near the body. Zombie in a lava
+  ring: 8 of 8, 20 health left, two charges thrown and both put the zombie into the lava.
+  Vindicator: mace and Wind Burst mace 3 of 3 each, one smash. Ravager with a Wind Burst mace (level III):
+  3 of 3 in 5 seconds, unhurt: 26 dealt, a bounce of 23.8 blocks (23.6 computed), 74 dealt.
+- **Open.** A ravager with a plain mace and a stone sword, no armor: 0 of 2. The smash takes 42.6 of its 100 health and
+  the bot loses the sword fight after it (no armor: a bite does 18 of its 20 health, so the second one kills). That is the ravager rung of the mob ladder (L3).
+- **Tests.** `WindPushTest`, `GroundTest`, `SafeHopTest`, `WindLogicTest`, `SmashFlightTest`, `SmashLogicTest`,
+  `FightLogicTest`, `EscapeLogicTest`, `CritForecastTest`, `OpOutcomeTest`, `TrialLogicTest`; `RouteGeometryTest`,
+  `WeaponsTest`, `TacticsTest`, `BodySurfaceTest`; `tests/test_combat_trial.py`. Parity matrix #76-79.
+
 ## An axe through its cooldown (December 21, melee forecast)
 
 - **What a player does.** A player with an axe hits, steps back out of the mob's reach while the axe recovers (25 ticks for

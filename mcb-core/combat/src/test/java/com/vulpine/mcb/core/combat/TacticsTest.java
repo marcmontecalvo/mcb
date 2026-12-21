@@ -671,6 +671,20 @@ class TacticsTest {
     }
 
     @Test
+    void aWindBurstMaceIsWorthItsNextBlowsToo() {
+        // a ravager (100 health): a low launch's one blow and a Sharpness V netherite sword's hits are slower than the sword alone, and a
+        // ravager is not met with a sword alone; a mace that throws the body up again strikes on, and wins
+        Map<String, Integer> dense = Map.of(M + "density", 5), burst = Map.of(M + "wind_burst", 3, M + "density", 5);
+        assertNull(smashOf("ravager", maceKit(dense, "netherite_sword"), lifted(5)).tactic(), "no shield: left alone");
+        assertEquals(Style.SMASH, style(smashOf("ravager", maceKit(burst, "netherite_sword"), lifted(5))));
+        assertEquals(Style.MELEE, style(smashOf("zombie", maceKit(burst, "diamond_sword"), lifted(7))), "a fight too short for it stays one");
+    }
+
+    private static Inventory maceKit(Map<String, Integer> enchantments, String sword) {
+        return bag(stack(0, "mace", enchantments), stack(1, sword, Map.of(M + "sharpness", 5)), stack(2, "wind_charge", Map.of()));
+    }
+
+    @Test
     void anOpenerThatDoesNotBeatTheGroundKillIsNotTaken() {
         // a diamond sword's two crits kill a zombie in 12.5 ticks: the lift alone takes longer
         Plan t = smashOf("zombie", inv("mace", "diamond_sword", "wind_charge"), lifted(7));

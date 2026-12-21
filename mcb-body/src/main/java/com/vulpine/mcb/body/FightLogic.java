@@ -187,6 +187,20 @@ final class FightLogic {
         return best;
     }
 
+    /** Blocks off, in view, at which a foe the body has hit is still its own: about the range a mob follows from, so it is not done with the body either. */
+    static final double UNFINISHED = 16;
+
+    /**
+     * The foe the body last hit, while it is in view within {@link #UNFINISHED}; null otherwise. A hit and the step back
+     * after it can put the two further apart than the fight looks (on ice, 13 blocks): it goes back and finishes it.
+     */
+    static Mob unfinished(String struck, List<Mob> mobs, Set<String> neverEngage) {
+        for (var mob : mobs)
+            if (mob.uuid().equals(struck) && !neverEngage.contains(mob.type()) && mob.distance() <= UNFINISHED
+                    && Math.abs(mob.dy()) <= MAX_DY && mob.lineOfSight()) return mob;
+        return null;
+    }
+
     /** Blocks past a stand-off band's far edge the fight still holds its target (a strafe, a step back). */
     static final int KEEP_MARGIN = 3;
     /** The radius bound of the request: the op never scans a wider box. */
@@ -220,6 +234,18 @@ final class FightLogic {
             if (geometry.standable(cell) && geometry.safe(pose, cell, y, .6, offset > 0, MAX_DROP)) return y + offset;
         }
         return null;
+    }
+
+    /**
+     * The step a body at {@code pose} takes toward (dx, dz): 0 no safe cell that way, 1 a walk, 2 a walk and a jump (a
+     * step up). Checked facing the way it goes: a body backing off faces its target, not the ground it backs onto.
+     */
+    static int step(RouteGeometry geometry, RouteMotor.Pose pose, double dx, double dz, double[] anchor, int leash) {
+        int[] dir = direction(dx, dz);
+        double y = Math.rint(pose.y() * 2) / 2;
+        var going = new RouteMotor.Pose(pose.x(), pose.y(), pose.z(), pose.vx(), pose.vz(), yaw(dx, dz), true, pose.food());
+        Double next = stance(geometry, going, (int) Math.floor(pose.x()) + dir[0], y, (int) Math.floor(pose.z()) + dir[1], anchor, leash);
+        return next == null ? 0 : next > y ? 2 : 1;
     }
 
     /**

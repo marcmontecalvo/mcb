@@ -717,6 +717,15 @@ def test_a_group_scene_summons_each_a_block_further_off():
     ]
 
 
+def test_a_mob_in_the_lava_ring_stands_inside_it_with_the_bot():
+    ring = ct.Stage(scene="lava-ring")
+    assert ct.scene("sword", "zombie", stage=ring)["summon"][0]["distance"] == 3
+    other = ct.scene("sword", "zombie", stage=ct.Stage(scene="corridor"))
+    assert other["summon"][0]["distance"] == ct.DISTANCE
+    asked = ct.scene("sword", "zombie", distance=5, stage=ring)
+    assert asked["summon"][0]["distance"] == 5
+
+
 def test_an_animal_is_hunted_alone():
     with pytest.raises(ValueError, match="alone"):
         ct.scene("sword", "pig+zombie")
@@ -1447,15 +1456,22 @@ def test_crew_sizes_are_one_to_eight_and_listed_with_commas():
             ct.parse_crews(bad)
 
 
-def test_every_scene_name_is_accepted_and_the_first_four_are_built():
+def test_every_scene_name_is_accepted_and_the_built_ones_come_first():
     names = (
-        "flat step-4 pool alcove nether-flat fortress end-island end-city "
-        "water-box pit warden-box end-fight"
+        "flat step-4 pool alcove corridor lava-ring nether-flat fortress "
+        "end-island end-city water-box pit warden-box end-fight"
     ).split()
     assert set(ct.SCENES) == set(names)
     for name in names:
         ct.Stage(scene=name).validate(["zombie"])
-    assert ct.BUILT_SCENES == ("flat", "step-4", "pool", "alcove")
+    assert ct.BUILT_SCENES == (
+        "flat",
+        "step-4",
+        "pool",
+        "alcove",
+        "corridor",
+        "lava-ring",
+    )
     with pytest.raises(ValueError, match="scene"):
         ct.Stage(scene="moat").validate(["zombie"])
 
@@ -2977,6 +2993,36 @@ def test_a_mace_and_wind_charges_are_kit_parts():
         {"item": M + "wind_charge", "count": 8},
         {"item": M + "stone_sword", "count": 1},
     ]
+
+
+def test_a_burst_mace_is_the_endgame_kits_mace():
+    assert ct.kit("burst_mace") == [
+        {
+            "item": M + "mace",
+            "count": 1,
+            "enchantments": {
+                M + "density": 5,
+                M + "wind_burst": 3,
+                M + "unbreaking": 3,
+            },
+        }
+    ]
+
+
+def test_the_summary_counts_the_pushes_of_fights_and_escapes():
+    def step(action, **data):
+        return {"type": "defense_step", "data": {"action": action, **data}}
+
+    out = ct.summarize(
+        [
+            step("fight", pushes=2, push_log=[{"why": "blast"}, {"why": "lava"}]),
+            step("escape", pushes=1, push_log=[{"why": "void"}]),
+            step("fight"),
+        ]
+    )
+    assert out["pushes"] == 3
+    assert [row["why"] for row in out["push_log"]] == ["blast", "lava", "void"]
+    assert not [key for key in ct.summarize([step("fight")]) if "push" in key]
 
 
 def test_the_summary_counts_the_smashes_and_says_why_one_was_given_up():

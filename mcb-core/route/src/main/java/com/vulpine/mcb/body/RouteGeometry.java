@@ -56,14 +56,85 @@ public final class RouteGeometry implements RouteMotor.Geometry {
                     // The sensed plate and posts are the stable shape for a body above; beside or inside a column
                     // vanilla gives scaffolding no collision (ScaffoldingBlock.getCollisionShape).
                     if (scaffolding(cell)) continue;
-                    for (var entry : boxes(cell)) {
-                        var box = (List<?>) entry;
-                        if (cx + coordinate(box, 0) < x + radius && cx + coordinate(box, 3) > x - radius
-                                && cz + coordinate(box, 2) < z + radius && cz + coordinate(box, 5) > z - radius
-                                && cy + coordinate(box, 1) < top - 1e-6 && cy + coordinate(box, 4) > bottom + 1e-6) return false;
-                    }
+                    if (meets(cell, cx, cy, cz, x, z, bottom, top)) return false;
                 }
         return true;
+    }
+
+    /** Whether a collision box of this cell reaches into the body column at (x, z) from bottom to top. */
+    private static boolean meets(Map<String, Object> cell, int cx, int cy, int cz, double x, double z, double bottom, double top) {
+        double radius = .3 - 1e-6;
+        for (var entry : boxes(cell)) {
+            var box = (List<?>) entry;
+            if (cx + coordinate(box, 0) < x + radius && cx + coordinate(box, 3) > x - radius
+                    && cz + coordinate(box, 2) < z + radius && cz + coordinate(box, 5) > z - radius
+                    && cy + coordinate(box, 1) < top - 1e-6 && cy + coordinate(box, 4) > bottom + 1e-6) return true;
+        }
+        return false;
+    }
+
+    private interface Cell { boolean test(Map<String, Object> cell, int x, int y, int z); }
+
+    /** Whether some cell the 0.6-wide body column at (x, z) from bottom to top reaches into is one of these. */
+    private boolean any(double x, double z, double bottom, double top, Cell of) {
+        double radius = .3 - 1e-6;
+        for (int cx = (int) Math.floor(x - radius); cx <= Math.floor(x + radius); cx++)
+            for (int cz = (int) Math.floor(z - radius); cz <= Math.floor(z + radius); cz++)
+                for (int cy = (int) Math.floor(bottom + 1e-6); cy < Math.ceil(top - 1e-6); cy++)
+                    if (of.test(cell(cx, cy, cz), cx, cy, cz)) return true;
+        return false;
+    }
+
+    /** A block stands in the body's way there. Unlike {@link #clear}: hazards, water and unknown cells do not stop a body. */
+    boolean blocked(double x, double z, double bottom, double top) {
+        return any(x, z, bottom, top, (cell, cx, cy, cz) -> cell != null && !scaffolding(cell) && meets(cell, cx, cy, cz, x, z, bottom, top));
+    }
+
+    /** A body there is in a cell of lava, fire or another hazard, or in one it knows nothing of. */
+    boolean touchesHazard(double x, double z, double bottom, double top) {
+        return any(x, z, bottom, top, (cell, cx, cy, cz) -> cell == null || harmful(cell));
+    }
+
+    private static boolean harmful(Map<String, Object> cell) {
+        return HAZARDS.contains(cell.get("block")) || String.valueOf(cell.getOrDefault("fluid", "")).contains("lava");
+    }
+
+    /** The ground under a body: how many of its four corners are over a safe floor, and the highest of those (NaN: none). */
+    record Footing(int corners, double floor) {}
+
+    /** What a body at (x, z) with its feet at `feet` comes down on, no deeper than `lowest`. */
+    Footing footing(double x, double z, double feet, double lowest) {
+        int corners = 0;
+        double highest = Double.NaN;
+        for (double ox : CORNERS) for (double oz : CORNERS) {
+            double floor = floorUnder(x + ox, z + oz, feet, lowest);
+            if (Double.isNaN(floor)) continue;
+            corners++;
+            if (!(highest >= floor)) highest = floor;
+        }
+        return new Footing(corners, highest);
+    }
+    private static final double[] CORNERS = {-.299999, .299999};
+
+    /** The first floor under a point, NaN when a hazard or an unknown cell comes before it, or none by `lowest`. */
+    private double floorUnder(double worldX, double worldZ, double feet, double lowest) {
+        int x = (int) Math.floor(worldX), z = (int) Math.floor(worldZ);
+        // a floor's box may stand taller than its cell (a fence): the cell under `lowest` can still carry it
+        for (int y = (int) Math.floor(feet + 1e-6); y >= (int) Math.floor(lowest) - 1; y--) {
+            var cell = cell(x, y, z);
+            if (cell == null || harmful(cell)) return Double.NaN;
+            double top = Double.NaN;
+            var floors = scaffolding(cell) && boxes(cell).isEmpty() ? List.of(List.<Object>of(0, 0, 0, 1, 1, 1)) : boxes(cell);
+            for (var entry : floors) {
+                var box = (List<?>) entry;
+                double height = y + coordinate(box, 4);
+                if (height > feet + 1e-6 || worldX < x + coordinate(box, 0) || worldX > x + coordinate(box, 3)
+                        || worldZ < z + coordinate(box, 2) || worldZ > z + coordinate(box, 5)) continue;
+                if (!(top >= height)) top = height;
+            }
+            if (!Double.isNaN(top)) return top >= lowest - 1e-6 ? top : Double.NaN;
+        }
+        return Double.NaN;
     }
 
     private double support(double worldX, double worldZ, double low, double high) {
@@ -346,12 +417,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
                     Object fluid = cell.getOrDefault("fluid", "minecraft:empty");
                     if (!NO_FLUID.contains(fluid) && !waterFluid(fluid)) return false;
                     if (scaffolding(cell)) continue;
-                    for (var entry : boxes(cell)) {
-                        var box = (List<?>) entry;
-                        if (cx + coordinate(box, 0) < x + radius && cx + coordinate(box, 3) > x - radius
-                                && cz + coordinate(box, 2) < z + radius && cz + coordinate(box, 5) > z - radius
-                                && cy + coordinate(box, 1) < top - 1e-6 && cy + coordinate(box, 4) > bottom + 1e-6) return false;
-                    }
+                    if (meets(cell, cx, cy, cz, x, z, bottom, top)) return false;
                 }
         return true;
     }

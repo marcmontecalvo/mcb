@@ -214,10 +214,9 @@ each): 6.07 blocks standing, 12.09 jumping, 10 ticks (COMBAT_MECHANICS §15, wit
 **Code.**
 - Lift for a smash: `Lift.WIND` in `mcb-core/combat` with the measured height table; `Tactics.step(SMASH)` can then
   smash on flat ground when a wind charge is held. This is the common real-player mace fight.
-- Push: a `UsePicker` use (like a splash potion today): `PUSH` a creeper that has started to swell within 3 blocks
-  (Profiles creeper steps gain it ahead of `HIT_AND_BACK`), or a foe standing within 2 blocks of a drop the body
-  knows is lethal (void in an arena, a lava cell, a 10+ fall). `Guard` gains no new action kind: push is a use
-  inside `FIGHT`.
+- Push (landed in the body, not as a `UsePicker` use: it hangs on ticks and on terrain only the body sees):
+  `WindPusher` throws at a creeper that has started to swell and that the body cannot outrun, or at a foe whose computed
+  flight ends in the void, lava or a deadly fall. It runs in the fight and in the escape. `Guard` gains no action kind.
 - Climb edge: `RoutePlanner` gets a `WIND_JUMP` edge (rise up to the measured height onto a standable cell, no
   blocks placed), priced in ticks plus an item cost like scaffolding (`Abilities` adds `windCharges`). It competes
   with pillar-up; `WalkRules.reserved` keeps the owner's charges out of reach as it does for blocks.
@@ -227,8 +226,8 @@ each): 6.07 blocks standing, 12.09 jumping, 10 ticks (COMBAT_MECHANICS §15, wit
 **Body side.** A `use_pulse` with the charge in hand, pitch set: the controls exist (`BodyRuntime.Controls`
 `pitch_delta`, `use_pulse`, `hotbar_slot`). Needs `Body.cooldown(item)` (C5) and `Pose.fallDistance`.
 
-**Tests.** `WindLogicTest` (pure, `mcb-body`): aim straight down with a jump gives the lift input; a push aims at
-the foe's feet on the far side. `RoutePlannerTest`: a 6-high wall with a wind charge in the bag plans `WIND_JUMP`
+**Tests.** `WindLogicTest` (pure, `mcb-body`): aim straight down with a jump gives the lift input.
+`WindPushTest`: a push aims at the foe's near side (COMBAT_MECHANICS §16) and is flown to its landing. `RoutePlannerTest`: a 6-high wall with a wind charge in the bag plans `WIND_JUMP`
 over a pillar when the pillar costs more; with none held, the pillar. `TacticsTest`: mace + wind charge on flat →
 `SMASH` with `lift WIND`. **Live:** the measurement run (table committed); trial "flat" mace + 8 wind charges vs
 zombie, 10 trials: ≥ 9 killed in ≤ 2 smashes; creeper push: 10 creepers, 0 explosions within 3 blocks of the body;
@@ -435,7 +434,7 @@ From the code and the docs, in order:
 | 0 | **Enchantments + Loyalty trident** (G1, #100) | `InventoryTest`, `TacticsTest` loyal throw, `AttackJobTest`/`GuardLayerTest` real flag; live trident vs skeleton 10 trials ≥ 9 killed, shots > 0, trident back each time |
 | 1 | **Tuning: one avoid list, enchant-aware damage, re-measure** (G2, G3, G4) | `FightLogicTest` guardian never picked; `WeaponsTest` Sharpness/Smite; live: the §13 bow and group cells re-run (10 each) with the fight reports filed; shield vs ravager 10 trials |
 | 2+3 | **Mace opener on a wind-charge launch, then switch** (3.2 as decided, 3.3 lift; push and Wind Burst follow in 3b). One slice: the strike-in-fall core with the perch search removed, plus the measured wind lift | wind self-launch heights measured on play and committed; `WeaponsTest` smash table; `TacticsTest`: mace + charges on flat → `SMASH` lift `WIND` then the sword/axe finisher, no charges → no smash, never a walk to a ledge; `SmashLogicTest`, sim flat wind-smash kill; live flat mace + sword/axe + 8 charges vs zombie and vindicator ≥ 9/10, one smash then the finisher, no fall damage on hits; mace added to kits |
-| 3b | **Wind charges: push and Wind Burst** (3.3) | `WindLogicTest` push; live creeper push 0 near blasts |
+| 3b | **Wind charges: push and Wind Burst** (3.3) | `WindPushTest`; live creeper push 0 near blasts. Done December 21 |
 | 4 | **Movement edges: wind jump, 3-gap, water clutch** (3.7) | `RoutePlannerTest` + goldens for each edge, `PlayerPhysics` sims; live courses (6-high cliff with no block placed, 3-gap 10/10, 20-block clutch 10/10) and the full Q-battery unchanged |
 | 5 | **Riptide** (3.4) | `TacticsTest`, `RoutePlannerTest` with `Sky`; live rain pond fight ≥ 9/10, river leg ≥ 3× the swim |
 | 6 | **Channeling** (3.5) | `TacticsTest` refusals; live storm 10 zombies, no conversions, body never burns |

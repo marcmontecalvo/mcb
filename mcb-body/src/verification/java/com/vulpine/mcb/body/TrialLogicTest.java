@@ -125,11 +125,11 @@ public final class TrialLogicTest {
     }
 
     private static void scenes() {
-        // the ladder's scene names: all twelve accepted, the four L0 builds marked built
-        check(TrialScene.KNOWN.size() == 12 && TrialScene.KNOWN.containsAll(java.util.List.of(
+        // the ladder's scene names and the wind push's two: all accepted, the built ones marked
+        check(TrialScene.KNOWN.size() == 14 && TrialScene.KNOWN.containsAll(java.util.List.of(
                 "flat", "step-4", "pool", "alcove", "nether-flat", "fortress", "end-island", "end-city",
-                "water-box", "pit", "warden-box", "end-fight")), "every scene name of the design is known");
-        check(TrialScene.BUILT.equals(java.util.List.of("flat", "step-4", "pool", "alcove")), "L0 builds four scenes");
+                "water-box", "pit", "warden-box", "end-fight", "corridor", "lava-ring")), "every scene name of the design is known");
+        check(TrialScene.BUILT.equals(java.util.List.of("flat", "step-4", "pool", "alcove", "corridor", "lava-ring")), "the built scenes");
         for (var name : TrialScene.BUILT) {
             check(parse("{\"scene\":\"" + name + "\"}").scene().equals(name), name + " parses");
         }
@@ -212,6 +212,24 @@ public final class TrialLogicTest {
                 "alcove: a roof two blocks above the floor over the body");
         check("minecraft:stone".equals(alcove.get(key(2, 0, 2))) && "minecraft:stone".equals(alcove.get(key(-2, 1, -2))),
                 "alcove: pillars at the corners");
+        var corridor = built(TrialScene.plan("corridor"));
+        for (int dx = 0; dx <= TrialScene.RADIUS; dx++) {
+            check("minecraft:grass_block".equals(corridor.get(key(dx, -1, 0))) && "minecraft:air".equals(corridor.get(key(dx, 0, 0)))
+                    && "minecraft:air".equals(corridor.get(key(dx, 7, 0))), "corridor: an open lane east of the body at " + dx);
+            check("minecraft:stone".equals(corridor.get(key(dx, 2, 1))) && "minecraft:stone".equals(corridor.get(key(dx, 0, -1))),
+                    "corridor: walled three high on both sides at " + dx);
+        }
+        check("minecraft:stone".equals(corridor.get(key(-1, 0, 0))) && "minecraft:stone".equals(corridor.get(key(-1, 2, 0))),
+                "corridor: closed at the body's back");
+        var lava = built(TrialScene.plan("lava-ring"));
+        for (int d = -TrialScene.RADIUS; d <= TrialScene.RADIUS; d++) {
+            boolean ring = Math.abs(d) >= 5 && Math.abs(d) <= 7;
+            for (var at : new String[] {key(d, -1, 0), key(0, -1, d)}) {
+                check((ring ? "minecraft:lava" : "minecraft:grass_block").equals(lava.get(at)), "lava-ring: lava 5 to 7 off, all round: " + at);
+            }
+            if (ring) check("minecraft:stone".equals(lava.get(key(d, -2, 0))), "lava-ring: a stone bed under it");
+        }
+        check("minecraft:lava".equals(lava.get(key(6, -1, 6))) && "minecraft:grass_block".equals(lava.get(key(4, -1, 4))), "lava-ring: a square ring");
         try { TrialScene.plan("fortress"); throw new AssertionError("planned an unbuilt scene"); }
         catch (BodyActions.Fail fail) { check(fail.getMessage().equals("scene_not_built_yet"), fail.getMessage()); }
 

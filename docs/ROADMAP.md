@@ -247,7 +247,9 @@ qualification round is owed for all of it. Where everything stands and what come
    and the Python `markers` are gone (the markers are Java now). Open: the live check scripts moved to `jobs_client.walk` (see IMPLEMENTED) are
    unrun. (The `sections` preset went in chunk D2: there is one awareness profile now.)
    Combat abilities (`design/COMBAT_ABILITIES_2026-12-18.md`, movement half `#118`): slices 0, 1a, 1b and 2+3 (mace
-   opener on a wind-charge launch) done; next 3b (push, Wind Burst) and 4 (wind jump, 3-gap and water-clutch route edges).
+   opener on a wind-charge launch) and 3b (push, Wind Burst) done; next the movement measurements (distance, speed,
+   acceleration and stopping for elytra, Riptide, pearls, wind charges and plain movement on each kind of ground), then
+   4 (wind jump, 3-gap and water-clutch route edges) planned on those numbers.
 9. People building alongside bots: simulator scenarios with the scripted human, then manual
    testing in the lab world.
 10. Then delete the remaining Python build, supply, gather, companion-body and combat

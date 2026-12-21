@@ -77,6 +77,16 @@ final class BodyEntity {
         return entity;
     }
 
+    /**
+     * Tells the server the body's last move, from its feet a tick ago ({@code last}, null for none); returns them now. A
+     * client reports each move, and the server keeps it as the known movement a spear's charge reads (KineticWeapon.getMotion)
+     * and a thrown item takes along; the body has no client.
+     */
+    static Vec3 tellMove(ServerPlayer player, Vec3 last) {
+        if (last != null) player.setKnownMovement(player.position().subtract(last));
+        return player.position();
+    }
+
     /** Why the body may not hit target (ActionLogic.refusal), or null; allowPlayer: a commanded attack (a player may be named). */
     static String refusal(ServerPlayer body, Entity target, boolean allowPlayer) {
         boolean tamed = ActionLogic.pet(target instanceof OwnableEntity owned && owned.getOwnerReference() != null,
@@ -219,6 +229,13 @@ final class BodyEntity {
         }
     }
 
+    /** The body's pose as the terrain checks take it, on the ground. */
+    static RouteMotor.Pose pose(ServerPlayer player) {
+        var velocity = player.getDeltaMovement();
+        return new RouteMotor.Pose(player.getX(), player.getY(), player.getZ(), velocity.x, velocity.z,
+                player.getYRot(), true, player.getFoodData().getFoodLevel());
+    }
+
     // ---- attack_entity
     /**
      * Hits one entity in reach until it dies or leaves reach (the caller walks after it).
@@ -339,6 +356,8 @@ final class BodyEntity {
         /** Health the targets lost while targeted (arrows land ticks after the shot, so it is read per tick). */
         double damage;
         private LivingEntity tracked;
+        /** The foe last struck: still the body's own past the fight's radius (FightLogic.unfinished), or null. */
+        private java.util.UUID struck;
         private float trackedHealth;
         /** Chase: a walk round what blocks the straight step (FightLogic.chase); null while the step is open. */
         static final int CHASE_REPLAN = 20, CHASE_RETRY = 10;
@@ -384,8 +403,10 @@ final class BodyEntity {
         /** The tracked target died since the last look (killed): its killing blow, read from the death. */
         private double killingBlow;
         private boolean trackedDied;
-        /** The body's feet a tick ago: its move, given to the server as the known movement a charge reads. */
+        /** The body's feet a tick ago (tellMove). */
         private Vec3 lastPos;
+        /** The foes knocked off with wind charges. */
+        private final WindPusher pusher;
         /** Lance: the melee weapon has the target (LanceLogic hands back only far out). */
         private boolean lanceMelee;
         /** Lance evidence: ticks per move, and the first FLEE_LOG charge hits (tick, eye gap, last move). */
@@ -397,6 +418,7 @@ final class BodyEntity {
                           java.util.function.Function<ServerPlayer, RouteGeometry.Reader> reader) {
             this.sequence = sequence; this.params = params; this.tactic = tactic; this.requested = requested;
             this.reader = reader;
+            this.pusher = new WindPusher(reader);
             this.reach = FightLogic.reach(params.radius(), tactic.keepMax());
         }
 
@@ -489,18 +511,15 @@ final class BodyEntity {
                             java.util.List<FightLogic.Mob> candidates, java.util.Map<String, LivingEntity> entities) {
             double distance = Math.sqrt(player.distanceToSqr(living));
             candidates.add(FightLogic.seen(living.getUUID().toString(), type, living.getX(), living.getY(), living.getZ(),
-                    new double[] {player.getX(), player.getY(), player.getZ()}, launchedFrom, distance <= reach && player.hasLineOfSight(living)));
+                    new double[] {player.getX(), player.getY(), player.getZ()}, launchedFrom,
+                    distance <= Math.max(reach, FightLogic.UNFINISHED) && player.hasLineOfSight(living)));
             entities.put(living.getUUID().toString(), living);
         }
 
         @Override public String step(ServerPlayer player) {
             ticks++;
             forward = 0; jump = false; sprint = false;
-            // A client reports each move, and the server keeps it as the known movement a spear's charge
-            // reads (KineticWeapon.getMotion); the body has no client, so its last move is given here.
-            Vec3 pos = player.position();
-            if (lastPos != null) player.setKnownMovement(pos.subtract(lastPos));
-            lastPos = pos;
+            lastPos = tellMove(player, lastPos);
             account(player);
             String end = FightLogic.endReason(player.getHealth(), params.floor(), ticks, params.maxTicks());
             if (end != null) return end;
@@ -517,8 +536,16 @@ final class BodyEntity {
             if (requested != null && !entities.containsKey(requested.toString())
                     && player.level().getEntity(requested) instanceof LivingEntity living && living.isAlive())
                 addMob(player, living, typeId(living), candidates, entities);
+            if (struck != null && !entities.containsKey(struck.toString())
+                    && player.level().getEntity(struck) instanceof LivingEntity living && living.isAlive())
+                addMob(player, living, typeId(living), candidates, entities);
+            pusher.watch(player, ticks);
+            // a lit creeper it cannot run from is pushed off before the fight is left for it
+            if (smashing != Smash.LAUNCH && smashing != Smash.AIR
+                    && pusher.push(player, ticks, java.util.List.copyOf(entities.values()), this::pushable)) return null;
             if (FightLogic.avoid(candidates, CombatLogic.fightsCreepers(tactic), params.neverEngage())) return "avoid";
             var pick = FightLogic.pick(requested == null ? null : requested.toString(), candidates, reach, params.neverEngage());
+            if (pick == null && struck != null) pick = FightLogic.unfinished(struck.toString(), candidates, params.neverEngage());
             if (pick == null) { stopDraw(player); return "done"; }
             LivingEntity target = entities.get(pick.uuid());
             if (commandedPlayer && target.getUUID().equals(requested) && refusal(player, target, true) != null) {
@@ -550,6 +577,11 @@ final class BodyEntity {
                 default -> melee(player, target, params.weapon());  // melee and hunt
             }
             return null;
+        }
+
+        /** Whether a foe may be knocked into the void, lava or a drop: not in a hunt, which wants what it leaves. */
+        private boolean pushable(LivingEntity foe) {
+            return !"hunt".equals(tactic.style()) && !params.neverEngage().contains(typeId(foe));
         }
 
         // -- techniques (rules in CombatLogic; game facts in COMBAT_MECHANICS_26.3.md)
@@ -645,7 +677,7 @@ final class BodyEntity {
             if (flatTo(player, target) > STRAIGHT || !player.hasLineOfSight(target)) return false;
             double[] start = {Math.floor(player.getX()), Math.rint(player.getY() * 2) / 2, Math.floor(player.getZ())};
             return FightLogic.open(start, target.getX(), target.getY(), target.getZ(), 2 * STRAIGHT,
-                    FightLogic.steps(new RouteGeometry(reader.apply(player)), player.getFoodData().getFoodLevel(),
+                    FightLogic.steps(geometry(player), player.getFoodData().getFoodLevel(),
                             params.anchor(), params.leash()));
         }
 
@@ -673,10 +705,11 @@ final class BodyEntity {
             int in = stepCode(player, target.getX() - player.getX(), target.getZ() - player.getZ());
             int back = stepCode(player, player.getX() - target.getX(), player.getZ() - target.getZ());
             roomBehind = back == 1;
-            boolean away = roomBehind || EscapeTask.look(player, new RouteGeometry(reader.apply(player)), around, -1).heading() >= 0;
+            boolean away = roomBehind || EscapeTask.look(player, geometry(player), around, -1).heading() >= 0;
             boolean run = player.getFoodData().getFoodLevel() > EscapeLogic.SPRINT_FOOD;
             var plan = CritForecast.plan(critScene(player, target, targetStep),
-                    new CritForecast.Ways(in == 1, in != 0, roomBehind, away, run));
+                    new CritForecast.Ways(SafeHop.hops(geometry(player), pose(player), target.getX() - player.getX(),
+                            target.getZ() - player.getZ(), in == 1, roomBehind), in != 0, roomBehind, away, run));
             if (plan.hop() != null) {
                 air = new Keys(plan.hop().forward, plan.hop().sprint);
                 jump = true; forward = air.forward(); sprint = air.sprint();
@@ -744,7 +777,7 @@ final class BodyEntity {
                 BodyBuild.aim(player, FightLogic.yaw(EscapeLogic.DX[fleeHeading], EscapeLogic.DZ[fleeHeading]), 0);
                 return;
             }
-            var steer = EscapeTask.steer(player, new RouteGeometry(reader.apply(player)), around, fleeHeading);
+            var steer = EscapeTask.steer(player, geometry(player), around, fleeHeading);
             fleeHeading = steer.heading();
             if (fleeHeading < 0) return;
             forward = 1;
@@ -978,6 +1011,7 @@ final class BodyEntity {
         private void strike(ServerPlayer player, LivingEntity target) {
             if (BodyEntity.strike(player, target)) crits++;
             hits++;
+            struck = target.getUUID();
         }
 
         // -- smash: the mace on the way down from a wind-charge launch (rules in WindLogic and SmashLogic;
@@ -1059,14 +1093,16 @@ final class BodyEntity {
             boolean swings = swings(target);
             double reach = swings ? reachOf(target, dx, dz, flat) : 0, closing = swings ? closingOf(player, target, dx, dz, flat) : 0;
             var motion = player.getDeltaMovement();
-            if (swings && WindLogic.pressed(flat, reach, closing, flat > 1e-6 ? (motion.x * dx + motion.z * dz) / flat : 0)) {
+            var ground = ground(player);
+            if (swings && WindLogic.pressed(flat, reach, closing, flat > 1e-6 ? (motion.x * dx + motion.z * dz) / flat : 0, ground)) {
                 // in the body's face it is fought there; only a mace alone still knocks it back for the room to launch
                 if (tactic.melee() != null && CombatLogic.kind(tactic.melee()) != CombatLogic.Kind.MACE) refuseSmash("pressed", flat);
                 melee(player, target, tactic.melee());
                 return;
             }
-            var go = player.onGround() ? WindLogic.go(flat, reach, closing, stepsUp(player, dx, dz)) : WindLogic.Go.STEP;
-            if (go == WindLogic.Go.LAUNCH && !footing(player, WindLogic.slide(motion.x), WindLogic.slide(motion.z))) {
+            var go = player.onGround() ? WindLogic.go(flat, reach, closing, stepsUp(player, dx, dz), ground) : WindLogic.Go.STEP;
+            double speed = motion.horizontalDistance(), slide = speed > 1e-6 ? ground.stop(speed).distance() / speed : 0;
+            if (go == WindLogic.Go.LAUNCH && !footing(player, motion.x * slide, motion.z * slide)) {
                 // it would slide onto a ledge's lip: stop short of it while there is ground under the body, else step off
                 if (footing(player, 0, 0)) { forward = -1; return; }
                 go = WindLogic.Go.STEP;
@@ -1099,6 +1135,11 @@ final class BodyEntity {
             launch(player, target);
         }
 
+        /** The ground under the body: ice has less grip than the rest. */
+        private static Ground ground(ServerPlayer player) {
+            return new Ground(player.level().getBlockState(player.getBlockPosBelowThatAffectsMyMovement()).getBlock().getFriction());
+        }
+
         /** The flat gap the target hits the body within, along the line between them. */
         private static double reachOf(LivingEntity target, double dx, double dz, double flat) {
             return CritForecast.mobReach(target.getBbWidth() / 2, flat > 1e-6 ? dx / flat : 1, flat > 1e-6 ? dz / flat : 0);
@@ -1129,6 +1170,8 @@ final class BodyEntity {
             }
             BodyBuild.aim(player, FightLogic.yaw(lineX, lineZ), WindLogic.PITCH_DOWN);
             player.setSprinting(false);
+            var motion = player.getDeltaMovement();
+            if (player.onGround() && launch.stands()) forward = ground(player).brake(motion.x * lineX + motion.z * lineZ);
             var step = launch.next(player.onGround(), player.getDeltaMovement().horizontalDistance(), WindLogic.CHARGE.equals(heldId(player)),
                     charge != null && player.getCooldowns().isOnCooldown(charge));
             if (step.selectCharge()) BodyBuild.selectItem(player, WindLogic.CHARGE);
@@ -1138,6 +1181,7 @@ final class BodyEntity {
                 launch.threw();
                 flight.threw(ticks);
             }
+            flight.held(launch.held());
         }
 
         /** The fall on the target: the mace in hand, drift toward it, swing on the last tick in reach, then the melee weapon. */
@@ -1242,14 +1286,29 @@ final class BodyEntity {
         /** 0: no safe cell that way; 1: walk; 2: walk and jump (a step up). */
         private int stepCode(ServerPlayer player, double dx, double dz) {
             if (!player.onGround()) return 0;
-            int[] dir = FightLogic.direction(dx, dz);
-            int cx = (int) Math.floor(player.getX()) + dir[0], cz = (int) Math.floor(player.getZ()) + dir[1];
-            double y = Math.rint(player.getY() * 2) / 2;
-            var velocity = player.getDeltaMovement();
-            var pose = new RouteMotor.Pose(player.getX(), player.getY(), player.getZ(), velocity.x, velocity.z,
-                    player.getYRot(), true, player.getFoodData().getFoodLevel());
-            Double next = FightLogic.stance(new RouteGeometry(reader.apply(player)), pose, cx, y, cz, params.anchor(), params.leash());
-            return next == null ? 0 : next > y ? 2 : 1;
+            return FightLogic.step(geometry(player), pose(player), dx, dz, params.anchor(), params.leash());
+        }
+
+        /** The terrain round the body, read once a tick. */
+        private RouteGeometry geometry(ServerPlayer player) {
+            if (terrain == null || terrainTick != ticks) { terrain = new RouteGeometry(reader.apply(player)); terrainTick = ticks; }
+            return terrain;
+        }
+        private RouteGeometry terrain;
+        private int terrainTick;
+
+        /**
+         * Every jump off the ground passes here, whichever technique asked for it: one that would come down off safe
+         * ground (SafeHop) is made without the sprint, or else not at all, and the body goes on at a walk.
+         */
+        private void keepFooting(ServerPlayer player) {
+            if (!jump || !player.onGround()) return;
+            var at = pose(player);
+            double yaw = Math.toRadians(player.getYRot()), ux = -Math.sin(yaw), uz = Math.cos(yaw);
+            boolean run = sprint && forward > 0 && at.food() > EscapeLogic.SPRINT_FOOD;
+            if (SafeHop.lands(geometry(player), at.x(), at.y(), at.z(), at.vx(), at.vz(), ux, uz, forward, run)) return;
+            sprint = false;
+            jump = run && SafeHop.lands(geometry(player), at.x(), at.y(), at.z(), at.vx(), at.vz(), ux, uz, forward, false);
         }
 
         /**
@@ -1279,7 +1338,7 @@ final class BodyEntity {
         }
 
         private void planChase(ServerPlayer player, LivingEntity target) {
-            var steps = FightLogic.steps(new RouteGeometry(reader.apply(player)), player.getFoodData().getFoodLevel(),
+            var steps = FightLogic.steps(geometry(player), player.getFoodData().getFoodLevel(),
                     params.anchor(), params.leash());
             double[] start = {Math.floor(player.getX()), Math.rint(player.getY() * 2) / 2, Math.floor(player.getZ())};
             var search = FightLogic.search(start, target.getX(), target.getY(), target.getZ(), CHASE_RANGE, steps,
@@ -1305,6 +1364,7 @@ final class BodyEntity {
         private static double round1(double v) { return Math.round(v * 10) / 10.0; }
 
         @Override public BodyRuntime.Controls controls(ServerPlayer player, int tick) {
+            keepFooting(player);
             // an item in use (a draw) keeps the body held, so a release of the controls cannot end it
             if (forward == 0 && !jump && !player.isUsingItem()) return null;
             boolean run = sprint && forward > 0 && player.getFoodData().getFoodLevel() > EscapeLogic.SPRINT_FOOD;
@@ -1332,6 +1392,7 @@ final class BodyEntity {
             out.put("flees", flees);
             if (!fleeLog.isEmpty()) out.put("flee_log", fleeLog);
             if (Double.isFinite(closest)) out.put("closest", round1(closest));
+            pusher.report(out);
             if (!lanceMoves.isEmpty()) out.put("lance", new LinkedHashMap<>(lanceMoves));
             if (!chargeLog.isEmpty()) out.put("charge_log", chargeLog);
             if ("smash".equals(tactic.style())) {

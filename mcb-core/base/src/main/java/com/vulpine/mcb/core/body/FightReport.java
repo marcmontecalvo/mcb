@@ -20,7 +20,8 @@ import java.util.Map;
  * @param closest the nearest a target came, in blocks; {@link #NONE} when none was seen
  * @param reason why a failed fight ended (a short code such as {@code low_health}); empty for one that finished
  * @param details extra fight telemetry (health, end, flees, shield raises, typed kills, damage taken, lance log, mace
- *        smashes with the damage they dealt, the fall taken, why a smash was given up, and a row for each launch)
+ *        smashes with the damage they dealt, the fall taken, why a smash was given up, and a row for each launch, the foes
+ *        pushed off with wind charges and a row for each push)
  */
 public record FightReport(int kills, boolean killed, At where, int hits, int crits, double damage, int shots, int ticks,
         double closest, String reason, Details details) {
@@ -34,10 +35,20 @@ public record FightReport(int kills, boolean killed, At where, int hits, int cri
     public record Details(Double health, String end, int flees, int raises, int blockTicks,
             Map<String, Integer> killTypes, Map<String, Double> hurtBy, String killedBy,
             Map<String, Integer> lance, List<Map<String, Object>> chargeLog,
-            int smashes, double smashDamage, double fallTaken, String smashGivenUp, List<Map<String, Object>> smashLog) {
+            int smashes, double smashDamage, double fallTaken, String smashGivenUp, List<Map<String, Object>> smashLog,
+            int pushes, List<Map<String, Object>> pushLog) {
         public static final Details NONE = new Details(null, "", 0, 0, 0, Map.of(), Map.of(), null, Map.of(), List.of());
 
-        /** The telemetry of a fight with no mace smash: nothing smashed, no fall taken, no smash given up. */
+        /** The telemetry of a fight that pushed nothing off. */
+        public Details(Double health, String end, int flees, int raises, int blockTicks,
+                Map<String, Integer> killTypes, Map<String, Double> hurtBy, String killedBy,
+                Map<String, Integer> lance, List<Map<String, Object>> chargeLog,
+                int smashes, double smashDamage, double fallTaken, String smashGivenUp, List<Map<String, Object>> smashLog) {
+            this(health, end, flees, raises, blockTicks, killTypes, hurtBy, killedBy, lance, chargeLog,
+                smashes, smashDamage, fallTaken, smashGivenUp, smashLog, 0, List.of());
+        }
+
+        /** The telemetry of a fight with no mace smash either: nothing smashed, no fall taken, no smash given up. */
         public Details(Double health, String end, int flees, int raises, int blockTicks,
                 Map<String, Integer> killTypes, Map<String, Double> hurtBy, String killedBy,
                 Map<String, Integer> lance, List<Map<String, Object>> chargeLog) {
@@ -52,9 +63,10 @@ public record FightReport(int kills, boolean killed, At where, int hits, int cri
             lance = copyMap(lance);
             chargeLog = copyRows(chargeLog);
             smashLog = copyRows(smashLog);
+            pushLog = copyRows(pushLog);
         }
 
-        private static List<Map<String, Object>> copyRows(List<Map<String, Object>> in) {
+        static List<Map<String, Object>> copyRows(List<Map<String, Object>> in) {
             if (in == null || in.isEmpty()) return List.of();
             List<Map<String, Object>> rows = new ArrayList<>(in.size());
             for (Map<String, Object> entry : in) rows.add(copyMap(entry));
@@ -111,5 +123,7 @@ public record FightReport(int kills, boolean killed, At where, int hits, int cri
         if (details.fallTaken() > 0) out.put("fall_taken", details.fallTaken());
         if (!details.smashGivenUp().isEmpty()) out.put("smash_given_up", details.smashGivenUp());
         if (!details.smashLog().isEmpty()) out.put("smash_log", details.smashLog());
+        if (details.pushes() > 0) out.put("pushes", details.pushes());
+        if (!details.pushLog().isEmpty()) out.put("push_log", details.pushLog());
     }
 }

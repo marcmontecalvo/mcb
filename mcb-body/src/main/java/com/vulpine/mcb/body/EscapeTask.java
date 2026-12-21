@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.body.Hostiles;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -12,7 +13,8 @@ import java.util.function.Function;
 
 /**
  * The escape op: sprint-jump away from every hostile within the radius, new spawns
- * included, until none is within ``clear``. Unlike a walk away (a route to one spot), it
+ * included, until none is within ``clear``; a creeper about to blow that it cannot run from it pushes off with a wind
+ * charge (WindPusher). Unlike a walk away (a route to one spot), it
  * steers each tick: the safe heading with the least hostile pressure (EscapeLogic).
  * Ends done ("clear" or "timeout" in the result), or fails "cornered" when no heading is
  * safe for CORNERED_TICKS. Docs: COMPANION_COMBAT_PLAN_2026-11-23.md section 3.
@@ -30,10 +32,15 @@ final class EscapeTask implements BodyEntity.Task {
     private String end = "clear";
     /** Set by step for controls. */
     private boolean forward, jump, sprint;
+    /** The body's feet a tick ago (BodyEntity.tellMove). */
+    private Vec3 lastPos;
+    /** The mobs knocked off with wind charges. */
+    private final WindPusher pusher;
 
     private EscapeTask(long sequence, EscapeLogic.Params params, Function<ServerPlayer, RouteGeometry.Reader> reader,
                        double x, double z) {
         this.sequence = sequence; this.params = params; this.reader = reader; this.startX = x; this.startZ = z;
+        this.pusher = new WindPusher(reader);
     }
 
     static EscapeTask start(ServerPlayer player, JsonObject request, long sequence,
@@ -47,7 +54,9 @@ final class EscapeTask implements BodyEntity.Task {
     @Override public String step(ServerPlayer player) {
         ticks++;
         jump = false;
+        lastPos = BodyEntity.tellMove(player, lastPos);
         var mobs = new ArrayList<double[]>();
+        var foes = new ArrayList<LivingEntity>();
         nearest = Double.POSITIVE_INFINITY;
         var box = player.getBoundingBox().inflate(params.radius(), FightLogic.MAX_DY, params.radius());
         for (Entity e : player.level().getEntities(player, box)) {
@@ -56,6 +65,7 @@ final class EscapeTask implements BodyEntity.Task {
             double d = Math.sqrt(player.distanceToSqr(e));
             if (d > params.radius()) continue;
             mobs.add(new double[] {e.getX(), e.getZ()});
+            foes.add(living);
             nearest = Math.min(nearest, d);
         }
         clearTicks = nearest > params.clear() ? clearTicks + 1 : 0;
@@ -66,7 +76,13 @@ final class EscapeTask implements BodyEntity.Task {
             end = over;
             return "done";
         }
-        if (!player.onGround()) return null;  // mid-jump: hold the heading taken off on
+        pusher.watch(player, ticks);
+        if (pusher.push(player, ticks, foes, foe -> true)) { forward = false; return null; }
+        if (!player.onGround()) {  // mid-jump: hold the heading taken off on
+            forward = heading >= 0;
+            if (forward) BodyBuild.aim(player, FightLogic.yaw(EscapeLogic.DX[heading], EscapeLogic.DZ[heading]), 0);
+            return null;
+        }
 
         var steer = steer(player, new RouteGeometry(reader.apply(player)), mobs, heading);
         heading = steer.heading();
@@ -85,8 +101,8 @@ final class EscapeTask implements BodyEntity.Task {
     /**
      * Turns a grounded body to the safe heading with the least pressure from {@code mobs} ({x, z} each;
      * EscapeLogic.heading, keeping {@code current} on a tie) and says whether to sprint and jump: a step
-     * up always jumps, a sprint jumps over level ground with headroom. Shared by escape and the fight's
-     * flee from a swelling creeper.
+     * up always jumps, a sprint jumps over level ground with headroom where it comes down safely (SafeHop). Shared by
+     * escape and the fight's flee from a swelling creeper.
      */
     static Steer steer(ServerPlayer player, RouteGeometry geometry, java.util.List<double[]> mobs, int current) {
         var steer = look(player, geometry, mobs, current);
@@ -97,29 +113,35 @@ final class EscapeTask implements BodyEntity.Task {
 
     /** The steer a grounded body would take, without turning to it. */
     static Steer look(ServerPlayer player, RouteGeometry geometry, java.util.List<double[]> mobs, int current) {
-        var velocity = player.getDeltaMovement();
-        var pose = new RouteMotor.Pose(player.getX(), player.getY(), player.getZ(), velocity.x, velocity.z,
-                player.getYRot(), true, player.getFoodData().getFoodLevel());
-        int bx = (int) Math.floor(player.getX()), bz = (int) Math.floor(player.getZ());
-        double y = Math.rint(player.getY() * 2) / 2;
-        boolean[] safe = new boolean[8];
+        return look(BodyEntity.pose(player), geometry, mobs, current);
+    }
+
+    static Steer look(RouteMotor.Pose pose, RouteGeometry geometry, java.util.List<double[]> mobs, int current) {
+        int bx = (int) Math.floor(pose.x()), bz = (int) Math.floor(pose.z());
+        double y = Math.rint(pose.y() * 2) / 2;
+        boolean sprint = EscapeLogic.sprint(pose.food());
+        boolean[] safe = new boolean[8], fast = new boolean[8];  // fast: a sprint jump that way comes down safely
         int[] rise = new int[8];
         for (int h = 0; h < 8; h++) {
             Integer offset = nextCell(geometry, pose, bx, bz, y, h);
             safe[h] = offset != null;
-            rise[h] = offset == null ? 0 : offset;
+            if (offset == null) continue;
+            rise[h] = offset;
+            var hops = SafeHop.hops(geometry, pose, EscapeLogic.DX[h], EscapeLogic.DZ[h], true, false);
+            fast[h] = sprint && hops.contains(CritForecast.Hop.SPRINT);
+            // a step up needs a jump at some pace
+            if (offset > 0) safe[h] = fast[h] || hops.contains(CritForecast.Hop.WALK);
         }
-        int heading = EscapeLogic.heading(player.getX(), player.getZ(), mobs, safe, current);
+        int heading = EscapeLogic.heading(pose.x(), pose.z(), mobs, safe, current);
         if (heading < 0) return new Steer(-1, false, false);
+        if (rise[heading] > 0) return new Steer(heading, fast[heading], true);
+        // a sprint jump gains only over level ground with headroom, a cell and more ahead
         int dx = EscapeLogic.DX[heading], dz = EscapeLogic.DZ[heading];
-        boolean sprint = EscapeLogic.sprint(player.getFoodData().getFoodLevel());
-        if (rise[heading] > 0) return new Steer(heading, sprint, true);  // a step up needs a jump at any pace
-        // sprint-jump only over level ground: the landing is two cells on
-        boolean room = geometry.clear(player.getX(), player.getZ(), y + 1.8, y + 1.8 + JUMP_ROOM)
+        boolean room = geometry.clear(pose.x(), pose.z(), y + 1.8, y + 1.8 + JUMP_ROOM)
                 && geometry.clear(bx + dx + .5, bz + dz + .5, y + 1.8, y + 1.8 + JUMP_ROOM);
         boolean level = rise[heading] == 0
                 && geometry.standable(new RouteMotor.Point(bx + 2 * dx, y, bz + 2 * dz));
-        return new Steer(heading, sprint, EscapeLogic.jump(true, sprint, room, level));
+        return new Steer(heading, sprint, fast[heading] && EscapeLogic.jump(true, sprint, room, level));
     }
 
     /**
@@ -142,6 +164,23 @@ final class EscapeTask implements BodyEntity.Task {
         return null;
     }
 
+    /**
+     * Whether the body gets {@code safe} blocks off a foe at (fx, fz) within {@code run} blocks of running over cells it
+     * can step on, from the ground under it when it is in a hop.
+     */
+    static boolean outruns(RouteGeometry geometry, RouteMotor.Pose pose, double fx, double fz, double safe, double run) {
+        double under = geometry.footing(pose.x(), pose.z(), pose.y(), pose.y() - FightLogic.MAX_DROP).floor();
+        double feet = Math.rint((Double.isNaN(under) ? pose.y() : under) * 2) / 2;
+        int bx = (int) Math.floor(pose.x()), bz = (int) Math.floor(pose.z());
+        var from = new RouteMotor.Pose(pose.x(), feet, pose.z(), pose.vx(), pose.vz(), pose.yaw(), true, pose.food());
+        return WindPush.outruns(pose.x(), feet, pose.z(), fx, fz, safe, run, (x, z, y, heading) -> {
+            // each further step is checked from the cell it is taken from, not from where the body stands now
+            var at = x == bx && z == bz ? from
+                    : new RouteMotor.Pose(x + .5, y, z + .5, 0, 0, pose.yaw(), true, pose.food());
+            return nextCell(geometry, at, x, z, y, heading);
+        });
+    }
+
     @Override public BodyRuntime.Controls controls(ServerPlayer player, int tick) {
         if (!forward && !jump) return null;
         return new BodyRuntime.Controls("native-escape", tick, tick, tick + 2, 2, forward ? 1 : 0, 0, 0, 0, jump,
@@ -156,6 +195,7 @@ final class EscapeTask implements BodyEntity.Task {
         out.put("distance", Math.hypot(player.getX() - startX, player.getZ() - startZ));
         out.put("nearest", Double.isFinite(nearest) ? nearest : null);
         out.put("health", player.getHealth());
+        pusher.report(out);
         return out;
     }
 

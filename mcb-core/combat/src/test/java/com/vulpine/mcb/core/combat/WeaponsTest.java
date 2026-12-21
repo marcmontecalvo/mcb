@@ -263,6 +263,17 @@ class WeaponsTest {
     }
 
     @Test
+    void windBurstThrowsTheAttackerUpByItsLevel() {
+        // wind_burst.json: knockback multiplier 1.2, 1.75, 2.2, then 1.5 + 0.35 a level, straight up from its own feet
+        assertEquals(0, Weapons.bounce(Map.of()), 1e-9);
+        // the body moves by its speed first and only then loses 0.08 and 2% of it
+        assertEquals(8.19, Weapons.bounce(enchanted("wind_burst", 1)), 0.01);
+        assertEquals(15.89, Weapons.bounce(enchanted("wind_burst", 2)), 0.01);
+        assertEquals(23.57, Weapons.bounce(enchanted("wind_burst", 3)), 0.01);
+        assertTrue(Weapons.bounce(enchanted("wind_burst", 4)) > Weapons.bounce(enchanted("wind_burst", 3)));
+    }
+
+    @Test
     void theSmashBonusIsFourADropToThreeThenTwoThenOne() {
         // fall d <= 3: 4d; 3 < d <= 8: 12 + 2(d - 3); d > 8: 22 + (d - 8)
         assertEquals(8.0, Weapons.smash(2, 0), 1e-9);

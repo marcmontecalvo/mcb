@@ -105,6 +105,7 @@ public final class Weapons {
     public static final String BREACH = M + "breach";
     public static final String MACE = M + "mace";
     public static final String DENSITY = M + "density";
+    public static final String WIND_BURST = M + "wind_burst";
     private static final double FALL_ACCEL = 0.08, FALL_DRAG = 0.98;
     /** Armor points the game counts at most (CombatRules clamps the blocked share to 20 of 25). */
     private static final double ARMOR_CAP = 20, ARMOR_SHARE = 25;
@@ -223,6 +224,20 @@ public final class Weapons {
         double unready = mace.damage() * 0.8 * (1 - s * s) + (1 - s) * enchantBonus(enchantments, foe.type());
         return landed(mace, mace.damage() - unready + smash(fall, level(enchantments, DENSITY)), enchantments, foe);
     }
+
+    /**
+     * How high a smash throws its own striker back up: 0 without Wind Burst. The burst goes off at the striker's feet and
+     * pushes it straight up by its knockback multiplier (enchantment/wind_burst.json: 1.2, 1.75, 2.2, then 1.5 + 0.35 a level).
+     */
+    public static double bounce(Map<String, Integer> enchantments) {
+        int level = level(enchantments, WIND_BURST);
+        if (level <= 0) return 0;
+        double v = level <= BURST.length ? BURST[level - 1] : 1.5 + 0.35 * level, up = 0;
+        for (; v > 0; v = (v - FALL_ACCEL) * FALL_DRAG) up += v;
+        return up;
+    }
+
+    private static final double[] BURST = {1.2, 1.75, 2.2};
 
     /** Ticks a body takes to fall {@code blocks} from rest: v = (v + 0.08) x 0.98 a tick, summed until it has gone that far. */
     public static int fallTicks(double blocks) {

@@ -1807,3 +1807,12 @@ doing the rest of the prep, with nothing placed. Wanted (not built):
   covers the way only if the mob keeps walking in; one that stops is missed. So a body that cannot step on in time waits for the mob
   rather than launching from afar.
 
+## A wind charge pushes only where walking away does not do (December 21)
+
+- **Decision.** The bot throws a charge at a creeper only when it cannot run out of the blast in time, and at any other foe
+  only when the computed flight ends it (void, lava, a deadly fall). The body decides this, not the tactic plan.
+- **Why.** On open ground a player backs off from a creeper and keeps the charge; a push there also throws the creeper out of the
+  fight. Whether a push pays hangs on the fuse's tick and the cells under the flight, which only the body sees.
+- **The flight is computed, not a radius.** The design said "a foe within 2 blocks of a drop". A pushed mob flies about 5 blocks,
+  so the body flies the push through the real blocks and throws only when the outcome is sure.
+

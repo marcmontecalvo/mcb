@@ -60,12 +60,14 @@ final class CritForecast {
                  int air, double knock, double mobReach, double ticksToFull, double reach) {}
 
     /**
-     * The ways open to the body. ahead, behind: the next cell toward the target, or away from it, is level or
-     * lower, so a hop that way flies free; in: it can walk in, a step up counting; away: it can get away, round
-     * a step or a wall behind it if need be; run: it can sprint.
+     * The ways open to the body. hops: those that come down on safe ground (SafeHop); in: it can walk in, a step up
+     * counting; behind: the next cell away from the target is level or lower; away: it can get away, round a step or
+     * a wall behind it if need be; run: it can sprint.
      */
-    record Ways(boolean ahead, boolean in, boolean behind, boolean away, boolean run) {
-        static final Ways ALL = new Ways(true, true, true, true, true), NONE = new Ways(false, false, false, false, false);
+    record Ways(java.util.Set<Hop> hops, boolean in, boolean behind, boolean away, boolean run) {
+        static final Ways ALL = new Ways(java.util.EnumSet.allOf(Hop.class), true, true, true, true);
+        /** It stays where it stands. */
+        static final Ways NONE = new Ways(java.util.EnumSet.of(Hop.STAND), false, false, false, false);
     }
 
     /** hop: jump now with it; else step this tick. strikeIn: ticks to the planned strike (-1: none). */
@@ -230,7 +232,7 @@ final class CritForecast {
         if (s.gap() - s.half() > s.reach() + FAR) return new Plan(null, Step.APPROACH, -1);
         java.util.List<Hop> hops = new java.util.ArrayList<>();
         for (var h : Hop.values())
-            if (h.forward == 0 || h.forward < 0 && ways.behind() || h.forward > 0 && ways.ahead() && (!h.sprint || ways.run())) hops.add(h);
+            if (ways.hops().contains(h) && (!h.sprint || ways.run())) hops.add(h);
         int wait = Math.max(1, (int) Math.ceil(s.ticksToFull()) - (FIRST + 1));
         var clear = strike(s, ways, hops, wait, true);
         if (clear != null) return clear;

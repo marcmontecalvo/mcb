@@ -237,6 +237,11 @@ arrow that landed later killed it; a creeper that blew up is removed with health
 `kill_types` (kills by entity type) when it killed; `hurt_by` (the damage the body took, by the direct source's
 entity type, an evoker's fangs not the evoker, else the damage kind; health regained between ticks is not
 counted); `raises` and `block_ticks` (the shield) when it was raised.
+With wind charges in the bag also `pushes` and `push_log` (the first 8: `tick`, `type`, `why` blast/void/lava/drop,
+`gap`, `fuse` for a creeper, `reckoned` and `flew` blocks, `down`, `end_gap`, `gone` when the foe died of it). A
+`smash_log` row also has `waited` (ticks a launch was held, by cause: hand, air, cooldown, moving, refused) and `bounces`
+(one row a Wind Burst: `rise`, `fall`, `dealt`).
+A foe the body struck last stays its target to 16 blocks in view, past `radius`, so a knocked-off foe is finished.
 `_failed`: `{"reason"}` of `low_health`, `timeout`, `avoid`, `unreachable`, `bad_request`, `not_allowed`,
 `not_found`, `busy`, `cancelled:<why>`, `died` (the body died in the fight: the counters so far and
 `killed_by`, the death's own source), plus the `_done` counters but `end` (`Task.failure`), and after a
@@ -253,7 +258,8 @@ the ground it scores the eight headings whose next cell is standable and safe (`
 (the current heading's field x0.9, so it does not jitter), faces it and sprints (food above 6). It jumps over level ground with headroom (a sprint-jump), and
 on any step up. In the air it holds the heading. It ends `done` when no hostile has been within `clear`
 for 20 ticks (`end: "clear"`) or after `max_ticks` (`end: "timeout"`).
-`_done`: `{"end", "ticks", "jumps", "distance", "nearest", "health"}`. `_failed`: `cornered` (no safe
+`_done`: `{"end", "ticks", "jumps", "distance", "nearest", "health"}`, and `pushes` and `push_log` as in `fight`
+(a lit creeper it cannot outrun gets a wind charge). `_failed`: `cornered` (no safe
 heading for 20 ticks; Python then walks away by route), `bad_request`, `busy`, `cancelled:<why>`.
 The observation (`/state`) also carries `time_of_day` (day time modulo 24000).
 

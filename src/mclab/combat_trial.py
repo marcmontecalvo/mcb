@@ -57,7 +57,16 @@ KIT_PARTS = {
     "bow": ("Bow and 64 arrows", "Weapons", "Shoots from range."),
     "trident": ("Trident", "Weapons", "Thrown or held; Loyalty III brings it back."),
     "mace": ("Mace", "Weapons", "Hits hardest from a fall: give it wind charges."),
-    "wind_charge": ("8 wind charges", "Weapons", "Lift the bot for a mace blow."),
+    "burst_mace": (
+        "Wind Burst mace",
+        "Weapons",
+        "Density V, Wind Burst III: each blow throws the bot up for the next.",
+    ),
+    "wind_charge": (
+        "8 wind charges",
+        "Weapons",
+        "Lift the bot for a mace blow; push mobs into lava or off an edge.",
+    ),
     "shield": ("Shield", "Protection", "Blocks hits and arrows."),
     "armor": ("Armor", "Protection", "Helmet, chestplate, leggings and boots."),
     "food": ("Food", "Supplies", "16 cooked beef and 2 golden apples."),
@@ -171,10 +180,10 @@ def kit(
 ) -> list[dict]:
     """The give entries for a kit: a weapon, or several parts joined by ``+``
     (``spear+sword``): one of each, arrows for a bow, Loyalty on a trident, a
-    shield, a mace, ``wind_charge`` (KIT_CHARGES), ``armor`` (a full set), ``food``
-    (FOOD) and ``potions`` (POTIONS, one entry each). The fist is an empty kit of
-    its own; ``all`` is every weapon at once (``all+armor+shield``). Swords, axes
-    and spears are made of ``tier``
+    shield, a mace, ``burst_mace`` (kit E's), ``wind_charge`` (KIT_CHARGES),
+    ``armor`` (a full set), ``food`` (FOOD) and ``potions`` (POTIONS, one entry each).
+    The fist is an empty kit of its own; ``all`` is every weapon at once
+    (``all+armor+shield``). Swords, axes and spears are made of ``tier``
     (WEAPON_TIERS), the armor of ``armor`` (ARMOR_TIERS; default: ``tier``).
     ``I`` and ``E`` are the mob ladder's iron and endgame kits."""
     if weapon == "E":
@@ -204,6 +213,8 @@ def kit(
                         "enchantments": {M + "loyalty": LOYALTY}})  # fmt: skip
         elif part in ("shield", "mace"):
             out.append({"item": M + part, "count": 1})
+        elif part == "burst_mace":
+            out.append(_enchanted("mace", **_E_MACE))
         elif part == "wind_charge":
             out.append({"item": M + part, "count": KIT_CHARGES})
         elif part == "armor":
@@ -246,9 +257,12 @@ def group(cell: str) -> list[str]:
 # The mob ladder's staging (docs/design/MOB_LADDER_2026-12-18.md section 5). Every scene
 # name is accepted on the command line; the host builds ``BUILT_SCENES`` and refuses
 # the rest with "scene_not_built_yet" until the slice that needs one builds it.
-SCENES = ("flat", "step-4", "pool", "alcove", "nether-flat", "fortress", "end-island",
-          "end-city", "water-box", "pit", "warden-box", "end-fight")  # fmt: skip
-BUILT_SCENES = SCENES[:4]
+SCENES = ("flat", "step-4", "pool", "alcove", "corridor", "lava-ring", "nether-flat",
+          "fortress", "end-island", "end-city", "water-box", "pit",
+          "warden-box", "end-fight")  # fmt: skip
+BUILT_SCENES = SCENES[:6]
+# the mob stands inside the ring with the bot, the lava at its back
+SCENE_DISTANCE = {"lava-ring": 3}
 DEFAULT_SCENE = "flat"
 DIMENSIONS = ("overworld", "the_nether", "the_end")
 TIMES = {"noon": DAY, "midnight": 18000}
@@ -342,18 +356,21 @@ def scene(
     *,
     tier: str = DEFAULT_TIER,
     armor: str | None = None,
-    distance: int = DISTANCE,
+    distance: int | None = None,
     time: int = DAY,
     stage: Stage | None = None,
 ) -> dict:
     """The trial op's request for one weapon against one mob or a group of them
     (``group``); each further mob of a group stands a block further off, so they
-    come at the bot in a file rather than stacked in one cell. ``stage`` adds the
-    ladder's scene, dimension, time of day, weather and difficulty; what it leaves
-    at the default is not sent."""
+    come at the bot in a file rather than stacked in one cell. ``distance`` is the
+    first one's, by default the scene's (SCENE_DISTANCE, else DISTANCE). ``stage``
+    adds the ladder's scene, dimension, time of day, weather and difficulty; what it
+    leaves at the default is not sent."""
     mobs = group(mob)
     if len(mobs) > 1 and any(m in ANIMAL_DROPS for m in mobs):
         raise ValueError(f"an animal is hunted alone: {mob!r}")
+    if distance is None:
+        distance = SCENE_DISTANCE.get(stage.scene if stage else None, DISTANCE)
     out = {
         "surface": True,
         "clear": CLEAR,
@@ -395,6 +412,7 @@ def summarize(events: list[dict]) -> dict:
     smash: Counter = Counter()  # mace smashes, their damage and the fall taken
     given_up: Counter = Counter()  # why a smash was not struck
     smash_log: list = []  # each launch: how high it rose, the fall at the blow
+    pushes, push_log = 0, []  # wind charges thrown at mobs, and where each went
     killed_by = None
     for event in events:
         data = event.get("data") or {}
@@ -430,6 +448,10 @@ def summarize(events: list[dict]) -> dict:
             smash.update({k: data[k] for k in SMASH_SUMS if _number(data.get(k))})
             if isinstance(data.get("smash_log"), list):
                 smash_log += data["smash_log"]
+            if _number(data.get("pushes")):
+                pushes += data["pushes"]
+            if isinstance(data.get("push_log"), list):
+                push_log += data["push_log"]
             if data.get("smash_given_up"):
                 given_up[data["smash_given_up"]] += 1
             if data.get("killed_by") is not None:
@@ -451,6 +473,8 @@ def summarize(events: list[dict]) -> dict:
         out["smash_given_up"] = dict(sorted(given_up.items()))
     if smash_log:
         out["smash_log"] = smash_log
+    if pushes:
+        out["pushes"], out["push_log"] = pushes, push_log
     if picks:
         out["picks"] = dict(sorted(picks.items()))
     if kill_types:

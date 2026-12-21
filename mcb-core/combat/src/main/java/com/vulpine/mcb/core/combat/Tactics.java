@@ -295,8 +295,8 @@ public final class Tactics {
     }
 
     /**
-     * The mace as an opener: a wind charge lifts the body, the mace strikes the one blow on the way down, and the quickest
-     * sword or axe finishes. Of the launches there is room for, the one that ends the fight soonest: the higher one
+     * The mace as an opener: a wind charge lifts the body, the mace strikes on the way down, and the quickest sword or axe
+     * finishes. A mace with Wind Burst throws the body up again off each blow, and strikes on until the target is down. Of the launches there is room for, the one that ends the fight soonest: the higher one
      * strikes harder, the lower one is down again sooner. Taken only when that opener plus the finisher kills sooner
      * than {@code ground}, the ticks from the first hit on the ground to the kill. Null unless a mace and a wind charge are held, the scene has room to rise, no teammate is
      * in the splash, the fall passes the smash's minimum and a miss would leave the body at its health floor. The body
@@ -315,6 +315,13 @@ public final class Tactics {
             int air = Weapons.riseTicks(launch.peak()) + Weapons.fallTicks(scene.fall(launch));
             // the mace is drawn as the body leaves the ground, so its swing recovers over the whole flight
             double rest = health - Weapons.smashHit(mace, kit.on(mace), kit.foe(), fall, air);
+            // Wind Burst: the blow throws the body up for the next; a ceiling lower than the bounce only makes that one weaker
+            double bounce = Weapons.bounce(kit.on(mace));
+            if (bounce - STRIKE_SLACK > Weapons.SMASH_MIN_FALL) {
+                int again = Weapons.riseTicks(bounce) + Weapons.fallTicks(bounce);
+                double blow = Weapons.smashHit(mace, kit.on(mace), kit.foe(), bounce - STRIKE_SLACK, again);
+                for (; rest > 0 && blow > 0; rest -= blow) air += again;
+            }
             // the mace finishes when it is alone, or sooner than what else is held
             Weapon finisher = melee == null || rest > 0 && finishTicks(kit, mace, rest) < finishTicks(kit, melee, rest) ? mace : melee;
             double cost = SETUP_TICKS + air + (rest <= 0 ? 0 : finishTicks(kit, finisher, rest));

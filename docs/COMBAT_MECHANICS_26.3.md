@@ -190,6 +190,37 @@ still first (`WindLogic.STILL`).
   a falling body can be hit from 1.95 blocks above a zombie's feet down. Level, along a block axis, that box
   reaches 1.43 blocks centre to centre; on the diagonal, where its corner points, 2.0.
 
+## 16. A wind charge at a foe, and Wind Burst (read from the 26.3 bytecode, Dec 21)
+
+**The throw.** From the eye at 1.5 blocks a tick, inaccuracy 1.0, no gravity; the thrower's own movement is added (its
+height only off the ground). Item cooldown 10 ticks. It bursts where it hits an entity, or .25 off the face of a block.
+
+**A direct hit pushes twice.**
+1. It is a hit: 1 damage of type `wind_charge`, which is not in the `no_knockback` tag, so the ordinary knock comes first.
+   The foe's velocity is halved and .4 added along the flight, times 1 - `KNOCKBACK_RESISTANCE`; on the ground it is lifted
+   to min(.4, half its rise + .4). A shield that blocks it, or a hit within the last ten ticks, skips this one.
+2. Then the burst (`ServerExplosion.hurtEntities`): range f = twice the radius (radius 1.2, so 2.4 blocks), d = the
+   distance from the burst to the feet over f, nothing past 1. The push is the unit line from the burst to the **eye**
+   times (1 - d) x the share seen x 1.22 x (1 - `EXPLOSION_KNOCKBACK_RESISTANCE`), added to the velocity. The thrower
+   is pushed the same way inside 2.4 blocks.
+
+A standing creeper or zombie flies about 5 blocks over level ground (4.5 to 6.5 with the inaccuracy), away from the
+thrower: the charge is aimed at the near side of the body, not past it. A burst also trips doors, trapdoors and buttons.
+
+**Wind Burst** (`enchantment/wind_burst.json`): a mace hit after a fall of 1.5 blocks or more, not flying, sets off a burst of
+radius 3.5 at the attacker with multiplier 1.2, 1.75, 2.2 for I to III. From the push rule a bounce rises 8.2, 15.9 and
+23.6 blocks (`Weapons.bounce`, computed for a body at the burst; live figure in `IMPLEMENTED.md`). The fall is counted
+from the impulse, as after a self-launch.
+
+**Creeper.** It lights with its target within 3 blocks, stands still while it swells for 30 ticks, and stops only when the
+target is more than 7 blocks off or out of sight. Radius 3: damage reaches about 6 blocks, twice that when charged.
+
+**Ice under the feet** (`LivingEntity.getFrictionInfluencedSpeed`). A body keeps friction x .91 of its speed a tick: .546 on
+ordinary ground (.6), .892 on ice (.98). Past .6 the keys push with only .216 / friction^3 of their force: 23% on
+ice. A full sprint is about as fast (.270 against .281 blocks a tick), but a body that lets go slides for a second:
+from a run it stands after 19 ticks, or after 6 when it presses the other way, against 2 on ordinary ground
+(`Ground`).
+
 ## Unverified / caveats
 - Whether a spear hit through the normal entity-interact ATTACK packet (instead of STAB) is rejected: not checked.
 - Whether a connectionless bot ServerPlayer has `handleClientTickEnd` zeroing `lastKnownClientMovement` (affects spear charge speed and sweep check): not checked; set it yourself each tick.

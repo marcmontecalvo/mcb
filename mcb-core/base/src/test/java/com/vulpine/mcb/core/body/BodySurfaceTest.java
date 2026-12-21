@@ -304,6 +304,32 @@ class BodySurfaceTest {
     }
 
     @Test
+    void reportsCarryTheFoesPushedOffWithWindCharges() {
+        Map<String, Object> row = new LinkedHashMap<>(Map.of("why", "blast", "flew", 2.1));
+        FightReport.Details pushed = new FightReport.Details(18.0, "clear", 0, 0, 0, null, null, null, null, null,
+            0, 0, 0, "", null, 3, List.of(row));
+        EscapeReport ran = new EscapeReport("clear", 28, 4, 14.5, 19.2, 11.0, 1, List.of(row));
+        row.clear();
+        Map<String, Object> out = new LinkedHashMap<>();
+        new FightReport(0, false, null, 0, 0, 0, 0, 90, 1.0, "", pushed).putStepFields(out);
+        assertEquals(3, out.get("pushes"));
+        assertEquals(List.of(Map.of("why", "blast", "flew", 2.1)), out.get("push_log"));
+        Map<String, Object> escaped = new LinkedHashMap<>();
+        ran.putStepFields(escaped);
+        assertEquals(1, escaped.get("pushes"));
+        assertEquals(List.of(Map.of("why", "blast", "flew", 2.1)), escaped.get("push_log"));
+
+        // The forms without pushes say none, and write none.
+        assertEquals(0, FightReport.Details.NONE.pushes());
+        assertEquals(List.of(), new EscapeReport("clear", 1, 0, 0, null, 20).pushLog());
+        Map<String, Object> quiet = new LinkedHashMap<>();
+        new EscapeReport("clear", 1, 0, 0, null, 20).putStepFields(quiet);
+        new FightReport(1, true, null).putStepFields(quiet);
+        assertFalse(quiet.containsKey("pushes"));
+        assertFalse(quiet.containsKey("push_log"));
+    }
+
+    @Test
     void escapeReportAndActionHandleRecordEscapeTelemetry() {
         EscapeReport full = new EscapeReport("clear", 28, 4, 14.5, 19.2, 11.0);
         Map<String, Object> out = new LinkedHashMap<>();
