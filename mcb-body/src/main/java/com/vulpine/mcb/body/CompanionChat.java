@@ -51,6 +51,9 @@ final class CompanionChat {
 
     static String broadcast(String speaker, String text) { return "<" + speaker + "> " + text; }
 
+    /** Whether a chat line is a player saying they are ready for the next match. */
+    static boolean saysReady(String text) { return text.strip().equalsIgnoreCase("ready"); }
+
     /** The bot never hears Carpet fake players (itself or any other body). */
     static boolean heard(boolean senderIsFakePlayer) { return !senderIsFakePlayer; }
 

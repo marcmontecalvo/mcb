@@ -141,6 +141,7 @@ public final class ServerJobsTest {
     private static int bodyCount(ServerJobs s, String id) { return snapshot(s, id).getAsJsonArray("bodies").size(); }
 
     public static void main(String[] args) {
+        arenaAttack();
         var hub = hub();
         hub.register("boom", (r, c) -> {
             c.watch(Box.of(new Cell(0, 0, 0), new Cell(1, 1, 1)), (cell, o, n) -> { });
@@ -602,5 +603,31 @@ public final class ServerJobsTest {
         check(EVENT_TYPES.contains("job_ended") && s.jobOf("a").isEmpty(), "it ended: " + EVENT_TYPES);
         check(snapshot(s, "now") != null && snapshot(s, "now").get("status").getAsString().equals("DONE"), "its snapshot is served");
         check(index(s, "finished").equals(List.of("now")) && index(s, "running").isEmpty(), "indexed finished");
+    }
+
+    /** An arena sends a bot in over what it does, and a refused start reaches the match as a refusal. */
+    private static void arenaAttack() {
+        var hub = hub();
+        var targets = new ArrayList<Object>();
+        hub.register("attack", (r, c) -> {
+            targets.add(r.payload().get("target"));
+            return new Plain(r.id());
+        });
+        var s = server(hub);
+        op(s, "job_start", "job_id", "old", "kind", "script", "bodies", List.of("a"), "hold", true);
+        EVENT_TYPES.clear();
+        SeriesBots.begin(s, "arena-1", "a", "pit");
+        check(s.jobOf("a").equals(java.util.Optional.of("arena-1")), "the attack replaces what the bot did: " + s.jobOf("a"));
+        check(targets.equals(List.of(Map.of("arena", "pit"))), "everyone against it in that arena: " + targets);
+        check(EVENT_TYPES.contains("job_started") && snapshot(s, "arena-1") != null, "published at once: " + EVENT_TYPES);
+        NOT_READY.add("b");
+        try {
+            SeriesBots.begin(s, "arena-2", "b", "pit");
+            throw new AssertionError("a body that isn't ready was sent in");
+        } catch (com.vulpine.mcb.core.arena.series.Field.Refused refused) {
+            check(refused.getMessage().equals("body_not_ready: b"), "why: " + refused.getMessage());
+        } finally {
+            NOT_READY.remove("b");
+        }
     }
 }

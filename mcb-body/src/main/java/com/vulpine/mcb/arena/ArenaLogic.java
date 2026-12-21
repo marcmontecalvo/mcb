@@ -21,7 +21,7 @@ public final class ArenaLogic {
 
     /** The ops the arena runtime owns. */
     public static final Set<String> OPS = Set.of("arena_build", "arena_plan", "arena_remove", "arena_list", "arena_status", "arena_start",
-            "arena_stop", "arena_spawn", "arena_op", "arena_kit", "arena_lobby", "arena_kits");
+            "arena_stop", "arena_spawn", "arena_op", "arena_kit", "arena_lobby", "arena_kits", "arena_series");
 
     public static boolean isOperationName(String op) { return OPS.contains(op); }
 
@@ -46,8 +46,10 @@ public final class ArenaLogic {
      * the answers to it (show, close, actionbar, saved), in place of the drawn text; arena_board is gone.
      * 14: arena_lobby (the companion host's reports and results, the lobby's state, an operator's actions): the lobby lives
      * in the mod, which answers players itself and says arena_lobby_wanted when there is work; arena_lobby_view is gone.
+     * 15: arena_series (a series of matches played by the mod: ready wait, kits, starts and the bots' attack jobs), and
+     * arena_lobby's fleet answer carries hunting, the match being played.
      */
-    public static final int PROTOCOL = 14;
+    public static final int PROTOCOL = 15;
 
     /** What happens to a player's inventory when they die. */
     public enum DeathInventory { DROP, CLEAR, KEEP }

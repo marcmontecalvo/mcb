@@ -1,5 +1,6 @@
 package com.vulpine.mcb.arena;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.arena.WaveSpec;
@@ -335,6 +336,35 @@ public final class ArenaRequests {
     public static int[] parseSpawn(JsonObject request) {
         only(request, Set.of("position"));
         return cell(request.get("position"), "position");
+    }
+
+    /** The request without the bridge's own fields: what an {@code arena_series} op asks (core reads the rest). */
+    public static JsonObject bare(JsonObject request) {
+        var out = new JsonObject();
+        for (var field : request.entrySet()) if (!ENVELOPE.contains(field.getKey())) out.add(field.getKey(), field.getValue());
+        return out;
+    }
+
+    /** What dresses someone for a series match: healed, and with a kit, what they carry swapped for it. */
+    public static JsonObject seriesKit(JsonArray kit, boolean wear) {
+        var out = new JsonObject();
+        out.addProperty("heal", true);
+        if (kit != null) {
+            out.add("give", kit.deepCopy());
+            out.addProperty("clear_inventory", true);
+        }
+        if (wear) out.addProperty("wear", true);
+        return out;
+    }
+
+    /** The full ids of a kit's items ({@code "stick"} or {@code {"item": "minecraft:stick", ...}}). */
+    public static Set<String> kitItems(JsonArray kit) {
+        var out = new java.util.LinkedHashSet<String>();
+        for (var entry : kit) {
+            String item = entry.isJsonObject() ? text(entry.getAsJsonObject(), "item") : entry.getAsString();
+            out.add(item.contains(":") ? item : "minecraft:" + item);
+        }
+        return out;
     }
 
     /** {@code operator}: true gives operator status, false takes it away (the envelope's own {@code op} names the op). */

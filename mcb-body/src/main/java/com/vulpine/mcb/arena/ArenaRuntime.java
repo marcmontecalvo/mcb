@@ -1,6 +1,7 @@
 package com.vulpine.mcb.arena;
 
 import com.google.gson.JsonElement;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -15,6 +16,8 @@ import java.io.IOException;
 import java.nio.file.Files;
 import com.vulpine.mcb.core.arena.kit.KitLibrary;
 import com.vulpine.mcb.core.arena.lobby.LobbyRefusal;
+import com.vulpine.mcb.core.arena.series.Field;
+import com.vulpine.mcb.core.arena.series.SeriesDesk;
 import com.vulpine.mcb.core.arena.standings.PlainText;
 import com.vulpine.mcb.core.arena.standings.Seg;
 import com.vulpine.mcb.core.arena.standings.SeriesBoard;
@@ -53,7 +56,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The arena runtime: the registry of arenas, the placing jobs, the matches, and the six ops. It lives for one server run
+ * The arena runtime: the registry of arenas, the placing jobs, the matches and their series, and the arena ops. It lives for one server run
  * (created at SERVER_STARTED, closed at SERVER_STOPPING) and never needs the body: arena ops reach it before the body's
  * identity checks. Everything here runs on the server thread.
  */
@@ -61,6 +64,7 @@ public final class ArenaRuntime {
     private static final Logger LOG = LoggerFactory.getLogger("mcb-arena");
     private static volatile ArenaRuntime active;
     private static volatile ArenaEmit emitter = (type, data) -> { };
+    private static volatile ArenaBots bots;
 
     /** The time one tick may spend placing blocks, across every job. */
     static final long BUDGET_NANOS = 4_000_000L;
@@ -93,12 +97,19 @@ public final class ArenaRuntime {
     private boolean lobbyRebuild;
     /** The kit library: the built-in kits plus the custom ones saved at {@code -Dmcb.arena.kits}. */
     private final KitLibrary kits;
+    /** The series the mod plays itself, one per arena. */
+    private final SeriesDesk series;
+    /** The series match its followers were last told of, by id; null for none. */
+    private String told;
 
     private ArenaRuntime(MinecraftServer server, ArenaRegistry registry, KitLibrary kits) {
         this.server = server;
         this.registry = registry;
         this.kits = kits;
         this.lobby = new ArenaLobby(server, kits, this::emit);
+        this.series = new SeriesDesk(new ArenaField(server, this, () -> bots),
+                request -> require(ArenaRequests.parseStart(request).name()),
+                (id, fault) -> LOG.error("series {} failed", id, fault));
     }
 
     public ArenaLobby lobby() { return lobby; }
@@ -107,6 +118,21 @@ public final class ArenaRuntime {
 
     /** BodyRuntime hands over the event log; until then (or without a bridge) events go nowhere. */
     public static void setEmitter(ArenaEmit emit) { emitter = emit; }
+
+    /** The server that holds the bots hands them over, as it does the event log. */
+    public static void setBots(ArenaBots now) { bots = now; }
+
+    /** A player said they are ready ({@code /mcb ready}, or "ready" in chat); server thread. */
+    public static void heardReady(String player) {
+        var runtime = active;
+        if (runtime != null) runtime.series.heard(player);
+    }
+
+    /** One step of a bot's job; server thread. */
+    public static void jobStep(String jobId, JsonObject step) {
+        var runtime = active;
+        if (runtime != null) runtime.series.step(jobId, step);
+    }
 
     public static boolean handles(String op) { return ArenaLogic.isOperationName(op); }
 
@@ -253,6 +279,7 @@ public final class ArenaRuntime {
                 case "arena_kit" -> data.putAll(kit(request));
                 case "arena_lobby" -> data.putAll(lobbyCall(request));
                 case "arena_kits" -> data.putAll(kits(request));
+                case "arena_series" -> data.putAll(seriesCall(request));
                 default -> throw new ArenaFail("unknown_op", op);
             }
         } catch (ArenaFail fail) {
@@ -268,6 +295,10 @@ public final class ArenaRuntime {
         data.put("request_sequence", sequence);
         if (requestId != null) data.put("request_id", requestId);
         emit(op + "_done", data);
+        runAfterAck();
+    }
+
+    private void runAfterAck() {
         var later = new ArrayList<>(afterAck);
         afterAck.clear();
         later.forEach(Runnable::run);
@@ -399,6 +430,12 @@ public final class ArenaRuntime {
         return Map.of("arenas", out, "protocol", ArenaLogic.PROTOCOL);
     }
 
+    /** The arena's match as {@code arena_status} tells it; null without one. */
+    Map<String, Object> matchStatus(String arena) {
+        var match = matches.get(arena);
+        return match == null ? null : match.status();
+    }
+
     private Map<String, Object> status(JsonObject request) {
         var record = require(ArenaRequests.parseName(request));
         var out = summary(record);
@@ -455,6 +492,18 @@ public final class ArenaRuntime {
         var pads = new LinkedHashMap<String, Integer>();
         record.teams().forEach((team, t) -> pads.put(team, t.pads().size()));
         return pads;
+    }
+
+    /** Starts a match for a series: an {@code arena_start} nobody waits for an answer to. From the tick, never inside an op. */
+    Map<String, Object> startNow(JsonObject request) {
+        afterAck.clear();
+        try {
+            var out = start(request);
+            runAfterAck();
+            return out;
+        } finally {
+            afterAck.clear();
+        }
     }
 
     private Map<String, Object> start(JsonObject request) {
@@ -608,13 +657,17 @@ public final class ArenaRuntime {
     /** Operator status for an online player: an op can use every command (teleporting to an arena included). */
     private Map<String, Object> op(JsonObject request) {
         var req = ArenaRequests.parseOp(request);
-        var player = online(req.player());
+        return setOperator(req.player(), req.op());
+    }
+
+    Map<String, Object> setOperator(String name, boolean op) {
+        var player = online(name);
         var list = server.getPlayerList();
         var who = new net.minecraft.server.players.NameAndId(player.getGameProfile());
         boolean was = list.isOp(who);
-        if (req.op() && !was) list.op(who);
-        if (!req.op() && was) list.deop(who);
-        return Map.of("player", player.getName().getString(), "op", req.op(), "changed", req.op() != was);
+        if (op && !was) list.op(who);
+        if (!op && was) list.deop(who);
+        return Map.of("player", player.getName().getString(), "op", op, "changed", op != was);
     }
 
     /** The kit library's ops: list, get, catalog, check, create, update, delete, duplicate. */
@@ -650,7 +703,28 @@ public final class ArenaRuntime {
         return Map.of("players", given);
     }
 
-    // ---- the series (the board between matches, the standings at its end)
+    // ---- the series (played by the mod, the board between matches, the standings at its end)
+
+    /** {@code arena_series}: starts, reads or stops a series the mod plays (docs/ARENA_RUNTIME.md). */
+    private Map<String, JsonElement> seriesCall(JsonObject request) {
+        try {
+            return series.answer(ArenaRequests.bare(request)).asMap();
+        } catch (Field.Refused refused) {
+            throw ArenaFail.told(refused.getMessage(), refused.issues());
+        } catch (IllegalArgumentException bad) {
+            throw ArenaRequests.bad(bad.getMessage());
+        }
+    }
+
+    /** Plays every series on; the companion host is woken when the match its bots fight in changes. */
+    private void tickSeries() {
+        series.tick();
+        var hunting = series.hunting();
+        String now = hunting == null ? null : hunting.get("match_id").getAsString();
+        if (java.util.Objects.equals(now, told)) return;
+        told = now;
+        emit(ArenaLobby.WANTED, Map.of());
+    }
 
     /** How long a match's own final board stays before the series board replaces it (ticks). */
     static final int SERIES_BOARD_DELAY_TICKS = 100;
@@ -705,10 +779,18 @@ public final class ArenaRuntime {
     private Map<String, JsonElement> lobbyCall(JsonObject request) {
         if (registry.get(ArenaLobbyStations.LOBBY_ARENA) == null) throw new ArenaFail("no_lobby", "this server has no lobby");
         try {
-            return lobby.answer(request);
+            var answer = lobby.answer(request);
+            // Whoever drives the bots follows the match they fight in.
+            if ("fleet".equals(ArenaRequests.text(request, "do"))) answer.put("hunting", hunting());
+            return answer;
         } catch (LobbyRefusal refusal) {
             throw new ArenaFail("bad_request", refusal.getMessage());
         }
+    }
+
+    private JsonElement hunting() {
+        var now = series.hunting();
+        return now == null ? JsonNull.INSTANCE : now;
     }
 
     /** Chat lines for every player in {@code level} and for {@code also} wherever they are; how many heard them. */
@@ -865,14 +947,18 @@ public final class ArenaRuntime {
     }
 
     /** An online player who is not on the death screen: a match's participant, or one to kit. */
-    private ServerPlayer living(String name) {
+    ServerPlayer living(String name) {
         var player = online(name);
         ArenaLogic.requireAlive(player.getName().getString(), player.isDeadOrDying());
         return player;
     }
 
     private Map<String, Object> stop(JsonObject request) {
-        var record = require(ArenaRequests.parseName(request));
+        return stopMatch(ArenaRequests.parseName(request));
+    }
+
+    Map<String, Object> stopMatch(String arena) {
+        var record = require(arena);
         var match = matches.get(record.name());
         if (match == null || !match.running()) throw new ArenaFail("no_match", record.name());
         match.stop("stopped");
@@ -925,6 +1011,7 @@ public final class ArenaRuntime {
                 }
             }
         }
+        tickSeries();
         var lobbyRecord = registry.get(ArenaLobbyStations.LOBBY_ARENA);
         lobby.tick(lobbyRecord, lobbyRecord == null ? null : levelOf(lobbyRecord.dimension()));
     }

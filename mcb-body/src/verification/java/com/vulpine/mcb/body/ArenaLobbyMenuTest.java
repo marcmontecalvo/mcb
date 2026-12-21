@@ -52,7 +52,7 @@ public final class ArenaLobbyMenuTest {
     private static void protocol() {
         check(ArenaLogic.PROTOCOL >= 14, "protocol 14: the lobby itself is the mod's, asked through arena_lobby");
         check(ArenaLogic.isOperationName("arena_lobby") && !ArenaLogic.isOperationName("arena_lobby_view"), "arena_lobby is an arena op");
-        check(ArenaLogic.OPS.size() == 12, "twelve ops (arena_board and arena_recap are gone)");
+        check(!ArenaLogic.isOperationName("arena_board") && !ArenaLogic.isOperationName("arena_recap"), "arena_board and arena_recap are gone");
     }
 
     private static void tokens() {

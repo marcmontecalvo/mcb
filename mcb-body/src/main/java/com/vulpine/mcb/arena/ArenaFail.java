@@ -14,6 +14,13 @@ public final class ArenaFail extends RuntimeException {
 
     public ArenaFail(String reason) { this(reason, null); }
 
+    /** A refusal told as {@code reason: detail}. */
+    public static ArenaFail told(String message, List<String> issues) {
+        int colon = message.indexOf(": ");
+        return colon < 0 ? new ArenaFail(message, null, issues)
+                : new ArenaFail(message.substring(0, colon), message.substring(colon + 2), issues);
+    }
+
     public ArenaFail(String reason, String detail) { this(reason, detail, List.of()); }
 
     public ArenaFail(String reason, String detail, List<String> issues) {

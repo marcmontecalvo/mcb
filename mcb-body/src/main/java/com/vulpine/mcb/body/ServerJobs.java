@@ -172,6 +172,12 @@ final class ServerJobs {
         sync();
     }
 
+    /** Starts a job for the server itself (a {@code job_start} request); throws the op's refusals. */
+    void begin(Map<String, Object> request) {
+        start(request);
+        sync();
+    }
+
     /**
      * Starts a job: {@code when: "queue"} waits for bodies that are busy, {@code replace: true} takes them out of what they
      * do (their queued jobs too), and without either a busy body refuses it.

@@ -38,6 +38,22 @@ public final class ArenaLogicTest {
         throw new AssertionError("accepted: " + label);
     }
 
+    /** What an {@code arena_series} op takes from its request, and how its bots are dressed. */
+    private static void series() {
+        check(ArenaLogic.PROTOCOL >= 15 && ArenaLogic.isOperationName("arena_series"), "protocol 15: the mod plays the series");
+        var bare = ArenaRequests.bare(json("{\"op\":\"arena_series\",\"request_id\":\"r1\",\"body_id\":\"b\",\"sequence\":4,"
+                + "\"schema_version\":1,\"run_id\":\"r\",\"episode_id\":\"e\",\"do\":\"status\",\"id\":\"s1\"}"));
+        check(bare.equals(json("{\"do\":\"status\",\"id\":\"s1\"}")), "the bridge's own fields are left out: " + bare);
+        var kit = JsonParser.parseString("[\"stick\",{\"item\":\"minecraft:bow\",\"count\":1},\"minecraft:stick\"]").getAsJsonArray();
+        check(ArenaRequests.seriesKit(kit, true).equals(json("{\"heal\":true,\"give\":" + kit + ",\"clear_inventory\":true,\"wear\":true}")),
+                "a kit replaces what they carry");
+        check(ArenaRequests.seriesKit(null, false).equals(json("{\"heal\":true}")), "without a kit they keep their own things");
+        check(ArenaRequests.kitItems(kit).equals(java.util.Set.of("minecraft:stick", "minecraft:bow")), "full ids, each once");
+        var told = ArenaFail.told("series_running: pit runs series s1", List.of("x"));
+        check(told.reason.equals("series_running") && told.getMessage().contains("pit runs series s1"), "reason and detail: " + told.getMessage());
+        check(ArenaFail.told("gone", List.of()).reason.equals("gone"), "a reason alone");
+    }
+
     static final String PLAN = "{\"schema\":1,\"name\":\"vault\",\"size\":[8,6,8],"
             + "\"fills\":[{\"from\":[0,0,0],\"to\":[7,5,7],\"block\":\"minecraft:air\"},"
             + "{\"from\":[7,0,7],\"to\":[0,0,0],\"block\":\"minecraft:stone_bricks\"},"
@@ -58,6 +74,7 @@ public final class ArenaLogicTest {
         stats();
         misc();
         cursor();
+        series();
         registry();
         requests();
         spawn();
@@ -486,8 +503,8 @@ public final class ArenaLogicTest {
                 && !ArenaLogic.isOperationName("trial") && !ArenaLogic.isOperationName("arena_bogus"), "the ops the runtime owns");
         check(ArenaLogic.isOperationName("arena_spawn") && ArenaLogic.isOperationName("arena_op")
                 && ArenaLogic.isOperationName("arena_kit"), "the world's spawn, ops and kits");
-        check(ArenaLogic.OPS.size() == 12 && ArenaLogic.isOperationName("arena_lobby") && !ArenaLogic.isOperationName("arena_lobby_view") && ArenaLogic.isOperationName("arena_plan")
-                && ArenaLogic.isOperationName("arena_kits"), "twelve ops, the lobby, the plan and the kit library among them");
+        check(ArenaLogic.OPS.size() == 13 && ArenaLogic.isOperationName("arena_lobby") && !ArenaLogic.isOperationName("arena_lobby_view") && ArenaLogic.isOperationName("arena_plan")
+                && ArenaLogic.isOperationName("arena_kits"), "thirteen ops, the lobby, the plan and the kit library among them");
     }
 
     private static void cursor() {

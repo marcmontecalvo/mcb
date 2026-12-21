@@ -17,6 +17,8 @@ public final class CompanionChatTest {
     }
 
     public static void main(String[] args) {
+        check(CompanionChat.saysReady(" Ready ") && !CompanionChat.saysReady("ready?") && !CompanionChat.saysReady("not ready"),
+                "only the word itself readies a player");
         check(CompanionChat.requireText("hello there").equals("hello there"), "plain text accepted");
         check(CompanionChat.requireText("x".repeat(256)).length() == 256, "256 characters accepted");
         check(rejectsText(""), "empty rejected");

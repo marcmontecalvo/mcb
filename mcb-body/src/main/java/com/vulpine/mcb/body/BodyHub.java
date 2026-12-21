@@ -127,7 +127,7 @@ public final class BodyHub implements AutoCloseable {
         ServerPlaces.watch(places, placesFile);
         this.tender = new CompanionTender(this, server);
         this.jobs = new ServerJobs(launchId, jobHub, jobBodies, worlds, crews,
-                (type, data) -> emitShared(type, "fabric_start", data));
+                (type, data) -> emitJob(type, data));
         this.guard = buildGuard(jobHub, worlds, jobBodies);
         // After the guard: the attack job reads each body's policy from it.
         jobHub.register(com.vulpine.mcb.core.companion.AttackJob.KIND, com.vulpine.mcb.core.companion.AttackJob.factory(
@@ -148,6 +148,7 @@ public final class BodyHub implements AutoCloseable {
         http.start();
         active = this;
         com.vulpine.mcb.arena.ArenaRuntime.setEmitter(this::emitArena);
+        com.vulpine.mcb.arena.ArenaRuntime.setBots(new SeriesBots(this::bodyNamed, jobs, teams));
     }
 
     String launchId() { return launchId; }
@@ -257,6 +258,12 @@ public final class BodyHub implements AutoCloseable {
     /** The id of the body this player is, or null for a real player (or anything else). */
     String bodyIdOf(ServerPlayer player) {
         for (var body : bodies.all()) if (body.owns(player)) return body.bodyId();
+        return null;
+    }
+
+    /** The held body of that name, in any case; null without one. */
+    private BodyRuntime bodyNamed(String name) {
+        for (var body : bodies.all()) if (name.equalsIgnoreCase(body.name())) return body;
         return null;
     }
 
@@ -455,6 +462,14 @@ public final class BodyHub implements AutoCloseable {
         var first = bodies.first();
         record(null, first == null ? "none" : first.runId(), first == null ? "none" : first.episodeId(),
                 first == null ? "none" : first.bodyId(), type, phase, data);
+    }
+
+    /** A job's event for the log; an arena series reads its bots' steps. */
+    private void emitJob(String type, Map<String, Object> data) {
+        emitShared(type, "fabric_start", data);
+        if (type.equals("job_step") && data.get("step") instanceof Map<?, ?> step) {
+            com.vulpine.mcb.arena.ArenaRuntime.jobStep((String) data.get("job_id"), GSON.toJsonTree(step).getAsJsonObject());
+        }
     }
 
     /**
@@ -686,6 +701,7 @@ public final class BodyHub implements AutoCloseable {
             data.put("asked", stop.asked());
         }
         hub.emitShared("player_command", "fabric_start", data);
+        if (sub.equals("ready")) com.vulpine.mcb.arena.ArenaRuntime.heardReady(player.getName().getString());
         if (stop == null) return null;
         stop.stopped().forEach(companion -> hub.jobs.stop(companion.id(), "player_stop"));
         return stop.reply();
@@ -765,6 +781,7 @@ public final class BodyHub implements AutoCloseable {
         data.put("text", CompanionChat.truncate(text));
         addSender(data, player);
         hub.emitShared("player_chat", "fabric_start", data);
+        if (CompanionChat.saysReady(text)) com.vulpine.mcb.arena.ArenaRuntime.heardReady(player.getName().getString());
     }
 
     /** /say: speaks as a body (the one named, else the first; MCB with none), to one online player or to everyone. */
