@@ -361,7 +361,53 @@ public final class BodyRuntime implements AutoCloseable {
         tickBreak();
         tickLeak();
         tickAction();
+        tickRecorder();
     }
+
+    /** The recorder's playlist, when one runs: held for this tick as a motor would (docs/MOVEMENT_RULES.md, script format). */
+    private void tickRecorder() {
+        if (recorder == null || !recorder.playing() || body == null || body.player() == null) return;
+        var held = recorder.next();
+        int tick = server.getTickCount();
+        body.controls(new Controls("move_record", tick - 1, tick, tick + 2, 1, held.forward(), held.strafe(), held.turn(), 0,
+                held.jump(), held.sneak(), held.sprint(), false, false, held.use(), false, 0));
+        expiryTick = tick + 2;
+    }
+
+    /** {@code move_record}: {@code path} and optionally {@code play} ([{ticks, forward, turn, jump, sprint, sneak, use}]) begin a
+     *  recording; {@code stop: true} (or the end of a playlist) writes it. */
+    private void moveRecord(JsonObject request, long sequence) {
+        try {
+            if (request.has("stop") && request.get("stop").getAsBoolean()) { finishRecording(sequence); return; }
+            if (!readyState.equals("ready") || body.player() == null) throw new BodyActions.Fail("body_not_ready");
+            var playlist = new java.util.ArrayList<com.vulpine.mcb.core.body.MoveScript.Held>();
+            if (request.has("play")) for (var element : request.getAsJsonArray("play")) {
+                var step = element.getAsJsonObject();
+                var held = new com.vulpine.mcb.core.body.MoveScript.Held(num(step, "forward"), num(step, "strafe"), num(step, "turn"),
+                        flag(step, "jump"), flag(step, "sprint"), flag(step, "sneak"), flag(step, "use"));
+                for (int i = 0, n = step.has("ticks") ? step.get("ticks").getAsInt() : 1; i < n; i++) playlist.add(held);
+            }
+            recorder = MoveRecorder.start(body.player(), request, playlist);
+            emit("move_record_started", "fabric_start", Map.of("request_sequence", sequence, "play", playlist.size()));
+        } catch (RuntimeException | java.io.IOException error) {
+            emit("move_record_failed", "fabric_start", Map.of("request_sequence", sequence, "reason", String.valueOf(error.getMessage())));
+        }
+    }
+
+    private static double num(JsonObject o, String key) { return o.has(key) ? o.get(key).getAsDouble() : 0; }
+
+    private static boolean flag(JsonObject o, String key) { return o.has(key) && o.get(key).getAsBoolean(); }
+
+    private void finishRecording(long sequence) throws java.io.IOException {
+        if (recorder == null) throw new BodyActions.Fail("not_recording");
+        var done = recorder;
+        recorder = null;
+        if (body != null) { body.release(); expiryTick = -1; }
+        var written = done.write();
+        emit("move_record_done", "fabric_start", Map.of("request_sequence", sequence, "path", written.toString(), "ticks", done.ticks()));
+    }
+
+    private MoveRecorder recorder;
 
     private Map<String,Object> routeStatus() {
         return routeMotor == null ? Map.of("state", "idle") : routeMotor.status();
@@ -591,6 +637,7 @@ public final class BodyRuntime implements AutoCloseable {
             }
             case "dump_knowledge" -> dumpKnowledge(request, sequence);
             case "region_dump" -> regionDump(request, sequence);
+            case "move_record" -> moveRecord(request, sequence);
             case "gather_plan" -> gatherPlan(request, sequence);
             case "places", "place_set", "place_remove" -> placeOp(op, request, sequence);
             case "team_set", "team_clear", "team_note", "directive" -> teamOp(op, request, sequence);
@@ -1046,6 +1093,14 @@ public final class BodyRuntime implements AutoCloseable {
             if (!everReady && (state.equals("resolving_profile") || state.equals("settling")) && body.age() > 600) {
                 body.retire(); readyState = "spawn_timeout";
                 emit("infrastructure_failure", "fabric_end", Map.of("reason", "spawn_timeout"));
+            }
+        }
+        if (recorder != null && body != null && body.player() != null) {
+            recorder.sample(body.player(), body.held());
+            if (recorder.finished()) {
+                try { finishRecording(0); } catch (java.io.IOException | RuntimeException error) {
+                    emit("move_record_failed", "fabric_start", Map.of("request_sequence", 0, "reason", String.valueOf(error.getMessage())));
+                }
             }
         }
         updatePolicySnapshot();

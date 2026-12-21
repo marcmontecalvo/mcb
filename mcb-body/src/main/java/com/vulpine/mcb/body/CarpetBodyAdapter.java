@@ -225,7 +225,16 @@ public final class CarpetBodyAdapter {
         player.setDeltaMovement(Vec3.ZERO);
     }
 
+    /** The controls held right now, as the shared script format keeps them (null when released): what MoveRecorder writes. */
+    private com.vulpine.mcb.core.body.MoveScript.Held heldNow;
+
+    public com.vulpine.mcb.core.body.MoveScript.Held held() {
+        return heldNow == null ? com.vulpine.mcb.core.body.MoveScript.Held.NONE : heldNow;
+    }
+
     public void controls(BodyRuntime.Controls control) {
+        heldNow = new com.vulpine.mcb.core.body.MoveScript.Held(control.forward(), control.strafe(), control.yaw_delta(),
+                control.jump(), control.sprint(), control.sneak(), control.use_hold());
         var pack = pack();
         // Preserve a continuous mining action across renewed holds (do not reset break progress).
         // A body has no client, so the client's input stage is ours (InputStage): use, sneak, crawl and Swift Sneak
@@ -306,6 +315,7 @@ public final class CarpetBodyAdapter {
     }
 
     public void release() {
+        heldNow = null;
         if (player() != null) pack().stopAll();
         mining = false;
         using = false;
