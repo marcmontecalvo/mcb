@@ -48,6 +48,15 @@ public final class InputStage {
     /** Whether the body crawls or crouches, which slows its keys (LocalPlayer.isMovingSlowly). */
     public static boolean slow(boolean sneak, boolean crawling) { return sneak || crawling; }
 
+    /**
+     * The keys to hand a body whose movement the server runs ({@code LivingEntity.applyInput} scales xxa and zza by
+     * {@link #KEY} again): the stage's result already carries the client's {@link #KEY}, so it goes in divided by it
+     * and the body moves by exactly the stage's vector.
+     */
+    public static Result beforeServerScale(Result r) {
+        return new Result(r.forward() / KEY, r.strafe() / KEY, r.sprint());
+    }
+
     public static Result apply(State s) {
         double f = Math.clamp(s.forward(), -1, 1), l = Math.clamp(s.strafe(), -1, 1);
         boolean slow = slow(s.sneak(), s.crawling());

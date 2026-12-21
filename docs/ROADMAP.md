@@ -250,6 +250,8 @@ qualification round is owed for all of it. Where everything stands and what come
    opener on a wind-charge launch) and 3b (push, Wind Burst) done; next the movement measurements (distance, speed,
    acceleration and stopping for elytra, Riptide, pearls, wind charges and plain movement on each kind of ground), then
    4 (wind jump, 3-gap and water-clutch route edges) planned on those numbers.
+   Movement slice A (shared move script, live recorder, simulator replay; key scale fixed) done; slice B (ice, slime,
+   honey, soul sand, currents, potion effects, Depth Strider, then gliding and Riptide) next, plus a swim script.
 9. People building alongside bots: simulator scenarios with the scripted human, then manual
    testing in the lab world.
 10. Then delete the remaining Python build, supply, gather, companion-body and combat

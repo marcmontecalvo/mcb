@@ -39,6 +39,8 @@ public final class RouteMotorTest {
         return Map.of("block","minecraft:stone","collision_boxes",List.of(List.of(0,0,0,1,1,1)),"fluid","minecraft:empty");
     }
     private static final RouteMotor.Policy SWIM=new RouteMotor.Policy(true,true,true,3,true,false);
+    /** A swim without sprint: the depth-band checks are about trimming depth, and a sprint-swim ignores the band (RouteMotorDiveTest). */
+    private static final RouteMotor.Policy SWIM_STEADY=new RouteMotor.Policy(true,false,true,3,true,false);
     private static RouteMotor.Pose wet(double x,double y,double z) {
         return new RouteMotor.Pose(x,y,z,0,0,-90,false,20,true);
     }
@@ -91,7 +93,7 @@ public final class RouteMotorTest {
                 new RouteMotor.Point(2, 2, 0),
                 new RouteMotor.Point(2, 3, 0),
                 new RouteMotor.Point(2, 4, 0),
-                new RouteMotor.Point(2, 5, 0)), SWIM);
+                new RouteMotor.Point(2, 5, 0)), SWIM_STEADY);
         var centerFirst = dive.tick(new RouteMotor.Pose(0.15, 4.9, 0.5, 0, 0, -90, false, 20, true), g);
         check(dive.active() && centerFirst.forward() > 0 && !centerFirst.sneak() && !centerFirst.jump() && !centerFirst.sprint(),
                 "off-center dive column centers horizontally before sneaking down");

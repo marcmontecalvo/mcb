@@ -8,7 +8,7 @@ Past the input stage a body moves by the same server code as a player (`LivingEn
 
 | Rule | Value | Before |
 |---|---|---|
-| Key press scale | x0.98 | Carpet sent 1.0 |
+| Key press scale | x0.98 once. The server scales a body's keys by 0.98 again (`LivingEntity.applyInput`, which a client player never reaches with its own keys), so `InputStage.beforeServerScale` feeds the pack the stage result divided by 0.98 | Carpet sent 1.0; the first fix fed the result straight in and walked 0.98 too slow (found by the script replay) |
 | Using an item (eat, draw bow, block), not riding | keys x0.2 | no slowdown |
 | Sneaking or crawling | keys x `sneaking_speed` (0.3) | crawling not slowed |
 | Swift Sneak (leggings) | `sneaking_speed` = clamp(0.3 + 0.15 per level, 0, 1); levels 1 to 3 give 0.45, 0.6, 0.75 | no effect |
@@ -34,10 +34,16 @@ Because of the 0.8 rule a sneaking body (0.294) cannot sprint, and Swift Sneak I
 
 Gliding, rockets, Riptide, explosion knockback, ice, slime, honey, soul sand, currents, potion and enchantment effects (Speed, Slowness, Jump Boost, Slow Falling, Depth Strider, Soul Speed). Crawling and item use are inputs to `PlayerPhysics` (`crawling`, `using`, `swiftSneak`, `food`) but nothing sets them from a scenario yet.
 
-## One script format (plan, not built)
+## One script format (built)
 
-One JSON-lines file per move: a header (seed, world cell list or region, start state, Java and game version) then one row per tick holding the held controls (forward, strafe, turn, jump, sprint, sneak, use) and, for a recording, the observed state after the tick (pos, velocity, onGround, pose, sprinting, health). The live recorder writes it from `controls()` plus `observe()`; the simulator replays the control columns and reports the first tick where its state differs beyond a tolerance. A recording replays unchanged against the simulator, so every measured move becomes a regression row.
+One JSON-lines file per move (`MoveScript`, mcb-core/base, format `mcb-move-script` v1): a header (game and Java version, seed, start state, world fills, note) then one row per tick holding the held controls (forward, strafe, turn, jump, sprint, sneak, use) and the observed state after the tick (pos, velocity, onGround, pose, sprinting).
+
+- Live recorder: `MoveRecorder` (mcb-body), op `move_record` (listed in `BODY_OPS`), written from `CarpetBodyAdapter.controls` in preTick and sampled in postTick. Driver: `uv run --locked python scripts/record-move.py` records walk, sprint, sneak, back, jump, sprint-jump, turn and stand-jump from a homed, cleared stone floor (`results/moves/<stamp>/<scenario>.jsonl`).
+- Replay: `./mcb-core/gradlew -p mcb-core :sim:replay --args="<file> <posTol> <velTol>"` replays the control columns through `PlayerPhysics` (`MoveReplay`) and prints every differing tick plus `REPLAY ... diffs=.. first=..`. The simulator can also record a script itself; the round trip (sim records, sim replays) is a unit test with zero diffs.
+- Not in the format yet: strafe (the sim has none; a non-zero strafe is rejected), item use from a scenario, a swim scenario.
+
+First live replay found the key scale applied twice (every moving script 0.98x the simulated acceleration; stand-jump already exact). After the fix all eight scripts replay at 0.001 tolerance with zero diffs (max position error 3e-4 on the turn script, 4e-6 elsewhere).
 
 ## Verification status
 
-`InputStageTest` and the mcb-core base and sim suites pass; the mod builds and installs. Live check on the Carpet body (flat lab world, measured per-tick horizontal speed): walk 0.1154, sprint x1.30, sneak x0.300, sneak diagonal x1.414 of sneak forward, eating (`use_hold`) x0.201 of walk, food 6 does not sprint while food 7 does, a sprint into a wall stops every second tick (the held key restarts it), and sneaking in water sinks at about -0.12 per tick against -0.058 idle. Not yet checked live: Swift Sneak (the lab kit cannot enchant), bow draw and blocking slowdown, crawling.
+`InputStageTest` and the mcb-core base and sim suites pass; the mod builds and installs. Scripted live check (above): walk, sprint, sneak, back, jump, sprint-jump, turn and stand-jump replay with zero diffs. Earlier live check on the Carpet body (flat lab world, measured per-tick horizontal speed, taken before the key scale was fed once, so walk read 0.1154 where the vanilla 0.1178 is now recorded): sprint x1.30, sneak x0.300, sneak diagonal x1.414 of sneak forward, eating (`use_hold`) x0.201 of walk, food 6 does not sprint while food 7 does, a sprint into a wall stops every second tick (the held key restarts it), and sneaking in water sinks at about -0.12 per tick against -0.058 idle. Not yet checked live: Swift Sneak (the lab kit cannot enchant), bow draw and blocking slowdown, crawling.

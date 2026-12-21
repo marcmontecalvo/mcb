@@ -247,8 +247,9 @@ public final class CarpetBodyAdapter {
                     self.getAttributeValue(Attributes.SNEAKING_SPEED), self.getFoodData().getFoodLevel(),
                     self.hasEffect(MobEffects.BLINDNESS), self.isFallFlying(), self.isInWater(), self.isUnderWater(),
                     self.isSprinting(), self.horizontalCollision && !self.minorHorizontalCollision, self.isSwimming()));
-            pack.setForward((float) keys.forward());
-            pack.setStrafing((float) keys.strafe());
+            var fed = InputStage.beforeServerScale(keys); // the server scales the keys by 0.98 once more (applyInput)
+            pack.setForward((float) fed.forward());
+            pack.setStrafing((float) fed.strafe());
             pack.setSneaking(false);
             self.setShiftKeyDown(control.sneak());
             pack.setSprinting(keys.sprint());

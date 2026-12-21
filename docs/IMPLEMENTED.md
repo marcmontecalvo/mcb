@@ -1295,3 +1295,8 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
   stuck after a refused friendly hit, match gear kept in the lobby with players able to kill each other there, and
   `arena_stop` that could not end a waiting series (parity rows 71-74).
 - **Known limit.** Matches between bots only repeat exactly; see issue #117.
+
+## Shared move script (issue #118, slice A)
+
+- One JSON-lines move format (`MoveScript`), a live recorder (`move_record` op, `scripts/record-move.py`) and a simulator replayer (`:sim:replay`); details and the replay command in `docs/MOVEMENT_RULES.md`.
+- **Found by the first live replay:** the server scales a body's keys by 0.98 again (`LivingEntity.applyInput`), so the body walked 0.98 too slow; `InputStage.beforeServerScale` feeds the keys back divided by 0.98. All eight recorded scenarios (walk, sprint, sneak, back, jump, sprint-jump, turn, stand-jump) now replay with zero diffs at 0.001.

@@ -7,13 +7,13 @@ runs each scenario through the `move_record` op: the body holds the scenario's c
 results/moves/<stamp>/<scenario>.jsonl (docs/MOVEMENT_RULES.md, "One script format"). Replay one
 through the simulator with:
 
-    gradlew -p mcb-core :sim:replay --args="<file> 0.001 0.001"
+    mcb-core/gradlew -p mcb-core :sim:replay --args="<file> 0.001 0.001"
 """
 
 import argparse
 from datetime import UTC, datetime
 
-from live_common import at, call, feet_cell, results_folder
+from live_common import at, call, feet_cell, kit, results_folder
 
 from mclab.companion_body import end_session, open_bridge, start_session
 from mclab.paths import ROOT
@@ -32,7 +32,11 @@ SCENARIOS = {
     "sneak": [hold(IDLE), hold(30, forward=1, sneak=True), hold(IDLE)],
     "back": [hold(IDLE), hold(20, forward=-1), hold(IDLE)],
     "jump": [hold(IDLE), hold(40, forward=1, jump=True), hold(IDLE)],
-    "sprint-jump": [hold(IDLE), hold(40, forward=1, sprint=True, jump=True), hold(IDLE)],
+    "sprint-jump": [
+        hold(IDLE),
+        hold(40, forward=1, sprint=True, jump=True),
+        hold(IDLE),
+    ],
     "turn": [hold(IDLE), hold(40, forward=1, turn=4.0), hold(IDLE)],
     "stand-jump": [hold(IDLE), hold(1, jump=True), hold(30)],
 }
@@ -58,6 +62,10 @@ def main() -> int:
             print("feet", at(feet, 0, 0, 0), flush=True)
             for name in args.only:
                 path = out / f"{name}.jsonl"
+                # Every scenario starts from the same bare stone floor: home the body, clear the space and
+                # lay the floor under it (a scenario that ran off a ledge must not carry into the next).
+                kit(bridge, at=list(args.start), home=True, clear=[12, 6, 12])
+                bridge.ticks(5)
                 reply = call(
                     bridge,
                     "move_record",
@@ -67,7 +75,13 @@ def main() -> int:
                     radius=args.radius,
                     note=name,
                 )
-                print(name, reply.get("type"), reply.get("ticks"), reply.get("reason"), flush=True)
+                print(
+                    name,
+                    reply.get("type"),
+                    reply.get("ticks"),
+                    reply.get("reason"),
+                    flush=True,
+                )
                 if reply["type"] != "move_record_done":
                     raise RuntimeError(f"{name}: {reply.get('reason')}")
             print(f"MOVES {out}")

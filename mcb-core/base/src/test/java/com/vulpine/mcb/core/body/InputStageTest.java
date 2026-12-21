@@ -87,4 +87,18 @@ class InputStageTest {
         var s = new InputStage.State(1, 0, false, true, false, true, true, 0, 0, false, false, false, false, false, false);
         assertEquals(.98, InputStage.apply(s).forward(), 1e-9);
     }
+
+    @Test
+    void aBodyFedThroughTheServerKeepsTheKeyScaleOnce() {
+        // LivingEntity.applyInput scales xxa and zza by 0.98 again on the server, where a body (no client) gets its keys:
+        // the stage feeds the pack the keys the server will scale back, so the move vector the body moves by is the
+        // stage's own (live walk: 0.98 times too slow when the stage fed its result straight in).
+        var result = InputStage.apply(walk(1, 0));
+        var fed = InputStage.beforeServerScale(result);
+        assertEquals(1.0, fed.forward(), 1e-9);
+        assertEquals(result.forward(), fed.forward() * InputStage.KEY, 1e-9);
+        var diagonal = InputStage.beforeServerScale(InputStage.apply(walk(1, 1)));
+        assertEquals(InputStage.apply(walk(1, 1)).strafe(), diagonal.strafe() * InputStage.KEY, 1e-9);
+        assertEquals(result.sprint(), fed.sprint());
+    }
 }
