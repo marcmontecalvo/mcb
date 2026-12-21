@@ -6,6 +6,7 @@ import carpet.helpers.EntityPlayerActionPack;
 import carpet.patches.EntityPlayerMPFake;
 import carpet.script.utils.Tracer;
 import com.vulpine.mcb.body.mixin.PlayerStateAccessor;
+import com.vulpine.mcb.core.body.InputStage;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
@@ -13,7 +14,9 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.players.NameAndId;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameType;
@@ -225,10 +228,30 @@ public final class CarpetBodyAdapter {
     public void controls(BodyRuntime.Controls control) {
         var pack = pack();
         // Preserve a continuous mining action across renewed holds (do not reset break progress).
-        pack.setForward((float) control.forward());
-        pack.setStrafing((float) control.strafe());
-        pack.setSneaking(control.sneak());
-        pack.setSprinting(control.sprint());
+        // A body has no client, so the client's input stage is ours (InputStage): use, sneak, crawl and Swift Sneak
+        // scale the keys, a diagonal is squared, and a sprint ends on a wall, hunger or wading. Carpet's own sneak
+        // factor would slow the keys a second time, so the pack never sneaks; the shift key is set on the player.
+        var self = player();
+        if (self != null) {
+            var keys = InputStage.apply(new InputStage.State(control.forward(), control.strafe(), control.sneak(),
+                    control.sprint(), self.isVisuallyCrawling(), self.isUsingItem(), self.isPassenger(),
+                    self.getAttributeValue(Attributes.SNEAKING_SPEED), self.getFoodData().getFoodLevel(),
+                    self.hasEffect(MobEffects.BLINDNESS), self.isFallFlying(), self.isInWater(), self.isUnderWater(),
+                    self.isSprinting(), self.horizontalCollision && !self.minorHorizontalCollision, self.isSwimming()));
+            pack.setForward((float) keys.forward());
+            pack.setStrafing((float) keys.strafe());
+            pack.setSneaking(false);
+            self.setShiftKeyDown(control.sneak());
+            pack.setSprinting(keys.sprint());
+            // LocalPlayer.goDownInWater: a sneaking swimmer sinks faster
+            if (control.sneak() && self.isInWater() && self.isAffectedByFluids())
+                self.setDeltaMovement(self.getDeltaMovement().add(0, -InputStage.WATER_DOWN, 0));
+        } else {
+            pack.setForward((float) control.forward());
+            pack.setStrafing((float) control.strafe());
+            pack.setSneaking(control.sneak());
+            pack.setSprinting(control.sprint());
+        }
         pack.turn((float) control.yaw_delta(), (float) control.pitch_delta());
         pack.setSlot(control.hotbar_slot() + 1);
         // Carpet's "once" jump acts only on the ground; swimming up and climbing

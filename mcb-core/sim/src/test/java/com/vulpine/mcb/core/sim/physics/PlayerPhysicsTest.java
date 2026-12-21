@@ -279,4 +279,43 @@ class PlayerPhysicsTest {
         assertTrue(player.takeJumped());
         assertFalse(player.takeJumped());
     }
+
+    private double slideAfter(int ticks, Controls controls) {
+        double from = player.x();
+        run(ticks, controls);
+        return player.x() - from;
+    }
+
+    @Test
+    void usingAnItemSlowsTheWalkToAFifth() {
+        floor(-5, 40);
+        run(30, forward());
+        double walked = slideAfter(10, forward());
+        player.using(true);
+        run(30, forward());
+        double eating = slideAfter(10, forward());
+        assertEquals(.2, eating / walked, .02);
+    }
+
+    @Test
+    void swiftSneakQuickensASneak() {
+        floor(-5, 40);
+        run(30, forward().withSneak(true));
+        double plain = slideAfter(10, forward().withSneak(true));
+        player.swiftSneak(3);
+        run(30, forward().withSneak(true));
+        double swift = slideAfter(10, forward().withSneak(true));
+        assertEquals(.75 / .3, swift / plain, .1);
+    }
+
+    @Test
+    void aSprintEndsWhenTooHungry() {
+        floor(-5, 40);
+        player.food(6);
+        run(5, forward().withSprint(true));
+        assertFalse(player.sprinting());
+        player.food(20);
+        run(5, forward().withSprint(true));
+        assertTrue(player.sprinting());
+    }
 }

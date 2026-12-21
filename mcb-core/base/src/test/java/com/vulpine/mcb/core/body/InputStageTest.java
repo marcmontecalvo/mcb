@@ -1,0 +1,90 @@
+package com.vulpine.mcb.core.body;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+class InputStageTest {
+    private static InputStage.State walk(double forward, double strafe) {
+        return new InputStage.State(forward, strafe, false, false, false, false, false, .3, 20, false, false,
+                false, false, false, false);
+    }
+
+    private static InputStage.State with(InputStage.State s, boolean sneak, boolean crawling, boolean using, int swift) {
+        return new InputStage.State(s.forward(), s.strafe(), sneak, s.sprintHeld(), crawling, using, false, InputStage.sneakSpeed(swift), s.food(),
+                false, false, false, false, s.sprinting(), s.wallHit());
+    }
+
+    @Test
+    void aStraightWalkIsTheKeyScale() {
+        assertEquals(.98, InputStage.apply(walk(1, 0)).forward(), 1e-9);
+    }
+
+    @Test
+    void aPartialKeyKeepsItsSizeSoABrakingBodyCanSlowDown() {
+        assertEquals(.3 * .98, InputStage.apply(walk(.3, 0)).forward(), 1e-9);
+    }
+
+    @Test
+    void eatingDrawingAndBlockingScaleTheKeysByAFifth() {
+        assertEquals(.98 * .2, InputStage.apply(with(walk(1, 0), false, false, true, 0)).forward(), 1e-9);
+    }
+
+    @Test
+    void sneakingAndCrawlingScaleByTheSneakingSpeed() {
+        assertEquals(.98 * .3, InputStage.apply(with(walk(1, 0), true, false, false, 0)).forward(), 1e-9);
+        assertEquals(.98 * .3, InputStage.apply(with(walk(1, 0), false, true, false, 0)).forward(), 1e-9);
+    }
+
+    @Test
+    void swiftSneakRaisesTheSneakSpeedByFifteenHundredthsPerLevelUpToFullSpeed() {
+        assertEquals(.98 * .75, InputStage.apply(with(walk(1, 0), true, false, false, 3)).forward(), 1e-9);
+        assertEquals(.3, InputStage.sneakSpeed(0), 1e-9);
+        assertEquals(.6, InputStage.sneakSpeed(2), 1e-9);
+        assertEquals(1, InputStage.sneakSpeed(5), 1e-9);
+    }
+
+    @Test
+    void aSneakingDiagonalIsNotSlowerThanTheLengthOfItsParts() {
+        var d = InputStage.apply(with(walk(1, 1), true, false, false, 0));
+        double speed = Math.hypot(d.forward(), d.strafe());
+        assertEquals(.98 * .3 * Math.sqrt(2), speed, 1e-9);
+        assertEquals(d.forward(), d.strafe(), 1e-9);
+    }
+
+    @Test
+    void sprintNeedsFoodAForwardPressAndNoUseOrSlowing() {
+        var held = new InputStage.State(1, 0, false, true, false, false, false, .3, 20, false, false, false, false, false, false);
+        assertTrue(InputStage.apply(held).sprint());
+        assertFalse(InputStage.apply(new InputStage.State(1, 0, false, true, false, false, false, .3, 6, false, false, false, false, false, false)).sprint());
+        assertFalse(InputStage.apply(new InputStage.State(1, 0, false, true, false, true, false, .3, 20, false, false, false, false, false, false)).sprint());
+        assertFalse(InputStage.apply(new InputStage.State(1, 0, true, true, false, false, false, .3, 20, false, false, false, false, false, false)).sprint());
+        assertFalse(InputStage.apply(new InputStage.State(1, 0, false, true, false, false, false, .3, 20, true, false, false, false, false, false)).sprint());
+    }
+
+    @Test
+    void aSwimmingBodyKeepsItsSprintAtTheSurfaceAndAgainstABank() {
+        var swim = new InputStage.State(1, 0, false, true, false, false, false, .3, 20, false, false, true, false, true, true, true);
+        assertTrue(InputStage.apply(swim).sprint(), "a sprint begun under water goes on at the surface and at a wall");
+        var out = new InputStage.State(1, 0, false, true, false, false, false, .3, 20, false, false, false, false, true, false, true);
+        assertFalse(InputStage.apply(out).sprint(), "out of the water it is a plain sprint again");
+    }
+
+    @Test
+    void aSprintEndsOnAWallHungerOrWadingButSurvivesUnderwater() {
+        var on = new InputStage.State(1, 0, false, true, false, false, false, .3, 20, false, false, false, false, true, false);
+        assertTrue(InputStage.apply(on).sprint());
+        assertFalse(InputStage.apply(new InputStage.State(1, 0, false, true, false, false, false, .3, 20, false, false, false, false, true, true)).sprint());
+        assertFalse(InputStage.apply(new InputStage.State(1, 0, false, true, false, false, false, .3, 5, false, false, false, false, true, false)).sprint());
+        assertFalse(InputStage.apply(new InputStage.State(1, 0, false, true, false, false, false, .3, 20, false, false, true, false, true, false)).sprint());
+        assertTrue(InputStage.apply(new InputStage.State(1, 0, false, true, false, false, false, .3, 20, false, false, true, true, true, false)).sprint());
+    }
+
+    @Test
+    void aBodyThatRidesIsNotSlowedByUseAndNeedsNoFood() {
+        var s = new InputStage.State(1, 0, false, true, false, true, true, 0, 0, false, false, false, false, false, false);
+        assertEquals(.98, InputStage.apply(s).forward(), 1e-9);
+    }
+}

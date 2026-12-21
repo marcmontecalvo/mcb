@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.sim.physics;
 
 import com.vulpine.mcb.body.FallDamage;
+import com.vulpine.mcb.core.body.InputStage;
 import com.vulpine.mcb.core.item.ItemIds;
 
 /**
@@ -12,7 +13,7 @@ import com.vulpine.mcb.core.item.ItemIds;
 public final class PlayerPhysics extends Mover {
     public static final double WIDTH = .6, HEIGHT = 1.8, EYE = 1.62, STEP = .6;
     private static final double WALK = .1, SPRINT = .13, JUMP = .42, SPRINT_JUMP = .2, GRAVITY = .08, AIR_DRAG = .98;
-    private static final double GROUND_FRICTION = .6, FRICTION = .91, INPUT = .98, SNEAK = .3;
+    private static final double GROUND_FRICTION = .6, FRICTION = .91;
     private static final double AIR_WALK = .02, AIR_SPRINT = .025999999;
     private static final double CLIMB = .2, CLIMB_LIMIT = .15;
     private static final double SWIM = .02, WATER_DRAG = .8, WATER_SPRINT_DRAG = .9, WATER_SINK = GRAVITY / 16, SWIM_UP = .04;
@@ -30,6 +31,9 @@ public final class PlayerPhysics extends Mover {
     /** The height the burst it rides hit it at, {@link #NOWHERE} when it rides none: a fall counts in full. */
     private double launchedFrom = NOWHERE;
     private FallDamage.Body fallBody = FallDamage.Body.HEALTHY;
+    /** What the input stage reads of the body besides its keys. */
+    private int swiftSneak, food = 20;
+    private boolean using, crawling;
 
     public PlayerPhysics(PhysicsWorld world, double x, double y, double z) {
         super(world, x, y, z, WIDTH, HEIGHT, STEP);
@@ -47,12 +51,25 @@ public final class PlayerPhysics extends Mover {
     public boolean sneaking() { return sneaking; }
 
     public boolean sprinting() { return sprinting; }
+    private boolean swimming;
 
     /** The block the body hangs on, by name, or null. */
     public String climbing() { return world().climbable(x(), y(), z()); }
 
     /** What decides a fall's cost right now (the body's health and effects). */
     public void fallBody(FallDamage.Body body) { fallBody = body; }
+
+    /** Swift Sneak level on the leggings (0 to 3). */
+    public void swiftSneak(int level) { swiftSneak = level; }
+
+    /** Food level (sprinting needs more than {@value InputStage#SPRINT_FOOD}). */
+    public void food(int level) { food = level; }
+
+    /** Whether an item is in use (eating, drawing a bow, blocking): the keys are scaled to a fifth. */
+    public void using(boolean held) { using = held; }
+
+    /** Whether the body crawls (swimming pose out of water): its keys are slowed like a sneak. */
+    public void crawling(boolean on) { crawling = on; }
 
     /** Health lost to landings since the last call. */
     public double takeDamage() {
@@ -131,10 +148,14 @@ public final class PlayerPhysics extends Mover {
         if (jumpDelay > 0) jumpDelay--;
         yaw += controls.turn();
         sneaking = controls.sneak();
-        sprinting = controls.sprint();
         waterDepth = world().waterOver(box());
+        // the client's input stage: use, sneak and crawl slow the keys, and a sprint ends on a wall, hunger or wading
+        var keys = InputStage.apply(new InputStage.State(controls.forward(), 0, sneaking, controls.sprint(), crawling, using,
+                false, InputStage.sneakSpeed(swiftSneak), food, false, false, inWater(), eyeInWater(), sprinting, horizontalCollision(), swimming));
+        sprinting = keys.sprint();
+        swimming = sprinting && inWater() && (swimming || eyeInWater());
         settleSpeed();
-        double forward = controls.forward() * (sneaking ? SNEAK : 1) * INPUT;
+        double forward = keys.forward();
         jump(controls.jump());
         if (inWater()) {
             swim(forward);

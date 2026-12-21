@@ -1,0 +1,96 @@
+package com.vulpine.mcb.core.body;
+
+/**
+ * The vanilla client's input stage ({@code LocalPlayer.modifyInput} and the sprint rules of {@code aiStep}), which a
+ * server-side body skips because it has no client. A real player's keys pass through it before any movement code sees them;
+ * the body's keys must pass through the same numbers, or it walks, sneaks and sprints where a player could not.
+ * Pure arithmetic with no game types, so the mod's body and the simulator share one copy (formulas: docs/MOVEMENT_RULES.md).
+ */
+public final class InputStage {
+    private InputStage() {}
+
+    /** Attribute minecraft:sneaking_speed base value. */
+    public static final double SNEAK_BASE = .3;
+    /** Swift Sneak adds this much to the sneaking speed per level (leggings, levels 1 to 3); the attribute is clamped to 0..1. */
+    public static final double SWIFT_SNEAK_PER_LEVEL = .15;
+    /** Every key press is scaled by this (the client's 0.98). */
+    public static final double KEY = .98;
+    /** Using an item (eating, drawing a bow, blocking) scales the keys by this unless the body rides. */
+    public static final double USING = .2;
+    /** Sprinting needs more food than this (hunger 6, three drumsticks). */
+    public static final int SPRINT_FOOD = 6;
+    /** A forward key must reach this to start or keep a sprint (the 0.98 press passes, a sneaking one does not). */
+    public static final double SPRINT_IMPULSE = .8;
+    /** Every tick a body sinks this much more while sneaking in water (LocalPlayer's goDownInWater). */
+    public static final double WATER_DOWN = .04;
+
+    /** What the body holds and what it stands in. forward and strafe are keys, -1 to 1; sneakSpeed is the sneaking-speed attribute. */
+    public record State(double forward, double strafe, boolean sneak, boolean sprintHeld, boolean crawling,
+                        boolean using, boolean riding, double sneakSpeed, int food, boolean blind, boolean gliding,
+                        boolean inWater, boolean underWater, boolean sprinting, boolean wallHit, boolean swimming) {
+        /** A state of a body that is not swimming. */
+        public State(double forward, double strafe, boolean sneak, boolean sprintHeld, boolean crawling, boolean using,
+                     boolean riding, double sneakSpeed, int food, boolean blind, boolean gliding, boolean inWater,
+                     boolean underWater, boolean sprinting, boolean wallHit) {
+            this(forward, strafe, sneak, sprintHeld, crawling, using, riding, sneakSpeed, food, blind, gliding, inWater,
+                    underWater, sprinting, wallHit, false);
+        }
+    }
+
+    /** The move vector the movement code gets (forward, strafe) and whether the body sprints this tick. */
+    public record Result(double forward, double strafe, boolean sprint) {}
+
+    /** The sneaking-speed attribute under {@code swiftSneakLevel}. */
+    public static double sneakSpeed(int swiftSneakLevel) {
+        return Math.clamp(SNEAK_BASE + SWIFT_SNEAK_PER_LEVEL * swiftSneakLevel, 0, 1);
+    }
+
+    /** Whether the body crawls or crouches, which slows its keys (LocalPlayer.isMovingSlowly). */
+    public static boolean slow(boolean sneak, boolean crawling) { return sneak || crawling; }
+
+    public static Result apply(State s) {
+        double f = Math.clamp(s.forward(), -1, 1), l = Math.clamp(s.strafe(), -1, 1);
+        boolean slow = slow(s.sneak(), s.crawling());
+        double scale = KEY;
+        if (s.using() && !s.riding()) scale *= USING;
+        if (slow) scale *= s.sneakSpeed();
+        double vf = f * scale, vl = l * scale;
+        double vlen = Math.hypot(vf, vl);
+        if (vlen > 0) {
+            // Square movement (modifyInputSpeedForSquareMovement): the vector may reach out to the edge of the unit
+            // square in its direction, so a sneaking diagonal keeps the length of its two parts.
+            double uf = vf / vlen, ul = vl / vlen;
+            double a = Math.abs(uf), b = Math.abs(ul);
+            double ratio = b > a ? a / b : b / a;
+            double g = Math.min(vlen, Math.sqrt(1 + ratio * ratio));
+            vf = uf * g;
+            vl = ul * g;
+        }
+        return new Result(vf, vl, sprint(s, f));
+    }
+
+    /**
+     * Whether the body sprints this tick. It may start with the sprint key, a forward press of at least {@link #SPRINT_IMPULSE},
+     * enough food, no item in use, no blindness, no glide and no slowing; it stops when the press fades, the food runs
+     * low, it hits a wall head-on, or it wades (in water without being under it).
+     */
+    public static boolean sprint(State s, double forwardKey) {
+        // the press the client tests is the keyed one, scaled and slowed like the move vector
+        double press = Math.abs(forwardKey) > 1e-7 ? Math.max(0, forwardKey) * KEY * (slow(s.sneak(), s.crawling()) ? s.sneakSpeed() : 1) * (s.using() && !s.riding() ? USING : 1) : 0;
+        boolean pressing = press >= SPRINT_IMPULSE;
+        boolean fed = s.riding() || s.food() > SPRINT_FOOD;
+        boolean slow = slow(s.sneak(), s.crawling());
+        if (s.sprinting()) {
+            if (!s.sprintHeld() || !pressing || !fed || s.blind()) return false;
+            // a swimming body (a sprint that began under water) keeps it to the surface and into a bank's wall
+            // (LocalPlayer.shouldStopSwimSprinting); a runner stops on a wall or in shallow water (shouldStopRunSprinting)
+            if (s.swimming()) return s.inWater();
+            if (s.wallHit()) return false;
+            if (s.inWater() && !s.underWater()) return false;
+            return !s.using();
+        }
+        // LocalPlayer.canStartSprinting: gliding and a sneak or crawl only stop a start above the water
+        return s.sprintHeld() && pressing && fed && !s.using() && !s.blind() && (!s.gliding() || s.underWater())
+                && (!slow || s.underWater()) && !(s.inWater() && !s.underWater());
+    }
+}

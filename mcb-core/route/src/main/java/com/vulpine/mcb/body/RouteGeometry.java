@@ -426,6 +426,22 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         var cell = cell(x, y, z);
         return cell != null && waterFluid(cell.get("fluid"));
     }
+    @Override public double waterTop(RouteMotor.Pose p) {
+        int x = (int) Math.floor(p.x()), y = (int) Math.floor(p.y()), z = (int) Math.floor(p.z());
+        if (!wet(x, y, z)) return Double.NaN;
+        int top = y;
+        while (top - y < RoutePlanner.SURFACE_SCAN && wet(x, top + 1, z)) top++;
+        return top + 1;
+    }
+
+    @Override public double waterBed(RouteMotor.Pose p) {
+        int x = (int) Math.floor(p.x()), y = (int) Math.floor(p.y()), z = (int) Math.floor(p.z());
+        if (!wet(x, y, z)) return Double.NaN;
+        int bed = y;
+        while (y - bed < RoutePlanner.SURFACE_SCAN && wet(x, bed - 1, z)) bed--;
+        return bed;
+    }
+
     /** Too deep to stand in with the head out: known water in the feet cell and in the cell above or below it. */
     @Override public boolean deepWater(RouteMotor.Pose p) {
         int x = (int) Math.floor(p.x()), y = (int) Math.floor(p.y()), z = (int) Math.floor(p.z());
