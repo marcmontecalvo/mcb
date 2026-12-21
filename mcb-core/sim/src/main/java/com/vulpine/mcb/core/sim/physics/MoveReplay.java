@@ -79,6 +79,20 @@ public final class MoveReplay {
         if (recorded != simulated) out.add(new Diff(tick, field, String.valueOf(recorded), String.valueOf(simulated)));
     }
 
+    /** {@code replay <script.jsonl> [position-tolerance velocity-tolerance]}: prints every tick that differs, then the maxima. */
+    public static void main(String[] args) throws java.io.IOException {
+        if (args.length < 1) throw new IllegalArgumentException("usage: replay <script.jsonl> [position velocity]");
+        MoveScript script;
+        try (var in = java.nio.file.Files.newBufferedReader(java.nio.file.Path.of(args[0]))) {
+            script = MoveScript.read(in);
+        }
+        var tolerance = args.length >= 3 ? new Tolerance(Double.parseDouble(args[1]), Double.parseDouble(args[2])) : new Tolerance(1e-3, 1e-3);
+        var report = replay(script, tolerance);
+        for (var diff : report.all()) System.out.println(diff);
+        System.out.printf("REPLAY %s ticks=%d diffs=%d maxPosition=%.6f maxVelocity=%.6f first=%s%n", args[0], report.ticks(),
+                report.all().size(), report.maxPosition(), report.maxVelocity(), report.first() == null ? "none" : "tick " + report.first().tick());
+    }
+
     private static PlayerPhysics start(MoveScript.Header header) {
         var cells = new HashMap<Cell, String>();
         for (var f : header.world() == null ? List.<MoveScript.Fill>of() : header.world()) {

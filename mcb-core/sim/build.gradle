@@ -13,3 +13,11 @@ tasks.register('bench', JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'com.vulpine.mcb.core.sim.Bench'
 }
+
+// gradlew -p mcb-core :sim:replay --args="results/moves/walk.jsonl 0.001 0.001": a recorded script against the simulator
+tasks.register('replay', JavaExec) {
+    group = 'verification'
+    description = 'Replays a recorded move script through the simulator and prints every tick that differs.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'com.vulpine.mcb.core.sim.physics.MoveReplay'
+}
