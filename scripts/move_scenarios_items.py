@@ -288,9 +288,51 @@ def pushes():
     return out
 
 
+def using_items():
+    """Use held while moving: the keys are slowed and a sprint ends. Eating needs hunger to start."""
+    out = {}
+
+    def held(item, **setup):
+        return {"equip": [{"slot": "mainhand", "item": item}], **setup}
+
+    def play(**keys):
+        return [hold(IDLE), hold(40, use=True, **keys), hold(20, **keys), hold(IDLE)]
+
+    bread = held("minecraft:bread", food=10)
+    out["use-eat-walk"] = scene(bread, play(forward=1))
+    out["use-eat-sprint"] = scene(bread, play(forward=1, sprint=True))
+    out["use-eat-jump"] = scene(bread, play(forward=1, jump=True))
+    out["use-bow-walk"] = scene(
+        held("minecraft:bow", inventory=[{"item": "minecraft:arrow", "count": 1}]),
+        play(forward=1),
+    )
+    out["use-shield-walk"] = scene(held("minecraft:shield"), play(forward=1))
+    return out
+
+
+def crawling():
+    """A ceiling one block up over the start: no room to stand or crouch, so the body crawls out."""
+    out = {}
+    ceiling = {"place": box("minecraft:stone", (-1, 1), (1, 1), (0, 5))}
+    out["crawl-tunnel"] = scene(ceiling, [hold(IDLE), hold(70, forward=1), hold(IDLE)])
+    out["crawl-tunnel-sprint-jump"] = scene(
+        ceiling,
+        [hold(IDLE), hold(70, forward=1, sprint=True, jump=True), hold(IDLE)],
+    )
+    return out
+
+
 def batch_items():
     out = {}
-    for group in (gliding, rocketing, riptiding, wind_charges, pushes):
+    for group in (
+        gliding,
+        rocketing,
+        riptiding,
+        wind_charges,
+        pushes,
+        using_items,
+        crawling,
+    ):
         out.update(group())
     return out
 
