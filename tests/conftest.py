@@ -232,8 +232,7 @@ def kit_client():
 def arena_kit_client(kit_client, monkeypatch):
     """A lobby asks the arena mod which kits exist; tests ask this fake, uncached,
     and never reach a real arena server."""
-    from mclab import arena_kit_directory
+    from mclab import arena_kit_api
 
-    monkeypatch.setattr(arena_kit_directory, "default_client", lambda: kit_client)
-    monkeypatch.setattr(arena_kit_directory, "CACHE_SECONDS", 0.0)
+    monkeypatch.setattr(arena_kit_api, "default_client", lambda: kit_client)
     return kit_client

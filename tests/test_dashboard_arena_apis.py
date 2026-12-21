@@ -371,3 +371,39 @@ def test_dashboard_scenarios_and_arena_detail_routes(server_env):
         port, "DELETE", f"/api/scenarios/{swapped['id']}", headers=headers
     )
     assert st_sdel == 200
+
+
+def test_the_lobby_routes_proxy_the_arena_mod(server_env, monkeypatch):
+    _, port, headers = server_env
+    asked = []
+
+    class Lobby:
+        def lobby(self, do, **fields):
+            asked.append((do, fields))
+            if do == "state":
+                return {"lobby": {"phase": "open", "revision": 3}}
+            if fields["payload"]["action"] == "map":
+                return {
+                    "ok": False,
+                    "code": "frozen",
+                    "message": "The match is starting.",
+                    "revision": 3,
+                }
+            return {"ok": True, "message": "Ann joined.", "lobby": {"revision": 4}}
+
+    monkeypatch.setattr(arena_kit_api, "default_client", Lobby)
+    conn = HTTPConnection("127.0.0.1", port)
+
+    def call(method, path, body=None):
+        conn.request(method, path, body and json.dumps(body), headers)
+        reply = conn.getresponse()
+        return reply.status, json.loads(reply.read())
+
+    assert call("GET", "/api/lobby") == (200, {"phase": "open", "revision": 3})
+    join = {"action": "join", "actor": "Ann", "team": "red"}
+    status, body = call("POST", "/api/lobby/action", join)
+    assert (status, body["message"]) == (200, "Ann joined.")
+    assert asked[-1] == ("act", {"player": "Ann", "payload": join, "operator": False})
+    status, body = call("POST", "/api/lobby/action", {"action": "map", "map": "duel"})
+    assert (status, body["code"], body["revision"]) == (409, "frozen", 3)
+    conn.close()

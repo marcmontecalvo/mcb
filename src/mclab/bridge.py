@@ -82,7 +82,7 @@ BODY_OPS = frozenset(
         "arena_spawn",
         "arena_op",
         "arena_kit",
-        "arena_lobby_view",
+        "arena_lobby",
         "arena_plan",
         "arena_kits",
     }

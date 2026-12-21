@@ -517,6 +517,17 @@ def test_the_ignore_file_keeps_source_packages_named_build():
     assert output.returncode == 0  # 0: ignored
 
 
+@pytest.mark.parametrize("data", ["arenas/kits/tank.json", "arenas/waves/mixed.json"])
+def test_the_kits_and_waves_in_the_body_jar_count_as_its_sources(
+    monkeypatch, tmp_path, data
+):
+    _modbuild(monkeypatch, tmp_path, "play", lab_mod=False)
+    modbuild.install()
+    (tmp_path / data).parent.mkdir(parents=True)
+    (tmp_path / data).write_text("{}")
+    assert modbuild.installed() is False
+
+
 def test_a_core_source_change_unbinds_the_body_install_only(monkeypatch, tmp_path):
     _modbuild(monkeypatch, tmp_path, "play", lab_mod=False)
     modbuild.install()

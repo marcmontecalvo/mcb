@@ -1201,35 +1201,14 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
         from mclab import companion_ingress, paths
 
         if paths.INSTANCE.name == "arena":
-            from mclab import arena_lobby
-
-            launcher = arena_lobby.make_arena_launcher(
-                runtime_dir=runtime,
-                lobby_getter=lambda: arena_lobby.default_lobby(
-                    fleet=fleet, runtime_dir=runtime
-                ),
-            )
-            lobby = arena_lobby.default_lobby(
-                fleet=fleet, runtime_dir=runtime, on_launch=launcher
-            )
-            if lobby.new_server(_server_launch_id()):
-                log.info("arena server rebooted: the lobby starts over")
-            publisher = _lobby_sender(lobby)
             ingress = companion_ingress.Ingress(
                 fleet,
                 fleet,
                 companion_ingress.bridge_events_source(),
                 players=companion_ingress.bridge_players_source(),
                 poll_s=0.25,
-                lobby=lobby,
-                publisher=publisher,
+                on_lobby_wanted=_start_lobby_link(fleet, runtime, stops),
             )
-            threading.Thread(
-                target=_refresh_lobby,
-                args=(publisher,),
-                name="lobby-refresh",
-                daemon=True,
-            ).start()
         else:
             ingress = companion_ingress.Ingress(
                 fleet,
@@ -1244,55 +1223,19 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
     return stops
 
 
-def _refresh_lobby(
-    publisher, *, ensure=None, attempts=60, delay_s=5.0, sleep=time.sleep
-):
-    """Wait for the lobby (the mod builds it, or rebuilds an older design, when the
-    arena server starts), then republish its screens; True once done. Run once when
-    the arena host starts: a resumed bot spawns at its saved position, so nothing else
-    would show the screens before players come. The server may still be starting or
-    building, so a failure is retried ``attempts`` times."""
-    if ensure is None:
-        from mclab.arena import client as arena_client
+def _start_lobby_link(fleet, runtime, stops):
+    """Serve the arena mod's lobby (its bots and matches); returns the call that makes
+    the link report at once."""
+    from mclab import arena_lobby_link, arena_lobby_match
 
-        def ensure():
-            arena_client.ArenaClient.from_state().lobby_spawn()
-
-    for attempt in range(attempts):
-        try:
-            ensure()
-        except Exception:  # noqa: BLE001 - the server may not be up yet
-            log.debug("lobby not ready yet", exc_info=True)
-            if attempt + 1 < attempts:
-                sleep(delay_s)
-            continue
-        publisher.publish()
-        return True
-    log.warning("the lobby could not be brought up to date")
-    return False
-
-
-def _server_launch_id(state_path=None) -> str | None:
-    """The running server's launch id from the supervisor's record, or None. A new
-    id means the server rebooted (the lobby starts over); a host restarted by the
-    same supervisor sees the same id."""
-    from mclab import paths
-
-    try:
-        launch = paths.read_json(state_path or paths.INSTANCE.state).get("launch_id")
-    except (OSError, ValueError, AttributeError):
-        return None
-    return str(launch) if launch else None
-
-
-def _lobby_sender(lobby, *, client_factory=None):
-    """The lobby's state, sent to the arena server, which draws its game menu, signs,
-    floating board and sidebar."""
-    from mclab.arena import client as arena_client
-    from mclab.arena_lobby_view import LobbySender
-
-    factory = client_factory or arena_client.ArenaClient.from_state
-    return LobbySender(lambda **fields: factory().lobby_view(**fields), lobby)
+    link = arena_lobby_link.LobbyLink(
+        fleet,
+        runtime,
+        play=lambda config: arena_lobby_match.play(config, runtime=runtime),
+    )
+    link.start()
+    stops.append(link.stop)
+    return link.wake
 
 
 def main(argv=None) -> int:

@@ -615,243 +615,31 @@ def test_default_source_reads_instance_state(monkeypatch, bridge, tmp_path):
 # --- the lobby's game menu -----------------------------------------------------
 
 
-class FakePublisher:
-    def __init__(self, fail=False):
-        self.shown, self.sent, self.ticks, self.fail = [], [], 0, fail
-
-    def publish(self, **answer):
-        if self.fail:
-            raise RuntimeError("arena server down")
-        if "show" in answer:
-            self.shown.append(answer["show"])
-        self.sent.append(answer)
-        return True
-
-    def tick(self):
-        self.ticks += 1
-        if self.fail:
-            raise RuntimeError("arena server down")
-
-
-class FakeLobby:
-    def __init__(self, error=None, result=None):
-        self.error, self.actions = error, []
-        self.result = result or {
-            "ok": True,
-            "message": "Ann joined the Red Team.",
-            "lobby": {"rev": 1},
-        }
-
-    def tick(self):
-        pass
-
-    def handle_action(self, actor, payload):
-        self.actions.append((actor, payload))
-        if self.error:
-            raise self.error
-        return self.result
-
-
-def _lobby_ingress(lobby=None, publisher=None):
-    host = FakeHost()
-    ingress = Ingress(
+def test_the_lobbys_call_for_work_wakes_the_host_link():
+    host, talker = FakeHost(), FakeTalker()
+    woken = []
+    wanted = {"sequence": 11, "type": "arena_lobby_wanted", "data": {"work": "orders"}}
+    ingress = companion_ingress.Ingress(
         host,
-        FakeTalker(),
-        Source(batch(latest=10)),
+        talker,
+        Source(batch(latest=10), batch([wanted], latest=11)),
         bot=BOT,
-        lobby=lobby or FakeLobby(),
-        publisher=publisher,
+        on_lobby_wanted=lambda: woken.append(1),
     )
-    return ingress, host
-
-
-def _ann():
-    return Actor("command", "Ann", "u-a", None)
-
-
-def test_a_lobby_action_answers_with_the_screen_and_a_green_notice():
-    pub = FakePublisher()
-    ingress, host = _lobby_ingress(publisher=pub)
-    ingress._command(
-        _ann(),
-        {"command": "lobby", "action": "join", "team": "red", "menu_screen": "teams"},
-    )
-    (show,) = pub.shown
-    assert show == {
-        "Ann": {
-            "screen": "teams",
-            "notice": {"text": "Ann joined the Red Team.", "color": "green"},
-        }
-    }
-    assert ("Ann", "Ann joined the Red Team.") in [("Ann", t) for _, t in host.tells()]
-
-
-def test_then_wins_over_menu_screen_and_home_is_the_default():
-    pub = FakePublisher()
-    ingress, _ = _lobby_ingress(publisher=pub)
-    ingress._command(
-        _ann(),
-        {"command": "lobby", "action": "x", "then": "home", "menu_screen": "settings"},
-    )
-    ingress._command(_ann(), {"command": "lobby", "action": "x"})
-    assert [s["Ann"]["screen"] for s in pub.shown] == ["home", "home"]
-
-
-def test_a_refused_action_shows_the_error_in_red_and_still_tells_chat():
-    from mclab.arena_lobby import LobbyError
-
-    pub = FakePublisher()
-    ingress, host = _lobby_ingress(FakeLobby(LobbyError("The Red Team is full.")), pub)
-    ingress._command(
-        _ann(), {"command": "lobby", "action": "join", "menu_screen": "teams"}
-    )
-    (show,) = pub.shown
-    assert show["Ann"]["screen"] == "teams"
-    assert show["Ann"]["notice"] == {"text": "The Red Team is full.", "color": "red"}
-    assert any("full" in text for _, text in host.tells())
-
-
-def test_an_unexpected_error_shows_a_plain_red_notice():
-    pub = FakePublisher()
-    ingress, _ = _lobby_ingress(FakeLobby(RuntimeError("boom")), pub)
-    ingress._command(_ann(), {"command": "lobby", "action": "ready"})
-    (show,) = pub.shown
-    assert show["Ann"]["notice"] == {
-        "text": "Something went wrong. Try again.",
-        "color": "red",
-    }
-
-
-def test_the_menu_action_opens_home_with_no_notice_and_no_chat():
-    pub = FakePublisher()
-    lobby = FakeLobby()
-    ingress, host = _lobby_ingress(lobby, pub)
-    ingress._command(_ann(), {"command": "lobby", "action": "menu"})
-    assert pub.shown == [{"Ann": {"screen": "home"}}]
-    assert lobby.actions == [] and host.tells() == []
-
-
-def test_the_menu_action_can_open_another_screen():
-    pub = FakePublisher()
-    ingress, _ = _lobby_ingress(publisher=pub)
-    ingress._command(_ann(), {"command": "lobby", "action": "menu", "then": "teams"})
-    assert pub.shown == [{"Ann": {"screen": "teams"}}]
-
-
-def test_the_publisher_ticks_after_the_lobby_and_its_failures_are_swallowed():
-    pub = FakePublisher(fail=True)
-    ingress, _ = _lobby_ingress(publisher=pub)
     ingress.poll_once()
     ingress.poll_once()
-    ingress.poll_once()
-    assert pub.ticks == 2  # the first poll only finds the head
-    ingress._command(
-        _ann(), {"command": "lobby", "action": "ready"}
-    )  # show swallowed too
+    assert woken == [1]
+    assert host.calls == []
 
 
-def test_actions_work_without_a_publisher():
-    ingress, host = _lobby_ingress()
-    ingress._command(_ann(), {"command": "lobby", "action": "ready"})
-    assert host.tells()
-    ingress._command(_ann(), {"command": "lobby", "action": "menu"})
-    ingress._command(_ann(), {"command": "lobby", "action": "ready", "station": "x"})
-
-
-def test_a_station_click_answers_on_the_action_bar_and_opens_no_menu():
-    pub = FakePublisher()
-    ingress, host = _lobby_ingress(publisher=pub)
-    ingress._command(
-        _ann(),
-        {"command": "lobby", "action": "join", "team": "red", "station": "join_red"},
+def test_a_lobby_command_is_not_this_hosts_business():
+    # the mod answers /mcb lobby and the menu itself; nothing here knows them
+    host = FakeHost()
+    ingress = companion_ingress.Ingress(
+        host, FakeTalker(), Source(batch(latest=10)), bot=BOT
     )
-    assert pub.shown == []
-    assert pub.sent == [
-        {
-            "actionbar": {
-                "Ann": {"text": "Ann joined the Red Team.", "color": "green"}
-            },
-        }
-    ]
-    assert host.tells() == []
-
-
-def test_a_refused_station_click_says_why_in_red_on_the_action_bar():
-    from mclab.arena_lobby import LobbyError
-
-    pub = FakePublisher()
-    lobby = FakeLobby(LobbyError("The Red Team is full."))
-    ingress, _ = _lobby_ingress(lobby, pub)
-    ingress._command(
-        _ann(), {"command": "lobby", "action": "join", "station": "join_red"}
-    )
-    assert pub.shown == []
-    assert pub.sent[-1]["actionbar"] == {
-        "Ann": {"text": "The Red Team is full.", "color": "red"}
-    }
-
-
-def test_a_menu_click_that_starts_the_countdown_closes_the_menu():
-    pub = FakePublisher()
-    lobby = FakeLobby(
-        result={
-            "ok": True,
-            "message": "Everyone is ready!",
-            "lobby": {"phase": "countdown"},
-        }
-    )
-    ingress, _ = _lobby_ingress(lobby, pub)
-    ingress._command(
-        _ann(),
-        {"command": "lobby", "action": "ready_toggle", "menu_screen": "home"},
-    )
-    assert pub.shown == []
-    assert pub.sent[-1]["close"] == ["Ann"]
-    assert pub.sent[-1]["actionbar"] == {
-        "Ann": {"text": "Everyone is ready!", "color": "green"}
-    }
-
-
-SAVE = {
-    "command": "lobby",
-    "action": "settings",
-    "mode": "race",
-    "then": "home",
-    "menu_screen": "settings",
-}
-
-
-def test_a_save_tells_the_mod_that_the_hosts_draft_was_saved():
-    pub = FakePublisher()
-    lobby = FakeLobby()
-    ingress, _ = _lobby_ingress(lobby, pub)
-    ingress._command(_ann(), SAVE)
-    assert lobby.actions == [("Ann", SAVE)]
-    assert pub.sent[-1]["saved"] == ["Ann"]
-    assert pub.sent[-1]["show"]["Ann"]["screen"] == "home"
-    ingress._command(_ann(), {"command": "lobby", "action": "ready"})
-    assert "saved" not in pub.sent[-1]
-
-
-def test_a_refused_save_keeps_the_draft_and_stays_on_settings():
-    from mclab.arena_lobby import LobbyError
-
-    pub = FakePublisher()
-    lobby = FakeLobby(LobbyError("Kill Race needs mob waves."))
-    ingress, _ = _lobby_ingress(lobby, pub)
-    ingress._command(_ann(), SAVE)
-    (sent,) = pub.sent
-    assert "saved" not in sent
-    assert sent["show"]["Ann"]["screen"] == "settings"
-    assert sent["show"]["Ann"]["notice"]["color"] == "red"
-
-
-def test_a_notice_is_cut_to_what_the_mod_takes():
-    pub = FakePublisher()
-    lobby = FakeLobby(result={"ok": True, "message": "x" * 300, "lobby": {}})
-    ingress, _ = _lobby_ingress(lobby, pub)
-    ingress._command(_ann(), {"command": "lobby", "action": "ready"})
-    assert len(pub.shown[0]["Ann"]["notice"]["text"]) == 200
+    ingress._command(Actor("command", "Ann", "u-a", None), {"command": "lobby"})
+    assert [text for _, text in host.tells()] == ["Unknown command."]
 
 
 def test_ingress_emits_player_join_and_leave_after_baseline():

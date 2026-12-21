@@ -102,6 +102,15 @@ def test_a_down_server_is_a_503(reason):
     assert status == 503 and body["code"] == "arena_unavailable"
 
 
+def test_the_default_client_is_the_arena_instances(monkeypatch):
+    from mclab import play_runs
+
+    sentinel = object()
+    monkeypatch.undo()  # drop the autouse fake: this asks for the real default
+    monkeypatch.setattr(play_runs, "_arena_client", lambda: sentinel)
+    assert api.default_client() is sentinel
+
+
 def test_the_default_client_is_resolved_when_called(kit_client, monkeypatch):
     monkeypatch.setattr(api, "default_client", lambda: kit_client)
     assert api.list_kits()[0] == 200

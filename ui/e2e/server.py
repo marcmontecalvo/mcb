@@ -11,7 +11,6 @@ from fake_kits import FixtureKits
 
 from mclab import (
     arena_kit_api,
-    arena_kit_directory,
     arena_roster,
     arena_scenarios,
     dashboard,
@@ -92,7 +91,6 @@ def main():
         arena_roster.ROSTER_FILE = root / "runtime/arena-roster.json"
         kits = FixtureKits()
         arena_kit_api.default_client = lambda: kits
-        arena_kit_directory.default_client = lambda: kits
         arena_scenarios.DEFAULT_STORE_PATH = root / "runtime/arena-scenarios.json"
         arena_scenarios.DEFAULT_RESULTS_DIR = root / "results/companion/arena"
         # So does the bots' name book; the companion host has two idle bots, and a

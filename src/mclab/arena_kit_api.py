@@ -13,19 +13,24 @@ from collections.abc import Callable
 from typing import Any
 
 from mclab.arena.client import ArenaClient, ArenaError
-from mclab.arena_kit_directory import default_client
 
 Reply = tuple[int, dict[str, Any]]
 
 # The mod's refusal reasons that are not a 400: a built-in kit is read-only (403), an
 # unknown kit is not found (404), an id already taken is a conflict (409).
 _STATUS = {"readonly_builtin": 403, "not_found": 404, "duplicate_id": 409}
-# The bridge could not be reached, or did not answer: the arena server is not running.
-_DOWN = frozenset({"server_not_running", "unreachable", "timeout"})
 
 
-def _failure(error: ArenaError) -> Reply:
-    if error.reason in _DOWN or error.reason.startswith("http_"):
+def default_client() -> ArenaClient:
+    """The arena instance's own client, also when this process is another instance's
+    (the dashboard runs as the lab)."""
+    from mclab import play_runs
+
+    return play_runs._arena_client()
+
+
+def failure(error: ArenaError) -> Reply:
+    if error.server_down:
         return 503, {
             "error": f"the arena server is not answering ({error})",
             "code": "arena_unavailable",
@@ -46,7 +51,7 @@ def _run(client_factory: Callable[[], ArenaClient] | None, call) -> Reply:
     try:
         return 200, call((client_factory or default_client)())
     except ArenaError as error:
-        return _failure(error)
+        return failure(error)
 
 
 def list_kits(client_factory: Callable[[], ArenaClient] | None = None) -> Reply:

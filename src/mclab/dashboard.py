@@ -789,9 +789,9 @@ def handler(dashboard):
 
                     return self.reply(200, play_runs.online_players())
                 if parsed.path == "/api/lobby":
-                    from mclab import arena_lobby
+                    from mclab import arena_lobby_api
 
-                    return self.reply(200, arena_lobby.default_lobby().snapshot())
+                    return self.reply(*arena_lobby_api.state())
                 if parsed.path == "/api/kits":
                     from mclab import arena_kit_api
 
@@ -1013,47 +1013,9 @@ def handler(dashboard):
 
                     return self.reply(200, play_runs.rename_bot(request))
                 if self.path == "/api/lobby/action":
-                    from mclab import arena_lobby
+                    from mclab import arena_lobby_api
 
-                    actor = str(request.get("actor") or "operator")
-                    operator = bool(request.get("operator", False))
-                    try:
-                        return self.reply(
-                            200,
-                            arena_lobby.default_lobby().handle_action(
-                                actor, request, operator=operator
-                            ),
-                        )
-                    except (
-                        arena_lobby.StaleRevisionError,
-                        arena_lobby.LobbyFrozenError,
-                    ) as error:
-                        return self.reply(
-                            409,
-                            {
-                                "error": str(error),
-                                "code": error.code,
-                                "revision": error.revision,
-                            },
-                        )
-                    except arena_lobby.PermissionError_ as error:
-                        return self.reply(
-                            403,
-                            {
-                                "error": str(error),
-                                "code": error.code,
-                                "revision": error.revision,
-                            },
-                        )
-                    except arena_lobby.LobbyError as error:
-                        return self.reply(
-                            400,
-                            {
-                                "error": str(error),
-                                "code": error.code,
-                                "revision": error.revision,
-                            },
-                        )
+                    return self.reply(*arena_lobby_api.act(request))
                 if self.path == "/api/shutdown":
                     self.reply(
                         200,

@@ -37,7 +37,7 @@ OPS = (
     "arena_spawn",
     "arena_op",
     "arena_kit",
-    "arena_lobby_view",
+    "arena_lobby",
     "arena_plan",
     "arena_kits",
 )
@@ -64,7 +64,9 @@ OPS = (
 # 13: arena_lobby_view is {state, show, close, actionbar, saved}: the mod words and
 # draws the lobby's menus, signs, floating board and sidebar from the state, and keeps
 # the hosts' settings drafts; arena_board is gone.
-PROTOCOL = 13
+# 14: arena_lobby replaces arena_lobby_view: the lobby's state, rules and countdown run
+# in the mod; the companion host reports its bots and takes orders and the match to run.
+PROTOCOL = 14
 RESPAWN_MODES = ("elimination", "player", "team")
 MAX_RESPAWNS = 99
 MAX_RESPAWN_DELAY_TICKS = 1200
@@ -122,6 +124,9 @@ MAX_MOB_CAP = 128
 FORBIDDEN_MOBS = frozenset({"minecraft:ender_dragon"})
 
 
+SERVER_DOWN = frozenset({"server_not_running", "unreachable", "timeout"})
+
+
 class ArenaError(Exception):
     """A failure with the mod's own reason code (``arena_not_ready``, ``overlap``)."""
 
@@ -130,6 +135,12 @@ class ArenaError(Exception):
         self.reason = reason
         self.detail = detail
         self.issues = list(issues)
+
+    @property
+    def server_down(self) -> bool:
+        """The bridge could not be reached or did not answer: the arena server is not
+        running, or is restarting. Otherwise the mod itself refused."""
+        return self.reason in SERVER_DOWN or self.reason.startswith("http_")
 
 
 def check_protocol(listing: dict) -> None:
@@ -1000,12 +1011,12 @@ class ArenaClient:
     def stop(self, name: str) -> dict:
         return self.call("arena_stop", name=name)
 
-    # -- what the players in the lobby see
-    def lobby_view(self, state: dict, *, name: str = "lobby", **answer) -> dict:
-        """The lobby's state (``ArenaLobby.snapshot()``), which the mod words and draws
-        (``docs/LOBBY_MENU.md``), with any answer to a player: ``show``, ``close``,
-        ``actionbar`` and ``saved``."""
-        return self.call("arena_lobby_view", name=name, state=state, **answer)
+    # -- the lobby
+    def lobby(self, do: str, **fields) -> dict:
+        """The lobby (``core.arena.lobby.LobbyCalls``): ``do`` is ``state``, ``act``
+        (one player's action), or the companion host's ``fleet``, ``complete`` and
+        ``fail`` (``mclab.arena_lobby_link``)."""
+        return self.call("arena_lobby", do=do, **fields)
 
     # -- the world and its players
     def spawn(self, position) -> dict:

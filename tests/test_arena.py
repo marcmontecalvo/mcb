@@ -779,7 +779,7 @@ def test_the_bridge_routes_arena_ops_to_the_body_mod():
         "arena_spawn",
         "arena_op",
         "arena_kit",
-        "arena_lobby_view",
+        "arena_lobby",
         "arena_plan",
         "arena_kits",
     )
@@ -940,20 +940,37 @@ def test_start_sends_team_mobs_and_team_mob_kits_only_in_teams_mode():
     assert len(t.sent) == 1
 
 
-def test_the_lobby_view_op_carries_the_state_and_answers_to_the_named_lobby():
+def test_the_lobby_op_names_what_it_does_and_carries_its_fields():
     t = FakeTransport()
     c = client(t)
-    state = {"phase": "open"}
-    c.lobby_view(state, close=["Ann"], saved=["Ann"])
-    c.lobby_view(state, name="hub", show={"Ann": {"screen": "home"}})
+    c.lobby("state")
+    c.lobby("act", player="Ann", payload={"action": "join"}, operator=False)
     sent = [{k: v for k, v in p.items() if k not in arena.ENVELOPE} for p in t.sent]
-    assert sent[0] == {
-        "name": "lobby", "state": state, "close": ["Ann"], "saved": ["Ann"],
-    }  # fmt: skip
-    assert sent[1] == {
-        "name": "hub", "state": state, "show": {"Ann": {"screen": "home"}},
-    }  # fmt: skip
-    assert [p["op"] for p in t.sent] == ["arena_lobby_view"] * 2
+    assert sent == [
+        {"do": "state"},
+        {
+            "do": "act",
+            "player": "Ann",
+            "payload": {"action": "join"},
+            "operator": False,
+        },
+    ]
+    assert [p["op"] for p in t.sent] == ["arena_lobby"] * 2
+
+
+@pytest.mark.parametrize(
+    ("reason", "down"),
+    [
+        ("server_not_running", True),
+        ("unreachable", True),
+        ("timeout", True),
+        ("http_503", True),
+        ("bad_request", False),
+        ("no_lobby", False),
+    ],
+)
+def test_an_error_says_whether_the_server_is_down(reason, down):
+    assert arena.ArenaError(reason).server_down is down
 
 
 def test_protocol_7_adds_the_lobby_view():

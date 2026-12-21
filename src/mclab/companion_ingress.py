@@ -146,8 +146,7 @@ class Ingress:
         bot=None,
         poll_s=1.0,
         players=None,
-        lobby=None,
-        publisher=None,
+        on_lobby_wanted=None,
     ):
         """``host`` and ``talker`` may be a ``Fleet`` (several bots): then ``/mcb stop``
         reaches the companions it names, and the other commands reach the first bot,
@@ -155,8 +154,8 @@ class Ingress:
         self.host, self.talker, self.source = host, talker, events_source
         self.bot, self.poll_s = bot, poll_s
         self.players = players  # () -> online player names, or None when unknown
-        self.lobby = lobby
-        self.publisher = publisher  # LobbySender: the lobby's state for the mod
+        # called when the mod's lobby has work for this host (LobbyLink.wake)
+        self.on_lobby_wanted = on_lobby_wanted
         self.cursor: int | None = None
         self.launch_id = None
         self.gaps = 0
@@ -218,21 +217,6 @@ class Ingress:
                 print(f"companion-ingress: {type(error).__name__}", flush=True)
         self.cursor = max(self.cursor, batch.get("latest_sequence", 0))
         self._poll_players()
-        if self.lobby is not None:
-            try:
-                self.lobby.tick()
-            except Exception as error:
-                print(
-                    f"companion-ingress: lobby tick {type(error).__name__}", flush=True
-                )
-            if self.publisher is not None:
-                try:
-                    self.publisher.tick()
-                except Exception as error:
-                    print(
-                        f"companion-ingress: lobby view {type(error).__name__}",
-                        flush=True,
-                    )
 
     def _poll_players(self):
         """Emit player_join / player_leave when the online human roster changes."""
@@ -275,6 +259,8 @@ class Ingress:
         if not isinstance(data, dict):
             return
         kind = event.get("type")
+        if kind == "arena_lobby_wanted" and self.on_lobby_wanted is not None:
+            return self.on_lobby_wanted()
         if kind not in ("player_command", "player_chat"):
             return
         name = data.get("player_name")
@@ -337,82 +323,7 @@ class Ingress:
             return None
         if sub == "defense":
             return self._defense(actor, data)
-        if sub == "lobby":
-            return self._lobby(actor, data)
         self._tell(actor, "Unknown command.")
-
-    def _resolve_lobby(self):
-        if self.lobby is not None:
-            return self.lobby
-        if hasattr(self.host, "add") and hasattr(self.host, "bots"):
-            from mclab import arena_lobby
-
-            self.lobby = arena_lobby.default_lobby(fleet=self.host)
-            return self.lobby
-        return None
-
-    def _lobby(self, actor, data):
-        lobby = self._resolve_lobby()
-        if lobby is None:
-            return self._tell(actor, "Lobby is not enabled on this server.")
-        from mclab.arena_lobby import LobbyError
-
-        action = str(data.get("action") or "").strip().lower()
-        then, where = data.get("then"), data.get("menu_screen")
-        if action == "menu":
-            return self._show(actor, then or "home", None)
-        # a station sign or button: answer above the hotbar and open no menu
-        station = bool(data.get("station")) and not where
-        try:
-            result = lobby.handle_action(actor.name, data)
-        except Exception as error:
-            text = (
-                str(error)
-                if isinstance(error, LobbyError)
-                else "Something went wrong. Try again."
-            )
-            if station:
-                return self._bar(actor, text, "red")
-            self._show(actor, where or then or "home", (text, "red"))
-            return self._tell(
-                actor,
-                f"Lobby: {error}"
-                if isinstance(error, LobbyError)
-                else "Lobby: something went wrong.",
-            )
-        message = result.get("message") or "Lobby updated."
-        # the mod keeps the host's settings draft until a save went through
-        saved = {"saved": [actor.name]} if action == "settings" else {}
-        if station:
-            return self._bar(actor, message, "green", **saved)
-        self._tell(actor, message)
-        if (result.get("lobby") or {}).get("phase") == "countdown":
-            # the countdown's titles must not hide behind the menu
-            return self._bar(actor, message, "green", close=[actor.name], **saved)
-        self._show(actor, then or where or "home", (message, "green"), **saved)
-
-    def _show(self, actor, screen, notice, **answer):
-        """Answer a lobby action by opening ``screen`` for the actor with ``notice``
-        (text, colour)."""
-        entry = {"screen": screen}
-        if notice and notice[0]:
-            entry["notice"] = {"text": notice[0][:200], "color": notice[1]}
-        self._answer(show={actor.name: entry}, **answer)
-
-    def _bar(self, actor, text, color, **answer):
-        """Answer on the actor's action bar."""
-        bar = {"text": text[:200], "color": color}
-        self._answer(actionbar={actor.name: bar}, **answer)
-
-    def _answer(self, **answer):
-        """Send ``answer`` with the lobby's state (``LobbySender.publish``). Never
-        raises: the screens must not break the chat reply."""
-        if self.publisher is None:
-            return
-        try:
-            self.publisher.publish(**answer)
-        except Exception as error:
-            print(f"companion-ingress: lobby view {type(error).__name__}", flush=True)
 
     def _attack(self, actor, data):
         """``/mcb attack <word> [weapon]``: the word is an online player's name first,
