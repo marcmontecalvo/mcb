@@ -1131,3 +1131,25 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
   log keeps each series board and the standings as text (`PlainText`).
 - **Evidence.** `ArenaLogicTest` (request shapes, lost health, the counts), `PlainTextTest`, `SeriesRecordTest`, `SeriesBoardTest`, `SeriesStandingsTest`,
   `test_arena_hunt`, `test_arena`. Parity row 65 in `migration/FIX_PARITY_MATRIX_2026-12-07.md`.
+
+## The mod draws the lobby from its state (December 20, arena slice 4)
+
+- **What it does.** `arena_lobby_view {state}` (protocol 13) carries the lobby's whole state and the mod words and draws
+  everything a player sees from it: the menus, the team, ready and help signs, the floating board, the sidebar and the
+  titles. Settings drafts are answered in the mod: a picker click changes nothing until Save Settings.
+- **Where.** `mcb-core/arena`, package `core.arena.lobby` (no Minecraft types) and `core.arena.design.LobbyPads`;
+  mcb-body `ArenaLobby`, `ArenaLobbyDialogs`. `arena_lobby_view.py` (93 lines) sends the state.
+- **Deleted.** `arena_lobby_menu.py` (1,779 lines) and its tests, the `arena_board` op, and the menu wire format with
+  its validator.
+- **Tests.** 160 recorded lobby states with every viewer's menus, signs and boards (`golden/arena/lobby_menu.json.gz`),
+  `MenuContractTest`, `LobbyDeskTest`, `LobbyEventsTest`, `LobbyWordsTest`, `LobbyPadsTest`, `ArenaLogicTest`,
+  `test_arena_lobby_view`, `test_arena_lobby`, `test_companion_ingress`.
+- **Checked live (December 20) with two real clients.** On an offline, loopback-only copy of the arena server (the
+  arena server itself needs signed-in accounts): the menus at 1920x1080 (the main menu and the kit list
+  also at 854x480), the signs, a 3v3 with bots, a 1v1 to the
+  death, a player who quit mid-match and came back, settings, kit picks, giving the host away.
+- **Found by joining.** Nine faults no test had shown, all fixed (parity row 67): the sidebar showed only its title
+  (clients hide score holders that start with `#`; the match and series boards had it too); bots stood where players
+  arrive; button labels were cut; mobs were shown by id; a late bot stayed "Connecting" and the game never started; a
+  dead player kept the death screen over the results; whoever left mid-match came back stranded in the arena in match
+  gear; two announcements read badly.

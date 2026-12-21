@@ -148,7 +148,7 @@ series board between matches and the final standings in chat.
   `ArenaRecap` keep only what touches the game.
 - `arena_board` stayed: the lobby's sidebar (`arena_lobby.board_rows`, the menu publisher, the ingress) still sends it,
   so the "free-form board" caller exists. It takes `sections` (head + members) so there is exactly one `fit`, the
-  mod's. `arena_recap` went: the hunt was its only caller.
+  mod's. `arena_recap` went: the hunt was its only caller. (Slice 4 took `arena_board` out too.)
 - The series is keyed by the id the hunt sends (its results file's UTC stamp). A `match` above 1 continues the
   record under that id; a different `of` or mode under one id is `bad_request`; match 1 starts a fresh record.
 - The series board shows 5 s after a match ends (the match's own final board is read first) and only when `of` > 1;
@@ -169,6 +169,16 @@ lobby sends that state (`arena_lobby_view {state}`); after slice 5 the mod reads
 `arena_lobby_menu.py` and its tests. Live check: an inspection on the arena server that the owner joins, opening
 each screen (home, settings pickers, kits, teams, results) before the slice merges.
 
+**Done and checked live (protocol 13).** Decisions:
+- `arena_lobby_view` carries `ArenaLobby.snapshot()` whole; `LobbyState` parses the fields the mod draws. What happens
+  to players (results open, menus close, gear goes, the ready-again title) is worked out from the change between two
+  states (`LobbyEvents`).
+- The settings draft lives in the mod (`LobbyDesk`, `SettingsDraft`); only Save goes to the lobby.
+- The live check ran on an offline copy of the arena server with two scripted clients, since no signed-in account was
+  at hand; the owner saw the screenshots. Nine faults found and fixed: parity row 67.
+- The end of a match respawns its dead players in the mod, and whoever joins in a match arena without a match there
+  goes to the lobby.
+
 ## Slice 5: the lobby state machine
 
 Python today: `arena_lobby.py` (the shared lobby: seats, host, settings drafts, ready check and countdown,
@@ -179,6 +189,10 @@ directly. The dashboard's `/api/lobby*` routes are a proxy to an `arena_lobby {a
 are still put in through the companion fleet: the mod asks for them with an event the host answers (the host keeps
 starting processes; the mod decides). Deleted: `arena_lobby.py`, its tests, the host's and ingress's lobby wiring.
 Live check: two clients make a game on crossroads with the dashboard closed, ready, play, rematch.
+
+Known from slice 4: the results' "Length" is Python's wall clock around the match (20s for a match of 0:17), so the
+recap takes the match's own `duration_ticks`; the lobby must keep following its bots while it waits (a bot that comes
+late starts the countdown); `Ben picked kit tank.` names the kit by id.
 
 ## Slice 6: the match driver
 
