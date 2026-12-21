@@ -59,7 +59,9 @@ def spec(root, **changes):
         "kind": "systemone",
         "model": "test",
         "request_limit": 2,
-        "deadline_s": 0.1,
+        # The deadline tests pass their own tiny value; the rest must not time out when the machine is busy
+        # (a 0.1 s wall-clock deadline failed a different loopback test on each run during a Gradle build).
+        "deadline_s": 5,
         **changes,
     }
 

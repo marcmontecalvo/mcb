@@ -2,33 +2,107 @@ package com.vulpine.mcb.core.sim.physics;
 
 /**
  * Status effects and enchantments that change motion: Speed, Slowness, Jump Boost, Slow Falling, Levitation, Depth Strider,
- * Dolphin's Grace. Hook points of {@link PlayerPhysics}; every method is a no-op until the potions slice fills it in (this
- * file and its tests are that slice's own, state included).
+ * Dolphin's Grace. Hook points of {@link PlayerPhysics}; with no effect set every method returns what it was given.
+ * Amplifiers are the game's (0 is level I, {@link #NONE} is absent). Numbers are Minecraft 26.3's: MobEffects' attribute
+ * modifiers and LivingEntity.travelInAir / travelInWater (see docs/MOVEMENT_RULES.md).
  */
-final class PotionEffects {
+public final class PotionEffects {
+    /** An amplifier that means the effect is not there. */
+    public static final int NONE = -1;
+
+    private static final double WALK = .1, SPRINT = .13;
+    private static final double SPEED_PER_LEVEL = .2, SLOWNESS_PER_LEVEL = .15, JUMP_PER_LEVEL = .1;
+    private static final double GRAVITY = .08, SLOW_FALL_GRAVITY = .01, AIR_DRAG = .98;
+    private static final double LEVITATION_PER_LEVEL = .05, LEVITATION_PULL = .2;
+    /** Depth Strider's water_movement_efficiency per level, and the drag a full efficiency walks the water at. */
+    private static final double STRIDER_PER_LEVEL = .33333334, WALK_DRAG = .54600006f;
+    private static final double GRACE_DRAG = .96f;
+
     private final PlayerPhysics body;
+    private int speed = NONE, slowness = NONE, jumpBoost = NONE, levitation = NONE, depthStrider;
+    private boolean slowFalling, dolphinsGrace;
 
     PotionEffects(PlayerPhysics body) {
         this.body = body;
     }
 
-    /** A factor on the walking speed (Speed, Slowness). */
+    /** Speed of amplifier {@code amp}, or {@link #NONE}. */
+    public void speed(int amp) { speed = amp; }
+
+    public void slowness(int amp) { slowness = amp; }
+
+    public void jumpBoost(int amp) { jumpBoost = amp; }
+
+    public void levitation(int amp) { levitation = amp; }
+
+    public void slowFalling(boolean on) { slowFalling = on; }
+
+    public void dolphinsGrace(boolean on) { dolphinsGrace = on; }
+
+    /** The Depth Strider level on the boots, 0 to 3. */
+    public void depthStrider(int level) { depthStrider = Math.clamp(level, 0, 3); }
+
+    /** Every effect and enchantment off. */
+    public void clear() {
+        speed = slowness = jumpBoost = levitation = NONE;
+        slowFalling = dolphinsGrace = false;
+        depthStrider = 0;
+    }
+
+    /** A factor on the walking speed (Speed, Slowness): ADD_MULTIPLIED_TOTAL modifiers multiply, and the attribute stops at 0. */
     double speedFactor() {
-        return 1;
+        double factor = 1;
+        if (speed >= 0) factor *= 1 + SPEED_PER_LEVEL * (speed + 1);
+        if (slowness >= 0) factor *= 1 - SLOWNESS_PER_LEVEL * (slowness + 1);
+        return Math.max(0, factor);
     }
 
-    /** The jump's push in place of {@code base} (Jump Boost). */
+    /** The jump's push for a base already scaled by the block's factor: Jump Boost adds a tenth a level after it. */
     double jump(double base) {
-        return base;
+        return jumpBoost >= 0 ? base + JUMP_PER_LEVEL * (jumpBoost + 1) : base;
     }
 
-    /** The vertical velocity after this tick's gravity, where {@code vy} is the speed before it and {@code plain} the vanilla result (Slow Falling, Levitation). */
+    /**
+     * The vertical velocity after this tick's gravity, where {@code vy} is the speed after the move and {@code plain} the
+     * vanilla result. Slow Falling caps gravity at .01 unless rising; Levitation pulls toward .05 a level; both end the fall.
+     */
     double gravity(double vy, double plain) {
-        return plain;
+        if (levitation >= 0) {
+            body.resetFall();
+            return (vy + (LEVITATION_PER_LEVEL * (levitation + 1) - vy) * LEVITATION_PULL) * AIR_DRAG;
+        }
+        if (!slowFalling) return plain;
+        body.resetFall();
+        return vy <= 0 ? (vy - Math.min(GRAVITY, SLOW_FALL_GRAVITY)) * AIR_DRAG : plain;
     }
 
-    /** The swim acceleration in place of {@code base} (Depth Strider, Dolphin's Grace). */
+    /** The water drag in place of {@code base}: Depth Strider blends it toward the land drag, Dolphin's Grace fixes it. */
+    double waterDrag(double base) {
+        return waterDrag(base, grip());
+    }
+
+    double waterDrag(double base, double grip) {
+        if (dolphinsGrace) return GRACE_DRAG;
+        double efficiency = efficiency(grip);
+        return efficiency > 0 ? base + (WALK_DRAG - base) * efficiency : base;
+    }
+
+    /** The swim acceleration in place of {@code base}: Depth Strider blends it toward the body's walking speed. */
     double swimSpeed(double base) {
-        return base;
+        return swimSpeed(base, grip(), body.sprinting() ? SPRINT : WALK);
+    }
+
+    double swimSpeed(double base, double grip, double walking) {
+        double efficiency = efficiency(grip);
+        return efficiency > 0 ? base + (walking * speedFactor() - base) * efficiency : base;
+    }
+
+    /** A swimmer off the ground has half the footing Depth Strider needs. */
+    private double grip() {
+        return body.onGround() ? 1 : .5;
+    }
+
+    private double efficiency(double grip) {
+        return STRIDER_PER_LEVEL * depthStrider * grip;
     }
 }

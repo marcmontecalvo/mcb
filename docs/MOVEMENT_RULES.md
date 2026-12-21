@@ -42,9 +42,42 @@ Numbers read from the 26.3 game code. The block is the one at y - 0.500001 under
 - Flowing water pushes by the flow vector times 0.014 per overlapped cell (`current`); a bubble column per overlapped cell: dragging down `vy = max(-0.3, vy - 0.03)` (top cell `max(-0.9, ..)`), pushing up `min(0.7, vy + 0.06)` (top cell `min(1.8, vy + 0.1)`), fall distance reset.
 - The sim's forward key is scaled by 0.98 in `InputStage` before any of these apply.
 
+## Potion and enchantment effects (`PotionEffects`, read from the 26.3 game code)
+
+Set through `PlayerPhysics.potions()`; amplifier 0 is level I. Every effect is off by default.
+
+- Speed `a`: walk-speed attribute modifier `+0.2 (a+1)`, Slowness `a`: `-0.15 (a+1)`, both multiplicative (`ADD_MULTIPLIED_TOTAL`), so the walk factor is `max(0, (1 + 0.2(s+1)) * (1 - 0.15(w+1)))`; Slowness VII or higher stands still. It scales the ground acceleration only (the air acceleration is not an attribute).
+- Jump Boost `a`: jump power is `0.42 * blockJumpFactor + 0.1 (a+1)`, the boost added after the block factor. (Its +1 safe fall distance per level is `FallDamage.Body.safeFall`.)
+- Slow Falling: while `vy <= 0` gravity is `min(0.08, 0.01)`; the fall distance resets each tick.
+- Levitation `a`: after the move `vy' = (vy + (0.05 (a+1) - vy) * 0.2) * 0.98`, instead of gravity, in air only; the fall distance resets each tick. It wins over Slow Falling.
+- Depth Strider `n` (1 to 3): water movement efficiency `e = n/3`, halved when not on the ground. Water drag becomes `drag + (0.546 - drag) e` and the swim acceleration `0.02 + (walkSpeed - 0.02) e`, where `walkSpeed` is 0.1 (0.13 sprinting) times the Speed/Slowness factor.
+- Dolphin's Grace: water drag is fixed at 0.96 (after Depth Strider's blend). The vertical water drag (0.8) is untouched by both.
+
+## Gliding, rockets and Riptide (`Gliding`, read from the 26.3 jar with `javap`)
+
+All trig uses the game's float sine table (`Mth.sin(d) = SIN[(int)(long)(d*10430.378350470453) & 65535]`, cos adds 16384). Look vector: `(sin(-yaw)*cos(pitch), -sin(pitch), cos(-yaw)*cos(pitch))`, positive pitch looking down, yaw 0 along +z. `PlayerPhysics.pitch(deg)` sets the pitch (no `Controls` field).
+
+- **Start:** a jump press (rising edge) in the air with an elytra worn, not on the ground, not in water, not climbing. The flight ends on the ground or a ladder; in water the swim rules run and the flight resumes after. `equipElytra`, `stop`. Pose `FALL_FLYING`. Durability is not simulated.
+- **Per tick** (`updateFallFlyingMovement`; `moveH` = horizontal speed on entry, `lookH` = horizontal look length, `c = cos(pitch)^2`):
+  `y += 0.08 * (-1 + 0.75c)`; if `y < 0`: `f = -0.1*y*c`, move `(look.x*f/lookH, f, look.z*f/lookH)`; if pitch up: `f = moveH * -sin(pitch) * 0.04`, move `(-look.x*f/lookH, 3.2f, -look.z*f/lookH)`; then each horizontal axis `+= (look/lookH*moveH - axis) * 0.1`; finally `* (0.99, 0.98, 0.99)`.
+- **Wall:** after the move, `damage = (speedBefore - speedAfter) * 10 - 3`; hurts only when positive (a bump at 0.25 is free, a wall at 1.0 costs 7).
+- **Fall:** while the vertical speed is above -0.5 the fall counts at most 1 block (`checkFallDistanceAccumulation`), so a shallow glide lands free and a steep dive hurts by `FallDamage`.
+- **Rocket** (`rocket(lifetime)`, `rocketLifetime = 10*(flight+1) + rand(0..5) + rand(0..6)`): every tick of its life, each axis `+= look*0.1 + (look*1.5 - axis)*0.5`, before the glide step. Needs a flight.
+- **Riptide** (`riptide(level)`): needs water at the body; impulse `0.75*(1+level)` (1.5, 2.25, 3.0) along the look; a grounded body is first lifted 1.1999999284744263; a 20-tick `SPIN_ATTACK` pose that a horizontal collision ends at once. Normal travel applies while spinning.
+
+## Pushes from outside: knockback, explosions, wind bursts
+
+Code: `Impulses` (mcb-core/sim), a hook of `PlayerPhysics`. Pushes are queued when they happen and applied in order at the start of the next tick. Numbers read from the 26.3 game code (`LivingEntity.knockback`, `ServerExplosion.hurtEntities` and `getSeenPercent`, `AbstractWindCharge`, `ServerPlayer.onExplosionHit`).
+
+- **Hit knockback** (`knockback(strength, dx, dz, resistance)`, vanilla hit strength 0.4): strength *= 1 - KNOCKBACK_RESISTANCE; nothing happens when that is <= 0 (checked before any halving). Direction = (dx, dz) normalised, pointing from the body to the attacker. vx = vx/2 - dirX * strength, vz likewise; on the ground vy = min(0.4, vy/2 + strength), in the air vy is kept. A zero direction picks a random one in the game; the simulator uses +x.
+- **Explosion** (`explosion(cx, cy, cz, radius, multiplier, resistance)`): reach is 2 * radius, `dist = |feet - centre| / reach`, nothing when dist > 1. Direction = (eye position - centre) normalised. Push = (1 - dist) * seen * multiplier * (1 - EXPLOSION_KNOCKBACK_RESISTANCE), added to the velocity (the player receives it in `ClientboundExplodePacket.playerKnockback` and adds it).
+- **Seen share** (`Impulses.seen`): a grid across the body's box, step 1 / (2 * size + 1) on each axis, offset (1 - floor(1/step) * step) / 2 on x and z; a ray from each grid point to the centre counts when no solid shape stops it. Result = clear rays / all rays. A wall between centre and body gives 0.
+- **Wind charge burst** (`windBurst(cx, cy, cz)`): radius 1.2, multiplier 1.22, no damage to entities. A body inside its reach also has its fall forgiven above the point it was at (`setIgnoreFallDamageFromCurrentImpulse`, set only for wind-charge causes; a plain TNT blast does not), which the simulator models with `launchedFrom` (the same counting as `launch`).
+- Not modelled: the Breeze's wind charge, a creative-flight body (multiplier 0), shields, the random direction of a zero-vector hit.
+
 ## Not simulated yet
 
-Gliding, rockets, Riptide and explosion knockback (other slices of #118 in flight), potion and enchantment effects (Speed, Slowness, Jump Boost, Slow Falling, Depth Strider). Crawling and item use are inputs to `PlayerPhysics` (`crawling`, `using`, `swiftSneak`, `food`) but nothing sets them from a scenario yet.
+Crawling and item use are inputs to `PlayerPhysics` (`crawling`, `using`, `swiftSneak`, `food`) but nothing sets them from a scenario yet. Live recordings of block effects, gliding and knockback are still to do.
 
 ## One script format (built)
 

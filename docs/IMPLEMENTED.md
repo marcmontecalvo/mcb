@@ -1304,3 +1304,11 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 ## Block movement effects in the simulator (issue #118)
 
 `BlockEffects` (mcb-core/sim) holds the block rules; `PlayerPhysics` calls it through small hooks and `Mover.bounced` carries the slime bounce. Ice, packed ice, frosted ice and blue ice change the ground grip (the push falls with the cube of the grip); slime bounces a landing body and slows a grounded step; soul sand and honey slow by 0.4 (Soul Speed lifts it and adds speed on soul sand and soil); honey halves the jump and brakes a fall along its side; bubble columns lift and pull; flowing water pushes by 0.014 per overlapped cell. Numbers are from the 26.3 game code; formulas are in [MOVEMENT_RULES.md](MOVEMENT_RULES.md). `VanillaShapes` gained honey's 14 x 15 x 14 collision box so a wall slide is reachable. `BlockEffectsTest` has 29 tests. Not yet compared with a live recording of these blocks.
+
+## Gliding, rockets and Riptide in the simulator (issue #118)
+
+- `Gliding` (mcb-core/sim) behind the `PlayerPhysics` hook: elytra start on a jump press, the 26.3 `updateFallFlyingMovement` step, wall damage `(before - after) * 10 - 3`, the 1-block fall cap while the dive is shallow, firework-rocket pull (`look*0.1 + (look*1.5 - v)*0.5` per tick of its life) and Riptide (impulse 0.75*(1+level), 1.2 lift from the ground, 20-tick spin). Numbers read from the 26.3 jar, formulas in `docs/MOVEMENT_RULES.md`; `GlidingTest` covers each. `PlayerPhysics` gained `pitch`, `gliding()` and a `take` damage hook.
+
+## Knockback, explosion and wind-burst impulses (issue #118, slice knockback)
+
+- `Impulses` (mcb-core/sim) is the simulator's push hook: hit knockback with knockback resistance, explosions (distance falloff, the seen-share ray grid, explosion resistance) and the wind-charge burst (radius 1.2, multiplier 1.22, forgives the fall above the burst like the game's wind-charge-only `setIgnoreFallDamageFromCurrentImpulse`). Numbers read from the 26.3 game code; formulas in `docs/MOVEMENT_RULES.md`. `ImpulsesTest` covers every formula.

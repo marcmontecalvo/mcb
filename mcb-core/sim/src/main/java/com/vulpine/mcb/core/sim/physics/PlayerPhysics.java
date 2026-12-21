@@ -23,7 +23,7 @@ public final class PlayerPhysics extends Mover {
     private static final double SHALLOW = .4;
     private static final double NOWHERE = Double.POSITIVE_INFINITY;
 
-    private double yaw;
+    private double yaw, pitch;
     private double waterDepth;
     private boolean sneaking, sprinting, jumped;
     private int jumpDelay;
@@ -45,9 +45,23 @@ public final class PlayerPhysics extends Mover {
         waterDepth = world.waterOver(box());
     }
 
+    /** The status effects and enchantments that change motion; set them here. */
+    public PotionEffects potions() { return potions; }
+
     public double yaw() { return yaw; }
 
     public void yaw(double degrees) { yaw = degrees; }
+
+    /** Pitch in degrees, positive looking down (what flight and a Riptide throw follow). */
+    public double pitch() { return pitch; }
+
+    public void pitch(double degrees) { pitch = degrees; }
+
+    /** Elytra, rockets and Riptide. */
+    public Gliding gliding() { return gliding; }
+
+    /** Health lost to something other than a landing (a wall met in flight). */
+    void take(double hurt) { damage += hurt; }
 
     public boolean inWater() { return waterDepth > 0; }
 
@@ -61,7 +75,7 @@ public final class PlayerPhysics extends Mover {
     public boolean swimming() { return swimming; }
 
     /** The game's pose name for what the body does now (what a recording of the live body reads). */
-    public String pose() { return swimming || crawling ? "SWIMMING" : sneaking ? "CROUCHING" : "STANDING"; }
+    public String pose() { return gliding.pose() != null ? gliding.pose() : swimming || crawling ? "SWIMMING" : sneaking ? "CROUCHING" : "STANDING"; }
 
     /** Sets the motion the body carries into its next tick (the start of a replayed move). */
     public void velocity(double x, double y, double z) {
@@ -132,6 +146,12 @@ public final class PlayerPhysics extends Mover {
         fallTaken += hurt;
     }
 
+    /** The pushes from outside (hits, explosions, wind bursts); they apply at the start of the next tick. */
+    Impulses impulses() { return impulses; }
+
+    /** A wind burst's push: the landing after it costs only what lies below this height. */
+    void forgiveFallFromHere() { launchedFrom = y(); }
+
     @Override
     protected void resetFall() {
         super.resetFall();
@@ -180,6 +200,7 @@ public final class PlayerPhysics extends Mover {
         swimming = sprinting && inWater() && (swimming || eyeInWater());
         settleSpeed();
         double forward = keys.forward();
+        gliding.watch(controls);
         jump(controls.jump());
         if (gliding.active()) {
             gliding.tick(controls);
@@ -204,7 +225,7 @@ public final class PlayerPhysics extends Mover {
         } else if (inWater() && (!onGround() || waterDepth > SHALLOW)) {
             vy += SWIM_UP;
         } else if (onGround() && jumpDelay == 0) {
-            vy = Math.max(potions.jump(JUMP) * blocks.jumpFactor(), vy);
+            vy = Math.max(potions.jump(JUMP * blocks.jumpFactor()), vy);
             if (sprinting) accelerate(SPRINT_JUMP);
             jumpDelay = JUMP_DELAY;
             jumped = true;
@@ -243,7 +264,7 @@ public final class PlayerPhysics extends Mover {
         blocks.current();
         moveByVelocity(true, false);
         if (horizontalCollision() && climbing() != null) vy = CLIMB;
-        double drag = sprinting ? WATER_SPRINT_DRAG : WATER_DRAG;
+        double drag = potions.waterDrag(sprinting ? WATER_SPRINT_DRAG : WATER_DRAG);
         boolean falling = vy <= 0;
         vx *= drag;
         vz *= drag;
