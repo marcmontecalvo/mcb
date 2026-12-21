@@ -1,5 +1,6 @@
 """What the bridge does to an answer: the mod's event writer leaves null fields out, at
 every depth, so a fake that answers with None hides a reader that insists on it."""
+
 from typing import Any
 
 
