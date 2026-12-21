@@ -1816,3 +1816,8 @@ doing the rest of the prep, with nothing placed. Wanted (not built):
 - **The flight is computed, not a radius.** The design said "a foe within 2 blocks of a drop". A pushed mob flies about 5 blocks,
   so the body flies the push through the real blocks and throws only when the outcome is sure.
 
+
+## Powder snow: a floor with boots, a way out without (December 21)
+
+- Powder snow stays a hazard for a body without leather boots, but a body already inside it plans out (its cells read as open), so a fall into it is never a dead end. With leather boots it is a plain floor. No caps or bans: the planner just sees the real shape.
+- Freeze is tracked (`Frost`) and any leather piece makes the body immune, as in the game.

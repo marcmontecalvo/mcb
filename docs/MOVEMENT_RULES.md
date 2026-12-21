@@ -63,6 +63,15 @@ Code: `Impulses` (mcb-core/sim), a hook of `PlayerPhysics`. Pushes are queued wh
 - **Wind charge burst** (`windBurst(cx, cy, cz)`): radius 1.2, multiplier 1.22, no damage to entities. A body inside its reach also has its fall forgiven above the point it was at (`setIgnoreFallDamageFromCurrentImpulse`, set only for wind-charge causes; a plain TNT blast does not), which the simulator models with `launchedFrom` (the same counting as `launch`).
 - Not modelled: the Breeze's wind charge, a creative-flight body (multiplier 0), shields, the random direction of a zero-vector hit.
 
+## Powder snow and freezing (`PowderSnow`, read from the 26.3 jar with `javap`)
+
+- **Stuck** (`PowderSnowBlock.entityInside`): a body whose box overlaps a powder snow cell (`PhysicsWorld.overlaps`, the box shrunk by 1e-5 like `checkInsideBlocks`) is stuck: the next move is scaled by (0.9, 1.5, 0.9), then the whole velocity is zeroed, and its fall distance is reset (no fall damage in powder snow).
+- **Collision shape** (`getCollisionShape`): fall distance above 2.5 gives a 0.9 high box (the body sinks in); otherwise a body in leather boots, with its feet above the cell and not descending (sneaking), gets the full block as a floor; everything else gets no collision.
+- **Climbing out**: after the move, a horizontal collision or a jump while stuck sets vy = 0.2 (the ladder rule, `wasInPowderSnow && canWalkOnPowderSnow`).
+- **Freezing** (`LivingEntity.aiStep`): `ticksFrozen` +1 a tick inside (cap 140), -2 outside; 1 damage every 40 ticks (by tick count) at the cap; speed factor 1 - 0.5 * percentFrozen. `canFreeze` is false for any leather armour piece and for spectators (`freezeImmune`).
+- Known gap: a fall of more than 2.5 blocks onto powder snow sinks the body with no damage; the game agrees on the sink but the first-tick landing is not replayed live yet.
+- Planner: `PowderSnowFloor` rewrites powder snow cells to a full cube for a body in leather boots (a floor); a body already inside powder snow reads the cells as open, so it plans a way out; other bodies keep the blanket hazard. `Frost` on the body's `Condition` carries freeze ticks, boots, armour and whether it is inside.
+
 ## Not simulated yet
 
 Ice, slime, honey, soul sand, currents, Soul Speed. Crawling and item use are inputs to `PlayerPhysics` (`crawling`, `using`, `swiftSneak`, `food`) but nothing sets them from a scenario yet.

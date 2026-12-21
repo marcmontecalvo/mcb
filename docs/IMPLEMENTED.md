@@ -1308,3 +1308,8 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 ## Knockback, explosion and wind-burst impulses (issue #118, slice knockback)
 
 - `Impulses` (mcb-core/sim) is the simulator's push hook: hit knockback with knockback resistance, explosions (distance falloff, the seen-share ray grid, explosion resistance) and the wind-charge burst (radius 1.2, multiplier 1.22, forgives the fall above the burst like the game's wind-charge-only `setIgnoreFallDamageFromCurrentImpulse`). Numbers read from the 26.3 game code; formulas in `docs/MOVEMENT_RULES.md`. `ImpulsesTest` covers every formula.
+
+## Powder snow and freezing (thread powder-snow)
+
+- `PowderSnow` (mcb-core/sim) behind the `PlayerPhysics` hook: stuck scale, leather-boot floor, 2.5-block sink, climb-out jump, freeze ticks and freeze damage, numbers from the 26.3 game code (`docs/MOVEMENT_RULES.md`). `PowderSnowTest` and `PowderSnowWalkTest` cover them.
+- Route and nav: `PowderSnowFloor` (boots make powder snow a floor; a body inside wades out), `Frost` on `Condition`, `LiveSense.frost` reads the live ticks, boots and armour.
