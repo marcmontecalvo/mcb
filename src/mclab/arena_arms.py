@@ -26,9 +26,13 @@ def _tally(runs: list[Mapping], key: str) -> float:
     )
 
 
-def _steps(run: Mapping) -> Iterable[Mapping]:
-    for bot in (run.get("bots") or {}).values():
-        yield from (bot or {}).get("steps") or ()
+def _uses(runs: Iterable[Mapping], purpose: str) -> int:
+    """What the bots drank, ate and threw for a purpose, over the runs."""
+    return sum(
+        sum((((bot or {}).get("uses") or {}).get(purpose) or {}).values())
+        for run in runs
+        for bot in (run.get("bots") or {}).values()
+    )
 
 
 def arm(runs: list[Mapping]) -> dict:
@@ -42,7 +46,6 @@ def arm(runs: list[Mapping]) -> dict:
         for r in runs
         for p in (r.get("players") or {}).values()
     )
-    steps = [s for r in runs for s in _steps(r)]
     pace: dict[int, list[float]] = {}
     for r in runs:
         for row in r.get("wave_times") or ():
@@ -66,10 +69,8 @@ def arm(runs: list[Mapping]) -> dict:
         "kills_per_match": round(_tally(runs, "mob_kills") / n, 1),
         "damage_dealt_per_match": round(_tally(runs, "damage_dealt") / n, 1),
         "min_health": min(float(r.get("min_health") or 0.0) for r in runs),
-        "support_throws": sum(
-            1 for s in steps if s.get("purpose") == "support" and s.get("ok")
-        ),
-        "heals": sum(1 for s in steps if s.get("purpose") == "heal" and s.get("ok")),
+        "support_throws": _uses(runs, "support"),
+        "heals": _uses(runs, "heal"),
         "wave_pace": {w: round(sum(t) / len(t), 1) for w, t in sorted(pace.items())},
     }
 

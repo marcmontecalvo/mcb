@@ -8,7 +8,7 @@ from mclab import arena_arms as arms
 
 
 def _run(outcome="won", waves=10, seconds=300.0, deaths=(0, 0, 0), hurt=None,
-         steps=None, wave_times=None, min_health=8.0):  # fmt: skip
+         uses=None, wave_times=None, min_health=8.0):  # fmt: skip
     names = ["MCBot", "MCBot2", "MCBot3"][: len(deaths)]
     return {
         "outcome": outcome,
@@ -22,7 +22,7 @@ def _run(outcome="won", waves=10, seconds=300.0, deaths=(0, 0, 0), hurt=None,
             n: {"deaths": d, "mob_kills": 10, "damage_dealt": 100.0}
             for n, d in zip(names, deaths, strict=True)
         },
-        "bots": {n: {"steps": (steps or {}).get(n, [])} for n in names},
+        "bots": {n: {"uses": (uses or {}).get(n, {})} for n in names},
     }
 
 
@@ -33,13 +33,12 @@ def _series(tmp_path, label, runs, name=None, **extra):
 
 
 def test_an_arm_sums_its_matches():
-    support = {"action": "throw", "purpose": "support", "ok": True}
-    heal = {"action": "drink", "purpose": "heal", "ok": True}
+    uses = {"support": {"healing": 1, "regeneration": 1}, "heal": {"healing": 1}}
     runs = [
         _run(),
         _run(outcome="lost", waves=7, seconds=500.0, deaths=(1, 1, 1),
              hurt={"minecraft:vindicator": 60.0}, min_health=0.0,
-             steps={"MCBot3": [support, support, heal]}),
+             uses={"MCBot3": uses}),
     ]  # fmt: skip
     got = arms.arm(runs)
     assert got["matches"] == 2 and got["wins"] == 1

@@ -320,6 +320,80 @@ def test_a_job_stopped_in_the_mod_is_cancelled_here(host, made):
     assert made[0].halts == 0 and made[0].job_levels[-1] == "restore"
 
 
+# --- jobs the mod starts itself: an arena series sends its bots in ----------------
+
+
+def _job(host):
+    return host.call("status", {}, OPERATOR)["result"]["job"]
+
+
+def test_a_job_the_mod_starts_is_the_hosts_job_too(host, made):
+    mod = made[0].begin("attack-series-1")
+    assert wait_until(lambda: _job(host) is not None)
+    job = _job(host)
+    assert (job["intent"], job["state"], job["args"]) == ("attack", "running", {})
+    assert job["actor"]["source"] == "api"
+    mod.state.update(stage="fighting", detail="a ravager", waves=3, waves_cleared=1)
+    assert wait_until(lambda: _job(host)["progress"]["stage"] == "fighting")
+    progress = _job(host)["progress"]
+    assert (progress["done"], progress["total"]) == (1, 3)
+    made[0].step(mod, {"action": "fight"})
+    made[0].end(mod, "DONE")
+    assert host.wait_job(job["id"], 5)["state"] == "succeeded"
+    assert _steps(host) == [
+        {"id": job["id"], "intent": "attack", "step": {"action": "fight"}}
+    ]
+    order = [t for t in types(host) if t in ("job_queued", "job_started")]
+    assert order == ["job_queued", "job_started"]
+
+
+def test_the_job_it_replaced_ends_before_it_is_taken_up(host, made):
+    mine = submit(host, "gather", item="minecraft:dirt", count=1)
+    made[0].running()
+    made[0].begin("attack-series-1")
+    assert host.wait_job(mine["id"], 5)["state"] == "cancelled"
+    assert wait_until(lambda: (_job(host) or {}).get("intent") == "attack")
+
+
+def test_a_stop_ends_the_mods_own_job(host, made):
+    mod = made[0].begin("attack-series-1")
+    assert wait_until(lambda: _job(host) is not None)
+    job = _job(host)
+    assert host.call("stop", {}, OPERATOR)["result"]["stopped"] == job["id"]
+    assert mod.status == "CANCELLED"
+    assert host.wait_job(job["id"], 5)["state"] == "cancelled"
+    time.sleep(0.05)
+    assert _job(host) is None  # not taken up again
+
+
+def test_a_job_of_the_hosts_it_gave_up_is_not_taken_up_as_the_mods(host, made):
+    """A new order cancels the record of the job before it at once; the mod may still
+    run that one when its join is read."""
+    submit(host)
+    old = made[0].running()
+    with made[0].lock:
+        made[0].refuse["gather"] = JobFailed("no")
+        made[0].halt_error = RuntimeError("deaf")
+        submit(host, "gather", item="minecraft:dirt", count=1)
+    assert wait_until(lambda: made[0].halts)
+    made[0]._bridge_event("job_joined", {"job_id": old.java_id, "body": "mcbot"})
+    time.sleep(0.1)
+    assert old.status == "RUNNING" and _job(host) is None
+
+
+def test_other_bodies_jobs_and_ended_ones_are_not_taken_up(host, made):
+    submit(host)  # the host's own job joins too: one record
+    own = made[0].running()
+    made[0]._bridge_event("job_joined", {"job_id": own.java_id, "body": "mcbot"})
+    made[0].begin("attack-series-2", body="mcbot2")
+    made[0].end(own)
+    with made[0].lock:  # begun and over between two polls
+        made[0].end(made[0].begin("attack-series-1"))
+    time.sleep(0.1)
+    assert _job(host) is None
+    assert types(host).count("job_started") == 1
+
+
 def test_a_job_takes_its_log_level_for_its_run_only(host, made):
     job = submit(host, log="lab", x=1, y=64, z=1)
     mod = made[0].running()

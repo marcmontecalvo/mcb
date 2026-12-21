@@ -35,7 +35,7 @@ import time
 from collections import deque
 from datetime import UTC, datetime
 
-from mclab import companion_intents
+from mclab import companion_intents, companion_jobs
 from mclab.companion_body import BodyDied
 from mclab.companion_intents import (
     INTENTS,
@@ -95,6 +95,8 @@ class Host:
         self._unsent: list[str] = []
         # jobs the mod has: host id -> (the mod's job id, its spec); one start each
         self._sent: dict[str, tuple[str, object]] = {}
+        # host id -> the mod's id of every job on record, over or not
+        self._java_ids: dict[str, str] = {}
         self._told: dict[str, dict] = {}  # host id -> the progress last told
         self._active: str | None = None  # the job shown as running (until finished)
         self._events: deque[dict] = deque(maxlen=event_limit)
@@ -395,39 +397,45 @@ class Host:
         with self._cond:
             if key is not None and key in self._keys:
                 return copy.deepcopy(self._jobs[self._keys[key]])
-            job_id = _new_id()
-            while job_id in self._jobs:
-                job_id = _new_id()
-            if args.get("when", "now") == "now":
-                # the mod ends the body's own job when this one starts (``replace``)
-                self._cancel_all_locked(f"replaced by {job_id}")
-            job = {
-                "id": job_id,
-                "intent": intent,
-                "args": args,
-                "actor": actor.to_dict(),
-                "key": key,
-                "state": "queued",
-                "created_at": self.clock(),
-                "started_at": None,
-                "finished_at": None,
-                "progress": {
-                    "stage": None,
-                    "done": None,
-                    "total": None,
-                    "detail": None,
-                },
-                "result": None,
-                "error": None,
-            }
-            self._jobs[job_id] = job
-            self._unsent.append(job_id)
-            if key is not None:
-                self._keys[key] = job_id
-            self._emit_locked("job_queued", copy.deepcopy(job))
-            self._prune_locked()
+            replaces = args.get("when", "now") == "now"
+            job = self._new_job_locked(intent, args, actor, key, replaces=replaces)
+            self._unsent.append(job["id"])
         self._wake.set()
         return copy.deepcopy(job)
+
+    def _new_job_locked(self, intent, args, actor, key, *, replaces=False) -> dict:
+        """A new queued record. ``replaces``: the mod ends the body's own job when this
+        one starts, so the records before it are cancelled now."""
+        job_id = _new_id()
+        while job_id in self._jobs:
+            job_id = _new_id()
+        if replaces:
+            self._cancel_all_locked(f"replaced by {job_id}")
+        job = {
+            "id": job_id,
+            "intent": intent,
+            "args": args,
+            "actor": actor.to_dict(),
+            "key": key,
+            "state": "queued",
+            "created_at": self.clock(),
+            "started_at": None,
+            "finished_at": None,
+            "progress": {
+                "stage": None,
+                "done": None,
+                "total": None,
+                "detail": None,
+            },
+            "result": None,
+            "error": None,
+        }
+        self._jobs[job_id] = job
+        if key is not None:
+            self._keys[key] = job_id
+        self._emit_locked("job_queued", copy.deepcopy(job))
+        self._prune_locked()
+        return job
 
     def _stop(self) -> dict:
         """End the running job and drop the queued ones: the body stands still (the mod
@@ -575,6 +583,7 @@ class Host:
             i for i, j in self._jobs.items() if j["state"] in TERMINAL_STATES
         ][: max(0, excess)]:
             key = self._jobs.pop(job_id)["key"]
+            self._java_ids.pop(job_id, None)
             if key is not None and self._keys.get(key) == job_id:
                 del self._keys[key]
 
@@ -884,6 +893,8 @@ class Host:
             try:
                 spec = session.prepare(intent, args, actor)
                 java_id = f"{spec.kind}-{secrets.token_hex(6)}"
+                with self._cond:
+                    self._java_ids[job_id] = java_id
                 session.start_job(java_id, spec, when)
             except JobFailed as failure:
                 self._refuse(session, job_id, when, str(failure))
@@ -919,6 +930,7 @@ class Host:
         drain: the mod forwards a tick's job events before it publishes that tick's
         snapshots, so one more drain after reading an ended snapshot holds every step
         the job sent, and they land ahead of ``job_finished``."""
+        self._take_up_joined(session)
         with self._cond:
             sent = list(self._sent.items())
         read = [
@@ -953,6 +965,27 @@ class Host:
                 self._progress(job_id, **told)
             if status != "RUNNING":
                 self._conclude(session, job_id, spec, snapshot)
+
+    def _take_up_joined(self, session) -> None:
+        """A job this body joined that the host did not send is the mod's own (an arena
+        series sends its bots in): it gets a record, so its status, a stop and a wait
+        work like those of any job. One that is over already has nothing to show."""
+        for event in self._fresh(session, "joined", ("job_joined",)):
+            data = event.get("data") or {}
+            java_id = data.get("job_id")
+            if data.get("body") != session.bridge.body_id:
+                continue
+            with self._cond:
+                if java_id in self._java_ids.values():
+                    continue
+            snapshot = session.job_snapshot(java_id)
+            if snapshot is None or snapshot["status"] != "RUNNING":
+                continue
+            spec = companion_jobs.started_by_the_mod(snapshot["kind"])
+            with self._cond:
+                job = self._new_job_locked(spec.kind, {}, Actor("api"), None)
+                self._java_ids[job["id"]] = java_id
+                self._sent[job["id"]] = (java_id, spec)
 
     def _begin(self, session, job_id) -> None:
         """The mod started the job: it is the running one."""

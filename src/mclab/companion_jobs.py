@@ -173,23 +173,31 @@ def attack(args: dict, actor) -> JobSpec:
     if args.get("weapon"):
         payload["weapon"] = args["weapon"]
 
-    def telling(state):
-        told = {"stage": state.get("stage"), "detail": state.get("detail")}
-        if state.get("waves") is not None:
-            told["done"] = state.get("waves_cleared")
-            told["total"] = state.get("waves")
-        return told
+    return JobSpec("attack", payload, _staged, _tallied)
 
-    def result(state, why, feet):
-        if why is not None:
-            raise JobFailed(state.get("detail") or why)
-        return {
-            key: value
-            for key, value in state.items()
-            if key not in ("stage", "detail", "reason")
-        }
 
-    return JobSpec("attack", payload, telling, result)
+def _staged(state: dict) -> dict:
+    told = {"stage": state.get("stage"), "detail": state.get("detail")}
+    if state.get("waves") is not None:
+        told["done"] = state.get("waves_cleared")
+        told["total"] = state.get("waves")
+    return told
+
+
+def _tallied(state: dict, why, feet) -> dict:
+    if why is not None:
+        raise JobFailed(state.get("detail") or why)
+    return {
+        key: value
+        for key, value in state.items()
+        if key not in ("stage", "detail", "reason")
+    }
+
+
+def started_by_the_mod(kind: str) -> JobSpec:
+    """A job the mod gave the body itself (an arena series' attack): it is read, never
+    sent."""
+    return JobSpec(kind, {}, _staged, _tallied)
 
 
 # --- gather -------------------------------------------------------------------------

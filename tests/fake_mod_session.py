@@ -37,6 +37,8 @@ _VALID_WEAPONS = frozenset(
 class FakeBridge:
     """Only the events a session's bridge keeps, each with its own sequence."""
 
+    body_id = "mcbot"
+
     def __init__(self):
         self.events = []
         self.sequence = 0
@@ -130,6 +132,7 @@ class FakeSession:
                     job.late = []
                     return {
                         "id": java_id,
+                        "kind": job.spec.kind,
                         "status": job.status,
                         "state": dict(job.state),
                     }
@@ -161,6 +164,17 @@ class FakeSession:
         job = self.job(n)
         assert wait_until(lambda: job.status == "RUNNING"), f"job {n}: {job.status}"
         return job
+
+    def begin(self, java_id, kind="attack", *, body="mcbot", when="now") -> FakeJob:
+        """The mod starts a job itself (an arena series sends its bots in). Its job
+        events are shared, as every job's."""
+        with self.lock:
+            if body == self.bridge.body_id:
+                self.start_job(java_id, JobSpec(kind, {}, _telling, None), when)
+            data = {"job_id": java_id, "job_tick": 0}
+            self._bridge_event("job_started", {**data, "kind": kind})
+            self._bridge_event("job_joined", {**data, "body": body})
+            return self.jobs[-1] if self.jobs else None
 
     def tell(self, job, **progress):
         with self.lock:
