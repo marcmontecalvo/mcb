@@ -41,6 +41,18 @@ Set through `PlayerPhysics.potions()`; amplifier 0 is level I. Every effect is o
 - Depth Strider `n` (1 to 3): water movement efficiency `e = n/3`, halved when not on the ground. Water drag becomes `drag + (0.546 - drag) e` and the swim acceleration `0.02 + (walkSpeed - 0.02) e`, where `walkSpeed` is 0.1 (0.13 sprinting) times the Speed/Slowness factor.
 - Dolphin's Grace: water drag is fixed at 0.96 (after Depth Strider's blend). The vertical water drag (0.8) is untouched by both.
 
+## Gliding, rockets and Riptide (`Gliding`, read from the 26.3 jar with `javap`)
+
+All trig uses the game's float sine table (`Mth.sin(d) = SIN[(int)(long)(d*10430.378350470453) & 65535]`, cos adds 16384). Look vector: `(sin(-yaw)*cos(pitch), -sin(pitch), cos(-yaw)*cos(pitch))`, positive pitch looking down, yaw 0 along +z. `PlayerPhysics.pitch(deg)` sets the pitch (no `Controls` field).
+
+- **Start:** a jump press (rising edge) in the air with an elytra worn, not on the ground, not in water, not climbing. The flight ends on the ground or a ladder; in water the swim rules run and the flight resumes after. `equipElytra`, `stop`. Pose `FALL_FLYING`. Durability is not simulated.
+- **Per tick** (`updateFallFlyingMovement`; `moveH` = horizontal speed on entry, `lookH` = horizontal look length, `c = cos(pitch)^2`):
+  `y += 0.08 * (-1 + 0.75c)`; if `y < 0`: `f = -0.1*y*c`, move `(look.x*f/lookH, f, look.z*f/lookH)`; if pitch up: `f = moveH * -sin(pitch) * 0.04`, move `(-look.x*f/lookH, 3.2f, -look.z*f/lookH)`; then each horizontal axis `+= (look/lookH*moveH - axis) * 0.1`; finally `* (0.99, 0.98, 0.99)`.
+- **Wall:** after the move, `damage = (speedBefore - speedAfter) * 10 - 3`; hurts only when positive (a bump at 0.25 is free, a wall at 1.0 costs 7).
+- **Fall:** while the vertical speed is above -0.5 the fall counts at most 1 block (`checkFallDistanceAccumulation`), so a shallow glide lands free and a steep dive hurts by `FallDamage`.
+- **Rocket** (`rocket(lifetime)`, `rocketLifetime = 10*(flight+1) + rand(0..5) + rand(0..6)`): every tick of its life, each axis `+= look*0.1 + (look*1.5 - axis)*0.5`, before the glide step. Needs a flight.
+- **Riptide** (`riptide(level)`): needs water at the body; impulse `0.75*(1+level)` (1.5, 2.25, 3.0) along the look; a grounded body is first lifted 1.1999999284744263; a 20-tick `SPIN_ATTACK` pose that a horizontal collision ends at once. Normal travel applies while spinning.
+
 ## Pushes from outside: knockback, explosions, wind bursts
 
 Code: `Impulses` (mcb-core/sim), a hook of `PlayerPhysics`. Pushes are queued when they happen and applied in order at the start of the next tick. Numbers read from the 26.3 game code (`LivingEntity.knockback`, `ServerExplosion.hurtEntities` and `getSeenPercent`, `AbstractWindCharge`, `ServerPlayer.onExplosionHit`).
@@ -53,7 +65,7 @@ Code: `Impulses` (mcb-core/sim), a hook of `PlayerPhysics`. Pushes are queued wh
 
 ## Not simulated yet
 
-Gliding, rockets, Riptide, ice, slime, honey, soul sand, currents, Soul Speed. Crawling and item use are inputs to `PlayerPhysics` (`crawling`, `using`, `swiftSneak`, `food`) but nothing sets them from a scenario yet.
+Ice, slime, honey, soul sand, currents, Soul Speed. Crawling and item use are inputs to `PlayerPhysics` (`crawling`, `using`, `swiftSneak`, `food`) but nothing sets them from a scenario yet.
 
 ## One script format (built)
 
