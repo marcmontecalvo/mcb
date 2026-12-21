@@ -378,7 +378,7 @@ public final class BodyRuntime implements AutoCloseable {
      *  recording; {@code stop: true} (or the end of a playlist) writes it. */
     private void moveRecord(JsonObject request, long sequence) {
         try {
-            if (request.has("stop") && request.get("stop").getAsBoolean()) { finishRecording(sequence); return; }
+            if (request.has("stop") && request.get("stop").getAsBoolean()) { finishRecording(); return; }
             if (!readyState.equals("ready") || body.player() == null) throw new BodyActions.Fail("body_not_ready");
             var playlist = new java.util.ArrayList<com.vulpine.mcb.core.body.MoveScript.Held>();
             if (request.has("play")) for (var element : request.getAsJsonArray("play")) {
@@ -388,6 +388,7 @@ public final class BodyRuntime implements AutoCloseable {
                 for (int i = 0, n = step.has("ticks") ? step.get("ticks").getAsInt() : 1; i < n; i++) playlist.add(held);
             }
             recorder = MoveRecorder.start(body.player(), request, playlist);
+            recorderSequence = sequence;
             emit("move_record_started", "fabric_start", Map.of("request_sequence", sequence, "play", playlist.size()));
         } catch (RuntimeException | java.io.IOException error) {
             emit("move_record_failed", "fabric_start", Map.of("request_sequence", sequence, "reason", String.valueOf(error.getMessage())));
@@ -398,16 +399,17 @@ public final class BodyRuntime implements AutoCloseable {
 
     private static boolean flag(JsonObject o, String key) { return o.has(key) && o.get(key).getAsBoolean(); }
 
-    private void finishRecording(long sequence) throws java.io.IOException {
+    private void finishRecording() throws java.io.IOException {
         if (recorder == null) throw new BodyActions.Fail("not_recording");
         var done = recorder;
         recorder = null;
         if (body != null) { body.release(); expiryTick = -1; }
         var written = done.write();
-        emit("move_record_done", "fabric_start", Map.of("request_sequence", sequence, "path", written.toString(), "ticks", done.ticks()));
+        emit("move_record_done", "fabric_start", Map.of("request_sequence", recorderSequence, "path", written.toString(), "ticks", done.ticks()));
     }
 
     private MoveRecorder recorder;
+    private long recorderSequence;
 
     private Map<String,Object> routeStatus() {
         return routeMotor == null ? Map.of("state", "idle") : routeMotor.status();
@@ -1098,8 +1100,8 @@ public final class BodyRuntime implements AutoCloseable {
         if (recorder != null && body != null && body.player() != null) {
             recorder.sample(body.player(), body.held());
             if (recorder.finished()) {
-                try { finishRecording(0); } catch (java.io.IOException | RuntimeException error) {
-                    emit("move_record_failed", "fabric_start", Map.of("request_sequence", 0, "reason", String.valueOf(error.getMessage())));
+                try { finishRecording(); } catch (java.io.IOException | RuntimeException error) {
+                    emit("move_record_failed", "fabric_start", Map.of("request_sequence", recorderSequence, "reason", String.valueOf(error.getMessage())));
                 }
             }
         }
