@@ -34,6 +34,11 @@ public final class PlayerPhysics extends Mover {
     /** What the input stage reads of the body besides its keys. */
     private int swiftSneak, food = 20;
     private boolean using, crawling;
+    /** The four motion slices, each its own class; no-ops until filled in. */
+    private final BlockEffects blocks = new BlockEffects(this);
+    private final PotionEffects potions = new PotionEffects(this);
+    private final Impulses impulses = new Impulses(this);
+    private final Gliding gliding = new Gliding(this);
 
     public PlayerPhysics(PhysicsWorld world, double x, double y, double z) {
         super(world, x, y, z, WIDTH, HEIGHT, STEP);
@@ -158,6 +163,7 @@ public final class PlayerPhysics extends Mover {
     /** One tick of motion under these controls. */
     public void tick(Controls controls) {
         double fromX = x(), fromZ = z();
+        impulses.apply();
         if (jumpDelay > 0) jumpDelay--;
         yaw += controls.turn();
         sneaking = controls.sneak();
@@ -170,7 +176,9 @@ public final class PlayerPhysics extends Mover {
         settleSpeed();
         double forward = keys.forward();
         jump(controls.jump());
-        if (inWater()) {
+        if (gliding.active()) {
+            gliding.tick(controls);
+        } else if (inWater()) {
             swim(forward);
         } else {
             walk(forward, controls.jump());
@@ -191,7 +199,7 @@ public final class PlayerPhysics extends Mover {
         } else if (inWater() && (!onGround() || waterDepth > SHALLOW)) {
             vy += SWIM_UP;
         } else if (onGround() && jumpDelay == 0) {
-            vy = Math.max(JUMP, vy);
+            vy = Math.max(potions.jump(JUMP) * blocks.jumpFactor(), vy);
             if (sprinting) accelerate(SPRINT_JUMP);
             jumpDelay = JUMP_DELAY;
             jumped = true;
@@ -201,14 +209,15 @@ public final class PlayerPhysics extends Mover {
 
     private void walk(double forward, boolean jumpHeld) {
         boolean grounded = onGround();
-        double friction = (grounded ? GROUND_FRICTION : 1) * FRICTION;
-        double speed = sprinting ? SPRINT : WALK;
+        double friction = (grounded ? blocks.friction(GROUND_FRICTION) : 1) * FRICTION;
+        double speed = (sprinting ? SPRINT : WALK) * blocks.speedFactor() * potions.speedFactor();
         accelerate(forward * (grounded ? speed : sprinting ? AIR_SPRINT : AIR_WALK));
         boolean climbing = climbing() != null;
         if (climbing) holdOn();
         moveByVelocity(false, sneaking);
         if ((horizontalCollision() || jumpHeld) && climbing() != null) vy = CLIMB;
-        vy = (vy - GRAVITY) * AIR_DRAG;
+        blocks.afterMove();
+        vy = potions.gravity(vy, (vy - GRAVITY) * AIR_DRAG);
         vx *= friction;
         vz *= friction;
     }
@@ -224,7 +233,8 @@ public final class PlayerPhysics extends Mover {
 
     private void swim(double forward) {
         double before = y();
-        accelerate(forward * SWIM);
+        accelerate(forward * potions.swimSpeed(SWIM));
+        blocks.current();
         moveByVelocity(true, false);
         if (horizontalCollision() && climbing() != null) vy = CLIMB;
         double drag = sprinting ? WATER_SPRINT_DRAG : WATER_DRAG;
