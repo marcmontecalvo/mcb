@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.nav.Condition;
+import com.vulpine.mcb.core.nav.Frost;
 import com.vulpine.mcb.core.nav.Defense;
 import com.vulpine.mcb.core.nav.Meals;
 import com.vulpine.mcb.core.nav.NavPorts;
@@ -46,7 +47,24 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
 
     @Override public PlayerPhysics physics() { return physics; }
     @Override public double pitch() { return pitch; }
-    @Override public Condition condition() { return health.condition(physics); }
+    @Override public Condition condition() { return health.condition(physics).withFrost(frost()); }
+
+    /** Leather worn (read from the armour on the body, so a plan made before the first tick knows it) and the freeze ticks. */
+    private Frost frost() {
+        var worn = body.worn();
+        boolean boots = isLeather(worn.get("boots"));
+        boolean any = boots || isLeather(worn.get("helmet")) || isLeather(worn.get("chestplate")) || isLeather(worn.get("leggings"));
+        return new Frost(physics.powderSnow().ticksFrozen(), boots, any);
+    }
+
+    /** Reads the worn armour into the physics: leather boots stand on powder snow, any leather piece stops the freezing. */
+    private void dress() {
+        Frost f = frost();
+        physics.powderSnow().leatherBoots(f.leatherBoots());
+        physics.powderSnow().freezeImmune(f.leatherArmour());
+    }
+
+    private static boolean isLeather(String item) { return item != null && item.startsWith("minecraft:leather_"); }
     @Override public Inventory inventory() { return body.inventory(); }
     @Override public boolean hasFood() { return body.food(null) != null; }
     @Override public Action eat() { return body.startMeal(null); }
@@ -64,6 +82,7 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
     void move(boolean handsBusy) {
         var controls = motors.tick(handsBusy);
         pitch = Math.clamp(pitch + motors.tilt(), -90, 90);
+        dress();
         physics.fallBody(condition().fall());
         physics.tick(controls);
         health.tick(physics);
@@ -71,6 +90,7 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
 
     /** A tick of motion under these controls: no walk, the hands at work. */
     void drive(Controls controls) {
+        dress();
         physics.fallBody(condition().fall());
         physics.tick(controls);
         health.tick(physics);

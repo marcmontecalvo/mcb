@@ -141,7 +141,8 @@ public final class SimMotors implements MotorPort {
         doors.closeBehind();
         if (!active()) return treadWater(handsBusy);
         doors.openNear(shut);
-        RouteGeometry.Reader facts = NavFacts.reader(terrain, shut);
+        // Powder snow is a floor under leather boots, as the plan saw it.
+        RouteGeometry.Reader facts = com.vulpine.mcb.body.PowderSnowFloor.of(NavFacts.reader(terrain, shut), body.condition().frost().leatherBoots());
         if (step != null) return step.tick(facts);
         if (gap != null) return gap.tick(facts);
         RouteMotor.Input in = route.tick(pose(), new RouteGeometry(facts), body.condition().fall());

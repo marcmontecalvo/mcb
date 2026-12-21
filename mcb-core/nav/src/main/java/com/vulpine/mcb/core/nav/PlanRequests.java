@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.nav;
 import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.body.RoutePlanner;
+import com.vulpine.mcb.body.PowderSnowFloor;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
@@ -97,7 +98,7 @@ final class PlanRequests {
         // edge: the walk extends it as the body moves, so no goal is "too far" to try.
         // The planner scans every landing down to LANDING_MAX and lets withFalls refuse the ones health forbids:
         // a drop it never saw could not be reported as "refused for health", and the walk could not wait to heal.
-        RoutePlanner planner = new RoutePlanner(in.reader(), in.start(), goal, in.target().radius(), RoutePlanner.LANDING_MAX, sprint, 2.0)
+        RoutePlanner planner = new RoutePlanner(PowderSnowFloor.of(in.reader(), in.body().frost().leatherBoots()), in.start(), goal, in.target().radius(), RoutePlanner.LANDING_MAX, sprint, 2.0)
             .withMoves(true, true)
             .withClimb(true)
             .withGaps(sprint ? 2 : 1)

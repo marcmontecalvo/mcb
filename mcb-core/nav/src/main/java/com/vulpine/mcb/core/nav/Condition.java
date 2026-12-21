@@ -11,13 +11,25 @@ import com.vulpine.mcb.core.body.Vitals;
  * depends on all of them, so the planner and the motors are given the profiles, not bare numbers.
  */
 public record Condition(double vx, double vz, boolean inWater, boolean eyeInWater, int air, int maxAir,
-                        Vitals vitals, FallDamage.Body fall, Breath.Body breath) {
+                        Vitals vitals, FallDamage.Body fall, Breath.Body breath, Frost frost) {
     /** At rest on dry ground, healthy and fed. */
     public static final Condition STILL = new Condition(0, 0, false, false, 300, 300,
         Vitals.FULL, FallDamage.Body.HEALTHY, Breath.Body.FULL);
 
     public Condition {
         if (breath == null) breath = Breath.Body.from(air, maxAir, 0, vitals);
+        if (frost == null) frost = Frost.NONE;
+    }
+
+    /** Without frost facts: a thawed body in no leather. */
+    public Condition(double vx, double vz, boolean inWater, boolean eyeInWater, int air, int maxAir,
+                     Vitals vitals, FallDamage.Body fall, Breath.Body breath) {
+        this(vx, vz, inWater, eyeInWater, air, maxAir, vitals, fall, breath, Frost.NONE);
+    }
+
+    /** The same body with these frost facts. */
+    public Condition withFrost(Frost value) {
+        return new Condition(vx, vz, inWater, eyeInWater, air, maxAir, vitals, fall, breath, value);
     }
 
     /** Convenience overload deriving a default breath profile (no Respiration bonus) from air and vitals. */
