@@ -3,6 +3,7 @@ package com.vulpine.mcb.arena;
 import carpet.patches.EntityPlayerMPFake;
 import com.vulpine.mcb.body.McbCommand;
 import com.vulpine.mcb.core.arena.design.LobbyPads;
+import com.vulpine.mcb.core.arena.design.Slots;
 import com.vulpine.mcb.core.arena.kit.KitError;
 import com.vulpine.mcb.core.arena.kit.KitLibrary;
 import com.vulpine.mcb.core.arena.kit.StoredKit;
@@ -187,14 +188,18 @@ public final class ArenaLobby {
         if (!record.box().containsPoint(player.getX(), player.getY(), player.getZ())) return false;
         var runtime = ArenaRuntime.active();
         if (runtime != null && runtime.inRunningMatch(player.getUUID())) return false;
-        strips.remove(name);
+        strip(player);
+        return true;
+    }
+
+    private void strip(ServerPlayer player) {
+        strips.remove(player.getName().getString());
         player.getInventory().clearContent();
         for (var slot : player.inventoryMenu.getInputGridSlots()) slot.set(ItemStack.EMPTY);
         player.containerMenu.setCarried(ItemStack.EMPTY);
         player.removeAllEffects();
         keepCompass(player);
         player.containerMenu.broadcastChanges();
-        return true;
     }
 
     private ServerPlayer online(String name) {
@@ -322,8 +327,8 @@ public final class ArenaLobby {
     public static void joined(ServerPlayer player) {
         var runtime = ArenaRuntime.active();
         if (runtime == null) return;
-        if (fake(player)) runtime.lobby().arrivals.add(player.getUUID());
-        else runtime.lobby().greetings.put(player.getUUID(), runtime.lobby().now() + GREET_DELAY);
+        runtime.lobby().arrivals.add(player.getUUID());
+        if (!fake(player)) runtime.lobby().greetings.put(player.getUUID(), runtime.lobby().now() + GREET_DELAY);
     }
 
     /** A player left: their menu goes with them. */
@@ -351,13 +356,25 @@ public final class ArenaLobby {
         return new Cell(at.getX(), at.getY(), at.getZ());
     }
 
-    /** Bots that just came to a pad, unanswered clicks, greetings, and (every second) the Game Menu compass for everyone standing in the lobby. */
+    /** A bot that joined in the lobby goes to a pad; a person who joined in a match arena comes to the lobby, their match gear gone. */
+    private void arrived(ServerPlayer player, ArenaRecord lobby, ServerLevel level) {
+        var arena = ArenaGuard.arenaAt(player.level(), player.blockPosition());
+        String name = arena == null ? null : arena.name();
+        if (fake(player)) {
+            if (lobby.name().equals(name)) toPad(player, level);
+        } else if (ArenaLogic.strandedOnJoin(name, lobby.name(), false, player.isCreative() || player.isSpectator())) {
+            var spawn = Slots.LOBBY_SPAWN;
+            player.teleportTo(level, spawn.x() + .5, spawn.y(), spawn.z() + .5, Set.of(), 0f, 0f, true);
+            strip(player);
+        }
+    }
+
+    /** Whoever just joined, unanswered clicks, greetings, and (every second) the Game Menu compass for everyone standing in the lobby. */
     void tick(ArenaRecord lobby, ServerLevel level) {
         int now = now();
         for (var id : arrivals) {
-            var bot = server.getPlayerList().getPlayer(id);
-            if (bot == null || lobby == null || bot.level() != level || !bot.isAlive()) continue;
-            if (lobby.box().containsPoint(bot.getX(), bot.getY(), bot.getZ())) toPad(bot, level);
+            var player = server.getPlayerList().getPlayer(id);
+            if (player != null && lobby != null && level != null && player.isAlive()) arrived(player, lobby, level);
         }
         arrivals.clear();
         for (var entry : sessions.all().entrySet()) {

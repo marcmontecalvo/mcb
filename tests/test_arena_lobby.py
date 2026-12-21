@@ -1738,7 +1738,11 @@ def test_apply_settings_changes_everything_in_one_revision(tmp_path):
     assert (snap["respawn_mode"], snap["respawn_count"]) == ("team", 5)
     assert snap["kit_mode"] == "per_team"
     assert snap["reroll_on_respawn"] is True and snap["allow_uneven"] is True
-    assert "game settings" in snap["last_change_reason"]
+    assert snap["last_change_reason"] == (
+        "Ann changed the game settings "
+        "(game mode, respawns, kits, new kit each respawn, uneven teams). "
+        "Ready up again."
+    )
     assert not any(c in snap["last_change_reason"] for c in "#:")
 
 

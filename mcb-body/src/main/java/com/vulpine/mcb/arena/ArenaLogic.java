@@ -89,6 +89,15 @@ public final class ArenaLogic {
         return bot && lobby ? WayOut.PAD : WayOut.EXIT;
     }
 
+    /**
+     * Leaving forfeits a match at once, so a person who joins inside {@code arena} (null for none) has no match there:
+     * they would stand in it alone, in match gear, with no way to the lobby. Bots are placed by their host, and an
+     * operator who builds or watches stays.
+     */
+    public static boolean strandedOnJoin(String arena, String lobby, boolean bot, boolean operating) {
+        return arena != null && !arena.equals(lobby) && !bot && !operating;
+    }
+
     /** An item used within this many blocks of an arena's bounds counts as used on it (a bucket's ray reaches). */
     public static final int INTERACT_MARGIN = 6;
     /** A derived spawn (a vex, a split slime) is credited to a wave mob this near. */

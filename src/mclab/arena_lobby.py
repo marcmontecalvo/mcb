@@ -1855,7 +1855,7 @@ class ArenaLobby:
                         waves, preset = [], None
                     elif not waves and not preset:
                         preset = _default_wave_preset()
-                    names.append("mode")
+                    names.append("game mode")
 
             had_waves = bool(st["waves"] or st["waves_preset"])
             if (
@@ -1876,7 +1876,7 @@ class ArenaLobby:
             if mode in WAVE_MODES and not waves and not preset:
                 preset = _default_wave_preset()
             if (waves, preset) != (st["waves"], st["waves_preset"]) and (
-                "mode" not in names
+                "game mode" not in names
             ):
                 names.append("mob waves")
 
@@ -1892,7 +1892,7 @@ class ArenaLobby:
                 else:
                     raise LobbyError("Pick one of the lives options.", revision=rev)
                 if respawn != (st["respawn_mode"], st["respawn_count"]):
-                    names.append("lives")
+                    names.append("respawns")
 
             kit_mode = st["kit_mode"]
             raw_kit_mode = settings.get("kit_mode")
@@ -1953,7 +1953,7 @@ class ArenaLobby:
                 and _as_flag(settings["reroll"]) != reroll
             ):
                 reroll = not reroll
-                names.append("re-roll")
+                names.append("new kit each respawn")
 
             uneven = bool(st["allow_uneven"])
             if (

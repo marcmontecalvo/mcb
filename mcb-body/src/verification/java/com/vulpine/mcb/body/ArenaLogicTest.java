@@ -85,6 +85,11 @@ public final class ArenaLogicTest {
         check(ArenaLogic.wayOut(true, true, true, true) == ArenaLogic.WayOut.STAY, "a dead bot rejoins by itself");
         check(ArenaLogic.wayOut(false, false, false, true) == ArenaLogic.WayOut.STAY
                 && ArenaLogic.wayOut(false, true, false, true) == ArenaLogic.WayOut.STAY, "whoever left the arena is left alone");
+        check(ArenaLogic.strandedOnJoin("crossroads", "lobby", false, false), "someone who left mid-match forfeited it: they join in the lobby");
+        check(!ArenaLogic.strandedOnJoin("lobby", "lobby", false, false) && !ArenaLogic.strandedOnJoin(null, "lobby", false, false),
+                "the lobby and the open world are fine places to join");
+        check(!ArenaLogic.strandedOnJoin("crossroads", "lobby", true, false), "a bot is put where its host wants it");
+        check(!ArenaLogic.strandedOnJoin("crossroads", "lobby", false, true), "an operator building or watching stays in the arena");
         // Arena deaths never drop items on the floor: a keep_inventory match keeps what they carry across respawn,
         // every other arena or match death clears their inventory, and deaths outside every arena/match use vanilla.
         check(ArenaLogic.onPlayerDeath(false, false, false) == ArenaLogic.DeathInventory.DROP, "outside arena/match: vanilla drops");
