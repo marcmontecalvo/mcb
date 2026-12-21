@@ -1233,6 +1233,7 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
     try:
         from mclab import companion_ingress, paths
 
+        on_match = _start_match_follower(fleet, stops)
         if paths.INSTANCE.name == "arena":
             ingress = companion_ingress.Ingress(
                 fleet,
@@ -1241,6 +1242,7 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
                 players=companion_ingress.bridge_players_source(),
                 poll_s=0.25,
                 on_lobby_wanted=_start_lobby_link(fleet, runtime, stops),
+                on_match=on_match,
             )
         else:
             ingress = companion_ingress.Ingress(
@@ -1248,12 +1250,24 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
                 fleet,
                 companion_ingress.bridge_events_source(),
                 players=companion_ingress.bridge_players_source(),
+                on_match=on_match,
             )
         ingress.start()
         stops.append(ingress.stop)
     except Exception:  # noqa: BLE001
         log.exception("chat ingress not started")
     return stops
+
+
+def _start_match_follower(fleet, stops):
+    """Tell the fleet's coordinator of the matches the arena mod's series play, on
+    every server; returns the call that makes it look at once."""
+    from mclab import arena_match_follower
+
+    follower = arena_match_follower.MatchFollower(fleet)
+    follower.start()
+    stops.append(follower.stop)
+    return follower.wake
 
 
 def _start_lobby_link(fleet, runtime, stops):

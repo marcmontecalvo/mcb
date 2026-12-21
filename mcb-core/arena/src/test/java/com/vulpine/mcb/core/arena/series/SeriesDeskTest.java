@@ -44,8 +44,10 @@ class SeriesDeskTest {
         assertEquals("pit", Json.text(now, "arena"));
         assertEquals(1, field.starts.size());
         assertNull(desk.hunting(), "the bots are sent in on the next tick");
+        assertTrue(ask("{'do':'hunting'}").get("hunting").isJsonNull());
         desk.tick();
         assertEquals("m-s1-1", Json.text(desk.hunting(), "match_id"));
+        assertEquals(desk.hunting(), ask("{'do':'hunting'}").get("hunting"));
     }
 
     @Test
@@ -80,7 +82,7 @@ class SeriesDeskTest {
 
     @Test
     void aBadRequestSaysWhatIsWrongWithIt() {
-        for (var bad : List.of("{'do':'dance'}", "{}", "{'do':'status'}", "{'do':'stop','id':5}",
+        for (var bad : List.of("{'do':'dance'}", "{'do':'hunting','id':'s1'}", "{}", "{'do':'status'}", "{'do':'stop','id':5}",
                 "{'do':'status','id':'s1','next_note':'x'}", "{'do':'status','id':'s1','more':1}", "{'do':'start','id':'s1'}")) {
             assertThrows(IllegalArgumentException.class, () -> ask(bad), bad);
         }

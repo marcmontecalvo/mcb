@@ -1026,7 +1026,7 @@ def test_end_to_end_team_coordination_between_external_mcp_and_built_in_coordina
             },
         )["result"]
         assert out["isError"] is False
-        api.push_match_snapshot(
+        fleet.push_match_snapshot(
             "crossroads",
             {
                 "mode": "teams",

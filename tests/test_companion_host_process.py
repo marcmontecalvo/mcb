@@ -133,6 +133,7 @@ def _fake_adapters(monkeypatch, log, *, fail=()):
                 source,
                 players,
                 kwargs.get("on_lobby_wanted"),
+                kwargs["on_match"](),
                 kwargs.get("poll_s"),
             )
         )
@@ -140,6 +141,21 @@ def _fake_adapters(monkeypatch, log, *, fail=()):
 
     module("companion_api", serve=serve)
     module("companion_talker", start=start)
+
+    class Follower:
+        def __init__(self, fleet):
+            self.fleet = fleet
+
+        def start(self):
+            log.append("follower started")
+
+        def stop(self):
+            log.append("follower stopped")
+
+        def wake(self):
+            return f"look for {self.fleet}"
+
+    module("arena_match_follower", MatchFollower=Follower)
     module(
         "companion_ingress",
         Ingress=ingress,
@@ -166,6 +182,7 @@ def test_adapters_are_wired_and_the_handshake_written(tmp_path, monkeypatch):
     assert log == [
         ("serve", 8777, "tok"),
         ("on_shutdown", hook),
+        "follower started",
         # one ingress for the fleet: the fleet is its host and its talker
         (
             "ingress",
@@ -173,6 +190,7 @@ def test_adapters_are_wired_and_the_handshake_written(tmp_path, monkeypatch):
             "events-source",
             "players-source",
             None,
+            "look for fleet",
             None,
         ),
         ("start", "ingress"),
@@ -180,7 +198,7 @@ def test_adapters_are_wired_and_the_handshake_written(tmp_path, monkeypatch):
     handshake = json.loads((tmp_path / "companion-host.json").read_text())
     assert handshake["port"] == 8777 and handshake["token"] == "tok"
     assert handshake["pid"] > 0
-    assert len(stops) == 2
+    assert len(stops) == 3
 
 
 def test_a_failing_adapter_does_not_stop_the_others(tmp_path, monkeypatch):
@@ -190,18 +208,20 @@ def test_a_failing_adapter_does_not_stop_the_others(tmp_path, monkeypatch):
         "fleet", {"companion_port": 8777}, "tok", tmp_path
     )
     assert log == [
+        "follower started",
         (
             "ingress",
             True,
             "events-source",
             "players-source",
             None,
+            "look for fleet",
             None,
         ),
         ("start", "ingress"),
     ]
     assert not (tmp_path / "companion-host.json").exists()
-    assert len(stops) == 1
+    assert len(stops) == 2
 
 
 def test_the_arena_host_serves_the_mods_lobby(tmp_path, monkeypatch):
@@ -244,14 +264,15 @@ def test_the_arena_host_serves_the_mods_lobby(tmp_path, monkeypatch):
     assert "link started" in log
     assert link.play({"map": "duel"}) == {"winner": "red"}
     assert played == [({"map": "duel"}, tmp_path)]
-    on_wanted, poll_s = next(e for e in log if e[0] == "ingress")[4:6]
+    on_wanted, looked, poll_s = next(e for e in log if e[0] == "ingress")[4:7]
+    assert looked == "look for fleet"
     on_wanted()
     assert log[-1] == "link woken"
     assert poll_s == 0.25
-    assert len(stops) == 3
+    assert len(stops) == 4
     for stop in stops:
         stop()
-    assert "link stopped" in log
+    assert "link stopped" in log and "follower stopped" in log
 
 
 def test_a_member_is_a_host_and_a_talker_under_the_bots_own_name(tmp_path, monkeypatch):

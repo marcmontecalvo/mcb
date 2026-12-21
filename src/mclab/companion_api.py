@@ -282,12 +282,6 @@ class _Handler(BaseHTTPRequestHandler):
             return self._add_bot()
         if url.path == "/teams" and self._fleet() and hasattr(self.host, "set_teams"):
             return self._set_teams()
-        if (
-            url.path == "/teams/match-snapshot"
-            and self._fleet()
-            and hasattr(self.host, "push_match_snapshot")
-        ):
-            return self._match_snapshot()
         restart = RESTART.fullmatch(url.path)
         if restart and self._fleet():
             self._drain()
@@ -367,18 +361,6 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(200, {"ok": True, "teams": snap})
         except (HostError, JobError, ValueError, LookupError) as error:
             self._send(200, {"ok": False, "error": str(error).strip("'\"")})
-
-    def _match_snapshot(self):
-        body = self._json_body()
-        if body is None:
-            return
-        arena = body.get("arena")
-        match = body.get("match")
-        if not isinstance(arena, str) or not arena:
-            return self._fail(400, "arena must be a non-empty string")
-        if not isinstance(match, dict):
-            return self._fail(400, "match must be an object")
-        self._send(200, self.host.push_match_snapshot(arena, match))
 
     def _delete(self):
         url = urllib.parse.urlsplit(self.path)
@@ -587,11 +569,6 @@ class ApiClient:
         if match_id is not None:
             path += f"?match_id={urllib.parse.quote(str(match_id), safe='')}"
         return self._request("DELETE", path)[1]
-
-    def push_match_snapshot(self, arena: str, match: dict) -> dict:
-        return self._request(
-            "POST", "/teams/match-snapshot", {"arena": arena, "match": match}
-        )[1]
 
     def shutdown(self) -> bool:
         """Ask the host to wind down (halt and despawn the body, then exit)."""

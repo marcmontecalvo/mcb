@@ -114,6 +114,7 @@ class Fleet:
         self._seq = 0
         # The teams live in the body hub (its TeamBook); the fleet asks for them there.
         self._coordinator = None
+        self._followed: str | None = None  # the arena match follow_match is in
         self._handoff_lock = threading.Lock()
         # Cross-host delivery (one bot's speech into its siblings) runs on one relay
         # thread, in order. Host listeners fire while the emitting host holds its own
@@ -608,6 +609,39 @@ class Fleet:
                 roles=roles,
             )
         )
+        self._teams_changed(snap)
+        return snap
+
+    def clear_teams(self, *, match_id: str | None = None) -> dict:
+        done = self._hub(lambda bridge: jobs_client.team_clear(bridge, match_id))
+        snap = done["snapshot"]
+        if done["cleared"]:
+            self._teams_cleared(snap)
+        return snap
+
+    def follow_match(self, hunting: dict | None) -> None:
+        """The match an arena series is playing, or None (``MatchFollower`` calls
+        this with every look). The mod teams the bots up and clears the teams itself;
+        here the coordinator and the event stream hear of it. Raises when the teams of
+        a new match cannot be read: the next look tries again."""
+        if hunting is None:
+            if self._followed is None:
+                return
+            try:
+                snap = self.teams()
+            except HostError:  # no bot is left to ask through, and none to direct
+                snap = {"teams": {}}
+            self._followed = None
+            if not snap.get("teams"):  # else somebody has teamed them up since
+                self._teams_cleared(snap)
+            return
+        if hunting["match_id"] != self._followed:
+            snap = self.teams()
+            self._followed = hunting["match_id"]
+            self._teams_changed(snap)
+        self.push_match_snapshot(hunting["arena"], hunting["match"])
+
+    def _teams_changed(self, snap: dict) -> None:
         # A new match starts clean: no directive (ttl_s=0 never expires) carries over,
         # and the coordinator below sets fresh ones on top of the reset.
         self._reset_directives()
@@ -619,22 +653,17 @@ class Fleet:
                 self._coordinator.on_teams_changed(snap)
             except Exception:  # noqa: BLE001
                 log.exception("coordinator on_teams_changed failed")
-        return snap
 
-    def clear_teams(self, *, match_id: str | None = None) -> dict:
-        done = self._hub(lambda bridge: jobs_client.team_clear(bridge, match_id))
-        snap = done["snapshot"]
-        if done["cleared"]:
-            self._reset_directives()
-            self._emit_fleet("team_update", snap)
-            if self._coordinator is not None and hasattr(
-                self._coordinator, "on_teams_cleared"
-            ):
-                try:
-                    self._coordinator.on_teams_cleared()
-                except Exception:  # noqa: BLE001
-                    log.exception("coordinator on_teams_cleared failed")
-        return snap
+    def _teams_cleared(self, snap: dict) -> None:
+        self._reset_directives()
+        self._emit_fleet("team_update", snap)
+        if self._coordinator is not None and hasattr(
+            self._coordinator, "on_teams_cleared"
+        ):
+            try:
+                self._coordinator.on_teams_cleared()
+            except Exception:  # noqa: BLE001
+                log.exception("coordinator on_teams_cleared failed")
 
     def _hub(self, fn):
         """Run ``fn(bridge)`` against the body hub, which holds the teams whichever
@@ -711,7 +740,7 @@ class Fleet:
                 "recording a %s line for %s failed", channel, team, exc_info=True
             )
 
-    def push_match_snapshot(self, arena: str, match: dict) -> dict:
+    def push_match_snapshot(self, arena: str, match: dict) -> None:
         """Feed live match status into the active coordinator."""
         if self._coordinator is not None and hasattr(
             self._coordinator, "on_match_snapshot"
@@ -720,7 +749,6 @@ class Fleet:
                 self._coordinator.on_match_snapshot(arena, match)
             except Exception:  # noqa: BLE001
                 log.exception("coordinator on_match_snapshot failed")
-        return {"ok": True}
 
     def team_say(
         self,

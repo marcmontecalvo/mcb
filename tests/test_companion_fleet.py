@@ -8,7 +8,7 @@ import pytest
 from fake_mod_session import FakeSession
 from test_companion_host import wait_state
 
-from mclab import companion_intents
+from mclab import companion_intents, jobs_client
 from mclab.companion_body import BodyDied
 from mclab.companion_fleet import Fleet, Member
 from mclab.companion_host import Host, HostError
@@ -858,6 +858,83 @@ def test_setting_teams_resets_directives_before_the_coordinator_hears(fleet):
     fleet.call("tactic", {"mode": "split", "ttl_s": 0}, OPERATOR, bot="default")
     fleet.set_teams({"red": ["MCBot"]})
     assert seen == ["auto"]
+
+
+class MatchCoordinator:
+    def __init__(self):
+        self.heard = []
+
+    def on_teams_changed(self, snap):
+        self.heard.append(("teams", snap["match_id"], sorted(snap["teams"])))
+
+    def on_teams_cleared(self):
+        self.heard.append(("cleared",))
+
+    def on_match_snapshot(self, arena, match):
+        self.heard.append(("match", arena, match["wave"]))
+
+
+def _in_the_mod(fleet, match_id, teams):
+    """The arena mod teams the bots up by itself (SeriesBots.team)."""
+    fleet._hub(
+        lambda bridge: jobs_client.team_set(
+            bridge, teams, arena="vault", mode="waves", match_id=match_id
+        )
+    )
+
+
+def _hunting(match_id, wave=1):
+    return {"match_id": match_id, "arena": "vault", "match": {"wave": wave}}
+
+
+def test_the_coordinator_follows_the_matches_of_an_arena_series(fleet):
+    fleet.add()
+    coordinator = MatchCoordinator()
+    fleet.attach_coordinator(coordinator)
+    fleet.follow_match(None)
+    assert coordinator.heard == []
+    fleet.call("tactic", {"mode": "split", "ttl_s": 0}, OPERATOR, bot="default")
+    _in_the_mod(fleet, "m-1", {"coop": ["MCBot"]})
+    fleet.follow_match(_hunting("m-1"))
+    fleet.follow_match(_hunting("m-1", wave=2))
+    assert coordinator.heard == [
+        ("teams", "m-1", ["coop"]),
+        ("match", "vault", 1),
+        ("match", "vault", 2),
+    ]
+    assert fleet.status("default")["tactic"]["mode"] == "auto"
+    # the next match of the series, seen without a look between the two
+    _in_the_mod(fleet, "m-2", {"coop": ["MCBot"]})
+    fleet.follow_match(_hunting("m-2"))
+    assert coordinator.heard[3:] == [("teams", "m-2", ["coop"]), ("match", "vault", 1)]
+    fleet._hub(lambda bridge: jobs_client.team_clear(bridge, "m-2"))
+    fleet.follow_match(None)
+    fleet.follow_match(None)
+    assert coordinator.heard[5:] == [("cleared",)]
+    updates = fleet.events(0, bot="all", types={"team_update"})["events"]
+    assert [sorted(e["data"]["teams"]) for e in updates] == [["coop"], ["coop"], []]
+
+
+def test_teams_set_since_the_followed_match_are_left_alone(fleet):
+    fleet.add()
+    coordinator = MatchCoordinator()
+    _in_the_mod(fleet, "m-1", {"coop": ["MCBot"]})
+    fleet.attach_coordinator(coordinator)
+    fleet.follow_match(_hunting("m-1"))
+    fleet.set_teams({"red": ["MCBot"]})
+    fleet.follow_match(None)
+    assert ("cleared",) not in coordinator.heard
+
+
+def test_a_match_whose_teams_cannot_be_read_yet_is_followed_later(fleet):
+    coordinator = MatchCoordinator()
+    fleet.attach_coordinator(coordinator)
+    with pytest.raises(HostError):
+        fleet.follow_match(_hunting("m-1"))  # no bot to ask through
+    fleet.add()
+    _in_the_mod(fleet, "m-1", {"coop": ["MCBot"]})
+    fleet.follow_match(_hunting("m-1"))
+    assert coordinator.heard[0] == ("teams", "m-1", ["coop"])
 
 
 def test_team_say_between_two_teams_without_a_mode_is_never_public(fleet, sessions):

@@ -1,7 +1,6 @@
 package com.vulpine.mcb.arena;
 
 import com.google.gson.JsonElement;
-import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
@@ -716,14 +715,17 @@ public final class ArenaRuntime {
         }
     }
 
-    /** Plays every series on; the companion host is woken when the match its bots fight in changes. */
+    /** Says that the match the series' bots fight in changed (none: {@code match_id} is empty). */
+    static final String SERIES_MATCH = "arena_series_match";
+
+    /** Plays every series on; the companion host hears when the match its bots fight in changes. */
     private void tickSeries() {
         series.tick();
         var hunting = series.hunting();
         String now = hunting == null ? null : hunting.get("match_id").getAsString();
         if (java.util.Objects.equals(now, told)) return;
         told = now;
-        emit(ArenaLobby.WANTED, Map.of());
+        emit(SERIES_MATCH, Map.of("match_id", now == null ? "" : now));
     }
 
     /** How long a match's own final board stays before the series board replaces it (ticks). */
@@ -779,18 +781,10 @@ public final class ArenaRuntime {
     private Map<String, JsonElement> lobbyCall(JsonObject request) {
         if (registry.get(ArenaLobbyStations.LOBBY_ARENA) == null) throw new ArenaFail("no_lobby", "this server has no lobby");
         try {
-            var answer = lobby.answer(request);
-            // Whoever drives the bots follows the match they fight in.
-            if ("fleet".equals(ArenaRequests.text(request, "do"))) answer.put("hunting", hunting());
-            return answer;
+            return lobby.answer(request);
         } catch (LobbyRefusal refusal) {
             throw new ArenaFail("bad_request", refusal.getMessage());
         }
-    }
-
-    private JsonElement hunting() {
-        var now = series.hunting();
-        return now == null ? JsonNull.INSTANCE : now;
     }
 
     /** Chat lines for every player in {@code level} and for {@code also} wherever they are; how many heard them. */

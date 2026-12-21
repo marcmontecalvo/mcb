@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.arena.series;
 
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -11,7 +12,8 @@ import java.util.function.Consumer;
 /**
  * Every arena's series: the one it runs, or its last one until the next begins. Answers the {@code arena_series} op:
  * {@code start} (see {@link SeriesSpec}), {@code status {id, next_note?, next_row?}} and {@code stop {id, why?}}, each with
- * the series' {@link SeriesDriver#status}.
+ * the series' {@link SeriesDriver#status}; and {@code hunting}, with the match being played ({@link #hunting}), whichever
+ * series it belongs to.
  */
 public final class SeriesDesk {
     private static final Set<String> ASKS = Set.of("do", "id", "why", "next_note", "next_row");
@@ -39,7 +41,13 @@ public final class SeriesDesk {
     public JsonObject answer(JsonObject request) {
         var what = Objects.requireNonNullElse(Json.text(request, "do"), "");
         if (what.equals("start")) return start(SeriesSpec.parse(request)).status(0, 0);
-        if (!what.equals("status") && !what.equals("stop")) throw new IllegalArgumentException("do must be start, status or stop");
+        if (what.equals("hunting")) {
+            if (request.size() > 1) throw new IllegalArgumentException("hunting takes no fields");
+            var answer = new JsonObject();
+            answer.add("hunting", Objects.requireNonNullElse(hunting(), JsonNull.INSTANCE));
+            return answer;
+        }
+        if (!what.equals("status") && !what.equals("stop")) throw new IllegalArgumentException("do must be start, status, stop or hunting");
         for (var key : request.keySet()) if (!ASKS.contains(key)) throw new IllegalArgumentException("unknown field " + key);
         int notes = cursor(request, "next_note");
         int rows = cursor(request, "next_row");

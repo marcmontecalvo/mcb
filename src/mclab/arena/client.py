@@ -909,7 +909,8 @@ class ArenaClient:
         """A series of matches, which the mod plays (``core.arena.series``): ``do`` is
         ``start`` (``id``, ``match`` from ``match_request``, ``bots``, ``matches``, ...),
         ``status`` (``id`` and the cursors of the last answer, ``next_note`` and
-        ``next_row``) or ``stop`` (``id``, ``why``)."""
+        ``next_row``), ``stop`` (``id``, ``why``) or ``hunting`` (the match being
+        played, whichever series it belongs to)."""
         return self.call("arena_series", do=do, **fields)
 
     # -- the lobby

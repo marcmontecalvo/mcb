@@ -436,10 +436,6 @@ class FakeFleet(FakeHost):
         self.team_state = {"arena": None, "mode": None, "match_id": None, "teams": {}}
         return self.team_state
 
-    def push_match_snapshot(self, arena, match):
-        self.routed.append(("match_snapshot", arena, match.get("state")))
-        return {"ok": True}
-
 
 @pytest.fixture
 def fleet():
@@ -769,15 +765,10 @@ def test_team_routes_and_client_lifecycle(fleet_server, fleet, server):
     assert raw(fleet_server, "POST", "/teams", bad)[0] == 400
     client.set_teams({"red": ["MCBot", "Ann"]}, arena="crossroads", match_id="m-1")
 
-    snap = client.push_match_snapshot("crossroads", {"state": "running"})
-    assert snap["ok"] is True
-    assert fleet.routed[-1] == ("match_snapshot", "crossroads", "running")
-
     cleared = client.clear_teams(match_id="m-1")
     assert cleared["ok"] is True
     assert fleet.routed[-1] == ("clear_teams", "m-1")
 
     # Bad payloads & non-fleet host
     assert raw(fleet_server, "POST", "/teams", {"teams": "not-a-dict"})[0] == 400
-    assert raw(fleet_server, "POST", "/teams/match-snapshot", {"arena": ""})[0] == 400
     assert raw(server, "GET", "/teams")[0] == 404

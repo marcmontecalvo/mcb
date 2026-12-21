@@ -632,6 +632,31 @@ def test_the_lobbys_call_for_work_wakes_the_host_link():
     assert host.calls == []
 
 
+def test_a_change_of_the_series_match_wakes_its_follower_and_so_does_a_gap():
+    woken = []
+    changed = {
+        "sequence": 11,
+        "type": "arena_series_match",
+        "data": {"match_id": "m-1"},
+    }
+    ingress = companion_ingress.Ingress(
+        FakeHost(),
+        FakeTalker(),
+        Source(
+            batch(latest=10),
+            batch([changed], latest=11),
+            {**batch(latest=900), "gap": True},
+        ),
+        bot=BOT,
+        on_match=lambda: woken.append(1),
+    )
+    ingress.poll_once()
+    ingress.poll_once()
+    assert woken == [1]
+    ingress.poll_once()
+    assert woken == [1, 1]
+
+
 def test_a_lobby_command_is_not_this_hosts_business():
     # the mod answers /mcb lobby and the menu itself; nothing here knows them
     host = FakeHost()

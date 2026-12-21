@@ -47,7 +47,7 @@ public final class ArenaLogic {
      * 14: arena_lobby (the companion host's reports and results, the lobby's state, an operator's actions): the lobby lives
      * in the mod, which answers players itself and says arena_lobby_wanted when there is work; arena_lobby_view is gone.
      * 15: arena_series (a series of matches played by the mod: ready wait, kits, starts and the bots' attack jobs), and
-     * arena_lobby's fleet answer carries hunting, the match being played.
+     * arena_series_match, said when the match being played changes (arena_series {do: hunting} reads it).
      */
     public static final int PROTOCOL = 15;
 

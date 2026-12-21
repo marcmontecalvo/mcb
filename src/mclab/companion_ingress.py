@@ -147,6 +147,7 @@ class Ingress:
         poll_s=1.0,
         players=None,
         on_lobby_wanted=None,
+        on_match=None,
     ):
         """``host`` and ``talker`` may be a ``Fleet`` (several bots): then ``/mcb stop``
         reaches the companions it names, and the other commands reach the first bot,
@@ -156,6 +157,8 @@ class Ingress:
         self.players = players  # () -> online player names, or None when unknown
         # called when the mod's lobby has work for this host (LobbyLink.wake)
         self.on_lobby_wanted = on_lobby_wanted
+        # called when the match an arena series plays changed (MatchFollower.wake)
+        self.on_match = on_match
         self.cursor: int | None = None
         self.launch_id = None
         self.gaps = 0
@@ -209,6 +212,8 @@ class Ingress:
             print(
                 "companion-ingress: event ring gap, some events were lost", flush=True
             )
+            if self.on_match is not None:  # its event may be among them
+                self.on_match()
         for event in batch.get("events") or []:
             self.cursor = max(self.cursor, event.get("sequence", 0))
             try:
@@ -261,6 +266,8 @@ class Ingress:
         kind = event.get("type")
         if kind == "arena_lobby_wanted" and self.on_lobby_wanted is not None:
             return self.on_lobby_wanted()
+        if kind == "arena_series_match" and self.on_match is not None:
+            return self.on_match()
         if kind not in ("player_command", "player_chat"):
             return
         name = data.get("player_name")
@@ -319,7 +326,7 @@ class Ingress:
             )
         if sub == "attack":
             return self._attack(actor, data)
-        if sub == "ready":  # a match's wait reads it (ArenaClient.wait_ready)
+        if sub == "ready":  # the mod's ready checks hear it
             return None
         if sub == "defense":
             return self._defense(actor, data)
