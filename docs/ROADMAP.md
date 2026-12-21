@@ -29,7 +29,10 @@ coordinator), then combat expansion. Order and rules: [migration/PLAN_2026-12-19
 
 **Open: bot-only matches repeat exactly.** Two matches of one 2v2 series gave the same length and the same numbers for
 every player (`20261221T055608Z`), so `--repeat N` without humans is one sample, not N. Decide what should differ
-between matches (start cells, sides) before a win rate from bots alone is read as one.
+between matches (start cells, sides) before a win rate from bots alone is read as one. Issue #117.
+
+**Open: a protected cell in a build's site blocks the whole job.** Decided December 3, not built: go round one in the
+margin, and stop before any work for one in the footprint (DECISIONS "Protected cells in a build's site").
 
 **State.** `mcb-core/` (plain Java 25, JUnit 5, 80% line gate per package, goldens recorded
 from the Python) holds `base`, `route`, `reach`, `nav`, `supply`, `sim`, `building` and `gather`;

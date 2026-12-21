@@ -1767,3 +1767,18 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   combat trials, the results file, and the LLM captain.
 - **Rejected.** Keeping `mcplay arena start` as a bare `arena_start` (a second way to start, without the ready wait and with
   bots standing idle); a series stored on disk (a restarted server has no match to go on with).
+
+## Protected cells in a build's site (December 3)
+
+Owner's call. The site is the footprint plus the margin (default 1), ground to roof height. Today any protected cell or
+container in it is `protected` in `SitePlan.plan`, so site prep can never finish and the job ends `site_blocked` after
+doing the rest of the prep, with nothing placed. Wanted (not built):
+
+- **In the margin, go round it.** The margin is working room, not part of the house: the cell is left as it is, like the
+  job's own scaffolding (`keep`), and the rest is cleared and levelled. A wall cell that loses its stand takes the normal
+  reach path (another stand, a tower, a deferral), never a new stall. Low stakes: real builds sit five or more blocks
+  apart (often a hundred); it matters mostly for tests and tight fixtures.
+- **In the footprint, stop before any work.** A container, a protected cell or another build where this house needs a
+  block or air (overlapping builds) fails the job up front, before a tree is cut or a cell cleared, naming the cell and
+  what is on it, and tells whoever asked: the lab driver's result, the player in game chat, or the MCP caller's job
+  result.

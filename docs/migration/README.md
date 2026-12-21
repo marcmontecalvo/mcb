@@ -20,6 +20,8 @@ companion are partial: see IMPLEMENTED.md and the handoffs). Do not read a spec 
 | `ARENA_PORT_2026-12-20.md` | Design for the six arena slices: the `mcb-core/arena` unit, the wire ops, what each slice deletes and its live check |
 | `HANDOFF_2026-12-08.md` | Final handoff of the Dec 6–8 thread: slice 3 (since merged) and the lessons learned |
 | `HANDOFF_2026-12-07.md` | Status after December 7: slices on main, #75 slice 3 in flight (status parts replaced by Dec 8) |
+| `HANDOFF_2026-12-14_RUN_20261212T161806.md` | The investigation of the December 12 house-large death; its nine faults were fixed December 15 |
+| `HANDOFF_2026-12-03.md` | Status after December 3, piece by piece (replaced by Dec 7) |
 | `HANDOFF_2026-12-02.md` | Status after December 2: what was owed live, waiting on the owner, and next (status parts replaced by Dec 7) |
 | `HANDOFF_2026-12-01.md` | Back burner, open questions, the December 2 findings pass, working rules and traps (replaces `HANDOFF_2026-11-30.md`) |
 | `gather_port_spec.md` | Plan for the gather unit (first part in progress on `t3/gather-java-unit`) |
