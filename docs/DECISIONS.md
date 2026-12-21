@@ -1827,3 +1827,7 @@ doing the rest of the prep, with nothing placed. Wanted (not built):
 - **Decision.** The block rules sit in `BlockEffects`, not in `PlayerPhysics`; the physics calls five hooks (ground push, after-move factor, jump factor, bounce, settle) so parallel movement slices touch different files.
 - **Honey shape.** Honey is a 14 x 15 x 14 box in `VanillaShapes`; as a full cube a wall-hugging body could never overlap the cell that triggers the slide.
 - **Unloaded cells.** A cell with no loaded block counts as no block (the effect tables refuse null keys), which keeps a body held on unknown terrain unchanged.
+
+### Powder snow live trial (December 21)
+
+- Recorded live and replayed exact. The freeze counter is the one rule not read from the game code: +2 on a tick that reaches another powder snow cell while already inside (fits all 80 recorded ticks). Recorder scenes start from a bare body (`bare` kit flag) and put back every placed block, so scenes cannot leak into each other.

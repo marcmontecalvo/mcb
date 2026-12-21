@@ -1315,5 +1315,5 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 
 ## Powder snow and freezing (thread powder-snow)
 
-- `PowderSnow` (mcb-core/sim) behind the `PlayerPhysics` hook: stuck scale, leather-boot floor, 2.5-block sink, climb-out jump, freeze ticks and freeze damage, numbers from the 26.3 game code (`docs/MOVEMENT_RULES.md`). `PowderSnowTest` and `PowderSnowWalkTest` cover them.
+- `PowderSnow` (mcb-core/sim) behind the `PlayerPhysics` hook: stuck scale, leather-boot floor, 2.5-block sink, climb-out jump, freeze ticks and freeze damage, numbers from the 26.3 game code (`docs/MOVEMENT_RULES.md`). `PowderSnowTest` and `PowderSnowWalkTest` cover them. Live-recorded (bare and boots) and replayed with 0 diffs; the recorder writes header `gear` and per-row `frozen`; powder snow has no ladder fall cap; the freeze counter takes +2 on a tick that reaches another powder snow cell.
 - Route and nav: `PowderSnowFloor` (boots make powder snow a floor; a body inside wades out), `Frost` on `Condition`, `LiveSense.frost` reads the live ticks, boots and armour.

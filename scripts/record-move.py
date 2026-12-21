@@ -66,6 +66,18 @@ SCENARIOS["powder-snow-boots"] = {
 }
 
 
+def every_placed_cell():
+    """Each cell any scenario places (once): the first scene puts all of them back, so an aborted run leaves nothing behind."""
+    seen, cells = set(), []
+    for entry in SCENARIOS.values():
+        for p in scenario_parts(entry)[0].get("place", []):
+            key = tuple(p["offset"])
+            if key not in seen:
+                seen.add(key)
+                cells.append(p)
+    return cells
+
+
 def scenario_parts(entry):
     """(setup, play) of a scenario entry: a bare list of holds has no setup."""
     if isinstance(entry, dict):
@@ -73,10 +85,24 @@ def scenario_parts(entry):
     return {}, list(entry)
 
 
-def scene_kit(start, setup):
-    """The lab kit fields for one scenario: home at the start, a cleared pad, then the scenario's own setup."""
-    fields = {"at": list(start), "home": True, "clear": [12, 6, 12]}
-    fields.update({k: v for k, v in setup.items() if k not in ("at", "home")})
+def put_back(placed):
+    """Blocks an earlier scene placed, as the bare pad had them: stone at and below the floor, air above it."""
+    return [
+        {
+            "state": "minecraft:stone" if p["offset"][1] < 0 else "minecraft:air",
+            "offset": p["offset"],
+        }
+        for p in placed
+    ]
+
+
+def scene_kit(start, setup, previous=()):
+    """The lab kit fields for one scenario: a bare body at the start, a cleared pad, the last scene's blocks put back, then the scenario's own setup."""
+    fields = {"at": list(start), "home": True, "bare": True, "clear": [12, 6, 12]}
+    fields.update({k: v for k, v in setup.items() if k not in ("at", "home", "bare")})
+    place = put_back(previous) + list(setup.get("place", []))
+    if place:
+        fields["place"] = place
     return fields
 
 
@@ -98,12 +124,14 @@ def main() -> int:
             body = start_session(bridge, args.start)
             feet = feet_cell({"body": {"position": body.observe()["body"]["position"]}})
             print("feet", at(feet, 0, 0, 0), flush=True)
+            previous = every_placed_cell()
             for name in args.only:
                 path = out / f"{name}.jsonl"
                 # Every scenario starts from the same bare stone floor: home the body, clear the space and
                 # lay the floor under it (a scenario that ran off a ledge must not carry into the next).
                 setup, play = scenario_parts(SCENARIOS[name])
-                kit(bridge, **scene_kit(args.start, setup))
+                kit(bridge, **scene_kit(args.start, setup, previous))
+                previous = list(setup.get("place", []))
                 bridge.ticks(5)
                 reply = call(
                     bridge,

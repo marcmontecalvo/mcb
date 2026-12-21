@@ -63,8 +63,14 @@ final class MoveRecorder {
         var v = player.getDeltaMovement();
         var p = player.position();
         var begin = new MoveScript.Start(p.x, p.y, p.z, player.getYRot(), player.onGround(), v.x, v.y, v.z);
-        var header = new MoveScript.Header("26.3", "26.3", 0L, begin, fills, request.has("note") ? request.get("note").getAsString() : null);
+        var header = new MoveScript.Header("26.3", "26.3", 0L, begin, fills, request.has("note") ? request.get("note").getAsString() : null, gear(player));
         return new MoveRecorder(header, Path.of(file), playlist);
+    }
+
+    /** What the body wears and how frozen it is as the move begins, so a replay starts as cold and as shod. */
+    static MoveScript.Gear gear(ServerPlayer player) {
+        var frost = LiveSense.frost(player);
+        return new MoveScript.Gear(frost.leatherBoots(), frost.ticksFrozen());
     }
 
     /** Air is the default of a replayed world; an unloaded cell is left out too. */
@@ -85,7 +91,7 @@ final class MoveRecorder {
         var p = player.position();
         String pose = player.isVisuallyCrawling() || player.isSwimming() ? "SWIMMING" : player.isShiftKeyDown() ? "CROUCHING" : "STANDING";
         rows.add(new MoveScript.Row(rows.size(), held, new MoveScript.Seen(p.x, p.y, p.z, v.x, v.y, v.z,
-                player.onGround(), pose, player.isSprinting())));
+                player.onGround(), pose, player.isSprinting(), LiveSense.frost(player).ticksFrozen())));
     }
 
     /** True once a played list has been sampled to its end. */

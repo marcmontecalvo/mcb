@@ -106,6 +106,21 @@ class MoveReplayTest {
     }
 
     @Test
+    void recordedFreezeTicksAreComparedWhenTheyAreThereAndIgnoredWhenNot() {
+        var script = MoveReplay.record(header(), held(6, WALK));
+        assertEquals(0, script.rows().get(2).seen().frozen());
+        var rows = new ArrayList<>(script.rows());
+        var seen = rows.get(2).seen();
+        rows.set(2, new MoveScript.Row(2, rows.get(2).held(), new MoveScript.Seen(seen.x(), seen.y(), seen.z(),
+                seen.vx(), seen.vy(), seen.vz(), seen.onGround(), seen.pose(), seen.sprinting(), 9)));
+        var report = MoveReplay.replay(new MoveScript(script.header(), rows), MoveReplay.Tolerance.EXACT);
+        assertEquals("frozen", report.first().field());
+        rows.set(2, new MoveScript.Row(2, rows.get(2).held(), new MoveScript.Seen(seen.x(), seen.y(), seen.z(),
+                seen.vx(), seen.vy(), seen.vz(), seen.onGround(), seen.pose(), seen.sprinting())));
+        assertEquals(null, MoveReplay.replay(new MoveScript(script.header(), rows), MoveReplay.Tolerance.EXACT).first());
+    }
+
+    @Test
     void aScriptWithoutObservedStateJustReplaysAndHasNoDifference() {
         var rows = new ArrayList<MoveScript.Row>();
         for (int i = 0; i < 10; i++) rows.add(new MoveScript.Row(i, WALK, null));
@@ -127,5 +142,47 @@ class MoveReplayTest {
         var fell = MoveReplay.record(open, held(10, MoveScript.Held.NONE)).rows().get(9).seen();
         assertFalse(fell.onGround());
         assertTrue(fell.y() < 64);
+    }
+
+    private static MoveScript.Header onPowderSnow(MoveScript.Gear gear) {
+        return new MoveScript.Header("26.3", "25", 1L, new MoveScript.Start(.5, 64, .5, 0, true, 0, -.0784, 0),
+                List.of(new MoveScript.Fill(0, 63, 0, 0, 63, 12, "minecraft:powder_snow"),
+                        new MoveScript.Fill(0, 61, 0, 0, 62, 12, "minecraft:powder_snow"),
+                        new MoveScript.Fill(0, 60, 0, 0, 60, 12, "minecraft:stone")), "test", gear);
+    }
+
+    @Test
+    void leatherBootsFromTheHeaderStandOnPowderSnow() {
+        var walk = held(40, WALK);
+        var bare = MoveReplay.record(onPowderSnow(null), walk).rows().get(39).seen();
+        var boots = MoveReplay.record(onPowderSnow(new MoveScript.Gear(true, 0)), walk).rows().get(39).seen();
+        assertTrue(bare.y() < 63, "bare feet sink");
+        assertEquals(64.0, boots.y(), 1e-9);
+        assertTrue(boots.onGround());
+    }
+
+    @Test
+    void frozenTicksFromTheHeaderSlowTheFirstSteps() {
+        var walk = held(10, WALK);
+        double free = MoveReplay.record(header(), walk).rows().get(9).seen().vz();
+        var cold = new MoveScript.Header("26.3", "25", 1L, header().start(), header().world(), "test", new MoveScript.Gear(false, 70));
+        double slowed = MoveReplay.record(cold, walk).rows().get(9).seen().vz();
+        assertTrue(slowed < free * 0.9, "half frozen walks at about three quarters: " + slowed + " vs " + free);
+    }
+
+    @Test
+    void gearSurvivesTheFile() {
+        var script = MoveReplay.record(onPowderSnow(new MoveScript.Gear(true, 20)), held(3, WALK));
+        var out = new StringWriter();
+        script.write(out);
+        var back = MoveScript.read(new StringReader(out.toString()));
+        assertEquals(new MoveScript.Gear(true, 20), back.header().gear());
+        assertNull(MoveScript.read(new StringReader(roundTrip(header()))).header().gear());
+    }
+
+    private static String roundTrip(MoveScript.Header h) {
+        var out = new StringWriter();
+        new MoveScript(h, List.of()).write(out);
+        return out.toString();
     }
 }

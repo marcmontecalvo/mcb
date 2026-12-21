@@ -27,7 +27,12 @@ def test_plain_scenarios_keep_the_bare_floor_and_their_holds():
     assert setup == {}
     assert play == rm.SCENARIOS["walk"]
     kit = rm.scene_kit([990, 80, 988], setup)
-    assert kit == {"at": [990, 80, 988], "home": True, "clear": [12, 6, 12]}
+    assert kit == {
+        "at": [990, 80, 988],
+        "home": True,
+        "bare": True,
+        "clear": [12, 6, 12],
+    }
 
 
 def test_a_scene_dict_carries_setup_and_play():
@@ -76,3 +81,47 @@ def test_powder_snow_scenes_with_and_without_boots():
     assert "equip" not in bare
     assert booted["equip"] == [{"slot": "feet", "item": "minecraft:leather_boots"}]
     assert bare["place"] == booted["place"]
+
+
+def test_each_scene_starts_from_a_bare_body():
+    rm = load()
+    kit = rm.scene_kit([0, 0, 0], {"equip": rm.BOOTS})
+    assert kit["bare"] is True
+    assert rm.scene_kit([0, 0, 0], {"bare": False})["bare"] is True
+
+
+def test_blocks_a_scene_placed_are_put_back_before_the_next_scene():
+    rm = load()
+    placed = [
+        {"state": "minecraft:powder_snow", "offset": [0, -1, 2]},
+        {"state": "minecraft:stone", "offset": [0, -3, 2]},
+        {"state": "minecraft:glass", "offset": [1, 0, 2]},
+    ]
+    kit = rm.scene_kit([0, 0, 0], {}, previous=placed)
+    assert kit["place"] == [
+        {"state": "minecraft:stone", "offset": [0, -1, 2]},
+        {"state": "minecraft:stone", "offset": [0, -3, 2]},
+        {"state": "minecraft:air", "offset": [1, 0, 2]},
+    ]
+    own = [{"state": "minecraft:powder_snow", "offset": [0, -1, 2]}]
+    kit = rm.scene_kit([0, 0, 0], {"place": own}, previous=placed)
+    assert kit["place"][-1] == own[0] and len(kit["place"]) == 4
+    assert "place" not in rm.scene_kit([0, 0, 0], {}, previous=[])
+
+
+def test_the_whole_batch_fits_the_kit_place_limit():
+    rm = load()
+    strip = rm.powder_snow_strip()
+    kit = rm.scene_kit([0, 0, 0], {"place": strip}, previous=strip)
+    assert len(kit["place"]) <= 64
+
+
+def test_the_first_scene_puts_back_every_cell_any_scenario_places():
+    rm = load()
+    cells = rm.every_placed_cell()
+    assert {tuple(c["offset"]) for c in cells} == {
+        tuple(c["offset"]) for c in rm.powder_snow_strip()
+    }
+    assert len(cells) == len({tuple(c["offset"]) for c in cells})
+    kit = rm.scene_kit([0, 0, 0], {}, previous=cells)
+    assert len(kit["place"]) <= 64

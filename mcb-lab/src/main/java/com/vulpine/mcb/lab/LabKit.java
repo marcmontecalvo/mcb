@@ -61,6 +61,24 @@ final class LabKit {
         return true;
     }
 
+    /** {@code bare: true}: the subject starts from a bare body (see {@link #strip}) before the rest of the kit is laid. */
+    static boolean bare(JsonObject request) {
+        return request.has("bare") && request.get("bare").getAsBoolean();
+    }
+
+    /**
+     * Nothing from the last scene carries over: worn pieces, the inventory, effects, fire and frost are cleared.
+     * (Freeze ticks fall only 2 a tick, so a body that just crossed powder snow walked the next scene slowed.)
+     */
+    static void strip(ServerPlayer player) {
+        player.getInventory().clearContent();
+        for (var slot : SLOTS.values()) player.setItemSlot(slot, ItemStack.EMPTY);
+        player.removeAllEffects();
+        player.setTicksFrozen(0);
+        player.clearFire();
+        player.containerMenu.broadcastChanges();
+    }
+
     /** Item stacks as asked, shape and counts checked; the item ids are checked when given. */
     static List<Map.Entry<String, Integer>> stackSpecs(JsonArray list) {
         if (list.size() > MAX_STACKS) throw new IllegalArgumentException("too_many_stacks");
@@ -186,6 +204,7 @@ final class LabKit {
             player.setDeltaMovement(net.minecraft.world.phys.Vec3.ZERO);
             player.fallDistance = 0;
         }
+        if (bare(request)) strip(player);
         BlockPos body = player.blockPosition();
         int cleared = 0, placed = 0, stacks = 0, skipped = 0;
         if (request.has("clear")) {
