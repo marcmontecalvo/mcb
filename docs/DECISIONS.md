@@ -1816,3 +1816,9 @@ doing the rest of the prep, with nothing placed. Wanted (not built):
 - **The flight is computed, not a radius.** The design said "a foe within 2 blocks of a drop". A pushed mob flies about 5 blocks,
   so the body flies the push through the real blocks and throws only when the outcome is sure.
 
+
+### Block movement effects live in their own class (Dec 21, issue #118)
+
+- **Decision.** The block rules sit in `BlockEffects`, not in `PlayerPhysics`; the physics calls five hooks (ground push, after-move factor, jump factor, bounce, settle) so parallel movement slices touch different files.
+- **Honey shape.** Honey is a 14 x 15 x 14 box in `VanillaShapes`; as a full cube a wall-hugging body could never overlap the cell that triggers the slide.
+- **Unloaded cells.** A cell with no loaded block counts as no block (the effect tables refuse null keys), which keeps a body held on unknown terrain unchanged.

@@ -30,9 +30,21 @@ Because of the 0.8 rule a sneaking body (0.294) cannot sprint, and Swift Sneak I
 - Water: swim acceleration 0.02, drag 0.8 (0.9 sprinting), sink 0.08/16, swim up +0.04, bank hop 0.3.
 - Fall damage: `FallDamage` (distance - 3, armor, Feather Falling, Resistance, blocks that cancel or reduce).
 
+## Block effects (`BlockEffects`, called from `PlayerPhysics`)
+
+Numbers read from the 26.3 game code. The block is the one at y - 0.500001 under the feet, except where noted.
+
+- Slipperiness replaces 0.6: ice, packed ice, frosted ice 0.98, blue ice 0.989, slime 0.8. Ground grip is `slip * 0.91`; above 0.6 the push is `speed * 0.21600002 / grip^3` (`getFrictionInfluencedSpeed`), so ice gives less push and keeps speed. Air keeps the momentum it left the ice with.
+- Speed factor (multiplies vx and vz after the move): soul sand 0.4, honey 0.4. Checked at the feet cell, and at the block below when the body is not in water and the feet cell has no factor. Soul Speed on soul sand or soul soil removes the slowdown and adds `0.0405 + 0.0105 * (level - 1)` to the movement speed (sprint scales it like any speed).
+- Jump factor: honey 0.5 (feet cell, else the block below).
+- Slime: a body that is not sneaking and lands falling faster than gravity bounces back with `(ratio * 0.08 - wanted) * (1 + ratio * (0.98 - 1))`, where `ratio = moved / wanted`; landing on slime takes no fall damage. Stepping on slime while grounded slows by `0.4 + |vy| * 0.2` when `|vy| < 0.1`.
+- Honey wall slide: a body touching a honey block's side (collision box 14 x 15 x 14 pixels, in `VanillaShapes`), not grounded, falling faster than 0.08 per tick: vx and vz scale by `-0.05 / vy` when `vy < -0.13`, then `vy = (-0.05 - 0.08) * 0.98`, fall distance reset.
+- Flowing water pushes by the flow vector times 0.014 per overlapped cell (`current`); a bubble column per overlapped cell: dragging down `vy = max(-0.3, vy - 0.03)` (top cell `max(-0.9, ..)`), pushing up `min(0.7, vy + 0.06)` (top cell `min(1.8, vy + 0.1)`), fall distance reset.
+- The sim's forward key is scaled by 0.98 in `InputStage` before any of these apply.
+
 ## Not simulated yet
 
-Gliding, rockets, Riptide, explosion knockback, ice, slime, honey, soul sand, currents, potion and enchantment effects (Speed, Slowness, Jump Boost, Slow Falling, Depth Strider, Soul Speed). Crawling and item use are inputs to `PlayerPhysics` (`crawling`, `using`, `swiftSneak`, `food`) but nothing sets them from a scenario yet.
+Gliding, rockets, Riptide and explosion knockback (other slices of #118 in flight), potion and enchantment effects (Speed, Slowness, Jump Boost, Slow Falling, Depth Strider). Crawling and item use are inputs to `PlayerPhysics` (`crawling`, `using`, `swiftSneak`, `food`) but nothing sets them from a scenario yet.
 
 ## One script format (built)
 

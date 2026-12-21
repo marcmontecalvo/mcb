@@ -1,37 +1,204 @@
 package com.vulpine.mcb.core.sim.physics;
 
+import java.util.Map;
+import java.util.Set;
+
 /**
- * What the block under or around a body does to its motion: ice and slime slipperiness, slime bounce, honey and soul sand
- * slowing, flowing water and bubble columns. Hook points of {@link PlayerPhysics}; every method here is a no-op until the
- * block-effects slice fills it in (this file and its tests are that slice's own).
+ * What the block under or around a body does to its motion, ported from the 26.3 game code: ice and slime slipperiness,
+ * slime bounce and slowdown, honey and soul sand slowing, flowing water and bubble columns. Hook points of
+ * {@link PlayerPhysics}.
+ *
+ * <p>The game applies these at three moments, and so does this class: before the move ({@link #current}, the fluid push),
+ * inside the move ({@link #afterMove}, the block speed factor; {@link #bounce}, the restitution) and after the whole tick
+ * ({@link #settle}, the effects of the blocks the body stands on or in: slime step-on, honey slide, bubble columns).
  */
 final class BlockEffects {
+    private static final double GRAVITY = .08, AIR_DRAG = .98;
+    /** Where the game looks for the block that decides friction and the speed factor: just under the feet. */
+    private static final double BELOW = .500001;
+
+    private static final double BLUE_ICE = .989, ICE = .98, SLIME = .8;
+    private static final Map<String, Double> SLIPPERINESS = Map.of(
+            "minecraft:ice", ICE, "minecraft:packed_ice", ICE, "minecraft:blue_ice", BLUE_ICE, "minecraft:frosted_ice", ICE,
+            "minecraft:slime_block", SLIME);
+    private static final Map<String, Double> SPEED = Map.of("minecraft:soul_sand", .4, "minecraft:honey_block", .4);
+    private static final Map<String, Double> JUMP = Map.of("minecraft:honey_block", .5);
+    private static final Set<String> SOUL_SPEED_BLOCKS = Set.of("minecraft:soul_sand", "minecraft:soul_soil");
+
+    private static final double WATER_PUSH = .014, WATER_FLOW_FLOOR = 9.999999747378752E-6, STILL_PUSH = .0045, STILL = .003;
+    private static final double SLIDE_FALL = -.05, SLIDE_START = -.13;
+    /** The 0.9800000190734863 float the honey block's slide arithmetic multiplies by. */
+    private static final double HONEY_DRAG = 0.9800000190734863;
+
     private final PlayerPhysics body;
+    private int soulSpeed;
 
     BlockEffects(PlayerPhysics body) {
         this.body = body;
     }
 
-    /** The slipperiness multiplier of the block under the feet in place of the stone default {@code base} (0.6). */
-    double friction(double base) {
-        return base;
+    /** Soul Speed level on the boots (0 to 3). */
+    void soulSpeed(int level) {
+        soulSpeed = level;
     }
 
-    /** A factor on the walking speed from the block stood in or on (soul sand, honey). */
+    /** The slipperiness multiplier of the block under the feet in place of the stone default {@code base} (0.6). */
+    double friction(double base) {
+        Double slip = SLIPPERINESS.get(under());
+        return slip == null ? base : slip;
+    }
+
+    /** A factor on the walking speed from the block stood in or on: none, the game applies it in the move. */
     double speedFactor() {
         return 1;
     }
 
-    /** A factor on the jump's push from the block stood on (honey). */
+    /**
+     * The speed a body on the ground accelerates by: the game scales it by the block's grip (slippery floors give less push,
+     * 0.21600002 / friction^3 once friction passes stone's) and Soul Speed adds to the base walking speed on soul blocks.
+     */
+    double groundSpeed(double speed, double base) {
+        double grip = friction(base) * .91;
+        if (soulSpeed > 0 && SOUL_SPEED_BLOCKS.contains(under())) speed *= 1 + (.0405 + .0105 * (soulSpeed - 1)) / .1;
+        return grip > .6 ? speed * 0.21600002 / (grip * grip * grip) : speed;
+    }
+
+    /** A factor on the jump's push from the block stood in or on (honey). */
     double jumpFactor() {
-        return 1;
+        double here = JUMP.getOrDefault(cell(0), 1.0);
+        return here != 1 ? here : JUMP.getOrDefault(under(), 1.0);
     }
 
-    /** Called after the tick's move, before gravity and drag: slime bounce, honey slide, anything the landing does. */
+    /** Called after the tick's move, before gravity and drag: the block speed factor (Entity.getBlockSpeedFactor). */
     void afterMove() {
+        String here = cell(0);
+        double factor = SPEED.getOrDefault(here, 1.0);
+        boolean fluid = body.world().waterAt(floor(body.x()), floor(body.y()), floor(body.z()));
+        if (!fluid && factor == 1) factor = SPEED.getOrDefault(under(), 1.0);
+        // Soul Speed carries its movement efficiency: standing on a soul block it cancels the slowing out
+        if (soulSpeed > 0 && SOUL_SPEED_BLOCKS.contains(under())) factor = 1;
+        if (factor != 1) {
+            body.vx *= factor;
+            body.vz *= factor;
+        }
     }
 
-    /** Called in water each tick: a current (flowing water, bubble column) pushes the body. */
+    /**
+     * The upward speed a landing on a bouncy block gives back (restituteMovementAfterCollisions): slime returns the fall unless
+     * the body sneaks; {@code wanted} is the vertical move asked for, {@code moved} what the collision allowed.
+     */
+    double bounce(double wanted, double moved, String block) {
+        if (!"minecraft:slime_block".equals(block) || body.sneaking() || -wanted <= GRAVITY) return 0;
+        double ratio = moved / wanted;
+        return (ratio * GRAVITY - wanted) * (1 + ratio * (AIR_DRAG - 1));
+    }
+
+    /** Called in water each tick, before the move: flowing water pushes the body (Entity.updateFluidHeightAndDoFluidPushing). */
     void current() {
+        Aabb box = body.box().inflate(-.001, -.001);
+        PhysicsWorld world = body.world();
+        double ax = 0, ay = 0, az = 0;
+        int count = 0;
+        for (int x = floor(box.minX()); x <= floor(box.maxX()); x++) {
+            for (int y = floor(box.minY()); y <= floor(box.maxY()); y++) {
+                for (int z = floor(box.minZ()); z <= floor(box.maxZ()); z++) {
+                    double height = world.waterSurface(x, y, z);
+                    if (height <= 0 || y + height < box.minY()) continue;
+                    double[] flow = world.waterFlow(x, y, z);
+                    double depth = y + height - box.minY();
+                    double scale = depth < .4 ? depth : 1;
+                    ax += flow[0] * scale;
+                    ay += flow[1] * scale;
+                    az += flow[2] * scale;
+                    count++;
+                }
+            }
+        }
+        if (count == 0 || ax * ax + ay * ay + az * az < WATER_FLOW_FLOOR) return;
+        ax = ax / count * WATER_PUSH;
+        ay = ay / count * WATER_PUSH;
+        az = az / count * WATER_PUSH;
+        if (Math.abs(body.vx) < STILL && Math.abs(body.vz) < STILL && Math.sqrt(ax * ax + ay * ay + az * az) < STILL_PUSH) {
+            double len = Math.sqrt(ax * ax + ay * ay + az * az);
+            ax = ax / len * STILL_PUSH;
+            ay = ay / len * STILL_PUSH;
+            az = az / len * STILL_PUSH;
+        }
+        body.vx += ax;
+        body.vy += ay;
+        body.vz += az;
+    }
+
+    /** Called at the end of the tick: what the blocks the body stands on or in do (the game's applyEffectsFromBlocks). */
+    void settle() {
+        stepOn();
+        Aabb box = body.box().inflate(-1e-5, -1e-5);
+        for (int x = floor(box.minX()); x <= floor(box.maxX()); x++) {
+            for (int y = floor(box.minY()); y <= floor(box.maxY()); y++) {
+                for (int z = floor(box.minZ()); z <= floor(box.maxZ()); z++) {
+                    String block = body.world().blockAt(x, y, z);
+                    if (block == null) continue;
+                    if ("minecraft:honey_block".equals(block)) honey(x, y, z);
+                    else if ("minecraft:bubble_column".equals(block)) bubbles(x, y, z);
+                }
+            }
+        }
+    }
+
+    /** SlimeBlock.stepOn: walking on slime slows a body that is not falling hard, less the harder it presses down. */
+    private void stepOn() {
+        if (!body.onGround() || body.sneaking()) return;
+        if (!"minecraft:slime_block".equals(body.world().landedOn(body.x(), body.y(), body.z()))) return;
+        double down = Math.abs(body.vy);
+        if (down < .1) {
+            double factor = .4 + down * .2;
+            body.vx *= factor;
+            body.vz *= factor;
+        }
+    }
+
+    /** HoneyBlock.entityInside: a body clinging to the side of a honey block slides down it slowly. */
+    private void honey(int cellX, int cellY, int cellZ) {
+        if (body.onGround() || body.y() > cellY + .9375 - 1e-7) return;
+        double was = body.vy / HONEY_DRAG + GRAVITY;
+        if (was >= -GRAVITY) return;
+        // only a body clinging to the side slides: its centre sits past the block's inner shape
+        double wide = .4375 + PlayerPhysics.WIDTH / 2;
+        if (!edge(body.x(), cellX, wide) && !edge(body.z(), cellZ, wide)) return;
+        if (was < SLIDE_START) {
+            double factor = SLIDE_FALL / was;
+            body.vx *= factor;
+            body.vz *= factor;
+        }
+        body.vy = (SLIDE_FALL - GRAVITY) * HONEY_DRAG;
+        body.resetFall();
+    }
+
+    private boolean edge(double at, int cell, double wide) {
+        return Math.abs(cell + .5 - at) + 1e-7 > wide;
+    }
+
+    /** BubbleColumnBlock.entityInside: a column lifts or drags a body; at its top the push is stronger. */
+    private void bubbles(int x, int y, int z) {
+        boolean drag = "true".equals(body.world().propertyAt(x, y, z, "drag"));
+        boolean top = body.world().openAt(x, y + 1, z);
+        if (top) body.vy = drag ? Math.max(-.9, body.vy - .03) : Math.min(1.8, body.vy + .1);
+        else body.vy = drag ? Math.max(-.3, body.vy - .03) : Math.min(.7, body.vy + .06);
+        body.resetFall();
+    }
+
+    /** The block id in the cell, "" where nothing is loaded (the tables are immutable and refuse null keys). */
+    private String cell(int below) {
+        String block = body.world().blockAt(floor(body.x()), floor(body.y()) - below, floor(body.z()));
+        return block == null ? "" : block;
+    }
+
+    private String under() {
+        String block = body.world().blockAt(floor(body.x()), floor(body.y() - BELOW), floor(body.z()));
+        return block == null ? "" : block;
+    }
+
+    private static int floor(double v) {
+        return (int) Math.floor(v);
     }
 }

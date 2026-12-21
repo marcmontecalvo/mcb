@@ -95,6 +95,11 @@ public class Mover {
     /** Called on the tick it lands after falling {@code blocks} onto this block (null = not loaded). */
     protected void landed(double blocks, String block) { }
 
+    /** The vertical speed a body keeps after it hits the ground moving {@code wanted}, having moved {@code moved} (slime sends it back up). */
+    protected double bounced(double wanted, double moved, String block) {
+        return 0;
+    }
+
     final PhysicsWorld.Stance stance(boolean descending) {
         return new PhysicsWorld.Stance(y, descending);
     }
@@ -127,7 +132,7 @@ public class Mover {
         }
         if (hitX) vx = 0;
         if (hitZ) vz = 0;
-        if (hitY) vy = 0;
+        if (hitY) vy = wantY < 0 ? bounced(wantY, d[1], world.landedOn(x, y, z)) : 0;
     }
 
     private double[] collide(double dx, double dy, double dz) {
