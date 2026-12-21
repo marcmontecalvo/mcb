@@ -39,6 +39,7 @@ public final class PlayerPhysics extends Mover {
     private final PotionEffects potions = new PotionEffects(this);
     private final Impulses impulses = new Impulses(this);
     private final Gliding gliding = new Gliding(this);
+    private final PowderSnow powder = new PowderSnow(this);
 
     public PlayerPhysics(PhysicsWorld world, double x, double y, double z) {
         super(world, x, y, z, WIDTH, HEIGHT, STEP);
@@ -56,6 +57,15 @@ public final class PlayerPhysics extends Mover {
     public double pitch() { return pitch; }
 
     public void pitch(double degrees) { pitch = degrees; }
+
+    /** Powder snow: stuck, leather boots on top, and the freezing. */
+    public PowderSnow powderSnow() { return powder; }
+
+    @Override
+    protected boolean walksOnPowderSnow() { return powder != null && powder.walksOn(); }
+
+    @Override
+    protected double[] stuck() { return powder == null ? null : powder.stuck(); }
 
     /** Elytra, rockets and Riptide. */
     public Gliding gliding() { return gliding; }
@@ -183,6 +193,7 @@ public final class PlayerPhysics extends Mover {
     /** One tick of motion under these controls. */
     public void tick(Controls controls) {
         double fromX = x(), fromZ = z();
+        powder.begin();
         impulses.apply();
         if (jumpDelay > 0) jumpDelay--;
         yaw += controls.turn();
@@ -204,6 +215,7 @@ public final class PlayerPhysics extends Mover {
         } else {
             walk(forward, controls.jump());
         }
+        powder.end("minecraft:powder_snow".equals(climbing()));
         double travelled = Math.hypot(x() - fromX, z() - fromZ);
         if (inWater()) swum += travelled;
         else if (sprinting && onGround()) sprinted += travelled;
@@ -231,7 +243,7 @@ public final class PlayerPhysics extends Mover {
     private void walk(double forward, boolean jumpHeld) {
         boolean grounded = onGround();
         double friction = (grounded ? blocks.friction(GROUND_FRICTION) : 1) * FRICTION;
-        double speed = (sprinting ? SPRINT : WALK) * blocks.speedFactor() * potions.speedFactor();
+        double speed = (sprinting ? SPRINT : WALK) * blocks.speedFactor() * potions.speedFactor() * powder.speedFactor();
         accelerate(forward * (grounded ? speed : sprinting ? AIR_SPRINT : AIR_WALK));
         boolean climbing = climbing() != null;
         if (climbing) holdOn();

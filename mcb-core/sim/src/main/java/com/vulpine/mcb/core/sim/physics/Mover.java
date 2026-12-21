@@ -100,13 +100,29 @@ public class Mover {
     /** Called on the tick it lands after falling {@code blocks} onto this block (null = not loaded). */
     protected void landed(double blocks, String block) { }
 
+    /** Leather boots on the feet: powder snow holds the body up. */
+    protected boolean walksOnPowderSnow() {
+        return false;
+    }
+
+    /** How the next move is scaled on each axis (powder snow's stuck multiplier), or null for no scaling. */
+    protected double[] stuck() {
+        return null;
+    }
+
     final PhysicsWorld.Stance stance(boolean descending) {
-        return new PhysicsWorld.Stance(y, descending);
+        return new PhysicsWorld.Stance(y, descending, fallDistance, walksOnPowderSnow());
     }
 
     /** Moves by the velocity, sliding along what is in the way; a blocked axis loses its speed. */
     protected final void moveByVelocity(boolean inWater, boolean careful) {
+        double[] stuck = stuck();
         double wantX = vx, wantY = vy, wantZ = vz;
+        if (stuck != null) {
+            wantX *= stuck[0];
+            wantY *= stuck[1];
+            wantZ *= stuck[2];
+        }
         if (careful && wantY <= 0) {
             double[] kept = keepFooting(wantX, wantZ);
             wantX = kept[0];
@@ -133,6 +149,8 @@ public class Mover {
         if (hitX) vx = 0;
         if (hitZ) vz = 0;
         if (hitY) vy = 0;
+        // Entity.move: a stuck body loses all its motion once it has moved
+        if (stuck != null) vx = vy = vz = 0;
     }
 
     private double[] collide(double dx, double dy, double dz) {

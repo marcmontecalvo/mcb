@@ -19,10 +19,14 @@ import java.util.Set;
 public final class PhysicsWorld {
     private static final Set<String> CLIMBABLE = Set.of("minecraft:ladder", "minecraft:vine", ItemIds.SCAFFOLDING,
         "minecraft:twisting_vines", "minecraft:twisting_vines_plant", "minecraft:weeping_vines", "minecraft:weeping_vines_plant",
-        "minecraft:cave_vines", "minecraft:cave_vines_plant");
+        "minecraft:cave_vines", "minecraft:cave_vines_plant", "minecraft:powder_snow");
     /** The parts of ScaffoldingBlock's shape a body can rest on. */
     private static final Box3 SCAFFOLD_TOP = Box3.px(0, 14, 0, 16, 16, 16), SCAFFOLD_BOTTOM = Box3.px(0, 0, 0, 16, 2, 16);
     private static final double ABOVE = 1e-5;
+    private static final String POWDER_SNOW = "minecraft:powder_snow";
+    /** PowderSnowBlock's shape for a falling body (0.9 high) and the fall it takes to get it. */
+    private static final Box3 FALLING_SNOW = Box3.px(0, 0, 0, 16, 14.4, 16);
+    private static final double FALL_THROUGH = 2.5;
 
     private final WorldView view;
     private final BlockShapes shapes;
@@ -35,7 +39,11 @@ public final class PhysicsWorld {
     }
 
     /** What the collision shape of scaffolding depends on: where the feet are, and whether the body sneaks down. */
-    record Stance(double feet, boolean descending) { }
+    record Stance(double feet, boolean descending, double fall, boolean boots) {
+        Stance(double feet, boolean descending) {
+            this(feet, descending, 0, false);
+        }
+    }
 
     /** Every collision box that touches the region. */
     List<Aabb> boxes(Aabb region, Stance stance) {
@@ -62,10 +70,21 @@ public final class PhysicsWorld {
     private List<Box3> collision(int x, int y, int z, Stance stance) {
         String state = view.state(new Cell(x, y, z));
         if (state == null) return List.of(Box3.FULL);
-        if (!BlockState.name(state).equals(ItemIds.SCAFFOLDING)) return shapes.collision(state);
+        String name = BlockState.name(state);
+        if (name.equals(POWDER_SNOW)) return powderSnow(y, stance);
+        if (!name.equals(ItemIds.SCAFFOLDING)) return shapes.collision(state);
         if (stance.feet > y + 1 - ABOVE && !stance.descending) return List.of(SCAFFOLD_TOP);
         boolean hanging = !"0".equals(BlockState.property(state, "distance")) && "true".equals(BlockState.property(state, "bottom"));
         return hanging && stance.feet > y - ABOVE ? List.of(SCAFFOLD_BOTTOM) : List.of();
+    }
+
+    /**
+     * PowderSnowBlock.getCollisionShape: a fall past 2.5 blocks lands on a 0.9 high shape; leather boots stand on the whole
+     * block when above it and not sneaking down; anything else sinks in.
+     */
+    private static List<Box3> powderSnow(int y, Stance stance) {
+        if (stance.fall > FALL_THROUGH) return List.of(FALLING_SNOW);
+        return stance.boots && stance.feet > y + 1 - ABOVE && !stance.descending ? List.of(Box3.FULL) : List.of();
     }
 
     /** The block a body at these feet can climb, by name, or null. */
@@ -84,7 +103,9 @@ public final class PhysicsWorld {
     /** The block whose top the feet rest on (vanilla's getOnPos), by name; null where nothing is loaded. */
     String landedOn(double x, double y, double z) {
         String state = view.state(new Cell(floor(x), floor(y - 1e-5), floor(z)));
-        if (state != null && shapes.collision(state).isEmpty() && !BlockState.name(state).equals(ItemIds.SCAFFOLDING)) {
+        // powder snow has a shape for the body that lands on it, whatever its plain collision is
+        if (state != null && shapes.collision(state).isEmpty() && !BlockState.name(state).equals(ItemIds.SCAFFOLDING)
+                && !BlockState.name(state).equals(POWDER_SNOW)) {
             state = view.state(new Cell(floor(x), floor(y - 1e-5) - 1, floor(z)));
         }
         return state == null ? null : BlockState.name(state);
