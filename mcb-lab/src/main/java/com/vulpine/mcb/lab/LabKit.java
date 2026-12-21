@@ -94,6 +94,28 @@ final class LabKit {
         return List.copyOf(out);
     }
 
+    /** Each stack's {@code flight} (a firework rocket's flight duration, 0..127; absent is 0), in stack order. */
+    static List<Integer> flightDurations(JsonArray list) {
+        var out = new ArrayList<Integer>();
+        for (var element : list) {
+            var entry = element.getAsJsonObject();
+            int flight = entry.has("flight") ? entry.get("flight").getAsInt() : 0;
+            if (flight < 0 || flight > 127) throw new IllegalArgumentException("invalid_flight");
+            out.add(flight);
+        }
+        return List.copyOf(out);
+    }
+
+    /** Gives the stacks that have a flight duration the firework component that carries it. */
+    static List<ItemStack> withFlight(List<ItemStack> stacks, List<Integer> flights) {
+        for (int i = 0; i < stacks.size(); i++) {
+            int flight = i < flights.size() ? flights.get(i) : 0;
+            if (flight > 0) stacks.get(i).set(net.minecraft.core.component.DataComponents.FIREWORKS,
+                    new net.minecraft.world.item.component.Fireworks(flight, List.of()));
+        }
+        return stacks;
+    }
+
     /** Checks every id against the item registry before anything is given. */
     static List<ItemStack> stacks(List<Map.Entry<String, Integer>> specs) {
         var out = new ArrayList<ItemStack>();
@@ -251,7 +273,8 @@ final class LabKit {
                 placed++;
             }
         }
-        if (request.has("inventory")) stacks = give(player, stacks(stackSpecs(request.getAsJsonArray("inventory"))));
+        if (request.has("inventory")) stacks = give(player, withFlight(stacks(stackSpecs(request.getAsJsonArray("inventory"))),
+                flightDurations(request.getAsJsonArray("inventory"))));
         int worn = 0, affected = 0;
         if (request.has("equip")) worn = wear(player, equipSpecs(request.getAsJsonArray("equip")));
         if (request.has("effects")) affected = affect(player, effectSpecs(request.getAsJsonArray("effects")));

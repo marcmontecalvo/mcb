@@ -14,6 +14,8 @@ import argparse
 from datetime import UTC, datetime
 
 from live_common import at, call, feet_cell, kit, results_folder
+from move_scenarios_items import SCENARIOS as ITEM_SCENARIOS
+from move_scenarios_items import absolute_act
 
 from mclab.companion_body import end_session, open_bridge, start_session
 from mclab.paths import ROOT
@@ -66,6 +68,10 @@ SCENARIOS["powder-snow-boots"] = {
 }
 
 
+SCENARIOS.update(ITEM_SCENARIOS)
+MAX_PLACE = 64  # the lab kit's per-call block limit (LabKit.MAX_PLACE)
+
+
 def every_placed_cell():
     """Each cell any scenario places (once): the first scene puts all of them back, so an aborted run leaves nothing behind."""
     seen, cells = set(), []
@@ -83,6 +89,34 @@ def scenario_parts(entry):
     if isinstance(entry, dict):
         return dict(entry.get("setup", {})), list(entry["play"])
     return {}, list(entry)
+
+
+def scenario_extras(entry):
+    """What a scenario adds beyond setup and holds: the header ``script`` setup, the start ``pitch`` and the ``lift`` in blocks."""
+    entry = entry if isinstance(entry, dict) else {}
+    return {
+        "script": dict(entry.get("script", {})),
+        "pitch": entry.get("pitch", 0),
+        "lift": entry.get("lift", 0),
+    }
+
+
+def lift_kit(start, lift):
+    """The kit call that raises the body ``lift`` blocks above the home cell once the scene's floor is laid (None: stay home)."""
+    if not lift:
+        return None
+    x, y, z = start
+    return {"at": [x, y + lift, z], "home": True}
+
+
+def absolute_play(play, start):
+    """The holds with item-action positions moved from home offsets to world coordinates (the input is left as it is)."""
+    return [
+        {**step, "act": absolute_act(step["act"], start)}
+        if "act" in step
+        else dict(step)
+        for step in play
+    ]
 
 
 def put_back(placed):
@@ -104,6 +138,16 @@ def scene_kit(start, setup, previous=()):
     if place:
         fields["place"] = place
     return fields
+
+
+def scene_kits(start, setup, previous=()):
+    """``scene_kit`` split into kit calls of at most ``MAX_PLACE`` blocks: the first resets and equips, the rest only lay blocks."""
+    whole = scene_kit(start, setup, previous)
+    place = whole.pop("place", [])
+    chunks = [place[i : i + MAX_PLACE] for i in range(0, len(place), MAX_PLACE)]
+    kits = [dict(whole, **({"place": chunks[0]} if chunks else {}))]
+    kits += [{"at": list(start), "place": chunk} for chunk in chunks[1:]]
+    return kits
 
 
 @script_run("record-move")
@@ -130,15 +174,22 @@ def main() -> int:
                 # Every scenario starts from the same bare stone floor: home the body, clear the space and
                 # lay the floor under it (a scenario that ran off a ledge must not carry into the next).
                 setup, play = scenario_parts(SCENARIOS[name])
-                kit(bridge, **scene_kit(args.start, setup, previous))
+                extras = scenario_extras(SCENARIOS[name])
+                for fields in scene_kits(args.start, setup, previous):
+                    kit(bridge, **fields)
                 previous = list(setup.get("place", []))
+                lifted = lift_kit(args.start, extras["lift"])
+                if lifted:
+                    kit(bridge, **lifted)
                 bridge.ticks(5)
                 reply = call(
                     bridge,
                     "move_record",
                     timeout=60,
                     path=str(path),
-                    play=play,
+                    play=absolute_play(play, args.start),
+                    script=extras["script"],
+                    pitch=extras["pitch"],
                     radius=args.radius,
                     note=name,
                 )

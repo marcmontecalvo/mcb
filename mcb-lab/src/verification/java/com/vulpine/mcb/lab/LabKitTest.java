@@ -38,6 +38,12 @@ public final class LabKitTest {
         for (int i = 0; i < 65; i++) many.append(i == 0 ? "" : ",").append("{\"item\":\"minecraft:dirt\",\"count\":1}");
         rejects(() -> LabKit.stackSpecs(JsonParser.parseString(many + "]").getAsJsonArray()), "too_many_stacks");
 
+        var flights = LabKit.flightDurations(JsonParser.parseString(
+                "[{\"item\":\"minecraft:dirt\",\"count\":1},{\"item\":\"minecraft:firework_rocket\",\"count\":8,\"flight\":3}]").getAsJsonArray());
+        check(flights.equals(java.util.List.of(0, 3)), "flight: absent is 0, given kept, in stack order");
+        rejects(() -> LabKit.flightDurations(JsonParser.parseString("[{\"item\":\"minecraft:firework_rocket\",\"count\":1,\"flight\":128}]").getAsJsonArray()), "invalid_flight");
+        rejects(() -> LabKit.flightDurations(JsonParser.parseString("[{\"item\":\"minecraft:firework_rocket\",\"count\":1,\"flight\":-1}]").getAsJsonArray()), "invalid_flight");
+
         var worn = LabKit.equipSpecs(JsonParser.parseString(
                 "[{\"slot\":\"feet\",\"item\":\"minecraft:leather_boots\"},{\"slot\":\"head\",\"item\":\"minecraft:iron_helmet\"}]").getAsJsonArray());
         check(worn.size() == 2 && worn.get(0).slot().equals("feet") && worn.get(0).item().equals("minecraft:leather_boots"), "equip in order");

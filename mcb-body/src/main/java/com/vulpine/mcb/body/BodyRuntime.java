@@ -374,7 +374,8 @@ public final class BodyRuntime implements AutoCloseable {
         expiryTick = tick + 2;
     }
 
-    /** {@code move_record}: {@code path} and optionally {@code play} ([{ticks, forward, strafe, turn, tilt, jump, sprint, sneak, use, act}]; {@code act} is the sim's item-action string, recorded as given, and uses the held item once) begin a
+    /** {@code move_record}: {@code pitch} (degrees, positive looks down) sets the look before the start is read; the header's setup is
+     *  read from the live body, so a request {@code script} is only the driver's note of what the scene wears. {@code path} and optionally {@code play} ([{ticks, forward, strafe, turn, tilt, jump, sprint, sneak, use, act}]; {@code act} is the sim's item-action string, recorded as given, and uses the held item once) begin a
      *  recording; {@code stop: true} (or the end of a playlist) writes it. */
     private void moveRecord(JsonObject request, long sequence) {
         try {
@@ -388,6 +389,7 @@ public final class BodyRuntime implements AutoCloseable {
                         num(step, "tilt"), step.has("act") ? step.get("act").getAsString() : null);
                 for (int i = 0, n = step.has("ticks") ? step.get("ticks").getAsInt() : 1; i < n; i++) playlist.add(held);
             }
+            if (request.has("pitch")) body.player().setXRot((float) request.get("pitch").getAsDouble());
             recorder = MoveRecorder.start(body.player(), request, playlist);
             recorderSequence = sequence;
             emit("move_record_started", "fabric_start", Map.of("request_sequence", sequence, "play", playlist.size()));
