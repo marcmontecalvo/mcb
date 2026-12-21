@@ -46,6 +46,9 @@ public class Mover {
     /** Blocks fallen since the last footing; a landing reads it through {@link #landed}. */
     public double fallDistance() { return fallDistance; }
 
+    /** Sets the fall so far (a scene that starts a body part-way down a drop). */
+    public final void fallDistance(double blocks) { fallDistance = blocks; }
+
     public PhysicsWorld world() { return world; }
 
     public Aabb box() {

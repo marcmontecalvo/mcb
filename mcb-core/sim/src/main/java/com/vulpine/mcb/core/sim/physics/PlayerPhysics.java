@@ -33,7 +33,7 @@ public final class PlayerPhysics extends Mover {
     private boolean eyeUnder, wasEyeUnder, wasWasEyeUnder;
     /** Cobweb's stuck multiplier (0.25, 0.05, 0.25): the next move is scaled and the velocity then zeroed. */
     private static final double[] COBWEB = {.25, .05, .25};
-    private double damage, sprinted, swum, fallTaken;
+    private double damage, sprinted, swum, fallTaken, hurtTotal;
     /** The height the burst it rides hit it at, {@link #NOWHERE} when it rides none: a fall counts in full. */
     private double launchedFrom = NOWHERE;
     private FallDamage.Body fallBody = FallDamage.Body.HEALTHY;
@@ -80,7 +80,10 @@ public final class PlayerPhysics extends Mover {
     public Gliding gliding() { return gliding; }
 
     /** Health lost to something other than a landing (a wall met in flight). */
-    void take(double hurt) { damage += hurt; }
+    void take(double hurt) {
+        damage += hurt;
+        hurtTotal += hurt;
+    }
 
     public boolean inWater() { return waterDepth > 0; }
 
@@ -162,6 +165,7 @@ public final class PlayerPhysics extends Mover {
         double counted = Math.min(blocks, Math.max(0, launchedFrom - y()));
         double hurt = FallDamage.damage(counted, block, fallBody);
         damage += hurt;
+        hurtTotal += hurt;
         fallTaken += hurt;
     }
 
@@ -201,6 +205,9 @@ public final class PlayerPhysics extends Mover {
         return height;
     }
 
+    /** Every point of health lost over the body's whole life (landings and walls); not reset by {@link #takeDamage}. */
+    public double hurt() { return hurtTotal; }
+
     /** Health lost to landings over the body's whole life (not reset by {@link #takeDamage}). */
     public double fallTaken() { return fallTaken; }
 
@@ -214,26 +221,28 @@ public final class PlayerPhysics extends Mover {
         if (onGround() && !wasGrounded) jumpDelay = 0;
         wasGrounded = onGround();
         yaw += controls.turn();
+        pitch = Math.clamp(pitch + controls.tilt(), -90, 90);
         sneaking = controls.sneak();
         waterDepth = world().waterOver(box());
         wasWasEyeUnder = wasEyeUnder;
         wasEyeUnder = eyeUnder;
         eyeUnder = eyeInWater();
         // the client's input stage: use, sneak and crawl slow the keys, and a sprint ends on a wall, hunger or wading
-        var keys = InputStage.apply(new InputStage.State(controls.forward(), 0, sneaking, controls.sprint(), crawling, using,
+        var keys = InputStage.apply(new InputStage.State(controls.forward(), controls.strafe(), sneaking, controls.sprint(), crawling, using,
                 false, InputStage.sneakSpeed(swiftSneak), food, false, false, inWater(), wasWasEyeUnder, sprinting, horizontalCollision(), swimming));
         sprinting = keys.sprint();
         swimming = sprinting && inWater() && (swimming || wasWasEyeUnder);
         settleSpeed();
         double forward = keys.forward();
+        double strafe = keys.strafe();
         gliding.watch(controls);
         jump(controls.jump());
         if (gliding.active()) {
             gliding.tick(controls);
         } else if (inWater()) {
-            swim(forward, controls.jump());
+            swim(forward, strafe, controls.jump());
         } else {
-            walk(forward, controls.jump());
+            walk(forward, strafe, controls.jump());
         }
         powder.end(world().count("minecraft:powder_snow", x(), y(), z(), WIDTH / 2, HEIGHT));
         // WebBlock.entityInside: a body in a cobweb is stuck for its next move and the fall is forgiven
@@ -263,11 +272,11 @@ public final class PlayerPhysics extends Mover {
         if (sneaking && inWater()) vy -= SWIM_UP;
     }
 
-    private void walk(double forward, boolean jumpHeld) {
+    private void walk(double forward, double strafe, boolean jumpHeld) {
         boolean grounded = onGround();
         double friction = (grounded ? blocks.friction(GROUND_FRICTION) : 1) * FRICTION;
         double speed = (sprinting ? SPRINT : WALK) * blocks.speedFactor() * potions.speedFactor() * powder.speedFactor();
-        accelerate(forward * (grounded ? blocks.groundSpeed(speed, GROUND_FRICTION) : sprinting ? AIR_SPRINT : AIR_WALK));
+        accelerate(forward, strafe, grounded ? blocks.groundSpeed(speed, GROUND_FRICTION) : sprinting ? AIR_SPRINT : AIR_WALK);
         // powder snow is only climbable for the climb-out below: it has no ladder slide cap (vanilla clamps in handleOnClimbable
         // for the CLIMBABLE tag alone), so a fast fall enters it at full speed
         String climbable = climbing();
@@ -290,14 +299,14 @@ public final class PlayerPhysics extends Mover {
         if (vy < 0 && sneaking && !ItemIds.SCAFFOLDING.equals(climbing())) vy = 0;
     }
 
-    private void swim(double forward, boolean jumping) {
+    private void swim(double forward, double strafe, boolean jumping) {
         double before = y();
         if (swimming) {
             // LivingEntity.travelInWater: a swimming body's rise or sink eases toward where it looks
             double look = Gliding.look(yaw, pitch())[1];
             if (look <= 0 || jumping || world().underWater(x(), y() + 1 - .1, z())) vy += (look - vy) * (look < -.2 ? .085 : .06);
         }
-        accelerate(forward * potions.swimSpeed(SWIM));
+        accelerate(forward, strafe, potions.swimSpeed(SWIM));
         blocks.current();
         moveByVelocity(true, false);
         if (horizontalCollision() && climbing() != null) vy = CLIMB;
@@ -315,6 +324,21 @@ public final class PlayerPhysics extends Mover {
     private boolean climbsOut(double up) {
         Aabb lifted = box().move(vx, up, vz);
         return world().free(lifted, stance(false)) && !world().containsLiquid(lifted);
+    }
+
+    /**
+     * {@code Entity.moveRelative}: the keys' vector (sideways, forward), cut to length 1 when longer, scaled by
+     * {@code speed} and turned by the yaw.
+     */
+    private void accelerate(double forward, double strafe, double speed) {
+        double length = strafe * strafe + forward * forward;
+        if (length < 1e-7) return;
+        double scale = length > 1 ? speed / Math.sqrt(length) : speed;
+        double sideways = strafe * scale, ahead = forward * scale;
+        double radians = Math.toRadians(yaw);
+        double sin = Math.sin(radians), cos = Math.cos(radians);
+        vx += sideways * cos - ahead * sin;
+        vz += ahead * cos + sideways * sin;
     }
 
     /** Adds speed along the look direction. */

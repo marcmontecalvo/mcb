@@ -11,7 +11,16 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.LinkedHashMap;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 
 /**
  * Records the live body into the shared {@link MoveScript} format (docs/MOVEMENT_RULES.md): the controls that were
@@ -62,8 +71,8 @@ final class MoveRecorder {
         }
         var v = player.getDeltaMovement();
         var p = player.position();
-        var begin = new MoveScript.Start(p.x, p.y, p.z, player.getYRot(), player.onGround(), v.x, v.y, v.z);
-        var header = new MoveScript.Header("26.3", "26.3", 0L, begin, fills, request.has("note") ? request.get("note").getAsString() : null, gear(player));
+        var begin = new MoveScript.Start(p.x, p.y, p.z, player.getYRot(), player.onGround(), v.x, v.y, v.z, player.getXRot());
+        var header = new MoveScript.Header("26.3", "26.3", 0L, begin, fills, request.has("note") ? request.get("note").getAsString() : null, gear(player), setup(player));
         return new MoveRecorder(header, Path.of(file), playlist);
     }
 
@@ -71,6 +80,30 @@ final class MoveRecorder {
     static MoveScript.Gear gear(ServerPlayer player) {
         var frost = LiveSense.frost(player);
         return new MoveScript.Gear(frost.leatherBoots(), frost.ticksFrozen());
+    }
+
+    private static int level(ServerPlayer player, ResourceKey<Enchantment> key, EquipmentSlot slot) {
+        return player.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(key)
+                .map(h -> EnchantmentHelper.getItemEnchantmentLevel(h, player.getItemBySlot(slot))).orElse(0);
+    }
+
+    /** The scene beyond blocks: elytra worn, enchantments, food, fall already taken, effects and stance, so a replay starts the same. */
+    static MoveScript.Setup setup(ServerPlayer player) {
+        var effects = new LinkedHashMap<String, Integer>();
+        effect(effects, "speed", player.getEffect(MobEffects.SPEED));
+        effect(effects, "slowness", player.getEffect(MobEffects.SLOWNESS));
+        effect(effects, "jump_boost", player.getEffect(MobEffects.JUMP_BOOST));
+        effect(effects, "levitation", player.getEffect(MobEffects.LEVITATION));
+        effect(effects, "slow_falling", player.getEffect(MobEffects.SLOW_FALLING));
+        effect(effects, "dolphins_grace", player.getEffect(MobEffects.DOLPHINS_GRACE));
+        return new MoveScript.Setup(player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA),
+                level(player, Enchantments.DEPTH_STRIDER, EquipmentSlot.FEET), level(player, Enchantments.RIPTIDE, EquipmentSlot.MAINHAND),
+                level(player, Enchantments.FEATHER_FALLING, EquipmentSlot.FEET), player.getFoodData().getFoodLevel(),
+                player.fallDistance, effects, player.isVisuallyCrawling());
+    }
+
+    private static void effect(java.util.Map<String, Integer> into, String name, net.minecraft.world.effect.MobEffectInstance effect) {
+        if (effect != null) into.put(name, effect.getAmplifier());
     }
 
     /** Air is the default of a replayed world; an unloaded cell is left out too. */
@@ -83,15 +116,19 @@ final class MoveRecorder {
     boolean playing() { return playing && played < playlist.size(); }
 
     /** The controls to hold for the next tick (null once the playlist has run out). */
-    MoveScript.Held next() { return playing() ? playlist.get(played++) : null; }
+    MoveScript.Held next() { return last = playing() ? playlist.get(played++) : last; }
+
+    private MoveScript.Held last;
 
     /** The recorded tick's held controls and the state the tick ended in. */
     void sample(ServerPlayer player, MoveScript.Held held) {
         var v = player.getDeltaMovement();
         var p = player.position();
-        String pose = player.isVisuallyCrawling() || player.isSwimming() ? "SWIMMING" : player.isShiftKeyDown() ? "CROUCHING" : "STANDING";
+        if (playing && last != null) held = last; // the playlist's own row keeps its tilt and item action
+        String pose = player.isAutoSpinAttack() ? "SPIN_ATTACK" : player.isFallFlying() ? "FALL_FLYING" : player.isVisuallyCrawling() || player.isSwimming() ? "SWIMMING" : player.isShiftKeyDown() ? "CROUCHING" : "STANDING";
         rows.add(new MoveScript.Row(rows.size(), held, new MoveScript.Seen(p.x, p.y, p.z, v.x, v.y, v.z,
-                player.onGround(), pose, player.isSprinting(), LiveSense.frost(player).ticksFrozen())));
+                player.onGround(), pose, player.isSprinting(), LiveSense.frost(player).ticksFrozen(), (double) player.getHealth(),
+                (double) player.fallDistance, (double) player.getXRot())));
     }
 
     /** True once a played list has been sampled to its end. */

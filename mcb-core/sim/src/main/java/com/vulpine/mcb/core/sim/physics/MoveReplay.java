@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ShapeTable;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.body.FallDamage;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -64,6 +65,9 @@ public final class MoveReplay {
             if (seen.frozen() != null && seen.frozen() != body.powderSnow().ticksFrozen()) {
                 all.add(new Diff(row.tick(), "frozen", String.valueOf(seen.frozen()), String.valueOf(body.powderSnow().ticksFrozen())));
             }
+            if (seen.health() != null) compare(row.tick(), "health", seen.health(), health(body), tolerance.velocity(), all);
+            if (seen.fallDistance() != null) compare(row.tick(), "fallDistance", seen.fallDistance(), body.fallDistance(), tolerance.position(), all);
+            if (seen.pitch() != null) compare(row.tick(), "pitch", seen.pitch(), body.pitch(), tolerance.position(), all);
             if (seen.pose() != null && !seen.pose().equals(body.pose())) {
                 all.add(new Diff(row.tick(), "pose", seen.pose(), body.pose()));
             }
@@ -111,6 +115,9 @@ public final class MoveReplay {
         var body = new PlayerPhysics(terrain, s.x(), s.y(), s.z());
         body.yaw(s.yaw());
         body.velocity(s.vx(), s.vy(), s.vz());
+        body.pitch(s.pitch());
+        var setup = header.setup();
+        if (setup != null) apply(body, setup);
         var gear = header.gear();
         if (gear != null) {
             body.powderSnow().leatherBoots(gear.leatherBoots());
@@ -119,13 +126,66 @@ public final class MoveReplay {
         return body;
     }
 
+    /** A scene's worn items, effects and food, the way the live recorder put them on the body. */
+    private static void apply(PlayerPhysics body, MoveScript.Setup setup) {
+        body.gliding().equipElytra(setup.elytra());
+        body.potions().depthStrider(setup.depthStrider());
+        body.food(setup.food() == 0 ? 20 : setup.food());
+        body.crawling(setup.crawling());
+        body.fallDistance(setup.fallDistance());
+        var fall = FallDamage.Body.HEALTHY;
+        if (setup.featherFalling() > 0) fall = fall.withArmor(List.of(Map.of("minecraft:feather_falling", setup.featherFalling())));
+        var effects = setup.effects() == null ? Map.<String, Integer>of() : setup.effects();
+        effects.forEach((name, amplifier) -> {
+            switch (name) {
+                case "speed" -> body.potions().speed(amplifier);
+                case "slowness" -> body.potions().slowness(amplifier);
+                case "jump_boost" -> body.potions().jumpBoost(amplifier);
+                case "levitation" -> body.potions().levitation(amplifier);
+                case "slow_falling" -> body.potions().slowFalling(true);
+                case "dolphins_grace" -> body.potions().dolphinsGrace(true);
+                default -> throw new IllegalArgumentException("unknown effect in a script header: " + name);
+            }
+        });
+        if (effects.containsKey("slow_falling")) fall = fall.withSlowFalling(true);
+        body.fallBody(fall);
+    }
+
+    private static double health(PlayerPhysics body) {
+        return Math.max(0, 20 - body.hurt());
+    }
+
+    /**
+     * One tick's item action ({@code name[:a,b,c]}): {@code wind_burst:x,y,z}, {@code rocket:lifetime}, {@code riptide:level},
+     * {@code knockback:strength,dx,dz[,resistance]} or {@code explosion:x,y,z,radius,multiplier[,resistance]}.
+     */
+    private static void act(PlayerPhysics body, String act) {
+        int colon = act.indexOf(':');
+        String name = colon < 0 ? act : act.substring(0, colon);
+        String[] a = colon < 0 ? new String[0] : act.substring(colon + 1).split(",");
+        switch (name) {
+            case "wind_burst" -> body.impulses().windBurst(num(a, 0), num(a, 1), num(a, 2));
+            case "rocket" -> body.gliding().rocket((int) num(a, 0));
+            case "riptide" -> body.gliding().riptide((int) num(a, 0));
+            case "knockback" -> body.impulses().knockback(num(a, 0), num(a, 1), num(a, 2), a.length > 3 ? num(a, 3) : 0);
+            case "explosion" -> body.impulses().explosion(num(a, 0), num(a, 1), num(a, 2), num(a, 3), num(a, 4), a.length > 5 ? num(a, 5) : 0);
+            default -> throw new IllegalArgumentException("unknown item action in a script: " + act);
+        }
+    }
+
+    private static double num(String[] a, int i) {
+        if (i >= a.length) throw new IllegalArgumentException("an item action is missing argument " + i);
+        return Double.parseDouble(a[i].trim());
+    }
+
     private static void step(PlayerPhysics body, MoveScript.Held held) {
-        if (held.strafe() != 0) throw new IllegalArgumentException("the simulated body cannot strafe yet (strafe " + held.strafe() + ")");
         body.using(held.use());
-        body.tick(new Controls(held.forward(), held.turn(), held.jump(), held.sprint(), held.sneak()));
+        if (held.act() != null) act(body, held.act());
+        body.tick(new Controls(held.forward(), held.turn(), held.jump(), held.sprint(), held.sneak(), held.strafe(), held.tilt()));
     }
 
     private static MoveScript.Seen seen(PlayerPhysics b) {
-        return new MoveScript.Seen(b.x(), b.y(), b.z(), b.vx(), b.vy(), b.vz(), b.onGround(), b.pose(), b.sprinting(), b.powderSnow().ticksFrozen());
+        return new MoveScript.Seen(b.x(), b.y(), b.z(), b.vx(), b.vy(), b.vz(), b.onGround(), b.pose(), b.sprinting(),
+                b.powderSnow().ticksFrozen(), health(b), b.fallDistance(), b.pitch());
     }
 }

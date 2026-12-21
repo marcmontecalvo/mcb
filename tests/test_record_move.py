@@ -112,18 +112,85 @@ def test_blocks_a_scene_placed_are_put_back_before_the_next_scene():
 def test_the_whole_batch_fits_the_kit_place_limit():
     rm = load()
     strip = rm.powder_snow_strip()
-    kit = rm.scene_kit([0, 0, 0], {"place": strip}, previous=strip)
-    assert len(kit["place"]) <= 64
+    kits = rm.scene_kits([0, 0, 0], {"place": strip}, previous=strip)
+    assert all(len(k.get("place", [])) <= 64 for k in kits)
+    placed = [c for k in kits for c in k.get("place", [])]
+    assert len(placed) == 2 * len(strip)
 
 
 def test_the_first_scene_puts_back_every_cell_any_scenario_places():
     rm = load()
     cells = rm.every_placed_cell()
-    # the powder snow strip is one scene among many (fall pits, ice floors, water pools...)
-    assert {tuple(c["offset"]) for c in cells} >= {
-        tuple(c["offset"]) for c in rm.powder_snow_strip()
+    own = {
+        tuple(c["offset"])
+        for entry in rm.SCENARIOS.values()
+        for c in rm.scenario_parts(entry)[0].get("place", [])
     }
-    assert len(cells) == len({tuple(c["offset"]) for c in cells})
-    calls = rm.scene_kits([0, 0, 0], {}, previous=cells)
-    assert all(len(call["place"]) <= 64 for call in calls)
-    assert sum(len(call["place"]) for call in calls) == len(cells)
+    assert {tuple(c["offset"]) for c in cells} == own
+    assert {tuple(c["offset"]) for c in rm.powder_snow_strip()} <= own
+    assert len(cells) == len(own)
+    kits = rm.scene_kits([0, 0, 0], {}, previous=cells)
+    assert all(len(k.get("place", [])) <= 64 for k in kits)
+    assert sum(len(k.get("place", [])) for k in kits) == len(cells)
+
+
+def test_a_big_scene_is_laid_in_chunks_after_the_reset():
+    rm = load()
+    big = [{"state": "minecraft:stone", "offset": [i, 0, 0]} for i in range(150)]
+    setup = {"place": big, "equip": rm.BOOTS}
+    kits = rm.scene_kits([5, 6, 7], setup)
+    assert [len(k["place"]) for k in kits] == [64, 64, 22]
+    first = kits[0]
+    assert first["at"] == [5, 6, 7] and first["home"] is True and first["bare"] is True
+    assert first["equip"] == rm.BOOTS
+    for later in kits[1:]:
+        assert later["at"] == [5, 6, 7] and set(later) == {"at", "place"}
+    assert [c for k in kits for c in k["place"]] == big
+
+
+def test_the_item_scenarios_are_recordable_scenarios():
+    rm = load()
+    import move_scenarios_items as items
+
+    assert items.SCENARIOS and set(items.SCENARIOS) <= set(rm.SCENARIOS)
+
+
+def test_extras_carry_script_pitch_and_lift():
+    rm = load()
+    entry = {
+        "setup": {},
+        "play": [rm.hold(2)],
+        "script": {"elytra": True},
+        "pitch": 90,
+        "lift": 30,
+    }
+    assert rm.scenario_extras(entry) == {
+        "script": {"elytra": True},
+        "pitch": 90,
+        "lift": 30,
+    }
+    assert rm.scenario_extras(rm.SCENARIOS["walk"]) == {
+        "script": {},
+        "pitch": 0,
+        "lift": 0,
+    }
+
+
+def test_a_lifted_scene_raises_the_body_after_the_floor_is_laid():
+    rm = load()
+    assert rm.lift_kit([990, 80, 988], 30) == {"at": [990, 110, 988], "home": True}
+    assert rm.lift_kit([990, 80, 988], 0) is None
+
+
+def test_item_actions_are_made_absolute_against_the_start():
+    rm = load()
+    play = [
+        rm.hold(3),
+        rm.hold(1, act="wind_burst:0,-1,0"),
+        rm.hold(1, act="rocket:22"),
+    ]
+    out = rm.absolute_play(play, [990, 80, 988])
+    assert out[0] == {"ticks": 3}
+    assert out[1]["act"] == "wind_burst:990,79,988"
+    assert out[2]["act"] == "rocket:22"
+    assert play[1]["act"] == "wind_burst:0,-1,0"
