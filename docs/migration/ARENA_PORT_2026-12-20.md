@@ -57,7 +57,7 @@ After:
   the mod's reason; a match with `everyone_random` and reroll on respawn shows the rolled kits in the status, and a
   respawned player comes back in a new kit. A role preset dresses a bot.
 
-### Slice 1 as built (branch `arena/slice1-kits`, protocol 11)
+### Slice 1 as built (protocol 11, checked live Dec 20)
 
 Where it went: `mcb-core/arena` package `kit` (catalog, validator, power score, compiler, library store, resolver,
 roles, plan; 27 classes), `mcb-body` `arena/ArenaKits` (the op and the plan), `ArenaMatch` (dressing at start, the

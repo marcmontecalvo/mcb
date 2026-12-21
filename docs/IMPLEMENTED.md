@@ -1099,4 +1099,10 @@ in the slice (parity rows 60-63):
 - **Tests.** Core `kit` package, `ArenaKitsTest`, `ArenaLogicTest` (14 ops, protocol 11), `TrialLogicTest`;
   `test_arena_kit_api`, `test_arena_kit_directory`, `test_arena`, `test_arena_lobby*`, `test_arena_hunt`,
   `test_dashboard_arena_apis`, `test_instances`. Decisions and the Python comparison:
-  [migration/ARENA_PORT_2026-12-20.md](migration/ARENA_PORT_2026-12-20.md), parity row 60.
+  [migration/ARENA_PORT_2026-12-20.md](migration/ARENA_PORT_2026-12-20.md), parity row 64.
+- **Checked live (Dec 20, arena server).** Through the dashboard's routes, Fighter was duplicated and saved with
+  Sharpness 5 and Fire Aspect 2; Sharpness 9 was refused with the mod's reason (`minecraft:sharpness level must be 1 to
+  5`) and the saved kit stayed as it was; editing a built-in answered 403. A role match dressed a vanguard from the
+  `raid` preset (`20261220T235209Z`). A 1v1 on duel with `everyone_random`, seed 7 and reroll on respawn
+  (`20261221T005049Z`) rolled a new kit for all three respawns, and each life fought with its kit's weapon: MCBot
+  Skirmisher (trident), Archer (stone sword), Fighter (iron sword); MCBot2 Fighter (iron sword), Tank (iron axe).
