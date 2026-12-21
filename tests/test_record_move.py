@@ -119,9 +119,11 @@ def test_the_whole_batch_fits_the_kit_place_limit():
 def test_the_first_scene_puts_back_every_cell_any_scenario_places():
     rm = load()
     cells = rm.every_placed_cell()
-    assert {tuple(c["offset"]) for c in cells} == {
+    # the powder snow strip is one scene among many (fall pits, ice floors, water pools...)
+    assert {tuple(c["offset"]) for c in cells} >= {
         tuple(c["offset"]) for c in rm.powder_snow_strip()
     }
     assert len(cells) == len({tuple(c["offset"]) for c in cells})
-    kit = rm.scene_kit([0, 0, 0], {}, previous=cells)
-    assert len(kit["place"]) <= 64
+    calls = rm.scene_kits([0, 0, 0], {}, previous=cells)
+    assert all(len(call["place"]) <= 64 for call in calls)
+    assert sum(len(call["place"]) for call in calls) == len(cells)

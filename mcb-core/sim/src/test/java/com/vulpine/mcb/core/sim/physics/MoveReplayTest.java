@@ -8,10 +8,14 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.MoveScript;
+import java.io.IOException;
 import java.io.StringReader;
 import java.io.StringWriter;
 import java.util.ArrayList;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 class MoveReplayTest {
@@ -184,5 +188,25 @@ class MoveReplayTest {
         var out = new StringWriter();
         new MoveScript(h, List.of()).write(out);
         return out.toString();
+    }
+
+    /** Every live recording of vanilla under tests/data/moves must replay to within a thousandth, tick by tick. */
+    @Test
+    void everyLiveRecordingOfVanillaReplaysTickByTick() throws IOException {
+        Path dir = Path.of("..", "..", "tests", "data", "moves");
+        assertTrue(Files.isDirectory(dir), "recordings folder missing: " + dir.toAbsolutePath());
+        var failures = new ArrayList<String>();
+        int seen = 0;
+        try (Stream<Path> files = Files.list(dir)) {
+            for (Path file : files.filter(f -> f.toString().endsWith(".jsonl")).sorted().toList()) {
+                seen++;
+                try (var in = Files.newBufferedReader(file)) {
+                    var report = MoveReplay.replay(MoveScript.read(in), new MoveReplay.Tolerance(1e-3, 1e-3));
+                    if (report.first() != null) failures.add(file.getFileName() + ": " + report.first());
+                }
+            }
+        }
+        assertTrue(seen > 0, "no recordings found");
+        assertTrue(failures.isEmpty(), () -> String.join("\n", failures));
     }
 }

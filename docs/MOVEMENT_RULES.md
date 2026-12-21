@@ -101,3 +101,14 @@ First live replay found the key scale applied twice (every moving script 0.98x t
 ## Verification status
 
 `InputStageTest` and the mcb-core base and sim suites pass; the mod builds and installs. Scripted live check (above): walk, sprint, sneak, back, jump, sprint-jump, turn and stand-jump replay with zero diffs. Earlier live check on the Carpet body (flat lab world, measured per-tick horizontal speed, taken before the key scale was fed once, so walk read 0.1154 where the vanilla 0.1178 is now recorded): sprint x1.30, sneak x0.300, sneak diagonal x1.414 of sneak forward, eating (`use_hold`) x0.201 of walk, food 6 does not sprint while food 7 does, a sprint into a wall stops every second tick (the held key restarts it), and sneaking in water sinks at about -0.12 per tick against -0.058 idle. Not yet checked live: Swift Sneak (the lab kit cannot enchant), bow draw and blocking slowdown, crawling.
+
+## Block-only recordings (Dec 21)
+
+Live-recorded on 26.3 and replayed at 0.001 with 0 diffs (`tests/data/moves/*.jsonl`, run by `MoveReplayTest`). Root causes found:
+
+- Ground push on slippery blocks: `Entity.getFrictionInfluencedSpeed` scales by `0.21600002 / blockFriction^3` using the block's own friction (ice 0.98, slime 0.8), not friction times the air factor 0.91. Normal blocks (0.6) keep the plain speed.
+- Jump delay resets on landing: a body that lands has `jumpDelay` 0, so a held jump fires on the first grounded tick.
+- Cobweb: `makeStuckInBlock` (0.25, 0.05, 0.25), velocity zeroed after the move; fall distance is forgiven.
+- Sprint and swim in water: wading cancels the sprint; swimming starts the second tick after the eye goes under the surface (the eye check lags the water flag by one tick, then the swim flag by one more). A swimming body eases its vertical speed toward the look direction.
+- Bank exit: the hop out of water needs the lifted box to touch no liquid cell at all (`Level.containsAnyLiquid`), not merely less than a waterline of depth.
+- Falls: recorded with the pit floor kept (`--down 24`); fall-20 is lethal and is not kept as a recording.

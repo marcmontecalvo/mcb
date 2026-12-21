@@ -56,7 +56,7 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `blk` blocked on
 ### B. Falls and landings (health tracked)
 | id | setup | measures | status |
 |---|---|---|---|
-| fall-3, fall-4, fall-5, fall-10, fall-20 | drop heights 3, 4, 5, 10, 20 onto stone | damage = height - 3 (health delta), fall tick count | todo |
+| fall-3, fall-4, fall-5, fall-10 | drop heights 3, 4, 5, 10 (a 20 block drop kills the body, and a corpse drifts: lethal falls are left out; fall damage belongs with the health columns) onto stone | damage = height - 3 (health delta), fall tick count | todo |
 | fall-armor | iron boots / helmet + Feather Falling IV boots, drop 10 | armor and enchant reduction | todo |
 | fall-resistance | Resistance II drop 10 | reduction | todo |
 | fall-jump-boost | Jump Boost II drop 7 | +2 safe | todo |

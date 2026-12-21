@@ -109,6 +109,20 @@ def scene_kit(start, setup, previous=()):
     return fields
 
 
+MAX_PLACE = 64  # LabKit.MAX_PLACE: cells one kit call may place
+
+
+def scene_kits(start, setup, previous=()):
+    """Kit calls for one scene: the first resets the pad and carries the setup, the rest only place cells."""
+    fields = scene_kit(start, setup, previous)
+    cells = fields.pop("place", [])
+    fields["place"] = cells[:MAX_PLACE]
+    return [fields] + [
+        {"at": list(start), "place": cells[i : i + MAX_PLACE]}
+        for i in range(MAX_PLACE, len(cells), MAX_PLACE)
+    ]
+
+
 @script_run("record-move")
 def main() -> int:
     parser = argparse.ArgumentParser()
@@ -133,7 +147,8 @@ def main() -> int:
                 # Every scenario starts from the same bare stone floor: home the body, clear the space and
                 # lay the floor under it (a scenario that ran off a ledge must not carry into the next).
                 setup, play = scenario_parts(SCENARIOS[name])
-                kit(bridge, **scene_kit(args.start, setup, previous))
+                for fields in scene_kits(args.start, setup, previous):
+                    kit(bridge, **fields)
                 previous = list(setup.get("place", []))
                 bridge.ticks(5)
                 reply = call(

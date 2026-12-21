@@ -60,7 +60,7 @@ WALK30_STOP = [hold(IDLE), hold(30, forward=1), hold(40)]
 
 def falls():
     out = {}
-    for height in (3, 4, 5, 10, 20):
+    for height in (3, 4, 5, 10):
         out[f"fall-{height}"] = on(
             {"place": pit(height)}, [hold(IDLE), hold(30, forward=1), hold(40)]
         )

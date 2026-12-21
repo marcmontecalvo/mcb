@@ -22,7 +22,10 @@ from mclab.run_launch import script_run
 def put_back(placed):
     """Blocks an earlier scene placed, as the bare pad had them: stone at and below the floor, air above."""
     return [
-        {"state": "minecraft:stone" if p["offset"][1] < 0 else "minecraft:air", "offset": p["offset"]}
+        {
+            "state": "minecraft:stone" if p["offset"][1] < 0 else "minecraft:air",
+            "offset": p["offset"],
+        }
         for p in placed
     ]
 
@@ -36,7 +39,10 @@ def scene_kits(start, setup, previous=()):
     cells = fields.pop("place", [])
     fields["place"] = cells[:MAX_PLACE]
     calls = [fields]
-    calls += [{"at": list(start), "place": cells[i : i + MAX_PLACE]} for i in range(MAX_PLACE, len(cells), MAX_PLACE)]
+    calls += [
+        {"at": list(start), "place": cells[i : i + MAX_PLACE]}
+        for i in range(MAX_PLACE, len(cells), MAX_PLACE)
+    ]
     return calls
 
 
@@ -55,6 +61,12 @@ def main() -> int:
     parser.add_argument("--start", nargs=3, type=int, default=[990, 80, 988])
     parser.add_argument("--only", nargs="*", default=list(SCENARIOS))
     parser.add_argument("--radius", type=int, default=14)
+    parser.add_argument(
+        "--down",
+        type=int,
+        default=24,
+        help="blocks below the start the world snapshot keeps (falls need their floor)",
+    )
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
     if args.list:
@@ -83,7 +95,9 @@ def main() -> int:
                     kit(bridge, **fields)
                 previous = list(setup.get("place", []))
                 bridge.ticks(5)
-                for settle in range(4):  # the recorder refuses a body that has not stood still for 3 ticks since its teleport
+                for settle in range(
+                    4
+                ):  # the recorder refuses a body that has not stood still for 3 ticks since its teleport
                     reply = call(
                         bridge,
                         "move_record",
@@ -91,13 +105,20 @@ def main() -> int:
                         path=str(out / f"{name}.jsonl"),
                         play=play,
                         radius=args.radius,
+                        down=args.down,
                         note=name,
                     )
                     if reply.get("reason") != "body_not_ready":
                         break
                     print(name, "body_not_ready, settling", settle, flush=True)
                     bridge.ticks(10)
-                print(name, reply.get("type"), reply.get("ticks"), reply.get("reason"), flush=True)
+                print(
+                    name,
+                    reply.get("type"),
+                    reply.get("ticks"),
+                    reply.get("reason"),
+                    flush=True,
+                )
                 if reply["type"] != "move_record_done":
                     raise RuntimeError(f"{name}: {reply.get('reason')}")
             for fields in scene_kits(args.start, {}, previous):
