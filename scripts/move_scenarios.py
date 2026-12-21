@@ -83,14 +83,14 @@ def fluids():
         {"place": pool(3)}, [hold(IDLE), hold(60, forward=1, sprint=True), hold(IDLE)]
     )
     out["water-sink"] = on(
-        {"place": pool(5, 0, 6)}, [hold(IDLE), hold(30, forward=1), hold(40)]
+        {"place": pool(5, 2, 8)}, [hold(IDLE), hold(30, forward=1), hold(40)]
     )
     out["water-surface"] = on(
-        {"place": pool(5, 0, 6)},
+        {"place": pool(5, 2, 8)},
         [hold(IDLE), hold(30, forward=1), hold(30), hold(40, jump=True)],
     )
     out["water-sneak"] = on(
-        {"place": pool(5, 0, 6)},
+        {"place": pool(5, 2, 8)},
         [hold(IDLE), hold(30, forward=1), hold(30, sneak=True)],
     )
     out["water-shallow"] = on(
