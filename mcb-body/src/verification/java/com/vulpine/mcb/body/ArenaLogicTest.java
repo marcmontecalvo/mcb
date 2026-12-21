@@ -12,6 +12,7 @@ import com.vulpine.mcb.arena.ArenaRecord;
 import com.vulpine.mcb.arena.ArenaRegistry;
 import com.vulpine.mcb.arena.ArenaRequests;
 import com.vulpine.mcb.arena.ArenaRespawns;
+import com.vulpine.mcb.core.arena.WaveSpec;
 import com.vulpine.mcb.core.arena.design.Designs;
 import com.vulpine.mcb.core.arena.plan.PlanJson;
 import com.vulpine.mcb.core.arena.standings.Fit;
@@ -485,8 +486,8 @@ public final class ArenaLogicTest {
                 && !ArenaLogic.isOperationName("trial") && !ArenaLogic.isOperationName("arena_bogus"), "the ops the runtime owns");
         check(ArenaLogic.isOperationName("arena_spawn") && ArenaLogic.isOperationName("arena_op")
                 && ArenaLogic.isOperationName("arena_kit"), "the world's spawn, ops and kits");
-        check(ArenaLogic.OPS.size() == 12 && ArenaLogic.isOperationName("arena_lobby_view") && ArenaLogic.isOperationName("arena_plan")
-                && ArenaLogic.isOperationName("arena_kits"), "twelve ops, the lobby view, the plan and the kit library among them");
+        check(ArenaLogic.OPS.size() == 12 && ArenaLogic.isOperationName("arena_lobby") && !ArenaLogic.isOperationName("arena_lobby_view") && ArenaLogic.isOperationName("arena_plan")
+                && ArenaLogic.isOperationName("arena_kits"), "twelve ops, the lobby, the plan and the kit library among them");
     }
 
     private static void cursor() {
@@ -624,14 +625,14 @@ public final class ArenaLogicTest {
                 + "{\"mobs\":{\"minecraft:ravager\":5,\"minecraft:pillager\":3},\"delay_ticks\":100},{\"mobs\":{\"minecraft:witch\":1}}],"
                 + "\"participants\":[\"Alice\",\"Bot_1\"]}"));
         check(waves.mode().equals("waves") && waves.waves().size() == 2, "two waves");
-        check(waves.waves().get(0).delay() == 100 && waves.waves().get(1).delay() == 0, "delay defaults to none");
+        check(waves.waves().get(0).delayTicks() == 100 && waves.waves().get(1).delayTicks() == 0, "delay defaults to none");
         check(waves.waves().get(0).mobs().keySet().iterator().next().equals("minecraft:ravager"), "mob order is kept");
-        check(waves.waves().get(0).total() == 8, "mobs in a wave");
-        check(waves.waves().get(0).cap() == null, "no mob_cap: the arena's capacity holds");
+        check(waves.waves().get(0).mobs().equals(java.util.Map.of("minecraft:ravager", 5, "minecraft:pillager", 3)), "mobs in a wave");
+        check(waves.waves().get(0).mobCap() == null, "no mob_cap: the arena's capacity holds");
         var horde = ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"waves\",\"waves\":["
                 + "{\"mobs\":{\"minecraft:zombie\":64,\"minecraft:husk\":36},\"mob_cap\":100}]}"));
-        check(horde.waves().get(0).cap() == 100, "a wave's mob_cap");
-        check(ArenaRequests.MAX_MOB_CAP == 128, "the most a wave may hold at once");
+        check(horde.waves().get(0).mobCap() == 100, "a wave's mob_cap");
+        check(WaveSpec.MAX_MOB_CAP == 128, "the most a wave may hold at once");
         check(ArenaLogic.PROTOCOL >= 12, "protocol 12: the series is {id, match, of}, the mod's");
         for (String cap : List.of("0", "129", "true", "\"50\"", "1.5"))
             rejects(() -> ArenaRequests.parseStart(json("{\"name\":\"v\",\"mode\":\"waves\",\"waves\":["

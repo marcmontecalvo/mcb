@@ -2,6 +2,7 @@ package com.vulpine.mcb.arena;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.arena.WaveSpec;
 import com.vulpine.mcb.core.arena.design.DesignException;
 import com.vulpine.mcb.core.arena.design.Designs;
 import com.vulpine.mcb.core.arena.plan.Plan;
@@ -29,9 +30,7 @@ public final class ArenaRequests {
     private ArenaRequests() {}
 
     static final Set<String> ENVELOPE = Set.of("schema_version", "run_id", "episode_id", "body_id", "sequence", "op", "request_id");
-    public static final int MAX_WAVES = 50, MAX_PER_TYPE = 64, MAX_PER_WAVE = 256, MAX_DELAY = 72_000, MAX_PARTICIPANTS = 64;
-    /** A dragon takes the world apart; everything else (a wither included) is the arena's to contain. */
-    static final Set<String> FORBIDDEN_MOBS = Set.of("minecraft:ender_dragon");
+    public static final int MAX_PARTICIPANTS = 64;
     private static final Pattern ID = Pattern.compile("[a-z0-9_.-]+:[a-z0-9_./-]+");
     static final Pattern PLAYER = Pattern.compile("[A-Za-z0-9_]{1,16}");
 
@@ -46,20 +45,6 @@ public final class ArenaRequests {
 
     public record Remove(String name, boolean restore) {}
 
-    /** The most wave mobs a wave's {@code mob_cap} lets be alive at once (a horde past the arena's own capacity). */
-    public static final int MAX_MOB_CAP = 128;
-
-    /**
-     * One wave: mob type to count (in the order given), the ticks to wait before it spawns, and {@code cap}: the wave
-     * mobs alive at once in place of the arena's {@code capacity.mobs}, or null for the arena's.
-     */
-    public record Wave(Map<String, Integer> mobs, int delay, Integer cap) {
-        public int total() { return mobs.values().stream().mapToInt(Integer::intValue).sum(); }
-
-        /** The wave mobs alive at once: the wave's own cap, else the arena's. */
-        public int capOr(int arenaCap) { return cap != null ? cap : arenaCap; }
-    }
-
     /**
      * participants: player names, or null for every player inside the bounds; teams: an explicit team to names map, or
      * null; exit: the cell participants still in the arena are sent to when the match ends (null: they stay); series:
@@ -67,7 +52,7 @@ public final class ArenaRequests {
      * let participants keep what they carry across death (still dropping nothing), false to clear their inventory on death.
      * kits, roles: how the match's kits are chosen and which players hold a role (null for none: nobody is dressed).
      */
-    public record Start(String name, String mode, List<Wave> waves, List<String> participants, Map<String, List<String>> teams,
+    public record Start(String name, String mode, List<WaveSpec> waves, List<String> participants, Map<String, List<String>> teams,
                         int[] exit, Series series, boolean keepInventory, ArenaRespawns.Config respawns,
                         Map<String, List<ArenaAlliedMobs.Group>> teamMobs,
                         Map<String, ArenaAlliedMobs.MobKit> teamMobKits,
@@ -254,12 +239,12 @@ public final class ArenaRequests {
         }
         var teamMobs = request.has("team_mobs") ? ArenaAlliedMobs.parseTeamMobs(request.get("team_mobs")) : Map.<String, List<ArenaAlliedMobs.Group>>of();
         var teamMobKits = request.has("team_mob_kits") ? ArenaAlliedMobs.parseTeamMobKits(request.get("team_mob_kits")) : Map.<String, ArenaAlliedMobs.MobKit>of();
-        var waves = new ArrayList<Wave>();
+        var waves = new ArrayList<WaveSpec>();
         boolean optional = mode.equals("teams");
         if (request.has("waves") || !optional) {
             if (!request.has("waves") || !request.get("waves").isJsonArray()) throw bad("waves must be a list of waves");
             var list = request.getAsJsonArray("waves");
-            if ((list.isEmpty() && !optional) || list.size() > MAX_WAVES) throw bad("waves must hold 1.." + MAX_WAVES + " waves");
+            if ((list.isEmpty() && !optional) || list.size() > WaveSpec.MAX_WAVES) throw bad("waves must hold 1.." + WaveSpec.MAX_WAVES + " waves");
             for (int i = 0; i < list.size(); i++) waves.add(wave(list.get(i), "waves[" + i + "]"));
         }
         int[] exit = request.has("exit") ? cell(request.get("exit"), "exit") : null;
@@ -410,25 +395,12 @@ public final class ArenaRequests {
         return request.has(key) && !request.get(key).isJsonNull() ? text(request, key) : null;
     }
 
-    private static Wave wave(JsonElement e, String where) {
-        if (!e.isJsonObject()) throw bad(where + " must be an object");
-        var o = e.getAsJsonObject();
-        for (var key : o.keySet())
-            if (!key.equals("mobs") && !key.equals("delay_ticks") && !key.equals("mob_cap")) throw bad(where + " has unknown field " + key);
-        if (!o.has("mobs") || !o.get("mobs").isJsonObject() || o.getAsJsonObject("mobs").isEmpty()) throw bad(where + ".mobs must name mob types and counts");
-        var mobs = new LinkedHashMap<String, Integer>();
-        int total = 0;
-        for (var mob : o.getAsJsonObject("mobs").entrySet()) {
-            if (!ID.matcher(mob.getKey()).matches()) throw bad(where + ".mobs " + mob.getKey() + " is not a namespaced id");
-            if (FORBIDDEN_MOBS.contains(mob.getKey())) throw new ArenaFail("not_allowed", mob.getKey());
-            int count = whole(mob.getValue(), where + ".mobs." + mob.getKey(), 1, MAX_PER_TYPE);
-            total += count;
-            mobs.put(mob.getKey(), count);
+    private static WaveSpec wave(JsonElement e, String where) {
+        try {
+            return WaveSpec.parse(e, where);
+        } catch (WaveSpec.Bad bad) {
+            throw bad.forbidden ? new ArenaFail("not_allowed", bad.getMessage()) : bad(bad.getMessage());
         }
-        if (total > MAX_PER_WAVE) throw bad(where + " holds more than " + MAX_PER_WAVE + " mobs");
-        int delay = o.has("delay_ticks") ? whole(o.get("delay_ticks"), where + ".delay_ticks", 0, MAX_DELAY) : 0;
-        Integer cap = o.has("mob_cap") ? whole(o.get("mob_cap"), where + ".mob_cap", 1, MAX_MOB_CAP) : null;
-        return new Wave(java.util.Collections.unmodifiableMap(mobs), delay, cap);
     }
 
     private static List<String> players(JsonElement e, String where) {

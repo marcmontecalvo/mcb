@@ -9,19 +9,20 @@ import com.mojang.brigadier.builder.RequiredArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.Suggestions;
 import com.mojang.brigadier.suggestion.SuggestionsBuilder;
+import com.vulpine.mcb.arena.ArenaLobby;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.level.ServerPlayer;
 
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * /mcb status|stop|ready|goto|gather|build|ask|attack|defense|menu|lobby. Open to every player (permission 0): this only
- * records the request; the Python companion service checks authority before acting on anything but stop's cancel.
+ * /mcb status|stop|ready|goto|gather|build|ask|attack|defense|menu|lobby. Open to every player (permission 0): menu
+ * and lobby are the arena lobby's, which knows who may do what; the rest only records the request, and the Python companion
+ * service checks authority before acting on anything but stop's cancel.
  */
 public final class McbCommand {
     private static final List<String> TEAMS = List.of("red", "blue", "green", "yellow");
@@ -36,11 +37,6 @@ public final class McbCommand {
             "spider", "witch", "iron_golem", "blaze", "breeze");
 
     private McbCommand() {}
-
-    /** Emits a structured player command event from in-world interactions (such as lobby stations). */
-    public static void dispatch(ServerPlayer player, String sub, Map<String, Object> args) {
-        BodyHub.playerCommand(player, sub, args);
-    }
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
         dispatcher.register(Commands.literal("mcb")
@@ -117,7 +113,7 @@ public final class McbCommand {
 
     private static LiteralArgumentBuilder<CommandSourceStack> lobbyCommand() {
         return Commands.literal("lobby")
-                .executes(context -> run(context.getSource(), "lobby", Map.of("action", "status")))
+                .executes(context -> lobby(context.getSource(), Map.of("action", "status")))
                 .then(lobbyAction("status"))
                 .then(lobbyAction("play"))
                 .then(lobbyAction("watch"))
@@ -127,69 +123,69 @@ public final class McbCommand {
                 .then(lobbyAction("unready"))
                 .then(lobbyAction("reopen"))
                 .then(Commands.literal("ready")
-                        .executes(context -> run(context.getSource(), "lobby", Map.of("action", "ready")))
+                        .executes(context -> lobby(context.getSource(), Map.of("action", "ready")))
                         .then(Commands.argument("revision", IntegerArgumentType.integer(1)).executes(context ->
-                                run(context.getSource(), "lobby", Map.of(
+                                lobby(context.getSource(), Map.of(
                                         "action", "ready",
                                         "seen_revision", IntegerArgumentType.getInteger(context, "revision"))))))
                 .then(Commands.literal("join")
                         .then(Commands.argument("team", StringArgumentType.word())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(TEAMS, builder))
-                                .executes(context -> run(context.getSource(), "lobby", Map.of(
+                                .executes(context -> lobby(context.getSource(), Map.of(
                                         "action", "join",
                                         "team", StringArgumentType.getString(context, "team"))))))
                 .then(Commands.literal("map")
                         .then(Commands.argument("name", StringArgumentType.word())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(MAPS, builder))
-                                .executes(context -> run(context.getSource(), "lobby", Map.of(
+                                .executes(context -> lobby(context.getSource(), Map.of(
                                         "action", "map",
                                         "map", StringArgumentType.getString(context, "name"))))))
                 .then(Commands.literal("mode")
                         .then(Commands.argument("mode", StringArgumentType.word())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(MODES, builder))
-                                .executes(context -> run(context.getSource(), "lobby", Map.of(
+                                .executes(context -> lobby(context.getSource(), Map.of(
                                         "action", "mode",
                                         "mode", StringArgumentType.getString(context, "mode"))))))
                 .then(Commands.literal("uneven")
                         .then(Commands.argument("state", StringArgumentType.word())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(TOGGLES, builder))
-                                .executes(context -> run(context.getSource(), "lobby", Map.of(
+                                .executes(context -> lobby(context.getSource(), Map.of(
                                         "action", "uneven",
                                         "value", StringArgumentType.getString(context, "state"))))))
                 .then(Commands.literal("respawns")
                         .then(Commands.argument("mode", StringArgumentType.word())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(RESPAWN_MODES, builder))
-                                .executes(context -> run(context.getSource(), "lobby", Map.of(
+                                .executes(context -> lobby(context.getSource(), Map.of(
                                         "action", "respawns",
                                         "respawn_mode", StringArgumentType.getString(context, "mode"),
                                         "respawn_count", 0)))
                                 .then(Commands.argument("count", IntegerArgumentType.integer(0, 99)).executes(context ->
-                                        run(context.getSource(), "lobby", Map.of(
+                                        lobby(context.getSource(), Map.of(
                                                 "action", "respawns",
                                                 "respawn_mode", StringArgumentType.getString(context, "mode"),
                                                 "respawn_count", IntegerArgumentType.getInteger(context, "count")))))))
                 .then(Commands.literal("host")
                         .then(Commands.argument("player", StringArgumentType.word())
                                 .suggests(McbCommand::suggestPlayers)
-                                .executes(context -> run(context.getSource(), "lobby", Map.of(
+                                .executes(context -> lobby(context.getSource(), Map.of(
                                         "action", "host",
                                         "player", StringArgumentType.getString(context, "player"))))))
                 .then(Commands.literal("bot")
                         .then(Commands.literal("add")
                                 .then(Commands.argument("team", StringArgumentType.word())
                                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(TEAMS, builder))
-                                        .executes(context -> run(context.getSource(), "lobby", Map.of(
+                                        .executes(context -> lobby(context.getSource(), Map.of(
                                                 "action", "bot_add",
                                                 "team", StringArgumentType.getString(context, "team"))))
                                         .then(Commands.argument("name", StringArgumentType.word()).executes(context ->
-                                                run(context.getSource(), "lobby", Map.of(
+                                                lobby(context.getSource(), Map.of(
                                                         "action", "bot_add",
                                                         "team", StringArgumentType.getString(context, "team"),
                                                         "name", StringArgumentType.getString(context, "name")))))))
                         .then(Commands.literal("rename")
                                 .then(Commands.argument("bot", StringArgumentType.word())
                                         .then(Commands.argument("name", StringArgumentType.word()).executes(context ->
-                                                run(context.getSource(), "lobby", Map.of(
+                                                lobby(context.getSource(), Map.of(
                                                         "action", "bot_rename",
                                                         "bot", StringArgumentType.getString(context, "bot"),
                                                         "name", StringArgumentType.getString(context, "name")))))))
@@ -197,31 +193,31 @@ public final class McbCommand {
                                 .then(Commands.argument("bot", StringArgumentType.word())
                                         .then(Commands.argument("team", StringArgumentType.word())
                                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(TEAMS, builder))
-                                                .executes(context -> run(context.getSource(), "lobby", Map.of(
+                                                .executes(context -> lobby(context.getSource(), Map.of(
                                                         "action", "bot_move",
                                                         "bot", StringArgumentType.getString(context, "bot"),
                                                         "team", StringArgumentType.getString(context, "team")))))))
                         .then(Commands.literal("remove")
                                 .then(Commands.argument("bot", StringArgumentType.word()).executes(context ->
-                                        run(context.getSource(), "lobby", Map.of(
+                                        lobby(context.getSource(), Map.of(
                                                 "action", "bot_remove",
                                                 "bot", StringArgumentType.getString(context, "bot")))))))
                 .then(Commands.literal("kit")
                         .then(Commands.argument("kit_id", StringArgumentType.word())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(KITS, builder))
-                                .executes(context -> run(context.getSource(), "lobby", Map.of(
+                                .executes(context -> lobby(context.getSource(), Map.of(
                                         "action", "kit_pick",
                                         "kit", StringArgumentType.getString(context, "kit_id"))))))
                 .then(Commands.literal("kitmode")
                         .then(Commands.argument("mode", StringArgumentType.word())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(KIT_MODES, builder))
-                                .executes(context -> run(context.getSource(), "lobby", Map.of(
+                                .executes(context -> lobby(context.getSource(), Map.of(
                                         "action", "kit_mode",
                                         "mode", StringArgumentType.getString(context, "mode"))))))
                 .then(Commands.literal("kitreroll")
                         .then(Commands.argument("state", StringArgumentType.word())
                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(TOGGLES, builder))
-                                .executes(context -> run(context.getSource(), "lobby", Map.of(
+                                .executes(context -> lobby(context.getSource(), Map.of(
                                         "action", "kit_reroll",
                                         "value", StringArgumentType.getString(context, "state"))))))
                 .then(Commands.literal("mob")
@@ -230,27 +226,27 @@ public final class McbCommand {
                                         .suggests((context, builder) -> SharedSuggestionProvider.suggest(TEAMS, builder))
                                         .then(Commands.argument("mob", StringArgumentType.word())
                                                 .suggests((context, builder) -> SharedSuggestionProvider.suggest(ALLIED_MOBS, builder))
-                                                .executes(context -> run(context.getSource(), "lobby", Map.of(
+                                                .executes(context -> lobby(context.getSource(), Map.of(
                                                         "action", "mob_add",
                                                         "team", StringArgumentType.getString(context, "team"),
                                                         "mob", StringArgumentType.getString(context, "mob"),
                                                         "count", 1)))
                                                 .then(Commands.argument("count", IntegerArgumentType.integer(1, 32)).executes(context ->
-                                                        run(context.getSource(), "lobby", Map.of(
+                                                        lobby(context.getSource(), Map.of(
                                                                 "action", "mob_add",
                                                                 "team", StringArgumentType.getString(context, "team"),
                                                                 "mob", StringArgumentType.getString(context, "mob"),
                                                                 "count", IntegerArgumentType.getInteger(context, "count"))))))))
                         .then(Commands.literal("remove")
                                 .then(Commands.argument("group_id", StringArgumentType.word()).executes(context ->
-                                        run(context.getSource(), "lobby", Map.of(
+                                        lobby(context.getSource(), Map.of(
                                                 "action", "mob_remove",
                                                 "group_id", StringArgumentType.getString(context, "group_id")))))));
     }
 
     private static LiteralArgumentBuilder<CommandSourceStack> lobbyAction(String action) {
         return Commands.literal(action).executes(context ->
-                run(context.getSource(), "lobby", Map.of("action", action)));
+                lobby(context.getSource(), Map.of("action", action)));
     }
 
     /** Online player names, for tab completion of a target. */
@@ -282,6 +278,14 @@ public final class McbCommand {
         if (player == null) return 0; // console and command blocks are not players
         String answer = BodyHub.playerCommand(player, sub, args);
         player.sendSystemMessage(Component.literal(answer != null ? answer : reply(sub)));
+        return 1;
+    }
+
+    /** The lobby answers for itself, in chat or on a screen. */
+    private static int lobby(CommandSourceStack source, Map<String, Object> asked) {
+        var player = source.getPlayer();
+        if (player == null) return 0;
+        ArenaLobby.asked(player, asked);
         return 1;
     }
 }

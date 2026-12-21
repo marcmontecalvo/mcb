@@ -1,8 +1,10 @@
 package com.vulpine.mcb.arena;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
+import com.vulpine.mcb.core.arena.WaveSpec;
 import com.vulpine.mcb.core.arena.design.Designs;
 import com.vulpine.mcb.core.arena.design.Slots;
 import com.vulpine.mcb.core.arena.plan.Plan;
@@ -12,6 +14,7 @@ import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
 import java.nio.file.Files;
 import com.vulpine.mcb.core.arena.kit.KitLibrary;
+import com.vulpine.mcb.core.arena.lobby.LobbyRefusal;
 import com.vulpine.mcb.core.arena.standings.PlainText;
 import com.vulpine.mcb.core.arena.standings.Seg;
 import com.vulpine.mcb.core.arena.standings.SeriesBoard;
@@ -95,7 +98,7 @@ public final class ArenaRuntime {
         this.server = server;
         this.registry = registry;
         this.kits = kits;
-        this.lobby = new ArenaLobby(server, kits);
+        this.lobby = new ArenaLobby(server, kits, this::emit);
     }
 
     public ArenaLobby lobby() { return lobby; }
@@ -216,7 +219,7 @@ public final class ArenaRuntime {
         return record == null ? null : record.name();
     }
 
-    private ServerLevel levelOf(String dimension) {
+    ServerLevel levelOf(String dimension) {
         var id = Identifier.tryParse(dimension);
         return id == null ? null : server.getLevel(ResourceKey.create(Registries.DIMENSION, id));
     }
@@ -248,7 +251,7 @@ public final class ArenaRuntime {
                 case "arena_spawn" -> data.putAll(spawn(request));
                 case "arena_op" -> data.putAll(op(request));
                 case "arena_kit" -> data.putAll(kit(request));
-                case "arena_lobby_view" -> data.putAll(lobbyView(request));
+                case "arena_lobby" -> data.putAll(lobbyCall(request));
                 case "arena_kits" -> data.putAll(kits(request));
                 default -> throw new ArenaFail("unknown_op", op);
             }
@@ -698,14 +701,14 @@ public final class ArenaRuntime {
         }
     }
 
-    /**
-     * The lobby's state (docs/LOBBY_MENU.md), which the menus, signs and boards are drawn from, and its answers: screens to
-     * open or close now and action bar lines. The whole request is checked before anything changes.
-     */
-    private Map<String, Object> lobbyView(JsonObject request) {
-        var view = ArenaLobbyMenu.parseView(request);
-        var record = require(view.name());
-        return lobby.view(record, requireLevel(record.dimension()), view);
+    /** What the companion host and the dashboard ask of the live lobby (docs/LOBBY_MENU.md). */
+    private Map<String, JsonElement> lobbyCall(JsonObject request) {
+        if (registry.get(ArenaLobbyStations.LOBBY_ARENA) == null) throw new ArenaFail("no_lobby", "this server has no lobby");
+        try {
+            return lobby.answer(request);
+        } catch (LobbyRefusal refusal) {
+            throw new ArenaFail("bad_request", refusal.getMessage());
+        }
     }
 
     /** Chat lines for every player in {@code level} and for {@code also} wherever they are; how many heard them. */
@@ -828,7 +831,7 @@ public final class ArenaRuntime {
      * Every wave names a real mob; one creation per type proves it can be spawned. A wave may be bigger than the arena's
      * mob cap: the rest come in as wave mobs fall ({@link ArenaLogic.WaveFeed}). An arena with no mob room takes none.
      */
-    private void checkWaves(ArenaRecord record, ServerLevel level, List<ArenaRequests.Wave> waves) {
+    private void checkWaves(ArenaRecord record, ServerLevel level, List<WaveSpec> waves) {
         if (record.mobSpawns().isEmpty()) throw new ArenaFail("no_mob_spawns", record.name() + " has no mob_spawns marker");
         if (record.capacity().mobs() < 1) throw new ArenaFail("over_capacity", record.name() + " takes no mobs");
         var checked = new HashSet<String>();

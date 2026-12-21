@@ -1,15 +1,9 @@
 package com.vulpine.mcb.body;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonNull;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
-import com.vulpine.mcb.arena.ArenaFail;
 import com.vulpine.mcb.arena.ArenaLobbyMenu;
 import com.vulpine.mcb.arena.ArenaLobbyMenu.Click;
 import com.vulpine.mcb.arena.ArenaLobbyStations;
 import com.vulpine.mcb.arena.ArenaLogic;
-import com.vulpine.mcb.core.arena.lobby.LobbyDesk;
 import com.vulpine.mcb.core.arena.lobby.Menu;
 import com.vulpine.mcb.core.arena.lobby.Menu.Button;
 import com.vulpine.mcb.core.arena.lobby.Menu.Kind;
@@ -18,39 +12,10 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Consumer;
 
-/** The lobby's game menu without Minecraft: arena_lobby_view parsing, click tokens, submit merging, sessions, stations. */
+/** The lobby's game menu without Minecraft: click tokens, submit merging, sessions, stations. */
 public final class ArenaLobbyMenuTest {
     private static void check(boolean yes, String label) { if (!yes) throw new AssertionError(label); }
-
-    private static JsonObject json(String text) { return JsonParser.parseString(text).getAsJsonObject(); }
-
-    private static void rejects(Runnable run, String label) {
-        try { run.run(); }
-        catch (ArenaFail fail) { check(fail.reason.equals("bad_request"), label + " -> " + fail.getMessage()); return; }
-        throw new AssertionError("accepted: " + label);
-    }
-
-    static final String STATE = "{\"revision\":4,\"phase\":\"open\",\"last_change_reason\":\"\",\"ready_revisions\":{\"Ann\":4},"
-            + "\"host\":\"Ann\",\"map\":\"crossroads\",\"mode\":\"teams\",\"compatible_modes\":[\"teams\"],\"maps\":{},"
-            + "\"hazards_enabled\":false,\"kit\":\"default\",\"kit_mode\":\"uniform\",\"kit_pool\":[],\"team_kits\":{},"
-            + "\"player_kits\":{},\"kit_overrides\":{},\"reroll_on_respawn\":false,\"respawn_mode\":\"elimination\","
-            + "\"respawn_count\":0,\"allow_uneven\":false,\"bots\":{},\"mob_groups\":[],\"spectators\":[],\"queued_next\":[],"
-            + "\"blocking_reasons\":[],\"field_the_menu_does_not_draw\":[1,2],\"teams\":{\"red\":{\"humans\":[\"Ann\"],\"bots\":[],"
-            + "\"mob_groups\":[],\"active\":true,\"player_count\":1,\"capacity\":4}}}";
-    static final String VIEW = "{\"name\":\"lobby\",\"request_id\":\"r1\",\"state\":" + STATE + ","
-            + "\"show\":{\"Ann\":{\"screen\":\"home\",\"notice\":{\"text\":\"You joined Red\",\"color\":\"green\"}},\"Cy\":{\"screen\":\"recap\"}},"
-            + "\"close\":[\"Bob\"],\"saved\":[\"Ann\"],"
-            + "\"actionbar\":{\"Ann\":{\"text\":\"You are ready\",\"color\":\"green\"},\"Bob\":{\"text\":\"Not yet\"}}}";
-
-    private static JsonObject view() { return json(VIEW); }
-
-    private static void refuses(String label, Consumer<JsonObject> change) {
-        var request = view();
-        change.accept(request);
-        rejects(() -> ArenaLobbyMenu.parseView(request), label);
-    }
 
     /** A small menu with one of every button and input kind; {@code ready} is home's second button. */
     private static Menu menu(Button ready) {
@@ -76,8 +41,6 @@ public final class ArenaLobbyMenuTest {
 
     public static void main(String[] args) {
         protocol();
-        parsing();
-        refusals();
         tokens();
         quick();
         submit();
@@ -87,65 +50,9 @@ public final class ArenaLobbyMenuTest {
     }
 
     private static void protocol() {
-        check(ArenaLogic.PROTOCOL >= 13, "protocol 13: arena_lobby_view carries the lobby's state, the mod draws it");
-        check(ArenaLogic.isOperationName("arena_lobby_view"), "arena_lobby_view is an arena op");
+        check(ArenaLogic.PROTOCOL >= 14, "protocol 14: the lobby itself is the mod's, asked through arena_lobby");
+        check(ArenaLogic.isOperationName("arena_lobby") && !ArenaLogic.isOperationName("arena_lobby_view"), "arena_lobby is an arena op");
         check(ArenaLogic.OPS.size() == 12, "twelve ops (arena_board and arena_recap are gone)");
-    }
-
-    private static void parsing() {
-        var view = ArenaLobbyMenu.parseView(view());
-        var desk = new LobbyDesk();
-        desk.update(view.state());
-        check(desk.menu("Ann", List.of()).screens().containsKey("home"), "the state draws Ann's menu, fields it doesn't draw and all");
-        var show = view.show().get("Ann");
-        check(show.screen().equals("home") && show.notice().text().equals("You joined Red") && show.notice().color().equals("green")
-                && !show.notice().bold(), "show");
-        check(view.show().get("Cy").screen().equals("recap") && view.show().get("Cy").notice() == null, "a show needs no notice");
-        check(view.close().equals(List.of("Bob")), "close");
-        check(view.saved().equals(List.of("Ann")), "whose settings were saved");
-        var ann = view.actionbar().get("Ann");
-        check(ann.text().equals("You are ready") && ann.color().equals("green") && !ann.bold(), "actionbar line");
-        check(view.actionbar().get("Bob").color().equals("white"), "actionbar colour defaults");
-
-        var bare = ArenaLobbyMenu.parseView(json("{\"name\":\"lobby\",\"state\":" + STATE + "}"));
-        check(bare.show().isEmpty() && bare.close().isEmpty() && bare.saved().isEmpty() && bare.actionbar().isEmpty(),
-                "only the name and the state are needed");
-    }
-
-    private static void refusals() {
-        refuses("unknown top-level field", v -> v.addProperty("bogus", 1));
-        for (var gone : List.of("signs", "display", "menus", "announce", "strip"))
-            refuses(gone + " is the mod's own since protocol 13", v -> v.add(gone, new JsonArray()));
-        refuses("name missing", v -> v.remove("name"));
-        refuses("bad arena name", v -> v.addProperty("name", "Lobby!"));
-        refuses("an arena that is not the lobby", v -> v.addProperty("name", "duel"));
-        refuses("no state", v -> v.remove("state"));
-        refuses("a null state", v -> v.add("state", JsonNull.INSTANCE));
-        refuses("state not an object", v -> v.addProperty("state", "open"));
-        refuses("an unknown phase", v -> v.getAsJsonObject("state").addProperty("phase", "LUNCH"));
-        refuses("a state without teams", v -> v.getAsJsonObject("state").remove("teams"));
-        refuses("show not an object", v -> v.add("show", new JsonArray()));
-        refuses("show bad player name", v -> v.getAsJsonObject("show").add("A n", json("{\"screen\":\"home\"}")));
-        refuses("show no screen", v -> v.getAsJsonObject("show").add("Cy", new JsonObject()));
-        refuses("show bad screen id", v -> v.getAsJsonObject("show").add("Cy", json("{\"screen\":\"Home!\"}")));
-        refuses("show unknown field", v -> v.getAsJsonObject("show").getAsJsonObject("Ann").addProperty("menu", "x"));
-        refuses("long notice", v -> v.getAsJsonObject("show").getAsJsonObject("Ann").getAsJsonObject("notice").addProperty("text", "x".repeat(201)));
-        refuses("notice bold", v -> v.getAsJsonObject("show").getAsJsonObject("Ann").getAsJsonObject("notice").addProperty("bold", true));
-        refuses("notice bad colour", v -> v.getAsJsonObject("show").getAsJsonObject("Ann").getAsJsonObject("notice").addProperty("color", "pink"));
-        for (var list : List.of("close", "saved")) {
-            refuses(list + " not a list", v -> v.addProperty(list, "Bob"));
-            refuses(list + " bad name", v -> v.getAsJsonArray(list).add("B b"));
-            refuses(list + " holds a number", v -> v.getAsJsonArray(list).add(3));
-            refuses(list + " of 65 players", v -> { for (int i = 0; i < 64; i++) v.getAsJsonArray(list).add("P" + i); });
-        }
-        for (var players : List.of("show", "actionbar")) refuses(players + " for 65 players", v -> {
-            for (int i = 0; i < 65; i++) v.getAsJsonObject(players).add("P" + i, json(players.equals("show") ? "{\"screen\":\"home\"}" : "{\"text\":\"x\"}"));
-        });
-        refuses("actionbar not an object", v -> v.add("actionbar", new JsonArray()));
-        refuses("actionbar bad name", v -> v.add("actionbar", json("{\"A n\":{\"text\":\"x\"}}")));
-        refuses("actionbar bold", v -> v.add("actionbar", json("{\"Ann\":{\"text\":\"x\",\"bold\":true}}")));
-        refuses("actionbar long", v -> v.add("actionbar", json("{\"Ann\":{\"text\":\"" + "x".repeat(201) + "\"}}")));
-        refuses("actionbar no text", v -> v.add("actionbar", json("{\"Ann\":{\"color\":\"red\"}}")));
     }
 
     private static void tokens() {
@@ -237,44 +144,22 @@ public final class ArenaLobbyMenuTest {
                 "unknown screens fall back to home");
         var shown = ann.showing("home");
         check(shown != null && shown.title().equals("MCB Arena"), "showing returns the cached screen");
-        var click = ann.click("home#1", Map.of(), 100);
-        check(click instanceof ArenaLobbyMenu.Dispatch, "dispatch");
-        check(ann.click("home#1", Map.of(), 110) instanceof ArenaLobbyMenu.Ignored, "a second action while waiting is ignored");
-        check(ann.click("home#0", Map.of(), 110) instanceof ArenaLobbyMenu.Go, "go still works while waiting");
-        check(ann.due(159) == null, "not due before 60 ticks");
-        check("home".equals(ann.due(160)), "due after 60 ticks, for the clicked screen");
-        check(ann.due(161) == null, "due once");
-        ann.click("home#1", Map.of(), 200);
-        ann.showing("home");
-        check(ann.due(400) == null, "a show answers the click");
-        ann.click("home#1", Map.of(), 500);
-        check(ann.click("home#x", Map.of(), 501) instanceof ArenaLobbyMenu.Close && ann.due(600) == null, "closing cancels the wait");
-        ann.click("home#1", Map.of(), 700);
-        ann.answered();
-        check(ann.due(800) == null, "a close op answers the click");
+        check(ann.click("home#1", Map.of()) instanceof ArenaLobbyMenu.Dispatch, "dispatch");
+        check(ann.click("home#0", Map.of()) instanceof ArenaLobbyMenu.Go, "go");
+        check(ann.click("home#x", Map.of()) instanceof ArenaLobbyMenu.Close, "close");
 
         // what the player sees wins over a newer menu
         ann.menu(menu(new Button("Leave Game", null, "red", 0, Kind.ACTION, null, Map.of("action", "leave"))));
-        var stale = ann.click("home#1", Map.of(), 1000);
-        check(stale instanceof ArenaLobbyMenu.Dispatch d && d.payload().get("action").equals("ready_toggle"), "token resolves against the shown screen");
-        ann.answered();
+        check(ann.click("home#1", Map.of()) instanceof ArenaLobbyMenu.Dispatch d && d.payload().get("action").equals("ready_toggle"),
+                "a token resolves against the shown screen");
         ann.showing("home");
-        var fresh = ann.click("home#1", Map.of(), 1100);
-        check(fresh instanceof ArenaLobbyMenu.Dispatch d && d.payload().get("action").equals("leave"), "after re-showing, the new menu");
-        ann.answered();
-        check(ann.click("teams#0", Map.of(), 1200) instanceof ArenaLobbyMenu.Dispatch d2 && d2.screen().equals("teams"),
+        check(ann.click("home#1", Map.of()) instanceof ArenaLobbyMenu.Dispatch d && d.payload().get("action").equals("leave"),
+                "after re-showing, the new menu");
+        check(ann.click("teams#0", Map.of()) instanceof ArenaLobbyMenu.Dispatch d && d.screen().equals("teams"),
                 "a screen never shown resolves against the cache");
-        ann.answered();
 
-        // loading: no menu yet
         var cy = sessions.of("Cy");
         check(cy.menu() == null && cy.target("home") == null, "no menu, no target");
-        cy.loading(50);
-        check(cy.due(109) == null && "".equals(cy.due(110)), "a menu that never came is due with no screen");
-        cy.loading(200);
-        cy.menu(menu());
-        cy.showing("home");
-        check(cy.due(300) == null, "the menu arriving answers the load");
 
         sessions.of("Dee");
         sessions.drop("dee");

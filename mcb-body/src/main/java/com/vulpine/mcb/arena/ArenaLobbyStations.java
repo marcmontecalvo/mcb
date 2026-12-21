@@ -9,8 +9,8 @@ import java.util.Map;
 /**
  * The mod's view of the lobby's physical stations (pure; docs/LOBBY_MENU.md, "Station layout"). The table itself is
  * {@link LobbyStations} in core, which the lobby design builds from too; this only reads it in plain coordinates.
- * Right-clicking a station's sign or its stone button dispatches its payload plus {@code "station": id} as a {@code "lobby"}
- * player command; the help sign (no button, an empty payload) opens the game menu instead. ArenaLobby writes the signs'
+ * Right-clicking a station's sign or its stone button asks the lobby its payload plus {@code "station": id}; the help
+ * sign (no button, an empty payload) opens the game menu instead. ArenaLobby writes the signs'
  * text from the lobby's state.
  */
 public final class ArenaLobbyStations {
@@ -34,7 +34,7 @@ public final class ArenaLobbyStations {
 
         public boolean isButton(int lx, int ly, int lz) { return hasButton() && lx == buttonX && ly == buttonY && lz == buttonZ; }
 
-        /** What a click on this station dispatches: its payload and {@code "station": id}. */
+        /** What a click on this station asks the lobby: its payload and {@code "station": id}. */
         public Map<String, Object> click() {
             var out = new LinkedHashMap<String, Object>(payload);
             out.put("station", id);

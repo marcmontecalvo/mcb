@@ -73,20 +73,11 @@ final class ArenaLobbyDialogs {
         return new MultiActionDialog(common, buttons, Optional.of(exit), screen.columns());
     }
 
-    /** A notice of the mod's own (loading, not here): one line and a Close button. */
+    /** A notice of the mod's own (not here, a screen that could not be shown): one line and a Close button. */
     static Dialog notice(String text, String color) {
         var close = new Menu.Button("Close", null, "white", 0, Menu.Kind.CLOSE, null, Map.of());
         return new NoticeDialog(common("MCB Arena", List.of(message(new Menu.Line(text, color, false))), List.of()),
                 button(close, ArenaLobbyMenu.CLOSE_TOKEN));
-    }
-
-    /** The menu was asked for and never came: say so, with Try Again (asks again) and Close. */
-    static Dialog retry() {
-        var again = new Menu.Button("Try Again", null, "green", 0, Menu.Kind.CLOSE, null, Map.of());
-        var close = new Menu.Button("Close", null, "white", 0, Menu.Kind.CLOSE, null, Map.of());
-        var common = common("MCB Arena", List.of(message(new Menu.Line(ArenaLobbyMenu.NO_ANSWER, "red", false))), List.of());
-        return new MultiActionDialog(common, List.of(button(again, ArenaLobbyMenu.OPEN_TOKEN)),
-                Optional.of(button(close, ArenaLobbyMenu.CLOSE_TOKEN)), 1);
     }
 
     private static CommonDialogData common(String title, List<DialogBody> body, List<net.minecraft.server.dialog.Input> inputs) {

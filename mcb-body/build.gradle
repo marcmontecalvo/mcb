@@ -52,14 +52,17 @@ tasks.withType(JavaCompile).configureEach {
 }
 
 // The role kit presets (arenas/kits/*.json) ship inside the mod: arena_start's roles name one and the mod reads it here.
+// So do the wave presets (arenas/waves/*.json), which the lobby offers.
 tasks.named('processResources') {
     from('../arenas/kits') { into 'mcb/arena_kits' }
+    from('../arenas/waves') { into 'mcb/arena_waves' }
 }
 
 tasks.named('jar') {
     // Keep installation provenance current even when a source edit changes no bytecode.
     inputs.dir('src')
     inputs.dir('../arenas/kits')
+    inputs.dir('../arenas/waves')
     inputs.file('build.gradle')
     inputs.file('../config/dependencies.lock.json')
     // The same mcb-core files src/mclab/modbuild.py counts as this mod's sources.

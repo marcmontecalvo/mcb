@@ -3,6 +3,7 @@ package com.vulpine.mcb.arena;
 import carpet.patches.EntityPlayerMPFake;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.body.PlayerKit;
+import com.vulpine.mcb.core.arena.WaveSpec;
 import com.vulpine.mcb.core.arena.design.Slots;
 import com.vulpine.mcb.core.arena.kit.KitLibrary;
 import com.vulpine.mcb.core.arena.kit.KitPlan;
@@ -103,7 +104,7 @@ final class ArenaMatch {
     final ArenaRecord arena;
     final ServerLevel level;
     final String mode;
-    private final List<ArenaRequests.Wave> waves;
+    private final List<WaveSpec> waves;
     private final ArenaLogic.WaveClock clock;
     private final List<UUID> participants;
     private final Map<UUID, String> names = new HashMap<>();
@@ -145,7 +146,7 @@ final class ArenaMatch {
     private Mob spawning;
 
     ArenaMatch(MinecraftServer server, ArenaEmit emit, ArenaRecord arena, ServerLevel level, String mode,
-               List<ArenaRequests.Wave> waves, List<ServerPlayer> players, Map<String, List<ServerPlayer>> teams, int[] exit,
+               List<WaveSpec> waves, List<ServerPlayer> players, Map<String, List<ServerPlayer>> teams, int[] exit,
                ArenaRequests.Series series, SeriesRecord seriesRecord, boolean keepInventory, ArenaRespawns.Config respawnConfig,
                List<ArenaAlliedMobs.MemberSpec> alliedSpecs, KitPlan kitPlan, KitLibrary kitLibrary) {
         this.kitPlan = kitPlan;
@@ -197,7 +198,7 @@ final class ArenaMatch {
         this.respawns = this.teams.isEmpty()
                 ? ArenaRespawns.coop(participantNames(), fakeNames)
                 : new ArenaRespawns(respawnConfig == null ? ArenaRespawns.Config.ELIMINATION : respawnConfig, teamRoster, fakeNames);
-        this.clock = waves.isEmpty() ? null : new ArenaLogic.WaveClock(waves.stream().map(ArenaRequests.Wave::delay).toList());
+        this.clock = waves.isEmpty() ? null : new ArenaLogic.WaveClock(waves.stream().map(WaveSpec::delayTicks).toList());
     }
 
     State state() { return state; }
@@ -960,7 +961,7 @@ final class ArenaMatch {
      */
     private void spawnWave(int index) {
         var wave = waves.get(index);
-        feed = new ArenaLogic.WaveFeed(wave.mobs(), wave.capOr(arena.capacity().mobs()));
+        feed = new ArenaLogic.WaveFeed(wave.mobs(), wave.mobCap() != null ? wave.mobCap() : arena.capacity().mobs());
         fed = 0;
         int failed = spawnFed(feed.take(mobs.size()));
         var data = base();

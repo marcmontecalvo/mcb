@@ -1,6 +1,5 @@
 package com.vulpine.mcb.arena;
 
-import com.vulpine.mcb.body.McbCommand;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -84,7 +83,7 @@ public final class ArenaGuard {
                 if (station != null) {
                     if (level instanceof ServerLevel && hand == InteractionHand.MAIN_HAND && player instanceof ServerPlayer serverPlayer) {
                         if (station.help()) ArenaLobby.openFor(serverPlayer);
-                        else McbCommand.dispatch(serverPlayer, "lobby", station.click());
+                        else ArenaLobby.asked(serverPlayer, station.click());
                     }
                     var o = arena.origin();
                     // the sign never opens its edit screen; the button presses visibly (vanilla uses it) unless the hand
