@@ -237,7 +237,7 @@ public final class CarpetBodyAdapter {
                     control.sprint(), self.isVisuallyCrawling(), self.isUsingItem(), self.isPassenger(),
                     self.getAttributeValue(Attributes.SNEAKING_SPEED), self.getFoodData().getFoodLevel(),
                     self.hasEffect(MobEffects.BLINDNESS), self.isFallFlying(), self.isInWater(), self.isUnderWater(),
-                    self.isSprinting(), self.horizontalCollision && !self.minorHorizontalCollision));
+                    self.isSprinting(), self.horizontalCollision && !self.minorHorizontalCollision, self.isSwimming()));
             pack.setForward((float) keys.forward());
             pack.setStrafing((float) keys.strafe());
             pack.setSneaking(false);

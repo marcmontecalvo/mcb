@@ -51,6 +51,7 @@ public final class PlayerPhysics extends Mover {
     public boolean sneaking() { return sneaking; }
 
     public boolean sprinting() { return sprinting; }
+    private boolean swimming;
 
     /** The block the body hangs on, by name, or null. */
     public String climbing() { return world().climbable(x(), y(), z()); }
@@ -150,8 +151,9 @@ public final class PlayerPhysics extends Mover {
         waterDepth = world().waterOver(box());
         // the client's input stage: use, sneak and crawl slow the keys, and a sprint ends on a wall, hunger or wading
         var keys = InputStage.apply(new InputStage.State(controls.forward(), 0, sneaking, controls.sprint(), crawling, using,
-                false, InputStage.sneakSpeed(swiftSneak), food, false, false, inWater(), eyeInWater(), sprinting, horizontalCollision()));
+                false, InputStage.sneakSpeed(swiftSneak), food, false, false, inWater(), eyeInWater(), sprinting, horizontalCollision(), swimming));
         sprinting = keys.sprint();
+        swimming = sprinting && inWater() && (swimming || eyeInWater());
         settleSpeed();
         double forward = keys.forward();
         jump(controls.jump());

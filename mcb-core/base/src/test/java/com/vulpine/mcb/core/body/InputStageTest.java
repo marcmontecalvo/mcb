@@ -65,6 +65,14 @@ class InputStageTest {
     }
 
     @Test
+    void aSwimmingBodyKeepsItsSprintAtTheSurfaceAndAgainstABank() {
+        var swim = new InputStage.State(1, 0, false, true, false, false, false, .3, 20, false, false, true, false, true, true, true);
+        assertTrue(InputStage.apply(swim).sprint(), "a sprint begun under water goes on at the surface and at a wall");
+        var out = new InputStage.State(1, 0, false, true, false, false, false, .3, 20, false, false, false, false, true, false, true);
+        assertFalse(InputStage.apply(out).sprint(), "out of the water it is a plain sprint again");
+    }
+
+    @Test
     void aSprintEndsOnAWallHungerOrWadingButSurvivesUnderwater() {
         var on = new InputStage.State(1, 0, false, true, false, false, false, .3, 20, false, false, false, false, true, false);
         assertTrue(InputStage.apply(on).sprint());

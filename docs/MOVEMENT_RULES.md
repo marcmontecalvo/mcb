@@ -14,7 +14,7 @@ Past the input stage a body moves by the same server code as a player (`LivingEn
 | Swift Sneak (leggings) | `sneaking_speed` = clamp(0.3 + 0.15 per level, 0, 1); levels 1 to 3 give 0.45, 0.6, 0.75 | no effect |
 | Diagonal | the scaled keys keep their size (a partial press stays partial); the length is capped at the unit square's edge in that direction, sqrt(1 + (min/max)^2) | a sneaking diagonal was cut per axis |
 | Sneaking in water | vy -0.04 per tick extra (`goDownInWater`) | no extra sink |
-| Sprint start | sprint wanted, forward press >= 0.8 after all scaling, food > 6 (riders exempt), not using an item, not blind, not gliding, not sneaking or crawling, not wading | held regardless |
+| Sprint start | sprint wanted, forward press >= 0.8 after all scaling, food > 6 (riders exempt), not using an item, not blind, not gliding, not sneaking or crawling (a sneak or glide only blocks the start above the water), not wading (read from LocalPlayer 26.3: `isSprintingPossible`, `canStartSprinting`, `shouldStopRunSprinting`) | held regardless |
 | Sprint stop | press < 0.8, food <= 6, head-on wall hit (not a minor collision), in water without the eyes under, using an item | kept sprinting |
 
 Because of the 0.8 rule a sneaking body (0.294) cannot sprint, and Swift Sneak III (0.735) still cannot.
@@ -26,6 +26,7 @@ Because of the 0.8 rule a sneaking body (0.294) cannot sprint, and Swift Sneak I
 - Jump: vy = 0.42 (max with current); sprint jump adds 0.2 along the look; jump delay 10 ticks.
 - Gravity: vy = (vy - 0.08) * 0.98.
 - Ladder, vine, scaffolding: horizontal and downward speed clamped to 0.15, climb 0.2, sneak holds on (not on scaffolding).
+- A swimming body (a sprint begun with the eyes under water) keeps its sprint to the surface and into a wall; a runner that wades or hits a wall stops (`shouldStopSwimSprinting`).
 - Water: swim acceleration 0.02, drag 0.8 (0.9 sprinting), sink 0.08/16, swim up +0.04, bank hop 0.3.
 - Fall damage: `FallDamage` (distance - 3, armor, Feather Falling, Resistance, blocks that cancel or reduce).
 

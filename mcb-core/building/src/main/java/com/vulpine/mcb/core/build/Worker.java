@@ -85,6 +85,8 @@ final class Worker implements Route {
     private Pose startPose;
     /** The board as it was when the walk's way was last known to be open. */
     private long wayVersion;
+    /** The stand of the walk in flight could be stood on when the walk began. */
+    private boolean standWasFree;
     private Map<String, Integer> setOutWith = Map.of();
     private Fetch fetch;
     /** The gather errand for what the build lacks, while it is under way ({@link Restock}). */
@@ -489,7 +491,7 @@ final class Worker implements Route {
         if (action != null) {
             if (action.status() == Action.Status.RUNNING) {
                 if (plainWalk() && breakAt(Pause.BREAK, tick)) return WorkerStats.Use.AWAY;
-                if (walkPointless(tick) || walkCutOff()) {
+                if (walkPointless(tick) || walkCutOff() || walkStandTaken()) {
                     abandoned = true;
                     body.cancel();
                     return WorkerStats.Use.WALK;
@@ -634,6 +636,15 @@ final class Worker implements Route {
         if (!feet.equals(startPose.cell())) return false;
         wayVersion = crew.board.version();
         return !crew.reach().ways(feet).to(walk.spot().stand(), List.of());
+    }
+
+    /**
+     * A body filled the cell this walk is for (or the one under it) while it was on its way: with the stand
+     * solid the planner would dig the block out to reach it, undoing the fill the pool still counts on.
+     */
+    private boolean walkStandTaken() {
+        if (walk == null || abandoned || !standWasFree) return false;
+        return !crew.reach().world().standable(walk.spot().stand());
     }
 
     /** Its own code threw: it stops what it can and goes no further; leaving does not stop it again. */
@@ -996,6 +1007,7 @@ final class Worker implements Route {
         holdZone(w.zone(), tick);
         for (BuildTask t : w.covers()) claims.claim(Scout.cover(t.cell()), id, tick);
         walk = w;
+        standWasFree = crew.reach().world().standable(w.spot().stand());
         reached = null;
         crew.walking(id, new Crew.Walking(body.pose().cell(), w.spot().stand(), w.spot().walk()));
         task = null;

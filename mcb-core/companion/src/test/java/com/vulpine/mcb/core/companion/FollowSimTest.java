@@ -122,7 +122,9 @@ class FollowSimTest {
         long tick = scene.walk(10, cell(11, 64, 0));
         for (int x = 12; x <= 30; x++, tick += 9) scene.steve.at(tick).hoverAt(cell(x, 63, 0));
         scene.follow(3).until(tick).ticks(200);
-        near(bot, 4.5);
+        // a body that wades cannot sprint (LocalPlayer.isSprintingPossible: not in shallow water), so it swims at
+        // 0.078 a tick behind a person who swims at 0.111; it trails by about a block more than a sprinting one did
+        near(bot, 5);
     }
 
     @Test

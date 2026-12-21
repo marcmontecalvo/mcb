@@ -27,7 +27,15 @@ public final class InputStage {
     /** What the body holds and what it stands in. forward and strafe are keys, -1 to 1; sneakSpeed is the sneaking-speed attribute. */
     public record State(double forward, double strafe, boolean sneak, boolean sprintHeld, boolean crawling,
                         boolean using, boolean riding, double sneakSpeed, int food, boolean blind, boolean gliding,
-                        boolean inWater, boolean underWater, boolean sprinting, boolean wallHit) {}
+                        boolean inWater, boolean underWater, boolean sprinting, boolean wallHit, boolean swimming) {
+        /** A state of a body that is not swimming. */
+        public State(double forward, double strafe, boolean sneak, boolean sprintHeld, boolean crawling, boolean using,
+                     boolean riding, double sneakSpeed, int food, boolean blind, boolean gliding, boolean inWater,
+                     boolean underWater, boolean sprinting, boolean wallHit) {
+            this(forward, strafe, sneak, sprintHeld, crawling, using, riding, sneakSpeed, food, blind, gliding, inWater,
+                    underWater, sprinting, wallHit, false);
+        }
+    }
 
     /** The move vector the movement code gets (forward, strafe) and whether the body sprints this tick. */
     public record Result(double forward, double strafe, boolean sprint) {}
@@ -73,12 +81,16 @@ public final class InputStage {
         boolean fed = s.riding() || s.food() > SPRINT_FOOD;
         boolean slow = slow(s.sneak(), s.crawling());
         if (s.sprinting()) {
-            if (!s.sprintHeld() || !pressing || !fed) return false;
+            if (!s.sprintHeld() || !pressing || !fed || s.blind()) return false;
+            // a swimming body (a sprint that began under water) keeps it to the surface and into a bank's wall
+            // (LocalPlayer.shouldStopSwimSprinting); a runner stops on a wall or in shallow water (shouldStopRunSprinting)
+            if (s.swimming()) return s.inWater();
             if (s.wallHit()) return false;
             if (s.inWater() && !s.underWater()) return false;
             return !s.using();
         }
-        return s.sprintHeld() && pressing && fed && !s.using() && !s.blind() && !s.gliding() && !slow
-                && !(s.inWater() && !s.underWater());
+        // LocalPlayer.canStartSprinting: gliding and a sneak or crawl only stop a start above the water
+        return s.sprintHeld() && pressing && fed && !s.using() && !s.blind() && (!s.gliding() || s.underWater())
+                && (!slow || s.underWater()) && !(s.inWater() && !s.underWater());
     }
 }
