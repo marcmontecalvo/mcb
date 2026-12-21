@@ -72,6 +72,12 @@ class SeriesSpecTest {
         assertFalse(given.match().has("series"));
     }
 
+    @Test
+    void theOneSideOfAMatchWithoutTeamsPlaysSoloAsCoop() {
+        var s = spec("{'id':'s','match':{'name':'a','mode':'waves','participants':['MCBot']},'bots':['MCBot'],'solo':['coop']}");
+        assertEquals(List.of("coop"), s.solo());
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
         "{'match':{'name':'a','mode':'waves'}}",
@@ -96,6 +102,8 @@ class SeriesSpecTest {
         "{'id':'s','match':{'name':'a','mode':'teams','teams':[]}}",
         "{'id':'s','match':{'name':'a','mode':'teams','teams':{'red':'Ann'}}}",
         "{'id':'s','match':{'name':'a','mode':'teams','teams':{'red':['Ann']}},'solo':['green']}",
+        "{'id':'s','match':{'name':'a','mode':'teams','teams':{'red':['Ann']}},'solo':['coop']}",
+        "{'id':'s','match':{'name':'a','mode':'waves','participants':['Ann']},'solo':['red']}",
     })
     void whatMakesNoSenseIsRefused(String text) {
         assertThrows(IllegalArgumentException.class, () -> spec(text));

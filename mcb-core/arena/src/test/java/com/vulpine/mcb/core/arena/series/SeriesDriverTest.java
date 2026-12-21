@@ -58,7 +58,9 @@ class SeriesDriverTest {
     void oneBotPlaysAMatchToItsEnd() {
         series(WAVES + ",'bots':['mcbot']");
         assertEquals("running", state());
+        assertFalse(status().get("playing").getAsBoolean());
         seconds(1);
+        assertTrue(status().get("playing").getAsBoolean());
         assertEquals(List.of("dress MCBot wear", "start", "team m-s1-1 {coop=[MCBot]}", "attack MCBot"), field.calls);
         assertTrue(field.starts.getFirst().get("keep_inventory").getAsBoolean());
         driver.step(field.jobOf("MCBot"), SeriesSpecTest.json("{'action':'fight','ok':true,'weapon':'bow','target_type':'zombie','hurt_by':{'zombie':2.5}}"));

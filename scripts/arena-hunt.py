@@ -35,7 +35,7 @@ import os
 import sys
 from pathlib import Path
 
-from mclab import arena_hunt as ah
+from mclab import arena_series as ah
 from mclab import combat_trial as ct
 from mclab.arena import client as arena
 from mclab.companion_api import ApiClient, ApiUnavailable, runtime_file
@@ -107,7 +107,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--ready-timeout",
         type=float,
-        default=ah.PLAYERS_WAIT_S,
+        default=ah.READY_S,
         help="seconds to wait, before each match, for every player to be online "
         "and each human to be alive and type /mcb ready",
     )
@@ -294,40 +294,43 @@ def main(argv=None) -> int:
         if args.world:
             ready = admin.prepare(args.arena, echo=echo)
             exit_cell = exit_cell or tuple(ready["spawn"])
-        admin.wait_ready(
-            people, timeout=args.ready_timeout, arena=args.arena, echo=echo
+        path = ah.run_series(
+            api,
+            admin,
+            args.arena,
+            waves,
+            repeat=args.repeat,
+            participants=participants,
+            timeout=args.timeout,
+            out_dir=args.out,
+            mode=args.mode,
+            teams=teams,
+            exit=exit_cell,
+            ops=ops,
+            bots=bots,
+            echo=echo,
+            label=args.label,
+            kit=kit,
+            wait_first=True,
+            ready_timeout=args.ready_timeout,
+            respawn_mode=respawn_mode,
+            respawn_count=respawn_count,
+            respawn_delay_ticks=respawn_delay,
+            team_mobs=team_mobs,
+            team_mob_kits=team_mob_kits,
+            solo=args.solo,
+            roles=roles or None,
+            role_preset=args.role_kits if roles else None,
+            captain=args.captain,
         )
-    except (ApiUnavailable, ah.BotsUnavailable, arena.ArenaError) as error:
+    except (
+        ApiUnavailable,
+        ah.BotsUnavailable,
+        ah.SeriesNotPlayed,
+        arena.ArenaError,
+    ) as error:
         print(f"arena-hunt: {error}", file=sys.stderr)
         return 2
-    path = ah.run_series(
-        api,
-        admin,
-        args.arena,
-        waves,
-        repeat=args.repeat,
-        participants=participants,
-        timeout=args.timeout,
-        out_dir=args.out,
-        mode=args.mode,
-        teams=teams,
-        exit=exit_cell,
-        ops=ops,
-        bots=bots,
-        echo=echo,
-        label=args.label,
-        kit=kit,
-        ready_timeout=args.ready_timeout,
-        respawn_mode=respawn_mode,
-        respawn_count=respawn_count,
-        respawn_delay_ticks=respawn_delay,
-        team_mobs=team_mobs,
-        team_mob_kits=team_mob_kits,
-        solo=args.solo,
-        roles=roles or None,
-        role_preset=args.role_kits if roles else None,
-        captain=args.captain,
-    )
     record = json.loads(path.read_text(encoding="utf-8"))
     print(json.dumps(record["summary"]))
     print(f"HUNTS {path}")

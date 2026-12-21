@@ -40,6 +40,7 @@ OPS = (
     "arena_lobby",
     "arena_plan",
     "arena_kits",
+    "arena_series",
 )
 # The arena protocol this lab speaks (ArenaLogic.PROTOCOL, reported by arena_list).
 # Raise both together whenever an op is added or a request gains or changes a field:
@@ -66,7 +67,9 @@ OPS = (
 # the hosts' settings drafts; arena_board is gone.
 # 14: arena_lobby replaces arena_lobby_view: the lobby's state, rules and countdown run
 # in the mod; the companion host reports its bots and takes orders and the match to run.
-PROTOCOL = 14
+# 15: arena_series (start, status, stop): the mod plays a series of matches with its
+# bots and measures it; arena_lobby's fleet answer tells the match being hunted.
+PROTOCOL = 15
 RESPAWN_MODES = ("elimination", "player", "team")
 MAX_RESPAWNS = 99
 MAX_RESPAWN_DELAY_TICKS = 1200
@@ -514,6 +517,64 @@ def normalize_respawns(
     return mode, count, respawn_delay_ticks
 
 
+def match_request(
+    name: str,
+    mode: str,
+    *,
+    waves=None,
+    participants=None,
+    teams=None,
+    exit=None,  # noqa: A002 - the mod's field name
+    respawn_mode: str = "elimination",
+    respawn_count: int | None = None,
+    respawn_delay_ticks: int | None = None,
+    team_mobs: dict[str, Sequence[dict]] | None = None,
+    team_mob_kits: dict[str, dict] | None = None,
+    kits: dict | None = None,
+    roles: dict | None = None,
+) -> dict:
+    """The match a series plays (an ``arena_start`` request; the mod adds the series
+    and what players keep): ``waves`` (co-op), ``teams`` (team against team; waves
+    optional, empty for none) or ``race`` (teams race to kill the waves).
+
+    ``kits`` / ``roles``: how the mod dresses everyone before the match (``{"mode",
+    "kit", "team_kits", "player_choices", "pool", "seed", "reroll_on_respawn"}`` and
+    ``{"preset", "players": {name: role}}``). ``exit``: the cell participants still in
+    the arena go to at the end. ``respawn_mode`` / ``respawn_count`` /
+    ``respawn_delay_ticks``, ``team_mobs`` / ``team_mob_kits`` (counted allied mob
+    groups and default team mob kits): ``teams`` mode only."""
+    if waves:
+        check_waves(waves)
+    norm_mode, norm_count, norm_delay = normalize_respawns(
+        respawn_mode, respawn_count, respawn_delay_ticks
+    )
+    respawns = norm_mode != "elimination"
+    if mode != "teams" and (respawns or norm_delay is not None):
+        raise ArenaError("bad_request", "respawns belong to the teams mode")
+    if team_mobs is not None or team_mob_kits is not None:
+        if mode != "teams":
+            raise ArenaError(
+                "bad_request", "team_mobs and team_mob_kits belong to the teams mode"
+            )
+        check_team_mobs(team_mobs, team_mob_kits)
+    fields = {
+        "name": name,
+        "mode": mode,
+        "waves": waves or None,
+        "participants": participants,
+        "teams": teams,
+        "exit": None if exit is None else list(exit),
+        "respawn_mode": norm_mode if respawns else None,
+        "respawn_count": norm_count if respawns else None,
+        "respawn_delay_ticks": norm_delay,
+        "team_mobs": team_mobs,
+        "team_mob_kits": team_mob_kits,
+        "kits": kits,
+        "roles": roles,
+    }
+    return {key: value for key, value in fields.items() if value is not None}
+
+
 def parse_teams(items: list[str] | None) -> dict[str, list[str]] | None:
     """``["red=Ann,Bo", "blue=Cy"]`` to ``{"red": ["Ann", "Bo"], "blue": ["Cy"]}``."""
     if not items:
@@ -701,101 +762,6 @@ class ArenaClient:
         """Every player online by lowercased name: ``{"name", "fake", ...}``."""
         return {p["name"].lower(): p for p in self.transport.get("/players")["players"]}
 
-    def wait_ready(
-        self,
-        names: list[str],
-        *,
-        timeout: float,
-        arena: str,
-        echo: Callable[[str], None] = print,
-        match: tuple[int, int] | None = None,
-    ) -> None:
-        """Hold until every named player is online and every human among them is
-        alive and has typed ``/mcb ready`` (or ``ready`` in chat) since the wait
-        began. A player who leaves must be ready again; one on the death screen is
-        waited for until they respawn. Fake players (the bot) need only be online.
-
-        Each human is told how to start when they join; ``match`` (number, of) names
-        a later match of a series. ``echo`` gets a line each time the wait changes.
-        Raises ``players_not_ready`` after ``timeout``."""
-        if not names:
-            return
-        wanted = {n.lower(): n for n in names}
-        self._cursor()  # a ready from before the wait does not count
-        deadline = self._clock() + timeout
-        greeted: set[str] = set()
-        ready: set[str] = set()
-        last = None
-        which = f"Arena {arena}" + (
-            f", match {match[0]} of {match[1]}," if match is not None else ""
-        )
-        while True:
-            online = self.online()
-            humans = {k for k in wanted if k in online and not online[k].get("fake")}
-            for gone in (greeted | ready) - humans:
-                greeted.discard(gone)
-                ready.discard(gone)
-            heard = self._ready_lines(set(wanted) & humans)
-            for key in sorted(humans - greeted):
-                greeted.add(key)
-                self.say(
-                    f"{which} is waiting for you: type /mcb ready "
-                    "(or ready in chat) when you are set.",
-                    to=online[key]["name"],
-                )
-            absent = [wanted[k] for k in wanted if k not in online]
-            dead = [
-                wanted[k] for k in wanted
-                if k in humans and online[k].get("alive") is False
-            ]  # fmt: skip
-            new = heard - ready
-            ready |= heard
-            unready = [wanted[k] for k in wanted if k in humans and k not in ready]
-            if not absent and not unready and not dead:
-                for key in sorted(humans):
-                    self.say(
-                        "Everyone is ready: the match starts.", to=online[key]["name"]
-                    )
-                return
-            awaited = ", ".join(absent + dead + [n for n in unready if n not in dead])
-            for key in sorted(new):
-                self.say(f"Ready. Waiting for {awaited}.", to=online[key]["name"])
-            if absent:
-                line = f"Waiting for {', '.join(absent)} to join the server."
-            elif dead:
-                line = f"Waiting for {', '.join(dead)} to respawn."
-            else:
-                line = f"Waiting for {', '.join(unready)} to type /mcb ready."
-            if line != last:
-                echo(line)
-                last = line
-            if self._clock() >= deadline:
-                missing = [f"{n} has not joined" for n in absent]
-                missing += [f"{n} has not respawned" for n in dead]
-                missing += [
-                    f"{n} has not typed /mcb ready" for n in unready if n not in dead
-                ]
-                raise ArenaError(
-                    "players_not_ready", f"{'; '.join(missing)} after {timeout:g}s"
-                )
-            self._sleep(1.0)
-
-    def _ready_lines(self, among: set[str]) -> set[str]:
-        """The lowercased names in ``among`` who said ready in the new events."""
-        out = set()
-        for event in self._poll():
-            data = event["data"]
-            said = (
-                event["type"] == "player_command" and data.get("command") == "ready"
-            ) or (
-                event["type"] == "player_chat"
-                and str(data.get("text", "")).strip().lower() == "ready"
-            )
-            name = str(data.get("player_name", "")).lower()
-            if said and name in among:
-                out.add(name)
-        return out
-
     # -- the ops
     def build(
         self,
@@ -936,80 +902,15 @@ class ArenaClient:
     def status(self, name: str) -> dict:
         return self.call("arena_status", name=name)
 
-    def start(
-        self,
-        name: str,
-        mode: str,
-        *,
-        waves=None,
-        participants=None,
-        teams=None,
-        exit=None,  # noqa: A002 - the mod's field name
-        series: tuple[str, int, int] | None = None,
-        keep_inventory: bool = False,
-        respawn_mode: str = "elimination",
-        respawn_count: int | None = None,
-        respawn_delay_ticks: int | None = None,
-        team_mobs: dict[str, Sequence[dict]] | None = None,
-        team_mob_kits: dict[str, dict] | None = None,
-        kits: dict | None = None,
-        roles: dict | None = None,
-    ) -> dict:
-        """A match: ``waves`` (co-op), ``teams`` (team against team; waves
-        optional, empty for none) or ``race`` (teams race to kill the waves).
-        ``kits`` / ``roles``: how the mod dresses everyone before the match
-        (``{"mode", "kit", "team_kits", "player_choices", "pool", "seed",
-        "reroll_on_respawn"}`` and ``{"preset", "players": {name: role}}``); the
-        reply and the match status carry the assignment the mod rolled.
-        ``exit``: the cell participants still in the arena go to at the end;
-        ``series``: (id, match, of) when it is one of a series: the mod keeps
-        the series' record by ``id``, adds each finished match to it, draws the
-        standings between matches and at the end, and reports the record in
-        ``arena_status`` and the match-end event; ``keep_inventory``: keep what participants carry across
-        death instead of clearing their inventory (nothing is dropped either way);
-        ``respawn_mode`` / ``respawn_count`` / ``respawn_delay_ticks``: PvP
-        respawn rules (``teams`` mode only); ``team_mobs`` / ``team_mob_kits``:
-        counted allied mob groups and default team mob kits (``teams`` mode only)."""
-        if waves:
-            check_waves(waves)
-        norm_mode, norm_count, norm_delay = normalize_respawns(
-            respawn_mode, respawn_count, respawn_delay_ticks
-        )
-        if mode != "teams" and (norm_mode != "elimination" or norm_delay is not None):
-            raise ArenaError("bad_request", "respawns belong to the teams mode")
-        if team_mobs is not None or team_mob_kits is not None:
-            if mode != "teams":
-                raise ArenaError(
-                    "bad_request",
-                    "team_mobs and team_mob_kits belong to the teams mode",
-                )
-            check_team_mobs(team_mobs, team_mob_kits)
-        fields = {
-            "waves": waves or None,
-            "participants": participants,
-            "teams": teams,
-            "exit": None if exit is None else list(exit),
-            "series": None
-            if series is None
-            else {"id": series[0], "match": series[1], "of": series[2]},
-            "keep_inventory": True if keep_inventory else None,
-            "respawn_mode": norm_mode if norm_mode != "elimination" else None,
-            "respawn_count": norm_count if norm_mode != "elimination" else None,
-            "respawn_delay_ticks": norm_delay,
-            "team_mobs": team_mobs,
-            "team_mob_kits": team_mob_kits,
-            "kits": kits,
-            "roles": roles,
-        }
-        return self.call(
-            "arena_start",
-            name=name,
-            mode=mode,
-            **{k: v for k, v in fields.items() if v is not None},
-        )
-
     def stop(self, name: str) -> dict:
         return self.call("arena_stop", name=name)
+
+    def series(self, do: str, **fields) -> dict:
+        """A series of matches, which the mod plays (``core.arena.series``): ``do`` is
+        ``start`` (``id``, ``match`` from ``match_request``, ``bots``, ``matches``, ...),
+        ``status`` (``id`` and the cursors of the last answer, ``next_note`` and
+        ``next_row``) or ``stop`` (``id``, ``why``)."""
+        return self.call("arena_series", do=do, **fields)
 
     # -- the lobby
     def lobby(self, do: str, **fields) -> dict:

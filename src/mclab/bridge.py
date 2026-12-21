@@ -85,6 +85,7 @@ BODY_OPS = frozenset(
         "arena_lobby",
         "arena_plan",
         "arena_kits",
+        "arena_series",
     }
 )
 # Lab ops that act on the current body by name.

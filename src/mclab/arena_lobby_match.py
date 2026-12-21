@@ -1,4 +1,4 @@
-"""One lobby match, run through ``arena_hunt``: the config the mod's lobby hands the
+"""One lobby match, run through ``arena_series``: the config the mod's lobby hands the
 companion host (``arena_lobby_link``) in, the recap its results screen shows out."""
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ def play(
     run_series: Callable[..., Path] | None = None,
 ) -> dict[str, Any]:
     """Prepare the arena, run the match and return its recap."""
-    from mclab import arena_hunt
+    from mclab import arena_series
 
     admin = admin or arena_client.ArenaClient.from_state()
     admin.require_protocol()
@@ -48,7 +48,7 @@ def play(
     battle = mode == "teams"  # respawns and allied mobs belong to Team Battle only
     bots = {bot["name"]: bot["bot_id"] for bot in config.get("bots") or ()}
     kit, kits = _kits(config, admin)
-    record = (run_series or arena_hunt.run_series)(
+    record = (run_series or arena_series.run_series)(
         (api_factory or _companion_api(runtime))() if bots else None,
         admin,
         config["map"],

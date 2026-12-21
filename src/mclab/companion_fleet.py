@@ -712,7 +712,7 @@ class Fleet:
             )
 
     def push_match_snapshot(self, arena: str, match: dict) -> dict:
-        """Feed live match status from arena_hunt into the active coordinator."""
+        """Feed live match status into the active coordinator."""
         if self._coordinator is not None and hasattr(
             self._coordinator, "on_match_snapshot"
         ):

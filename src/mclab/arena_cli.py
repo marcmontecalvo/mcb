@@ -201,37 +201,33 @@ def _echo(line: str) -> None:
     print(line, file=sys.stderr, flush=True)  # stdout ends with the JSON answer
 
 
-def _wait_ready(args, client, names: list[str]) -> None:
-    if args.ready_timeout > 0 and names:
-        client.wait_ready(
-            names, timeout=args.ready_timeout, arena=args.name, echo=_echo
-        )
-
-
 def _start(args, client, arenas: Path) -> dict:
+    """The match, played by the mod from here on; the answer is its status."""
+    from mclab import arena_series  # it reads the bots' names; no other command does
+
     teams = arena.parse_teams(args.team)
+    waves = None
     if args.mode == "teams":
         if args.waves:
             raise arena.ArenaError("bad_request", "the teams mode takes no waves")
-        members = [p for team in (teams or {}).values() for p in team]
-        _wait_ready(args, client, (args.players or []) + members)
-        return client.start(
-            args.name, "teams", waves=None, participants=args.players, teams=teams
-        )
-    if teams:
+    elif teams:
         raise arena.ArenaError("bad_request", "--team belongs to --mode teams")
-    if not args.waves:
+    elif not args.waves:
         raise arena.ArenaError(
             "bad_request",
             "waves mode needs --waves (presets: "
             + ", ".join(arena.waves_presets(arenas / "waves"))
             + ")",
         )
-    waves = arena.load_waves(args.waves, root=arenas / "waves")
-    _wait_ready(args, client, args.players or [])
-    return client.start(
-        args.name, "waves", waves=waves, participants=args.players, teams=None
+    else:
+        waves = arena.load_waves(args.waves, root=arenas / "waves")
+    match = arena.match_request(
+        args.name, args.mode, waves=waves, participants=args.players, teams=teams
     )
+    arena_series.start_match(
+        client, match, ready_timeout=args.ready_timeout, echo=_echo
+    )
+    return client.status(args.name)
 
 
 def main(

@@ -16,6 +16,8 @@ import java.util.Set;
  */
 public final class SeriesSpec {
     static final int TICKS = 20;
+    /** The one team of a match without sides. */
+    static final String COOP = "coop";
     private static final int MAX_MATCHES = 1000;
     private static final double READY_S = 900;
     private static final double TIMEOUT_S = 600;
@@ -50,7 +52,7 @@ public final class SeriesSpec {
         var named = names(request, "bots");
         bots = people.stream().filter(p -> has(named, p)).toList();
         solo = names(request, "solo");
-        for (var team : solo) need(teams != null && teams.containsKey(team), "'solo' names no team of the match: " + team);
+        for (var team : solo) need(teams == null ? team.equals(COOP) : teams.containsKey(team), "'solo' names no team of the match: " + team);
         roles = rolesOf(Json.object(match, "roles"));
         var given = Json.get(request, "kit");
         need(given == null || given.isJsonArray(), "'kit' must be a list of items");

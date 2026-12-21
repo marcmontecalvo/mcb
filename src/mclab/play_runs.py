@@ -547,10 +547,10 @@ def _names(text: str | None) -> list[str]:
 
 def custom_waves(text: str | None) -> list[dict]:
     """``pillager*2, pillager+vindicator``: one wave per comma (arena-hunt --wave)."""
-    from mclab import arena_hunt
+    from mclab import arena_series
     from mclab.arena import client
 
-    waves = [arena_hunt.parse_wave(part, WAVE_DELAY) for part in _names(text)]
+    waves = [arena_series.parse_wave(part, WAVE_DELAY) for part in _names(text)]
     try:
         client.check_waves(waves)
     except client.ArenaError as error:
@@ -1203,7 +1203,7 @@ def _episode(status: str, seconds) -> dict:
     return row
 
 
-# what a match row says beyond its outcome (arena_hunt.hunt), kept when present
+# what a match row (the mod's core.arena.series) says beyond its outcome, when present
 _MATCH_KEYS = (
     "reason", "winner", "bot", "bot_won", "bot_kills", "bots", "players", "team_kills",
     "respawn_mode", "respawn_count", "respawns",

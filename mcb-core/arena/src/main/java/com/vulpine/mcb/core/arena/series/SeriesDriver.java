@@ -180,6 +180,7 @@ public final class SeriesDriver {
         out.addProperty("error", error);
         out.addProperty("match", number);
         out.addProperty("of", spec.matches());
+        out.addProperty("playing", phase == Phase.MATCH);
         out.add("notes", Json.strings(after(notes, notesAfter)));
         out.addProperty("next_note", notes.size());
         var fresh = new JsonArray();

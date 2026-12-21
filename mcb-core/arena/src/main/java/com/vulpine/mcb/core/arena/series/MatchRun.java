@@ -157,7 +157,7 @@ final class MatchRun {
     }
 
     private void register() {
-        var teams = spec.teams() != null ? spec.teams() : Map.of("coop", spec.people());
+        var teams = spec.teams() != null ? spec.teams() : Map.of(SeriesSpec.COOP, spec.people());
         try {
             field.team(new Field.Side(matchId, spec.arena(), spec.mode(), teams, spec.solo(), spec.roles()));
             registered = true;
@@ -290,7 +290,7 @@ final class MatchRun {
         out.addProperty("match_id", matchId);
         out.addProperty("arena", spec.arena());
         out.addProperty("mode", spec.mode());
-        out.add("teams", Json.teams(spec.teams() != null ? spec.teams() : Map.of("coop", spec.people())));
+        out.add("teams", Json.teams(spec.teams() != null ? spec.teams() : Map.of(SeriesSpec.COOP, spec.people())));
         out.add("solo", Json.strings(spec.solo()));
         var roles = new JsonObject();
         spec.roles().forEach(roles::addProperty);

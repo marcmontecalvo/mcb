@@ -1,4 +1,4 @@
-"""One lobby match: the mod's config as an ``arena_hunt`` series, and its recap."""
+"""One lobby match: the mod's config as an ``arena_series`` run, and its recap."""
 
 import json
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from mclab import arena_hunt as ah
+from mclab import arena_series as ah
 from mclab import combat_trial as ct
 from mclab.arena import client as arena
 
@@ -44,8 +44,8 @@ def _script(name: str) -> dict:
 
 
 class FakeAdmin:
-    def __init__(self, refuse=None, outdated=False):
-        self.waited, self.refuse, self.outdated = [], refuse, outdated
+    def __init__(self, outdated=False):
+        self.outdated = outdated
         self.checked = 0
         self.prepared = []
 
@@ -55,20 +55,17 @@ class FakeAdmin:
             raise arena.ArenaError("mod_outdated", "run `mcarena mod-install`")
         return {"arenas": [], "protocol": arena.PROTOCOL}
 
-    def wait_ready(self, names, **kwargs):
-        self.waited.append((names, kwargs))
-        if self.refuse:
-            raise arena.ArenaError("players_not_ready", self.refuse)
-
     def prepare(self, name, *, echo, **kwargs):
         self.prepared.append(name)
         return {"arena": name, "origin": (1, 2, 3), "spawn": (0, 102, 0), "built": []}
 
 
-def _hunt(tmp_path, monkeypatch, admin=None):
+def _hunt(tmp_path, monkeypatch, admin=None, error=None):
     seen = {}
 
     def series(api, admin, name, waves, **kwargs):
+        if error:
+            raise error
         seen.update(kwargs, api=api, waves=waves)
         path = tmp_path / "hunt.json"
         path.write_text(json.dumps({"summary": {}}), "utf-8")
@@ -96,28 +93,31 @@ def test_a_hunt_hands_out_its_kit_in_the_materials_asked(tmp_path, monkeypatch):
 
 
 def test_a_hunt_waits_for_its_players_before_the_first_match(tmp_path, monkeypatch):
-    main, seen, admin = _hunt(tmp_path, monkeypatch)
+    main, seen, _ = _hunt(tmp_path, monkeypatch)
 
     code = main(["--arena", "vault", "--waves", "mixed-10",
                  "--players", "MCBot", "Ann", "--ready-timeout", "120"])  # fmt: skip
 
     assert code == 0
-    ((names, kwargs),) = admin.waited
-    assert names == ["MCBot", "Ann"]
-    assert kwargs["timeout"] == 120 and kwargs["arena"] == "vault"
     assert seen["participants"] == ["MCBot", "Ann"]
-    assert seen["ready_timeout"] == 120  # and again before every later match
+    assert seen["wait_first"] is True and seen["ready_timeout"] == 120
 
 
-def test_a_hunt_whose_players_never_come_stops_before_it_starts(
-    tmp_path, monkeypatch, capsys
-):
-    main, seen, _ = _hunt(tmp_path, monkeypatch, FakeAdmin(refuse="Ann has not joined"))
+@pytest.mark.parametrize(
+    "error",
+    [
+        ah.SeriesNotPlayed("players_not_ready: Ann has not joined"),
+        arena.ArenaError("series_running", "Ann has not joined the other one"),
+    ],
+)
+def test_a_hunt_that_plays_no_match_says_why(tmp_path, monkeypatch, capsys, error):
+    main, _, _ = _hunt(tmp_path, monkeypatch, error=error)
 
     code = main(["--arena", "vault", "--waves", "mixed-10", "--players", "Ann"])
 
-    assert code == 2 and seen == {}
-    assert "Ann has not joined" in capsys.readouterr().err
+    out, err = capsys.readouterr()
+    assert code == 2 and "HUNTS" not in out
+    assert "Ann has not joined" in err
 
 
 def test_a_hunt_on_an_older_mod_stops_before_anyone_is_asked_to_ready(
@@ -128,7 +128,7 @@ def test_a_hunt_on_an_older_mod_stops_before_anyone_is_asked_to_ready(
     code = main(["--arena", "duel", "--mode", "teams", "--team", "red=MCBot,Ann",
                  "--team", "blue=Bob", "--world"])  # fmt: skip
 
-    assert code == 2 and seen == {} and admin.waited == [] and admin.prepared == []
+    assert code == 2 and seen == {} and admin.prepared == []
     assert "mod-install" in capsys.readouterr().err
 
 
@@ -159,8 +159,6 @@ def test_a_team_match_on_the_arena_server_readies_its_world_and_roster(
     assert seen["teams"] == {"red": ["MCBot", "Ann"], "blue": ["Bob"]}
     assert seen["ops"] == {"Ann": True, "Bob": False}
     assert seen["exit"] == (0, 102, 0)
-    ((names, _),) = admin.waited
-    assert names == ["MCBot", "Ann", "Bob"]
 
 
 def test_a_hunt_names_its_one_bot_by_the_fleet_id(tmp_path, monkeypatch):
@@ -170,26 +168,16 @@ def test_a_hunt_names_its_one_bot_by_the_fleet_id(tmp_path, monkeypatch):
     assert seen["bots"] == {"MCBot": "default"} and seen["api"].added == []
 
 
-def test_a_match_of_two_bots_puts_the_missing_one_in_before_players_are_awaited(
+def test_a_match_of_two_bots_puts_the_missing_one_in_before_the_series(
     tmp_path, monkeypatch, capsys
 ):
-    main, seen, admin = _hunt(tmp_path, monkeypatch)
-    order = []
-    real = FakeApi.add_bot
-    monkeypatch.setattr(
-        FakeApi, "add_bot", lambda self, i=None: order.append("add") or real(self, i)
-    )
-    wait = admin.wait_ready
-    admin.wait_ready = lambda *a, **k: order.append("wait") or wait(*a, **k)
-
+    main, seen, _ = _hunt(tmp_path, monkeypatch)
     code = main(["--arena", "duel", "--mode", "teams", "--team", "red=MCBot,Ann",
                  "--team", "blue=MCBot2,Bob"])  # fmt: skip
 
     assert code == 0
     assert seen["bots"] == {"MCBot": "default", "MCBot2": "mcbot2"}
-    assert seen["api"].added == ["mcbot2"] and order == ["add", "wait"]
-    ((names, _),) = admin.waited
-    assert names == ["MCBot", "Ann", "MCBot2", "Bob"]  # the bots join, never ready
+    assert seen["api"].added == ["mcbot2"]
     assert "put in mcbot2" in capsys.readouterr().out
 
 
@@ -217,7 +205,7 @@ def test_a_bot_the_host_cannot_put_in_stops_the_hunt_before_it_starts(
     code = main(["--arena", "duel", "--mode", "teams", "--team", "red=MCBot,Ann",
                  "--team", "blue=MCBot2,Bob"])  # fmt: skip
 
-    assert code == 2 and seen == {} and admin.waited == []
+    assert code == 2 and seen == {}
     assert "mcbot2" in capsys.readouterr().err
 
 
@@ -263,6 +251,83 @@ def test_a_match_refuses_a_roster_its_mode_cannot_hold(capsys):
         with pytest.raises(SystemExit):
             main(["--arena", "duel", *argv])
         assert says in capsys.readouterr().err
+
+
+def test_arena_hunt_script_accepts_and_validates_respawn_flags():
+    script = _script("arena-hunt.py")
+    parser = script["_parser"]()
+    args = parser.parse_args(
+        [
+            "--arena",
+            "duel",
+            "--mode",
+            "teams",
+            "--team",
+            "red=MCBot",
+            "--team",
+            "blue=Ann",
+            "--respawn-mode",
+            "team",
+            "--respawn-count",
+            "2",
+        ]
+    )
+    assert args.respawn_mode == "team" and args.respawn_count == 2
+    with pytest.raises(SystemExit) as err:
+        script["main"](
+            [
+                "--arena",
+                "vault",
+                "--mode",
+                "waves",
+                "--wave",
+                "zombie*1",
+                "--respawn-mode",
+                "player",
+                "--respawn-count",
+                "1",
+            ]
+        )
+    assert err.value.code == 2
+    with pytest.raises(SystemExit) as err2:
+        script["main"](
+            [
+                "--arena",
+                "duel",
+                "--mode",
+                "teams",
+                "--team",
+                "red=MCBot",
+                "--team",
+                "blue=Ann",
+                "--respawn-mode",
+                "elimination",
+                "--respawn-count",
+                "2",
+            ]
+        )
+    assert err2.value.code == 2
+
+
+def test_the_hunt_script_forwards_solo_and_captain_and_refuses_an_unknown_team(
+    tmp_path, monkeypatch
+):
+    main, seen, _ = _hunt(tmp_path, monkeypatch)
+    base = ["--arena", "crossroads", "--out", str(tmp_path)]
+    teams = [*base, "--mode", "teams", "--team", "red=A,B", "--team", "green=C,D"]
+    assert main([*teams, "--solo", "green"]) == 0
+    assert seen["solo"] == ["green"]
+    assert main(teams) == 0
+    assert seen["solo"] == []
+    assert main([*base, "--wave", "zombie*1", "--solo", "coop"]) == 0
+    assert seen["solo"] == ["coop"]
+    assert seen["captain"] is None
+    assert main([*base, "--wave", "zombie*1", "--captain", "off"]) == 0
+    assert seen["captain"] == "off"
+    with pytest.raises(SystemExit):
+        main([*teams, "--solo", "blue"])
+    with pytest.raises(SystemExit):
+        main([*base, "--wave", "zombie*1", "--captain", "maybe"])
 
 
 def test_a_hunt_refuses_a_material_before_it_starts(capsys):

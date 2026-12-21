@@ -219,20 +219,6 @@ def test_the_lab_and_the_mod_name_the_same_arena_protocol():
     assert found and int(found.group(1)) == arena.PROTOCOL
 
 
-def test_start_sends_keep_inventory_only_when_requested():
-    t = FakeTransport()
-    c = client(t)
-    c.start("vault", "teams", teams={"red": ["Ann"], "blue": ["Bob"]})
-    c.start(
-        "vault",
-        "teams",
-        teams={"red": ["Ann"], "blue": ["Bob"]},
-        keep_inventory=True,
-    )
-    assert "keep_inventory" not in t.sent[0]
-    assert t.sent[1]["keep_inventory"] is True
-
-
 def test_call_sends_the_envelope_and_returns_the_answer_without_the_echo():
     t = FakeTransport({"arena_list": [("done", {"arenas": []})]})
     assert client(t).call("arena_list") == {"arenas": []}
@@ -297,7 +283,7 @@ def test_only_events_after_the_send_count():
         client(t).call("arena_list", timeout=2)
 
 
-def test_build_start_stop_status_remove_list_send_their_fields():
+def test_build_stop_status_remove_list_and_series_send_their_fields():
     t = FakeTransport()
     c = client(t)
     c.build(PLAN, [10, 64, 10], name="v2", dimension="minecraft:the_nether")
@@ -305,14 +291,8 @@ def test_build_start_stop_status_remove_list_send_their_fields():
     c.remove("vault", restore=True)
     c.status("vault")
     c.list()
-    c.start(
-        "vault",
-        "waves",
-        waves=[{"mobs": {"minecraft:zombie": 1}}],
-        participants=["Ann"],
-    )
-    c.start("vault", "teams", teams={"red": ["A"], "blue": ["B"]})
     c.stop("vault")
+    c.series("status", id="s1", next_note=2, next_row=0)
     fields = [{k: v for k, v in p.items() if k not in arena.ENVELOPE} for p in t.sent]
     assert fields[0] == {
         "plan": PLAN,
@@ -322,30 +302,19 @@ def test_build_start_stop_status_remove_list_send_their_fields():
     }
     assert fields[1] == {"plan": PLAN, "origin": [0, 0, 0]}
     assert fields[2] == {"name": "vault", "restore": True}
-    assert fields[3] == fields[7] == {"name": "vault"}
+    assert fields[3] == fields[5] == {"name": "vault"}
     assert fields[4] == {}
-    assert fields[5] == {
-        "name": "vault",
-        "mode": "waves",
-        "waves": [{"mobs": {"minecraft:zombie": 1}}],
-        "participants": ["Ann"],
-    }
-    assert fields[6] == {
-        "name": "vault",
-        "mode": "teams",
-        "teams": {"red": ["A"], "blue": ["B"]},
-    }
+    assert fields[6] == {"do": "status", "id": "s1", "next_note": 2, "next_row": 0}
     assert [p["op"] for p in t.sent] == [
         "arena_build", "arena_build", "arena_remove", "arena_status", "arena_list",
-        "arena_start", "arena_start", "arena_stop",
+        "arena_stop", "arena_series",
     ]  # fmt: skip
 
 
-def test_start_checks_waves_before_sending():
-    t = FakeTransport()
+def test_a_match_checks_its_waves():
     with pytest.raises(arena.ArenaError) as error:
-        client(t).start("vault", "waves", waves=[{"mobs": {}}])
-    assert error.value.reason == "bad_waves" and not t.sent
+        arena.match_request("vault", "waves", waves=[{"mobs": {}}])
+    assert error.value.reason == "bad_waves"
 
 
 def test_wait_for_returns_the_arena_event_or_gives_up():
@@ -632,66 +601,89 @@ def test_cli_prepare_readies_the_lobby_and_the_arena(tmp_path, capsys):
     assert capsys.readouterr().err == "building vault\n"
 
 
-def test_cli_start_waves_loads_the_preset_and_players(tmp_path, capsys):
+class Playing(Recorder):
+    """The recorder, with a series whose match is on at the first look (or not)."""
+
+    def __init__(self, now=None):
+        super().__init__({"status": {"name": "vault", "match_state": "running"}})
+        self.asked = None
+        self.now = {"playing": True, "error": None, "state": "running", **(now or {})}
+
+    def series(self, do, **fields):
+        if do == "start":
+            self.asked = fields
+        return {"notes": ["on"], "rows": [], "next_note": 1, "next_row": 0, **self.now}
+
+
+@pytest.fixture
+def tiny(tmp_path):
     put(
         tmp_path / "waves" / "tiny.json", {"waves": [{"mobs": {"minecraft:zombie": 1}}]}
     )
-    rec = Recorder()
-    code, _ = run(
-        ["start", "vault", "--waves", "tiny", "--players", "Ann", "Bo"],
-        rec,
-        tmp_path,
-        capsys,
-    )
-    assert code == 0
-    assert rec.calls[0] == (
-        "start",
-        ("vault", "waves"),
+    return tmp_path
+
+
+def test_cli_start_plays_the_preset_and_answers_with_the_status(tiny, capsys):
+    rec = Playing()
+    argv = ["start", "vault", "--waves", "tiny", "--players", "Ann", "Bo"]
+    assert arena_cli.main(argv, client=rec, arenas=tiny) == 0
+    out, err = capsys.readouterr()
+    assert json.loads(out) == {"ok": True, "name": "vault", "match_state": "running"}
+    assert err == "on\n"  # the mod's notes, apart from the JSON answer
+    assert rec.asked["match"] == {
+        "name": "vault",
+        "mode": "waves",
+        "waves": [{"mobs": {"minecraft:zombie": 1}}],
+        "participants": ["Ann", "Bo"],
+    }
+    assert rec.asked["wait_first"] is False
+
+
+def test_cli_start_waits_for_its_players_when_asked(tiny, capsys):
+    rec = Playing()
+    base = ["start", "vault", "--waves", "tiny", "--players", "Ann"]
+    assert run([*base, "--ready-timeout", "60"], rec, tiny, capsys)[0] == 0
+    assert rec.asked["wait_first"] is True and rec.asked["ready_timeout_s"] == 60
+    never = Playing(
         {
-            "waves": [{"mobs": {"minecraft:zombie": 1}}],
-            "participants": ["Ann", "Bo"],
-            "teams": None,
-        },
+            "playing": False,
+            "state": "failed",
+            "error": "players_not_ready: Ann has not joined after 60s",
+        }
     )
-    code, out = run(
-        ["start", "vault"], rec, tmp_path, capsys
-    )  # waves mode with no waves named
-    assert code == 1 and out["reason"] == "bad_request" and "tiny" in out["detail"]
-    code, out = run(
-        ["start", "vault", "--waves", "tiny", "--team", "red=A"], rec, tmp_path, capsys
-    )
-    assert code == 1 and out["reason"] == "bad_request"
-    code, out = run(
-        ["start", "vault", "--mode", "teams", "--waves", "tiny"], rec, tmp_path, capsys
-    )
-    assert code == 1 and out["reason"] == "bad_request"
+    code, out = run([*base, "--ready-timeout", "60"], never, tiny, capsys)
+    assert code == 1 and out == {
+        "ok": False,
+        "reason": "players_not_ready",
+        "detail": "Ann has not joined after 60s",
+    }
+
+
+def test_cli_start_refuses_a_roster_its_mode_cannot_hold(tiny, capsys):
+    rec = Playing()
+    for argv in (
+        ["start", "vault"],  # waves mode with no waves named
+        ["start", "vault", "--waves", "tiny", "--team", "red=A"],
+        ["start", "vault", "--mode", "teams", "--waves", "tiny"],
+    ):
+        code, out = run(argv, rec, tiny, capsys)
+        assert code == 1 and out["reason"] == "bad_request"
+    assert "tiny" in run(["start", "vault"], rec, tiny, capsys)[1]["detail"]
+    assert rec.asked is None
 
 
 def test_cli_start_teams(tmp_path, capsys):
-    rec = Recorder()
-    code, _ = run(
-        ["start", "vault", "--mode", "teams", "--team", "red=A,B", "--team", "blue=C"],
-        rec,
-        tmp_path,
-        capsys,
-    )
-    assert code == 0
-    assert rec.calls[0] == (
-        "start",
-        ("vault", "teams"),
-        {
-            "waves": None,
-            "participants": None,
-            "teams": {"red": ["A", "B"], "blue": ["C"]},
-        },
-    )
-    run(
-        ["start", "vault", "--mode", "teams", "--players", "A", "B"],
-        rec,
-        tmp_path,
-        capsys,
-    )
-    assert rec.calls[-1][2]["participants"] == ["A", "B"]
+    rec = Playing()
+    base = ["start", "vault", "--mode", "teams"]
+    teams = ["--team", "red=A,B", "--team", "blue=C"]
+    assert run([*base, *teams], rec, tmp_path, capsys)[0] == 0
+    assert rec.asked["match"] == {
+        "name": "vault",
+        "mode": "teams",
+        "teams": {"red": ["A", "B"], "blue": ["C"]},
+    }
+    assert run([*base, "--players", "A", "B"], rec, tmp_path, capsys)[0] == 0
+    assert rec.asked["match"]["participants"] == ["A", "B"]
 
 
 def test_cli_simple_ops(tmp_path, capsys):
@@ -782,21 +774,11 @@ def test_the_bridge_routes_arena_ops_to_the_body_mod():
         "arena_lobby",
         "arena_plan",
         "arena_kits",
+        "arena_series",
     )
     # the series table and the lobby's sidebar are the mod's
     assert not hasattr(arena.ArenaClient, "recap")
     assert not hasattr(arena.ArenaClient, "board")
-
-
-def test_a_match_of_a_series_names_it():
-    t = FakeTransport()
-    client(t).start(
-        "duel", "teams", teams={"red": ["Ann"], "blue": ["Bo"]},
-        series=("20261220T101500Z", 2, 5),
-    )  # fmt: skip
-    (sent,) = t.sent
-    assert sent["op"] == "arena_start"
-    assert sent["series"] == {"id": "20261220T101500Z", "match": 2, "of": 5}
 
 
 def test_names_match_the_runtime_rule():
@@ -805,37 +787,23 @@ def test_names_match_the_runtime_rule():
     assert not arena.NAME.fullmatch("a" * 33)
 
 
-def test_the_world_ops_and_a_match_with_an_exit_send_their_fields():
+def test_the_world_ops_send_their_fields():
     t = FakeTransport()
     c = client(t)
-    c.start(
-        "hall", "race", waves=[{"mobs": {"minecraft:zombie": 2}}],
-        teams={"red": ["Ann"], "blue": ["Bo"]}, exit=(0, 102, 0),
-    )  # fmt: skip
-    c.start("hall", "teams", teams={"red": ["Ann"], "blue": ["Bo"]}, waves=[])
     c.spawn((0, 102, 0))
     c.op("Ann")
     c.op("Bo", op=False)
     kit = [{"item": "minecraft:iron_sword", "count": 1}]
     c.kit(["Ann", "Bo"], kit)
     fields = [{k: v for k, v in p.items() if k not in arena.ENVELOPE} for p in t.sent]
-    assert fields[0] == {
-        "name": "hall", "mode": "race", "waves": [{"mobs": {"minecraft:zombie": 2}}],
-        "teams": {"red": ["Ann"], "blue": ["Bo"]}, "exit": [0, 102, 0],
-    }  # fmt: skip
-    assert fields[1] == {
-        "name": "hall",
-        "mode": "teams",
-        "teams": {"red": ["Ann"], "blue": ["Bo"]},
-    }, "no waves: a team match without mobs"
-    assert fields[2] == {"position": [0, 102, 0]}
-    assert fields[3] == {"player": "Ann", "operator": True}
-    assert fields[4] == {"player": "Bo", "operator": False}
-    assert fields[5] == {
+    assert fields[0] == {"position": [0, 102, 0]}
+    assert fields[1] == {"player": "Ann", "operator": True}
+    assert fields[2] == {"player": "Bo", "operator": False}
+    assert fields[3] == {
         "players": ["Ann", "Bo"],
         "kit": {"give": kit, "clear_inventory": True, "heal": True, "wear": True},
     }
-    assert [p["op"] for p in t.sent][2:] == [
+    assert [p["op"] for p in t.sent] == [
         "arena_spawn", "arena_op", "arena_op", "arena_kit",
     ]  # fmt: skip
 
@@ -869,75 +837,77 @@ def test_normalize_respawns_validates_and_normalizes():
         assert caught.value.reason == "bad_request"
 
 
-def test_start_sends_respawn_fields_only_when_configured():
-    t = FakeTransport()
-    c = client(t)
-    c.start("duel", "teams", teams={"red": ["Ann"], "blue": ["Bob"]})
-    c.start(
-        "duel",
-        "teams",
-        teams={"red": ["Ann"], "blue": ["Bob"]},
-        respawn_mode="team",
-        respawn_count=2,
-        respawn_delay_ticks=40,
-    )
-    c.start(
-        "duel",
-        "teams",
-        teams={"red": ["Ann"], "blue": ["Bob"]},
-        respawn_mode="player",
-        respawn_count=0,
-    )
-    fields = [{k: v for k, v in p.items() if k not in arena.ENVELOPE} for p in t.sent]
-    assert "respawn_mode" not in fields[0] and "respawn_count" not in fields[0]
-    assert fields[1]["respawn_mode"] == "team"
-    assert fields[1]["respawn_count"] == 2
-    assert fields[1]["respawn_delay_ticks"] == 40
-    assert "respawn_mode" not in fields[2] and "respawn_count" not in fields[2]
-    with pytest.raises(arena.ArenaError) as bad:
-        c.start(
-            "vault",
-            "waves",
-            waves=[{"mobs": {"minecraft:zombie": 1}}],
-            respawn_mode="player",
-            respawn_count=1,
+DUEL = {"red": ["Ann"], "blue": ["Bob"]}
+
+
+def test_a_match_carries_only_the_fields_it_was_given():
+    zombie = [{"mobs": {"minecraft:zombie": 2}}]
+    assert arena.match_request(
+        "hall", "race", waves=zombie, teams=DUEL, exit=(0, 102, 0)
+    ) == {
+        "name": "hall",
+        "mode": "race",
+        "waves": zombie,
+        "teams": DUEL,
+        "exit": [0, 102, 0],
+    }
+    assert arena.match_request("hall", "waves", waves=zombie, participants=["Ann"]) == {
+        "name": "hall",
+        "mode": "waves",
+        "waves": zombie,
+        "participants": ["Ann"],
+    }
+    bare = {"name": "hall", "mode": "teams", "teams": DUEL}
+    assert arena.match_request("hall", "teams", teams=DUEL, waves=[]) == bare
+    # elimination, and lives of nobody, are the match's own default
+    assert (
+        arena.match_request(
+            "hall", "teams", teams=DUEL, respawn_mode="player", respawn_count=0
         )
-    assert bad.value.reason == "bad_request"
-    assert len(t.sent) == 3
+        == bare
+    )
 
 
-def test_start_sends_team_mobs_and_team_mob_kits_only_in_teams_mode():
-    t = FakeTransport()
-    c = client(t)
+def test_a_team_match_carries_its_respawns_mobs_kits_and_roles():
     mobs = {
         "red": [{"type": "minecraft:skeleton", "count": 2}],
         "blue": [{"type": "minecraft:zombie", "count": 3}],
     }
-    kits = {"red": {"give": [{"item": "minecraft:bow", "count": 1}]}}
-    c.start("crossroads", "teams", team_mobs=mobs, team_mob_kits=kits)
-    fields = {k: v for k, v in t.sent[0].items() if k not in arena.ENVELOPE}
-    assert fields == {
-        "name": "crossroads",
-        "mode": "teams",
+    more = {
+        "respawn_mode": "team",
+        "respawn_count": 2,
+        "respawn_delay_ticks": 40,
         "team_mobs": mobs,
-        "team_mob_kits": kits,
+        "team_mob_kits": {"red": {"give": [{"item": "minecraft:bow", "count": 1}]}},
+        "kits": {"mode": "everyone_random", "reroll_on_respawn": True},
+        "roles": {"players": {"Ann": "medic"}, "preset": "raid"},
     }
-    with pytest.raises(arena.ArenaError) as bad_mode:
-        c.start(
-            "vault",
-            "waves",
-            waves=[{"mobs": {"minecraft:zombie": 1}}],
-            team_mobs=mobs,
-        )
-    assert bad_mode.value.reason == "bad_request"
-    with pytest.raises(arena.ArenaError) as bad_mob:
-        c.start(
-            "crossroads",
+    assert arena.match_request("duel", "teams", teams=DUEL, **more) == {
+        "name": "duel",
+        "mode": "teams",
+        "teams": DUEL,
+        **more,
+    }
+
+
+@pytest.mark.parametrize(
+    ("mode", "fields", "reason"),
+    [
+        ("waves", {"respawn_mode": "player", "respawn_count": 1}, "bad_request"),
+        ("race", {"respawn_delay_ticks": 5}, "bad_request"),
+        ("waves", {"team_mobs": {"red": []}}, "bad_request"),
+        ("race", {"team_mob_kits": {}}, "bad_request"),
+        (
             "teams",
-            team_mobs={"red": [{"type": "minecraft:villager", "count": 1}]},
-        )
-    assert bad_mob.value.reason == "unsupported_mob"
-    assert len(t.sent) == 1
+            {"team_mobs": {"red": [{"type": "minecraft:villager", "count": 1}]}},
+            "unsupported_mob",
+        ),
+    ],
+)
+def test_a_match_its_mode_cannot_hold_is_refused(mode, fields, reason):
+    with pytest.raises(arena.ArenaError) as caught:
+        arena.match_request("vault", mode, **fields)
+    assert caught.value.reason == reason
 
 
 def test_the_lobby_op_names_what_it_does_and_carries_its_fields():
@@ -988,23 +958,17 @@ def test_a_wave_may_hold_more_mobs_at_once_than_its_arena_does():
     )
 
 
-def test_protocol_10_adds_the_kit_library_and_kits_on_start_and_kit():
+def test_protocol_10_adds_the_kit_library_and_kits_on_kit():
     assert arena.PROTOCOL >= 10
     t = FakeTransport()
     c = client(t)
     kits = {"mode": "everyone_random", "reroll_on_respawn": True}
     roles = {"players": {"Ann": "medic"}, "preset": "raid"}
-    c.start("hall", "teams", teams={"red": ["Ann"], "blue": ["Bo"]}, kits=kits)
-    c.start("hall", "teams", teams={"red": ["Ann"], "blue": ["Bo"]}, roles=roles)
-    c.start("hall", "teams", teams={"red": ["Ann"], "blue": ["Bo"]})
     c.kit(["Ann", "Bo"], kits=kits, roles=roles)
     c.kit(["Ann"], roles=roles)
     sent = [{k: v for k, v in p.items() if k not in arena.ENVELOPE} for p in t.sent]
-    assert sent[0]["kits"] == kits and "roles" not in sent[0]
-    assert sent[1]["roles"] == roles and "kits" not in sent[1]
-    assert "kits" not in sent[2] and "roles" not in sent[2]
-    assert sent[3] == {"players": ["Ann", "Bo"], "kits": kits, "roles": roles}
-    assert sent[4] == {"players": ["Ann"], "roles": roles}, "no kit object alongside"
+    assert sent[0] == {"players": ["Ann", "Bo"], "kits": kits, "roles": roles}
+    assert sent[1] == {"players": ["Ann"], "roles": roles}, "no kit object alongside"
 
 
 def test_the_kit_library_actions_send_their_fields_and_drop_the_empty_ones():

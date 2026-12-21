@@ -8,7 +8,7 @@ import re
 
 import pytest
 
-from mclab import arena_hunt as ah
+from mclab import arena_series as ah
 from mclab.arena import client as arena
 from mclab.paths import ROOT
 
@@ -226,132 +226,6 @@ def test_parse_team_mobs_cli_helper():
             arena.parse_team_mobs([bad])
 
 
-class _MobOnlyArena:
-    def __init__(self, snapshots):
-        self.snapshots = list(snapshots)
-        self.index = 0
-        self.started = []
-        self.stopped = []
-        self.boards = []
-        self.recaps = []
-
-    def start(self, name, mode, **kwargs):
-        self.started.append({"name": name, "mode": mode, **kwargs})
-        self.index = 0
-        return {"name": name, "mode": mode}
-
-    def status(self, name):
-        snap = self.snapshots[min(self.index, len(self.snapshots) - 1)]
-        self.index += 1
-        return {"name": name, "match": snap, "match_state": snap["state"]}
-
-    def stop(self, name):
-        self.stopped.append(name)
-
-    def board(self, name, title, rows):
-        self.boards.append((name, title, rows))
-
-    def recap(self, name, title, players, **kwargs):
-        self.recaps.append((name, title, players, kwargs))
-
-
-def test_mob_only_series_runs_without_players_and_records_allied_mob_artifacts(
-    tmp_path,
-):
-    now = [0.0]
-
-    def clock():
-        return now[0]
-
-    def sleep(s):
-        now[0] += s
-
-    team_mobs = {
-        "red": [{"type": "minecraft:skeleton", "count": 2}],
-        "blue": [{"type": "minecraft:zombie", "count": 3}],
-    }
-    team_mob_kits = {"red": {"give": [{"item": "minecraft:bow", "count": 1}]}}
-    snapshots = [
-        {
-            "mode": "teams",
-            "state": "running",
-            "participants": [],
-            "team_mobs": [
-                {
-                    "uuid": "r1",
-                    "team": "red",
-                    "type": "minecraft:skeleton",
-                    "position": [1, 64, 1],
-                    "health": 20.0,
-                },
-                {
-                    "uuid": "b1",
-                    "team": "blue",
-                    "type": "minecraft:zombie",
-                    "position": [9, 64, 9],
-                    "health": 20.0,
-                },
-            ],
-            "teams_alive": {"red": 0, "blue": 0},
-            "teams_allied_mobs_alive": {"red": 2, "blue": 3},
-            "teams_total_alive": {"red": 2, "blue": 3},
-            "allied_team_kills": {"red": 0, "blue": 0},
-        },
-        {
-            "mode": "teams",
-            "state": "won",
-            "winner": "red",
-            "participants": [],
-            "team_mobs": [
-                {
-                    "uuid": "r1",
-                    "team": "red",
-                    "type": "minecraft:skeleton",
-                    "position": [5, 64, 5],
-                    "health": 14.0,
-                },
-            ],
-            "teams_alive": {"red": 0, "blue": 0},
-            "teams_allied_mobs_alive": {"red": 1, "blue": 0},
-            "teams_total_alive": {"red": 1, "blue": 0},
-            "allied_team_kills": {"red": 3, "blue": 1},
-        },
-    ]
-    fake_arena = _MobOnlyArena(snapshots)
-    path = ah.run_series(
-        None,
-        fake_arena,
-        "crossroads",
-        [],
-        repeat=2,
-        timeout=60,
-        out_dir=tmp_path,
-        mode="teams",
-        team_mobs=team_mobs,
-        team_mob_kits=team_mob_kits,
-        echo=lambda _line: None,
-        clock=clock,
-        sleep=sleep,
-    )
-    record = json.loads(path.read_text(encoding="utf-8"))
-    assert record["team_mobs"] == team_mobs
-    assert record["team_mob_kits"] == team_mob_kits
-    assert record["participants"] == []
-    assert len(record["runs"]) == 2
-    assert fake_arena.started[0]["team_mobs"] == team_mobs
-    assert fake_arena.started[0]["team_mob_kits"] == team_mob_kits
-    assert fake_arena.stopped == []
-    # Mob-only series must not send an invalid empty-players arena_recap
-    assert fake_arena.recaps == []
-    run0 = record["runs"][0]
-    assert run0["outcome"] == "won" and run0["winner"] == "red"
-    assert run0["teams_allied_mobs_alive"] == {"red": 1, "blue": 0}
-    assert run0["teams_total_alive"] == {"red": 1, "blue": 0}
-    assert run0["allied_team_kills"] == {"red": 3, "blue": 1}
-    assert record["summary"]["winners"] == {"red": 2}
-    assert record["summary"]["allied_team_kills"] == {"red": 6, "blue": 2}
-
-
 def test_arena_hunt_script_cli_accepts_team_mob_and_team_mobs_json(tmp_path):
     spec = importlib.util.spec_from_file_location(
         "arena_hunt_script_allied", ROOT / "scripts/arena-hunt.py"
@@ -567,34 +441,6 @@ def test_check_team_mobs_rejects_nested_kit_and_override_errors(
     assert err.value.reason == "bad_request"
 
 
-def test_hunt_and_run_series_reject_team_mobs_outside_teams_mode(tmp_path):
-    mobs = {"red": [{"type": "minecraft:zombie", "count": 1}]}
-    with pytest.raises(arena.ArenaError) as e1:
-        ah.hunt(
-            None,
-            _MobOnlyArena([]),
-            "vault",
-            [],
-            mode="waves",
-            team_mobs=mobs,
-            timeout=10,
-        )
-    assert e1.value.reason == "bad_request"
-    with pytest.raises(arena.ArenaError) as e2:
-        ah.run_series(
-            None,
-            _MobOnlyArena([]),
-            "vault",
-            [],
-            repeat=1,
-            mode="race",
-            team_mobs=mobs,
-            timeout=10,
-            out_dir=tmp_path,
-        )
-    assert e2.value.reason == "bad_request"
-
-
 def test_arena_hunt_script_forwards_team_mobs_json_and_team_mob_to_run_series(
     monkeypatch, tmp_path
 ):
@@ -609,9 +455,6 @@ def test_arena_hunt_script_forwards_team_mobs_json_and_team_mob_to_run_series(
     class DummyClient:
         def require_protocol(self):
             return {"protocol": arena.PROTOCOL}
-
-        def wait_ready(self, *args, **kwargs):
-            pass
 
     def fake_run_series(*args, **kwargs):
         captured.append(kwargs)
