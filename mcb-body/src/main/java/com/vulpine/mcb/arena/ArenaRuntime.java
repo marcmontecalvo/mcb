@@ -13,6 +13,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import com.vulpine.mcb.core.arena.kit.KitLibrary;
 import com.vulpine.mcb.core.arena.standings.Fit;
+import com.vulpine.mcb.core.arena.standings.PlainText;
 import com.vulpine.mcb.core.arena.standings.Seg;
 import com.vulpine.mcb.core.arena.standings.SeriesBoard;
 import com.vulpine.mcb.core.arena.standings.SeriesRecord;
@@ -707,9 +708,12 @@ public final class ArenaRuntime {
         if (series.of() < 2) return;
         var drawn = SeriesBoard.draw(series);
         seriesBoard(arena).show(drawn.title(), drawn.lines());
+        LOG.info("series {} board: {}", series.id(), PlainText.board(drawn));
         var level = levelOf(record.dimension());
         if (level != null && (series.finished() || match.state() == ArenaMatch.State.STOPPED)) {
-            tell(level, List.of(), SeriesStandings.table(series));
+            var table = SeriesStandings.table(series);
+            int heard = tell(level, List.of(), table);
+            LOG.info("series {} standings, told to {} player(s): {}", series.id(), heard, PlainText.table(table));
         }
     }
 

@@ -345,6 +345,10 @@ public final class ArenaLogicTest {
 
     /** Damage dealt and taken, healing done and downs, per participant. */
     private static void stats() {
+        check(ArenaLogic.healthLost(20f, 13f, 0.5f, false) == 6.5f, "a hit costs the health and absorption it took");
+        check(ArenaLogic.healthLost(8f, 0f, 0f, true) == 8f, "a killing blow costs what was left");
+        check(ArenaLogic.healthLost(8f, 20f, 0f, true) == 8f, "also when dying refilled the health (Carpet's fake player)");
+        check(ArenaLogic.healthLost(8f, 20f, 0f, false) == 0f, "a gain is not a loss");
         var teamOf = new LinkedHashMap<String, String>();
         teamOf.put("Ann", "red"); teamOf.put("Cy", "red"); teamOf.put("Bot", "blue");
         var tally = new ArenaLogic.Tally(teamOf, List.of("red", "blue"));
@@ -928,6 +932,14 @@ public final class ArenaLogicTest {
         check(pool.returningByTeam().equals(sides(1, 1)) && pool.respawnsLeftByTeam().equals(sides(0, 0)),
                 "returning and remaining maps per team");
         check(pool.anyReturning() && pool.padSlot("MCBot") == 1 && pool.padSlot("Unknown") == 0, "returning flag and pad slots");
+
+        // the winner sent to the exit when the match ends is out of the arena, not eliminated
+        var ended = new ArenaRespawns(ArenaRespawns.Config.ELIMINATION, duelTeams(List.of("Ann"), List.of("Bob")), java.util.Set.of(), 40);
+        ended.onDeath("Ann", 50, "Bob");
+        var endedTeams = (java.util.Map<?, ?>) ended.statusSnapshot(Map.of("Ann", false, "Bob", false), 70).get("teams");
+        check(((java.util.Map<?, ?>) endedTeams.get("red")).get("eliminated").equals(1), "the dead player is eliminated: " + endedTeams);
+        check(((java.util.Map<?, ?>) endedTeams.get("blue")).get("eliminated").equals(0)
+                && ((java.util.Map<?, ?>) endedTeams.get("blue")).get("alive").equals(0), "the winner who left is not: " + endedTeams);
 
         // 7) Countdown polling, death-screen timeout, player-mode board, coop helper, edge cases
         rejects(() -> ArenaRespawns.Mode.parse(null), "bad_request", "null mode");

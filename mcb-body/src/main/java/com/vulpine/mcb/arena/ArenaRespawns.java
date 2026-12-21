@@ -488,7 +488,7 @@ public final class ArenaRespawns {
                     if (e == null) continue;
                     if (e.state == ParticipantState.RETURNING) returning++;
                     else if (e.state == ParticipantState.ALIVE && Boolean.TRUE.equals(liveInArena.get(name))) alive++;
-                    else eliminated++;
+                    else if (e.state != ParticipantState.ALIVE) eliminated++;  // alive but gone from the arena: neither
                 }
                 var t = new LinkedHashMap<String, Object>();
                 t.put("alive", alive);

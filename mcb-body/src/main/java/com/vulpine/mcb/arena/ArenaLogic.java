@@ -420,6 +420,14 @@ public final class ArenaLogic {
     }
 
     /**
+     * What a hit cost: the health and absorption before it, less what is left. A death leaves nothing, whatever the
+     * health says afterwards: Carpet's fake player sets its own back to 20 inside {@code die}, before the hit returns.
+     */
+    public static float healthLost(float before, float health, float absorption, boolean died) {
+        return died ? before : Math.max(0f, before - Math.max(0f, health) - absorption);
+    }
+
+    /**
      * A match's tally: kills (wave mobs per participant, and so per team; in a team match, enemy players), downs, and the
      * health each participant took off enemies and wave mobs (dealt), lost (taken) and gave back to themselves and their
      * team (healing). {@code teamOf}: every participant's team, "" in co-op; {@code teams}: the teams in plan order.

@@ -154,7 +154,8 @@ covers 1v1, 8v8, and 50 mobs against 7 players. Python sends no layout and does 
   a draws line; in co-op, the matches won and everyone's kills. The next match's start takes it down.
 - **At the series' end** (the last match played, or a series match that ended `stopped`) the mod
   sends everyone's totals to chat in the same table, under "duel · final standings" and the score
-  "Red 3 · Blue 2 · 1 draw" (or "Won 3 of 5"; "stopped after 3 of 5" when it ended early). A series
+  "Red 3 · Blue 2 · 1 draw" (or "Won 3 of 5"; "stopped after 3 of 5" when it ended early). The server
+  log keeps each series board and the standings as text (`series <id> board: ...`, `PlainText`). A series
   that Python abandons (a human or bot never ready for the next match) draws no final table: the
   mod cannot tell it from a pause.
 - **The totals are reported**, not recomputed by Python: `arena_status`'s `match.series` and the
@@ -169,7 +170,8 @@ What counts (`ArenaLogic.Tally`, fed by `LivingStatsMixin` and `HealEffectMixin`
 
 - **Dealt and taken.** A hit is the health plus absorption the entity really lost across
   `LivingEntity.hurtServer`, so armour, enchantments, a blocked blow and overkill are already
-  counted (a killing blow counts what was left).
+  counted (a killing blow counts what was left, also for a Carpet fake player, which refills its health
+  inside `die`: `ArenaLogic.healthLost`).
   - It is *taken* by a participant, whoever hit them.
   - It is *dealt* by a participant (`DamageSource.getEntity`, so an arrow or a thrown trident or
     potion is its owner's) only to a wave mob or an enemy.

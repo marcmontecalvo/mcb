@@ -142,7 +142,7 @@ final standings at the end, and reports the series in `arena_status`. One `fit` 
 go. Deleted: `standings.py` and the hunt's board and recap calls. Live check: a three-match duel series shows the
 series board between matches and the final standings in chat.
 
-**Done (branch `arena/slice3-standings`, protocol 12).** Decisions:
+**Done and checked live (protocol 12; series `20261221T011815Z`).** Decisions:
 - The pure part is `mcb-core/arena` (`core.arena.standings`: records, `Fit`, `Palette`, `MatchBoard`, `Recap`,
   `SeriesRecord`, `SeriesBoard`, `SeriesStandings`), no Minecraft types, 80% line gate (100% held). `ArenaLogic` and
   `ArenaRecap` keep only what touches the game.

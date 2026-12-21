@@ -1109,7 +1109,9 @@ in the slice (parity rows 60-63):
 
 ## The mod keeps a series and its standings (December 20, arena slice 3)
 
-Offline built and tested; the live check on the arena server is pending.
+Checked live on the arena server (`20261221T011815Z`, a three-match duel of MCBot and MCBot2, blue 3-0): the board read
+"1 of 3 played", "2 of 3 played" and "final", the standings went to both players' chat, and the results file's totals
+are the mod's. The bots waited 8 s between matches, as people readying up do: the next start clears a board still to come.
 
 - **What the mod does.** `arena_start`'s `series` is `{id, match, of}` (protocol 12). The mod keeps one record per id
   (`SeriesRecord`), adds each finished match to it with every player's tally, puts the series board on the lobby
@@ -1118,9 +1120,14 @@ Offline built and tested; the live check on the arena server is pending.
   wins, draws, runs and each player's totals.
 - **Where it lives.** `mcb-core/arena`, package `com.vulpine.mcb.core.arena.standings` (`Fit`, `Palette`,
   `MatchBoard`, `Recap`, `SeriesRecord`, `SeriesBoard`, `SeriesStandings`): no Minecraft types, one `fit` for every
-  board. 63 JUnit tests, 100% of the package's lines (gate 80%).
+  board. 66 JUnit tests, 100% of the package's lines (gate 80%).
 - **What Python lost.** `mclab/arena/standings.py`, the hunt's board and recap calls, `ArenaClient.recap`, the
   `arena_recap` op and `ArenaRecap`/`ArenaRecapTest`. `arena_board` stayed for the lobby's sidebar and takes
   `sections`. The hunt's results file reads `summary.players` and each row's `series` from the mod.
-- **Evidence.** `ArenaLogicTest` (request shapes), `SeriesRecordTest`, `SeriesBoardTest`, `SeriesStandingsTest`,
+- **Found by the live check.** A bot's killing blow was missing from damage dealt and taken in every match: Carpet sets
+  a fake player's health back to 20 inside `die`, before the hit returns, so the hit looked like a gain (40.5 dealt over
+  three kills; 64.5 now, the bots' own count). `LivingStatsMixin` notes the death, `ArenaLogic.healthLost` does the sum.
+  `arena_status` also counted a winner who had left the arena as `eliminated`; now they are in neither count. The server
+  log keeps each series board and the standings as text (`PlainText`).
+- **Evidence.** `ArenaLogicTest` (request shapes, lost health, the counts), `PlainTextTest`, `SeriesRecordTest`, `SeriesBoardTest`, `SeriesStandingsTest`,
   `test_arena_hunt`, `test_arena`. Parity row 65 in `migration/FIX_PARITY_MATRIX_2026-12-07.md`.
