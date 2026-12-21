@@ -21,7 +21,7 @@ Because of the 0.8 rule a sneaking body (0.294) cannot sprint, and Swift Sneak I
 
 ## On-foot formulas (as simulated, vanilla per tick)
 
-- Ground acceleration: walk 0.1, sprint 0.13, times the move vector, times (0.6 / friction)^3 is folded into the slipperiness model: velocity *= 0.6 * 0.91 on ground, 0.91 in air.
+- Ground: acceleration along the look is 0.1 walking, 0.13 sprinting, times the move vector; then velocity *= 0.6 * 0.91 (0.91 in the air, block slipperiness replaces the 0.6).
 - Air acceleration: 0.02 walking, 0.025999999 sprinting.
 - Jump: vy = 0.42 (max with current); sprint jump adds 0.2 along the look; jump delay 10 ticks.
 - Gravity: vy = (vy - 0.08) * 0.98.
