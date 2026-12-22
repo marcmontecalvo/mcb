@@ -338,4 +338,42 @@ class BlockEffectsTest {
         assertEquals(0, player.vx(), 1e-9);
         assertEquals(0, player.vz(), 1e-9);
     }
+
+    // ---- beds, shelf mushrooms and berry bushes -----------------------------------------------------
+
+    private void bouncesAt(String block, double restitution) {
+        floor(block);
+        player.place(.5, 70, .5);
+        player.velocity(0, 0, 0);
+        double wanted, y;
+        do {
+            wanted = player.vy();
+            y = player.y();
+            player.tick(Controls.STOP);
+        } while (!player.onGround());
+        double ratio = (player.y() - y) / wanted;
+        double bounce = (ratio * GRAVITY - wanted) * (1 + ratio * (DRAG - 1)) * restitution;
+        assertEquals((bounce - GRAVITY) * DRAG, player.vy(), 1e-6);
+    }
+
+    @Test
+    void aBedBouncesThreeQuartersOfTheFall() {
+        bouncesAt("minecraft:red_bed", .75);
+    }
+
+    @Test
+    void aShelfMushroomBouncesThreeQuartersOfTheFall() {
+        bouncesAt("minecraft:shelf_mushroom", .75);
+    }
+
+    @Test
+    void aBerryBushHoldsTheNextMove() {
+        floor("minecraft:stone");
+        world.fill(new Box(new Cell(0, 64, 0), new Cell(1, 64, 0)), "minecraft:sweet_berry_bush");
+        player.tick(Controls.STOP);
+        player.velocity(.1, 0, 0);
+        player.tick(Controls.STOP);
+        assertEquals(.5 + .1 * .8, player.x(), 1e-6);
+        assertEquals(0, player.vx(), TOLERANCE);
+    }
 }

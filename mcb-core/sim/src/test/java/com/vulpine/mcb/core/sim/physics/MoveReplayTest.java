@@ -65,6 +65,12 @@ class MoveReplayTest {
     }
 
     @Test
+    void jumpBoostAddsABlockOfSafeFallForEachLevel() {
+        var still = held(30, MoveScript.Held.NONE);
+        assertEquals(15, after(74, still, java.util.Map.of("jump_boost", 1)).health(), 1e-9);
+    }
+
+    @Test
     void blindnessStopsASprint() {
         var run = held(10, new MoveScript.Held(1, 0, 0, false, true, false, false));
         assertTrue(after(64, run, java.util.Map.of()).sprinting());

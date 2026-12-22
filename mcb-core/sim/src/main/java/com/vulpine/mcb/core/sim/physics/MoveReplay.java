@@ -151,6 +151,8 @@ public final class MoveReplay {
                 default -> throw new IllegalArgumentException("unknown effect in a script header: " + name);
             }
         });
+        // the effect raises the safe fall distance attribute by one block a level
+        if (effects.containsKey("jump_boost")) fall = fall.withSafeFall(fall.safeFall() + effects.get("jump_boost") + 1);
         if (effects.containsKey("slow_falling")) fall = fall.withSlowFalling(true);
         if (effects.containsKey("resistance")) fall = fall.withResistance(effects.get("resistance") + 1);
         body.fallBody(fall);

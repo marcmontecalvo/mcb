@@ -90,9 +90,17 @@ final class BlockEffects {
      * the body sneaks; {@code wanted} is the vertical move asked for, {@code moved} what the collision allowed.
      */
     double bounce(double wanted, double moved, String block) {
-        if (!"minecraft:slime_block".equals(block) || body.sneaking() || -wanted <= GRAVITY) return 0;
+        double restitution = restitution(block);
+        if (restitution == 0 || body.sneaking() || -wanted <= GRAVITY) return 0;
         double ratio = moved / wanted;
-        return (ratio * GRAVITY - wanted) * (1 + ratio * (AIR_DRAG - 1));
+        return (ratio * GRAVITY - wanted) * (1 + ratio * (AIR_DRAG - 1)) * restitution;
+    }
+
+    /** The block bounceRestitution (26.3): slime gives the whole fall back, beds and shelf mushrooms three quarters. */
+    private static double restitution(String block) {
+        if (block == null) return 0;
+        if ("minecraft:slime_block".equals(block)) return 1;
+        return block.endsWith("_bed") || "minecraft:shelf_mushroom".equals(block) ? .75 : 0;
     }
 
     /** Called in water or lava each tick, before the move: a flowing fluid pushes the body (EntityFluidInteraction). */

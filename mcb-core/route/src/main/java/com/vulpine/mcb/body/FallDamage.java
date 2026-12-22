@@ -48,6 +48,10 @@ public final class FallDamage {
             return new Body(health, absorption, safeFall, multiplier, protection, resistance, on);
         }
 
+        public Body withSafeFall(double blocks) {
+            return new Body(health, absorption, blocks, multiplier, protection, resistance, slowFalling);
+        }
+
         public Body withResistance(int levels) {
             return new Body(health, absorption, safeFall, multiplier, protection, levels, slowFalling);
         }

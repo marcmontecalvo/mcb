@@ -32,11 +32,12 @@ public final class PlayerPhysics extends Mover {
     private boolean sneaking, sprinting, jumped;
     private int jumpDelay;
     private boolean wasGrounded;
-    private boolean inWeb;
+    private boolean inWeb, inBush;
     /** Entity.baseTick: wasEyeInWater is last tick's eye flag, so a swim starts a tick after the eyes go under. */
     private boolean eyeUnder, wasEyeUnder, wasWasEyeUnder;
     /** Cobweb's stuck multiplier (0.25, 0.05, 0.25): the next move is scaled and the velocity then zeroed. */
     private static final double[] COBWEB = {.25, .05, .25};
+    private static final double[] BERRY_BUSH = {.800000011920929, .75, .800000011920929};
     private double damage, sprinted, swum, fallTaken, hurtTotal;
     /** The height the burst it rides hit it at, {@link #NOWHERE} when it rides none: a fall counts in full. */
     private double launchedFrom = NOWHERE;
@@ -79,7 +80,7 @@ public final class PlayerPhysics extends Mover {
     @Override
     protected double[] stuck() {
         double[] snow = powder == null ? null : powder.stuck();
-        return snow != null ? snow : inWeb ? COBWEB : null;
+        return snow != null ? snow : inWeb ? COBWEB : inBush ? BERRY_BUSH : null;
     }
 
     /** Elytra, rockets and Riptide. */
@@ -266,7 +267,9 @@ public final class PlayerPhysics extends Mover {
         powder.end(world().count("minecraft:powder_snow", x(), y(), z(), WIDTH / 2, HEIGHT));
         // WebBlock.entityInside: a body in a cobweb is stuck for its next move and the fall is forgiven
         inWeb = world().count("minecraft:cobweb", x(), y(), z(), WIDTH / 2, HEIGHT) > 0;
-        if (inWeb) forgiveFall();
+        // SweetBerryBushBlock.entityInside: the same, held less
+        inBush = world().count("minecraft:sweet_berry_bush", x(), y(), z(), WIDTH / 2, HEIGHT) > 0;
+        if (inWeb || inBush) forgiveFall();
         double travelled = Math.hypot(x() - fromX, z() - fromZ);
         if (inWater()) swum += travelled;
         else if (sprinting && onGround()) sprinted += travelled;
