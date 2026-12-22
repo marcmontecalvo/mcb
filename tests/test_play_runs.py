@@ -1356,3 +1356,13 @@ def test_the_schema_offers_roles_and_presets(arenas):
     assert props["player_roles"]["format"] == "role_map"
     presets = {"raid", "raid-iron", "raid-diamond", "raid-mobility"}
     assert set(props["role_preset"]["enum"]) >= presets
+
+
+def test_the_arena_instance_defaults_to_arena_and_follows_an_arena_tag():
+    assert pr.arena_instance({}) == "arena"
+    assert pr.arena_instance({"MCLAB_ARENA_INSTANCE": "arena-dash"}) == "arena-dash"
+
+
+def test_the_arena_instance_refuses_a_name_that_hosts_no_lobby():
+    with pytest.raises(ValueError, match="arena-<tag>"):
+        pr.arena_instance({"MCLAB_ARENA_INSTANCE": "play"})

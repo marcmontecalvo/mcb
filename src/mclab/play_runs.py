@@ -56,9 +56,24 @@ MAX_PLAYERS = 16  # 8v8
 WHERE_TTL_S = 10.0  # the arena list is asked of the arena server at most this often
 ONLINE_TIMEOUT_S = 2.0  # a stopped arena server must not hang the wizard
 
+
 # The game servers, and which one each family of run drives.
-SERVERS = ("play", "arena")
-FAMILY_SERVER = {"arena": "arena", "combat": "play"}
+def arena_instance(env: dict | None = None) -> str:
+    """The arena server's instance: ``arena``, or ``MCLAB_ARENA_INSTANCE`` (an
+    ``arena-<tag>`` copy a thread runs beside the shared one; it hosts a lobby too)."""
+    from mclab import paths
+
+    name = (os.environ if env is None else env).get("MCLAB_ARENA_INSTANCE") or "arena"
+    if not paths.is_arena_instance(name):
+        raise ValueError(
+            f"MCLAB_ARENA_INSTANCE {name!r} must be 'arena' or 'arena-<tag>'"
+        )
+    return name
+
+
+ARENA_SERVER = arena_instance()
+SERVERS = ("play", ARENA_SERVER)
+FAMILY_SERVER = {"arena": ARENA_SERVER, "combat": "play"}
 
 # run.<field> -> family; every one is None/False by default (run_config.RunSettings)
 MATERIALS = ("weapon_material", "armor_material")
