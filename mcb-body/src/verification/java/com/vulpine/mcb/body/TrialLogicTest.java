@@ -173,7 +173,8 @@ public final class TrialLogicTest {
 
         // a boss scene only on the play instance
         check(TrialLogic.bossSceneRefusal("play") == null, "the play instance may stage a boss scene");
-        for (var other : new String[] {"lab", "arena", "", null}) {
+        check(TrialLogic.bossSceneRefusal("play-boss") == null, "a play-prefixed instance may stage a boss scene");
+        for (var other : new String[] {"lab", "arena", "abil", "display", "playground", "", null}) {
             check("not_allowed".equals(TrialLogic.bossSceneRefusal(other)), "boss scene refused on " + other);
         }
 

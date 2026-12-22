@@ -40,9 +40,9 @@ final class TrialLogic {
         throw bad();
     }
 
-    /** The play instance alone may stage a boss scene (the lab and arena servers never): null allows it. */
+    /** The play instance (or a play-named copy of it) alone may stage a boss scene (the lab and arena servers never): null allows it. */
     static String bossSceneRefusal(String instance) {
-        return "play".equals(instance) ? null : "not_allowed";
+        return instance != null && ("play".equals(instance) || instance.startsWith("play-")) ? null : "not_allowed";
     }
     /**
      * The scene a boss_scene request stages: only the wither has one so far (the pit); the dragon's is built with
