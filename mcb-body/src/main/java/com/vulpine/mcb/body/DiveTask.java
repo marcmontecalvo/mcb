@@ -30,6 +30,8 @@ final class DiveTask implements BodyEntity.Task {
     private final double tx, ty, tz;
     private final DiveLogic.Dive dive;
     private final float healthBefore;
+    private final AirStrike strike;
+    private boolean forward;
     private int ticks, releasedAt = -1;
     private double releasedHeight, releasedFall;
     private double startX, startZ, lastGap = Double.NaN;
@@ -38,8 +40,8 @@ final class DiveTask implements BodyEntity.Task {
     /** A look every few ticks (height over the target, flat gap, vertical and flat speed, phase), for a dive that went wrong. */
     private final StringBuilder trace = new StringBuilder();
 
-    private DiveTask(long sequence, double tx, double ty, double tz, DiveLogic.Dive dive, float healthBefore) {
-        this.sequence = sequence; this.tx = tx; this.ty = ty; this.tz = tz; this.dive = dive; this.healthBefore = healthBefore;
+    private DiveTask(long sequence, double tx, double ty, double tz, DiveLogic.Dive dive, float healthBefore, AirStrike strike) {
+        this.strike = strike; this.sequence = sequence; this.tx = tx; this.ty = ty; this.tz = tz; this.dive = dive; this.healthBefore = healthBefore;
     }
 
     static DiveTask start(ServerPlayer player, JsonObject request, long sequence) {
@@ -51,7 +53,7 @@ final class DiveTask implements BodyEntity.Task {
         if (BodyEntity.carried(player, MACE) == null) throw new BodyActions.Fail("no_mace");
         var dive = new DiveLogic.Dive(room(player), drop);
         if (dive.phase() == DiveLogic.Phase.GIVEN_UP) throw new BodyActions.Fail(dive.why());
-        return new DiveTask(sequence, tx, ty, tz, dive, player.getHealth());
+        return new DiveTask(sequence, tx, ty, tz, dive, player.getHealth(), AirStrike.of(player, request, tx, tz));
     }
 
     /** Open blocks over the body's head, up to {@link #SKY}. */
@@ -117,8 +119,11 @@ final class DiveTask implements BodyEntity.Task {
         lastX = player.getX(); lastZ = player.getZ();
         jump = false;
         if (releasedAt >= 0) {
-            holdMace(player);
-            return player.onGround() ? "done" : null;
+            if (strike == null) { holdMace(player); return player.onGround() ? "done" : null; }
+            forward = false;
+            boolean down = strike.step(player);
+            forward = strike.forward() > 0;
+            return down || player.onGround() ? "done" : null;
         }
         var view = new DiveLogic.View(player.onGround(), player.isFallFlying(), wornElytra(player) != null,
                 count(player, DiveLogic.ROCKET), player.getY() - ty, gap, player.getDeltaMovement().y, Math.max(0, closing));
@@ -153,8 +158,8 @@ final class DiveTask implements BodyEntity.Task {
     }
 
     @Override public BodyRuntime.Controls controls(ServerPlayer player, int tick) {
-        if (!jump) return null;
-        return new BodyRuntime.Controls("native-dive", tick, tick, tick + 2, 2, 0, 0, 0, 0, true,
+        if (!jump && !forward) return null;
+        return new BodyRuntime.Controls("native-dive", tick, tick, tick + 2, 2, forward ? 1 : 0, 0, 0, 0, jump,
                 false, false, false, false, false, false, player.getInventory().getSelectedSlot());
     }
 
@@ -168,6 +173,7 @@ final class DiveTask implements BodyEntity.Task {
         out.put("flight", dive.flight());
         out.put("health_lost", Math.round((healthBefore - player.getHealth()) * 10) / 10.0);
         out.put("trace", trace.toString());
+        if (strike != null) strike.report(out);
         return out;
     }
 

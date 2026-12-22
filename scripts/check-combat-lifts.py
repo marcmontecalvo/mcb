@@ -164,6 +164,81 @@ def dive_rows(bridge):
     return rows
 
 
+COW = "minecraft:cow"
+WATER_BUCKET = "minecraft:water_bucket"
+
+
+def strike_rows(bridge, lift):
+    """The lift ending in a mace blow on a cow it flies at, then a deliberate miss it must survive.
+
+    The hit row: the cow stands where the lift lands; passes when the blow struck and the body kept its health
+    (a mace blow forgives the fall). The miss row: the cow stands 14 blocks off the landing, the body carries a
+    water bucket and no Resistance; passes when the water went down and the body lived.
+    """
+    rows = []
+    for case, cow_x in (("hit", 6), ("miss", 14)):
+        name = f"{lift} strike {case}"
+        try:
+            if not bridge.http("/state").get("body"):
+                spawn_ready(bridge)
+            kit(
+                bridge,
+                at=list(HOME),
+                home=True,
+                clear=[24, 6, 24] if lift == "dive" else [24, 6, 24],
+                summon=[{"entity": COW, "offset": [cow_x, 0, 0]}],
+            )
+            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            if lift == "riptide":
+                pool(bridge)  # after the kit's clear, which would wipe it
+                items = [
+                    {
+                        "item": TRIDENT,
+                        "count": 1,
+                        "enchantments": {"minecraft:riptide": 3},
+                    },
+                    {"item": MACE, "count": 1},
+                    {"item": WATER_BUCKET, "count": 1},
+                ]
+                got_args = {"mob": COW}
+            else:
+                items = [
+                    {"item": "minecraft:elytra", "count": 1},
+                    {"item": "minecraft:firework_rocket", "count": 8},
+                    {"item": MACE, "count": 1},
+                    {"item": WATER_BUCKET, "count": 1},
+                ]
+                got_args = {
+                    "mob": COW,
+                    "x": HOME[0] + 6 + 0.5,
+                    "y": float(HOME[1]),
+                    "z": HOME[2] + 0.5,
+                }
+            give(bridge, items)
+            got = call(bridge, lift, timeout=60, **got_args)
+        except Exception as error:  # noqa: BLE001 - a failed row must not end the check
+            rows.append({"case": name, "pass": False, "detail": f"bot lost: {error}"})
+            continue
+        finally:
+            try:
+                kit(bridge, clear=[24, 6, 24])  # a cow left behind fails the next reset
+            except Exception:  # noqa: BLE001
+                pass
+        done = got["type"] == f"{lift}_done"
+        if case == "hit":
+            ok = done and got.get("struck") is True and got.get("health_lost", 99) <= 2
+        else:
+            ok = done and got.get("struck") is False and got.get("health_lost", 99) <= 8
+        rows.append(
+            {
+                "case": name,
+                "pass": ok,
+                "detail": f"{got['type']}: { {k: v for k, v in got.items() if k not in ('inventory', 'trace')} }",
+            }
+        )
+    return rows
+
+
 @script_run("check-combat-lifts")
 def main():
     only = os.environ.get("COMBAT_LIFT") or None  # "riptide" or "dive"
@@ -178,6 +253,8 @@ def main():
                 rows += riptide_rows(bridge)
             if only in (None, "dive"):
                 rows += dive_rows(bridge)
+            if only in ("riptide-strike", "dive-strike"):
+                rows += strike_rows(bridge, only.split("-")[0])
         except Exception as error:  # noqa: BLE001 - a crash is a failing row, kept
             record_crash(folder, rows, error)
         finally:
