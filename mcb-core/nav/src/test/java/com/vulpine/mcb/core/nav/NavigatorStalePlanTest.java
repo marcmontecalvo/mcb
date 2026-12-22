@@ -45,9 +45,9 @@ class NavigatorStalePlanTest {
         assertEquals(0, rig.count("plan_finished"), "still searching");
     }
 
-    /** Past the flood that rules out an unreachable goal (sliced by the deadline too, and first): the search itself runs. */
+    /** Past the flood and the estimate's fields (sliced by the deadline too, and first): the search itself has run a while. */
     private static void searchBegun(NavRig rig) {
-        for (int i = 0; i <= com.vulpine.mcb.body.RoutePlanner.FLOOD_MAX_SLICES; i++) rig.tick();
+        while (rig.nav.expanded() < 500 && rig.now < 600) rig.tick();
         assertEquals(0, rig.count("plan_finished"), "still searching");
     }
 

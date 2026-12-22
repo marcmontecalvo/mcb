@@ -34,6 +34,11 @@ final class Following {
     private static final String HURT = "route_drop_hurts";
     /** An edit not made, or not made to its end: somebody owns its cells now. */
     static final String TAKEN = GoToAction.CELLS_TAKEN;
+    /**
+     * A walk whose place moved leaves its route within this many steps: about 1.5 s at a sprint, longer than a search to
+     * a place in sight takes at 10 ms a tick, and little to walk back when the new way leaves the old one early.
+     */
+    private static final int TURN_REACH = 8;
     private final Env env;
     private final Breathing breathing;
     private final Prefetching prefetching;
@@ -392,6 +397,33 @@ final class Following {
         w.favored = w.feed.nodes();
         w.dropPrefetch("cut"); // searched from an end the route no longer has
         return false;
+    }
+
+    /**
+     * The walk heads for another place now: the running route is cut where it comes nearest that place, a few steps on,
+     * and the motor is given the shorter way without a stop. False, nothing changed, when the way there leads back.
+     */
+    boolean turnAhead(Walk w, Frame f) {
+        MotorStatus s = env.ports.motor().status();
+        if (!s.id().equals(w.orderId) || s.state() != MotorStatus.State.FOLLOWING) return false;
+        int passed = w.from + Math.max(0, s.nextIndex() - 1);
+        int junction = w.feed.junction(passed, TURN_REACH, w.destination().centre());
+        if (junction < 0) return false;
+        RouteFeed cut = w.feed.cutAt(junction);
+        if (junction != w.to) {
+            RouteFeed.Walk way = (RouteFeed.Walk) cut.next(passed);
+            RouteOrder order = Orders.route(env.id("route"), way.points(), w.rules, f.body);
+            if (!env.ports.motor().startRoute(order).isEmpty()) return false;
+            walked(w, w.lastNext, s.nextIndex());
+            w.order(Walk.Kind.ROUTE, order.id());
+            w.index = w.from = way.from();
+            w.to = way.to();
+        }
+        w.feed = cut;
+        w.favored = cut.nodes();
+        env.emit("route_turned", "route_id", w.orderId, "from", passed, "junction", Orders.text(cut.last()),
+            "goal", w.destination().centre().text());
+        return true;
     }
 
     /** One planner over the live world for every edge one tick asks about: its cell cache is read once. */

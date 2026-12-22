@@ -42,7 +42,14 @@ class DemoScenariosTest {
         for (Bench.Row row : r.rows()) {
             assertTrue(row.done(), r.table());
             assertEquals(Bench.Row.class, row.getClass());
-            assertTrue(row.result().failures().keySet().stream().allMatch(SimReasons.NO_SPOT::equals), r.table());
+            // Two bodies share the third patch: one can stand on the other's ray, or reach a cell the
+            // other just broke. The job then takes another cell. Alone, or with a patch each, never.
+            boolean shares = row.bodies() == 2;
+            Set<String> allowed = shares
+                ? Set.of(SimReasons.NO_SPOT, SimReasons.ENTITY_IN_WAY, SimReasons.NOTHING_TO_BREAK)
+                : Set.of(SimReasons.NO_SPOT);
+            assertTrue(allowed.containsAll(row.result().failures().keySet()), r.table());
+            assertTrue(row.result().failures().values().stream().mapToInt(Integer::intValue).sum() <= 3, r.table());
         }
     }
 
