@@ -86,11 +86,14 @@ final class MoveRecorder {
     static MoveScript.Setup setup(ServerPlayer player) {
         var effects = new LinkedHashMap<String, Integer>();
         var ticks = new LinkedHashMap<String, Integer>();
-        Map.of("speed", MobEffects.SPEED, "slowness", MobEffects.SLOWNESS, "jump_boost", MobEffects.JUMP_BOOST,
-                "levitation", MobEffects.LEVITATION, "slow_falling", MobEffects.SLOW_FALLING,
-                "dolphins_grace", MobEffects.DOLPHINS_GRACE, "blindness", MobEffects.BLINDNESS,
-                "resistance", MobEffects.RESISTANCE).entrySet().stream().sorted(Map.Entry.comparingByKey())
-                .forEach(e -> effect(effects, ticks, e.getKey(), player.getEffect(e.getValue())));
+        effect(effects, ticks, "speed", player.getEffect(MobEffects.SPEED));
+        effect(effects, ticks, "slowness", player.getEffect(MobEffects.SLOWNESS));
+        effect(effects, ticks, "jump_boost", player.getEffect(MobEffects.JUMP_BOOST));
+        effect(effects, ticks, "levitation", player.getEffect(MobEffects.LEVITATION));
+        effect(effects, ticks, "slow_falling", player.getEffect(MobEffects.SLOW_FALLING));
+        effect(effects, ticks, "dolphins_grace", player.getEffect(MobEffects.DOLPHINS_GRACE));
+        effect(effects, ticks, "blindness", player.getEffect(MobEffects.BLINDNESS));
+        effect(effects, ticks, "resistance", player.getEffect(MobEffects.RESISTANCE));
         return new MoveScript.Setup(player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA),
                 level(player, Enchantments.DEPTH_STRIDER, EquipmentSlot.FEET), level(player, Enchantments.RIPTIDE, EquipmentSlot.MAINHAND),
                 level(player, Enchantments.FEATHER_FALLING, EquipmentSlot.FEET), player.getFoodData().getFoodLevel(),
@@ -107,7 +110,7 @@ final class MoveRecorder {
         return held.getCount() == 1 ? held.getUseDuration(player) : 0;
     }
 
-    private static void effect(Map<String, Integer> into, Map<String, Integer> ticks, String name,
+    private static void effect(java.util.Map<String, Integer> into, java.util.Map<String, Integer> ticks, String name,
                                net.minecraft.world.effect.MobEffectInstance effect) {
         if (effect == null) return;
         into.put(name, effect.getAmplifier());

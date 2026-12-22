@@ -249,7 +249,8 @@ public final class PlayerPhysics extends Mover {
     /** One tick of motion under these controls. */
     public void tick(Controls controls) {
         double fromX = x(), fromY = y(), fromZ = z();
-        powder.begin();
+        // a body placed inside powder snow is stuck on its very first move (no earlier tick has set it)
+        powder.begin(world().count("minecraft:powder_snow", x(), y(), z(), WIDTH / 2, HEIGHT));
         impulses.apply();
         if (jumpDelay > 0) jumpDelay--;
         // live recordings (head-bump, honey-jump) rejump the tick after landing, however few ticks the hop took: landing ends the delay
@@ -367,19 +368,23 @@ public final class PlayerPhysics extends Mover {
         if (sneaking && inWater()) vy -= SNEAK_SINK;
     }
 
+    /**
+     * The walking-speed attribute before the potion multipliers: Soul Speed and the frost add to the base value, then a
+     * sprint multiplies it.
+     */
+    double baseSpeed() {
+        return (WALK + blocks.speedBonus() + powder.speedBonus()) * (sprinting ? SPRINT_BOOST : 1);
+    }
+
     private void walk(double forward, double strafe, boolean jumpHeld) {
         boolean grounded = onGround();
         float friction = (grounded ? (float) blocks.friction(GROUND_FRICTION) : 1) * FRICTION;
-        // flat bonuses join the attribute before the sprint and potion multipliers
-        double attribute = grounded ? WALK + blocks.speedBonus() : WALK;
-        float speed = (float) (attribute * (sprinting ? SPRINT_BOOST : 1) * blocks.speedFactor() * potions.speedFactor() * powder.speedFactor());
+        float speed = (float) (baseSpeed() * potions.speedFactor());
         accelerate(forward, strafe, grounded ? blocks.groundSpeed(speed, GROUND_FRICTION) : sprinting ? AIR_SPRINT : AIR_WALK);
-        // powder snow is only climbable for the climb-out below: it has no ladder slide cap (vanilla clamps in handleOnClimbable
-        // for the CLIMBABLE tag alone), so a fast fall enters it at full speed
-        String climbable = climbing();
-        if (climbable != null && !"minecraft:powder_snow".equals(climbable)) holdOn();
+        if (climbing() != null) holdOn();
         moveByVelocity(false, sneaking);
-        if ((horizontalCollision() || jumpHeld) && climbing() != null) vy = CLIMB;
+        // powder snow is not climbable, but a body in leather boots that started the tick inside it climbs out the same way
+        if ((horizontalCollision() || jumpHeld) && (climbing() != null || powder.inPowderSnow() && powder.walksOn())) vy = CLIMB;
         blocks.afterMove();
         vy = potions.gravity(vy, (vy - GRAVITY) * AIR_DRAG);
         vx *= friction;

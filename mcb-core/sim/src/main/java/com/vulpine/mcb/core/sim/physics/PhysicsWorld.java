@@ -19,7 +19,7 @@ import java.util.Set;
 public final class PhysicsWorld {
     private static final Set<String> CLIMBABLE = Set.of("minecraft:ladder", "minecraft:vine", ItemIds.SCAFFOLDING,
         "minecraft:twisting_vines", "minecraft:twisting_vines_plant", "minecraft:weeping_vines", "minecraft:weeping_vines_plant",
-        "minecraft:cave_vines", "minecraft:cave_vines_plant", "minecraft:powder_snow");
+        "minecraft:cave_vines", "minecraft:cave_vines_plant");
     /** The parts of ScaffoldingBlock's shape a body can rest on. */
     private static final Box3 SCAFFOLD_TOP = Box3.px(0, 14, 0, 16, 16, 16), SCAFFOLD_BOTTOM = Box3.px(0, 0, 0, 16, 2, 16);
     private static final double ABOVE = 1e-5;

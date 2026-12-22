@@ -313,6 +313,41 @@ class BlockEffectsTest {
         assertEquals(still - .03, pulled, TOLERANCE);
     }
 
+    @Test
+    void aSinkingBodyMeetsTheColumnFromTheTopDownSoItsSpeedStaysCapped() {
+        // recorded in 26.3: entering a drag column the sink speed settles at 0.3, not 0.3 and then the top's push on top
+        column("minecraft:bubble_column[drag=true]", 66);
+        player.place(.5, 65.5, .5);
+        player.velocity(0, -.5, 0);
+        player.tick(Controls.STOP);
+        assertEquals(-.3, player.vy(), TOLERANCE);
+    }
+
+    @Test
+    void theTopOfAColumnLeavesTheFallToGoOn() {
+        // recorded in 26.3: a body over the top of a column, its feet above the water, keeps the distance it has fallen
+        column("minecraft:bubble_column[drag=false]", 66);
+        player.place(.5, 66.95, .5);
+        player.velocity(0, -.02, 0);
+        player.fallDistance(2);
+        player.tick(Controls.STOP);
+        assertTrue(player.fallDistance() > 2, "kept " + player.fallDistance());
+    }
+
+    // ---- falling into water --------------------------------------------------------------------------
+
+    @Test
+    void theMoveThatEndsInWaterForgivesTheFall() {
+        // recorded in 26.3: the fall is gone on the tick the body enters the water, not the tick after
+        plainWater(66);
+        player.place(.5, 67.2, .5);
+        player.velocity(0, -.5, 0);
+        player.fallDistance(5);
+        player.tick(Controls.STOP);
+        assertTrue(player.y() < 66.8, "entered at " + player.y());
+        assertEquals(0, player.fallDistance(), TOLERANCE);
+    }
+
     // ---- currents ------------------------------------------------------------------------------------
 
     @Test

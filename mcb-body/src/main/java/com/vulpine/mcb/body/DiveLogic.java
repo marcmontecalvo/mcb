@@ -23,6 +23,12 @@ final class DiveLogic {
     static final float PITCH_UP = -90f;
     /** The fall past which a dive is worth the elytra coming off. */
     static final double MIN_FALL = 6;
+    /**
+     * The steepest look of the dive, degrees down. Looking straight at a target from high above is 70 degrees or more,
+     * which turns the glide into a fall that gains almost no flat speed and lands short (live, Dec 22: 3 to 4 blocks
+     * short from 50 high); a shallow glide builds the flat speed, and the release then comes when the fall carries on.
+     */
+    static final float MAX_PITCH = 40f;
     /** Blocks over the target below which the body stops waiting for its release and glides on: too low to fall on it. */
     static final double TOO_LOW = 4;
     /** Flat blocks the body may be short of the target at its release: the drift of {@link SmashLogic} covers them. */
@@ -180,7 +186,7 @@ final class DiveLogic {
                 return new Step(false, false, false, Float.NaN, true, true);
             }
             double pitch = Math.toDegrees(Math.atan2(v.height(), Math.max(v.gap(), 1e-6)));
-            return new Step(false, false, false, (float) Math.min(90, pitch), false, false);
+            return new Step(false, false, false, (float) Math.min(MAX_PITCH, pitch), false, false);
         }
 
         private Step drop(View v) {

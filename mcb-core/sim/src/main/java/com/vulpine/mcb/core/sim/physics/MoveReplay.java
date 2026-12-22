@@ -138,33 +138,9 @@ public final class MoveReplay {
         body.food(setup.food() == 0 ? 20 : setup.food());
         body.crawling(setup.crawling());
         body.fallDistance(setup.fallDistance());
-        applyEffects(body, setup, effects(setup, 0));
-    }
-
-    /** The effects still on the body in tick {@code tick}: the game counts one down before the body travels. */
-    private static Map<String, Integer> effects(MoveScript.Setup setup, int tick) {
-        if (setup.effects() == null) return Map.of();
-        var left = setup.effectTicks() == null ? Map.<String, Integer>of() : setup.effectTicks();
-        var on = new HashMap<String, Integer>(setup.effects());
-        on.keySet().removeIf(name -> left.containsKey(name) && left.get(name) <= tick + 1);
-        return on;
-    }
-
-    /** Takes the effects that have run out by tick {@code tick} off the body. */
-    private static void expire(PlayerPhysics body, MoveScript.Setup setup, int tick) {
-        if (setup == null || setup.effectTicks() == null) return;
-        var on = effects(setup, tick);
-        if (!on.equals(effects(setup, tick - 1))) applyEffects(body, setup, on);
-    }
-
-    private static void applyEffects(PlayerPhysics body, MoveScript.Setup setup, Map<String, Integer> effects) {
-        body.potions().clear();
         body.potions().depthStrider(setup.depthStrider());
-        var fall = FallDamage.Body.HEALTHY;
-        if (setup.featherFalling() > 0) fall = fall.withArmor(List.of(Map.of("minecraft:feather_falling", setup.featherFalling())));
-        for (var effect : effects.entrySet()) {
-            String name = effect.getKey();
-            int amplifier = effect.getValue();
+        var effects = setup.effects() == null ? Map.<String, Integer>of() : setup.effects();
+        effects.forEach((name, amplifier) -> {
             switch (name) {
                 case "speed" -> body.potions().speed(amplifier);
                 case "slowness" -> body.potions().slowness(amplifier);
@@ -173,15 +149,46 @@ public final class MoveReplay {
                 case "slow_falling" -> body.potions().slowFalling(true);
                 case "dolphins_grace" -> body.potions().dolphinsGrace(true);
                 case "blindness" -> body.potions().blindness(true);
-                case "resistance" -> { }  // only falls read it, below
+                case "resistance" -> { }  // only falls read it
                 default -> throw new IllegalArgumentException("unknown effect in a script header: " + name);
             }
-        }
+        });
+        body.fallBody(fallBody(setup, effects));
+    }
+
+    /** What a fall does to the body while {@code effects} are on it. */
+    private static FallDamage.Body fallBody(MoveScript.Setup setup, Map<String, Integer> effects) {
+        var fall = FallDamage.Body.HEALTHY;
+        if (setup.featherFalling() > 0) fall = fall.withArmor(List.of(Map.of("minecraft:feather_falling", setup.featherFalling())));
         // the effect raises the safe fall distance attribute by one block a level
         if (effects.containsKey("jump_boost")) fall = fall.withSafeFall(fall.safeFall() + effects.get("jump_boost") + 1);
         if (effects.containsKey("slow_falling")) fall = fall.withSlowFalling(true);
         if (effects.containsKey("resistance")) fall = fall.withResistance(effects.get("resistance") + 1);
-        body.fallBody(fall);
+        return fall;
+    }
+
+    /**
+     * Takes off the effects that run out before row {@code tick}: vanilla counts an effect down and removes it before
+     * the body travels, so one with n ticks left at the start acts in n - 1 of them.
+     */
+    private static void expire(PlayerPhysics body, MoveScript.Setup setup, int tick) {
+        if (setup == null || setup.effects() == null || setup.effectTicks() == null) return;
+        var left = new HashMap<>(setup.effects());
+        left.keySet().removeIf(name -> setup.effectTicks().getOrDefault(name, Integer.MAX_VALUE) - 1 <= tick);
+        for (var e : setup.effectTicks().entrySet()) {
+            if (e.getValue() - 1 != tick) continue;
+            switch (e.getKey()) {
+                case "speed" -> body.potions().speed(-1);
+                case "slowness" -> body.potions().slowness(-1);
+                case "jump_boost" -> body.potions().jumpBoost(-1);
+                case "levitation" -> body.potions().levitation(-1);
+                case "slow_falling" -> body.potions().slowFalling(false);
+                case "dolphins_grace" -> body.potions().dolphinsGrace(false);
+                case "blindness" -> body.potions().blindness(false);
+                default -> { }
+            }
+            body.fallBody(fallBody(setup, left));
+        }
     }
 
     private static double health(PlayerPhysics body) {

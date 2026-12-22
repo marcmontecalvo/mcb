@@ -24,6 +24,7 @@ final class DiveTask implements BodyEntity.Task {
     static final int TIMEOUT_TICKS = 900;
     /** Blocks of open sky the body looks up for. */
     private static final int SKY = 100;
+    private static final int TRACE_EVERY = 4;
 
     private final long sequence;
     private final double tx, ty, tz;
@@ -34,6 +35,8 @@ final class DiveTask implements BodyEntity.Task {
     private double startX, startZ, lastGap = Double.NaN;
     private boolean jump, rocketLit;
     private double lastX, lastZ;
+    /** A look every few ticks (height over the target, flat gap, vertical and flat speed, phase), for a dive that went wrong. */
+    private final StringBuilder trace = new StringBuilder();
 
     private DiveTask(long sequence, double tx, double ty, double tz, DiveLogic.Dive dive, float healthBefore) {
         this.sequence = sequence; this.tx = tx; this.ty = ty; this.tz = tz; this.dive = dive; this.healthBefore = healthBefore;
@@ -120,6 +123,10 @@ final class DiveTask implements BodyEntity.Task {
         var view = new DiveLogic.View(player.onGround(), player.isFallFlying(), wornElytra(player) != null,
                 count(player, DiveLogic.ROCKET), player.getY() - ty, gap, player.getDeltaMovement().y, Math.max(0, closing));
         var step = dive.next(view);
+        if (ticks % TRACE_EVERY == 1 && trace.length() < 4000) {
+            trace.append(String.format("%d:%s h%.1f g%.1f vy%.2f vh%.2f p%s; ", ticks, dive.phase().name().charAt(0), view.height(), gap,
+                    view.vy(), player.getDeltaMovement().horizontalDistance(), Float.isNaN(step.pitch()) ? "-" : Math.round(step.pitch())));
+        }
         if (dive.phase() == DiveLogic.Phase.GIVEN_UP) return dive.why();
         if (step.wear()) putOn(player);
         jump = step.jump();
@@ -160,6 +167,7 @@ final class DiveTask implements BodyEntity.Task {
         out.put("landed_gap", Math.round(Math.hypot(tx - player.getX(), tz - player.getZ()) * 100) / 100.0);
         out.put("flight", dive.flight());
         out.put("health_lost", Math.round((healthBefore - player.getHealth()) * 10) / 10.0);
+        out.put("trace", trace.toString());
         return out;
     }
 
@@ -170,6 +178,7 @@ final class DiveTask implements BodyEntity.Task {
         out.put("ticks", ticks);
         out.put("height", Math.round((player.getY() - ty) * 100) / 100.0);
         out.put("gap", Math.round(Math.hypot(tx - lastX, tz - lastZ) * 100) / 100.0);
+        out.put("trace", trace.toString());
         return out;
     }
 

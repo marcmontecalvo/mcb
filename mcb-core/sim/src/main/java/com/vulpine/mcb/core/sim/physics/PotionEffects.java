@@ -10,7 +10,6 @@ public final class PotionEffects {
     /** An amplifier that means the effect is not there. */
     public static final int NONE = -1;
 
-    private static final double WALK = .1f, SPRINT = (float) (WALK * (1 + (double) .3f));
     private static final double SPEED_PER_LEVEL = .2f, SLOWNESS_PER_LEVEL = .15f;
     private static final float JUMP_PER_LEVEL = .1f;
     private static final double GRAVITY = .08, SLOW_FALL_GRAVITY = .01, AIR_DRAG = .98f;
@@ -99,9 +98,10 @@ public final class PotionEffects {
 
     /** The swim acceleration in place of {@code base}: Depth Strider blends it toward the body's walking speed. */
     double swimSpeed(double base) {
-        return swimSpeed(base, grip(), body.sprinting() ? SPRINT : WALK);
+        return swimSpeed(base, grip(), body.baseSpeed());
     }
 
+    /** {@code walking} is the walking-speed attribute before the potion multipliers. */
     double swimSpeed(double base, double grip, double walking) {
         float efficiency = efficiency(grip), from = (float) base;
         return efficiency > 0 ? from + ((float) (walking * speedFactor()) - from) * efficiency : base;

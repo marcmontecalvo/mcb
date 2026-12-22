@@ -48,10 +48,10 @@ public final class InputStage {
     }
 
     /**
-     * Whether a wanted jump is the key held down, not one press: a player holds it to swim up (water or lava) and to climb;
-     * one press jumps only off the ground.
+     * Whether a held jump key is kept down for the server: in water, lava or on a ladder it lifts the body with no
+     * ground under it (LivingEntity.aiStep). Elsewhere the body jumps once, from the ground.
      */
-    public static boolean jumpHeld(boolean inWater, boolean inLava, boolean onClimbable) {
+    public static boolean holdsJump(boolean inWater, boolean inLava, boolean onClimbable) {
         return inWater || inLava || onClimbable;
     }
 
