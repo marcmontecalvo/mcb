@@ -649,7 +649,9 @@ public final class AttackJob implements Job {
             case FIGHT -> fought(done);
             case HOP -> {
                 // a refused or lost hop is walked from here; the pearl is not thrown at again at once
-                if (done.status() != Action.Status.DONE) noHopUntil = tick + HOP_RETRY_TICKS;
+                boolean hopped = done.status() == Action.Status.DONE;
+                if (!hopped) noHopUntil = tick + HOP_RETRY_TICKS;
+                step(Map.of("action", "pearl_hop", "ok", hopped));
             }
         }
     }
