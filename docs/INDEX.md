@@ -31,12 +31,12 @@ Each Java unit describes its own interface in `mcb-core/<unit>/API.md`.
 
 | Document | What it holds |
 |---|---|
+| [BUILDING.md](BUILDING.md) | How a schematic becomes blocks: phases, crew, materials, endings |
+| [GATHERING.md](GATHERING.md) | How a team collects items: the shared work pool, deposits, the owner's rules |
 | [SCAFFOLDING.md](SCAFFOLDING.md) | How bodies scaffold and clean up |
 | [BUILD_DEBUGGING.md](BUILD_DEBUGGING.md) | Finding out why a build went wrong |
 | [CREW_MEMORY.md](CREW_MEMORY.md) | What a crew remembers and shares |
 | [design/BODY_AGENDA_2026-12-18.md](design/BODY_AGENDA_2026-12-18.md) | How a body picks its next job |
-| [GATHER_POOL_DESIGN_2026-12-02.md](GATHER_POOL_DESIGN_2026-12-02.md) | One pool of gathering work, shared deposits |
-| [BUILD_AND_GATHER_PLAN_2026-11-01.md](BUILD_AND_GATHER_PLAN_2026-11-01.md) | The original plan |
 
 ## Navigation and movement
 

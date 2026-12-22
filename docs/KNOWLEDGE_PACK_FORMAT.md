@@ -1,8 +1,8 @@
 # Knowledge pack and build file formats (version 1)
 
 Contract between the body's `dump_knowledge` op (producer), the schematic
-converter, the gathering planner and the builder (consumers). Plan:
-[BUILD_AND_GATHER_PLAN_2026-11-01.md](BUILD_AND_GATHER_PLAN_2026-11-01.md).
+converter, the gathering planner ([GATHERING.md](GATHERING.md)) and the builder
+([BUILDING.md](BUILDING.md)) (consumers).
 Change this file first when a format changes, and bump `schema`.
 
 All ids are namespaced strings (`minecraft:oak_planks`). Tags are written with a

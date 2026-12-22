@@ -1020,7 +1020,7 @@ other job to end"). First bullet built Dec 3 (builds only): the nav layer re-pla
 ## Gather work pool, step 5 (December 3)
 
 Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bulk stops at the count;
-[GATHER_POOL_DESIGN_2026-12-02.md](GATHER_POOL_DESIGN_2026-12-02.md) 4.3-4.5, as built in 9.2):
+[GATHERING.md](GATHERING.md)):
 
 - **A body's want of a raw item is its piece, decided once.** `GatherWorker.decide` sizes each raw want of the request
   to what the body holds plus its piece of the team's shortage, before the satisfied check, the plan and `giveUp` read
