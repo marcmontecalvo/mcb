@@ -13,6 +13,7 @@ through the simulator with:
 import argparse
 
 from live_common import at, call, feet_cell, kit, results_folder
+from move_scenarios_chains import SCENARIOS as CHAIN_SCENARIOS
 from move_scenarios_effects import SCENARIOS as EFFECT_SCENARIOS
 from move_scenarios_items import SCENARIOS as ITEM_SCENARIOS
 from move_scenarios_items import absolute_act
@@ -70,6 +71,7 @@ SCENARIOS["powder-snow-boots"] = {
 
 SCENARIOS.update(ITEM_SCENARIOS)
 SCENARIOS.update(EFFECT_SCENARIOS)
+SCENARIOS.update(CHAIN_SCENARIOS)
 MAX_PLACE = 64  # the lab kit's per-call block limit (LabKit.MAX_PLACE)
 
 
