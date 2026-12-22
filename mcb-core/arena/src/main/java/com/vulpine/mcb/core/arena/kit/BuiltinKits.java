@@ -72,8 +72,10 @@ public final class BuiltinKits {
                         g("cooked_beef", 16), potion("potion", 2, "swiftness"),
                         potion("splash_potion", 2, "strong_healing"))));
         kits.add(new Kit("aeronaut", "Aeronaut",
-                "Glider that dives from the air: elytra with rockets, an iron sword, and a diamond leg guard.", List.of(
+                "Glider that dives from the air: elytra with rockets, a Density mace and a water bucket to land the dive, wind charges to escape.", List.of(
                         multi("elytra", 1, "unbreaking", 3, "mending", 1), g("firework_rocket", 64),
+                        multi("mace", 1, "density", 3, "unbreaking", 2),
+                        g("water_bucket", 1), g("wind_charge", 8),
                         g("diamond_sword", 1, "sharpness", 3),
                         g("diamond_helmet", 1, "protection", 2), g("diamond_leggings", 1, "protection", 2),
                         g("diamond_boots", 1, "protection", 2), g("cooked_beef", 16), g("golden_apple", 2),
@@ -88,8 +90,9 @@ public final class BuiltinKits {
                         g("shield", 1), g("cooked_beef", 16), g("golden_apple", 2),
                         potion("potion", 1, "slow_falling"))));
         kits.add(new Kit("diver", "Diver",
-                "Riptide trident rider: launches through water or rain, with an iron sword and respiration.", List.of(
+                "Riptide trident rider: launches through water or rain into a mace smash, with a water bucket and respiration.", List.of(
                         multi("trident", 1, "riptide", 3, "unbreaking", 3), g("iron_sword", 1),
+                        multi("mace", 1, "density", 3, "unbreaking", 2), g("water_bucket", 1),
                         g("iron_helmet", 1, "respiration", 2), g("iron_chestplate", 1, "protection", 2),
                         g("iron_leggings", 1, "protection", 2),
                         multi("iron_boots", 1, "protection", 2, "depth_strider", 2),

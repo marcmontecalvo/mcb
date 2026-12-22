@@ -112,7 +112,7 @@ class KitValidatorTest {
 
     @ParameterizedTest
     @ValueSource(strings = {
-            "minecraft:enchanted_golden_apple", "minecraft:lava_bucket", "minecraft:water_bucket",
+            "minecraft:enchanted_golden_apple", "minecraft:lava_bucket", "minecraft:powder_snow_bucket",
             "minecraft:flint_and_steel", "minecraft:fire_charge", "minecraft:tnt", "minecraft:end_crystal",
             "minecraft:chorus_fruit", "minecraft:command_block", "minecraft:bedrock",
             "minecraft:barrier", "minecraft:diamond_pickaxe", "iron_sword", "/give @s diamond_sword"})
