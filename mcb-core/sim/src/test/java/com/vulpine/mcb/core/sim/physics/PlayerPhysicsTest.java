@@ -346,7 +346,7 @@ class PlayerPhysicsTest {
         player.place(.5, 64, .5);
         player.velocity(0, 0, 0);
         double eating = walked(10, forward(), true);
-        assertEquals(.2, eating / plain, 1e-9);
+        assertEquals((double) (.2f * .98f) / .98f, eating / plain, 1e-9);
     }
 
     @Test
@@ -370,7 +370,7 @@ class PlayerPhysicsTest {
         player.place(.5, 64, .5);
         player.velocity(0, 0, 0);
         double both = walked(10, forward().withSneak(true), true);
-        assertEquals(.2 * .3, both / plain, 1e-9);
+        assertEquals((double) (.2f * .3f * .98f) / .98f, both / plain, 1e-9);
     }
 
     @Test
@@ -425,7 +425,7 @@ class PlayerPhysicsTest {
         assertEquals("STANDING", player.pose());
         double plainFrom = player.x();
         run(6, forward());
-        assertEquals(.3, crawl / (player.x() - plainFrom), 1e-9);
+        assertEquals((double) (.3f * .98f) / .98f, crawl / (player.x() - plainFrom), 1e-9);
     }
 
     @Test

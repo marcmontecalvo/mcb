@@ -83,7 +83,7 @@ class LavaPhysicsTest {
         fill(1, 64, -6, 8, 65, 6, "minecraft:stone");
         player.velocity(.3, 0, 0);
         player.tick(Controls.STOP.withForward(1));
-        assertEquals(.3, player.vy(), TOLERANCE);
+        assertEquals(.3f, player.vy(), TOLERANCE);
     }
 
     @Test

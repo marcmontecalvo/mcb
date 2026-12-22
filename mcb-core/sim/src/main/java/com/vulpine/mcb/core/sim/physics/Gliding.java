@@ -14,7 +14,7 @@ import java.util.Arrays;
 public final class Gliding {
     private static final double SCALE = 10430.378350470453;
     private static final float[] SIN = new float[65536];
-    private static final float RADIANS = 0.017453292f;
+    static final float RADIANS = 0.017453292f;
     private static final double DRAG_H = .99f, DRAG_V = .98f;
     private static final double GRAVITY = .08, LIFT = .1, CLIMB_LOSS = .04, TURN = .1;
     /** A wall hit at more than this much lost speed hurts, ten times over ({@code handleFallFlyingCollisions}). */

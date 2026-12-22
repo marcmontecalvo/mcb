@@ -13,15 +13,15 @@ import java.util.Set;
  * ({@link #settle}, the effects of the blocks the body stands on or in: slime step-on, honey slide, bubble columns).
  */
 final class BlockEffects {
-    private static final double GRAVITY = .08, AIR_DRAG = .98;
+    private static final double GRAVITY = .08, AIR_DRAG = .98f;
     /** Where the game looks for the block that decides friction and the speed factor: just under the feet. */
     private static final double BELOW = .500001;
 
-    private static final double BLUE_ICE = .989, ICE = .98, SLIME = .8;
+    private static final double BLUE_ICE = .989f, ICE = .98f, SLIME = .8f;
     private static final Map<String, Double> SLIPPERINESS = Map.of(
             "minecraft:ice", ICE, "minecraft:packed_ice", ICE, "minecraft:blue_ice", BLUE_ICE, "minecraft:frosted_ice", ICE,
             "minecraft:slime_block", SLIME);
-    private static final Map<String, Double> SPEED = Map.of("minecraft:soul_sand", .4, "minecraft:honey_block", .4);
+    private static final Map<String, Double> SPEED = Map.of("minecraft:soul_sand", (double) .4f, "minecraft:honey_block", (double) .4f);
     private static final Map<String, Double> JUMP = Map.of("minecraft:honey_block", .5);
     private static final Set<String> SOUL_SPEED_BLOCKS = Set.of("minecraft:soul_sand", "minecraft:soul_soil");
 
@@ -62,7 +62,8 @@ final class BlockEffects {
     double groundSpeed(double speed, double base) {
         double grip = friction(base);
         if (soulSpeed > 0 && SOUL_SPEED_BLOCKS.contains(under())) speed *= 1 + (.0405 + .0105 * (soulSpeed - 1)) / .1;
-        return grip != base ? speed * 0.21600002 / (grip * grip * grip) : speed;
+        float slip = (float) grip;
+        return grip != base ? (float) speed * (0.21600002f / (slip * slip * slip)) : speed;
     }
 
     /** A factor on the jump's push from the block stood in or on (honey). */

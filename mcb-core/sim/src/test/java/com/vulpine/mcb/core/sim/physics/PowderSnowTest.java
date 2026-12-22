@@ -47,7 +47,7 @@ class PowderSnowTest {
         double before = player.y();
         run(1, Controls.STOP);
         // (0 - gravity) * drag, then scaled by the 1.5 vertical stuck factor: the body creeps down
-        assertEquals(-.08 * .98 * 1.5, player.y() - before, 1e-9);
+        assertEquals(-.08 * .98f * 1.5, player.y() - before, 1e-9);
     }
 
     @Test

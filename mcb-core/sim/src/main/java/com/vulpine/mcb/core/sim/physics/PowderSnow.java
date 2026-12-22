@@ -13,7 +13,8 @@ public final class PowderSnow {
     public static final int FULL_FREEZE = 140, HURT_EVERY = 40;
     private static final double[] STUCK = {.8999999761581421, 1.5, .8999999761581421};
     /** The walk speed attribute (0.1) loses 0.05 at a full freeze. */
-    private static final double FREEZE_SLOWDOWN = .5;
+    private static final double WALK = .1f;
+    private static final float FREEZE_SLOWDOWN = -.05f;
 
     private final PlayerPhysics body;
     private boolean leatherBoots, immune, inside;
@@ -49,7 +50,7 @@ public final class PowderSnow {
     public boolean fullyFrozen() { return ticksFrozen >= FULL_FREEZE; }
 
     /** What the frost does to the walk speed: 1 thawed, a half frozen solid. */
-    public double speedFactor() { return ticksFrozen > 0 ? 1 - FREEZE_SLOWDOWN * percentFrozen() : 1; }
+    public double speedFactor() { return ticksFrozen > 0 ? (WALK + FREEZE_SLOWDOWN * (float) percentFrozen()) / WALK : 1; }
 
     /** The scale of the next move while the body sits in powder snow, null otherwise. */
     double[] stuck() { return inside ? STUCK : null; }

@@ -190,7 +190,7 @@ class MoveReplayTest {
         var straight = MoveReplay.record(header(), held(15, WALK)).rows().get(14).seen();
         double d = Math.hypot(diagonal.x() - .5, diagonal.z() - .5), s = Math.hypot(straight.x() - .5, straight.z() - .5);
         // keys read .98 each; their diagonal is longer than one, so moveRelative cuts it to 1: forward alone keeps the .98
-        assertEquals(s / .98, d, 1e-9);
+        assertEquals(s / .98f, d, 1e-9);
     }
 
     @Test
@@ -387,9 +387,9 @@ class MoveReplayTest {
     @Test
     void frozenTicksFromTheHeaderSlowTheFirstSteps() {
         var walk = held(10, WALK);
-        double free = MoveReplay.record(header(), walk).rows().get(9).seen().vz();
+        double free = MoveReplay.record(header(), walk).rows().get(9).seen().vx();
         var cold = new MoveScript.Header("26.3", "25", 1L, header().start(), header().world(), "test", new MoveScript.Gear(false, 70));
-        double slowed = MoveReplay.record(cold, walk).rows().get(9).seen().vz();
+        double slowed = MoveReplay.record(cold, walk).rows().get(9).seen().vx();
         assertTrue(slowed < free * 0.9, "half frozen walks at about three quarters: " + slowed + " vs " + free);
     }
 
@@ -409,7 +409,7 @@ class MoveReplayTest {
         return out.toString();
     }
 
-    /** Every live recording of vanilla under tests/data/moves must replay to within a thousandth, tick by tick. */
+    /** Every live recording of vanilla under tests/data/moves must replay exactly, tick by tick: vanilla mixes floats into its doubles. */
     @Test
     void everyLiveRecordingOfVanillaReplaysTickByTick() throws IOException {
         Path dir = Path.of("..", "..", "tests", "data", "moves");
@@ -420,7 +420,7 @@ class MoveReplayTest {
             for (Path file : files.filter(f -> f.toString().endsWith(".jsonl")).sorted().toList()) {
                 seen++;
                 try (var in = Files.newBufferedReader(file)) {
-                    var report = MoveReplay.replay(MoveScript.read(in), new MoveReplay.Tolerance(1e-3, 1e-3));
+                    var report = MoveReplay.replay(MoveScript.read(in), MoveReplay.Tolerance.EXACT);
                     if (report.first() != null) failures.add(file.getFileName() + ": " + report.first());
                 }
             }

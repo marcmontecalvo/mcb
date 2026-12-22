@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 /** Numbers are Minecraft 26.3's (MobEffects modifiers, LivingEntity.travelInAir / travelInWater). */
 class PotionEffectsTest {
-    private static final double GRAVITY = .08, DRAG = .98, WALK = .1, SPRINT = .13;
+    private static final double GRAVITY = .08, DRAG = .98f, WALK = .1, SPRINT = .13;
     private final MemoryWorld world = new MemoryWorld();
     private final PhysicsWorld terrain = new PhysicsWorld(world, ShapeTable.vanilla(), BlockTable.vanilla());
     private final PlayerPhysics player = new PlayerPhysics(terrain, .5, 64, .5);
@@ -35,15 +35,15 @@ class PotionEffectsTest {
     void speedAndSlownessScaleTheWalkMultiplicatively() {
         assertEquals(1, potions.speedFactor(), 1e-12);
         potions.speed(0);
-        assertEquals(1.2, potions.speedFactor(), 1e-12);
+        assertEquals(1 + (double) .2f, potions.speedFactor(), 1e-12);
         potions.speed(1);
-        assertEquals(1.4, potions.speedFactor(), 1e-12);
+        assertEquals(1 + (double) .2f * 2, potions.speedFactor(), 1e-12);
         potions.slowness(0);
-        assertEquals(1.4 * .85, potions.speedFactor(), 1e-12);
+        assertEquals((1 + (double) .2f * 2) * (1 - (double) .15f), potions.speedFactor(), 1e-12);
         potions.speed(-1);
-        assertEquals(.85, potions.speedFactor(), 1e-12);
+        assertEquals(1 - (double) .15f, potions.speedFactor(), 1e-12);
         potions.slowness(2);
-        assertEquals(.55, potions.speedFactor(), 1e-12);
+        assertEquals(1 - (double) .15f * 3, potions.speedFactor(), 1e-12);
     }
 
     @Test
@@ -65,7 +65,7 @@ class PotionEffectsTest {
         potions.dolphinsGrace(true);
         potions.clear();
         assertEquals(1, potions.speedFactor(), 0);
-        assertEquals(.42, potions.jump(.42), 0);
+        assertEquals(.42f, potions.jump(.42f), 0);
         assertEquals(-.5, potions.gravity(-.4, -.5), 0);
         assertEquals(.8, potions.waterDrag(.8), 0);
         assertEquals(.02, potions.swimSpeed(.02), 0);
@@ -73,13 +73,13 @@ class PotionEffectsTest {
 
     @Test
     void jumpBoostAddsATenthPerLevelAfterTheBlockFactor() {
-        assertEquals(.42, potions.jump(.42), 1e-12);
+        assertEquals(.42f, potions.jump(.42f), 0);
         potions.jumpBoost(0);
-        assertEquals(.52, potions.jump(.42), 1e-12);
+        assertEquals(.42f + .1f, potions.jump(.42f), 0);
         potions.jumpBoost(2);
-        assertEquals(.72, potions.jump(.42), 1e-12);
+        assertEquals(.42f + .1f * 3, potions.jump(.42f), 0);
         // the block factor scales the base only: honey's .5 gives .21 + .3
-        assertEquals(.21 + .3, potions.jump(.42 * .5), 1e-12);
+        assertEquals(.42f * .5f + .1f * 3, potions.jump(.42f * .5f), 0);
     }
 
     @Test
@@ -107,7 +107,7 @@ class PotionEffectsTest {
         run(20, Controls.STOP);
         double before = player.box().minY();
         run(1, Controls.STOP);
-        assertEquals(before - player.box().minY(), player.fallDistance(), 1e-9);
+        assertEquals((float) (before - player.box().minY()), player.fallDistance(), 0);
         assertTrue(player.fallDistance() > 0, "still falling");
     }
 
