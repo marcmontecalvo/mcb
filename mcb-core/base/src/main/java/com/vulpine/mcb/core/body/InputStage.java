@@ -12,7 +12,7 @@ public final class InputStage {
     /** Attribute minecraft:sneaking_speed base value. */
     public static final double SNEAK_BASE = .3;
     /** Swift Sneak adds this much to the sneaking speed per level (leggings, levels 1 to 3); the attribute is clamped to 0..1. */
-    public static final double SWIFT_SNEAK_PER_LEVEL = .15;
+    public static final float SWIFT_SNEAK_PER_LEVEL = .15f;
     /** Every key press is scaled by this (the client's 0.98). */
     public static final double KEY = .98f;
     /** Using an item (eating, drawing a bow, blocking) scales the keys by this unless the body rides. */
@@ -42,7 +42,9 @@ public final class InputStage {
 
     /** The sneaking-speed attribute under {@code swiftSneakLevel}. */
     public static double sneakSpeed(int swiftSneakLevel) {
-        return Math.clamp(SNEAK_BASE + SWIFT_SNEAK_PER_LEVEL * swiftSneakLevel, 0, 1);
+        // the enchantment's amount is a float (base plus per level above one), added onto the attribute's double base
+        float amount = swiftSneakLevel > 0 ? SWIFT_SNEAK_PER_LEVEL + SWIFT_SNEAK_PER_LEVEL * (swiftSneakLevel - 1) : 0;
+        return Math.clamp(SNEAK_BASE + amount, 0, 1);
     }
 
     /** Whether the body crawls or crouches, which slows its keys (LocalPlayer.isMovingSlowly). */

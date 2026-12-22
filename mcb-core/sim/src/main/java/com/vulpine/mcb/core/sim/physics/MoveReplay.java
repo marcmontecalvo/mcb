@@ -161,7 +161,8 @@ public final class MoveReplay {
     }
 
     private static double health(PlayerPhysics body) {
-        return Math.max(0, 20 - body.hurt());
+        // the game keeps health in a float
+        return Math.max(0, 20f - (float) body.hurt());
     }
 
     /**

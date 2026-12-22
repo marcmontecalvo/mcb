@@ -17,6 +17,8 @@ public class Mover {
     /** Set by a teleport: the next move has no footing carried over, as the game reads footing from that move's own fall. */
     private boolean arrived;
     private double fallDistance;
+    /** How far up or down the last move went. */
+    private double movedY;
 
     public Mover(PhysicsWorld world, double x, double y, double z, double width, double height, double stepHeight) {
         this.world = world;
@@ -69,8 +71,12 @@ public class Mover {
         vx = vy = vz = 0;
         resetFall();
         horizontalCollision = false;
+        movedY = 0;
         onGround = !world.free(box().expand(0, -1e-4, 0), stance(false));
     }
+
+    /** How far up or down the last move went. */
+    final double movedY() { return movedY; }
 
     /** A teleport (an ender pearl's arrival): placed as {@link #place}, but the footing flag is the one the body had. */
     public final void teleport(double nx, double ny, double nz) {
@@ -160,7 +166,8 @@ public class Mover {
         onGround = (hitY && wantY < 0)
             || (onGround && !arrived && wantY == 0 && !world.free(box().expand(0, -1e-4, 0), stance(descending())));
         arrived = false;
-        // Entity.move: a body that ends the move in water carries no fall, even on the move that took it in
+        movedY = d[1];
+        // LivingEntity.checkFallDamage looks for water again where the move ended: a fall into water is over there and then
         if (inWater || world.waterOver(box()) > 0) {
             resetFall();
         } else if (d[1] < 0) {

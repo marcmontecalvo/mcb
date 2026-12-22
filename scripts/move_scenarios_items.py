@@ -261,7 +261,9 @@ def gliding():
             hold(40, forward=1),
             hold(15, tilt=-5, forward=1),
             hold(60, forward=1),
-        ]
+        ],
+        # The 40 tick dive at 45 degrees drops further than GLIDE_LIFT leaves room for.
+        lift=70,
     )
     out["glide-land"] = glide(
         [hold(8, tilt=1.25, forward=1), hold(300, forward=1), hold(IDLE)]
