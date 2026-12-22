@@ -11,7 +11,6 @@ through the simulator with:
 """
 
 import argparse
-from datetime import UTC, datetime
 
 from live_common import at, call, feet_cell, kit, results_folder
 from move_scenarios_effects import SCENARIOS as EFFECT_SCENARIOS
@@ -21,7 +20,7 @@ from move_scenarios_items import absolute_act
 from mclab.companion_body import end_session, open_bridge, start_session
 from mclab.paths import ROOT
 from mclab.recorder import exclusive_arena
-from mclab.run_launch import script_run
+from mclab.run_launch import new_run_folder, script_run
 
 
 def hold(ticks, **keys):
@@ -214,8 +213,7 @@ def main() -> int:
     args = parser.parse_args()
     folder = results_folder()
     folder.mkdir(parents=True, exist_ok=True)
-    out = ROOT / "results/moves" / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out.mkdir(parents=True, exist_ok=True)
+    out = new_run_folder(ROOT / "results/moves")
     with exclusive_arena():
         bridge = open_bridge(folder)
         body = None

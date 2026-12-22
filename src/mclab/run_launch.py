@@ -10,7 +10,7 @@ import sys
 import tempfile
 from contextlib import contextmanager
 from contextvars import ContextVar
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from functools import wraps
 from pathlib import Path
 
@@ -39,6 +39,27 @@ CHECKS_WITH_FLAGS = {
 }
 
 
+STAMP = "%Y%m%dT%H%M%S%fZ"
+
+
+def new_run_folder(parent: Path) -> Path:
+    """Create and return a fresh timestamped folder under `parent`. Two launches that
+    start in the same clock tick (two servers recorded at once; the Windows clock is
+    coarse) each get their own: the later one steps the microsecond forward, so the
+    name still parses as a timestamp."""
+    parent = Path(parent)
+    parent.mkdir(parents=True, exist_ok=True)
+    moment = datetime.now(UTC)
+    while True:
+        folder = parent / moment.strftime(STAMP)
+        try:
+            folder.mkdir()
+        except FileExistsError:
+            moment += timedelta(microseconds=1)
+            continue
+        return folder
+
+
 @contextmanager
 def launch_record(config, *, folder=None, invocation=None, input_references=None):
     """Keep a record even when startup/locking fails, and before world mutation."""
@@ -51,8 +72,7 @@ def launch_record(config, *, folder=None, invocation=None, input_references=None
         yield current
         return
     if folder is None:
-        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-        folder = LAUNCHES / stamp
+        folder = new_run_folder(LAUNCHES)
     folder = Path(folder)
     inherited = os.environ.get("MCB_LAUNCH_RECORD")
     if inherited and current is None:

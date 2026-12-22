@@ -75,6 +75,32 @@ never touches `results/stages/`.
 `--resume <checkpoint>` is different: it uses a numbered or final checkpoint, which holds
 the template's cells and the inventory but no chests, and it runs the build alone.
 
+## Several servers at once
+
+One lab server per thread, so recording threads stop waiting on each other. Every extra server is a named
+instance: its own world, installed mods, ports, pid and lock files, and logs under
+`<shared runtime>/instances/<name>`. All worktrees share one runtime (Carpet jar, JDK, Gradle cache) from
+the main checkout, so a fresh worktree builds with no setup; set `MCLAB_SHARED_RUNTIME` to move it.
+The default `lab` server (`D:\mcb\runtime`, port 25575) is untouched; never stop or reinstall it for this.
+
+```powershell
+uv run --locked mclab instance create <name>      # picks free game/bridge/lab/supervisor ports, 3 GB heap
+$env:MCLAB_INSTANCE = '<name>'                    # every mclab command and script below follows this
+uv run --locked mclab bootstrap                   # world and server files (flat lab world)
+scripts/build-mod.ps1                             # in your worktree, only when the Java changed
+uv run --locked mclab mod-install                 # installs YOUR worktree's build into this instance only
+Start-Process uv -ArgumentList 'run','--locked','mclab','server','start','--accept-eula' -WindowStyle Hidden
+uv run --locked mclab server status               # wait for "running"
+uv run --locked python scripts/record-move.py --only walk sprint   # records on this instance's server
+uv run --locked mclab server stop
+uv run --locked mclab instance remove <name>      # deletes the instance (refuses while running)
+```
+
+`mclab instance list` shows every instance with its ports and state. Each instance installs from its own
+worktree's `build/libs`, so two servers can run different mod builds. Recordings and launch records get
+a fresh folder even when two start in the same clock tick. Each server resident-sets about 2 GB with the
+3 GB heap; on Caine (63 GB, 24 threads) plan on four or five extra servers if little else runs.
+
 ## Action catalog
 
 | Action | Command | Typical duration |

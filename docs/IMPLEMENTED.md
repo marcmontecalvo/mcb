@@ -1336,3 +1336,6 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 
 ## Crawling, item use and combos in the simulator (Dec 21)
 - `PlayerPhysics` picks the pose from what fits, as vanilla does: crouch (box 1.5, eye 1.27), else crawl (box 0.6, eye 0.4), and stands again when there is room. Crawling scales input like sneaking; item use scales it by 0.2 and blocks sprinting. `PlayerPhysicsTest` covers each; `MoveReplayTest` covers wind burst plus jump, sprint-jump into a burst and a rocket mid-glide. Offline only: crawl and item use have no live recording yet.
+
+## Several lab servers at once (Dec 22)
+- `mclab instance create|list|remove` makes named lab-mod instances with their own ports, world, mods and locks; worktrees share one runtime (`paths.shared_runtime`, `MCLAB_SHARED_RUNTIME`), so `build-mod.ps1` and mcb-body compile in a fresh worktree. Two servers ran side by side with different mcb-body builds and `record-move.py` recorded on each at once (see docs/LAB_OPERATIONS.md, "Several servers at once"). Parallel launch and recording folders no longer collide (`run_launch.new_run_folder`).
