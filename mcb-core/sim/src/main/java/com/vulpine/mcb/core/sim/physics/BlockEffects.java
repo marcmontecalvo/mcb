@@ -26,6 +26,8 @@ final class BlockEffects {
     private static final Set<String> SOUL_SPEED_BLOCKS = Set.of("minecraft:soul_sand", "minecraft:soul_soil");
 
     private static final double WATER_PUSH = .014, WATER_FLOW_FLOOR = 9.999999747378752E-6, STILL_PUSH = .0045, STILL = .003;
+    /** The overworld's: the Nether's faster lava pushes three times as hard. */
+    private static final double LAVA_PUSH = .0023333333333333335;
     private static final double SLIDE_FALL = -.05, SLIDE_START = -.13;
     /** The 0.9800000190734863 float the honey block's slide arithmetic multiplies by. */
     private static final double HONEY_DRAG = 0.9800000190734863;
@@ -88,13 +90,21 @@ final class BlockEffects {
      * the body sneaks; {@code wanted} is the vertical move asked for, {@code moved} what the collision allowed.
      */
     double bounce(double wanted, double moved, String block) {
-        if (!"minecraft:slime_block".equals(block) || body.sneaking() || -wanted <= GRAVITY) return 0;
+        double restitution = restitution(block);
+        if (restitution == 0 || body.sneaking() || -wanted <= GRAVITY) return 0;
         double ratio = moved / wanted;
-        return (ratio * GRAVITY - wanted) * (1 + ratio * (AIR_DRAG - 1));
+        return (ratio * GRAVITY - wanted) * (1 + ratio * (AIR_DRAG - 1)) * restitution;
     }
 
-    /** Called in water each tick, before the move: flowing water pushes the body (Entity.updateFluidHeightAndDoFluidPushing). */
-    void current() {
+    /** The block bounceRestitution (26.3): slime gives the whole fall back, beds and shelf mushrooms three quarters. */
+    private static double restitution(String block) {
+        if (block == null) return 0;
+        if ("minecraft:slime_block".equals(block)) return 1;
+        return block.endsWith("_bed") || "minecraft:shelf_mushroom".equals(block) ? .75 : 0;
+    }
+
+    /** Called in water or lava each tick, before the move: a flowing fluid pushes the body (EntityFluidInteraction). */
+    void current(boolean lava) {
         Aabb box = body.box().inflate(-.001, -.001);
         PhysicsWorld world = body.world();
         double ax = 0, ay = 0, az = 0;
@@ -102,9 +112,9 @@ final class BlockEffects {
         for (int x = floor(box.minX()); x <= floor(box.maxX()); x++) {
             for (int y = floor(box.minY()); y <= floor(box.maxY()); y++) {
                 for (int z = floor(box.minZ()); z <= floor(box.maxZ()); z++) {
-                    double height = world.waterSurface(x, y, z);
+                    double height = lava ? world.lavaSurface(x, y, z) : world.waterSurface(x, y, z);
                     if (height <= 0 || y + height < box.minY()) continue;
-                    double[] flow = world.waterFlow(x, y, z);
+                    double[] flow = world.fluidFlow(x, y, z, lava);
                     double depth = y + height - box.minY();
                     double scale = depth < .4 ? depth : 1;
                     ax += flow[0] * scale;
@@ -115,9 +125,10 @@ final class BlockEffects {
             }
         }
         if (count == 0 || ax * ax + ay * ay + az * az < WATER_FLOW_FLOOR) return;
-        ax = ax / count * WATER_PUSH;
-        ay = ay / count * WATER_PUSH;
-        az = az / count * WATER_PUSH;
+        double push = lava ? LAVA_PUSH : WATER_PUSH;
+        ax = ax / count * push;
+        ay = ay / count * push;
+        az = az / count * push;
         if (Math.abs(body.vx) < STILL && Math.abs(body.vz) < STILL && Math.sqrt(ax * ax + ay * ay + az * az) < STILL_PUSH) {
             double len = Math.sqrt(ax * ax + ay * ay + az * az);
             ax = ax / len * STILL_PUSH;

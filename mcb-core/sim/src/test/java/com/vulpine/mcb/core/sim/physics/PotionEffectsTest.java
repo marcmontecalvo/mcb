@@ -100,6 +100,17 @@ class PotionEffectsTest {
         assertEquals((.1 + (.15 - .1) * .2) * DRAG, potions.gravity(.1, 0), 1e-12, "levitation wins over slow falling");
     }
 
+    /** LivingEntity.aiStep ends the fall before travel, so the fall left after a tick is that tick's own drop. */
+    @Test
+    void slowFallingLeavesEachTicksOwnDropAsTheFallDistance() {
+        potions.slowFalling(true);
+        run(20, Controls.STOP);
+        double before = player.box().minY();
+        run(1, Controls.STOP);
+        assertEquals(before - player.box().minY(), player.fallDistance(), 1e-9);
+        assertTrue(player.fallDistance() > 0, "still falling");
+    }
+
     @Test
     void depthStriderBlendsTheWaterDragTowardTheLandWalkDragAndHalvesAirborne() {
         potions.depthStrider(3);

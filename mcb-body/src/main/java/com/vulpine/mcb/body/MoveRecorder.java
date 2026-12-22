@@ -96,12 +96,15 @@ final class MoveRecorder {
         effect(effects, "levitation", player.getEffect(MobEffects.LEVITATION));
         effect(effects, "slow_falling", player.getEffect(MobEffects.SLOW_FALLING));
         effect(effects, "dolphins_grace", player.getEffect(MobEffects.DOLPHINS_GRACE));
+        effect(effects, "blindness", player.getEffect(MobEffects.BLINDNESS));
+        effect(effects, "resistance", player.getEffect(MobEffects.RESISTANCE));
         return new MoveScript.Setup(player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA),
                 level(player, Enchantments.DEPTH_STRIDER, EquipmentSlot.FEET), level(player, Enchantments.RIPTIDE, EquipmentSlot.MAINHAND),
                 level(player, Enchantments.FEATHER_FALLING, EquipmentSlot.FEET), player.getFoodData().getFoodLevel(),
                 // A live crawl always comes from the pose not fitting, which the replay works out itself; the flag
                 // means "forced for the whole replay" and would keep the body down after it left the gap.
-                player.fallDistance, effects, false);
+                player.fallDistance, effects, false,
+                level(player, Enchantments.SOUL_SPEED, EquipmentSlot.FEET), level(player, Enchantments.SWIFT_SNEAK, EquipmentSlot.LEGS));
     }
 
     private static void effect(java.util.Map<String, Integer> into, String name, net.minecraft.world.effect.MobEffectInstance effect) {

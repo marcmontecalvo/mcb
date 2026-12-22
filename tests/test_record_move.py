@@ -58,6 +58,33 @@ def test_a_scene_dict_carries_setup_and_play():
     assert kit["effects"] == setup["effects"] and kit["inventory"] == setup["inventory"]
 
 
+def test_effects_wait_until_the_body_has_stood():
+    # A levitating body never stands, so it never becomes ready after the home
+    # teleport: the effects go on in their own kit once it has stood.
+    rm = load()
+    levitation = [{"effect": "minecraft:levitation", "amplifier": 0}]
+    setup = {"effects": levitation, "equip": rm.BOOTS}
+
+    scene, late = rm.split_effects([5, 6, 7], setup)
+
+    assert scene == {"equip": rm.BOOTS}
+    assert late == {"at": [5, 6, 7], "effects": levitation}
+    assert setup["effects"] == levitation
+    assert rm.split_effects([5, 6, 7], {"equip": rm.BOOTS})[1] is None
+
+
+def test_the_capture_reaches_the_floor_of_a_deep_scene():
+    # The recorder keeps 4 blocks under the body unless told: a 12-deep shaft's floor was
+    # missing from the file, and the replay fell through where the live body landed.
+    rm = load()
+    deep = {"place": [{"state": "minecraft:stone", "offset": [0, -13, 3]}]}
+
+    assert rm.capture_down({}, 0) == 4
+    assert rm.capture_down(deep, 0) == 14
+    assert rm.capture_down({}, 8) == 10
+    assert rm.capture_down(deep, 2) == 16
+
+
 def test_setup_may_widen_the_cleared_pad_but_not_drop_the_home():
     rm = load()
     kit = rm.scene_kit([0, 0, 0], {"clear": [20, 8, 20], "home": False})
@@ -155,6 +182,13 @@ def test_the_item_scenarios_are_recordable_scenarios():
     import move_scenarios_items as items
 
     assert items.SCENARIOS and set(items.SCENARIOS) <= set(rm.SCENARIOS)
+
+
+def test_the_effect_scenarios_are_recordable_scenarios():
+    rm = load()
+    import move_scenarios_effects as effects
+
+    assert effects.SCENARIOS and set(effects.SCENARIOS) <= set(rm.SCENARIOS)
 
 
 def test_extras_carry_script_pitch_and_lift():

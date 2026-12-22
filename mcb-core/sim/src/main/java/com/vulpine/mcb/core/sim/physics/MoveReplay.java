@@ -130,6 +130,8 @@ public final class MoveReplay {
     private static void apply(PlayerPhysics body, MoveScript.Setup setup) {
         body.gliding().equipElytra(setup.elytra());
         body.potions().depthStrider(setup.depthStrider());
+        body.soulSpeed(setup.soulSpeed());
+        body.swiftSneak(setup.swiftSneak());
         body.food(setup.food() == 0 ? 20 : setup.food());
         body.crawling(setup.crawling());
         body.fallDistance(setup.fallDistance());
@@ -144,10 +146,15 @@ public final class MoveReplay {
                 case "levitation" -> body.potions().levitation(amplifier);
                 case "slow_falling" -> body.potions().slowFalling(true);
                 case "dolphins_grace" -> body.potions().dolphinsGrace(true);
+                case "blindness" -> body.potions().blindness(true);
+                case "resistance" -> { }  // only falls read it, below
                 default -> throw new IllegalArgumentException("unknown effect in a script header: " + name);
             }
         });
+        // the effect raises the safe fall distance attribute by one block a level
+        if (effects.containsKey("jump_boost")) fall = fall.withSafeFall(fall.safeFall() + effects.get("jump_boost") + 1);
         if (effects.containsKey("slow_falling")) fall = fall.withSlowFalling(true);
+        if (effects.containsKey("resistance")) fall = fall.withResistance(effects.get("resistance") + 1);
         body.fallBody(fall);
     }
 

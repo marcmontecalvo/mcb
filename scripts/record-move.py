@@ -14,6 +14,7 @@ import argparse
 from datetime import UTC, datetime
 
 from live_common import at, call, feet_cell, kit, results_folder
+from move_scenarios_effects import SCENARIOS as EFFECT_SCENARIOS
 from move_scenarios_items import SCENARIOS as ITEM_SCENARIOS
 from move_scenarios_items import absolute_act
 
@@ -69,6 +70,7 @@ SCENARIOS["powder-snow-boots"] = {
 
 
 SCENARIOS.update(ITEM_SCENARIOS)
+SCENARIOS.update(EFFECT_SCENARIOS)
 MAX_PLACE = 64  # the lab kit's per-call block limit (LabKit.MAX_PLACE)
 
 
@@ -130,6 +132,23 @@ def put_back(placed):
     ]
 
 
+def split_effects(start, setup):
+    """(setup without its effects, the kit that puts them on once the body has stood, or None).
+
+    The home teleport makes the body unready until it has stood on the floor, which a levitating body never does.
+    """
+    scene = {k: v for k, v in setup.items() if k != "effects"}
+    if not setup.get("effects"):
+        return scene, None
+    return scene, {"at": list(start), "effects": list(setup["effects"])}
+
+
+def capture_down(setup, lift):
+    """How far below the start the recorder must keep blocks: one past the scene's lowest block, at least its own 4."""
+    lowest = min([-1] + [p["offset"][1] for p in setup.get("place", [])])
+    return max(4, lift - lowest + 1)
+
+
 def scene_kit(start, setup, previous=()):
     """The lab kit fields for one scenario: a bare body at the start, a cleared pad, the last scene's blocks put back, then the scenario's own setup."""
     fields = {"at": list(start), "home": True, "bare": True, "clear": [12, 6, 12]}
@@ -173,17 +192,15 @@ def prepare(bridge, name, start, setup, previous, lift):
     """Lay a scenario's scene and leave the body at rest in it. Effects go in last:
     a body under levitation never stands, and one still falling or sinking when
     ``move_record`` arrives is refused (``body_not_ready``)."""
-    effects = setup.get("effects")
-    bare = {k: v for k, v in setup.items() if k != "effects"}
-    for fields in scene_kits(start, bare, previous):
+    scene, effects = split_effects(start, setup)
+    for fields in scene_kits(start, scene, previous):
         kit(bridge, **fields)
     lifted = lift_kit(start, lift)
     if lifted:
         kit(bridge, **lifted)
     settle(bridge, name)
     if effects:
-        kit(bridge, at=list(start), effects=effects)
-        bridge.ticks(2)
+        kit(bridge, **effects)
 
 
 @script_run("record-move")
@@ -222,6 +239,7 @@ def main() -> int:
                     script=extras["script"],
                     pitch=extras["pitch"],
                     radius=args.radius,
+                    down=capture_down(setup, extras["lift"]),
                     note=name,
                 )
                 print(

@@ -138,7 +138,7 @@ final class LabKit {
     }
 
     /** One worn piece: its slot name (head, chest, legs, feet, offhand) and item id. */
-    record Equip(String slot, String item) {}
+    record Equip(String slot, String item, java.util.Map<String, Integer> enchantments) {}
 
     /** One effect to apply: the id, amplifier (0 is level I) and duration in ticks. */
     record EffectSpec(String effect, int amplifier, int ticks) {}
@@ -160,7 +160,15 @@ final class LabKit {
             if (!SLOTS.containsKey(slot)) throw new IllegalArgumentException("invalid_slot");
             if (item.isEmpty() || Identifier.tryParse(item) == null) throw new IllegalArgumentException("unknown_item");
             if (!seen.add(slot)) throw new IllegalArgumentException("duplicate_slot");
-            out.add(new Equip(slot, item));
+            var charms = new java.util.LinkedHashMap<String, Integer>();
+            if (entry.has("enchantments"))
+                for (var charm : entry.getAsJsonObject("enchantments").entrySet()) {
+                    int level = charm.getValue().getAsInt();
+                    if (charm.getKey().isEmpty() || Identifier.tryParse(charm.getKey()) == null) throw new IllegalArgumentException("unknown_enchantment");
+                    if (level < 1 || level > 255) throw new IllegalArgumentException("invalid_level");
+                    charms.put(charm.getKey(), level);
+                }
+            out.add(new Equip(slot, item, java.util.Collections.unmodifiableMap(charms)));
         }
         return List.copyOf(out);
     }
@@ -188,11 +196,21 @@ final class LabKit {
         for (var piece : pieces) {
             var id = Identifier.tryParse(piece.item());
             if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) throw new IllegalArgumentException("unknown_item");
-            stacks.add(new ItemStack(BuiltInRegistries.ITEM.getValue(id)));
+            var stack = new ItemStack(BuiltInRegistries.ITEM.getValue(id));
+            piece.enchantments().forEach((name, level) -> stack.enchant(enchantment(player, name), level));
+            stacks.add(stack);
         }
         for (int i = 0; i < pieces.size(); i++) player.setItemSlot(SLOTS.get(pieces.get(i).slot()), stacks.get(i));
         player.containerMenu.broadcastChanges();
         return pieces.size();
+    }
+
+    private static net.minecraft.core.Holder<net.minecraft.world.item.enchantment.Enchantment> enchantment(ServerPlayer player, String name) {
+        var registry = player.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT);
+        var id = Identifier.tryParse(name);
+        var holder = id == null ? java.util.Optional.<net.minecraft.core.Holder.Reference<net.minecraft.world.item.enchantment.Enchantment>>empty()
+                : registry.get(id);
+        return holder.orElseThrow(() -> new IllegalArgumentException("unknown_enchantment"));
     }
 
     /** Clears the subject's effects, then applies these (an effect never carries over from the last scenario). */

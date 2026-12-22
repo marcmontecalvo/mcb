@@ -20,7 +20,7 @@ public final class PotionEffects {
 
     private final PlayerPhysics body;
     private int speed = NONE, slowness = NONE, jumpBoost = NONE, levitation = NONE, depthStrider;
-    private boolean slowFalling, dolphinsGrace;
+    private boolean slowFalling, dolphinsGrace, blindness;
 
     PotionEffects(PlayerPhysics body) {
         this.body = body;
@@ -37,7 +37,15 @@ public final class PotionEffects {
 
     public void slowFalling(boolean on) { slowFalling = on; }
 
+    /** {@code LivingEntity.getEffectiveGravity}, as fluid travel reads it. */
+    double fluidGravity(boolean falling) { return falling && slowFalling ? SLOW_FALL_GRAVITY : GRAVITY; }
+
     public void dolphinsGrace(boolean on) { dolphinsGrace = on; }
+
+    /** A blinded body can neither start nor keep a sprint. */
+    public void blindness(boolean on) { blindness = on; }
+
+    boolean blind() { return blindness; }
 
     /** The Depth Strider level on the boots, 0 to 3. */
     public void depthStrider(int level) { depthStrider = Math.clamp(level, 0, 3); }
@@ -45,7 +53,7 @@ public final class PotionEffects {
     /** Every effect and enchantment off. */
     public void clear() {
         speed = slowness = jumpBoost = levitation = NONE;
-        slowFalling = dolphinsGrace = false;
+        slowFalling = dolphinsGrace = blindness = false;
         depthStrider = 0;
     }
 
@@ -62,17 +70,18 @@ public final class PotionEffects {
         return jumpBoost >= 0 ? base + JUMP_PER_LEVEL * (jumpBoost + 1) : base;
     }
 
+    /** Slow Falling and Levitation end the fall before the tick's travel (LivingEntity.aiStep), so only its drop is left. */
+    void beforeTravel() {
+        if (slowFalling || levitation >= 0) body.resetFall();
+    }
+
     /**
      * The vertical velocity after this tick's gravity, where {@code vy} is the speed after the move and {@code plain} the
-     * vanilla result. Slow Falling caps gravity at .01 unless rising; Levitation pulls toward .05 a level; both end the fall.
+     * vanilla result. Slow Falling caps gravity at .01 unless rising; Levitation pulls toward .05 a level.
      */
     double gravity(double vy, double plain) {
-        if (levitation >= 0) {
-            body.resetFall();
-            return (vy + (LEVITATION_PER_LEVEL * (levitation + 1) - vy) * LEVITATION_PULL) * AIR_DRAG;
-        }
+        if (levitation >= 0) return (vy + (LEVITATION_PER_LEVEL * (levitation + 1) - vy) * LEVITATION_PULL) * AIR_DRAG;
         if (!slowFalling) return plain;
-        body.resetFall();
         return vy <= 0 ? (vy - Math.min(GRAVITY, SLOW_FALL_GRAVITY)) * AIR_DRAG : plain;
     }
 
