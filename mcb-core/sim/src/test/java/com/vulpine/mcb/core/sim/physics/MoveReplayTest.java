@@ -230,6 +230,21 @@ class MoveReplayTest {
         assertTrue(rocket.rows().get(12).seen().vx() > glide.rows().get(12).seen().vx() + .1);
     }
 
+    /** The live recorder turns the look before the tick's item action, so a charge thrown while tilting down goes down. */
+    @Test
+    void anItemActionSeesThisTicksTurnAndTilt() {
+        var together = held(40, MoveScript.Held.NONE);
+        together.set(0, new MoveScript.Held(0, 0, 0, false, false, false, false, 90, "wind_charge"));
+        var before = held(40, MoveScript.Held.NONE);
+        before.set(0, new MoveScript.Held(0, 0, 0, false, false, false, false, 90, null));
+        before.set(1, act("wind_charge"));
+        var one = MoveReplay.record(header(), together).rows();
+        var two = MoveReplay.record(header(), before).rows();
+        double top = one.stream().mapToDouble(r -> r.seen().y()).max().orElseThrow();
+        assertEquals(two.stream().mapToDouble(r -> r.seen().y()).max().orElseThrow(), top, 1e-9);
+        assertTrue(top > 65, "thrown at the feet: " + top);
+    }
+
     @Test
     void aWindBurstActionLaunchesTheBodyUp() {
         var burst = new MoveScript.Held(0, 0, 0, false, false, false, false, 0, "wind_burst:.5,64,.5");

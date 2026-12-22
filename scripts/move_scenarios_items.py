@@ -18,7 +18,7 @@ and explosions. An entry is
 
 ``act`` strings use offsets from the home feet cell for positions (``wind_burst:x,y,z`` and
 ``explosion:x,y,z,r,m[,res]``); ``absolute_act`` turns them into the world coordinates the replay reads once the
-start is known. The others carry no position: ``rocket:<lifetime ticks>``, ``riptide:<level>``,
+start is known. The others carry no position: ``wind_charge`` (thrown along the look), ``rocket:<lifetime ticks>``, ``riptide:<level>``,
 ``knockback:<strength>,<dx>,<dz>[,<resistance>]``.
 """
 
@@ -90,18 +90,97 @@ DEPLOY = [
 ]
 
 
-def glide_setup(*extra):
-    return {"place": tower(GLIDE_LIFT) + list(extra), "equip": ELYTRA}
+def glide_setup(*extra, lift=GLIDE_LIFT):
+    return {"place": tower(lift) + list(extra), "equip": ELYTRA}
 
 
-def glide(play, *extra, pitch=0):
+def glide(play, *extra, pitch=0, lift=GLIDE_LIFT):
     return scene(
-        glide_setup(*extra),
+        glide_setup(*extra, lift=lift),
         DEPLOY + play,
         script={"elytra": True},
         pitch=pitch,
-        lift=GLIDE_LIFT,
+        lift=lift,
     )
+
+
+def rockets(entry, flight):
+    entry["setup"]["inventory"] = [
+        {"item": "minecraft:firework_rocket", "count": 8, "flight": flight}
+    ]
+    return entry
+
+
+# Low enough that a charge thrown down bursts within reach of the gliding body.
+LOW_LIFT = 5
+
+
+def glide_boosts():
+    """A wind charge used while gliding, against a rocket and against nothing, from the same start."""
+    out = {}
+    # In open air a charge thrown ahead outruns the body and has nothing to burst on.
+    out["glide-windcharge-open"] = glide(
+        [hold(6, forward=1), hold(1, act="wind_charge"), hold(69, forward=1)]
+    )
+    out["glide-low"] = glide([hold(60, forward=1)], lift=LOW_LIFT)
+    out["glide-low-rocket"] = rockets(
+        glide(
+            [hold(6, forward=1, act="rocket:22"), hold(54, forward=1)], lift=LOW_LIFT
+        ),
+        1,
+    )
+    # Look straight down, throw, look back: the charge keeps the body's speed, so it bursts underneath.
+    out["glide-low-windcharge"] = glide(
+        [
+            hold(1, forward=1, tilt=90),
+            hold(1, forward=1, act="wind_charge"),
+            hold(1, forward=1, tilt=-90),
+            hold(57, forward=1),
+        ],
+        lift=LOW_LIFT,
+    )
+    return out
+
+
+def strafing():
+    """Forward plus strafe with the look turned 45 degrees, against going straight, and strafe in a glide."""
+    out = {}
+    for gait, keys in (
+        ("walk", {}),
+        ("sprint", {"sprint": True}),
+        ("sprint-jump", {"sprint": True, "jump": True}),
+    ):
+        out[f"strafe-straight-{gait}"] = scene(
+            {},
+            [hold(IDLE), hold(1), hold(40, forward=1, **keys), hold(IDLE)],
+        )
+        # Forward and left strafe together head 45 degrees left of the look, so the look turns 45 right.
+        out[f"strafe-45-{gait}"] = scene(
+            {},
+            [
+                hold(IDLE),
+                hold(1, turn=45.0),
+                hold(40, forward=1, strafe=1, **keys),
+                hold(IDLE),
+            ],
+        )
+    out["strafe-45-air-sprint-jump"] = scene({}, air_strafe_jumps(40))
+    out["glide-strafe"] = glide([hold(80, forward=1, strafe=1)])
+    return out
+
+
+def air_strafe_jumps(ticks, period=12):
+    """Sprint jumps that take off facing straight ahead and strafe at 45 degrees only in the air, so the jump's push stays along the path."""
+    play = [hold(IDLE), hold(1)]
+    run = {"sprint": True, "jump": True, "forward": 1}
+    for first in range(0, ticks, period):
+        play.append(hold(1, turn=-45.0 if first else 0.0, **run))
+        air = min(period - 1, ticks - first - 1)
+        if air:
+            play.append(hold(1, turn=45.0, strafe=1, **run))
+        if air > 1:
+            play.append(hold(air - 1, strafe=1, **run))
+    return [*play, hold(IDLE)]
 
 
 def gliding():
@@ -139,13 +218,16 @@ def rocketing():
         ("rocket-up", 2, [hold(10, tilt=-3, forward=1)]),
         ("rocket-dive", 3, [hold(9, tilt=5, forward=1)]),
     ):
-        out[name] = glide(
-            steer
-            + [hold(6, forward=1, act=f"rocket:{boost[flight]}"), hold(70, forward=1)]
+        out[name] = rockets(
+            glide(
+                steer
+                + [
+                    hold(6, forward=1, act=f"rocket:{boost[flight]}"),
+                    hold(70, forward=1),
+                ]
+            ),
+            flight,
         )
-        out[name]["setup"]["inventory"] = [
-            {"item": "minecraft:firework_rocket", "count": 8, "flight": flight}
-        ]
     # On the ground a rocket does nothing.
     out["rocket-ground"] = scene(
         {"equip": ELYTRA},
@@ -292,8 +374,9 @@ def using_items():
     """Use held while moving: the keys are slowed and a sprint ends. Eating needs hunger to start."""
     out = {}
 
-    def held(item, **setup):
-        return {"equip": [{"slot": "mainhand", "item": item}], **setup}
+    def held(item, *also, **setup):
+        # the kit selects the first stack it gives, so the item used comes first
+        return {"inventory": [{"item": i, "count": 1} for i in (item, *also)], **setup}
 
     def play(**keys):
         return [hold(IDLE), hold(40, use=True, **keys), hold(20, **keys), hold(IDLE)]
@@ -303,7 +386,7 @@ def using_items():
     out["use-eat-sprint"] = scene(bread, play(forward=1, sprint=True))
     out["use-eat-jump"] = scene(bread, play(forward=1, jump=True))
     out["use-bow-walk"] = scene(
-        held("minecraft:bow", inventory=[{"item": "minecraft:arrow", "count": 1}]),
+        held("minecraft:bow", "minecraft:arrow"),
         play(forward=1),
     )
     out["use-shield-walk"] = scene(held("minecraft:shield"), play(forward=1))
@@ -332,6 +415,8 @@ def batch_items():
         pushes,
         using_items,
         crawling,
+        strafing,
+        glide_boosts,
     ):
         out.update(group())
     return out

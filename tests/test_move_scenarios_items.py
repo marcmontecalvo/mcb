@@ -28,6 +28,7 @@ SCRIPT_KEYS = {
     "crawling",
 }
 ACT_ARGS = {
+    "wind_charge": (0, 0),
     "wind_burst": (3, 3),
     "rocket": (1, 1),
     "riptide": (1, 1),
@@ -57,8 +58,9 @@ def test_every_hold_and_act_is_known():
             if "act" in step:
                 kind, _, args = step["act"].partition(":")
                 low, high = ACT_ARGS[kind]
-                assert low <= len(args.split(",")) <= high, (name, step["act"])
-                [float(v) for v in args.split(",")]
+                parts = args.split(",") if args else []
+                assert low <= len(parts) <= high, (name, step["act"])
+                [float(v) for v in parts]
 
 
 def test_the_groups_the_catalogue_names_are_all_there():
@@ -93,7 +95,8 @@ def test_item_use_scenarios_hold_use_with_the_item_in_hand():
         ("use-shield-walk", "minecraft:shield"),
     ):
         entry = m.SCENARIOS[name]
-        assert {"slot": "mainhand", "item": item} in entry["setup"]["equip"], name
+        # the kit selects the first stack it gives, so that one is in hand
+        assert entry["setup"]["inventory"][0] == {"item": item, "count": 1}, name
         assert any(step.get("use") and step.get("forward") for step in entry["play"])
         # eating needs an empty stomach, or the use never starts
         if item == "minecraft:bread":
@@ -110,6 +113,35 @@ def test_crawl_scenarios_lower_a_ceiling_over_the_start():
         assert max(z for _, _, z in cells) < 8, name  # and walks out from under it
 
 
+def test_strafe_scenarios_turn_the_look_45_degrees_before_strafing():
+    m = load()
+    for straight, angled in (
+        ("strafe-straight-walk", "strafe-45-walk"),
+        ("strafe-straight-sprint", "strafe-45-sprint"),
+        ("strafe-straight-sprint-jump", "strafe-45-sprint-jump"),
+    ):
+        a, b = m.SCENARIOS[straight]["play"], m.SCENARIOS[angled]["play"]
+        assert sum(s["ticks"] for s in a) == sum(s["ticks"] for s in b)
+        assert not any(s.get("strafe") for s in a)
+        assert sum(s.get("turn", 0) * s["ticks"] for s in b) == 45
+        assert any(s.get("strafe") and s.get("forward") for s in b)
+    assert any(s.get("strafe") for s in m.SCENARIOS["glide-strafe"]["play"])
+
+
+def test_glide_boost_scenarios_share_their_start():
+    m = load()
+    for names in (
+        ("glide-flat", "rocket-flat", "glide-windcharge-open"),
+        ("glide-low", "glide-low-rocket", "glide-low-windcharge"),
+    ):
+        entries = [m.SCENARIOS[n] for n in names]
+        assert len({e["lift"] for e in entries}) == 1, names
+        assert all(e["play"][: len(m.DEPLOY)] == m.DEPLOY for e in entries), names
+    low = m.SCENARIOS["glide-low-windcharge"]["play"]
+    assert any(s.get("act") == "wind_charge" for s in low)
+    assert m.SCENARIOS["glide-low"]["lift"] < m.GLIDE_LIFT
+
+
 def test_absolute_act_moves_only_positions():
     m = load()
     assert (
@@ -121,3 +153,18 @@ def test_absolute_act_moves_only_positions():
     )
     assert m.absolute_act("rocket:22", (1, 2, 3)) == "rocket:22"
     assert m.absolute_act("knockback:0.4,0,1", (1, 2, 3)) == "knockback:0.4,0,1"
+
+
+def test_air_strafe_jumps_facing_forward_and_turns_45_degrees_only_in_the_air():
+    m = load()
+    entry = m.SCENARIOS["strafe-45-air-sprint-jump"]
+    ticks = [
+        step for step in entry["play"] for _ in range(step["ticks"]) if step.get("jump")
+    ]
+    assert len(ticks) == 40
+    yaw = 0.0
+    for i, step in enumerate(ticks):
+        yaw += step.get("turn", 0.0)
+        # a sprint jump on flat ground lands after 11 ticks and leaves again on the 12th
+        takeoff = i % 12 == 0
+        assert (yaw, step.get("strafe", 0)) == ((0.0, 0) if takeoff else (45.0, 1)), i

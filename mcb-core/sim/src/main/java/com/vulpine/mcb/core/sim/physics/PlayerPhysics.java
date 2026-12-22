@@ -50,6 +50,9 @@ public final class PlayerPhysics extends Mover {
     private final BlockEffects blocks = new BlockEffects(this);
     private final PotionEffects potions = new PotionEffects(this);
     private final Impulses impulses = new Impulses(this);
+    private final WindCharges windCharges = new WindCharges(this);
+    /** Where the last tick took the feet, from where it found them (x, y, z). */
+    private final double[] moved = new double[3];
     private final Gliding gliding = new Gliding(this);
     private final PowderSnow powder = new PowderSnow(this);
 
@@ -187,6 +190,13 @@ public final class PlayerPhysics extends Mover {
     /** The pushes from outside (hits, explosions, wind bursts); they apply at the start of the next tick. */
     Impulses impulses() { return impulses; }
 
+    /** Throws a wind charge along the look; it flies from the next tick on and pushes when it bursts in reach. */
+    public void throwWindCharge() { windCharges.throwOne(); }
+
+    WindCharges windCharges() { return windCharges; }
+
+    double[] moved() { return moved.clone(); }
+
     /** A wind burst's push: the landing after it costs only what lies below this height. */
     void forgiveFallFromHere() { launchedFrom = y(); }
 
@@ -228,8 +238,9 @@ public final class PlayerPhysics extends Mover {
 
     /** One tick of motion under these controls. */
     public void tick(Controls controls) {
-        double fromX = x(), fromZ = z();
+        double fromX = x(), fromY = y(), fromZ = z();
         powder.begin();
+        windCharges.step();
         impulses.apply();
         if (jumpDelay > 0) jumpDelay--;
         // live recordings (head-bump, honey-jump) rejump the tick after landing, however few ticks the hop took: landing ends the delay
@@ -271,6 +282,9 @@ public final class PlayerPhysics extends Mover {
         // SweetBerryBushBlock.entityInside: the same, held less
         inBush = world().count("minecraft:sweet_berry_bush", x(), y(), z(), WIDTH / 2, HEIGHT) > 0;
         if (inWeb || inBush) forgiveFall();
+        moved[0] = x() - fromX;
+        moved[1] = y() - fromY;
+        moved[2] = z() - fromZ;
         double travelled = Math.hypot(x() - fromX, z() - fromZ);
         if (inWater()) swum += travelled;
         else if (sprinting && onGround()) sprinted += travelled;

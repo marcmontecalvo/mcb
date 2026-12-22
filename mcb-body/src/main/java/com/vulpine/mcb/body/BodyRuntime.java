@@ -370,12 +370,20 @@ public final class BodyRuntime implements AutoCloseable {
         var held = recorder.next();
         int tick = server.getTickCount();
         body.controls(new Controls("move_record", tick - 1, tick, tick + 2, 1, held.forward(), held.strafe(), held.turn(), held.tilt(),
-                held.jump(), held.sneak(), held.sprint(), false, false, held.use(), held.act() != null, 0));
+                held.jump(), held.sneak(), held.sprint(), false, false, held.use(), false, 0));
         expiryTick = tick + 2;
+        // After the controls, so an act sees this tick's look; before the body's tick, as the replay applies it.
+        if (held.act() != null) {
+            try { ItemActs.perform(body.player(), ItemActs.parse(held.act())); }
+            catch (RuntimeException error) {
+                recorder = null;
+                emit("move_record_failed", "fabric_start", Map.of("request_sequence", recorderSequence, "reason", String.valueOf(error.getMessage())));
+            }
+        }
     }
 
     /** {@code move_record}: {@code pitch} (degrees, positive looks down) sets the look before the start is read; the header's setup is
-     *  read from the live body, so a request {@code script} is only the driver's note of what the scene wears. {@code path} and optionally {@code play} ([{ticks, forward, strafe, turn, tilt, jump, sprint, sneak, use, act}]; {@code act} is the sim's item-action string, recorded as given, and uses the held item once) begin a
+     *  read from the live body, so a request {@code script} is only the driver's note of what the scene wears. {@code path} and optionally {@code play} ([{ticks, forward, strafe, turn, tilt, jump, sprint, sneak, use, act}]; {@code act} is the sim's item-action string, recorded as given and done to the body by {@link ItemActs}) begin a
      *  recording; {@code stop: true} (or the end of a playlist) writes it. */
     private void moveRecord(JsonObject request, long sequence) {
         try {
