@@ -47,7 +47,7 @@ class KitResolverTest {
         assertEquals("tank", r.assignments().get("Alice").requested());
         assertEquals("fighter", KitResolver.resolve(lib, req("uniform"), BOTS, TEAMS).sharedKit());
         assertEquals(1234L, r.seed());
-        assertEquals(List.of("archer", "fighter", "skirmisher", "tank"), r.pool());
+        assertEquals(List.of("aeronaut", "archer", "blinker", "breacher", "diver", "fighter", "lancer", "paladin", "skirmisher", "tank"), r.pool());
         assertFalse(r.assignments().get("Bob").compiled().isEmpty());
         assertFalse(r.assignments().get("Bob").powerTier().isEmpty());
     }
@@ -105,7 +105,7 @@ class KitResolverTest {
             var rr = KitResolver.resolve(lib, req("everyone_random").withSeed(seed), BOTS, TEAMS);
             rr.assignments().values().forEach(a -> seen.add(a.kitId()));
         }
-        assertEquals(4, seen.size(), "every kit in the pool turns up across seeds");
+        assertEquals(10, seen.size(), "every kit in the pool turns up across seeds");
     }
 
     @Test
