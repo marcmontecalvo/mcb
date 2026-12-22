@@ -386,7 +386,7 @@ public final class TrialLogicTest {
 
         // Disallowed / creative / grief items
         for (String badItem : new String[] {
-                "minecraft:enchanted_golden_apple", "minecraft:lava_bucket", "minecraft:water_bucket",
+                "minecraft:enchanted_golden_apple", "minecraft:lava_bucket", "minecraft:powder_snow_bucket",
                 "minecraft:chorus_fruit", "minecraft:tnt",
                 "minecraft:end_crystal", "minecraft:command_block", "minecraft:bedrock",
                 "minecraft:flint_and_steel"
