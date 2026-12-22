@@ -166,7 +166,7 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `ready` scenario
 
 Scenarios in `scripts/move_scenarios_effects.py`, run with `scripts/record-move.py --only <names>`. The simulator already holds a prediction for each.
 
-Recorded and replaying clean: speed-1, speed-2, speed-sprint-jump, jump-boost-sprint-jump. The other 48 wait for a server turn. slow-falling was recorded once without the shaft's floor in the file, so it is recorded again.
+All 52 are recorded live and replay tick by tick at 0.001. The last batch found two simulator faults: a body could climb powder snow without leather boots, and (with the earlier batches) could not swim up in lava by holding jump.
 
 - Potions: speed-1/2, speed-sprint-jump, slowness-1/2/4/7, jump-boost-1/2/5, jump-boost-sprint-jump, jump-boost-slime, slow-falling, levitation-1/2, levitation-then-slow-falling, blindness-sprint.
 - Enchantments: swift-sneak-1..3, soul-speed-1..3, soul-speed-jump-to-ice, depth-strider-1..3, dolphins-grace.

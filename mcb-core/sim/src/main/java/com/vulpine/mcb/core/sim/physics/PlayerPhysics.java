@@ -356,12 +356,10 @@ public final class PlayerPhysics extends Mover {
         double friction = (grounded ? blocks.friction(GROUND_FRICTION) : 1) * FRICTION;
         double speed = (sprinting ? SPRINT : WALK) * blocks.speedFactor() * potions.speedFactor() * powder.speedFactor();
         accelerate(forward, strafe, grounded ? blocks.groundSpeed(speed, GROUND_FRICTION) : sprinting ? AIR_SPRINT : AIR_WALK);
-        // powder snow is only climbable for the climb-out below: it has no ladder slide cap (vanilla clamps in handleOnClimbable
-        // for the CLIMBABLE tag alone), so a fast fall enters it at full speed
-        String climbable = climbing();
-        if (climbable != null && !"minecraft:powder_snow".equals(climbable)) holdOn();
+        if (climbing() != null) holdOn();
         moveByVelocity(false, sneaking);
-        if ((horizontalCollision() || jumpHeld) && climbing() != null) vy = CLIMB;
+        // powder snow is not climbable, but a body in leather boots that started the tick inside it climbs out the same way
+        if ((horizontalCollision() || jumpHeld) && (climbing() != null || powder.inPowderSnow() && powder.walksOn())) vy = CLIMB;
         blocks.afterMove();
         vy = potions.gravity(vy, (vy - GRAVITY) * AIR_DRAG);
         vx *= friction;
