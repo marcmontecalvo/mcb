@@ -85,6 +85,8 @@ class RunSettings:
     weapon_material: str | None = None
     armor_material: str | None = None
     roster: list[RosterEntry] | None = None
+    team_kits: dict[str, str] | None = None
+    player_kits: dict[str, str] | None = None
     corner: list[int] | None = None
     restore: bool = False
     weapons: str | None = None

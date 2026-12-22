@@ -65,7 +65,8 @@ MATERIALS = ("weapon_material", "armor_material")
 FIELDS = {
     "arena": (
         "arena", "arena_action", "game", "waves", "custom_waves", "respawn_mode",
-        "respawn_count", "roster", "kit", *MATERIALS, "corner", "restore", "count",
+        "respawn_count", "roster", "kit", "team_kits", "player_kits", *MATERIALS,
+        "corner", "restore", "count",
         "timeout",
     ),
     "combat": ("weapons", "mobs", "spot", *MATERIALS, "count", "timeout"),
@@ -143,6 +144,16 @@ HELP = {
         "The bot, and everyone else in the match: add your own Minecraft name to "
         "join in. Each person joins the arena server and types /mcb ready; the "
         "match waits for them. Op makes a person an operator on the arena server.",
+    ),
+    "team_kits": (
+        "Team gear",
+        "Dress each team in its own kit from the Arena kits page. A team left "
+        "out plays the fighter.",
+    ),
+    "player_kits": (
+        "Player gear",
+        "Dress single players in a kit from the Arena kits page; the rest play "
+        "the fighter. Not together with team gear.",
     ),
     "kit": (
         "Kit",
@@ -228,7 +239,8 @@ RUNS = (
         "or a kill race. The bot and people play together; wins, kills, time and "
         "damage taken are recorded.",
         ("arena", "game", "roster", "waves", "custom_waves", "respawn_mode",
-         "respawn_count", "kit", *MATERIALS, "count", "timeout"),
+         "respawn_count", "kit", "team_kits", "player_kits", *MATERIALS, "count",
+         "timeout"),
         ("arena", "game", "roster", "waves", "count"),
         {"game": "waves", "roster": [_slot(DEFAULT_BOT)], "kit": DEFAULT_KIT},
         action="match",
@@ -487,6 +499,8 @@ def decorate_schema(run: dict) -> None:
     run["roster"].update(
         format="roster", bot=DEFAULT_BOT, max=MAX_PLAYERS, teams=list(TEAM_NAMES)
     )
+    for name in KIT_MAPS:
+        run[name]["format"] = "kit_map"
     run["custom_waves"]["format"] = "waves"
     run["custom_waves"]["mobs"] = [
         m for m, group in ct.MOBS.items() if group != ct.ANIMALS
@@ -596,6 +610,29 @@ def _check_roster(roster: list[dict] | None) -> None:
             raise ValueError(f"{name} is a bot and cannot be an operator")
 
 
+KIT_MAPS = ("team_kits", "player_kits")
+_KIT_ID = re.compile(r"[a-z0-9_:\-]{1,64}")
+
+
+def _check_kit_maps(run: dict) -> None:
+    """A library kit (the Arena kits page's id) per team or per player. The mod
+    checks the id against its library when the match starts."""
+    teams, players = run["team_kits"], run["player_kits"]
+    if teams and players:
+        raise ValueError("dress teams or players in library kits, not both")
+    for asked in (teams, players):
+        for who, kit in (asked or {}).items():
+            if not isinstance(kit, str) or not _KIT_ID.fullmatch(kit):
+                raise ValueError(f"{who}'s kit {kit!r} is not a library kit id")
+    for team in teams or {}:
+        if team not in TEAM_NAMES:
+            raise ValueError(f"kit team {team!r} is not one of {', '.join(TEAM_NAMES)}")
+    named = {e["name"].lower() for e in run["roster"] or ()}
+    for who in players or {}:
+        if who.lower() not in named:
+            raise ValueError(f"{who} has a kit but is not in the match")
+
+
 def check(run: dict) -> None:
     """Refuse bad play-run settings (shape and choices); completeness and what the
     chosen arena can hold are ``require``'s, at launch."""
@@ -629,6 +666,7 @@ def check(run: dict) -> None:
         if run["kit"] not in (None, "keep"):
             ct.kit(run["kit"], **gear)
         _check_roster(run["roster"])
+        _check_kit_maps(run)
         _position(run["corner"], "corner")
     elif family == "combat":
         for name, one in (
@@ -808,7 +846,14 @@ def command(run: dict, out: Path) -> list[str]:
     for entry in roster:
         if entry["op"]:
             argv += ["--op", entry["name"]]
-    if run["kit"] is not None:
+    team_kits, player_kits = run["team_kits"] or {}, run["player_kits"] or {}
+    if team_kits and game in SIDED:
+        for team, kit in team_kits.items():
+            argv += ["--team-kit", f"{team}={kit}"]
+    elif player_kits:
+        for who, kit in player_kits.items():
+            argv += ["--player-kit", f"{who}={kit}"]
+    elif run["kit"] is not None:
         argv += ["--kit", run["kit"]]
     argv += _respawn_args(run)
     argv += _gear_args(run) + ["--repeat", str(run["count"])]

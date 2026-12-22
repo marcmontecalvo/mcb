@@ -126,6 +126,22 @@ def _parser() -> argparse.ArgumentParser:
         "it in that role's kit instead of --kit, and its squad plays the role",
     )
     parser.add_argument(
+        "--team-kit",
+        action="append",
+        default=[],
+        metavar="TEAM=KIT",
+        help="dress a team in a library kit (the Arena kits page's ids, e.g. tank, "
+        "archer) instead of --kit; a team not named plays the fighter",
+    )
+    parser.add_argument(
+        "--player-kit",
+        action="append",
+        default=[],
+        metavar="NAME=KIT",
+        help="dress one player in a library kit instead of --kit; the rest play "
+        "the fighter (not with --team-kit)",
+    )
+    parser.add_argument(
         "--role-kits",
         default=ah.DEFAULT_ROLE_PRESET,
         help="the role kits: a preset the mod bundles (arenas/kits/<name>.json)",
@@ -265,9 +281,10 @@ def main(argv=None) -> int:
         )
         if waves:
             arena.check_waves(waves)
+        kits = ah.kits_request(args.team_kit, args.player_kit, teams, participants)
         kit = (
             None
-            if args.kit == "keep"
+            if args.kit == "keep" or kits
             else ct.kit(args.kit, tier=args.tier, armor=args.armor)
         )
         respawn_mode, respawn_count, respawn_delay = arena.normalize_respawns(
@@ -311,6 +328,7 @@ def main(argv=None) -> int:
             echo=echo,
             label=args.label,
             kit=kit,
+            kits=kits,
             wait_first=True,
             ready_timeout=args.ready_timeout,
             respawn_mode=respawn_mode,
