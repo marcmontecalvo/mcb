@@ -23,7 +23,7 @@ import java.util.function.Predicate;
  * What a worker does when nothing is doable from where it stands: walk to the spot that reaches the
  * most ready work of its zone, or fetch a load for that zone, or go and help in another zone. Zones
  * keep bodies apart (three uncoordinated bots doubled unfinished routes and planning time, and one of
- * them never worked: sim_calibration.md section C), so a worker holds its zone and prefers zones nobody
+ * them never worked, in the November 29 baseline runs), so a worker holds its zone and prefers zones nobody
  * holds; it still helps in a held zone when it has nothing else, because claims on cells and standing
  * spots already keep two bodies off one cell.
  */

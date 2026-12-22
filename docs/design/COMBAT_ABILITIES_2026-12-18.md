@@ -9,7 +9,7 @@ Standing rules this design keeps:
   teleports, no invented physics. The operator may `/give` items. A lab trial may set the weather and spawn mobs:
   that is staging the scene, not the bot cheating.
 - **Abilities are always on.** No ability flag, per task or per test. A technique is available when the body holds
-  what it needs, and the decider or planner **prices** it against the alternatives (ARCHITECTURE_CONTRACTS:
+  what it needs, and the decider or planner **prices** it against the alternatives (ARCHITECTURE:
   "costs, not switches").
 - **Java only.** Deciders in `mcb-core`, the per-tick technique in the mod. No Python copy, no fallback.
 - **Fail fast with a reason.** A technique that fails twice the same way ends its fight or leg with that reason and

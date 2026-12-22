@@ -2,8 +2,20 @@
 
 `com.vulpine.mcb.core.gather` gets materials for tick-driven jobs: it plans where each wanted item comes from
 (mine, hunt, shear, craft, smelt, transform) and runs that plan with one or more bodies.
-Depends on base (api), reach, supply and trees (implementation). Design and what changed from Python:
-`docs/migration/gather_port_spec.md` (section 10).
+Depends on base (api), reach, supply and trees (implementation).
+
+## Differs from the old Python
+
+- No failure limits: a failed step re-plans. A worker leaves only through `StallWatch`, and its claims are released.
+- No staircase, escape or dig-down code: walks go through the navigator, which edits through stone.
+- Smelting does no idle work: with several bodies the others keep working, and the smelter takes its next step.
+- Re-planning happens after each task from the live inventory and world; there is no sightings archive.
+- The worker puts wanted items into the delivery chest (found within 24 of home, else placed from a held chest,
+  else a chest is added to its wants).
+- A worn tool is replaced by the rule in `docs/DECISIONS.md` "Replacing a worn tool", and a tool also asked for
+  gets its new copies on top of the held ones. The `golden/gather/plan.json` cases that differ (`cobble_300_worn`,
+  `house_mid_job`, `diamond_worn`, `seeded_5`) hold the Java planner's output
+  (`golden/generators/gather_java_plans.json`).
 
 ## Public surface
 

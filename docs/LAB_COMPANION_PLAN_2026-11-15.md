@@ -11,7 +11,7 @@ See [LAB_UI.md](LAB_UI.md) for operation and [IMPLEMENTED.md](IMPLEMENTED.md)
 for verification limits. Phases 3–6 remain planned.
 This records Marc's decisions and the implementation order.
 Navigation decisions and qualification remain governed by
-[NAVIGATION_DIRECTION_2026-10-28.md](NAVIGATION_DIRECTION_2026-10-28.md).
+[NAVIGATION.md](NAVIGATION.md).
 Existing dashboard operation is documented in [LAB_UI.md](LAB_UI.md).
 
 ## Decisions

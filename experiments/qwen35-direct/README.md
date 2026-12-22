@@ -38,9 +38,9 @@ GPU model loading and zero-generation scoring were verified on gpu-docker. Both
 the original criterion and a separate serialization-neutral criterion scored
 28/144 on the frozen synthetic action matrix, with no deadline or response errors.
 The latter had median whole-decision latency 179.5 ms. It was not promoted to
-native gameplay under this representation. See
-[the recorded proof](../../docs/G4_QWEN35_DIRECT_PROOF.json) and
-[screening details](../../docs/G4_SCREENING.md).
+native gameplay under this representation. The recorded proof and the screening
+details are in git history (`git show 33cf79c6:docs/G4_QWEN35_DIRECT_PROOF.json`,
+`git show 33cf79c6:docs/G4_SCREENING.md`).
 
 The exact tested wrapper and Dockerfile are preserved here; the ZIP under ignored
 `results/` was only a deployment convenience. Downloaded upstream modules retain

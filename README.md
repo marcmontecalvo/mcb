@@ -22,7 +22,7 @@ kept as written and is history, not a spec.
 
 Where to read first: [docs/ROADMAP.md](docs/ROADMAP.md) (what is next; GitHub issues are the
 tracker), [docs/IMPLEMENTED.md](docs/IMPLEMENTED.md) (what is verified and its limits),
-[docs/ARCHITECTURE_CONTRACTS.md](docs/ARCHITECTURE_CONTRACTS.md) (what Java owns and what Python
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (what Java owns and what Python
 owns), [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/DECISION_MATRIX.md](docs/DECISION_MATRIX.md)
 (rules the code follows), and [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md) (running the lab).
 Agents working here also read [CLAUDE.md](CLAUDE.md).
@@ -92,17 +92,10 @@ ignored `.env` (see `.env.example`) and are loaded explicitly with
 `uv run --env-file .env --locked ...`: `ATOM_API_KEY` for the private-LAN Atom route,
 `OPENROUTER_API_KEY` for OpenRouter (`mclab models probe --backend openrouter-jev`). Private HTTP
 needs an explicit LAN scope and a private IP literal, and the inference must be declared local.
-Probe evidence: [Atom](docs/G4_ATOM_PROBE.json), [Jev](docs/G4_JEV_PROOF.json).
+The tested SemIf container build sources are under
+[experiments/qwen35-direct](experiments/qwen35-direct/README.md).
 
 ## History
 
-The October gate harness (courses C0-C5, body qualification, human-reference fixtures, the model
-screens) is deleted; its results are kept as history in
-[G4 live integration](docs/G4_LIVE_INTEGRATION.md),
-[the synthetic tactical screen](docs/G4_SCREENING.md),
-[the gpu-docker comparison](docs/G4_GPU_DOCKER_PROOF.json),
-[the experiment queue](docs/EXPERIMENT_QUEUE.md),
-[Baritone reference](docs/BARITONE_REFERENCE.md),
-[natural-terrain comparison](docs/NATURAL_TERRAIN_COMPARISON.md) and
-[the G1 human-reference comparison](docs/G1_HUMAN_INTERACTION_PROOF.json). The tested SemIf
-container build sources are under [experiments/qwen35-direct](experiments/qwen35-direct/README.md).
+The October gate harness, its proofs, the finished migration specs and the dated handoffs are
+deleted. They are in git history: `git show 33cf79c6:docs/<name>`.

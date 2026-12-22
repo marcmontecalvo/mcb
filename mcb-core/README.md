@@ -4,7 +4,7 @@ Plain Java 25 library holding the bots' decision logic. No Minecraft, Fabric or 
 the build refuses any `net.minecraft`, `net.fabricmc`, `com.mojang` or Carpet dependency.
 mcb-body (the Fabric mod) consumes it as a composite build (`includeBuild('../mcb-core')`)
 and copies the classes of every unit except sim into its own jar (it finds them by directory), so the
-server still loads one mod jar. Architecture and rules: `docs/ARCHITECTURE_CONTRACTS.md`.
+server still loads one mod jar. Architecture and rules: `docs/ARCHITECTURE.md`.
 
 ## Subprojects
 
@@ -17,7 +17,7 @@ server still loads one mod jar. Architecture and rules: `docs/ARCHITECTURE_CONTR
 | `supply`   | `com.vulpine.mcb.core.supply`             | base, reach           |
 | `trees`    | `com.vulpine.mcb.core.trees`              | base                  |
 | `building` | `com.vulpine.mcb.core.build`              | base, reach, supply, trees |
-| `sim`      | `com.vulpine.mcb.core.sim`                | base, reach           |
+| `sim`      | `com.vulpine.mcb.core.sim`                | nav (and through it base, route, reach) |
 | `gather`   | `com.vulpine.mcb.core.gather`             | base, reach, supply, trees |
 | `combat`   | `com.vulpine.mcb.core.combat`             | base, reach, route (`FallDamage`, `WindLift`) |
 | `companion`| `com.vulpine.mcb.core.companion`          | base, combat, reach   |
@@ -26,14 +26,8 @@ server still loads one mod jar. Architecture and rules: `docs/ARCHITECTURE_CONTR
 `reach` is the one implementation of standing spots, reach and placement line of sight.
 Every project except `base` and `sim` also has `sim` on its test classpath.
 
-State (Nov 30, 2026; test counts from the work session, rerun `check` for current numbers):
-`base` 194 tests; `route` 37; `reach` 191; `nav` 222; `supply` 334; `sim` 254; `building` 211 and matches the Python
-goldens for build order and rules (given_up, house-large, small-house, floating-bridge) and has
-`BuildJob`, but materials do not yet go through the supply ledger and it is not a job kind in the
-mod. `sim` defaults to the stand-in `BasicRules`; it can run on the real `ReachRules`, and its
-walker is its own (no drops). Golden data is under `golden/` and its generators under
-`golden/generators/` (they import the Python modules that will later be deleted). Plans for
-the units not yet ported are in `docs/migration/`.
+Golden data is under `golden/` and its generators under `golden/generators/`; see `golden/README.md`.
+What is still to port from Python is in `docs/migration/`.
 
 Dependency rule: only the edges above. A unit never depends on a sibling it is not listed
 with; shared mechanisms go down into `base`. The build unit's project is `building` because

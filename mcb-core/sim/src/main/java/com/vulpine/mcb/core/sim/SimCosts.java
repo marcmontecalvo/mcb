@@ -16,8 +16,8 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * Tick costs of body actions, from the one-bot live baseline (resource {@code calibration.json},
- * derived from scratchpad sim_calibration.json; {@link #source()} names the runs). Every cost
+ * Tick costs of body actions, from the one-bot live baseline (resource {@code calibration.json};
+ * {@link #source()} names the runs). Every cost
  * the simulator charges comes from here: no other class holds a tick constant.
  *
  * <p>Break ticks: a measured {@code block|toolclass} (or {@code block|*}) entry wins; otherwise

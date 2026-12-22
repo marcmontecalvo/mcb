@@ -28,6 +28,8 @@ from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
+from mclab.combat_ladder import NOT_FOUGHT
+
 M = "minecraft:"
 # A trial's mobs left alive (an escape, a timeout, a death) are cleared at once and
 # again before a walk back: live, a skeleton a spear escaped from shot the bot dead
@@ -561,6 +563,8 @@ def home(client, arena, clock=time.monotonic) -> dict:
     if away <= ARENA_SLACK:
         return {"from": away, "end": "there"}
     head = {"from": away, **_cleanup(client)}
+    # a boss blasts the ground away: put back, there is a floor to walk home on
+    client.trial({"scene": "none"})
     reply = client.call("goto", dict(zip("xyz", arena, strict=True)), source="api")
     if not reply.get("ok"):
         return {**head, "end": "refused", "error": reply.get("error")}
@@ -1462,7 +1466,7 @@ def _damage_taken(row: dict) -> float | None:
 
 def _ladder_figures(rows: list[dict], killed: list[dict]) -> dict:
     """What the mob ladder reads of a cell: wins (a kill with no bot lost), the
-    kill-time median and p90, deaths and the damage taken, and why it stopped."""
+    kill-time median and p90, deaths and the damage taken."""
     deaths = [r.get("deaths") or 0 for r in rows]
     times = [
         r["ttk_s"] if _number(r.get("ttk_s")) else r.get("seconds") for r in killed
@@ -1477,18 +1481,16 @@ def _ladder_figures(rows: list[dict], killed: list[dict]) -> dict:
         "ttk_median_s": spread["median"] if spread else None,
         "ttk_p90_s": spread["p90"] if spread else None,
         "deaths_total": sum(deaths),
-        "deaths_per_trial": sum(deaths) / len(rows),
+        "deaths_per_trial": sum(deaths) / len(rows) if rows else None,
         "damage_taken_median": statistics.median(taken) if taken else None,
-        "stopped_identical": next(
-            (r["stopped_identical"] for r in rows if r.get("stopped_identical")), None
-        ),
     }
 
 
 def summary(trials: list[dict]) -> dict:
-    """Per ``weapon/mob`` cell: trials, kills and kill rate; the spread of the
-    time to kill (kills only) and of the health left; mean hits, crits, shots and
-    flees; the crit rate (crits over hits); and how the trials ended and failed."""
+    """Per ``weapon/mob`` cell: trials, kills, and how the trials ended and failed;
+    then, of the trials fought only: the kill rate, the spread of the time to kill
+    (kills only) and of the health left, mean hits, crits, shots and flees, and the
+    crit rate (crits over hits)."""
     cells: dict[str, list[dict]] = {}
     for row in trials:
         name = cell_name(row.get("weapon"), row.get("mob"), row.get("crew") or 1)
@@ -1496,19 +1498,22 @@ def summary(trials: list[dict]) -> dict:
     out = {}
     for cell, rows in cells.items():
         killed = [r for r in rows if r.get("killed")]
-        hits = sum(r["hits"] for r in rows if _number(r.get("hits")))
-        crits = sum(r["crits"] for r in rows if _number(r.get("crits")))
+        fought = [r for r in rows if r.get("end") not in NOT_FOUGHT]
+        hits = sum(r["hits"] for r in fought if _number(r.get("hits")))
+        crits = sum(r["crits"] for r in fought if _number(r.get("crits")))
         failures = Counter(f for r in rows for f in r.get("failures") or ())
         out[cell] = {
             "n": len(rows),
             "killed": len(killed),
-            "kill_rate": len(killed) / len(rows),
+            "kill_rate": len(killed) / len(fought) if fought else None,
             "seconds": _spread(
                 [r["seconds"] for r in killed if _number(r.get("seconds"))]
             ),
-            "health": _spread([r["health"] for r in rows if _number(r.get("health"))]),
+            "health": _spread(
+                [r["health"] for r in fought if _number(r.get("health"))]
+            ),
             **{
-                key: _mean(rows, key)
+                key: _mean(fought, key)
                 for key in (
                     "hits",
                     "crits",
@@ -1522,10 +1527,14 @@ def summary(trials: list[dict]) -> dict:
             "crit_rate": crits / hits if hits else None,
             "ends": dict(Counter(str(r.get("end")) for r in rows)),
             "failures": dict(failures),
-            **_ladder_figures(rows, killed),
+            **_ladder_figures(fought, killed),
+            "stopped_identical": next(
+                (r["stopped_identical"] for r in rows if r.get("stopped_identical")),
+                None,
+            ),
         }
         hurt: Counter = Counter()
-        for r in rows:
+        for r in fought:
             if isinstance(r.get("hurt_by"), dict):
                 hurt.update({k: v for k, v in r["hurt_by"].items() if _number(v)})
         if hurt:  # per trial: the cell's sources of damage, side by side
@@ -1555,7 +1564,8 @@ def compare(now: dict, base: dict) -> list[dict]:
         b = base.get(cell)
         if b is None:
             continue
-        if b["kill_rate"] - c["kill_rate"] >= WORSE_KILL_RATE:
+        rates = b["kill_rate"], c["kill_rate"]  # None: never fought
+        if None not in rates and rates[0] - rates[1] >= WORSE_KILL_RATE:
             flag(cell, "kill_rate", b["kill_rate"], c["kill_rate"])
         if c["seconds"] and b["seconds"]:
             was, is_ = b["seconds"]["median"], c["seconds"]["median"]

@@ -215,6 +215,16 @@ public final class TrialLogicTest {
             check("minecraft:grass_block".equals(pit.get(key(d, -1, 0))), "the pit scene has ground out to " + d + " west and east");
             check("minecraft:grass_block".equals(pit.get(key(0, -1, d))), "the pit scene has ground out to " + d + " north and south");
         }
+        // the blasts dig past the grass: all the ground down to the floor is the scene's, so the restore fills the craters
+        for (int[] at : new int[][] {{0, 0}, {-20, 5}, {30, -30}, {TrialScene.BOSS_GROUND, TrialScene.BOSS_GROUND}}) {
+            for (int dy = -3; dy <= -2; dy++)
+                check("minecraft:dirt".equals(pit.get(key(at[0], dy, at[1]))), "dirt under the pit's ground at " + at[0] + " " + dy + " " + at[1]);
+            check("minecraft:bedrock".equals(pit.get(key(at[0], -4, at[1]))), "a floor no blast breaks at " + at[0] + " " + at[1]);
+        }
+        // a body in a hollow when the ground comes back is lifted to the first height with room for it
+        check(TrialLogic.lift(up -> true, 12) == 0, "a body with room stays put");
+        check(TrialLogic.lift(up -> up >= 2, 12) == 2, "a buried body rises to the first free height");
+        check(TrialLogic.lift(up -> false, 12) == 0, "no room anywhere: left where it is");
         check(TrialScene.BOSS_GROUND >= 40, "the ground reaches the boss's safe distance plus the retreat margin twice over");
 
         // every preset: cells distinct by construction, the body's two cells stay free, floor under the body
@@ -222,7 +232,7 @@ public final class TrialLogicTest {
             var plan = TrialScene.plan(name);
             var cells = built(plan);
             check(cells.size() == plan.size(), name + ": no cell edited twice");
-            check(!plan.isEmpty() && plan.size() <= 16000, name + ": a bounded plan " + plan.size());
+            check(!plan.isEmpty() && plan.size() <= (name.equals("pit") ? 40000 : 16000), name + ": a bounded plan " + plan.size());
             for (var e : plan) {
                 int reach = name.equals("pit") ? TrialScene.BOSS_GROUND : TrialScene.RADIUS;
                 check(Math.abs(e.dx()) <= reach && Math.abs(e.dz()) <= reach

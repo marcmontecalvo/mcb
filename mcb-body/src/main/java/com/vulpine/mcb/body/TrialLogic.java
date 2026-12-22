@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.IntPredicate;
 import java.util.regex.Pattern;
 
 /**
@@ -46,6 +47,15 @@ final class TrialLogic {
     static String bossSceneRefusal(String instance) {
         return instance != null && ("play".equals(instance) || instance.startsWith("play-")) ? null : "not_allowed";
     }
+    /**
+     * How far up a body is moved to have room to stand: the first height with room, at most {@code max}. Ground put
+     * back over a hollow buries whoever is in it. 0 when nothing has room: moving it blindly helps nobody.
+     */
+    static int lift(IntPredicate room, int max) {
+        for (int up = 0; up <= max; up++) if (room.test(up)) return up;
+        return 0;
+    }
+
     /**
      * The scene a boss_scene request stages: only the wither has one so far (the pit); the dragon's is built with
      * its slice. A request names its boss and nothing else beyond the envelope.

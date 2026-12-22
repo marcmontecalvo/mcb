@@ -116,8 +116,6 @@ does not install Java changes.
 - **Run evidence:** dashboard worker records are in results/sessions/;
   build/gather evidence is in results/companion/<run>/; other families retain
   their own results directories. Inspect summary.json and error.txt when present.
-- **Scripts:** [the complete audit](SCRIPT_AUDIT_2026-11-15.md) separates normal
-  launchers, maintained runners, specialist tools and removed historical diagnostics.
 - **Scope:** current server protocol readiness and existing UI build were checked
   on 2026-11-15. This guide was checked against current entry points; a fresh
   end-to-end startup/browser/run/shutdown was not performed.
