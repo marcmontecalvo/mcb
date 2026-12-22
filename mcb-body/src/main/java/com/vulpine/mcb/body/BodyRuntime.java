@@ -509,13 +509,15 @@ public final class BodyRuntime implements AutoCloseable {
                 geometry.airEscapeTicks(player.getBlockX(), player.getBlockY(), player.getBlockZ()));
     }
 
-    /** With no motor or scheduled control: holds jump while the head is under water, or
-     *  after a route ended on a water surface until it is cancelled or replaced. */
+    /** With no motor, playlist or scheduled control: holds jump while the head is under water, or
+     *  after a route ended on a water surface until it is cancelled or replaced. A playing recording
+     *  owns the body from its first tick, or this levels the pitch the scene asked for before it. */
     private void treadWater() {
         boolean ours = expiryTick >= 0 && expiryTick == treadExpiry;
         boolean hold = false;
         if (body != null && readyState.equals("ready") && body.player() != null && body.player().isAlive()
                 && scheduled.isEmpty() && (ours || expiryTick < 0)
+                && (recorder == null || !recorder.playing())
                 && (stepMotor == null || !stepMotor.active()) && (gapMotor == null || !gapMotor.active())) {
             var p = body.player();
             boolean busy = breakTask != null || actionTask != null;
