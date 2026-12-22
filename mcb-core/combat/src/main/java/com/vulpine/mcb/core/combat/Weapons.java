@@ -148,12 +148,38 @@ public final class Weapons {
 
     private static double landed(Weapon w, double base, Map<String, Integer> enchantments, Foe foe) {
         boolean melee = MELEE_KINDS.contains(w.kind());
-        double raw = base + (melee ? enchantBonus(enchantments, foe.type()) : 0);
+        boolean arrow = Kind.BOW.equals(w.kind());
+        double raw = base + (melee ? enchantBonus(enchantments, foe.type()) : 0) + (arrow ? powerBonus(enchantments) : 0)
+                + impalingBonus(w, enchantments, foe.type());
         int breach = MACE.equals(w.item()) ? level(enchantments, BREACH) : 0;
         double afterArmor = reduceByArmor(raw, foe.armor(), breach);
         double points = Math.min(ARMOR_CAP, Math.max(0, foe.armor().protection()));
         double blow = afterArmor * (1 - points / ARMOR_SHARE);
-        return blow + (melee ? fireBonus(level(enchantments, FIRE_ASPECT), w.cooldown(), foe.type()) : 0);
+        double burn = melee ? fireBonus(level(enchantments, FIRE_ASPECT), w.cooldown(), foe.type())
+                : arrow && level(enchantments, FLAME) > 0 ? flameBonus(w.cooldown(), foe.type()) : 0;
+        return blow + burn;
+    }
+
+    public static final String POWER = M + "power", FLAME = M + "flame", IMPALING = M + "impaling";
+    /** Full-draw arrow speed, blocks a tick: an arrow does ceil(speed * its base), the base being 2 plus Power's share. */
+    private static final double ARROW_SPEED = 3.0;
+    private static final double IMPALING_PER_LEVEL = 2.5, FLAME_SECONDS = 5;
+    /** What Power adds to a full-draw arrow: its base grows by 0.5 a level + 0.5 and the arrow does 3 times that, rounded up. */
+    public static double powerBonus(Map<String, Integer> enchantments) {
+        int level = level(enchantments, POWER);
+        return level <= 0 ? 0 : Math.ceil(ARROW_SPEED * (2 + 0.5 * level + 0.5)) - ARROW_SPEED * 2;
+    }
+
+    /** What Flame adds to one arrow: the 5 s burn does 1 a second, so a shot earns the seconds until the next one. */
+    public static double flameBonus(double cooldownTicks, String type) {
+        if (type != null && Profiles.FIRE_IMMUNE.contains(type)) return 0;
+        return Math.min(FLAME_SECONDS, cooldownTicks / 20.0);
+    }
+
+    /** Impaling adds 2.5 a level against the aquatic mobs, to a trident only. */
+    private static double impalingBonus(Weapon w, Map<String, Integer> enchantments, String type) {
+        int level = level(enchantments, IMPALING);
+        return Kind.TRIDENT.equals(w.kind()) && level > 0 && type != null && Profiles.AQUATIC.contains(type) ? IMPALING_PER_LEVEL * level : 0;
     }
 
     /**
