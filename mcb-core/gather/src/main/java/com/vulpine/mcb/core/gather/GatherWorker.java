@@ -477,8 +477,8 @@ final class GatherWorker implements Route {
     private boolean feed(Inventory held, List<Block> blocks, long tick) {
         if (!hunger.needsFood()) return false;
         var food = foodAtHand(held);
-        // No animal in view: a chest or a teammate has food, else the work goes on until there is.
-        if (food == null) return fetchFood(tick);
+        // No animal in view: a chest or a teammate has food, else it goes looking for game, as a player does.
+        if (food == null) return fetchFood(tick) || seekGame(held, tick);
         var found = new ArrayList<Block>();
         if (begin(tick, chooser.choose(food.steps(), Map.of(), tick), found)) {
             feeding = true;
@@ -502,10 +502,37 @@ final class GatherWorker implements Route {
 
     /** How to come by the cheapest food whose animals are in view, if an animal gives it. */
     private GatherPlanner.Plan foodAtHand(Inventory held) {
+        return foodPlans(held).stream().filter(p -> p.steps().stream().allMatch(this::animalsInView)).findFirst().orElse(null);
+    }
+
+    /** The ways to come by food, cheapest first, wherever the animals are. */
+    private List<GatherPlanner.Plan> foodPlans(Inventory held) {
         var options = new GatherPlanner.Options(job.stations(body()), Set.of(), null, 0, false, null);
         return job.planner.foods(held, options).stream().limit(Hunger.FOODS)
             .map(food -> job.planner.plan(Map.of(food, held.count(food) + Math.ceilDiv(Hunger.FOOD_POINTS, job.pack.items().nutrition(food))), held, options))
-            .filter(p -> p.missing().isEmpty() && p.steps().stream().allMatch(this::animalsInView)).findFirst().orElse(null);
+            .filter(p -> p.missing().isEmpty()).toList();
+    }
+
+    /**
+     * No animal is in view and nobody has food to give: the body goes where game may be found, ring by ring round
+     * home like the search for any other missing source, and hunts once it sees some. When every place is looked at
+     * and there was none the hunger is given up on and the work goes on (a loud end, not a wait).
+     */
+    private boolean seekGame(Inventory held, long tick) {
+        var game = new ArrayList<String>();
+        for (var plan : foodPlans(held)) {
+            for (var step : plan.steps()) if (step instanceof GatherStep.Hunt hunt && !game.contains(hunt.entityType())) game.add(hunt.entityType());
+        }
+        if (game.isEmpty()) return false;
+        var keys = game.stream().map(type -> "food:" + type).toList();
+        keys.forEach(key -> search.missed(key, "no_animals_in_view"));
+        Cell point = search.next(keys).orElse(null);
+        if (point == null) {
+            hunger.giveUp();
+            return false;
+        }
+        begin(tick, EXPLORE, new Explore(ops, point, Explore.surfaceNear(point, job.reach()), job.rules()), null);
+        return true;
     }
 
     private boolean animalsInView(GatherStep step) {
