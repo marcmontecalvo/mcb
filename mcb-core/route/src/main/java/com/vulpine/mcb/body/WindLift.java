@@ -41,6 +41,7 @@ public record WindLift(boolean measured, int cooldownTicks, Map<Method, Double> 
             return switch (lift) {
                 case WIND -> JUMP;
                 case WIND_STAND -> STAND;
+                case DIVE, RIPTIDE -> throw new IllegalArgumentException(lift + " is not lifted by a wind charge");
             };
         }
     }

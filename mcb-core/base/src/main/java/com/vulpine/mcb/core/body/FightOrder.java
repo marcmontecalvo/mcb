@@ -38,13 +38,22 @@ public record FightOrder(String entity, String weapon, Tactic tactic, int radius
     /**
      * How a smash gets the body above its target. The mace is an opener, never a ledge hunt: a body is lifted
      * only by something that costs it no walking, and strikes the one blow from the air before it swaps to a sword
-     * or an axe. An elytra dive joins this when the elytra slice lands.
+     * or an axe.
      */
     public enum Lift {
         /** A wind charge thrown at its own feet and a jump on top of the burst: the high launch, the hardest blow. */
         WIND,
         /** The wind charge alone, thrown standing: about half as high, so down again sooner, and it fits a lower ceiling. */
-        WIND_STAND
+        WIND_STAND,
+        /** Rocket-boosted elytra climb, then a dive onto the target; a water bucket under the miss. */
+        DIVE,
+        /** A Riptide trident thrown in water or rain, which flings the body up and over; a water bucket under the miss. */
+        RIPTIDE;
+
+        /** Whether a wind charge does the lifting. */
+        public boolean wind() {
+            return this == WIND || this == WIND_STAND;
+        }
     }
 
     /**

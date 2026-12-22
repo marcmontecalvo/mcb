@@ -249,6 +249,18 @@ public final class Weapons {
 
     private static final double[] RIPTIDE_PEAK = {9.57, 18.79, 30.16};
 
+    /** How far to the side of the body a target may stand for a Riptide rise, which goes straight up, to come down on it. */
+    public static final double RIPTIDE_GAP = 4;
+    /** The least climb a dive is worth the rockets for (DiveLogic.MIN_HEIGHT; DiveHeightTest keeps them equal). */
+    public static final double DIVE_MIN = 12;
+    /** The highest one rocket's flight takes the body: the first CLIMB entry less its margin (DiveLogic.CLIMB[0] - CLIMB_MARGIN). */
+    public static final double DIVE_MAX = 40.1;
+
+    /** How high a dive can climb with {@code room} open blocks over the body: 0 when that is too little. */
+    public static double divePeak(double room) {
+        return room < DIVE_MIN ? 0 : Math.min(room, DIVE_MAX);
+    }
+
     /** Ticks a body takes to fall {@code blocks} from rest: v = (v + 0.08) x 0.98 a tick, summed until it has gone that far. */
     public static int fallTicks(double blocks) {
         double v = 0, d = 0;

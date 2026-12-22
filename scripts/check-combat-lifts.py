@@ -54,19 +54,24 @@ def lay(bridge, cells, state):
         )
 
 
-def pool(bridge):
-    """A 3x3 water column, 3 deep, walled in by stone one block out, around HOME."""
+def pool(bridge, wall=4, depth=3):
+    """A 3x3 water column, 3 deep, walled in by stone one block out, around HOME (a low wall keeps the view open)."""
     ring = [
         (x, y, z)
         for x in range(-2, 3)
         for z in range(-2, 3)
-        for y in range(0, 4)
+        for y in range(0, wall)
         if max(abs(x), abs(z)) == 2
     ]
     lay(bridge, ring, STONE)
     lay(
         bridge,
-        [(x, y, z) for x in range(-1, 2) for z in range(-1, 2) for y in range(0, 3)],
+        [
+            (x, y, z)
+            for x in range(-1, 2)
+            for z in range(-1, 2)
+            for y in range(0, depth)
+        ],
         WATER,
     )
 
@@ -124,7 +129,7 @@ def dive_rows(bridge):
                 bridge,
                 at=list(HOME),
                 home=True,
-                clear=[min(distance + 6, 24), 6, 6],
+                clear=[min(distance + 6, 24), 16, 6],
                 # no mob to land on: the fall is the miss, so the body takes it under Resistance IV
                 effects=[
                     {"effect": "minecraft:resistance", "amplifier": 3, "ticks": 6000}
@@ -185,7 +190,7 @@ def strike_rows(bridge, lift):
                 bridge,
                 at=list(HOME),
                 home=True,
-                clear=[24, 6, 24] if lift == "dive" else [24, 6, 24],
+                clear=[24, 16, 24],
                 summon=[{"entity": COW, "offset": [cow_x, 0, 0]}],
             )
             bridge.wait(lambda s: s["state"] == "ready", timeout=40)
@@ -221,7 +226,9 @@ def strike_rows(bridge, lift):
             continue
         finally:
             try:
-                kit(bridge, clear=[24, 6, 24])  # a cow left behind fails the next reset
+                kit(
+                    bridge, clear=[24, 16, 24]
+                )  # a cow left behind fails the next reset
             except Exception:  # noqa: BLE001
                 pass
         done = got["type"] == f"{lift}_done"
@@ -229,6 +236,114 @@ def strike_rows(bridge, lift):
             ok = done and got.get("struck") is True and got.get("health_lost", 99) <= 2
         else:
             ok = done and got.get("struck") is False and got.get("health_lost", 99) <= 8
+        rows.append(
+            {
+                "case": name,
+                "pass": ok,
+                "detail": f"{got['type']}: { {k: v for k, v in got.items() if k not in ('inventory', 'trace')} }",
+            }
+        )
+    return rows
+
+
+HUSK = "minecraft:husk"  # a zombie burns up in daylight
+
+
+def fight_rows(bridge, lift):
+    """The ``fight`` op with a smash tactic: the body chooses the lift itself, against a husk that fights back.
+
+    The husk stands outside the body's own defense radius (12), or the defense layer takes the fight first.
+    The near row passes when the lift launched, a mace blow landed and the body lived; the far row when the
+    lift launched and the body lived whether or not the blow landed (the water bucket covers a miss).
+    """
+    rows = []
+    # a Riptide rises straight up: its near husk stands under the climb, its far one is out of reach and left to melee
+    near_x = 3 if lift == "riptide" else 14
+    for case, mob_x in (("near", near_x), ("far", 22)):
+        name = f"{lift} fight {case}"
+        try:
+            if not bridge.http("/state").get("body"):
+                spawn_ready(bridge)
+            kit(
+                bridge,
+                at=list(HOME),
+                home=True,
+                clear=[24, 16, 24],
+            )
+            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            if lift == "riptide":
+                pool(
+                    bridge, wall=1, depth=1
+                )  # knee-deep: the body is wet and still sees the husk over the rim
+                lifter = [
+                    {
+                        "item": TRIDENT,
+                        "count": 1,
+                        "enchantments": {"minecraft:riptide": 3},
+                    }
+                ]
+            else:
+                lifter = [
+                    {"item": "minecraft:elytra", "count": 1},
+                    {"item": "minecraft:firework_rocket", "count": 8},
+                ]
+            give(
+                bridge,
+                lifter
+                + [
+                    {"item": MACE, "count": 1},
+                    {"item": "minecraft:iron_sword", "count": 1},
+                    {"item": WATER_BUCKET, "count": 1},
+                ],
+            )
+            bridge.wait(
+                lambda s: s["state"] == "ready", timeout=40
+            )  # the pool's water unsettles the body
+            # the husk comes last: the body's own defense takes a hostile inside 12 blocks before the trial can give
+            kit(bridge, summon=[{"entity": HUSK, "offset": [mob_x, 0, 0]}])
+            got = call(
+                bridge,
+                "fight",
+                timeout=90,
+                radius=24,
+                max_ticks=1200,
+                never_engage=[],
+                tactic={
+                    "style": "smash",
+                    "lift": lift,
+                    "crit": False,
+                    "sweep": True,
+                },
+            )
+        except Exception as error:  # noqa: BLE001 - a failed row must not end the check
+            rows.append({"case": name, "pass": False, "detail": f"bot lost: {error}"})
+            continue
+        finally:
+            try:
+                kit(bridge, clear=[24, 16, 24])
+            except Exception:  # noqa: BLE001
+                pass
+        # the Riptide spin itself strikes whatever it flies through, so a kill by it is a landed blow too
+        landed = (
+            (got.get("smashes", 0) or 0) >= 1
+            or (got.get("smash_damage", 0) or 0) > 0
+            or (got.get("damage", 0) or 0) > 0
+        )
+        out_of_reach = lift == "riptide" and case == "far"
+        if out_of_reach:
+            # the walled pool keeps the body from walking out to the far husk: the refusal is the result
+            ok = (
+                got.get("smash_given_up") == "too_far"
+                and got.get("launches", 0) == 0
+                and got.get("health", 20) > 0
+            )
+        else:
+            ok = (
+                got["type"] == "fight_done"
+                and got.get("health", 20) > 0
+                and got.get("launches", 0) >= 1
+                and (landed or case == "far")
+            )
         rows.append(
             {
                 "case": name,
@@ -255,6 +370,8 @@ def main():
                 rows += dive_rows(bridge)
             if only in ("riptide-strike", "dive-strike"):
                 rows += strike_rows(bridge, only.split("-")[0])
+            if only in ("riptide-fight", "dive-fight"):
+                rows += fight_rows(bridge, only.split("-")[0])
         except Exception as error:  # noqa: BLE001 - a crash is a failing row, kept
             record_crash(folder, rows, error)
         finally:

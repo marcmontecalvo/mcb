@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.companion;
 
+import com.vulpine.mcb.body.WindLift;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.FightOrder;
@@ -525,7 +526,9 @@ public final class AttackJob implements Job {
         for (Point mate : TargetPicker.teammatePositions(match, body.id())) {
             if (mate.dist(found.at()) >= FOE_OWN_SPOT) mates.add(mate);
         }
-        return Scenes.base(context.world(), self, body.vitals(), floor, KNOWLEDGE).at(found.at(), mates);
+        Scenes.Gear gear = new Scenes.Gear(context.dimension(), body.winged(), body.inWater());
+        return Scenes.base(context.world(), self, body.vitals(), floor, KNOWLEDGE, WindLift.vanilla(), inventory, gear)
+                .at(found.at(), mates);
     }
 
     /** The plan for the foe, or null with the job failed. */

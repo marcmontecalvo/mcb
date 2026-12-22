@@ -29,6 +29,7 @@ final class TracedBody implements Body {
     @Override public String id() { return inner.id(); }
     @Override public Pose pose() { return inner.pose(); }
     @Override public boolean inWater() { return inner.inWater(); }
+    @Override public boolean winged() { return inner.winged(); }
     @Override public Inventory inventory() { return inner.inventory(); }
     @Override public Vitals vitals() { return inner.vitals(); }
     @Override public boolean busy() { return inner.busy(); }

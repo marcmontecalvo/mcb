@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.companion;
 
+import com.vulpine.mcb.body.WindLift;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
@@ -309,7 +310,9 @@ public final class GuardLayer {
     private Scene scene(Body body, Pose pose, Inventory inventory, State s) {
         if (!Scenes.wanted(inventory)) return Scene.NONE;
         Cell self = new Cell((int) Math.floor(pose.x()), (int) Math.floor(pose.y() + 1e-6), (int) Math.floor(pose.z()));
-        return Scenes.base(feeds.apply(body).world(), self, body.vitals(), s.policy.floorHealth(), knowledge);
+        WorldFeed feed = feeds.apply(body);
+        Scenes.Gear gear = new Scenes.Gear(feed.dimension(), body.winged(), body.inWater());
+        return Scenes.base(feed.world(), self, body.vitals(), s.policy.floorHealth(), knowledge, WindLift.vanilla(), inventory, gear);
     }
 
     private List<Guard.Stocked> weaponsNear(String id, Point base, State s) {

@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.world.Box;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 
 /** A mace opener on flat ground: the body pops a wind charge at its feet, falls on the target and finishes with the sword. */
@@ -83,9 +84,23 @@ class SmashFightTest {
     }
 
     @Test
+    void theSimFliesNoElytraOrRiptideSoThoseLiftsGoOnAsMelee() {
+        for (FightOrder.Lift lift : List.of(FightOrder.Lift.DIVE, FightOrder.Lift.RIPTIDE)) {
+            var sim = flat();
+            var body = armed(sim, 0);
+            sim.addMob("z", ZOMBIE, c(4, 1, 0), 1);
+            Action fight = body.fight(smash("z", lift));
+            T.run(sim, fight, 600);
+            var report = fight.fight().orElseThrow();
+            assertTrue(report.killed(), lift + ": " + report);
+            assertEquals(0, report.details().smashes(), lift + ": " + report);
+        }
+    }
+
+    @Test
     void theHigherLaunchStrikesHarder() {
         double[] dealt = new double[2];
-        for (FightOrder.Lift lift : FightOrder.Lift.values()) {
+        for (FightOrder.Lift lift : List.of(FightOrder.Lift.WIND, FightOrder.Lift.WIND_STAND)) {
             var sim = flat();
             var body = armed(sim, 1);
             sim.addMob("r", ZOGLIN, c(4, 1, 0), 1);

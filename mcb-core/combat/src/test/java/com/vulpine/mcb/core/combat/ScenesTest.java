@@ -142,6 +142,93 @@ class ScenesTest {
         assertEquals(5, facing(66, 20).fall(high), 1e-9);
     }
 
+    private static final String BUCKET = "minecraft:water_bucket", ROCKET = "minecraft:firework_rocket", OVERWORLD = "minecraft:overworld";
+
+    private static Inventory carrying(Map<String, Integer> counts, Inventory.Stack... stacks) {
+        return new Inventory(counts, 10, Map.of(), List.of(stacks));
+    }
+
+    private static Inventory trident(int riptide, boolean bucket) {
+        Map<String, Integer> counts = bucket ? Map.of("minecraft:trident", 1, BUCKET, 1) : Map.of("minecraft:trident", 1);
+        return carrying(counts, new Inventory.Stack(0, "minecraft:trident", 1, null, List.of(), Map.of("minecraft:riptide", riptide)));
+    }
+
+    private static List<Lift> lifts(WorldView world, Inventory carried, Scenes.Gear gear) {
+        return Scenes.base(world, SELF, Vitals.FULL, 6, Burrow.Knowledge.vanilla(), TABLE, carried, gear).launches().stream().map(Scene.Launch::lift).toList();
+    }
+
+    private static Scene.Launch launch(WorldView world, Inventory carried, Scenes.Gear gear, Lift lift) {
+        return Scenes.base(world, SELF, Vitals.FULL, 6, Burrow.Knowledge.vanilla(), TABLE, carried, gear).launches().stream()
+                .filter(l -> l.lift() == lift).findFirst().orElseThrow();
+    }
+
+    private static final Scenes.Gear WORN = new Scenes.Gear(OVERWORLD, true, false);
+
+    @Test
+    void aBodyThatCarriesNothingGetsOnlyTheWindLaunches() {
+        assertEquals(List.of(Lift.WIND, Lift.WIND_STAND), lifts(flat(null), carrying(Map.of()), WORN));
+    }
+
+    @Test
+    void aDiveNeedsTheElytraARocketAndTheWaterBucket() {
+        Inventory all = carrying(Map.of(BUCKET, 1, ROCKET, 3));
+        assertTrue(lifts(flat(null), all, WORN).contains(Lift.DIVE));
+        assertFalse(lifts(flat(null), carrying(Map.of(ROCKET, 3)), WORN).contains(Lift.DIVE), "no bucket, no cushion for a miss");
+        assertFalse(lifts(flat(null), carrying(Map.of(BUCKET, 1)), WORN).contains(Lift.DIVE), "no rocket");
+        assertFalse(lifts(flat(null), all, new Scenes.Gear(OVERWORLD, false, false)).contains(Lift.DIVE), "no elytra on");
+    }
+
+    @Test
+    void theDiveClimbsAsFarAsTheSkyAllowsUpToOneRocketsFlight() {
+        Inventory all = carrying(Map.of(BUCKET, 1, ROCKET, 3));
+        // flat() is open from y 66 to 89: 24 cells of room, under a rocket's 40.1
+        assertEquals(24, launch(flat(null), all, WORN, Lift.DIVE).peak(), 1e-9);
+        Map<Cell, String> tall = new HashMap<>();
+        for (int y = 55; y < 130; y++) tall.put(new Cell(SELF.x(), y, SELF.z()), y <= 63 ? STONE : "minecraft:air");
+        assertEquals(40.1, launch(tall::get, all, WORN, Lift.DIVE).peak(), 1e-9);
+    }
+
+    @Test
+    void indoorsAndInCavesThereIsNoRoomToDive() {
+        Inventory all = carrying(Map.of(BUCKET, 1, ROCKET, 3));
+        assertFalse(lifts(flat(75), all, WORN).contains(Lift.DIVE), "a ceiling 11 up: under the dive's 12 block minimum");
+        assertTrue(lifts(flat(78), all, WORN).contains(Lift.DIVE));
+    }
+
+    @Test
+    void waterCannotBePlacedInTheNetherSoTheBucketIsNoCushionThere() {
+        Inventory all = carrying(Map.of(BUCKET, 1, ROCKET, 3));
+        Scenes.Gear nether = new Scenes.Gear("minecraft:the_nether", true, false);
+        assertEquals(List.of(Lift.WIND, Lift.WIND_STAND), lifts(flat(null), all, nether));
+        assertTrue(lifts(flat(null), all, new Scenes.Gear("minecraft:the_end", true, false)).contains(Lift.DIVE));
+    }
+
+    @Test
+    void aRiptideNeedsTheEnchantedTridentWaterUnderfootAndTheBucket() {
+        Scenes.Gear wet = new Scenes.Gear(OVERWORLD, false, true);
+        assertTrue(lifts(flat(null), trident(1, true), wet).contains(Lift.RIPTIDE));
+        assertFalse(lifts(flat(null), trident(1, true), WORN).contains(Lift.RIPTIDE), "dry: a Riptide throw goes nowhere");
+        assertFalse(lifts(flat(null), trident(1, false), wet).contains(Lift.RIPTIDE), "no bucket");
+        assertFalse(lifts(flat(null), trident(0, true), wet).contains(Lift.RIPTIDE), "no Riptide on the trident");
+    }
+
+    @Test
+    void theRiptideRisesAsHighAsItsLevelDoesAndNeedsThatMuchRoom() {
+        Scenes.Gear wet = new Scenes.Gear(OVERWORLD, false, true);
+        assertEquals(Weapons.riptidePeak(2), launch(flat(null), trident(2, true), wet, Lift.RIPTIDE).peak(), 1e-9);
+        // level 3 peaks at 30.16 + 1.8: more than flat()'s 24 cells of sky
+        assertFalse(lifts(flat(null), trident(3, true), wet).contains(Lift.RIPTIDE));
+        // level 1 (9.57 + 1.8) under a ceiling at y 75 still fits: top = 64 + 11
+        assertTrue(lifts(flat(76), trident(1, true), wet).contains(Lift.RIPTIDE));
+        assertFalse(lifts(flat(74), trident(1, true), wet).contains(Lift.RIPTIDE));
+        assertFalse(lifts(flat(null), trident(1, true), new Scenes.Gear("minecraft:the_nether", false, true)).contains(Lift.RIPTIDE));
+    }
+
+    @Test
+    void aSmashIsWantedWithAMaceAndAChargeOrABucket() {
+        assertTrue(Scenes.wanted(new Inventory(Map.of("minecraft:mace", 1, BUCKET, 1), 10)));
+    }
+
     @Test
     void aSmashIsWantedOnlyWithAMaceAndACharge() {
         assertTrue(Scenes.wanted(new Inventory(Map.of("minecraft:mace", 1, "minecraft:wind_charge", 4), 10)));
