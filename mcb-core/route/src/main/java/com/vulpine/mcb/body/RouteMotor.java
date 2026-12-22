@@ -254,6 +254,11 @@ public final class RouteMotor {
         var way = surface(pose, eyeY, geometry);
         return new Input(way.forward(), way.yaw(), way.jump(), false, way.sneak());
     }
+    /** Whether the idle tread-water hold may drive the body in this ready state. A body in water is never
+     *  on the ground, so its readiness stays "settling" forever; it must still swim up or it drowns. */
+    public static boolean mayTread(String readyState, boolean inWater) {
+        return "ready".equals(readyState) || ("settling".equals(readyState) && inWater);
+    }
     /** Head under water and under a third of the air left: nothing else (a dig, a use) may hold the body down. */
     public static boolean drowning(boolean headUnder, int air, int maxAir) { return headUnder && air * 3 < maxAir; }
     /** Depth- and gear-aware drowning trigger: surfaces early enough to preserve emergency reserve. */
