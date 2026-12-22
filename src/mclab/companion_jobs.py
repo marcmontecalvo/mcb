@@ -172,6 +172,8 @@ def attack(args: dict, actor) -> JobSpec:
     payload = {"target": args["target"]}
     if args.get("weapon"):
         payload["weapon"] = args["weapon"]
+    if args.get("boss") is True:
+        payload["boss"] = True
 
     return JobSpec("attack", payload, _staged, _tallied)
 

@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.combat.BossPlan;
 import com.vulpine.mcb.core.combat.Burrow;
 import com.vulpine.mcb.core.combat.DefensePolicy;
 import com.vulpine.mcb.core.combat.Directive;
@@ -105,6 +106,8 @@ public final class AttackJob implements Job {
     static final double FLANK_OFFSET = 5.0;
     /** How far the body sees entities (its sensor). */
     static final double SENSE_RADIUS = 8;
+    /** A planned boss fight sees as far as the fight reaches: a wither is held 10+ blocks off while it builds. */
+    static final double BOSS_SENSE_RADIUS = FIGHT_RADIUS_MAX;
     /** A roster person this close to an entity of no body is that entity. */
     static final double NAME_RADIUS = 1.5;
     static final String STEP = "job_step";
@@ -131,6 +134,10 @@ public final class AttackJob implements Job {
     private final String arenaAsked;
     private final boolean arenaHere;
     private final String weapon;
+    /** The operator ordered a planned boss fight (BossPlan): only then is a wither or a dragon fought at all. */
+    private final boolean boss;
+    /** The tick a planned boss was first seen (-1 before): a wither is waited out from then, see {@link BossPlan#holding}. */
+    private long bossSeenAt = -1;
 
     private Body body;
     /** The body's player name: how matches and the roster list it (the fleet's "default" body plays as MCBot). */
@@ -204,6 +211,7 @@ public final class AttackJob implements Job {
         this.target = player != null ? new Target.Player(player) : mob != null ? new Target.Mob(mob) : new Target.NearestHostile();
         this.weapon = payload.containsKey("weapon") ? JobPayload.text(payload, "weapon") : null;
         if (weapon != null && weapon.isBlank()) throw JobPayload.bad("weapon");
+        this.boss = payload.containsKey("boss") && Boolean.TRUE.equals(payload.get("boss"));
         this.label = player != null ? player : mob != null ? bare(mob) : arenaName != null ? arenaName : "hostile";
     }
 
@@ -511,6 +519,18 @@ public final class AttackJob implements Job {
         detail = String.format(Locale.ROOT, "%s, %.0f blocks away", arena != null ? found.label() : label, distance)
             + (found.seen() ? "" : " (out of sight)");
         double closing = closing(distance);
+        if (boss && BossPlan.has(found.type())) {
+            if (bossSeenAt < 0) bossSeenAt = tick;
+            if (BossPlan.holding(found.type(), tick - bossSeenAt)) {
+                if (BossPlan.tooClose(found.type(), distance)) {
+                    approach(clearOf(here, found.at()), 2, false);
+                } else {
+                    detail = "waiting out the " + label + " build, " + String.format(Locale.ROOT, "%.0f", distance) + " blocks away";
+                    waitUntil = tick + WAIT_TICKS;
+                }
+                return;
+            }
+        }
         if (distance > CHASE_DISTANCE || (arena == null && !found.seen())) {
             if (hop(found, distance, closing, floor, inventory)) return;
             approach(feet(found.at()), WALK_RADIUS, true);
@@ -523,6 +543,7 @@ public final class AttackJob implements Job {
         boolean allowPlayer = playerTarget || TargetPicker.PLAYER.equals(found.type());
         FightOrder order = new FightOrder(found.uuid(), plan.weapon(), plan.tactic(), radius, floor, maxTicks, anchor,
             leash == null ? FightOrder.DEFAULT_LEASH : leash, allowPlayer);
+        if (boss && BossPlan.has(found.type())) order = order.allowing(found.type());
         fight = new Plan(found, plan.weapon(), order, distance, floor, base, plan.tactic().style().name().toLowerCase(Locale.ROOT));
         hold(body.fight(order), Pending.FIGHT);
     }
@@ -545,11 +566,19 @@ public final class AttackJob implements Job {
 
     /** The plan for the foe, or null with the job failed. */
     private Tactics.Plan plan(Victim found, String named, Inventory inventory, boolean kiting, Scene scene) {
-        if (Profiles.neverEngaged(found.type())) {
-            fail("too_dangerous", "I won't fight a " + label + ": it is too dangerous");
-            return null;
-        }
         boolean loyal = Tactics.loyal(inventory);
+        if (Profiles.neverEngaged(found.type())) {
+            if (!boss || !BossPlan.has(found.type())) {
+                fail("too_dangerous", "I won't fight a " + label + ": it is too dangerous");
+                return null;
+            }
+            Tactics.Plan planned = Tactics.bossTactic(found.foe(), found.health(), inventory, loyal);
+            if (planned.avoids()) {
+                fail("no_weapon", "I have nothing to fight a " + label + " with");
+                return null;
+            }
+            return planned;
+        }
         if (named != null) {
             var forced = Tactics.forcedTactic(named, found.foe(), inventory, loyal, scene);
             if (forced.isEmpty()) {
@@ -757,7 +786,7 @@ public final class AttackJob implements Job {
 
     private List<Entity> sensed(Pose pose) {
         List<Entity> out = new ArrayList<>();
-        for (Entity e : context.entities().near(pose.x(), pose.y(), pose.z(), SENSE_RADIUS)) {
+        for (Entity e : context.entities().near(pose.x(), pose.y(), pose.z(), boss ? BOSS_SENSE_RADIUS : SENSE_RADIUS)) {
             if (!body.id().equals(e.bodyId())) out.add(e);
         }
         return out;
@@ -765,7 +794,7 @@ public final class AttackJob implements Job {
 
     private List<Sighting> sightings(List<Entity> seen, List<Person> people) {
         List<Sighting> out = new ArrayList<>();
-        for (Entity e : seen) out.add(new Sighting(e.uuid(), e.type(), nameOf(e, people), new Point(e.x(), e.y(), e.z()), e.armor()));
+        for (Entity e : seen) out.add(new Sighting(e.uuid(), e.type(), nameOf(e, people), new Point(e.x(), e.y(), e.z()), e.armor(), e.health()));
         return out;
     }
 
@@ -812,6 +841,20 @@ public final class AttackJob implements Job {
         if (ally != null) return ally;
         Cell at = directive.position();
         return at == null ? null : new Point(at.x(), at.y(), at.z());
+    }
+
+    /** A cell past a building boss's blast, straight back from it along the line from the boss to the body. */
+    private static Cell clearOf(Point here, Point boss) {
+        double dx = here.x() - boss.x();
+        double dz = here.z() - boss.z();
+        double len = Math.hypot(dx, dz);
+        if (len < 1e-6) {
+            dx = -1;
+            dz = 0;
+            len = 1;
+        }
+        double want = BossPlan.SAFE_DISTANCE + 3;
+        return feet(new Point(boss.x() + dx / len * want, here.y(), boss.z() + dz / len * want));
     }
 
     private static Cell feet(Point p) {

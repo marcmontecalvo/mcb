@@ -21,7 +21,7 @@ final class TrialScene {
     static final String NONE = "none";
     static final List<String> KNOWN = List.of("flat", "step-4", "pool", "alcove", "nether-flat", "fortress",
             "end-island", "end-city", "water-box", "pit", "warden-box", "end-fight", "corridor", "lava-ring");
-    static final List<String> BUILT = List.of("flat", "step-4", "pool", "alcove", "corridor", "lava-ring");
+    static final List<String> BUILT = List.of("flat", "step-4", "pool", "alcove", "corridor", "lava-ring", "pit");
 
     /** Every preset covers this many cells either side of the body and this many above its feet. */
     static final int RADIUS = 14, HEIGHT = 8;
@@ -81,6 +81,14 @@ final class TrialScene {
                         if (Math.max(Math.abs(dx), Math.abs(dz)) < 5) continue;
                         put(cells, dx, -2, dz, STONE);
                         put(cells, dx, -1, dz, LAVA);
+                    }
+            }
+            case "pit" -> {  // a stone-floored hollow east of the body, two deep and fifteen wide: the wither is built in it
+                for (int dx = 1; dx <= RADIUS; dx++)
+                    for (int dz = -7; dz <= 7; dz++) {
+                        put(cells, dx, -3, dz, STONE);
+                        put(cells, dx, -2, dz, AIR);
+                        put(cells, dx, -1, dz, AIR);
                     }
             }
             default -> {}  // flat

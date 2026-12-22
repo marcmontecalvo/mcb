@@ -458,3 +458,12 @@ def test_an_intent_that_is_no_job_is_refused():
 def test_feet_are_the_cell_a_player_stands_in():
     assert jobs.feet_cell((1.5, 64.0, -0.5)) == (1, 64, -1)
     assert jobs.feet_cell((1.5, 63.9999995, 2.5)) == (1, 64, 2)  # a slab top
+
+
+def test_a_boss_order_reaches_the_mod_and_a_plain_one_does_not():
+    ordered = jobs.prepare(
+        "attack", {"target": {"mob": "minecraft:wither"}, "boss": True}, API, FEET
+    )
+    assert ordered.payload == {"target": {"mob": "minecraft:wither"}, "boss": True}
+    plain = jobs.prepare("attack", {"target": {"mob": ZOMBIE}}, API, FEET)
+    assert "boss" not in plain.payload

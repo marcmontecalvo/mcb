@@ -242,7 +242,11 @@ def report(folder: Path) -> dict:
     value: dict = {"finished": isinstance(build, dict), "stage": progress.get("stage")}
     if isinstance(build, dict):
         site = build.get("site") or {}
-        stalls = build.get("stalls") or []
+        stalls = build.get("stalls") or [
+            s
+            for s in build.get("long_stops") or []
+            if isinstance(s, dict) and s.get("kind") == "stall"
+        ]
         blocked = site.get("blocked") or {}
         value.update(
             result=build.get("stop") or build.get("job_stop"),

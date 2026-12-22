@@ -202,6 +202,10 @@ class TrialBody(FakeBody):
         self.log.append(("trial", fields))
         return self.trials.pop(0)
 
+    def boss_scene(self, **fields):
+        self.log.append(("boss_scene", fields))
+        return self.trials.pop(0)
+
 
 class FakeAwareness:
     def payload(self):
@@ -770,6 +774,22 @@ def test_trial_sets_the_scene_through_the_body(make):
         session.trial({"give": [{"item": "minecraft:nope", "count": 1}]})
     session.body = None  # respawning: refused, not a 500
     with pytest.raises(ValueError, match="body_not_ready"):
+        session.trial(spec)
+
+
+def test_a_boss_trial_goes_to_the_boss_scene_op_not_the_summon(make):
+    session, *_ = make(body=TrialBody)
+    session.start()
+    body = session.body
+    boss = [{"type": "minecraft:wither", "uuid": "w1"}]
+    body.trials = [
+        Result(True, None, {"scene": "pit", "summoned": boss, "inventory": []}),
+        Result(False, "not_play_instance", {}),
+    ]
+    spec = {"boss": "minecraft:wither"}
+    assert session.trial(spec) == {"scene": "pit", "summoned": boss}
+    assert body.log == [("boss_scene", spec)]
+    with pytest.raises(ValueError, match="boss_scene failed: not_play_instance"):
         session.trial(spec)
 
 

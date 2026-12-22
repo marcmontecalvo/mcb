@@ -262,8 +262,8 @@ qualification round is owed for all of it. Where everything stands and what come
 **Known open faults.** A chain at [-6,75,63] failed `no_spot` live while the offline
 reconstruction finds four spots (unresolved; the new refusal detail should explain the next
 occurrence). `hill_water` does not check air recovery. The reach goal uses the server's reach
-distance and ignores the caller's. `build_stats` and `run-build.py` still read an old
-`recovery` field. Asked of `reach` by nav and the build unit and not done: the
+distance and ignores the caller's. (`build_stats` and the digest read the
+Java `long_stops` now, and each stall exports its `recovery`: Dec 22.) Asked of `reach` by nav and the build unit and not done: the
 route to a spot taken from the walk flood, and a flag saying a search hit its limit. The
 details bench now scales (4,142 ticks with two bodies, 4,010 with three, Dec 18); the site
 bench reaches 2.08x with three (1,633 / 786 ticks). Part of the gap was the leaf tail (`Regions.finishing`, 803 → 786);

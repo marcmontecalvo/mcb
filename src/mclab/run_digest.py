@@ -440,11 +440,20 @@ def phases_of(run: Path, job, build: dict, started: float | None, deep: bool):
     return None, None, None
 
 
+def _stop_seconds(item, key) -> float | None:
+    """Seconds a stop lasted: the named key, else the Java ticks (20 a second)."""
+    if not isinstance(item, dict):
+        return None
+    if isinstance(item.get(key), (int, float)):
+        return float(item[key])
+    if isinstance(item.get("ticks"), (int, float)):
+        return item["ticks"] / 20
+    return None
+
+
 def _stops(items, key) -> dict | None:
     values = [
-        float(i[key])
-        for i in items or []
-        if isinstance(i, dict) and isinstance(i.get(key), (int, float))
+        _stop_seconds(i, key) for i in items or [] if _stop_seconds(i, key) is not None
     ]
     if not items:
         return None
@@ -597,7 +606,15 @@ def build(run: Path, *, deep: bool = True, ended: bool = False, now=None) -> dic
     last = last_write(run)
     phases, stages, phase_source = phases_of(run, job, build_json, started, deep)
     stalls = {
-        "watchdog": _stops(build_json.get("stalls"), "idle_s"),
+        "watchdog": _stops(
+            build_json.get("stalls")
+            or [
+                s
+                for s in build_json.get("long_stops") or []
+                if isinstance(s, dict) and s.get("kind") == "stall"
+            ],
+            "idle_s",
+        ),
         "long_stops": _stops(build_json.get("long_stops"), "duration_s"),
     }
     analysis_error = None

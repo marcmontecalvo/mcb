@@ -1272,8 +1272,16 @@ final class Worker implements Route {
     List<Map<String, Object>> longStops() {
         List<Map<String, Object>> out = new ArrayList<>();
         for (StallWatch.LongStop s : stall.longStops()) {
-            out.add(Map.of("body", id, "kind", s.kind(), "op", s.op(), "target", s.target() == null ? "-" : s.target().text(),
-                "ticks", s.ticks(), "ok", s.ok()));
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("body", id);
+            m.put("kind", s.kind());
+            m.put("op", s.op());
+            m.put("target", s.target() == null ? "-" : s.target().text());
+            m.put("ticks", s.ticks());
+            m.put("ok", s.ok());
+            // how the stall ended (pending, succeeded, failed, not_tried): build_stats counts it
+            if (!s.recovery().isEmpty()) m.put("recovery", s.recovery());
+            out.add(m);
         }
         return out;
     }

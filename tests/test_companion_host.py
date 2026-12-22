@@ -1422,3 +1422,17 @@ def test_session_factory_hands_the_bots_defense_settings_to_the_session(tmp_path
     # a typo in bot.json stops the host at start, not at the first zombie
     with pytest.raises(ValueError, match="unknown defense"):
         companion_host.session_factory({"name": "MCBot", "defense": {"hearts": 3}})
+
+
+def test_only_the_api_may_order_a_planned_boss_fight(host, listed):
+    ok = attack(host, Actor("api"), mob="wither", boss=True)
+    assert ok["ok"]
+    assert ok["result"]["job"]["args"]["boss"] is True
+    for actor in (OPERATOR, PLAYER):
+        reply = attack(host, actor, mob="wither", boss=True)
+        assert not reply["ok"] and "Unknown argument 'boss'" in reply["error"]
+
+
+def test_a_boss_order_must_be_a_real_boolean(host, listed):
+    reply = attack(host, Actor("api"), mob="wither", boss="yes")
+    assert not reply["ok"] and "boss must be true or false" in reply["error"]

@@ -42,7 +42,8 @@ final class LiveEntities {
             String bodyId = e instanceof ServerPlayer sp ? bodyIdOf.apply(sp) : null;
             out.add(new Entity(e.getUUID().toString(), BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString(),
                     e.getX(), e.getY(), e.getZ(), e.getBbWidth(), e.getBbHeight(), bodyId,
-                    e instanceof Player && bodyId == null, e.hasCustomName(), traits(e), velocity(e), armor(e, self)));
+                    e instanceof Player && bodyId == null, e.hasCustomName(), traits(e), velocity(e), armor(e, self),
+                    e.getMaxHealth() > 0 ? e.getHealth() / e.getMaxHealth() : Entity.HEALTH_UNKNOWN));
         }
         out.sort(Comparator.comparing(Entity::uuid));
         return out;

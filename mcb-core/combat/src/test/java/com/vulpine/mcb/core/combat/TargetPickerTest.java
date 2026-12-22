@@ -705,4 +705,12 @@ class TargetPickerTest {
         assertEquals("far", uuid(TargetPicker.hunt(status, look(), null, null, null, Set.of(), null, null, pulled)));
         assertEquals(1.0, FoeWeights.NONE.of("anyone"));
     }
+
+    @Test
+    void aSightingAndItsVictimCarryHowHurtTheFoeIs() {
+        assertEquals(com.vulpine.mcb.core.world.Entity.HEALTH_UNKNOWN, new Sighting("u", ZOMBIE, null, at(3.5)).health());
+        assertEquals(0.4, new Sighting("u", ZOMBIE, null, at(3.5), Armor.NONE, 0.4).health());
+        assertEquals(0.4, new Victim("u", ZOMBIE, HOME, null, true, Armor.NONE, 0.4).health());
+        assertEquals(com.vulpine.mcb.core.world.Entity.HEALTH_UNKNOWN, new Victim("u", ZOMBIE, HOME, null, true).health());
+    }
 }

@@ -129,7 +129,13 @@ final class OpRequest {
             request.addProperty("leash", order.leash());
         }
         if (order.allowPlayer()) request.addProperty("allow_player", true);
-        request.add(FightLogic.NEVER_ENGAGE, neverEngage());
+        var never = neverEngage();
+        if (order.allow() != null) {
+            var kept = new JsonArray();
+            never.forEach(t -> { if (!order.allow().equals(t.getAsString())) kept.add(t); });
+            never = kept;
+        }
+        request.add(FightLogic.NEVER_ENGAGE, never);
         return request;
     }
 
