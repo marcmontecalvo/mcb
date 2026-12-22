@@ -110,4 +110,16 @@ class PearlsTest {
         assertNull(Pearls.escape(3, 0.23, WALK, FallDamage.HEALTH_FLOOR, 1));
         assertFalse(Pearls.escape(3, 0.23, WALK, HEALTHY, 2) == null);
     }
+
+    @Test
+    void aThrowCarriesTheThrowersRunNotJustTheLook() {
+        // the game adds the thrower's movement to the throw (the simulator's EnderPearls): a body running north at .28
+        // sends the pearl .28 faster north, and keeps its height when it stands on the ground
+        double[] v = Pearls.launch(180, 0, new double[] {0, -0.0784, -0.28}, true);
+        assertEquals(0, v[0], 1e-9);
+        assertEquals(0, v[1], 1e-9);
+        assertEquals(-1.5 - 0.28, v[2], 1e-9);
+        double[] air = Pearls.launch(0, 0, new double[] {0, 0.3, 0}, false);
+        assertEquals(0.3, air[1], 1e-9);
+    }
 }

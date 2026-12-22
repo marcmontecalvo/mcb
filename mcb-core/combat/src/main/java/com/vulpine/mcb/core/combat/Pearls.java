@@ -51,6 +51,21 @@ public final class Pearls {
     public record Hop(double pitch, double ticks, double cost, double gap) {
     }
 
+    /**
+     * The velocity a thrown pearl leaves with: along the look at {@link #POWER}, plus the thrower's own movement (the
+     * height only in the air), as the game's {@code Projectile.shootFromRotation} does. A body running away at a sprint
+     * sends the pearl that much farther, so a landing predicted from the look alone is wrong.
+     *
+     * @param carried the thrower's movement {x, y, z} blocks per tick
+     */
+    public static double[] launch(double yawDeg, double pitchDeg, double[] carried, boolean onGround) {
+        double yaw = Math.toRadians(yawDeg), pitch = Math.toRadians(pitchDeg);
+        return new double[] {
+                -Math.sin(yaw) * Math.cos(pitch) * POWER + carried[0],
+                -Math.sin(pitch) * POWER + (onGround ? 0 : carried[1]),
+                Math.cos(yaw) * Math.cos(pitch) * POWER + carried[2]};
+    }
+
     /** A throw at {@code pitch} that lands {@code drop} blocks below the eye. */
     public static Flight flight(double pitch, double drop) {
         double rad = Math.toRadians(pitch);

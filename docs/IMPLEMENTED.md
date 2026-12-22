@@ -1390,6 +1390,6 @@ apart. One throw gains almost nothing (18.7 m/s against 21.0 plain); a chain of 
 recordings (`docs/MOVEMENT_MEASUREMENTS.md`), and live it peaked near 50 m/s. It refuses with `no_wind_charge`, `too_low` and the
 dive's other take-off reasons, steers down once the ground is more than 24 blocks away and flares at 10, and lands with no damage.
 The wings now open again: the jump key is held in mid air (row 89), so the task asks the player to start the glide itself
-(parity row 92); this restored the dive and Riptide strikes.
+(parity row 93); this restored the dive and Riptide strikes.
 Live (`COMBAT_LIFT=glide`, `combat-1`): chain, single and no-charge rows pass twice; dive 8/14/18, strikes (hit and miss), fights
 against a moving husk and the lunge rows pass. There is no choice-layer entry yet: the bots do not choose it.

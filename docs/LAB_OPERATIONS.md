@@ -107,7 +107,7 @@ a fresh folder even when two start in the same clock tick. Each server resident-
 |---|---|---|
 | Server status / start / stop | `uv run --locked mclab server status\|start\|stop` | seconds; start ≈ 1 min |
 | Build the mod | `scripts/build-mod.ps1` (builds and checks `mcb-core` first, then `mcb-body` and `mcb-lab`; one core unit offline: `mcb-core/gradlew.bat -p mcb-core :<unit>:check`; sets `JAVA_HOME=runtime/toolchains/jdk`, `GRADLE_USER_HOME=runtime/gradle-cache`) | 1–3 min |
-| Install the mod | `uv run --locked mclab mod-install` (server stopped; the mod's source hash counts `mcb-core` sources) | seconds |
+| Install the mod | `uv run --locked mclab mod-install` (server stopped; the mod's source hash counts `mcb-core` sources). **With no `MCLAB_INSTANCE` it installs into the default instance, not the play server**: use `MCLAB_INSTANCE=play uv run --locked mclab mod-install` for `mcplay`, or you will test an old jar | seconds |
 | Unit tests | `rtk test uv run --locked pytest -q` | ~2.5 min full |
 | One check script | `scripts/check-*.py` | 0.3–2 min |
 | Qualify (one command) | `uv run --locked mclab qual [--fast] [--only …] [--keep-all]` or `scripts/qualify.ps1` | 1–2 h full |

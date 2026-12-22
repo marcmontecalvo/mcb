@@ -50,7 +50,17 @@ public final class BodyRuntimeTreadTest {
         check(!RouteMotor.drowning(false, Breath.Body.FULL.withAir(0), 60), "head out of water never aborts for drowning");
     }
 
+    private static void aSettlingBodyInWaterStillSurfaces() {
+        check(RouteMotor.mayTread("ready", false), "ready on land: may tread");
+        check(RouteMotor.mayTread("settling", true), "settling in water (never onGround): swim up");
+        check(!RouteMotor.mayTread("settling", false), "settling on land: leave it alone");
+        check(!RouteMotor.mayTread("dead", true), "dead: no controls");
+        check(!RouteMotor.mayTread("not_survival", true), "not survival: no controls");
+        check(!RouteMotor.mayTread("idle", true), "no body yet: no controls");
+    }
+
     public static void main(String[] args) {
+        aSettlingBodyInWaterStillSurfaces();
         treadWaterHoldsJumpUntilHeadIsOutThenReleases();
         drowningDepthAndEffectChecks();
         System.out.println("BodyRuntimeTread: "+checks+" checks passed");

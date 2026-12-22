@@ -516,7 +516,8 @@ public final class BodyRuntime implements AutoCloseable {
     private void treadWater() {
         boolean ours = expiryTick >= 0 && expiryTick == treadExpiry;
         boolean hold = false;
-        if (body != null && readyState.equals("ready") && body.player() != null && body.player().isAlive()
+        if (body != null && body.player() != null && body.player().isAlive()
+                && RouteMotor.mayTread(readyState, body.player().isInWater())
                 && scheduled.isEmpty() && (ours || expiryTick < 0)
                 && (recorder == null || !recorder.playing())
                 && (stepMotor == null || !stepMotor.active()) && (gapMotor == null || !gapMotor.active())) {
