@@ -1847,3 +1847,7 @@ doing the rest of the prep, with nothing placed. Wanted (not built):
 ### A body in a solid block digs or walks out (December 22)
 
 A body whose head or feet sit in a solid block suffocates, and no motor moved it. `EntombedLogic` now decides: walk through an open side if one is within reach, else dig, head cell first, then the feet cell, then onward. It is always on and runs only when the body is idle (no route, task or order), so it never fights a plan. No retry cap: each tick re-decides from the world. There was no Python precedent (parity matrix row 97).
+
+### Enchantments are priced from what a player could see (December 22)
+
+A bot prices its own gear's enchantments exactly (Sharpness, Smite, Bane, Fire Aspect, Power, Flame, Impaling vs aquatic mobs, Feather Falling and Protection in falls). A foe's armor is read only from the glint: each glinting piece counts as Protection IV, four pieces at most (`Armor.ASSUMED_PER_PIECE`), never the real level. Crossbow enchantments, Punch, Knockback, Infinity and Channeling stay unpriced until a live run shows they change a choice.

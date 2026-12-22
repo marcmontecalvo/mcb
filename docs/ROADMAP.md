@@ -408,3 +408,5 @@ Minecraft behavior.
 5. Keep the original specification
    [Minecraft_AI_Technical_Handoff.md](../Minecraft_AI_Technical_Handoff.md)
    unchanged.
+
+- Enchantment awareness (Dec 22): done and on `main` (gear dresser, Fire Aspect, Power/Flame/Impaling, foe armor from the glint, Feather Falling in falls; live kit E proof). Open: price crossbow, Punch, Knockback, Infinity, Channeling; Thorns, Respiration, Aqua Affinity. See IMPLEMENTED.md.
