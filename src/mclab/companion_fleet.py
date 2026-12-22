@@ -667,11 +667,11 @@ class Fleet:
 
     def _hub(self, fn):
         """Run ``fn(bridge)`` against the body hub, which holds the teams whichever
-        bot asks: the first bot that can answer does. A bot whose body identity the hub no
-        longer holds (``wrong_identity``) is skipped like one with no session; any other
-        refusal is the hub's own answer and is raised. Raises ``HostError`` when none can
-        (no bot, or none with a session), or the last ``wrong_identity`` when every bot
-        was refused that way."""
+        bot asks: the first bot that can answer does. A bot whose body identity the
+        hub no longer holds (``wrong_identity``) is skipped like one with no session;
+        any other refusal is the hub's own answer and is raised. Raises ``HostError``
+        when none can (no bot, or none with a session), or the last
+        ``wrong_identity`` when every bot was refused that way."""
         problem = "No bot is running; add one first"
         stale: JobError | None = None
         for member in self._snapshot():
