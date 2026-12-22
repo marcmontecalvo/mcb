@@ -395,7 +395,7 @@ public final class BodyRuntime implements AutoCloseable {
                 var held = new com.vulpine.mcb.core.body.MoveScript.Held(num(step, "forward"), num(step, "strafe"), num(step, "turn"),
                         flag(step, "jump"), flag(step, "sprint"), flag(step, "sneak"), flag(step, "use"),
                         num(step, "tilt"), step.has("act") ? step.get("act").getAsString() : null);
-                for (int i = 0, n = step.has("ticks") ? step.get("ticks").getAsInt() : 1; i < n; i++) playlist.add(held);
+                playlist.addAll(held.over(step.has("ticks") ? step.get("ticks").getAsInt() : 1));
             }
             if (request.has("pitch")) body.player().setXRot((float) request.get("pitch").getAsDouble());
             recorder = MoveRecorder.start(body.player(), request, playlist);

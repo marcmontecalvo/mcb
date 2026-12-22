@@ -142,6 +142,35 @@ def test_glide_boost_scenarios_share_their_start():
     assert m.SCENARIOS["glide-low"]["lift"] < m.GLIDE_LIFT
 
 
+def test_no_burst_or_blast_is_placed_inside_the_floor():
+    # offsets are from the feet cell's corner: below y 0 is stone, which hides the body from it
+    m = load()
+    for name, entry in m.SCENARIOS.items():
+        for step in entry["play"]:
+            kind, _, args = step.get("act", "").partition(":")
+            if kind in m.POSITION_ACTS:
+                x, y, _z = (float(v) for v in args.split(",")[:3])
+                assert y > 0, (name, step["act"])
+                assert x == 0.5, (name, step["act"])  # the body stands mid-cell
+
+
+def test_wind_charges_are_really_thrown_the_way_a_player_uses_them():
+    m = load()
+    for name in (
+        "windcharge-down-stand",
+        "windcharge-down-jump",
+        "windcharge-down-sprint-jump",
+        "windcharge-side",
+        "windcharge-fall-forgiveness",
+        "windcharge-elytra-rocket",
+        "rocket-then-wind-charge",
+    ):
+        acts = [s.get("act") for s in m.SCENARIOS[name]["play"]]
+        assert "wind_charge" in acts, name
+    # near enough to the floor for a charge thrown down from a glide to hit it
+    assert m.SCENARIOS["rocket-then-wind-charge"]["lift"] == m.LOW_LIFT
+
+
 def test_absolute_act_moves_only_positions():
     m = load()
     assert (

@@ -238,9 +238,12 @@ def rocketing():
         [
             hold(6, forward=1, act="rocket:22"),
             hold(20, forward=1),
-            hold(1, forward=1, act="wind_burst:0,-8,0"),
-            hold(50, forward=1),
-        ]
+            hold(1, forward=1, tilt=90),
+            hold(1, forward=1, act="wind_charge"),
+            hold(1, forward=1, tilt=-90),
+            hold(48, forward=1),
+        ],
+        lift=LOW_LIFT,
     )
     return out
 
@@ -283,32 +286,35 @@ def riptiding():
 
 def wind_charges():
     out = {}
-    burst = "wind_burst:0,-1,0"
     out["windcharge-down-stand"] = scene(
-        {}, [hold(IDLE), hold(1, act=burst), hold(60), hold(IDLE)], pitch=90
+        {}, [hold(IDLE), hold(1, act="wind_charge"), hold(60), hold(IDLE)], pitch=90
     )
     out["windcharge-down-jump"] = scene(
-        {}, [hold(IDLE), hold(1, act=burst, jump=True), hold(60), hold(IDLE)], pitch=90
+        {},
+        [hold(IDLE), hold(1, act="wind_charge", jump=True), hold(60), hold(IDLE)],
+        pitch=90,
     )
     out["windcharge-down-sprint-jump"] = scene(
         {},
         [
             hold(IDLE),
             hold(8, forward=1, sprint=True),
-            hold(1, act="wind_burst:0,-1,1", jump=True, forward=1, sprint=True),
+            hold(1, act="wind_charge", jump=True, forward=1, sprint=True),
             hold(60, forward=1, sprint=True),
             hold(IDLE),
         ],
         pitch=90,
     )
+    # Thrown at a wall two blocks off, a little downward, so it bursts beside the legs.
     out["windcharge-side"] = scene(
-        {"place": box("minecraft:stone", (-2, 2), (-1, 4), (3, 3))},
-        [hold(IDLE), hold(1, act="wind_burst:0,1,2.4"), hold(40), hold(IDLE)],
+        {"place": box("minecraft:stone", (-2, 2), (-1, 4), (2, 2))},
+        [hold(IDLE), hold(1, act="wind_charge"), hold(40), hold(IDLE)],
+        pitch=30,
     )
     # Launch, then fall 15 blocks: no damage above the launch height (fall distance restarts at the apex).
     out["windcharge-fall-forgiveness"] = scene(
         {},
-        [hold(IDLE), hold(1, act=burst, jump=True), hold(120), hold(IDLE)],
+        [hold(IDLE), hold(1, act="wind_charge", jump=True), hold(120), hold(IDLE)],
         script={"fallDistance": 0},
         pitch=90,
     )
@@ -322,8 +328,10 @@ def wind_charges():
         },
         [
             hold(IDLE),
-            hold(1, act=burst, jump=True),
-            hold(14),
+            hold(1, act="wind_charge", jump=True),
+            # thrown; look ahead again before the wings open
+            hold(1, tilt=-90),
+            hold(13),
             hold(1, jump=True),
             hold(6, forward=1, act="rocket:32"),
             hold(60, forward=1),
@@ -353,8 +361,10 @@ def pushes():
     out["hit-knockback-resisted"] = scene(
         {}, [hold(IDLE), hold(1, act="knockback:0.4,0,1,1"), hold(30), hold(IDLE)]
     )
+    # Two blocks behind the body (which stands mid-cell), at the height a lit TNT block goes off.
     out["tnt-ground"] = scene(
-        {}, [hold(IDLE), hold(1, act="explosion:0,-0.5,-2,4,1"), hold(40), hold(IDLE)]
+        {},
+        [hold(IDLE), hold(1, act="explosion:0.5,0.06,-1.5,4,1"), hold(40), hold(IDLE)],
     )
     # In the air at the top of a jump, the blast under and behind.
     out["tnt-air"] = scene(
@@ -362,7 +372,7 @@ def pushes():
         [
             hold(IDLE),
             hold(1, jump=True),
-            hold(6, act="explosion:0,0.2,-1.5,4,1"),
+            hold(6, act="explosion:0.5,0.2,-1,4,1"),
             hold(50),
             hold(IDLE),
         ],

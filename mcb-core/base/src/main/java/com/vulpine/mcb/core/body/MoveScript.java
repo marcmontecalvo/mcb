@@ -11,6 +11,7 @@ import java.io.UncheckedIOException;
 import java.io.Writer;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
 
 /**
  * One move as a file, in the one format the live body and the simulator share: JSON lines, a header, then a row
@@ -76,6 +77,12 @@ public record MoveScript(Header header, List<Row> rows) {
         /** Controls with no look tilt and no item action. */
         public Held(double forward, double strafe, double turn, boolean jump, boolean sprint, boolean sneak, boolean use) {
             this(forward, strafe, turn, jump, sprint, sneak, use, 0, null);
+        }
+
+        /** These controls held for {@code ticks} ticks: the item action happens once, on the first of them. */
+        public List<Held> over(int ticks) {
+            var after = new Held(forward, strafe, turn, jump, sprint, sneak, use, tilt, null);
+            return IntStream.range(0, ticks).mapToObj(i -> i == 0 ? this : after).toList();
         }
     }
 

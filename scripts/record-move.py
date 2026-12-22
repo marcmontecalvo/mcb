@@ -150,6 +150,42 @@ def scene_kits(start, setup, previous=()):
     return kits
 
 
+REST_TICKS = 5  # ticks between two looks at a settling body
+REST_TRIES = 40  # 200 ticks: a body not at rest by then is not going to be
+
+
+def settle(bridge, name):
+    """Wait for the body to come to rest where the kit put it: ready and not moving."""
+    state, position, last = {}, None, None
+    for _ in range(REST_TRIES):
+        state = bridge.ticks(REST_TICKS)
+        position = (state.get("body") or {}).get("position")
+        if state.get("body_state") == "ready" and position and position == last:
+            return
+        last = position
+    raise RuntimeError(
+        f"{name}: the body never came to rest "
+        f"(body {state.get('body_state')} at {position})"
+    )
+
+
+def prepare(bridge, name, start, setup, previous, lift):
+    """Lay a scenario's scene and leave the body at rest in it. Effects go in last:
+    a body under levitation never stands, and one still falling or sinking when
+    ``move_record`` arrives is refused (``body_not_ready``)."""
+    effects = setup.get("effects")
+    bare = {k: v for k, v in setup.items() if k != "effects"}
+    for fields in scene_kits(start, bare, previous):
+        kit(bridge, **fields)
+    lifted = lift_kit(start, lift)
+    if lifted:
+        kit(bridge, **lifted)
+    settle(bridge, name)
+    if effects:
+        kit(bridge, at=list(start), effects=effects)
+        bridge.ticks(2)
+
+
 @script_run("record-move")
 def main() -> int:
     parser = argparse.ArgumentParser()
@@ -175,13 +211,8 @@ def main() -> int:
                 # lay the floor under it (a scenario that ran off a ledge must not carry into the next).
                 setup, play = scenario_parts(SCENARIOS[name])
                 extras = scenario_extras(SCENARIOS[name])
-                for fields in scene_kits(args.start, setup, previous):
-                    kit(bridge, **fields)
+                prepare(bridge, name, args.start, setup, previous, extras["lift"])
                 previous = list(setup.get("place", []))
-                lifted = lift_kit(args.start, extras["lift"])
-                if lifted:
-                    kit(bridge, **lifted)
-                bridge.ticks(5)
                 reply = call(
                     bridge,
                     "move_record",

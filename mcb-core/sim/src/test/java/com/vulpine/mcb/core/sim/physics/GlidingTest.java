@@ -195,11 +195,28 @@ class GlidingTest {
         takeOff();
         player.velocity(0, 0, 0);
         gliding.rocket(Gliding.rocketLifetime(1, 0, 0));
+        double fromX = player.x();
         run(1, Controls.STOP);
-        // delta += look * .1 + (look * 1.5 - delta) * .5 = .85 along +x, then the flight tick
-        double x = (.85 + .002 + (.85 - .852) * .1) * DRAG_H;
-        assertEquals(x, player.vx(), 1e-9);
-        assertEquals((-.02 + .002) * DRAG_V, player.vy(), 1e-9);
+        // The rocket is its own entity and ticks after its rider: the body moves by the flight alone,
+        // then carries delta += look * .1 + (look * 1.5 - delta) * .5 into the next tick.
+        double flight = (.002 - .002 * .1) * DRAG_H;
+        assertEquals(flight, player.x() - fromX, 1e-9);
+        assertEquals(flight + .1 + (1.5 - flight) * .5, player.vx(), 1e-9);
+        double fall = (-.02 + .002) * DRAG_V;
+        assertEquals(fall - fall * .5, player.vy(), 1e-9);
+    }
+
+    @Test
+    void everyRocketFiredPullsOnItsOwn() {
+        takeOff();
+        player.velocity(0, 0, 0);
+        gliding.rocket(5);
+        gliding.rocket(9);
+        run(1, Controls.STOP);
+        double once = (.002 - .002 * .1) * DRAG_H;
+        once += .1 + (1.5 - once) * .5;
+        assertEquals(once + .1 + (1.5 - once) * .5, player.vx(), 1e-9);
+        assertEquals(9, gliding.rocketTicks(), "the longest-lived one");
     }
 
     @Test
@@ -212,7 +229,7 @@ class GlidingTest {
             run(1, Controls.STOP);
         }
         assertEquals(0, gliding.rocketTicks());
-        assertEquals(5, boosted, "life counts up to the lifetime, the last tick pushes and the rocket is spent");
+        assertEquals(6, boosted, "the game pushes, counts, and only then asks whether life passed the lifetime");
     }
 
     @Test
