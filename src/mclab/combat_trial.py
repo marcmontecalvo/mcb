@@ -969,7 +969,8 @@ def _ordered_row(client, bots, head, cell, started, timeout, clock) -> dict:
     rows = [
         {"name": bot.name, "role": None,
          "died": "died" in str((job or {}).get("error") or "").lower(),
-         "health_end": None, "damage_taken": None,
+         "health_end": None, "damage_taken": round(result.get("damage") or 0.0, 1),
+         "fights": result.get("fights") or 0,
          "hits": result.get("hits") or 0, "items_used": 0}
         for bot, job, result in zip(bots, out["jobs"], out["results"], strict=True)
     ]  # fmt: skip

@@ -1901,7 +1901,10 @@ def test_an_ordered_trial_posts_an_attack_at_the_mob_and_follows_the_jobs():
         present=["trial1", "trial2"],
         jobs={
             "job-trial1": done,
-            "job-trial2": {"state": "succeeded", "result": {"kills": 0, "hits": 2}},
+            "job-trial2": {
+                "state": "succeeded",
+                "result": {"kills": 0, "hits": 2, "damage": 7.5, "fights": 3},
+            },
         },
     )
 
@@ -1913,6 +1916,8 @@ def test_an_ordered_trial_posts_an_attack_at_the_mob_and_follows_the_jobs():
         clock=clock,
         stage=ct.Stage(crew=2, ordered=True),
     )
+    assert [b["damage_taken"] for b in out["bots"]] == [0.0, 7.5]
+    assert [b["fights"] for b in out["bots"]] == [0, 3]
 
     attacks = [(b, a) for b, i, a in fleet.bot_calls if i == "attack"]
     assert attacks == [("trial1", {"mob": "zombie"}), ("trial2", {"mob": "zombie"})]
