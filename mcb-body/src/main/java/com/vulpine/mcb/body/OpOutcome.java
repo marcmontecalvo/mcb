@@ -96,7 +96,8 @@ final class OpOutcome {
         var details = new FightReport.Details(health, end, flees, raises, blockTicks, killTypes, hurtBy, killedBy, lance, chargeLog,
                 num(data.get("smashes"), 0).intValue(), num(data.get("smash_damage"), 0).doubleValue(),
                 num(data.get("fall_taken"), 0).doubleValue(), data.get("smash_given_up") instanceof String s ? s : "",
-                rows(data.get("smash_log")), num(data.get("pushes"), 0).intValue(), rows(data.get("push_log")), moves(data));
+                rows(data.get("smash_log")), num(data.get("pushes"), 0).intValue(), rows(data.get("push_log")), moves(data),
+                rows(data.get("fly_log")));
         return new FightReport(num(data.get("kills"), 0).intValue(), Boolean.TRUE.equals(data.get("killed")), where,
                 num(data.get("hits"), 0).intValue(), num(data.get("crits"), 0).intValue(),
                 num(data.get("damage"), 0).doubleValue(), num(data.get("shots"), 0).intValue(),

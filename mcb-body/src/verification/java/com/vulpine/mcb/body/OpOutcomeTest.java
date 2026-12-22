@@ -105,6 +105,8 @@ public final class OpOutcomeTest {
                 "fall_taken", 3.0, "smash_given_up", "no_charge", "smash_log", List.of(Map.of("rise", 12.1)))).fight().orElseThrow().details();
         check(smashed.smashes() == 2 && smashed.smashDamage() == 41.5 && smashed.fallTaken() == 3.0
                 && smashed.smashGivenUp().equals("no_charge") && smashed.smashLog().equals(List.of(Map.of("rise", 12.1))), "a smash tally is carried: " + smashed);
+        var flown = settle("fight_done", Map.of("kills", 0, "fly_log", List.of(Map.of("ended", "missed", "struck", false)))).fight().orElseThrow().details();
+        check(flown.flyLog().equals(List.of(Map.of("ended", "missed", "struck", false))), "a flight log is carried: " + flown);
         var unsmashed = open.fight().orElseThrow().details();
         check(unsmashed.smashes() == 0 && unsmashed.smashDamage() == 0 && unsmashed.fallTaken() == 0
                 && unsmashed.smashGivenUp().isEmpty(), "no smash keys read as none: " + unsmashed);
