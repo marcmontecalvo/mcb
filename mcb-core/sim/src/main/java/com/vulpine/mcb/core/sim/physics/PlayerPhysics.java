@@ -21,6 +21,9 @@ public final class PlayerPhysics extends Mover {
     private static final double CLIMB = .2, CLIMB_LIMIT = .15f;
     private static final double SWIM = .02f, WATER_DRAG = .8f, WATER_SPRINT_DRAG = .9f, WATER_SINK = GRAVITY / 16, SWIM_UP = .04f, SNEAK_SINK = .04;
     private static final double LAVA_SWIM = .02f, LAVA_DRAG = .5, LAVA_SHALLOW_Y_DRAG = .8f, BANK_HOP = .3f;
+    @Override
+    double restingFall() { return -GRAVITY * AIR_DRAG; }
+
     /** Speeds below this read as standing still. */
     private static final double STILL = .003;
     private static final int JUMP_DELAY = 10;
@@ -311,16 +314,17 @@ public final class PlayerPhysics extends Mover {
     /**
      * The pose after a tick ({@code Player.updatePlayerPose}): the one the keys ask for (crouching while sneaking, else standing)
      * when its box fits where the body is; otherwise crouching when that fits, else crawling. A crawl set by a scene stays. Its
-     * box and eye follow. A glide or a swim keeps the full box.
+     * box and eye follow. A glide, a spin or a swim is the low box.
      */
     private void updatePose() {
         // Player.updatePlayerPose: when not even the crawling box fits (a body set down partly inside a block), the pose is left as it was.
         if (!fits(CRAWL_HEIGHT)) return;
         crouchedByFit = false;
         crawledByFit = false;
+        // Pose.FALL_FLYING, SWIMMING and SPIN_ATTACK are all the low box with the low eye
         if (gliding.pose() != null || swimming) {
-            resize(HEIGHT);
-            eye = EYE;
+            resize(CRAWL_HEIGHT);
+            eye = CRAWL_EYE;
             return;
         }
         double wanted = sneaking ? CROUCH_HEIGHT : HEIGHT;
