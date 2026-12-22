@@ -1381,3 +1381,15 @@ than 1.0 from the target's box (3.0 against a creeper). The fight reply carries 
 Live (`COMBAT_LIFT=lunge`, instance `combat-1`): a level-2 spear against a husk 9 blocks off killed it with 8 lunges at full
 health; a level-3 spear against a husk 3 blocks off held back 8 jabs that would have carried it through, then killed it at full health.
 There is no choice-layer entry: the technique applies whenever the spear in hand has Lunge; nothing hands the bots one yet.
+
+## Glide boost: wind charges thrown behind while gliding (December 22, combat slice 10, sixth part)
+
+`glide_boost` (`GlideBoostLogic` pure, `GlideBoostTask`; tests `GlideBoostLogicTest`) takes off as the dive does (a rocket at a steep
+pitch, wings opened by `DiveTask.openWings`), climbs to 12+ blocks, then throws wind charges behind and low in a chain 11 ticks
+apart. One throw gains almost nothing (18.7 m/s against 21.0 plain); a chain of three reaches 26 m/s at about 57 blocks in the
+recordings (`docs/MOVEMENT_MEASUREMENTS.md`), and live it peaked near 50 m/s. It refuses with `no_wind_charge`, `too_low` and the
+dive's other take-off reasons, steers down once the ground is more than 24 blocks away and flares at 10, and lands with no damage.
+The wings now open again: the jump key is held in mid air (row 89), so the task asks the player to start the glide itself
+(parity row 92); this restored the dive and Riptide strikes.
+Live (`COMBAT_LIFT=glide`, `combat-1`): chain, single and no-charge rows pass twice; dive 8/14/18, strikes (hit and miss), fights
+against a moving husk and the lunge rows pass. There is no choice-layer entry yet: the bots do not choose it.

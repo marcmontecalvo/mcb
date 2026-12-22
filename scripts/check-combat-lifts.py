@@ -1,5 +1,5 @@
 # ruff: noqa: E501
-"""Live check of the two body lifts for the mace opener: Riptide from a water column and the elytra dive.
+"""Live check of the the body lifts for the mace opener: Riptide from a water column and the elytra dive.
 
 Riptide: a 3x3 pool, 3 deep, walled in stone, a trident with Riptide I, II and III and a mace; the
 ``riptide`` op rises from the pool and reports its ``peak``, which is set against the simulator's
@@ -23,6 +23,7 @@ from live_common import (
     spawn_ready,
 )
 
+from mclab.job_driver import settle
 from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
 
@@ -78,6 +79,9 @@ def pool(bridge, wall=4, depth=3):
 
 def give(bridge, items):
     """Clear the inventory and hand over ``items`` (the trial op takes enchantments)."""
+    settle(
+        bridge
+    )  # a kit's home move: the state turns a tick later, and ops are refused meanwhile
     result = call(bridge, "trial", clear_inventory=True, give=items)
     if result["type"] != "trial_done":
         raise RuntimeError(f"trial give failed: {result.get('reason')}")
@@ -420,9 +424,71 @@ def lunge_rows(bridge):
     return rows
 
 
+GLIDE_TOP_SPEED = 18.0  # m/s a three-charge chain must top (MOVEMENT_MEASUREMENTS: 18.7 plain glide, 26.2 chained)
+GLIDE_FLOWN = 40.0
+GLIDE_YAW = float(
+    os.environ.get("COMBAT_YAW", "0")
+)  # blocks a three-charge chain must carry the body (plain glide 33)
+
+
+def glide_rows(bridge):
+    """The glide boost: a chain of wind charges thrown low while gliding, then the refusals it survives.
+
+    Rows: a three-charge chain on open ground (passes when all three charges flew, the glide topped
+    ``GLIDE_TOP_SPEED`` and carried ``GLIDE_FLOWN`` blocks and the landing cost under 8 health); a
+    one-charge row for comparison (reported, passes when done); and a body with no charges, which
+    must refuse by name and stay alive and well.
+    """
+    rows = []
+    for name, charges, throws in (
+        ("glide boost chain", 8, 3),
+        ("glide boost single", 8, 1),
+        ("glide boost no charge", 0, 3),
+    ):
+        try:
+            if not bridge.http("/state").get("body"):
+                spawn_ready(bridge)
+            kit(bridge, at=list(HOME), home=True, clear=[24, 16, 24])
+            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            items = [
+                {"item": "minecraft:elytra", "count": 1},
+                {"item": "minecraft:firework_rocket", "count": 8},
+            ]
+            if charges:
+                items.append({"item": "minecraft:wind_charge", "count": charges})
+            give(bridge, items)
+            got = call(bridge, "glide_boost", timeout=60, throws=throws, yaw=GLIDE_YAW)
+        except Exception as error:  # noqa: BLE001 - a failed row must not end the check
+            rows.append({"case": name, "pass": False, "detail": f"bot lost: {error}"})
+            continue
+        done = got["type"] == "glide_boost_done"
+        if name.endswith("chain"):
+            ok = (
+                done
+                and got.get("thrown") == throws
+                and got.get("top_speed", 0) >= GLIDE_TOP_SPEED
+                and got.get("flown", 0) >= GLIDE_FLOWN
+                and got.get("health_lost", 99) <= 8
+            )
+        elif name.endswith("single"):
+            ok = done and got.get("thrown") == throws
+        else:
+            ok = got["type"] != "glide_boost_done" and "no_wind_charge" in str(got)
+        rows.append(
+            {
+                "case": name,
+                "pass": ok,
+                "detail": f"{got['type']}: { {k: v for k, v in got.items() if k not in ('inventory',)} }",
+            }
+        )
+    return rows
+
+
 @script_run("check-combat-lifts")
 def main():
-    only = os.environ.get("COMBAT_LIFT") or None  # "riptide" or "dive"
+    only = (
+        os.environ.get("COMBAT_LIFT") or None
+    )  # riptide, dive, *-strike, *-fight, lunge, glide
     folder = results_folder()
     folder.mkdir(parents=True)
     rows, bridge = [], None
@@ -438,6 +504,8 @@ def main():
                 rows += strike_rows(bridge, only.split("-")[0])
             if only == "lunge":
                 rows += lunge_rows(bridge)
+            if only == "glide":
+                rows += glide_rows(bridge)
             if only in ("riptide-fight", "dive-fight"):
                 rows += fight_rows(bridge, only.split("-")[0])
         except Exception as error:  # noqa: BLE001 - a crash is a failing row, kept

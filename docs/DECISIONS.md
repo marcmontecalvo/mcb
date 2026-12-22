@@ -1835,3 +1835,9 @@ doing the rest of the prep, with nothing placed. Wanted (not built):
 ### Simulator poses (December 21)
 
 - **Pose follows the space.** The simulator chooses crouch or crawl from which box fits at the end of each tick, not from a scripted flag alone, so a script walking under a slab behaves as the game would.
+
+### Combat lifts: a technique is live-checked before a bot may choose it (December 22)
+
+- **Decision.** Each new lift (Riptide, elytra dive, spear Lunge, glide boost) is a body technique first, with a pure logic class and test, then a live check on its own server (`scripts/check-combat-lifts.py`: a hit that lands, a miss survived, a refusal). Only then does the choice layer price it.
+- **Wings.** The glide opens by asking the player to start fall flying while it falls (`DiveTask.openWings`), because the jump key is held in mid air so a ladder is climbed the moment it is reached (parity rows 89, 92). The adapter is not changed.
+- **Glide boost.** A single wind charge behind the body gains almost nothing; the move is a chain of three, so it is priced as a chain.

@@ -125,6 +125,16 @@ final class DiveTask implements BodyEntity.Task {
         player.containerMenu.broadcastChanges();
     }
 
+    /**
+     * The wing-opening press, as the server takes it from a player: the client sends START_FALL_FLYING for a jump pressed while
+     * falling, and the server answers with {@code tryToStartFallFlying}. Carpet's jump holds the key in mid air, so no press edge
+     * reaches that path; the task makes the call itself (airborne, falling, elytra on).
+     */
+    static void openWings(ServerPlayer player) {
+        if (player.onGround() || player.isFallFlying() || player.getDeltaMovement().y >= 0) return;
+        player.tryToStartFallFlying();
+    }
+
     @Override public String name() { return "dive"; }
     @Override public long requestSequence() { return sequence; }
 
@@ -154,6 +164,7 @@ final class DiveTask implements BodyEntity.Task {
         if (dive.phase() == DiveLogic.Phase.GIVEN_UP) return dive.why();
         if (step.wear()) putOn(player);
         jump = step.jump();
+        if (jump) openWings(player);
         if (!Float.isNaN(step.pitch())) BodyBuild.aim(player, FightLogic.yaw(dx, dz), step.pitch());
         if (step.rocket() && !rocketLit) {
             BodyBuild.selectItem(player, DiveLogic.ROCKET);
