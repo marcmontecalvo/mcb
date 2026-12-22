@@ -143,7 +143,7 @@ class PowderSnowTest {
     }
 
     @Test
-    void jumpingInPowderSnowClimbsAtTheClimbRateTimesTheStuckFactor() {
+    void jumpingInPowderSnowWithoutBootsJustSinks() {
         pit(70);
         player = new PlayerPhysics(terrain, .5, 62, .5);
         run(4, Controls.STOP);
@@ -151,7 +151,7 @@ class PowderSnowTest {
         player.tick(new Controls(0, 0, true, false, false));
         player.tick(new Controls(0, 0, true, false, false));
         double second = player.y() - before;
-        assertTrue(second > 0, "rose, dy=" + second);
+        assertTrue(second < 0, "a bare body does not climb powder snow, dy=" + second);
         run(1, new Controls(0, 0, true, false, false));
     }
 

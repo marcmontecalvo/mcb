@@ -246,7 +246,8 @@ public final class PlayerPhysics extends Mover {
     /** One tick of motion under these controls. */
     public void tick(Controls controls) {
         double fromX = x(), fromY = y(), fromZ = z();
-        powder.begin();
+        // a body placed inside powder snow is stuck on its very first move (no earlier tick has set it)
+        powder.begin(world().count("minecraft:powder_snow", x(), y(), z(), WIDTH / 2, HEIGHT));
         impulses.apply();
         if (jumpDelay > 0) jumpDelay--;
         // live recordings (head-bump, honey-jump) rejump the tick after landing, however few ticks the hop took: landing ends the delay
@@ -375,7 +376,10 @@ public final class PlayerPhysics extends Mover {
         String climbable = climbing();
         if (climbable != null && !"minecraft:powder_snow".equals(climbable)) holdOn();
         moveByVelocity(false, sneaking);
-        if ((horizontalCollision() || jumpHeld) && climbing() != null) vy = CLIMB;
+        // vanilla climbs out of powder snow only when the body can walk on it (leather boots); a bare body just sinks
+        String held = climbing();
+        boolean canClimb = held != null && (!"minecraft:powder_snow".equals(held) || walksOnPowderSnow());
+        if ((horizontalCollision() || jumpHeld) && canClimb) vy = CLIMB;
         blocks.afterMove();
         vy = potions.gravity(vy, (vy - GRAVITY) * AIR_DRAG);
         vx *= friction;
