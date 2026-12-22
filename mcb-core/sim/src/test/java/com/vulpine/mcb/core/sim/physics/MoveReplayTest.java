@@ -35,6 +35,20 @@ class MoveReplayTest {
     private static final MoveScript.Held SNEAK = new MoveScript.Held(1, 0, 0, false, false, true, false);
     private static final MoveScript.Held EAT = new MoveScript.Held(1, 0, 0, false, false, false, true);
 
+    private static double walked(List<MoveScript.Fill> world, MoveScript.Held keys, int soulSpeed, int swiftSneak) {
+        var setup = new MoveScript.Setup(false, 0, 0, 0, 20, 0, null, false, soulSpeed, swiftSneak);
+        var h = new MoveScript.Header("26.3", "25", 1L, header().start(), world, "scene", null, setup);
+        return MoveReplay.record(h, held(20, keys)).rows().get(19).seen().x();
+    }
+
+    @Test
+    void theSetupWearsSwiftSneakAndSoulSpeed() {
+        var stone = header().world();
+        var soul = List.of(new MoveScript.Fill(-4, 63, -4, 30, 63, 4, "minecraft:soul_soil"));
+        assertTrue(walked(stone, SNEAK, 0, 3) > walked(stone, SNEAK, 0, 0) + .5);
+        assertTrue(walked(soul, WALK, 3, 0) > walked(soul, WALK, 0, 0) + .5);
+    }
+
     private static List<MoveScript.Held> mixed() {
         var all = new ArrayList<MoveScript.Held>();
         all.addAll(held(10, MoveScript.Held.NONE));
@@ -162,7 +176,7 @@ class MoveReplayTest {
 
     @Test
     void aSceneSetsWornItemsEffectsAndTheFallAlreadyTaken() {
-        var setup = new MoveScript.Setup(true, 2, 0, 0, 15, 4.5, java.util.Map.of("speed", 1), true);
+        var setup = new MoveScript.Setup(true, 2, 0, 0, 15, 4.5, java.util.Map.of("speed", 1), true, 0, 0);
         var h = new MoveScript.Header("26.3", "25", 1L, header().start(), header().world(), "scene", null, setup);
         var plain = MoveReplay.record(header(), held(12, WALK)).rows().get(11).seen();
         var crawling = MoveReplay.record(h, held(12, WALK)).rows().get(11).seen();
@@ -173,7 +187,7 @@ class MoveReplayTest {
 
     @Test
     void anItemActionStartsARocketInAGlide() {
-        var setup = new MoveScript.Setup(true, 0, 0, 0, 20, 0, null, false);
+        var setup = new MoveScript.Setup(true, 0, 0, 0, 20, 0, null, false, 0, 0);
         var open = new MoveScript.Header("26.3", "25", 1L, new MoveScript.Start(.5, 80, .5, -90, false, 0, 0, 0, -20), List.of(), "glide", null, setup);
         var all = new ArrayList<MoveScript.Held>();
         all.add(new MoveScript.Held(0, 0, 0, true, false, false, false));
@@ -253,7 +267,7 @@ class MoveReplayTest {
 
     @Test
     void aRocketLightedMidGlideKeepsPullingUntilItsLifeRunsOut() {
-        var setup = new MoveScript.Setup(true, 0, 0, 0, 20, 0, null, false);
+        var setup = new MoveScript.Setup(true, 0, 0, 0, 20, 0, null, false, 0, 0);
         var open = new MoveScript.Header("26.3", "25", 1L, new MoveScript.Start(.5, 120, .5, -90, false, 0, 0, 0, -10), List.of(), "glide", null, setup);
         var all = new ArrayList<MoveScript.Held>();
         all.add(new MoveScript.Held(0, 0, 0, true, false, false, false));

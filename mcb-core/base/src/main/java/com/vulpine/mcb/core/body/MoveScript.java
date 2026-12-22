@@ -47,7 +47,8 @@ public record MoveScript(Header header, List<Row> rows) {
      * dolphins_grace) to its amplifier; {@code fallDistance} is the distance the body has already fallen.
      */
     public record Setup(boolean elytra, int depthStrider, int riptide, int featherFalling, int food, double fallDistance,
-                        java.util.Map<String, Integer> effects, boolean crawling) {}
+                        java.util.Map<String, Integer> effects, boolean crawling,
+                        int soulSpeed, int swiftSneak) {}
 
     /** What the body wears and carries into the move: leather boots (they stand on powder snow) and its freeze ticks. */
     public record Gear(boolean leatherBoots, int ticksFrozen) {}

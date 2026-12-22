@@ -66,7 +66,7 @@ class MoveScriptTest {
 
     @Test
     void pitchTiltItemActionsAndTheSceneSurviveTheFile() {
-        var setup = new MoveScript.Setup(true, 3, 2, 1, 14, 9.5, java.util.Map.of("speed", 1), true);
+        var setup = new MoveScript.Setup(true, 3, 2, 1, 14, 9.5, java.util.Map.of("speed", 1), true, 3, 2);
         var h = new MoveScript.Header("26.3", "25", 7L, new MoveScript.Start(.5, 64, .5, -90, false, 0, 0, 0, 35),
                 List.of(), "glide", null, setup);
         var held = new MoveScript.Held(0, .5, 3, false, false, false, true, -4.5, "rocket:30");

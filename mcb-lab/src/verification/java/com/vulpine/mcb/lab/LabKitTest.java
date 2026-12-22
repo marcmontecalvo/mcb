@@ -47,6 +47,11 @@ public final class LabKitTest {
         var worn = LabKit.equipSpecs(JsonParser.parseString(
                 "[{\"slot\":\"feet\",\"item\":\"minecraft:leather_boots\"},{\"slot\":\"head\",\"item\":\"minecraft:iron_helmet\"}]").getAsJsonArray());
         check(worn.size() == 2 && worn.get(0).slot().equals("feet") && worn.get(0).item().equals("minecraft:leather_boots"), "equip in order");
+        var charmed = LabKit.equipSpecs(JsonParser.parseString("[{\"slot\":\"feet\",\"item\":\"minecraft:diamond_boots\",\"enchantments\":{\"minecraft:soul_speed\":3}}]").getAsJsonArray());
+        check(charmed.get(0).enchantments().equals(java.util.Map.of("minecraft:soul_speed", 3)), "enchanted equip");
+        check(worn.get(0).enchantments().isEmpty(), "plain equip");
+        rejects(() -> LabKit.equipSpecs(JsonParser.parseString("[{\"slot\":\"feet\",\"item\":\"minecraft:diamond_boots\",\"enchantments\":{\"minecraft:soul_speed\":0}}]").getAsJsonArray()), "invalid_level");
+        rejects(() -> LabKit.equipSpecs(JsonParser.parseString("[{\"slot\":\"feet\",\"item\":\"minecraft:diamond_boots\",\"enchantments\":{\"\":1}}]").getAsJsonArray()), "unknown_enchantment");
         rejects(() -> LabKit.equipSpecs(JsonParser.parseString("[{\"slot\":\"tail\",\"item\":\"minecraft:dirt\"}]").getAsJsonArray()), "invalid_slot");
         rejects(() -> LabKit.equipSpecs(JsonParser.parseString("[{\"slot\":\"feet\",\"item\":\"\"}]").getAsJsonArray()), "unknown_item");
         rejects(() -> LabKit.equipSpecs(JsonParser.parseString("[{\"slot\":\"feet\",\"item\":\"minecraft:dirt\"},{\"slot\":\"feet\",\"item\":\"minecraft:dirt\"}]").getAsJsonArray()), "duplicate_slot");

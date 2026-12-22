@@ -130,6 +130,8 @@ public final class MoveReplay {
     private static void apply(PlayerPhysics body, MoveScript.Setup setup) {
         body.gliding().equipElytra(setup.elytra());
         body.potions().depthStrider(setup.depthStrider());
+        body.soulSpeed(setup.soulSpeed());
+        body.swiftSneak(setup.swiftSneak());
         body.food(setup.food() == 0 ? 20 : setup.food());
         body.crawling(setup.crawling());
         body.fallDistance(setup.fallDistance());
