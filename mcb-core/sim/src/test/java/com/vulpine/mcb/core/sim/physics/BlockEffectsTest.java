@@ -99,9 +99,9 @@ class BlockEffectsTest {
     @Test
     void walkingOnSlimeSlowsTheSideSpeedAfterTheStep() {
         floor("minecraft:slime_block");
-        player.velocity(.2, 0, 0);
-        player.tick(Controls.STOP);
         double vyAfter = (0 - GRAVITY) * DRAG;
+        player.velocity(.2, vyAfter, 0); // at rest a body carries its fall, which is what finds the floor
+        player.tick(Controls.STOP);
         double slowed = .2 * (.8f * .91f) * (.4 + Math.abs(vyAfter) * .2);
         assertEquals(slowed, player.vx(), TOLERANCE);
     }
