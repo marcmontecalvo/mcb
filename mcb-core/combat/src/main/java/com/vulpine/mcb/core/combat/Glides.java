@@ -14,6 +14,8 @@ public final class Glides {
     public static final double SKY_ROOM = 24.0;
     /** Wind charges held for a takeoff and one more throw to keep the speed. */
     public static final int MIN_CHARGES = 2;
+    /** Rockets held: the takeoff climbs on one, because the wings alone reach about a metre over flat ground and the throws need 12. */
+    public static final int MIN_ROCKETS = 1;
 
     private Glides() {}
 
@@ -34,9 +36,10 @@ public final class Glides {
 
     /**
      * Whether to take off: a threat within {@link #MELEE}, health at or below {@code floor}, wings, open sky and
-     * {@link #MIN_CHARGES} wind charges.
+     * {@link #MIN_CHARGES} wind charges and {@link #MIN_ROCKETS} rocket.
      */
-    public static boolean escape(double distance, double health, double floor, Setup setup, int charges) {
-        return distance <= MELEE && health <= floor && setup.winged() && setup.room() >= SKY_ROOM && charges >= MIN_CHARGES;
+    public static boolean escape(double distance, double health, double floor, Setup setup, int charges, int rockets) {
+        return distance <= MELEE && health <= floor && setup.winged() && setup.room() >= SKY_ROOM && charges >= MIN_CHARGES
+                && rockets >= MIN_ROCKETS;
     }
 }

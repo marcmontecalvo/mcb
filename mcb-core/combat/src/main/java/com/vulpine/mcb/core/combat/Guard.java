@@ -170,7 +170,7 @@ public final class Guard {
      */
     static GuardAction escape(Situation s, DefensePolicy policy, List<Threat> seen, String reason) {
         if (Glides.escape(seen.get(0).distance(), s.vitals().health(), policy.floorHealth(), s.glide(),
-                s.inventory().count("minecraft:wind_charge"))) {
+                s.inventory().count("minecraft:wind_charge"), s.inventory().count("minecraft:firework_rocket"))) {
             return new GuardAction(Kind.ESCAPE, reason + ", gliding off on wind charges", null, null, null, null, null, seen, null, false, true);
         }
         int pearls = s.inventory().count("minecraft:ender_pearl");

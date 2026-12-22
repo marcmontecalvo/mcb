@@ -436,6 +436,7 @@ class GuardTest {
     private static Inventory glider(int pearls) {
         Map<String, Integer> counts = new HashMap<>();
         counts.put(M + "wind_charge", 3);
+        counts.put(M + "firework_rocket", 3);
         if (pearls > 0) counts.put(M + "ender_pearl", pearls);
         return new Inventory(counts, 10);
     }

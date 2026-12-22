@@ -23,6 +23,7 @@ from live_common import (
     spawn_ready,
 )
 
+from mclab import jobs_client
 from mclab.job_driver import settle
 from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
@@ -484,6 +485,99 @@ def glide_rows(bridge):
     return rows
 
 
+def _escape_ended(bridge, mark):
+    return any(
+        e["type"] in ("escape_done", "escape_failed") for e in bridge.events[mark:]
+    )
+
+
+def glide_escape_rows(bridge):
+    """The glide escape (``escape`` op, ``glide`` set): a husk in melee range, wings and charges held.
+
+    melee: a husk 2 blocks off; the lift-off must fly (``glided``), the body must end alive and clear of it.
+    both: the same with an ender pearl held too; the glide wins (the pearl hop costs 5 health a hurt body lacks).
+    """
+    rows = []
+    for name, pearls in (
+        ("glide escape melee", 0),
+        ("glide escape with pearl held", 2),
+    ):
+        try:
+            if not bridge.http("/state").get("body"):
+                spawn_ready(bridge)
+            kit(bridge, at=list(HOME), home=True, clear=[24, 16, 24])
+            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            jobs_client.defense_stop(
+                bridge
+            )  # a retreat begun from the last row's husk, gone with the clear
+            # a stopped body rests from defending (GuardLayer.REST_TICKS = 200): let it pass,
+            # or the guard never answers the husk in this row
+            bridge.ticks(210)
+            # the takeoff climbs on a rocket (the wings alone reach about a metre over flat ground)
+            items = [
+                {"item": "minecraft:wind_charge", "count": 8},
+                {"item": "minecraft:firework_rocket", "count": 4},
+            ]
+            if pearls:
+                items.append({"item": "minecraft:ender_pearl", "count": pearls})
+            give(bridge, items)
+            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            # the defense layer decides on its own (an explicit escape op would run beside it and be replaced by its
+            # walk-away). The guard is off while the scene is set: a husk beside the body, the body hurt by an instant
+            # damage potion (20 -> 14) and the floor put above that (15); then the guard goes on and chooses.
+            jobs_client.defense_set(bridge, floor_health=15, enabled=False)
+            kit(bridge, summon=[{"entity": HUSK, "offset": [1, 0, 0]}])
+            kit(
+                bridge,
+                equip=[{"slot": "chest", "item": "minecraft:elytra"}],
+                # one tick: an instant effect kept for its default 1200 ticks hurts again and again (6 a time)
+                effects=[
+                    {"effect": "minecraft:instant_damage", "amplifier": 0, "ticks": 1}
+                ],
+            )
+            # the potion lands a moment later: the guard waits until the body is under the floor, else it
+            # would already be running (without wings) when the health drops
+            bridge.wait(
+                lambda s: (s.get("body") or {}).get("health", 20) <= 15, timeout=30
+            )
+            mark = len(bridge.events)
+            jobs_client.defense_set(bridge, enabled=True)
+            bridge.wait(lambda s, mark=mark: _escape_ended(bridge, mark), timeout=60)
+            ends = [
+                e
+                for e in bridge.events[mark:]
+                if e["type"] in ("escape_done", "escape_failed")
+            ]
+            chosen = [
+                e["data"].get("reason", "")
+                for e in bridge.events[mark:]
+                if e["type"] == "defense" and e["data"].get("action") == "escape"
+            ]
+            got = {**ends[0]["data"], "type": ends[0]["type"], "chosen": chosen}
+        except Exception as error:  # noqa: BLE001 - a failed row must not end the check
+            rows.append({"case": name, "pass": False, "detail": f"bot lost: {error}"})
+            continue
+        finally:
+            try:
+                jobs_client.defense_set(bridge, floor_health=6, enabled=True)
+                kit(bridge, clear=[24, 16, 24])
+            except Exception:  # noqa: BLE001
+                pass
+        ok = (
+            got.get("glided") is True
+            and got.get("health", 0) > 0
+            and any("gliding" in c for c in chosen)
+        )
+        rows.append(
+            {
+                "case": name,
+                "pass": ok,
+                "detail": f"{got['type']}: { {k: v for k, v in got.items() if k not in ('inventory', 'trace')} }",
+            }
+        )
+    return rows
+
+
 @script_run("check-combat-lifts")
 def main():
     only = (
@@ -506,6 +600,8 @@ def main():
                 rows += lunge_rows(bridge)
             if only == "glide":
                 rows += glide_rows(bridge)
+            if only == "glide-escape":
+                rows += glide_escape_rows(bridge)
             if only in ("riptide-fight", "dive-fight"):
                 rows += fight_rows(bridge, only.split("-")[0])
         except Exception as error:  # noqa: BLE001 - a crash is a failing row, kept

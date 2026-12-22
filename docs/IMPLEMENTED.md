@@ -1392,4 +1392,14 @@ dive's other take-off reasons, steers down once the ground is more than 24 block
 The wings now open again: the jump key is held in mid air (row 89), so the task asks the player to start the glide itself
 (parity row 93); this restored the dive and Riptide strikes.
 Live (`COMBAT_LIFT=glide`, `combat-1`): chain, single and no-charge rows pass twice; dive 8/14/18, strikes (hit and miss), fights
-against a moving husk and the lunge rows pass. There is no choice-layer entry yet: the bots do not choose it.
+against a moving husk and the lunge rows pass. The bots now choose it as an escape only (see below): `Glides.escape`.
+
+### Glide escape: the guard flies off on wind charges when hurt in melee (December 22)
+
+`Glides.escape` (pure, `GlidesTest`) prices `glide_boost` as an escape only: a threat within `MELEE_RANGE`, health at or under the
+policy floor, wings worn, at least `MIN_CHARGES` wind charges and `MIN_ROCKETS` rocket (the climb to 12 blocks needs the rocket;
+wings alone rise about a metre), and open sky above (`SKY_ROOM`, `Scenes.room`). `Guard` tries it before the pearl, so a bot holding
+both glides (the rule is one method; change `Glides` to change the pricing). `GuardLayer` fills `Situation.glide`; the escape op's
+`glide` flag makes `EscapeTask` hand the flight to `GlideBoostTask` away from the nearest hostile. Chasing with it is left out.
+Live (`COMBAT_LIFT=glide-escape`, `combat-1`): hurt by one potion beside a husk, the defender glides off, survives the takeoff and
+reaches the end of the escape alive; with two ender pearls also held it still chooses the glide.
