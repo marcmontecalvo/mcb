@@ -1367,6 +1367,27 @@ class AttackJobTest {
     }
 
     @Test
+    void aMiddlingGapIsWalkedEvenWithAPearlHeld() {
+        bot.inventory(held(Map.of(SWORD, 1, PEARL, 2)));
+        seeAlex(28.5);
+        fights.add(kill());
+        bot.onCall(call -> {
+            ActionHandle h = call.handle();
+            switch (call.op()) {
+                case "goTo" -> {
+                    closeIn();
+                    h.done("arrived");
+                }
+                case "fight" -> h.done("", fights.poll().report());
+                default -> { }
+            }
+        });
+        run(target("player", "Alex"));
+        assertEquals(0, pearlHops().size());
+        assertEquals(1, walked().size());
+    }
+
+    @Test
     void withoutAPearlTheFarFoeIsWalkedTo() {
         farFoeWith(Map.of(SWORD, 1), true);
         run(target("player", "Alex"));

@@ -19,8 +19,12 @@ public final class Pearls {
     public static final double SPAWN_BELOW_EYE = 0.1;
     /** Ticks from the decision to the throw leaving the hand: the look turned and the pearl selected. */
     public static final double SETUP_TICKS = 6;
-    /** Ticks a pearl must save over the walk to be worth 5 health and its cooldown. */
-    public static final double MIN_SAVED_TICKS = 20;
+    /**
+     * Ticks a pearl must save over the walk to be worth 5 health and its cooldown: 5 seconds. A fight is joined at 2.5
+     * hearts less, which natural regeneration takes about 20 seconds to give back, so a hop is for a long walk, not a
+     * short one (seen live: pearling a 22 to 26 block gap saved under 3 seconds and arrived hurt).
+     */
+    public static final double MIN_SAVED_TICKS = 100;
     /** A gap shorter than this is walked: the body's own pearl op refuses it (a landing must stand off the foe). */
     public static final double MIN_HOP = 16;
     /** Blocks of gap a pearl must gain over running to be worth the same. */
@@ -120,11 +124,22 @@ public final class Pearls {
      * @return the hop, or null to walk
      */
     public static Hop close(double distance, double walk, double health, int pearls) {
+        return close(distance, walk, 0, health, pearls);
+    }
+
+    /**
+     * As {@link #close(double, double, double, int)} against a foe that moves: the walk is shorter by what it closes.
+     *
+     * @param closing blocks per tick the foe gains toward the body (negative when it goes away)
+     */
+    public static Hop close(double distance, double walk, double closing, double health, int pearls) {
         if (pearls <= 0 || distance < MIN_HOP || !survives(health)) return null;
+        double pace = walk + closing;
+        if (pace <= 0) return null;
         Flight f = reaching(distance, EYE);
         if (f == null) return null;
         double ticks = SETUP_TICKS + f.ticks();
-        if (distance / walk - ticks < MIN_SAVED_TICKS) return null;
+        if (distance / pace - ticks < MIN_SAVED_TICKS) return null;
         return new Hop(f.pitch(), ticks, DAMAGE, 0);
     }
 

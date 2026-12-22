@@ -84,6 +84,8 @@ public final class AttackJob implements Job {
     private static final String PEARL = "minecraft:ender_pearl";
     /** Ticks after a failed pearl hop before another is thrown: the walk goes on meanwhile. */
     private static final long HOP_RETRY_TICKS = 200;
+    /** Two looks farther apart than this say nothing of how the foe moves. */
+    private static final long CLOSING_WINDOW_TICKS = 100;
     static final int FIGHT_TICKS = 200;
     static final int PLAYER_LOOK_TICKS = 60;
     static final int TEAM_LOOK_TICKS = 60;
@@ -154,6 +156,9 @@ public final class AttackJob implements Job {
     private Pending kind;
     private long pendingSince;
     private long noHopUntil;
+    /** The gap to the foe at the last look and the tick of it (-1 before any): its closing speed prices the pearl hop. */
+    private double gap;
+    private long gapAt = -1;
     private boolean wallCancelled, waitAfter, waitingStage;
     private boolean farWalk;
     private long waitUntil;
@@ -505,8 +510,9 @@ public final class AttackJob implements Job {
         stage = "attacking";
         detail = String.format(Locale.ROOT, "%s, %.0f blocks away", arena != null ? found.label() : label, distance)
             + (found.seen() ? "" : " (out of sight)");
+        double closing = closing(distance);
         if (distance > CHASE_DISTANCE || (arena == null && !found.seen())) {
-            if (hop(found, distance, floor, inventory)) return;
+            if (hop(found, distance, closing, floor, inventory)) return;
             approach(feet(found.at()), WALK_RADIUS, true);
             return;
         }
@@ -589,14 +595,28 @@ public final class AttackJob implements Job {
      * A foe far out is crossed with an ender pearl when {@link Pearls#close} prices it under the walk at the
      * body's own pace: one is held, the body can pay its damage above the fight floor, the throw saves enough ticks.
      */
-    private boolean hop(Victim found, double distance, int floor, Inventory inventory) {
+    private boolean hop(Victim found, double distance, double closing, int floor, Inventory inventory) {
         if (tick < noHopUntil) return false;
         double health = body.vitals().health();
         if (health - Pearls.DAMAGE <= floor) return false;
         double walk = Pursuit.ownSpeed(body.vitals().effects()) / 20.0;
-        if (Pearls.close(distance, walk, health, inventory.count(PEARL)) == null) return false;
+        if (Pearls.close(distance, walk, closing, health, inventory.count(PEARL)) == null) return false;
+        gapAt = -1;
         hold(body.pearlClose(found.at().x(), found.at().z()), Pending.HOP);
         return true;
+    }
+
+    /**
+     * Blocks per tick the gap to the foe shrank since the last look (a foe coming at us gains, one going away is negative),
+     * which a pearl's saving over the walk must allow for; 0 on the first look or after a long pause.
+     */
+    private double closing(double distance) {
+        double closing = 0;
+        long elapsed = tick - gapAt;
+        if (gapAt >= 0 && elapsed > 0 && elapsed <= CLOSING_WINDOW_TICKS) closing = (gap - distance) / elapsed;
+        gap = distance;
+        gapAt = tick;
+        return closing;
     }
 
     private void approach(Cell cell, int radius, boolean far) {

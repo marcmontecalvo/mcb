@@ -64,10 +64,28 @@ class PearlsTest {
 
     @Test
     void aGapFarAcrossIsClosedFasterThanWalked() {
-        Pearls.Hop hop = Pearls.close(30, WALK, HEALTHY, 1);
+        Pearls.Hop hop = Pearls.close(40, WALK, HEALTHY, 1);
         assertNotNull(hop);
-        assertTrue(hop.ticks() < 30 / WALK);
+        assertTrue(hop.ticks() < 40 / WALK);
         assertEquals(Pearls.DAMAGE, hop.cost());
+    }
+
+    @Test
+    void aMiddlingGapIsWalkedBecauseFiveHealthBuysFewSeconds() {
+        // 26 blocks at a sprint is about 4.5 s on foot; the pearl saves under 3 s of it: not worth 2.5 hearts
+        assertNull(Pearls.close(26, WALK, HEALTHY, 1));
+    }
+
+    @Test
+    void aFoeWalkingTowardUsShortensTheWalkSoTheSameGapIsWalked() {
+        assertNotNull(Pearls.close(40, WALK, 0, HEALTHY, 1));
+        // both close at a sprint: the gap is crossed in half the ticks, the pearl saves too little
+        assertNull(Pearls.close(40, WALK, WALK, HEALTHY, 1));
+    }
+
+    @Test
+    void aNegativeClosingIsAFoeGoingAwayAndLengthensTheWalk() {
+        assertNotNull(Pearls.close(30, WALK, -0.1, HEALTHY, 1));
     }
 
     @Test
@@ -83,13 +101,13 @@ class PearlsTest {
 
     @Test
     void noPearlNoHop() {
-        assertNull(Pearls.close(30, WALK, HEALTHY, 0));
+        assertNull(Pearls.close(40, WALK, HEALTHY, 0));
     }
 
     @Test
     void aBodyThePearlWouldLeaveBelowTheFloorWalks() {
-        assertNull(Pearls.close(30, WALK, FallDamage.HEALTH_FLOOR + Pearls.DAMAGE - 0.5, 1));
-        assertNotNull(Pearls.close(30, WALK, FallDamage.HEALTH_FLOOR + Pearls.DAMAGE, 1));
+        assertNull(Pearls.close(40, WALK, FallDamage.HEALTH_FLOOR + Pearls.DAMAGE - 0.5, 1));
+        assertNotNull(Pearls.close(40, WALK, FallDamage.HEALTH_FLOOR + Pearls.DAMAGE, 1));
     }
 
     @Test
