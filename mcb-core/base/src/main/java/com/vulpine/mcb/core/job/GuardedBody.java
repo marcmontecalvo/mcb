@@ -45,6 +45,7 @@ final class GuardedBody implements Body {
     @Override public String id() { return plain.get().id(); }
     @Override public Pose pose() { return plain.get().pose(); }
     @Override public boolean inWater() { return plain.get().inWater(); }
+    @Override public boolean wet() { return plain.get().wet(); }
     @Override public boolean winged() { return plain.get().winged(); }
     @Override public int fallProtection() { return plain.get().fallProtection(); }
     @Override public boolean footedToBreak() { return plain.get().footedToBreak(); }

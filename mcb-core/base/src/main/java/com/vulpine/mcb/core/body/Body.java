@@ -20,6 +20,11 @@ public interface Body {
     /** Its box is in water: swimming or wading, where {@link Pose#onGround} comes and goes as it bobs. */
     boolean inWater();
 
+    /** In water or in the rain, which a Riptide throw needs; the water alone where the body cannot tell rain. */
+    default boolean wet() {
+        return inWater();
+    }
+
     /** An elytra is worn or carried: the worn one is in no main inventory slot, so {@link #inventory} cannot say. */
     default boolean winged() {
         return false;

@@ -67,6 +67,12 @@ final class LiveBody implements Body {
     }
 
     @Override
+    public boolean wet() {
+        var p = runtime.player();
+        return p != null && p.isInWaterOrRain();
+    }
+
+    @Override
     public boolean winged() {
         var p = runtime.player();
         return p != null && (DiveTask.wornElytra(p) != null || BodyEntity.carried(p, DiveTask.ELYTRA) != null);
