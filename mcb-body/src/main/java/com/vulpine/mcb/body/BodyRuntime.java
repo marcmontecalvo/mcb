@@ -573,12 +573,8 @@ public final class BodyRuntime implements AutoCloseable {
             int tick = server.getTickCount();
             if (decision.type() == EntombedLogic.Type.DIG) {
                 try {
-                    var request = new JsonObject();
-                    request.addProperty("x", decision.x());
-                    request.addProperty("y", decision.y());
-                    request.addProperty("z", decision.z());
-                    request.addProperty("drops_optional", true);
-                    breakTask = BreakTask.start(p, request, ESCAPE_SEQUENCE);
+                    breakTask = BreakTask.start(p, EntombedLogic.digRequest(decision.x(), decision.y(), decision.z()),
+                            ESCAPE_SEQUENCE);
                 } catch (RuntimeException error) {
                     // Out of reach or no line of sight from inside the block: push toward it instead.
                     hold = walkToward(p, decision.x(), decision.z(), decision.y() > feet.getY(), tick);

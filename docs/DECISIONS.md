@@ -1843,3 +1843,7 @@ doing the rest of the prep, with nothing placed. Wanted (not built):
 - **Glide boost.** A single wind charge behind the body gains almost nothing; the move is a chain of three, so it is priced as a chain.
 - **Glide escape.** The bots choose the glide boost only as an escape (threat in melee range, health at the floor, open sky, wings, wind charges and a rocket), ahead of the ender pearl. It is not used for chasing yet. The pricing is one pure method (`Glides.escape`) so the rule is easy to change. A rocket is required because the takeoff has no other climb: without one the first live run died in the husk's reach (`glide_lost`).
 - **Pearl close.** The pearl gap-closer is a body technique first (refusals named, 8-block minimum gain, 4-block standoff, safe landing). The live check against a moving foe that fights back passed, so `AttackJob` now chooses it for a far foe through `Pearls.close` (pearl held, 16-block minimum, health above the floor after the 5 damage, 20 ticks saved); a refused hop walks, and no second throw for 200 ticks.
+
+### A body in a solid block digs or walks out (December 22)
+
+A body whose head or feet sit in a solid block suffocates, and no motor moved it. `EntombedLogic` now decides: walk through an open side if one is within reach, else dig, head cell first, then the feet cell, then onward. It is always on and runs only when the body is idle (no route, task or order), so it never fights a plan. No retry cap: each tick re-decides from the world. There was no Python precedent (parity matrix row 97).

@@ -1421,3 +1421,10 @@ refuse; an awake husk that walks at the body and fights back (`"awake": true` in
 (`Pearls.close`: a pearl held, at least `MIN_HOP` 16 blocks, the body able to pay 5 health above its fight floor, at least 20 ticks saved over the
 walk at the body's own pace) and calls `Body.pearlClose(x, z)`. A hop the body refuses or loses falls back to walking, and the pearl is not thrown
 at again for 200 ticks. The ability is always on and priced, not toggled.
+
+## Escape from inside a solid block (December 22)
+
+- **What a player does.** A player stuck in a wall walks out through any open side, else digs the cheapest way: the head cell first (the eye is what suffocates), then the feet cell, then onward through the wall.
+- **Where.** `EntombedLogic` (pure: `decide` over a small voxel view, a cost search over columns, open 1, solid 10, radius 12) and `BodyRuntime.escapeSolid`, which runs each tick the body has no route, task or scheduled order, and starts a `BreakTask` or a walk. The dig request carries the `pos` array the break op reads.
+- **Why feet before the wall.** A neighbour dig from inside stone has no line of sight (the body's own feet cell lies between the eye and the neighbour), so the feet cell is cleared first.
+- **Verified.** `EntombedLogicTest`; live `scripts/check-companion-entombed.py`: a body beside open air walks out, a body in solid stone digs out and lives at 20 health.

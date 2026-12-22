@@ -27,6 +27,18 @@ final class EntombedLogic {
 
     enum Type { NONE, WALK, DIG }
 
+    /** The break request for a DIG target, in the shape the break op reads ({@code pos} is an array). */
+    static com.google.gson.JsonObject digRequest(int x, int y, int z) {
+        var request = new com.google.gson.JsonObject();
+        var pos = new com.google.gson.JsonArray();
+        pos.add(x);
+        pos.add(y);
+        pos.add(z);
+        request.add("pos", pos);
+        request.addProperty("drops_optional", true);
+        return request;
+    }
+
     /** {@code x,y,z} is the target cell: where to step (WALK) or which cell to break (DIG). */
     record Decision(Type type, int x, int y, int z) {
         static final Decision NONE = new Decision(Type.NONE, 0, 0, 0);
@@ -53,14 +65,23 @@ final class EntombedLogic {
         if (feet != Kind.SOLID && head != Kind.SOLID) {
             return Decision.NONE;
         }
-        Decision path = routeOut(world, fx, fy, fz);
-        if (path != null) {
-            return path;
-        }
-        // No way out within reach: clear the head (stops the choking), then the feet.
+        // An eye in stone is what chokes the body, and the game's own push-out fights any step it takes
+        // meanwhile: clear the head cell first, whatever lies beside it.
         if (head == Kind.SOLID) {
             return new Decision(Type.DIG, fx, fy + 1, fz);
         }
+        Decision path = routeOut(world, fx, fy, fz);
+        if (path != null) {
+            // The eye sits in the head cell, and the body's own solid feet cell lies between it and any
+            // neighbouring cell, so a neighbour dig has no line of sight. Clear the feet cell first.
+            boolean neighbourDig = path.type() == Type.DIG
+                    && !(path.x() == fx && path.y() == fy && path.z() == fz);
+            if (neighbourDig && feet == Kind.SOLID) {
+                return new Decision(Type.DIG, fx, fy, fz);
+            }
+            return path;
+        }
+        // No way out within reach (the head is already clear): clear the feet.
         if (feet == Kind.SOLID && head == Kind.OPEN) {
             return new Decision(Type.DIG, fx, fy, fz);
         }

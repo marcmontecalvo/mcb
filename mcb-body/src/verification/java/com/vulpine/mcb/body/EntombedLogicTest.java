@@ -45,11 +45,36 @@ public final class EntombedLogicTest {
     }
 
     private static void walksOutWhenASideIsOpen() {
-        // Head in a wall, open slot to the east: step, don't dig.
-        var world = new World(SOLID).set(0, 0, 0, SOLID).set(0, 1, 0, SOLID)
+        // Feet in stone, head free, open slot to the east: step, don't dig.
+        var world = new World(SOLID).set(0, 0, 0, SOLID).set(0, 1, 0, OPEN)
                 .set(1, 0, 0, OPEN).set(1, 1, 0, OPEN);
         var d = EntombedLogic.decide(world, 0, 0, 0);
         check(d.type() == EntombedLogic.Type.WALK && d.x() == 1 && d.z() == 0, "walks east into the open slot");
+    }
+
+    private static void headInStoneDigsBeforeWalking() {
+        // Head in a wall with an open slot to the east: a walk cannot stop the choking (the game pushes the
+        // body about while its eye is in stone), so the head cell is cleared first.
+        var world = new World(SOLID).set(0, 0, 0, SOLID).set(0, 1, 0, SOLID)
+                .set(1, 0, 0, OPEN).set(1, 1, 0, OPEN);
+        var d = EntombedLogic.decide(world, 0, 0, 0);
+        check(d.type() == EntombedLogic.Type.DIG && d.x() == 0 && d.y() == 1 && d.z() == 0, "head cell dug before any step");
+        // Same with the feet open and only the head in stone.
+        var headOnly = new World(SOLID).set(0, 0, 0, OPEN).set(1, 0, 0, OPEN).set(1, 1, 0, OPEN);
+        var e = EntombedLogic.decide(headOnly, 0, 0, 0);
+        check(e.type() == EntombedLogic.Type.DIG && e.y() == 1, "head-only stone: dig the head, don't walk");
+    }
+
+    private static void feetInStoneDigsOwnCellNotANeighbour() {
+        // Head free, feet in stone, stone all around: a neighbour is out of sight past the body's own cell,
+        // so the feet cell is the one to clear.
+        var world = new World(SOLID).set(0, 1, 0, OPEN);
+        var d = EntombedLogic.decide(world, 0, 0, 0);
+        check(d.type() == EntombedLogic.Type.DIG && d.x() == 0 && d.y() == 0 && d.z() == 0, "feet cell dug");
+        // A solid wall one cell thick beside the body with open space behind it: still the own cell first.
+        var wall = new World(SOLID).set(0, 1, 0, OPEN).set(0, 0, -2, OPEN).set(0, 1, -2, OPEN);
+        var e = EntombedLogic.decide(wall, 0, 0, 0);
+        check(e.type() == EntombedLogic.Type.DIG && e.x() == 0 && e.y() == 0 && e.z() == 0, "feet cell dug before the wall");
     }
 
     private static void prefersTheShorterDig() {
@@ -96,11 +121,23 @@ public final class EntombedLogicTest {
         check(d.y() >= 0 && d.y() <= 1, "starts with a cell at the body");
     }
 
+    private static void digRequestUsesThePosArrayTheBreakOpReads() {
+        var request = EntombedLogic.digRequest(990, 81, 988);
+        var pos = request.getAsJsonArray("pos");
+        check(pos != null && pos.size() == 3, "request carries a three-element pos array");
+        check(pos.get(0).getAsInt() == 990 && pos.get(1).getAsInt() == 81 && pos.get(2).getAsInt() == 988,
+                "pos holds x, y, z in order");
+        check(request.get("drops_optional").getAsBoolean(), "drops are optional for an escape");
+    }
+
     public static void main(String[] args) {
+        digRequestUsesThePosArrayTheBreakOpReads();
         freeBodyDoesNothing();
         headInStoneDigsTheHead();
         buriedBodyDigsItsOwnCellFirst();
         walksOutWhenASideIsOpen();
+        headInStoneDigsBeforeWalking();
+        feetInStoneDigsOwnCellNotANeighbour();
         prefersTheShorterDig();
         neverDigsUnbreakableOrBlocked();
         digsUpwardWhenOnlyTheSurfaceIsOpen();
