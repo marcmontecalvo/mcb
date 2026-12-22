@@ -96,6 +96,8 @@ final class MoveRecorder {
         effect(effects, "levitation", player.getEffect(MobEffects.LEVITATION));
         effect(effects, "slow_falling", player.getEffect(MobEffects.SLOW_FALLING));
         effect(effects, "dolphins_grace", player.getEffect(MobEffects.DOLPHINS_GRACE));
+        effect(effects, "blindness", player.getEffect(MobEffects.BLINDNESS));
+        effect(effects, "resistance", player.getEffect(MobEffects.RESISTANCE));
         return new MoveScript.Setup(player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA),
                 level(player, Enchantments.DEPTH_STRIDER, EquipmentSlot.FEET), level(player, Enchantments.RIPTIDE, EquipmentSlot.MAINHAND),
                 level(player, Enchantments.FEATHER_FALLING, EquipmentSlot.FEET), player.getFoodData().getFoodLevel(),

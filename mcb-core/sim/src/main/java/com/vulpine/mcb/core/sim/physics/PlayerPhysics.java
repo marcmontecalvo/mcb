@@ -246,7 +246,7 @@ public final class PlayerPhysics extends Mover {
         eyeUnder = eyeInWater();
         // the client's input stage: use, sneak and crawl slow the keys, and a sprint ends on a wall, hunger or wading
         var keys = InputStage.apply(new InputStage.State(controls.forward(), controls.strafe(), sneaking || crouchedByFit, controls.sprint(), crawling || crawledByFit, using,
-                false, InputStage.sneakSpeed(swiftSneak), food, false, false, inWater(), wasWasEyeUnder, sprinting, horizontalCollision(), swimming));
+                false, InputStage.sneakSpeed(swiftSneak), food, potions.blind(), false, inWater(), wasWasEyeUnder, sprinting, horizontalCollision(), swimming));
         sprinting = keys.sprint();
         swimming = sprinting && inWater() && (swimming || wasWasEyeUnder);
         settleSpeed();

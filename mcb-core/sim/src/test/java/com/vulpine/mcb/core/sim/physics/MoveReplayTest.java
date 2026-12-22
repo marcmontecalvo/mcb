@@ -49,6 +49,28 @@ class MoveReplayTest {
         assertTrue(walked(soul, WALK, 3, 0) > walked(soul, WALK, 0, 0) + .5);
     }
 
+    private static MoveScript.Seen after(double startY, List<MoveScript.Held> keys, java.util.Map<String, Integer> effects) {
+        var start = new MoveScript.Start(.5, startY, .5, -90, startY == 64, 0, 0, 0);
+        var setup = new MoveScript.Setup(false, 0, 0, 0, 20, 0, effects, false, 0, 0);
+        var h = new MoveScript.Header("26.3", "25", 1L, start, header().world(), "scene", null, setup);
+        var rows = MoveReplay.record(h, keys).rows();
+        return rows.get(rows.size() - 1).seen();
+    }
+
+    @Test
+    void resistanceTakesAFifthOfAFallForEachLevel() {
+        var still = held(30, MoveScript.Held.NONE);
+        assertEquals(13, after(74, still, java.util.Map.of()).health(), 1e-9);
+        assertEquals(15.8, after(74, still, java.util.Map.of("resistance", 1)).health(), 1e-9);
+    }
+
+    @Test
+    void blindnessStopsASprint() {
+        var run = held(10, new MoveScript.Held(1, 0, 0, false, true, false, false));
+        assertTrue(after(64, run, java.util.Map.of()).sprinting());
+        assertFalse(after(64, run, java.util.Map.of("blindness", 0)).sprinting());
+    }
+
     private static List<MoveScript.Held> mixed() {
         var all = new ArrayList<MoveScript.Held>();
         all.addAll(held(10, MoveScript.Held.NONE));

@@ -20,7 +20,7 @@ public final class PotionEffects {
 
     private final PlayerPhysics body;
     private int speed = NONE, slowness = NONE, jumpBoost = NONE, levitation = NONE, depthStrider;
-    private boolean slowFalling, dolphinsGrace;
+    private boolean slowFalling, dolphinsGrace, blindness;
 
     PotionEffects(PlayerPhysics body) {
         this.body = body;
@@ -42,13 +42,18 @@ public final class PotionEffects {
 
     public void dolphinsGrace(boolean on) { dolphinsGrace = on; }
 
+    /** A blinded body can neither start nor keep a sprint. */
+    public void blindness(boolean on) { blindness = on; }
+
+    boolean blind() { return blindness; }
+
     /** The Depth Strider level on the boots, 0 to 3. */
     public void depthStrider(int level) { depthStrider = Math.clamp(level, 0, 3); }
 
     /** Every effect and enchantment off. */
     public void clear() {
         speed = slowness = jumpBoost = levitation = NONE;
-        slowFalling = dolphinsGrace = false;
+        slowFalling = dolphinsGrace = blindness = false;
         depthStrider = 0;
     }
 

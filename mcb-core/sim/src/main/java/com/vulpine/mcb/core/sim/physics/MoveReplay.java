@@ -146,10 +146,13 @@ public final class MoveReplay {
                 case "levitation" -> body.potions().levitation(amplifier);
                 case "slow_falling" -> body.potions().slowFalling(true);
                 case "dolphins_grace" -> body.potions().dolphinsGrace(true);
+                case "blindness" -> body.potions().blindness(true);
+                case "resistance" -> { }  // only falls read it, below
                 default -> throw new IllegalArgumentException("unknown effect in a script header: " + name);
             }
         });
         if (effects.containsKey("slow_falling")) fall = fall.withSlowFalling(true);
+        if (effects.containsKey("resistance")) fall = fall.withResistance(effects.get("resistance") + 1);
         body.fallBody(fall);
     }
 
