@@ -314,6 +314,16 @@ class BlockEffectsTest {
     }
 
     @Test
+    void aSinkingBodyMeetsTheColumnFromTheTopDownSoItsSpeedStaysCapped() {
+        // recorded in 26.3: entering a drag column the sink speed settles at 0.3, not 0.3 and then the top's push on top
+        column("minecraft:bubble_column[drag=true]", 66);
+        player.place(.5, 65.5, .5);
+        player.velocity(0, -.5, 0);
+        player.tick(Controls.STOP);
+        assertEquals(-.3, player.vy(), TOLERANCE);
+    }
+
+    @Test
     void theTopOfAColumnLeavesTheFallToGoOn() {
         // recorded in 26.3: a body over the top of a column, its feet above the water, keeps the distance it has fallen
         column("minecraft:bubble_column[drag=false]", 66);

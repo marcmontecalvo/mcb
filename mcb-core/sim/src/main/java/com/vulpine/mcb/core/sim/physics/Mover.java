@@ -13,6 +13,8 @@ public class Mover {
     private double height;
     private double x, y, z;
     protected double vx, vy, vz;
+    /** How far the last move went up or down. */
+    double movedY;
     private boolean onGround, horizontalCollision;
     private double fallDistance;
 
@@ -144,6 +146,7 @@ public class Mover {
         x += d[0];
         y += d[1];
         z += d[2];
+        movedY = d[1];
         boolean hitX = Math.abs(d[0] - wantX) > Aabb.EPSILON, hitZ = Math.abs(d[2] - wantZ) > Aabb.EPSILON;
         boolean hitY = Math.abs(d[1] - wantY) > Aabb.EPSILON;
         horizontalCollision = hitX || hitZ;

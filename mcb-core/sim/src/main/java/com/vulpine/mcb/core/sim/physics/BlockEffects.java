@@ -145,7 +145,10 @@ final class BlockEffects {
         stepOn();
         Aabb box = body.box().inflate(-1e-5, -1e-5);
         for (int x = floor(box.minX()); x <= floor(box.maxX()); x++) {
-            for (int y = floor(box.minY()); y <= floor(box.maxY()); y++) {
+            // the game visits the cells in the direction of the move (betweenCornersInDirection): a sinking body meets
+            // the top of a column first
+            int low = floor(box.minY()), high = floor(box.maxY()), step = body.movedY < 0 ? -1 : 1;
+            for (int y = step < 0 ? high : low; y >= low && y <= high; y += step) {
                 for (int z = floor(box.minZ()); z <= floor(box.maxZ()); z++) {
                     String block = body.world().blockAt(x, y, z);
                     if (block == null) continue;
