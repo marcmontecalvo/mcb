@@ -13,6 +13,7 @@ through the simulator with:
 import argparse
 
 from live_common import at, call, feet_cell, kit, results_folder
+from move_scenarios_chains import SCENARIOS as CHAIN_SCENARIOS
 from move_scenarios_effects import SCENARIOS as EFFECT_SCENARIOS
 from move_scenarios_items import SCENARIOS as ITEM_SCENARIOS
 from move_scenarios_items import absolute_act
@@ -70,6 +71,7 @@ SCENARIOS["powder-snow-boots"] = {
 
 SCENARIOS.update(ITEM_SCENARIOS)
 SCENARIOS.update(EFFECT_SCENARIOS)
+SCENARIOS.update(CHAIN_SCENARIOS)
 MAX_PLACE = 64  # the lab kit's per-call block limit (LabKit.MAX_PLACE)
 
 
@@ -93,11 +95,13 @@ def scenario_parts(entry):
 
 
 def scenario_extras(entry):
-    """What a scenario adds beyond setup and holds: the header ``script`` setup, the start ``pitch`` and the ``lift`` in blocks."""
+    """What a scenario adds beyond setup and holds: the header ``script`` setup, the start ``yaw`` and ``pitch`` and the ``lift`` in blocks."""
     entry = entry if isinstance(entry, dict) else {}
     return {
         "script": dict(entry.get("script", {})),
         "pitch": entry.get("pitch", 0),
+        # always sent: the lab's home teleport keeps whatever yaw the last scene left
+        "yaw": entry.get("yaw", 0),
         "lift": entry.get("lift", 0),
         "radius": entry.get("radius", 0),
     }
@@ -257,6 +261,7 @@ def main() -> int:
                     play=absolute_play(play, args.start),
                     script=extras["script"],
                     pitch=extras["pitch"],
+                    yaw=extras["yaw"],
                     radius=capture_radius(setup, extras["radius"] or args.radius),
                     down=capture_down(setup, extras["lift"]),
                     note=name,

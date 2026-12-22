@@ -16,7 +16,8 @@ Past the input stage a body moves by the same server code as a player (`LivingEn
 | Diagonal | the scaled keys keep their size (a partial press stays partial); the length is capped at the unit square's edge in that direction, sqrt(1 + (min/max)^2) | a sneaking diagonal was cut per axis |
 | Sneaking in water | vy -0.04 per tick extra (`goDownInWater`) | no extra sink |
 | Sprint start | sprint wanted, forward press >= 0.8 after all scaling, food > 6 (riders exempt), not using an item, not blind, not gliding, not sneaking or crawling (a sneak or glide only blocks the start above the water), not wading (read from LocalPlayer 26.3: `isSprintingPossible`, `canStartSprinting`, `shouldStopRunSprinting`) | held regardless |
-| Sprint stop | press < 0.8, food <= 6, head-on wall hit (not a minor collision), in water without the eyes under, using an item | kept sprinting |
+| Sprint stop | press < 0.8, food <= 6, head-on wall hit (not a minor collision), in water without the eyes under (counting the water flag the last tick set), using an item | kept sprinting |
+| Jump key | a held jump stays down in the air, in water or lava and on a ladder or vine, so a body that reaches a ladder mid-air climbs it on that tick (`InputStage.holdsJump`) | the bot let go in mid air |
 
 Because of the 0.8 rule a sneaking body (0.294) cannot sprint, and Swift Sneak III (0.735) still cannot.
 
@@ -80,6 +81,13 @@ Code: `Impulses` (mcb-core/sim), a hook of `PlayerPhysics`. Pushes are queued wh
 - **Wind charge burst** (`windBurst(cx, cy, cz)`): radius 1.2, multiplier 1.22, no damage to entities. A body inside its reach also has its fall forgiven above the point it was at (`setIgnoreFallDamageFromCurrentImpulse`, set only for wind-charge causes; a plain TNT blast does not), which the simulator models with `launchedFrom` (the same counting as `launch`).
 - Not modelled: the Breeze's wind charge, a creative-flight body (multiplier 0), shields, the random direction of a zero-vector hit.
 
+## Spear lunge, mace smash and ender pearls
+
+- **Lunge** (`Impulses.lunge`): a spear jab pushes `0.458` per level along the level part of the look. Nothing for a body that is gliding, in water or under 7 food.
+- **Mace smash** (`Impulses.smash`): after more than 1.5 blocks of fall the blow stops the fall (vy = 0.01) and forgives the distance above where it landed.
+- **Ender pearl** (`EnderPearls`): gravity 0.03, drag 0.99, and 0.8 from the step after the pearl ends one in water. The thrower is moved to where it hits and takes 5 damage.
+- **A move cut to almost nothing** (`Mover.moveByVelocity`, `Entity.move`): when a collision leaves less than 1e-7 squared of movement, the body stays put but still counts as landed.
+
 ## Powder snow and freezing (`PowderSnow`, read from the 26.3 jar with `javap`)
 
 - **Stuck** (`PowderSnowBlock.entityInside`): a body whose box overlaps a powder snow cell (`PhysicsWorld.overlaps`, the box shrunk by 1e-5 like `checkInsideBlocks`) is stuck: the next move is scaled by (0.9, 1.5, 0.9), then the whole velocity is zeroed, and its fall distance is reset (no fall damage in powder snow).
@@ -91,7 +99,7 @@ Code: `Impulses` (mcb-core/sim), a hook of `PlayerPhysics`. Pushes are queued wh
 
 ## Not simulated yet
 
-Crawling now follows the pose-fit rule above (a gap under 1.5 crawls, under 1.8 crouches) and a scene may force it (`Setup.crawling`). Item use (`Held.use`) scales the keys by 0.2 and cancels a sprint; both are covered by `PlayerPhysicsTest`. Chained combos (wind burst plus jump, sprint-jump into a burst, rocket mid-glide) are covered in `MoveReplayTest`. Live recordings of block effects, gliding and knockback are still to do.
+Elytra durability, sweet berry damage, the Breeze's wind charge, shields against knockback and the random direction of a zero-vector hit. Every other rule in this file has a live recording in `tests/data/moves` that `MoveReplayTest` replays exactly; see [MOVEMENT_RECORDINGS.md](MOVEMENT_RECORDINGS.md) for the list and [MOVEMENT_MEASUREMENTS.md](MOVEMENT_MEASUREMENTS.md) for the measured speeds.
 
 ## One script format (built)
 
@@ -99,13 +107,13 @@ One JSON-lines file per move (`MoveScript`, mcb-core/base, format `mcb-move-scri
 
 - Live recorder: `MoveRecorder` (mcb-body), op `move_record` (listed in `BODY_OPS`), written from `CarpetBodyAdapter.controls` in preTick and sampled in postTick. Driver: `uv run --locked python scripts/record-move.py` records walk, sprint, sneak, back, jump, sprint-jump, turn and stand-jump from a homed, cleared stone floor (`results/moves/<stamp>/<scenario>.jsonl`).
 - Replay: `./mcb-core/gradlew -p mcb-core :sim:replay --args="<file> <posTol> <velTol>"` replays the control columns through `PlayerPhysics` (`MoveReplay`) and prints every differing tick plus `REPLAY ... diffs=.. first=..`. The simulator can also record a script itself; the round trip (sim records, sim replays) is a unit test with zero diffs.
-- Not in the format yet: strafe (the sim has none; a non-zero strafe is rejected), item use from a scenario, a swim scenario.
+- Since then the format carries scene setup (blocks, worn items, effects and their ticks), strafe, pitch, item use and item actions. The scenes are in `scripts/move_scenarios*.py`.
 
 First live replay found the key scale applied twice (every moving script 0.98x the simulated acceleration; stand-jump already exact). After the fix all eight scripts replay at 0.001 tolerance with zero diffs (max position error 3e-4 on the turn script, 4e-6 elsewhere).
 
 ## Verification status
 
-`InputStageTest` and the mcb-core base and sim suites pass; the mod builds and installs. Scripted live check (above): walk, sprint, sneak, back, jump, sprint-jump, turn and stand-jump replay with zero diffs. Earlier live check on the Carpet body (flat lab world, measured per-tick horizontal speed, taken before the key scale was fed once, so walk read 0.1154 where the vanilla 0.1178 is now recorded): sprint x1.30, sneak x0.300, sneak diagonal x1.414 of sneak forward, eating (`use_hold`) x0.201 of walk, food 6 does not sprint while food 7 does, a sprint into a wall stops every second tick (the held key restarts it), and sneaking in water sinks at about -0.12 per tick against -0.058 idle. Not yet checked live: Swift Sneak (the lab kit cannot enchant), bow draw and blocking slowdown, crawling.
+`InputStageTest` and the mcb-core base and sim suites pass; the mod builds and installs. Scripted live check (above): walk, sprint, sneak, back, jump, sprint-jump, turn and stand-jump replay with zero diffs. Earlier live check on the Carpet body (flat lab world, measured per-tick horizontal speed, taken before the key scale was fed once, so walk read 0.1154 where the vanilla 0.1178 is now recorded): sprint x1.30, sneak x0.300, sneak diagonal x1.414 of sneak forward, eating (`use_hold`) x0.201 of walk, food 6 does not sprint while food 7 does, a sprint into a wall stops every second tick (the held key restarts it), and sneaking in water sinks at about -0.12 per tick against -0.058 idle. Swift Sneak, bow draw, blocking slowdown and crawling were recorded later (Dec 22) and replay exactly.
 
 ## Block-only recordings (Dec 21)
 

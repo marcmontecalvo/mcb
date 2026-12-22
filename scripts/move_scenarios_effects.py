@@ -63,6 +63,12 @@ def potions():
             effects=[effect("levitation", 2, 60), effect("slow_falling", 1, 600)],
         ),
         "blindness-sprint": scene(SPRINT, effects=[effect("blindness")]),
+        # these three change digging or sight only; the recordings pin that down
+        "haste-sprint-jump": scene(SPRINT_JUMP, effects=[effect("haste", 2)]),
+        "mining-fatigue-sprint-jump": scene(
+            SPRINT_JUMP, effects=[effect("mining_fatigue", 3)]
+        ),
+        "nausea-sprint-jump": scene(SPRINT_JUMP, effects=[effect("nausea")]),
         "jump-boost-slime": scene(
             JUMPS,
             place=floor("minecraft:slime_block", -1, 3),

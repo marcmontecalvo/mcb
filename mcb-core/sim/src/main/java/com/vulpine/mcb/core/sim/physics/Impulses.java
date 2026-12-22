@@ -3,6 +3,8 @@ package com.vulpine.mcb.core.sim.physics;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import org.joml.Quaternionf;
+import org.joml.Vector3d;
 
 /**
  * Pushes from outside: knockback from a hit, an explosion, a wind burst. A hook of {@link PlayerPhysics}: pushes are queued
@@ -33,7 +35,38 @@ final class Impulses {
     }
 
     /**
-     * A hit's knockback. {@code (dx, dz)} points from the body toward whatever hit it; the body goes the other way. The
+     * A spear jab's Lunge ({@code ApplyEntityImpulse}): a push along the level part of the look, {@code 0.458} per level in the
+     * game's float arithmetic. The enchantment does nothing for a body that is gliding, in water or under 7 food.
+     */
+    void lunge(int level) {
+        queue.add(p -> {
+            if (p.gliding().flying() || p.inWater() || p.food() < 7) return;
+            Vector3d push = new Quaternionf()
+                .rotationY((float) -p.yaw() * 0.017453292f)
+                .rotateX((float) p.pitch() * 0.017453292f)
+                .transform(0, 0, 1, new Vector3d())
+                .mul(1, 0, 1)
+                .mul(0.458f + 0.458f * (level - 1));
+            p.vx += push.x;
+            p.vz += push.z;
+        });
+    }
+
+    /**
+     * A mace smash ({@code MaceItem.hurtEnemy}), which takes a fall of more than 1.5 blocks: the fall stops dead and counts
+     * for nothing above where the blow landed.
+     */
+    void smash() {
+        queue.add(p -> {
+            if (p.fallDistance() <= 1.5 || p.gliding().flying()) return;
+            p.vy = 0.01f;
+            p.forgiveFallDownTo(p.y());
+            p.fallDistance(0);
+        });
+    }
+
+    /**
+     * A hit's knockback.{@code (dx, dz)} points from the body toward whatever hit it; the body goes the other way. The
      * strength is scaled by {@code 1 - resistance} (the knockback-resistance attribute, 0 to 1) and nothing happens once that
      * is not positive. The motion already carried is halved first; a body on the ground is also lifted by half its rise plus
      * the strength, never past {@link #MAX_LIFT}.

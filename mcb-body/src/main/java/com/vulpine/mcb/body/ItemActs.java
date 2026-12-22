@@ -4,8 +4,13 @@ import com.vulpine.mcb.body.mixin.RocketLifetimeAccessor;
 import com.vulpine.mcb.body.mixin.WindChargeInvoker;
 import java.util.Locale;
 import java.util.Optional;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
 import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
 import net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.WindCharge;
@@ -24,7 +29,7 @@ import net.minecraft.world.phys.Vec3;
 final class ItemActs {
     /** {@code name[:number,...]}, with the fewest and most numbers each takes. */
     enum Kind {
-        WIND_CHARGE(0, 0), ENDER_PEARL(0, 0), WIND_BURST(3, 3), ROCKET(1, 1), RIPTIDE(1, 1), KNOCKBACK(3, 4), EXPLOSION(5, 6);
+        WIND_CHARGE(0, 0), ENDER_PEARL(0, 0), WIND_BURST(3, 3), ROCKET(1, 1), RIPTIDE(1, 1), KNOCKBACK(3, 4), EXPLOSION(5, 6), LUNGE(1, 1), SMASH(0, 0);
 
         private final int fewest;
         private final int most;
@@ -96,6 +101,33 @@ final class ItemActs {
             case EXPLOSION -> level.explode(null, null,
                     new SimpleExplosionDamageCalculator(false, false, Optional.of((float) (a[4] * (1 - act.arg(5, 0)))), Optional.empty()),
                     a[0], a[1], a[2], (float) a[3], false, Level.ExplosionInteraction.NONE);
+            case LUNGE -> {
+                var spear = new ItemStack(Items.IRON_SPEAR);
+                spear.enchant(level.registryAccess().lookupOrThrow(Registries.ENCHANTMENT).getOrThrow(Enchantments.LUNGE), (int) a[0]);
+                holding(player, spear, () -> spear.get(DataComponents.PIERCING_WEAPON).attack(player, EquipmentSlot.MAINHAND));
+            }
+            case SMASH -> {
+                // A smash needs something to hit: a husk that stands there for this one blow.
+                var target = EntityTypes.HUSK.create(level, EntitySpawnReason.COMMAND);
+                target.snapTo(player.position(), 0f, 0f);
+                target.setNoAi(true);
+                level.addFreshEntity(target);
+                try {
+                    holding(player, new ItemStack(Items.MACE), () -> player.attack(target));
+                } finally {
+                    target.discard();
+                }
+            }
+        }
+    }
+
+    private static void holding(ServerPlayer player, ItemStack item, Runnable act) {
+        var before = player.getMainHandItem();
+        player.setItemInHand(InteractionHand.MAIN_HAND, item);
+        try {
+            act.run();
+        } finally {
+            player.setItemInHand(InteractionHand.MAIN_HAND, before);
         }
     }
 }
