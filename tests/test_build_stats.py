@@ -294,3 +294,22 @@ def test_launch_is_recorded_beside_the_run(build_request, tmp_path):
     found = bs.identity(folder)
     assert (found["build"], found["seed"]) == ("builds/b.build.json", 31415926)
     assert found["start"] == [-28, 64, 56]
+
+
+def test_report_counts_stalls_from_the_java_long_stops(run):
+    """Java build.json has no `stalls` list; its stalls are long_stops (#90)."""
+    write_json(
+        run / "build.json",
+        {
+            "stop": "done",
+            "long_stops": [
+                {"kind": "slow_op", "ticks": 102, "ok": True, "op": "goTo"},
+                {"kind": "stall", "ticks": 200, "op": "goTo", "recovery": "succeeded"},
+                {"kind": "stall", "ticks": 220, "op": "goTo", "recovery": "failed"},
+                {"kind": "stall", "ticks": 240, "op": "break"},
+            ],
+        },
+    )
+    found = bs.report(run)
+    assert found["stalls"] == 3
+    assert found["recoveries"] == {"succeeded": 1, "failed": 1, "None": 1}

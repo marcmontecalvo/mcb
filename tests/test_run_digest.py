@@ -355,3 +355,13 @@ def test_phases_cell_renders_setup_and_teardown_in_run_order():
         }
     )
     assert rendered == "setup 0:24 site 0:52 struct 0:14 detail 0:06 teardown 0:21"
+
+
+def test_stop_totals_read_the_java_ticks(tmp_path):
+    """Java long stops carry `ticks`, not seconds; 20 ticks make a second (#90)."""
+    stops = [{"kind": "stall", "ticks": 200}, {"kind": "stall", "ticks": 100}]
+    assert run_digest._stops(stops, "idle_s") == {
+        "count": 2,
+        "total_s": 15.0,
+        "max_s": 10.0,
+    }
