@@ -458,6 +458,14 @@ def run(args, config, parser):
                             tools,
                             resumed,
                         )
+                        if args.creative:
+                            # a spawn and a kit both leave a body in survival: the
+                            # crew is made creative last, before the job starts
+                            # only the first bridge reaches the lab: the others
+                            # are named as the player
+                            kit(bridge, gamemode="creative")
+                            for extra in extras:
+                                kit(bridge, player=extra.name, gamemode="creative")
                         bodies = [body, *(extra.body for extra in extras)]
                         ids = [
                             bridge.body_id,
@@ -565,6 +573,11 @@ def main() -> int:
         "--empty",
         action="store_true",
         help="start with empty hands and gather every material",
+    )
+    parser.add_argument(
+        "--creative",
+        action="store_true",
+        help="every body builds in creative mode (flies, free blocks, instant breaks)",
     )
     parser.add_argument("--scaffolding", type=int)
     parser.add_argument(

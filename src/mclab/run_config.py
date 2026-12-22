@@ -50,6 +50,7 @@ class RunSettings:
     preview: bool = False
     preview_offset: list[int] | None = None
     empty: bool = False
+    creative: bool = False  # every body builds in creative mode (flies, free, instant)
     supply: bool = False
     coal: str = "item"
     stage: bool = False
@@ -313,6 +314,7 @@ def resolve_config(
         "preview",
         "preview_offset",
         "empty",
+        "creative",
         "supply",
         "coal",
         "stage",
@@ -528,6 +530,7 @@ def config_schema() -> dict:
         "preview",
         "preview_offset",
         "empty",
+        "creative",
         "supply",
         "coal",
         "stage",
