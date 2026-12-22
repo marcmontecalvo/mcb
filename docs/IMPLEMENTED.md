@@ -924,7 +924,9 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Pricing.** `Pearls` (combat, pure) gives the flight, the farthest throw, `close` (a gap crossed in at least 20 fewer ticks
   than the walk) and `escape` (at least 8 blocks more lead on a chaser that keeps up); both refuse a pearl that would leave the
   body under the health floor.
-- **Not done.** `ItemActs` now has the body-side `ender_pearl` act (the lab kit's item-use path), but `Guard` does not yet choose a pearl. The wind-jump into smash chain is already priced by `Tactics.smash`.
+- **Flight numbers.** `Pearls.flight` follows the recorded pearl: it starts .1 under the eye, each tick takes gravity, then drag, then the hit check, and the body arrives at the pearl's position before that last step.
+- **Escape.** `Guard` chooses `Pearls.escape` at its three escape sites; `EscapeOrder.PEARLED` reaches the mod as `"pearl": true`, and `EscapeTask` throws (`PearlThrow` aims and times it). Not yet checked live (the MacBook thread runs the chase check); `Pearls.close` (gap crossing) is not wired.
+- The wind-jump into smash chain is already priced by `Tactics.smash`.
 
 ## Wind-charge push and Wind Burst (December 21, combat slice 3b)
 
