@@ -76,6 +76,12 @@ class PearlsTest {
     }
 
     @Test
+    void aGapUnderTheBodysMinimumIsWalkedHoweverSlowTheWalk() {
+        assertNull(Pearls.close(Pearls.MIN_HOP - 0.5, 0.05, HEALTHY, 1));
+        assertNotNull(Pearls.close(Pearls.MIN_HOP, 0.05, HEALTHY, 1));
+    }
+
+    @Test
     void noPearlNoHop() {
         assertNull(Pearls.close(30, WALK, HEALTHY, 0));
     }

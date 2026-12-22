@@ -21,6 +21,8 @@ public final class Pearls {
     public static final double SETUP_TICKS = 6;
     /** Ticks a pearl must save over the walk to be worth 5 health and its cooldown. */
     public static final double MIN_SAVED_TICKS = 20;
+    /** A gap shorter than this is walked: the body's own pearl op refuses it (a landing must stand off the foe). */
+    public static final double MIN_HOP = 16;
     /** Blocks of gap a pearl must gain over running to be worth the same. */
     public static final double MIN_GAIN = 8;
     /** The chaser keeps up: slower than this share of the body's pace is simply out-run. */
@@ -118,7 +120,7 @@ public final class Pearls {
      * @return the hop, or null to walk
      */
     public static Hop close(double distance, double walk, double health, int pearls) {
-        if (pearls <= 0 || !survives(health)) return null;
+        if (pearls <= 0 || distance < MIN_HOP || !survives(health)) return null;
         Flight f = reaching(distance, EYE);
         if (f == null) return null;
         double ticks = SETUP_TICKS + f.ticks();

@@ -183,6 +183,13 @@ final class OpRequest {
         return request;
     }
 
+    static JsonObject pearlClose(double x, double z) {
+        var request = new JsonObject();
+        request.addProperty("x", x);
+        request.addProperty("z", z);
+        return request;
+    }
+
     /** An op on one item; null leaves the choice to the op. */
     /**
      * The block an op works on: the {@code pos} of a break, place, use, container or furnace op and the {@code table} of a

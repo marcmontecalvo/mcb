@@ -147,6 +147,12 @@ final class GuardedBody implements Body {
     }
 
     @Override
+    public Action pearlClose(double x, double z) {
+        Action no = refused("pearlClose");
+        return no != null ? no : plain.get().pearlClose(x, z);
+    }
+
+    @Override
     public Action escape(EscapeOrder order) {
         Action no = refused("escape");
         return no != null ? no : plain.get().escape(order);

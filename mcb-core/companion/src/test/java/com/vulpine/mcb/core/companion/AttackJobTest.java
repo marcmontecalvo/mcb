@@ -1315,6 +1315,82 @@ class AttackJobTest {
         assertEquals(List.of(died(null, "wait")), steps());
     }
 
+    // --- the pearl gap-closer -----------------------------------------------------------
+
+    private static final String PEARL = "minecraft:ender_pearl";
+
+    private List<ScriptedBody.Call> pearlHops() {
+        return bot.calls().stream().filter(c -> c.op().equals("pearlClose")).toList();
+    }
+
+    private void closeIn() {
+        rig.seen.clear();
+        rig.seen.add(foe("u-Alex", PLAYER, 6.5));
+        roster.clear();
+        roster.add(person("Alex", 6.5));
+    }
+
+    /** A foe in sight far out; the body answers a pearl hop by arriving (the foe then stands in reach) and a walk by arriving. */
+    private void farFoeWith(Map<String, Integer> items, boolean hopWorks) {
+        bot.inventory(held(items));
+        seeAlex(40.5);
+        fights.add(kill());
+        bot.onCall(call -> {
+            ActionHandle h = call.handle();
+            switch (call.op()) {
+                case "pearlClose" -> {
+                    if (hopWorks) {
+                        closeIn();
+                        h.done("arrived");
+                    } else {
+                        h.fail("no_landing", "no safe landing");
+                    }
+                }
+                case "goTo" -> {
+                    closeIn();
+                    h.done("arrived");
+                }
+                case "fight" -> h.done("", fights.poll().report());
+                default -> { }
+            }
+        });
+    }
+
+    @Test
+    void aFoeFarOutIsCrossedWithAPearlWhenOneIsHeldAndTheBodyIsWell() {
+        farFoeWith(Map.of(SWORD, 1, PEARL, 2), true);
+        run(target("player", "Alex"));
+        assertEquals(1, pearlHops().size());
+        assertEquals(List.of(40.5, 0.5), pearlHops().getFirst().args());
+        assertEquals(0, walked().size());
+        assertEquals(1, orders().size());
+    }
+
+    @Test
+    void withoutAPearlTheFarFoeIsWalkedTo() {
+        farFoeWith(Map.of(SWORD, 1), true);
+        run(target("player", "Alex"));
+        assertEquals(0, pearlHops().size());
+        assertEquals(1, walked().size());
+    }
+
+    @Test
+    void aHurtBodyWalksInsteadOfPayingThePearlsDamage() {
+        farFoeWith(Map.of(SWORD, 1, PEARL, 2), true);
+        bot.vitals(new Vitals(7, 20, Vitals.MAX_FOOD, 5));
+        run(target("player", "Alex"));
+        assertEquals(0, pearlHops().size());
+    }
+
+    @Test
+    void aRefusedHopFallsBackToWalkingAndIsNotThrownAgainAtOnce() {
+        farFoeWith(Map.of(SWORD, 1, PEARL, 2), false);
+        run(target("player", "Alex"));
+        assertEquals(1, pearlHops().size());
+        assertEquals(1, walked().size());
+        assertEquals(1, orders().size());
+    }
+
     @Test
     void aDeathOfAnotherBodyIsNotThisJobs() {
         seeAlex(3.5);

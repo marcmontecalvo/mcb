@@ -122,6 +122,15 @@ public interface Body {
     /** Runs from every hostile in reach until none is near; fails {@code cornered} with nowhere to go. */
     Action escape(EscapeOrder order);
 
+    /**
+     * Throws an ender pearl across the gap to a foe at ({@code x}, {@code z}) and lands near it; fails {@code no_pearl},
+     * {@code cooldown}, {@code low_health}, {@code too_close}, {@code too_far} or {@code no_landing} before throwing. A body
+     * that cannot pearl refuses {@code not_simulated}.
+     */
+    default Action pearlClose(double x, double z) {
+        return ActionHandle.failed("not_simulated", "this body cannot throw a pearl");
+    }
+
     /** Puts on the best armor it carries, into every free slot; done even when there was nothing to put on. */
     Action wear();
 

@@ -17,6 +17,7 @@ import com.vulpine.mcb.core.combat.FoeWeights;
 import com.vulpine.mcb.core.combat.Marks;
 import com.vulpine.mcb.core.combat.MatchView;
 import com.vulpine.mcb.core.combat.Medic;
+import com.vulpine.mcb.core.combat.Pearls;
 import com.vulpine.mcb.core.combat.Point;
 import com.vulpine.mcb.core.combat.Profiles;
 import com.vulpine.mcb.core.combat.Pursuit;
@@ -80,6 +81,9 @@ public final class AttackJob implements Job {
 
     /** A fight longer than this at a target farther away is first walked toward. */
     static final double CHASE_DISTANCE = 24;
+    private static final String PEARL = "minecraft:ender_pearl";
+    /** Ticks after a failed pearl hop before another is thrown: the walk goes on meanwhile. */
+    private static final long HOP_RETRY_TICKS = 200;
     static final int FIGHT_TICKS = 200;
     static final int PLAYER_LOOK_TICKS = 60;
     static final int TEAM_LOOK_TICKS = 60;
@@ -107,7 +111,7 @@ public final class AttackJob implements Job {
     /** What the planner knows of blocks, shared by every fight. */
     private static final Burrow.Knowledge KNOWLEDGE = Burrow.Knowledge.vanilla();
 
-    private enum Pending { USE, WALK, FIGHT }
+    private enum Pending { USE, WALK, FIGHT, HOP }
 
     private final String id;
     private final JobContext context;
@@ -149,6 +153,7 @@ public final class AttackJob implements Job {
     private Action pending;
     private Pending kind;
     private long pendingSince;
+    private long noHopUntil;
     private boolean wallCancelled, waitAfter, waitingStage;
     private boolean farWalk;
     private long waitUntil;
@@ -263,7 +268,7 @@ public final class AttackJob implements Job {
                     String named = recordFightStep(was, done).details().killedBy();
                     told = named != null && !named.isEmpty();
                 }
-                case WALK -> { }
+                case WALK, HOP -> { }
             }
         }
         if (told) return;
@@ -501,6 +506,7 @@ public final class AttackJob implements Job {
         detail = String.format(Locale.ROOT, "%s, %.0f blocks away", arena != null ? found.label() : label, distance)
             + (found.seen() ? "" : " (out of sight)");
         if (distance > CHASE_DISTANCE || (arena == null && !found.seen())) {
+            if (hop(found, distance, floor, inventory)) return;
             approach(feet(found.at()), WALK_RADIUS, true);
             return;
         }
@@ -579,6 +585,20 @@ public final class AttackJob implements Job {
         wallCancelled = false;
     }
 
+    /**
+     * A foe far out is crossed with an ender pearl when {@link Pearls#close} prices it under the walk at the
+     * body's own pace: one is held, the body can pay its damage above the fight floor, the throw saves enough ticks.
+     */
+    private boolean hop(Victim found, double distance, int floor, Inventory inventory) {
+        if (tick < noHopUntil) return false;
+        double health = body.vitals().health();
+        if (health - Pearls.DAMAGE <= floor) return false;
+        double walk = Pursuit.ownSpeed(body.vitals().effects()) / 20.0;
+        if (Pearls.close(distance, walk, health, inventory.count(PEARL)) == null) return false;
+        hold(body.pearlClose(found.at().x(), found.at().z()), Pending.HOP);
+        return true;
+    }
+
     private void approach(Cell cell, int radius, boolean far) {
         farWalk = far;
         hold(body.goTo(Goal.near(cell, radius), rules), Pending.WALK);
@@ -607,6 +627,10 @@ public final class AttackJob implements Job {
                 owed = 0;
             }
             case FIGHT -> fought(done);
+            case HOP -> {
+                // a refused or lost hop is walked from here; the pearl is not thrown at again at once
+                if (done.status() != Action.Status.DONE) noHopUntil = tick + HOP_RETRY_TICKS;
+            }
         }
     }
 

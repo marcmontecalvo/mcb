@@ -110,6 +110,7 @@ public final class ScriptedBody implements Body {
     @Override public Action drink(String potion) { return record("drink", potion); }
     @Override public Action throwPotion(String potion, String item, ThrowAt target) { return record("throwPotion", potion, item, target); }
     @Override public Action escape(EscapeOrder order) { return record("escape", order); }
+    @Override public Action pearlClose(double x, double z) { return record("pearlClose", x, z); }
     @Override public Action wear() { return record("wear"); }
 
     @Override

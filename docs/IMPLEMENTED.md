@@ -1412,5 +1412,10 @@ reason: `no_pearl`, `cooldown`, `low_health` (the pearl's 5 damage would leave t
 is cheaper) and `too_far` (past the farthest flat throw, about 51 blocks, plus the standoff). The body's own teleport trips the runtime's
 readiness guard, so a `Task` may now say `teleports()` and `tickAction` allows the `settling` state that follows its arrival.
 Live (`COMBAT_LIFT=pearl-close`, `combat-1`): a husk 26 blocks off is closed to 2.8 blocks in 22 ticks for 5 health; `too_close` and `no_pearl`
-refuse. There is no choice-layer entry yet: nothing hands the bots this move until a moving, fighting-back foe and a survived miss have been
-checked live.
+refuse; an awake husk that walks at the body and fights back (`"awake": true` in a `LabKit` summon keeps its AI) is closed 26.0 to 3.25 blocks for
+4.5 health and the body, with defense on, is alive at 15 health 100 ticks later. The `no_landing` refusal is not exercised live.
+
+**Chosen by the attack job.** A foe farther than the chase distance, or out of sight, used to be walked to. `AttackJob` now prices the hop first
+(`Pearls.close`: a pearl held, at least `MIN_HOP` 16 blocks, the body able to pay 5 health above its fight floor, at least 20 ticks saved over the
+walk at the body's own pace) and calls `Body.pearlClose(x, z)`. A hop the body refuses or loses falls back to walking, and the pearl is not thrown
+at again for 200 ticks. The ability is always on and priced, not toggled.

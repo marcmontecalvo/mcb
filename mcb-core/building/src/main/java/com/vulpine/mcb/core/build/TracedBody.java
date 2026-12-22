@@ -57,6 +57,7 @@ final class TracedBody implements Body {
     @Override public Action drink(String potion) { return inner.drink(potion); }
     @Override public Action throwPotion(String potion, String item, ThrowAt target) { return inner.throwPotion(potion, item, target); }
     @Override public Action escape(EscapeOrder order) { return inner.escape(order); }
+    @Override public Action pearlClose(double x, double z) { return inner.pearlClose(x, z); }
     @Override public Action wear() { return inner.wear(); }
     @Override public void cancel() { inner.cancel(); }
 

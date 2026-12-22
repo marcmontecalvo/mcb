@@ -347,7 +347,8 @@ final class LabKit {
             entity.setPos(feet.getX() + offset.get(0).getAsInt() + 0.5, feet.getY() + offset.get(1).getAsInt(), feet.getZ() + offset.get(2).getAsInt() + 0.5);
             if (entity instanceof net.minecraft.world.entity.Mob mob) {
                 mob.setPersistenceRequired();
-                mob.setNoAi(true);
+                // "awake": true keeps its AI, a foe that walks at the body and fights back (a check of a move against a live mob)
+                if (!(entry.has("awake") && entry.get("awake").getAsBoolean())) mob.setNoAi(true);
                 if (entry.has("baby") && entry.get("baby").getAsBoolean() && mob instanceof net.minecraft.world.entity.AgeableMob ageable) ageable.setAge(-24000);
             }
             level.addFreshEntity(entity);

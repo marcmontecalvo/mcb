@@ -498,7 +498,9 @@ def pearl_close_rows(bridge):
         ("pearl close no pearl", 0, 26),  # first: the body holds no pearl yet
         ("pearl close near", 2, 5),
         ("pearl close far", 2, 26),
+        ("pearl close moving", 2, 26),
     ):
+        awake = name.endswith("moving")
         try:
             if not bridge.http("/state").get("body"):
                 spawn_ready(bridge)
@@ -515,7 +517,10 @@ def pearl_close_rows(bridge):
             if pearls:
                 give(bridge, [{"item": "minecraft:ender_pearl", "count": pearls}])
                 bridge.wait(lambda s: s["state"] == "ready", timeout=40)
-            kit(bridge, summon=[{"entity": HUSK, "offset": [mob_x, 0, 0]}])
+            kit(
+                bridge,
+                summon=[{"entity": HUSK, "offset": [mob_x, 0, 0], "awake": awake}],
+            )
             bridge.ticks(10)
             bridge.wait(lambda s: s["state"] == "ready", timeout=40)
             got = call(
@@ -536,7 +541,19 @@ def pearl_close_rows(bridge):
                 jobs_client.defense_set(bridge, floor_health=6, enabled=True)
             except Exception:  # noqa: BLE001
                 pass
-        if name.endswith("far"):
+        if name.endswith("moving"):
+            # the husk walked at the body while the pearl flew: the throw lands where it WAS (a miss of a few
+            # blocks); the body must come down alive, and with its defense back on survive the husk for 5 s
+            jobs_client.defense_set(bridge, floor_health=6, enabled=True)
+            bridge.ticks(100)
+            body = bridge.http("/state").get("body") or {}
+            ok = (
+                got["type"] == "pearl_close_done"
+                and got.get("gap_before", 0) - got.get("gap_after", 99) >= 8
+                and body.get("health", 0) > 0
+            )
+            got["health_after"] = body.get("health")
+        elif name.endswith("far"):
             ok = (
                 got["type"] == "pearl_close_done"
                 and got.get("gap_before", 0) - got.get("gap_after", 99) >= 8

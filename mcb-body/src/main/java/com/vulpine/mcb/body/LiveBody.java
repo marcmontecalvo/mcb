@@ -222,6 +222,11 @@ final class LiveBody implements Body {
     }
 
     @Override
+    public Action pearlClose(double x, double z) {
+        return op("pearl_close", OpRequest.pearlClose(x, z));
+    }
+
+    @Override
     public Action wear() {
         return op("wear", new JsonObject());
     }
