@@ -177,8 +177,8 @@ public final class Gliding {
         float pitch = (float) body.pitch() * RADIANS;
         double lookH = Math.sqrt(look[0] * look[0] + look[2] * look[2]);
         double moveH = Math.sqrt(body.vx * body.vx + body.vz * body.vz);
-        float cos = cos(pitch);
-        double cosSq = cos * cos;
+        double lean = Math.cos(pitch); // vanilla takes the exact cosine here, not the table's
+        double cosSq = lean * lean;
         double x = body.vx, y = body.vy + GRAVITY * (-1 + cosSq * .75), z = body.vz;
         if (y < 0 && lookH > 0) {
             double f = y * -LIFT * cosSq;

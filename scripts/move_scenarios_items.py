@@ -116,7 +116,7 @@ def rockets(entry, flight):
 # at LOW_LIFT, and about 3 and 7 at the other two LOW_LIFTS.
 # (At a lift of 5 the body reached the floor before the wings could open: recording 20261222T024612Z.)
 LOW_LIFT = 18
-LOW_LIFTS = (16, LOW_LIFT, 20)
+LOW_LIFTS = (15, 16, LOW_LIFT, 20)
 SETTLE_DROP = 13
 GLIDE_SETTLE = 13
 
@@ -133,6 +133,39 @@ def ground_charge(down, lift):
         ],
         lift=lift,
     )
+
+
+CHARGE_COOLDOWN = 10
+
+
+def behind_charges(down, lift, count):
+    """Flick round, throw down behind, flick back: the burst then lands behind the body and pushes it on."""
+    steps = [hold(GLIDE_SETTLE, forward=1)]
+    for _ in range(count):
+        steps += [
+            hold(1, forward=1, turn=180.0, tilt=down, act="wind_charge"),
+            hold(1, forward=1, turn=-180.0, tilt=-down),
+            hold(CHARGE_COOLDOWN - 1, forward=1),
+        ]
+    used = sum(s["ticks"] for s in steps)
+    return glide([*steps, hold(GLIDE_SETTLE + 47 - used, forward=1)], lift=lift)
+
+
+SKIM_THROWS = (52, 95)  # the glide is back about 0.5 blocks over the floor
+SKIM_TICKS = 140
+
+
+def skim():
+    """Low throws behind, each timed to the glide skimming the floor, which is when the burst pushes."""
+    steps, at = [], sum(s["ticks"] for s in DEPLOY)
+    for tick in SKIM_THROWS:
+        steps += [
+            hold(tick - at, forward=1),
+            hold(1, forward=1, turn=180.0, tilt=60, act="wind_charge"),
+            hold(1, forward=1, turn=-180.0, tilt=-60),
+        ]
+        at = tick + 2
+    return glide([*steps, hold(SKIM_TICKS - at, forward=1)], lift=15)
 
 
 def glide_boosts():
@@ -158,6 +191,12 @@ def glide_boosts():
         )
         out[f"glide-low{tag}-windcharge"] = ground_charge(90, lift)
         out[f"glide-low{tag}-windcharge-60"] = ground_charge(60, lift)
+    for lift in (15, 16):
+        name = f"glide-low-{lift - SETTLE_DROP}"
+        out[f"{name}-behind-45"] = behind_charges(45, lift, 1)
+        out[f"{name}-behind-60"] = behind_charges(60, lift, 1)
+        out[f"{name}-chain-60"] = behind_charges(60, lift, 3)
+    out["glide-low-2-skim"] = skim()
     return out
 
 
