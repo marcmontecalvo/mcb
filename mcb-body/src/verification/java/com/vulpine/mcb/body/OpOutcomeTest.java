@@ -117,6 +117,14 @@ public final class OpOutcomeTest {
         var ran = settle("escape_done", Map.of("end", "clear", "ticks", 35, "jumps", 5, "pushes", 2, "push_log", List.of(push))).escape().orElseThrow();
         check(ran.pushes() == 2 && ran.pushLog().equals(List.of(push)), "an escape's too: " + ran);
 
+        // The movement abilities a fight used ride the reply as a count by name.
+        var moved = settle("fight_done", Map.of("kills", 1, "lunges", 4, "lunges_held", 2, "launches", 1)).fight().orElseThrow().details();
+        check(moved.moves().equals(Map.of("lunges", 4, "lunges_held", 2, "launches", 1)), "movement counts are carried: " + moved);
+        check(unsmashed.moves().isEmpty(), "no movement keys read as none: " + unsmashed);
+        var movedStep = new java.util.LinkedHashMap<String, Object>();
+        settle("fight_done", Map.of("kills", 1, "lunges", 4)).fight().orElseThrow().putStepFields(movedStep);
+        check(movedStep.get("moves").equals(Map.of("lunges", 4)), "movement counts reach the step: " + movedStep);
+
         // Full fight telemetry and fatal died reports (even with only killed_by/hurt_by).
         var chargeRow = new LinkedHashMap<String, Object>();
         chargeRow.put("tick", 24);
