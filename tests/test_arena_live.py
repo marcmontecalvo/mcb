@@ -111,7 +111,9 @@ def test_an_unreachable_bridge_is_a_note_not_an_error():
     assert answer["players"] == [] and "port 8800" in answer["note"]
 
 
-@pytest.mark.parametrize("state", [{}, {"inventory": "garbage"}, {"inventory": [1, None]}])
+@pytest.mark.parametrize(
+    "state", [{}, {"inventory": "garbage"}, {"inventory": [1, None]}]
+)
 def test_a_malformed_state_is_tolerated(state):
     bot = live(Bridge([player("MCBot")], {"MCBot": state}))["players"][0]
     assert bot["inventory"] in (None, [])
