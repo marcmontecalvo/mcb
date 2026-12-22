@@ -164,6 +164,14 @@ public final class TrialLogicTest {
             try { TrialLogic.command(bad[0], bad[1]); throw new AssertionError("built a command for " + bad[0] + " " + bad[1]); }
             catch (BodyActions.Fail fail) { check(fail.getMessage().equals("bad_request"), fail.getMessage()); }
         }
+        // natural spawning: a stray slime must not join (or end) the fight that is measured
+        check(parse("{}").naturalSpawns() == null, "unstaged natural spawning stays alone");
+        check("off".equals(parse("{\"natural_spawns\":\"off\"}").naturalSpawns()), "natural spawning off");
+        check("on".equals(parse("{\"natural_spawns\":\"on\"}").naturalSpawns()), "natural spawning back on");
+        check("gamerule spawn_mobs false".equals(TrialLogic.command("natural_spawns", "off")), "the rule, off");
+        check("gamerule spawn_mobs true".equals(TrialLogic.command("natural_spawns", "on")), "the rule, on");
+        rejects("{\"natural_spawns\":\"false\"}", "bad_request");
+        rejects("{\"natural_spawns\":true}", "bad_request");
         rejects("{\"dimension\":\"mars\"}", "bad_request");
         rejects("{\"weather\":\"snow\"}", "bad_request");
         rejects("{\"difficulty\":\"peaceful\"}", "bad_request");

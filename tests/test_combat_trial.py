@@ -57,6 +57,7 @@ def test_scene_clears_heals_arms_and_summons_at_a_distance():
     assert spec == {
         "surface": True,  # out of a hole or a cave: trials are fought in the open
         "clear": ct.CLEAR,
+        "natural_spawns": "off",  # only the summoned mobs fight
         "clear_inventory": True,
         "heal": True,
         "time": 6000,
@@ -1753,6 +1754,35 @@ def test_a_weather_that_was_staged_is_put_back_to_clear_after_each_cell(tmp_path
     )
 
     assert fleet.trials.count({"weather": "clear"}) == 2  # one after each cell
+
+
+def test_a_trial_is_fought_with_natural_spawning_off():
+    # a superflat's slimes joined the ravager trials and took the bot's swings
+    assert ct.scene("sword", "ravager")["natural_spawns"] == "off"
+
+
+@pytest.mark.parametrize("stopped", [False, True])
+def test_natural_spawning_is_put_back_once_when_the_run_ends(tmp_path, stopped):
+    clock = FakeClock()
+    fleet = FakeFleet(clock, present=["trial1"])
+
+    def run_one(client, weapon, mob, timeout, clock, **kw):
+        assert {"natural_spawns": "on"} not in client.trials
+        if stopped:
+            raise KeyboardInterrupt
+        return {"killed": True, "end": "killed", "seconds": 1.0, "weapon": weapon,
+                "mob": mob}  # fmt: skip
+
+    def run():
+        ct.run_matrix(fleet, ["sword"], ["zombie"], out_dir=tmp_path, timeout=5,
+                      clock=clock, run_one=run_one, repeat=2)  # fmt: skip
+
+    if stopped:
+        with pytest.raises(KeyboardInterrupt):
+            run()
+    else:
+        run()
+    assert fleet.trials.count({"natural_spawns": "on"}) == 1
 
 
 def test_no_weather_staged_means_no_weather_restore(tmp_path):
