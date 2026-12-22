@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.combat.BossPlan;
 import com.vulpine.mcb.core.combat.Burrow;
 import com.vulpine.mcb.core.combat.DefensePolicy;
 import com.vulpine.mcb.core.combat.Directive;
@@ -131,6 +132,8 @@ public final class AttackJob implements Job {
     private final String arenaAsked;
     private final boolean arenaHere;
     private final String weapon;
+    /** The operator ordered a planned boss fight (BossPlan): only then is a wither or a dragon fought at all. */
+    private final boolean boss;
 
     private Body body;
     /** The body's player name: how matches and the roster list it (the fleet's "default" body plays as MCBot). */
@@ -204,6 +207,7 @@ public final class AttackJob implements Job {
         this.target = player != null ? new Target.Player(player) : mob != null ? new Target.Mob(mob) : new Target.NearestHostile();
         this.weapon = payload.containsKey("weapon") ? JobPayload.text(payload, "weapon") : null;
         if (weapon != null && weapon.isBlank()) throw JobPayload.bad("weapon");
+        this.boss = payload.containsKey("boss") && Boolean.TRUE.equals(payload.get("boss"));
         this.label = player != null ? player : mob != null ? bare(mob) : arenaName != null ? arenaName : "hostile";
     }
 
@@ -545,11 +549,19 @@ public final class AttackJob implements Job {
 
     /** The plan for the foe, or null with the job failed. */
     private Tactics.Plan plan(Victim found, String named, Inventory inventory, boolean kiting, Scene scene) {
-        if (Profiles.neverEngaged(found.type())) {
-            fail("too_dangerous", "I won't fight a " + label + ": it is too dangerous");
-            return null;
-        }
         boolean loyal = Tactics.loyal(inventory);
+        if (Profiles.neverEngaged(found.type())) {
+            if (!boss || !BossPlan.has(found.type())) {
+                fail("too_dangerous", "I won't fight a " + label + ": it is too dangerous");
+                return null;
+            }
+            Tactics.Plan planned = Tactics.bossTactic(found.foe(), found.health(), inventory, loyal);
+            if (planned.avoids()) {
+                fail("no_weapon", "I have nothing to fight a " + label + " with");
+                return null;
+            }
+            return planned;
+        }
         if (named != null) {
             var forced = Tactics.forcedTactic(named, found.foe(), inventory, loyal, scene);
             if (forced.isEmpty()) {
