@@ -128,7 +128,10 @@ def fluids():
             "place": channel
             + [cell("minecraft:water", 0, 0, 5)]
             # source outward: a flowing cell placed before its feeder drains on the first fluid tick
-            + [cell(f"minecraft:water[level={5 - z}]", 0, 0, z) for z in range(4, -3, -1)]
+            + [
+                cell(f"minecraft:water[level={5 - z}]", 0, 0, z)
+                for z in range(4, -3, -1)
+            ]
         },
         [hold(50), hold(60, forward=1), hold(IDLE)],
     )
