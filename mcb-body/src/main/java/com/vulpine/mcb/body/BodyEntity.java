@@ -1337,7 +1337,8 @@ final class BodyEntity {
         private static double clearance(ServerPlayer player) {
             var box = player.getBoundingBox();
             var under = player.level().getBlockCollisions(player, box.expandTowards(0, -SmashLogic.LOOK_DOWN, 0));
-            return -net.minecraft.world.phys.shapes.Shapes.collide(net.minecraft.core.Direction.Axis.Y, box, under, -SmashLogic.LOOK_DOWN);
+            double solid = -net.minecraft.world.phys.shapes.Shapes.collide(net.minecraft.core.Direction.Axis.Y, box, under, -SmashLogic.LOOK_DOWN);
+            return SmashLogic.clearance(solid, d -> player.level().containsAnyLiquid(box.move(0, -d, 0)));
         }
 
         /** Aim at the target; an enderman's legs, never its eyes (looking at them provokes it). */

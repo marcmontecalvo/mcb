@@ -22,6 +22,22 @@ final class SmashLogic {
     /** The body drifts toward the target while its box is farther than this from the target's. */
     static final double CLOSE = 0.5;
 
+    /** How far a drop is probed for water: a body entering water stops falling there, so the fall resets above the floor. */
+    static final double WATER_STEP = 0.2;
+
+    /**
+     * How far the body falls before it stands on something or enters water, whichever comes first.
+     *
+     * @param solid the drop to the ground below, up to {@link #LOOK_DOWN}
+     * @param wetAt whether the body's box overlaps water after dropping this many blocks
+     */
+    static double clearance(double solid, java.util.function.DoublePredicate wetAt) {
+        for (double d = 0; d < solid; d += WATER_STEP) {
+            if (wetAt.test(d)) return d;
+        }
+        return solid;
+    }
+
     /** Forward input toward the target, or none. */
     enum Move { DRIFT, BRAKE }
 
