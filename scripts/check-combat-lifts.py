@@ -5,11 +5,11 @@ Riptide: a 3x3 pool, 3 deep, walled in stone, a trident with Riptide I, II and I
 ``riptide`` op rises from the pool and reports its ``peak``, which is set against the simulator's
 ``Weapons.riptidePeak`` (9.57, 18.79, 30.16). Dive: on flat ground, with an elytra, rockets and a
 mace, the ``dive`` op flies at a point 10, 20 and 30 blocks off and reports how far from it the
-body lands (``landed_gap``). Run on the server the MCLAB_INSTANCE names: ``--only riptide`` or
-``--only dive`` runs one of them. Development check; nothing here is an intent or a tool.
+body lands (``landed_gap``). Run on the server the MCLAB_INSTANCE names: COMBAT_LIFT=riptide or
+COMBAT_LIFT=dive runs one of them. Development check; nothing here is an intent or a tool.
 """
 
-import argparse
+import os
 import sys
 
 from live_common import (
@@ -32,10 +32,11 @@ RIPTIDE_PEAKS = {1: 9.57, 2: 18.79, 3: 30.16}  # Weapons.riptidePeak, from the s
 RIPTIDE_TOLERANCE = (
     2.0  # blocks; the body leaves the water a tick before the first rise reads
 )
-DIVE_DISTANCES = (10, 20, 30)
+DIVE_DISTANCES = (8, 14, 18)  # kit clears at most 24 blocks each side
 DIVE_REACH = (
     4.0  # a dive that lands within this of its target is one the mace could strike
 )
+SETTLE_TICKS = 10
 STONE = "minecraft:stone"
 WATER = "minecraft:water"
 TRIDENT, MACE = "minecraft:trident", "minecraft:mace"
@@ -75,6 +76,7 @@ def give(bridge, items):
     result = call(bridge, "trial", clear_inventory=True, give=items)
     if result["type"] != "trial_done":
         raise RuntimeError(f"trial give failed: {result.get('reason')}")
+    bridge.ticks(SETTLE_TICKS)  # water placed under the body reads as wet a tick later
 
 
 def riptide_rows(bridge):
@@ -113,7 +115,17 @@ def riptide_rows(bridge):
 def dive_rows(bridge):
     rows = []
     for distance in DIVE_DISTANCES:
-        kit(bridge, at=list(HOME), home=True, clear=[distance + 6, 6, 6])
+        kit(
+            bridge,
+            at=list(HOME),
+            home=True,
+            clear=[min(distance + 6, 24), 6, 6],
+            # no mob to land on: the fall is the miss, so the body takes it under Resistance IV
+            effects=[{"effect": "minecraft:resistance", "amplifier": 3, "ticks": 6000}],
+        )
+        bridge.ticks(
+            SETTLE_TICKS
+        )  # the teleport home leaves the body unready for a few ticks
         give(
             bridge,
             [
@@ -145,22 +157,23 @@ def dive_rows(bridge):
 
 @script_run("check-combat-lifts")
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--only", choices=("riptide", "dive"))
-    args = parser.parse_args()
+    only = os.environ.get("COMBAT_LIFT") or None  # "riptide" or "dive"
     folder = results_folder()
     folder.mkdir(parents=True)
-    rows = []
+    rows, bridge = [], None
     with digest_on_exit(), exclusive_arena():
         try:
             bridge = open_bridge(folder)
             spawn_ready(bridge)
-            if args.only in (None, "riptide"):
+            if only in (None, "riptide"):
                 rows += riptide_rows(bridge)
-            if args.only in (None, "dive"):
+            if only in (None, "dive"):
                 rows += dive_rows(bridge)
         except Exception as error:  # noqa: BLE001 - a crash is a failing row, kept
             record_crash(folder, rows, error)
+        finally:
+            if bridge is not None:
+                bridge.send("despawn")  # the next live check needs an idle lab
     return finish(folder, rows, "combat-lifts")
 
 

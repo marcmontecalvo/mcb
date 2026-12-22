@@ -27,6 +27,7 @@ public final class DiveLogicTest {
         theDiveLooksAtTheTargetAndNeverPastStraightDown();
         theElytraComesOffWhenTheFallLandsOnIt();
         aLowDiveGlidesOnRatherThanFallingShort();
+aDiveFromHighAboveStaysShallowToCarryFlat();
         everyPhaseIsCappedLoudly();
         aWholeDiveEndsOverTheTargetWithAFallToSmashWith();
         System.out.println("DiveLogicTest ok");
@@ -122,6 +123,18 @@ public final class DiveLogicTest {
         check(still.drop(), "asked again while the wings are still on");
         var down = dive.next(view(false, false, false, 2, 28, gap, -1.1, 1.3));
         check(dive.phase() == Phase.DONE && down.mace(), "off the wings, the fall is the smash's");
+    }
+
+    /** Live (Dec 22, combat-1): a dive straight at a target 8 to 18 blocks off from 50 high looked 70 degrees down, gained no flat speed and landed 3 to 4 short. */
+    private static void aDiveFromHighAboveStaysShallowToCarryFlat() {
+        var dive = new Dive(1000, 30);
+        dive.next(view(false, true, true, 3, 2, 8, -.2, .3));
+        dive.next(view(false, true, true, 2, 49, 8, .3, 0));
+        var first = dive.next(view(false, true, true, 2, 49.5, 8, 0, 0));
+        check(dive.phase() == Phase.DIVE, "the rise is spent: " + dive.phase());
+        check(first.pitch() > 0 && first.pitch() <= DiveLogic.MAX_PITCH, "a steep line of sight is flown shallow so the wings gain flat speed: " + first.pitch());
+        var steep = dive.next(view(false, true, true, 2, 48, 18, -.3, .01));
+        check(steep.pitch() <= DiveLogic.MAX_PITCH, "a far target is no steeper: " + steep.pitch());
     }
 
     private static void aLowDiveGlidesOnRatherThanFallingShort() {
