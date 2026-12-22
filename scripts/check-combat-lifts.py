@@ -402,7 +402,12 @@ def lunge_rows(bridge):
         landed = (got.get("hits", 0) or 0) >= 1 or (got.get("damage", 0) or 0) > 0
         alive = got.get("health", 20) > 0
         if case == "far":
-            ok = got["type"] == "fight_done" and alive and landed and got.get("lunges", 0) >= 1
+            ok = (
+                got["type"] == "fight_done"
+                and alive
+                and landed
+                and got.get("lunges", 0) >= 1
+            )
         else:
             ok = got["type"] == "fight_done" and alive and landed
         rows.append(
