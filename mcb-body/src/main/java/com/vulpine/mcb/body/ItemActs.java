@@ -7,6 +7,7 @@ import java.util.Optional;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
+import net.minecraft.world.entity.projectile.throwableitemprojectile.ThrownEnderpearl;
 import net.minecraft.world.entity.projectile.hurtingprojectile.windcharge.WindCharge;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -23,7 +24,7 @@ import net.minecraft.world.phys.Vec3;
 final class ItemActs {
     /** {@code name[:number,...]}, with the fewest and most numbers each takes. */
     enum Kind {
-        WIND_CHARGE(0, 0), WIND_BURST(3, 3), ROCKET(1, 1), RIPTIDE(1, 1), KNOCKBACK(3, 4), EXPLOSION(5, 6);
+        WIND_CHARGE(0, 0), ENDER_PEARL(0, 0), WIND_BURST(3, 3), ROCKET(1, 1), RIPTIDE(1, 1), KNOCKBACK(3, 4), EXPLOSION(5, 6);
 
         private final int fewest;
         private final int most;
@@ -62,6 +63,13 @@ final class ItemActs {
                 var moved = player.position().subtract(player.xo, player.yo, player.zo).subtract(player.getKnownMovement());
                 charge.addDeltaMovement(player.onGround() ? new Vec3(moved.x, 0, moved.z) : moved);
                 level.addFreshEntity(charge);
+            }
+            case ENDER_PEARL -> {
+                var pearl = new ThrownEnderpearl(level, player, new ItemStack(Items.ENDER_PEARL));
+                pearl.shootFromRotation(player, player.getXRot(), player.getYRot(), 0f, 1.5f, 0f);
+                var moved = player.position().subtract(player.xo, player.yo, player.zo).subtract(player.getKnownMovement());
+                pearl.addDeltaMovement(player.onGround() ? new Vec3(moved.x, 0, moved.z) : moved);
+                level.addFreshEntity(pearl);
             }
             case WIND_BURST -> {
                 // Through a real wind charge: only that source forgives the fall the burst lifts a player out of.

@@ -212,12 +212,15 @@ def test_extras_carry_script_pitch_and_lift():
         "script": {"elytra": True},
         "pitch": 90,
         "lift": 30,
+        "radius": 0,
     }
     assert rm.scenario_extras(rm.SCENARIOS["walk"]) == {
         "script": {},
         "pitch": 0,
         "lift": 0,
+        "radius": 0,
     }
+    assert rm.scenario_extras({"setup": {}, "play": [], "radius": 24})["radius"] == 24
 
 
 def test_a_lifted_scene_raises_the_body_after_the_floor_is_laid():
