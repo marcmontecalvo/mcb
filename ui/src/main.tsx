@@ -4,7 +4,7 @@ import { Button, Card, Badge, Alert } from "@homenet/ui";
 import "@homenet/ui/styles.css";
 import "./style.css";
 import { api, token } from "./api";
-import { Fields, type House, HousesCtx, SchemaCtx, WhereCtx } from "./fields";
+import { Fields, type House, HousesCtx, SchemaCtx, SchemaReloadCtx, WhereCtx } from "./fields";
 import { type Where, fieldText, humanize, optionalLabel } from "./forms";
 import { History } from "./History";
 import { KitBuilder } from "./KitBuilder.jsx";
@@ -100,6 +100,9 @@ function App() {
       else next[id] = true;
       return next;
     });
+  const reloadSchema = () => {
+    api<Schema>("/api/schema").then(setSchema, () => {});
+  };
   useEffect(() => {
     Promise.all([
       api<{ tests: Test[]; presets: Preset[]; houses?: House[]; sections?: Section[] }>(
@@ -430,7 +433,8 @@ function App() {
     </nav>
   );
   return (
-    <SchemaCtx.Provider value={schema || {}}>
+    <SchemaReloadCtx.Provider value={reloadSchema}>
+<SchemaCtx.Provider value={schema || {}}>
       <WhereCtx.Provider value={where}>
         <HousesCtx.Provider value={houses}>
           <div className="shell">
@@ -899,6 +903,7 @@ function App() {
         </HousesCtx.Provider>
       </WhereCtx.Provider>
     </SchemaCtx.Provider>
+</SchemaReloadCtx.Provider>
   );
 }
 createRoot(document.getElementById("root")!).render(
