@@ -111,8 +111,12 @@ final class OpOutcome {
         double distance = num(data.get("distance"), 0.0).doubleValue();
         Double nearest = data.get("nearest") instanceof Number n && Double.isFinite(n.doubleValue()) ? n.doubleValue() : null;
         double health = data.get("health") instanceof Number n ? n.doubleValue() : Double.NaN;
-        return new EscapeReport(end, ticks, jumps, distance, nearest, health,
-                num(data.get("pushes"), 0).intValue(), rows(data.get("push_log")));
+        int pushes = num(data.get("pushes"), 0).intValue();
+        var moves = new LinkedHashMap<String, Integer>();
+        if (Boolean.TRUE.equals(data.get("pearled"))) moves.put("pearl_escape", 1);
+        if (Boolean.TRUE.equals(data.get("glided"))) moves.put("glide_escape", 1);
+        if (pushes > 0) moves.put("wind_push", pushes);
+        return new EscapeReport(end, ticks, jumps, distance, nearest, health, pushes, rows(data.get("push_log")), moves);
     }
 
     private static Number num(Object raw, Number fallback) {
