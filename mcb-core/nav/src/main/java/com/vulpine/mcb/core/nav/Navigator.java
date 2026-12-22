@@ -93,8 +93,9 @@ public final class Navigator implements WorldChanges {
 
     /**
      * Sends the running walk to another place: the same action ends there. Taken at the next tick the body can turn (a
-     * search, an edit, a jump and a landing finish first). False, and nothing changes, unless a walk to a near goal is
-     * running.
+     * search, an edit, a jump and a landing finish first). A walking body keeps its feet moving: it walks its route on
+     * to where that comes nearest the new place while the way from there is searched, and stops to plan only when the
+     * place is behind it. False, and nothing changes, unless a walk to a near goal is running.
      */
     public boolean redirect(Goal.Near goal) {
         if (!busy() || !(walk.goal instanceof Goal.Near)) return false;
@@ -110,6 +111,11 @@ public final class Navigator implements WorldChanges {
     /** A walk is RUNNING. */
     public boolean busy() {
         return walk != null && walk.running();
+    }
+
+    /** Nodes the running walk's own search has expanded so far; 0 while its estimate is still being priced or none runs. */
+    int expanded() {
+        return walk == null || walk.planner == null ? 0 : walk.planner.expanded();
     }
 
     public void tick(long tick) {
@@ -142,10 +148,7 @@ public final class Navigator implements WorldChanges {
     }
 
     private void run(Walk w, Frame f) {
-        if (w.next != null && w.canTurn(f)) {
-            if (w.kind == Walk.Kind.ROUTE) env.ports.motor().cancel("redirected");
-            w.turn(f.tick);
-        }
+        if (w.next != null && w.canTurn(f)) turn(w, f);
         w.ends.renew(env, f.tick);
         // Editing or gap-jumping in place, and waiting for a plan, are not "stuck". Waiting for a landing is:
         // a body that never comes down is a real stall.
@@ -172,6 +175,21 @@ public final class Navigator implements WorldChanges {
             }
             if (!w.again) return;
         }
+    }
+
+    /**
+     * Heads for the next place. A way there found within this tick is walked at once. A longer search does not stop a
+     * walking body: it walks on to where its route comes nearest the new place, the way on searched meanwhile
+     * ({@link Prefetching}). It stops to plan only when its route leads away from that place, or it does not walk.
+     */
+    private void turn(Walk w, Frame f) {
+        boolean walking = w.kind == Walk.Kind.ROUTE;
+        w.head(f.tick);
+        if (walking && !env.settled(w.goal, f) && w.ends.read(env, w, f)) {
+            if (planning.atOnce(w, f) || following.turnAhead(w, f)) return;
+        }
+        if (walking) env.ports.motor().cancel("redirected");
+        w.replan();
     }
 
     /** Ends the walk: stop what the motor is doing, give the stand back on failure, tell the log. */

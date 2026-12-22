@@ -125,6 +125,66 @@ class NavigatorRedirectTest {
         assertTrue(near(130).contains(rig.pose().cell()));
     }
 
+    /** A walk along a long floor with 63 nodes a tick, a few steps on its way to 70. */
+    private static NavRig onTheWayTo70() {
+        NavRig rig = NavRig.walking().floor(0, 150, -3, 3, 64);
+        rig.deadline = 0;
+        rig.goTo(near(70));
+        while (rig.pose().x() < 5 && rig.now < 400) rig.tick();
+        assertTrue(rig.pose().x() >= 5, "under way");
+        return rig;
+    }
+
+    @Test
+    void theBodyWalksOnWhileTheWayToTheNewPlaceIsSearched() {
+        NavRig rig = onTheWayTo70();
+        assertTrue(rig.nav.redirect(near(130)));
+        for (int i = 0; i < 12; i++) {
+            double before = rig.pose().x();
+            rig.tick();
+            assertTrue(rig.pose().x() > before, "stood still " + i + " ticks after the redirect at " + before);
+        }
+        assertTrue(rig.motor.cancels.isEmpty(), "stopped: " + rig.motor.cancels);
+        assertEquals(1, rig.count("route_turned"));
+        while (rig.nav.busy() && rig.now < 3000) rig.tick();
+        assertTrue(near(130).contains(rig.pose().cell()));
+        assertEquals(1, rig.count("route_prefetch_adopted"));
+        assertEquals(1, rig.count("plan_accepted"), "no search the body had to stand and wait for");
+    }
+
+    @Test
+    void aPlaceBehindTheBodyIsPlannedFromWhereItStands() {
+        NavRig rig = onTheWayTo70();
+        while (rig.pose().x() < 40) rig.tick();
+        rig.nav.redirect(near(0));
+        rig.tick();
+        assertEquals(0, rig.count("route_turned"));
+        assertEquals(List.of("redirected"), rig.motor.cancels);
+        double furthest = rig.pose().x() + 1.5;
+        while (rig.nav.busy() && rig.now < 3000) {
+            rig.tick();
+            assertTrue(rig.pose().x() <= furthest, "walked on away from the new place: " + rig.pose().x());
+        }
+        assertTrue(near(0).contains(rig.pose().cell()));
+    }
+
+    @Test
+    void aPlaceThatKeepsMovingNeverPutsOffTheTurn() {
+        NavRig rig = onTheWayTo70();
+        int place = 90;
+        rig.nav.redirect(near(place));
+        rig.tick();
+        double turnBy = rig.pose().x() + 10;
+        while (rig.count("route_prefetch_adopted") == 0 && rig.now < 1000) {
+            if (rig.now % 5 == 0) rig.nav.redirect(near(++place));
+            rig.tick();
+            assertTrue(rig.pose().x() <= turnBy, "the old route is walked past the turn: " + rig.pose().x());
+        }
+        assertTrue(rig.count("route_prefetch_adopted") > 0);
+        while (rig.nav.busy() && rig.now < 4000) rig.tick();
+        assertTrue(near(place).contains(rig.pose().cell()));
+    }
+
     @Test
     void whatTheMotorProvedBadStaysExcluded() {
         NavRig rig = NavRig.walking().floor(0, 45, -3, 3, 64);

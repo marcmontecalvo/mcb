@@ -1,5 +1,6 @@
 package com.vulpine.mcb.body;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -103,6 +104,114 @@ class PartialRouteTest {
         assertTrue(slices > 1, "a wide flood takes more than one slice: " + slices);
         assertEquals("unreachable", r.status());
         assertEquals(0, p.expanded());
+    }
+
+    @Test
+    void theDigEstimateIsSlicedByTheDeadlineAndChangesNothingAboutTheSearch() {
+        Node start = new Node(0, 1, 0), goal = new Node(50, 1, 0);
+        slicedAsWhole(() -> planner(rock(), start, goal), 20);
+        slicedAsWhole(() -> planner(rock(), start, goal), 10_000);
+        // The start alone spends the field's whole budget here (whereTheTerrainIsTooMuchToPriceTheEstimateIsTheLinesAlone).
+        var world = new TestWorld(-40, 260, -40, 80, -40, 40).fill(STONE, -40, 260, -40, 80, -40, 40).clear(0, 0, 1, 2, 0, 0);
+        slicedAsWhole(() -> planner(world, start, new Node(200, 40, 0)), 200);
+    }
+
+    @Test
+    void theRiseEstimateIsSlicedByTheDeadlineAndChangesNothingAboutTheSearch() {
+        // A tower to raise over open ground: only placed blocks lead up, so the rise field prices it.
+        var plain = new TestWorld(-60, 60, -2, 40, -60, 60).fill(STONE, -60, 60, -2, 0, -60, 60);
+        var place = new RoutePlanner.EditPolicy(true, Map.of(), Map.of(), true, true, true, 3, 300, 300, 196,
+                Set.of(), Set.of(), "minecraft:cobblestone");
+        slicedAsWhole(() -> new RoutePlanner(plain, new Node(0, 1, 0), new Node(30, 20, 0), 0, RoutePlanner.LANDING_MAX, true)
+                .withMoves(true, true).withClimb(true).withGaps(2).withPolicy(true, true, true, true, true, 4).withEdits(place), 2_000);
+    }
+
+    @Test
+    void anExitIntoUnknownSpaceUnderRockIsSlicedTheSameWay() {
+        // The known world ends short of the goal, under rock: the ways on are priced by the dig field too.
+        var world = new TestWorld(-4, 30, -2, 20, -8, 8).fill(STONE, -4, 30, -2, 20, -8, 8).clear(0, 0, 1, 2, 0, 0);
+        slicedAsWhole(() -> {
+            var dig = new RoutePlanner.EditPolicy(true, Map.of(STONE, 150.0), Map.of(), false, false, false, 3, 300, 300, 0,
+                    Set.of(), Set.of(), "minecraft:cobblestone");
+            return new RoutePlanner(world, new Node(0, 1, 0), new Node(60, 1, 0), 0, RoutePlanner.LANDING_MAX, true, 2)
+                    .withMoves(true, true).withClimb(true).withGaps(2).withPolicy(true, true, true, true, true, 4).withEdits(dig);
+        }, 2_000);
+    }
+
+    @Test
+    void aRoomTheFieldCannotEnterIsPricedInAFewSlices() {
+        // Bedrock all round the start: the field settles all it can outside and never comes in, so each cell of the
+        // room is priced from its nearest settled one. That look must not start from nothing for every cell.
+        var world = new TestWorld(-12, 40, -4, 30, -14, 14).fill(STONE, -12, 40, -4, 30, -14, 14)
+                .fill(BEDROCK, -10, 19, 0, 22, -10, 10).clear(-9, 18, 1, 21, -9, 9);
+        int slices = slicedAsWhole(() -> planner(world, new Node(0, 1, 0), new Node(30, 1, 0)), 10_000);
+        assertTrue(slices < 60, "slices: " + slices);
+    }
+
+    @Test
+    void theNearestSettledCellIsTheCheapestOfTheFirstCubeAroundThatHasOne() {
+        var world = new TestWorld(-12, 40, -4, 30, -14, 14).fill(STONE, -12, 40, -4, 30, -14, 14)
+                .fill(BEDROCK, -10, 19, 0, 22, -10, 10).clear(-9, 18, 1, 21, -9, 9);
+        var p = planner(world, new Node(0, 1, 0), new Node(30, 1, 0));
+        p.search(10_000);
+        int none = 0, far = 0;
+        for (int x = -10; x <= 19; x += 2) for (int y = 0; y <= 9; y++) for (int z = -10; z <= 10; z += 2) {
+            if (!Double.isNaN(p.settledAt(x, y, z))) continue;
+            int[] expected = nearestByLooking(p, x, y, z);
+            assertArrayEquals(expected, p.nearestSettled(x, y, z), "from " + x + " " + y + " " + z);
+            if (expected == null) none++;
+            else if (Math.abs(expected[0] - x) > 4 || Math.abs(expected[1] - y) > 4) far++;
+        }
+        assertTrue(far > 50, "cells well inside: " + far + ", without any: " + none);
+    }
+
+    private static int[] nearestByLooking(RoutePlanner p, int x, int y, int z) {
+        for (int r = 1; r <= 16; r++) {
+            int[] best = null;
+            double least = Double.POSITIVE_INFINITY;
+            for (int dx = -r; dx <= r; dx++) for (int dy = -r; dy <= r; dy++) for (int dz = -r; dz <= r; dz++) {
+                if (Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz))) != r) continue;
+                double d = p.settledAt(x + dx, y + dy, z + dz);
+                if (Double.isNaN(d) || d >= least) continue;
+                least = d;
+                best = new int[]{x + dx, y + dy, z + dz};
+            }
+            if (best != null) return best;
+        }
+        return null;
+    }
+
+    /** The search in slices that are all past their deadline, each held to one stride, ends as the search in one go does. */
+    private static int slicedAsWhole(java.util.function.Supplier<RoutePlanner> make, int nodes) {
+        var whole = make.get();
+        var expected = whole.search(nodes);
+        assertTrue(whole.pricedCells() > RoutePlanner.FIELD_STRIDE, "enough to price to need slices: " + whole.pricedCells());
+        var p = make.get();
+        long expired = System.nanoTime() - 1;
+        int slices = 0, before = 0;
+        RoutePlanner.Result r;
+        do {
+            r = p.advance(nodes, expired);
+            int settled = p.pricedCells() - before;
+            assertTrue(settled <= RoutePlanner.FIELD_STRIDE, "slice " + slices + " settled " + settled);
+            before = p.pricedCells();
+            assertTrue(++slices < 10_000, "each slice makes progress");
+        } while (r.status().equals("searching"));
+        assertTrue(slices > 1, "more than one slice");
+        assertEquals(expected.status(), r.status());
+        assertEquals(expected.route(), r.route());
+        assertEquals(expected.expanded(), r.expanded());
+        assertEquals(expected.cost(), r.cost(), 0);
+        assertEquals(expected.steps().size(), r.steps().size());
+        assertEquals(whole.pricedCells(), p.pricedCells());
+        if (whole.partial() == null) {
+            assertNull(p.partial());
+            return slices;
+        }
+        assertEquals(whole.partial().from(), p.partial().from(), 0);
+        assertEquals(whole.partial().left(), p.partial().left(), 0);
+        assertEquals(whole.partial().result().route(), p.partial().result().route());
+        return slices;
     }
 
     @Test
