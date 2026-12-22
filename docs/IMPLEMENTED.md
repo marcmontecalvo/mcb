@@ -1444,4 +1444,10 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **An opponent's gear.** The body reads another's armor as a player does: points and toughness from the bars, and the enchant
   glint of each worn piece, not its levels. `Armor.seen` assumes Protection IV (4) for each glinting piece, so a bot weighs
   a glinting diamond foe as heavier than a plain one without knowing the exact enchant. Tests: `ArmorTest`, `WeaponsTest`.
-- Not yet priced: bow, crossbow and trident enchantments, Feather Falling in fall pricing.
+- Bow and trident: `Weapons.landed` prices Power (arrow base 2 + 0.5 a level + 0.5, at full-draw speed 3), Flame (a 5 s burn past armor,
+  none on fire-immune mobs) and Impaling (+2.5 a level on `Profiles.AQUATIC` mobs), so weapon choice, `best(kit, BOW)`, hunting
+  and sniping see them. Tests: `WeaponsTest`.
+- Feather Falling: `Body.fallProtection()` (live: `EnchantmentHelper.getDamageProtection` against the fall source) flows through
+  `Scenes.Gear` into `Scenes.fallBody`, so a smash is planned with the worn boots' protection, as the live body already
+  re-checked it. Tests: `ScenesTest`, `FallDamageTest`.
+- Not yet priced: crossbow (Multishot, Quick Charge, Piercing), Punch, Knockback, Infinity, Channeling.

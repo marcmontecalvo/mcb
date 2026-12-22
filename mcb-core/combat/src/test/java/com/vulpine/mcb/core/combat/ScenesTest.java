@@ -51,6 +51,17 @@ class ScenesTest {
     }
 
     @Test
+    void wornFeatherFallingSoftensTheFallTheSceneIsPlannedWith() {
+        int boots = FallDamage.protection(List.of(Map.of("minecraft:feather_falling", 4)));
+        FallDamage.Body bare = Scenes.fallBody(Vitals.FULL, 0);
+        FallDamage.Body shod = Scenes.fallBody(Vitals.FULL, boots);
+        assertEquals(12, shod.protection());
+        assertTrue(FallDamage.damage(20, null, shod) < FallDamage.damage(20, null, bare));
+        Scenes.Gear gear = new Scenes.Gear(OVERWORLD, true, false, boots);
+        assertEquals(boots, Scenes.base(flat(null), SELF, Vitals.FULL, 6, Burrow.Knowledge.vanilla(), TABLE, carrying(Map.of()), gear).body().protection());
+    }
+
+    @Test
     void aBodyWithNoEffectsHasNoResistanceAndFallsFast() {
         FallDamage.Body body = Scenes.fallBody(Vitals.FULL);
         assertEquals(0, body.resistance());

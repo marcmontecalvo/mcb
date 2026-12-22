@@ -15,7 +15,9 @@ import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -68,6 +70,13 @@ final class LiveBody implements Body {
     public boolean winged() {
         var p = runtime.player();
         return p != null && (DiveTask.wornElytra(p) != null || BodyEntity.carried(p, DiveTask.ELYTRA) != null);
+    }
+
+    @Override
+    public int fallProtection() {
+        var p = runtime.player();
+        return p != null && p.level() instanceof ServerLevel level
+                ? (int) EnchantmentHelper.getDamageProtection(level, p, level.damageSources().fall()) : 0;
     }
 
     /** As {@link #pose}: a body whose player is gone keeps what it last had. */
