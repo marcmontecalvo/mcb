@@ -3072,3 +3072,21 @@ def test_the_summary_counts_the_smashes_and_says_why_one_was_given_up():
     assert not [
         key for key in ct.summarize([step()]) if "smash" in key or "fall" in key
     ]
+
+
+def test_a_staged_run_leaves_no_boss_or_mob_behind(tmp_path):
+    fleet = FakeFleet(FakeClock(), present=[])
+    one = _stub({"end": "failed", "killed": False, "seconds": 2.0})
+
+    ct.run_matrix(
+        fleet,
+        ["sword"],
+        ["wither"],
+        out_dir=tmp_path,
+        timeout=5,
+        run_one=one,
+        stage=ct.Stage(scene="pit"),
+    )
+
+    specs = [s for _, s in fleet.scenes]
+    assert specs[-1] == {"clear": ct.CLEANUP}

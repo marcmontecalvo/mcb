@@ -1093,6 +1093,10 @@ def _release(client, added, staged: bool) -> None:
             client.trial({"scene": "none"})
         except Exception:  # noqa: BLE001 - the next trial restores it at its start
             pass
+        try:  # a boss that outlived its row would kill every bot that respawns
+            client.trial({"clear": CLEANUP})
+        except Exception:  # noqa: BLE001 - the next boss scene clears again
+            pass
 
 
 def run_matrix(
