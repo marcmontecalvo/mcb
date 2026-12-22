@@ -807,6 +807,10 @@ def handler(dashboard):
                     from mclab import play_runs
 
                     return self.reply(200, play_runs.online_players())
+                if parsed.path == "/api/arena/live":
+                    from mclab import play_runs
+
+                    return self.reply(200, play_runs.arena_live())
                 if parsed.path == "/api/lobby":
                     from mclab import arena_lobby_api
 
