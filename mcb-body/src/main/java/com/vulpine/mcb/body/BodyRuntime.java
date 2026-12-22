@@ -672,6 +672,8 @@ public final class BodyRuntime implements AutoCloseable {
             case "attack_entity" -> startAction("attack_entity", sequence, player -> BodyEntity.AttackTask.start(player, request, sequence));
             case "fight" -> startAction("fight", sequence, player -> BodyEntity.FightTask.start(player, request, sequence, this::localReader));
             case "wind_lift" -> startAction("wind_lift", sequence, player -> WindLiftTask.start(player, request, sequence));
+            case "dive" -> startAction("dive", sequence, player -> DiveTask.start(player, request, sequence));
+            case "riptide" -> startAction("riptide", sequence, player -> RiptideTask.start(player, request, sequence));
             case "escape" -> startAction("escape", sequence, player -> EscapeTask.start(player, request, sequence, this::localReader));
             case "trial" -> bodyAction("trial", sequence, player -> { requireFree(); return BodyTrial.run(server, player, request); });
             case "boss_scene" -> bodyAction("boss_scene", sequence, player -> { requireFree(); return BodyTrial.bossScene(); });
@@ -1108,7 +1110,12 @@ public final class BodyRuntime implements AutoCloseable {
                 emit("infrastructure_failure", "fabric_end", Map.of("reason", "spawn_timeout"));
             }
         }
-        if (recorder != null && body != null && body.player() != null) {
+        // A body that dies takes the recording with it: say so now, not when the driver times out.
+        if (recorder != null && (body == null || body.player() == null || !body.player().isAlive())) {
+            recorder = null;
+            emit("move_record_failed", "fabric_start", Map.of("request_sequence", recorderSequence, "reason", "body_died"));
+        }
+        if (recorder != null) {
             recorder.sample(body.player(), body.held());
             if (recorder.finished()) {
                 try { finishRecording(); } catch (java.io.IOException | RuntimeException error) {

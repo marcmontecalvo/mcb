@@ -16,7 +16,9 @@ dependencies {
     minecraft "com.mojang:minecraft:${pins.minecraft}"
     implementation "net.fabricmc:fabric-loader:${pins.loader}"
     implementation "net.fabricmc.fabric-api:fabric-api:${pins.fabric_api}"
-    compileOnly files('../runtime/downloads/' + pins.artifacts.carpet.name)
+    // A linked worktree has no runtime/: scripts/build-mod.ps1 passes the shared one.
+    def sharedRuntime = System.getenv('MCLAB_SHARED_RUNTIME') ?: '../runtime'
+    compileOnly files(sharedRuntime + '/downloads/' + pins.artifacts.carpet.name)
 }
 
 // mcb-core units the mod runs (sim is for tests and the bench only). Their classes go into
@@ -90,7 +92,7 @@ sourceSets {
     }
 }
 
-['AwarenessConfig', 'RouteMotor', 'StepMotor', 'GapMotor', 'RouteReflex', 'RoutePlanner', 'TerrainPlanner', 'KnowledgeLogic', 'PlacementLogic', 'ActionLogic', 'FightLogic', 'CombatLogic', 'SmashLogic', 'SmashFlight', 'WindLogic', 'WindPush', 'LiftMeter', 'CritForecast', 'Ground', 'SafeHop', 'LanceLogic', 'GearLogic', 'GearWatch','ShieldLogic', 'EscapeLogic', 'TrialLogic', 'PotionLogic', 'ThrowLogic', 'ArenaLogic', 'ArenaKits', 'ArenaLobbyMenu', 'BreakTask', 'StrikeSlot','BuildingMoves', 'GatherErrand', 'BodyMarks', 'BodyRuntime', 'BodyRuntimeTread', 'LivePlayers', 'BodyRegistry', 'EventLog', 'BodyHub', 'CompanionChat', 'CompanionStop', 'OpOutcome', 'OpRequest', 'ScriptJob', 'ServerJobs', 'ServerCrews', 'ServerKept', 'ServerPlaces', 'ServerCompanions', 'CompanionKeeper', 'PlaceOps', 'TeamOps', 'RegionDump', 'LiveShapes', 'MotorOrders', 'GotoOp', 'GatherPlanOp', 'LiveObservation', 'ArenaMatchView', 'ItemActs'].each { name ->
+['AwarenessConfig', 'RouteMotor', 'StepMotor', 'GapMotor', 'RouteReflex', 'RoutePlanner', 'TerrainPlanner', 'KnowledgeLogic', 'PlacementLogic', 'ActionLogic', 'FightLogic', 'CombatLogic', 'SmashLogic', 'SmashFlight', 'DiveLogic', 'RiptideLogic', 'WindLogic', 'WindPush', 'PearlThrow', 'LiftMeter', 'CritForecast', 'Ground', 'SafeHop', 'LanceLogic', 'GearLogic', 'GearWatch','ShieldLogic', 'EscapeLogic', 'TrialLogic', 'PotionLogic', 'ThrowLogic', 'ArenaLogic', 'ArenaKits', 'ArenaLobbyMenu', 'BreakTask', 'StrikeSlot','BuildingMoves', 'GatherErrand', 'BodyMarks', 'BodyRuntime', 'BodyRuntimeTread', 'LivePlayers', 'BodyRegistry', 'EventLog', 'BodyHub', 'CompanionChat', 'CompanionStop', 'OpOutcome', 'OpRequest', 'ScriptJob', 'ServerJobs', 'ServerCrews', 'ServerKept', 'ServerPlaces', 'ServerCompanions', 'CompanionKeeper', 'PlaceOps', 'TeamOps', 'RegionDump', 'LiveShapes', 'MotorOrders', 'GotoOp', 'GatherPlanOp', 'LiveObservation', 'ArenaMatchView', 'ItemActs'].each { name ->
 
     def task = tasks.register("verify${name}", JavaExec) {
         dependsOn tasks.named('geometryVerificationClasses')

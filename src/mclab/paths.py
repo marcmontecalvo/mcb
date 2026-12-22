@@ -10,7 +10,27 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-RUNTIME = ROOT / "runtime"  # shared: toolchains and downloads for every instance
+
+
+def shared_runtime(root: Path = ROOT, env: dict | None = None) -> Path:
+    """The ``runtime`` folder every checkout of this repository shares: toolchains,
+    downloads, the gradle cache and the named instances. A linked git worktree has no
+    runtime of its own, so it uses the main checkout's (read from the worktree's
+    ``.git`` file); ``MCLAB_SHARED_RUNTIME`` overrides."""
+    env = os.environ if env is None else env
+    if env.get("MCLAB_SHARED_RUNTIME"):
+        return Path(env["MCLAB_SHARED_RUNTIME"])
+    marker = root / ".git"
+    if marker.is_file():
+        text = marker.read_text(encoding="utf-8", errors="replace").strip()
+        if text.startswith("gitdir:"):
+            gitdir = Path(text.split(":", 1)[1].strip())
+            if gitdir.parent.name == "worktrees":  # <main>/.git/worktrees/<name>
+                return gitdir.parent.parent.parent / "runtime"
+    return root / "runtime"
+
+
+RUNTIME = shared_runtime()  # toolchains and downloads for every instance
 LAB_INSTANCE = "lab"
 _INSTANCE_NAME = re.compile(r"[a-z][a-z0-9-]{0,15}")
 
@@ -60,10 +80,13 @@ def instance_paths(name: str | None, root: Path = ROOT) -> InstancePaths:
         )
     if not _INSTANCE_NAME.fullmatch(name):
         raise ValueError(f"Invalid MCLAB_INSTANCE {name!r}: use [a-z][a-z0-9-]{{0,15}}")
-    runtime = root / "runtime/instances" / name
+    runtime = shared_runtime(root) / "instances" / name
+    config_file = root / "config/instances" / f"{name}.json"
+    if not config_file.exists() and (runtime / "config.json").exists():
+        config_file = runtime / "config.json"  # made by ``mclab instance create``
     return InstancePaths(
         name,
-        root / "config/instances" / f"{name}.json",
+        config_file,
         runtime,
         runtime / "server",
         f".arena-{name}.lock",

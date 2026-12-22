@@ -7,6 +7,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 
 class InputStageTest {
+    /** Vanilla scales the keys in float: a held amount times the .98f key scale. */
+    private static double keyed(double held) {
+        return (float) held * .98f;
+    }
+
     private static InputStage.State walk(double forward, double strafe) {
         return new InputStage.State(forward, strafe, false, false, false, false, false, .3, 20, false, false,
                 false, false, false, false);
@@ -28,30 +33,31 @@ class InputStageTest {
 
     @Test
     void aStraightWalkIsTheKeyScale() {
-        assertEquals(.98, InputStage.apply(walk(1, 0)).forward(), 1e-9);
+        assertEquals(keyed(1), InputStage.apply(walk(1, 0)).forward(), 1e-9);
     }
 
     @Test
     void aPartialKeyKeepsItsSizeSoABrakingBodyCanSlowDown() {
-        assertEquals(.3 * .98, InputStage.apply(walk(.3, 0)).forward(), 1e-9);
+        assertEquals(keyed(.3), InputStage.apply(walk(.3, 0)).forward(), 1e-9);
     }
 
     @Test
     void eatingDrawingAndBlockingScaleTheKeysByAFifth() {
-        assertEquals(.98 * .2, InputStage.apply(with(walk(1, 0), false, false, true, 0)).forward(), 1e-9);
+        assertEquals(keyed(.2), InputStage.apply(with(walk(1, 0), false, false, true, 0)).forward(), 1e-9);
     }
 
     @Test
     void sneakingAndCrawlingScaleByTheSneakingSpeed() {
-        assertEquals(.98 * .3, InputStage.apply(with(walk(1, 0), true, false, false, 0)).forward(), 1e-9);
-        assertEquals(.98 * .3, InputStage.apply(with(walk(1, 0), false, true, false, 0)).forward(), 1e-9);
+        assertEquals(keyed(.3), InputStage.apply(with(walk(1, 0), true, false, false, 0)).forward(), 1e-9);
+        assertEquals(keyed(.3), InputStage.apply(with(walk(1, 0), false, true, false, 0)).forward(), 1e-9);
     }
 
     @Test
     void swiftSneakRaisesTheSneakSpeedByFifteenHundredthsPerLevelUpToFullSpeed() {
-        assertEquals(.98 * .75, InputStage.apply(with(walk(1, 0), true, false, false, 3)).forward(), 1e-9);
+        assertEquals(keyed(.75), InputStage.apply(with(walk(1, 0), true, false, false, 3)).forward(), 1e-9);
         assertEquals(.3, InputStage.sneakSpeed(0), 1e-9);
-        assertEquals(.6, InputStage.sneakSpeed(2), 1e-9);
+        // The level's modifier is a float, so level 2 is not quite .6.
+        assertEquals(.3 + (double) (.15f * 2), InputStage.sneakSpeed(2), 0);
         assertEquals(1, InputStage.sneakSpeed(5), 1e-9);
     }
 
@@ -94,7 +100,7 @@ class InputStageTest {
     @Test
     void aBodyThatRidesIsNotSlowedByUseAndNeedsNoFood() {
         var s = new InputStage.State(1, 0, false, true, false, true, true, 0, 0, false, false, false, false, false, false);
-        assertEquals(.98, InputStage.apply(s).forward(), 1e-9);
+        assertEquals(keyed(1), InputStage.apply(s).forward(), 1e-9);
     }
 
     @Test

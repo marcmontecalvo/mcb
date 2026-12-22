@@ -14,7 +14,7 @@ import java.util.Arrays;
 public final class Gliding {
     private static final double SCALE = 10430.378350470453;
     private static final float[] SIN = new float[65536];
-    private static final float RADIANS = 0.017453292f;
+    static final float RADIANS = 0.017453292f;
     private static final double DRAG_H = .99f, DRAG_V = .98f;
     private static final double GRAVITY = .08, LIFT = .1, CLIMB_LOSS = .04, TURN = .1;
     /** A wall hit at more than this much lost speed hurts, ten times over ({@code handleFallFlyingCollisions}). */
@@ -139,16 +139,19 @@ public final class Gliding {
 
     // --- per tick
 
-    /** Start of a tick: a jump pressed in the air with an elytra on begins a flight; the ground and climbing end one; the spin runs down. */
+    /** Start of a tick: a jump pressed in the air with an elytra on begins a flight; the ground and climbing end one. */
     void watch(Controls controls) {
         boolean pressed = controls.jump() && !jumpHeld;
         jumpHeld = controls.jump();
-        if (spinLeft > 0) {
-            spinLeft--;
-            if (body.horizontalCollision()) spinLeft = 0;
-        }
         if (flying && (body.onGround() || body.climbing() != null)) stop();
         if (pressed && elytra && !flying && !body.onGround() && !body.inWater() && body.climbing() == null) flying = true;
+    }
+
+    /** After the tick's move ({@code aiStep}): the spin runs down, and a wall just hit ends it at once. */
+    void unwind() {
+        if (spinLeft == 0) return;
+        spinLeft--;
+        if (body.horizontalCollision()) spinLeft = 0;
     }
 
     /** One tick of flight ({@code travelFallFlying}). */
@@ -174,8 +177,8 @@ public final class Gliding {
         float pitch = (float) body.pitch() * RADIANS;
         double lookH = Math.sqrt(look[0] * look[0] + look[2] * look[2]);
         double moveH = Math.sqrt(body.vx * body.vx + body.vz * body.vz);
-        float cos = cos(pitch);
-        double cosSq = cos * cos;
+        double lean = Math.cos(pitch); // vanilla takes the exact cosine here, not the table's
+        double cosSq = lean * lean;
         double x = body.vx, y = body.vy + GRAVITY * (-1 + cosSq * .75), z = body.vz;
         if (y < 0 && lookH > 0) {
             double f = y * -LIFT * cosSq;

@@ -10,12 +10,12 @@ public final class PotionEffects {
     /** An amplifier that means the effect is not there. */
     public static final int NONE = -1;
 
-    private static final double WALK = .1, SPRINT = .13;
-    private static final double SPEED_PER_LEVEL = .2, SLOWNESS_PER_LEVEL = .15, JUMP_PER_LEVEL = .1;
-    private static final double GRAVITY = .08, SLOW_FALL_GRAVITY = .01, AIR_DRAG = .98;
+    private static final double SPEED_PER_LEVEL = .2f, SLOWNESS_PER_LEVEL = .15f;
+    private static final float JUMP_PER_LEVEL = .1f;
+    private static final double GRAVITY = .08, SLOW_FALL_GRAVITY = .01, AIR_DRAG = .98f;
     private static final double LEVITATION_PER_LEVEL = .05, LEVITATION_PULL = .2;
     /** Depth Strider's water_movement_efficiency per level, and the drag a full efficiency walks the water at. */
-    private static final double STRIDER_PER_LEVEL = .33333334, WALK_DRAG = .54600006f;
+    private static final float STRIDER_PER_LEVEL = .33333334f, WALK_DRAG = .54600006f;
     private static final double GRACE_DRAG = .96f;
 
     private final PlayerPhysics body;
@@ -66,7 +66,7 @@ public final class PotionEffects {
     }
 
     /** The jump's push for a base already scaled by the block's factor: Jump Boost adds a tenth a level after it. */
-    double jump(double base) {
+    double jump(float base) {
         return jumpBoost >= 0 ? base + JUMP_PER_LEVEL * (jumpBoost + 1) : base;
     }
 
@@ -92,18 +92,20 @@ public final class PotionEffects {
 
     double waterDrag(double base, double grip) {
         if (dolphinsGrace) return GRACE_DRAG;
-        double efficiency = efficiency(grip);
-        return efficiency > 0 ? base + (WALK_DRAG - base) * efficiency : base;
+        float efficiency = efficiency(grip);
+        // LivingEntity.travelInWater blends in floats.
+        return efficiency > 0 ? (float) base + (WALK_DRAG - (float) base) * efficiency : base;
     }
 
     /** The swim acceleration in place of {@code base}: Depth Strider blends it toward the body's walking speed. */
     double swimSpeed(double base) {
-        return swimSpeed(base, grip(), body.sprinting() ? SPRINT : WALK);
+        return swimSpeed(base, grip(), body.baseSpeed());
     }
 
+    /** {@code walking} is the walking-speed attribute before the potion multipliers. */
     double swimSpeed(double base, double grip, double walking) {
-        double efficiency = efficiency(grip);
-        return efficiency > 0 ? base + (walking * speedFactor() - base) * efficiency : base;
+        float efficiency = efficiency(grip);
+        return efficiency > 0 ? (float) base + ((float) (walking * speedFactor()) - (float) base) * efficiency : base;
     }
 
     /** A swimmer off the ground has half the footing Depth Strider needs. */
@@ -111,7 +113,9 @@ public final class PotionEffects {
         return body.onGround() ? 1 : .5;
     }
 
-    private double efficiency(double grip) {
-        return STRIDER_PER_LEVEL * depthStrider * grip;
+    /** The water_movement_efficiency attribute (0 to 1), scaled by the footing. */
+    private float efficiency(double grip) {
+        if (depthStrider == 0) return 0;
+        return Math.min(1f, STRIDER_PER_LEVEL + STRIDER_PER_LEVEL * (depthStrider - 1)) * (float) grip;
     }
 }

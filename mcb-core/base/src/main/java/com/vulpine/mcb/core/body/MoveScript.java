@@ -46,16 +46,25 @@ public record MoveScript(Header header, List<Row> rows) {
      * The scene the body starts in, beyond blocks: worn and carried items, effects, the fall already taken and the
      * stance. {@code effects} maps a potion name (speed, slowness, jump_boost, levitation, slow_falling,
      * dolphins_grace) to its amplifier; {@code fallDistance} is the distance the body has already fallen.
-     * {@code effectTicks} maps an effect that runs out to the ticks it had left; one not in it never does.
+     * {@code useTicks} is how long a use of the held item lasts when it is the last one of its stack (32 for food),
+     * and 0 when the use goes on for as long as the key is held. {@code effectTicks} maps an effect that runs out
+     * to the ticks it had left; one not in it never does.
      */
     public record Setup(boolean elytra, int depthStrider, int riptide, int featherFalling, int food, double fallDistance,
                         java.util.Map<String, Integer> effects, boolean crawling,
-                        int soulSpeed, int swiftSneak, java.util.Map<String, Integer> effectTicks) {
-        /** A scene whose effects last past its end. */
+                        int soulSpeed, int swiftSneak, int useTicks, java.util.Map<String, Integer> effectTicks) {
+        /** A scene whose item use never runs out and whose effects last past its end. */
         public Setup(boolean elytra, int depthStrider, int riptide, int featherFalling, int food, double fallDistance,
                      java.util.Map<String, Integer> effects, boolean crawling, int soulSpeed, int swiftSneak) {
             this(elytra, depthStrider, riptide, featherFalling, food, fallDistance, effects, crawling, soulSpeed,
-                    swiftSneak, null);
+                    swiftSneak, 0, null);
+        }
+
+        /** A scene whose effects last past its end. */
+        public Setup(boolean elytra, int depthStrider, int riptide, int featherFalling, int food, double fallDistance,
+                     java.util.Map<String, Integer> effects, boolean crawling, int soulSpeed, int swiftSneak, int useTicks) {
+            this(elytra, depthStrider, riptide, featherFalling, food, fallDistance, effects, crawling, soulSpeed,
+                    swiftSneak, useTicks, null);
         }
     }
 

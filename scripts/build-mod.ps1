@@ -4,10 +4,20 @@ param([switch]$UpdateLocks)
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
-    $jdk = Get-ChildItem -LiteralPath 'runtime/toolchains/jdk' -Directory | Select-Object -First 1
+    # A linked worktree has no runtime/ of its own: its .git file points at the main
+    # checkout, whose runtime holds the JDK, the gradle cache and the Carpet jar.
+    $shared = Join-Path (Get-Location) 'runtime'
+    if ($env:MCLAB_SHARED_RUNTIME) {
+        $shared = $env:MCLAB_SHARED_RUNTIME
+    } elseif (Test-Path -LiteralPath '.git' -PathType Leaf) {
+        $gitdir = ((Get-Content -LiteralPath '.git' -Raw) -replace '^gitdir:\s*', '').Trim()
+        $shared = Join-Path (Split-Path (Split-Path (Split-Path $gitdir -Parent) -Parent) -Parent) 'runtime'
+    }
+    $env:MCLAB_SHARED_RUNTIME = $shared
+    $jdk = Get-ChildItem -LiteralPath (Join-Path $shared 'toolchains/jdk') -Directory | Select-Object -First 1
     if (-not $jdk) { throw 'Run setup first' }
     $env:JAVA_HOME = $jdk.FullName
-    $env:GRADLE_USER_HOME = Join-Path (Get-Location) 'runtime/gradle-cache'
+    $env:GRADLE_USER_HOME = Join-Path $shared 'gradle-cache'
     foreach ($project in 'mcb-core', 'mcb-body', 'mcb-lab') {
         $gradle = Join-Path (Get-Location) "$project/gradlew.bat"
         if ($UpdateLocks) {

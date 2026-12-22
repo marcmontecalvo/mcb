@@ -12,11 +12,11 @@ public final class InputStage {
     /** Attribute minecraft:sneaking_speed base value. */
     public static final double SNEAK_BASE = .3;
     /** Swift Sneak adds this much to the sneaking speed per level (leggings, levels 1 to 3); the attribute is clamped to 0..1. */
-    public static final double SWIFT_SNEAK_PER_LEVEL = .15;
+    public static final float SWIFT_SNEAK_PER_LEVEL = .15f;
     /** Every key press is scaled by this (the client's 0.98). */
-    public static final double KEY = .98;
+    public static final double KEY = .98f;
     /** Using an item (eating, drawing a bow, blocking) scales the keys by this unless the body rides. */
-    public static final double USING = .2;
+    public static final double USING = .2f;
     /** Sprinting needs more food than this (hunger 6, three drumsticks). */
     public static final int SPRINT_FOOD = 6;
     /** A forward key must reach this to start or keep a sprint (the 0.98 press passes, a sneaking one does not). */
@@ -42,7 +42,8 @@ public final class InputStage {
 
     /** The sneaking-speed attribute under {@code swiftSneakLevel}. */
     public static double sneakSpeed(int swiftSneakLevel) {
-        return Math.clamp(SNEAK_BASE + SWIFT_SNEAK_PER_LEVEL * swiftSneakLevel, 0, 1);
+        // The enchantment's modifier is a float, added to the double attribute.
+        return Math.clamp(SNEAK_BASE + (double) (SWIFT_SNEAK_PER_LEVEL * swiftSneakLevel), 0, 1);
     }
 
     /**
@@ -68,18 +69,19 @@ public final class InputStage {
     public static Result apply(State s) {
         double f = Math.clamp(s.forward(), -1, 1), l = Math.clamp(s.strafe(), -1, 1);
         boolean slow = slow(s.sneak(), s.crawling());
-        double scale = KEY;
-        if (s.using() && !s.riding()) scale *= USING;
-        if (slow) scale *= s.sneakSpeed();
-        double vf = f * scale, vl = l * scale;
-        double vlen = Math.hypot(vf, vl);
+        // the client's Vec2: every step is rounded to a float
+        float scale = (float) KEY;
+        if (s.using() && !s.riding()) scale *= (float) USING;
+        if (slow) scale *= (float) s.sneakSpeed();
+        float vf = (float) f * scale, vl = (float) l * scale;
+        float vlen = (float) Math.sqrt(vf * vf + vl * vl);
         if (vlen > 0) {
             // Square movement (modifyInputSpeedForSquareMovement): the vector may reach out to the edge of the unit
             // square in its direction, so a sneaking diagonal keeps the length of its two parts.
-            double uf = vf / vlen, ul = vl / vlen;
-            double a = Math.abs(uf), b = Math.abs(ul);
-            double ratio = b > a ? a / b : b / a;
-            double g = Math.min(vlen, Math.sqrt(1 + ratio * ratio));
+            float uf = vf * (1 / vlen), ul = vl * (1 / vlen);
+            float a = Math.abs(uf), b = Math.abs(ul);
+            float ratio = b > a ? a / b : b / a;
+            float g = Math.min(vlen, (float) Math.sqrt(1 + ratio * ratio));
             vf = uf * g;
             vl = ul * g;
         }

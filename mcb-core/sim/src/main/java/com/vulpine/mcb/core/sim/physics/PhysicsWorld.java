@@ -226,15 +226,15 @@ public final class PhysicsWorld {
                     String low = view.state(new Cell(nx, y - 1, nz));
                     if (low != null && fluid(low, lava)) {
                         double lower = ownHeight(low, lava);
-                        if (lower > 0) diff = own - (lower - 0.8888889f);
+                        if (lower > 0) diff = (float) own - ((float) lower - 0.8888889f);
                     }
                 }
             } else {
-                diff = own - height;
+                diff = (float) own - (float) height;
             }
             if (diff != 0) {
-                fx += d[0] * diff;
-                fz += d[1] * diff;
+                fx += (float) d[0] * (float) diff;
+                fz += (float) d[1] * (float) diff;
             }
         }
         double fy = 0;
@@ -261,10 +261,10 @@ public final class PhysicsWorld {
     /** The fluid-height of the cell's own water or lava (amount / 9), 0 when it holds none. */
     private double ownHeight(String state, boolean lava) {
         if (state == null || !fluid(state, lava)) return 0;
-        if (blocks.fluid(state) == (lava ? BlockTable.Fluid.LAVA : BlockTable.Fluid.WATER)) return 8 / 9.0;
+        if (blocks.fluid(state) == (lava ? BlockTable.Fluid.LAVA : BlockTable.Fluid.WATER)) return 8 / 9f;
         String level = BlockState.property(state, "level");
         int n = level == null ? 1 : Integer.parseInt(level);
-        return n >= 8 ? 8 / 9.0 : (8 - n) / 9.0;
+        return n >= 8 ? 8 / 9f : (8 - n) / 9f;
     }
 
     private boolean fluid(String state, boolean lava) {
@@ -304,10 +304,10 @@ public final class PhysicsWorld {
 
     private static double height(String state, boolean sameAbove, boolean source) {
         if (sameAbove) return 1;
-        if (source) return 8 / 9.0;
+        if (source) return 8 / 9f;
         String level = BlockState.property(state, "level");
         int n = level == null ? 1 : Integer.parseInt(level);
-        return n >= 8 ? 8 / 9.0 : (8 - n) / 9.0;
+        return n >= 8 ? 8 / 9f : (8 - n) / 9f;
     }
 
     private boolean lava(String state) {

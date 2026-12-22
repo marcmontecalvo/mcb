@@ -15,7 +15,7 @@ final class Impulses {
     /** The most a hit lifts a body standing on the ground, in blocks per tick. */
     static final double MAX_LIFT = .4;
     /** A wind charge's burst: its radius and the multiplier on the push (its damage calculator's knockback multiplier). */
-    static final double WIND_RADIUS = 1.2, WIND_MULTIPLIER = 1.22;
+    static final double WIND_RADIUS = 1.2f, WIND_MULTIPLIER = 1.22f;
 
     private final PlayerPhysics body;
     private final List<Consumer<PlayerPhysics>> queue = new ArrayList<>();
@@ -78,7 +78,7 @@ final class Impulses {
         double ex = p.x() - x, ey = p.y() + p.eye() - y, ez = p.z() - z;
         double length = Math.sqrt(ex * ex + ey * ey + ez * ez);
         if (length == 0) return;
-        double push = (1 - distance) * seen(p, x, y, z) * multiplier * (1 - resistance);
+        double push = (1 - distance) * (float) seen(p, x, y, z) * multiplier * (1 - resistance);
         p.vx += ex / length * push;
         p.vy += ey / length * push;
         p.vz += ez / length * push;

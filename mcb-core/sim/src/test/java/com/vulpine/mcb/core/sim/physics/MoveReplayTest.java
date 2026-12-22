@@ -61,7 +61,7 @@ class MoveReplayTest {
     @Test
     void anEffectRunsOutAfterTheTicksItHadLeft() {
         var start = new MoveScript.Start(.5, 64, .5, -90, true, 0, 0, 0);
-        var setup = new MoveScript.Setup(false, 0, 0, 0, 20, 0, java.util.Map.of("levitation", 1), false, 0, 0,
+        var setup = new MoveScript.Setup(false, 0, 0, 0, 20, 0, java.util.Map.of("levitation", 1), false, 0, 0, 0,
                 java.util.Map.of("levitation", 20));
         var h = new MoveScript.Header("26.3", "25", 1L, start, header().world(), "scene", null, setup);
         var rows = MoveReplay.record(h, held(30, MoveScript.Held.NONE)).rows();
@@ -73,7 +73,8 @@ class MoveReplayTest {
     void resistanceTakesAFifthOfAFallForEachLevel() {
         var still = held(30, MoveScript.Held.NONE);
         assertEquals(13, after(74, still, java.util.Map.of()).health(), 1e-9);
-        assertEquals(15.8, after(74, still, java.util.Map.of("resistance", 1)).health(), 1e-9);
+        // amplifier 1 is Resistance II
+        assertEquals(20 - 7f * 15 / 25f, after(74, still, java.util.Map.of("resistance", 1)).health(), 0);
     }
 
     @Test
@@ -202,7 +203,7 @@ class MoveReplayTest {
         var straight = MoveReplay.record(header(), held(15, WALK)).rows().get(14).seen();
         double d = Math.hypot(diagonal.x() - .5, diagonal.z() - .5), s = Math.hypot(straight.x() - .5, straight.z() - .5);
         // keys read .98 each; their diagonal is longer than one, so moveRelative cuts it to 1: forward alone keeps the .98
-        assertEquals(s / .98, d, 1e-9);
+        assertEquals(s / .98f, d, 1e-9);
     }
 
     @Test
@@ -223,6 +224,18 @@ class MoveReplayTest {
         assertEquals("SWIMMING", crawling.pose(), "crawling pose out of water");
         assertTrue(crawling.fallDistance() >= 0);
         assertTrue(plain.fallDistance() == 0);
+    }
+
+    /** One bread held down: it is eaten in its 32nd tick of use, and nothing is left to start again. */
+    @Test
+    void aFoodUseEndsWhenTheItemIsEatenAndTheWalkIsFullSpeedAgain() {
+        var setup = new MoveScript.Setup(false, 0, 0, 0, 10, 0, null, false, 0, 0, 32);
+        var h = new MoveScript.Header("26.3", "25", 1L, header().start(), header().world(), "eat", null, setup);
+        var rows = MoveReplay.record(h, held(45, EAT)).rows();
+        double eating = rows.get(31).seen().vx();
+        assertTrue(eating < .03, "still slowed on the tick the use completes: " + eating);
+        assertTrue(rows.get(32).seen().vx() > 2 * eating, "full input the tick after: " + rows.get(32).seen().vx());
+        assertTrue(rows.get(44).seen().vx() > .11, "and it stays walking while use is still held");
     }
 
     @Test
@@ -387,9 +400,9 @@ class MoveReplayTest {
     @Test
     void frozenTicksFromTheHeaderSlowTheFirstSteps() {
         var walk = held(10, WALK);
-        double free = MoveReplay.record(header(), walk).rows().get(9).seen().vz();
+        double free = MoveReplay.record(header(), walk).rows().get(9).seen().vx();
         var cold = new MoveScript.Header("26.3", "25", 1L, header().start(), header().world(), "test", new MoveScript.Gear(false, 70));
-        double slowed = MoveReplay.record(cold, walk).rows().get(9).seen().vz();
+        double slowed = MoveReplay.record(cold, walk).rows().get(9).seen().vx();
         assertTrue(slowed < free * 0.9, "half frozen walks at about three quarters: " + slowed + " vs " + free);
     }
 
@@ -409,7 +422,7 @@ class MoveReplayTest {
         return out.toString();
     }
 
-    /** Every live recording of vanilla under tests/data/moves must replay to within a thousandth, tick by tick. */
+    /** Every live recording of vanilla under tests/data/moves must replay exactly, tick by tick: vanilla mixes floats into its doubles. */
     @Test
     void everyLiveRecordingOfVanillaReplaysTickByTick() throws IOException {
         Path dir = Path.of("..", "..", "tests", "data", "moves");
@@ -420,7 +433,7 @@ class MoveReplayTest {
             for (Path file : files.filter(f -> f.toString().endsWith(".jsonl")).sorted().toList()) {
                 seen++;
                 try (var in = Files.newBufferedReader(file)) {
-                    var report = MoveReplay.replay(MoveScript.read(in), new MoveReplay.Tolerance(1e-3, 1e-3));
+                    var report = MoveReplay.replay(MoveScript.read(in), MoveReplay.Tolerance.EXACT);
                     if (report.first() != null) failures.add(file.getFileName() + ": " + report.first());
                 }
             }

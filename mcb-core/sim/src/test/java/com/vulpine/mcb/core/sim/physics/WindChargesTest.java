@@ -29,14 +29,21 @@ class WindChargesTest {
     }
 
     @Test
-    void thrownAtTheFeetItBurstsOnTheSecondTickAndLiftsTheThrower() {
+    void thrownAtTheFeetItBurstsAfterTheSecondTicksTravelAndLiftsTheThrowerOnTheThird() {
         PlayerPhysics p = standing();
         p.pitch(90);
         p.throwWindCharge();
         p.tick(Controls.STOP);
         assertEquals(64, p.y(), EPS, "the charge is still on its way down");
+        double resting = p.vy();
         p.tick(Controls.STOP);
-        assertTrue(p.y() > 64.5, "lifted by the burst a quarter block above the floor, was " + p.y());
+        // live recording windcharge-down-stand: the charge ticks after the body, so the push is in the motion
+        // at the end of this tick but the body has not moved on it yet
+        assertEquals(64, p.y(), EPS);
+        assertTrue(p.vy() > resting + .5, "pushed by the burst, was " + p.vy());
+        double pushed = p.vy();
+        p.tick(Controls.STOP);
+        assertEquals(64 + pushed, p.y(), EPS);
     }
 
     @Test

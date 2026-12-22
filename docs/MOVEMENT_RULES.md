@@ -63,7 +63,7 @@ Set through `PlayerPhysics.potions()`; amplifier 0 is level I. Every effect is o
 All trig uses the game's float sine table (`Mth.sin(d) = SIN[(int)(long)(d*10430.378350470453) & 65535]`, cos adds 16384). Look vector: `(sin(-yaw)*cos(pitch), -sin(pitch), cos(-yaw)*cos(pitch))`, positive pitch looking down, yaw 0 along +z. `PlayerPhysics.pitch(deg)` sets the pitch (no `Controls` field).
 
 - **Start:** a jump press (rising edge) in the air with an elytra worn, not on the ground, not in water, not climbing. The flight ends on the ground or a ladder; in water the swim rules run and the flight resumes after. `equipElytra`, `stop`. Pose `FALL_FLYING`. Durability is not simulated.
-- **Per tick** (`updateFallFlyingMovement`; `moveH` = horizontal speed on entry, `lookH` = horizontal look length, `c = cos(pitch)^2`):
+- **Per tick** (`updateFallFlyingMovement`; `moveH` = horizontal speed on entry, `lookH` = horizontal look length, `c = cos(pitch)^2`, the exact cosine, not the sine table):
   `y += 0.08 * (-1 + 0.75c)`; if `y < 0`: `f = -0.1*y*c`, move `(look.x*f/lookH, f, look.z*f/lookH)`; if pitch up: `f = moveH * -sin(pitch) * 0.04`, move `(-look.x*f/lookH, 3.2f, -look.z*f/lookH)`; then each horizontal axis `+= (look/lookH*moveH - axis) * 0.1`; finally `* (0.99, 0.98, 0.99)`.
 - **Wall:** after the move, `damage = (speedBefore - speedAfter) * 10 - 3`; hurts only when positive (a bump at 0.25 is free, a wall at 1.0 costs 7).
 - **Fall:** while the vertical speed is above -0.5 the fall counts at most 1 block (`checkFallDistanceAccumulation`), so a shallow glide lands free and a steep dive hurts by `FallDamage`.

@@ -8,7 +8,7 @@ replay tolerance for a committed script is 0.001 blocks and 0.001 blocks per tic
 
 ## Where things stand (2026-12-21)
 
-80 block-only, on-foot, fall and pearl scripts are recorded live under `tests/data/moves/` and replay clean (`MoveReplayTest`).
+86 block-only, on-foot, fall, fluid and pearl scripts are recorded live under `tests/data/moves/` and replay clean (`MoveReplayTest`).
 Scenarios for potions, enchantments, lava, bubble columns, climbing and soft landings are written and the
 simulator predicts them (section I); they wait for a server turn.
 Still not measured against a live body: potions and enchantments, pushes (TNT, wind charge, knockback),
@@ -62,9 +62,9 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `ready` scenario
 | fall-armor | iron boots / helmet + Feather Falling IV boots, drop 10 | armor and enchant reduction | todo |
 | fall-resistance | Resistance II drop 10 | reduction | todo |
 | fall-jump-boost | Jump Boost II drop 7 | +2 safe | todo |
-| fall-water-1, fall-water-3, fall-water-20 | water 1, 3 deep under a 20 drop | no damage, deceleration in water | part: fall-water-1 and 3 rec; 20 todo |
+| fall-water-1, fall-water-3, fall-water-20 | water 1, 3 deep under a 20 drop | no damage, deceleration in water | rec |
 | fall-slime | slime floor, drop 10, sneak and no sneak | bounce velocities, no damage | rec (with and without sneak) |
-| fall-hay, fall-honey, fall-cobweb, fall-powder-snow, fall-scaffolding, fall-vine, fall-ladder, fall-berries | each block, drop 8 | damage multiplier or cancel | part: fall-honey, fall-hay, fall-cobweb, fall-powder-snow, fall-scaffolding, fall-vine, fall-berries rec; fall-ladder todo |
+| fall-hay, fall-honey, fall-cobweb, fall-powder-snow, fall-scaffolding, fall-vine, fall-ladder, fall-berries | each block, drop 8 | damage multiplier or cancel | rec |
 | fall-bed | bed (0.5 multiplier, bounce) | damage x0.5 | rec |
 | cliff-walk-off | sprint off a 6 block cliff | arc, landing tick, damage | rec (ends before natural regeneration, which the simulator does not model) |
 
@@ -78,9 +78,9 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `ready` scenario
 | water-surface | jump held from the bottom | swim up 0.04, surface tick | rec |
 | water-exit-bank | swim into a 1 block bank, forward | bank hop 0.3 | rec (water-bank-jump) |
 | water-exit-jump | jump out on a 2 block bank | | todo |
-| water-eyes-under | sprint under a 2 block ceiling pool | sprint kept | todo |
+| water-eyes-under | sprint under a 2 block ceiling pool | sprint kept | rec |
 | shallow-wade | 1 deep water, walk and sprint | wade speed, sprint stops | rec (water-shallow) |
-| flowing-water | walk with and against a current 7 long | 0.014 push, drift | todo |
+| flowing-water | walk with and against a current 7 long | 0.014 push, drift | rec |
 | bubble-up / bubble-down | soul sand and magma columns, 6 high | 0.06 / -0.03 per cell, top cell | todo |
 | lava-walk, lava-swim, lava-sink | lava pools 1, 3 and 4 deep | lava travel, lava jump, sink | ready |
 | depth-strider-1..3 | boots, swim 20 | efficiency e = n/3 | todo |
@@ -97,7 +97,7 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `ready` scenario
 | soul-sand-walk, soul-sand-sprint | soul sand floor | factor 0.4 | rec (and jump) |
 | soul-speed-1..3 | soul sand, boots Soul Speed | no slowdown, +0.0405 per level | todo |
 | honey-walk, honey-jump | honey floor | factor 0.4, jump 0.5 | rec (and sprint) |
-| honey-wall-slide | sprint into a honey side while falling | -0.05 slide | todo |
+| honey-wall-slide | sprint into a honey side while falling | -0.05 slide | rec |
 | cobweb-walk | through cobweb | stuck multiplier (0.25, 0.05, 0.25) | rec |
 | berry-bush-walk | sweet berry bush | stuck (0.8, 0.75, 0.8) | ready |
 | powder-snow-bare, powder-snow-boots | walk into a column, bare and in leather boots | stuck, sink, freeze counter | rec |

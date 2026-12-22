@@ -11,7 +11,6 @@ through the simulator with:
 """
 
 import argparse
-from datetime import UTC, datetime
 
 from live_common import at, call, feet_cell, kit, results_folder
 from move_scenarios_effects import SCENARIOS as EFFECT_SCENARIOS
@@ -21,7 +20,7 @@ from move_scenarios_items import absolute_act
 from mclab.companion_body import end_session, open_bridge, start_session
 from mclab.paths import ROOT
 from mclab.recorder import exclusive_arena
-from mclab.run_launch import script_run
+from mclab.run_launch import new_run_folder, script_run
 
 
 def hold(ticks, **keys):
@@ -186,14 +185,23 @@ REST_TRIES = 40  # 200 ticks: a body not at rest by then is not going to be
 
 
 def settle(bridge, name):
-    """Wait for the body to come to rest where the kit put it: ready and not moving."""
+    """Wait for the body to come to rest where the kit put it. ``move_record`` needs it
+    ready; one still bobbing in water after the whole wait is recorded as it is, since
+    the recording starts from the live position and velocity. One still travelling
+    across the pad is not at a start."""
     state, position, last = {}, None, None
     for _ in range(REST_TRIES):
         state = bridge.ticks(REST_TICKS)
-        position = (state.get("body") or {}).get("position")
+        last, position = position, (state.get("body") or {}).get("position")
         if state.get("body_state") == "ready" and position and position == last:
             return
-        last = position
+    if (
+        state.get("body_state") == "ready"
+        and position
+        and last
+        and (position[0], position[2]) == (last[0], last[2])
+    ):
+        return
     raise RuntimeError(
         f"{name}: the body never came to rest "
         f"(body {state.get('body_state')} at {position})"
@@ -224,8 +232,7 @@ def main() -> int:
     args = parser.parse_args()
     folder = results_folder()
     folder.mkdir(parents=True, exist_ok=True)
-    out = ROOT / "results/moves" / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out.mkdir(parents=True, exist_ok=True)
+    out = new_run_folder(ROOT / "results/moves")
     with exclusive_arena():
         bridge = open_bridge(folder)
         body = None

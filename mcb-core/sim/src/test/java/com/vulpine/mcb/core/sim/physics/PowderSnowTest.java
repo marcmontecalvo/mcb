@@ -47,7 +47,7 @@ class PowderSnowTest {
         double before = player.y();
         run(1, Controls.STOP);
         // (0 - gravity) * drag, then scaled by the 1.5 vertical stuck factor: the body creeps down
-        assertEquals(-.08 * .98 * 1.5, player.y() - before, 1e-9);
+        assertEquals(-.08 * .98f * 1.5, player.y() - before, 1e-9);
     }
 
     @Test
@@ -227,12 +227,12 @@ class PowderSnowTest {
         pit(70);
         player = new PlayerPhysics(terrain, .5, 60, .5);
         var snow = player.powderSnow();
-        assertEquals(1, snow.speedFactor(), 0);
+        assertEquals(0, snow.speedBonus(), 0);
         snow.ticksFrozen(70);
-        assertEquals(.75, snow.speedFactor(), 1e-12);
+        assertEquals(-.025f, snow.speedBonus(), 0);
         snow.ticksFrozen(140);
-        assertEquals(.5, snow.speedFactor(), 1e-12);
+        assertEquals(-.05f, snow.speedBonus(), 0);
         snow.ticksFrozen(500);
-        assertEquals(.5, snow.speedFactor(), 1e-12);
+        assertEquals(-.05f, snow.speedBonus(), 0);
     }
 }

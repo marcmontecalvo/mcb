@@ -14,9 +14,9 @@ import org.junit.jupiter.api.Test;
 /** The numbers are the 26.3 game's: block properties, Entity.move, LivingEntity.travel, HoneyBlock, SlimeBlock, BubbleColumnBlock, FlowingFluid. */
 class BlockEffectsTest {
     private static final double TOLERANCE = 1e-9;
-    private static final double GRAVITY = .08, DRAG = .98;
+    private static final double GRAVITY = .08, DRAG = .98f;
     /** The client scales the movement keys by 0.98 before they reach travel. */
-    private static final double KEYS = .98;
+    private static final double KEYS = .98f;
 
     private final MemoryWorld world = new MemoryWorld();
     private final PhysicsWorld terrain = new PhysicsWorld(world, ShapeTable.vanilla(), BlockTable.vanilla());
@@ -50,22 +50,22 @@ class BlockEffectsTest {
 
     @Test
     void stoneKeepsTheDefaultSlipperiness() {
-        assertEquals(.2 * .6 * .91, afterOneStep("minecraft:stone"), TOLERANCE);
+        assertEquals(.2 * (.6f * .91f), afterOneStep("minecraft:stone"), TOLERANCE);
     }
 
     @Test
     void iceAndPackedIceSlipAt98() {
-        assertEquals(.2 * .98 * .91, afterOneStep("minecraft:ice"), TOLERANCE);
+        assertEquals(.2 * (.98f * .91f), afterOneStep("minecraft:ice"), TOLERANCE);
     }
 
     @Test
     void packedIceSlipsLikeIce() {
-        assertEquals(.2 * .98 * .91, afterOneStep("minecraft:packed_ice"), TOLERANCE);
+        assertEquals(.2 * (.98f * .91f), afterOneStep("minecraft:packed_ice"), TOLERANCE);
     }
 
     @Test
     void blueIceSlipsAt989() {
-        assertEquals(.2 * .989 * .91, afterOneStep("minecraft:blue_ice"), TOLERANCE);
+        assertEquals(.2 * (.989f * .91f), afterOneStep("minecraft:blue_ice"), TOLERANCE);
     }
 
     @Test
@@ -74,15 +74,15 @@ class BlockEffectsTest {
         player.tick(forward());
         // Entity.getFrictionInfluencedSpeed: 0.1 * 0.21600002 / 0.98^3 on the keys (the block's own friction, as the
         // live recording of ice shows), then the friction of the same tick (0.98 * 0.91)
-        double block = .98;
-        assertEquals(KEYS * .1 * 0.21600002 / (block * block * block) * block * .91, player.vx(), TOLERANCE);
+        float block = .98f;
+        assertEquals(KEYS * .1f * (0.21600002f / (block * block * block)) * (block * .91f), player.vx(), TOLERANCE);
     }
 
     @Test
     void stonePushIsTheBareWalkingSpeed() {
         floor("minecraft:stone");
         player.tick(forward());
-        assertEquals(KEYS * .1 * .6 * .91, player.vx(), TOLERANCE);
+        assertEquals(KEYS * .1f * (.6f * .91f), player.vx(), TOLERANCE);
     }
 
     @Test
@@ -91,7 +91,7 @@ class BlockEffectsTest {
         player.place(.5, 66, .5);
         player.velocity(.2, .5, 0);
         player.tick(Controls.STOP);
-        assertEquals(.2 * .91, player.vx(), TOLERANCE);
+        assertEquals(.2 * .91f, player.vx(), TOLERANCE);
     }
 
     // ---- slime ---------------------------------------------------------------------------------------
@@ -102,7 +102,7 @@ class BlockEffectsTest {
         player.velocity(.2, 0, 0);
         player.tick(Controls.STOP);
         double vyAfter = (0 - GRAVITY) * DRAG;
-        double slowed = .2 * .8 * .91 * (.4 + Math.abs(vyAfter) * .2);
+        double slowed = .2 * (.8f * .91f) * (.4 + Math.abs(vyAfter) * .2);
         assertEquals(slowed, player.vx(), TOLERANCE);
     }
 
@@ -111,7 +111,7 @@ class BlockEffectsTest {
         floor("minecraft:slime_block");
         player.velocity(.2, 0, 0);
         player.tick(Controls.STOP.withSneak(true));
-        assertTrue(player.vx() > .2 * .8 * .91 * .5);
+        assertTrue(player.vx() > .2 * (.8f * .91f) * .5);
     }
 
     @Test
@@ -162,7 +162,7 @@ class BlockEffectsTest {
         floor("minecraft:honey_block");
         run(2, Controls.STOP);
         player.tick(Controls.STOP.withJump(true));
-        assertEquals((.42 * .5 - GRAVITY) * DRAG, player.vy(), TOLERANCE);
+        assertEquals((.42f * .5f - GRAVITY) * DRAG, player.vy(), TOLERANCE);
     }
 
     @Test
@@ -170,7 +170,7 @@ class BlockEffectsTest {
         floor("minecraft:honey_block");
         player.velocity(.2, 0, 0);
         player.tick(Controls.STOP);
-        assertEquals(.2 * .4 * .6 * .91, player.vx(), TOLERANCE);
+        assertEquals(.2 * .4f * (.6f * .91f), player.vx(), TOLERANCE);
     }
 
     @Test
@@ -213,7 +213,7 @@ class BlockEffectsTest {
         floor("minecraft:soul_sand");
         player.velocity(.2, 0, 0);
         player.tick(Controls.STOP);
-        assertEquals(.2 * .4 * .6 * .91, player.vx(), TOLERANCE);
+        assertEquals(.2 * .4f * (.6f * .91f), player.vx(), TOLERANCE);
     }
 
     @Test
@@ -221,7 +221,7 @@ class BlockEffectsTest {
         floor("minecraft:soul_sand");
         player.soulSpeed(1);
         player.tick(forward());
-        assertEquals(KEYS * (.1 + .0405) * .6 * .91, player.vx(), TOLERANCE);
+        assertEquals(KEYS * (float) (.1f + (double) .0405f) * (.6f * .91f), player.vx(), TOLERANCE);
     }
 
     @Test
@@ -229,7 +229,7 @@ class BlockEffectsTest {
         floor("minecraft:soul_soil");
         player.soulSpeed(3);
         player.tick(forward());
-        assertEquals(KEYS * (.1 + .0615) * .6 * .91, player.vx(), TOLERANCE);
+        assertEquals(KEYS * (float) (.1f + (double) (.0405f + .0105f * 2)) * (.6f * .91f), player.vx(), TOLERANCE);
     }
 
     @Test
@@ -237,7 +237,7 @@ class BlockEffectsTest {
         floor("minecraft:stone");
         player.soulSpeed(3);
         player.tick(forward());
-        assertEquals(KEYS * .1 * .6 * .91, player.vx(), TOLERANCE);
+        assertEquals(KEYS * .1f * (.6f * .91f), player.vx(), TOLERANCE);
     }
 
     @Test
@@ -245,7 +245,7 @@ class BlockEffectsTest {
         floor("minecraft:soul_sand");
         player.soulSpeed(1);
         player.tick(forward().withSprint(true));
-        assertEquals(KEYS * (.1 + .0405) * 1.3 * .6 * .91, player.vx(), 1e-6);
+        assertEquals(KEYS * (.1f + .0405) * 1.3 * (.6f * .91f), player.vx(), 1e-6);
     }
 
     // ---- bubble columns ------------------------------------------------------------------------------

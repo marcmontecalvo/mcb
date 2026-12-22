@@ -24,7 +24,7 @@ public final class FallDamage {
     public static final double SAFE_FALL = 3;
     /** calculateFallDamage adds this before flooring: float drift in the summed fall must not hide a whole block. */
     private static final double DRIFT = 1e-6;
-    private static final double MAX_PROTECTION = 20, PROTECTION_POINT = 1 / 25.0, RESISTANCE_LEVEL = .2;
+    private static final int MAX_PROTECTION = 20, FULL_ABSORB = 25, RESISTANCE_LEVEL = 5;
     private static final String PROTECTION = "minecraft:protection", FEATHER_FALLING = "minecraft:feather_falling";
     private static final int PROTECTION_PER_LEVEL = 1, FEATHER_FALLING_PER_LEVEL = 3;
 
@@ -101,9 +101,12 @@ public final class FallDamage {
         }
         double raw = Math.floor((distance + DRIFT - body.safeFall()) * factor * body.multiplier());
         if (raw <= 0) return 0;
-        double afterResistance = raw * Math.max(0, 1 - RESISTANCE_LEVEL * body.resistance());
-        double points = Math.max(0, Math.min(MAX_PROTECTION, body.protection()));
-        return afterResistance * (1 - points * PROTECTION_POINT);
+        // LivingEntity.getDamageAfterMagicAbsorb and CombatRules, in the game's floats: health is a float, so the loss
+        // has to round the way the game's does.
+        float hurt = (float) raw;
+        hurt = hurt * Math.max(0, FULL_ABSORB - RESISTANCE_LEVEL * body.resistance()) / FULL_ABSORB;
+        float points = Math.max(0, Math.min(MAX_PROTECTION, body.protection()));
+        return hurt * (1f - points / FULL_ABSORB);
     }
 
     /** A loss of {@code hp} leaves the body at {@link #HEALTH_FLOOR} or above; a harmless fall always does. */

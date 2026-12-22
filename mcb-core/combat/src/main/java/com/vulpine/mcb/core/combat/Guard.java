@@ -149,6 +149,21 @@ public final class Guard {
                 || (nearest.type().equals(CREEPER) && nearest.distance() < CREEPER_SWELL);
     }
 
+    /** Blocks per tick a zombie-speed chaser (vanilla 0.23 attribute, about 4.3 blocks a second) covers. */
+    static final double CHASE_PACE = 4.317 / 20.0;
+
+    /**
+     * A run away: a held ender pearl is thrown when the nearest threat keeps up and the throw gains ground
+     * ({@link Pearls#escape}), the rest is the sprint.
+     */
+    static GuardAction escape(Situation s, List<Threat> seen, String reason) {
+        int pearls = s.inventory().count("minecraft:ender_pearl");
+        Pearls.Hop hop = pearls <= 0 ? null
+                : Pearls.escape(seen.get(0).distance(), CHASE_PACE, Pursuit.SPRINT_SPEED / 20.0, s.vitals().health(), pearls);
+        if (hop == null) return GuardAction.of(Kind.ESCAPE, reason, null, seen);
+        return new GuardAction(Kind.ESCAPE, reason + ", throwing a pearl", null, null, null, null, null, seen, null, true);
+    }
+
     public static GuardAction decide(Situation s, DefensePolicy policy) {
         List<Threat> seen = threats(s.seen(), s.position(), policy, s.inventory(), s.loyal());
         if (seen.isEmpty()) return GuardAction.of(Kind.NONE, "no threat near", null, List.of());
@@ -164,7 +179,7 @@ public final class Guard {
             if (ally != null) return GuardAction.of(Kind.REGROUP, hurt + ": staying with " + ally.name(), ally.position(), seen);
             if (base != null) return GuardAction.of(Kind.SHELTER, hurt + ": going home", base, seen);
             if (s.canBurrow() && (s.night() || s.canHeal())) return GuardAction.of(Kind.BURROW, hurt + ": hiding in a hole", null, seen);
-            return GuardAction.of(Kind.ESCAPE, hurt + " and nowhere to hide: running", null, seen);
+            return escape(s, seen, hurt + " and nowhere to hide: running");
         }
 
         for (Threat t : seen) {
@@ -210,13 +225,13 @@ public final class Guard {
         if (base != null) return GuardAction.of(Kind.SHELTER, unarmed + ": going home", base, seen);
         boolean pressed = pressed(s, seen);
         if (!s.night()) {
-            if (pressed) return GuardAction.of(Kind.ESCAPE, unarmed + ": running", null, seen);
+            if (pressed) return escape(s, seen, unarmed + ": running");
             return GuardAction.of(Kind.WALK_AWAY, unarmed + ": walking away", null, seen);
         }
         if (s.canBurrow() && !(seen.get(0).type().equals(CREEPER) && pressed)) {
             return GuardAction.of(Kind.BURROW, unarmed + ": hiding in a hole", null, seen);
         }
-        return GuardAction.of(Kind.ESCAPE, unarmed + " and nowhere to hide: running", null, seen);
+        return escape(s, seen, unarmed + " and nowhere to hide: running");
     }
 
     /** Best weapon first, then nearest; a stocked item that is no melee weapon is a fault. */

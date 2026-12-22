@@ -4,7 +4,7 @@ import com.vulpine.mcb.body.FallDamage;
 
 /**
  * The ender pearl as a way across ground or away from a chaser (pure). The flight is the game's: thrown at 1.5 along the
- * look, each tick it moves, then drags by .99 and sinks .03 (the same numbers as the simulator's {@code EnderPearls}).
+ * look; each tick it sinks .03, drags by .99, then moves (the simulator's {@code EnderPearls}, measured live).
  * What the body spends is 5 health and the use cooldown, so a pearl is taken only when it saves ticks worth that.
  */
 public final class Pearls {
@@ -15,6 +15,8 @@ public final class Pearls {
     public static final double DAMAGE = 5;
     /** Eye height above the feet: how far below the eye level ground lies. */
     public static final double EYE = 1.62;
+    /** A thrown pearl starts this far under the eye. */
+    public static final double SPAWN_BELOW_EYE = 0.1;
     /** Ticks from the decision to the throw leaving the hand: the look turned and the pearl selected. */
     public static final double SETUP_TICKS = 6;
     /** Ticks a pearl must save over the walk to be worth 5 health and its cooldown. */
@@ -55,15 +57,17 @@ public final class Pearls {
         double vx = POWER * Math.cos(rad);
         double vy = -POWER * Math.sin(rad);
         double x = 0;
-        double y = 0;
+        double y = -SPAWN_BELOW_EYE;
         int ticks = 0;
         while (ticks < MAX_TICKS) {
+            // the game's tick (live recordings): gravity, then drag, then the ray along the new velocity; a hit ends the
+            // flight where the pearl stood before that step
+            vy = (vy - GRAVITY) * DRAG;
+            vx *= DRAG;
+            ticks++;
+            if (y + vy <= -drop && vy < 0) break;
             x += vx;
             y += vy;
-            ticks++;
-            vx *= DRAG;
-            vy = vy * DRAG - GRAVITY;
-            if (y <= -drop && vy < 0) break;
         }
         return new Flight(pitch, x, ticks);
     }

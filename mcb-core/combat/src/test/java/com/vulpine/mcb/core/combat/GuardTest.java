@@ -415,6 +415,30 @@ class GuardTest {
     }
 
     @Test
+    void anEscapeFromAChaserThatKeepsUpThrowsAPearlWhenOneIsHeld() {
+        Sighting chaser = mob("zombie", 4.5, "z");
+        GuardAction plain = sit().seen(chaser).night(false).decide();
+        assertEquals(Kind.ESCAPE, plain.kind());
+        assertFalse(plain.pearl(), "no pearl held");
+        GuardAction pearled = sit().seen(chaser).night(false).inventory(kit("ender_pearl")).decide();
+        assertEquals(Kind.ESCAPE, pearled.kind());
+        assertTrue(pearled.pearl());
+        assertTrue(pearled.reason().contains("pearl"), pearled.reason());
+        // a pearl costs 5 health: too hurt to spend it, the run goes on without
+        GuardAction hurt = sit().seen(chaser).night(false).health(8.0).canHeal(false).canBurrow(false)
+                .inventory(kit("ender_pearl")).decide();
+        assertEquals(Kind.ESCAPE, hurt.kind());
+        assertFalse(hurt.pearl());
+    }
+
+    @Test
+    void aWalkAwayIsNeverAPearl() {
+        GuardAction action = sit().seen(mob("zombie", 12.5, "z")).night(false).inventory(kit("ender_pearl")).decide();
+        assertEquals(Kind.WALK_AWAY, action.kind());
+        assertFalse(action.pearl());
+    }
+
+    @Test
     void aWardenOrBossInViewMeansEscapeWhateverItHolds() {
         GuardAction action = sit().seen(mob(), mob("warden", 10.5, "w")).inventory(kit("netherite_sword")).decide();
         assertEquals(Kind.ESCAPE, action.kind());

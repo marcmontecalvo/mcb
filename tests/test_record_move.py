@@ -274,6 +274,31 @@ def test_a_body_that_never_comes_to_rest_fails_with_the_scenario_and_its_state()
     assert bridge.waits == rm.REST_TRIES
 
 
+def test_a_ready_body_still_bobbing_in_water_is_recorded_as_it_is():
+    rm = load()
+    # The recording starts from the live position and velocity, so only readiness is required.
+    bobbing = [("ready", 79.6 + 0.01 * (i % 2)) for i in range(rm.REST_TRIES)]
+    bridge = Settling(*bobbing)
+    rm.settle(bridge, "riptide-1")
+    assert bridge.waits == rm.REST_TRIES
+
+
+def test_a_ready_body_still_travelling_is_not_recorded():
+    rm = load()
+
+    # A body left gliding by the scene before moves across the pad: that is not a start.
+    class Gliding(Settling):
+        def ticks(self, _duration):
+            self.waits += 1
+            return {
+                "body_state": "ready",
+                "body": {"position": [990.5, 100.0, 988.5 + self.waits]},
+            }
+
+    with pytest.raises(RuntimeError, match=r"glide-climb"):
+        rm.settle(Gliding(("ready", 100.0)), "glide-climb")
+
+
 def test_effects_are_given_only_once_the_body_rests(monkeypatch):
     rm = load()
     calls = []
