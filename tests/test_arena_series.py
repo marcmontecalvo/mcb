@@ -432,3 +432,61 @@ def test_roles_are_name_role_pairs_and_bad_ones_are_refused():
     ):
         with pytest.raises(ValueError, match=says):
             runs.parse_role_specs(bad)
+
+
+def test_a_team_kit_spec_is_a_team_and_a_kit_each():
+    assert runs.parse_kit_specs(["red=tank", " Blue = Archer "], what="team") == {
+        "red": "tank",
+        "Blue": "archer",
+    }
+    assert runs.parse_kit_specs(None, what="team") == {}
+    for bad in ("red", "=tank", "red=", "red=tank,blue"):
+        with pytest.raises(ValueError, match="team"):
+            runs.parse_kit_specs([bad], what="team")
+    with pytest.raises(ValueError, match="twice"):
+        runs.parse_kit_specs(["red=tank", "RED=archer"], what="team")
+
+
+def test_each_team_is_dressed_in_its_own_library_kit():
+    kits = runs.kits_request(["red=tank", "blue=archer"], [], TEAMS)
+
+    assert kits == {"mode": "per_team", "team_kits": {"red": "tank", "blue": "archer"}}
+
+
+def test_a_team_without_a_kit_gets_the_mods_default_fighter():
+    kits = runs.kits_request(["red=tank"], [], TEAMS)
+
+    assert kits["team_kits"] == {"red": "tank", "blue": "fighter"}
+
+
+def test_each_player_can_be_dressed_alone_and_the_rest_play_the_fighter():
+    kits = runs.kits_request([], ["Ann=archer"], TEAMS)
+
+    assert kits == {
+        "mode": "class_picker",
+        "player_choices": {"MCBot": "fighter", "Ann": "archer", "mcbot2": "fighter"},
+    }
+
+
+def test_no_kit_given_asks_for_no_dressing():
+    assert runs.kits_request([], [], TEAMS) is None
+
+
+def test_a_kit_for_a_team_or_player_not_in_the_match_is_refused():
+    with pytest.raises(ValueError, match="green is not a team"):
+        runs.kits_request(["green=tank"], [], TEAMS)
+    with pytest.raises(ValueError, match="Bob is not in the match"):
+        runs.kits_request([], ["Bob=tank"], TEAMS)
+    with pytest.raises(ValueError, match="teams"):
+        runs.kits_request(["red=tank"], [], None)
+
+
+def test_team_kits_and_player_kits_do_not_mix():
+    with pytest.raises(ValueError, match="not both"):
+        runs.kits_request(["red=tank"], ["Ann=archer"], TEAMS)
+
+
+def test_a_waves_match_can_dress_its_players_one_by_one():
+    kits = runs.kits_request([], ["Ann=archer"], None, ["MCBot", "Ann"])
+
+    assert kits["player_choices"] == {"MCBot": "fighter", "Ann": "archer"}

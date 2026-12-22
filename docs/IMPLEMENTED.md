@@ -1435,3 +1435,13 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Stop an inspection hold.** A run started with `--inspect` or `--stage` holds the world until `<run folder>/STOP` exists. The live view shows "Stop and release the world" while the run's stage is `staged` or `inspection`; it posts `/api/release`, which accepts only a folder directly under `results/companion` whose progress is in a hold stage, and writes `STOP`.
 - **Schematic convert and run delete.** The History tab converts a `.litematic` through `/api/convert` and shows size, materials and flags; an opened recent run has "Delete this run" (`/api/delete`; folders cited in docs are kept).
 - **Verified.** `tests/test_dashboard.py -k release_hold`, `ui/src/model.test.ts`, `ui/src/forms.test.ts`; live: Arena duel started from the React UI on its own instance, red won in 13.9 s.
+
+## Enchantments in combat and gear choice (December 22)
+
+- **Own gear.** `Weapons.landed` prices Sharpness, Smite, Bane of Arthropods, Breach, Density, Wind Burst and now Fire Aspect
+  (4 s of burn a level at 1 damage a second, past armor, nothing on `Profiles.FIRE_IMMUNE`). `GearLogic` (the armor dresser)
+  ranks pieces by threat-aware protection (Protection, Fire, Blast, Projectile, Feather Falling) and Unbreaking.
+- **An opponent's gear.** The body reads another's armor as a player does: points and toughness from the bars, and the enchant
+  glint of each worn piece, not its levels. `Armor.seen` assumes Protection IV (4) for each glinting piece, so a bot weighs
+  a glinting diamond foe as heavier than a plain one without knowing the exact enchant. Tests: `ArmorTest`, `WeaponsTest`.
+- Not yet priced: bow, crossbow and trident enchantments, Feather Falling in fall pricing.

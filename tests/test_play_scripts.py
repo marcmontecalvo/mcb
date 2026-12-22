@@ -364,3 +364,40 @@ def test_combat_trials_refuse_a_material_before_they_start(capsys):
     with pytest.raises(SystemExit):
         main(["--weapons", "armor", "--mobs", "zombie", "--armor", "stone"])
     assert "armor material" in capsys.readouterr().err
+
+
+def test_a_hunt_dresses_each_team_in_its_own_library_kit(tmp_path, monkeypatch):
+    main, seen, _ = _hunt(tmp_path, monkeypatch)
+    teams = ["--arena", "duel", "--mode", "teams", "--out", str(tmp_path),
+             "--team", "red=MCBot,Ann", "--team", "blue=Bob"]  # fmt: skip
+
+    assert main([*teams, "--team-kit", "red=tank", "--team-kit", "blue=archer"]) == 0
+
+    assert seen["kits"] == {
+        "mode": "per_team",
+        "team_kits": {"red": "tank", "blue": "archer"},
+    }
+    assert seen["kit"] is None  # the mod's dressing is not dressed over afterwards
+    assert main(teams) == 0
+    assert seen["kits"] is None and seen["kit"] is not None
+
+
+def test_a_hunt_dresses_a_player_alone(tmp_path, monkeypatch):
+    main, seen, _ = _hunt(tmp_path, monkeypatch)
+
+    base = ["--arena", "vault", "--waves", "mixed-10", "--out", str(tmp_path)]
+    code = main([*base, "--players", "MCBot", "Ann", "--player-kit", "Ann=archer"])
+
+    assert code == 0
+    assert seen["kits"]["player_choices"] == {"MCBot": "fighter", "Ann": "archer"}
+
+
+def test_a_hunt_refuses_a_kit_for_a_team_that_is_not_playing(
+    tmp_path, monkeypatch, capsys
+):
+    main, _, _ = _hunt(tmp_path, monkeypatch)
+
+    with pytest.raises(SystemExit):
+        main(["--arena", "duel", "--mode", "teams", "--team", "red=Ann",
+              "--team", "blue=Bob", "--team-kit", "green=tank"])  # fmt: skip
+    assert "green is not a team" in capsys.readouterr().err
