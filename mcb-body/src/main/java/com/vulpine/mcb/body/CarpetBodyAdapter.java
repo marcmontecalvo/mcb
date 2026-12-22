@@ -268,7 +268,8 @@ public final class CarpetBodyAdapter {
         // need the key held (Baritone holds jump in water and on ladders). Live run
         // 20261030T200723012823Z R1: a swimmer sank 2.5 blocks under its route.
         var body = player();
-        boolean hold = control.jump() && body != null && (body.isInWater() || body.onClimbable());
+        boolean hold = control.jump() && body != null
+                && InputStage.jumpHeld(body.isInWater(), body.isInLava(), body.onClimbable());
         pack.start(EntityPlayerActionPack.ActionType.JUMP, !control.jump() ? null
                 : hold ? EntityPlayerActionPack.Action.continuous() : EntityPlayerActionPack.Action.once());
         if (control.mine()) {

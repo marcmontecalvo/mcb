@@ -107,4 +107,12 @@ class InputStageTest {
         assertEquals(InputStage.apply(walk(1, 1)).strafe(), diagonal.strafe() * InputStage.KEY, 1e-9);
         assertEquals(result.sprint(), fed.sprint());
     }
+
+    @Test
+    void jumpIsHeldInLiquidsAndOnLaddersAndPressedOnceOnLand() {
+        assertTrue(InputStage.jumpHeld(true, false, false), "water");
+        assertTrue(InputStage.jumpHeld(false, true, false), "lava");
+        assertTrue(InputStage.jumpHeld(false, false, true), "ladder");
+        assertFalse(InputStage.jumpHeld(false, false, false), "dry land");
+    }
 }

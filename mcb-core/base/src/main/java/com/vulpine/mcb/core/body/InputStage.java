@@ -47,6 +47,14 @@ public final class InputStage {
         return Math.clamp(SNEAK_BASE + amount, 0, 1);
     }
 
+    /**
+     * Whether a wanted jump is the key held down, not one press: a player holds it to swim up (water or lava) and to climb;
+     * one press jumps only off the ground.
+     */
+    public static boolean jumpHeld(boolean inWater, boolean inLava, boolean onClimbable) {
+        return inWater || inLava || onClimbable;
+    }
+
     /** Whether the body crawls or crouches, which slows its keys (LocalPlayer.isMovingSlowly). */
     public static boolean slow(boolean sneak, boolean crawling) { return sneak || crawling; }
 
