@@ -508,6 +508,12 @@ def pearls():
         pitch=-40,
         radius=70,
     )
+    # through a pool: a pearl in water keeps 0.8 of its speed a tick, not 0.99
+    out["pearl-water"] = scene(
+        {"place": pool(4, z0=2, z1=9)},
+        [hold(IDLE), hold(1, act="ender_pearl"), hold(80), hold(IDLE)],
+        pitch=25,
+    )
     return out
 
 

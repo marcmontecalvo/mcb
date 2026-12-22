@@ -160,9 +160,13 @@ public class Mover {
             wantZ = kept[1];
         }
         double[] d = collide(wantX, wantY, wantZ);
-        x += d[0];
-        y += d[1];
-        z += d[2];
+        // Entity.move: a move cut down to next to nothing leaves the body where it is, but still counts as a collision
+        double went = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
+        if (went > 1e-7 || wantX * wantX + wantY * wantY + wantZ * wantZ - went < 1e-7) {
+            x += d[0];
+            y += d[1];
+            z += d[2];
+        }
         movedY = d[1];
         boolean hitX = Math.abs(d[0] - wantX) > Aabb.EPSILON, hitZ = Math.abs(d[2] - wantZ) > Aabb.EPSILON;
         boolean hitY = Math.abs(d[1] - wantY) > Aabb.EPSILON;
