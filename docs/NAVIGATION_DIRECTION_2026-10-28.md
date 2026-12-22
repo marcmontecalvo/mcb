@@ -6,6 +6,8 @@ older document disagrees with it, this one wins. See
 [Superseded and legacy documents](#superseded-and-legacy-documents). When you touch
 an older document during normal work, bring it into line with this one (or mark
 the conflicting section legacy) rather than leaving two answers in the repo.
+Older documents named below that are no longer here are in git history:
+`git show 33cf79c6:docs/<name>`.
 
 Prepared from a review of the docs and `route_search.py`, `terrain_route.py`,
 `terrain_steps.py`, `navigation_segmented.py` and `water_movement.py` at the

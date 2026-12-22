@@ -93,7 +93,7 @@ Early runs used `red` vs `blue` on `crossroads`. Inspecting [`arenas/crossroads.
 
 ## 6. Root-Cause Diagnosis: Why Coordination Still Lost 1–5 in Symmetric PvP & Took 2.7× Damage in Raids
 
-Inspecting [`src/mclab/companion_attack.py`](../src/mclab/companion_attack.py) lines 388–398 alongside the symmetric PvP damage logs exposed the exact failure mechanism:
+Inspecting the since deleted Python `companion_attack.py`, lines 388–398, alongside the symmetric PvP damage logs exposed the exact failure mechanism:
 
 1. **`focus` is a hard override that bypasses `PRESS_GAP` self-defense (`companion_attack.py:389-397`):**
    - In `pvp-sym-red-on`, Red's coordinator issued `focus MCBot4` on 100% of turns (27/27). Because `_threat()` returns the focused target **before** the `PRESS_GAP` (`4.5` blocks) / `KEEP_FAR` (`6.0` blocks) check, both Red bots walked right past `MCBot3` while `MCBot3` crit them to death in melee. Result: `MCBot3` went **6 kills / 0 deaths / 116.0 dmg dealt / 0.0 dmg taken** across 3 full matches!

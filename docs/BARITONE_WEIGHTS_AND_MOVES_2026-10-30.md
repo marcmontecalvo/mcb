@@ -3,8 +3,7 @@
 Reference for Phase 6 (Jev profiles) of
 [NAVIGATION_DIRECTION_2026-10-28.md](NAVIGATION_DIRECTION_2026-10-28.md). Source:
 Baritone v1.20.0, the pinned tag, read per D12 (values and rules only, no code
-copied). The machine-readable base set is
-[config/weights/baritone-v1.20.0.json](../config/weights/baritone-v1.20.0.json).
+copied). The machine-readable copy of the set was deleted with the Python planner.
 Nothing here changes planner behaviour yet.
 
 ## 1. Baritone's weight set

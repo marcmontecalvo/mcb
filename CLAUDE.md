@@ -37,11 +37,11 @@
 | Topic | Path |
 |---|---|
 | **Architecture contracts** (Java vs. Python, motors, follower outcomes, companion layers, stall rule, pruning) | [docs/ARCHITECTURE_CONTRACTS.md](docs/ARCHITECTURE_CONTRACTS.md) |
-| **Doc index, roadmap, verified behavior & decisions** | [docs/INDEX.md](docs/INDEX.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/IMPLEMENTED.md](docs/IMPLEMENTED.md), [docs/DECISION_MATRIX.md](docs/DECISION_MATRIX.md) |
-| **Authoritative navigation direction & acceptance tracker** | [docs/NAVIGATION_DIRECTION_2026-10-28.md](docs/NAVIGATION_DIRECTION_2026-10-28.md), `docs/SPRINT_ACCEPTANCE.json` |
+| **Doc index, status, roadmap, verified behavior & decisions** | [docs/INDEX.md](docs/INDEX.md), [docs/STATUS.md](docs/STATUS.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/IMPLEMENTED.md](docs/IMPLEMENTED.md), [docs/DECISION_MATRIX.md](docs/DECISION_MATRIX.md) |
+| **Authoritative navigation direction** | [docs/NAVIGATION_DIRECTION_2026-10-28.md](docs/NAVIGATION_DIRECTION_2026-10-28.md) |
 | **Lab operations, UI & data retention** | [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md), [docs/LAB_UI.md](docs/LAB_UI.md), [docs/DATA_RETENTION.md](docs/DATA_RETENTION.md) |
 | **Java migration specs** (binding `ARCHITECTURE.md`, port plans, Python deletion plan) | [docs/migration/README.md](docs/migration/README.md) |
-| **Java migration, body ops & scaffolding** | `docs/JAVA_MIGRATION_STATUS_2026-11-03.md`, `docs/BODY_ACTION_OPS.md`, `docs/SCAFFOLDING.md` |
+| **Body ops & scaffolding** | [docs/BODY_ACTION_OPS.md](docs/BODY_ACTION_OPS.md), [docs/SCAFFOLDING.md](docs/SCAFFOLDING.md) |
 | **Where the migration resumes** | [docs/migration/PLAN_2026-12-19.md](docs/migration/PLAN_2026-12-19.md) |
 | **Python→Java test-parity audit** (P1 gaps in section 4) | [docs/migration/TEST_PARITY_AUDIT_2026-12-03.md](docs/migration/TEST_PARITY_AUDIT_2026-12-03.md) |
 | **Gather work pool** (shared deposits, re-offering) | [docs/GATHER_POOL_DESIGN_2026-12-02.md](docs/GATHER_POOL_DESIGN_2026-12-02.md) |

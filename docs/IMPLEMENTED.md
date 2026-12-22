@@ -7,6 +7,10 @@ hash against the installed code before relying on qualification. Detailed
 attempts and historical provenance remain in their linked proof files and run
 records.
 
+For a short summary read [STATUS.md](STATUS.md). Proof files from October and November were
+removed on December 22, 2026; where this page names one, read it with
+`git show 33cf79c6:docs/<name>`.
+
 ## Lab foundation and qualification
 
 On the lab server running `ba53f56`, all 48 placement checks passed

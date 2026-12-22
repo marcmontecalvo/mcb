@@ -1,8 +1,8 @@
 # Run evidence kept for removed documents
 
 `mclab prune` keeps every run that a document under `docs/` names. These runs were named only
-by documents that have since been removed, so they are listed here to stay protected. The
-documents are in git history: `git show 33cf79c6:<document>`.
+by text that has since been removed or rewritten, so they are listed here to stay protected.
+The old text is in git history: `git show 33cf79c6:<document>`.
 
 To let a run be pruned, delete its line. Paths are under `results/`.
 
@@ -149,6 +149,16 @@ Evidence ledger (all retained):
 
 - `natural/20261028T025411194980Z`
 - `natural/20261028T032344545463Z`
+
+## docs/ROADMAP.md
+
+Java migration: state and next steps (November 30, 2026):
+
+- `companion/20261218T053214877376Z`
+
+Work order:
+
+- `companion/20261110T095528994372Z`
 
 ## docs/ROADMAP_HISTORY_2026-11-15.md
 
