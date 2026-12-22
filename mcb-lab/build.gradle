@@ -39,6 +39,8 @@ tasks.named('jar') {
 }
 
 dependencyLocking {
+    // macOS resolves a few extra native libraries (java-objc-bridge, kqueue), so it keeps its own lockfile.
+    if (org.gradle.internal.os.OperatingSystem.current().isMacOsX()) { lockFile = file('gradle.macos.lockfile') }
     lockAllConfigurations()
     lockMode = LockMode.STRICT
 }
