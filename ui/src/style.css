@@ -936,3 +936,14 @@ pre.detail {
   grid-template-columns: minmax(0, 240px) auto 80px auto;
   justify-content: start;
 }
+
+.live-panel { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.live-map { width: 240px; height: 240px; flex: none; }
+.live-map-bg { fill: #10181e; stroke: #273540; }
+.live-map-n { fill: var(--lab-muted); font-size: 10px; }
+.live-map-label { fill: #cfe3ee; font-size: 10px; }
+.dot-bot { fill: #5fb3a8; }
+.dot-person { fill: #f0b34a; }
+.live-table { flex: 1 1 360px; width: auto; border-collapse: collapse; font-size: 12px; }
+.live-table th, .live-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #273540; vertical-align: top; }
+.live-table tr.dead { opacity: 0.55; }

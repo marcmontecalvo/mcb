@@ -570,6 +570,24 @@ def test_get_roster_online_with_the_server_down_is_a_200_with_a_note(
     assert status == 200 and body["online"] == [] and "not running" in body["note"]
 
 
+def test_get_arena_live_serves_the_players_and_a_note_when_the_server_is_down(
+    dashboard, monkeypatch
+):
+    http, token = dashboard
+    person = {"name": "Ann", "position": [1, 2, 3], "mode": "survival"}
+    monkeypatch.setattr(pr, "_arena_client", lambda root=pr.ROOT: Online(person))
+    status, body = call(http, token, "GET", "/api/arena/live")
+    assert status == 200 and body["note"] is None
+    assert body["players"][0]["name"] == "Ann" and body["players"][0]["bot"] is False
+
+    def down(root=pr.ROOT):
+        raise ArenaError("server_not_running", "no server state file")
+
+    monkeypatch.setattr(pr, "_arena_client", down)
+    status, body = call(http, token, "GET", "/api/arena/live")
+    assert status == 200 and body["players"] == [] and "not running" in body["note"]
+
+
 def test_post_roster_saves_a_name_and_post_remove_forgets_it(dashboard):
     http, token = dashboard
     status, body = call(
