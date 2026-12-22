@@ -1464,3 +1464,5 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Spear:** iron 83% kill, stone 67%, wooden 0% by fight; a hit-and-back-off step cut stone to 20% and was rejected and reverted. The bot stays in melee range with a spear.
 - **Pearl and glide escapes** are gated by the fight (blinker vs lancer 3/3 and crash_site blinker vs archer 2/2 took no hop): a bot does not use an ability merely because it holds the item.
 - **Arena `lagoon`:** sealed pool deck for the Riptide diver; water bucket in kits; rain counts as wet.
+
+- **Dive strike over water (2026-12-22):** the dive's landing forecast (`SmashLogic.clearance`) now stops at the first water the body will enter, because entering water resets the fall and the one-tick strike window used to pass unused above a pool (lagoon: 8 launches, 0 strikes). Live lagoon diver vs archer: 3 of 3 launches struck and won (kill-ending strikes show as `interrupted`, `dealt 0` in the fly log because the fight ends before the flight settles).
