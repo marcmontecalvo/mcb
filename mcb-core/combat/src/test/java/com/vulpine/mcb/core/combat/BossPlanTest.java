@@ -1,0 +1,84 @@
+package com.vulpine.mcb.core.combat;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.body.FightOrder.Style;
+import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.combat.BossPlan.Phase;
+import com.vulpine.mcb.core.combat.Tactics.Plan;
+import java.util.HashMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** The ordered boss fight: which phase a boss is in and what is wielded against it. */
+class BossPlanTest {
+    private static final String M = "minecraft:";
+    private static final Foe WITHER = Foe.of(M + "wither");
+    private static final Foe DRAGON = Foe.of(M + "ender_dragon");
+
+    private static Inventory inv(int arrows, String... items) {
+        Map<String, Integer> counts = new HashMap<>();
+        for (String item : items) counts.put(M + item, 1);
+        if (arrows > 0) counts.put(M + "arrow", arrows);
+        return new Inventory(counts, 10);
+    }
+
+    @Test
+    void onlyPlannedBossesHaveAPlan() {
+        assertTrue(BossPlan.has(M + "wither"));
+        assertTrue(BossPlan.has(M + "ender_dragon"));
+        assertFalse(BossPlan.has(M + "warden"));
+        assertFalse(BossPlan.has(M + "zombie"));
+    }
+
+    @Test
+    void witherIsShotUntilHalfHealthThenMet() {
+        assertEquals(Phase.RANGED, BossPlan.phase(M + "wither", 1.0));
+        assertEquals(Phase.RANGED, BossPlan.phase(M + "wither", 0.51));
+        assertEquals(Phase.MELEE, BossPlan.phase(M + "wither", 0.5));
+        assertEquals(Phase.MELEE, BossPlan.phase(M + "wither", 0.1));
+    }
+
+    @Test
+    void witherWithUnknownHealthIsShotFirst() {
+        assertEquals(Phase.RANGED, BossPlan.phase(M + "wither", BossPlan.UNKNOWN));
+    }
+
+    @Test
+    void dragonIsAlwaysRanged() {
+        assertEquals(Phase.RANGED, BossPlan.phase(M + "ender_dragon", 0.2));
+    }
+
+    @Test
+    void witherPhaseOneSnipesWithTheBow() {
+        Plan plan = Tactics.bossTactic(WITHER, 0.9, inv(64, "bow", "iron_sword"), false);
+        assertFalse(plan.avoids());
+        assertEquals(Style.SNIPE, plan.tactic().style());
+    }
+
+    @Test
+    void witherPhaseTwoSwingsTheSwordEvenWithABow() {
+        Plan plan = Tactics.bossTactic(WITHER, 0.4, inv(64, "bow", "iron_sword"), false);
+        assertFalse(plan.avoids());
+        assertEquals(M + "iron_sword", plan.weapon());
+        assertFalse(plan.tactic().style() == Style.SNIPE);
+    }
+
+    @Test
+    void witherWithNoBowIsMetAtOnce() {
+        Plan plan = Tactics.bossTactic(WITHER, 1.0, inv(0, "iron_sword"), false);
+        assertEquals(M + "iron_sword", plan.weapon());
+    }
+
+    @Test
+    void anUnplannedBossIsAvoided() {
+        assertTrue(Tactics.bossTactic(Foe.of(M + "warden"), 1.0, inv(64, "bow", "iron_sword"), false).avoids());
+    }
+
+    @Test
+    void dragonWithABowSnipes() {
+        assertEquals(Style.SNIPE, Tactics.bossTactic(DRAGON, 1.0, inv(64, "bow"), false).tactic().style());
+    }
+}
