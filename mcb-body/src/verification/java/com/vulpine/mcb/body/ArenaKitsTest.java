@@ -133,7 +133,7 @@ public final class ArenaKitsTest {
         var lib = library(dir);
 
         var list = op(lib, "{\"action\":\"list\"}");
-        check(list.getAsJsonArray("kits").size() == 4 && !list.has("catalog"), "four built-in kits, no catalog unless asked");
+        check(list.getAsJsonArray("kits").size() == 10 && !list.has("catalog"), "ten built-in kits, no catalog unless asked");
         check(list.getAsJsonArray("kits").get(0).getAsJsonObject().has("compiled"), "the give list is in each kit");
         var slim = op(lib, "{\"action\":\"list\",\"catalog\":true,\"include_compiled\":false}");
         check(slim.has("catalog") && !slim.getAsJsonArray("kits").get(0).getAsJsonObject().has("compiled"),
@@ -144,7 +144,7 @@ public final class ArenaKitsTest {
         check(created.get("id").getAsString().equals("mine") && !created.get("builtin").getAsBoolean(), "create saves a custom kit");
         check(op(lib, "{\"action\":\"get\",\"id\":\"mine\"}").getAsJsonObject("kit").get("name").getAsString().equals("Mine"),
                 "get reads it back");
-        check(op(lib, "{\"action\":\"list\"}").getAsJsonArray("kits").size() == 5, "the list holds the new kit");
+        check(op(lib, "{\"action\":\"list\"}").getAsJsonArray("kits").size() == 11, "the list holds the new kit");
 
         var updated = op(lib, "{\"action\":\"update\",\"id\":\"mine\",\"kit\":{\"name\":\"Mine 2\",\"items\":" + SWORD + "}}");
         check(updated.getAsJsonObject("kit").get("name").getAsString().equals("Mine 2"), "update changes the kit");
@@ -159,7 +159,7 @@ public final class ArenaKitsTest {
         var checkOut = op(lib, "{\"action\":\"check\",\"kit\":{\"name\":\"Probe\",\"items\":" + SWORD + "}}");
         check(checkOut.get("valid").getAsBoolean() && checkOut.has("power") && checkOut.has("compiled")
                 && checkOut.getAsJsonObject("kit").get("name").getAsString().equals("Probe"), "check reports power and the give list");
-        check(op(lib, "{\"action\":\"list\"}").getAsJsonArray("kits").size() == 7, "check saves nothing");
+        check(op(lib, "{\"action\":\"list\"}").getAsJsonArray("kits").size() == 13, "check saves nothing");
 
         check(op(lib, "{\"action\":\"delete\",\"id\":\"copy\"}").get("deleted").getAsString().equals("copy"), "delete names the kit");
 

@@ -150,7 +150,7 @@ class KitPlanTest {
         var json = p.toJson();
         assertEquals("class_picker", json.get("mode").getAsString());
         assertEquals(12, json.get("seed").getAsLong());
-        assertEquals(4, json.getAsJsonArray("pool").size());
+        assertEquals(10, json.getAsJsonArray("pool").size());
         var assignments = json.getAsJsonObject("assignments");
         assertEquals(3, assignments.size());
         assertEquals("archer", assignments.getAsJsonObject("Alice").get("kit_id").getAsString());

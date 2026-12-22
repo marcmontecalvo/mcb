@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Badge, Button, Card } from "@homenet/ui";
 import { api } from "./api";
-import { buildRow, resultRow } from "./forms";
+import { buildRow, conversionText, resultRow, type Conversion } from "./forms";
 import { Scenarios } from "./Scenarios.jsx";
 
 type Rec = Record<string, unknown>;
@@ -27,6 +27,60 @@ function Detail({ path }: { path: string }) {
       </p>
       <pre className="detail">{JSON.stringify(value, null, 2)}</pre>
     </>
+  );
+}
+
+function ConvertSchematic() {
+  const [files, setFiles] = useState<string[]>([]);
+  const [file, setFile] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [text, setText] = useState("");
+  const [error, setError] = useState("");
+  useEffect(() => {
+    api<{ companion?: { schematics?: string[] } }>("/api/catalog").then(
+      (c) => {
+        const list = c.companion?.schematics || [];
+        setFiles(list);
+        setFile((f) => f || list[0] || "");
+      },
+      (e) => setError(String(e.message)),
+    );
+  }, []);
+  async function convert() {
+    setBusy(true);
+    setError("");
+    try {
+      setText(conversionText(await api<Conversion>("/api/convert", "POST", { file })));
+    } catch (e) {
+      setText("");
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card
+      className="panel"
+      title="Convert a schematic"
+      description="Turn a .litematic into a build file the Build job can place, with its material list."
+    >
+      {files.length === 0 ? (
+        <div className="empty">No .litematic files in builds/ or tests/fixtures/schematics.</div>
+      ) : (
+        <div className="history-tools">
+          <select aria-label="Schematic" value={file} onChange={(e) => setFile(e.target.value)}>
+            {files.map((f) => (
+              <option key={f}>{f}</option>
+            ))}
+          </select>
+          <Button variant="secondary" disabled={busy || !file} onClick={convert}>
+            {busy ? "Converting…" : "Convert"}
+          </Button>
+        </div>
+      )}
+      {error && <p className="field-error">{error}</p>}
+      {text && <pre className="detail">{text}</pre>}
+    </Card>
   );
 }
 
@@ -190,6 +244,7 @@ export function History() {
           </div>
         )}
       </Card>
+          <ConvertSchematic />
         </>
       )}
     </div>

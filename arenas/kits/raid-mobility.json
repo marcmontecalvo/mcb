@@ -1,0 +1,33 @@
+{
+  "description": "Role kits that use the moves the bots already have: the vanguard breaches with a Density mace launched by wind charges and carries ender pearls to re-enter a fight; the striker lunges with a Lunge spear, rides a Riptide trident and glides on elytra with rockets. No medic: a vanguard and strikers, with enchanted diamond armor and weapons.",
+  "roles": {
+    "vanguard": [
+      {"item": "minecraft:diamond_helmet", "count": 1, "enchantments": {"minecraft:protection": 3, "minecraft:unbreaking": 3, "minecraft:mending": 1}},
+      {"item": "minecraft:diamond_chestplate", "count": 1, "enchantments": {"minecraft:protection": 3, "minecraft:unbreaking": 3, "minecraft:mending": 1}},
+      {"item": "minecraft:diamond_leggings", "count": 1, "enchantments": {"minecraft:protection": 3, "minecraft:unbreaking": 3, "minecraft:mending": 1}},
+      {"item": "minecraft:diamond_boots", "count": 1, "enchantments": {"minecraft:protection": 3, "minecraft:feather_falling": 4, "minecraft:unbreaking": 3}},
+      {"item": "minecraft:shield", "count": 1, "enchantments": {"minecraft:unbreaking": 3}},
+      {"item": "minecraft:mace", "count": 1, "enchantments": {"minecraft:density": 5, "minecraft:wind_burst": 3, "minecraft:unbreaking": 3, "minecraft:mending": 1}},
+      {"item": "minecraft:diamond_sword", "count": 1, "enchantments": {"minecraft:sharpness": 4}},
+      {"item": "minecraft:wind_charge", "count": 16},
+      {"item": "minecraft:ender_pearl", "count": 8},
+      {"item": "minecraft:cooked_beef", "count": 16},
+      {"item": "minecraft:golden_apple", "count": 3},
+      {"item": "minecraft:splash_potion", "count": 2, "potion": "minecraft:strong_healing"}
+    ],
+    "striker": [
+      {"item": "minecraft:elytra", "count": 1, "enchantments": {"minecraft:unbreaking": 3, "minecraft:mending": 1}},
+      {"item": "minecraft:firework_rocket", "count": 64},
+      {"item": "minecraft:diamond_helmet", "count": 1, "enchantments": {"minecraft:protection": 3, "minecraft:unbreaking": 3}},
+      {"item": "minecraft:diamond_leggings", "count": 1, "enchantments": {"minecraft:protection": 3, "minecraft:unbreaking": 3}},
+      {"item": "minecraft:diamond_boots", "count": 1, "enchantments": {"minecraft:protection": 3, "minecraft:unbreaking": 3}},
+      {"item": "minecraft:diamond_spear", "count": 1, "enchantments": {"minecraft:lunge": 3, "minecraft:sharpness": 4, "minecraft:unbreaking": 3}},
+      {"item": "minecraft:trident", "count": 1, "enchantments": {"minecraft:riptide": 3, "minecraft:unbreaking": 3}},
+      {"item": "minecraft:wind_charge", "count": 8},
+      {"item": "minecraft:ender_pearl", "count": 8},
+      {"item": "minecraft:cooked_beef", "count": 16},
+      {"item": "minecraft:golden_apple", "count": 2},
+      {"item": "minecraft:splash_potion", "count": 2, "potion": "minecraft:strong_healing"}
+    ]
+  }
+}

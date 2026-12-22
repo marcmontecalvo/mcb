@@ -67,7 +67,7 @@ class CatalogTest {
         assertTrue(Catalog.enchant("minecraft:unbreaking").categories().contains("spear"));
         assertNull(Catalog.enchant("minecraft:super_crit"));
         assertNull(Catalog.enchant(null));
-        assertEquals(34,Catalog.enchantments().size());
+        assertEquals(35, Catalog.enchantments().size());
     }
 
     @Test
@@ -85,6 +85,8 @@ class CatalogTest {
         assertEquals(8, caps.get("max_golden_apples").getAsInt());
         assertEquals(6, caps.get("max_potions").getAsInt());
         assertEquals(16, caps.get("max_wind_charges").getAsInt());
+        assertEquals(64, caps.get("max_firework_rockets").getAsInt());
+        assertEquals(16, caps.get("max_ender_pearls").getAsInt());
         assertEquals(40, caps.get("max_name_len").getAsInt());
         assertEquals(200, caps.get("max_description_len").getAsInt());
         var ids = new java.util.HashSet<String>();
@@ -116,5 +118,23 @@ class CatalogTest {
         assertThrows(UnsupportedOperationException.class, () -> Catalog.potions().add("x"));
         assertThrows(UnsupportedOperationException.class, () -> Catalog.items().clear());
         assertThrows(UnsupportedOperationException.class, () -> Catalog.enchantments().clear());
+    }
+
+    @Test
+    void theMovesTheBotsAlreadyHaveAreCarriableGear() {
+        var elytra = Catalog.item("minecraft:elytra");
+        assertEquals("armor", elytra.group());
+        assertEquals("chestplate", elytra.slot());
+        assertTrue(elytra.damageable());
+        assertEquals("firework_rocket", Catalog.item("minecraft:firework_rocket").category());
+        assertEquals(64, Catalog.item("minecraft:firework_rocket").maxStack());
+        assertEquals("utility", Catalog.item("minecraft:ender_pearl").group());
+        assertEquals(16, Catalog.item("minecraft:ender_pearl").maxStack());
+        var lunge = Catalog.enchant("minecraft:lunge");
+        assertEquals(3, lunge.maxLevel());
+        assertTrue(lunge.categories().contains("spear"));
+        assertTrue(Catalog.enchant("minecraft:mending").categories().contains("elytra"));
+        assertTrue(Catalog.enchant("minecraft:unbreaking").categories().contains("elytra"));
+        assertFalse(Catalog.enchant("minecraft:protection").categories().contains("elytra"));
     }
 }

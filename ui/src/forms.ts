@@ -390,3 +390,18 @@ export function rosterProblems(
       problems.push(`Team ${c.team} has ${c.count} players; this arena holds ${c.room} a team.`);
   return problems;
 }
+
+export interface Conversion {
+  output: string;
+  size: number[];
+  materials: Record<string, number>;
+  flags: { count: number; state: string; how: string }[];
+}
+/** The conversion summary as plain lines: output and size, one line a material, then each flag. */
+export function conversionText(c: Conversion): string {
+  return [
+    `${c.output}  size ${c.size.join("×")}`,
+    ...Object.entries(c.materials).map(([k, v]) => `${String(v).padStart(7)}  ${k}`),
+    ...c.flags.map((f) => `  FLAG ${f.count}x ${f.state}: ${f.how}`),
+  ].join("\n");
+}

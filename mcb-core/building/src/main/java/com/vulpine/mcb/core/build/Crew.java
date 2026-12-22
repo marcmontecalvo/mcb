@@ -211,7 +211,15 @@ final class Crew {
 
     /** The cells the site audit cannot put right, with the reasons, as of the last {@link #work}; none once the site is ready. */
     Map<Cell, String> siteBlocked() {
-        return phase == Phase.SITE && siteResult != null ? siteResult.audit().blocked() : Map.of();
+        if (phase != Phase.SITE || siteResult == null) return Map.of();
+        Map<Cell, String> out = new LinkedHashMap<>(siteResult.audit().blocked());
+        // a fill the pool does not offer has no filler to be had (none carried, none in a chest, none lying about, no
+        // hill dirt to borrow): the job ends site_blocked with the hole open and has to say what is missing (#98)
+        // (only when no fill is offered at all: some held back for the rim's turn are still to come)
+        if (siteFills().isEmpty() && !siteResult.borrowing()) {
+            for (Cell c : siteResult.plan().fills()) out.putIfAbsent(c, "no_filler");
+        }
+        return out;
     }
 
     /** The fill cells the site pool offers, as of the last {@link #work}; none in any other phase. */

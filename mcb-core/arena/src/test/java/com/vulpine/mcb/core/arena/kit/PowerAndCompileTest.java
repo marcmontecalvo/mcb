@@ -26,8 +26,9 @@ class PowerAndCompileTest {
     }
 
     @Test
-    void builtinsAreFourInOrderAndAllLegalInTheLibrary() {
-        assertEquals(List.of("fighter", "archer", "tank", "skirmisher"),
+    void builtinsAreTenInOrderAndAllLegalInTheLibrary() {
+        assertEquals(List.of("fighter", "archer", "tank", "skirmisher", "aeronaut", "breacher", "diver", "blinker",
+                        "lancer", "paladin"),
                 BuiltinKits.all().stream().map(Kit::id).toList());
         for (var kit : BuiltinKits.all()) {
             assertTrue(KitRules.check(kit.items(), Limits.LIBRARY).isEmpty(), kit.id());
@@ -36,6 +37,42 @@ class PowerAndCompileTest {
         assertEquals("Fighter", builtin("fighter").name());
         assertTrue(BuiltinKits.isBuiltin("tank"));
         assertFalse(BuiltinKits.isBuiltin("mine"));
+    }
+
+    private static boolean carries(String kit, String item) {
+        return builtin(kit).items().stream().anyMatch(e -> e.item().equals("minecraft:" + item));
+    }
+
+    private static Map<String, Integer> enchantsOf(String kit, String item) {
+        return builtin(kit).items().stream().filter(e -> e.item().equals("minecraft:" + item)).findFirst()
+                .orElseThrow().enchantments();
+    }
+
+    @Test
+    void theMoveKitsCarryWhatTheBotsMovesNeed() {
+        // aeronaut: wings and rockets, no chestplate (the wings are the chest slot)
+        assertTrue(carries("aeronaut", "elytra") && carries("aeronaut", "firework_rocket"));
+        assertFalse(builtin("aeronaut").items().stream().anyMatch(e -> e.item().endsWith("_chestplate")));
+        // breacher: a mace with a wind charge to launch from
+        assertTrue(carries("breacher", "mace") && carries("breacher", "wind_charge"));
+        assertTrue(enchantsOf("breacher", "mace").containsKey("minecraft:density"));
+        // diver: a Riptide trident (Riptide and Loyalty never share a trident)
+        assertTrue(enchantsOf("diver", "trident").containsKey("minecraft:riptide"));
+        assertFalse(enchantsOf("diver", "trident").containsKey("minecraft:loyalty"));
+        // blinker: pearls to blink with
+        assertTrue(carries("blinker", "ender_pearl"));
+        // lancer: a spear with Lunge
+        assertTrue(enchantsOf("lancer", "diamond_spear").containsKey("minecraft:lunge"));
+    }
+
+    @Test
+    void thePaladinIsTheEnchantedSetAndEveryArmorPieceIsEnchanted() {
+        for (var piece : List.of("helmet", "chestplate", "leggings", "boots")) {
+            var enchants = enchantsOf("paladin", "diamond_" + piece);
+            assertEquals(4, enchants.get("minecraft:protection"), piece);
+            assertTrue(enchants.containsKey("minecraft:unbreaking") && enchants.containsKey("minecraft:mending"), piece);
+        }
+        assertEquals(5, enchantsOf("paladin", "diamond_sword").get("minecraft:sharpness"));
     }
 
     @Test

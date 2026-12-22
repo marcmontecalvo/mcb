@@ -396,6 +396,25 @@ def request_kill():
     return {"status": "No active session"}
 
 
+def release_hold(request):
+    """End an --inspect / --stage hold: the run script waits for <run folder>/STOP
+    and then lets the world go (the arena is wiped), so this is the stop button."""
+    from mclab import companion_progress, companion_status
+
+    name = request.get("folder")
+    if not isinstance(name, str) or not name:
+        raise ValueError("Say which run to release")
+    base = (ROOT / "results/companion").resolve()
+    folder = (ROOT / name).resolve()
+    if folder.parent != base or not folder.is_dir():
+        raise ValueError("Unknown run folder")
+    progress = companion_progress.read_progress(folder) or {}
+    if progress.get("stage") not in companion_status.HOLD_STAGES:
+        raise ValueError("That run is not holding the world")
+    (folder / "STOP").touch()
+    return {"status": f"Released {folder.name}; the script is stopping"}
+
+
 def cited_in_docs():
     texts = [
         p.read_text(encoding="utf-8", errors="replace")
@@ -1034,6 +1053,8 @@ def handler(dashboard):
                     )
                 if self.path == "/api/kill":
                     return self.reply(200, request_kill())
+                if self.path == "/api/release":
+                    return self.reply(200, release_hold(request))
                 if self.path == "/api/convert":
                     return self.reply(200, runs.convert_schematic(request.get("file")))
                 if self.path == "/api/delete":

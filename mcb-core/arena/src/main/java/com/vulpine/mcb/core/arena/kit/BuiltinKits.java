@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
-/** The four read-only class kits every library starts with. */
+/** The read-only class kits every library starts with: four classic roles plus kits built around the bots' moves. */
 public final class BuiltinKits {
     private static final List<Kit> ALL = build();
 
@@ -28,6 +28,14 @@ public final class BuiltinKits {
 
     private static GiveEntry potion(String item, int count, String potion) {
         return new GiveEntry("minecraft:" + item, count, Map.of(), "minecraft:" + potion);
+    }
+
+    private static GiveEntry multi(String item, int count, Object... pairs) {
+        var enchants = new java.util.LinkedHashMap<String, Integer>();
+        for (int i = 0; i < pairs.length; i += 2) {
+            enchants.put("minecraft:" + pairs[i], (Integer) pairs[i + 1]);
+        }
+        return new GiveEntry("minecraft:" + item, count, enchants, null);
     }
 
     private static List<Kit> build() {
@@ -62,6 +70,54 @@ public final class BuiltinKits {
                         g("chainmail_helmet", 1, "protection", 1), g("chainmail_chestplate", 1, "protection", 1),
                         g("chainmail_leggings", 1, "protection", 1), g("chainmail_boots", 1, "protection", 1),
                         g("cooked_beef", 16), potion("potion", 2, "swiftness"),
+                        potion("splash_potion", 2, "strong_healing"))));
+        kits.add(new Kit("aeronaut", "Aeronaut",
+                "Glider that dives from the air: elytra with rockets, an iron sword, and a diamond leg guard.", List.of(
+                        multi("elytra", 1, "unbreaking", 3, "mending", 1), g("firework_rocket", 64),
+                        g("diamond_sword", 1, "sharpness", 3),
+                        g("diamond_helmet", 1, "protection", 2), g("diamond_leggings", 1, "protection", 2),
+                        g("diamond_boots", 1, "protection", 2), g("cooked_beef", 16), g("golden_apple", 2),
+                        potion("potion", 1, "slow_falling"))));
+        kits.add(new Kit("breacher", "Breacher",
+                "Wind charge launcher: smash from above with a Density mace, Wind Burst bounce, and iron armor.", List.of(
+                        multi("mace", 1, "density", 4, "wind_burst", 2, "unbreaking", 2, "mending", 1),
+                        g("wind_charge", 16), g("iron_sword", 1),
+                        g("iron_helmet", 1, "protection", 2), g("iron_chestplate", 1, "protection", 2),
+                        g("iron_leggings", 1, "protection", 2),
+                        multi("iron_boots", 1, "protection", 2, "feather_falling", 4),
+                        g("shield", 1), g("cooked_beef", 16), g("golden_apple", 2),
+                        potion("potion", 1, "slow_falling"))));
+        kits.add(new Kit("diver", "Diver",
+                "Riptide trident rider: launches through water or rain, with an iron sword and respiration.", List.of(
+                        multi("trident", 1, "riptide", 3, "unbreaking", 3), g("iron_sword", 1),
+                        g("iron_helmet", 1, "respiration", 2), g("iron_chestplate", 1, "protection", 2),
+                        g("iron_leggings", 1, "protection", 2),
+                        multi("iron_boots", 1, "protection", 2, "depth_strider", 2),
+                        g("shield", 1), g("cooked_beef", 16), g("golden_apple", 2),
+                        potion("potion", 1, "swiftness"))));
+        kits.add(new Kit("blinker", "Blinker",
+                "Ender pearl skirmisher: pearls to close or break away, a Knockback sword, and chainmail.", List.of(
+                        g("ender_pearl", 8), g("iron_sword", 1, "knockback", 1),
+                        g("chainmail_helmet", 1, "protection", 2), g("chainmail_chestplate", 1, "protection", 2),
+                        g("chainmail_leggings", 1, "protection", 2), g("chainmail_boots", 1, "protection", 2),
+                        g("shield", 1), g("cooked_beef", 16), g("golden_apple", 2),
+                        potion("splash_potion", 2, "strong_healing"))));
+        kits.add(new Kit("lancer", "Lancer",
+                "Charging spearman: a Lunge diamond spear for gap-closing, with diamond boots and a shield.", List.of(
+                        multi("diamond_spear", 1, "lunge", 3, "sharpness", 3, "unbreaking", 2),
+                        g("iron_helmet", 1, "protection", 2), g("iron_chestplate", 1, "protection", 2),
+                        g("iron_leggings", 1, "protection", 2), g("diamond_boots", 1, "protection", 2),
+                        g("shield", 1), g("cooked_beef", 16), g("golden_apple", 2),
+                        potion("potion", 1, "swiftness"))));
+        kits.add(new Kit("paladin", "Paladin",
+                "Fully enchanted diamond set: Protection IV, Unbreaking, and Mending armor with a Sharpness V sword.",
+                List.of(
+                        multi("diamond_sword", 1, "sharpness", 5, "unbreaking", 3, "mending", 1),
+                        multi("diamond_helmet", 1, "protection", 4, "unbreaking", 3, "mending", 1),
+                        multi("diamond_chestplate", 1, "protection", 4, "unbreaking", 3, "mending", 1),
+                        multi("diamond_leggings", 1, "protection", 4, "unbreaking", 3, "mending", 1),
+                        multi("diamond_boots", 1, "protection", 4, "unbreaking", 3, "mending", 1),
+                        g("shield", 1, "unbreaking", 3), g("cooked_beef", 16), g("golden_apple", 4),
                         potion("splash_potion", 2, "strong_healing"))));
         return List.copyOf(kits);
     }
