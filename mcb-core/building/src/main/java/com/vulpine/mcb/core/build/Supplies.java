@@ -178,7 +178,9 @@ final class Supplies {
         Map<String, Integer> want = crafted(id, a, ahead && !a.carriesLater(id), a.load(id, ahead, fits), fits, tick);
         if (want.isEmpty()) want = tool(body);
         want = new LinkedHashMap<>(crew.ledger().share(id, want, tick));
-        want.putAll(footholds(body, want, tick));
+        // Scaffolding rides a visit the job calls for, never one of its own (Python's _scaffold_topup rode the restock):
+        // on its own it took all three bodies off a site's open fills together, their dirt still in hand.
+        if (!want.isEmpty() || !scaffoldIsTheStock(body)) want.putAll(footholds(body, want, tick));
         boolean lacks = want.entrySet().stream().anyMatch(e -> !body.inventory().has(e.getKey(), e.getValue()));
         return lacks && canAsk(id, want) ? want : Map.of();
     }

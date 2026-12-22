@@ -48,6 +48,17 @@ class SitePlanTest {
     }
 
     @Test
+    void scaffoldingStandingInTheGroundCellDoesNotHideTheHoleUnderIt() {
+        Map<Cell, String> w = ground();
+        w.put(c(0, 63, 0), "minecraft:scaffolding");
+        w.put(c(0, 62, 0), "minecraft:water[level=0]");
+        w.put(c(0, 61, 0), "minecraft:stone");
+        SitePlan plan = SitePlan.plan(new Site(0, 0, 0, 0, 63, 64, 0), stone(), w::get, Set.of(), null, Set.of(c(0, 63, 0)));
+        assertTrue(plan.breaks().isEmpty());
+        assertEquals(List.of(c(0, 62, 0)), plan.fills()); // the scaffold cell itself waits for the cleanup
+    }
+
+    @Test
     void aStumpInTheGroundComesOutAndIsFilled() {
         Map<Cell, String> w = ground();
         w.put(c(0, 63, 0), "minecraft:oak_log");

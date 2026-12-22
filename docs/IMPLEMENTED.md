@@ -1320,3 +1320,4 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 
 ## Movement recordings, block-only (Dec 21)
 - 49 live recordings of vanilla 26.3 under `tests/data/moves` (walk, sprint, jump, ice family, slime, honey, head bump, step up, falls, water, powder snow, cobweb) replay with 0 diffs at 0.001; `MoveReplayTest` replays every file. Scenarios: `scripts/move_scenarios.py`, driver `scripts/record-scenarios.py`, catalogue `docs/MOVEMENT_RECORDINGS.md`; mechanisms in `docs/MOVEMENT_RULES.md`.
+- Site prep: the build's own scaffolding in a ground cell is not support, and a scaffolding top-up rides a chest visit the job makes, never one of its own.

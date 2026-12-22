@@ -76,7 +76,7 @@ public record SitePlan(List<Cell> breaks, List<Cell> fills, List<Cell> unknown, 
                     breaks.add(pos);
                 }
             }
-            fillColumn(site, target, world, face, col, breaks, fills, unknown, blocked);
+            fillColumn(site, target, world, face, keep, col, breaks, fills, unknown, blocked);
         }
         return new SitePlan(breaks, fills, unknown, blocked, Set.of());
     }
@@ -102,8 +102,8 @@ public record SitePlan(List<Cell> breaks, List<Cell> fills, List<Cell> unknown, 
     }
 
     /** The ground cell and what is under it: a stump out, then the run of non-support cells down to real ground. */
-    private static void fillColumn(Site site, Map<Cell, String> target, WorldView world, FaceTest face, Column col,
-                                   List<Cell> breaks, List<Cell> fills, List<Cell> unknown, Map<Cell, String> blocked) {
+    private static void fillColumn(Site site, Map<Cell, String> target, WorldView world, FaceTest face, Set<Cell> keep,
+                                   Column col, List<Cell> breaks, List<Cell> fills, List<Cell> unknown, Map<Cell, String> blocked) {
         int y = site.groundY();
         List<Cell> run = new ArrayList<>();
         Cell ground = new Cell(col.x(), y, col.z());
@@ -121,6 +121,12 @@ public record SitePlan(List<Cell> breaks, List<Cell> fills, List<Cell> unknown, 
             }
             boolean support = !POND_PLANTS.contains(ident)
                 && (face != null ? face.hasFace(cell) : !States.REPLACEABLE.contains(ident) && !FLOWERS.contains(ident));
+            if (support && keep.contains(cell)) {
+                // The build's own scaffolding is no ground: a tower foot in a pond's ground cell hid the water under
+                // it, and that cell left the fill pool unfilled. The cell it stands in is filled after the cleanup.
+                y--;
+                continue;
+            }
             if (support) break;
             run.add(cell);
             y--;

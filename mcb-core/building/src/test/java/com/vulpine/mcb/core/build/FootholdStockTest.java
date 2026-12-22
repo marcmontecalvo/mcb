@@ -127,6 +127,24 @@ class FootholdStockTest {
         assertEquals(0, held(b, DIRT));
     }
 
+    /**
+     * The top-up rides a chest visit and is never one of its own: in site prep three bodies with fills still open
+     * and the dirt for them in hand all left together for scaffolding.
+     */
+    @Test
+    void scaffoldingAloneIsNoReasonToLeaveTheWork() {
+        world.putContainer(CHEST, "minecraft:chest", Map.of(SCAFFOLDING, 64));
+        SimBuild b = new SimBuild(world, BuildRig.template(wall(6, PLANKS)), BuildOptions.defaults(), List.of(CHEST));
+        b.rig.ledger.observe(CHEST, Map.of(SCAFFOLDING, 64), 0, "earlier");
+        SimBody a = b.add("a", new Cell(-6, 65, 4), Map.of(PLANKS, 12));
+        SimBody idle = b.add("b", new Cell(-4, 65, -2), Map.of()); // the case that left: nothing to do for a moment
+        b.start();
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(0, a.inventory().count(SCAFFOLDING) + idle.inventory().count(SCAFFOLDING), String.valueOf(b.job.snapshot()));
+        assertEquals(64, world.container(CHEST).orElseThrow().count(SCAFFOLDING));
+    }
+
     @Test
     void aBodyHoldingOverHalfItsShareOfScaffoldingMakesNoTripForMore() {
         SimBuild b = build(wall(6, PLANKS), Map.of(SCAFFOLDING, 64), Map.of(PLANKS, 12, SCAFFOLDING, 65));
