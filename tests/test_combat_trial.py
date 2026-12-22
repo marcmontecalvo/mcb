@@ -549,7 +549,7 @@ def test_a_bot_within_the_arena_slack_stays_where_it_is():
     assert out["arena"] == {"from": pytest.approx(1.41, abs=0.01), "end": "there"}
 
 
-def test_a_walk_back_that_fails_is_recorded_and_the_trial_goes_on():
+def test_a_bot_that_cannot_reach_the_arena_fights_no_trial():
     clock = FakeClock()
     far = _status(position=[130.0, 64.0, -20.0])
     client = FakeClient(clock, job={"state": "failed", "error": "no_path"},
@@ -558,8 +558,26 @@ def test_a_walk_back_that_fails_is_recorded_and_the_trial_goes_on():
     out = ct.run_one(client, "sword", "zombie", timeout=5, clock=clock,
                      arena=(100, 64, -20))  # fmt: skip
 
+    assert out["arena"]["end"] == "failed" and out["arena"]["error"] == "no_path"
+    assert out["end"] == "arena_unreached" and out["killed"] is False
+    assert out["error"] == "arena_unreached: no_path"
+    assert "scene" not in client.order
+
+
+def test_a_crew_with_a_bot_short_of_the_arena_fights_no_trial():
+    clock = FakeClock()
+    far = _status(position=[130.0, 64.0, -20.0])
+    fleet = FakeFleet(clock, present=["trial1", "trial2"],
+                      jobs={"j1": {"state": "failed", "error": "no_path"}},
+                      statuses=[far] * 6)  # fmt: skip
+
+    out = ct.run_one(fleet, "sword", "zombie", timeout=5, clock=clock,
+                     arena=(100, 64, -20), stage=ct.Stage(crew=2))  # fmt: skip
+
+    assert out["end"] == "arena_unreached" and out["killed"] is False
+    assert out["fail_reason"] == "arena_unreached: trial1: no_path"
     assert out["arena"]["end"] == "failed"
-    assert client.trials[1] == ct.scene("sword", "zombie")
+    assert fleet.teams_set == [] and "scene" not in fleet.order
 
 
 def test_a_walk_back_past_its_time_is_stopped():
@@ -571,6 +589,7 @@ def test_a_walk_back_past_its_time_is_stopped():
                      arena=(100, 64, -20))  # fmt: skip
 
     assert out["arena"]["end"] == "timeout"
+    assert out["error"] == "arena_unreached: timeout"
     assert ("stop", {}, "api") in client.calls
     assert clock.now >= ct.ARENA_WAIT
 
@@ -1937,7 +1956,17 @@ def test_an_ordered_trial_posts_an_attack_at_the_mob_and_follows_the_jobs():
         present=["trial1", "trial2"],
         jobs={
             "job-trial1": done,
-            "job-trial2": {"state": "succeeded", "result": {"kills": 0, "hits": 2}},
+            "job-trial2": {
+                "state": "succeeded",
+                "result": {
+                    "kills": 0,
+                    "hits": 2,
+                    "damage": 7.5,
+                    "damage_taken": 3.0,
+                    "health_end": 17.0,
+                    "fights": 3,
+                },
+            },
         },
     )
 
@@ -1949,12 +1978,29 @@ def test_an_ordered_trial_posts_an_attack_at_the_mob_and_follows_the_jobs():
         clock=clock,
         stage=ct.Stage(crew=2, ordered=True),
     )
+    assert [b["damage_dealt"] for b in out["bots"]] == [0.0, 7.5]
+    assert [b["damage_taken"] for b in out["bots"]] == [0.0, 3.0]
+    assert [b["health_end"] for b in out["bots"]] == [None, 17.0]
+    assert (out["damage_dealt"], out["damage_taken"], out["health"]) == (7.5, 3.0, 17.0)
+    assert [b["fights"] for b in out["bots"]] == [0, 3]
 
     attacks = [(b, a) for b, i, a in fleet.bot_calls if i == "attack"]
     assert attacks == [("trial1", {"mob": "zombie"}), ("trial2", {"mob": "zombie"})]
     assert out["ordered"] is True and out["killed"] is True and out["end"] == "killed"
     assert out["kills"] == 1 and out["hits"] == 6 and out["crits"] == 1
     assert [b["hits"] for b in out["bots"]] == [4, 2]
+
+
+def test_a_bot_that_dies_after_its_kill_counts_as_a_death_and_a_kill():
+    clock = FakeClock()
+    done = {"state": "succeeded", "result": {"kills": 1, "died": True}}
+    fleet = FakeFleet(clock, present=["trial1"], jobs={"job-trial1": done})
+
+    out = ct.run_one(fleet, "sword", "wither", timeout=60, clock=clock,
+                     stage=ct.Stage(ordered=True, scene="pit"))  # fmt: skip
+
+    assert out["killed"] is True and out["deaths"] == 1
+    assert out["bots"][0]["died"] is True
 
 
 def test_an_ordered_wither_is_kitted_then_built_by_boss_scene():
@@ -3103,3 +3149,21 @@ def test_the_summary_counts_the_smashes_and_says_why_one_was_given_up():
     assert not [
         key for key in ct.summarize([step()]) if "smash" in key or "fall" in key
     ]
+
+
+def test_a_staged_run_leaves_no_boss_or_mob_behind(tmp_path):
+    fleet = FakeFleet(FakeClock(), present=[])
+    one = _stub({"end": "failed", "killed": False, "seconds": 2.0})
+
+    ct.run_matrix(
+        fleet,
+        ["sword"],
+        ["wither"],
+        out_dir=tmp_path,
+        timeout=5,
+        run_one=one,
+        stage=ct.Stage(scene="pit"),
+    )
+
+    specs = [s for _, s in fleet.scenes]
+    assert specs[-1] == {"clear": ct.CLEANUP}

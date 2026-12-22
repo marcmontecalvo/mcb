@@ -30,7 +30,30 @@ class TallyTest {
         expected.put("damage", 10.5);
         expected.put("crits", 1);
         expected.put("fights", 3);
+        expected.put("shots", 0);
+        expected.put("damage_taken", 0.0);
+        expected.put("hurt_by", Map.of());
+        expected.put("health_end", null);
         assertEquals(expected, tally.result("killed", "Alex"));
+    }
+
+    private static FightReport hurt(int shots, Double health, Map<String, Double> hurtBy) {
+        return new FightReport(0, false, null, 0, 0, 0.0, shots, 0, 0.0, "",
+                new FightReport.Details(health, "", 0, 0, 0, Map.of(), hurtBy, null, Map.of(), java.util.List.of()));
+    }
+
+    @Test
+    void whatTheFightsCostTheBodyIsReportedApartFromTheDamageItDealt() {
+        Tally tally = new Tally(null);
+        tally.add(hurt(2, 14.0, Map.of("wither_skull", 5.04)));
+        tally.add(hurt(3, 6.5, Map.of("wither_skull", 3.0, "wither", 1.0)));
+        tally.add(hurt(0, null, Map.of()));
+        Map<String, Object> result = tally.result("killed", "wither");
+        assertEquals(5, result.get("shots"));
+        assertEquals(9.0, result.get("damage_taken"));
+        assertEquals(Map.of("wither_skull", 8.0, "wither", 1.0), result.get("hurt_by"));
+        assertEquals(6.5, result.get("health_end"));
+        assertEquals(0.0, result.get("damage"));
     }
 
     @Test

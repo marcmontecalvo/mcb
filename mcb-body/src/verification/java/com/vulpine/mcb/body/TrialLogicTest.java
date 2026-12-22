@@ -210,14 +210,22 @@ public final class TrialLogicTest {
         check("minecraft:bedrock".equals(pit.get(key(8, -3, 0))), "the pit has a bedrock floor");
         check("minecraft:grass_block".equals(pit.get(key(0, -1, 0))), "the body stands on the rim");
 
+        // the pit's ground runs on well past the box: a bot backing off the boss must not walk off a floating island
+        for (int d : new int[] {-TrialScene.BOSS_GROUND, TrialScene.BOSS_GROUND}) {
+            check("minecraft:grass_block".equals(pit.get(key(d, -1, 0))), "the pit scene has ground out to " + d + " west and east");
+            check("minecraft:grass_block".equals(pit.get(key(0, -1, d))), "the pit scene has ground out to " + d + " north and south");
+        }
+        check(TrialScene.BOSS_GROUND >= 40, "the ground reaches the boss's safe distance plus the retreat margin twice over");
+
         // every preset: cells distinct by construction, the body's two cells stay free, floor under the body
         for (var name : TrialScene.BUILT) {
             var plan = TrialScene.plan(name);
             var cells = built(plan);
             check(cells.size() == plan.size(), name + ": no cell edited twice");
-            check(!plan.isEmpty() && plan.size() <= 9000, name + ": a bounded plan " + plan.size());
+            check(!plan.isEmpty() && plan.size() <= 16000, name + ": a bounded plan " + plan.size());
             for (var e : plan) {
-                check(Math.abs(e.dx()) <= TrialScene.RADIUS && Math.abs(e.dz()) <= TrialScene.RADIUS
+                int reach = name.equals("pit") ? TrialScene.BOSS_GROUND : TrialScene.RADIUS;
+                check(Math.abs(e.dx()) <= reach && Math.abs(e.dz()) <= reach
                         && e.dy() >= -4 && e.dy() < TrialScene.HEIGHT, name + ": inside the box " + e);
                 check(e.block().startsWith("minecraft:"), name + ": a registry id " + e.block());
             }
