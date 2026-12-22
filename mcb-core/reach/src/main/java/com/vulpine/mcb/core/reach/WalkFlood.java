@@ -146,8 +146,21 @@ public final class WalkFlood {
                 break;
             }
         }
+        if (world.isFlying()) flyMoves(at, top.cost());
         scaffoldMoves(at, top.cost());
         swimMoves(at, top.cost());
+    }
+
+    /** A flyer moves one cell along any axis through open air, as a step on level ground costs. */
+    private void flyMoves(Cell at, int sofar) {
+        for (int[] d : new int[][] {{0, 1, 0}, {0, -1, 0}}) {
+            Cell node = at.offset(d[0], d[1], d[2]);
+            if (world.standable(node)) relax(at, node, sofar + STEP_LEVEL);
+        }
+        for (int[] step : STEPS) {
+            Cell node = at.offset(step[0], 0, step[1]);
+            if (world.standable(node)) relax(at, node, sofar + STEP_LEVEL);
+        }
     }
 
     /** Only already-wet cells swim outward; a dry flood never enters water or wastes budget in ponds. */

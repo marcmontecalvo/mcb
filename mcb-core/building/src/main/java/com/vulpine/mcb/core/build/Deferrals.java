@@ -48,6 +48,8 @@ final class Deferrals {
 
     private final Map<Cell, Deferral> active = new TreeMap<>();
     private final Map<Cell, Integer> failures = new HashMap<>();
+    /** When each block last changed, so a miss can tell the board moved under the walk. */
+    private final Map<Cell, Long> changedAt = new HashMap<>();
     private final Map<Cell, Integer> repeats = new HashMap<>();
     private final Map<Pair, Long> avoid = new HashMap<>();
     /** Failed avoids per pairing: kept when the avoid itself lapses, so a repeat waits longer. */
@@ -104,9 +106,28 @@ final class Deferrals {
     }
 
     /** A block changed: deferrals next to it may work now, and a stand next to it starts its count over. */
+    void changed(Cell c, long tick) {
+        changedAt.put(c, tick);
+        changed(c);
+    }
+
+    /** Whether a block in the box around {@code stand} and {@code cell} changed after {@code since}: a miss then may be the board moving, not the stand. */
+    boolean changedBetween(Cell cell, Cell stand, long since) {
+        int x0 = Math.min(cell.x(), stand.x()) - 1, x1 = Math.max(cell.x(), stand.x()) + 1;
+        int y0 = Math.min(cell.y(), stand.y()) - 1, y1 = Math.max(cell.y(), stand.y()) + 1;
+        int z0 = Math.min(cell.z(), stand.z()) - 1, z1 = Math.max(cell.z(), stand.z()) + 1;
+        for (var e : changedAt.entrySet()) {
+            Cell c = e.getKey();
+            if (e.getValue() >= since && c.x() >= x0 && c.x() <= x1 && c.y() >= y0 && c.y() <= y1 && c.z() >= z0 && c.z() <= z1) return true;
+        }
+        return false;
+    }
+
+
     void changed(Cell c) {
         boolean dropped = active.values().removeIf(d -> near(d.cell(), c, d.reason().equals(NO_STANCE) ? NEAR_STANCE : NEAR_FAILURE));
         if (dropped) generation++;
+        failures.keySet().removeIf(f -> near(f, c, NEAR_FAILURE));
         avoidRepeats.keySet().removeIf(p -> near(p.cell(), c, NEAR_FAILURE) || near(p.stand(), c, NEAR_FAILURE));
         misses.removeIf(p -> near(p.cell(), c, NEAR_FAILURE) || near(p.stand(), c, NEAR_FAILURE));
     }

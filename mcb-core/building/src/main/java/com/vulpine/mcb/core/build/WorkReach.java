@@ -102,6 +102,9 @@ public interface WorkReach {
     /** The same questions with these blocks in the world (air where one is taken out). */
     WorkReach with(Map<Cell, String> placed);
 
+    /** The same questions for a body that flies: any open cell with head room is a place to work from. */
+    default WorkReach flying() { return this; }
+
     /** Where a body with its feet in {@code from} could walk with scaffolding put up: for {@link Scaffolder}. */
     Ways ways(Cell from);
 
