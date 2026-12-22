@@ -714,6 +714,7 @@ class AttackJobTest {
         payload.put("boss", true);
         run(payload);
         assertEquals(Style.SNIPE, orders().getFirst().tactic().style());
+        assertEquals(M + "wither", orders().getFirst().allow());
     }
 
     @Test

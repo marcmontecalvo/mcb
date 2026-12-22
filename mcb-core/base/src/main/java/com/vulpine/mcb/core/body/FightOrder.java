@@ -14,9 +14,10 @@ import java.util.Objects;
  * @param anchor where the body keeps to (a guard's post), or null to range freely
  * @param leash how far from the anchor it may chase; ignored without an anchor
  * @param allowPlayer a player may be the target
+ * @param allow the entity type (namespaced) of a boss this order is for, taken out of the never-engage set for this fight only; or null
  */
 public record FightOrder(String entity, String weapon, Tactic tactic, int radius, int floor, int maxTicks, Cell anchor, int leash,
-        boolean allowPlayer) {
+        boolean allowPlayer, String allow) {
     public static final int DEFAULT_LEASH = 6;
 
     public static final int DEFAULT_RADIUS = 12;
@@ -105,7 +106,12 @@ public record FightOrder(String entity, String weapon, Tactic tactic, int radius
     }
 
     public FightOrder(String entity, String weapon, Tactic tactic, int radius, int floor, int maxTicks) {
-        this(entity, weapon, tactic, radius, floor, maxTicks, null, DEFAULT_LEASH, false);
+        this(entity, weapon, tactic, radius, floor, maxTicks, null, DEFAULT_LEASH, false, null);
+    }
+
+    public FightOrder(String entity, String weapon, Tactic tactic, int radius, int floor, int maxTicks, Cell anchor, int leash,
+            boolean allowPlayer) {
+        this(entity, weapon, tactic, radius, floor, maxTicks, anchor, leash, allowPlayer, null);
     }
 
     public FightOrder {
@@ -122,20 +128,25 @@ public record FightOrder(String entity, String weapon, Tactic tactic, int radius
     }
 
     public FightOrder radius(int blocks) {
-        return new FightOrder(entity, weapon, tactic, blocks, floor, maxTicks, anchor, leash, allowPlayer);
+        return new FightOrder(entity, weapon, tactic, blocks, floor, maxTicks, anchor, leash, allowPlayer, allow);
     }
 
     public FightOrder floor(int health) {
-        return new FightOrder(entity, weapon, tactic, radius, health, maxTicks, anchor, leash, allowPlayer);
+        return new FightOrder(entity, weapon, tactic, radius, health, maxTicks, anchor, leash, allowPlayer, allow);
     }
 
     /** Keep to {@code post}, chasing no farther than {@code leash} blocks from it. */
     public FightOrder guarding(Cell post, int leash) {
-        return new FightOrder(entity, weapon, tactic, radius, floor, maxTicks, Objects.requireNonNull(post, "post"), leash, allowPlayer);
+        return new FightOrder(entity, weapon, tactic, radius, floor, maxTicks, Objects.requireNonNull(post, "post"), leash, allowPlayer, allow);
+    }
+
+    /** Fight a planned boss of this type, which is otherwise never engaged. */
+    public FightOrder allowing(String bossType) {
+        return new FightOrder(entity, weapon, tactic, radius, floor, maxTicks, anchor, leash, allowPlayer, Objects.requireNonNull(bossType, "bossType"));
     }
 
     /** A player may be the target. */
     public FightOrder allowingPlayer() {
-        return new FightOrder(entity, weapon, tactic, radius, floor, maxTicks, anchor, leash, true);
+        return new FightOrder(entity, weapon, tactic, radius, floor, maxTicks, anchor, leash, true, allow);
     }
 }

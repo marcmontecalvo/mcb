@@ -77,6 +77,12 @@ public final class OpRequestTest {
         if (!params.neverEngage().equals(Profiles.neverEngagedTypes()) || !params.neverEngage().contains("minecraft:guardian")
                 || params.neverEngage().contains("minecraft:creeper"))
             throw new AssertionError("the fight op reads never_engage " + params.neverEngage());
+        // an ordered boss is let through: only that one type leaves the set, for that fight only
+        checks++;
+        var allowed = FightLogic.parse(OpRequest.fight(FightOrder.target("11111111-1111-1111-1111-111111111111", null,
+                FightOrder.Tactic.MELEE).allowing("minecraft:wither"))).neverEngage();
+        if (allowed.contains("minecraft:wither") || !allowed.contains("minecraft:ender_dragon") || !allowed.contains("minecraft:warden"))
+            throw new AssertionError("an allowed wither leaves the never-engage set as " + allowed);
         // every kind of order carries it: a guard's, a hunt's, a player attack's
         var uuid = "11111111-1111-1111-1111-111111111111";
         for (var order : java.util.List.of(FightOrder.target(uuid, null, FightOrder.Tactic.MELEE),

@@ -527,6 +527,7 @@ public final class AttackJob implements Job {
         boolean allowPlayer = playerTarget || TargetPicker.PLAYER.equals(found.type());
         FightOrder order = new FightOrder(found.uuid(), plan.weapon(), plan.tactic(), radius, floor, maxTicks, anchor,
             leash == null ? FightOrder.DEFAULT_LEASH : leash, allowPlayer);
+        if (boss && BossPlan.has(found.type())) order = order.allowing(found.type());
         fight = new Plan(found, plan.weapon(), order, distance, floor, base, plan.tactic().style().name().toLowerCase(Locale.ROOT));
         hold(body.fight(order), Pending.FIGHT);
     }
