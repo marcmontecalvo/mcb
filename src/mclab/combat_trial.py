@@ -562,7 +562,20 @@ def home(client, arena, clock=time.monotonic) -> dict:
     job = _wait(client, reply["result"]["job"]["id"], clock() + ARENA_WAIT, clock)
     if job == "timeout":
         return {**head, "end": "timeout"}
-    return {**head, "end": "lost_job" if job is None else job["state"]}
+    if job is None:
+        return {**head, "end": "lost_job"}
+    out = {**head, "end": job["state"]}
+    if job.get("error"):
+        out["error"] = job["error"]
+    return out
+
+
+def _unreached(back: dict | None) -> str | None:
+    """Why a bot is not at the arena after ``home``, or None: a fight held anywhere
+    else is on ground the scene never built, so it measures nothing."""
+    if back is None or back["end"] in ("there", "succeeded", "unknown"):
+        return None
+    return str(back.get("error") or back["end"])
 
 
 def _cleanup(client) -> dict:
@@ -887,7 +900,7 @@ def run_crew(
                "deaths": 0, "ttk_s": None, "boss_phases": []}  # fmt: skip
         return {**row, "fail_reason": fail_reason(row)}
 
-    settled, waited, back = True, 0.0, None
+    settled, waited, back, lost = True, 0.0, None, None
     for i, bot in enumerate(bots):
         ok, seconds = settle(bot, clock)
         settled, waited = settled and ok, waited + seconds
@@ -895,12 +908,17 @@ def run_crew(
             there = home(bot, arena, clock)
             if i == 0:
                 back = there
+            why = _unreached(there)
+            if why and lost is None:
+                lost = f"arena_unreached: {bot.name}: {why}"
             if there["end"] != "there" and there["from"] is not None:
                 ok, more = settle(bot, clock)  # the walk may have woken the guard
                 settled, waited = settled and ok, waited + more
     head.update(settled=settled, settle=waited)
     if back is not None:
         head["arena"] = back
+    if lost:
+        return refused(lost, "arena_unreached")
     cell = group(mob)[0]
     mode = stage.tactic or ("focus" if len(bots) > 1 and not stage.ordered else None)
     if len(bots) > 1:
@@ -970,18 +988,26 @@ def _ordered_row(client, bots, head, cell, started, timeout, clock) -> dict:
         return {**row, "fail_reason": fail_reason(row)}
     rows = [
         {"name": bot.name, "role": None,
-         "died": "died" in str((job or {}).get("error") or "").lower(),
-         "health_end": None, "damage_taken": round(result.get("damage") or 0.0, 1),
+         # a winner that dies of its wounds has a job that succeeded: the result tells
+         "died": bool(result.get("died"))
+         or "died" in str((job or {}).get("error") or "").lower(),
+         "health_end": result.get("health_end"),
+         "damage_taken": round(result.get("damage_taken") or 0.0, 1),
+         "damage_dealt": round(result.get("damage") or 0.0, 1),
          "fights": result.get("fights") or 0,
          "hits": result.get("hits") or 0, "items_used": 0}
         for bot, job, result in zip(bots, out["jobs"], out["results"], strict=True)
     ]  # fmt: skip
     sums = {k: sum(r.get(k) or 0 for r in out["results"])
             for k in ("kills", "hits", "crits", "shots")}  # fmt: skip
+    healths = [r["health_end"] for r in rows if r["health_end"] is not None]
     row = {
         **base, "end": out["end"], "killed": out["killed"], "seconds": out["seconds"],
         "ttk_s": out["seconds"] if out["killed"] else None, **sums, "bots": rows,
         "deaths": sum(1 for r in rows if r["died"]), "fail_reason": out["error"],
+        "health": min(healths) if healths else None,
+        "damage_taken": round(sum(r["damage_taken"] for r in rows), 1),
+        "damage_dealt": round(sum(r["damage_dealt"] for r in rows), 1),
         "jobs": out["jobs"],
     }  # fmt: skip
     if not row["killed"]:
@@ -1014,12 +1040,16 @@ def run_one(
         if back["end"] != "there" and back["from"] is not None:
             settled, more = settle(client, clock)  # the walk may have woken the guard
             waited += more
-    after = int(client.events(0, wait=0).get("latest", 0))
-    started = clock()
-    reply = client.trial(spec)
     head = {"weapon": weapon, "mob": mob, "settled": settled, "settle": waited}
     if back is not None:
         head["arena"] = back
+    why = _unreached(back)
+    if why:
+        return {**head, "end": "arena_unreached", "killed": False,
+                "error": f"arena_unreached: {why}"}  # fmt: skip
+    after = int(client.events(0, wait=0).get("latest", 0))
+    started = clock()
+    reply = client.trial(spec)
     if not reply.get("ok"):
         return {**head, "end": "scene_refused", "killed": False,
                 "error": reply.get("error")}  # fmt: skip

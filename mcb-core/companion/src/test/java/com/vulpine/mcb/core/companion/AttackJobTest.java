@@ -895,6 +895,7 @@ class AttackJobTest {
         assertEquals("DONE", rig.status());
         assertEquals("killed", rig.state().get("outcome"));
         assertEquals("died", steps().getLast().get("action"), "the death is on the record");
+        assertEquals(true, rig.state().get("died"), "and in the result");
     }
 
     @Test
@@ -903,6 +904,7 @@ class AttackJobTest {
         bot.vitals(Vitals.FULL);
         for (int i = 0; i < 40; i++) rig.tick();
         assertEquals("killed", rig.state().get("outcome"));
+        assertFalse(rig.state().containsKey("died"));
     }
 
     @Test

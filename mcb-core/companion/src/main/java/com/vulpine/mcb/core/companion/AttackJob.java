@@ -161,6 +161,8 @@ public final class AttackJob implements Job {
     private Medic medic;
     private final Pursuit pursuit = new Pursuit();
     private final Tally tally;
+    /** The body died during this job, a won fight's withering included. */
+    private boolean died;
 
     private JobStatus status = JobStatus.RUNNING;
     private String stage = "attacking", detail = "", reason = "", outcome = "";
@@ -274,6 +276,7 @@ public final class AttackJob implements Job {
     @Override
     public void died(String bodyId, String killedBy) {
         if (body == null || !body.id().equals(bodyId)) return;
+        died = true;
         Action done = pending;
         Pending what = kind;
         String during = what == null ? "wait" : what.name().toLowerCase(Locale.ROOT);
@@ -355,6 +358,7 @@ public final class AttackJob implements Job {
         out.put("detail", detail);
         out.put("reason", reason);
         out.putAll(tally.result(outcome, label));
+        if (died) out.put("died", true);
         if (arena != null && lastView != null) {
             out.put("waves_cleared", lastView.waveIndex());
             out.put("waves", lastView.waves());
