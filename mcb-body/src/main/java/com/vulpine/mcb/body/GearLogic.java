@@ -17,17 +17,62 @@ final class GearLogic {
 
     enum Slot { HEAD, CHEST, LEGS, FEET, OFFHAND }
 
-    /** An inventory index (worn pieces: any), its slot, and what makes it better: armor, toughness, protection levels, uses left. */
-    record Piece(int index, String item, Slot slot, double armor, double toughness, int protection, int left) {}
+    /** What a piece's wearer is up against: each protection enchantment soaks only its own kind of damage. */
+    enum Threat { GENERAL, FIRE, EXPLOSION, PROJECTILE, FALL }
+
+    /** The threat a name means (an op field); anything else is GENERAL. */
+    static Threat threatOf(String name) {
+        if (name == null) return Threat.GENERAL;
+        try { return Threat.valueOf(name.toUpperCase(java.util.Locale.ROOT)); } catch (IllegalArgumentException e) { return Threat.GENERAL; }
+    }
+
+    /**
+     * An inventory index (worn pieces: any), its slot, and what makes it better: armor, toughness,
+     * its enchantments (registry id to level) and uses left.
+     */
+    record Piece(int index, String item, Slot slot, double armor, double toughness, Map<String, Integer> enchants, int left) {
+        /** A piece whose only enchantment is Protection `protection` (0: none). */
+        Piece(int index, String item, Slot slot, double armor, double toughness, int protection, int left) {
+            this(index, item, slot, armor, toughness,
+                    protection > 0 ? Map.of("minecraft:protection", protection) : Map.of(), left);
+        }
+
+        int level(String id) { return enchants.getOrDefault("minecraft:" + id, 0); }
+    }
 
     /** Put the piece at inventory index `from` on in `to` (what was there goes back in its place). */
     record Move(int from, Slot to) {}
 
-    private static final Comparator<Piece> RANK = Comparator.comparingDouble(Piece::armor)
-            .thenComparingDouble(Piece::toughness).thenComparingInt(Piece::protection).thenComparingInt(Piece::left);
+    /**
+     * The enchantment protection factor a piece adds against `threat` (vanilla: Protection 1 a level
+     * against everything but starvation and the void; Fire, Blast and Projectile Protection 2 a level
+     * against their own kind; Feather Falling 3 a level against a fall).
+     */
+    static int epf(Piece p, Threat threat) {
+        int sum = p.level("protection");
+        switch (threat) {
+            case FIRE -> sum += 2 * p.level("fire_protection");
+            case EXPLOSION -> sum += 2 * p.level("blast_protection");
+            case PROJECTILE -> sum += 2 * p.level("projectile_protection");
+            case FALL -> sum += 3 * p.level("feather_falling");
+            default -> { }
+        }
+        return sum;
+    }
+
+    /** Uses left, stretched by Unbreaking (a level L keeps the item through L+1 times the hits). */
+    private static long life(Piece p) { return (long) p.left() * (1 + p.level("unbreaking")); }
+
+    private static Comparator<Piece> rank(Threat threat) {
+        return Comparator.comparingDouble(Piece::armor).thenComparingDouble(Piece::toughness)
+                .thenComparingInt((Piece p) -> epf(p, threat)).thenComparingLong(GearLogic::life);
+    }
 
     /** Whether `a` is worth wearing over `b`. */
-    static boolean better(Piece a, Piece b) { return RANK.compare(a, b) > 0; }
+    static boolean better(Piece a, Piece b) { return better(a, b, Threat.GENERAL); }
+
+    /** Whether `a` is worth wearing over `b` against `threat`. */
+    static boolean better(Piece a, Piece b, Threat threat) { return rank(threat).compare(a, b) > 0; }
 
     /**
      * The armor points the worn pieces give (the ARMOR attribute once the body next ticks: LivingEntity
@@ -47,15 +92,20 @@ final class GearLogic {
      * worn there. `otherHeld`: slots holding something that is not gear, never emptied.
      */
     static List<Move> plan(List<Piece> carried, Map<Slot, Piece> worn, Set<Slot> otherHeld) {
+        return plan(carried, worn, otherHeld, Threat.GENERAL);
+    }
+
+    /** As above, weighing each piece's enchantments against `threat`. */
+    static List<Move> plan(List<Piece> carried, Map<Slot, Piece> worn, Set<Slot> otherHeld, Threat threat) {
         var moves = new ArrayList<Move>();
         for (var slot : Slot.values()) {
             if (otherHeld.contains(slot)) continue;
             Piece best = null;
             for (var p : carried)
-                if (p.slot() == slot && wearable(p) && (best == null || better(p, best))) best = p;
+                if (p.slot() == slot && wearable(p) && (best == null || better(p, best, threat))) best = p;
             if (best == null) continue;
             var on = worn.get(slot);
-            if (on == null || better(best, on)) moves.add(new Move(best.index(), slot));
+            if (on == null || better(best, on, threat)) moves.add(new Move(best.index(), slot));
         }
         return moves;
     }
