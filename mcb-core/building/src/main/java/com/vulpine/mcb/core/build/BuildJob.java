@@ -289,7 +289,7 @@ public final class BuildJob implements Job {
         s.state = "idle";
         // every walk the job sends the body on is watched: the ground it digs out is put back in cleanup
         Set<String> free = new java.util.HashSet<>(crew.templateItems);
-        free.add("scaffolding"); // a creative player has scaffolding too
+        free.addAll(SiteRules.FILLERS); // dirt and stone for the holes under it; it flies, so no scaffolding
         Body traced = new TracedBody(body, crew.restores::watch, free);
         workers.put(body.id(), new Worker(crew, traced, s));
         crew.add(traced);
