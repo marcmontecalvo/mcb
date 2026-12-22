@@ -112,6 +112,11 @@ final class EscapeTask implements BodyEntity.Task {
         if (!PearlThrow.due(nearest, pearl.getCount(), player.getCooldowns().isOnCooldown(pearl))) return false;
         var shot = PearlThrow.aim(player.getX(), player.getZ(), nearestFoe.getX(), nearestFoe.getZ());
         if (shot == null) return false;
+        // The open-ground aim is blind to terrain: a pearl that strikes a wall lands the body inside it. Fly the
+        // throw against the real blocks and take a look that comes down on safe ground ahead of every foe.
+        var landing = PearlLanding.choose(player, foes, shot.yaw(), com.vulpine.mcb.core.combat.Pearls.MIN_GAIN);
+        if (landing == null) return false;
+        shot = new PearlThrow.Shot(landing.yaw(), landing.pitch());
         if (player.isUsingItem()) player.stopUsingItem();
         BodyBuild.selectItem(player, PEARL);
         BodyBuild.aim(player, shot.yaw(), shot.pitch());
