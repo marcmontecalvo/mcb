@@ -409,6 +409,13 @@ class SiteJobTest {
         assertEquals("site_blocked", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
         assertEquals("minecraft:air", w.state(hole));
         assertTrue(b.job.milestones().isEmpty());
+        // and it says why: the hole is listed with no filler as the reason (#98)
+        List<?> blocked = (List<?>) b.job.snapshot().get("site_blocked");
+        assertEquals(1, blocked.size(), String.valueOf(b.job.snapshot()));
+        Map<?, ?> entry = (Map<?, ?>) blocked.getFirst();
+        assertEquals(hole.text(), entry.get("cell"));
+        assertTrue(String.valueOf(entry.get("reason")).startsWith("no_filler"), String.valueOf(entry));
+        assertEquals(1, b.job.snapshot().get("site_blocked_count"));
     }
 
     /** One body, two holes: the one next to it is filled before the far one. */
