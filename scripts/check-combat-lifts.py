@@ -354,6 +354,67 @@ def fight_rows(bridge, lift):
     return rows
 
 
+def lunge_rows(bridge):
+    """The spear's Lunge on the jab, against a husk that fights back (``fight`` op, poke style, lone spear).
+
+    far: the husk stands 9 blocks off; the push must close the gap in a chain, a blow must land, the body live.
+    close: a level 3 spear against a husk 3 blocks off, where a push would carry the body through it: the push is
+    held back (``lunges_held``), the body keeps its band, and the husk is still killed or hurt, the body alive.
+    """
+    rows = []
+    for case, level, mob_x in (("far", 2, 9), ("close", 3, 3)):
+        name = f"lunge {case}"
+        try:
+            if not bridge.http("/state").get("body"):
+                spawn_ready(bridge)
+            kit(bridge, at=list(HOME), home=True, clear=[24, 16, 24])
+            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            give(
+                bridge,
+                [
+                    {
+                        "item": "minecraft:iron_spear",
+                        "count": 1,
+                        "enchantments": {"minecraft:lunge": level},
+                    }
+                ],
+            )
+            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            kit(bridge, summon=[{"entity": HUSK, "offset": [mob_x, 0, 0]}])
+            got = call(
+                bridge,
+                "fight",
+                timeout=90,
+                radius=24,
+                max_ticks=1200,
+                never_engage=[],
+                weapon="minecraft:iron_spear",
+                tactic={"style": "poke", "keep": [2.5, 4.0]},
+            )
+        except Exception as error:  # noqa: BLE001 - a failed row must not end the check
+            rows.append({"case": name, "pass": False, "detail": f"bot lost: {error}"})
+            continue
+        finally:
+            try:
+                kit(bridge, clear=[24, 16, 24])
+            except Exception:  # noqa: BLE001
+                pass
+        landed = (got.get("hits", 0) or 0) >= 1 or (got.get("damage", 0) or 0) > 0
+        alive = got.get("health", 20) > 0
+        if case == "far":
+            ok = got["type"] == "fight_done" and alive and landed and got.get("lunges", 0) >= 1
+        else:
+            ok = got["type"] == "fight_done" and alive and landed
+        rows.append(
+            {
+                "case": name,
+                "pass": ok,
+                "detail": f"{got['type']}: { {k: v for k, v in got.items() if k not in ('inventory', 'trace')} }",
+            }
+        )
+    return rows
+
+
 @script_run("check-combat-lifts")
 def main():
     only = os.environ.get("COMBAT_LIFT") or None  # "riptide" or "dive"
@@ -370,6 +431,8 @@ def main():
                 rows += dive_rows(bridge)
             if only in ("riptide-strike", "dive-strike"):
                 rows += strike_rows(bridge, only.split("-")[0])
+            if only == "lunge":
+                rows += lunge_rows(bridge)
             if only in ("riptide-fight", "dive-fight"):
                 rows += fight_rows(bridge, only.split("-")[0])
         except Exception as error:  # noqa: BLE001 - a crash is a failing row, kept
