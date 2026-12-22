@@ -129,7 +129,7 @@ public final class TrialLogicTest {
         check(TrialScene.KNOWN.size() == 14 && TrialScene.KNOWN.containsAll(java.util.List.of(
                 "flat", "step-4", "pool", "alcove", "nether-flat", "fortress", "end-island", "end-city",
                 "water-box", "pit", "warden-box", "end-fight", "corridor", "lava-ring")), "every scene name of the design is known");
-        check(TrialScene.BUILT.equals(java.util.List.of("flat", "step-4", "pool", "alcove", "corridor", "lava-ring")), "the built scenes");
+        check(TrialScene.BUILT.equals(java.util.List.of("flat", "step-4", "pool", "alcove", "corridor", "lava-ring", "pit")), "the built scenes");
         for (var name : TrialScene.BUILT) {
             check(parse("{\"scene\":\"" + name + "\"}").scene().equals(name), name + " parses");
         }
@@ -176,6 +176,30 @@ public final class TrialLogicTest {
         for (var other : new String[] {"lab", "arena", "", null}) {
             check("not_allowed".equals(TrialLogic.bossSceneRefusal(other)), "boss scene refused on " + other);
         }
+
+        // a boss scene request names its boss; only the wither has a scene so far, and it fights in the pit
+        var witherReq = new com.google.gson.JsonObject();
+        witherReq.addProperty("boss", "minecraft:wither");
+        witherReq.addProperty("op", "boss_scene");
+        check("pit".equals(TrialLogic.bossSceneName(witherReq)), "the wither fights in the pit");
+        var dragonReq = new com.google.gson.JsonObject();
+        dragonReq.addProperty("boss", "minecraft:ender_dragon");
+        try { TrialLogic.bossSceneName(dragonReq); throw new AssertionError("the dragon has no scene yet"); }
+        catch (BodyActions.Fail fail) { check(fail.getMessage().equals(TrialLogic.NOT_BUILT), fail.getMessage()); }
+        var zombieReq = new com.google.gson.JsonObject();
+        zombieReq.addProperty("boss", "minecraft:zombie");
+        try { TrialLogic.bossSceneName(zombieReq); throw new AssertionError("not a boss"); }
+        catch (BodyActions.Fail fail) { check(fail.getMessage().equals("bad_request"), fail.getMessage()); }
+        try { TrialLogic.bossSceneName(new com.google.gson.JsonObject()); throw new AssertionError("no boss"); }
+        catch (BodyActions.Fail fail) { check(fail.getMessage().equals("bad_request"), fail.getMessage()); }
+        witherReq.addProperty("summon", "x");
+        try { TrialLogic.bossSceneName(witherReq); throw new AssertionError("unknown key"); }
+        catch (BodyActions.Fail fail) { check(fail.getMessage().equals("bad_request"), fail.getMessage()); }
+        // the pit is a hollow beside the body with a stone floor: the rim is level with the body, the middle is below
+        var pit = built(TrialScene.plan("pit"));
+        check("minecraft:air".equals(pit.get(key(8, -1, 0))), "the pit is open at its middle");
+        check("minecraft:stone".equals(pit.get(key(8, -3, 0))), "the pit has a stone floor");
+        check("minecraft:grass_block".equals(pit.get(key(0, -1, 0))), "the body stands on the rim");
 
         // every preset: cells distinct by construction, the body's two cells stay free, floor under the body
         for (var name : TrialScene.BUILT) {
