@@ -30,7 +30,8 @@ public final class McbCommand {
     private static final List<String> MODES = List.of("teams", "waves", "race");
     private static final List<String> TOGGLES = List.of("on", "off");
     private static final List<String> RESPAWN_MODES = List.of("elimination", "player", "team");
-    private static final List<String> KITS = List.of("fighter", "archer", "tank", "skirmisher", "random");
+    private static final List<String> KITS = List.of("fighter", "archer", "tank", "skirmisher", "aeronaut", "breacher", "diver",
+            "blinker", "lancer", "paladin", "random");
     private static final List<String> KIT_MODES = List.of("uniform", "per_team", "class_picker", "everyone_random",
             "random_shared");
     private static final List<String> ALLIED_MOBS = List.of("skeleton", "zombie", "pillager", "vindicator",
