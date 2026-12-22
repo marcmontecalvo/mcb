@@ -14,6 +14,7 @@ final class BotTally {
     private final JsonObject hurt = new JsonObject();
     private final JsonObject picks = new JsonObject();
     private final JsonObject uses = new JsonObject();
+    private final JsonObject abilities = new JsonObject();
     private String killedBy;
     private boolean died;
     private Double low;
@@ -31,6 +32,9 @@ final class BotTally {
         var target = filled(step, "target_type");
         var weapon = filled(step, "weapon");
         if (target != null && weapon != null) Json.count(Json.child(picks, target), weapon, 1);
+        var moves = Json.object(step, "moves");
+        for (var move : moves.keySet()) Json.count(abilities, move, moves.get(move).getAsLong());
+        if (action.equals("pearl_hop")) Json.count(abilities, Json.yes(step, "ok") ? "pearl_hop" : "pearl_hop_failed", 1);
         var purpose = filled(step, "purpose");
         if (USES.contains(action) && Json.yes(step, "ok") && purpose != null) {
             var potion = filled(step, "potion");
@@ -56,6 +60,7 @@ final class BotTally {
         out.addProperty("died", died);
         out.add("picks", picks.deepCopy());
         out.add("uses", uses.deepCopy());
+        if (!abilities.isEmpty()) out.add("abilities", abilities.deepCopy());
         var results = lives.stream().map(Field.Job::result).toList();
         sum(results, "hits", "hits", out);
         sum(results, "damage", "damage", out);
@@ -84,12 +89,15 @@ final class BotTally {
         for (var field : List.of("bot_kills", "hits", "damage")) sum(rows.values(), field, field, out);
         var hurt = new JsonObject();
         var uses = new JsonObject();
+        var abilities = new JsonObject();
         for (var r : rows.values()) {
             Json.add(hurt, Json.object(r, "hurt_by"));
             merge(uses, Json.object(r, "uses"));
+            Json.add(abilities, Json.object(r, "abilities"));
         }
         out.add("hurt_by", hurt);
         out.add("uses", uses);
+        if (!abilities.isEmpty()) out.add("abilities", abilities);
         return out;
     }
 
