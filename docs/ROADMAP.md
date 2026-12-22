@@ -159,7 +159,7 @@ and a 10 s search before `unreachable`.
   fallen. The Java `DropWatch` (build `Fallen`, gather `CollectDrops`) follows each item to where it rests; the
   Python pickup and the dead Python gather loop are deleted (matrix A8).
 - Route field, heuristic and `provablyUnreachable` are not sliced by the plan deadline (0.3 s in one tick).
-- A starving gather body eats only what is in view; it never goes to look for food.
+- A starving gather body now looks for game ring by ring round home when no animal is in view and no chest or teammate has food (#63), and gives the hunger up when every place is searched. Still open: harvesting crops as a food source.
 
 **Migration sequence.** On main: step 2, step 5 (S3-S7), step 4's unit and job kind,
 step 6's unit and job kind, the navigation change for goals with many stands, and step 3's simulator
@@ -376,6 +376,9 @@ Minecraft behavior.
   stand-in player walks a polyline at a set speed with pauses, and the run reports
   mean gap, max gap and ticks more than 8 blocks behind. Its `LeaderWalk.java` is held
   at `runtime/holding/LeaderWalk.java` as a reference; do not copy its Python side.
+  The simulated half is done (#89): `FollowSimTest` scripts a leader along a polyline
+  with pauses and `Scene` reports mean gap, max gap and ticks beyond N blocks. The live
+  Carpet stand-in leader for a real server is still open.
 - **Java target (Nov 29):** task logic moves into the mod as it is touched, and the
   Python version is deleted in the same change ([DECISIONS.md](DECISIONS.md) "Target
   architecture"). First cleanup was the Python route controller
