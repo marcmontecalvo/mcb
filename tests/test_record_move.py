@@ -33,6 +33,7 @@ def test_plain_scenarios_keep_the_bare_floor_and_their_holds():
         "at": [990, 80, 988],
         "home": True,
         "bare": True,
+        "food": 17,
         "clear": [12, 6, 12],
     }
 
@@ -117,6 +118,13 @@ def test_each_scene_starts_from_a_bare_body():
     kit = rm.scene_kit([0, 0, 0], {"equip": rm.BOOTS})
     assert kit["bare"] is True
     assert rm.scene_kit([0, 0, 0], {"bare": False})["bare"] is True
+
+
+def test_a_scene_takes_no_natural_healing_unless_it_asks_for_it():
+    """Natural regeneration starts at 18 food; the replay does not model it."""
+    rm = load()
+    assert rm.scene_kit([0, 0, 0], {})["food"] == 17
+    assert rm.scene_kit([0, 0, 0], {"food": 6})["food"] == 6
 
 
 def test_blocks_a_scene_placed_are_put_back_before_the_next_scene():

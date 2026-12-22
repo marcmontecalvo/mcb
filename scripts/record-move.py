@@ -152,6 +152,7 @@ def capture_down(setup, lift):
 def scene_kit(start, setup, previous=()):
     """The lab kit fields for one scenario: a bare body at the start, a cleared pad, the last scene's blocks put back, then the scenario's own setup."""
     fields = {"at": list(start), "home": True, "bare": True, "clear": [12, 6, 12]}
+    fields["food"] = 17  # below 18 no natural healing, which the replay does not model
     fields.update({k: v for k, v in setup.items() if k not in ("at", "home", "bare")})
     place = put_back(previous) + list(setup.get("place", []))
     if place:
