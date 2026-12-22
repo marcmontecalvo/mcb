@@ -16,6 +16,20 @@ final class ActionLogic {
     static final int HOTBAR_KEPT = 3;
 
     record Stack(String item, int count) {}
+
+    /**
+     * The hotbar slot (0-8) a creative player puts a menu item into: an empty one, else the fullest stack
+     * (blocks, which the menu gives again), so single items such as tools and weapons stay; else the one in hand.
+     */
+    static int creativeSlot(List<Stack> hotbar, int selected) {
+        int fullest = selected, most = 1;
+        for (int i = 0; i < 9 && i < hotbar.size(); i++) {
+            int count = hotbar.get(i).count();
+            if (count == 0) return i;
+            if (count > most) { fullest = i; most = count; }
+        }
+        return fullest;
+    }
     record Slot(int index, String item, int count, boolean toolOrFood) {}
     /** Take {@code count} items out of inventory slot {@code slot}. */
     record Take(int slot, int count) {}
