@@ -2,7 +2,6 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.build.rules.Zones;
-import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.supply.SupplyRules;
@@ -100,7 +99,7 @@ final class ScaffoldMoves {
         int held = inv.count(item);
         if (held >= need) return null;
         SupplyLedger ledger = crew.ledger();
-        Map<String, Integer> stored = ledger.stored();
+        Map<String, Integer> stored = crew.supplies.stored();
         int total = need;
         if (item.equals(ScaffoldPlans.ITEM)) {
             // Topped up to this body's share, as on any chest visit, and never below what the tower needs.
@@ -109,7 +108,7 @@ final class ScaffoldMoves {
         }
         Map<String, Integer> want = ledger.share(self, Map.of(item, total), tick);
         int missing = want.getOrDefault(item, 0) - held;
-        boolean allSeen = ledger.containers().stream().allMatch(CrewStock.Container::known);
+        boolean allSeen = !crew.supplies.unopened();
         int lacking = need - held - stored.getOrDefault(item, 0);
         if (allSeen && lacking > 0) {
             crew.scaffolding.drop(self);

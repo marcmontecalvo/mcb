@@ -6,10 +6,8 @@ import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.build.scaffold.ScaffoldGame;
 import com.vulpine.mcb.core.build.scaffold.TowerReach;
 import com.vulpine.mcb.core.build.scaffold.Towers;
-import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.job.ClaimKey;
-import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
@@ -313,11 +311,8 @@ final class Scaffolder {
     }
 
     static boolean has(Crew crew, Inventory inv, String item, int n) {
-        SupplyLedger ledger = crew.ledger();
         int have = inv.count(item);
-        if (have >= n) return true;
-        boolean allSeen = ledger.containers().stream().allMatch(CrewStock.Container::known);
-        return !allSeen || have + ledger.stored().getOrDefault(item, 0) >= n;
+        return have >= n || crew.supplies.unopened() || have + crew.supplies.stored().getOrDefault(item, 0) >= n;
     }
 
     /** The most scaffolding any one of the bodies could have in hand. */

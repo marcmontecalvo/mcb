@@ -97,14 +97,14 @@ final class BodyOps {
         String why = reach(b, c, Goal.Purpose.USE);
         if (why != null) return b.refuse(why, "cannot use " + c.text());
         String item = requestedItem == null ? null : ItemIds.namespaced(requestedItem);
-        if (item != null && b.items().count(item) < 1) return b.refuse(SimReasons.MISSING_ITEM, "no " + item + " to use");
+        if (item != null && !b.creative() && b.items().count(item) < 1) return b.refuse(SimReasons.MISSING_ITEM, "no " + item + " to use");
         SimWorld world = b.sim().world();
         String state = world.state(c);
         if (ItemIds.FLOWER_POT.equals(state) && item != null) {
             String potted = "minecraft:potted_" + Blocks.bare(item);
             if (BlockFacts.vanilla().has(potted)) {
                 world.set(c, potted);
-                b.items().remove(item, 1);
+                if (!b.creative()) b.items().remove(item, 1);
                 return b.completed("planted " + item + " at " + c.text());
             }
         }

@@ -92,6 +92,47 @@ class BuildCreativeSimTest {
         assertTrue(b.job.crew().ledger().containers().stream().noneMatch(CrewStock.Container::known), "the chest was opened");
     }
 
+    private static BuildJob besideAnUnopenedChest(SimWorld w, Map<Cell, String> cells) {
+        w.fill(Box.of(new Cell(-12, 64, -12), new Cell(18, 64, 18)), "minecraft:stone");
+        Cell chest = new Cell(-8, 65, 8);
+        w.set(chest, "minecraft:chest");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(chest));
+        b.add("b0", new Cell(-6, 65, -2), Map.of()).creative(true);
+        b.start();
+        b.run(2000);
+        return b.job;
+    }
+
+    /**
+     * Two hoppers that face each other need a block to click between them. The unopened chest is no hope of
+     * scaffolding to a crew that never opens one: the prop is a block it has (house-large stopped two short on this).
+     */
+    @Test
+    void facingHoppersArePlacedAgainstABlockItHas() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x <= 1; x++) for (int y = 65; y <= 66; y++) cells.put(new Cell(x, y, -1), "minecraft:stone");
+        Cell east = new Cell(0, 66, 0);
+        Cell west = new Cell(1, 66, 0);
+        cells.put(east, "minecraft:hopper[enabled=true,facing=east]");
+        cells.put(west, "minecraft:hopper[enabled=true,facing=west]");
+        SimWorld w = new SimWorld();
+        BuildJob job = besideAnUnopenedChest(w, cells);
+        assertEquals(JobStatus.DONE, job.status(), String.valueOf(job.snapshot()));
+        assertTrue(w.state(east).contains("facing=east"), w.state(east));
+        assertTrue(w.state(west).contains("facing=west"), w.state(west));
+        assertTrue(job.board().scaffolds().isEmpty(), "a prop was left standing");
+    }
+
+    /** The plant for a pot comes from the creative inventory like any block. */
+    @Test
+    void aPotIsPlantedFromTheCreativeInventory() {
+        Cell pot = new Cell(0, 65, 0);
+        SimWorld w = new SimWorld();
+        BuildJob job = besideAnUnopenedChest(w, Map.of(pot, "minecraft:potted_lily_of_the_valley"));
+        assertEquals(JobStatus.DONE, job.status(), String.valueOf(job.snapshot()));
+        assertEquals("minecraft:potted_lily_of_the_valley", w.state(pot));
+    }
+
     @Test
     void moreCreativeBodiesFinishSooner() {
         Outcome one = build(1);

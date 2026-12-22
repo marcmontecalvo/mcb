@@ -74,6 +74,16 @@ final class StageBench {
      */
     static Run run(String resource, int bodies, String until, long maxTicks, Map<String, Integer> extra,
                    java.util.function.Predicate<BuildJob> watch, boolean asHeld) {
+        return run(resource, bodies, until, maxTicks, extra, watch, asHeld, false);
+    }
+
+    /** The stage finished by a flying creative crew: empty hands, and the operator's chests stand there unopened. */
+    static Run creative(String resource, int bodies, long maxTicks, java.util.function.Predicate<BuildJob> watch) {
+        return run(resource, bodies, null, maxTicks, Map.of(), watch, false, true);
+    }
+
+    private static Run run(String resource, int bodies, String until, long maxTicks, Map<String, Integer> extra,
+                           java.util.function.Predicate<BuildJob> watch, boolean asHeld, boolean creative) {
         Stage s = stage(resource);
         SimWorld world = s.world();
         yard(world);
@@ -100,7 +110,7 @@ final class StageBench {
                 }
             }
         }
-        for (int i = 0; i < bodies; i++) b.add("b" + i, spots.get(i), kit);
+        for (int i = 0; i < bodies; i++) b.add("b" + i, spots.get(i), creative ? Map.of() : kit).creative(creative);
         long t0 = System.nanoTime();
         b.start();
         SimResult r = b.run(watch, maxTicks);

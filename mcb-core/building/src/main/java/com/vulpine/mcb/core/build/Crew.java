@@ -22,7 +22,6 @@ import com.vulpine.mcb.core.build.site.Fill;
 import com.vulpine.mcb.core.build.site.Site;
 import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.consume.TeammateFood;
-import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.DropTable;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.Loot;
@@ -951,7 +950,7 @@ final class Crew {
         // Once every chest has been looked in, a structure cell the job is short for is not coming: it
         // must not keep the zone's details from being fetched (one oak slab short of house-large kept a
         // wing's anvil, stonecutter and pane in the chest while its body stood idle).
-        boolean allSeen = ledger().containers().stream().allMatch(CrewStock.Container::known);
+        boolean allSeen = !supplies.unopened();
         Map<Zone, ZoneLeft> out = new LinkedHashMap<>();
         byZone.forEach((zone, list) -> {
             boolean structure = list.stream().anyMatch(c -> c.structure() && !(allSeen && c.status() == PlaceStatus.SHORT));

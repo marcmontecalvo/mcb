@@ -164,6 +164,11 @@ final class Supplies {
         return !crew.flies() && !crew.ledger().containers().stream().allMatch(CrewStock.Container::known);
     }
 
+    /** What the chests hold that the crew can draw on: nothing for a creative crew, which opens none. */
+    Map<String, Integer> stored() {
+        return crew.flies() ? Map.of() : crew.ledger().stored();
+    }
+
     // ---- loads ----
 
     /**
@@ -172,7 +177,7 @@ final class Supplies {
      */
     Map<String, Integer> load(Body body, Assignment a, boolean ahead, long tick) {
         String id = body.id();
-        if (waitsForChest(id, tick)) return Map.of();
+        if (crew.flies() || waitsForChest(id, tick)) return Map.of(); // a creative crew has every block to hand
         Map<String, Integer> carried = keptCarried(body);
         int frag = fragmentation(body);
         Predicate<Map<String, Integer>> fits = items -> fits(carried, frag, items);
