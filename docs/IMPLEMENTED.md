@@ -1310,7 +1310,7 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 - **Found by those checks,** each fixed at the cause: bots sent in before their move had settled, `damage_taken` that
   stuck after a refused friendly hit, match gear kept in the lobby with players able to kill each other there, and
   `arena_stop` that could not end a waiting series (parity rows 71-74).
-- **Known limit.** Matches between bots only repeat exactly; see issue #117.
+- **Match variation.** Each match of a series seats a side from a pad shifted by series id, side and match number (`PadShift`), replayable from the series file; not yet confirmed live (#117).
 
 ## Shared move script (issue #118, slice A)
 

@@ -27,9 +27,7 @@ is deleted in Python and Java, the lab world is built by mcb-lab's `LabWorld`, a
 Chunk D2 is done: one standard awareness (schema 2), no presets, no cell sensor. The arena moved in six slices (slices 1, kits and roles, 2, designs and plans, 3, standings, 4, the lobby's menus, 5, the lobby state machine, and 6, the match driver, are all done and checked live: [migration/ARENA_PORT_2026-12-20.md](migration/ARENA_PORT_2026-12-20.md)). Next: the chat track (one Java LLM client, then the talker, `llm_chat` and the
 coordinator), then combat expansion. Order and rules: [migration/PLAN_2026-12-19.md](migration/PLAN_2026-12-19.md).
 
-**Open: bot-only matches repeat exactly.** Two matches of one 2v2 series gave the same length and the same numbers for
-every player (`20261221T055608Z`), so `--repeat N` without humans is one sample, not N. Decide what should differ
-between matches (start cells, sides) before a win rate from bots alone is read as one. Issue #117.
+**Built, live check pending: bot-only matches differ.** Matches of one series now seat each side from a pad shifted by the series id, the side and the match number (`PadShift`; initial seating, respawns and allied mobs share it), so `--repeat N` is no longer one sample by construction. Confirm from a live series file, then close #117.
 
 **Open: a protected cell in a build's site blocks the whole job.** Decided December 3, not built: go round one in the
 margin, and stop before any work for one in the footprint (DECISIONS "Protected cells in a build's site").
