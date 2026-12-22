@@ -70,17 +70,18 @@ public final class PotionEffects {
         return jumpBoost >= 0 ? base + JUMP_PER_LEVEL * (jumpBoost + 1) : base;
     }
 
+    /** Slow Falling and Levitation end the fall before the tick's travel (LivingEntity.aiStep), so only its drop is left. */
+    void beforeTravel() {
+        if (slowFalling || levitation >= 0) body.resetFall();
+    }
+
     /**
      * The vertical velocity after this tick's gravity, where {@code vy} is the speed after the move and {@code plain} the
-     * vanilla result. Slow Falling caps gravity at .01 unless rising; Levitation pulls toward .05 a level; both end the fall.
+     * vanilla result. Slow Falling caps gravity at .01 unless rising; Levitation pulls toward .05 a level.
      */
     double gravity(double vy, double plain) {
-        if (levitation >= 0) {
-            body.resetFall();
-            return (vy + (LEVITATION_PER_LEVEL * (levitation + 1) - vy) * LEVITATION_PULL) * AIR_DRAG;
-        }
+        if (levitation >= 0) return (vy + (LEVITATION_PER_LEVEL * (levitation + 1) - vy) * LEVITATION_PULL) * AIR_DRAG;
         if (!slowFalling) return plain;
-        body.resetFall();
         return vy <= 0 ? (vy - Math.min(GRAVITY, SLOW_FALL_GRAVITY)) * AIR_DRAG : plain;
     }
 

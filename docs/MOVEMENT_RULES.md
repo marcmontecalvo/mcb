@@ -52,8 +52,8 @@ Set through `PlayerPhysics.potions()`; amplifier 0 is level I. Every effect is o
 
 - Speed `a`: walk-speed attribute modifier `+0.2 (a+1)`, Slowness `a`: `-0.15 (a+1)`, both multiplicative (`ADD_MULTIPLIED_TOTAL`), so the walk factor is `max(0, (1 + 0.2(s+1)) * (1 - 0.15(w+1)))`; Slowness VII or higher stands still. It scales the ground acceleration only (the air acceleration is not an attribute).
 - Jump Boost `a`: jump power is `0.42 * blockJumpFactor + 0.1 (a+1)`, the boost added after the block factor. (Its +1 safe fall distance per level is `FallDamage.Body.safeFall`, set by `withSafeFall`.)
-- Slow Falling: while `vy <= 0` gravity is `min(0.08, 0.01)`; the fall distance resets each tick.
-- Levitation `a`: after the move `vy' = (vy + (0.05 (a+1) - vy) * 0.2) * 0.98`, instead of gravity, in air only; the fall distance resets each tick. It wins over Slow Falling.
+- Slow Falling: while `vy <= 0` gravity is `min(0.08, 0.01)`; the fall distance resets each tick before the move, so it holds that tick's drop alone.
+- Levitation `a`: after the move `vy' = (vy + (0.05 (a+1) - vy) * 0.2) * 0.98`, instead of gravity, in air only; the fall distance resets as for Slow Falling. It wins over Slow Falling.
 - Depth Strider `n` (1 to 3): water movement efficiency `e = n/3`, halved when not on the ground. Water drag becomes `drag + (0.546 - drag) e` and the swim acceleration `0.02 + (walkSpeed - 0.02) e`, where `walkSpeed` is 0.1 (0.13 sprinting) times the Speed/Slowness factor.
 - Dolphin's Grace: water drag is fixed at 0.96 (after Depth Strider's blend). The vertical water drag (0.8) is untouched by both.
 - Blindness: a sprint cannot start and a running one stops. Resistance only reduces damage.

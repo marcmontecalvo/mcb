@@ -162,9 +162,11 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `ready` scenario
 | bubble column up into a glide | todo |
 | fall into water, swim, ladder out | todo |
 
-### I. Effects, fluids, climbing and soft landings: written, not yet recorded
+### I. Effects, fluids, climbing and soft landings
 
 Scenarios in `scripts/move_scenarios_effects.py`, run with `scripts/record-move.py --only <names>`. The simulator already holds a prediction for each.
+
+Recorded and replaying clean: speed-1, speed-2, speed-sprint-jump, jump-boost-sprint-jump. The other 48 wait for a server turn. slow-falling was recorded once without the shaft's floor in the file, so it is recorded again.
 
 - Potions: speed-1/2, speed-sprint-jump, slowness-1/2/4/7, jump-boost-1/2/5, jump-boost-sprint-jump, jump-boost-slime, slow-falling, levitation-1/2, levitation-then-slow-falling, blindness-sprint.
 - Enchantments: swift-sneak-1..3, soul-speed-1..3, soul-speed-jump-to-ice, depth-strider-1..3, dolphins-grace.

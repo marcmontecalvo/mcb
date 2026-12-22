@@ -242,6 +242,7 @@ public final class PlayerPhysics extends Mover {
         lavaDepth = world().lavaOver(box());
         // Entity.baseTick: lava takes half of the fall being carried, every tick in it
         if (inLava()) fallDistance(fallDistance() * .5);
+        potions.beforeTravel();
         wasWasEyeUnder = wasEyeUnder;
         wasEyeUnder = eyeUnder;
         eyeUnder = eyeInWater();

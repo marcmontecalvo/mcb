@@ -132,6 +132,23 @@ def put_back(placed):
     ]
 
 
+def split_effects(start, setup):
+    """(setup without its effects, the kit that puts them on once the body has stood, or None).
+
+    The home teleport makes the body unready until it has stood on the floor, which a levitating body never does.
+    """
+    scene = {k: v for k, v in setup.items() if k != "effects"}
+    if not setup.get("effects"):
+        return scene, None
+    return scene, {"at": list(start), "effects": list(setup["effects"])}
+
+
+def capture_down(setup, lift):
+    """How far below the start the recorder must keep blocks: one past the scene's lowest block, at least its own 4."""
+    lowest = min([-1] + [p["offset"][1] for p in setup.get("place", [])])
+    return max(4, lift - lowest + 1)
+
+
 def scene_kit(start, setup, previous=()):
     """The lab kit fields for one scenario: a bare body at the start, a cleared pad, the last scene's blocks put back, then the scenario's own setup."""
     fields = {"at": list(start), "home": True, "bare": True, "clear": [12, 6, 12]}
@@ -177,13 +194,16 @@ def main() -> int:
                 # lay the floor under it (a scenario that ran off a ledge must not carry into the next).
                 setup, play = scenario_parts(SCENARIOS[name])
                 extras = scenario_extras(SCENARIOS[name])
-                for fields in scene_kits(args.start, setup, previous):
+                scene, effects = split_effects(args.start, setup)
+                for fields in scene_kits(args.start, scene, previous):
                     kit(bridge, **fields)
                 previous = list(setup.get("place", []))
                 lifted = lift_kit(args.start, extras["lift"])
                 if lifted:
                     kit(bridge, **lifted)
                 bridge.ticks(5)
+                if effects:
+                    kit(bridge, **effects)
                 reply = call(
                     bridge,
                     "move_record",
@@ -193,6 +213,7 @@ def main() -> int:
                     script=extras["script"],
                     pitch=extras["pitch"],
                     radius=args.radius,
+                    down=capture_down(setup, extras["lift"]),
                     note=name,
                 )
                 print(
