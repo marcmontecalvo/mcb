@@ -5,6 +5,8 @@ import importlib.util
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -31,6 +33,7 @@ def test_plain_scenarios_keep_the_bare_floor_and_their_holds():
         "at": [990, 80, 988],
         "home": True,
         "bare": True,
+        "food": 17,
         "clear": [12, 6, 12],
     }
 
@@ -115,6 +118,13 @@ def test_each_scene_starts_from_a_bare_body():
     kit = rm.scene_kit([0, 0, 0], {"equip": rm.BOOTS})
     assert kit["bare"] is True
     assert rm.scene_kit([0, 0, 0], {"bare": False})["bare"] is True
+
+
+def test_a_scene_takes_no_natural_healing_unless_it_asks_for_it():
+    """Natural regeneration starts at 18 food; the replay does not model it."""
+    rm = load()
+    assert rm.scene_kit([0, 0, 0], {})["food"] == 17
+    assert rm.scene_kit([0, 0, 0], {"food": 6})["food"] == 6
 
 
 def test_blocks_a_scene_placed_are_put_back_before_the_next_scene():
@@ -214,6 +224,61 @@ def test_a_lifted_scene_raises_the_body_after_the_floor_is_laid():
     rm = load()
     assert rm.lift_kit([990, 80, 988], 30) == {"at": [990, 110, 988], "home": True}
     assert rm.lift_kit([990, 80, 988], 0) is None
+
+
+class Settling:
+    """A bridge whose body passes through the given (body_state, height) pairs, one per wait."""
+
+    def __init__(self, *frames):
+        self.frames = list(frames)
+        self.waits = 0
+
+    def ticks(self, _duration):
+        state, y = self.frames[min(self.waits, len(self.frames) - 1)]
+        self.waits += 1
+        return {"body_state": state, "body": {"position": [990.5, y, 988.5]}}
+
+
+def test_a_recording_waits_until_the_body_is_ready_and_no_longer_moving():
+    rm = load()
+    # settling while it sinks, then ready but still falling, then at rest
+    bridge = Settling(
+        ("settling", 79.0), ("ready", 78.2), ("ready", 77.0), ("ready", 77.0)
+    )
+    rm.settle(bridge, "riptide-2")
+    assert bridge.waits == 4
+
+
+def test_a_body_that_never_comes_to_rest_fails_with_the_scenario_and_its_state():
+    rm = load()
+    bridge = Settling(("settling", 79.0))
+    with pytest.raises(RuntimeError, match=r"riptide-2.*settling.*79"):
+        rm.settle(bridge, "riptide-2")
+    assert bridge.waits == rm.REST_TRIES
+
+
+def test_effects_are_given_only_once_the_body_rests(monkeypatch):
+    rm = load()
+    calls = []
+    monkeypatch.setattr(rm, "kit", lambda _bridge, **fields: calls.append(fields))
+    monkeypatch.setattr(rm, "settle", lambda _bridge, name: calls.append(name))
+    effects = [{"id": "minecraft:levitation", "amplifier": 0, "seconds": 30}]
+    bridge = Settling(("ready", 80.0))
+    rm.prepare(bridge, "levitation-1", [990, 80, 988], {"effects": effects}, [], 0)
+    reset, rested, given = calls
+    assert reset["home"] and "effects" not in reset
+    assert rested == "levitation-1"
+    assert given == {"at": [990, 80, 988], "effects": effects}
+
+
+def test_a_lifted_scene_is_raised_before_the_body_rests(monkeypatch):
+    rm = load()
+    calls = []
+    monkeypatch.setattr(rm, "kit", lambda _bridge, **fields: calls.append(fields))
+    monkeypatch.setattr(rm, "settle", lambda _bridge, name: calls.append(name))
+    rm.prepare(Settling(("ready", 110.0)), "glide-flat", [990, 80, 988], {}, [], 30)
+    assert calls[1] == {"at": [990, 110, 988], "home": True}
+    assert calls[2:] == ["glide-flat"]
 
 
 def test_item_actions_are_made_absolute_against_the_start():

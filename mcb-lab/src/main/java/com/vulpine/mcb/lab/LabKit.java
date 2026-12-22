@@ -67,7 +67,7 @@ final class LabKit {
     }
 
     /**
-     * Nothing from the last scene carries over: worn pieces, the inventory, effects, fire and frost are cleared.
+     * Nothing from the last scene carries over: worn pieces, the inventory, effects, fire and frost are cleared, and health is full.
      * (Freeze ticks fall only 2 a tick, so a body that just crossed powder snow walked the next scene slowed.)
      */
     static void strip(ServerPlayer player) {
@@ -76,6 +76,8 @@ final class LabKit {
         player.removeAllEffects();
         player.setTicksFrozen(0);
         player.clearFire();
+        // the last scene's falls and fire; after the armor is off, so the maximum is the bare body's
+        player.setHealth(player.getMaxHealth());
         player.containerMenu.broadcastChanges();
     }
 
