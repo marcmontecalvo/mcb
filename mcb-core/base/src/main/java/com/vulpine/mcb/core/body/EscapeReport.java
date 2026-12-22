@@ -14,12 +14,20 @@ import java.util.Map;
  * @param health body health at the end, or non-finite when unknown
  * @param pushes foes pushed off with wind charges on the way
  * @param pushLog a row for each of those pushes
+ * @param moves the abilities the escape used, by name ({@code pearl_escape}, {@code glide_escape}, {@code wind_push}) with a count
  */
 public record EscapeReport(String end, int ticks, int jumps, double distance, Double nearest, double health,
-        int pushes, List<Map<String, Object>> pushLog) {
+        int pushes, List<Map<String, Object>> pushLog, Map<String, Integer> moves) {
     public EscapeReport {
         end = end == null ? "" : end;
         pushLog = FightReport.Details.copyRows(pushLog);
+        moves = moves == null ? Map.of() : Map.copyOf(moves);
+    }
+
+    /** An escape that names no abilities. */
+    public EscapeReport(String end, int ticks, int jumps, double distance, Double nearest, double health,
+            int pushes, List<Map<String, Object>> pushLog) {
+        this(end, ticks, jumps, distance, nearest, health, pushes, pushLog, Map.of());
     }
 
     /** An escape that pushed nothing off. */
@@ -37,5 +45,6 @@ public record EscapeReport(String end, int ticks, int jumps, double distance, Do
         if (Double.isFinite(health)) out.put("health", health);
         if (pushes > 0) out.put("pushes", pushes);
         if (!pushLog.isEmpty()) out.put("push_log", pushLog);
+        if (!moves.isEmpty()) out.put("moves", moves);
     }
 }

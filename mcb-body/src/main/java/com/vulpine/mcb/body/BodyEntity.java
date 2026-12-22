@@ -1073,7 +1073,7 @@ final class BodyEntity {
         /** The step up the body is hopping onto, null on the flat. */
         private FightLogic.Climb climb;
         /** Smash evidence: swings that smashed, the damage they dealt, and launches begun. */
-        private int smashes, launches;
+        private int smashes, launches, dives, riptides;
         private double smashDamage;
 
         /** Given up before a launch: the log says how far the target stood, which tells a late launch from a mob met too near. */
@@ -1199,6 +1199,7 @@ final class BodyEntity {
             launchStruck = false;
             launchedFrom = player.getY();  // the foe is looked for from the ground height, not from 40 blocks up
             launches++;
+            if (flying instanceof DiveTask) dives++; else riptides++;
             fly(player, target);
         }
 
@@ -1490,6 +1491,8 @@ final class BodyEntity {
                 out.put("smash_damage", Math.round(smashDamage * 10) / 10.0);
                 out.put("fall_taken", hurt.taken().getOrDefault("fall", 0.0));
                 out.put("launches", launches);
+                if (dives > 0) out.put("dives", dives);
+                if (riptides > 0) out.put("riptides", riptides);
                 if (smashGivenUp != null) out.put("smash_given_up", smashGivenUp);
                 var log = new java.util.ArrayList<>(flights.stream().map(SmashFlight::row).toList());
                 if (neverLaunched != null) log.add(neverLaunched);

@@ -79,6 +79,8 @@ public final class Catalog {
         // Rockets boost an elytra glide and pearls are the escape and gap-closer; neither adds strength on its own.
         add("firework_rocket", null, "firework_rocket", "utility", "utility", 64, false, false, 0);
         add("ender_pearl", null, "ender_pearl", "utility", "utility", 16, false, false, 0);
+        // The cushion under a dive or Riptide smash: a water bucket is the one bucket a fighter may carry (lava stays refused).
+        add("water_bucket", null, "water_bucket", "utility", "utility", 1, false, false, 0);
 
         var potions = new ArrayList<String>();
         for (var id : List.of("healing", "strong_healing", "regeneration", "long_regeneration", "strong_regeneration",

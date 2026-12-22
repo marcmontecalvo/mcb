@@ -53,12 +53,16 @@ class PowerAndCompileTest {
         // aeronaut: wings and rockets, no chestplate (the wings are the chest slot)
         assertTrue(carries("aeronaut", "elytra") && carries("aeronaut", "firework_rocket"));
         assertFalse(builtin("aeronaut").items().stream().anyMatch(e -> e.item().endsWith("_chestplate")));
+        // the dive smash needs a mace and a water bucket to land in; the glide escape needs wind charges
+        assertTrue(carries("aeronaut", "mace") && carries("aeronaut", "water_bucket") && carries("aeronaut", "wind_charge"));
         // breacher: a mace with a wind charge to launch from
         assertTrue(carries("breacher", "mace") && carries("breacher", "wind_charge"));
         assertTrue(enchantsOf("breacher", "mace").containsKey("minecraft:density"));
         // diver: a Riptide trident (Riptide and Loyalty never share a trident)
         assertTrue(enchantsOf("diver", "trident").containsKey("minecraft:riptide"));
         assertFalse(enchantsOf("diver", "trident").containsKey("minecraft:loyalty"));
+        // and a mace plus a bucket, so the launch can end in a smash
+        assertTrue(carries("diver", "mace") && carries("diver", "water_bucket"));
         // blinker: pearls to blink with
         assertTrue(carries("blinker", "ender_pearl"));
         // lancer: a spear with Lunge
