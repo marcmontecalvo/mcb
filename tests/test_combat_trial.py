@@ -1775,6 +1775,12 @@ def test_a_weather_that_was_staged_is_put_back_to_clear_after_each_cell(tmp_path
     assert fleet.trials.count({"weather": "clear"}) == 2  # one after each cell
 
 
+def test_a_scene_is_cleared_past_the_range_a_mob_notices_from():
+    # live, slimes from before the run walked in from outside a 24 block clear and the
+    # bot fought them instead of the ravager; a zombie notices from 35 blocks
+    assert ct.scene("sword", "ravager")["clear"] == ct.CLEANUP > 35
+
+
 def test_a_trial_is_fought_with_natural_spawning_off():
     # a superflat's slimes joined the ravager trials and took the bot's swings
     assert ct.scene("sword", "ravager")["natural_spawns"] == "off"
