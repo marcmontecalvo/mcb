@@ -920,13 +920,11 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **What a player does.** A player with a pearl crosses a gap the walk would take long over, or throws one away from a chaser
   that keeps up, and accepts the 5 damage for it.
 - **Simulator.** `EnderPearls` (sim) flies the pearl by the game's numbers (power 1.5, drag .99, gravity .03), arrives the body
-  at the hit, takes 5 damage that is not a landing, and holds the 20 tick cooldown. Unverified until `pearl-throw` is recorded
-  live (arrival is the hit point backed out by the body's size; no water drag).
+  at the hit, takes 5 damage that is not a landing, and holds the 20 tick cooldown. Verified by the `pearl-wall/floor/ledge/long-arc` recordings (arrival at the pearl's pre-step position, ticked at the end of the body's tick)
 - **Pricing.** `Pearls` (combat, pure) gives the flight, the farthest throw, `close` (a gap crossed in at least 20 fewer ticks
   than the walk) and `escape` (at least 8 blocks more lead on a chaser that keeps up); both refuse a pearl that would leave the
   body under the health floor.
-- **Not done.** No body-side throw action exists yet, so `Guard` does not choose a pearl: that needs the mod (look, select,
-  use) and a live server. The wind-jump into smash chain is already priced by `Tactics.smash`.
+- **Not done.** `ItemActs` now has the body-side `ender_pearl` act (the lab kit's item-use path), but `Guard` does not yet choose a pearl. The wind-jump into smash chain is already priced by `Tactics.smash`.
 
 ## Wind-charge push and Wind Burst (December 21, combat slice 3b)
 
