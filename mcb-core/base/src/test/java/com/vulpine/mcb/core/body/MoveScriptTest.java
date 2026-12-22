@@ -100,6 +100,17 @@ class MoveScriptTest {
     }
 
     @Test
+    void aHeldStretchActsOnItsFirstTickOnly() {
+        var held = new MoveScript.Held(1, 0, 0, false, true, false, false, 2, "rocket:22");
+        var stretch = held.over(3);
+        assertEquals(3, stretch.size());
+        assertEquals(held, stretch.get(0));
+        var after = new MoveScript.Held(1, 0, 0, false, true, false, false, 2, null);
+        assertEquals(List.of(after, after), stretch.subList(1, 3));
+        assertEquals(List.of(), held.over(0));
+    }
+
+    @Test
     void anEmptyFileIsRefusedWithAReason() {
         var e = assertThrows(IllegalArgumentException.class, () -> MoveScript.read(new StringReader("")));
         assertTrue(e.getMessage().contains("header"));

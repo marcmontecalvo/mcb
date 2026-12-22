@@ -1,5 +1,7 @@
 package com.vulpine.mcb.core.sim.physics;
 
+import java.util.Arrays;
+
 /**
  * Elytra flight, firework-rocket boosts and Riptide: the 26.3 game's {@code LivingEntity.updateFallFlyingMovement},
  * {@code handleFallFlyingCollisions}, {@code FireworkRocketEntity.tick} and {@code TridentItem.releaseUsing}. Hook of
@@ -29,7 +31,9 @@ public final class Gliding {
 
     private final PlayerPhysics body;
     private boolean elytra, flying, jumpHeld;
-    private int rocketLeft, spinLeft;
+    private int spinLeft;
+    /** The ticks of pull left in every rocket still burning (each is its own entity and pushes on its own). */
+    private int[] rockets = new int[0];
 
     Gliding(PlayerPhysics body) {
         this.body = body;
@@ -73,7 +77,7 @@ public final class Gliding {
     /** The flight ends (the game's {@code stopFallFlying}). */
     public void stop() {
         flying = false;
-        rocketLeft = 0;
+        rockets = new int[0];
     }
 
     /** Whether the body flies by the elytra rules this tick (a flight pauses under water, where the swim rules apply). */
@@ -82,7 +86,7 @@ public final class Gliding {
     }
 
     /** Ticks a rocket still pulls. */
-    public int rocketTicks() { return rocketLeft; }
+    public int rocketTicks() { return Arrays.stream(rockets).max().orElse(0); }
 
     public boolean spinning() { return spinLeft > 0; }
 
@@ -96,7 +100,9 @@ public final class Gliding {
     /** Fires a rocket with this many ticks of life from the hand of a flying body; false when it does not fly. */
     public boolean rocket(int lifetime) {
         if (!flying || lifetime <= 0) return false;
-        rocketLeft = lifetime;
+        rockets = Arrays.copyOf(rockets, rockets.length + 1);
+        // The game pushes, counts, and only then asks whether life passed the lifetime: one push more than it.
+        rockets[rockets.length - 1] = lifetime + 1;
         return true;
     }
 
@@ -147,10 +153,6 @@ public final class Gliding {
 
     /** One tick of flight ({@code travelFallFlying}). */
     void tick(Controls controls) {
-        if (rocketLeft > 0) {
-            boost();
-            rocketLeft--;
-        }
         double[] look = look(body.yaw(), body.pitch());
         double before = Math.hypot(body.vx, body.vz);
         if (body.vy > STEEP) body.capFallDistance(CAPPED_FALL);
@@ -161,6 +163,10 @@ public final class Gliding {
             float hurt = (float) ((before - after) * WALL_FACTOR - WALL_FREE);
             if (hurt > 0) body.take(hurt);
         }
+        // The rocket is its own entity and ticks after its rider: its pull shows in the velocity now and in the
+        // position next tick.
+        for (int left : rockets) boost();
+        rockets = Arrays.stream(rockets).map(left -> left - 1).filter(left -> left > 0).toArray();
     }
 
     /** {@code updateFallFlyingMovement}: gravity eased by the lift of the wings, a climb that trades speed for height, then speed turned toward the look. */
