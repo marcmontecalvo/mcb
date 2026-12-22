@@ -29,7 +29,7 @@
 ## Subagents
 
 - Brief them with exact paths, the one question, and the output shape and size. Don't ask them to "read the docs" or explore broadly.
-- Cheapest model that fits: Haiku for search and summaries, Sonnet for builds and test fixes, Opus only for design and final review. Use the lean `mcb-worker` agent (`.claude/agents/`) by default.
+- Cheapest model that fits: Haiku for search and summaries, Sonnet for builds and test fixes, Opus for design, final review and really big, deep tasks. Name models by the aliases `opus` / `sonnet` / `haiku` (they follow the newest release); the defaults (main `opus`, subagents `sonnet`) are in `.claude/settings.json`. Use the lean `mcb-worker` agent (`.claude/agents/`) by default.
 - Every brief that may touch processes says: kill only pids you started. Start multi-hour live runs yourself; delegate only the analysis.
 
 ## On-Demand Docs (Read Before Deep Work)
