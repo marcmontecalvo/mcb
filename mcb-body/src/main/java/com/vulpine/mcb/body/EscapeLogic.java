@@ -39,6 +39,14 @@ final class EscapeLogic {
         return (int) value;
     }
 
+    /**
+     * Whether the body can act this tick: on the ground, or wading where it never will be (water, powder snow, a
+     * ladder), where holding a stale heading would keep it in place until the timeout.
+     */
+    static boolean footing(boolean onGround, boolean inWater, boolean inPowderSnow, boolean onClimbable) {
+        return onGround || inWater || inPowderSnow || onClimbable;
+    }
+
     static Params parse(JsonObject request) {
         int radius = integer(request, "radius", DEFAULT_RADIUS, 4, 32);
         int clear = integer(request, "clear", DEFAULT_CLEAR, 4, 32);

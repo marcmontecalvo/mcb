@@ -35,8 +35,10 @@ final class PearlLanding {
         for (float turn : TURNS) {
             for (float pitch : PITCHES) {
                 float yaw = away + turn;
-                Vec3 lands = fly(player, yaw, pitch);
-                if (lands == null || !safe(player, lands)) continue;
+                var arc = fly(player, yaw, pitch);
+                if (arc == null) continue;
+                Vec3 lands = arc.stand();
+                if (!safe(player, lands) || !safe(player, arc.hit())) continue;
                 double lead = Double.POSITIVE_INFINITY;
                 for (var foe : foes) lead = Math.min(lead, Math.hypot(foe.getX() - lands.x, foe.getZ() - lands.z));
                 if (lead > bestLead) {
@@ -48,8 +50,14 @@ final class PearlLanding {
         return best;
     }
 
-    /** The point the pearl thrown with this look first hits, or null when it never does within its flight. */
-    static Vec3 fly(ServerPlayer player, float yaw, float pitch) {
+    /**
+     * Where a flown pearl struck ({@code hit}) and where it stood the tick before ({@code stand}): the game teleports
+     * the thrower to the standing point, not the surface it struck, so both must have room.
+     */
+    record Arc(Vec3 stand, Vec3 hit) {}
+
+    /** The arc of the pearl thrown with this look, or null when it never strikes within its flight. */
+    static Arc fly(ServerPlayer player, float yaw, float pitch) {
         var level = player.level();
         double yawRad = Math.toRadians(yaw), pitchRad = Math.toRadians(pitch);
         double vx = -Math.sin(yawRad) * Math.cos(pitchRad) * Pearls.POWER;
@@ -62,7 +70,7 @@ final class PearlLanding {
             vz *= Pearls.DRAG;
             Vec3 next = at.add(vx, vy, vz);
             var hit = level.clip(new ClipContext(at, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
-            if (hit.getType() != HitResult.Type.MISS) return hit.getLocation();
+            if (hit.getType() != HitResult.Type.MISS) return new Arc(at, hit.getLocation());
             if (next.y < level.getMinY()) return null;
             at = next;
         }
