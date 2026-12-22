@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Badge, Button, Card } from "@homenet/ui";
 import { api } from "./api";
 import { buildRow, conversionText, resultRow, type Conversion } from "./forms";
+import { DesignArena } from "./DesignArena";
 import { Scenarios } from "./Scenarios.jsx";
 
 type Rec = Record<string, unknown>;
@@ -244,6 +245,7 @@ export function History() {
           </div>
         )}
       </Card>
+          <DesignArena />
           <ConvertSchematic />
         </>
       )}

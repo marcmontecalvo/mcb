@@ -357,8 +357,8 @@ exist are offered), **Gather** (`run-gather.py`, optional iron pickaxe) or
   `<run folder>/MARKERS` flips them; the dashboard has no control for them yet.) The worker writes what it started the run with to
   `launch.json` in the run folder.
   Every input is validated server-side; build and schematic paths must resolve
-  inside those folders. There is no "Use my position" button: the lab state does
-  not expose player positions to the dashboard, so read X Y Z from F3.
+  inside those folders. There is no "Use my position" button: the lab server's state does
+  not expose player positions (the arena server's do, in the Live activity panel), so read X Y Z from F3.
 - **Convert schematic.** Choose a `.litematic` from `tests/fixtures/schematics/`
   or `builds/`; the dashboard runs the `mclab schematic convert` code in process,
   writes `builds/<name>.build.json` and shows the material list and flags. The

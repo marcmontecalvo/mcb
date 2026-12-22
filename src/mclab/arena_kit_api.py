@@ -9,16 +9,55 @@ of the kit rules to fall back on.
 
 from __future__ import annotations
 
+import hashlib
+import shutil
 from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
 from typing import Any
 
 from mclab.arena.client import ArenaClient, ArenaError
 
 Reply = tuple[int, dict[str, Any]]
 
+# Every write keeps a dated copy of the library first (a deleted kit is otherwise gone:
+# the file is untracked), the newest this many.
+BACKUPS_KEPT = 50
+
 # The mod's refusal reasons that are not a 400: a built-in kit is read-only (403), an
 # unknown kit is not found (404), an id already taken is a conflict (409).
 _STATUS = {"readonly_builtin": 403, "not_found": 404, "duplicate_id": 409}
+
+
+def kits_file() -> Path:
+    from mclab.paths import RUNTIME
+
+    return RUNTIME / "arena-kits.json"
+
+
+def backup_kits() -> Path | None:
+    """Copy the kit library to ``runtime/backups/arena-kits/arena-kits-<UTC>.json``
+    unless the newest backup already holds the same bytes; prune to ``BACKUPS_KEPT``."""
+    source = kits_file()
+    if not source.is_file():
+        return None
+    folder = source.parent / "backups" / "arena-kits"
+    folder.mkdir(parents=True, exist_ok=True)
+    existing = sorted(folder.glob("arena-kits-*.json"))
+    digest = hashlib.sha256(source.read_bytes()).digest()
+    if existing and hashlib.sha256(existing[-1].read_bytes()).digest() == digest:
+        return existing[-1]
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+    target = folder / f"arena-kits-{stamp}.json"
+    shutil.copy2(source, target)
+    for old in sorted(folder.glob("arena-kits-*.json"))[:-BACKUPS_KEPT]:
+        old.unlink(missing_ok=True)
+    return target
+
+
+def _write(client_factory: Callable[[], ArenaClient] | None, call) -> Reply:
+    backup_kits()
+    return _run(client_factory, call)
 
 
 def default_client() -> ArenaClient:
@@ -80,7 +119,7 @@ def create_kit(
     kit: dict, client_factory: Callable[[], ArenaClient] | None = None
 ) -> Reply:
     """``POST /api/kits``."""
-    return _run(client_factory, lambda client: client.create_kit(kit)["kit"])
+    return _write(client_factory, lambda client: client.create_kit(kit)["kit"])
 
 
 def check_kit(
@@ -96,14 +135,14 @@ def update_kit(
     client_factory: Callable[[], ArenaClient] | None = None,
 ) -> Reply:
     """``PUT /api/kits/<id>``."""
-    return _run(client_factory, lambda client: client.update_kit(kit_id, kit)["kit"])
+    return _write(client_factory, lambda client: client.update_kit(kit_id, kit)["kit"])
 
 
 def delete_kit(
     kit_id: str, client_factory: Callable[[], ArenaClient] | None = None
 ) -> Reply:
     """``DELETE /api/kits/<id>``: ``{"deleted": id}``."""
-    return _run(client_factory, lambda client: client.delete_kit(kit_id))
+    return _write(client_factory, lambda client: client.delete_kit(kit_id))
 
 
 def duplicate_kit(
@@ -113,7 +152,7 @@ def duplicate_kit(
 ) -> Reply:
     """``POST /api/kits/<id>/duplicate``: the body's ``name``, ``id`` (the copy's id),
     ``description`` and, from a caller that has one, ``tweak``."""
-    return _run(
+    return _write(
         client_factory,
         lambda client: client.duplicate_kit(
             kit_id,

@@ -134,6 +134,15 @@ leaves an unreachable top), two-high cover walls end in one-block steps, trims a
 with the wall, hanging lanterns are only used under a solid ceiling, and wall `*_wall`
 blocks are not used for cover (they are 1.5 high and cannot be jumped).
 
+## Designing an arena from the dashboard
+
+History tab → **Design an arena**: name, width, depth, height, players per team, mobs, cover
+(`open`, `pillars`, `walls`, `mixed`), floor and wall blocks. `mclab.arena_designer` writes
+`arenas/<name>.json` (`POST /api/arenas`, refuses built-in names and existing files): two teams on
+opposite ends, mob spawn pads down the middle (12+ blocks from every pad), flush lamps lighting
+every floor cell, a north spectator gallery behind glass. The mod's validator still has the last
+word: `mcplay arena plan <name>` lists anything it rejects.
+
 ## Adding an arena
 
 1. Write the design as a class in `mcb-core/arena/src/main/java/com/vulpine/mcb/core/arena/design/`

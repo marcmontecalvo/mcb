@@ -101,6 +101,8 @@ worktree's `build/libs`, so two servers can run different mod builds. Recordings
 a fresh folder even when two start in the same clock tick. Each server resident-sets about 2 GB with the
 3 GB heap, so how many fit depends on the free memory at the time (Caine has 63 GB but is often down to a few GB free): check free memory first, and start with two extra servers.
 
+The dashboard follows one arena server for its live arena panel: set `MCLAB_ARENA_INSTANCE=<instance>` before starting it (default `arena`). After a Java change built with `gradlew assemble` (jars only), stop the instance's server, run `mclab mod-install`, then start it again.
+
 ## Action catalog
 
 | Action | Command | Typical duration |
