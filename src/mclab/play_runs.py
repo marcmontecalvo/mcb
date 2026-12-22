@@ -1163,7 +1163,11 @@ def arena_live(*, client=None, root: Path = ROOT) -> dict:
                 "food": None,
                 "inventory": None,
             }
-            if row["bot"]:
+            # the server roster carries every player's health, food and inventory
+            row["health"] = p.get("health")
+            row["food"] = p.get("food")
+            row["inventory"] = _carried(p)
+            if row["bot"] and row["health"] is None:
                 try:
                     state = client.transport.get(f"/state?body={p['name']}")
                 except ArenaError:
