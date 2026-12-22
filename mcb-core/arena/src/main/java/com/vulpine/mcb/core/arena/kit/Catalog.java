@@ -40,7 +40,7 @@ public final class Catalog {
         {2, 4, 3, 2}, {3, 6, 5, 2}, {3, 7, 5, 3}, {3, 6, 4, 2}, {4, 8, 6, 4}, {6, 11, 9, 6}, {7, 13, 10, 7}};
     private static final List<String> ARMOR_PIECES = List.of("helmet", "chestplate", "leggings", "boots");
     private static final List<String> DAMAGEABLE_CATEGORIES = List.of("sword", "axe", "spear", "mace", "trident", "bow",
-            "crossbow", "helmet", "chestplate", "leggings", "boots", "shield");
+            "crossbow", "helmet", "chestplate", "leggings", "boots", "shield", "elytra");
 
     static {
         for (int t = 0; t < MELEE_TIERS.size(); t++) {
@@ -58,6 +58,8 @@ public final class Catalog {
                 add(ARMOR_TIERS.get(t) + "_" + piece, null, piece, "armor", piece, 1, true, false, ARMOR_POINTS[t][p]);
             }
         }
+        // Wings take the chest slot, so a kit wears an elytra or a chestplate, never both.
+        add("elytra", null, "elytra", "armor", "chestplate", 1, true, false, 4);
         add("turtle_helmet", "Turtle Shell", "helmet", "armor", "helmet", 1, true, false, 5);
         add("shield", null, "shield", "offhand", "offhand", 1, true, false, 6);
         add("totem_of_undying", null, "totem", "offhand", "offhand", 1, false, false, 16);
@@ -74,6 +76,9 @@ public final class Catalog {
         }
         // A wind charge launches the bot for its mace opener; on its own it adds no strength to a kit.
         add("wind_charge", null, "wind_charge", "utility", "utility", 64, false, false, 0);
+        // Rockets boost an elytra glide and pearls are the escape and gap-closer; neither adds strength on its own.
+        add("firework_rocket", null, "firework_rocket", "utility", "utility", 64, false, false, 0);
+        add("ender_pearl", null, "ender_pearl", "utility", "utility", 16, false, false, 0);
 
         var potions = new ArrayList<String>();
         for (var id : List.of("healing", "strong_healing", "regeneration", "long_regeneration", "strong_regeneration",
@@ -107,6 +112,8 @@ public final class Catalog {
         enchant("density", 5, List.of("mace"), 3);
         enchant("breach", 4, List.of("mace"), 3);
         enchant("wind_burst", 3, List.of("mace"), 2);
+        // Lunge (1.21.11): a spear charge that closes distance; the bots' lunge move needs it.
+        enchant("lunge", 3, List.of("spear"), 2);
         enchant("protection", 4, ARMOR_PIECES, 2);
         enchant("fire_protection", 4, ARMOR_PIECES, 2);
         enchant("blast_protection", 4, ARMOR_PIECES, 2);

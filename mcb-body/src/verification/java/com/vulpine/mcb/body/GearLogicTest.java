@@ -53,6 +53,34 @@ public final class GearLogicTest {
         check(GearLogic.plan(List.of(piece(12, "carved_pumpkin", H, 0, 0, 0, 0)), Map.of(), Set.of()).isEmpty(),
                 "no armor, no move");
 
+
+        // enchantments: each protection kind counts by what it soaks (vanilla EPF: protection 1, fire/blast/projectile 2, feather falling 3 for a fall)
+        var plain = piece(20, "diamond_chestplate", C, 8, 2, 0, 528);
+        var prot = new GearLogic.Piece(21, "minecraft:diamond_chestplate", C, 8, 2, Map.of("minecraft:protection", 3), 528);
+        var blast = new GearLogic.Piece(22, "minecraft:diamond_chestplate", C, 8, 2, Map.of("minecraft:blast_protection", 4), 528);
+        var proj = new GearLogic.Piece(23, "minecraft:diamond_chestplate", C, 8, 2, Map.of("minecraft:projectile_protection", 4), 528);
+        check(GearLogic.epf(prot, GearLogic.Threat.GENERAL) == 3, "protection is 1 per level");
+        check(GearLogic.epf(blast, GearLogic.Threat.GENERAL) == 0, "blast protection does nothing against a sword");
+        check(GearLogic.epf(blast, GearLogic.Threat.EXPLOSION) == 8, "blast protection IV is 8 against an explosion");
+        check(GearLogic.epf(proj, GearLogic.Threat.PROJECTILE) == 8, "projectile protection IV is 8 against arrows");
+        check(GearLogic.epf(prot, GearLogic.Threat.EXPLOSION) == 3, "protection still counts against an explosion");
+        check(GearLogic.plan(List.of(plain, blast, prot), Map.of(), Set.of()).equals(List.of(new GearLogic.Move(21, C))),
+                "protection III over blast IV against a sword");
+        check(GearLogic.plan(List.of(plain, blast, prot), Map.of(), Set.of(), GearLogic.Threat.EXPLOSION)
+                .equals(List.of(new GearLogic.Move(22, C))), "blast IV over protection III against explosions");
+        var feather = new GearLogic.Piece(24, "minecraft:diamond_boots", F, 3, 2, Map.of("minecraft:feather_falling", 4), 400);
+        check(GearLogic.epf(feather, GearLogic.Threat.FALL) == 12, "feather falling IV is 12 against a fall");
+        check(GearLogic.epf(feather, GearLogic.Threat.GENERAL) == 0, "feather falling is nothing against a sword");
+        // an Unbreaking piece outlasts a plain one with the same armor: it wins the tie on durability
+        var plainOld = piece(25, "iron_chestplate", C, 6, 0, 0, 100);
+        var unbreaking = new GearLogic.Piece(26, "minecraft:iron_chestplate", C, 6, 0, Map.of("minecraft:unbreaking", 3), 100);
+        check(GearLogic.better(unbreaking, plainOld), "unbreaking III lasts four times longer");
+        // a full-durability plain piece still beats a nearly broken Unbreaking one by life left
+        var brokenUnbreaking = new GearLogic.Piece(27, "minecraft:iron_chestplate", C, 6, 0, Map.of("minecraft:unbreaking", 3), 5);
+        check(GearLogic.better(plainOld, brokenUnbreaking), "a nearly broken piece loses even with unbreaking");
+        check(GearLogic.threatOf("explosion").equals(GearLogic.Threat.EXPLOSION) && GearLogic.threatOf("nonsense").equals(GearLogic.Threat.GENERAL),
+                "threat names");
+
         check(GearLogic.slotName(O).equals("offhand") && GearLogic.slotName(H).equals("head"), "slot names");
         System.out.println("GearLogicTest ok");
     }

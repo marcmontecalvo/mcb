@@ -1712,7 +1712,7 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   player moves; humans and bots are dressed in the same step. A reroll that fails logs and restores the start snapshot.
 - **No Python fallback for kits.** With the arena server down, kit routes answer 503 and the lobby lists no kits. The
   alternative (a Python copy of the rules) is the duplication the port removes.
-- **Presets by name.** A role preset is a bundled name (`raid`, `raid-diamond`, `raid-iron`), never a path.
+- **Presets by name.** A role preset is a bundled name (`raid`, `raid-diamond`, `raid-iron`, `raid-mobility`), never a path.
 
 ## The mod owns the series, not Python (December 20, arena slice 3)
 

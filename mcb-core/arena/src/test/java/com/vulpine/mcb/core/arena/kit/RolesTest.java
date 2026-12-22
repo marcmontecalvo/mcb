@@ -37,7 +37,7 @@ class RolesTest {
 
     @Test
     void everyShippedPresetLoadsAndIsLegalForARolePreset() {
-        for (var preset : List.of("raid", "raid-iron", "raid-diamond")) {
+        for (var preset : List.of("raid", "raid-iron", "raid-diamond", "raid-mobility")) {
             var kits = RolePresets.load(preset, SHIPPED);
             // the iron and diamond presets have no medic kit: a preset holds the roles it holds
             assertTrue(kits.keySet().containsAll(List.of("vanguard", "striker")), preset);

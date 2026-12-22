@@ -9,6 +9,7 @@ import {
   isLocked,
   loadedSuite,
   sessionName,
+  holdFolder,
 } from "./model";
 describe("suite inputs", () => {
   it("changes a nested override without mutating its source", () => {
@@ -152,5 +153,16 @@ describe("session names", () => {
     expect(sessionName({ jobs: [setup] })).toBe("Start play server");
     expect(sessionName({ label: "Mine", jobs: [setup, hunt] })).toBe("Mine");
     expect(sessionName({ id: "x" })).toBe("x");
+  });
+});
+
+describe("held runs", () => {
+  it("names the folder only while a build holds the world", () => {
+    const folder = "results/companion/x";
+    expect(holdFolder({ folder, progress: { stage: "inspection" } })).toBe(folder);
+    expect(holdFolder({ folder, progress: { stage: "staged" } })).toBe(folder);
+    expect(holdFolder({ folder, progress: { stage: "build" } })).toBeUndefined();
+    expect(holdFolder({ progress: { stage: "inspection" } })).toBeUndefined();
+    expect(holdFolder(undefined)).toBeUndefined();
   });
 });

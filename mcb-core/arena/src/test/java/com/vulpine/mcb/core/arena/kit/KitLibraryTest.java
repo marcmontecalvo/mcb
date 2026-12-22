@@ -40,7 +40,7 @@ class KitLibraryTest {
     @Test
     void anEmptyLibraryListsTheFourBuiltinsReadOnly() {
         var kits = lib.listKits();
-        assertEquals(List.of("fighter", "archer", "tank", "skirmisher"), kits.stream().map(StoredKit::id).toList());
+        assertEquals(List.of("fighter", "archer", "tank", "skirmisher", "aeronaut", "breacher", "diver", "blinker", "lancer", "paladin"), kits.stream().map(StoredKit::id).toList());
         assertTrue(kits.stream().allMatch(StoredKit::builtin));
         assertTrue(kits.stream().allMatch(k -> k.updatedAt() == null && k.createdAt() == null));
         assertTrue(lib.hasKit("fighter"));
@@ -108,7 +108,7 @@ class KitLibraryTest {
         lib.create(spec("Alpha", SWORD));
         lib.create(spec("alpha", SWORD));
         var ids = lib.listKits().stream().map(StoredKit::id).toList();
-        assertEquals(List.of("fighter", "archer", "tank", "skirmisher", "alpha", "alpha-2", "zeta"), ids);
+        assertEquals(List.of("fighter", "archer", "tank", "skirmisher", "aeronaut", "breacher", "diver", "blinker", "lancer", "paladin", "alpha", "alpha-2", "zeta"), ids);
         var custom = lib.getKit("alpha");
         assertNotNull(custom.createdAt());
     }
@@ -192,7 +192,7 @@ class KitLibraryTest {
     void cloneAndTweakIsStrictAndSavesNothingOnFailure() {
         var bad = new KitTweak(List.of(), Map.of(), List.of(new GiveEntry("minecraft:tnt", 1, Map.of(), null)), Map.of());
         assertThrows(KitValidationError.class, () -> lib.cloneAndTweak("fighter", "Bad", null, null, bad));
-        assertEquals(4, lib.listKits().size());
+        assertEquals(10, lib.listKits().size());
         assertFalse(Files.exists(store));
     }
 
@@ -242,6 +242,6 @@ class KitLibraryTest {
         assertFalse(builtin.has("compiled"));
         assertTrue(builtin.get("created_at").isJsonNull());
         var list = KitJson.list(lib.listKits(), false);
-        assertEquals(5, list.size());
+        assertEquals(11, list.size());
     }
 }

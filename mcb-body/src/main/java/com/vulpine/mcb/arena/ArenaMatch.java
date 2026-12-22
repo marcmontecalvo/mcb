@@ -312,7 +312,7 @@ final class ArenaMatch {
                 String team = teamOf.get(id);
                 if (team == null || !arena.teams().containsKey(team)) continue;
                 var pads = arena.teams().get(team).pads();
-                int padIndex = ArenaRespawns.choosePadIndex(respawns.padSlot(playerName), pads.size(), respawns.respawnsUsed(playerName));
+                int padIndex = ArenaRespawns.choosePadIndex(respawns.padSlot(playerName) + padShift(team, pads.size()), pads.size(), respawns.respawnsUsed(playerName));
                 int[] padCell = pads.get(padIndex);
                 ensureScoreboardTeam(player, team);
                 var rolled = rerollOnReturn(id, playerName, player);
@@ -700,6 +700,11 @@ final class ArenaMatch {
 
     private List<String> teamNames() { return new ArrayList<>(teams.keySet()); }
 
+    /** Which pad this side's seating starts from in this match: it varies with the match of a series, never at random. */
+    private int padShift(String team, int padCount) {
+        return series == null ? 0 : com.vulpine.mcb.core.arena.series.PadShift.of(series.id(), series.match(), team, padCount);
+    }
+
     // ---- teams
 
     private void enterTeams() {
@@ -721,7 +726,7 @@ final class ArenaMatch {
                 var player = server.getPlayerList().getPlayer(id);
                 if (player == null) continue;
                 scoreboard.addPlayerToTeam(player.getScoreboardName(), team);
-                place(player, pads.get(i++));
+                place(player, pads.get(Math.floorMod(i++ + padShift(entry.getKey(), pads.size()), pads.size())));
             }
         }
         if (hasAlliedMobs) spawnAlliedMobs();
@@ -840,7 +845,7 @@ final class ArenaMatch {
             var pads = teamMarker.pads();
             int teamPlayersCount = teams.getOrDefault(spec.team(), List.of()).size();
             int idx = perTeamSpawned.merge(spec.team(), 1, Integer::sum) - 1;
-            int[] anchor = arena.world(pads.get((teamPlayersCount + idx) % pads.size()));
+            int[] anchor = arena.world(pads.get((teamPlayersCount + idx + padShift(spec.team(), pads.size())) % pads.size()));
             var entityType = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(spec.type()));
             Entity created = entityType.create(level, EntitySpawnReason.COMMAND);
             if (!(created instanceof Mob mob)) {
