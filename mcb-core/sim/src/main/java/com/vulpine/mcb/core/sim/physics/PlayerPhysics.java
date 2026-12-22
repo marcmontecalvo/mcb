@@ -11,9 +11,9 @@ import com.vulpine.mcb.core.item.ItemIds;
  * and {@link #takeJumped} for whoever keeps the body's health and hunger.
  */
 public final class PlayerPhysics extends Mover {
-    public static final double WIDTH = .6f, HEIGHT = 1.8f, EYE = 1.62, STEP = .6;
+    public static final double WIDTH = .6f, HEIGHT = 1.8f, EYE = 1.62f, STEP = .6;
     /** The crouching pose's box and eye, and the crawling (swimming-pose) box and eye, out of water (EntityDimensions of 26.3's Pose table). */
-    public static final double CROUCH_HEIGHT = 1.5, CROUCH_EYE = 1.27, CRAWL_HEIGHT = .6f, CRAWL_EYE = .4;
+    public static final double CROUCH_HEIGHT = 1.5, CROUCH_EYE = 1.27f, CRAWL_HEIGHT = .6f, CRAWL_EYE = .4f;
     // vanilla keeps speeds, frictions and pushes in floats: the recordings match only with the same rounding
     private static final double WALK = .1f, SPRINT_BOOST = 1 + (double) .3f, SPRINT_JUMP = .2, GRAVITY = .08, AIR_DRAG = .98f;
     private static final float JUMP = .42f, GROUND_FRICTION = .6f, FRICTION = .91f;
@@ -284,6 +284,7 @@ public final class PlayerPhysics extends Mover {
         } else {
             walk(forward, strafe, controls.jump());
         }
+        gliding.unwind();
         powder.end(world().count("minecraft:powder_snow", x(), y(), z(), WIDTH / 2, HEIGHT));
         // WebBlock.entityInside: a body in a cobweb is stuck for its next move and the fall is forgiven
         inWeb = world().count("minecraft:cobweb", x(), y(), z(), WIDTH / 2, HEIGHT) > 0;

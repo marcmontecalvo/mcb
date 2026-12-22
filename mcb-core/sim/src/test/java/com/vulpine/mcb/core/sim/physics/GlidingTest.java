@@ -324,6 +324,20 @@ class GlidingTest {
         assertFalse(gliding.spinning(), "it hit the wall");
     }
 
+    /** The game looks for the wall after the move, so the tick that hits it already shows no spin (live recordings). */
+    @Test
+    void theTickThatThrowsTheBodyIntoAWallShowsNoSpin() {
+        water(190, 215);
+        world.fill(new Box(new Cell(1, 190, -3), new Cell(1, 215, 3)), "minecraft:stone");
+        player.place(.5, 200, .5);
+        run(1, Controls.STOP);
+        gliding.riptide(3);
+        run(1, Controls.STOP);
+        assertTrue(player.horizontalCollision());
+        assertFalse(gliding.spinning());
+        assertEquals("STANDING", player.pose());
+    }
+
     @Test
     void aFlightPausesInWaterAndMovesByTheSwimRules() {
         takeOff();

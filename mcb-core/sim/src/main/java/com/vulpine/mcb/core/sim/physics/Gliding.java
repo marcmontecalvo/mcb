@@ -139,16 +139,19 @@ public final class Gliding {
 
     // --- per tick
 
-    /** Start of a tick: a jump pressed in the air with an elytra on begins a flight; the ground and climbing end one; the spin runs down. */
+    /** Start of a tick: a jump pressed in the air with an elytra on begins a flight; the ground and climbing end one. */
     void watch(Controls controls) {
         boolean pressed = controls.jump() && !jumpHeld;
         jumpHeld = controls.jump();
-        if (spinLeft > 0) {
-            spinLeft--;
-            if (body.horizontalCollision()) spinLeft = 0;
-        }
         if (flying && (body.onGround() || body.climbing() != null)) stop();
         if (pressed && elytra && !flying && !body.onGround() && !body.inWater() && body.climbing() == null) flying = true;
+    }
+
+    /** After the tick's move ({@code aiStep}): the spin runs down, and a wall just hit ends it at once. */
+    void unwind() {
+        if (spinLeft == 0) return;
+        spinLeft--;
+        if (body.horizontalCollision()) spinLeft = 0;
     }
 
     /** One tick of flight ({@code travelFallFlying}). */

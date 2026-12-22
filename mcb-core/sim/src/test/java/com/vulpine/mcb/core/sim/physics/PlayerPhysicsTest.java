@@ -379,7 +379,7 @@ class PlayerPhysicsTest {
         run(2, Controls.STOP);
         assertEquals("STANDING", player.pose());
         assertEquals((double) 1.8f, player.height(), 1e-9); // EntityDimensions are floats
-        assertEquals(1.62, player.eye(), 1e-9);
+        assertEquals(1.62f, player.eye(), 1e-9);
     }
 
     @Test
@@ -388,7 +388,7 @@ class PlayerPhysicsTest {
         run(2, Controls.STOP.withSneak(true));
         assertEquals("CROUCHING", player.pose());
         assertEquals(1.5, player.height(), 1e-9);
-        assertEquals(1.27, player.eye(), 1e-9);
+        assertEquals(1.27f, player.eye(), 1e-9);
     }
 
     @Test
@@ -413,7 +413,7 @@ class PlayerPhysicsTest {
         run(3, Controls.STOP);
         assertEquals("SWIMMING", player.pose());
         assertEquals((double) .6f, player.height(), 1e-9);
-        assertEquals(.4, player.eye(), 1e-9);
+        assertEquals(.4f, player.eye(), 1e-9);
         double from = player.x();
         run(6, forward());
         double crawl = player.x() - from;
