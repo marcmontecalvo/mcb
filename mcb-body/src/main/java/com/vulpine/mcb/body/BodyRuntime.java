@@ -542,8 +542,66 @@ public final class BodyRuntime implements AutoCloseable {
         if (!hold && ours) { body.release(); expiryTick = -1; }
     }
 
+    private static final long ESCAPE_SEQUENCE = -1;
+    private int escapeExpiry = -1;
+
+    private EntombedLogic.Kind entombedKind(ServerPlayer p, int x, int y, int z) {
+        var pos = new net.minecraft.core.BlockPos(x, y, z);
+        var level = p.level();
+        if (!level.isInsideBuildHeight(pos) || !level.hasChunkAt(pos)) return EntombedLogic.Kind.BLOCKED;
+        var state = level.getBlockState(pos);
+        if (!state.getFluidState().isEmpty() && state.getFluidState().is(net.minecraft.tags.FluidTags.LAVA))
+            return EntombedLogic.Kind.BLOCKED;
+        if (!state.isSuffocating(level, pos)) return EntombedLogic.Kind.OPEN;
+        return state.getDestroySpeed(level, pos) < 0 ? EntombedLogic.Kind.BLOCKED : EntombedLogic.Kind.SOLID;
+    }
+
+    /** With no motor or job: a body whose feet or head sit inside a solid block walks out through an open
+     *  side, or digs the cheapest way out, so it never suffocates in the wall a pearl or teleport left it in. */
+    private void escapeSolid() {
+        boolean ours = expiryTick >= 0 && expiryTick == escapeExpiry;
+        boolean hold = false;
+        if (body != null && body.player() != null && body.player().isAlive() && readyState.equals("ready")
+                && scheduled.isEmpty() && (ours || expiryTick < 0)
+                && breakTask == null && actionTask == null
+                && (recorder == null || !recorder.playing())
+                && (stepMotor == null || !stepMotor.active()) && (gapMotor == null || !gapMotor.active())) {
+            var p = body.player();
+            var feet = p.blockPosition();
+            var decision = EntombedLogic.decide((x, y, z) -> entombedKind(p, x, y, z),
+                    feet.getX(), feet.getY(), feet.getZ());
+            int tick = server.getTickCount();
+            if (decision.type() == EntombedLogic.Type.DIG) {
+                try {
+                    var request = new JsonObject();
+                    request.addProperty("x", decision.x());
+                    request.addProperty("y", decision.y());
+                    request.addProperty("z", decision.z());
+                    request.addProperty("drops_optional", true);
+                    breakTask = BreakTask.start(p, request, ESCAPE_SEQUENCE);
+                } catch (RuntimeException error) {
+                    // Out of reach or no line of sight from inside the block: push toward it instead.
+                    hold = walkToward(p, decision.x(), decision.z(), decision.y() > feet.getY(), tick);
+                }
+            } else if (decision.type() == EntombedLogic.Type.WALK) {
+                hold = walkToward(p, decision.x(), decision.z(), decision.y() > feet.getY(), tick);
+            }
+        }
+        if (!hold && ours) { body.release(); expiryTick = -1; }
+    }
+
+    private boolean walkToward(ServerPlayer p, int x, int z, boolean jump, int tick) {
+        double dx = x + 0.5 - p.getX(), dz = z + 0.5 - p.getZ();
+        float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+        boolean planar = dx * dx + dz * dz > 1.0e-4;
+        body.controls(new Controls("native-route", tick, tick, tick + 2, 2, planar ? 1 : 0, 0, planar ? yaw : p.getYRot(),
+                RouteMotor.levelPitch(p.getXRot()), jump || !planar, false, false, false, false, false, false, 0));
+        expiryTick = escapeExpiry = tick + 2;
+        return true;
+    }
+
     private void tickRoute() {
-        if (routeMotor == null || !routeMotor.active()) { treadWater(); return; }
+        if (routeMotor == null || !routeMotor.active()) { treadWater(); escapeSolid(); return; }
         if (body == null || !readyState.equals("ready") || body.player() == null || !body.player().isAlive()) {
             cancelRoute("body_not_ready");
             if (body != null) body.release();
