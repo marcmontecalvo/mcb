@@ -192,6 +192,20 @@ class GotoJobTest {
     }
 
     @Test
+    void aPlayerPullingAwaySlowlyDoesNotLetItSettleWhileTheyKeepMoving() {
+        rig.steve(20.5).start("goto", TO_STEVE).tick();
+        rig.at(bot, 22.5);
+        bot.last().done("");
+        // One cell every 7 ticks keeps them within reach of the body: they are still setting off, not stopped.
+        for (int i = 1; i <= 3; i++) rig.steve(20.5 + i).ticks(7);
+        assertEquals("RUNNING", rig.status(), "they moved a cell 7 ticks ago");
+        rig.ticks(11);
+        assertEquals("RUNNING", rig.status(), "beside them, not yet 20 ticks of standing still");
+        rig.ticks(3);
+        assertEquals("DONE", rig.status());
+    }
+
+    @Test
     void aPlayerWhoSetsOffAsItGetsThereIsWalkedAfter() {
         rig.steve(20.5).start("goto", TO_STEVE).tick();
         rig.at(bot, 18.5);

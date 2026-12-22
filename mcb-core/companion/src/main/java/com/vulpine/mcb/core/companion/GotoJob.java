@@ -36,8 +36,10 @@ public final class GotoJob implements Job {
         String status = "walking";
         String reason = "", detail = "";
         double gap;
-        /** The tick the body got beside the goal, -1 while it is not. */
+        /** The tick the body got beside the goal, or the goal last moved while it was, -1 while it is not beside. */
         long reachedAt = -1;
+        /** The goal as of the last tick, to see a player move a step while the body waits. */
+        Cell lastGoal;
         /** The guard has the body: no walk is driven for it. */
         boolean suspended;
 
@@ -182,8 +184,12 @@ public final class GotoJob implements Job {
                 // They walked on: after them again.
                 t.reachedAt = -1;
                 walker.start(goal);
+            } else if (!goal.centre().equals(t.lastGoal) && t.lastGoal != null) {
+                // Still on the move, if only a step: stopped means stood still for the whole wait.
+                t.reachedAt = tick;
             } else if (tick - t.reachedAt >= settle()) t.status = "arrived";
         }
+        t.lastGoal = goal.centre();
         walker.clock(tick);
         t.gap = walker.body().pose().distanceTo(goal.centre());
     }

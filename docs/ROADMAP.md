@@ -229,8 +229,9 @@ qualification round is owed for all of it. Where everything stands and what come
    The Python host and session forward intents to the mod's `JobQueue` and watch `/jobs`;
    `companion_gear.py`, `companion_java.py` and `bridge.cancel_check` are deleted
    ([parity matrix](migration/FIX_PARITY_MATRIX_2026-12-07.md) #51-55). Dec 22 (#55): the mod was
-   installed and `mclab qual --fast` passed 16/16 on a fresh instance; the live run that captures
-   the P1-9/P1-10 logs and planning time is still to do.
+   installed and `mclab qual --fast` passed 16/16 on a fresh instance; the live job check then found
+   P1-9 back (fixed, parity matrix #102) and passed 22/22 (run `20261222T220528797395Z`): P1-10 holds,
+   and the longest of 64 short walk plans (18 steps at most) took 6 ticks.
 8. Combat deciders in Java ([migration/combat_world_port_spec.md](migration/combat_world_port_spec.md),
    slices in [migration/COMBAT_PORT_PLAN_2026-12-07.md](migration/COMBAT_PORT_PLAN_2026-12-07.md)):
    done Dec 7: the named places (Java place book, slice 1) and the teams and directives (Java team

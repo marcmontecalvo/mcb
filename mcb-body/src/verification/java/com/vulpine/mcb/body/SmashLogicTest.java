@@ -77,6 +77,10 @@ public final class SmashLogicTest {
 
     public static void main(String[] args) {
         // --- the smash's own condition and the physics it reuses
+        // A pool breaks the fall where the water starts, not at the floor under it.
+        check(SmashLogic.clearance(4, d -> false) == 4, "dry drop: the floor");
+        check(Math.abs(SmashLogic.clearance(4, d -> d >= 1.3) - 1.4) < 1e-9, "water 1.3 below: the fall resets within a step of it");
+        check(SmashLogic.clearance(0, d -> true) == 0, "standing: nothing to fall");
         check(SmashLogic.MIN_FALL == 1.5, "canSmashAttack: fallDistance > 1.5");
 
         // --- in the air: no swing before the fall passes 1.5 (the eye is in reach from the start of a 4-block fall)
