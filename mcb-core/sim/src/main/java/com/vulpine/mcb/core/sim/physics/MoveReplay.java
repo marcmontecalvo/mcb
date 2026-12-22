@@ -156,7 +156,7 @@ public final class MoveReplay {
     }
 
     /**
-     * One tick's item action ({@code name[:a,b,c]}): {@code wind_burst:x,y,z}, {@code rocket:lifetime}, {@code riptide:level},
+     * One tick's item action ({@code name[:a,b,c]}): {@code wind_charge} (thrown along the look), {@code wind_burst:x,y,z},{@code rocket:lifetime}, {@code riptide:level},
      * {@code knockback:strength,dx,dz[,resistance]} or {@code explosion:x,y,z,radius,multiplier[,resistance]}.
      */
     private static void act(PlayerPhysics body, String act) {
@@ -165,7 +165,8 @@ public final class MoveReplay {
         String[] a = colon < 0 ? new String[0] : act.substring(colon + 1).split(",");
         switch (name) {
             case "wind_burst" -> body.impulses().windBurst(num(a, 0), num(a, 1), num(a, 2));
-            case "rocket" -> body.gliding().rocket((int) num(a, 0));
+            case "wind_charge" -> body.throwWindCharge();
+            case "rocket" ->body.gliding().rocket((int) num(a, 0));
             case "riptide" -> body.gliding().riptide((int) num(a, 0));
             case "knockback" -> body.impulses().knockback(num(a, 0), num(a, 1), num(a, 2), a.length > 3 ? num(a, 3) : 0);
             case "explosion" -> body.impulses().explosion(num(a, 0), num(a, 1), num(a, 2), num(a, 3), num(a, 4), a.length > 5 ? num(a, 5) : 0);
@@ -180,8 +181,11 @@ public final class MoveReplay {
 
     private static void step(PlayerPhysics body, MoveScript.Held held) {
         body.using(held.use());
+        // the look turns before the item action, as the live recorder applies them
+        body.yaw(body.yaw() + held.turn());
+        body.pitch(Math.clamp(body.pitch() + held.tilt(), -90, 90));
         if (held.act() != null) act(body, held.act());
-        body.tick(new Controls(held.forward(), held.turn(), held.jump(), held.sprint(), held.sneak(), held.strafe(), held.tilt()));
+        body.tick(new Controls(held.forward(), 0, held.jump(), held.sprint(), held.sneak(), held.strafe(), 0));
     }
 
     private static MoveScript.Seen seen(PlayerPhysics b) {

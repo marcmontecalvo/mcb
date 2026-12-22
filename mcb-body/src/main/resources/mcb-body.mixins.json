@@ -6,7 +6,9 @@
     "PlayerStateAccessor",
     "GameModeObserverMixin",
     "InteractionObserverMixin",
-    "BlockChangeMixin"
+    "BlockChangeMixin",
+    "RocketLifetimeAccessor",
+    "WindChargeInvoker"
   ],
   "injectors": {
     "defaultRequire": 1
