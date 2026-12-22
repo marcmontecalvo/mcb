@@ -70,7 +70,7 @@ export function DesignArena({ onCreated }: { onCreated?: (name: string) => void 
       title="Design an arena"
       description="Make a new fighting layout from a few numbers: two teams on opposite ends, mob spawns in the middle, cover, and a spectator gallery behind glass."
     >
-      <div className="history-tools">
+      <div className="design-arena">
         <label>
           Name{" "}
           <input
