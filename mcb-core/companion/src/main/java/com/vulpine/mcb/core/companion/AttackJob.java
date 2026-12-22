@@ -763,7 +763,7 @@ public final class AttackJob implements Job {
 
     private List<Sighting> sightings(List<Entity> seen, List<Person> people) {
         List<Sighting> out = new ArrayList<>();
-        for (Entity e : seen) out.add(new Sighting(e.uuid(), e.type(), nameOf(e, people), new Point(e.x(), e.y(), e.z()), e.armor()));
+        for (Entity e : seen) out.add(new Sighting(e.uuid(), e.type(), nameOf(e, people), new Point(e.x(), e.y(), e.z()), e.armor(), e.health()));
         return out;
     }
 

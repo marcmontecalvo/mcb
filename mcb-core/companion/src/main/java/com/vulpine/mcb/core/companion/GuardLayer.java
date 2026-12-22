@@ -375,7 +375,7 @@ public final class GuardLayer {
         List<Sighting> out = new ArrayList<>();
         for (Entity e : near) {
             Point at = new Point(e.x(), e.y(), e.z());
-            out.add(new Sighting(e.uuid(), e.type(), nameOf(e, at, people), at, e.armor()));
+            out.add(new Sighting(e.uuid(), e.type(), nameOf(e, at, people), at, e.armor(), e.health()));
         }
         return out;
     }
