@@ -65,8 +65,8 @@ final class OpOutcome {
     /** The movement abilities a fight result counted: lunge jabs, held lunges and launches. */
     private static Map<String, Integer> moves(Map<String, Object> data) {
         Map<String, Integer> out = new java.util.LinkedHashMap<>();
-        for (String key : new String[] {"lunges", "lunges_held", "launches", "dives", "riptides", "throws", "throw_returns"}) {
-            int n = num(data.get(key), 0).intValue();
+        for (String key : new String[] {"lunges", "lunges_held", "launches", "dives", "riptides", "throws", "throw_returns", "smashes", "smash_damage"}) {
+            int n = (int) Math.round(num(data.get(key), 0).doubleValue());
             if (n > 0) out.put(key, n);
         }
         return out;

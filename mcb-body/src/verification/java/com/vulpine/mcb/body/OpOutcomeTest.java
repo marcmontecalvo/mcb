@@ -124,8 +124,8 @@ public final class OpOutcomeTest {
         check(walked.moves().isEmpty(), "an escape that used nothing counts nothing: " + walked);
 
         // The movement abilities a fight used ride the reply as a count by name.
-        var moved = settle("fight_done", Map.of("kills", 1, "lunges", 4, "lunges_held", 2, "launches", 1, "dives", 1, "riptides", 2, "throws", 3, "throw_returns", 2)).fight().orElseThrow().details();
-        check(moved.moves().equals(Map.of("lunges", 4, "lunges_held", 2, "launches", 1, "dives", 1, "riptides", 2, "throws", 3, "throw_returns", 2)), "movement counts are carried: " + moved);
+        var moved = settle("fight_done", Map.of("kills", 1, "lunges", 4, "lunges_held", 2, "launches", 1, "dives", 1, "riptides", 2, "throws", 3, "throw_returns", 2, "smashes", 5, "smash_damage", 41.6)).fight().orElseThrow().details();
+        check(moved.moves().equals(Map.of("lunges", 4, "lunges_held", 2, "launches", 1, "dives", 1, "riptides", 2, "throws", 3, "throw_returns", 2, "smashes", 5, "smash_damage", 42)), "movement counts are carried: " + moved);
         check(unsmashed.moves().isEmpty(), "no movement keys read as none: " + unsmashed);
         var movedStep = new java.util.LinkedHashMap<String, Object>();
         settle("fight_done", Map.of("kills", 1, "lunges", 4)).fight().orElseThrow().putStepFields(movedStep);
