@@ -465,6 +465,26 @@ class GatherScenariosTest {
         assertEquals(kept, body.items().contents(), "nothing of it was thrown away");
     }
 
+    /** Issue #63: a starving body goes to look for game when none is in view, as a player does, then hunts and eats. */
+    @Test
+    void aHungryBodyWithNoAnimalInViewGoesLookingForGameAndEats() {
+        var wilds = new Wilds().tree(8, 8, 5).tree(-8, 8, 5);
+        for (int i = 0; i < 3; i++) wilds.sim.addAnimal("cow" + i, "minecraft:cow", c(46 + 3 * i, GROUND, 4), i);
+        SimBody body = wilds.body("b0", 0, 0, "minecraft:stone_sword", 1).vitals(new Vitals(20, 20, 10, 0));
+        wilds.gather("minecraft:dirt", 8).until(() -> body.vitals().food() > 10, 6000).run(8000).print("G9 seek game").done();
+        assertTrue(body.vitals().food() > 10, wilds::report);
+    }
+
+    /** A search for game that finds none ends: the hunger is given up on and the work goes on. */
+    @Test
+    void aHungryBodyThatFindsNoGameEverywhereGivesUpLookingAndKeepsWorking() {
+        var wilds = new Wilds().tree(8, 8, 5).tree(-8, 8, 5);
+        wilds.body("b0", 0, 0, "minecraft:stone_sword", 1).vitals(new Vitals(20, 20, 10, 0));
+        wilds.start(Map.of("want", Map.of("minecraft:dirt", 8), "starter_tools", false, "explore_cap", 16));
+        wilds.run(8000).print("G9 no game anywhere").done();
+        assertTrue(wilds.held("minecraft:dirt") >= 8, wilds::report);
+    }
+
     @Test
     void aHungryBodyMakesNothingToHuntWithWhereThereIsNothingToHunt() {
         var wilds = new Wilds().tree(8, 8, 5).tree(-8, 8, 5);

@@ -198,10 +198,11 @@ class ProgressTest {
     }
 
     @Test
-    void foodThatCannotBeHadNeverBlocksTheWants() {
+    void foodThatCannotBeHadIsLookedForAndThenGivenUpOnSoTheWantsAreDone() {
         bot.vitals = new Vitals(20, 20, 4, 0);
-        rig.put(3, 64, 0, LOG).start(Map.of("want", Map.of(LOG, 1)));
-        assertEquals("done", rig.run(600).stop());
+        // A search for game where there is none ends (every place looked from); the wants are then done.
+        rig.put(3, 64, 0, LOG).start(Map.of("want", Map.of(LOG, 1), "explore_cap", 16));
+        assertEquals("done", rig.run(20_000).stop());
         assertEquals(List.of(), rig.missing());
     }
 
