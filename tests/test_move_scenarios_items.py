@@ -142,6 +142,39 @@ def test_glide_boost_scenarios_share_their_start():
     assert m.SCENARIOS["glide-low"]["lift"] < m.GLIDE_LIFT
 
 
+def test_ground_bursts_are_tried_from_three_heights_and_two_pitches():
+    m = load()
+    heights = sorted(m.LOW_LIFTS)
+    assert len(heights) == 3 and m.LOW_LIFT in heights
+    for lift in heights:
+        tag = "" if lift == m.LOW_LIFT else f"-{lift - m.SETTLE_DROP}"
+        baseline = m.SCENARIOS[f"glide-low{tag}"]
+        assert baseline["lift"] == lift
+        assert not any(s.get("act") for s in baseline["play"])
+        for suffix, down in (("", 90), ("-60", 60)):
+            thrown = m.SCENARIOS[f"glide-low{tag}-windcharge{suffix}"]
+            assert thrown["lift"] == lift
+            steps = thrown["play"]
+            at = next(i for i, s in enumerate(steps) if s.get("act") == "wind_charge")
+            assert (steps[at - 1]["tilt"], steps[at + 1]["tilt"]) == (down, -down)
+            # the same ticks as the baseline, so the two compare tick for tick
+            assert sum(s["ticks"] for s in steps) == sum(
+                s["ticks"] for s in baseline["play"]
+            )
+
+
+def test_dives_pull_up_before_they_reach_the_floor():
+    m = load()
+    # A 45 degree dive from GLIDE_LIFT kills the body and the recording with it.
+    for name in ("glide-dive", "rocket-dive"):
+        pitch, steep_ticks = 0.0, 0
+        for step in m.SCENARIOS[name]["play"]:
+            for _ in range(step["ticks"]):
+                pitch += step.get("tilt", 0)
+                steep_ticks += pitch > 30
+        assert 0 < steep_ticks <= 25, name
+
+
 def test_no_burst_or_blast_is_placed_inside_the_floor():
     # offsets are from the feet cell's corner: below y 0 is stone, which hides the body from it
     m = load()

@@ -111,8 +111,28 @@ def rockets(entry, flight):
     return entry
 
 
-# Low enough that a charge thrown down bursts within reach of the gliding body.
-LOW_LIFT = 5
+# High enough to open the wings and level off, low enough to be a few blocks over the floor at the boost:
+# glide-flat has dropped SETTLE_DROP blocks by GLIDE_SETTLE ticks after the wings open, which leaves about 5
+# at LOW_LIFT, and about 3 and 7 at the other two LOW_LIFTS.
+# (At a lift of 5 the body reached the floor before the wings could open: recording 20261222T024612Z.)
+LOW_LIFT = 18
+LOW_LIFTS = (16, LOW_LIFT, 20)
+SETTLE_DROP = 13
+GLIDE_SETTLE = 13
+
+
+def ground_charge(down, lift):
+    """Look ``down`` degrees, throw, look back: the charge keeps the body's speed, so it bursts underneath."""
+    return glide(
+        [
+            hold(GLIDE_SETTLE - 1, forward=1),
+            hold(1, forward=1, tilt=down),
+            hold(1, forward=1, act="wind_charge"),
+            hold(1, forward=1, tilt=-down),
+            hold(45, forward=1),
+        ],
+        lift=lift,
+    )
 
 
 def glide_boosts():
@@ -122,23 +142,22 @@ def glide_boosts():
     out["glide-windcharge-open"] = glide(
         [hold(6, forward=1), hold(1, act="wind_charge"), hold(69, forward=1)]
     )
-    out["glide-low"] = glide([hold(60, forward=1)], lift=LOW_LIFT)
+    settle = hold(GLIDE_SETTLE, forward=1)
+    out["glide-low"] = glide([settle, hold(47, forward=1)], lift=LOW_LIFT)
     out["glide-low-rocket"] = rockets(
         glide(
-            [hold(6, forward=1, act="rocket:22"), hold(54, forward=1)], lift=LOW_LIFT
+            [settle, hold(1, forward=1, act="rocket:22"), hold(46, forward=1)],
+            lift=LOW_LIFT,
         ),
         1,
     )
-    # Look straight down, throw, look back: the charge keeps the body's speed, so it bursts underneath.
-    out["glide-low-windcharge"] = glide(
-        [
-            hold(1, forward=1, tilt=90),
-            hold(1, forward=1, act="wind_charge"),
-            hold(1, forward=1, tilt=-90),
-            hold(57, forward=1),
-        ],
-        lift=LOW_LIFT,
-    )
+    for lift in LOW_LIFTS:
+        tag = "" if lift == LOW_LIFT else f"-{lift - SETTLE_DROP}"
+        out.setdefault(
+            f"glide-low{tag}", glide([settle, hold(47, forward=1)], lift=lift)
+        )
+        out[f"glide-low{tag}-windcharge"] = ground_charge(90, lift)
+        out[f"glide-low{tag}-windcharge-60"] = ground_charge(60, lift)
     return out
 
 
@@ -186,7 +205,15 @@ def air_strafe_jumps(ticks, period=12):
 def gliding():
     out = {}
     out["glide-flat"] = glide([hold(80, forward=1)])
-    out["glide-dive"] = glide([hold(9, tilt=5, forward=1), hold(70, forward=1)])
+    # Dives pull up to 18 degrees above level: held at 45 degrees from this height the body dies.
+    out["glide-dive"] = glide(
+        [
+            hold(9, tilt=5, forward=1),
+            hold(12, forward=1),
+            hold(9, tilt=-7, forward=1),
+            hold(60, forward=1),
+        ]
+    )
     out["glide-climb"] = glide(
         [
             hold(9, tilt=5, forward=1),
@@ -213,19 +240,18 @@ def rocketing():
     out = {}
     # Lifetimes: 10 * (flight + 1) plus a fixed middle of the random 0..5 (the replay takes the number as given).
     boost = {1: 22, 2: 32, 3: 42}
-    for name, flight, steer in (
-        ("rocket-flat", 1, []),
-        ("rocket-up", 2, [hold(10, tilt=-3, forward=1)]),
-        ("rocket-dive", 3, [hold(9, tilt=5, forward=1)]),
+    for name, flight, steer, after in (
+        ("rocket-flat", 1, [], [hold(70, forward=1)]),
+        ("rocket-up", 2, [hold(10, tilt=-3, forward=1)], [hold(70, forward=1)]),
+        (
+            "rocket-dive",
+            3,
+            [hold(9, tilt=5, forward=1)],
+            [hold(9, tilt=-7, forward=1), hold(61, forward=1)],
+        ),
     ):
         out[name] = rockets(
-            glide(
-                steer
-                + [
-                    hold(6, forward=1, act=f"rocket:{boost[flight]}"),
-                    hold(70, forward=1),
-                ]
-            ),
+            glide(steer + [hold(6, forward=1, act=f"rocket:{boost[flight]}")] + after),
             flight,
         )
     # On the ground a rocket does nothing.

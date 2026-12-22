@@ -53,10 +53,10 @@ class LavaPhysicsTest {
     void holdingJumpRisesInDeepLava() {
         var player = pool(8, 66);
         player.tick(Controls.STOP.withJump(true));
-        assertEquals(66.04, player.y(), TOLERANCE);
+        assertEquals(66 + (double) .04f, player.y(), TOLERANCE); // jumpInLiquid adds 0.04F
         assertEquals(0, player.vy(), TOLERANCE);
         player.tick(Controls.STOP.withJump(true));
-        assertEquals(66.08, player.y(), TOLERANCE);
+        assertEquals(66 + 2 * (double) .04f, player.y(), TOLERANCE);
     }
 
     @Test

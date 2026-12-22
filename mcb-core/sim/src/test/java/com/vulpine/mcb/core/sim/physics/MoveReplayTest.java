@@ -213,6 +213,18 @@ class MoveReplayTest {
         assertTrue(plain.fallDistance() == 0);
     }
 
+    /** One bread held down: it is eaten in its 32nd tick of use, and nothing is left to start again. */
+    @Test
+    void aFoodUseEndsWhenTheItemIsEatenAndTheWalkIsFullSpeedAgain() {
+        var setup = new MoveScript.Setup(false, 0, 0, 0, 10, 0, null, false, 0, 0, 32);
+        var h = new MoveScript.Header("26.3", "25", 1L, header().start(), header().world(), "eat", null, setup);
+        var rows = MoveReplay.record(h, held(45, EAT)).rows();
+        double eating = rows.get(31).seen().vx();
+        assertTrue(eating < .03, "still slowed on the tick the use completes: " + eating);
+        assertTrue(rows.get(32).seen().vx() > 2 * eating, "full input the tick after: " + rows.get(32).seen().vx());
+        assertTrue(rows.get(44).seen().vx() > .11, "and it stays walking while use is still held");
+    }
+
     @Test
     void anItemActionStartsARocketInAGlide() {
         var setup = new MoveScript.Setup(true, 0, 0, 0, 20, 0, null, false, 0, 0);

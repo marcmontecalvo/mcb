@@ -11,14 +11,14 @@ import com.vulpine.mcb.core.item.ItemIds;
  * and {@link #takeJumped} for whoever keeps the body's health and hunger.
  */
 public final class PlayerPhysics extends Mover {
-    public static final double WIDTH = .6, HEIGHT = 1.8, EYE = 1.62, STEP = .6;
+    public static final double WIDTH = .6f, HEIGHT = 1.8f, EYE = 1.62, STEP = .6;
     /** The crouching pose's box and eye, and the crawling (swimming-pose) box and eye, out of water (EntityDimensions of 26.3's Pose table). */
-    public static final double CROUCH_HEIGHT = 1.5, CROUCH_EYE = 1.27, CRAWL_HEIGHT = .6, CRAWL_EYE = .4;
+    public static final double CROUCH_HEIGHT = 1.5, CROUCH_EYE = 1.27, CRAWL_HEIGHT = .6f, CRAWL_EYE = .4;
     private static final double WALK = .1, SPRINT = .13, JUMP = .42, SPRINT_JUMP = .2, GRAVITY = .08, AIR_DRAG = .98;
     private static final double GROUND_FRICTION = .6, FRICTION = .91;
     private static final double AIR_WALK = .02, AIR_SPRINT = .025999999;
     private static final double CLIMB = .2, CLIMB_LIMIT = .15;
-    private static final double SWIM = .02, WATER_DRAG = .8, WATER_SPRINT_DRAG = .9, WATER_SINK = GRAVITY / 16, SWIM_UP = .04;
+    private static final double SWIM = .02f, WATER_DRAG = .8f, WATER_SPRINT_DRAG = .9f, WATER_SINK = GRAVITY / 16, SWIM_UP = .04f;
     private static final double LAVA_SWIM = .02, LAVA_DRAG = .5, LAVA_SHALLOW_Y_DRAG = .8f, BANK_HOP = .3;
     /** Speeds below this read as standing still. */
     private static final double STILL = .003;
@@ -44,7 +44,7 @@ public final class PlayerPhysics extends Mover {
     private FallDamage.Body fallBody = FallDamage.Body.HEALTHY;
     /** What the input stage reads of the body besides its keys. */
     private int swiftSneak, food = 20;
-    private boolean using, crawling, crouchedByFit, crawledByFit;
+    private boolean using, keysUsing, crawling, crouchedByFit, crawledByFit;
     private double eye = EYE;
     /** The four motion slices, each its own class; no-ops until filled in. */
     private final BlockEffects blocks = new BlockEffects(this);
@@ -240,7 +240,6 @@ public final class PlayerPhysics extends Mover {
     public void tick(Controls controls) {
         double fromX = x(), fromY = y(), fromZ = z();
         powder.begin();
-        windCharges.step();
         impulses.apply();
         if (jumpDelay > 0) jumpDelay--;
         // live recordings (head-bump, honey-jump) rejump the tick after landing, however few ticks the hop took: landing ends the delay
@@ -258,8 +257,9 @@ public final class PlayerPhysics extends Mover {
         wasEyeUnder = eyeUnder;
         eyeUnder = eyeInWater();
         // the client's input stage: use, sneak and crawl slow the keys, and a sprint ends on a wall, hunger or wading
-        var keys = InputStage.apply(new InputStage.State(controls.forward(), controls.strafe(), sneaking || crouchedByFit, controls.sprint(), crawling || crawledByFit, using,
+        var keys = InputStage.apply(new InputStage.State(controls.forward(), controls.strafe(), sneaking || crouchedByFit, controls.sprint(), crawling || crawledByFit, keysUsing,
                 false, InputStage.sneakSpeed(swiftSneak), food, potions.blind(), false, inWater(), wasWasEyeUnder, sprinting, horizontalCollision(), swimming));
+        keysUsing = using; // the keys are read before the tick's item use: it slows them from the next tick
         sprinting = keys.sprint();
         swimming = sprinting && inWater() && (swimming || wasWasEyeUnder);
         settleSpeed();
@@ -289,6 +289,9 @@ public final class PlayerPhysics extends Mover {
         if (inWater()) swum += travelled;
         else if (sprinting && onGround()) sprinted += travelled;
         updatePose();
+        // the charges tick after the body: a burst is in the motion this tick ends with, and moves it on the next
+        windCharges.step();
+        impulses.apply();
     }
 
     /**

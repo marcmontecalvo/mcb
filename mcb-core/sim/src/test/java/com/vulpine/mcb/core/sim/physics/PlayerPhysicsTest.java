@@ -193,6 +193,16 @@ class PlayerPhysicsTest {
         assertFalse(player.eyeInWater());
     }
 
+    /** Water drag is vanilla's float 0.8F; recording riptide-2, ticks 0 and 1. */
+    @Test
+    void aBodyRisingInWaterSlowsByVanillasFloatDrag() {
+        world.fill(new Box(new Cell(-1, 56, -1), new Cell(1, 70, 1)), "minecraft:water[level=0]");
+        player.place(.5, 60, .5);
+        player.velocity(0, .04422080826014228, 0);
+        run(1, Controls.STOP);
+        assertEquals(.03037664713526694, player.vy(), 1e-12);
+    }
+
     @Test
     void climbsALadderHoldingForwardAndSlidesDownSlowly() {
         floor(-2, 4);
@@ -324,6 +334,7 @@ class PlayerPhysicsTest {
     private double walked(int ticks, Controls controls, boolean using) {
         floor(-5, 60);
         player.using(using);
+        run(1, Controls.STOP); // the use reaches the keys a tick later
         double from = player.x();
         run(ticks, controls);
         return player.x() - from;
@@ -344,6 +355,9 @@ class PlayerPhysicsTest {
         run(8, forward().withSprint(true));
         assertTrue(player.sprinting());
         player.using(true);
+        // live recordings use-eat-*: the keys are read before the tick's own item use, so it bites a tick later
+        run(1, forward().withSprint(true));
+        assertTrue(player.sprinting());
         run(1, forward().withSprint(true));
         assertFalse(player.sprinting());
         run(5, forward().withSprint(true));
@@ -364,7 +378,7 @@ class PlayerPhysicsTest {
         floor(-2, 6);
         run(2, Controls.STOP);
         assertEquals("STANDING", player.pose());
-        assertEquals(1.8, player.height(), 1e-9);
+        assertEquals((double) 1.8f, player.height(), 1e-9); // EntityDimensions are floats
         assertEquals(1.62, player.eye(), 1e-9);
     }
 
@@ -398,7 +412,7 @@ class PlayerPhysicsTest {
         player.place(4.5, 64, .5);
         run(3, Controls.STOP);
         assertEquals("SWIMMING", player.pose());
-        assertEquals(.6, player.height(), 1e-9);
+        assertEquals((double) .6f, player.height(), 1e-9);
         assertEquals(.4, player.eye(), 1e-9);
         double from = player.x();
         run(6, forward());
@@ -424,7 +438,7 @@ class PlayerPhysicsTest {
         run(40, forward());
         assertTrue(player.x() > 5.5);
         assertEquals("STANDING", player.pose());
-        assertEquals(1.8, player.height(), 1e-9);
+        assertEquals((double) 1.8f, player.height(), 1e-9);
     }
 
     @Test
