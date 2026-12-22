@@ -1,0 +1,85 @@
+package com.vulpine.mcb.body;
+
+import com.vulpine.mcb.core.combat.Pearls;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import java.util.List;
+
+/**
+ * Where an escape's pearl would actually come down (the world, not open ground): the throw is flown tick by tick against
+ * the blocks, and only a landing with room to stand, dry ground under it and a real lead on every foe is taken. A
+ * pearl that hits a wall puts the thrower inside it (suffocation), so a player looks for open ground to throw at.
+ */
+final class PearlLanding {
+    private PearlLanding() {}
+
+    /** Yaw offsets from straight away from the foe, tried nearest to straight first. */
+    private static final float[] TURNS = {0, 20, -20, 40, -40, 65, -65, 90, -90, 120, -120};
+    private static final float[] PITCHES = {-45, -35, -25, -15, -5, 5, 15, 25, 35, 45};
+    private static final int MAX_TICKS = 160;
+    /** How far under the landing a floor must be for the fall to be harmless. */
+    private static final double FLOOR_REACH = 3;
+
+    record Shot(float yaw, float pitch, Vec3 lands) {}
+
+    /** The best safe throw, or null when no look puts the pearl down safely at least {@code gain} blocks past the foes. */
+    static Shot choose(ServerPlayer player, List<LivingEntity> foes, float away, double gain) {
+        double have = Double.POSITIVE_INFINITY;
+        for (var foe : foes) have = Math.min(have, Math.hypot(foe.getX() - player.getX(), foe.getZ() - player.getZ()));
+        Shot best = null;
+        double bestLead = have + gain;
+        for (float turn : TURNS) {
+            for (float pitch : PITCHES) {
+                float yaw = away + turn;
+                Vec3 lands = fly(player, yaw, pitch);
+                if (lands == null || !safe(player, lands)) continue;
+                double lead = Double.POSITIVE_INFINITY;
+                for (var foe : foes) lead = Math.min(lead, Math.hypot(foe.getX() - lands.x, foe.getZ() - lands.z));
+                if (lead > bestLead) {
+                    bestLead = lead;
+                    best = new Shot(yaw, pitch, lands);
+                }
+            }
+        }
+        return best;
+    }
+
+    /** The point the pearl thrown with this look first hits, or null when it never does within its flight. */
+    static Vec3 fly(ServerPlayer player, float yaw, float pitch) {
+        var level = player.level();
+        double yawRad = Math.toRadians(yaw), pitchRad = Math.toRadians(pitch);
+        double vx = -Math.sin(yawRad) * Math.cos(pitchRad) * Pearls.POWER;
+        double vy = -Math.sin(pitchRad) * Pearls.POWER;
+        double vz = Math.cos(yawRad) * Math.cos(pitchRad) * Pearls.POWER;
+        Vec3 at = player.getEyePosition().add(0, -Pearls.SPAWN_BELOW_EYE, 0);
+        for (int tick = 0; tick < MAX_TICKS; tick++) {
+            vy = (vy - Pearls.GRAVITY) * Pearls.DRAG;
+            vx *= Pearls.DRAG;
+            vz *= Pearls.DRAG;
+            Vec3 next = at.add(vx, vy, vz);
+            var hit = level.clip(new ClipContext(at, next, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+            if (hit.getType() != HitResult.Type.MISS) return hit.getLocation();
+            if (next.y < level.getMinY()) return null;
+            at = next;
+        }
+        return null;
+    }
+
+    /** Whether a body put at {@code lands} has room, ground close under it and no water or lava to come down in. */
+    static boolean safe(ServerPlayer player, Vec3 lands) {
+        var level = player.level();
+        var box = player.getBoundingBox().move(lands.subtract(player.position()));
+        if (!level.noCollision(player, box)) return false;
+        var feet = BlockPos.containing(lands);
+        if (!level.getFluidState(feet).isEmpty() || !level.getFluidState(feet.above()).isEmpty()) return false;
+        var floor = level.clip(new ClipContext(lands, lands.add(0, -FLOOR_REACH, 0), ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.ANY, player));
+        if (floor.getType() == HitResult.Type.MISS) return false;
+        return level.getFluidState(BlockPos.containing(floor.getLocation().add(0, -1e-3, 0))).isEmpty()
+                && level.getFluidState(BlockPos.containing(floor.getLocation())).isEmpty();
+    }
+}

@@ -1,0 +1,168 @@
+# ruff: noqa: E501
+"""Live check of the two body lifts for the mace opener: Riptide from a water column and the elytra dive.
+
+Riptide: a 3x3 pool, 3 deep, walled in stone, a trident with Riptide I, II and III and a mace; the
+``riptide`` op rises from the pool and reports its ``peak``, which is set against the simulator's
+``Weapons.riptidePeak`` (9.57, 18.79, 30.16). Dive: on flat ground, with an elytra, rockets and a
+mace, the ``dive`` op flies at a point 10, 20 and 30 blocks off and reports how far from it the
+body lands (``landed_gap``). Run on the server the MCLAB_INSTANCE names: ``--only riptide`` or
+``--only dive`` runs one of them. Development check; nothing here is an intent or a tool.
+"""
+
+import argparse
+import sys
+
+from live_common import (
+    call,
+    digest_on_exit,
+    finish,
+    kit,
+    open_bridge,
+    record_crash,
+    results_folder,
+    spawn_ready,
+)
+
+from mclab.recorder import exclusive_arena
+from mclab.run_launch import script_run
+
+HOME = (990, 80, 988)  # the lab's flat floor top (floor cells at y 79)
+KIT_MAX_PLACE = 64  # LabKit.MAX_PLACE
+RIPTIDE_PEAKS = {1: 9.57, 2: 18.79, 3: 30.16}  # Weapons.riptidePeak, from the simulator
+RIPTIDE_TOLERANCE = (
+    2.0  # blocks; the body leaves the water a tick before the first rise reads
+)
+DIVE_DISTANCES = (10, 20, 30)
+DIVE_REACH = (
+    4.0  # a dive that lands within this of its target is one the mace could strike
+)
+STONE = "minecraft:stone"
+WATER = "minecraft:water"
+TRIDENT, MACE = "minecraft:trident", "minecraft:mace"
+
+
+def lay(bridge, cells, state):
+    """``state`` in each of ``cells`` (offsets from HOME), sent in the kit's batches."""
+    place = [{"state": state, "offset": list(c)} for c in cells]
+    for start in range(0, len(place), KIT_MAX_PLACE):
+        kit(
+            bridge,
+            at=list(HOME),
+            home=True,
+            place=place[start : start + KIT_MAX_PLACE],
+        )
+
+
+def pool(bridge):
+    """A 3x3 water column, 3 deep, walled in by stone one block out, around HOME."""
+    ring = [
+        (x, y, z)
+        for x in range(-2, 3)
+        for z in range(-2, 3)
+        for y in range(0, 4)
+        if max(abs(x), abs(z)) == 2
+    ]
+    lay(bridge, ring, STONE)
+    lay(
+        bridge,
+        [(x, y, z) for x in range(-1, 2) for z in range(-1, 2) for y in range(0, 3)],
+        WATER,
+    )
+
+
+def give(bridge, items):
+    """Clear the inventory and hand over ``items`` (the trial op takes enchantments)."""
+    result = call(bridge, "trial", clear_inventory=True, give=items)
+    if result["type"] != "trial_done":
+        raise RuntimeError(f"trial give failed: {result.get('reason')}")
+
+
+def riptide_rows(bridge):
+    rows = []
+    for level, expected in RIPTIDE_PEAKS.items():
+        pool(bridge)
+        give(
+            bridge,
+            [
+                {
+                    "item": TRIDENT,
+                    "count": 1,
+                    "enchantments": {"minecraft:riptide": level},
+                },
+                {"item": MACE, "count": 1},
+            ],
+        )
+        got = call(bridge, "riptide", timeout=30)
+        peak = got.get("peak")
+        ok = (
+            got["type"] == "riptide_done"
+            and peak is not None
+            and abs(peak - expected) <= RIPTIDE_TOLERANCE
+        )
+        rows.append(
+            {
+                "case": f"riptide level {level}",
+                "pass": ok,
+                "detail": f"peak {peak} vs {expected} ({got['type']}: "
+                f"{ {k: v for k, v in got.items() if k not in ('inventory',)} })",
+            }
+        )
+    return rows
+
+
+def dive_rows(bridge):
+    rows = []
+    for distance in DIVE_DISTANCES:
+        kit(bridge, at=list(HOME), home=True, clear=[distance + 6, 6, 6])
+        give(
+            bridge,
+            [
+                {"item": "minecraft:elytra", "count": 1},
+                {"item": "minecraft:firework_rocket", "count": 8},
+                {"item": MACE, "count": 1},
+            ],
+        )
+        got = call(
+            bridge,
+            "dive",
+            timeout=60,
+            x=HOME[0] + distance + 0.5,
+            y=float(HOME[1]),
+            z=HOME[2] + 0.5,
+        )
+        gap = got.get("landed_gap")
+        ok = got["type"] == "dive_done" and gap is not None and gap <= DIVE_REACH
+        rows.append(
+            {
+                "case": f"dive {distance} blocks",
+                "pass": ok,
+                "detail": f"landed {gap} from the target ({got['type']}: "
+                f"{ {k: v for k, v in got.items() if k not in ('inventory',)} })",
+            }
+        )
+    return rows
+
+
+@script_run("check-combat-lifts")
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--only", choices=("riptide", "dive"))
+    args = parser.parse_args()
+    folder = results_folder()
+    folder.mkdir(parents=True)
+    rows = []
+    with digest_on_exit(), exclusive_arena():
+        try:
+            bridge = open_bridge(folder)
+            spawn_ready(bridge)
+            if args.only in (None, "riptide"):
+                rows += riptide_rows(bridge)
+            if args.only in (None, "dive"):
+                rows += dive_rows(bridge)
+        except Exception as error:  # noqa: BLE001 - a crash is a failing row, kept
+            record_crash(folder, rows, error)
+    return finish(folder, rows, "combat-lifts")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
