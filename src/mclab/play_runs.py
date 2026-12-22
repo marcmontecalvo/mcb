@@ -71,9 +71,14 @@ def arena_instance(env: dict | None = None) -> str:
     return name
 
 
-ARENA_SERVER = arena_instance()
-SERVERS = ("play", ARENA_SERVER)
-FAMILY_SERVER = {"arena": ARENA_SERVER, "combat": "play"}
+def instance_for(server: str) -> str:
+    """The instance behind a server role (``play``, ``arena``): the arena role may
+    be an ``arena-<tag>`` copy; the dashboard and its pages keep saying ``arena``."""
+    return arena_instance() if server == "arena" else server
+
+
+SERVERS = ("play", "arena")
+FAMILY_SERVER = {"arena": "arena", "combat": "play"}
 
 # run.<field> -> family; every one is None/False by default (run_config.RunSettings)
 MATERIALS = ("weapon_material", "armor_material")
@@ -929,7 +934,7 @@ def arena_args(run: dict) -> list[str]:
 def _env(instance: str) -> dict:
     return {
         **os.environ,
-        "MCLAB_INSTANCE": instance,  # never the lab
+        "MCLAB_INSTANCE": instance_for(instance),  # never the lab
         "PYTHONUNBUFFERED": "1",
         "PYTHONUTF8": "1",
         "PYTHONIOENCODING": "utf-8",
@@ -998,7 +1003,9 @@ def servers(root: Path = ROOT, *, lan_ip=None) -> dict:
         address = lan_address = None
         try:
             config = json.loads(
-                paths.instance_paths(name, root=root).config_file.read_text("utf-8")
+                paths.instance_paths(
+                    instance_for(name), root=root
+                ).config_file.read_text("utf-8")
             )
             host = config.get("server_host") or "127.0.0.1"
             address = f"{host}:{config['game_port']}"
@@ -1069,7 +1076,7 @@ def _arena_client(root: Path = ROOT):
     from mclab import paths
     from mclab.arena.client import ArenaClient
 
-    instance = paths.instance_paths(server_for("arena"), root=root)
+    instance = paths.instance_paths(instance_for("arena"), root=root)
     settings = json.loads(instance.config_file.read_text("utf-8"))
     client = ArenaClient.from_state(state_file=instance.state, settings=settings)
     client.transport.timeout = ONLINE_TIMEOUT_S
@@ -1181,7 +1188,7 @@ def bots_runtime(root: Path = ROOT) -> Path:
     """The arena server's runtime folder, where its name book lives."""
     from mclab import paths
 
-    return paths.instance_paths(server_for("arena"), root=root).runtime
+    return paths.instance_paths(instance_for("arena"), root=root).runtime
 
 
 def bot_names(root: Path = ROOT) -> BotNames:
@@ -1434,7 +1441,10 @@ def summarize(run: dict, record: dict | None, *, run_id: str) -> dict:
 def _client(instance: str, **kwargs):
     from mclab import companion_api, paths
 
-    runtime = paths.instance_paths(instance).runtime / companion_api.RUNTIME_FILE
+    runtime = (
+        paths.instance_paths(instance_for(instance)).runtime
+        / companion_api.RUNTIME_FILE
+    )
     return companion_api.ApiClient.from_runtime(runtime, **kwargs)
 
 

@@ -1366,3 +1366,13 @@ def test_the_arena_instance_defaults_to_arena_and_follows_an_arena_tag():
 def test_the_arena_instance_refuses_a_name_that_hosts_no_lobby():
     with pytest.raises(ValueError, match="arena-<tag>"):
         pr.arena_instance({"MCLAB_ARENA_INSTANCE": "play"})
+
+
+def test_the_arena_role_follows_the_arena_instance_while_the_ui_keeps_saying_arena(
+    monkeypatch,
+):
+    monkeypatch.setenv("MCLAB_ARENA_INSTANCE", "arena-dash")
+    assert pr.instance_for("arena") == "arena-dash"
+    assert pr.instance_for("play") == "play"
+    assert pr.server_for("arena") == "arena"
+    assert pr._env("arena")["MCLAB_INSTANCE"] == "arena-dash"
