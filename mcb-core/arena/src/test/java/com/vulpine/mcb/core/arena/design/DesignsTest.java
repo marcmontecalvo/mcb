@@ -169,6 +169,13 @@ class DesignsTest {
         }
     }
 
+    @Test
+    void theLagoonLeavesRoomAboveTheDeckForARiptideThreeLaunch() {
+        // Riptide III peaks ~30 blocks up and the launch is only offered with that whole column open.
+        Grid grid = Grid.of(Designs.build("lagoon"));
+        for (int y = 5; y <= 4 + 32; y++) assertFalse(grid.isSolid(16, y, 22), "y=" + y);
+    }
+
     // --- the crash site's own promises -------------------------------------------
 
     @Test

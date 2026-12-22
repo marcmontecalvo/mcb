@@ -22,7 +22,7 @@ final class Lagoon {
         String wall = mc("sandstone"), smooth = mc("smooth_sandstone");
         String cut = mc("cut_sandstone"), chisel = mc("chiseled_sandstone"), red = mc("red_sandstone");
         String glow = mc("shroomlight"), water = mc("water");
-        Builder b = new Builder("lagoon", new Cell(33, 13, 39));
+        Builder b = new Builder("lagoon", new Cell(33, 41, 39));
         int top = b.top();
         int cx = 16, cz = 22;
 
