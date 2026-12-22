@@ -932,8 +932,9 @@ def test_a_trial_never_fought_is_no_loss(end):
     assert (cell["n"], cell["killed"], cell["kill_rate"]) == (2, 1, 1.0)
     assert cell["ends"][end] == 1  # still listed
 
-    none = ct.summary([unfought])
+    none = ct.summary([{**unfought, "stopped_identical": "twice"}])
     assert none["E/wither"]["kill_rate"] is None
+    assert none["E/wither"]["stopped_identical"] == "twice"
     base = ct.summary([won])
     assert ct.compare(none, base) == [] and ct.compare(base, none) == []
     assert "E/wither" in ct.summary_table(none)

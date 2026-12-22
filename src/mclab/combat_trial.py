@@ -1466,7 +1466,7 @@ def _damage_taken(row: dict) -> float | None:
 
 def _ladder_figures(rows: list[dict], killed: list[dict]) -> dict:
     """What the mob ladder reads of a cell: wins (a kill with no bot lost), the
-    kill-time median and p90, deaths and the damage taken, and why it stopped."""
+    kill-time median and p90, deaths and the damage taken."""
     deaths = [r.get("deaths") or 0 for r in rows]
     times = [
         r["ttk_s"] if _number(r.get("ttk_s")) else r.get("seconds") for r in killed
@@ -1481,11 +1481,8 @@ def _ladder_figures(rows: list[dict], killed: list[dict]) -> dict:
         "ttk_median_s": spread["median"] if spread else None,
         "ttk_p90_s": spread["p90"] if spread else None,
         "deaths_total": sum(deaths),
-        "deaths_per_trial": sum(deaths) / len(rows),
+        "deaths_per_trial": sum(deaths) / len(rows) if rows else None,
         "damage_taken_median": statistics.median(taken) if taken else None,
-        "stopped_identical": next(
-            (r["stopped_identical"] for r in rows if r.get("stopped_identical")), None
-        ),
     }
 
 
@@ -1531,6 +1528,10 @@ def summary(trials: list[dict]) -> dict:
             "ends": dict(Counter(str(r.get("end")) for r in rows)),
             "failures": dict(failures),
             **_ladder_figures(fought, killed),
+            "stopped_identical": next(
+                (r["stopped_identical"] for r in rows if r.get("stopped_identical")),
+                None,
+            ),
         }
         hurt: Counter = Counter()
         for r in fought:
