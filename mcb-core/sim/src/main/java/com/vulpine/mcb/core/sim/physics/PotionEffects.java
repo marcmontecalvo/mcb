@@ -10,9 +10,10 @@ public final class PotionEffects {
     /** An amplifier that means the effect is not there. */
     public static final int NONE = -1;
 
-    private static final double WALK = .1, SPRINT = .13;
-    private static final double SPEED_PER_LEVEL = .2, SLOWNESS_PER_LEVEL = .15, JUMP_PER_LEVEL = .1;
-    private static final double GRAVITY = .08, SLOW_FALL_GRAVITY = .01, AIR_DRAG = .98;
+    private static final double WALK = .1f, SPRINT = (float) (WALK * (1 + (double) .3f));
+    private static final double SPEED_PER_LEVEL = .2f, SLOWNESS_PER_LEVEL = .15f;
+    private static final float JUMP_PER_LEVEL = .1f;
+    private static final double GRAVITY = .08, SLOW_FALL_GRAVITY = .01, AIR_DRAG = .98f;
     private static final double LEVITATION_PER_LEVEL = .05, LEVITATION_PULL = .2;
     /** Depth Strider's water_movement_efficiency per level, and the drag a full efficiency walks the water at. */
     private static final double STRIDER_PER_LEVEL = .33333334, WALK_DRAG = .54600006f;
@@ -66,7 +67,7 @@ public final class PotionEffects {
     }
 
     /** The jump's push for a base already scaled by the block's factor: Jump Boost adds a tenth a level after it. */
-    double jump(double base) {
+    double jump(float base) {
         return jumpBoost >= 0 ? base + JUMP_PER_LEVEL * (jumpBoost + 1) : base;
     }
 

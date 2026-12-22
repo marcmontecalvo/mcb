@@ -1,8 +1,8 @@
 package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.body.CapturedWorld;
 import com.vulpine.mcb.core.body.MoveScript;
-import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
 import java.io.Writer;
@@ -39,7 +39,10 @@ final class MoveRecorder {
     private int played;
     private final boolean playing;
 
-    private MoveRecorder(MoveScript.Header header, Path path, List<MoveScript.Held> playlist) {
+    private final CapturedWorld world;
+
+    private MoveRecorder(MoveScript.Header header, Path path, List<MoveScript.Held> playlist, CapturedWorld world) {
+        this.world = world;
         this.header = header;
         this.path = path;
         this.playlist.addAll(playlist);
@@ -52,28 +55,19 @@ final class MoveRecorder {
         int down = request.has("down") ? request.get("down").getAsInt() : 4;
         int up = request.has("up") ? request.get("up").getAsInt() : 6;
         String file = request.get("path").getAsString();
-        var world = new LiveWorld((net.minecraft.server.level.ServerLevel) player.level());
-        var at = player.blockPosition();
-        var fills = new ArrayList<MoveScript.Fill>();
-        for (int y = at.getY() - down; y <= at.getY() + up; y++) {
-            for (int z = at.getZ() - radius; z <= at.getZ() + radius; z++) {
-                int runStart = 0;
-                String run = null;
-                for (int x = at.getX() - radius; x <= at.getX() + radius + 1; x++) {
-                    String state = x > at.getX() + radius ? null : solid(world.state(new Cell(x, y, z)));
-                    if (run != null && !run.equals(state)) {
-                        fills.add(new MoveScript.Fill(runStart, y, z, x - 1, y, z, run));
-                    }
-                    if (state != null && !state.equals(run)) runStart = x;
-                    run = state;
-                }
-            }
-        }
+        var live = new LiveWorld((net.minecraft.server.level.ServerLevel) player.level());
+        var world = new CapturedWorld(live::state, radius, down, up);
+        world.cover(cell(player));
         var v = player.getDeltaMovement();
         var p = player.position();
         var begin = new MoveScript.Start(p.x, p.y, p.z, player.getYRot(), player.onGround(), v.x, v.y, v.z, player.getXRot());
-        var header = new MoveScript.Header("26.3", "26.3", 0L, begin, fills, request.has("note") ? request.get("note").getAsString() : null, gear(player), setup(player));
-        return new MoveRecorder(header, Path.of(file), playlist);
+        var header = new MoveScript.Header("26.3", "26.3", 0L, begin, List.of(), request.has("note") ? request.get("note").getAsString() : null, gear(player), setup(player));
+        return new MoveRecorder(header, Path.of(file), playlist, world);
+    }
+
+    private static Cell cell(ServerPlayer player) {
+        var at = player.blockPosition();
+        return new Cell(at.getX(), at.getY(), at.getZ());
     }
 
     /** What the body wears and how frozen it is as the move begins, so a replay starts as cold and as shod. */
@@ -104,18 +98,18 @@ final class MoveRecorder {
                 // A live crawl always comes from the pose not fitting, which the replay works out itself; the flag
                 // means "forced for the whole replay" and would keep the body down after it left the gap.
                 player.fallDistance, effects, false,
-                level(player, Enchantments.SOUL_SPEED, EquipmentSlot.FEET), level(player, Enchantments.SWIFT_SNEAK, EquipmentSlot.LEGS));
+                level(player, Enchantments.SOUL_SPEED, EquipmentSlot.FEET), level(player, Enchantments.SWIFT_SNEAK, EquipmentSlot.LEGS),
+                useTicks(player));
+    }
+
+    /** How long a use of the last item in the main hand lasts; 0 when more of the stack is left to start again. */
+    private static int useTicks(ServerPlayer player) {
+        var held = player.getMainHandItem();
+        return held.getCount() == 1 ? held.getUseDuration(player) : 0;
     }
 
     private static void effect(java.util.Map<String, Integer> into, String name, net.minecraft.world.effect.MobEffectInstance effect) {
         if (effect != null) into.put(name, effect.getAmplifier());
-    }
-
-    /** Air is the default of a replayed world; an unloaded cell is left out too. */
-    private static String solid(String state) {
-        if (state == null) return null;
-        String name = BlockState.name(state);
-        return name.equals("minecraft:air") || name.equals("minecraft:cave_air") || name.equals("minecraft:void_air") ? null : state;
     }
 
     boolean playing() { return playing && played < playlist.size(); }
@@ -130,6 +124,7 @@ final class MoveRecorder {
         var v = player.getDeltaMovement();
         var p = player.position();
         if (playing && last != null) held = last; // the playlist's own row keeps its tilt and item action
+        world.cover(cell(player));
         String pose = player.isAutoSpinAttack() ? "SPIN_ATTACK" : player.isFallFlying() ? "FALL_FLYING" : player.isVisuallyCrawling() || player.isSwimming() ? "SWIMMING" : player.isShiftKeyDown() ? "CROUCHING" : "STANDING";
         rows.add(new MoveScript.Row(rows.size(), held, new MoveScript.Seen(p.x, p.y, p.z, v.x, v.y, v.z,
                 player.onGround(), pose, player.isSprinting(), LiveSense.frost(player).ticksFrozen(), (double) player.getHealth(),
@@ -144,7 +139,9 @@ final class MoveRecorder {
     Path write() throws IOException {
         Files.createDirectories(path.toAbsolutePath().getParent());
         try (Writer out = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
-            new MoveScript(header, rows).write(out);
+            var seen = new MoveScript.Header(header.game(), header.java(), header.seed(), header.start(),
+                    world.fills(), header.note(), header.gear(), header.setup());
+            new MoveScript(seen, rows).write(out);
         }
         return path;
     }

@@ -11,15 +11,16 @@ import com.vulpine.mcb.core.item.ItemIds;
  * and {@link #takeJumped} for whoever keeps the body's health and hunger.
  */
 public final class PlayerPhysics extends Mover {
-    public static final double WIDTH = .6, HEIGHT = 1.8, EYE = 1.62, STEP = .6;
+    public static final double WIDTH = .6f, HEIGHT = 1.8f, EYE = 1.62f, STEP = .6;
     /** The crouching pose's box and eye, and the crawling (swimming-pose) box and eye, out of water (EntityDimensions of 26.3's Pose table). */
-    public static final double CROUCH_HEIGHT = 1.5, CROUCH_EYE = 1.27, CRAWL_HEIGHT = .6, CRAWL_EYE = .4;
-    private static final double WALK = .1, SPRINT = .13, JUMP = .42, SPRINT_JUMP = .2, GRAVITY = .08, AIR_DRAG = .98;
-    private static final double GROUND_FRICTION = .6, FRICTION = .91;
-    private static final double AIR_WALK = .02, AIR_SPRINT = .025999999;
-    private static final double CLIMB = .2, CLIMB_LIMIT = .15;
-    private static final double SWIM = .02, WATER_DRAG = .8, WATER_SPRINT_DRAG = .9, WATER_SINK = GRAVITY / 16, SWIM_UP = .04;
-    private static final double LAVA_SWIM = .02, LAVA_DRAG = .5, LAVA_SHALLOW_Y_DRAG = .8f, BANK_HOP = .3;
+    public static final double CROUCH_HEIGHT = 1.5, CROUCH_EYE = 1.27f, CRAWL_HEIGHT = .6f, CRAWL_EYE = .4f;
+    // vanilla keeps speeds, frictions and pushes in floats: the recordings match only with the same rounding
+    private static final double WALK = .1f, SPRINT_BOOST = 1 + (double) .3f, SPRINT_JUMP = .2, GRAVITY = .08, AIR_DRAG = .98f;
+    private static final float JUMP = .42f, GROUND_FRICTION = .6f, FRICTION = .91f;
+    private static final float AIR_WALK = .02f, AIR_SPRINT = .025999999f;
+    private static final double CLIMB = .2, CLIMB_LIMIT = .15f;
+    private static final double SWIM = .02f, WATER_DRAG = .8f, WATER_SPRINT_DRAG = .9f, WATER_SINK = GRAVITY / 16, SWIM_UP = .04f, SNEAK_SINK = .04;
+    private static final double LAVA_SWIM = .02f, LAVA_DRAG = .5, LAVA_SHALLOW_Y_DRAG = .8f, BANK_HOP = .3f;
     /** Speeds below this read as standing still. */
     private static final double STILL = .003;
     private static final int JUMP_DELAY = 10;
@@ -44,7 +45,7 @@ public final class PlayerPhysics extends Mover {
     private FallDamage.Body fallBody = FallDamage.Body.HEALTHY;
     /** What the input stage reads of the body besides its keys. */
     private int swiftSneak, food = 20;
-    private boolean using, crawling, crouchedByFit, crawledByFit;
+    private boolean using, keysUsing, crawling, crouchedByFit, crawledByFit;
     private double eye = EYE;
     /** The four motion slices, each its own class; no-ops until filled in. */
     private final BlockEffects blocks = new BlockEffects(this);
@@ -246,7 +247,6 @@ public final class PlayerPhysics extends Mover {
     public void tick(Controls controls) {
         double fromX = x(), fromY = y(), fromZ = z();
         powder.begin();
-        windCharges.step();
         impulses.apply();
         if (jumpDelay > 0) jumpDelay--;
         // live recordings (head-bump, honey-jump) rejump the tick after landing, however few ticks the hop took: landing ends the delay
@@ -264,8 +264,9 @@ public final class PlayerPhysics extends Mover {
         wasEyeUnder = eyeUnder;
         eyeUnder = eyeInWater();
         // the client's input stage: use, sneak and crawl slow the keys, and a sprint ends on a wall, hunger or wading
-        var keys = InputStage.apply(new InputStage.State(controls.forward(), controls.strafe(), sneaking || crouchedByFit, controls.sprint(), crawling || crawledByFit, using,
+        var keys = InputStage.apply(new InputStage.State(controls.forward(), controls.strafe(), sneaking || crouchedByFit, controls.sprint(), crawling || crawledByFit, keysUsing,
                 false, InputStage.sneakSpeed(swiftSneak), food, potions.blind(), false, inWater(), wasWasEyeUnder, sprinting, horizontalCollision(), swimming));
+        keysUsing = using; // the keys are read before the tick's item use: it slows them from the next tick
         sprinting = keys.sprint();
         swimming = sprinting && inWater() && (swimming || wasWasEyeUnder);
         settleSpeed();
@@ -282,6 +283,7 @@ public final class PlayerPhysics extends Mover {
         } else {
             walk(forward, strafe, controls.jump());
         }
+        gliding.unwind();
         powder.end(world().count("minecraft:powder_snow", x(), y(), z(), WIDTH / 2, HEIGHT));
         // WebBlock.entityInside: a body in a cobweb is stuck for its next move and the fall is forgiven
         inWeb = world().count("minecraft:cobweb", x(), y(), z(), WIDTH / 2, HEIGHT) > 0;
@@ -296,6 +298,9 @@ public final class PlayerPhysics extends Mover {
         else if (sprinting && onGround()) sprinted += travelled;
         updatePose();
         enderPearls.step(); // after the walk, as the game ticks a thrown pearl after its thrower: an arrival is not a step walked
+        // the charges tick after the body: a burst is in the motion this tick ends with, and moves it on the next
+        windCharges.step();
+        impulses.apply();
     }
 
     /**
@@ -345,18 +350,18 @@ public final class PlayerPhysics extends Mover {
         } else if (inLava() && (!onGround() || lavaDepth > SHALLOW)) {
             vy += SWIM_UP;
         } else if (onGround() && jumpDelay == 0) {
-            vy = Math.max(potions.jump(JUMP * blocks.jumpFactor()), vy);
+            vy = Math.max(potions.jump(JUMP * (float) blocks.jumpFactor()), vy);
             if (sprinting) accelerate(SPRINT_JUMP);
             jumpDelay = JUMP_DELAY;
             jumped = true;
         }
-        if (sneaking && inWater()) vy -= SWIM_UP;
+        if (sneaking && inWater()) vy -= SNEAK_SINK;
     }
 
     private void walk(double forward, double strafe, boolean jumpHeld) {
         boolean grounded = onGround();
-        double friction = (grounded ? blocks.friction(GROUND_FRICTION) : 1) * FRICTION;
-        double speed = (sprinting ? SPRINT : WALK) * blocks.speedFactor() * potions.speedFactor() * powder.speedFactor();
+        float friction = (grounded ? (float) blocks.friction(GROUND_FRICTION) : 1) * FRICTION;
+        float speed = (float) (WALK * (sprinting ? SPRINT_BOOST : 1) * blocks.speedFactor() * potions.speedFactor() * powder.speedFactor());
         accelerate(forward, strafe, grounded ? blocks.groundSpeed(speed, GROUND_FRICTION) : sprinting ? AIR_SPRINT : AIR_WALK);
         // powder snow is only climbable for the climb-out below: it has no ladder slide cap (vanilla clamps in handleOnClimbable
         // for the CLIMBABLE tag alone), so a fast fall enters it at full speed
@@ -439,17 +444,17 @@ public final class PlayerPhysics extends Mover {
         if (length < 1e-7) return;
         double scale = length > 1 ? speed / Math.sqrt(length) : speed;
         double sideways = strafe * scale, ahead = forward * scale;
-        double radians = Math.toRadians(yaw);
-        double sin = Math.sin(radians), cos = Math.cos(radians);
+        float radians = (float) yaw * Gliding.RADIANS;
+        double sin = Gliding.sin(radians), cos = Gliding.cos(radians);
         vx += sideways * cos - ahead * sin;
         vz += ahead * cos + sideways * sin;
     }
 
     /** Adds speed along the look direction. */
     private void accelerate(double by) {
-        double radians = Math.toRadians(yaw);
-        vx -= Math.sin(radians) * by;
-        vz += Math.cos(radians) * by;
+        float radians = (float) yaw * Gliding.RADIANS;
+        vx -= Gliding.sin(radians) * by;
+        vz += Gliding.cos(radians) * by;
     }
 
     /** {@code Entity.push}: two bodies that overlap shove each other apart (a climbing body does not budge). */

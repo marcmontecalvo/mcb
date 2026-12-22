@@ -14,7 +14,7 @@ import java.util.List;
  */
 final class EnderPearls {
     private static final float POWER = 1.5f, RADIANS = (float) (Math.PI / 180);
-    private static final double DRAG = .99, GRAVITY = .03, DAMAGE = 5;
+    private static final double DRAG = 0.99f, GRAVITY = .03, DAMAGE = 5; // the game's drag is a float
     /** A thrown projectile starts this far under the thrower's eye ({@code Projectile(entity, level)}). */
     private static final double SPAWN_BELOW_EYE = 0.1f;
     /** The use cooldown, in ticks, that starts on a throw. */

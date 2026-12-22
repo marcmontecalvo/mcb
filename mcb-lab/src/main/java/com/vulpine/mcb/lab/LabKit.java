@@ -71,6 +71,9 @@ final class LabKit {
      * (Freeze ticks fall only 2 a tick, so a body that just crossed powder snow walked the next scene slowed.)
      */
     static void strip(ServerPlayer player) {
+        // a body left gliding stays gliding through a teleport, and would fly off the next scene's platform
+        player.stopFallFlying();
+        player.stopUsingItem();
         player.getInventory().clearContent();
         for (var slot : SLOTS.values()) player.setItemSlot(slot, ItemStack.EMPTY);
         player.removeAllEffects();

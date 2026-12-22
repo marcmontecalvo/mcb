@@ -64,6 +64,11 @@ def falls():
         out[f"fall-{height}"] = on(
             {"place": pit(height)}, [hold(IDLE), hold(30, forward=1), hold(40)]
         )
+    out["cliff-walk-off"] = on(
+        {"place": pit(6, "minecraft:stone", 3, 12)},
+        # Ends within 8 ticks of the landing: after that the live game starts natural regeneration, which the simulator does not model.
+        [hold(IDLE), hold(30, forward=1, sprint=True), hold(2)],
+    )
     out["fall-water-1"] = on(
         {
             "place": pit(20, "minecraft:stone")
@@ -127,6 +132,26 @@ def surfaces():
     out["fall-honey"] = on(
         {"place": pit(10, "minecraft:honey_block")},
         [hold(IDLE), hold(30, forward=1), hold(60)],
+    )
+    # Floors that change speed without ice-like slide: a block as the floor, or a thin layer on top of it.
+    for name, block in (
+        ("soul-soil", "minecraft:soul_soil"),
+        ("mud", "minecraft:mud"),
+        ("sand", "minecraft:sand"),
+    ):
+        out[f"{name}-walk"] = on({"place": floor(block, -1, 14)}, WALK30_STOP)
+        out[f"{name}-sprint"] = on({"place": floor(block, -1, 14)}, SPRINT30_STOP)
+    out["carpet-sprint"] = on(
+        {"place": box("minecraft:white_carpet", (-1, 1), (0, 0), (2, 14))},
+        SPRINT30_STOP,
+    )
+    out["snow-layers-walk"] = on(
+        {"place": box("minecraft:snow[layers=8]", (-1, 1), (0, 0), (3, 14))},
+        WALK30_STOP,
+    )
+    out["snow-layers-sprint"] = on(
+        {"place": box("minecraft:snow[layers=3]", (-1, 1), (0, 0), (3, 14))},
+        SPRINT30_STOP,
     )
     out["cobweb-walk"] = on(
         {"place": box("minecraft:cobweb", (0, 0), (0, 1), (3, 5))}, WALK40
