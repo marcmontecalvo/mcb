@@ -50,6 +50,12 @@
       "url": "https://services.gradle.org/distributions/gradle-9.6.0-bin.zip",
       "sha256": "bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01",
       "size": 140681093
+    },
+    "jdk_macos_arm64": {
+      "name": "OpenJDK25U-jdk_aarch64_mac_hotspot_25.0.4.1_1.tar.gz",
+      "url": "https://github.com/adoptium/temurin25-binaries/releases/download/jdk-25.0.4.1%2B1/OpenJDK25U-jdk_aarch64_mac_hotspot_25.0.4.1_1.tar.gz",
+      "sha256": "61979887f7506a24a57439ff99adb8b3a7fc89977d9cfe3b8984f58a981b7b9d",
+      "size": 136355078
     }
   }
 }
