@@ -41,6 +41,9 @@ Numbers read from the 26.3 game code. The block is the one at y - 0.500001 under
 - Slime: a body that is not sneaking and lands falling faster than gravity bounces back with `(ratio * 0.08 - wanted) * (1 + ratio * (0.98 - 1))`, where `ratio = moved / wanted`; landing on slime takes no fall damage. Stepping on slime while grounded slows by `0.4 + |vy| * 0.2` when `|vy| < 0.1`.
 - Honey wall slide: a body touching a honey block's side (collision box 14 x 15 x 14 pixels, in `VanillaShapes`), not grounded, falling faster than 0.08 per tick: vx and vz scale by `-0.05 / vy` when `vy < -0.13`, then `vy = (-0.05 - 0.08) * 0.98`, fall distance reset.
 - Flowing water pushes by the flow vector times 0.014 per overlapped cell (`current`); a bubble column per overlapped cell: dragging down `vy = max(-0.3, vy - 0.03)` (top cell `max(-0.9, ..)`), pushing up `min(0.7, vy + 0.06)` (top cell `min(1.8, vy + 0.1)`), fall distance reset.
+- Restitution: slime 1, beds and shelf mushrooms 0.75; a sneaking body does not bounce.
+- Sweet berry bush: holds the body by (0.8, 0.75, 0.8), like a cobweb. Its damage is not simulated.
+- Lava: its own travel rules, lava jumping, flow push and halved fall distance (`PlayerPhysics`).
 - The sim's forward key is scaled by 0.98 in `InputStage` before any of these apply.
 
 ## Potion and enchantment effects (`PotionEffects`, read from the 26.3 game code)
@@ -48,11 +51,12 @@ Numbers read from the 26.3 game code. The block is the one at y - 0.500001 under
 Set through `PlayerPhysics.potions()`; amplifier 0 is level I. Every effect is off by default.
 
 - Speed `a`: walk-speed attribute modifier `+0.2 (a+1)`, Slowness `a`: `-0.15 (a+1)`, both multiplicative (`ADD_MULTIPLIED_TOTAL`), so the walk factor is `max(0, (1 + 0.2(s+1)) * (1 - 0.15(w+1)))`; Slowness VII or higher stands still. It scales the ground acceleration only (the air acceleration is not an attribute).
-- Jump Boost `a`: jump power is `0.42 * blockJumpFactor + 0.1 (a+1)`, the boost added after the block factor. (Its +1 safe fall distance per level is `FallDamage.Body.safeFall`.)
+- Jump Boost `a`: jump power is `0.42 * blockJumpFactor + 0.1 (a+1)`, the boost added after the block factor. (Its +1 safe fall distance per level is `FallDamage.Body.safeFall`, set by `withSafeFall`.)
 - Slow Falling: while `vy <= 0` gravity is `min(0.08, 0.01)`; the fall distance resets each tick.
 - Levitation `a`: after the move `vy' = (vy + (0.05 (a+1) - vy) * 0.2) * 0.98`, instead of gravity, in air only; the fall distance resets each tick. It wins over Slow Falling.
 - Depth Strider `n` (1 to 3): water movement efficiency `e = n/3`, halved when not on the ground. Water drag becomes `drag + (0.546 - drag) e` and the swim acceleration `0.02 + (walkSpeed - 0.02) e`, where `walkSpeed` is 0.1 (0.13 sprinting) times the Speed/Slowness factor.
 - Dolphin's Grace: water drag is fixed at 0.96 (after Depth Strider's blend). The vertical water drag (0.8) is untouched by both.
+- Blindness: a sprint cannot start and a running one stops. Resistance only reduces damage.
 
 ## Gliding, rockets and Riptide (`Gliding`, read from the 26.3 jar with `javap`)
 

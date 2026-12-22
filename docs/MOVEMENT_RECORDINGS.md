@@ -9,6 +9,8 @@ replay tolerance for a committed script is 0.001 blocks and 0.001 blocks per tic
 ## Where things stand (2026-12-21)
 
 49 block-only and on-foot scripts are recorded live under `tests/data/moves/` and replay clean (`MoveReplayTest`).
+Scenarios for potions, enchantments, lava, bubble columns, climbing and soft landings are written and the
+simulator predicts them (section I); they wait for a server turn.
 Still not measured against a live body: potions and enchantments, pushes (TNT, wind charge, knockback, pearl),
 elytra and rockets, Riptide, lava, bubble columns, currents, climbing other than ladder-up, crawling, item use,
 and the chained combos. Those rules are read from the game code and unit-tested only, so treat them as unverified.
@@ -34,7 +36,7 @@ along the look), terminal speed, stopping ticks (to zero), jump apex and tick, l
 
 ## Catalogue
 
-Status: `rec` recorded live and clean, `todo` not yet recorded, `blk` blocked on a simulator feature (named).
+Status: `rec` recorded live and clean, `todo` not yet recorded, `ready` scenario written and waiting for a server turn (section I), `blk` blocked on a simulator feature (named).
 
 ### A. On foot, flat stone (no setup)
 | id | controls | measures | status |
@@ -80,7 +82,7 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `blk` blocked on
 | shallow-wade | 1 deep water, walk and sprint | wade speed, sprint stops | rec (water-shallow) |
 | flowing-water | walk with and against a current 7 long | 0.014 push, drift | todo |
 | bubble-up / bubble-down | soul sand and magma columns, 6 high | 0.06 / -0.03 per cell, top cell | todo |
-| lava-walk | lava pool 2 deep, walk in (invulnerable via fire resistance) | lava drag 0.5 | blk: lava drag in sim |
+| lava-walk, lava-swim, lava-sink | lava pools 1, 3 and 4 deep | lava travel, lava jump, sink | ready |
 | depth-strider-1..3 | boots, swim 20 | efficiency e = n/3 | todo |
 | dolphins-grace | effect, swim 20 | drag 0.96 | todo |
 | riptide-1..3 | trident in water, rain-free: charge, release along look | impulse 0.75 (1+level), spin | todo |
@@ -97,7 +99,7 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `blk` blocked on
 | honey-walk, honey-jump | honey floor | factor 0.4, jump 0.5 | rec (and sprint) |
 | honey-wall-slide | sprint into a honey side while falling | -0.05 slide | todo |
 | cobweb-walk | through cobweb | stuck multiplier (0.25, 0.05, 0.25) | rec |
-| berry-bush-walk | sweet berry bush | stuck (0.8, 0.75, 0.8) | blk: berry in sim |
+| berry-bush-walk | sweet berry bush | stuck (0.8, 0.75, 0.8) | ready |
 | powder-snow-bare, powder-snow-boots | walk into a column, bare and in leather boots | stuck, sink, freeze counter | rec |
 | powder-snow-out | jump out | vy 0.2 climb | todo |
 | ladder-up, ladder-down, ladder-sneak, vine-up, scaffolding-up/down | climb, hold with sneak | 0.2 up, 0.15 down | part: ladder-up rec; the rest todo |
@@ -111,7 +113,8 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `blk` blocked on
 | jump-boost-1/2/5 | apex per level, fall safe | todo |
 | slow-falling | jump arc, 20 drop no damage | todo |
 | levitation-1/2 | rise and the 0.2 approach | todo |
-| haste/mining fatigue, nausea, blindness | no motion effect expected (assert no change) | todo |
+| haste/mining fatigue, nausea | | no change to movement | todo |
+| blindness-sprint | Blindness, sprint | no sprint | ready |
 | swift-sneak-1..3 | sneak speed 0.45, 0.6, 0.75 | todo |
 | soul-speed, depth-strider, dolphins-grace | see C, D | todo |
 | speed + sprint-jump, jump-boost + sprint-jump | stacked | todo |
@@ -158,6 +161,16 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `blk` blocked on
 | honey slide into water | todo |
 | bubble column up into a glide | todo |
 | fall into water, swim, ladder out | todo |
+
+### I. Effects, fluids, climbing and soft landings: written, not yet recorded
+
+Scenarios in `scripts/move_scenarios_effects.py`, run with `scripts/record-move.py --only <names>`. The simulator already holds a prediction for each.
+
+- Potions: speed-1/2, speed-sprint-jump, slowness-1/2/4/7, jump-boost-1/2/5, jump-boost-sprint-jump, jump-boost-slime, slow-falling, levitation-1/2, levitation-then-slow-falling, blindness-sprint.
+- Enchantments: swift-sneak-1..3, soul-speed-1..3, soul-speed-jump-to-ice, depth-strider-1..3, dolphins-grace.
+- Fluids: lava-walk, lava-swim, lava-sink, bubble-up, bubble-down.
+- Climbing: ladder-down, ladder-sneak, vine-up, scaffolding-up, scaffolding-down, trapdoor-ladder, berry-bush-walk.
+- Falls: fall-armor, fall-resistance, fall-jump-boost, fall-water-3, fall-slime-sneak, fall-hay, fall-cobweb, fall-powder-snow, fall-scaffolding, fall-vine, fall-berries, fall-bed.
 
 ## Order of work
 
