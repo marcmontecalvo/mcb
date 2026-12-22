@@ -2,6 +2,8 @@
 
 import hashlib
 import shutil
+import sys
+import tarfile
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -34,20 +36,50 @@ def download(artifact: dict) -> Path:
     return path
 
 
+# The lock names one JDK archive per platform; Windows keeps the plain "jdk" key.
+JDK_KEYS = {"win32": "jdk", "darwin": "jdk_macos_arm64"}
+
+
+def jdk_key() -> str:
+    try:
+        return JDK_KEYS[sys.platform]
+    except KeyError:
+        raise RuntimeError(f"No project JDK is locked for {sys.platform}") from None
+
+
 def java() -> Path:
-    candidates = sorted((RUNTIME / "toolchains/jdk").glob("*/bin/java.exe"))
+    # Temurin: <jdk>/bin/java.exe on Windows, <jdk>/Contents/Home/bin/java on macOS.
+    root = RUNTIME / "toolchains/jdk"
+    patterns = ("*/bin/java.exe", "*/Contents/Home/bin/java")
+    candidates = sorted(p for pattern in patterns for p in root.glob(pattern))
     if len(candidates) != 1:
         raise RuntimeError("Run mclab bootstrap to install the project JDK")
     return candidates[0]
 
 
+def _extract(archive: Path, target: Path) -> None:
+    resolved = target.resolve()
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as zipped:
+            for member in zipped.namelist():
+                if not (target / member).resolve().is_relative_to(resolved):
+                    raise ValueError("Unsafe archive member")
+            zipped.extractall(target)
+    else:
+        with tarfile.open(archive) as tarred:
+            tarred.extractall(target, filter="data")
+
+
 def bootstrap() -> dict:
     settings = config()
     artifacts = lock()["artifacts"]
+    others = set(JDK_KEYS.values()) - {jdk_key()}
     for name, artifact in artifacts.items():
+        if name in others:
+            continue
         archive = download(artifact)
-        if name in {"jdk", "gradle"}:
-            target = RUNTIME / "toolchains" / name
+        if name in {jdk_key(), "gradle"}:
+            target = RUNTIME / "toolchains" / ("jdk" if name == jdk_key() else name)
             marker = target / ".sha256"
             if not marker.exists() or marker.read_text() != artifact["sha256"]:
                 if target.exists():
@@ -55,15 +87,7 @@ def bootstrap() -> dict:
                         f"Unexpected existing toolchain at {target}; inspect it"
                     )
                 target.mkdir(parents=True)
-                with zipfile.ZipFile(archive) as zipped:
-                    for member in zipped.namelist():
-                        if (
-                            not (target / member)
-                            .resolve()
-                            .is_relative_to(target.resolve())
-                        ):
-                            raise ValueError("Unsafe archive member")
-                    zipped.extractall(target)
+                _extract(archive, target)
                 marker.write_text(artifact["sha256"])
         else:
             relative = {
@@ -90,7 +114,7 @@ def bootstrap() -> dict:
         )
     return {
         "java": str(java()),
-        "artifacts_verified": len(artifacts),
+        "artifacts_verified": len(artifacts) - len(others),
         "server": str(SERVER),
     }
 

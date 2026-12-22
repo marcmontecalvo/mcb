@@ -915,6 +915,19 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   `OpOutcomeTest`, `CritForecastTest`; `tests/test_combat_trial.py`, `tests/test_arena_kits.py`, `ui/src/kits.test.ts`. Parity matrix #47. The
   elytra dive is the next lift (slice 9).
 
+## Ender pearl: simulator and pricing (December 22, combat slice 9, first part)
+
+- **What a player does.** A player with a pearl crosses a gap the walk would take long over, or throws one away from a chaser
+  that keeps up, and accepts the 5 damage for it.
+- **Simulator.** `EnderPearls` (sim) flies the pearl by the game's numbers (power 1.5, drag .99, gravity .03), arrives the body
+  at the hit, takes 5 damage that is not a landing, and holds the 20 tick cooldown. Unverified until `pearl-throw` is recorded
+  live (arrival is the hit point backed out by the body's size; no water drag).
+- **Pricing.** `Pearls` (combat, pure) gives the flight, the farthest throw, `close` (a gap crossed in at least 20 fewer ticks
+  than the walk) and `escape` (at least 8 blocks more lead on a chaser that keeps up); both refuse a pearl that would leave the
+  body under the health floor.
+- **Not done.** No body-side throw action exists yet, so `Guard` does not choose a pearl: that needs the mod (look, select,
+  use) and a live server. The wind-jump into smash chain is already priced by `Tactics.smash`.
+
 ## Wind-charge push and Wind Burst (December 21, combat slice 3b)
 
 - **What a player does.** A player with wind charges uses one to throw a creeper off that is about to blow with no way to run,
