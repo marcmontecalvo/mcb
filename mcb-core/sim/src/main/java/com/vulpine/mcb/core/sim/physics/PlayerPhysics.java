@@ -269,6 +269,11 @@ public final class PlayerPhysics extends Mover {
         keysUsing = using; // the keys are read before the tick's item use: it slows them from the next tick
         sprinting = keys.sprint();
         swimming = sprinting && inWater() && (swimming || wasWasEyeUnder);
+        // Entity.baseTick pushes a body in flowing fluid before the input stage, so the push is judged on last tick's speed
+        if (!gliding.active()) {
+            if (inWater()) blocks.current(false);
+            else if (inLava()) blocks.current(true);
+        }
         settleSpeed();
         double forward = keys.forward();
         double strafe = keys.strafe();
@@ -397,7 +402,6 @@ public final class PlayerPhysics extends Mover {
         // the footing is read before the move, for the speed and the drag alike
         double drag = potions.waterDrag(sprinting ? WATER_SPRINT_DRAG : WATER_DRAG);
         accelerate(forward, strafe, potions.swimSpeed(SWIM));
-        blocks.current(false);
         moveByVelocity(true, false);
         if (horizontalCollision() && climbing() != null) vy = CLIMB;
         boolean falling = vy <= 0;
@@ -415,7 +419,6 @@ public final class PlayerPhysics extends Mover {
         double before = y();
         boolean falling = vy <= 0;
         accelerate(forward, strafe, LAVA_SWIM);
-        blocks.current(true);
         moveByVelocity(false, false);
         double gravity = potions.fluidGravity(falling);
         if (world().lavaOver(box()) <= SHALLOW) {

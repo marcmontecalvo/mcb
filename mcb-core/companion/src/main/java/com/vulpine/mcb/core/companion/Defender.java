@@ -422,7 +422,7 @@ public final class Defender {
         switch (action.kind()) {
             case FIGHT -> startFight();
             case ESCAPE -> {
-                pending = body.escape(EscapeOrder.DEFAULT);
+                pending = body.escape(action.pearl() ? EscapeOrder.PEARLED : EscapeOrder.DEFAULT);
                 stage = Stage.ESCAPE;
             }
             case WALK_AWAY -> flee(now);

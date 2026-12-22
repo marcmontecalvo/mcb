@@ -6,12 +6,13 @@ import math
 import sys
 import traceback
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from mclab import run_digest
 from mclab.bridge import Bridge
 from mclab.paths import ROOT
+from mclab.run_launch import STAMP
 
 IGNORED = {
     "shape", "north", "east", "south", "west", "up", "down",
@@ -23,8 +24,11 @@ _FOLDERS: list[Path] = []  # this process's run folders, for digest_on_exit
 
 
 def results_folder() -> Path:
-    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-    folder = ROOT / "results/companion" / stamp
+    # Callers create the folder themselves; step past one a same-tick launch already made.
+    moment = datetime.now(UTC)
+    while (ROOT / "results/companion" / moment.strftime(STAMP)).exists():
+        moment += timedelta(microseconds=1)
+    folder = ROOT / "results/companion" / moment.strftime(STAMP)
     _FOLDERS.append(folder)
     return folder
 

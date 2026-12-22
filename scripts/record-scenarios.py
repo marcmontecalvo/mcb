@@ -8,7 +8,6 @@ the blocks the scene before it placed, so a long list never builds one oversized
 
 import argparse
 import sys
-from datetime import UTC, datetime
 
 from live_common import call, kit, results_folder
 from move_scenarios import SCENARIOS
@@ -16,7 +15,7 @@ from move_scenarios import SCENARIOS
 from mclab.companion_body import end_session, open_bridge, start_session
 from mclab.paths import ROOT
 from mclab.recorder import exclusive_arena
-from mclab.run_launch import script_run
+from mclab.run_launch import new_run_folder, script_run
 
 
 def put_back(placed):
@@ -74,8 +73,7 @@ def main() -> int:
         return 0
     folder = results_folder()
     folder.mkdir(parents=True, exist_ok=True)
-    out = ROOT / "results/moves" / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out.mkdir(parents=True, exist_ok=True)
+    out = new_run_folder(ROOT / "results/moves")
     with exclusive_arena():
         bridge = open_bridge(folder)
         body = None
