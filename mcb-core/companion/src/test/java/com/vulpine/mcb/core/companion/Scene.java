@@ -31,6 +31,8 @@ final class Scene {
     /** Cells the bodies changed, people's own edits too. */
     final Set<Cell> edits = new TreeSet<>();
     private final Map<String, Integer> stop = new LinkedHashMap<>();
+    /** Every distance a body had from Steve, one per tick, since {@link #clear}. */
+    private final Map<String, java.util.List<Double>> gaps = new LinkedHashMap<>();
     private final Map<String, double[]> at = new LinkedHashMap<>();
 
     Scene(Cell steveAt) {
@@ -62,7 +64,12 @@ final class Scene {
 
     /** Steve walks in straight lines through these cells, from the tick on; returns the tick he is there. */
     long walk(long tick, Cell... through) {
-        Cell c = steve.feet();
+        return walkFrom(steve.feet(), tick, through);
+    }
+
+    /** Like {@link #walk} for a leg that starts where an earlier scripted leg ended, after any pause. */
+    long walkFrom(Cell start, long tick, Cell... through) {
+        Cell c = start;
         for (Cell to : through) {
             while (!c.equals(to)) {
                 c = c.offset(Integer.signum(to.x() - c.x()), Integer.signum(to.y() - c.y()), Integer.signum(to.z() - c.z()));
@@ -88,6 +95,7 @@ final class Scene {
     private void watch(SimBody body) {
         double gap = gap(body);
         furthest.merge(body.id(), gap, Math::max);
+        gaps.computeIfAbsent(body.id(), k -> new java.util.ArrayList<>()).add(gap);
         var p = body.pose();
         double[] before = at.put(body.id(), new double[] {p.x(), p.y(), p.z()});
         boolean still = before != null && Math.hypot(p.x() - before[0], p.z() - before[2]) < 0.02 && Math.abs(p.y() - before[1]) < 0.02;
@@ -102,7 +110,18 @@ final class Scene {
         longestStop.clear();
         furthest.clear();
         stop.clear();
+        gaps.clear();
         return this;
+    }
+
+    /** The average distance the body kept from Steve, over the ticks measured. */
+    double meanGap(String id) {
+        return gaps.getOrDefault(id, java.util.List.of()).stream().mapToDouble(Double::doubleValue).average().orElse(0);
+    }
+
+    /** The ticks the body was further than {@code blocks} from Steve. */
+    long ticksBeyond(String id, double blocks) {
+        return gaps.getOrDefault(id, java.util.List.of()).stream().filter(g -> g > blocks).count();
     }
 
     double gap(SimBody body) {
