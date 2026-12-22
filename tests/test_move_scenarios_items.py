@@ -149,20 +149,33 @@ def test_bursts_behind_the_glider_flick_back_throw_and_face_forward_again():
     m = load()
     for lift, height in ((15, 2), (16, 3)):
         baseline = m.SCENARIOS[f"glide-low-{height}"]
-        for name, down, charges in (("behind-45", 45, 1), ("behind-60", 60, 1), ("chain-60", 60, 3)):
+        for name, down, charges in (
+            ("behind-45", 45, 1),
+            ("behind-60", 60, 1),
+            ("chain-60", 60, 3),
+        ):
             entry = m.SCENARIOS[f"glide-low-{height}-{name}"]
             steps = entry["play"]
             assert entry["lift"] == lift
-            assert sum(s["ticks"] for s in steps) == sum(s["ticks"] for s in baseline["play"])
+            assert sum(s["ticks"] for s in steps) == sum(
+                s["ticks"] for s in baseline["play"]
+            )
             at = [i for i, s in enumerate(steps) if s.get("act") == "wind_charge"]
             assert len(at) == charges
             for i in at:
                 back, front = steps[i], steps[i + 1]
                 assert (back["turn"], back["tilt"], back["ticks"]) == (180.0, down, 1)
-                assert (front["turn"], front["tilt"], front["ticks"]) == (-180.0, -down, 1)
+                assert (front["turn"], front["tilt"], front["ticks"]) == (
+                    -180.0,
+                    -down,
+                    1,
+                )
             # no sooner than the item's cooldown allows
             starts = [sum(s["ticks"] for s in steps[:i]) for i in at]
-            assert all(b - a == m.CHARGE_COOLDOWN + 1 for a, b in zip(starts, starts[1:]))
+            assert all(
+                b - a == m.CHARGE_COOLDOWN + 1
+                for a, b in zip(starts, starts[1:], strict=False)
+            )
 
 
 def test_the_skim_throws_behind_when_the_glide_is_half_a_block_up():
