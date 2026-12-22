@@ -204,7 +204,17 @@ class Host:
                     "error": f"Not allowed: {who} may not use {intent}; "
                     "ask the bot's owner",
                 }
+            boss = False
+            if intent == "attack" and actor.source == "api" and "boss" in (args or {}):
+                # operator-only (O7): a planned boss fight is ordered by the lab's
+                # own API, never by the public attack schema, an MCP tool or chat
+                args = dict(args)
+                boss = args.pop("boss")
+                if type(boss) is not bool:
+                    raise ValueError("boss must be true or false")
             clean = validate(intent, args)
+            if boss:
+                clean["boss"] = True
             if intent == "attack" and "player" in clean["target"]:
                 self._check_player_target(clean["target"]["player"], actor)
             if key is not None and (
