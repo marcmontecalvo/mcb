@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@homenet/ui";
+import { api } from "./api";
 import {
   formatElapsed,
+  holdFolder,
   isStalled,
   progressPercent,
   sessionName,
@@ -42,7 +44,18 @@ export function LiveSession({ session }: { session: Rec }) {
   const total = Number(progress?.total ?? 0);
   const pct = progressPercent(done, total);
   const updatedAt = Number(progress?.updated_at) || undefined;
-  const stalled = running && isStalled(updatedAt, now);
+  const holding = holdFolder(live);
+  const [release, setRelease] = useState<string>("");
+  const stalled = running && !holding && isStalled(updatedAt, now);
+  async function stopHold() {
+    setRelease("Stopping…");
+    try {
+      const result = await api<{ status: string }>("/api/release", "POST", { folder: holding });
+      setRelease(result.status);
+    } catch (error) {
+      setRelease(error instanceof Error ? error.message : String(error));
+    }
+  }
   const tone = running ? "working" : "quiet";
   const label = String(job.label || job.kind || session.label || session.id);
 
@@ -64,6 +77,16 @@ export function LiveSession({ session }: { session: Rec }) {
           </Badge>
         )}
       </div>
+      {holding && (
+        <p className="live-hold">
+          The world is held open for you to look. It stays joinable until you stop it; stopping
+          wipes the arena.{" "}
+          <button type="button" onClick={stopHold}>
+            Stop and release the world
+          </button>{" "}
+          {release && <span role="status">{release}</span>}
+        </p>
+      )}
       {pct !== null && (
         <progress
           className="live-bar"
@@ -119,6 +142,17 @@ export function LiveSession({ session }: { session: Rec }) {
 
 export function RecentRun({ session }: { session: Rec }) {
   const [open, setOpen] = useState(false);
+  const [gone, setGone] = useState("");
+  async function remove() {
+    if (!window.confirm("Delete this run and the result folders it wrote? Folders cited in docs are kept."))
+      return;
+    try {
+      await api("/api/delete", "POST", { id: session.id });
+      setGone("Deleted. It leaves this list on the next refresh.");
+    } catch (e) {
+      setGone((e as Error).message);
+    }
+  }
   const end = toEpochSeconds(session.finished_at);
   const start = toEpochSeconds(session.started_at);
   const when = end ?? start;
@@ -132,6 +166,14 @@ export function RecentRun({ session }: { session: Rec }) {
           {start && end && <span>took {formatElapsed(end - start)}</span>}
         </summary>
         {open && <LiveSession session={session} />}
+        {open && (
+          <p>
+            <button type="button" onClick={remove}>
+              Delete this run
+            </button>{" "}
+            {gone && <span role="status">{gone}</span>}
+          </p>
+        )}
       </details>
     </li>
   );

@@ -2,14 +2,11 @@ package com.vulpine.mcb.body;
 
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.ItemAttributeModifiers;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
-import net.minecraft.world.item.enchantment.Enchantments;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
@@ -50,12 +47,10 @@ final class BodyGear {
     private static GearLogic.Piece piece(ServerPlayer player, int index, ItemStack stack, GearLogic.Slot slot) {
         var modifiers = stack.getOrDefault(DataComponents.ATTRIBUTE_MODIFIERS, ItemAttributeModifiers.EMPTY);
         var at = equipment(slot);
-        int protection = player.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT)
-                .get(Enchantments.PROTECTION).map(h -> EnchantmentHelper.getItemEnchantmentLevel(h, stack)).orElse(0);
         int left = stack.isDamageableItem() ? stack.getMaxDamage() - stack.getDamageValue() : Integer.MAX_VALUE;
         return new GearLogic.Piece(index, BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), slot,
                 modifiers.compute(Attributes.ARMOR, 0, at), modifiers.compute(Attributes.ARMOR_TOUGHNESS, 0, at),
-                protection, left);
+                BodyEnchantments.of(stack), left);
     }
 
     static Map<String, Object> wear(ServerPlayer player) {
