@@ -417,6 +417,9 @@ final class BodyEntity {
         private LanceLogic.Move lastLance;
         /** Lunge evidence: jabs whose push the game fired (and carried the body), and jabs held back from one. */
         private int lunges, lungesHeld;
+        /** Loyalty throws let go, and times the trident was back in hand after one. */
+        private int tridentThrows, tridentReturns;
+        private boolean tridentOut;
 
         private FightTask(long sequence, FightLogic.Params params, CombatLogic.Tactic tactic, UUID requested,
                           java.util.function.Function<ServerPlayer, RouteGeometry.Reader> reader) {
@@ -977,6 +980,7 @@ final class BodyEntity {
             String trident = params.weapon();
             ItemStack held = carried(player, trident);
             boolean close = distance < CombatLogic.SNIPE_CLOSE;
+            if (held != null && tridentOut) { tridentOut = false; tridentReturns++; }
             if (held != null && EnchantmentHelper.getTridentReturnToOwnerAcceleration(
                     (net.minecraft.server.level.ServerLevel) player.level(), held, player) <= 0) {
                 stopDraw(player);
@@ -995,7 +999,7 @@ final class BodyEntity {
                 return;
             }
             lowerShield(player);
-            shoot(player, target, distance, CombatLogic.TRIDENT_DRAW, CombatLogic.TRIDENT_SPEED);
+            if (shoot(player, target, distance, CombatLogic.TRIDENT_DRAW, CombatLogic.TRIDENT_SPEED)) { tridentThrows++; tridentOut = true; }
         }
 
         /** Bow: keep the band, draw 20 ticks, aim with drop and lead, release. */
@@ -1004,7 +1008,8 @@ final class BodyEntity {
         }
 
         /** The held projectile weapon (a bow, a trident): keep the band, draw `fullDraw`, aim at `speed`, release. */
-        private void shoot(ServerPlayer player, LivingEntity target, double distance, int fullDraw, double speed) {
+        private boolean shoot(ServerPlayer player, LivingEntity target, double distance, int fullDraw, double speed) {
+            boolean released = false;
             holdWeapon(player, params.weapon());
             var move = CombatLogic.keep(distance, tactic.keepMin(), tactic.keepMax());
             boolean sight = player.hasLineOfSight(target);
@@ -1024,9 +1029,10 @@ final class BodyEntity {
             // 4.5 blocks along the aim (CombatLogic.draw).
             switch (CombatLogic.draw(player.isUsingItem(), player.getTicksUsingItem(), fullDraw, sight, shot != null)) {
                 case START -> player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
-                case RELEASE -> { player.releaseUsingItem(); shots++; }
+                case RELEASE -> { player.releaseUsingItem(); shots++; released = true; }
                 case HOLD, NONE -> { }
             }
+            return released;
         }
 
         /** Ends a draw without loosing the arrow (the fight turns to its melee weapon). */
@@ -1484,6 +1490,7 @@ final class BodyEntity {
             if (Double.isFinite(closest)) out.put("closest", round1(closest));
             pusher.report(out);
             if (!lanceMoves.isEmpty()) out.put("lance", new LinkedHashMap<>(lanceMoves));
+            if (tridentThrows > 0) { out.put("throws", tridentThrows); out.put("throw_returns", tridentReturns); }
             if (lunges > 0 || lungesHeld > 0) { out.put("lunges", lunges); out.put("lunges_held", lungesHeld); }
             if (!chargeLog.isEmpty()) out.put("charge_log", chargeLog);
             if ("smash".equals(tactic.style())) {

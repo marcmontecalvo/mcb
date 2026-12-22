@@ -12,6 +12,7 @@ final class SeriesSummary {
 
     private final JsonObject hurt = new JsonObject();
     private final JsonObject uses = new JsonObject();
+    private final JsonObject abilities = new JsonObject();
     private final JsonObject killers = new JsonObject();
     private final JsonObject each = new JsonObject();
     private final JsonObject outcomes = new JsonObject();
@@ -39,6 +40,7 @@ final class SeriesSummary {
             var row = b.getValue().getAsJsonObject();
             Json.add(hurt, Json.object(row, "hurt_by"));
             BotTally.merge(uses, Json.object(row, "uses"));
+            Json.add(abilities, Json.object(row, "abilities"));
             var killer = BotTally.filled(row, "killed_by");
             if (killer != null) Json.count(killers, killer, 1);
             if (Json.yes(row, "bot_won")) wins++;
@@ -73,6 +75,7 @@ final class SeriesSummary {
         out.add("hurt_by", worstFirst(hurt));
         out.add("killed_by", killers);
         out.add("uses", uses);
+        if (!abilities.isEmpty()) out.add("abilities", abilities);
         out.add("players", players(rows));
         if (!each.isEmpty()) out.add("bots", each);
         if (!allied.isEmpty()) out.add("allied_team_kills", allied);
