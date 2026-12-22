@@ -51,6 +51,7 @@ public final class PlayerPhysics extends Mover {
     private final PotionEffects potions = new PotionEffects(this);
     private final Impulses impulses = new Impulses(this);
     private final WindCharges windCharges = new WindCharges(this);
+    private final EnderPearls enderPearls = new EnderPearls(this);
     /** Where the last tick took the feet, from where it found them (x, y, z). */
     private final double[] moved = new double[3];
     private final Gliding gliding = new Gliding(this);
@@ -195,6 +196,11 @@ public final class PlayerPhysics extends Mover {
 
     WindCharges windCharges() { return windCharges; }
 
+    /** Throws an ender pearl along the look; false while the use cooldown runs. A landing pearl carries the body there for 5 health. */
+    public boolean throwEnderPearl() { return enderPearls.throwOne(); }
+
+    EnderPearls enderPearls() { return enderPearls; }
+
     double[] moved() { return moved.clone(); }
 
     /** A wind burst's push: the landing after it costs only what lies below this height. */
@@ -238,6 +244,7 @@ public final class PlayerPhysics extends Mover {
 
     /** One tick of motion under these controls. */
     public void tick(Controls controls) {
+        enderPearls.step(); // before the start is read: a pearl's arrival is not a step walked
         double fromX = x(), fromY = y(), fromZ = z();
         powder.begin();
         windCharges.step();
