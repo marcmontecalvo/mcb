@@ -45,6 +45,14 @@ public final class InputStage {
         return Math.clamp(SNEAK_BASE + SWIFT_SNEAK_PER_LEVEL * swiftSneakLevel, 0, 1);
     }
 
+    /**
+     * Whether a held jump key is kept down for the server: in water, lava or on a ladder it lifts the body with no
+     * ground under it (LivingEntity.aiStep). Elsewhere the body jumps once, from the ground.
+     */
+    public static boolean holdsJump(boolean inWater, boolean inLava, boolean onClimbable) {
+        return inWater || inLava || onClimbable;
+    }
+
     /** Whether the body crawls or crouches, which slows its keys (LocalPlayer.isMovingSlowly). */
     public static boolean slow(boolean sneak, boolean crawling) { return sneak || crawling; }
 

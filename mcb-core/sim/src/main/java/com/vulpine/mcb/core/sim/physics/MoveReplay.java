@@ -40,6 +40,7 @@ public final class MoveReplay {
         var body = start(header);
         var rows = new ArrayList<MoveScript.Row>();
         for (int i = 0; i < controls.size(); i++) {
+            expire(body, header.setup(), i);
             step(body, controls.get(i));
             rows.add(new MoveScript.Row(i, controls.get(i), seen(body)));
         }
@@ -51,6 +52,7 @@ public final class MoveReplay {
         var all = new ArrayList<Diff>();
         double maxPosition = 0, maxVelocity = 0;
         for (var row : script.rows()) {
+            expire(body, script.header().setup(), row.tick());
             step(body, row.held());
             var seen = row.seen();
             if (seen == null) continue;
@@ -135,8 +137,6 @@ public final class MoveReplay {
         body.food(setup.food() == 0 ? 20 : setup.food());
         body.crawling(setup.crawling());
         body.fallDistance(setup.fallDistance());
-        var fall = FallDamage.Body.HEALTHY;
-        if (setup.featherFalling() > 0) fall = fall.withArmor(List.of(Map.of("minecraft:feather_falling", setup.featherFalling())));
         var effects = setup.effects() == null ? Map.<String, Integer>of() : setup.effects();
         effects.forEach((name, amplifier) -> {
             switch (name) {
@@ -147,15 +147,46 @@ public final class MoveReplay {
                 case "slow_falling" -> body.potions().slowFalling(true);
                 case "dolphins_grace" -> body.potions().dolphinsGrace(true);
                 case "blindness" -> body.potions().blindness(true);
-                case "resistance" -> { }  // only falls read it, below
+                case "resistance" -> { }  // only falls read it
                 default -> throw new IllegalArgumentException("unknown effect in a script header: " + name);
             }
         });
+        body.fallBody(fallBody(setup, effects));
+    }
+
+    /** What a fall does to the body while {@code effects} are on it. */
+    private static FallDamage.Body fallBody(MoveScript.Setup setup, Map<String, Integer> effects) {
+        var fall = FallDamage.Body.HEALTHY;
+        if (setup.featherFalling() > 0) fall = fall.withArmor(List.of(Map.of("minecraft:feather_falling", setup.featherFalling())));
         // the effect raises the safe fall distance attribute by one block a level
         if (effects.containsKey("jump_boost")) fall = fall.withSafeFall(fall.safeFall() + effects.get("jump_boost") + 1);
         if (effects.containsKey("slow_falling")) fall = fall.withSlowFalling(true);
         if (effects.containsKey("resistance")) fall = fall.withResistance(effects.get("resistance") + 1);
-        body.fallBody(fall);
+        return fall;
+    }
+
+    /**
+     * Takes off the effects that run out before row {@code tick}: vanilla counts an effect down and removes it before
+     * the body travels, so one with n ticks left at the start acts in n - 1 of them.
+     */
+    private static void expire(PlayerPhysics body, MoveScript.Setup setup, int tick) {
+        if (setup == null || setup.effects() == null || setup.effectTicks() == null) return;
+        var left = new HashMap<>(setup.effects());
+        left.keySet().removeIf(name -> setup.effectTicks().getOrDefault(name, Integer.MAX_VALUE) - 1 <= tick);
+        for (var e : setup.effectTicks().entrySet()) {
+            if (e.getValue() - 1 != tick) continue;
+            switch (e.getKey()) {
+                case "speed" -> body.potions().speed(-1);
+                case "slowness" -> body.potions().slowness(-1);
+                case "jump_boost" -> body.potions().jumpBoost(-1);
+                case "levitation" -> body.potions().levitation(-1);
+                case "slow_falling" -> body.potions().slowFalling(false);
+                case "dolphins_grace" -> body.potions().dolphinsGrace(false);
+                case "blindness" -> body.potions().blindness(false);
+                default -> { }
+            }
+            body.fallBody(fallBody(setup, left));
+        }
     }
 
     private static double health(PlayerPhysics body) {

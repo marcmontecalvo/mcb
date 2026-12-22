@@ -45,10 +45,18 @@ public record MoveScript(Header header, List<Row> rows) {
      * The scene the body starts in, beyond blocks: worn and carried items, effects, the fall already taken and the
      * stance. {@code effects} maps a potion name (speed, slowness, jump_boost, levitation, slow_falling,
      * dolphins_grace) to its amplifier; {@code fallDistance} is the distance the body has already fallen.
+     * {@code effectTicks} maps an effect that runs out to the ticks it had left; one not in it never does.
      */
     public record Setup(boolean elytra, int depthStrider, int riptide, int featherFalling, int food, double fallDistance,
                         java.util.Map<String, Integer> effects, boolean crawling,
-                        int soulSpeed, int swiftSneak) {}
+                        int soulSpeed, int swiftSneak, java.util.Map<String, Integer> effectTicks) {
+        /** A scene whose effects last past its end. */
+        public Setup(boolean elytra, int depthStrider, int riptide, int featherFalling, int food, double fallDistance,
+                     java.util.Map<String, Integer> effects, boolean crawling, int soulSpeed, int swiftSneak) {
+            this(elytra, depthStrider, riptide, featherFalling, food, fallDistance, effects, crawling, soulSpeed,
+                    swiftSneak, null);
+        }
+    }
 
     /** What the body wears and carries into the move: leather boots (they stand on powder snow) and its freeze ticks. */
     public record Gear(boolean leatherBoots, int ticksFrozen) {}

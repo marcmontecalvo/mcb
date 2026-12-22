@@ -17,6 +17,15 @@ class InputStageTest {
                 false, false, false, false, s.sprinting(), s.wallHit());
     }
 
+    /** LivingEntity.aiStep acts on a held jump key in water, in lava and on a ladder, not only on the ground. */
+    @Test
+    void theJumpKeyStaysDownWhereHoldingItDoesSomethingInTheAir() {
+        assertTrue(InputStage.holdsJump(true, false, false));
+        assertTrue(InputStage.holdsJump(false, true, false));
+        assertTrue(InputStage.holdsJump(false, false, true));
+        assertFalse(InputStage.holdsJump(false, false, false));
+    }
+
     @Test
     void aStraightWalkIsTheKeyScale() {
         assertEquals(.98, InputStage.apply(walk(1, 0)).forward(), 1e-9);

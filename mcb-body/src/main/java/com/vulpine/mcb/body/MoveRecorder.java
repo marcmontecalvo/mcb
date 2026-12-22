@@ -90,25 +90,29 @@ final class MoveRecorder {
     /** The scene beyond blocks: elytra worn, enchantments, food, fall already taken, effects and stance, so a replay starts the same. */
     static MoveScript.Setup setup(ServerPlayer player) {
         var effects = new LinkedHashMap<String, Integer>();
-        effect(effects, "speed", player.getEffect(MobEffects.SPEED));
-        effect(effects, "slowness", player.getEffect(MobEffects.SLOWNESS));
-        effect(effects, "jump_boost", player.getEffect(MobEffects.JUMP_BOOST));
-        effect(effects, "levitation", player.getEffect(MobEffects.LEVITATION));
-        effect(effects, "slow_falling", player.getEffect(MobEffects.SLOW_FALLING));
-        effect(effects, "dolphins_grace", player.getEffect(MobEffects.DOLPHINS_GRACE));
-        effect(effects, "blindness", player.getEffect(MobEffects.BLINDNESS));
-        effect(effects, "resistance", player.getEffect(MobEffects.RESISTANCE));
+        var ticks = new LinkedHashMap<String, Integer>();
+        effect(effects, ticks, "speed", player.getEffect(MobEffects.SPEED));
+        effect(effects, ticks, "slowness", player.getEffect(MobEffects.SLOWNESS));
+        effect(effects, ticks, "jump_boost", player.getEffect(MobEffects.JUMP_BOOST));
+        effect(effects, ticks, "levitation", player.getEffect(MobEffects.LEVITATION));
+        effect(effects, ticks, "slow_falling", player.getEffect(MobEffects.SLOW_FALLING));
+        effect(effects, ticks, "dolphins_grace", player.getEffect(MobEffects.DOLPHINS_GRACE));
+        effect(effects, ticks, "blindness", player.getEffect(MobEffects.BLINDNESS));
+        effect(effects, ticks, "resistance", player.getEffect(MobEffects.RESISTANCE));
         return new MoveScript.Setup(player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA),
                 level(player, Enchantments.DEPTH_STRIDER, EquipmentSlot.FEET), level(player, Enchantments.RIPTIDE, EquipmentSlot.MAINHAND),
                 level(player, Enchantments.FEATHER_FALLING, EquipmentSlot.FEET), player.getFoodData().getFoodLevel(),
                 // A live crawl always comes from the pose not fitting, which the replay works out itself; the flag
                 // means "forced for the whole replay" and would keep the body down after it left the gap.
                 player.fallDistance, effects, false,
-                level(player, Enchantments.SOUL_SPEED, EquipmentSlot.FEET), level(player, Enchantments.SWIFT_SNEAK, EquipmentSlot.LEGS));
+                level(player, Enchantments.SOUL_SPEED, EquipmentSlot.FEET), level(player, Enchantments.SWIFT_SNEAK, EquipmentSlot.LEGS), ticks);
     }
 
-    private static void effect(java.util.Map<String, Integer> into, String name, net.minecraft.world.effect.MobEffectInstance effect) {
-        if (effect != null) into.put(name, effect.getAmplifier());
+    private static void effect(java.util.Map<String, Integer> into, java.util.Map<String, Integer> ticks, String name,
+                               net.minecraft.world.effect.MobEffectInstance effect) {
+        if (effect == null) return;
+        into.put(name, effect.getAmplifier());
+        if (!effect.isInfiniteDuration()) ticks.put(name, effect.getDuration());
     }
 
     /** Air is the default of a replayed world; an unloaded cell is left out too. */
