@@ -359,6 +359,7 @@ class SeriesDriverTest {
         driver.step(field.jobOf("MCBot"), SeriesSpecTest.json("{'action':'pearl_hop','ok':false}"));
         driver.step(field.jobOf("MCBot"), SeriesSpecTest.json("{'action':'fight','weapon':'mace','target_type':'player','smash_given_up':'missed'}"));
         driver.step(field.jobOf("MCBot"), SeriesSpecTest.json("{'action':'fight','weapon':'mace','target_type':'player','smash_given_up':'missed'}"));
+        driver.step(field.jobOf("MCBot"), SeriesSpecTest.json("{'action':'fight','weapon':'mace','target_type':'player','fly_log':[{'ended':'missed','struck':false,'strike_trace':'a'},{'ended':'done','struck':true}]}"));
         field.over("MCBot", Field.Job.SUCCEEDED, null, "{'kills':1,'hits':1,'damage':1}");
         field.match.addProperty("state", "won");
         seconds(1);
@@ -374,6 +375,9 @@ class SeriesDriverTest {
         assertEquals(1, abilities.get("pearl_hop").getAsInt());
         assertEquals(1, abilities.get("pearl_hop_failed").getAsInt());
         assertEquals(2, abilities.get("smash_given_up_missed").getAsInt());
+        assertEquals(1, abilities.get("flight_ended_missed").getAsInt());
+        assertEquals(1, abilities.get("flight_ended_done").getAsInt());
+        assertEquals(2, row.getAsJsonArray("flights").size());
         var respawns = row.getAsJsonObject("respawns");
         assertEquals("fixed", text(respawns, "mode"));
         assertEquals(60, respawns.get("delay_ticks").getAsInt());

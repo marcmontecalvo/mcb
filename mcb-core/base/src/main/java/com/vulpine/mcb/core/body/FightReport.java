@@ -36,8 +36,19 @@ public record FightReport(int kills, boolean killed, At where, int hits, int cri
             Map<String, Integer> killTypes, Map<String, Double> hurtBy, String killedBy,
             Map<String, Integer> lance, List<Map<String, Object>> chargeLog,
             int smashes, double smashDamage, double fallTaken, String smashGivenUp, List<Map<String, Object>> smashLog,
-            int pushes, List<Map<String, Object>> pushLog, Map<String, Integer> moves) {
+            int pushes, List<Map<String, Object>> pushLog, Map<String, Integer> moves,
+            List<Map<String, Object>> flyLog) {
         public static final Details NONE = new Details(null, "", 0, 0, 0, Map.of(), Map.of(), null, Map.of(), List.of());
+
+        /** The telemetry of a fight that logged no flights (how each Riptide rise or elytra dive ended). */
+        public Details(Double health, String end, int flees, int raises, int blockTicks,
+                Map<String, Integer> killTypes, Map<String, Double> hurtBy, String killedBy,
+                Map<String, Integer> lance, List<Map<String, Object>> chargeLog,
+                int smashes, double smashDamage, double fallTaken, String smashGivenUp, List<Map<String, Object>> smashLog,
+                int pushes, List<Map<String, Object>> pushLog, Map<String, Integer> moves) {
+            this(health, end, flees, raises, blockTicks, killTypes, hurtBy, killedBy, lance, chargeLog,
+                smashes, smashDamage, fallTaken, smashGivenUp, smashLog, pushes, pushLog, moves, List.of());
+        }
 
         /** The telemetry of a fight that counted no movement abilities (lunges, launches). */
         public Details(Double health, String end, int flees, int raises, int blockTicks,
@@ -75,6 +86,7 @@ public record FightReport(int kills, boolean killed, At where, int hits, int cri
             smashLog = copyRows(smashLog);
             pushLog = copyRows(pushLog);
             moves = copyMap(moves);
+            flyLog = copyRows(flyLog);
         }
 
         static List<Map<String, Object>> copyRows(List<Map<String, Object>> in) {
@@ -137,5 +149,6 @@ public record FightReport(int kills, boolean killed, At where, int hits, int cri
         if (details.pushes() > 0) out.put("pushes", details.pushes());
         if (!details.pushLog().isEmpty()) out.put("push_log", details.pushLog());
         if (!details.moves().isEmpty()) out.put("moves", details.moves());
+        if (!details.flyLog().isEmpty()) out.put("fly_log", details.flyLog());
     }
 }

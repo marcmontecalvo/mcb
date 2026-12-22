@@ -9,12 +9,15 @@ import java.util.Set;
 
 /** What one bot did in one match, over every life it had in it: its fights step by step, and its jobs' ends. */
 final class BotTally {
+    /** How many flights' detail a bot's row keeps (the counts cover all of them). */
+    private static final int MAX_FLIGHTS = 8;
     private static final Set<String> USES = Set.of("eat", "drink", "throw");
 
     private final JsonObject hurt = new JsonObject();
     private final JsonObject picks = new JsonObject();
     private final JsonObject uses = new JsonObject();
     private final JsonObject abilities = new JsonObject();
+    private final com.google.gson.JsonArray flights = new com.google.gson.JsonArray();
     private String killedBy;
     private boolean died;
     private Double low;
@@ -36,6 +39,11 @@ final class BotTally {
         for (var move : moves.keySet()) Json.count(abilities, move, moves.get(move).getAsLong());
         var gaveUp = filled(step, "smash_given_up");
         if (gaveUp != null) Json.count(abilities, "smash_given_up_" + gaveUp, 1);
+        for (var f : Json.array(step, "fly_log")) {
+            if (!(f instanceof JsonObject flight)) continue;
+            Json.count(abilities, "flight_ended_" + Json.text(flight, "ended"), 1);
+            if (flights.size() < MAX_FLIGHTS) flights.add(flight.deepCopy());
+        }
         if (action.equals("pearl_hop")) Json.count(abilities, Json.yes(step, "ok") ? "pearl_hop" : "pearl_hop_failed", 1);
         var purpose = filled(step, "purpose");
         if (USES.contains(action) && Json.yes(step, "ok") && purpose != null) {
@@ -63,6 +71,7 @@ final class BotTally {
         out.add("picks", picks.deepCopy());
         out.add("uses", uses.deepCopy());
         if (!abilities.isEmpty()) out.add("abilities", abilities.deepCopy());
+        if (!flights.isEmpty()) out.add("flights", flights.deepCopy());
         var results = lives.stream().map(Field.Job::result).toList();
         sum(results, "hits", "hits", out);
         sum(results, "damage", "damage", out);
