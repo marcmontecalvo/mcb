@@ -9,12 +9,14 @@ import java.util.List;
  * solid shape the thrower is set down at the pearl's position <em>before</em> that last step, with no velocity, and loses
  * 5 health ({@code ThrownEnderpearl.onHit}); the arrival keeps no fall, and its tick keeps the body's previous footing.
  *
- * <p>Measured against live recordings (tests/data/moves/pearl-*.jsonl: wall, floor, ledge, long arc). Water drag (0.8)
- * is not modelled.
+ * <p>A pearl that ended its last step in water keeps 0.8 of its speed instead of 0.99.
+ *
+ * <p>Measured against live recordings (tests/data/moves/pearl-*.jsonl: wall, floor, ledge, long arc, water).
  */
 final class EnderPearls {
     private static final float POWER = 1.5f, RADIANS = (float) (Math.PI / 180);
-    private static final double DRAG = 0.99f, GRAVITY = .03, DAMAGE = 5; // the game's drag is a float
+    private static final double DRAG = 0.99f, WATER_DRAG = 0.8f, GRAVITY = .03, DAMAGE = 5; // the game's drag is a float
+    private static final float SIZE = .25f;
     /** A thrown projectile starts this far under the thrower's eye ({@code Projectile(entity, level)}). */
     private static final double SPAWN_BELOW_EYE = 0.1f;
     /** The use cooldown, in ticks, that starts on a throw. */
@@ -27,6 +29,7 @@ final class EnderPearls {
     private static final class Pearl {
         double x, y, z, vx, vy, vz;
         int age;
+        boolean wet; // set after a step's move, so it drags from the next step on
 
         Pearl(double x, double y, double z, double vx, double vy, double vz) {
             this.x = x;
@@ -81,10 +84,11 @@ final class EnderPearls {
     private boolean fly(Pearl p) {
         // ThrowableProjectile.tick: gravity, then drag, then the ray for this step; a hit ends the pearl where it stood
         // before the step, not at the point the ray struck.
+        double drag = p.wet ? WATER_DRAG : DRAG;
         p.vy -= GRAVITY;
-        p.vx *= DRAG;
-        p.vy *= DRAG;
-        p.vz *= DRAG;
+        p.vx *= drag;
+        p.vy *= drag;
+        p.vz *= drag;
         double[] from = {p.x, p.y, p.z}, by = {p.vx, p.vy, p.vz};
         if (Raycast.first(body, from, by) != null) {
             body.teleport(p.x, p.y, p.z);
@@ -94,6 +98,7 @@ final class EnderPearls {
         p.x += p.vx;
         p.y += p.vy;
         p.z += p.vz;
+        p.wet = body.world().waterOver(Aabb.at(p.x, p.y, p.z, SIZE, SIZE)) > 0;
         return ++p.age >= MAX_AGE || p.y < VOID;
     }
 }

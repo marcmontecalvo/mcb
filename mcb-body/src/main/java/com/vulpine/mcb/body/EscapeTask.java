@@ -79,10 +79,10 @@ final class EscapeTask implements BodyEntity.Task {
             end = over;
             return "done";
         }
-        if (params.pearl() && !pearled && player.onGround() && throwPearl(player, foes)) { pearled = true; forward = false; return null; }
+        if (params.pearl() && !pearled && footing(player) && throwPearl(player, foes)) { pearled = true; forward = false; return null; }
         pusher.watch(player, ticks);
         if (pusher.push(player, ticks, foes, foe -> true)) { forward = false; return null; }
-        if (!player.onGround()) {  // mid-jump: hold the heading taken off on
+        if (!footing(player)) {  // mid-jump: hold the heading taken off on
             forward = heading >= 0;
             if (forward) BodyBuild.aim(player, FightLogic.yaw(EscapeLogic.DX[heading], EscapeLogic.DZ[heading]), 0);
             return null;
@@ -97,6 +97,14 @@ final class EscapeTask implements BodyEntity.Task {
         jump = steer.jump();
         if (jump) jumps++;
         return null;
+    }
+
+    /**
+     * Whether the body can act this tick: on the ground, or wading where it never will be (water, powder snow, a
+     * ladder), where holding a stale heading would keep it in place until the timeout.
+     */
+    private static boolean footing(ServerPlayer player) {
+        return player.onGround() || player.isInWater() || player.isInPowderSnow || player.onClimbable();
     }
 
     /**

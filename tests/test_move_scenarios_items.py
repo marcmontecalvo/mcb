@@ -35,6 +35,8 @@ ACT_ARGS = {
     "riptide": (1, 1),
     "knockback": (3, 4),
     "explosion": (5, 6),
+    "lunge": (1, 1),
+    "smash": (0, 0),
 }
 
 
@@ -282,3 +284,28 @@ def test_air_strafe_jumps_facing_forward_and_turns_45_degrees_only_in_the_air():
         # a sprint jump on flat ground lands after 11 ticks and leaves again on the 12th
         takeoff = i % 12 == 0
         assert (yaw, step.get("strafe", 0)) == ((0.0, 0) if takeoff else (45.0, 1)), i
+
+
+def acts(entry):
+    return [s["act"] for s in entry["play"] if "act" in s]
+
+
+def test_lunges_cover_every_level_and_where_the_game_refuses_one():
+    m = load()
+    for level in (1, 2, 3):
+        assert acts(m.SCENARIOS[f"lunge-{level}"]) == [f"lunge:{level}"]
+    for name in ("lunge-3-sprint-jump", "lunge-3-look-down", "lunge-3-water"):
+        assert acts(m.SCENARIOS[name]) == ["lunge:3"], name
+    assert m.SCENARIOS["lunge-3-glide"]["script"]["elytra"] is True
+    assert acts(m.SCENARIOS["lunge-3-glide"]) == ["lunge:3"]
+    # below 7 food the enchantment does nothing
+    assert m.SCENARIOS["lunge-3-hungry"]["setup"]["food"] < 7
+    assert m.SCENARIOS["lunge-3-hungry"]["script"]["food"] < 7
+
+
+def test_mace_smashes_follow_a_fall_a_wind_charge_and_a_hop_too_low():
+    m = load()
+    assert acts(m.SCENARIOS["mace-smash-fall"]) == ["smash"]
+    assert m.SCENARIOS["mace-smash-fall"]["lift"] >= 6
+    assert acts(m.SCENARIOS["mace-smash-windcharge"]) == ["wind_charge", "smash"]
+    assert acts(m.SCENARIOS["mace-smash-low"]) == ["smash"]

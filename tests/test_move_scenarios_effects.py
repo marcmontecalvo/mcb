@@ -27,10 +27,14 @@ EFFECTS = {
         "blindness",
         "resistance",
         "fire_resistance",
+        "haste",
+        "mining_fatigue",
+        "nausea",
     )  # fmt: skip
 }
 CATALOGUE = (
-    "speed-1", "speed-2", "speed-sprint-jump", "slowness-1", "slowness-2", "slowness-4", "slowness-7",
+    "haste-sprint-jump", "mining-fatigue-sprint-jump", "nausea-sprint-jump",
+    "speed-1", "speed-2", "speed-sprint-jump","slowness-1", "slowness-2", "slowness-4", "slowness-7",
     "jump-boost-1", "jump-boost-2", "jump-boost-5", "jump-boost-sprint-jump", "jump-boost-slime",
     "slow-falling", "levitation-1", "levitation-2", "levitation-then-slow-falling", "blindness-sprint",
     "swift-sneak-1", "swift-sneak-2", "swift-sneak-3", "soul-speed-1", "soul-speed-2", "soul-speed-3",

@@ -150,6 +150,7 @@ public final class MoveReplay {
                 case "dolphins_grace" -> body.potions().dolphinsGrace(true);
                 case "blindness" -> body.potions().blindness(true);
                 case "resistance" -> { }  // only falls read it
+                case "haste", "mining_fatigue", "nausea" -> { }  // digging and sight only
                 default -> throw new IllegalArgumentException("unknown effect in a script header: " + name);
             }
         });
@@ -212,6 +213,8 @@ public final class MoveReplay {
             case "riptide" -> body.gliding().riptide((int) num(a, 0));
             case "knockback" -> body.impulses().knockback(num(a, 0), num(a, 1), num(a, 2), a.length > 3 ? num(a, 3) : 0);
             case "explosion" -> body.impulses().explosion(num(a, 0), num(a, 1), num(a, 2), num(a, 3), num(a, 4), a.length > 5 ? num(a, 5) : 0);
+            case "lunge" -> body.impulses().lunge((int) num(a, 0));
+            case "smash" -> body.impulses().smash();
             default -> throw new IllegalArgumentException("unknown item action in a script: " + act);
         }
     }

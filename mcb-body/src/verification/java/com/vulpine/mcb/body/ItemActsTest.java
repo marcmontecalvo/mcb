@@ -19,6 +19,10 @@ public final class ItemActsTest {
         check(ItemActs.parse("explosion:0,0,0,4,1").args().length == 5, "explosion");
         check(ItemActs.parse("ender_pearl").kind() == ItemActs.Kind.ENDER_PEARL, "a pearl throw");
         check(refused("ender_pearl:1"), "a pearl carries no numbers");
+        check(ItemActs.parse("lunge:3").args()[0] == 3, "lunge level");
+        check(refused("lunge"), "a lunge names its level");
+        check(ItemActs.parse("smash").kind() == ItemActs.Kind.SMASH, "a mace smash");
+        check(refused("smash:1"), "a smash carries no numbers");
         check(refused("teleport:1"), "unknown act");
         check(refused("rocket"), "too few numbers");
         check(refused("wind_charge:1"), "too many numbers");

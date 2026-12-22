@@ -382,7 +382,7 @@ public final class BodyRuntime implements AutoCloseable {
         }
     }
 
-    /** {@code move_record}: {@code pitch} (degrees, positive looks down) sets the look before the start is read; the header's setup is
+    /** {@code move_record}: {@code yaw} and {@code pitch} (degrees, pitch positive looks down) set the look before the start is read; the header's setup is
      *  read from the live body, so a request {@code script} is only the driver's note of what the scene wears. {@code path} and optionally {@code play} ([{ticks, forward, strafe, turn, tilt, jump, sprint, sneak, use, act}]; {@code act} is the sim's item-action string, recorded as given and done to the body by {@link ItemActs}) begin a
      *  recording; {@code stop: true} (or the end of a playlist) writes it. */
     private void moveRecord(JsonObject request, long sequence) {
@@ -397,6 +397,7 @@ public final class BodyRuntime implements AutoCloseable {
                         num(step, "tilt"), step.has("act") ? step.get("act").getAsString() : null);
                 playlist.addAll(held.over(step.has("ticks") ? step.get("ticks").getAsInt() : 1));
             }
+            if (request.has("yaw")) body.player().setYRot((float) request.get("yaw").getAsDouble());
             if (request.has("pitch")) body.player().setXRot((float) request.get("pitch").getAsDouble());
             recorder = MoveRecorder.start(body.player(), request, playlist);
             recorderSequence = sequence;
