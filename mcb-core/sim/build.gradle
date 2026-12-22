@@ -4,6 +4,13 @@ dependencies {
     // A simulated body walks with nav's own Navigator and works with reach's own checks; both show in the public types.
     api project(':nav')
     implementation "com.google.code.gson:gson:${rootProject.versions.gson}"
+    // the game's own float rotation, so a look-relative push matches to the last bit
+    implementation "org.joml:joml:1.10.9"
+}
+
+// MoveReplayTest reads the recordings from the repo root; without this a new or changed one leaves the test "up to date".
+tasks.named('test') {
+    inputs.dir(rootProject.file('../tests/data/moves')).withPropertyName('moveRecordings').withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // gradlew -p mcb-core :sim:bench --args="clear-far 1,2,3 --json"

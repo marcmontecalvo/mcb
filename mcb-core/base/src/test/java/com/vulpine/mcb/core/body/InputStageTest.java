@@ -22,13 +22,17 @@ class InputStageTest {
                 false, false, false, false, s.sprinting(), s.wallHit());
     }
 
-    /** LivingEntity.aiStep acts on a held jump key in water, in lava and on a ladder, not only on the ground. */
+    /**
+     * A player's jump key is down for as long as it is held: a body that falls onto a ladder climbs it on the tick it
+     * arrives (recording chain-water-ladder-out, tick 34). Only a jump from dry ground is a single press.
+     */
     @Test
-    void theJumpKeyStaysDownWhereHoldingItDoesSomethingInTheAir() {
-        assertTrue(InputStage.holdsJump(true, false, false));
-        assertTrue(InputStage.holdsJump(false, true, false));
-        assertTrue(InputStage.holdsJump(false, false, true));
-        assertFalse(InputStage.holdsJump(false, false, false));
+    void theJumpKeyStaysDownExceptForAJumpFromDryGround() {
+        assertTrue(InputStage.holdsJump(false, false, false, false), "in mid air");
+        assertTrue(InputStage.holdsJump(true, true, false, false), "in water");
+        assertTrue(InputStage.holdsJump(true, false, true, false), "in lava");
+        assertTrue(InputStage.holdsJump(true, false, false, true), "on a ladder");
+        assertFalse(InputStage.holdsJump(true, false, false, false), "on dry ground");
     }
 
     @Test

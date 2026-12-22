@@ -19,7 +19,8 @@ and explosions. An entry is
 ``act`` strings use offsets from the home feet cell for positions (``wind_burst:x,y,z`` and
 ``explosion:x,y,z,r,m[,res]``); ``absolute_act`` turns them into the world coordinates the replay reads once the
 start is known. The others carry no position: ``wind_charge`` and ``ender_pearl`` (thrown along the look), ``rocket:<lifetime ticks>``, ``riptide:<level>``,
-``knockback:<strength>,<dx>,<dz>[,<resistance>]``.
+``knockback:<strength>,<dx>,<dz>[,<resistance>]``, ``lunge:<level>`` (a spear jab with that Lunge level) and
+``smash`` (a mace blow on a target that is put there for that tick).
 """
 
 IDLE = 10
@@ -510,6 +511,61 @@ def pearls():
     return out
 
 
+def lunging():
+    """The spear's Lunge: a push along the look, level by level, and where the game holds it back."""
+    out = {}
+
+    def jab(level, **keys):
+        return [hold(IDLE), hold(1, act=f"lunge:{level}", **keys), hold(30), hold(IDLE)]
+
+    for level in (1, 2, 3):
+        out[f"lunge-{level}"] = scene({}, jab(level))
+    out["lunge-3-sprint-jump"] = scene(
+        {},
+        [
+            hold(IDLE),
+            hold(8, forward=1, sprint=True, jump=True),
+            hold(1, act="lunge:3", forward=1, sprint=True),
+            hold(30, forward=1, sprint=True),
+            hold(IDLE),
+        ],
+    )
+    # only the level part of the look is used
+    out["lunge-3-look-down"] = scene({}, jab(3), pitch=60)
+    out["lunge-3-water"] = scene({"place": pool(2, z0=-2, z1=4)}, jab(3))
+    out["lunge-3-glide"] = glide([hold(10), hold(1, act="lunge:3"), hold(20)])
+    out["lunge-3-hungry"] = scene({"food": 6}, jab(3), script={"food": 6})
+    return out
+
+
+def smashing():
+    """A mace smash: the fall stops dead and is forgiven down to where the blow landed."""
+    out = {}
+    out["mace-smash-fall"] = scene(
+        {"place": box("minecraft:stone", (-1, 1), (7, 7), (-1, 0))},
+        [hold(IDLE), hold(6, forward=1), hold(9), hold(1, act="smash"), hold(40)],
+        lift=8,
+    )
+    out["mace-smash-windcharge"] = scene(
+        {},
+        [
+            hold(IDLE),
+            hold(1, act="wind_charge", jump=True),
+            hold(23),
+            hold(1, act="smash"),
+            hold(40),
+        ],
+        script={"fallDistance": 0},
+        pitch=90,
+    )
+    # a hop never falls 1.5 blocks, so the blow is an ordinary one
+    out["mace-smash-low"] = scene(
+        {},
+        [hold(IDLE), hold(1, jump=True), hold(8), hold(1, act="smash"), hold(30)],
+    )
+    return out
+
+
 def batch_items():
     out = {}
     for group in (
@@ -523,6 +579,8 @@ def batch_items():
         crawling,
         strafing,
         glide_boosts,
+        lunging,
+        smashing,
     ):
         out.update(group())
     return out

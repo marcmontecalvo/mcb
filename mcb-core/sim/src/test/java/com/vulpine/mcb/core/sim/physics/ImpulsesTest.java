@@ -183,6 +183,49 @@ class ImpulsesTest {
     }
 
     @Test
+    void aLungePushesAlongTheLevelPartOfTheLookByItsLevel() {
+        for (int level = 1; level <= 3; level++) {
+            PlayerPhysics p = standing();
+            p.impulses().lunge(level);
+            p.impulses().apply();
+            assertEquals(0.458f + 0.458f * (level - 1), p.vz(), 1e-7); // yaw 0 faces +z
+            assertEquals(0, p.vx(), EPS);
+            assertEquals(0, p.vy(), EPS);
+        }
+    }
+
+    @Test
+    void aHungryOrGlidingBodyDoesNotLunge() {
+        PlayerPhysics hungry = standing();
+        hungry.food(6);
+        hungry.impulses().lunge(3);
+        hungry.impulses().apply();
+        assertEquals(0, hungry.vz(), EPS);
+    }
+
+    @Test
+    void aSmashStopsTheFallAndForgivesIt() {
+        air.velocity(.2, -1, .3);
+        air.fallDistance(5);
+        air.impulses().smash();
+        air.impulses().apply();
+        assertEquals((double) 0.01f, air.vy(), EPS);
+        assertEquals(.2, air.vx(), EPS);
+        assertEquals(.3, air.vz(), EPS);
+        assertEquals(0, air.fallDistance(), EPS);
+    }
+
+    @Test
+    void aBlowAfterAShortDropIsNotASmash() {
+        air.velocity(0, -.4, 0);
+        air.fallDistance(1.5);
+        air.impulses().smash();
+        air.impulses().apply();
+        assertEquals(-.4, air.vy(), EPS);
+        assertEquals(1.5, air.fallDistance(), EPS);
+    }
+
+    @Test
     void pushesQueueAndApplyInOrderOnTheNextTick() {
         PlayerPhysics p = standing();
         p.impulses().knockback(.4, 1, 0, 0);

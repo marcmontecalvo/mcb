@@ -210,6 +210,11 @@ public final class PlayerPhysics extends Mover {
     /** A wind burst's push: the landing after it costs only what lies below this height. */
     void forgiveFallFromHere() { launchedFrom = y(); }
 
+    /** A mace smash keeps the lower of this height and one already forgiven. */
+    void forgiveFallDownTo(double height) { launchedFrom = Math.min(launchedFrom, height); }
+
+    int food() { return food; }
+
     @Override
     protected void resetFall() {
         super.resetFall();

@@ -48,11 +48,11 @@ public final class InputStage {
     }
 
     /**
-     * Whether a held jump key is kept down for the server: in water, lava or on a ladder it lifts the body with no
-     * ground under it (LivingEntity.aiStep). Elsewhere the body jumps once, from the ground.
+     * Whether a held jump key is kept down for the server, as a player's is: off the ground, and in water, lava or on a
+     * ladder, where it lifts the body (LivingEntity.aiStep and travel). On dry ground the body jumps once.
      */
-    public static boolean holdsJump(boolean inWater, boolean inLava, boolean onClimbable) {
-        return inWater || inLava || onClimbable;
+    public static boolean holdsJump(boolean onGround, boolean inWater, boolean inLava, boolean onClimbable) {
+        return !onGround || inWater || inLava || onClimbable;
     }
 
     /** Whether the body crawls or crouches, which slows its keys (LocalPlayer.isMovingSlowly). */

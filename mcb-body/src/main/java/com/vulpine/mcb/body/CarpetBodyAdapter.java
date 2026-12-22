@@ -270,7 +270,7 @@ public final class CarpetBodyAdapter {
         // recording went down with jump held until it stood on the bottom.
         var body = player();
         boolean hold = control.jump() && body != null
-                && InputStage.holdsJump(body.isInWater(), body.isInLava(), body.onClimbable());
+                && InputStage.holdsJump(body.onGround(), body.isInWater(), body.isInLava(), body.onClimbable());
         pack.start(EntityPlayerActionPack.ActionType.JUMP, !control.jump() ? null
                 : hold ? EntityPlayerActionPack.Action.continuous() : EntityPlayerActionPack.Action.once());
         if (control.mine()) {
