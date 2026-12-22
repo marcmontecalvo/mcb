@@ -69,7 +69,10 @@ public final class SimBody implements Body {
     private String held;
     private Op op;
     private ActionHandle handle;
-    private GoToAction walk;
+    private Action walk;
+    private Flight flight;
+    private boolean creative;
+    private static final double FLY_SPEED = .5;
     private Cell breakCell;
     private String breakTool;
     private String breakState;
@@ -144,18 +147,87 @@ public final class SimBody implements Body {
         return this;
     }
 
+    /** Scenario setup: the body is in creative mode, flying, placing free blocks and breaking them at once. */
+    public SimBody creative(boolean on) {
+        creative = on;
+        return this;
+    }
+
+    @Override public boolean creative() { return creative; }
+
     @Override
     public Action goTo(Goal goal, WalkRules rules) {
         ActionHandle gate = gate();
         if (gate != null) return gate;
         op = Op.GO_TO;
+        if (creative && (goal instanceof Goal.StandOn || goal instanceof Goal.Near)) {
+            flight = new Flight(flightTarget(goal));
+            walk = flight;
+            return walk;
+        }
+        flight = null;
         walk = travel.navigator().goTo(goal, rules);
         return walk;
     }
 
+    /** The cell a creative body flies to: the stand cell nearest it, or the centre of a "near" goal. */
+    private Cell flightTarget(Goal goal) {
+        Cell from = feet();
+        if (goal instanceof Goal.Near n) return n.centre();
+        Cell best = null;
+        long bestD = Long.MAX_VALUE;
+        for (Cell c : ((Goal.StandOn) goal).cells()) {
+            long dx = c.x() - from.x(), dy = c.y() - from.y(), dz = c.z() - from.z();
+            long d = dx * dx + dy * dy + dz * dz;
+            if (d < bestD) {
+                bestD = d;
+                best = c;
+            }
+        }
+        return best;
+    }
+
+    /** A creative body's flight: a straight line at flying speed, no gravity, ended where the goal is. */
+    private final class Flight implements Action {
+        private final double tx, ty, tz;
+        private Status status = Status.RUNNING;
+        private String reason = "";
+        private String detail = "";
+
+        @Override public Status status() { return status; }
+        @Override public String reason() { return reason; }
+        @Override public String detail() { return detail; }
+
+        void fail(String why, String text) {
+            status = Status.FAILED;
+            reason = why;
+            detail = text;
+        }
+
+        Flight(Cell target) {
+            tx = target.x() + .5;
+            ty = target.y();
+            tz = target.z() + .5;
+        }
+
+        void step() {
+            Pose p = pose();
+            double dx = tx - p.x(), dy = ty - p.y(), dz = tz - p.z();
+            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            if (dist <= FLY_SPEED) {
+                travel.physics().place(tx, ty, tz);
+                status = Status.DONE;
+                detail = "flew to " + feet().text();
+                return;
+            }
+            double k = FLY_SPEED / dist;
+            travel.physics().place(p.x() + dx * k, p.y() + dy * k, p.z() + dz * k);
+        }
+    }
+
     @Override
     public boolean redirect(Goal.Near goal) {
-        return op == Op.GO_TO && travel.navigator().redirect(goal);
+        return op == Op.GO_TO && flight == null && travel.navigator().redirect(goal);
     }
 
     @Override
@@ -168,12 +240,13 @@ public final class SimBody implements Body {
         }
         String block = BlockState.name(state);
         if (sim.costs().breakTicks(block, null) < 0) return refuse(SimReasons.UNBREAKABLE, block + " cannot be broken");
-        String tool = requestedTool == null ? bestTool(state)
+        // A creative player breaks any block with an empty hand, at once.
+        String tool = creative ? null : requestedTool == null ? bestTool(state)
             : requestedTool.equals(BARE_HAND) ? null : ItemIds.namespaced(requestedTool);
         if (tool != null && items.count(tool) < 1) return refuse(SimReasons.MISSING_ITEM, "no " + tool + " to break with");
         String why = reach(c, Goal.Purpose.BREAK, null);
         if (why != null) return refuse(why, "cannot break " + c.text() + " from " + feet().text());
-        if (!sim.world().blocks().harvestable(state, tool)) return refuse(SimReasons.WRONG_TOOL, block + " needs its tool");
+        if (!creative && !sim.world().blocks().harvestable(state, tool)) return refuse(SimReasons.WRONG_TOOL, block + " needs its tool");
         breakCell = c;
         breakState = state;
         breakTool = tool;
@@ -267,7 +340,8 @@ public final class SimBody implements Body {
     @Override
     public void cancel() {
         if (op == Op.GO_TO) {
-            travel.navigator().cancel();
+            if (flight != null) flight.fail(SimReasons.CANCELLED, "cancelled flight");
+            else travel.navigator().cancel();
             settleWalk();
         } else if (op == Op.BREAK) {
             finish(SimReasons.CANCELLED, "cancelled breakBlock");
@@ -291,14 +365,15 @@ public final class SimBody implements Body {
         }
         if (op == Op.GO_TO) {
             walkTick = tick;
-            travel.navigator().tick(tick);
+            if (flight != null) flight.step();
+            else travel.navigator().tick(tick);
             if (walk.status().terminal()) settleWalk();
         } else if (op == Op.BREAK) {
             actTick = tick;
             tickBreak();
         }
         if (meal != null) tickMeal(tick);
-        travel.move(handsBusy);
+        if (!creative) travel.move(handsBusy); // a creative body hovers: flight has no gravity
         if (walkTick == tick) {
             Pose after = pose();
             sim.metrics().walked(id, Math.hypot(after.x() - before.x(), after.z() - before.z()));
@@ -332,6 +407,7 @@ public final class SimBody implements Body {
     private void settleWalk() {
         if (walk.status() == Action.Status.FAILED) sim.metrics().failed(id, walk.reason());
         walk = null;
+        flight = null;
         if (meal != null) {
             meal.fail(SimReasons.CANCELLED, "walk ended while eating");
             meal = null;
@@ -469,8 +545,12 @@ public final class SimBody implements Body {
             if (++blockedTicks > ENTITY_WAIT) finish(SimReasons.ENTITY_IN_WAY, "something stands before " + breakCell.text());
             return;
         }
-        int total = sim.costs().breakTicks(now, breakTool, travel.physics().onGround(), travel.physics().eyeInWater(), sim.world().blocks());
-        dug += 1.0 / total;
+        if (creative) {
+            dug = 1; // instant break
+        } else {
+            int total = sim.costs().breakTicks(now, breakTool, travel.physics().onGround(), travel.physics().eyeInWater(), sim.world().blocks());
+            dug += 1.0 / total;
+        }
         if (dug < 1 - 1e-9) return;
         String lost = removeBlock(breakCell, breakTool);
         finish(null, "broke " + BlockState.name(now) + " with " + (breakTool == null ? "hand" : breakTool)
@@ -480,6 +560,10 @@ public final class SimBody implements Body {
     String removeBlock(Cell cell, String tool) {
         SimWorld world = sim.world();
         String state = world.state(cell);
+        if (creative) { // creative breaking drops nothing and wears nothing
+            world.set(cell, BlockState.AIR);
+            return "";
+        }
         var drop = PackLoot.block(state, tool, world.blocks(), world.lootRandom());
         world.set(cell, BlockState.AIR);
         health.exhaust(BREAK_EXHAUSTION);

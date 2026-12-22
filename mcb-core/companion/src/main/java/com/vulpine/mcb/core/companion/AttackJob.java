@@ -86,6 +86,9 @@ public final class AttackJob implements Job {
     private static final String PEARL = "minecraft:ender_pearl";
     /** Ticks after a failed pearl hop before another is thrown: the walk goes on meanwhile. */
     private static final long HOP_RETRY_TICKS = 200;
+    /** A body with a Riptide kit walks into a pool within this many blocks, at most this many times per job. */
+    private static final int WADE_RADIUS = 12;
+    private static final int WADE_TRIES = 3;
     /** Two looks farther apart than this say nothing of how the foe moves. */
     private static final long CLOSING_WINDOW_TICKS = 100;
     static final int FIGHT_TICKS = 200;
@@ -170,6 +173,7 @@ public final class AttackJob implements Job {
     private Pending kind;
     private long pendingSince;
     private long noHopUntil;
+    private int wades;
     /** The gap to the foe at the last look and the tick of it (-1 before any): its closing speed prices the pearl hop. */
     private double gap;
     private long gapAt = -1;
@@ -545,6 +549,16 @@ public final class AttackJob implements Job {
             if (hop(found, distance, closing, floor, inventory)) return;
             approach(feet(found.at()), WALK_RADIUS, true);
             return;
+        }
+        if (wades < WADE_TRIES && Scenes.wading(inventory, new Scenes.Gear(context.dimension(), body.winged(), body.wet(), body.fallProtection()))) {
+            Cell self = new Cell((int) Math.floor(pose.x()), (int) Math.floor(pose.y() + 1e-6), (int) Math.floor(pose.z()));
+            Cell water = Scenes.nearestWater(context.world(), self, WADE_RADIUS);
+            if (water != null) {
+                wades++;
+                detail = "wading into the water for a riptide launch";
+                approach(water, 1, false);
+                return;
+            }
         }
         int maxTicks = TargetPicker.PLAYER.equals(found.type()) ? PLAYER_LOOK_TICKS : FIGHT_TICKS;
         if (directive.mode() != Directive.Mode.AUTO) maxTicks = Math.min(maxTicks, TEAM_LOOK_TICKS);

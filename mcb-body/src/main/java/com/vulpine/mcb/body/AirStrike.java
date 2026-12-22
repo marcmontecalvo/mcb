@@ -65,7 +65,7 @@ final class AirStrike {
         if (poured && player.isInWater()) { forward = 0; return true; }
         var view = view(player);
         var act = SmashLogic.decide(view);
-        if (trace.length() < 3000) trace.append(String.format("c%.1f g%.1f l%.1f vy%.2f %s%s; ", view.clear(), view.gap(), view.lateral(), view.vy(),
+        if (trace.length() < 3000) trace.append(String.format("c%.1f g%.1f l%.1f vy%.2f f%.1f y%.1f %s%s; ", view.clear(), view.gap(), view.lateral(), view.vy(), view.fall(), view.feet(),
                 act.move().name().charAt(0), act.strike() ? "!" : ""));
         if (act.wield() == SmashLogic.Wield.MELEE) { forward = 0; return true; }
         player.setSprinting(false);
@@ -112,6 +112,7 @@ final class AirStrike {
     private static double clearance(ServerPlayer player) {
         var box = player.getBoundingBox();
         var under = player.level().getBlockCollisions(player, box.expandTowards(0, -SmashLogic.LOOK_DOWN, 0));
-        return -Shapes.collide(Direction.Axis.Y, box, under, -SmashLogic.LOOK_DOWN);
+        double solid = -Shapes.collide(Direction.Axis.Y, box, under, -SmashLogic.LOOK_DOWN);
+        return SmashLogic.clearance(solid, d -> player.level().containsAnyLiquid(box.move(0, -d, 0)));
     }
 }

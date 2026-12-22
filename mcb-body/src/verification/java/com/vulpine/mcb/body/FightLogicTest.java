@@ -67,6 +67,10 @@ public final class FightLogicTest {
         check(FightLogic.endReason(20, 6, 601, 600).equals("timeout"), "timeout");
         check(FightLogic.endReason(20, 6, 600, 600) == null, "last tick still runs");
         check(FightLogic.endReason(1, 6, 601, 600).equals("low_health"), "health outranks timeout");
+        // a launch in the air is not cut off by the clock: the flight finishes its dive first
+        check(FightLogic.endReason(20, 6, 601, 600, true) == null, "the clock waits for a flight");
+        check(FightLogic.endReason(20, 6, 601, 600, false).equals("timeout"), "no flight, the clock ends it");
+        check(FightLogic.endReason(1, 6, 601, 600, true).equals("low_health"), "health still ends a flight");
 
         check(FightLogic.avoid(List.of(mob("a", "minecraft:creeper", 3.5, 0, true)), false, NEVER), "creeper at 3.5");
         check(FightLogic.avoid(List.of(mob("a", "minecraft:warden", 2, 0, false)), false, NEVER), "warden without line of sight");

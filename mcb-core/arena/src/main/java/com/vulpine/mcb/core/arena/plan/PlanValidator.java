@@ -44,6 +44,7 @@ public final class PlanValidator {
         capacityProblems(plan, problems);
         Grid grid = Grid.of(plan);
         problems.addAll(sealed(grid));
+        problems.addAll(waterOpen(grid));
         if (incomplete) return problems;
 
         for (Marker m : markers) {
@@ -277,6 +278,32 @@ public final class PlanValidator {
     }
 
     // ---- geometry ----
+
+    /** Water may only sit in a sealed pool: its sides and floor solid or water, so it can never flow. */
+    private static List<String> waterOpen(Grid grid) {
+        int[][] around = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, -1, 0}};
+        List<Cell> leaks = new ArrayList<>();
+        for (int x = 0; x < grid.sx; x++) {
+            for (int y = 0; y < grid.sy; y++) {
+                for (int z = 0; z < grid.sz; z++) {
+                    if (!"water".equals(grid.base(x, y, z))) continue;
+                    for (int[] d : around) {
+                        int nx = x + d[0], ny = y + d[1], nz = z + d[2];
+                        if (!grid.inBounds(nx, ny, nz)) continue;
+                        if (!grid.isSolid(nx, ny, nz)) {
+                            leaks.add(new Cell(x, y, z));
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+        List<String> problems = new ArrayList<>();
+        if (!leaks.isEmpty()) {
+            problems.add("water-open: " + leaks.size() + " water cells touch open air at the side or below, e.g. " + sample(leaks));
+        }
+        return problems;
+    }
 
     private static List<String> sealed(Grid grid) {
         List<Cell> open = new ArrayList<>();

@@ -246,7 +246,7 @@ public final class BuildJob implements Job {
         boolean isScaffold = board.scaffolds().containsKey(c);
         if (!isScaffold) crew.siteScaffoldGone(c);
         else if (!wasScaffold && crew.phase() == Phase.SITE && tick > 0) crew.siteScaffold(c);
-        crew.deferrals.changed(c);
+        crew.deferrals.changed(c, tick);
         crew.scaffolding.changed(c, oldState, newState);
         crew.openings.changed(c, oldState, newState);
         crew.breakOuts.changed(c, oldState, newState);
@@ -288,7 +288,9 @@ public final class BuildJob implements Job {
         WorkerStats s = stats.computeIfAbsent(body.id(), k -> new WorkerStats());
         s.state = "idle";
         // every walk the job sends the body on is watched: the ground it digs out is put back in cleanup
-        Body traced = new TracedBody(body, crew.restores::watch);
+        Set<String> free = new java.util.HashSet<>(crew.templateItems);
+        free.add("scaffolding"); // a creative player has scaffolding too
+        Body traced = new TracedBody(body, crew.restores::watch, free);
         workers.put(body.id(), new Worker(crew, traced, s));
         crew.add(traced);
         ctx.ledger().track(body);

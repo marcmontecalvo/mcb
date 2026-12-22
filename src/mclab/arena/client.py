@@ -22,7 +22,7 @@ ARENAS = ROOT / "arenas"
 WAVES = ARENAS / "waves"
 # The designs the mod builds (core.arena.design.Designs.NAMES); arenas/<name>.json holds
 # the generated plan of each, and a test keeps this tuple and those files in step.
-DESIGNS = ("vault", "duel", "hall", "crossroads", "crash_site")
+DESIGNS = ("vault", "duel", "hall", "crossroads", "crash_site", "lagoon")
 TEAM_NAMES = ("red", "blue", "green", "yellow")  # PlanLimits.TEAM_NAMES in the mod
 LOBBY = "lobby"  # the arena the mod builds at the world spawn when the server starts
 LOBBY_SPAWN = (0, 102, 0)  # its entry, the world spawn (core.arena.design.Slots)

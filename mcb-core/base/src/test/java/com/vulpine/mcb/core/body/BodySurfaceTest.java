@@ -290,6 +290,11 @@ class BodySurfaceTest {
         assertEquals(3.0, out.get("fall_taken"));
         assertEquals("no_charge", out.get("smash_given_up"));
         assertEquals(List.of(Map.of("lift", "wind", "rise", 12.1)), out.get("smash_log"));
+        var flown = new FightReport.Details(18.0, "clear", 0, 0, 0, Map.of(), Map.of(), null, Map.of(), List.of(), 0, 0, 0, "", List.of(),
+            0, List.of(), Map.of(), List.of(Map.of("ended", "missed", "struck", false)));
+        var flownOut = new java.util.LinkedHashMap<String, Object>();
+        new FightReport(4, true, null, 4, 4, 61.5, 0, 90, 1.0, "", flown).putStepFields(flownOut);
+        assertEquals(List.of(Map.of("ended", "missed", "struck", false)), flownOut.get("fly_log"));
 
         // The older ten-part form has no smash tally, and writes none.
         FightReport.Details plain = new FightReport.Details(null, "clear", 0, 0, 0, null, null, null, null, null);

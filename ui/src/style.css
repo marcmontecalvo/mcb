@@ -947,3 +947,23 @@ pre.detail {
 .live-table { flex: 1 1 360px; width: auto; border-collapse: collapse; font-size: 12px; }
 .live-table th, .live-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #273540; vertical-align: top; }
 .live-table tr.dead { opacity: 0.55; }
+.design-arena {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px 14px;
+  margin: 12px 0;
+}
+.design-arena label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+.design-arena input,
+.design-arena select {
+  width: 100%;
+  min-width: 0;
+}
+.design-arena button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}

@@ -246,4 +246,52 @@ class ScenesTest {
         assertFalse(Scenes.wanted(new Inventory(Map.of("minecraft:mace", 1), 10)));
         assertFalse(Scenes.wanted(new Inventory(Map.of("minecraft:wind_charge", 4, "minecraft:iron_sword", 1), 10)));
     }
+
+    private static Inventory diver(int riptide, boolean bucket, boolean mace) {
+        Map<String, Integer> counts = new HashMap<>(Map.of("minecraft:trident", 1));
+        if (bucket) counts.put(BUCKET, 1);
+        if (mace) counts.put("minecraft:mace", 1);
+        return carrying(counts, new Inventory.Stack(0, "minecraft:trident", 1, null, List.of(), Map.of("minecraft:riptide", riptide)));
+    }
+
+    /** {@link #flat} with a pool: water at y 62..63 on the given columns, open air over it. */
+    private static WorldView pooled(Cell... columns) {
+        WorldView ground = flat(null);
+        Map<Cell, String> water = new HashMap<>();
+        for (Cell c : columns) {
+            water.put(new Cell(c.x(), 63, c.z()), "minecraft:water[level=0]");
+            water.put(new Cell(c.x(), 62, c.z()), "minecraft:water[level=0]");
+        }
+        return cell -> water.containsKey(cell) ? water.get(cell) : ground.state(cell);
+    }
+
+    @Test
+    void aBodyWadesInOnlyWhenItCarriesTheWholeRiptideKitAndIsDry() {
+        Scenes.Gear dry = new Scenes.Gear(OVERWORLD, false, false);
+        assertTrue(Scenes.wading(diver(1, true, true), dry));
+        assertFalse(Scenes.wading(diver(1, true, true), new Scenes.Gear(OVERWORLD, false, true)), "already wet");
+        assertFalse(Scenes.wading(diver(1, false, true), dry), "no bucket for the landing");
+        assertFalse(Scenes.wading(diver(0, true, true), dry), "no Riptide on the trident");
+        assertFalse(Scenes.wading(diver(1, true, false), dry), "Riptide only opens a mace smash");
+        assertFalse(Scenes.wading(diver(1, true, true), new Scenes.Gear("minecraft:the_nether", false, false)), "no water in the Nether");
+    }
+
+    @Test
+    void theNearestWaterIsTheClosestPoolColumnWithOpenAirOverIt() {
+        Cell near = new Cell(SELF.x() + 3, 63, SELF.z());
+        Cell far = new Cell(SELF.x() - 6, 63, SELF.z());
+        assertEquals(near, Scenes.nearestWater(pooled(far, near), SELF, 10));
+        assertNull(Scenes.nearestWater(pooled(far), SELF, 4), "out of reach");
+        assertNull(Scenes.nearestWater(flat(null), SELF, 10), "no water at all");
+        assertNull(Scenes.nearestWater(cell -> null, SELF, 10), "unloaded ground");
+    }
+
+    @Test
+    void waterUnderASolidRoofIsNotAPlaceToWadeIn() {
+        Cell pool = new Cell(SELF.x() + 3, 63, SELF.z());
+        WorldView open = pooled(pool);
+        WorldView roofed = cell -> cell.equals(new Cell(pool.x(), 64, pool.z())) ? STONE : open.state(cell);
+        assertEquals(pool, Scenes.nearestWater(open, SELF, 10));
+        assertNull(Scenes.nearestWater(roofed, SELF, 10));
+    }
 }

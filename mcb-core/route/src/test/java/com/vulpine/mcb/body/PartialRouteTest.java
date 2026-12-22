@@ -88,6 +88,24 @@ class PartialRouteTest {
     }
 
     @Test
+    void theProofThatAGoalCannotBeReachedIsSlicedByTheDeadlineAndFinishesWhereItStopped() {
+        // A plateau at the goal with a gap no jump crosses between it and the start's platform; nothing may be edited.
+        var island = new TestWorld(-4, 60, -2, 30, -20, 20).fill(STONE, -4, 2, 0, 0, -4, 4).fill(STONE, 20, 50, 0, 0, -15, 15);
+        var p = new RoutePlanner(island, new Node(0, 1, 0), new Node(35, 1, 0), 0, RoutePlanner.LANDING_MAX, true)
+                .withMoves(true, true).withClimb(true).withGaps(2);
+        long expired = System.nanoTime() - 1;
+        int slices = 0;
+        RoutePlanner.Result r;
+        while ("searching".equals((r = p.advance(10_000, expired)).status())) {
+            assertEquals(0, p.expanded(), "no node is searched while the flood is still deciding");
+            assertTrue(++slices < 10_000, "each slice makes progress");
+        }
+        assertTrue(slices > 1, "a wide flood takes more than one slice: " + slices);
+        assertEquals("unreachable", r.status());
+        assertEquals(0, p.expanded());
+    }
+
+    @Test
     void aSearchThatRanOutOfPlacesNearItsStartWasEnclosedThere() {
         var box = rock().fill(BEDROCK, -1, 1, 0, 3, -1, 1).clear(0, 0, 1, 2, 0, 0);
         var p = planner(box, new Node(0, 1, 0), new Node(50, 1, 0));

@@ -11,7 +11,7 @@ public final class Blocks {
 
     private static final Set<String> BANNED_EXACT = Set.of((
             "sand red_sand suspicious_sand suspicious_gravel gravel anvil chipped_anvil damaged_anvil "
-            + "dragon_egg scaffolding water lava bubble_column fire soul_fire tnt repeater comparator lever "
+            + "dragon_egg scaffolding lava bubble_column fire soul_fire tnt repeater comparator lever "
             + "observer piston sticky_piston piston_head moving_piston target daylight_detector tripwire "
             + "tripwire_hook note_block jukebox chest trapped_chest ender_chest barrel hopper dropper "
             + "dispenser furnace blast_furnace smoker crafter spawner trial_spawner vault ominous_vault "

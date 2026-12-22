@@ -34,7 +34,7 @@ class DesignsTest {
 
     @Test
     void theRegistryListsTheFiveArenasInOrderAndNotTheLobby() {
-        assertEquals(List.of("vault", "duel", "hall", "crossroads", "crash_site"), Designs.NAMES);
+        assertEquals(List.of("vault", "duel", "hall", "crossroads", "crash_site", "lagoon"), Designs.NAMES);
         DesignException error = assertThrows(DesignException.class, () -> Designs.build("lobby", new JsonObject()));
         assertEquals("unknown_design", error.reason());
         assertThrows(DesignException.class, () -> Designs.build("nope", new JsonObject()));
@@ -114,7 +114,8 @@ class DesignsTest {
                 new Want("duel", 2, 2, 6),
                 new Want("hall", 2, 10, 30),
                 new Want("crossroads", 4, 10, 24),
-                new Want("crash_site", 2, 4, 12))) {
+                new Want("crash_site", 2, 4, 12),
+                new Want("lagoon", 2, 2, 6))) {
             Plan plan = Designs.build(want.name());
             assertEquals(want.teams(), plan.capacity().teams(), want.name());
             assertEquals(want.perTeam(), plan.capacity().perTeam(), want.name());
@@ -161,11 +162,18 @@ class DesignsTest {
 
     @Test
     void everyDescriptionIsOneLine() {
-        for (String name : List.of("vault", "duel", "hall", "crossroads", "crash_site", "lobby")) {
+        for (String name : List.of("vault", "duel", "hall", "crossroads", "crash_site", "lagoon", "lobby")) {
             String text = Designs.description(name);
             assertFalse(text.isBlank(), name);
             assertFalse(text.contains("\n"), name);
         }
+    }
+
+    @Test
+    void theLagoonLeavesRoomAboveTheDeckForARiptideThreeLaunch() {
+        // Riptide III peaks ~30 blocks up and the launch is only offered with that whole column open.
+        Grid grid = Grid.of(Designs.build("lagoon"));
+        for (int y = 5; y <= 4 + 32; y++) assertFalse(grid.isSolid(16, y, 22), "y=" + y);
     }
 
     // --- the crash site's own promises -------------------------------------------

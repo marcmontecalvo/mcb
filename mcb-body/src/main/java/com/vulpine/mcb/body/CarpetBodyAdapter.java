@@ -155,7 +155,8 @@ public final class CarpetBodyAdapter {
         }
         if (!player.isAlive()) return "dead";
         var position = player.position();
-        if (!player.gameMode.isSurvival()) {
+        // survival and creative bodies both work: a creative body flies, places for free and breaks instantly
+        if (!player.gameMode.isSurvival() && !player.isCreative()) {
             ready = false; stableTicks = 0; lastPosition = position;
             return "not_survival";
         }
@@ -163,7 +164,7 @@ public final class CarpetBodyAdapter {
             ready = false; stableTicks = 0;
         }
         if (ready) { lastPosition = position; return "ready"; }
-        if (lastPosition != null && position.distanceToSqr(lastPosition) < 1e-8 && player.onGround()) {
+        if (lastPosition != null && position.distanceToSqr(lastPosition) < 1e-8 && (player.onGround() || player.isCreative())) {
             stableTicks++;
         } else stableTicks = 0;
         lastPosition = position;

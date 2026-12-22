@@ -28,7 +28,7 @@ class BlocksTest {
     void bannedBlocks() {
         assertTrue(Blocks.isBanned("sand") && Blocks.isBanned("black_concrete_powder"));
         assertTrue(Blocks.isBanned("birch_leaves") && Blocks.isBanned("redstone_lamp") && Blocks.isBanned("potted_fern"));
-        assertFalse(Blocks.isBanned("sandstone") || Blocks.isBanned("stone_bricks"));
+        assertFalse(Blocks.isBanned("water") || Blocks.isBanned("sandstone") || Blocks.isBanned("stone_bricks"));
     }
 
     @Test

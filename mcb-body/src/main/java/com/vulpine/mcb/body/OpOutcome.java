@@ -65,8 +65,8 @@ final class OpOutcome {
     /** The movement abilities a fight result counted: lunge jabs, held lunges and launches. */
     private static Map<String, Integer> moves(Map<String, Object> data) {
         Map<String, Integer> out = new java.util.LinkedHashMap<>();
-        for (String key : new String[] {"lunges", "lunges_held", "launches", "dives", "riptides", "throws", "throw_returns"}) {
-            int n = num(data.get(key), 0).intValue();
+        for (String key : new String[] {"lunges", "lunges_held", "launches", "dives", "riptides", "throws", "throw_returns", "smashes", "smash_damage"}) {
+            int n = (int) Math.round(num(data.get(key), 0).doubleValue());
             if (n > 0) out.put(key, n);
         }
         return out;
@@ -96,7 +96,8 @@ final class OpOutcome {
         var details = new FightReport.Details(health, end, flees, raises, blockTicks, killTypes, hurtBy, killedBy, lance, chargeLog,
                 num(data.get("smashes"), 0).intValue(), num(data.get("smash_damage"), 0).doubleValue(),
                 num(data.get("fall_taken"), 0).doubleValue(), data.get("smash_given_up") instanceof String s ? s : "",
-                rows(data.get("smash_log")), num(data.get("pushes"), 0).intValue(), rows(data.get("push_log")), moves(data));
+                rows(data.get("smash_log")), num(data.get("pushes"), 0).intValue(), rows(data.get("push_log")), moves(data),
+                rows(data.get("fly_log")));
         return new FightReport(num(data.get("kills"), 0).intValue(), Boolean.TRUE.equals(data.get("killed")), where,
                 num(data.get("hits"), 0).intValue(), num(data.get("crits"), 0).intValue(),
                 num(data.get("damage"), 0).doubleValue(), num(data.get("shots"), 0).intValue(),

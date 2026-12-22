@@ -82,6 +82,8 @@ final class Worker implements Route {
     /** The walk was cancelled by this worker because nothing it was for is left to do, or no way leads there any more: not a failure. */
     private boolean abandoned;
     private long startTick;
+    /** When the walk now under way (or just arrived) was chosen: its stand was judged on the board of that tick. */
+    private long walkTick;
     private Pose startPose;
     /** The board as it was when the walk's way was last known to be open. */
     private long wayVersion;
@@ -890,7 +892,8 @@ final class Worker implements Route {
             if (open.contains(t) && crew.reach().check(body.pose(), t) != null) {
                 crew.deferrals.missed(t.cell(), stand, tick);
                 hitAvoids.add(new Deferrals.Pair(t.cell(), stand));
-                crew.deferrals.failed(t.cell(), MISSED_STAND, tick);
+                // A wall a teammate placed since the walk began closed the line: the stand is spent, the cell is not at fault.
+                if (!crew.deferrals.changedBetween(t.cell(), stand, walkTick)) crew.deferrals.failed(t.cell(), MISSED_STAND, tick);
             }
         }
     }
@@ -1007,6 +1010,7 @@ final class Worker implements Route {
         holdZone(w.zone(), tick);
         for (BuildTask t : w.covers()) claims.claim(Scout.cover(t.cell()), id, tick);
         walk = w;
+        walkTick = tick;
         standWasFree = crew.reach().world().standable(w.spot().stand());
         reached = null;
         crew.walking(id, new Crew.Walking(body.pose().cell(), w.spot().stand(), w.spot().walk()));

@@ -105,6 +105,8 @@ public final class OpOutcomeTest {
                 "fall_taken", 3.0, "smash_given_up", "no_charge", "smash_log", List.of(Map.of("rise", 12.1)))).fight().orElseThrow().details();
         check(smashed.smashes() == 2 && smashed.smashDamage() == 41.5 && smashed.fallTaken() == 3.0
                 && smashed.smashGivenUp().equals("no_charge") && smashed.smashLog().equals(List.of(Map.of("rise", 12.1))), "a smash tally is carried: " + smashed);
+        var flown = settle("fight_done", Map.of("kills", 0, "fly_log", List.of(Map.of("ended", "missed", "struck", false)))).fight().orElseThrow().details();
+        check(flown.flyLog().equals(List.of(Map.of("ended", "missed", "struck", false))), "a flight log is carried: " + flown);
         var unsmashed = open.fight().orElseThrow().details();
         check(unsmashed.smashes() == 0 && unsmashed.smashDamage() == 0 && unsmashed.fallTaken() == 0
                 && unsmashed.smashGivenUp().isEmpty(), "no smash keys read as none: " + unsmashed);
@@ -124,8 +126,8 @@ public final class OpOutcomeTest {
         check(walked.moves().isEmpty(), "an escape that used nothing counts nothing: " + walked);
 
         // The movement abilities a fight used ride the reply as a count by name.
-        var moved = settle("fight_done", Map.of("kills", 1, "lunges", 4, "lunges_held", 2, "launches", 1, "dives", 1, "riptides", 2, "throws", 3, "throw_returns", 2)).fight().orElseThrow().details();
-        check(moved.moves().equals(Map.of("lunges", 4, "lunges_held", 2, "launches", 1, "dives", 1, "riptides", 2, "throws", 3, "throw_returns", 2)), "movement counts are carried: " + moved);
+        var moved = settle("fight_done", Map.of("kills", 1, "lunges", 4, "lunges_held", 2, "launches", 1, "dives", 1, "riptides", 2, "throws", 3, "throw_returns", 2, "smashes", 5, "smash_damage", 41.6)).fight().orElseThrow().details();
+        check(moved.moves().equals(Map.of("lunges", 4, "lunges_held", 2, "launches", 1, "dives", 1, "riptides", 2, "throws", 3, "throw_returns", 2, "smashes", 5, "smash_damage", 42)), "movement counts are carried: " + moved);
         check(unsmashed.moves().isEmpty(), "no movement keys read as none: " + unsmashed);
         var movedStep = new java.util.LinkedHashMap<String, Object>();
         settle("fight_done", Map.of("kills", 1, "lunges", 4)).fight().orElseThrow().putStepFields(movedStep);

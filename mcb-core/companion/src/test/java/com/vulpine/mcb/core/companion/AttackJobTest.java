@@ -600,6 +600,57 @@ class AttackJobTest {
             new Inventory.Stack(1, TRIDENT, 1, null, List.of(), tridentEnchantments)));
     }
 
+    // --- wading into water for a Riptide launch -----------------------------------------
+
+    private static final String BUCKET = M + "water_bucket";
+
+    private static Inventory diver(boolean bucket, boolean mace) {
+        Map<String, Integer> counts = new HashMap<>(Map.of(SWORD, 1, TRIDENT, 1));
+        List<Inventory.Stack> stacks = new ArrayList<>(List.of(new Inventory.Stack(0, SWORD, 1),
+            new Inventory.Stack(1, TRIDENT, 1, null, List.of(), Map.of(M + "riptide", 3))));
+        if (bucket) { counts.put(BUCKET, 1); stacks.add(new Inventory.Stack(2, BUCKET, 1)); }
+        if (mace) { counts.put(MACE, 1); stacks.add(new Inventory.Stack(3, MACE, 1)); }
+        return new Inventory(counts, 20, Map.of(), stacks);
+    }
+
+    private void pool() {
+        rig.world.set(new Cell(3, 63, 0), "minecraft:water[level=0]");
+        rig.world.set(new Cell(3, 64, 0), "minecraft:air");
+        rig.world.set(new Cell(3, 65, 0), "minecraft:air");
+    }
+
+    @Test
+    void aDiverDryWithAPoolNearbyWadesInBeforeTheFight() {
+        pool();
+        rig.seen.add(foe("v1", VINDICATOR, 6.5));
+        bot.inventory(diver(true, true));
+        fights.add(kill());
+        run(target("mob", VINDICATOR));
+        assertFalse(walked().isEmpty(), "the body walks to the water first");
+        assertEquals(3, walked().getFirst().centre().x());
+        assertFalse(orders().isEmpty(), "a body that never gets wet still fights once the wade is given up");
+    }
+
+    @Test
+    void withoutAPoolTheDiverJustFights() {
+        rig.seen.add(foe("v1", VINDICATOR, 6.5));
+        bot.inventory(diver(true, true));
+        fights.add(kill());
+        run(target("mob", VINDICATOR));
+        assertFalse(orders().isEmpty());
+    }
+
+    @Test
+    void withoutABucketOrAMaceThePoolIsIgnored() {
+        pool();
+        rig.seen.add(foe("v1", VINDICATOR, 6.5));
+        bot.inventory(diver(false, true));
+        fights.add(kill());
+        run(target("mob", VINDICATOR));
+        assertFalse(orders().isEmpty());
+        assertTrue(walked().isEmpty());
+    }
+
     @Test
     void aLoyaltyTridentInTheBagIsThrownAtASkeleton() {
         rig.seen.add(foe("s1", SKELETON, 3.5));

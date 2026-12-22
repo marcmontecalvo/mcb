@@ -286,7 +286,11 @@ public final class RoutePlanner {
                 && integral(start.y) && fullDry(at(start.x, start.y - 1, start.z));
     }
 
-    private static final int FLOOD_LIMIT = 4096;
+    public static final int FLOOD_LIMIT = 4096;
+    /** Cells the flood settles between looks at the clock: a call past its deadline still makes this much headway. */
+    public static final int FLOOD_STRIDE = 256;
+    /** The most calls (past their deadline) the flood can take before the search proper begins. */
+    public static final int FLOOD_MAX_SLICES = FLOOD_LIMIT / FLOOD_STRIDE + 1;
 
     /**
      * A near goal must not burn the node limit. When no edit can create support (no place, pillar or bridge),
@@ -302,39 +306,34 @@ public final class RoutePlanner {
      * gives up and the normal search runs. Not excluded, so still a superset: protected cells as stances.
      */
     private boolean provablyUnreachable() {
-        if (reach != null || (edits != null && (edits.allowPlace || edits.allowPillar || edits.allowBridge))) return false;
-        var startCell = cell(start.x, (int) Math.floor(start.y), start.z);
-        if (startCell == null || !dry(startCell)) return false;
-        int reachXZ = Math.max(maxGap, 0) + 1, r = (int) Math.ceil(radius);
+        return flood(Long.MAX_VALUE) == Flood.UNREACHABLE;
+    }
+
+    /** What the backward flood has settled: still running, no proof either way, or the goal cannot be reached. */
+    private enum Flood { PENDING, OPEN, UNREACHABLE }
+    private boolean prepared;
+    private Flood floodVerdict;
+    private HashSet<Node> floodSeen;
+    private ArrayDeque<Node> floodQueue;
+
+    /**
+     * The flood of {@link #provablyUnreachable}, sliced by the plan deadline: it stops after a few expansions past
+     * the deadline and the next call resumes where it left off, so a wide flood no longer runs in one tick.
+     */
+    private Flood flood(long deadlineNanos) {
+        if (floodVerdict != null) return floodVerdict;
+        if (floodQueue == null && (floodVerdict = seedFlood()) != null) return floodVerdict;
+        int reachXZ = Math.max(maxGap, 0) + 1;
         boolean noBreak = unknownPenalty == 0 && (edits == null || edits.breakCosts.isEmpty());
-        var seen = new HashSet<Node>();
-        var queue = new ArrayDeque<Node>();
-        if (goals != null) {
-            if (goals.at(start.x, feet(start.y), start.z) != null) return false;
-            for (var g : goals.all()) {
-                var heights = potentialStances(g.x(), g.z(), g.y(), g.y() + 1 - EPS);
-                if (heights == null) return false;
-                for (double h : heights) {
-                    var seed = new Node(g.x(), h, g.z());
-                    if (isStart(seed)) return false;
-                    if (seen.add(seed)) queue.add(seed);
-                }
-            }
-            if (seen.size() > FLOOD_LIMIT) return false;
-        } else for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
-            var heights = goalHeights(dx, dz);
-            if (heights == null) return false;
-            for (double h : heights) {
-                var seed = new Node(goal.x + dx, h, goal.z + dz);
-                if (isStart(seed)) return false;
-                if (seen.add(seed)) queue.add(seed);
-            }
-        }
+        var seen = floodSeen;
+        var queue = floodQueue;
+        int pops = 0;
         while (!queue.isEmpty()) {
+            if (++pops % FLOOD_STRIDE == 0 && System.nanoTime() > deadlineNanos) return Flood.PENDING;
             Node p = queue.poll();
             for (int dx = -reachXZ; dx <= reachXZ; dx++) for (int dz = -reachXZ; dz <= reachXZ; dz++) {
                 var hs = potentialStances(p.x + dx, p.z + dz, p.y - 1 - EPS, p.y + maxDrop + EPS);
-                if (hs == null) return false;
+                if (hs == null) return floodVerdict = Flood.OPEN;
                 for (double h : hs) {
                     // Same column: only a drop from above, or a climbable, links two stances (no place, no pillar).
                     if (dx == 0 && dz == 0 && (Math.abs(h - p.y) < EPS || (h < p.y && !climbable(cell(p.x, (int) Math.floor(h + EPS), p.z))
@@ -344,14 +343,48 @@ public final class RoutePlanner {
                     // box); ladders and a drop in the same column are exempt.
                     if (noBreak && p.y > h + EPS && !(dx == 0 && dz == 0) && !climbable(cell(q.x, (int) Math.floor(h + EPS), q.z))
                             && !climbable(cell(p.x, (int) Math.floor(p.y + EPS), p.z)) && !stepClear(q, p)) continue;
-                    if (isStart(q)) return false;
+                    if (isStart(q)) return floodVerdict = Flood.OPEN;
                     if (!seen.add(q)) continue;
-                    if (seen.size() > FLOOD_LIMIT) return false;
+                    if (seen.size() > FLOOD_LIMIT) return floodVerdict = Flood.OPEN;
                     queue.add(q);
                 }
             }
         }
-        return true;
+        return floodVerdict = Flood.UNREACHABLE;
+    }
+
+    /** Seeds the flood from the goal; a verdict when that alone settles it, else null with the queue ready. */
+    private Flood seedFlood() {
+        if (reach != null || (edits != null && (edits.allowPlace || edits.allowPillar || edits.allowBridge))) return Flood.OPEN;
+        var startCell = cell(start.x, (int) Math.floor(start.y), start.z);
+        if (startCell == null || !dry(startCell)) return Flood.OPEN;
+        int r = (int) Math.ceil(radius);
+        var seen = new HashSet<Node>();
+        var queue = new ArrayDeque<Node>();
+        if (goals != null) {
+            if (goals.at(start.x, feet(start.y), start.z) != null) return Flood.OPEN;
+            for (var g : goals.all()) {
+                var heights = potentialStances(g.x(), g.z(), g.y(), g.y() + 1 - EPS);
+                if (heights == null) return Flood.OPEN;
+                for (double h : heights) {
+                    var seed = new Node(g.x(), h, g.z());
+                    if (isStart(seed)) return Flood.OPEN;
+                    if (seen.add(seed)) queue.add(seed);
+                }
+            }
+            if (seen.size() > FLOOD_LIMIT) return Flood.OPEN;
+        } else for (int dx = -r; dx <= r; dx++) for (int dz = -r; dz <= r; dz++) {
+            var heights = goalHeights(dx, dz);
+            if (heights == null) return Flood.OPEN;
+            for (double h : heights) {
+                var seed = new Node(goal.x + dx, h, goal.z + dz);
+                if (isStart(seed)) return Flood.OPEN;
+                if (seen.add(seed)) queue.add(seed);
+            }
+        }
+        floodSeen = seen;
+        floodQueue = queue;
+        return null;
     }
     /** The heights in this column a goal stance could have; null when its fluid makes that unknowable here. */
     private List<Double> goalHeights(int dx, int dz) {
@@ -452,18 +485,24 @@ public final class RoutePlanner {
     public Result advance(int nodeLimit, long deadlineNanos) {
         if (terminal != null) return terminal;
         if (best == null) {
-            // A body hanging in a ladder/scaffold column is at a valid start whatever its fractional y.
-            if (climb && !integral(start.y) && climbable(cell(start.x, (int) Math.floor(start.y), start.z)))
-                start = new Node(start.x, Math.floor(start.y), start.z);
-            if (ends != null) {
-                if (!ticks || !baritoneSearch || reach != null || region()) throw new IllegalStateException("a goal set needs tick costs and the Baritone search, and no other goal");
-                goals = new GoalSet(ends, k -> stanceCosts.getOrDefault(k, 0.0), n -> mayStand(n.x, (int) n.y, n.z));
+            if (!prepared) {
+                prepared = true;
+                // A body hanging in a ladder/scaffold column is at a valid start whatever its fractional y.
+                if (climb && !integral(start.y) && climbable(cell(start.x, (int) Math.floor(start.y), start.z)))
+                    start = new Node(start.x, Math.floor(start.y), start.z);
+                if (ends != null) {
+                    if (!ticks || !baritoneSearch || reach != null || region()) throw new IllegalStateException("a goal set needs tick costs and the Baritone search, and no other goal");
+                    goals = new GoalSet(ends, k -> stanceCosts.getOrDefault(k, 0.0), n -> mayStand(n.x, (int) n.y, n.z));
+                }
+                if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start)) {
+                    stranded = true;
+                    return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
+                }
             }
-            if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start)) {
-                stranded = true;
-                return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
-            }
-            if (goals != null && goals.isEmpty() || provablyUnreachable() || noGoalStance()) return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
+            // The backward flood is sliced by the deadline like the search itself, so a wide one never holds a tick.
+            var verdict = goals != null && goals.isEmpty() ? Flood.UNREACHABLE : flood(deadlineNanos);
+            if (verdict == Flood.PENDING) return new Result("searching", List.of(), 0, 0, List.of());
+            if (verdict == Flood.UNREACHABLE || noGoalStance()) return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
             best = new State(start, 0);
             costs.put(best, 0.0); airUsed.put(best, 0.0); states.add(best);
             frontier.add(new double[]{heuristic(best), 0, 0, 0});

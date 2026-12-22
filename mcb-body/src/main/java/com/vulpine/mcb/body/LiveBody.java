@@ -162,8 +162,15 @@ final class LiveBody implements Body {
         if (busy()) return refused();
         walking = true;
         workCell = null;
-        running = walks.goTo(runtime, goal, rules);
+        running = creative() && Flights.serves(goal) ? walks.fly(runtime, goal) : walks.goTo(runtime, goal, rules);
         return running;
+    }
+
+    /** This body is in creative mode: it flies, places for free and breaks instantly, as a creative player does. */
+    @Override
+    public boolean creative() {
+        var p = runtime.player();
+        return p != null && p.isCreative();
     }
 
     /** The block the running op (a break, place, use, container, furnace or station craft) works on; empty during a walk and between actions. */

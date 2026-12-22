@@ -90,6 +90,11 @@ public final class MeteredReach implements WorkReach {
     }
 
     @Override
+    public WorkReach flying() {
+        return real.flying();
+    }
+
+    @Override
     public Ways ways(Cell from) {
         return real.ways(from);
     }
