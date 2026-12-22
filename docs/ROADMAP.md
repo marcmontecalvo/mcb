@@ -376,6 +376,9 @@ Minecraft behavior.
   stand-in player walks a polyline at a set speed with pauses, and the run reports
   mean gap, max gap and ticks more than 8 blocks behind. Its `LeaderWalk.java` is held
   at `runtime/holding/LeaderWalk.java` as a reference; do not copy its Python side.
+  The simulated half is done (#89): `FollowSimTest` scripts a leader along a polyline
+  with pauses and `Scene` reports mean gap, max gap and ticks beyond N blocks. The live
+  Carpet stand-in leader for a real server is still open.
 - **Java target (Nov 29):** task logic moves into the mod as it is touched, and the
   Python version is deleted in the same change ([DECISIONS.md](DECISIONS.md) "Target
   architecture"). First cleanup was the Python route controller

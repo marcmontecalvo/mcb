@@ -34,6 +34,25 @@ class FollowSimTest {
         assertEquals("waiting", scene.state().get("stage"));
     }
 
+    /** The follow qualification course: a leader walks a polyline with a pause at each corner, and the gaps are reported. */
+    @Test
+    void aLeaderWalkingACourseWithPausesIsReportedOnByGap() {
+        SimBody bot = scene.bot("bot", 0, 0);
+        long tick = scene.walk(10, cell(30, 64, 0));
+        tick = scene.walkFrom(cell(30, 64, 0), tick + 60, cell(30, 64, 12));
+        tick = scene.walkFrom(cell(30, 64, 12), tick + 60, cell(5, 64, 12));
+        scene.follow(3).until(tick + 40).ticks(0);
+        double mean = scene.meanGap("bot");
+        assertTrue(mean > 0 && mean <= 5, "mean gap " + mean + ": " + scene);
+        assertTrue(mean <= scene.furthest.get("bot"), scene::toString);
+        assertEquals(0, scene.ticksBeyond("bot", 8), scene::toString);
+        assertTrue(scene.ticksBeyond("bot", 0.5) > 0, "a follower is always some way behind");
+        scene.clear();
+        assertEquals(0, scene.meanGap("bot"));
+        assertEquals(0, scene.ticksBeyond("bot", 0.5));
+        near(bot, 4);
+    }
+
     @Test
     void corneringIsFollowed() {
         SimBody bot = scene.bot("bot", 0, 0);
