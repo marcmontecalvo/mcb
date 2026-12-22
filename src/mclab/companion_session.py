@@ -464,6 +464,11 @@ class Session:
         if self.body is None:  # respawning after a lost fight
             raise ValueError("trial failed: body_not_ready")
         spec = dict(spec)
+        if "boss" in spec:  # a built boss (the body's play-instance boss_scene op)
+            result = self.body.boss_scene(**spec)
+            if not result.ok:
+                raise ValueError(f"boss_scene failed: {result.reason}")
+            return {k: v for k, v in (result.data or {}).items() if k != "inventory"}
         measure = spec.pop("measure", None)
         method = spec.pop("method", "jump")
         timing = spec.pop("throw_after_jump", None)

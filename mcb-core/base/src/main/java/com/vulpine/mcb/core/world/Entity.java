@@ -13,9 +13,14 @@ import java.util.TreeSet;
  *     {@link #BABY}, {@link #TAMED}, {@link #SHEARABLE}
  * @param velocity how it moves, or null when the body does not know
  * @param armor what it wears; {@link Armor#NONE} when the body does not know
+ * @param health health as a fraction of its maximum (0 to 1), or {@link #HEALTH_UNKNOWN} when the body does not read it
  */
 public record Entity(String uuid, String type, double x, double y, double z, double width, double height,
-                     String bodyId, boolean player, boolean named, Set<String> traits, Velocity velocity, Armor armor) {
+                     String bodyId, boolean player, boolean named, Set<String> traits, Velocity velocity, Armor armor,
+                     double health) {
+    /** Health is not known. */
+    public static final double HEALTH_UNKNOWN = -1.0;
+
     /** Where it is heading, in blocks a second. */
     public record Velocity(double x, double y, double z) {
     }
@@ -31,6 +36,12 @@ public record Entity(String uuid, String type, double x, double y, double z, dou
         SortedSet<String> sorted = new TreeSet<>(traits);
         traits = Collections.unmodifiableSortedSet(sorted);
         armor = armor == null ? Armor.NONE : armor;
+    }
+
+    /** With armor and no known health. */
+    public Entity(String uuid, String type, double x, double y, double z, double width, double height,
+                  String bodyId, boolean player, boolean named, Set<String> traits, Velocity velocity, Armor armor) {
+        this(uuid, type, x, y, z, width, height, bodyId, player, named, traits, velocity, armor, HEALTH_UNKNOWN);
     }
 
     /** With a velocity and no known armor. */

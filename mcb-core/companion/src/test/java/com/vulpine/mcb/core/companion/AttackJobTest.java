@@ -696,6 +696,70 @@ class AttackJobTest {
         assertTrue(orders().isEmpty());
     }
 
+    private static Entity hurt(String uuid, String type, double x, double health) {
+        return new Entity(uuid, type, x, 64, 0.5, 0.6, 1.8, null, false, false, Set.of(), null, com.vulpine.mcb.core.world.Armor.NONE, health);
+    }
+
+    private static Inventory bowAndSword() {
+        return new Inventory(Map.of(SWORD, 1, BOW, 1, ARROW, 64), 20, Map.of(), List.of(new Inventory.Stack(0, SWORD, 1),
+            new Inventory.Stack(1, BOW, 1), new Inventory.Stack(2, ARROW, 64)));
+    }
+
+    @Test
+    void anOrderedWitherAtFullHealthIsShotNotWalkedUpTo() {
+        rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
+        bot.inventory(bowAndSword());
+        fights.add(kill());
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "wither"));
+        payload.put("boss", true);
+        run(payload);
+        assertEquals(Style.SNIPE, orders().getFirst().tactic().style());
+        assertEquals(M + "wither", orders().getFirst().allow());
+    }
+
+    @Test
+    void anOrderedWitherPoweredUpAtHalfHealthIsFoughtWithTheSword() {
+        rig.seen.add(hurt("w1", M + "wither", 4, 0.4));
+        bot.inventory(bowAndSword());
+        fights.add(kill());
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "wither"));
+        payload.put("boss", true);
+        run(payload);
+        assertEquals(SWORD, orders().getFirst().weapon());
+        assertEquals(Style.MELEE, orders().getFirst().tactic().style());
+    }
+
+    @Test
+    void aBuildingWitherIsWaitedOutNotFought() {
+        rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
+        bot.inventory(bowAndSword());
+        fights.add(kill());
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "wither"));
+        payload.put("boss", true);
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 20; i++) rig.tick();
+        assertTrue(orders().isEmpty());
+        assertEquals("attacking", rig.state().get("stage"));
+    }
+
+    @Test
+    void aBossOrderNamesOnlyAPlannedBoss() {
+        rig.seen.add(foe("w1", M + "warden", 3.5));
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "warden"));
+        payload.put("boss", true);
+        run(payload);
+        assertEquals("FAILED", rig.status());
+        assertTrue(orders().isEmpty());
+    }
+
+    @Test
+    void aWitherWithoutAnOrderIsStillAvoided() {
+        rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
+        run(target("mob", M + "wither"));
+        assertEquals("FAILED", rig.status());
+        assertTrue(orders().isEmpty());
+    }
+
     @Test
     void aBadTargetIsABadRequest() {
         var two = Map.<String, Object>of("target", Map.of("mob", ZOMBIE, "player", "Alex"));

@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Hostiles;
 import com.vulpine.mcb.core.combat.Directive.Mode;
 import com.vulpine.mcb.core.world.Armor;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Entity;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -101,10 +102,16 @@ public final class TargetPicker {
      * @param at where it is
      * @param inSight false for a wave mob the body does not see
      * @param armor what it wears, as last seen; {@link Armor#NONE} when not known (out of sight, or from the roster)
+     * @param health as a fraction of its maximum, as last seen; {@link Entity#HEALTH_UNKNOWN} when not known
      */
-    public record Victim(String uuid, String type, Point at, String name, boolean inSight, Armor armor) {
+    public record Victim(String uuid, String type, Point at, String name, boolean inSight, Armor armor, double health) {
         public Victim {
             armor = armor == null ? Armor.NONE : armor;
+        }
+
+        /** A victim whose health is not known. */
+        public Victim(String uuid, String type, Point at, String name, boolean inSight, Armor armor) {
+            this(uuid, type, at, name, inSight, armor, Entity.HEALTH_UNKNOWN);
         }
 
         /** A victim whose armor is not known. */
@@ -128,9 +135,14 @@ public final class TargetPicker {
     }
 
     /** An entity the body sees now; name is set for players and named mobs; armor is what it wears ({@link Armor#NONE} when not read). */
-    public record Sighting(String uuid, String type, String name, Point at, Armor armor) {
+    public record Sighting(String uuid, String type, String name, Point at, Armor armor, double health) {
         public Sighting {
             armor = armor == null ? Armor.NONE : armor;
+        }
+
+        /** A sighting whose health is not known. */
+        public Sighting(String uuid, String type, String name, Point at, Armor armor) {
+            this(uuid, type, name, at, armor, Entity.HEALTH_UNKNOWN);
         }
 
         /** A sighting whose armor is not known. */
@@ -177,7 +189,7 @@ public final class TargetPicker {
     }
 
     private static Victim victim(Sighting s) {
-        return new Victim(s.uuid(), s.type(), s.at(), s.name(), true, s.armor());
+        return new Victim(s.uuid(), s.type(), s.at(), s.name(), true, s.armor(), s.health());
     }
 
     private static Sighting nearest(Look look, java.util.function.Predicate<Sighting> wanted) {

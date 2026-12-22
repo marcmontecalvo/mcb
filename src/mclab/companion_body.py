@@ -195,6 +195,11 @@ class CompanionBody:
         the inventory, give, heal, set the time, summon. Never an intent or a tool."""
         return self.op("trial", **spec)
 
+    def boss_scene(self, **spec) -> Result:
+        """Operator boss fights only, on the play instance (BODY_ACTION_OPS
+        ``boss_scene``): build the boss scene and the boss itself. Never an intent."""
+        return self.op("boss_scene", **spec)
+
     def wind_lift(
         self, method: str = "jump", throw_after_jump: int | None = None
     ) -> Result:

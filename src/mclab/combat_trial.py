@@ -260,7 +260,10 @@ def group(cell: str) -> list[str]:
 SCENES = ("flat", "step-4", "pool", "alcove", "corridor", "lava-ring", "nether-flat",
           "fortress", "end-island", "end-city", "water-box", "pit",
           "warden-box", "end-fight")  # fmt: skip
-BUILT_SCENES = SCENES[:6]
+BUILT_SCENES = (*SCENES[:6], "pit")
+# mobs the bots fight by a boss plan: the body builds them in a boss scene (the
+# play instance only) and an ordered attack carries ``boss: true``
+BOSS_PLANNED = frozenset({"wither"})
 # the mob stands inside the ring with the bot, the lava at its back
 SCENE_DISTANCE = {"lava-ring": 3}
 DEFAULT_SCENE = "flat"
@@ -823,7 +826,8 @@ def _order(client, bots, mob: str, started: float, timeout: float, clock) -> dic
     as its job failing with "died"."""
     ids = []
     for bot in bots:
-        reply = bot.call("attack", {"mob": mob}, source="api")
+        args = {"mob": mob, **({"boss": True} if mob in BOSS_PLANNED else {})}
+        reply = bot.call("attack", args, source="api")
         if not reply.get("ok"):
             return {"end": "refused", "killed": False, "jobs": [],
                     "error": reply.get("error")}  # fmt: skip
@@ -904,8 +908,15 @@ def run_crew(
     after = int(client.events(0, wait=0, bot="all").get("latest", 0))
     started = clock()
     reply = None
+    boss = stage.ordered and mob in BOSS_PLANNED
     for bot in [*bots[1:], bots[0]]:  # the lead summons last: nothing fights unkitted
-        reply = bot.trial(spec if bot is bots[0] else {**spec, "summon": []})
+        # a boss is built by the boss_scene op, never by the trial's summon
+        bare = bot is not bots[0] or boss
+        reply = bot.trial({**spec, "summon": []} if bare else spec)
+        if not reply.get("ok"):
+            return refused(reply.get("error"))
+    if boss:
+        reply = bots[0].trial({"boss": f"minecraft:{mob}"})
         if not reply.get("ok"):
             return refused(reply.get("error"))
     if mode is not None and not stage.ordered:
@@ -968,6 +979,7 @@ def _ordered_row(client, bots, head, cell, started, timeout, clock) -> dict:
         **base, "end": out["end"], "killed": out["killed"], "seconds": out["seconds"],
         "ttk_s": out["seconds"] if out["killed"] else None, **sums, "bots": rows,
         "deaths": sum(1 for r in rows if r["died"]), "fail_reason": out["error"],
+        "jobs": out["jobs"],
     }  # fmt: skip
     if not row["killed"]:
         row["cleanup"] = _cleanup(client)

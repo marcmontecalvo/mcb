@@ -40,10 +40,23 @@ final class TrialLogic {
         throw bad();
     }
 
-    /** The play instance alone may stage a boss scene (the lab and arena servers never): null allows it. */
+    /** The play instance (or a play-named copy of it) alone may stage a boss scene (the lab and arena servers never): null allows it. */
     static String bossSceneRefusal(String instance) {
-        return "play".equals(instance) ? null : "not_allowed";
+        return instance != null && ("play".equals(instance) || instance.startsWith("play-")) ? null : "not_allowed";
     }
+    /**
+     * The scene a boss_scene request stages: only the wither has one so far (the pit); the dragon's is built with
+     * its slice. A request names its boss and nothing else beyond the envelope.
+     */
+    static String bossSceneName(com.google.gson.JsonObject request) {
+        for (String key : request.keySet()) if (!ENVELOPE.contains(key) && !key.equals("boss")) throw bad();
+        if (!request.has("boss") || !request.get("boss").isJsonPrimitive()) throw bad();
+        String boss = request.get("boss").getAsString();
+        if (!BOSSES.contains(boss)) throw bad();
+        if (boss.equals("minecraft:wither")) return "pit";
+        throw new BodyActions.Fail(NOT_BUILT);
+    }
+
     /** Every request carries these (bridge.py envelope); anything else unknown is refused. */
     static final Set<String> ENVELOPE = Set.of("schema_version", "run_id", "episode_id", "body_id", "sequence", "op");
     /** Bosses turn the world over: a trial never summons one. */

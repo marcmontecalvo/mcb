@@ -178,6 +178,22 @@ public final class Tactics {
     }
 
     /**
+     * The tactic for an ordered boss fight at the boss's health fraction ({@link BossPlan#UNKNOWN} when not read): the
+     * ranged weapon first while the boss is in its ranged phase, else the best melee weapon held. A boss with no plan
+     * is avoided.
+     */
+    public static Plan bossTactic(Foe foe, double healthFraction, Inventory inventory, boolean loyal) {
+        if (!BossPlan.has(foe.type())) return AVOID;
+        Kit kit = Kit.of(inventory, foe);
+        if (BossPlan.phase(foe.type(), healthFraction) == BossPlan.Phase.RANGED) {
+            Plan ranged = firstStep(RANGED_STEPS, kit, loyal, Scene.NONE);
+            if (ranged != null) return ranged;
+        }
+        Plan melee = step(Step.MELEE, kit, Scene.NONE);
+        return melee != null ? melee : fists();
+    }
+
+    /**
      * The tactic for a named weapon (the owner's order), or empty when it is not held (a bow also needs arrows). The weapon
      * decides the style: a bow snipes (a held swing weapon backs it up close in), a spear charges, a Loyalty trident is
      * thrown, a sword, axe or other trident swings for crits, and any other item is a plain hit.

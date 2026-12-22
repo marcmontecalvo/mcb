@@ -1,0 +1,54 @@
+package com.vulpine.mcb.core.combat;
+
+import java.util.Set;
+
+/**
+ * How an ordered boss fight is run. A never-engaged type is only fought when the owner orders it and a plan exists for
+ * it here; every other boss stays refused. The phase follows the boss's health, so the bot changes what it wields as the
+ * fight turns (docs/design/MOB_LADDER_2026-12-18.md section 4).
+ */
+public final class BossPlan {
+    /** The health fraction when the body could not read it. */
+    public static final double UNKNOWN = -1.0;
+    /** A wither is powered at or below this share of its health: arrows and wind charges then do nothing. */
+    public static final double WITHER_POWERED = 0.5;
+    /** The bosses a plan exists for. */
+    private static final Set<String> PLANNED = Set.of("minecraft:wither", "minecraft:ender_dragon");
+
+    /** What the bot does against the boss now. */
+    public enum Phase { RANGED, MELEE }
+
+    /** Ticks a wither is invulnerable while it builds; its completion blast then reaches about 14 blocks. */
+    public static final int BUILD_TICKS = 220;
+    /** How long a wither is waited out from first sight: the build plus a margin for the blast. */
+    public static final int HOLD_TICKS = BUILD_TICKS + 60;
+    /** Distance kept from a building wither: past the blast's reach (power 7 hurts to about 14 blocks). */
+    public static final double SAFE_DISTANCE = 16.0;
+
+    private BossPlan() {
+    }
+
+    /** Whether an ordered fight with this type has a plan. */
+    public static boolean has(String type) {
+        return PLANNED.contains(type);
+    }
+
+    /**
+     * The phase at a health fraction (0..1, or {@link #UNKNOWN}). A wither is shot until it powers up, then met in
+     * melee (a powered wither shrugs off arrows); the dragon is shot, its perch not being read yet.
+     */
+    public static Phase phase(String type, double healthFraction) {
+        if ("minecraft:wither".equals(type) && healthFraction >= 0 && healthFraction <= WITHER_POWERED) return Phase.MELEE;
+        return Phase.RANGED;
+    }
+
+    /** Whether a boss is still building (waited out, not fought) this many ticks after it was first seen. */
+    public static boolean holding(String type, long sinceSeen) {
+        return "minecraft:wither".equals(type) && sinceSeen >= 0 && sinceSeen < HOLD_TICKS;
+    }
+
+    /** Whether a body this far from a building boss stands inside its blast. */
+    public static boolean tooClose(String type, double distance) {
+        return "minecraft:wither".equals(type) && distance < SAFE_DISTANCE;
+    }
+}
