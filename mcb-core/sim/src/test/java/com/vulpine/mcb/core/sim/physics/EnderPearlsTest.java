@@ -49,7 +49,7 @@ class EnderPearlsTest {
         p.tick(Controls.STOP);
         double[] v1 = p.enderPearls().velocity(0);
         assertEquals(v0[2] * .99, v1[2], EPS);
-        assertEquals(v0[1] * .99 - .03, v1[1], EPS);
+        assertEquals((v0[1] - .03) * .99, v1[1], EPS);
     }
 
     @Test
@@ -74,6 +74,7 @@ class EnderPearlsTest {
         for (int i = 0; i < 40 && p.hurt() == 0; i++) p.tick(Controls.STOP);
         assertEquals(5, p.hurt(), EPS);
         assertTrue(p.z() > 6, "past the gap, was " + p.z());
+        for (int i = 0; i < 10; i++) p.tick(Controls.STOP);
         assertEquals(64, p.y(), .01);
     }
 

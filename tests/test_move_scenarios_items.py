@@ -29,6 +29,7 @@ SCRIPT_KEYS = {
 }
 ACT_ARGS = {
     "wind_charge": (0, 0),
+    "ender_pearl": (0, 0),
     "wind_burst": (3, 3),
     "rocket": (1, 1),
     "riptide": (1, 1),
@@ -50,7 +51,9 @@ def test_every_hold_and_act_is_known():
     m = load()
     assert len(m.SCENARIOS) >= 25
     for name, entry in m.SCENARIOS.items():
-        assert set(entry) <= {"setup", "script", "pitch", "lift", "play"}, name
+        assert set(entry) <= {"setup", "script", "pitch", "lift", "radius", "play"}, (
+            name
+        )
         assert set(entry.get("script", {})) <= SCRIPT_KEYS, name
         assert entry["play"], name
         for step in entry["play"]:

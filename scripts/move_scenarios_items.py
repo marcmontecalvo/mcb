@@ -18,7 +18,7 @@ and explosions. An entry is
 
 ``act`` strings use offsets from the home feet cell for positions (``wind_burst:x,y,z`` and
 ``explosion:x,y,z,r,m[,res]``); ``absolute_act`` turns them into the world coordinates the replay reads once the
-start is known. The others carry no position: ``wind_charge`` (thrown along the look), ``rocket:<lifetime ticks>``, ``riptide:<level>``,
+start is known. The others carry no position: ``wind_charge`` and ``ender_pearl`` (thrown along the look), ``rocket:<lifetime ticks>``, ``riptide:<level>``,
 ``knockback:<strength>,<dx>,<dz>[,<resistance>]``.
 """
 
@@ -52,7 +52,7 @@ def pool(depth, z0=3, z1=9, half=2):
     )
 
 
-def scene(setup=None, play=(), script=None, pitch=None, lift=None):
+def scene(setup=None, play=(), script=None, pitch=None, lift=None, radius=None):
     out = {"setup": setup or {}, "play": list(play)}
     if script:
         out["script"] = script
@@ -60,6 +60,8 @@ def scene(setup=None, play=(), script=None, pitch=None, lift=None):
         out["pitch"] = pitch
     if lift:
         out["lift"] = lift
+    if radius:
+        out["radius"] = radius
     return out
 
 
@@ -480,6 +482,32 @@ def crawling():
     return out
 
 
+def pearls():
+    """Ender pearl throws: the pearl lands, the body teleports there and takes 5 fall damage."""
+    out = {}
+    out["pearl-wall"] = scene(
+        {"place": box("minecraft:stone", (-2, 2), (-1, 4), (4, 4))},
+        [hold(IDLE), hold(1, act="ender_pearl"), hold(60), hold(IDLE)],
+        pitch=-5,
+    )
+    out["pearl-floor"] = scene(
+        {}, [hold(IDLE), hold(1, act="ender_pearl"), hold(60), hold(IDLE)], pitch=30
+    )
+    out["pearl-ledge"] = scene(
+        {"place": box("minecraft:stone", (-2, 2), (0, 0), (5, 8))},
+        [hold(IDLE), hold(1, act="ender_pearl"), hold(60), hold(IDLE)],
+        pitch=5,
+        radius=24,
+    )
+    out["pearl-long-arc"] = scene(
+        {},
+        [hold(IDLE), hold(1, act="ender_pearl"), hold(100), hold(IDLE)],
+        pitch=-40,
+        radius=70,
+    )
+    return out
+
+
 def batch_items():
     out = {}
     for group in (
@@ -487,6 +515,7 @@ def batch_items():
         rocketing,
         riptiding,
         wind_charges,
+        pearls,
         pushes,
         using_items,
         crawling,

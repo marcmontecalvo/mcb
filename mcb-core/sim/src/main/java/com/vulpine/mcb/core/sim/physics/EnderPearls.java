@@ -4,16 +4,19 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The ender pearls a body has thrown. A hook of {@link PlayerPhysics}: each flies one step at the start of a tick, then
- * loses 1% of its speed and 0.03 of its rise ({@code ThrowableProjectile.tick}). On reaching a solid shape it carries the
- * thrower to the spot and costs 5 health ({@code ThrownEnderpearl.onHit}); the arrival keeps no momentum and no fall.
+ * The ender pearls a body has thrown. A hook of {@link PlayerPhysics}: each flies one step at the end of the body's tick,
+ * gravity (0.03) first, then 1% drag, then a ray along the new velocity ({@code ThrowableProjectile.tick}). On reaching a
+ * solid shape the thrower is set down at the pearl's position <em>before</em> that last step, with no velocity, and loses
+ * 5 health ({@code ThrownEnderpearl.onHit}); the arrival keeps no fall, and its tick keeps the body's previous footing.
  *
- * <p>Not yet measured against a live body (docs/MOVEMENT_RECORDINGS.md, pearl-throw): water drag (0.8) is left out, and
- * the arrival is the hit point backed out of the face by the body's own size rather than the game's push-out.
+ * <p>Measured against live recordings (tests/data/moves/pearl-*.jsonl: wall, floor, ledge, long arc). Water drag (0.8)
+ * is not modelled.
  */
 final class EnderPearls {
     private static final float POWER = 1.5f, RADIANS = (float) (Math.PI / 180);
-    private static final double DRAG = .99, GRAVITY = .03, DAMAGE = 5;
+    private static final double DRAG = 0.99f, GRAVITY = .03, DAMAGE = 5; // the game's drag is a float
+    /** A thrown projectile starts this far under the thrower's eye ({@code Projectile(entity, level)}). */
+    private static final double SPAWN_BELOW_EYE = 0.1f;
     /** The use cooldown, in ticks, that starts on a throw. */
     static final int COOLDOWN = 20;
     /** A pearl below this height is out of the world. */
@@ -52,7 +55,7 @@ final class EnderPearls {
         double dz = Gliding.cos(yaw) * Gliding.cos(pitch);
         double length = Math.sqrt(dx * dx + dy * dy + dz * dz);
         double[] moved = body.moved();
-        flying.add(new Pearl(body.x(), body.y() + body.eye(), body.z(),
+        flying.add(new Pearl(body.x(), body.y() + body.eye() - SPAWN_BELOW_EYE, body.z(),
                 dx / length * POWER + moved[0],
                 dy / length * POWER + (body.onGround() ? 0 : moved[1]),
                 dz / length * POWER + moved[2]));
@@ -76,32 +79,21 @@ final class EnderPearls {
     }
 
     private boolean fly(Pearl p) {
+        // ThrowableProjectile.tick: gravity, then drag, then the ray for this step; a hit ends the pearl where it stood
+        // before the step, not at the point the ray struck.
+        p.vy -= GRAVITY;
+        p.vx *= DRAG;
+        p.vy *= DRAG;
+        p.vz *= DRAG;
         double[] from = {p.x, p.y, p.z}, by = {p.vx, p.vy, p.vz};
-        Raycast.Hit hit = Raycast.first(body, from, by);
-        if (hit != null) {
-            double[] at = {p.x + p.vx * hit.t(), p.y + p.vy * hit.t(), p.z + p.vz * hit.t()};
-            arrive(at, hit.axis(), by[hit.axis()] > 0);
+        if (Raycast.first(body, from, by) != null) {
+            body.teleport(p.x, p.y, p.z);
+            body.take(DAMAGE);
             return true;
         }
         p.x += p.vx;
         p.y += p.vy;
         p.z += p.vz;
-        p.vx *= DRAG;
-        p.vy = p.vy * DRAG - GRAVITY;
-        p.vz *= DRAG;
         return ++p.age >= MAX_AGE || p.y < VOID;
-    }
-
-    /** Puts the body where the pearl struck, outside the face it hit, and charges the five health. */
-    private void arrive(double[] at, int axis, boolean movingUp) {
-        double half = body.width() / 2;
-        double x = at[0], y = at[1], z = at[2];
-        switch (axis) {
-            case 0 -> x += movingUp ? -half : half;
-            case 1 -> y -= movingUp ? body.height() : 0;
-            default -> z += movingUp ? -half : half;
-        }
-        body.place(x, y, z);
-        body.take(DAMAGE);
     }
 }

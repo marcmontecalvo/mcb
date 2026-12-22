@@ -17,6 +17,8 @@ public final class ItemActsTest {
         check(ItemActs.parse("knockback:0.4,1,0").arg(3, 0) == 0, "no resistance unless given");
         check(ItemActs.parse("knockback:0.4,1,0,0.5").arg(3, 0) == 0.5, "resistance given");
         check(ItemActs.parse("explosion:0,0,0,4,1").args().length == 5, "explosion");
+        check(ItemActs.parse("ender_pearl").kind() == ItemActs.Kind.ENDER_PEARL, "a pearl throw");
+        check(refused("ender_pearl:1"), "a pearl carries no numbers");
         check(refused("teleport:1"), "unknown act");
         check(refused("rocket"), "too few numbers");
         check(refused("wind_charge:1"), "too many numbers");
