@@ -147,8 +147,15 @@ public final class ArenaRuntime {
         return runtime;
     }
 
-    /** The arena server's world has the lobby; any other instance (the lab, a play world) never builds one. */
-    static boolean hostsLobby() { return "arena".equals(System.getProperty("mclab.instance")); }
+    /**
+     * The arena server's world has the lobby, and so does an {@code arena-<tag>} copy of it (one thread's own
+     * arena server beside the shared one; mirrors {@code mclab.paths.is_arena_instance}). Any other instance
+     * (the lab, a play world) never builds one.
+     */
+    static boolean hostsLobby() {
+        String instance = System.getProperty("mclab.instance");
+        return instance != null && (instance.equals("arena") || instance.startsWith("arena-"));
+    }
 
     /** The file in the world root that says which version of the lobby room stands there. */
     private Path lobbyVersionFile() { return server.getWorldPath(LevelResource.ROOT).resolve("mcb_arena_lobby.json"); }

@@ -1234,7 +1234,7 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
         from mclab import companion_ingress, paths
 
         on_match = _start_match_follower(fleet, stops)
-        if paths.INSTANCE.name == "arena":
+        if paths.is_arena_instance(paths.INSTANCE.name):
             ingress = companion_ingress.Ingress(
                 fleet,
                 fleet,

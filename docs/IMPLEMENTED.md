@@ -1311,7 +1311,7 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 - **Found by those checks,** each fixed at the cause: bots sent in before their move had settled, `damage_taken` that
   stuck after a refused friendly hit, match gear kept in the lobby with players able to kill each other there, and
   `arena_stop` that could not end a waiting series (parity rows 71-74).
-- **Match variation.** Each match of a series seats a side from a pad shifted by series id, side and match number (`PadShift`), replayable from the series file; not yet confirmed live (#117).
+- **Match variation.** Each match of a series seats a side from a pad shifted by series id, side and match number (`PadShift`), replayable from the series file; confirmed live on a 3-match series (#117).
 
 ## Shared move script (issue #118, slice A)
 
@@ -1444,4 +1444,11 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **An opponent's gear.** The body reads another's armor as a player does: points and toughness from the bars, and the enchant
   glint of each worn piece, not its levels. `Armor.seen` assumes Protection IV (4) for each glinting piece, so a bot weighs
   a glinting diamond foe as heavier than a plain one without knowing the exact enchant. Tests: `ArmorTest`, `WeaponsTest`.
-- Not yet priced: bow, crossbow and trident enchantments, Feather Falling in fall pricing.
+- Bow and trident: `Weapons.landed` prices Power (arrow base 2 + 0.5 a level + 0.5, at full-draw speed 3), Flame (a 5 s burn past armor,
+  none on fire-immune mobs) and Impaling (+2.5 a level on `Profiles.AQUATIC` mobs), so weapon choice, `best(kit, BOW)`, hunting
+  and sniping see them. Tests: `WeaponsTest`.
+- Feather Falling: `Body.fallProtection()` (live: `EnchantmentHelper.getDamageProtection` against the fall source) flows through
+  `Scenes.Gear` into `Scenes.fallBody`, so a smash is planned with the worn boots' protection, as the live body already
+  re-checked it. Tests: `ScenesTest`, `FallDamageTest`.
+- Not yet priced: crossbow (Multishot, Quick Charge, Piercing), Punch, Knockback, Infinity, Channeling.
+- Live proof (December 22, own instance, hard difficulty, `scripts/combat-trial.py --kit E`, enchanted netherite kit with a Power 5 bow): zombie killed in 2.2 s with 2 crits and no damage taken; skeleton killed by one bow shot in 1.3 s; blaze killed by one shot in 3.1 s; drowned ended `defense_clear` with 0 hits both runs, because the bot's deliberate "drop" push knocked it off the platform (not a pricing fault). Trials `results/companion/trials/20261222T1803*Z.json` and `20261222T180412Z.json` (git-ignored). Not run live: a dedicated Loyalty trident cell, the role presets one by one, and an opponent in glinting armor.

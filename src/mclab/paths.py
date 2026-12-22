@@ -33,6 +33,17 @@ def shared_runtime(root: Path = ROOT, env: dict | None = None) -> Path:
 RUNTIME = shared_runtime()  # toolchains and downloads for every instance
 LAB_INSTANCE = "lab"
 _INSTANCE_NAME = re.compile(r"[a-z][a-z0-9-]{0,15}")
+ARENA_INSTANCE = "arena"
+
+
+def is_arena_instance(name: str | None) -> bool:
+    """The arena server and any ``arena-<tag>`` copy of it host the lobby.
+
+    The mod reads the same rule from ``-Dmclab.instance`` (``ArenaRuntime.hostsLobby``),
+    so a thread can run its own arena server beside the shared one."""
+    return bool(name) and (
+        name == ARENA_INSTANCE or name.startswith(ARENA_INSTANCE + "-")
+    )
 
 
 @dataclass(frozen=True)
