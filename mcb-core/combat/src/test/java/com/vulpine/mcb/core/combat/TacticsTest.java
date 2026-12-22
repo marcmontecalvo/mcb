@@ -148,6 +148,21 @@ class TacticsTest {
     }
 
     @Test
+    void aRavagerIsMetBehindTheShieldAlreadyOnTheArm() {
+        // a dressed bot wears its shield in the off hand, so none is left in the bag
+        Inventory bag = inv("iron_sword");
+        Inventory held = new Inventory(bag.counts(), bag.freeSlots(), bag.uses(), bag.stacks(),
+            new Stack(Inventory.OFFHAND_SLOT, M + "shield", 1));
+        Plan t = tactic("ravager", held);
+        assertFalse(t.avoids());
+        assertEquals(Style.MELEE, style(t));
+        assertEquals(M + "iron_sword", t.weapon());
+        Inventory torch = new Inventory(bag.counts(), bag.freeSlots(), bag.uses(), bag.stacks(),
+            new Stack(Inventory.OFFHAND_SLOT, M + "torch", 1));
+        assertTrue(tactic("ravager", torch).avoids());
+    }
+
+    @Test
     void aRavagerIsMetBehindAShieldWhenTheBotCarriesOne() {
         Plan t = tactic("ravager", inv(64, "iron_sword", "iron_axe", "bow", "shield"));
         assertEquals(Style.MELEE, style(t));

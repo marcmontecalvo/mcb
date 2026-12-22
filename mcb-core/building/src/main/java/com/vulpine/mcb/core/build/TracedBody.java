@@ -51,7 +51,7 @@ final class TracedBody implements Body {
         // a creative player's block palette: every item the build places, and nothing taking a slot
         Map<String, Integer> counts = new java.util.HashMap<>(real.counts());
         for (String item : free) counts.put(item, CREATIVE_STACK);
-        return new Inventory(counts, Math.max(real.freeSlots(), 1), real.uses(), real.stacks());
+        return new Inventory(counts, Math.max(real.freeSlots(), 1), real.uses(), real.stacks(), real.offhand());
     }
     @Override public Vitals vitals() { return inner.vitals(); }
     @Override public boolean busy() { return inner.busy(); }

@@ -54,9 +54,11 @@ public final class Tactics {
     /**
      * What is held, read against one target: how many of each, the wear of each, and the enchantments of the better-
      * enchanted stack of each weapon (the one worth wielding against this foe). Every hit a choice weighs comes from here.
+     *
+     * @param shield whether there is a shield to fight behind, in the bag or already on the arm
      */
     private record Kit(Map<String, Integer> counts, Map<String, List<Integer>> wear, Map<String, Map<String, Integer>> enchants,
-                       Foe foe) {
+                       Foe foe, boolean shield) {
         static Kit of(Inventory inventory, Foe foe) {
             Map<String, Map<String, Integer>> best = new HashMap<>();
             for (Inventory.Stack s : inventory.stacks()) {
@@ -65,13 +67,13 @@ public final class Tactics {
                 Map<String, Integer> have = best.get(s.item());
                 if (have == null || Weapons.hit(w, s.enchantments(), foe) > Weapons.hit(w, have, foe)) best.put(s.item(), s.enchantments());
             }
-            return new Kit(inventory.counts(), inventory.uses(), best, foe);
+            return new Kit(inventory.counts(), inventory.uses(), best, foe, inventory.holds(SHIELD));
         }
 
         Kit without(String item) {
             Map<String, Integer> others = new HashMap<>(counts);
             others.remove(item);
-            return new Kit(others, wear, enchants, foe);
+            return new Kit(others, wear, enchants, foe, shield);
         }
 
         Map<String, Integer> on(Weapon w) {
@@ -464,7 +466,7 @@ public final class Tactics {
             }
             case SHIELDED -> {
                 // melee behind the off-hand shield: each strike drops it, so the swing weapon with the fewest hits
-                if (kit.counts().getOrDefault(SHIELD, 0) <= 0) return null;
+                if (!kit.shield()) return null;
                 Weapon w = fewestHits(kit, SWING_KINDS, Profiles.health(target));
                 return w == null ? null : new Plan(w.item(), tac(Style.MELEE, true, true));
             }

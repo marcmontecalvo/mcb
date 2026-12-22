@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.sim;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -374,6 +375,18 @@ class SimInventoryTest {
         assertEquals(10, inv.at(1).count());
         assertEquals(10, inv.count(STONE), "the live inventory snapshot leaves the offhand out");
         assertEquals(35, inv.freeSlots());
+    }
+
+    @Test
+    void theSnapshotNamesTheOffhandApartFromTheBag() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        assertNull(inv.snapshot().offhand());
+        inv.putOffhand("minecraft:shield", 1);
+        var seen = inv.snapshot();
+        assertEquals("minecraft:shield", seen.offhand().item());
+        assertEquals(0, seen.count("minecraft:shield"), "worn, so not stock to spend");
+        assertTrue(seen.holds("minecraft:shield"));
+        assertEquals(36, seen.freeSlots());
     }
 
     @Test

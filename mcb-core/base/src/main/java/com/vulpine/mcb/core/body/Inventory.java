@@ -13,8 +13,14 @@ import java.util.TreeMap;
  *
  * @param uses for items that wear (tools, weapons): the uses each piece has left, most first. A body
  *     that does not know the wear of what it carries leaves this empty
+ * @param offhand what the off hand holds (a worn shield, a totem), or null when it is empty or not known. It is not
+ *     part of {@code counts}, {@code uses}, {@code stacks} or {@code freeSlots}: those are the bag, the stock a job may spend
  */
-public record Inventory(Map<String, Integer> counts, int freeSlots, Map<String, List<Integer>> uses, List<Stack> stacks) {
+public record Inventory(Map<String, Integer> counts, int freeSlots, Map<String, List<Integer>> uses, List<Stack> stacks,
+        Stack offhand) {
+    /** The game's slot number for the off hand. */
+    public static final int OFFHAND_SLOT = 40;
+
     /**
      * One occupied slot: what a body reads to choose food and potions. {@code potion} (a registry id, null when it
      * names none) and {@code effects} are set for a potion, a splash or lingering one and a tipped arrow.
@@ -68,6 +74,11 @@ public record Inventory(Map<String, Integer> counts, int freeSlots, Map<String, 
         stacks = Collections.unmodifiableList(bySlot);
     }
 
+    /** With the off hand empty or not known. */
+    public Inventory(Map<String, Integer> counts, int freeSlots, Map<String, List<Integer>> uses, List<Stack> stacks) {
+        this(counts, freeSlots, uses, stacks, null);
+    }
+
     /** With no slots known. */
     public Inventory(Map<String, Integer> counts, int freeSlots, Map<String, List<Integer>> uses) {
         this(counts, freeSlots, uses, List.of());
@@ -88,6 +99,11 @@ public record Inventory(Map<String, Integer> counts, int freeSlots, Map<String, 
 
     public boolean has(String item, int n) {
         return count(item) >= n;
+    }
+
+    /** Whether the body has {@code item} at all: in the bag or already in the off hand. */
+    public boolean holds(String item) {
+        return count(item) > 0 || offhand != null && offhand.item().equals(item);
     }
 
     /** The uses left in each piece of {@code item}, most first; empty for what does not wear or is not known. */

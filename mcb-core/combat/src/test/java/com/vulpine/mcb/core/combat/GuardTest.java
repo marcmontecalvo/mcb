@@ -591,4 +591,15 @@ class GuardTest {
         GuardAction action = sit().seen(mob(), mobAt(2.5, "near")).inventory(kit("iron_sword")).decide();
         assertEquals(List.of("near", mob().uuid()), uuids(action.threats()));
     }
+
+    @Test
+    void aRavagerIsFoughtWithTheShieldAlreadyOnTheArm() {
+        Map<String, Integer> bag = Map.of(M + "iron_sword", 1);
+        Inventory bare = new Inventory(bag, 10);
+        Inventory armed = new Inventory(bag, 10, Map.of(), List.of(), new Inventory.Stack(Inventory.OFFHAND_SLOT, M + "shield", 1));
+        assertNotEquals(Kind.FIGHT, sit().seen(mob("ravager")).inventory(bare).decide().kind());
+        GuardAction action = sit().seen(mob("ravager")).inventory(armed).decide();
+        assertEquals(Kind.FIGHT, action.kind());
+        assertEquals(Style.MELEE, action.tactic().style());
+    }
 }

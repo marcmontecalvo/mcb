@@ -716,7 +716,7 @@ final class GatherWorker implements Route {
         if (kept.isEmpty()) return inventory;
         var counts = new LinkedHashMap<>(inventory.counts());
         kept.forEach(batch -> counts.merge(batch.result, batch.output(), Integer::sum));
-        return new Inventory(counts, inventory.freeSlots(), inventory.uses());
+        return new Inventory(counts, inventory.freeSlots(), inventory.uses(), List.of(), inventory.offhand());
     }
 
     /** Starts what was chosen; else notes what stands in its way. */

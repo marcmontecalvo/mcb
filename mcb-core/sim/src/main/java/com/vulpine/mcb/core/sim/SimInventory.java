@@ -274,7 +274,8 @@ public final class SimInventory {
         }
         List<Inventory.Stack> slots = new ArrayList<>();
         for (int i = 0; i < cells.length; i++) if (cells[i] != null) slots.add(new Inventory.Stack(i, cells[i].item(), cells[i].count()));
-        return new Inventory(contents(), freeSlots(), uses, slots); // the sim holds no potions: no potion or effects
+        Inventory.Stack arm = offhand == null ? null : new Inventory.Stack(Inventory.OFFHAND_SLOT, offhand.item(), offhand.count());
+        return new Inventory(contents(), freeSlots(), uses, slots, arm); // the sim holds no potions: no potion or effects
     }
 
     /** Fills the partial stacks of the item in {@code order}, then the empty slots in it; returns how many fit. */
