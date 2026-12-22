@@ -32,10 +32,10 @@ public final class LungeLogicTest {
         // --- a jab that carries the body inside the spear's own reach is a chain: the next jab is in reach
         check(LungeLogic.jab(view(4.4, 1)), "L1 from 4.4 ends at 3.4: chains");
         check(LungeLogic.jab(view(3.2, 1)), "L1 from 3.2 ends at 2.2: still in reach");
-        // ... one that carries it past the end of the reach is withheld, and the body closes or backs to the band
-        check(!LungeLogic.jab(view(2.6, 3)), "L3 from 2.6 would end inside the target");
-        check(!LungeLogic.jab(view(3.9, 3)), "L3 from 3.9 ends at 0.9: past it");
-        check(LungeLogic.jab(view(4.1, 3)), "L3 from 4.1 ends at 1.1: the melee weapon or back step takes it");
+        // a push that would end inside the target is still thrown: the target stops the body where it stands
+        check(LungeLogic.jab(view(2.6, 3)), "L3 from 2.6: the target stops the body");
+        check(LungeLogic.jab(view(3.9, 3)), "L3 from 3.9: thrown (live: 127 withheld jabs, lancer lost 6 of 6)");
+        check(LungeLogic.jab(view(4.1, 3)), "L3 from 4.1: thrown");
         // a hungry body gets no push, so any jab in reach is plain and kept
         check(LungeLogic.jab(new LungeLogic.View(2.6, 3, 6, false, false, false, false)), "no push: plain jab");
 

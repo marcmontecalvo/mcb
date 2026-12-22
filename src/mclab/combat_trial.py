@@ -22,6 +22,7 @@ import json
 import math
 import re
 import statistics
+import sys
 import time
 from collections import Counter
 from datetime import UTC, datetime
@@ -379,6 +380,8 @@ def scene(
     out = {
         "surface": True,
         "clear": CLEAR,
+        # only the summoned mobs fight: run_matrix puts natural spawning back on
+        "natural_spawns": "off",
         "clear_inventory": True,
         "heal": True,
         "time": time if stage is None else TIMES[stage.time],
@@ -1113,6 +1116,14 @@ def _clear_weather(client, stage: Stage | None) -> None:
         pass
 
 
+def _restore_spawns(client) -> None:
+    """Put natural spawning back on after a run (every trial turns it off)."""
+    try:
+        client.trial({"natural_spawns": "on"})
+    except Exception as exc:  # noqa: BLE001 - said, since the world keeps the rule
+        print(f"natural spawning was not put back on: {exc}", file=sys.stderr)
+
+
 def _release(client, added, staged: bool) -> None:
     """Take out the bots the run added and restore a built scene."""
     for name in added:
@@ -1217,6 +1228,7 @@ def run_matrix(
     finally:
         if weathered:  # a run stopped mid-cell leaves no weather behind
             _clear_weather(client, stage)
+        _restore_spawns(client)
         _release(client, added, stage is not None and stage.scene is not None)
     if ladder is not None:
         from mclab import combat_ladder

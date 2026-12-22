@@ -360,6 +360,8 @@ class SeriesDriverTest {
         driver.step(field.jobOf("MCBot"), SeriesSpecTest.json("{'action':'fight','weapon':'mace','target_type':'player','smash_given_up':'missed'}"));
         driver.step(field.jobOf("MCBot"), SeriesSpecTest.json("{'action':'fight','weapon':'mace','target_type':'player','smash_given_up':'missed'}"));
         driver.step(field.jobOf("MCBot"), SeriesSpecTest.json("{'action':'fight','weapon':'mace','target_type':'player','fly_log':[{'ended':'missed','struck':false,'strike_trace':'a'},{'ended':'done','struck':true}]}"));
+        driver.step(field.jobOf("MCBot"), SeriesSpecTest.json("{'action':'fight','weapon':'diamond_spear','target_type':'player','lance':{'charge':12,'jab':30},'charge_log':[{'tick':9,'dealt':11.0},{'tick':40,'dealt':8.0}]}"));
+        driver.step(field.jobOf("MCBot"), SeriesSpecTest.json("{'action':'fight','weapon':'diamond_spear','target_type':'player','lance':{'jab':5}}"));
         field.over("MCBot", Field.Job.SUCCEEDED, null, "{'kills':1,'hits':1,'damage':1}");
         field.match.addProperty("state", "won");
         seconds(1);
@@ -377,6 +379,9 @@ class SeriesDriverTest {
         assertEquals(2, abilities.get("smash_given_up_missed").getAsInt());
         assertEquals(1, abilities.get("flight_ended_missed").getAsInt());
         assertEquals(1, abilities.get("flight_ended_done").getAsInt());
+        assertEquals(12, abilities.get("lance_charge").getAsInt());
+        assertEquals(35, abilities.get("lance_jab").getAsInt());
+        assertEquals(2, abilities.get("charge_hits").getAsInt());
         assertEquals(2, row.getAsJsonArray("flights").size());
         var respawns = row.getAsJsonObject("respawns");
         assertEquals("fixed", text(respawns, "mode"));

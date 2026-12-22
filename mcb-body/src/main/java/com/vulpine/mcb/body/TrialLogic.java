@@ -19,23 +19,25 @@ final class TrialLogic {
 
     static final int MAX_CLEAR = 48, MAX_COUNT = 256, MAX_GIVE = 36, MAX_SUMMON = 8, MAX_OFFSET = 32;
     static final Set<String> FIELDS = Set.of("clear", "clear_inventory", "heal", "time", "give", "summon", "surface",
-            "wear", "scene", "dimension", "weather", "difficulty");
+            "wear", "scene", "dimension", "weather", "difficulty", "natural_spawns");
     /**
      * Staging the ladder names. Only the first dimension is built, the rest are refused as not built yet. Every
      * weather and difficulty is built: the host applies it the operator's way (command(), run through the server).
      */
     static final List<String> DIMENSIONS = List.of("overworld", "the_nether", "the_end"),
-            WEATHERS = List.of("clear", "rain", "thunder"), DIFFICULTIES = List.of("normal", "hard");
+            WEATHERS = List.of("clear", "rain", "thunder"), DIFFICULTIES = List.of("normal", "hard"),
+            NATURAL_SPAWNS = List.of("off", "on");
     static final String NOT_BUILT = "scene_not_built_yet";
     /** How long a staged weather is held (the command's ticks, its largest): a trial's weather outlasts the cell. */
     static final int WEATHER_TICKS = 1_000_000;
 
     /**
-     * The server command that stages a weather or a difficulty, as an operator types it. Built from a fixed word
+     * The server command that stages a weather, a difficulty or natural spawning, as an operator types it. Built from a fixed word
      * list only, never from the request's text, so no request can run any other command.
      */
     static String command(String field, String value) {
         if (field.equals("difficulty") && DIFFICULTIES.contains(value)) return "difficulty " + value;
+        if (field.equals("natural_spawns") && NATURAL_SPAWNS.contains(value)) return "gamerule spawn_mobs " + value.equals("on");
         if (field.equals("weather") && WEATHERS.contains(value)) return "weather " + value + " " + WEATHER_TICKS;
         throw bad();
     }
@@ -77,9 +79,11 @@ final class TrialLogic {
      * scene: a TrialScene.BUILT preset built around the body (the body's last scene is put back first), or
      * "none" to put the last one back and build nothing; null leaves scenes alone.
      * weather, difficulty: a WEATHERS / DIFFICULTIES name set before anything is summoned; null leaves the world's.
+     * naturalSpawns: "off" keeps the world from adding mobs to the fight, "on" puts it back; null leaves the rule.
      */
     record Trial(int clear, boolean clearInventory, boolean heal, Integer time, List<Give> give, List<Summon> summon,
-                 boolean surface, boolean wear, String scene, String weather, String difficulty) {}
+                 boolean surface, boolean wear, String scene, String weather, String difficulty,
+                 String naturalSpawns) {}
 
     /**
      * The feet y of a summon: dy above its column's ground (the first free cell over the top block) with
@@ -196,9 +200,11 @@ final class TrialLogic {
         }
         String scene = scene(request);
         staging(request, "dimension", DIMENSIONS);
-        String weather = named(request, "weather", WEATHERS), difficulty = named(request, "difficulty", DIFFICULTIES);
+        String weather = named(request, "weather", WEATHERS), difficulty = named(request, "difficulty", DIFFICULTIES),
+                naturalSpawns = named(request, "natural_spawns", NATURAL_SPAWNS);
         return new Trial(clear, flag(request, "clear_inventory"), flag(request, "heal"), time, List.copyOf(give),
-                List.copyOf(summon), flag(request, "surface"), flag(request, "wear"), scene, weather, difficulty);
+                List.copyOf(summon), flag(request, "surface"), flag(request, "wear"), scene, weather, difficulty,
+                naturalSpawns);
     }
 
     private static String text(JsonObject o, String key) {

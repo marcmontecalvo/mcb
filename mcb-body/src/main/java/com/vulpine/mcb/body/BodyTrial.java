@@ -154,6 +154,8 @@ final class BodyTrial {
             out.put("surface", ground);
         }
         if (trial.scene() != null) out.put("scene", scene(player, feet, trial.scene()));
+        // before the clear: nothing new walks in between the clear and the summon
+        if (trial.naturalSpawns() != null) out.put("natural_spawns", stageNaturalSpawns(server, trial.naturalSpawns()));
         if (trial.clear() > 0) out.put("cleared", clear(player, trial.clear()));
         if (trial.clearInventory()) player.getInventory().clearContent();
         int given = give(player, stacks);  // a trial that does not fit is a bad setup
@@ -205,6 +207,14 @@ final class BodyTrial {
         operate(server, "difficulty", name);
         var now = server.getWorldData().getDifficulty().getSerializedName();
         if (!now.equals(name)) throw new BodyActions.Fail("difficulty_not_set");
+        return now;
+    }
+
+    /** Natural spawning set with the server's gamerule command; what the rule holds afterwards is checked. */
+    private static String stageNaturalSpawns(MinecraftServer server, String name) {
+        operate(server, "natural_spawns", name);
+        String now = server.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.SPAWN_MOBS) ? "on" : "off";
+        if (!now.equals(name)) throw new BodyActions.Fail("natural_spawns_not_set");
         return now;
     }
 

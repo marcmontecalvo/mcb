@@ -4,8 +4,9 @@ package com.vulpine.mcb.body;
  * The spear's Lunge enchant on a jab (pure). After a jab the game pushes the body forward 0.458 x level in a
  * tick; measured in docs/MOVEMENT_MEASUREMENTS.md it carries the body 1.0 / 2.01 / 3.02 blocks at levels 1 to 3
  * (top speed 9.16 x level b/s). It does nothing while hungry (food under 7), in water, gliding or riding.
- * The push closes distance in a chain (jab, land inside reach, jab again) as long as it does not carry the body
- * through the target, or, against a creeper, inside its fuse.
+ * The push closes distance in a chain (jab, land inside reach, jab again). Only a creeper changes the jab: the push is
+ * withheld when it would carry the body inside the fuse. Overshooting any other target costs
+ * less than not attacking, so a jab is never withheld for it (a Lunge 3 spear used to hold fire at anything under 4 blocks, 127 holds to 7 lunges live).
  */
 final class LungeLogic {
     private LungeLogic() { }
@@ -34,8 +35,8 @@ final class LungeLogic {
     /** Whether to throw the jab now: a push that would carry the body through the target is withheld. */
     static boolean jab(View view) {
         if (!fires(view.level(), view.food(), view.inWater(), view.gliding(), view.riding())) return true;
-        double end = view.eye() - blocks(view.level());
-        return end >= (view.creeper() ? CREEPER_END_MIN : END_MIN);
+        if (!view.creeper()) return true;  // overshooting costs less than not attacking
+        return view.eye() - blocks(view.level()) >= CREEPER_END_MIN;
     }
 
     /** The lone spear's keep band {min, max}, pushed out so the jab's push ends in reach, inside the spear's reach. */

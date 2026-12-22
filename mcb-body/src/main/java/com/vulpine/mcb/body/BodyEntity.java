@@ -810,7 +810,7 @@ final class BodyEntity {
             int lunge = lungeLevel(player, player.getMainHandItem());
             boolean pushes = LungeLogic.fires(lunge, player.getFoodData().getFoodLevel(), player.isInWater(),
                     player.isFallFlying(), player.isPassenger());
-            if (pushes) {  // the Lunge push ends the jab inside reach: hold the band out past the carry
+            if (pushes && target instanceof net.minecraft.world.entity.monster.Creeper) {  // the push must not end inside the fuse: hold the band out past the carry
                 var band = LungeLogic.band(lunge, keepMin, keepMax);
                 keepMin = band[0]; keepMax = band[1];
             }
