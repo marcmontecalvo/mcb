@@ -225,12 +225,14 @@ def test_extras_carry_script_pitch_and_lift():
     assert rm.scenario_extras(entry) == {
         "script": {"elytra": True},
         "pitch": 90,
+        "yaw": 0,
         "lift": 30,
         "radius": 0,
     }
     assert rm.scenario_extras(rm.SCENARIOS["walk"]) == {
         "script": {},
         "pitch": 0,
+        "yaw": 0,
         "lift": 0,
         "radius": 0,
     }

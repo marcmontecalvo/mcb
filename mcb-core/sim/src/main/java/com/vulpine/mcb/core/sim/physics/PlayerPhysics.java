@@ -259,6 +259,7 @@ public final class PlayerPhysics extends Mover {
         yaw += controls.turn();
         pitch = Math.clamp(pitch + controls.tilt(), -90, 90);
         sneaking = controls.sneak();
+        boolean waterLastTick = inWater();
         waterDepth = world().waterOver(box());
         lavaDepth = world().lavaOver(box());
         // Entity.baseTick: lava takes half of the fall being carried, every tick in it
@@ -267,9 +268,12 @@ public final class PlayerPhysics extends Mover {
         wasWasEyeUnder = wasEyeUnder;
         wasEyeUnder = eyeUnder;
         eyeUnder = eyeInWater();
-        // the client's input stage: use, sneak and crawl slow the keys, and a sprint ends on a wall, hunger or wading
+        // the client's input stage: use, sneak and crawl slow the keys, and a sprint ends on a wall, hunger or wading.
+        // It reads the water flag as the last tick left it: a move that ends in water raises it at once
+        // (Entity.checkFallDamage), one that ends out of water only drops it on the next tick's own look
+        boolean wadingAtKeys = waterLastTick || inWater();
         var keys = InputStage.apply(new InputStage.State(controls.forward(), controls.strafe(), sneaking || crouchedByFit, controls.sprint(), crawling || crawledByFit, keysUsing,
-                false, InputStage.sneakSpeed(swiftSneak), food, potions.blind(), false, inWater(), wasWasEyeUnder, sprinting, horizontalCollision(), swimming));
+                false, InputStage.sneakSpeed(swiftSneak), food, potions.blind(), false, wadingAtKeys, wasWasEyeUnder, sprinting, horizontalCollision(), swimming));
         keysUsing = using; // the keys are read before the tick's item use: it slows them from the next tick
         sprinting = keys.sprint();
         swimming = sprinting && inWater() && (swimming || wasWasEyeUnder);

@@ -17,8 +17,13 @@ def swims():
         "water-swim-sprint": on(
             deep, [hold(IDLE), hold(90, forward=1, sprint=True), hold(IDLE)]
         ),
-        # The bank stands two blocks above the water's top cells.
+        # out over the floor, which stands just above the surface
         "water-exit-jump": on(
+            {"place": pool(3, 3, 7)},
+            [hold(IDLE), hold(80, forward=1, jump=True), hold(IDLE)],
+        ),
+        # two blocks over the floor: swimming into it never gets the body out
+        "water-wall-too-high": on(
             {"place": pool(3, 3, 7) + box("minecraft:stone", (-2, 2), (0, 1), (8, 12))},
             [hold(IDLE), hold(80, forward=1, jump=True), hold(IDLE)],
         ),
@@ -34,14 +39,11 @@ def bubble_glide():
         pit(6, "minecraft:soul_sand")
         + box("minecraft:bubble_column[drag=false]", (-1, 1), (-6, -1), (3, 5))
     )  # fmt: skip
-    presses = [
-        step
-        for _ in range(30)
-        for step in (hold(1, forward=1, jump=True), hold(1, forward=1))
-    ]
+    presses = [step for _ in range(30) for step in (hold(1, jump=True), hold(1))]
     return {
         "setup": {"place": column, "equip": ELYTRA},
-        "play": [hold(IDLE), hold(20, forward=1), *presses, hold(40)],
+        # coast off the lip and into the column before the first press
+        "play": [hold(IDLE), hold(18, forward=1), hold(12), *presses, hold(40)],
         "script": {"elytra": True},
     }
 
@@ -50,6 +52,11 @@ def chains():
     ladder = "minecraft:ladder[facing=north,waterlogged={}]"
     return {
         "chain-sprint-jump-water-bank": on(
+            {"place": pool(3, 4, 8)},
+            [hold(IDLE), hold(70, **SPRINT_JUMP), hold(IDLE)],
+        ),
+        # a block over the floor: the sprint dies against it and the body floats there
+        "chain-sprint-jump-water-wall": on(
             {"place": pool(3, 4, 8) + box("minecraft:stone", (-2, 2), (0, 0), (9, 14))},
             [hold(IDLE), hold(70, **SPRINT_JUMP), hold(IDLE)],
         ),

@@ -95,11 +95,13 @@ def scenario_parts(entry):
 
 
 def scenario_extras(entry):
-    """What a scenario adds beyond setup and holds: the header ``script`` setup, the start ``pitch`` and the ``lift`` in blocks."""
+    """What a scenario adds beyond setup and holds: the header ``script`` setup, the start ``yaw`` and ``pitch`` and the ``lift`` in blocks."""
     entry = entry if isinstance(entry, dict) else {}
     return {
         "script": dict(entry.get("script", {})),
         "pitch": entry.get("pitch", 0),
+        # always sent: the lab's home teleport keeps whatever yaw the last scene left
+        "yaw": entry.get("yaw", 0),
         "lift": entry.get("lift", 0),
         "radius": entry.get("radius", 0),
     }
@@ -259,6 +261,7 @@ def main() -> int:
                     play=absolute_play(play, args.start),
                     script=extras["script"],
                     pitch=extras["pitch"],
+                    yaw=extras["yaw"],
                     radius=capture_radius(setup, extras["radius"] or args.radius),
                     down=capture_down(setup, extras["lift"]),
                     note=name,

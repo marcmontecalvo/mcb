@@ -24,6 +24,8 @@ CATALOGUE = (
     "chain-honey-slide-water",
     "chain-bubble-glide",
     "chain-water-ladder-out",
+    "water-wall-too-high",
+    "chain-sprint-jump-water-wall",
 )
 
 
@@ -73,13 +75,23 @@ def test_swimming_has_a_long_deep_pool():
     assert any(step.get("sprint") for step in held("water-swim-sprint"))
 
 
-def test_the_exit_jump_bank_is_two_blocks_above_the_water():
-    bank = [
-        c["offset"]
-        for c in chains.SCENARIOS["water-exit-jump"]["setup"]["place"]
+def raised(name):
+    """Heights of the stone placed above the floor."""
+    return {
+        c["offset"][1]
+        for c in chains.SCENARIOS[name]["setup"]["place"]
         if c["state"] == "minecraft:stone" and c["offset"][1] >= 0
-    ]
-    assert {y for _, y, _ in bank} == {0, 1}
+    }
+
+
+def test_the_exit_banks_are_the_floor_itself():
+    # a swimmer rises to the surface, just under the floor's top: higher holds them in
+    assert raised("water-exit-jump") == raised("chain-sprint-jump-water-bank") == set()
+
+
+def test_the_walls_are_too_high_to_leave_the_water_over():
+    assert raised("water-wall-too-high") == {0, 1}
+    assert raised("chain-sprint-jump-water-wall") == {0}
 
 
 def test_the_bubble_glide_wears_wings_and_presses_jump_after_the_column():
@@ -88,6 +100,8 @@ def test_the_bubble_glide_wears_wings_and_presses_jump_after_the_column():
     assert entry["setup"]["equip"] == items.ELYTRA
     presses = [step for step in entry["play"] if step.get("jump")]
     assert len(presses) >= 20 and all(step["ticks"] == 1 for step in presses)
+    # walking on would carry the body over the column before it lifts them
+    assert not any(step.get("forward") for step in presses)
     assert "minecraft:bubble_column[drag=false]" in states("chain-bubble-glide")
 
 
