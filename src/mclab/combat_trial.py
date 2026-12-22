@@ -29,11 +29,13 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 M = "minecraft:"
-CLEAR = 24  # blocks around the bot cleared of mobs, drops and earlier trial mobs
 # A trial's mobs left alive (an escape, a timeout, a death) are cleared at once and
 # again before a walk back: live, a skeleton a spear escaped from shot the bot dead
 # on its way to the next scene. The body clears trial mobs anywhere loaded.
 CLEANUP = 48
+# Staging clears as far: spawning is off by then, but mobs from before the run stay in
+# the world, and one inside the range it notices a player from joins the fight.
+CLEAR = CLEANUP
 DISTANCE = 8  # the mob is summoned about this far from the bot, in its sight
 DAY = 6000  # noon: no natural spawns joining in
 POLL = 5.0  # seconds per events long-poll
