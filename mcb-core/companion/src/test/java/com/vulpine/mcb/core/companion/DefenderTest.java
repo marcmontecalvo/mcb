@@ -200,6 +200,14 @@ class DefenderTest {
     }
 
     @Test
+    void anEscapeThatChoseToGlideOrdersTheGlidedEscapeEvenWithAPearlHeld() {
+        body.onCall(settle("escape", h -> h.done("")));
+        GuardAction glided = new GuardAction(Kind.ESCAPE, "why", null, null, null, null, null, List.of(ZOMBIE), null, true, true);
+        step(glided, 5);
+        assertEquals(com.vulpine.mcb.core.body.EscapeOrder.GLIDED, body.calls().getFirst().args().getFirst());
+    }
+
+    @Test
     void anEscapeReportsItsOutcome() {
         body.onCall(settle("escape", h -> h.done("")));
         Map<String, Object> out = step(action(Kind.ESCAPE, null, null), 5);

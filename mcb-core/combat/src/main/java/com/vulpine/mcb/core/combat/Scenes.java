@@ -112,7 +112,7 @@ public final class Scenes {
     }
 
     /** The open blocks over the body's head, counted from the second above its feet, up to {@code cap}: an unknown cell ends them. */
-    private static double room(WorldView view, Cell self, Burrow.Knowledge knowledge, double cap) {
+    public static double room(WorldView view, Cell self, Burrow.Knowledge knowledge, double cap) {
         ReachWorld world = new ReachWorld(view, knowledge.shapes(), knowledge.blocks());
         int room = 0;
         for (int y = self.y() + 2; room < cap + 1; y++, room++) {

@@ -203,6 +203,8 @@ class BodySurfaceTest {
         assertThrows(IllegalArgumentException.class, () -> new ThrowAt(ThrowAt.Kind.POINT, "u", 0, 0, 0));
         assertThrows(IllegalArgumentException.class, () -> new EscapeOrder(0, 16, 200));
         assertThrows(IllegalArgumentException.class, () -> new EscapeOrder(24, 16, 0));
+        assertTrue(EscapeOrder.GLIDED.glide() && !EscapeOrder.GLIDED.pearl());
+        assertFalse(EscapeOrder.DEFAULT.glide() || EscapeOrder.PEARLED.glide());
     }
 
     @Test

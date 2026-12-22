@@ -21,7 +21,7 @@ final class EscapeLogic {
     static final int[] DX = {1, 1, 0, -1, -1, -1, 0, 1};
     static final int[] DZ = {0, 1, 1, 1, 0, -1, -1, -1};
 
-    record Params(int radius, int clear, int maxTicks, boolean pearl) {}
+    record Params(int radius, int clear, int maxTicks, boolean pearl, boolean glide) {}
 
     private static boolean flag(JsonObject request, String key) {
         if (!request.has(key)) return false;
@@ -51,7 +51,7 @@ final class EscapeLogic {
         int radius = integer(request, "radius", DEFAULT_RADIUS, 4, 32);
         int clear = integer(request, "clear", DEFAULT_CLEAR, 4, 32);
         if (clear > radius) throw new BodyActions.Fail("bad_request");
-        return new Params(radius, clear, integer(request, "max_ticks", DEFAULT_MAX_TICKS, 20, 1200), flag(request, "pearl"));
+        return new Params(radius, clear, integer(request, "max_ticks", DEFAULT_MAX_TICKS, 20, 1200), flag(request, "pearl"), flag(request, "glide"));
     }
 
     /**

@@ -39,6 +39,9 @@ final class EscapeTask implements BodyEntity.Task {
     private Vec3 lastPos;
     /** The mobs knocked off with wind charges. */
     private final WindPusher pusher;
+    /** The glide lift-off while it runs, the one that ended (for the result), and why a lift did not start or gave up. */
+    private GlideBoostTask lift, lifted;
+    private String liftWhy;
 
     private EscapeTask(long sequence, EscapeLogic.Params params, Function<ServerPlayer, RouteGeometry.Reader> reader,
                        double x, double z) {
@@ -48,13 +51,44 @@ final class EscapeTask implements BodyEntity.Task {
 
     static EscapeTask start(ServerPlayer player, JsonObject request, long sequence,
                             Function<ServerPlayer, RouteGeometry.Reader> reader) {
-        return new EscapeTask(sequence, EscapeLogic.parse(request), reader, player.getX(), player.getZ());
+        var task = new EscapeTask(sequence, EscapeLogic.parse(request), reader, player.getX(), player.getZ());
+        if (task.params.glide()) task.liftOff(player);
+        return task;
+    }
+
+    /**
+     * The glide escape: lift off on wind charges thrown low behind the body (GlideBoostTask), heading away from the
+     * nearest hostile. A body without wings or charges just runs (the choice only asks when it holds both), and a
+     * lift that gives up (too low, a roof) hands over to the run on the ground.
+     */
+    private void liftOff(ServerPlayer player) {
+        LivingEntity nearestFoe = null;
+        for (Entity e : player.level().getEntities(player, player.getBoundingBox().inflate(params.radius(), FightLogic.MAX_DY, params.radius()))) {
+            if (!(e instanceof LivingEntity living) || !living.isAlive() || !Hostiles.isHostile(BodyEntity.typeId(e))) continue;
+            if (nearestFoe == null || player.distanceToSqr(e) < player.distanceToSqr(nearestFoe)) nearestFoe = living;
+        }
+        var lifting = new JsonObject();
+        if (nearestFoe != null) lifting.addProperty("yaw", FightLogic.yaw(player.getX() - nearestFoe.getX(), player.getZ() - nearestFoe.getZ()));
+        try {
+            lift = GlideBoostTask.start(player, lifting, sequence);
+        } catch (BodyActions.Fail fail) {
+            liftWhy = fail.getMessage();
+        }
     }
 
     @Override public String name() { return "escape"; }
     @Override public long requestSequence() { return sequence; }
 
     @Override public String step(ServerPlayer player) {
+        if (lift != null) {
+            ticks++;
+            String over = lift.step(player);
+            if (over == null) return null;
+            if (!"done".equals(over)) liftWhy = over;
+            lifted = lift;
+            lift = null;
+            return null;
+        }
         ticks++;
         jump = false;
         lastPos = BodyEntity.tellMove(player, lastPos);
@@ -215,6 +249,7 @@ final class EscapeTask implements BodyEntity.Task {
     }
 
     @Override public BodyRuntime.Controls controls(ServerPlayer player, int tick) {
+        if (lift != null) return lift.controls(player, tick);
         if (!forward && !jump) return null;
         return new BodyRuntime.Controls("native-escape", tick, tick, tick + 2, 2, forward ? 1 : 0, 0, 0, 0, jump,
                 false, sprint && forward, false, false, false, false, player.getInventory().getSelectedSlot());
@@ -228,6 +263,11 @@ final class EscapeTask implements BodyEntity.Task {
         out.put("distance", Math.hypot(player.getX() - startX, player.getZ() - startZ));
         out.put("nearest", Double.isFinite(nearest) ? nearest : null);
         out.put("health", player.getHealth());
+        if (params.glide()) {
+            out.put("glided", lifted != null && liftWhy == null);
+            if (liftWhy != null) out.put("glide_why", liftWhy);
+            if (lifted != null) out.put("glide", lifted.result(player));
+        }
         pusher.report(out);
         return out;
     }

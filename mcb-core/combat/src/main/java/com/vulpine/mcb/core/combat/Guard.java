@@ -84,10 +84,22 @@ public final class Guard {
      * @param outOfReach uuids a hand-to-hand fight found no way to (a ledge): fought only from range
      * @param loyal a carried trident has Loyalty: it is thrown, and comes back
      * @param scene what a wind-charge smash needs that does not depend on the foe ({@link Scenes#base}); {@link Scene#NONE} for none
+     * @param glide wings and sky for a glide-boost escape ({@link Glides}); {@link Glides.Setup#NONE} for none
      */
     public record Situation(Vitals vitals, Point position, List<Sighting> seen, Inventory inventory, String name, Point base,
                             List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,
-                            boolean loyal, Scene scene) {
+                            boolean loyal, Scene scene, Glides.Setup glide) {
+        public Situation {
+            glide = glide == null ? Glides.Setup.NONE : glide;
+        }
+
+        /** A situation whose body has no glide setup. */
+        public Situation(Vitals vitals, Point position, List<Sighting> seen, Inventory inventory, String name, Point base,
+                         List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,
+                         boolean loyal, Scene scene) {
+            this(vitals, position, seen, inventory, name, base, baseWeapons, canBurrow, night, canHeal, outOfReach, loyal, scene,
+                    Glides.Setup.NONE);
+        }
     }
 
     /**
@@ -156,7 +168,11 @@ public final class Guard {
      * A run away: a held ender pearl is thrown when the nearest threat keeps up and the throw gains ground
      * ({@link Pearls#escape}), the rest is the sprint.
      */
-    static GuardAction escape(Situation s, List<Threat> seen, String reason) {
+    static GuardAction escape(Situation s, DefensePolicy policy, List<Threat> seen, String reason) {
+        if (Glides.escape(seen.get(0).distance(), s.vitals().health(), policy.floorHealth(), s.glide(),
+                s.inventory().count("minecraft:wind_charge"))) {
+            return new GuardAction(Kind.ESCAPE, reason + ", gliding off on wind charges", null, null, null, null, null, seen, null, false, true);
+        }
         int pearls = s.inventory().count("minecraft:ender_pearl");
         Pearls.Hop hop = pearls <= 0 ? null
                 : Pearls.escape(seen.get(0).distance(), CHASE_PACE, Pursuit.SPRINT_SPEED / 20.0, s.vitals().health(), pearls);
@@ -179,7 +195,7 @@ public final class Guard {
             if (ally != null) return GuardAction.of(Kind.REGROUP, hurt + ": staying with " + ally.name(), ally.position(), seen);
             if (base != null) return GuardAction.of(Kind.SHELTER, hurt + ": going home", base, seen);
             if (s.canBurrow() && (s.night() || s.canHeal())) return GuardAction.of(Kind.BURROW, hurt + ": hiding in a hole", null, seen);
-            return escape(s, seen, hurt + " and nowhere to hide: running");
+            return escape(s, policy, seen, hurt + " and nowhere to hide: running");
         }
 
         for (Threat t : seen) {
@@ -225,13 +241,13 @@ public final class Guard {
         if (base != null) return GuardAction.of(Kind.SHELTER, unarmed + ": going home", base, seen);
         boolean pressed = pressed(s, seen);
         if (!s.night()) {
-            if (pressed) return escape(s, seen, unarmed + ": running");
+            if (pressed) return escape(s, policy, seen, unarmed + ": running");
             return GuardAction.of(Kind.WALK_AWAY, unarmed + ": walking away", null, seen);
         }
         if (s.canBurrow() && !(seen.get(0).type().equals(CREEPER) && pressed)) {
             return GuardAction.of(Kind.BURROW, unarmed + ": hiding in a hole", null, seen);
         }
-        return escape(s, seen, unarmed + " and nowhere to hide: running");
+        return escape(s, policy, seen, unarmed + " and nowhere to hide: running");
     }
 
     /** Best weapon first, then nearest; a stocked item that is no melee weapon is a fault. */

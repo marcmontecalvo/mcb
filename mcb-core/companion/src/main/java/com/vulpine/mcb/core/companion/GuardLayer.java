@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.combat.Burrow;
 import com.vulpine.mcb.core.combat.DefensePolicy;
+import com.vulpine.mcb.core.combat.Glides;
 import com.vulpine.mcb.core.combat.Guard;
 import com.vulpine.mcb.core.combat.GuardAction;
 import com.vulpine.mcb.core.combat.GuardAction.Kind;
@@ -291,16 +292,27 @@ public final class GuardLayer {
         }
         boolean night = sky.timeOfDay(body) % 24000 >= 12000;
         Scene scene = scene(body, pose, inventory, s);
+        Glides.Setup glide = glide(body, pose, inventory);
         Guard.Situation situation = new Guard.Situation(body.vitals(), at, seen, inventory, null, base, weapons, true, night,
-            s.defender.canHeal(), s.defender.outOfReach(tick), loyal, scene);
+            s.defender.canHeal(), s.defender.outOfReach(tick), loyal, scene, glide);
         GuardAction action = Guard.decide(situation, s.policy);
         // the burrow is planned only when it is the choice, as the Python guard did: a plan per tick is wasted work
         if (action.kind() == Kind.BURROW && !s.defender.canBurrow()) {
             situation = new Guard.Situation(situation.vitals(), at, seen, inventory, null, base, weapons, false, night,
-                situation.canHeal(), situation.outOfReach(), loyal, scene);
+                situation.canHeal(), situation.outOfReach(), loyal, scene, glide);
             action = Guard.decide(situation, s.policy);
         }
         return action;
+    }
+
+    /**
+     * Whether and how high the body could glide off: wings and charges held, and the open sky over its head. The column is
+     * read only when the items are held (the read is not free).
+     */
+    private Glides.Setup glide(Body body, Pose pose, Inventory inventory) {
+        if (!body.winged() || inventory.count("minecraft:wind_charge") < Glides.MIN_CHARGES) return Glides.Setup.NONE;
+        Cell self = new Cell((int) Math.floor(pose.x()), (int) Math.floor(pose.y() + 1e-6), (int) Math.floor(pose.z()));
+        return new Glides.Setup(true, Scenes.room(feeds.apply(body).world(), self, knowledge, Glides.SKY_ROOM));
     }
 
     /**

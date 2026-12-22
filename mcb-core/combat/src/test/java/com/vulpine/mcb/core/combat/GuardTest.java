@@ -86,7 +86,9 @@ class GuardTest {
         Set<String> outOfReach = Set.of();
         boolean loyal;
         Scene scene = Scene.NONE;
+        Glides.Setup glide = Glides.Setup.NONE;
 
+        Sit glide(Glides.Setup v) { glide = v; return this; }
         Sit scene(Scene v) { scene = v; return this; }
         Sit health(double v) { health = v; return this; }
         Sit seen(Sighting... v) { seen = List.of(v); return this; }
@@ -101,7 +103,7 @@ class GuardTest {
 
         Situation build() {
             return new Situation(new Vitals(health, 20, 20, 5), HERE, seen, inventory, "MCBot", base, weapons, canBurrow, night,
-                    canHeal, outOfReach, loyal, scene);
+                    canHeal, outOfReach, loyal, scene, glide);
         }
 
         GuardAction decide() {
@@ -429,6 +431,51 @@ class GuardTest {
                 .inventory(kit("ender_pearl")).decide();
         assertEquals(Kind.ESCAPE, hurt.kind());
         assertFalse(hurt.pearl());
+    }
+
+    private static Inventory glider(int pearls) {
+        Map<String, Integer> counts = new HashMap<>();
+        counts.put(M + "wind_charge", 3);
+        if (pearls > 0) counts.put(M + "ender_pearl", pearls);
+        return new Inventory(counts, 10);
+    }
+
+    private static final Glides.Setup OPEN_SKY = new Glides.Setup(true, Glides.SKY_ROOM);
+
+    @Test
+    void aHurtBotPressedInMeleeTakesOffWhenItHasWingsChargesAndOpenSky() {
+        GuardAction action = sit().seen(mob("zombie", 2.5, "z")).health(4.0).canBurrow(false).canHeal(false)
+                .inventory(glider(0)).glide(OPEN_SKY).decide();
+        assertEquals(Kind.ESCAPE, action.kind());
+        assertTrue(action.glide());
+        assertFalse(action.pearl());
+        assertTrue(action.reason().contains("glid"), action.reason());
+    }
+
+    @Test
+    void aGlideIsPreferredToAPearlWhenBothAreHeldBecauseAHurtBotCannotPayThePearl() {
+        GuardAction action = sit().seen(mob("zombie", 2.5, "z")).health(4.0).canBurrow(false).canHeal(false)
+                .inventory(glider(2)).glide(OPEN_SKY).decide();
+        assertTrue(action.glide());
+        assertFalse(action.pearl(), "a pearl costs 5 health: not at 4");
+    }
+
+    @Test
+    void theGlideIsLeftOutWhenOneOfItsConditionsFails() {
+        Sit base = sit().seen(mob("zombie", 2.5, "z")).health(4.0).canBurrow(false).canHeal(false).inventory(glider(0));
+        assertFalse(base.glide(OPEN_SKY).seen(mob("zombie", 4.5, "z")).decide().glide(), "not yet in melee");
+        assertFalse(base.glide(OPEN_SKY).seen(mob("zombie", 2.5, "z")).health(10.0).decide().glide(), "not hurt");
+        assertFalse(base.glide(new Glides.Setup(true, 3)).seen(mob("zombie", 2.5, "z")).health(4.0).decide().glide(), "roofed");
+        assertFalse(base.glide(new Glides.Setup(false, Glides.SKY_ROOM)).health(4.0).decide().glide(), "no wings");
+        assertFalse(base.glide(OPEN_SKY).inventory(kit("ender_pearl")).decide().glide(), "no wind charges");
+    }
+
+    @Test
+    void aHealthyBotWithBothKeepsThePearlRuleItHad() {
+        GuardAction action = sit().seen(mob("zombie", 2.5, "z")).night(false).health(20.0)
+                .inventory(glider(1)).glide(OPEN_SKY).decide();
+        assertEquals(Kind.ESCAPE, action.kind());
+        assertFalse(action.glide(), "the glide is for a hurt bot only");
     }
 
     @Test
