@@ -59,10 +59,9 @@ final class PearlLanding {
     /** The arc of the pearl thrown with this look, or null when it never strikes within its flight. */
     static Arc fly(ServerPlayer player, float yaw, float pitch) {
         var level = player.level();
-        double yawRad = Math.toRadians(yaw), pitchRad = Math.toRadians(pitch);
-        double vx = -Math.sin(yawRad) * Math.cos(pitchRad) * Pearls.POWER;
-        double vy = -Math.sin(pitchRad) * Pearls.POWER;
-        double vz = Math.cos(yawRad) * Math.cos(pitchRad) * Pearls.POWER;
+        var carried = player.getKnownMovement();
+        double[] v = Pearls.launch(yaw, pitch, new double[] {carried.x, carried.y, carried.z}, player.onGround());
+        double vx = v[0], vy = v[1], vz = v[2];
         Vec3 at = player.getEyePosition().add(0, -Pearls.SPAWN_BELOW_EYE, 0);
         for (int tick = 0; tick < MAX_TICKS; tick++) {
             vy = (vy - Pearls.GRAVITY) * Pearls.DRAG;
@@ -82,11 +81,27 @@ final class PearlLanding {
         var level = player.level();
         var box = player.getBoundingBox().move(lands.subtract(player.position()));
         if (!level.noCollision(player, box)) return false;
-        var feet = BlockPos.containing(lands);
-        if (!level.getFluidState(feet).isEmpty() || !level.getFluidState(feet.above()).isEmpty()) return false;
         var floor = level.clip(new ClipContext(lands, lands.add(0, -FLOOR_REACH, 0), ClipContext.Block.COLLIDER,
                 ClipContext.Fluid.ANY, player));
         if (floor.getType() == HitResult.Type.MISS) return false;
+        // The game shifts a landing a block or so to make the body fit (a measured landing ended 0.8 off the flown
+        // one, in a pond), so the ground around it must be dry too.
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                if (!dry(player, lands.add(dx, 0, dz))) return false;
+            }
+        }
+        return true;
+    }
+
+    /** No water or lava in the body's two blocks at {@code at}, nor in the surface a drop from there ends on. */
+    private static boolean dry(ServerPlayer player, Vec3 at) {
+        var level = player.level();
+        var feet = BlockPos.containing(at);
+        if (!level.getFluidState(feet).isEmpty() || !level.getFluidState(feet.above()).isEmpty()) return false;
+        var floor = level.clip(new ClipContext(at, at.add(0, -FLOOR_REACH, 0), ClipContext.Block.COLLIDER,
+                ClipContext.Fluid.ANY, player));
+        if (floor.getType() == HitResult.Type.MISS) return true;
         return level.getFluidState(BlockPos.containing(floor.getLocation().add(0, -1e-3, 0))).isEmpty()
                 && level.getFluidState(BlockPos.containing(floor.getLocation())).isEmpty();
     }
