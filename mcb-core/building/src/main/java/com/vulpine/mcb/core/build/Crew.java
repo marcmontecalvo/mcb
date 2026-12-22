@@ -75,6 +75,8 @@ final class Crew {
 
     final String jobId;
     final BuildBoard board;
+    /** Every item the template needs to place, which a creative body has in any quantity. */
+    final Set<String> templateItems;
     final BuildContext ctx;
     final BuildOptions options;
     final Deferrals deferrals = new Deferrals();
@@ -188,6 +190,7 @@ final class Crew {
         Set<String> uses = new HashSet<>();
         board.template().cells().values().stream().distinct()
             .forEach(state -> uses.addAll(Materials.cost(state, board.facts()).keySet()));
+        this.templateItems = Set.copyOf(uses);
         this.fallen = new Fallen(ctx.drops(), ctx.reach()::world, gone -> Materials.cost(gone, board.facts()).keySet()
             .stream().filter(uses::contains).toList());
         DropTable drops = GamePack.vanilla().drops();
