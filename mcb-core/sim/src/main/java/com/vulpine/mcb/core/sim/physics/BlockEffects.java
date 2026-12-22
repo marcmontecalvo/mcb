@@ -193,9 +193,13 @@ final class BlockEffects {
     private void bubbles(int x, int y, int z) {
         boolean drag = "true".equals(body.world().propertyAt(x, y, z, "drag"));
         boolean top = body.world().openAt(x, y + 1, z);
-        if (top) body.vy = drag ? Math.max(-.9, body.vy - .03) : Math.min(1.8, body.vy + .1);
-        else body.vy = drag ? Math.max(-.3, body.vy - .03) : Math.min(.7, body.vy + .06);
-        body.resetFall();
+        if (top) {
+            // onAboveBubbleColumn pushes only; the fall goes on
+            body.vy = drag ? Math.max(-.9, body.vy - .03) : Math.min(1.8, body.vy + .1);
+        } else {
+            body.vy = drag ? Math.max(-.3, body.vy - .03) : Math.min(.7, body.vy + .06);
+            body.resetFall();
+        }
     }
 
     /** The block id in the cell, "" where nothing is loaded (the tables are immutable and refuse null keys). */

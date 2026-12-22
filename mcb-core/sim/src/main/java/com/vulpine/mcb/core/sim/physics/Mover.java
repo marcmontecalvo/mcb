@@ -149,7 +149,8 @@ public class Mover {
         horizontalCollision = hitX || hitZ;
         onGround = (hitY && wantY < 0)
             || (onGround && wantY == 0 && !world.free(box().expand(0, -1e-4, 0), stance(descending())));
-        if (inWater) {
+        // LivingEntity.checkFallDamage looks for water again where the move ended: entering it forgives the fall at once
+        if (inWater || world.waterOver(box()) > 0) {
             resetFall();
         } else if (d[1] < 0) {
             fallDistance -= d[1];
