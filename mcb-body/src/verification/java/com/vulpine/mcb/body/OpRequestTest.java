@@ -123,6 +123,7 @@ public final class OpRequestTest {
                 "{\"potion\":\"minecraft:healing\",\"item\":\"minecraft:lingering_potion\",\"at\":{\"position\":[1.0,64.0,-2.0]}}");
         is(OpRequest.escape(EscapeOrder.DEFAULT), "{\"radius\":24,\"clear\":16,\"max_ticks\":200}");
         is(OpRequest.escape(new EscapeOrder(10, 5, 50)), "{\"radius\":10,\"clear\":5,\"max_ticks\":50}");
+        is(OpRequest.escape(EscapeOrder.PEARLED), "{\"radius\":24,\"clear\":16,\"max_ticks\":200,\"pearl\":true}");
 
         is(OpRequest.item("minecraft:torch"), "{\"item\":\"minecraft:torch\"}");
         is(OpRequest.item(null), "{}");

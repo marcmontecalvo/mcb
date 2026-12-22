@@ -22,6 +22,9 @@ import java.util.function.Function;
 final class EscapeTask implements BodyEntity.Task {
     /** A jump clears about 1.25 blocks above the 1.8-block body. */
     private static final double JUMP_ROOM = 1.3;
+    private static final String PEARL = "minecraft:ender_pearl";
+    /** The pearl of an escape is thrown once. */
+    private boolean pearled;
 
     private final long sequence;
     private final EscapeLogic.Params params;
@@ -76,6 +79,7 @@ final class EscapeTask implements BodyEntity.Task {
             end = over;
             return "done";
         }
+        if (params.pearl() && !pearled && player.onGround() && throwPearl(player, foes)) { pearled = true; forward = false; return null; }
         pusher.watch(player, ticks);
         if (pusher.push(player, ticks, foes, foe -> true)) { forward = false; return null; }
         if (!player.onGround()) {  // mid-jump: hold the heading taken off on
@@ -93,6 +97,26 @@ final class EscapeTask implements BodyEntity.Task {
         jump = steer.jump();
         if (jump) jumps++;
         return null;
+    }
+
+    /**
+     * Throws a held ender pearl away from the nearest foe once it is close ({@link PearlThrow}): select it, turn the
+     * look to the farthest throw, use it. The pearl lands the body well ahead of a chaser that keeps up; the run
+     * goes on from there.
+     */
+    private boolean throwPearl(ServerPlayer player, java.util.List<LivingEntity> foes) {
+        var pearl = BodyEntity.carried(player, PEARL);
+        if (pearl == null || foes.isEmpty()) return false;
+        LivingEntity nearestFoe = null;
+        for (var foe : foes) if (nearestFoe == null || player.distanceToSqr(foe) < player.distanceToSqr(nearestFoe)) nearestFoe = foe;
+        if (!PearlThrow.due(nearest, pearl.getCount(), player.getCooldowns().isOnCooldown(pearl))) return false;
+        var shot = PearlThrow.aim(player.getX(), player.getZ(), nearestFoe.getX(), nearestFoe.getZ());
+        if (shot == null) return false;
+        if (player.isUsingItem()) player.stopUsingItem();
+        BodyBuild.selectItem(player, PEARL);
+        BodyBuild.aim(player, shot.yaw(), shot.pitch());
+        return player.gameMode.useItem(player, player.level(), player.getMainHandItem(),
+                net.minecraft.world.InteractionHand.MAIN_HAND).consumesAction();
     }
 
     /** One steering decision; heading -1 when no heading is safe (cornered). */
