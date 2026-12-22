@@ -64,6 +64,50 @@ class WalkBackTest {
         assertEquals(3, back(field(30), 2500, 2500, new Cell(3, 64, 0)).cost());
     }
 
+    private static WalkBack flown(MemoryWorld w, int limit, Cell... stands) {
+        var world = ReachFixtures.world(w).flying();
+        return WalkBack.meet(world, WalkFlood.from(world, HERE, 3, 2500), List.of(stands), 3, limit);
+    }
+
+    @Test
+    void aHoverSpotIsMetThroughTheAir() {
+        Cell high = new Cell(14, 80, 6);
+        var met = flown(field(40), 2500, high);
+        assertEquals(high, met.stand());
+        assertTrue(met.cost() >= 30 && met.cost() <= 36, "about a cell a step: " + met.cost());
+    }
+
+    /** Open air has no edges: a search that spreads evenly runs out long before it has crossed a building site. */
+    @Test
+    void aFlyerFindsTheWayAcrossAWholeSite() {
+        Cell far = new Cell(50, 90, 50);
+        assertEquals(far, flown(field(60), 2500, far).stand());
+    }
+
+    @Test
+    void aFlyerFindsTheWayOverAWall() {
+        var w = field(40).fill(new Box(new Cell(18, 64, -12), new Cell(18, 76, 12)), STONE);
+        Cell behind = new Cell(24, 66, 0);
+        assertEquals(behind, flown(w, 2500, behind).stand());
+    }
+
+    @Test
+    void aFlyerComesDownIntoAShaftThatIsOnlyOpenAtTheTop() {
+        var w = field(40).fill(new Box(new Cell(20, 64, 20), new Cell(26, 74, 26)), STONE)
+            .fill(new Box(new Cell(22, 65, 22), new Cell(24, 74, 24)), "minecraft:air");
+        Cell bottom = new Cell(23, 66, 23);
+        assertEquals(bottom, flown(w, 2500, bottom).stand());
+    }
+
+    @Test
+    void aSealedRoomIsKnownToBeOutOfAFlyersReach() {
+        var w = field(40).fill(new Box(new Cell(20, 64, 20), new Cell(26, 70, 26)), STONE)
+            .fill(new Box(new Cell(21, 65, 21), new Cell(25, 69, 25)), "minecraft:air");
+        var none = flown(w, 2500, new Cell(23, 66, 23));
+        assertNull(none.stand());
+        assertFalse(none.limited());
+    }
+
     /** Over rough ground with drops, steps, doors and scaffolding the two floods agree about what can be walked to. */
     @Test
     void theWaysBackAreTheWaysForthTurnedRound() {
