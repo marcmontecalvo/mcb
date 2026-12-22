@@ -37,9 +37,10 @@ public final class Scenes {
         return new FallDamage.Body(vitals.health(), vitals.absorption(), FallDamage.SAFE_FALL, 1, 0, resistance, slow);
     }
 
-    /** Whether a smash can be planned at all: a mace and a wind charge to lift the body. */
+    /** Whether a smash can be planned at all: a mace and a wind charge to lift the body, or a water bucket for a dive or Riptide. */
     public static boolean wanted(Inventory inventory) {
-        return inventory.counts().getOrDefault(Weapons.MACE, 0) > 0 && inventory.counts().getOrDefault(WIND_CHARGE, 0) > 0;
+        return inventory.counts().getOrDefault(Weapons.MACE, 0) > 0
+                && (inventory.counts().getOrDefault(WIND_CHARGE, 0) > 0 || inventory.counts().getOrDefault(WATER_BUCKET, 0) > 0);
     }
 
     /** The item that lifts the body. */
@@ -56,11 +57,69 @@ public final class Scenes {
      * point reaches; an unknown cell counts as blocked), its own fall and the health a miss may not take it below. Add the target and the teammates the splash would reach with {@link Scene#at}.
      */
     public static Scene base(WorldView world, Cell self, Vitals vitals, double healthFloor, Burrow.Knowledge knowledge, WindLift table) {
+        return scene(world, self, vitals, healthFloor, knowledge, table, List.of());
+    }
+
+    public static final String WATER_BUCKET = "minecraft:water_bucket", ROCKET = "minecraft:firework_rocket", TRIDENT = "minecraft:trident", NETHER = "minecraft:the_nether";
+
+    /**
+     * What the body is in that its inventory does not say.
+     *
+     * @param dimension the dimension id: water cannot be placed in the Nether, so a bucket is no cushion there
+     * @param elytra whether an elytra is worn or carried
+     * @param wet whether the body is in water or rain, which a Riptide throw needs
+     */
+    public record Gear(String dimension, boolean elytra, boolean wet) {}
+
+    /**
+     * As {@link #base(WorldView, Cell, Vitals, double, Burrow.Knowledge, WindLift)}, and the dive and Riptide launches
+     * the body carries the gear for. Both end in a fall that a miss would take whole, so each is offered only with a water
+     * bucket to pour under it, outside the Nether, and with the open sky over the body that the climb needs: indoors and in
+     * caves there is none.
+     */
+    public static Scene base(WorldView world, Cell self, Vitals vitals, double healthFloor, Burrow.Knowledge knowledge, WindLift table, Inventory inventory, Gear gear) {
+        List<Scene.Launch> extra = new ArrayList<>();
+        boolean cushion = inventory.count(WATER_BUCKET) > 0 && !NETHER.equals(gear.dimension());
+        if (cushion) {
+            if (gear.elytra() && inventory.count(ROCKET) > 0) {
+                double peak = Weapons.divePeak(room(world, self, knowledge, Weapons.DIVE_MAX));
+                if (peak > 0) extra.add(new Scene.Launch(Lift.DIVE, peak));
+            }
+            int level = riptideLevel(inventory);
+            if (gear.wet() && level > 0) {
+                double peak = Weapons.riptidePeak(level);
+                if (clear(world, self, peak, knowledge)) extra.add(new Scene.Launch(Lift.RIPTIDE, peak));
+            }
+        }
+        return scene(world, self, vitals, healthFloor, knowledge, table, extra);
+    }
+
+    private static int riptideLevel(Inventory inventory) {
+        int best = 0;
+        for (Inventory.Stack stack : inventory.stacks()) {
+            if (TRIDENT.equals(stack.item())) best = Math.max(best, stack.level(Weapons.RIPTIDE));
+        }
+        return best;
+    }
+
+    private static Scene scene(WorldView world, Cell self, Vitals vitals, double healthFloor, Burrow.Knowledge knowledge, WindLift table, List<Scene.Launch> extra) {
         List<Scene.Launch> launches = new ArrayList<>();
         for (Lift lift : Lift.values()) {
-            if (clear(world, self, table.peak(lift), knowledge)) launches.add(new Scene.Launch(lift, table.peak(lift)));
+            if (lift.wind() && clear(world, self, table.peak(lift), knowledge)) launches.add(new Scene.Launch(lift, table.peak(lift)));
         }
+        launches.addAll(extra);
         return new Scene(launches, fallBody(vitals), healthFloor, new Point(self.x() + 0.5, self.y(), self.z() + 0.5), null, List.of());
+    }
+
+    /** The open blocks over the body's head, counted from the second above its feet, up to {@code cap}: an unknown cell ends them. */
+    private static double room(WorldView view, Cell self, Burrow.Knowledge knowledge, double cap) {
+        ReachWorld world = new ReachWorld(view, knowledge.shapes(), knowledge.blocks());
+        int room = 0;
+        for (int y = self.y() + 2; room < cap + 1; y++, room++) {
+            Cell at = new Cell(self.x(), y, self.z());
+            if (world.state(at) == null || !world.collision(at).isEmpty()) break;
+        }
+        return Math.min(room, cap);
     }
 
     private static boolean clear(WorldView view, Cell self, double peak, Burrow.Knowledge knowledge) {

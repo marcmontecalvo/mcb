@@ -20,6 +20,11 @@ public interface Body {
     /** Its box is in water: swimming or wading, where {@link Pose#onGround} comes and goes as it bobs. */
     boolean inWater();
 
+    /** An elytra is worn or carried: the worn one is in no main inventory slot, so {@link #inventory} cannot say. */
+    default boolean winged() {
+        return false;
+    }
+
     /**
      * Held well enough to break or use from where it is: on ground, or in water. The walk's arrival asks the same, so
      * a walk that ends afloat is never one the work then refuses to start from. Placing still needs ground.

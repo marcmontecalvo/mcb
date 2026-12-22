@@ -64,6 +64,12 @@ final class LiveBody implements Body {
         return p != null && p.isInWater();
     }
 
+    @Override
+    public boolean winged() {
+        var p = runtime.player();
+        return p != null && (DiveTask.wornElytra(p) != null || BodyEntity.carried(p, DiveTask.ELYTRA) != null);
+    }
+
     /** As {@link #pose}: a body whose player is gone keeps what it last had. */
     @Override
     public Vitals vitals() {

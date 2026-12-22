@@ -47,6 +47,18 @@ final class RiptideTask implements BodyEntity.Task {
                 AirStrike.of(player, request, player.getX(), player.getZ()));
     }
 
+    /** A Riptide rise inside a fight: from the water the body stands in, ending in the mace blow on the mob it fights. */
+    static RiptideTask fight(ServerPlayer player, net.minecraft.world.entity.LivingEntity target, double lineX, double lineZ) {
+        var trident = BodyEntity.carried(player, RiptideLogic.TRIDENT);
+        int level = level(player, trident);
+        var why = RiptideLogic.refuse(trident != null, level, player.isInWaterOrRain());
+        if (why != null) throw new BodyActions.Fail(why);
+        if (BodyEntity.carried(player, DiveTask.MACE) == null) throw new BodyActions.Fail("no_mace");
+        return new RiptideTask(0, level, player.getHealth(), player.getY(), FightLogic.yaw(lineX, lineZ), AirStrike.on(target, lineX, lineZ));
+    }
+
+    AirStrike strike() { return strike; }
+
     @Override public String name() { return "riptide"; }
     @Override public long requestSequence() { return sequence; }
 

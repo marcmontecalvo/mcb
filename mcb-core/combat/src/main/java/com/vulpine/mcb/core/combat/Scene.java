@@ -68,6 +68,15 @@ public record Scene(List<Launch> launches, FallDamage.Body body, double healthFl
         return from == null || target == null ? 0 : Math.max(0, from.y() - target.y());
     }
 
+    /**
+     * Whether a miss of {@code launch} would leave the body at its floor or above. A dive or a Riptide falls the whole way
+     * but the scene only offers it with a water bucket to pour under the body, so it always does; a wind launch gets the
+     * rise back and only the drop below it hurts.
+     */
+    public boolean survivesMiss(Launch launch) {
+        return !launch.lift().wind() || survivesMiss();
+    }
+
     /** Whether a blow that missed would leave the body at its floor or above. */
     public boolean survivesMiss() {
         return body.hitPoints() - FallDamage.damage(drop(), null, body) >= healthFloor;

@@ -151,6 +151,7 @@ final class SimFight {
         Vec at = target.at();
         double gap = Math.hypot(at.x() - legs.x(), at.z() - legs.z());
         if (phase == Phase.CLOSE_IN) {
+            if (!order.tactic().lift().wind()) return giveUp("lift_unsupported");  // the sim models no elytra or Riptide flight
             if (gap <= FightOrder.LAUNCH_GAP && legs.onGround()) {
                 body.items().remove(SimWeapons.WIND_CHARGE, 1);
                 launchedFrom = legs.y();

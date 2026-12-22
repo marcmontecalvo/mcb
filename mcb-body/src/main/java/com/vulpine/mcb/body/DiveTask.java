@@ -27,7 +27,9 @@ final class DiveTask implements BodyEntity.Task {
     private static final int TRACE_EVERY = 4;
 
     private final long sequence;
-    private final double tx, ty, tz;
+    private double tx, ty, tz;
+    /** The mob the dive follows (a fight's target moves): null for the op, which dives on a fixed point. */
+    private final net.minecraft.world.entity.LivingEntity follow;
     private final DiveLogic.Dive dive;
     private final float healthBefore;
     private final AirStrike strike;
@@ -40,8 +42,9 @@ final class DiveTask implements BodyEntity.Task {
     /** A look every few ticks (height over the target, flat gap, vertical and flat speed, phase), for a dive that went wrong. */
     private final StringBuilder trace = new StringBuilder();
 
-    private DiveTask(long sequence, double tx, double ty, double tz, DiveLogic.Dive dive, float healthBefore, AirStrike strike) {
-        this.strike = strike; this.sequence = sequence; this.tx = tx; this.ty = ty; this.tz = tz; this.dive = dive; this.healthBefore = healthBefore;
+    private DiveTask(long sequence, double tx, double ty, double tz, DiveLogic.Dive dive, float healthBefore, AirStrike strike,
+                     net.minecraft.world.entity.LivingEntity follow) {
+        this.follow = follow; this.strike = strike; this.sequence = sequence; this.tx = tx; this.ty = ty; this.tz = tz; this.dive = dive; this.healthBefore = healthBefore;
     }
 
     static DiveTask start(ServerPlayer player, JsonObject request, long sequence) {
@@ -53,8 +56,23 @@ final class DiveTask implements BodyEntity.Task {
         if (BodyEntity.carried(player, MACE) == null) throw new BodyActions.Fail("no_mace");
         var dive = new DiveLogic.Dive(room(player), drop);
         if (dive.phase() == DiveLogic.Phase.GIVEN_UP) throw new BodyActions.Fail(dive.why());
-        return new DiveTask(sequence, tx, ty, tz, dive, player.getHealth(), AirStrike.of(player, request, tx, tz));
+        return new DiveTask(sequence, tx, ty, tz, dive, player.getHealth(), AirStrike.of(player, request, tx, tz), null);
     }
+
+    /** The drop the fight prices a dive at: one rocket's flight ({@code Weapons.DIVE_MAX}, which a test keeps equal to this). */
+    static final double FIGHT_DROP = DiveLogic.CLIMB[0] - DiveLogic.CLIMB_MARGIN;
+
+    /** A dive inside a fight: on the mob it fights, which it follows, ending in the mace blow ({@link AirStrike}). */
+    static DiveTask fight(ServerPlayer player, net.minecraft.world.entity.LivingEntity target, double lineX, double lineZ) {
+        if (wornElytra(player) == null && BodyEntity.carried(player, ELYTRA) == null) throw new BodyActions.Fail("no_elytra");
+        if (BodyEntity.carried(player, DiveLogic.ROCKET) == null) throw new BodyActions.Fail("no_rocket");
+        if (BodyEntity.carried(player, MACE) == null) throw new BodyActions.Fail("no_mace");
+        var dive = new DiveLogic.Dive(room(player), FIGHT_DROP);
+        if (dive.phase() == DiveLogic.Phase.GIVEN_UP) throw new BodyActions.Fail(dive.why());
+        return new DiveTask(0, target.getX(), target.getY(), target.getZ(), dive, player.getHealth(), AirStrike.on(target, lineX, lineZ), target);
+    }
+
+    AirStrike strike() { return strike; }
 
     /** Open blocks over the body's head, up to {@link #SKY}. */
     static double room(ServerPlayer player) {
@@ -65,7 +83,7 @@ final class DiveTask implements BodyEntity.Task {
         return open;
     }
 
-    private static ItemStack wornElytra(ServerPlayer player) {
+    static ItemStack wornElytra(ServerPlayer player) {
         var chest = player.getItemBySlot(EquipmentSlot.CHEST);
         return BodyGear.id(chest).equals(ELYTRA) ? chest : null;
     }
@@ -113,6 +131,7 @@ final class DiveTask implements BodyEntity.Task {
     @Override public String step(ServerPlayer player) {
         if (++ticks > TIMEOUT_TICKS) return "dive_stuck";
         if (ticks == 1) { startX = player.getX(); startZ = player.getZ(); }
+        if (follow != null && follow.isAlive() && releasedAt < 0) { tx = follow.getX(); ty = follow.getY(); tz = follow.getZ(); }
         double dx = tx - player.getX(), dz = tz - player.getZ(), gap = Math.hypot(dx, dz);
         double closing = Double.isNaN(lastGap) ? 0 : lastGap - gap;
         lastGap = gap;

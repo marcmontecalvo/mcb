@@ -134,6 +134,13 @@ public final class CarpetBodyAdapter {
      * Ready after registration, explicit state overwrite and settling. A body that the lab
      * (or anyone) parks in another game mode or teleports must settle again before it is ready.
      */
+    /** A jump of {@code movedSqr} (squared) in one tick is a teleport unless the body's own {@code speed} carries it that far. */
+    static boolean teleported(double movedSqr, double speed) {
+        if (movedSqr <= TELEPORT_DISTANCE_SQR) return false;
+        double carried = speed * 1.25 + 1;
+        return movedSqr > carried * carried;
+    }
+
     public String pollReady() {
         var player = player();
         if (retired) {
@@ -152,7 +159,7 @@ public final class CarpetBodyAdapter {
             ready = false; stableTicks = 0; lastPosition = position;
             return "not_survival";
         }
-        if (lastPosition != null && position.distanceToSqr(lastPosition) > TELEPORT_DISTANCE_SQR) {
+        if (lastPosition != null && teleported(position.distanceToSqr(lastPosition), player.getDeltaMovement().length())) {
             ready = false; stableTicks = 0;
         }
         if (ready) { lastPosition = position; return "ready"; }

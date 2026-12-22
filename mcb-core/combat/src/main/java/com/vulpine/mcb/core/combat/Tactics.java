@@ -298,18 +298,24 @@ public final class Tactics {
      * The mace as an opener: a wind charge lifts the body, the mace strikes on the way down, and the quickest sword or axe
      * finishes. A mace with Wind Burst throws the body up again off each blow, and strikes on until the target is down. Of the launches there is room for, the one that ends the fight soonest: the higher one
      * strikes harder, the lower one is down again sooner. Taken only when that opener plus the finisher kills sooner
-     * than {@code ground}, the ticks from the first hit on the ground to the kill. Null unless a mace and a wind charge are held, the scene has room to rise, no teammate is
+     * than {@code ground}, the ticks from the first hit on the ground to the kill. Null unless a mace is held and a launch is on offer (a wind launch needs a charge; the dive and the Riptide rise, which the scene offers only with their gear and a bucket to cushion a miss, need none), the scene has room to rise, no teammate is
      * in the splash, the fall passes the smash's minimum and a miss would leave the body at its health floor. The body
      * never walks to a ledge or builds a pillar for it.
      */
     private static Plan smash(Kit kit, Scene scene, double ground) {
         Weapon mace = best(kit, Kind.MACE);
-        if (mace == null || kit.counts().getOrDefault(Scenes.WIND_CHARGE, 0) <= 0 || scene.crowded() || !scene.survivesMiss()) return null;
+        if (mace == null || scene.crowded()) return null;
+        boolean charge = kit.counts().getOrDefault(Scenes.WIND_CHARGE, 0) > 0;
         double health = Profiles.health(kit.foe().type());
         Weapon melee = quickest(kit.without(mace.item()), SWING_KINDS, health);
         Plan soonest = null;
         double least = SWING_LEAD_TICKS + ground;
         for (Scene.Launch launch : scene.launches()) {
+            // a wind launch needs its charge; the scene offers a dive or a Riptide only with its gear and a bucket for a miss
+            if (launch.lift().wind() && !charge || !scene.survivesMiss(launch)) continue;
+            // the Riptide rises straight up: the target has to be under where it comes down
+            if (launch.lift() == com.vulpine.mcb.core.body.FightOrder.Lift.RIPTIDE && scene.from() != null && scene.target() != null
+                    && Math.hypot(scene.target().x() - scene.from().x(), scene.target().z() - scene.from().z()) > Weapons.RIPTIDE_GAP) continue;
             double fall = scene.fall(launch) - STRIKE_SLACK;
             if (fall <= Weapons.SMASH_MIN_FALL) continue;
             int air = Weapons.riseTicks(launch.peak()) + Weapons.fallTicks(scene.fall(launch));

@@ -541,13 +541,15 @@ final class BodyEntity {
                 addMob(player, living, typeId(living), candidates, entities);
             pusher.watch(player, ticks);
             // a lit creeper it cannot run from is pushed off before the fight is left for it
-            if (smashing != Smash.LAUNCH && smashing != Smash.AIR
+            if (smashing != Smash.LAUNCH && smashing != Smash.AIR && smashing != Smash.FLY
                     && pusher.push(player, ticks, java.util.List.copyOf(entities.values()), this::pushable)) return null;
             if (FightLogic.avoid(candidates, CombatLogic.fightsCreepers(tactic), params.neverEngage())) return "avoid";
             var pick = FightLogic.pick(requested == null ? null : requested.toString(), candidates, reach, params.neverEngage());
             if (pick == null && struck != null) pick = FightLogic.unfinished(struck.toString(), candidates, params.neverEngage());
-            if (pick == null) { stopDraw(player); return "done"; }
-            LivingEntity target = entities.get(pick.uuid());
+            // a flight up is the fight's own: the foe is out of sight and range from there, and the flight holds it
+            boolean held = flying != null && flyTarget != null && flyTarget.isAlive();
+            if (pick == null && !held) { stopDraw(player); return "done"; }
+            LivingEntity target = held ? flyTarget : entities.get(pick.uuid());
             if (commandedPlayer && target.getUUID().equals(requested) && refusal(player, target, true) != null) {
                 stopDraw(player);
                 return "invulnerable";  // it went creative or spectator, or became invulnerable
@@ -1018,9 +1020,16 @@ final class BodyEntity {
         //    docs/design/COMBAT_ABILITIES_2026-12-18.md 3.2). A player never walks to a ledge for it: the launch is its own.
 
         /** Where the smash is: walking to the target, launching, falling on it, or over (the melee weapon's fight). */
-        private enum Smash { CLOSE_IN, LAUNCH, AIR, OVER }
+        private enum Smash { CLOSE_IN, LAUNCH, AIR, FLY, OVER }
 
         private Smash smashing = Smash.CLOSE_IN;
+        /** The elytra dive or Riptide rise under way (its own task, stepped here), null when none is. */
+        private Task flying;
+        private AirStrike flyStrike;
+        /** The foe the flight goes for: held for the whole flight, which no pick can see from up there. */
+        private LivingEntity flyTarget;
+        /** How each flight ended and what its blow did, for the result's fly_log. */
+        private final java.util.List<Map<String, Object>> flyLog = new java.util.ArrayList<>();
         /** Ticks spent in the phase; the loud caps' counter. */
         private int phaseTicks;
         /** The launch under way (null: none yet), and whether its fall has struck. */
@@ -1069,6 +1078,7 @@ final class BodyEntity {
                 case CLOSE_IN -> closeIn(player, target);
                 case LAUNCH -> launch(player, target);
                 case AIR -> fall(player, target);
+                case FLY -> fly(player, target);
                 case OVER -> melee(player, target, tactic.melee());
             }
             if (smashing == Smash.OVER) { flight = null; launchedFrom = null; }
@@ -1084,6 +1094,8 @@ final class BodyEntity {
          * one that does. The mace comes out in the air, where there is time for it.
          */
         private void closeIn(ServerPlayer player, LivingEntity target) {
+            var lift = Lift.valueOf(tactic.lift().toUpperCase(Locale.ROOT));
+            if (!lift.wind()) { takeFlight(player, target, lift); return; }
             holdWeapon(player, tactic.melee() != null ? tactic.melee() : params.weapon());
             double dx = target.getX() - player.getX(), dz = target.getZ() - player.getZ(), flat = Math.hypot(dx, dz);
             String lacking = carried(player, WindLogic.CHARGE) == null ? "no_charge"
@@ -1133,6 +1145,58 @@ final class BodyEntity {
             flight = new SmashFlight(ticks, method, flat, player.getY(), player.getHealth());
             if (flights.size() < FLEE_LOG) flights.add(flight);
             launch(player, target);
+        }
+
+        /**
+         * The dive and the Riptide lifts need no walk to a gap: the body rises where it stands (the elytra's rocket, or the water
+         * it is in) and comes down on the target, which a dive follows. The mace blow and the water bucket for a miss are the
+         * flight's own ({@link AirStrike}); anything it cannot do is said loudly and left to the plain fight.
+         */
+        private void takeFlight(ServerPlayer player, LivingEntity target, Lift lift) {
+            double dx = target.getX() - player.getX(), dz = target.getZ() - player.getZ(), flat = Math.hypot(dx, dz);
+            if (flat > 1e-6) { lineX = dx / flat; lineZ = dz / flat; }
+            if (lift == Lift.RIPTIDE && flat > com.vulpine.mcb.core.combat.Weapons.RIPTIDE_GAP) {
+                // the rise goes straight up: from here it would come down nowhere near the target
+                refuseSmash("too_far", flat);
+                melee(player, target, tactic.melee());
+                return;
+            }
+            try {
+                flying = lift == Lift.DIVE ? DiveTask.fight(player, target, lineX, lineZ) : RiptideTask.fight(player, target, lineX, lineZ);
+            } catch (BodyActions.Fail why) {
+                refuseSmash(why.getMessage(), flat);
+                melee(player, target, tactic.melee());
+                return;
+            }
+            flyStrike = flying instanceof DiveTask dive ? dive.strike() : ((RiptideTask) flying).strike();
+            flyTarget = target;
+            smashing = Smash.FLY;
+            phaseTicks = 0;
+            launchStruck = false;
+            launchedFrom = player.getY();  // the foe is looked for from the ground height, not from 40 blocks up
+            launches++;
+            fly(player, target);
+        }
+
+        /** One tick of the flight; when it is over the melee weapon is in hand again and the fight goes on. */
+        private void fly(ServerPlayer player, LivingEntity target) {
+            String ended = flying.step(player);
+            if (ended == null) return;
+            if (flyLog.size() < FLEE_LOG && flyStrike != null) {
+                var row = new LinkedHashMap<String, Object>();
+                row.put("ended", ended);
+                flyStrike.report(row);
+                flyLog.add(row);
+            }
+            boolean struck = flyStrike != null && flyStrike.struck();
+            if (struck) { smashes++; smashDamage += flyStrike.dealt(); launchStruck = true; }
+            try { DiveTask.takeOff(player); } catch (BodyActions.Fail ignored) { /* nowhere to put it: the flight has said why */ }
+            flying = null;
+            flyStrike = null;
+            flyTarget = null;
+            if (!"done".equals(ended) || !struck) giveUpSmash("done".equals(ended) ? "missed" : ended);
+            else smashing = Smash.OVER;
+            melee(player, target, tactic.melee());
         }
 
         /** The ground under the body: ice has less grip than the rest. */
@@ -1364,6 +1428,7 @@ final class BodyEntity {
         private static double round1(double v) { return Math.round(v * 10) / 10.0; }
 
         @Override public BodyRuntime.Controls controls(ServerPlayer player, int tick) {
+            if (flying != null) return flying.controls(player, tick);  // the flight steers, not the fight
             keepFooting(player);
             // an item in use (a draw) keeps the body held, so a release of the controls cannot end it
             if (forward == 0 && !jump && !player.isUsingItem()) return null;
@@ -1404,6 +1469,7 @@ final class BodyEntity {
                 var log = new java.util.ArrayList<>(flights.stream().map(SmashFlight::row).toList());
                 if (neverLaunched != null) log.add(neverLaunched);
                 if (!log.isEmpty()) out.put("smash_log", log);
+                if (!flyLog.isEmpty()) out.put("fly_log", flyLog);
             }
             if (requested != null) {
                 out.put("killed", kills.has(requested.toString()));

@@ -654,9 +654,56 @@ class TacticsTest {
         assertEquals(Style.MELEE, style(smashOf("zombie", inv("mace", "iron_sword"), lifted(7))));
     }
 
+    /** A scene whose only launch is a dive or Riptide of {@code peak} blocks, the water bucket the scene vouched for. */
+    private static Scene cushioned(Lift lift, double peak, FallDamage.Body body) {
+        return over(List.of(new Scene.Launch(lift, peak)), body, 64);
+    }
+
+    @Test
+    void aDiveOrARiptideNeedsNoChargeJustTheMace() {
+        for (Lift lift : List.of(Lift.DIVE, Lift.RIPTIDE)) {
+            Plan t = smashOf("ravager", inv("mace"), cushioned(lift, 30, FallDamage.Body.HEALTHY));
+            assertEquals(Style.SMASH, style(t), lift.name());
+            assertEquals(lift, t.tactic().lift());
+            assertEquals(M + "mace", t.weapon());
+        }
+    }
+
+    @Test
+    void aRiptideRisesWhereTheBodyStandsSoItNeedsTheTargetUnderIt() {
+        var near = new Scene(List.of(new Scene.Launch(Lift.RIPTIDE, 30)), FallDamage.Body.HEALTHY, FallDamage.HEALTH_FLOOR, AT,
+                new Point(AT.x() + Weapons.RIPTIDE_GAP - 0.5, AT.y(), AT.z()), List.of());
+        var far = new Scene(List.of(new Scene.Launch(Lift.RIPTIDE, 30)), FallDamage.Body.HEALTHY, FallDamage.HEALTH_FLOOR, AT,
+                new Point(AT.x() + Weapons.RIPTIDE_GAP + 8, AT.y(), AT.z()), List.of());
+        assertEquals(Style.SMASH, style(smashOf("ravager", inv("mace"), near)));
+        assertNotSmash(smashOf("ravager", inv("mace"), far));
+        // a dive steers to the target, whatever the gap
+        var dive = new Scene(List.of(new Scene.Launch(Lift.DIVE, 30)), FallDamage.Body.HEALTHY, FallDamage.HEALTH_FLOOR, AT,
+                new Point(AT.x() + 40, AT.y(), AT.z()), List.of());
+        assertEquals(Style.SMASH, style(smashOf("ravager", inv("mace"), dive)));
+    }
+
+    @Test
+    void aWindLaunchStillNeedsItsCharge() {
+        assertNotSmash(smashOf("ravager", inv("mace"), over(List.of(new Scene.Launch(Lift.WIND, 7)), FallDamage.Body.HEALTHY, 64)));
+    }
+
+    /** A ravager is not met with a mace alone, so a plan that is no smash may be no tactic at all. */
+    private static void assertNotSmash(Plan plan) {
+        assertTrue(plan.tactic() == null || plan.tactic().style() != Style.SMASH, "no smash: " + plan);
+    }
+
+    @Test
+    void theBucketCushionsAMissSoAFrailBodyMayStillDiveButNotWindLift() {
+        FallDamage.Body frail = FallDamage.Body.HEALTHY.withHealth(7);
+        // the target 24 blocks below: a miss would fall that far
+        assertEquals(Style.SMASH, style(smashOf("ravager", inv("mace"), over(List.of(new Scene.Launch(Lift.DIVE, 30)), frail, 40))));
+        assertNotSmash(smashOf("ravager", inv("mace", "wind_charge"), over(List.of(new Scene.Launch(Lift.WIND, 30)), frail, 40)));
+    }
+
     @Test
     void theBodyNeverWalksToALedgeOrBuildsAPillar() {
-        assertEquals(List.of(Lift.WIND, Lift.WIND_STAND), List.of(Lift.values()));
+        assertEquals(List.of(Lift.WIND, Lift.WIND_STAND, Lift.DIVE, Lift.RIPTIDE), List.of(Lift.values()));
         for (var component : Tactic.class.getRecordComponents()) assertNotEquals("perch", component.getName());
         assertNull(Tactic.MELEE.lift());
     }

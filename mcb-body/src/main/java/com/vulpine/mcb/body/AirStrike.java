@@ -37,6 +37,11 @@ final class AirStrike {
         return new AirStrike(found.get(), 0, 1);
     }
 
+    /** The blow on a mob the fight already holds: the same fall, aimed at it. */
+    static AirStrike on(LivingEntity target, double lineX, double lineZ) {
+        return new AirStrike(target, lineX, lineZ);
+    }
+
     boolean struck() { return struck; }
     double dealt() { return dealt; }
     double fell() { return fell; }
