@@ -24,17 +24,22 @@ public final class Scenes {
     private Scenes() {}
 
     /**
-     * The body as a fall finds it, from its vitals. The armor's enchantments are not in the vitals, so a fall is priced
-     * as if none protected it: the plan errs toward fewer smashes, and the live body checks the exact fall again as it drops.
+     * The body as a fall finds it, from its vitals. The armor's enchantments are not in the vitals: a body that does not
+     * report them is priced as if none protected it. The live body checks the exact fall again as it drops.
      */
     public static FallDamage.Body fallBody(Vitals vitals) {
+        return fallBody(vitals, 0);
+    }
+
+    /** As {@link #fallBody(Vitals)}, in armor whose enchantments give {@code protection} points against a fall (see {@link FallDamage#protection}). */
+    public static FallDamage.Body fallBody(Vitals vitals, int protection) {
         int resistance = 0;
         boolean slow = false;
         for (Vitals.Effect effect : vitals.effects()) {
             if (RESISTANCE.equals(effect.id())) resistance = Math.max(resistance, effect.amplifier() + 1);
             if (SLOW_FALLING.equals(effect.id())) slow = true;
         }
-        return new FallDamage.Body(vitals.health(), vitals.absorption(), FallDamage.SAFE_FALL, 1, 0, resistance, slow);
+        return new FallDamage.Body(vitals.health(), vitals.absorption(), FallDamage.SAFE_FALL, 1, protection, resistance, slow);
     }
 
     /** Whether a smash can be planned at all: a mace and a wind charge to lift the body, or a water bucket for a dive or Riptide. */
@@ -57,7 +62,7 @@ public final class Scenes {
      * point reaches; an unknown cell counts as blocked), its own fall and the health a miss may not take it below. Add the target and the teammates the splash would reach with {@link Scene#at}.
      */
     public static Scene base(WorldView world, Cell self, Vitals vitals, double healthFloor, Burrow.Knowledge knowledge, WindLift table) {
-        return scene(world, self, vitals, healthFloor, knowledge, table, List.of());
+        return scene(world, self, vitals, healthFloor, knowledge, table, List.of(), 0);
     }
 
     public static final String WATER_BUCKET = "minecraft:water_bucket", ROCKET = "minecraft:firework_rocket", TRIDENT = "minecraft:trident", NETHER = "minecraft:the_nether";
@@ -68,8 +73,13 @@ public final class Scenes {
      * @param dimension the dimension id: water cannot be placed in the Nether, so a bucket is no cushion there
      * @param elytra whether an elytra is worn or carried
      * @param wet whether the body is in water or rain, which a Riptide throw needs
+     * @param fallProtection the worn armor's enchantment points against a fall (Feather Falling, Protection)
      */
-    public record Gear(String dimension, boolean elytra, boolean wet) {}
+    public record Gear(String dimension, boolean elytra, boolean wet, int fallProtection) {
+        public Gear(String dimension, boolean elytra, boolean wet) {
+            this(dimension, elytra, wet, 0);
+        }
+    }
 
     /**
      * As {@link #base(WorldView, Cell, Vitals, double, Burrow.Knowledge, WindLift)}, and the dive and Riptide launches
@@ -91,7 +101,7 @@ public final class Scenes {
                 if (clear(world, self, peak, knowledge)) extra.add(new Scene.Launch(Lift.RIPTIDE, peak));
             }
         }
-        return scene(world, self, vitals, healthFloor, knowledge, table, extra);
+        return scene(world, self, vitals, healthFloor, knowledge, table, extra, gear.fallProtection());
     }
 
     private static int riptideLevel(Inventory inventory) {
@@ -102,13 +112,13 @@ public final class Scenes {
         return best;
     }
 
-    private static Scene scene(WorldView world, Cell self, Vitals vitals, double healthFloor, Burrow.Knowledge knowledge, WindLift table, List<Scene.Launch> extra) {
+    private static Scene scene(WorldView world, Cell self, Vitals vitals, double healthFloor, Burrow.Knowledge knowledge, WindLift table, List<Scene.Launch> extra, int fallProtection) {
         List<Scene.Launch> launches = new ArrayList<>();
         for (Lift lift : Lift.values()) {
             if (lift.wind() && clear(world, self, table.peak(lift), knowledge)) launches.add(new Scene.Launch(lift, table.peak(lift)));
         }
         launches.addAll(extra);
-        return new Scene(launches, fallBody(vitals), healthFloor, new Point(self.x() + 0.5, self.y(), self.z() + 0.5), null, List.of());
+        return new Scene(launches, fallBody(vitals, fallProtection), healthFloor, new Point(self.x() + 0.5, self.y(), self.z() + 0.5), null, List.of());
     }
 
     /** The open blocks over the body's head, counted from the second above its feet, up to {@code cap}: an unknown cell ends them. */

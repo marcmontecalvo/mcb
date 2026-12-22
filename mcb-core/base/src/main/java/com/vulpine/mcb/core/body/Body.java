@@ -25,6 +25,11 @@ public interface Body {
         return false;
     }
 
+    /** The worn armor's enchantment points against a fall (Feather Falling 3 a level, Protection 1): worn armor is in no main inventory slot. */
+    default int fallProtection() {
+        return 0;
+    }
+
     /**
      * Held well enough to break or use from where it is: on ground, or in water. The walk's arrival asks the same, so
      * a walk that ends afloat is never one the work then refuses to start from. Placing still needs ground.

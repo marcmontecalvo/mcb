@@ -323,7 +323,7 @@ public final class GuardLayer {
         if (!Scenes.wanted(inventory)) return Scene.NONE;
         Cell self = new Cell((int) Math.floor(pose.x()), (int) Math.floor(pose.y() + 1e-6), (int) Math.floor(pose.z()));
         WorldFeed feed = feeds.apply(body);
-        Scenes.Gear gear = new Scenes.Gear(feed.dimension(), body.winged(), body.inWater());
+        Scenes.Gear gear = new Scenes.Gear(feed.dimension(), body.winged(), body.inWater(), body.fallProtection());
         return Scenes.base(feed.world(), self, body.vitals(), s.policy.floorHealth(), knowledge, WindLift.vanilla(), inventory, gear);
     }
 
