@@ -565,7 +565,8 @@ layer, `the_void` biome, no structures), so people who join need no operator rig
 nothing but the lobby and the arenas. The play world is untouched.
 
 **The mod readies the world when the server starts** (`ArenaRuntime.ensureLobby`, only on the `arena`
-instance, `-Dmclab.instance=arena`); the lab no longer builds it:
+instance, `-Dmclab.instance=arena`, or an `arena-<tag>` copy of it, so a thread can run its own arena
+server beside the shared one: `mclab.paths.is_arena_instance`); the lab no longer builds it:
 
 1. the **lobby** (`Designs.lobby`, never offered as a match arena): a 25 × 25 lit quartz hall with
    glass windows and a spectator gallery, built at `Slots.LOBBY_ORIGIN` so its entry is `(0, 102, 0)`.

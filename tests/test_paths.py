@@ -61,3 +61,21 @@ def test_a_target_that_stays_locked_fails_loudly_and_keeps_both_files(
 def test_other_errors_are_not_retried(tmp_path):
     with pytest.raises(FileNotFoundError):
         paths.replace_file(tmp_path / "missing.tmp", tmp_path / "target.json")
+
+
+@pytest.mark.parametrize(
+    ("name", "arena"),
+    [
+        ("arena", True),
+        ("arena-sweep", True),
+        ("arena2", False),
+        ("arenas", False),
+        ("play", False),
+        ("lab", False),
+        ("dash", False),
+        ("", False),
+        (None, False),
+    ],
+)
+def test_an_instance_named_arena_or_arena_dash_something_hosts_the_lobby(name, arena):
+    assert paths.is_arena_instance(name) is arena
