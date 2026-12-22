@@ -842,6 +842,69 @@ class AttackJobTest {
         assertEquals(Style.SNIPE, orders().getFirst().tactic().style());
     }
 
+    private void beatTheWitherWithered(Inventory.Stack... extra) {
+        rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
+        Map<String, Integer> counts = new HashMap<>(Map.of(SWORD, 1, BOW, 1, ARROW, 64));
+        List<Inventory.Stack> stacks = new ArrayList<>(List.of(new Inventory.Stack(0, SWORD, 1),
+            new Inventory.Stack(1, BOW, 1), new Inventory.Stack(2, ARROW, 64)));
+        for (Inventory.Stack s : extra) {
+            counts.put(s.item(), s.count());
+            stacks.add(s);
+        }
+        bot.inventory(new Inventory(counts, 20, Map.of(), stacks));
+        bot.vitals(new Vitals(18, 20, 20, 0, List.of(new Vitals.Effect(M + "wither", 1, 800)), 0, 0));
+        fights.add(kill());
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "wither"));
+        payload.put("boss", true);
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 300 && orders().isEmpty(); i++) rig.tick();
+        assertEquals(1, orders().size());
+        rig.seen.clear();
+    }
+
+    @Test
+    void aWonBossFightIsNotOverUntilTheWitheringIsCured() {
+        beatTheWitherWithered(new Inventory.Stack(3, M + "milk_bucket", 1));
+        for (int i = 0; i < 40; i++) rig.tick();
+        var drinks = bot.calls().stream().filter(c -> c.op().equals("drink")).toList();
+        assertFalse(drinks.isEmpty());
+        assertEquals("milk", drinks.getFirst().args().getFirst());
+        assertEquals("RUNNING", rig.status());
+        assertEquals("recovering", rig.state().get("stage"));
+        bot.vitals(Vitals.FULL);
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("DONE", rig.status());
+        assertEquals("killed", rig.state().get("outcome"));
+    }
+
+    @Test
+    void withNoMilkTheWinnerWaitsTheWitheringOut() {
+        beatTheWitherWithered();
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("RUNNING", rig.status());
+        bot.vitals(new Vitals(9, 20, 20, 0));
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("killed", rig.state().get("outcome"));
+    }
+
+    @Test
+    void aWinnerWhoDiesOfTheWitheringHasStillKilledTheBoss() {
+        beatTheWitherWithered();
+        for (int i = 0; i < 60; i++) rig.tick();
+        rig.hub.died("bot", "minecraft:wither");
+        assertEquals("DONE", rig.status());
+        assertEquals("killed", rig.state().get("outcome"));
+        assertEquals("died", steps().getLast().get("action"), "the death is on the record");
+    }
+
+    @Test
+    void aWinnerWithNoWitheringIsDoneAtOnce() {
+        beatTheWitherWithered();
+        bot.vitals(Vitals.FULL);
+        for (int i = 0; i < 40; i++) rig.tick();
+        assertEquals("killed", rig.state().get("outcome"));
+    }
+
     @Test
     void aBossOrderNamesOnlyAPlannedBoss() {
         rig.seen.add(foe("w1", M + "warden", 3.5));

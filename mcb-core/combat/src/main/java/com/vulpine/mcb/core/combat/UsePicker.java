@@ -23,6 +23,7 @@ import java.util.function.Supplier;
  * <p>The order, first that applies wins:
  * <ol>
  * <li><b>fire</b>: burning without fire resistance: splash it on itself, else drink it.
+ * <li><b>cure</b>: milk for a withering: ahead of healing with no foe near, in a fight only when no heal is left.
  * <li><b>heal</b> at {@link #HEAL_AT} or below. With a foe close ({@link #CLOSE}) there is no time to stand and
  *     drink for 1.6 s: a healing splash on itself (instant), a golden apple, then a drink. With foes farther off it
  *     drinks and keeps the splash. With no foe around ({@link #QUIET}) food heals: it eats while the bar is short of
@@ -59,6 +60,9 @@ public final class UsePicker {
     private static final String WEAKNESS = M + "weakness";
     private static final String SLOWNESS = M + "slowness";
     private static final String POISON = M + "poison";
+    private static final String WITHER = M + "wither";
+    private static final String MILK = M + "milk_bucket";
+    private static final double CURE_DAMAGE = 5.0; // a withering that will cost this much is worth the milk
 
     /** Health (5 hearts) at which a fight breaks off to heal. */
     public static final int HEAL_AT = 10;
@@ -144,6 +148,8 @@ public final class UsePicker {
                     if (!s.effects().isEmpty()) out.add(new Held(s.slot(), s.item(), s.count(), s.potion(), s.effects(), 0));
                 } else if (GOLDEN_APPLES.contains(s.item())) {
                     out.add(new Held(s.slot(), s.item(), s.count(), null, List.of(), GOLDEN_APPLE_NUTRITION));
+                } else if (MILK.equals(s.item())) {
+                    out.add(new Held(s.slot(), s.item(), s.count(), "milk", List.of(), 0));
                 } else if (facts.isFood(s.item())) {
                     out.add(new Held(s.slot(), s.item(), s.count(), null, List.of(), facts.nutrition(s.item())));
                 }
@@ -300,14 +306,32 @@ public final class UsePicker {
         return body.active(REGENERATION) ? null : drink(items, REGENERATION, "heal");
     }
 
+    /**
+     * Milk for a withering: out of the fight when what is left of it would cost a good deal or kill,
+     * in the fight only when hurt (the caller has tried the heals first). Never with a foe in reach.
+     */
+    private static Use cure(Self body, List<Held> items, double near) {
+        if (near < CLOSE || !body.active(WITHER)) return null;
+        var wither = body.vitals().effect(WITHER);
+        double left = (double) wither.ticksLeft() / Math.max(1, 40 >> wither.amplifier());
+        boolean worth = near > QUIET ? left >= CURE_DAMAGE || left >= body.health() : body.health() <= HEAL_AT;
+        if (!worth) return null;
+        for (Held h : items) {
+            if (MILK.equals(h.item())) return new Use(Kind.DRINK, h.item(), "cure", h.potion(), null, null, List.of(), 0);
+        }
+        return null;
+    }
+
     private static Use heal(Self body, List<Held> items, double near) {
         if (body.health() > HEAL_AT) return null;
         if (near > QUIET) { // out of the fight: food heals, a potion only when it cannot
-            if (body.food() < FULL_FOOD) {
-                Use fed = eat(items, "feed");
-                if (fed != null) return fed;
+            if (!body.active(WITHER)) { // a withering outpaces what food gives back
+                if (body.food() < FULL_FOOD) {
+                    Use fed = eat(items, "feed");
+                    if (fed != null) return fed;
+                }
+                if (body.food() >= REGEN_FOOD) return null;
             }
-            if (body.food() >= REGEN_FOOD) return null;
             return first(
                     () -> drink(items, INSTANT_HEALTH, "heal"),
                     () -> regenDrink(items, body),
@@ -487,7 +511,9 @@ public final class UsePicker {
         double near = foes.isEmpty() ? Double.POSITIVE_INFINITY : foes.get(0).distance();
         return first(
                 () -> fire(body, items),
+                () -> near > QUIET ? cure(body, items, near) : null,
                 () -> marks.getOrDefault(Marks.SELF, Set.of()).contains(Marks.IN_FLIGHT) ? null : heal(body, items, near),
+                () -> cure(body, items, near),
                 () -> body.food() <= SPRINT_FOOD && near >= CLOSE ? eat(items, "hungry") : null,
                 () -> throwAt(items, foes, marks, friends, body.at()),
                 () -> buff(body, items, foes),

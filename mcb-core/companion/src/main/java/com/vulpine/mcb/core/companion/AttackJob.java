@@ -140,6 +140,7 @@ public final class AttackJob implements Job {
     private final String weapon;
     /** The operator ordered a planned boss fight (BossPlan): only then is a wither or a dragon fought at all. */
     private final boolean boss;
+    private boolean bossWon; // the boss is dead; only its withering is left to outlive
     /** The tick a planned boss was first seen (-1 before): a wither is waited out from then, see {@link BossPlan#holding}. */
     private long bossSeenAt = -1;
     /** A boss fight broken off for health: the tick the recovery began (-1 when not recovering). */
@@ -295,14 +296,17 @@ public final class AttackJob implements Job {
                 case WALK, HOP -> { }
             }
         }
-        if (told) return;
-        Map<String, Object> step = new LinkedHashMap<>();
-        step.put("action", "died");
-        step.put("ok", false);
-        step.put("reason", "died");
-        step.put("killed_by", killedBy);
-        step.put("during", during);
-        step(step);
+        if (!told) {
+            Map<String, Object> step = new LinkedHashMap<>();
+            step.put("action", "died");
+            step.put("ok", false);
+            step.put("reason", "died");
+            step.put("killed_by", killedBy);
+            step.put("during", during);
+            step(step);
+        }
+        // the boss is dead: a withering that outlasts it costs the body, not the win
+        if (bossWon) over(TargetPicker.KILLED);
     }
 
     @Override
@@ -409,8 +413,29 @@ public final class AttackJob implements Job {
         return false;
     }
 
+    private boolean withered() {
+        return body.vitals().effect("minecraft:wither") != null;
+    }
+
+    /** The boss is dead, but its withering still kills: cure it, or heal through it, before calling it done. */
+    private void waitOutWithering() {
+        if (!withered()) {
+            over(TargetPicker.KILLED);
+            return;
+        }
+        stage = "recovering";
+        detail = "the " + label + " is dead; curing its withering";
+        Action healing = medic.recover(tick);
+        if (healing != null) hold(healing, Pending.USE);
+        else waitUntil = tick + WAIT_TICKS;
+    }
+
     /** One look: who to fight, what to use, where to go, then the fight itself. */
     private void look() {
+        if (bossWon) {
+            waitOutWithering();
+            return;
+        }
         Pose pose = body.pose();
         Point here = new Point(pose.x(), pose.y(), pose.z());
         List<Entity> seen = sensed(pose);
@@ -720,6 +745,10 @@ public final class AttackJob implements Job {
         boolean walk = false;
         if (ok) {
             if (report.killed() && arena == null) {
+                if (boss && withered()) {
+                    bossWon = true;
+                    return;
+                }
                 over(TargetPicker.KILLED);
                 return;
             }

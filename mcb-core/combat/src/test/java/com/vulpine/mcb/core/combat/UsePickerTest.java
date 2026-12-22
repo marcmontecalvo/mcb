@@ -501,6 +501,64 @@ class UsePickerTest {
         assertEquals(6, UsePicker.fightFloor(body(20), List.of(BEEF), 6));
     }
 
+    // --- the wither effect --------------------------------------------------------------
+
+    private static final Held MILK = new Held(5, M + "milk_bucket", 1, "milk", List.of(), 0);
+
+    @Test
+    void aBucketOfMilkIsHeldAsADrink() {
+        Inventory inventory = new Inventory(Map.of(M + "milk_bucket", 1), 10, Map.of(),
+            List.of(new Inventory.Stack(5, M + "milk_bucket", 1)));
+        assertEquals(List.of(MILK), Held.of(inventory, FACTS));
+    }
+
+    @Test
+    void aWitheredBodyOutOfTheFightDrinksItsMilk() {
+        Use use = decide(body(18, running("wither", 1, 800)), List.of(BEEF, GAPPLE, MILK));
+        assertEquals(Kind.DRINK, use.kind());
+        assertEquals("milk", use.potion());
+        assertEquals("cure", use.reason());
+    }
+
+    @Test
+    void milkIsKeptWhenTheWitheringLeftIsSlight() {
+        assertNull(decide(body(20, running("wither", 0, 100)), List.of(MILK)));
+        assertNull(decide(body(20), List.of(MILK)));
+    }
+
+    @Test
+    void aWitheringThatWouldKillAWeakBodyIsCuredThoughShort() {
+        assertEquals("cure", decide(body(4, running("wither", 1, 80)), List.of(BEEF, MILK)).reason());
+    }
+
+    @Test
+    void aWitheredBodyWithoutMilkTakesTheAppleThoughItIsFed() {
+        Use use = decide(body(8, running("wither", 1, 600)), List.of(BEEF, GAPPLE));
+        assertEquals(M + "golden_apple", use.item());
+        assertEquals("heal", use.reason());
+        assertNull(decide(body(8), List.of(BEEF, GAPPLE)), "a fed body with nothing eating at it heals by itself");
+    }
+
+    @Test
+    void aWitheredHungryBodyHealsBeforeItEats() {
+        assertEquals(M + "golden_apple", decide(body(8, 12, 0, running("wither", 1, 600)), List.of(BEEF, GAPPLE)).item());
+    }
+
+    @Test
+    void inTheFightMilkWaitsForTheHealsToRunOut() {
+        Self hurt = body(8, running("wither", 1, 600));
+        assertEquals("heal", decide(hurt, List.of(GAPPLE, MILK), List.of(foe("wither", 12))).reason());
+        assertEquals("cure", decide(hurt, List.of(BEEF, MILK), List.of(foe("wither", 12))).reason());
+        Use close = decide(hurt, List.of(MILK), List.of(foe("wither", 1)));
+        assertTrue(close == null || !"cure".equals(close.reason()), "no standing still to drink beside the foe");
+    }
+
+    @Test
+    void milkIsNeitherFoodNorAHeal() {
+        assertNull(decide(body(20, 5), List.of(MILK)));
+        assertFalse(UsePicker.canHeal(List.of(MILK)));
+    }
+
     // --- what a use does --------------------------------------------------------------
 
     @Test

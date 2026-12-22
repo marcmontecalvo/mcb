@@ -157,7 +157,7 @@ def _enchanted(item: str, count: int = 1, **enchantments: int) -> dict:
 
 def _kit_e() -> list[dict]:
     """Kit E: netherite with enchantments, a mace, wind charges, a water bucket,
-    pearls, the potions (fire resistance among them) and golden apples."""
+    pearls, the potions (fire resistance among them) and golden apples, and milk."""
     return [
         _enchanted("netherite_sword", **_E_SWORD),
         _enchanted("netherite_axe", **_E_AXE),
@@ -168,6 +168,8 @@ def _kit_e() -> list[dict]:
         *(_enchanted(f"netherite_{piece}", **_E_ARMOR) for piece in ARMOR),
         {"item": M + "cooked_beef", "count": 16},
         {"item": M + "golden_apple", "count": 8},
+        # the answer to a withering, which outlasts the Wither; milk never stacks
+        *({"item": M + "milk_bucket", "count": 1} for _ in range(2)),
         *kit("potions"),
         {"item": M + "wind_charge", "count": 64},
         {"item": M + "water_bucket", "count": 1},
