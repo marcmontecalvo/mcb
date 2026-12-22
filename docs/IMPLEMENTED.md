@@ -1378,12 +1378,18 @@ Also fixed: `CarpetBodyAdapter.pollReady` took a lift's own speed for a teleport
 
 A lone spear with the Lunge enchant now jabs with its push in mind (`LungeLogic`, pure, `LungeLogicTest`). The push carries the
 body 1.0 / 2.01 / 3.02 blocks at levels 1 to 3 (`docs/MOVEMENT_MEASUREMENTS.md`) and does nothing while food is under 7, in water,
-gliding or riding. `BodyEntity.poke` reads the level off the held spear, pushes the keep band out past the carry
-(`LungeLogic.band`) so the body lands inside reach and can chain the next jab, and withholds a jab whose push would end less
-than 1.0 from the target's box (3.0 against a creeper). The fight reply carries `lunges` and `lunges_held`.
+gliding or riding. `BodyEntity.poke` reads the level off the held spear. Against a creeper only, it pushes the keep band out past
+the carry (`LungeLogic.band`) and withholds a jab whose push would end less than 3.0 from it. Other targets are always jabbed. The fight reply carries `lunges` and `lunges_held`.
 Live (`COMBAT_LIFT=lunge`, instance `combat-1`): a level-2 spear against a husk 9 blocks off killed it with 8 lunges at full
 health; a level-3 spear against a husk 3 blocks off held back 8 jabs that would have carried it through, then killed it at full health.
-There is no choice-layer entry: the technique applies whenever the spear in hand has Lunge; nothing hands the bots one yet.
+Those two runs predate the change below; the check's close row now expects the push to be used. Rerun after it: 2 of 2, both husks
+killed in 8 hits at full health (8 lunges from 9 blocks, 1 from 3 blocks, none held).
+There is no choice-layer entry: the technique applies whenever the spear in hand has Lunge; the arena kit `lancer` carries one.
+
+Arena fights showed the first version withheld jabs from every target: lancer against skirmisher on `crossroads`, 6 fights, 7 lunges
+and 127 held. Holding back is now for creepers only, and the lancer lunges in every fight (1 to 5 times). **It still loses**: 0 of 8 since
+the fix, 0 of 6 before. It lands 1 to 5 hits a fight to the trident's 5 to 8, and has no sidearm. The arena tally now carries
+`lance_<move>` ticks and `charge_hits`, which showed 2 held-charge hits in 4 fights; why the charge rarely lands on a sprinting player is open.
 
 ## Glide boost: wind charges thrown behind while gliding (December 22, combat slice 10, sixth part)
 

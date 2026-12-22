@@ -37,6 +37,11 @@ final class BotTally {
         if (target != null && weapon != null) Json.count(Json.child(picks, target), weapon, 1);
         var moves = Json.object(step, "moves");
         for (var move : moves.keySet()) Json.count(abilities, move, moves.get(move).getAsLong());
+        // a spear fight's ticks by what LanceLogic chose, and the held charges that hit
+        var lance = Json.object(step, "lance");
+        for (var move : lance.keySet()) Json.count(abilities, "lance_" + move, lance.get(move).getAsLong());
+        var charges = Json.array(step, "charge_log").size();
+        if (charges > 0) Json.count(abilities, "charge_hits", charges);
         var gaveUp = filled(step, "smash_given_up");
         if (gaveUp != null) Json.count(abilities, "smash_given_up_" + gaveUp, 1);
         for (var f : Json.array(step, "fly_log")) {
