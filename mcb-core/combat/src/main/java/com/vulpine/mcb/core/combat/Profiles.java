@@ -51,6 +51,9 @@ public final class Profiles {
      */
     public static final Set<String> UNDEAD = names("zombie husk drowned zombie_villager skeleton stray wither_skeleton bogged "
             + "parched phantom zombified_piglin zoglin wither skeleton_horse zombie_horse camel_husk zombie_nautilus");
+    /** Immune to fire: a Fire Aspect burn adds nothing against these. */
+    public static final Set<String> FIRE_IMMUNE = names("blaze ghast magma_cube wither wither_skeleton strider zombified_piglin "
+            + "ender_dragon");
     /** Immune to poison. */
     public static final Set<String> ARTHROPODS = names("spider cave_spider");
     /** The game's {@code #arthropod} tag (#sensitive_to_bane_of_arthropods): the targets of Bane of Arthropods. */

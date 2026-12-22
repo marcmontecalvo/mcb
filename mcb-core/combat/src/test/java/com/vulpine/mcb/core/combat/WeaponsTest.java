@@ -209,6 +209,25 @@ class WeaponsTest {
     }
 
     @Test
+    void fireAspectBurnsOneAHitSecondAndSkipsArmorAndTheFireproof() {
+        // a burn is 1 a second for 4 s a level; one sword hit (12.5 ticks) earns the 0.625 s between blows
+        Weapon sword = weapon("iron_sword");
+        double plain = Weapons.plainHit(sword, Map.of(), ZOMBIE);
+        assertEquals(plain + 12.5 / 20, Weapons.plainHit(sword, enchanted("fire_aspect", 2), ZOMBIE), 1e-9);
+        // the burn is not softened by armor
+        double armoredPlain = Weapons.plainHit(sword, Map.of(), armored(10, 0, 0));
+        assertEquals(armoredPlain + 12.5 / 20, Weapons.plainHit(sword, enchanted("fire_aspect", 1), armored(10, 0, 0)), 1e-9);
+        // fireproof mobs take nothing extra
+        Foe blaze = Foe.of(M + "blaze");
+        assertEquals(Weapons.plainHit(sword, Map.of(), blaze), Weapons.plainHit(sword, enchanted("fire_aspect", 2), blaze), 1e-9);
+        // a slow axe is capped by the burn the level gives: 4 s at I
+        Weapon axe = weapon("stone_axe");
+        assertEquals(Weapons.plainHit(axe, Map.of(), ZOMBIE) + 25.0 / 20, Weapons.plainHit(axe, enchanted("fire_aspect", 1), ZOMBIE), 1e-9);
+        assertEquals(0.0, Weapons.fireBonus(0, 12.5, M + "zombie"), 1e-9);
+        assertEquals(4.0, Weapons.fireBonus(1, 400, M + "zombie"), 1e-9);
+    }
+
+    @Test
     void aHitThatDoesNothingNeverKills() {
         Weapon nothing = new Weapon(M + "stick", Kind.SWORD, 0, 12.5);
         assertEquals(Integer.MAX_VALUE, Weapons.hitsToKill(nothing, Map.of(), ZOMBIE, 20));

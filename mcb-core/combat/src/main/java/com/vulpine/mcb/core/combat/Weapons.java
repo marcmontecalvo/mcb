@@ -110,6 +110,9 @@ public final class Weapons {
     /** Armor points the game counts at most (CombatRules clamps the blocked share to 20 of 25). */
     private static final double ARMOR_CAP = 20, ARMOR_SHARE = 25;
     /** Each Breach level takes this much off the blocked fraction (enchantment/breach.json armor_effectiveness). */
+    private static final String FIRE_ASPECT = M + "fire_aspect";
+    /** A Fire Aspect level sets the target alight for 4 seconds. */
+    private static final double BURN_SECONDS_PER_LEVEL = 4;
     private static final double BREACH_PER_LEVEL = 0.15;
     /** Smite and Bane of Arthropods: 2.5 a level; Density: half a point a level per fallen block. */
     private static final double SMITE_PER_LEVEL = 2.5, DENSITY_PER_BLOCK_LEVEL = 0.5;
@@ -149,7 +152,17 @@ public final class Weapons {
         int breach = MACE.equals(w.item()) ? level(enchantments, BREACH) : 0;
         double afterArmor = reduceByArmor(raw, foe.armor(), breach);
         double points = Math.min(ARMOR_CAP, Math.max(0, foe.armor().protection()));
-        return afterArmor * (1 - points / ARMOR_SHARE);
+        double blow = afterArmor * (1 - points / ARMOR_SHARE);
+        return blow + (melee ? fireBonus(level(enchantments, FIRE_ASPECT), w.cooldown(), foe.type()) : 0);
+    }
+
+    /**
+     * What a Fire Aspect burn adds to one blow: the burn lasts 4 s a level and does 1 a second, past armor, so each blow
+     * earns the seconds until the next one, up to what the level gives. Nothing on a fireproof mob.
+     */
+    public static double fireBonus(int level, double cooldownTicks, String type) {
+        if (level <= 0 || (type != null && Profiles.FIRE_IMMUNE.contains(type))) return 0;
+        return Math.min(BURN_SECONDS_PER_LEVEL * level, cooldownTicks / 20.0);
     }
 
     private static int level(Map<String, Integer> enchantments, String id) {
