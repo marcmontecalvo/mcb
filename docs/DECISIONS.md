@@ -159,8 +159,8 @@ and Jev setting goals, cost profiles and tactical interrupts instead of choosing
 waypoints. Server-side Carpet bodies remain primary. Baritone is the reference,
 and becomes a candidate motor only if MCB still loses at matched terrain awareness.
 Mob avoidance is a weight, not a policy: the bot is meant to play and fight
-alongside human players. Details, phases and the list of superseded documents
-are in NAVIGATION_DIRECTION_2026-10-28.md.
+alongside human players. The current design is in [NAVIGATION.md](NAVIGATION.md); the
+original phases are in git history (`git show 33cf79c6:docs/NAVIGATION_DIRECTION_2026-10-28.md`).
 
 ## Mod split, in-mod movement, Baritone-derived baseline (October 28, 2026)
 
@@ -170,8 +170,8 @@ the lab can evaluate any body; move per-tick movement and reflexes into
 edges) as one flagged phase with ablations. Baritone (LGPL-3.0) may be read and
 its move logic and cost values reimplemented as MCB's own code with reference
 notes; Baritone source is not copied. Earlier wording that no baseline source was
-consulted described the bootstrap increment, not a standing rule. See section 0
-of NAVIGATION_DIRECTION_2026-10-28.md.
+consulted described the bootstrap increment, not a standing rule. See
+[NAVIGATION.md](NAVIGATION.md#decisions).
 
 
 ## Mod split implementation (October 28, 2026)

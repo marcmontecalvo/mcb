@@ -12,7 +12,7 @@
 - **Long runs:** Run in the background and wait for exit notifications (no sleep/poll loops). Never stop a progressing run (check `progress.json` `updated_at` and the 5s stall rule).
 - **Worktrees:** Do A/B work under `D:/mcb-wt/<name>`. Never `git stash` in `D:\mcb` (other sessions keep uncommitted work there). Tests write launch records to tmp (`tests/conftest.py`), not `results/launches`.
 - **Killing processes:** by pid you started, never by name. `taskkill /IM java.exe` on Nov 30 took down the lab and arena servers and other agents' builds.
-- **Doc precedence:** `docs/NAVIGATION_DIRECTION_2026-10-28.md` overrides older docs where they conflict. Update `docs/ROADMAP.md`, `docs/IMPLEMENTED.md`, and `docs/DECISIONS.md` / `docs/DECISION_MATRIX.md` when finishing items. Do not edit `Minecraft_AI_Technical_Handoff.md`.
+- **Doc precedence:** `docs/NAVIGATION.md` and `docs/ARCHITECTURE.md` describe the current design and override dated docs where they conflict. Update `docs/ROADMAP.md`, `docs/IMPLEMENTED.md`, and `docs/DECISIONS.md` / `docs/DECISION_MATRIX.md` when finishing items. Do not edit `Minecraft_AI_Technical_Handoff.md`.
 - **Servers:** start play/arena servers and the dashboard detached (`Start-Process`); a server started from an agent shell dies with the session.
 - **Merge, don't linger:** the repo is public on purpose. Land finished work green on `main` and push; leave nothing parked in worktrees or branches.
 
@@ -38,7 +38,7 @@
 |---|---|
 | **Architecture** (Java vs. Python, units and dependencies, contracts, bridge, stall rule, working in Java) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | **Doc index, status, roadmap, verified behavior & decisions** | [docs/INDEX.md](docs/INDEX.md), [docs/STATUS.md](docs/STATUS.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/IMPLEMENTED.md](docs/IMPLEMENTED.md), [docs/DECISION_MATRIX.md](docs/DECISION_MATRIX.md) |
-| **Authoritative navigation direction** | [docs/NAVIGATION_DIRECTION_2026-10-28.md](docs/NAVIGATION_DIRECTION_2026-10-28.md) |
+| **Navigation: decisions, limits and how a walk runs** | [docs/NAVIGATION.md](docs/NAVIGATION.md) |
 | **Lab operations, UI & data retention** | [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md), [docs/LAB_UI.md](docs/LAB_UI.md), [docs/DATA_RETENTION.md](docs/DATA_RETENTION.md) |
 | **Java migration records** (what is left to port, fix parity matrix) | [docs/migration/README.md](docs/migration/README.md) |
 | **Body ops & scaffolding** | [docs/BODY_ACTION_OPS.md](docs/BODY_ACTION_OPS.md), [docs/SCAFFOLDING.md](docs/SCAFFOLDING.md) |

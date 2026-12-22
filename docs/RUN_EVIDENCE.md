@@ -129,6 +129,17 @@ Results:
 - `natural/20261026T153913593587Z`
 - `natural/20261026T161537236571Z`
 
+## docs/NAVIGATION_DIRECTION_2026-10-28.md
+
+Revised order:
+
+- `qualification/20261028T171014058999Z`
+- `natural_reporting/20261028T171408460232Z`
+- `spatial/20261028T171426790821Z`
+- `qualification/20261028T165532032455Z`
+- `qualification/20261028T165714107133Z`
+- `lab_only_client/20261028T232805064827Z`
+
 ## docs/PAUSE_HANDOFF_2026-10-27.md
 
 Last experiment and clean checkpoint:

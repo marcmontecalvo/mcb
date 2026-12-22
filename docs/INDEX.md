@@ -42,7 +42,7 @@ Each Java unit describes its own interface in `mcb-core/<unit>/API.md`.
 
 | Document | What it holds |
 |---|---|
-| [NAVIGATION_DIRECTION_2026-10-28.md](NAVIGATION_DIRECTION_2026-10-28.md) | Navigation decisions. Overrides older documents |
+| [NAVIGATION.md](NAVIGATION.md) | How a walk is planned and followed, its limits, and the decisions behind it |
 | [MOVEMENT_RULES.md](MOVEMENT_RULES.md) | Movement physics the simulator follows |
 | [MOVEMENT_MEASUREMENTS.md](MOVEMENT_MEASUREMENTS.md), [MOVEMENT_RECORDINGS.md](MOVEMENT_RECORDINGS.md) | Measured on a live server, and the recordings that check the simulator |
 | [BARITONE_WEIGHTS_AND_MOVES_2026-10-30.md](BARITONE_WEIGHTS_AND_MOVES_2026-10-30.md) | Baritone's costs and moves, for comparison |

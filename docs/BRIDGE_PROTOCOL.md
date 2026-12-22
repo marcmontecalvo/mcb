@@ -2,8 +2,8 @@
 
 ## Split into mcb-body and mcb-lab (October 28, 2026)
 
-Section 0, step A of [the navigation direction](NAVIGATION_DIRECTION_2026-10-28.md)
-split the single `mclab` mod into two independent mods (decision D9). **This
+The single `mclab` mod was split into two independent mods
+(see [NAVIGATION.md](NAVIGATION.md#decisions)). **This
 section overrides the rest of this document where they conflict**; the sections
 below describe the single-mod bridge and remain accurate for everything not listed here.
 
