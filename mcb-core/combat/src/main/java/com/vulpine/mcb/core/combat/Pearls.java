@@ -1,0 +1,126 @@
+package com.vulpine.mcb.core.combat;
+
+import com.vulpine.mcb.body.FallDamage;
+
+/**
+ * The ender pearl as a way across ground or away from a chaser (pure). The flight is the game's: thrown at 1.5 along the
+ * look, each tick it moves, then drags by .99 and sinks .03 (the same numbers as the simulator's {@code EnderPearls}).
+ * What the body spends is 5 health and the use cooldown, so a pearl is taken only when it saves ticks worth that.
+ */
+public final class Pearls {
+    public static final double POWER = 1.5;
+    public static final double DRAG = 0.99;
+    public static final double GRAVITY = 0.03;
+    /** What the arrival costs, and it is not a fall: armor and feather falling do not soften it. */
+    public static final double DAMAGE = 5;
+    /** Eye height above the feet: how far below the eye level ground lies. */
+    public static final double EYE = 1.62;
+    /** Ticks from the decision to the throw leaving the hand: the look turned and the pearl selected. */
+    public static final double SETUP_TICKS = 6;
+    /** Ticks a pearl must save over the walk to be worth 5 health and its cooldown. */
+    public static final double MIN_SAVED_TICKS = 20;
+    /** Blocks of gap a pearl must gain over running to be worth the same. */
+    public static final double MIN_GAIN = 8;
+    /** The chaser keeps up: slower than this share of the body's pace is simply out-run. */
+    public static final double KEEPS_UP = 0.75;
+    private static final int MAX_TICKS = 1200;
+
+    private Pearls() {
+    }
+
+    /**
+     * One throw's arc.
+     *
+     * @param pitch degrees, negative looks up
+     * @param distance horizontal blocks to where it lands
+     * @param ticks ticks in the air
+     */
+    public record Flight(double pitch, double distance, int ticks) {
+    }
+
+    /**
+     * A decided hop.
+     *
+     * @param pitch where to look for the throw
+     * @param ticks ticks from the decision to the arrival
+     * @param cost health spent
+     * @param gap blocks between the body and a chaser at the arrival (0 when there is none)
+     */
+    public record Hop(double pitch, double ticks, double cost, double gap) {
+    }
+
+    /** A throw at {@code pitch} that lands {@code drop} blocks below the eye. */
+    public static Flight flight(double pitch, double drop) {
+        double rad = Math.toRadians(pitch);
+        double vx = POWER * Math.cos(rad);
+        double vy = -POWER * Math.sin(rad);
+        double x = 0;
+        double y = 0;
+        int ticks = 0;
+        while (ticks < MAX_TICKS) {
+            x += vx;
+            y += vy;
+            ticks++;
+            vx *= DRAG;
+            vy = vy * DRAG - GRAVITY;
+            if (y <= -drop && vy < 0) break;
+        }
+        return new Flight(pitch, x, ticks);
+    }
+
+    /** The throw that lands farthest from {@code drop} below the eye. */
+    public static Flight farthest(double drop) {
+        Flight best = flight(0, drop);
+        for (double pitch = -85; pitch <= 85; pitch += 0.5) {
+            Flight f = flight(pitch, drop);
+            if (f.distance() > best.distance()) best = f;
+        }
+        return best;
+    }
+
+    /** The flattest, quickest throw that lands at least {@code distance} out, or null when none does. */
+    private static Flight reaching(double distance, double drop) {
+        for (double pitch = 0; pitch >= -85; pitch -= 0.5) {
+            Flight f = flight(pitch, drop);
+            if (f.distance() >= distance) return f;
+        }
+        return null;
+    }
+
+    private static boolean survives(double health) {
+        return health - DAMAGE >= FallDamage.HEALTH_FLOOR;
+    }
+
+    /**
+     * Crossing {@code distance} blocks of ground the body cannot or would not walk quickly: a pearl that saves enough ticks.
+     *
+     * @param walk blocks per tick the body covers on foot
+     * @param pearls pearls held
+     * @return the hop, or null to walk
+     */
+    public static Hop close(double distance, double walk, double health, int pearls) {
+        if (pearls <= 0 || !survives(health)) return null;
+        Flight f = reaching(distance, EYE);
+        if (f == null) return null;
+        double ticks = SETUP_TICKS + f.ticks();
+        if (distance / walk - ticks < MIN_SAVED_TICKS) return null;
+        return new Hop(f.pitch(), ticks, DAMAGE, 0);
+    }
+
+    /**
+     * Getting away from a chaser that keeps up: a pearl thrown the farthest way off lands the body well ahead of it.
+     *
+     * @param chaser blocks between the body and what chases it
+     * @param pace blocks per tick the chaser runs
+     * @return the hop, or null to run
+     */
+    public static Hop escape(double chaser, double pace, double walk, double health, int pearls) {
+        if (pearls <= 0 || !survives(health) || pace < walk * KEEPS_UP) return null;
+        Flight f = farthest(EYE);
+        double ticks = SETUP_TICKS + f.ticks();
+        double pearled = chaser + f.distance() - pace * ticks;
+        double ran = chaser + (walk - pace) * ticks;
+        if (pearled - ran < MIN_GAIN) return null;
+        return new Hop(f.pitch(), ticks, DAMAGE, pearled);
+    }
+}

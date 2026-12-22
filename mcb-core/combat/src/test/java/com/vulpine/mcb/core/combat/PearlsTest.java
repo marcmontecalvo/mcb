@@ -1,0 +1,92 @@
+package com.vulpine.mcb.core.combat;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.body.FallDamage;
+import org.junit.jupiter.api.Test;
+
+class PearlsTest {
+    private static final double WALK = 0.28;  // a sprint, blocks per tick
+    private static final double HEALTHY = 20;
+
+    @Test
+    void aLevelThrowFlightIsTheDragAndGravityOfTheGame() {
+        // one tick: moves at 1.5, then drag and gravity; after the first tick of a level throw the pearl sinks .03
+        Pearls.Flight f = Pearls.flight(0, Pearls.EYE);
+        assertTrue(f.distance() > 10 && f.distance() < 40, "was " + f.distance());
+        assertTrue(f.ticks() > 5, "was " + f.ticks());
+    }
+
+    @Test
+    void aHigherArcFliesFartherUpToTheBestPitch() {
+        double level = Pearls.flight(0, Pearls.EYE).distance();
+        double up = Pearls.flight(-30, Pearls.EYE).distance();
+        double steep = Pearls.flight(-80, Pearls.EYE).distance();
+        assertTrue(up > level);
+        assertTrue(steep < up);
+    }
+
+    @Test
+    void landingOnGroundBelowTheEyesFliesFartherThanLevel() {
+        assertTrue(Pearls.flight(-30, Pearls.EYE + 5).distance() > Pearls.flight(-30, Pearls.EYE).distance());
+    }
+
+    @Test
+    void theBestReachIsTheFarthestLandingOverThePitches() {
+        Pearls.Flight best = Pearls.farthest(Pearls.EYE);
+        for (int pitch = -85; pitch <= 85; pitch += 5) assertTrue(best.distance() >= Pearls.flight(pitch, Pearls.EYE).distance() - 1e-9);
+    }
+
+    @Test
+    void aGapFarAcrossIsClosedFasterThanWalked() {
+        Pearls.Hop hop = Pearls.close(30, WALK, HEALTHY, 1);
+        assertNotNull(hop);
+        assertTrue(hop.ticks() < 30 / WALK);
+        assertEquals(Pearls.DAMAGE, hop.cost());
+    }
+
+    @Test
+    void aNearGapIsWalked() {
+        assertNull(Pearls.close(6, WALK, HEALTHY, 1));
+    }
+
+    @Test
+    void noPearlNoHop() {
+        assertNull(Pearls.close(30, WALK, HEALTHY, 0));
+    }
+
+    @Test
+    void aBodyThePearlWouldLeaveBelowTheFloorWalks() {
+        assertNull(Pearls.close(30, WALK, FallDamage.HEALTH_FLOOR + Pearls.DAMAGE - 0.5, 1));
+        assertNotNull(Pearls.close(30, WALK, FallDamage.HEALTH_FLOOR + Pearls.DAMAGE, 1));
+    }
+
+    @Test
+    void aPearlIsOutOfReachBeyondItsFarthestThrow() {
+        double far = Pearls.farthest(Pearls.EYE).distance();
+        assertNull(Pearls.close(far + 5, WALK, HEALTHY, 1));
+    }
+
+    @Test
+    void aChaserCloseBehindIsEscapedByPearl() {
+        Pearls.Hop hop = Pearls.escape(3, 0.23, WALK, HEALTHY, 1);
+        assertNotNull(hop);
+        assertTrue(hop.gap() > 3 + 0.28 * hop.ticks() - 0.23 * hop.ticks());
+    }
+
+    @Test
+    void aChaserSlowerThanTheBodyIsOutRunNotPearled() {
+        assertNull(Pearls.escape(8, 0.1, WALK, HEALTHY, 1));
+    }
+
+    @Test
+    void escapeNeedsAPearlAndHealthToSpare() {
+        assertNull(Pearls.escape(3, 0.23, WALK, HEALTHY, 0));
+        assertNull(Pearls.escape(3, 0.23, WALK, FallDamage.HEALTH_FLOOR, 1));
+        assertFalse(Pearls.escape(3, 0.23, WALK, HEALTHY, 2) == null);
+    }
+}
