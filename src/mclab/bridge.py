@@ -60,6 +60,7 @@ BODY_OPS = frozenset(
         "wind_lift",
         "dive",
         "glide_boost",
+        "pearl_close",
         "riptide",
         "move_record",
         "wear",

@@ -37,6 +37,8 @@ final class BodyEntity {
         Map<String, Object> result(ServerPlayer player);
         /** Evidence for a failure (counters so far, why): merged under the reason in &lt;name&gt;_failed. */
         default Map<String, Object> failure(ServerPlayer player) { return Map.of(); }
+        /** True when the task moves the body by teleport (a pearl): the settling that follows is its own arrival, not a lost body. */
+        default boolean teleports() { return false; }
         /** Called when the task is cancelled or ends early. */
         default void stop(ServerPlayer player) {}
         /** The body died of `source` (hurtSource) while the task ran; failure follows. */

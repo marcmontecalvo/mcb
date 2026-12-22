@@ -678,6 +678,7 @@ public final class BodyRuntime implements AutoCloseable {
             case "wind_lift" -> startAction("wind_lift", sequence, player -> WindLiftTask.start(player, request, sequence));
             case "dive" -> startAction("dive", sequence, player -> DiveTask.start(player, request, sequence));
             case "glide_boost" -> startAction("glide_boost", sequence, player -> GlideBoostTask.start(player, request, sequence));
+            case "pearl_close" -> startAction("pearl_close", sequence, player -> PearlCloseTask.start(player, request, sequence));
             case "riptide" -> startAction("riptide", sequence, player -> RiptideTask.start(player, request, sequence));
             case "escape" -> startAction("escape", sequence, player -> EscapeTask.start(player, request, sequence, this::localReader));
             case "trial" -> bodyAction("trial", sequence, player -> { requireFree(); return BodyTrial.run(server, player, request); });
@@ -873,7 +874,7 @@ public final class BodyRuntime implements AutoCloseable {
         var task = actionTask;
         var player = body == null ? null : body.player();
         if (player != null && player.isDeadOrDying()) { actionDied(player); return; }
-        if (player == null || !player.isAlive() || !readyState.equals("ready")) {
+        if (player == null || !player.isAlive() || !(readyState.equals("ready") || (task.teleports() && readyState.equals("settling")))) {
             actionTask = null;
             emit(task.name() + "_failed", "fabric_start", Map.of("request_sequence", task.requestSequence(), "reason", "body_not_ready"));
             return;

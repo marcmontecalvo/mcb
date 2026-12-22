@@ -50,6 +50,36 @@ final class PearlLanding {
         return best;
     }
 
+
+    private static final float[] CLOSE_PITCHES = {-55, -50, -45, -40, -35, -30, -25, -20, -15, -10, -5, 0, 5, 10, 15, 20, 25, 30};
+    private static final float[] CLOSE_TURNS = {0, 6, -6, 12, -12, 20, -20, 35, -35};
+
+    /**
+     * The safe throw that lands the body nearest a standoff short of the foe at ({@code fx}, {@code fz}), looks fanned
+     * around the line to it and each flown against the real blocks; null when none comes down safely at least
+     * {@link PearlCloseLogic#MIN_GAIN} blocks nearer than the body stands.
+     */
+    static Shot close(ServerPlayer player, double fx, double fz) {
+        double distance = Math.hypot(fx - player.getX(), fz - player.getZ());
+        float toward = FightLogic.yaw(fx - player.getX(), fz - player.getZ());
+        Shot best = null;
+        double bestGap = Double.POSITIVE_INFINITY;
+        for (float turn : CLOSE_TURNS) {
+            for (float pitch : CLOSE_PITCHES) {
+                float yaw = toward + turn;
+                var arc = fly(player, yaw, pitch);
+                if (arc == null) continue;
+                Vec3 lands = arc.stand();
+                double gap = Math.hypot(fx - lands.x, fz - lands.z);
+                if (!PearlCloseLogic.better(distance, gap, bestGap)) continue;
+                if (!safe(player, lands) || !safe(player, arc.hit())) continue;
+                bestGap = gap;
+                best = new Shot(yaw, pitch, lands);
+            }
+        }
+        return best;
+    }
+
     /**
      * Where a flown pearl struck ({@code hit}) and where it stood the tick before ({@code stand}): the game teleports
      * the thrower to the standing point, not the surface it struck, so both must have room.

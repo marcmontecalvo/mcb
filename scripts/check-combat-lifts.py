@@ -485,6 +485,77 @@ def glide_rows(bridge):
     return rows
 
 
+def pearl_close_rows(bridge):
+    """The pearl gap-closer (``pearl_close`` op): a thrown pearl that lands a standoff short of a far foe.
+
+    far: a husk 26 blocks off; the pearl must carry the body at least 8 blocks nearer, the cost no more than a
+    pearl's 5 health (plus nothing else), the body alive.
+    near: a husk 5 blocks off; refused as ``too_close`` with no throw and no health lost.
+    no pearl: refused by name.
+    """
+    rows = []
+    for name, pearls, mob_x in (
+        ("pearl close no pearl", 0, 26),  # first: the body holds no pearl yet
+        ("pearl close near", 2, 5),
+        ("pearl close far", 2, 26),
+    ):
+        try:
+            if not bridge.http("/state").get("body"):
+                spawn_ready(bridge)
+            kit(bridge, at=list(HOME), home=True, clear=[24, 16, 24])
+            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            jobs_client.defense_stop(
+                bridge
+            )  # a retreat begun from the last row's husk, gone with the clear
+            # the op is called directly: the defense layer must not answer the husk beside it
+            jobs_client.defense_set(bridge, enabled=False)
+            bridge.ticks(
+                210
+            )  # a stopped body rests from defending; nothing of the last row still runs
+            if pearls:
+                give(bridge, [{"item": "minecraft:ender_pearl", "count": pearls}])
+                bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            kit(bridge, summon=[{"entity": HUSK, "offset": [mob_x, 0, 0]}])
+            bridge.ticks(10)
+            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            got = call(
+                bridge,
+                "pearl_close",
+                timeout=60,
+                x=HOME[0] + mob_x + 0.5,
+                z=HOME[2] + 0.5,
+            )
+        except Exception as error:  # noqa: BLE001 - a failed row must not end the check
+            rows.append({"case": name, "pass": False, "detail": f"bot lost: {error}"})
+            continue
+        finally:
+            try:
+                kit(
+                    bridge, clear=[24, 16, 24]
+                )  # the husk goes first: defense must not meet it with pearls held
+                jobs_client.defense_set(bridge, floor_health=6, enabled=True)
+            except Exception:  # noqa: BLE001
+                pass
+        if name.endswith("far"):
+            ok = (
+                got["type"] == "pearl_close_done"
+                and got.get("gap_before", 0) - got.get("gap_after", 99) >= 8
+                and got.get("health_lost", 99) <= 6
+            )
+        elif name.endswith("near"):
+            ok = got["type"] != "pearl_close_done" and "too_close" in str(got)
+        else:
+            ok = got["type"] != "pearl_close_done" and "no_pearl" in str(got)
+        rows.append(
+            {
+                "case": name,
+                "pass": ok,
+                "detail": f"{got['type']}: { {k: v for k, v in got.items() if k not in ('inventory',)} }",
+            }
+        )
+    return rows
+
+
 def _escape_ended(bridge, mark):
     return any(
         e["type"] in ("escape_done", "escape_failed") for e in bridge.events[mark:]
@@ -600,6 +671,8 @@ def main():
                 rows += lunge_rows(bridge)
             if only == "glide":
                 rows += glide_rows(bridge)
+            if only == "pearl-close":
+                rows += pearl_close_rows(bridge)
             if only == "glide-escape":
                 rows += glide_escape_rows(bridge)
             if only in ("riptide-fight", "dive-fight"):

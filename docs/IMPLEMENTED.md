@@ -1403,3 +1403,14 @@ both glides (the rule is one method; change `Glides` to change the pricing). `Gu
 `glide` flag makes `EscapeTask` hand the flight to `GlideBoostTask` away from the nearest hostile. Chasing with it is left out.
 Live (`COMBAT_LIFT=glide-escape`, `combat-1`): hurt by one potion beside a husk, the defender glides off, survives the takeoff and
 reaches the end of the escape alive; with two ender pearls also held it still chooses the glide.
+
+## Pearl close: an ender pearl thrown to close on a foe too far to walk to (December 22, combat slice 10, seventh part)
+
+`pearl_close` (`PearlCloseLogic` pure, `PearlCloseTask`, `PearlLanding.close`; test `PearlCloseLogicTest`) throws a held pearl at the
+landing nearest a 4-block standoff from the foe, provided it gains at least `MIN_GAIN` (8) blocks and the landing is safe. It refuses with a
+reason: `no_pearl`, `cooldown`, `low_health` (the pearl's 5 damage would leave the body under the floor), `too_close` (under 16 blocks, walking
+is cheaper) and `too_far` (past the farthest flat throw, about 51 blocks, plus the standoff). The body's own teleport trips the runtime's
+readiness guard, so a `Task` may now say `teleports()` and `tickAction` allows the `settling` state that follows its arrival.
+Live (`COMBAT_LIFT=pearl-close`, `combat-1`): a husk 26 blocks off is closed to 2.8 blocks in 22 ticks for 5 health; `too_close` and `no_pearl`
+refuse. There is no choice-layer entry yet: nothing hands the bots this move until a moving, fighting-back foe and a survived miss have been
+checked live.
