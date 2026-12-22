@@ -99,7 +99,7 @@ uv run --locked mclab instance remove <name>      # deletes the instance (refuse
 `mclab instance list` shows every instance with its ports and state. Each instance installs from its own
 worktree's `build/libs`, so two servers can run different mod builds. Recordings and launch records get
 a fresh folder even when two start in the same clock tick. Each server resident-sets about 2 GB with the
-3 GB heap; on Caine (63 GB, 24 threads) plan on four or five extra servers if little else runs.
+3 GB heap, so how many fit depends on the free memory at the time (Caine has 63 GB but is often down to a few GB free): check free memory first, and start with two extra servers.
 
 ## Action catalog
 
