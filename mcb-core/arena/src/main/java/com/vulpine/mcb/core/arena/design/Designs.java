@@ -13,7 +13,7 @@ import java.util.Set;
  * the same plan, character for character. The lobby is not an arena and is not in {@link #NAMES}.
  */
 public final class Designs {
-    public static final List<String> NAMES = List.of("vault", "duel", "hall", "crossroads", "crash_site");
+    public static final List<String> NAMES = List.of("vault", "duel", "hall", "crossroads", "crash_site", "lagoon");
 
     /** Raise it whenever the lobby design changes: a stale lobby is rebuilt on server start. */
     public static final int LOBBY_VERSION = LobbyRoom.VERSION;
@@ -23,7 +23,8 @@ public final class Designs {
             "duel", Set.of("central_dais"),
             "hall", Set.of("pillars_per_row"),
             "crossroads", Set.of(),
-            "crash_site", Set.of());
+            "crash_site", Set.of(),
+            "lagoon", Set.of());
 
     private static final Map<String, String> DESCRIPTIONS = Map.of(
             "vault", Vault.DESCRIPTION,
@@ -31,6 +32,7 @@ public final class Designs {
             "hall", Hall.DESCRIPTION,
             "crossroads", Crossroads.DESCRIPTION,
             "crash_site", CrashSite.DESCRIPTION,
+            "lagoon", Lagoon.DESCRIPTION,
             "lobby", LobbyRoom.DESCRIPTION);
 
     private Designs() {}
@@ -56,7 +58,8 @@ public final class Designs {
                     yield Hall.plan(perRow);
                 }
                 case "crossroads" -> Crossroads.plan();
-                default -> CrashSite.plan();
+                case "crash_site" -> CrashSite.plan();
+                default -> Lagoon.plan();
             };
         } catch (IllegalArgumentException e) {
             throw new DesignException("bad_params", e.getMessage());

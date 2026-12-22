@@ -24,12 +24,13 @@ Previews go to `results/` (git-ignored) as PNGs written without Pillow.
 | Name | Size (x,y,z) | Capacity | What it is |
 |---|---|---|---|
 | `crash_site` | 89 × 22 × 97 | 2 teams × 4, 12 mobs | PvP: a broken airliner on a round island 83 across under a night sky; the fuselage halves, crater, wings, fin, shacks and giant trees are the cover and high ground |
+| `lagoon` | 33 × 13 × 39 | 2 teams × 2, 6 mobs | PvP: a sandstone deck around a sealed two-deep pool, a team on each side; the water arena where a Riptide diver can launch without rain |
 | `vault` | 41 × 15 × 47 | 1 team × 4, 15 mobs | Raid-vault chamber: dark gilded stone, stepped central dais, six glowing pillars, seven floor portals |
 | `duel` | 33 × 13 × 39 | 2 teams × 2, 6 mobs | Sandstone pit: sunken round floor, raised terrace ring with a team on each side, two ramps |
 | `hall` | 67 × 15 × 43 | 2 teams × 10, 30 mobs | Long hall: colonnade, side aisles, a dais at each end (or one big co-op group using both) |
 | `crossroads` | 63 × 15 × 63 | 4 teams × 10, 24 mobs | Four arms meeting in a plaza: one base per side, a stepped obelisk in the centre |
 
-Teams: `vault` red; `duel`, `hall` and `crash_site` red (west) and blue (east);
+Teams: `vault` red; `duel`, `hall`, `crash_site` and `lagoon` red (west) and blue (east);
 `crossroads` red north, blue east, green south, yellow west. `parameters`: `vault(pillars=4|6)`,
 `duel(central_dais=True)`, `hall(pillars_per_row=3)`.
 

@@ -113,13 +113,31 @@ class PlanValidatorTest {
     @ParameterizedTest
     @ValueSource(strings = {
         "minecraft:sand", "minecraft:red_sand", "minecraft:gravel", "minecraft:white_concrete_powder",
-        "minecraft:anvil", "minecraft:water", "minecraft:lava", "minecraft:oak_leaves", "minecraft:wheat",
+        "minecraft:anvil", "minecraft:lava", "minecraft:oak_leaves", "minecraft:wheat",
         "minecraft:fire", "minecraft:oak_door[half=lower]", "minecraft:oak_trapdoor", "minecraft:stone_button",
         "minecraft:oak_pressure_plate", "minecraft:redstone_wire", "minecraft:redstone_lamp", "minecraft:lever",
         "minecraft:tnt", "minecraft:red_bed", "minecraft:chest", "minecraft:barrel", "minecraft:spawner",
         "minecraft:white_carpet"})
     void bannedBlocks(String block) {
         assertTrue(codes(withFills(good(), point(12, 4, 12, block))).contains("banned"));
+    }
+
+    @Test
+    void waterOnTheFloorWithOpenSidesIsFlagged() {
+        assertTrue(codes(withFills(good(), point(12, 4, 12, "minecraft:water"))).contains("water-open"));
+    }
+
+    @Test
+    void aSealedPoolIsAllowed() {
+        // Sunk into the floor (top y=3): stone walls and bed all round, the surface open to the room above.
+        Plan pool = withFills(good(), fill(12, 1, 12, 15, 3, 15, "minecraft:water"));
+        assertEquals(List.of(), PlanValidator.validate(pool));
+    }
+
+    @Test
+    void aPoolWithABrokenWallLeaks() {
+        Plan pool = withFills(good(), fill(12, 1, 12, 15, 3, 15, "minecraft:water"), point(11, 3, 13, AIR));
+        assertTrue(codes(pool).contains("water-open"));
     }
 
     @Test
