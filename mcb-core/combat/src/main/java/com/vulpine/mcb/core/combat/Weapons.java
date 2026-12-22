@@ -239,6 +239,16 @@ public final class Weapons {
 
     private static final double[] BURST = {1.2, 1.75, 2.2};
 
+    public static final String RIPTIDE = M + "riptide";
+
+    /** Blocks a Riptide throw lifts a body straight up out of water, by enchantment level (simulator, pitch -90: 9.57, 18.79, 30.16; RiptideLiftTest keeps these equal to it). 0 with no level; a level past the table's third is the third. */
+    public static double riptidePeak(int level) {
+        if (level <= 0) return 0;
+        return RIPTIDE_PEAK[Math.min(level, RIPTIDE_PEAK.length) - 1];
+    }
+
+    private static final double[] RIPTIDE_PEAK = {9.57, 18.79, 30.16};
+
     /** Ticks a body takes to fall {@code blocks} from rest: v = (v + 0.08) x 0.98 a tick, summed until it has gone that far. */
     public static int fallTicks(double blocks) {
         double v = 0, d = 0;
