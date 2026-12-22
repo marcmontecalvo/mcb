@@ -34,6 +34,8 @@ final class BotTally {
         if (target != null && weapon != null) Json.count(Json.child(picks, target), weapon, 1);
         var moves = Json.object(step, "moves");
         for (var move : moves.keySet()) Json.count(abilities, move, moves.get(move).getAsLong());
+        var gaveUp = filled(step, "smash_given_up");
+        if (gaveUp != null) Json.count(abilities, "smash_given_up_" + gaveUp, 1);
         if (action.equals("pearl_hop")) Json.count(abilities, Json.yes(step, "ok") ? "pearl_hop" : "pearl_hop_failed", 1);
         var purpose = filled(step, "purpose");
         if (USES.contains(action) && Json.yes(step, "ok") && purpose != null) {
