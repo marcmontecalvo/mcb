@@ -267,11 +267,9 @@ distance and ignores the caller's. `build_stats` and `run-build.py` still read a
 route to a spot taken from the walk flood, and a flag saying a search hit its limit. The
 details bench now scales (4,142 ticks with two bodies, 4,010 with three, Dec 18); the site
 bench reaches 2.08x with three (1,633 / 786 ticks). Part of the gap was the leaf tail (`Regions.finishing`, 803 → 786);
-the rest is not yet explained. The `D:\mcb` checkout still
-has about 230 working files with CRLF endings from before `.gitattributes` (git reports them
-clean). A test that hashes a fixture's bytes fails on such a copy: `TemplateGoldenTest` did
-on Nov 30 until the two schematic fixtures were deleted and checked out again. Do the same
-for the rest (`git ls-files --eol | grep w/crlf`) when no other session has work there.
+the rest is not yet explained. The `D:\mcb` checkout's CRLF working files from before
+`.gitattributes` were deleted and checked out again on Dec 22 (#91; only the `.bat` files keep CRLF, by
+attribute). If `git ls-files --eol | grep w/crlf` lists more, do the same.
 
 ## Work order
 
