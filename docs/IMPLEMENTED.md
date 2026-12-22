@@ -836,8 +836,8 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Tests.** `InventoryTest`, `TacticsTest` (`aLoyalTridentInTheInventoryIsThrownAtASkeleton`, the port of Python's
   `test_a_loyal_trident_in_the_inventory_is_thrown_at_a_skeleton`), `AttackJobTest` and `GuardLayerTest` (Loyalty in the
   bag: `THROW`; plain: `MELEE`), `LiveObservationTest` (rows read back; a real Loyalty trident `ItemStack` through
-  `BodyEnchantments.describe`). Parity matrix A9. **Not yet live:** the `combat-trial.py` trident cell against one skeleton,
-  10 trials (>= 9 killed, `shots > 0`, the trident back each time).
+  `BodyEnchantments.describe`). Parity matrix A9. **Live Dec 22:** the `combat-trial.py` trident cell
+  against one skeleton, 10 of 10 won.
 
 ## Combat: one avoid list (December 18)
 
@@ -958,6 +958,9 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   ring: 8 of 8, 20 health left, two charges thrown and both put the zombie into the lava.
   Vindicator: mace and Wind Burst mace 3 of 3 each, one smash. Ravager with a Wind Burst mace (level III):
   3 of 3 in 5 seconds, unhurt: 26 dealt, a bounce of 23.8 blocks (23.6 computed), 74 dealt.
+- **Ravager behind a shield (Dec 22, #82).** Sword, shield and iron armor on hard: 4 of 4, median 20 s, lowest health 12.4 (was 0 of 2). The bot
+  keeps the shield up until the bite lands and strikes in the opening after it. The shield is found on the off hand as well as
+  in the bag. Three zombies with the same kit: 3 of 3, lowest health 18.6.
 - **Open.** A ravager with a plain mace and a stone sword, no armor: 0 of 2. The smash takes 42.6 of its 100 health and
   the bot loses the sword fight after it (no armor: a bite does 18 of its 20 health, so the second one kills). That is the ravager rung of the mob ladder (L3).
 - **Tests.** `WindPushTest`, `GroundTest`, `SafeHopTest`, `WindLogicTest`, `SmashFlightTest`, `SmashLogicTest`,
