@@ -162,6 +162,9 @@ public final class CombatLogicTest {
         check(lead != null && missBy(lead, 0, 0, 20, .15, 0, 0) < .4, "a walking target is led");
         check(missBy(still, 0, 0, 20, .15, 0, 0) > .8, "unled would miss it");
         check(CombatLogic.aim(0, 0, 400, 0, 0, 0) == null, "out of range");
+        // a target close in and high (a wither hovering over the body) needs a steeper arc than the 42 degree range peak
+        double[] steep = CombatLogic.aim(0, 7, 4, 0, 0, 0);
+        check(steep != null && missBy(steep, 0, 7, 4, 0, 0, 0) < .3, "a close, high target is shot at a steep angle");
         // a thrown trident leaves at 2.5 a tick, not 3: aimed higher, and it still lands
         double[] trident = CombatLogic.aim(0, 0, 20, 0, 0, 0, CombatLogic.TRIDENT_SPEED);
         check(trident != null && trident[1] < still[1], "a trident aims higher than an arrow");
