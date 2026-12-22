@@ -149,6 +149,15 @@ export function progressPercent(done?: number | null, total?: number | null) {
   if (!total || total <= 0) return null;
   return Math.min(100, Math.max(0, Math.round(((done || 0) / total) * 100)));
 }
+export const HOLD_STAGES = ["staged", "inspection"];
+/** The run folder a build is holding open for a look (--stage / --inspect), else undefined. */
+export function holdFolder(live: { folder?: unknown; progress?: { stage?: unknown } } | undefined) {
+  const stage = live?.progress?.stage;
+  const folder = live?.folder;
+  return typeof stage === "string" && HOLD_STAGES.includes(stage) && typeof folder === "string"
+    ? folder
+    : undefined;
+}
 /** Stalled when a progress record exists but has not been updated for >20 s. */
 export function isStalled(updatedAt: number | undefined, nowSeconds: number) {
   return !!updatedAt && nowSeconds - updatedAt > STALL_SECONDS;

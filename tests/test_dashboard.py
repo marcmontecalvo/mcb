@@ -923,3 +923,33 @@ def test_a_job_starts_its_log_with_its_label_when_it_has_one():
         ui.start_line({"entrant": "arena", "kind": "arena"}) == "Starting arena / arena"
     )
     assert ui.start_line({"entrant": "x", "kind": "setup"}) == "Starting x / setup"
+
+
+def hold_folder(workspace, stage):
+    folder = workspace / "results/companion/20261222T000000-hold"
+    write_json(folder / "progress.json", {"stage": stage, "updated_at": 1})
+    return folder
+
+
+def test_release_hold_writes_the_stop_file_of_an_inspection_hold(workspace):
+    folder = hold_folder(workspace, "inspection")
+    result = ui.release_hold({"folder": "results/companion/20261222T000000-hold"})
+    assert (folder / "STOP").is_file()
+    assert "released" in result["status"].lower()
+
+
+@pytest.mark.parametrize(
+    "request_folder, stage",
+    [
+        ("results/companion/20261222T000000-hold", "build"),  # not holding
+        ("results/companion/missing", "inspection"),
+        ("../outside", "inspection"),
+        ("results/arena/20261222T000000-hold", "inspection"),  # not a build run
+        (None, "inspection"),
+    ],
+)
+def test_release_hold_refuses_what_is_not_a_hold(workspace, request_folder, stage):
+    folder = hold_folder(workspace, stage)
+    with pytest.raises(ValueError):
+        ui.release_hold({"folder": request_folder})
+    assert not (folder / "STOP").exists()
