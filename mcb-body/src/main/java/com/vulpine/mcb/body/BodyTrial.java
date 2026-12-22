@@ -143,6 +143,8 @@ final class BodyTrial {
         }
         var level = player.level();
         var out = new LinkedHashMap<String, Object>();
+        // before the feet are read: the ground put back can lift the body
+        int restored = trial.scene() != null ? restoreScene(player) : 0;
         BlockPos feet = player.blockPosition();
         if (trial.surface()) {  // out of a hole or a cave: the trial is fought in the open
             int ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, feet.getX(), feet.getZ());
@@ -153,7 +155,7 @@ final class BodyTrial {
             }
             out.put("surface", ground);
         }
-        if (trial.scene() != null) out.put("scene", scene(player, feet, trial.scene()));
+        if (trial.scene() != null) out.put("scene", scene(player, feet, trial.scene(), restored));
         // before the clear: nothing new walks in between the clear and the summon
         if (trial.naturalSpawns() != null) out.put("natural_spawns", stageNaturalSpawns(server, trial.naturalSpawns()));
         if (trial.clear() > 0) out.put("cleared", clear(player, trial.clear()));
@@ -236,12 +238,12 @@ final class BodyTrial {
     private static final int SET = Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE;
 
     /**
-     * The body's last scene is put back, then the preset (when it is not "none") is built around the body's feet.
+     * The preset (when it is not "none") is built around the body's feet; the last scene was put back already
+     * ({@code restored} cells).
      * Every block id and every cell is checked before the first block changes: a block entity (a chest) in the way
      * is refused, since putting the block state back would not bring its contents.
      */
-    private static Map<String, Object> scene(ServerPlayer player, BlockPos feet, String name) {
-        int restored = restoreScene(player);
+    private static Map<String, Object> scene(ServerPlayer player, BlockPos feet, String name, int restored) {
         var out = new LinkedHashMap<String, Object>();
         out.put("restored", restored);
         if (name.equals(TrialScene.NONE)) return out;
@@ -264,11 +266,24 @@ final class BodyTrial {
         return out;
     }
 
-    /** Puts the body's last scene back as it was; how many cells changed back. */
+    private static final int LIFT_MAX = 12;
+
+    /** Puts the body's last scene back as it was, the body lifted out of any ground that buries it; how many cells changed back. */
     static int restoreScene(ServerPlayer player) {
         var back = SCENES.release(player.getUUID().toString());
         for (var cell : back.entrySet()) cell.getKey().level().setBlock(cell.getKey().pos(), cell.getValue(), SET);
+        if (!back.isEmpty()) {
+            var level = player.level();
+            var feet = player.blockPosition();
+            int up = TrialLogic.lift(dy -> open(level, feet.above(dy)) && open(level, feet.above(dy + 1)), LIFT_MAX);
+            if (up > 0) player.teleportTo(level, feet.getX() + .5, feet.getY() + up, feet.getZ() + .5, java.util.Set.of(),
+                    player.getYRot(), player.getXRot(), true);
+        }
         return back.size();
+    }
+
+    private static boolean open(net.minecraft.server.level.ServerLevel level, BlockPos pos) {
+        return level.getBlockState(pos).getCollisionShape(level, pos).isEmpty();
     }
 
     /** Where the wither is built in the pit: this far east of the body and on the pit floor. */
@@ -287,10 +302,11 @@ final class BodyTrial {
         String name = TrialLogic.bossSceneName(request);
         var level = player.level();
         var out = new LinkedHashMap<String, Object>();
+        int restored = restoreScene(player);
         BlockPos feet = player.blockPosition();
         // a boss an earlier trial left alive waits where the bots respawn and kills each one as it joins
         out.put("cleared", clear(player, BOSS_CLEAR_RADIUS));
-        out.put("scene", scene(player, feet, name));
+        out.put("scene", scene(player, feet, name, restored));
         heal(player);
         out.put("difficulty", stageDifficulty(server, "hard"));
         var type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(request.get("boss").getAsString()));

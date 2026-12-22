@@ -21,6 +21,9 @@ from pathlib import Path
 
 from mclab.paths import replace_file
 
+# a trial that ended this way never put the foe in front of the bot: no loss
+NOT_FOUGHT = frozenset({"scene_refused", "arena_unreached"})
+
 SCHEMA = 1
 ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_LADDER = ROOT / "results" / "companion" / "ladder.json"
@@ -101,9 +104,12 @@ def _number(value) -> bool:
 
 def cells_from_trials(trials: list[dict]) -> dict[str, dict]:
     """The ladder cells a trials file measured: key -> {mob, crew, kit, scene,
-    wins, trials, ttk_median_s, deaths}. A win is a kill with no bot lost."""
+    wins, trials, ttk_median_s, deaths}. A win is a kill with no bot lost;
+    a trial that was never fought is left out."""
     groups: dict[str, list[dict]] = defaultdict(list)
     for row in trials:
+        if row.get("end") in NOT_FOUGHT:
+            continue
         scene = row.get("scene")  # a legacy row holds the host's reply instead
         key = cell_key(
             str(row.get("mob")),

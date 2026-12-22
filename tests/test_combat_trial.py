@@ -189,6 +189,10 @@ class FakeClient:
         if set(spec) == {"clear"}:
             self.trials.append(spec)
             return {"ok": True, "result": {"cleared": 2}}
+        if spec == {"scene": "none"}:
+            self.order[-1] = "restore"
+            self.trials.append(spec)
+            return {"ok": True, "result": {"scene": {"restored": 7}}}
         self.trial_at = self.clock.now
         self.trials.append(spec)
         if not self.trial_ok:
@@ -533,7 +537,9 @@ def test_a_bot_away_from_the_arena_walks_back_before_the_scene():
     # is cleared before the walk, so none shoots the bot on the way
     assert out["arena"] == {"from": pytest.approx(9.97, abs=0.01),
                             "end": "succeeded", "cleared": 2}  # fmt: skip
-    assert client.order[:2] == ["clear", "goto"]
+    # the last fight's craters are filled first: a blasted column has no ground to
+    # walk back to
+    assert client.order[:3] == ["clear", "restore", "goto"]
     assert client.trial_at is not None and client.trial_at >= 3.0  # after the walk
 
 
@@ -915,6 +921,23 @@ def _row(weapon, mob, killed=True, seconds=3.0, health=20.0, **more):
     end = "killed" if killed else "timeout"
     return {"weapon": weapon, "mob": mob, "killed": killed, "seconds": seconds,
             "health": health, "end": end, **more}  # fmt: skip
+
+
+@pytest.mark.parametrize("end", ["arena_unreached", "scene_refused"])
+def test_a_trial_never_fought_is_no_loss(end):
+    unfought = {**_row("E", "wither", killed=False), "end": end}
+    won = _row("E", "wither", seconds=40.0, health=12.0)
+
+    cell = ct.summary([won, unfought])["E/wither"]
+    assert (cell["n"], cell["killed"], cell["kill_rate"]) == (2, 1, 1.0)
+    assert cell["ends"][end] == 1  # still listed
+
+    none = ct.summary([{**unfought, "stopped_identical": "twice"}])
+    assert none["E/wither"]["kill_rate"] is None
+    assert none["E/wither"]["stopped_identical"] == "twice"
+    base = ct.summary([won])
+    assert ct.compare(none, base) == [] and ct.compare(base, none) == []
+    assert "E/wither" in ct.summary_table(none)
 
 
 def test_a_cell_summary_has_the_rates_and_spreads():
@@ -2384,6 +2407,15 @@ def test_a_ladder_cell_key_names_mob_crew_kit_and_scene():
         "zombie|crew=2|kit=I|scene=flat",
         "zombie|crew=4|kit=I|scene=flat",
     }
+
+
+def test_a_ladder_cell_leaves_out_the_trials_never_fought():
+    cl = _cl()
+    rows = _ladder_rows(wins=2, trials=4)
+    rows[2]["end"], rows[3]["end"] = "arena_unreached", "scene_refused"
+    (cell,) = cl.cells_from_trials(rows).values()
+    assert (cell["wins"], cell["trials"]) == (2, 2)
+    assert cl.cells_from_trials(rows[2:]) == {}
 
 
 def test_the_first_run_of_a_cell_is_its_best_last_and_history():
