@@ -269,6 +269,8 @@ final class BodyTrial {
      * the body and a wither is built on its floor, with the invulnerable build-up a built one has (220 ticks: the
      * body keeps its distance until it explodes). The dragon's island is not built yet.
      */
+    private static final int BOSS_CLEAR_RADIUS = 48;
+
     static Map<String, Object> bossScene(MinecraftServer server, ServerPlayer player, JsonObject request) {
         String refusal = TrialLogic.bossSceneRefusal(System.getProperty("mclab.instance"));
         if (refusal != null) throw new BodyActions.Fail(refusal);
@@ -276,6 +278,8 @@ final class BodyTrial {
         var level = player.level();
         var out = new LinkedHashMap<String, Object>();
         BlockPos feet = player.blockPosition();
+        // a boss an earlier trial left alive waits where the bots respawn and kills each one as it joins
+        out.put("cleared", clear(player, BOSS_CLEAR_RADIUS));
         out.put("scene", scene(player, feet, name));
         heal(player);
         out.put("difficulty", stageDifficulty(server, "hard"));
