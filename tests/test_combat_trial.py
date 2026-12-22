@@ -2043,6 +2043,52 @@ def test_an_ordered_wither_is_kitted_then_built_by_boss_scene():
     assert out["killed"] is True
 
 
+class DragonFleet(FakeFleet):
+    """The End island answers "not ready" until the dragon is in the world."""
+
+    ready_after = 3
+
+    def trial(self, spec, bot=None):
+        reply = super().trial(spec, bot)
+        if "boss" not in spec:
+            return reply
+        asked = sum(1 for b, s in self.scenes if b == bot and "boss" in s)
+        ready = asked >= self.ready_after
+        step = "ready" if ready else "wait"
+        return {
+            "ok": True,
+            "result": {"scene": "end-island", "ready": ready, "step": step},
+        }
+
+
+def test_an_ordered_dragon_is_fought_once_its_island_is_ready():
+    clock = FakeClock()
+    done = {"state": "succeeded", "result": {"kills": 1, "hits": 4}}
+    fleet = DragonFleet(clock, present=["trial1", "trial2"],
+                        jobs={"job-trial1": done, "job-trial2": done})  # fmt: skip
+
+    out = ct.run_one(fleet, "sword", "ender_dragon", timeout=60, clock=clock,
+                     stage=ct.Stage(crew=2, ordered=True))  # fmt: skip
+
+    asks = [b for b, s in fleet.scenes if s == {"boss": "minecraft:ender_dragon"}]
+    assert sorted(asks) == ["trial1"] * 3 + ["trial2"] * 3  # every bot is taken there
+    attacks = [a for _, i, a in fleet.bot_calls if i == "attack"]
+    assert attacks == [{"mob": "ender_dragon", "boss": True}] * 2
+    assert out["killed"] is True and out["scene_result"]["ready"] is True
+
+
+def test_a_dragon_that_never_comes_ends_the_trial_with_the_reason():
+    clock = FakeClock()
+    fleet = DragonFleet(clock, present=["trial1"])
+    fleet.ready_after = 10**9
+
+    out = ct.run_one(fleet, "sword", "ender_dragon", timeout=60, clock=clock,
+                     stage=ct.Stage(ordered=True))  # fmt: skip
+
+    assert "boss_not_ready" in json.dumps(out) and "wait" in json.dumps(out)
+    assert not [i for _, i, _ in fleet.bot_calls if i == "attack"]
+
+
 def test_the_pit_is_a_built_scene():
     assert "pit" in ct.BUILT_SCENES
 

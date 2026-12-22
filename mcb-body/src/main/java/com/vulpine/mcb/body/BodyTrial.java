@@ -141,6 +141,7 @@ final class BodyTrial {
             var id = Identifier.tryParse(summon.type());
             if (id == null || !BuiltInRegistries.ENTITY_TYPE.containsKey(id)) throw new BodyActions.Fail("unknown_entity");
         }
+        if (trial.scene() != null) leaveEnd(player);
         var level = player.level();
         var out = new LinkedHashMap<String, Object>();
         // before the feet are read: the ground put back can lift the body
@@ -292,7 +293,7 @@ final class BodyTrial {
     /**
      * The boss_scene op: a boss fight's arena is staged on the play instance only. The wither's pit is built around
      * the body and a wither is built on its floor, with the invulnerable build-up a built one has (220 ticks: the
-     * body keeps its distance until it explodes). The dragon's island is not built yet.
+     * body keeps its distance until it explodes). The dragon is fought in the real End (dragonScene).
      */
     private static final int BOSS_CLEAR_RADIUS = 48;
 
@@ -300,6 +301,8 @@ final class BodyTrial {
         String refusal = TrialLogic.bossSceneRefusal(System.getProperty("mclab.instance"));
         if (refusal != null) throw new BodyActions.Fail(refusal);
         String name = TrialLogic.bossSceneName(request);
+        if (name.equals(TrialLogic.END_ISLAND)) return dragonScene(server, player);
+        leaveEnd(player);
         var level = player.level();
         var out = new LinkedHashMap<String, Object>();
         int restored = restoreScene(player);
@@ -322,6 +325,120 @@ final class BodyTrial {
                 "uuid", entity.getUUID().toString(), "at", List.of(at.getX(), at.getY(), at.getZ()))));
         out.put("health", player.getHealth());
         return out;
+    }
+
+    /** A body's visit to the End for a dragon fight: where it came from, since when, and what was already done. */
+    private static final class Visit {
+        final net.minecraft.server.level.ServerLevel home;
+        final net.minecraft.world.phys.Vec3 from;
+        final long since;
+        boolean called, stocked;
+
+        Visit(net.minecraft.server.level.ServerLevel home, net.minecraft.world.phys.Vec3 from, long since) {
+            this.home = home;
+            this.from = from;
+            this.since = since;
+        }
+    }
+
+    private static final Map<java.util.UUID, Visit> VISITS = new java.util.HashMap<>();
+
+    /**
+     * The dragon's fight: the End's own island, pillars, crystals, endermen and dragon; nothing is built. Asked again
+     * until {@code ready}: the first call takes the body there, later ones wait for the dragon, calling a killed one
+     * back the game's way (four crystals on the portal). A ready island is made whole once per visit (dragon at full
+     * health, a crystal on every pillar), unless another player is already fighting there.
+     */
+    private static Map<String, Object> dragonScene(MinecraftServer server, ServerPlayer player) {
+        var end = server.getLevel(Level.END);
+        if (end == null) throw new BodyActions.Fail("no_end");
+        var fight = end.getDragonFight();
+        if (fight == null) throw new BodyActions.Fail("no_dragon_fight");
+        var visit = VISITS.get(player.getUUID());
+        if (player.level() != end || visit == null) visit = arrive(server, player, end);
+        var dragon = end.getDragons().stream().filter(Entity::isAlive).findFirst().orElse(null);
+        String step = TrialLogic.dragonStep(dragon != null, fight.hasPreviouslyKilledDragon(),
+                (int) Math.min(Integer.MAX_VALUE, server.getTickCount() - visit.since), visit.called);
+        if (step.equals("respawn")) {
+            callDragon(end);
+            fight.tryRespawn();
+            visit.called = true;
+        }
+        boolean ready = step.equals("ready");
+        if (ready && !visit.stocked) {
+            boolean shared = end.players().stream().anyMatch(other -> other != player && other.isAlive() && !other.isSpectator());
+            if (!shared) {
+                dragon.setHealth(dragon.getMaxHealth());
+                restockPillars(end);
+            }
+            heal(player);
+            visit.stocked = true;
+        }
+        var out = new LinkedHashMap<String, Object>();
+        out.put("scene", TrialLogic.END_ISLAND);
+        out.put("ready", ready);
+        out.put("step", step);
+        out.put("difficulty", server.getWorldData().getDifficulty().getSerializedName());
+        out.put("crystals", end.getEntities(net.minecraft.world.entity.EntityTypes.END_CRYSTAL, Entity::isAlive).size());
+        if (dragon != null) out.put("summoned", List.of(Map.of("type", "minecraft:ender_dragon",
+                "uuid", dragon.getUUID().toString(), "health", dragon.getHealth(),
+                "at", List.of(dragon.getBlockX(), dragon.getBlockY(), dragon.getBlockZ()))));
+        out.put("feet", List.of(player.getBlockX(), player.getBlockY(), player.getBlockZ()));
+        out.put("health", player.getHealth());
+        return out;
+    }
+
+    /** Takes the body to the island; the End's natural spawns stay on, since they are part of the fight. */
+    private static Visit arrive(MinecraftServer server, ServerPlayer player, net.minecraft.server.level.ServerLevel end) {
+        int[] spot = TrialLogic.islandSpot((x, z) -> {
+            end.getChunk(x >> 4, z >> 4);
+            return end.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z);
+        });
+        if (spot == null) throw new BodyActions.Fail("no_end_island");
+        restoreScene(player);
+        boolean there = player.level() == end;  // a restart forgot the visit: home is the overworld
+        var home = there ? server.overworld() : player.level();
+        var visit = new Visit(home, there ? null : player.position(), server.getTickCount());
+        stageDifficulty(server, "hard");
+        stageNaturalSpawns(server, "on");
+        player.teleportTo(end, spot[0] + .5, spot[1], spot[2] + .5, java.util.Set.of(), 108f, 0f, true);
+        VISITS.put(player.getUUID(), visit);
+        return visit;
+    }
+
+    /** The four crystals a player puts on the exit portal's rim to call the dragon back. */
+    private static void callDragon(net.minecraft.server.level.ServerLevel end) {
+        end.getChunk(0, 0);
+        int y = end.getHeight(Heightmap.Types.MOTION_BLOCKING, 3, 0);
+        for (int[] side : new int[][]{{3, 0}, {-3, 0}, {0, 3}, {0, -3}}) {
+            var crystal = new net.minecraft.world.entity.boss.enderdragon.EndCrystal(end, side[0] + .5, y, side[1] + .5);
+            crystal.setShowBottom(false);
+            end.addFreshEntity(crystal);
+        }
+    }
+
+    private static void restockPillars(net.minecraft.server.level.ServerLevel end) {
+        for (var spike : net.minecraft.world.level.levelgen.feature.EndSpikeFeature.getSpikesForLevel(end)) {
+            end.getChunk(spike.getCenterX() >> 4, spike.getCenterZ() >> 4);
+            if (!end.getEntitiesOfClass(net.minecraft.world.entity.boss.enderdragon.EndCrystal.class,
+                    spike.getTopBoundingBox()).isEmpty()) continue;
+            end.addFreshEntity(new net.minecraft.world.entity.boss.enderdragon.EndCrystal(end, spike.getCenterX() + .5,
+                    spike.getHeight() + 1, spike.getCenterZ() + .5));
+        }
+    }
+
+    /** Brings a body that is still in the End after its dragon fight back to where it came from. */
+    private static void leaveEnd(ServerPlayer player) {
+        var visit = VISITS.remove(player.getUUID());
+        if (player.level().dimension() != Level.END) return;
+        var server = player.level().getServer();
+        var home = visit == null ? server.overworld() : visit.home;
+        var at = visit == null ? null : visit.from;
+        if (at == null) {
+            home.getChunk(0, 0);
+            at = new net.minecraft.world.phys.Vec3(.5, home.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, 0, 0), .5);
+        }
+        player.teleportTo(home, at.x, at.y, at.z, java.util.Set.of(), player.getYRot(), 0f, true);
     }
 
     private static BlockPos atOffset(ServerPlayer player, BlockPos feet, Entity entity, TrialLogic.Summon summon,

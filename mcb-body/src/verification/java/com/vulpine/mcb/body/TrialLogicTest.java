@@ -193,8 +193,22 @@ public final class TrialLogicTest {
         check("pit".equals(TrialLogic.bossSceneName(witherReq)), "the wither fights in the pit");
         var dragonReq = new com.google.gson.JsonObject();
         dragonReq.addProperty("boss", "minecraft:ender_dragon");
-        try { TrialLogic.bossSceneName(dragonReq); throw new AssertionError("the dragon has no scene yet"); }
-        catch (BodyActions.Fail fail) { check(fail.getMessage().equals(TrialLogic.NOT_BUILT), fail.getMessage()); }
+        check("end-island".equals(TrialLogic.bossSceneName(dragonReq)), "the dragon fights on its own island");
+        // the natural dragon loads some ticks after the body arrives: only then can it be told dead from unloaded
+        check(TrialLogic.dragonStep(true, false, TrialLogic.DRAGON_LOAD_TICKS - 1, false).equals("wait"), "its crystals may still be loading");
+        check(TrialLogic.dragonStep(true, false, TrialLogic.DRAGON_LOAD_TICKS, false).equals("ready"), "a live dragon is ready");
+        check(TrialLogic.dragonStep(false, false, 9999, false).equals("wait"), "a new End brings its own dragon");
+        check(TrialLogic.dragonStep(false, true, TrialLogic.DRAGON_LOAD_TICKS - 1, false).equals("wait"), "it may still be loading");
+        check(TrialLogic.dragonStep(false, true, TrialLogic.DRAGON_LOAD_TICKS, false).equals("respawn"), "a killed dragon is called back");
+        check(TrialLogic.dragonStep(false, true, 9999, true).equals("wait"), "the call is made once");
+        // the pillars stand every 36 degrees at 42 blocks: the body arrives between two of them, on the outermost ground
+        var spot = TrialLogic.islandSpot((x, z) -> Math.hypot(x, z) < 50 ? 60 : -64);
+        check(spot != null && spot[1] == 60 && Math.hypot(spot[0], spot[2]) > 47 && Math.hypot(spot[0], spot[2]) < 50, "the island's edge");
+        for (int k = 0; k < 10; k++) {
+            double turn = Math.toRadians(36 * k);
+            check(Math.hypot(spot[0] - 42 * Math.cos(turn), spot[2] - 42 * Math.sin(turn)) > 10, "clear of pillar " + k);
+        }
+        check(TrialLogic.islandSpot((x, z) -> -64) == null, "no island, no spot");
         var zombieReq = new com.google.gson.JsonObject();
         zombieReq.addProperty("boss", "minecraft:zombie");
         try { TrialLogic.bossSceneName(zombieReq); throw new AssertionError("not a boss"); }

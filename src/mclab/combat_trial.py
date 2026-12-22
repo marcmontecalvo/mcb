@@ -270,7 +270,11 @@ SCENES = ("flat", "step-4", "pool", "alcove", "corridor", "lava-ring", "nether-f
 BUILT_SCENES = (*SCENES[:6], "pit")
 # mobs the bots fight by a boss plan: the body builds them in a boss scene (the
 # play instance only) and an ordered attack carries ``boss: true``
-BOSS_PLANNED = frozenset({"wither"})
+BOSS_PLANNED = frozenset({"wither", "ender_dragon"})
+# bosses fought in their own place: the scene takes each bot there, so each asks
+BOSS_VISITED = frozenset({"ender_dragon"})
+# a boss that is not in the world this long after its scene was asked for never came
+BOSS_READY = 90.0
 # the mob stands inside the ring with the bot, the lava at its back
 SCENE_DISTANCE = {"lava-ring": 3}
 DEFAULT_SCENE = "flat"
@@ -881,6 +885,25 @@ def _order(client, bots, mob: str, started: float, timeout: float, clock) -> dic
             "error": None if failed is None else failed.get("error")}  # fmt: skip
 
 
+def _boss_ready(bot, mob: str, clock) -> dict:
+    """Ask for the boss scene until it says the boss is in the world, and return that
+    reply. The first ask builds the scene or takes the bot to it; later ones report how
+    far it is. A scene that reports no ``ready`` was built at once."""
+    deadline = clock() + BOSS_READY
+    while True:
+        reply = bot.trial({"boss": f"minecraft:{mob}"})
+        result = reply.get("result") or {}
+        if not reply.get("ok") or result.get("ready", True):
+            return reply
+        if clock() >= deadline:
+            step = result.get("step")
+            return {"ok": False, "result": result,
+                    "error": f"boss_not_ready: {mob} still at step {step!r} "
+                             f"after {BOSS_READY:.0f} s"}  # fmt: skip
+        after = int(bot.events(0, wait=0).get("latest", 0))
+        bot.events(after, wait=POLL)
+
+
 def run_crew(
     client,
     weapon: str,
@@ -945,9 +968,12 @@ def run_crew(
         if not reply.get("ok"):
             return refused(reply.get("error"))
     if boss:
-        reply = bots[0].trial({"boss": f"minecraft:{mob}"})
-        if not reply.get("ok"):
-            return refused(reply.get("error"))
+        visitors = [*bots[1:], bots[0]] if mob in BOSS_VISITED else bots[:1]
+        for bot in visitors:
+            reply = _boss_ready(bot, mob, clock)
+            if not reply.get("ok"):
+                return refused(reply.get("error"))
+        started = clock()  # waiting for the boss is not fighting it
     if mode is not None and not stage.ordered:
         # a directive that names the mob is posted once the mob is in the world: the
         # lead's summon reply is its arrival (the host adds the entity before replying)

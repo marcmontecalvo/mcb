@@ -57,16 +57,45 @@ final class TrialLogic {
     }
 
     /**
-     * The scene a boss_scene request stages: only the wither has one so far (the pit); the dragon's is built with
-     * its slice. A request names its boss and nothing else beyond the envelope.
+     * The scene a boss_scene request stages: the wither's pit is built, the dragon is fought on the End's own island.
+     * A request names its boss and nothing else beyond the envelope.
      */
     static String bossSceneName(com.google.gson.JsonObject request) {
         for (String key : request.keySet()) if (!ENVELOPE.contains(key) && !key.equals("boss")) throw bad();
         if (!request.has("boss") || !request.get("boss").isJsonPrimitive()) throw bad();
         String boss = request.get("boss").getAsString();
         if (!BOSSES.contains(boss)) throw bad();
-        if (boss.equals("minecraft:wither")) return "pit";
-        throw new BodyActions.Fail(NOT_BUILT);
+        return boss.equals("minecraft:wither") ? "pit" : END_ISLAND;
+    }
+
+    static final String END_ISLAND = "end-island";
+    /** Entities load some ticks after their chunks: before this, a missing dragon or crystal may just not be there yet. */
+    static final int DRAGON_LOAD_TICKS = 100;
+
+    /**
+     * What the dragon scene does next: "ready" with a live dragon, "respawn" to call a killed one back (once), else
+     * "wait": a new End brings its own dragon, and a called one takes its time.
+     */
+    static String dragonStep(boolean alive, boolean killedBefore, int ticksHere, boolean called) {
+        if (ticksHere < DRAGON_LOAD_TICKS) return "wait";
+        if (alive) return "ready";
+        return killedBefore && !called ? "respawn" : "wait";
+    }
+
+    private static final int ISLAND_FAR = 64, ISLAND_NEAR = 44, ISLAND_LOW = 30;
+
+    /**
+     * Where a body arrives on the End's island: the outermost ground half way between two pillars (they stand every
+     * 36 degrees), so none is overhead. {@code height} gives a column's first free y; null when there is no ground.
+     */
+    static int[] islandSpot(java.util.function.IntBinaryOperator height) {
+        double turn = Math.toRadians(18);
+        for (int radius = ISLAND_FAR; radius >= ISLAND_NEAR; radius--) {
+            int x = (int) Math.round(radius * Math.cos(turn)), z = (int) Math.round(radius * Math.sin(turn));
+            int y = height.applyAsInt(x, z);
+            if (y > ISLAND_LOW) return new int[]{x, y, z};
+        }
+        return null;
     }
 
     /** Every request carries these (bridge.py envelope); anything else unknown is refused. */
