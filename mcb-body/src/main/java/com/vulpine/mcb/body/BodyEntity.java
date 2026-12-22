@@ -385,7 +385,7 @@ final class BodyEntity {
         /** The mobs the fight sees this tick (a raised shield answers any of them, not just the target). */
         private final java.util.List<LivingEntity> near = new java.util.ArrayList<>();
         /** Times the shield went up, and ticks it was up. */
-        private int raises, blockTicks;
+        private int raises, blockTicks, braced;
         /** Poke: the eye-to-box gap a tick ago (NaN for a new target), to lead the band by its closing. */
         private double lastEye = Double.NaN;
         /** The nearest the target came (feet to feet), the fuse margin's evidence. */
@@ -603,17 +603,43 @@ final class BodyEntity {
          * The off-hand shield (ShieldLogic): up while a melee mob would reach the body before a late raise blocks,
          * down the tick a strike is ready in reach. One an axe disabled is on cooldown: none until it ends.
          */
-        private void guard(ServerPlayer player, boolean reach) {
+        private void guard(ServerPlayer player, boolean reach, boolean biteDue) {
             ItemStack off = player.getOffhandItem();
-            boolean shield = off.has(DataComponents.BLOCKS_ATTACKS) && !player.getCooldowns().isOnCooldown(off);
+            boolean shield = shieldReady(player);
             boolean blocking = shielded(player);
             if (blocking) blockTicks++;
-            boolean strike = reach && player.getAttackStrengthScale(0.5f) > CombatLogic.STRONG;
-            switch (ShieldLogic.act(shield, blocking, strike, shield && meleeThreat(player))) {
+            boolean strike = ShieldLogic.strikes(reach && player.getAttackStrengthScale(0.5f) > CombatLogic.STRONG, biteDue);
+            switch (ShieldLogic.act(shield, blocking, strike, biteDue || shield && meleeThreat(player))) {
                 case RAISE -> { player.gameMode.useItem(player, player.level(), off, InteractionHand.OFF_HAND); raises++; }
                 case LOWER -> player.stopUsingItem();
                 case HOLD, NONE -> { }
             }
+        }
+
+        private static boolean shieldReady(ServerPlayer player) {
+            ItemStack off = player.getOffhandItem();
+            return off.has(DataComponents.BLOCKS_ATTACKS) && !player.getCooldowns().isOnCooldown(off);
+        }
+
+        /**
+         * The ravager whose bite on this body is due and in reach, to meet behind the shield, or null. A hop under way
+         * is finished first (its strike lands well inside the recovery it was started in).
+         */
+        private net.minecraft.world.entity.monster.Ravager biting(ServerPlayer player) {
+            if (!shieldReady(player) || !player.onGround() && !shielded(player)) return null;
+            boolean close = false;
+            for (var e : near) {
+                if (!(e instanceof net.minecraft.world.entity.monster.Ravager r) || r.getTarget() != player
+                        || !bitesSoon(player, r)) continue;
+                close = true;
+                if (r.getAttackTick() > 0 || r.getStunnedTick() > 0) braced = 0;
+                if (ShieldLogic.biteDue(r.getAttackTick(), r.getStunnedTick(), r.getRoarTick(), braced)) {
+                    braced++;
+                    return r;
+                }
+            }
+            if (!close) braced = 0;
+            return null;
         }
 
         private static boolean shielded(ServerPlayer player) {
@@ -625,22 +651,27 @@ final class BodyEntity {
 
         /**
          * Whether some mob in the fight hits in melee and will be in reach before a raise blocks: archers,
-         * spellcasters and creepers do not swing, and a stunned ravager is the opening to strike, not a threat.
+         * spellcasters and creepers do not swing, and a ravager stunned or just done biting is the opening to
+         * strike, not a threat.
          */
         private boolean meleeThreat(ServerPlayer player) {
-            var body = player.getBoundingBox();
             for (var e : near) {
-                if (!swings(e)) continue;
-                var box = e.getBoundingBox();
-                double gx = Math.max(0, Math.max(box.minX - body.maxX, body.minX - box.maxX));
-                double gy = Math.max(0, Math.max(box.minY - body.maxY, body.minY - box.maxY));
-                double gz = Math.max(0, Math.max(box.minZ - body.maxZ, body.minZ - box.maxZ));
-                double dx = player.getX() - e.getX(), dz = player.getZ() - e.getZ(), d = Math.hypot(dx, dz);
-                Vec3 v = e.getDeltaMovement();
-                double closing = d < 1e-6 ? 0 : (v.x * dx + v.z * dz) / d;
-                if (ShieldLogic.threatened(Math.sqrt(gx * gx + gy * gy + gz * gz), closing)) return true;
+                if (!swings(e) || e instanceof net.minecraft.world.entity.monster.Ravager r && r.getAttackTick() > 0) continue;
+                if (bitesSoon(player, e)) return true;
             }
             return false;
+        }
+
+        private static boolean bitesSoon(ServerPlayer player, LivingEntity e) {
+            var body = player.getBoundingBox();
+            var box = e.getBoundingBox();
+            double gx = Math.max(0, Math.max(box.minX - body.maxX, body.minX - box.maxX));
+            double gy = Math.max(0, Math.max(box.minY - body.maxY, body.minY - box.maxY));
+            double gz = Math.max(0, Math.max(box.minZ - body.maxZ, body.minZ - box.maxZ));
+            double dx = player.getX() - e.getX(), dz = player.getZ() - e.getZ(), d = Math.hypot(dx, dz);
+            Vec3 v = e.getDeltaMovement();
+            double closing = d < 1e-6 ? 0 : (v.x * dx + v.z * dz) / d;
+            return ShieldLogic.threatened(Math.sqrt(gx * gx + gy * gy + gz * gz), closing);
         }
 
         /** Whether a mob hits with what it holds or its body: not one that shoots, casts or blows up, nor a stunned ravager. */
@@ -658,9 +689,15 @@ final class BodyEntity {
          */
         private void melee(ServerPlayer player, LivingEntity target, String weapon) {
             holdWeapon(player, weapon);
-            aim(player, target);
+            var biter = biting(player);
+            aim(player, biter != null ? biter : target);
             boolean reach = inReach(player, target);
-            guard(player, reach);
+            guard(player, reach, biter != null);
+            if (biter != null) {  // stand behind the shield, facing the bite; the strike comes in the opening after
+                air = null;
+                if (reach) noPathSince = -1;
+                return;
+            }
             if (chase != null && player.onGround() && (reach || straight(player, target))) chase = null;  // round it: the forecast's again
             if (tactic.crit() && CombatLogic.kind(heldId(player)).crits() && critHere(player) && chase == null
                     && player.hasLineOfSight(target)) {
@@ -959,7 +996,7 @@ final class BodyEntity {
         private void hitAndBack(ServerPlayer player, LivingEntity target, double distance) {
             holdWeapon(player, params.weapon());
             boolean reach = inReach(player, target);
-            guard(player, reach);
+            guard(player, reach, false);
             String plan = CombatLogic.hitAndBack(retreating, distance, swollen(target), reach, player.getAttackStrengthScale(0.5f));
             switch (plan) {
                 case "strike" -> { aim(player, target); player.setSprinting(true); strike(player, target); retreating = true; }
@@ -1041,6 +1078,7 @@ final class BodyEntity {
         }
 
         private void strike(ServerPlayer player, LivingEntity target) {
+            braced = 0;
             if (BodyEntity.strike(player, target)) crits++;
             hits++;
             struck = target.getUUID();

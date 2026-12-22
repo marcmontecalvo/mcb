@@ -69,11 +69,36 @@ final class Planning {
             noStand(w, f);
             return false;
         }
-        w.progress.ends(w.ends.prices().keySet());
-        Node start = StartNode.of(f.pose, f.body, f.geometry);
-        PlanRequests.PlanInput in = new PlanRequests.PlanInput(env.live, start, w.destination(), w.rules, f.abilities(),
-            f.body, w.edges.excluded(), w.favored, f.crowd().stanceCosts(), w.kept(), w.ends.prices(), env.history.costs());
+        PlanRequests.PlanInput in = fromHere(w, f);
+        take(w, in, PlanRequests.build(in));
+        return true;
+    }
+
+    /**
+     * One slice of a search from where a walking body is: when that is all it takes, it is the walk's plan and the PLAN
+     * phase carries on with it this tick. False, the search thrown away and the walk as it was, when it takes longer:
+     * by then the body would have walked on from where the search began.
+     */
+    boolean atOnce(Walk w, Frame f) {
+        PlanRequests.PlanInput in = fromHere(w, f);
         PlanRequests.Built built = PlanRequests.build(in);
+        RoutePlanner.Result r = built.planner().advance(built.terms().nodeLimit(), env.ports.budget().sliceDeadlineNanos());
+        if (r.status().equals("searching")) return false;
+        env.ports.motor().cancel("redirected");
+        w.replan();
+        take(w, in, built);
+        return true;
+    }
+
+    private PlanRequests.PlanInput fromHere(Walk w, Frame f) {
+        return new PlanRequests.PlanInput(env.live, StartNode.of(f.pose, f.body, f.geometry), w.destination(), w.rules,
+            f.abilities(), f.body, w.edges.excluded(), w.favored, f.crowd().stanceCosts(), w.kept(), w.ends.prices(),
+            env.history.costs());
+    }
+
+    /** This search is the walk's plan from now on. */
+    private void take(Walk w, PlanRequests.PlanInput in, PlanRequests.Built built) {
+        w.progress.ends(w.ends.prices().keySet());
         w.input = in;
         w.terms = built.terms();
         w.planner = built.planner();
@@ -81,7 +106,6 @@ final class Planning {
         w.plans++;
         w.planId = env.id("plan");
         accepted("plan_accepted", w, w.planId, in, built);
-        return true;
     }
 
     /**

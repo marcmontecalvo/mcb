@@ -25,6 +25,15 @@ public final class ShieldLogicTest {
         // no threat: the shield comes down (blocking walks at a fifth of the speed)
         check(ShieldLogic.act(true, true, false, false) == Act.LOWER, "clear: lower");
         check(ShieldLogic.act(true, false, false, false) == Act.NONE, "clear: nothing");
+        // a ravager's bite is due from the end of its last one's recovery: the shield is met with it, not a strike
+        check(ShieldLogic.biteDue(0, 0, 0, 0), "ready to bite");
+        check(!ShieldLogic.biteDue(10, 0, 0, 0), "just bit: the opening");
+        check(!ShieldLogic.biteDue(0, 40, 0, 0), "stunned: the opening");
+        check(ShieldLogic.biteDue(0, 0, 20, 0), "its roar after a stun hits all round: behind the shield");
+        check(!ShieldLogic.biteDue(0, 0, 0, ShieldLogic.BRACE_TICKS), "two bites' time and none came: it cannot reach, strike");
+        check(ShieldLogic.act(true, true, ShieldLogic.strikes(true, true), true) == Act.HOLD, "charged, bite due: hold");
+        check(ShieldLogic.act(true, false, ShieldLogic.strikes(true, true), true) == Act.RAISE, "charged, bite due: raise");
+        check(ShieldLogic.act(true, true, ShieldLogic.strikes(true, false), true) == Act.LOWER, "charged, no bite due: strike");
         System.out.println("ShieldLogicTest ok");
     }
 }

@@ -237,14 +237,25 @@ final class Walk {
         again = true;
     }
 
-    /** No search, edit, jump, retreat or landing is under way: the body walks a plain route, or is between two orders. */
+    /**
+     * No search, edit, jump, retreat or landing is under way: the body walks a plain route, or is between two orders.
+     * The search from the end of a cut route counts as one: a place that moves faster than a search takes would
+     * otherwise drop each before it is walked.
+     */
     boolean canTurn(Frame f) {
         boolean plain = kind == Kind.NONE || kind == Kind.ROUTE;
-        return plain && !f.airborne() && (phase == Phase.FOLLOW || (phase == Phase.PLAN && planner == null));
+        boolean turning = phase == Phase.FOLLOW && prefetch != null && feed.cut();
+        return plain && !turning && !f.airborne() && (phase == Phase.FOLLOW || (phase == Phase.PLAN && planner == null));
     }
 
     /** Heads for the next place. What the motor proved bad and the stuck clock stay; what measured the old place goes. */
     void turn(long tick) {
+        head(tick);
+        replan();
+    }
+
+    /** The walk is for the next place from now on; what the body does about it is the caller's. */
+    void head(long tick) {
         goal = next;
         next = null;
         action.redirected(goal);
@@ -254,7 +265,6 @@ final class Walk {
         passed();
         clock.gained(tick);
         dropPrefetch("redirected");
-        replan();
     }
 
     /** Back to planning from wherever the body is; the last route stays as the favoured one. */
