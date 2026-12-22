@@ -4,6 +4,12 @@ import pytest
 
 from mclab import recorder
 
+# A lab variable left over in the shell (build-mod.ps1 once left
+# MCLAB_SHARED_RUNTIME) aims tests, and the subprocesses they start, at the real
+# instances and their server jars.
+for _name in [name for name in os.environ if name.startswith("MCLAB_")]:
+    del os.environ[_name]
+
 
 @pytest.fixture(autouse=True)
 def isolated_environment():

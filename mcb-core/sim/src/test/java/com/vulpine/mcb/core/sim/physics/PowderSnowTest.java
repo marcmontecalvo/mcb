@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Numbers are Minecraft 26.3's: PowderSnowBlock.entityInside (stuck multiplier 0.9, 1.5, 0.9), getCollisionShape
  * (leather boots stand on it; a fall over 2.5 blocks sinks through its 0.9 high shape), LivingEntity.aiStep (freezing:
- * +1 a tick inside (+2 when the box reaches another snow cell), -2 outside, 1 damage every 40 ticks at 140) and handleOnClimbable (powder snow counts as climbable).
+ * +1 a tick inside (+2 when the box reaches another snow cell), -2 outside, 1 damage every 40 ticks at 140) and handleRelativeFrictionAndCalculateMovement (a body in leather boots climbs powder snow).
  */
 class PowderSnowTest {
     private static final String SNOW = "minecraft:powder_snow";
@@ -143,6 +143,18 @@ class PowderSnowTest {
     }
 
     @Test
+    void jumpingInPowderSnowInLeatherBootsClimbs() {
+        pit(70);
+        player = new PlayerPhysics(terrain, .5, 62, .5);
+        // sneaking sinks a booted body into the snow
+        run(4, new Controls(0, 0, false, false, true));
+        player.powderSnow().leatherBoots(true);
+        double before = player.y();
+        run(2, new Controls(0, 0, true, false, false));
+        assertTrue(player.y() > before, "rose, dy=" + (player.y() - before));
+    }
+
+    @Test
     void jumpingInPowderSnowWithoutBootsJustSinks() {
         pit(70);
         player = new PlayerPhysics(terrain, .5, 62, .5);
@@ -218,12 +230,12 @@ class PowderSnowTest {
         pit(70);
         player = new PlayerPhysics(terrain, .5, 60, .5);
         var snow = player.powderSnow();
-        assertEquals(1, snow.speedFactor(), 0);
+        assertEquals(0, snow.speedBonus(), 0);
         snow.ticksFrozen(70);
-        assertEquals(.75, snow.speedFactor(), 1e-12);
+        assertEquals(-.025f, snow.speedBonus(), 0);
         snow.ticksFrozen(140);
-        assertEquals(.5, snow.speedFactor(), 1e-12);
+        assertEquals(-.05f, snow.speedBonus(), 0);
         snow.ticksFrozen(500);
-        assertEquals(.5, snow.speedFactor(), 1e-12);
+        assertEquals(-.05f, snow.speedBonus(), 0);
     }
 }

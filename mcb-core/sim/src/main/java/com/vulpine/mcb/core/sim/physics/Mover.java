@@ -163,6 +163,7 @@ public class Mover {
         x += d[0];
         y += d[1];
         z += d[2];
+        movedY = d[1];
         boolean hitX = Math.abs(d[0] - wantX) > Aabb.EPSILON, hitZ = Math.abs(d[2] - wantZ) > Aabb.EPSILON;
         boolean hitY = Math.abs(d[1] - wantY) > Aabb.EPSILON;
         horizontalCollision = hitX || hitZ;

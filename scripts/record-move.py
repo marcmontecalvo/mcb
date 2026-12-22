@@ -149,6 +149,16 @@ def capture_down(setup, lift):
     return max(4, lift - lowest + 1)
 
 
+def capture_radius(setup, radius):
+    """How far out the recorder must keep blocks: four past the scene's far edge, so the floor and walls beyond a
+    pool are in the replay's world; at least ``radius``."""
+    edge = max(
+        (max(abs(p["offset"][0]), abs(p["offset"][2])) for p in setup.get("place", [])),
+        default=0,
+    )
+    return max(radius, edge + 4)
+
+
 def scene_kit(start, setup, previous=()):
     """The lab kit fields for one scenario: a bare body at the start, a cleared pad, the last scene's blocks put back, then the scenario's own setup."""
     fields = {"at": list(start), "home": True, "bare": True, "clear": [12, 6, 12]}
@@ -247,7 +257,7 @@ def main() -> int:
                     play=absolute_play(play, args.start),
                     script=extras["script"],
                     pitch=extras["pitch"],
-                    radius=extras["radius"] or args.radius,
+                    radius=capture_radius(setup, extras["radius"] or args.radius),
                     down=capture_down(setup, extras["lift"]),
                     note=name,
                 )

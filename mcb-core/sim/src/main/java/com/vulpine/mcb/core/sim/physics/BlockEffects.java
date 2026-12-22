@@ -50,11 +50,6 @@ final class BlockEffects {
         return slip == null ? base : slip;
     }
 
-    /** A factor on the walking speed from the block stood in or on: none, the game applies it in the move. */
-    double speedFactor() {
-        return 1;
-    }
-
     /** What Soul Speed adds to the walking speed attribute on soul blocks: a float amount, like the game's modifier. */
     double speedBonus() {
         return soulSpeed > 0 && SOUL_SPEED_BLOCKS.contains(under()) ? .0405f + .0105f * (soulSpeed - 1) : 0;

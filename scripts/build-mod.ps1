@@ -2,6 +2,12 @@ param([switch]$UpdateLocks)
 # Builds and checks mcb-core (pure logic, every unit's tests and coverage gate), then the two
 # server mods: mcb-body (which ships the mcb-core classes in its jar) and mcb-lab.
 $ErrorActionPreference = 'Stop'
+# What the build sets is put back afterwards: a shared-runtime path left in the shell aims
+# whatever runs next (a test run, say) at the real lab.
+$before = @{}
+foreach ($name in 'MCLAB_SHARED_RUNTIME', 'JAVA_HOME', 'GRADLE_USER_HOME') {
+    $before[$name] = [Environment]::GetEnvironmentVariable($name)
+}
 Push-Location (Split-Path $PSScriptRoot -Parent)
 try {
     # A linked worktree has no runtime/ of its own: its .git file points at the main
@@ -27,4 +33,7 @@ try {
         }
         if ($LASTEXITCODE -ne 0) { throw "$project build failed" }
     }
-} finally { Pop-Location }
+} finally {
+    Pop-Location
+    foreach ($name in $before.Keys) { [Environment]::SetEnvironmentVariable($name, $before[$name]) }
+}

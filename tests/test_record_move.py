@@ -86,6 +86,20 @@ def test_the_capture_reaches_the_floor_of_a_deep_scene():
     assert rm.capture_down(deep, 2) == 16
 
 
+def test_the_capture_reaches_past_the_far_end_of_a_long_scene():
+    # A 14-long pool ran to the edge of the 14-block capture: the wall the live body hopped out on was missing.
+    rm = load()
+    long = {
+        "place": [
+            {"state": "minecraft:water", "offset": [0, -1, 14]},
+            {"state": "minecraft:stone", "offset": [-20, 0, 1]},
+        ]
+    }
+    assert rm.capture_radius({}, 14) == 14
+    assert rm.capture_radius({"place": long["place"][:1]}, 14) == 18
+    assert rm.capture_radius(long, 14) == 24
+
+
 def test_setup_may_widen_the_cleared_pad_but_not_drop_the_home():
     rm = load()
     kit = rm.scene_kit([0, 0, 0], {"clear": [20, 8, 20], "home": False})

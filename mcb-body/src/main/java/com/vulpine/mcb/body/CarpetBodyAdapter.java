@@ -266,9 +266,11 @@ public final class CarpetBodyAdapter {
         pack.setSlot(control.hotbar_slot() + 1);
         // Carpet's "once" jump acts only on the ground; swimming up and climbing
         // need the key held (Baritone holds jump in water and on ladders). Live run
-        // 20261030T200723012823Z R1: a swimmer sank 2.5 blocks under its route.
+        // 20261030T200723012823Z R1: a swimmer sank 2.5 blocks under its route. Lava is the same: the lava-sink
+        // recording went down with jump held until it stood on the bottom.
         var body = player();
-        boolean hold = control.jump() && body != null && (body.isInWater() || body.onClimbable());
+        boolean hold = control.jump() && body != null
+                && InputStage.holdsJump(body.isInWater(), body.isInLava(), body.onClimbable());
         pack.start(EntityPlayerActionPack.ActionType.JUMP, !control.jump() ? null
                 : hold ? EntityPlayerActionPack.Action.continuous() : EntityPlayerActionPack.Action.once());
         if (control.mine()) {
