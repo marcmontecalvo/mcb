@@ -368,3 +368,56 @@ Oct 31 (late): fixes after cohort 20, not yet run live:
 - `natural/20261031T145932251116Z`
 - `natural/20261101T003648618347Z`
 - `natural/20261101T013038711889Z`
+
+## docs/migration/HANDOFF_2026-12-02.md
+
+Ran: December 3 (Q1 green, then the round; mod source `5bd07b9a`, tree `c1b93d06`):
+
+- `companion/20261203T025524087782Z`
+
+## docs/migration/HANDOFF_2026-12-03.md
+
+Gather:
+
+- `companion/20261203T035500215698Z`
+
+## docs/migration/TEST_PARITY_AUDIT_2026-12-03.md
+
+4.0 Status (Dec 4):
+
+- `companion/20261206T131347794256Z`
+
+## docs/migration/handoff_build.md
+
+Done on this branch (`f8bc59c..3aba69d`):
+
+- `companion/20261201T065619414437Z`
+
+## docs/migration/sim_calibration.md
+
+Runs used:
+
+- `companion/20261129T183558880622Z`
+- `companion/20261129T191449474720Z`
+- `companion/20261129T172608309233Z`
+- `companion/20261129T173537244697Z`
+- `companion/20261129T184527970869Z`
+- `companion/20261129T192356580963Z`
+- `companion/20261129T174708647492Z`
+- `companion/20261129T180934911203Z`
+- `companion/20261129T190453651432Z`
+- `companion/20261129T194435505479Z`
+- `companion/20261129T170613048746Z`
+- `companion/20261129T171606591049Z`
+
+## docs/migration/test_parity_audit/01-gather-run.md
+
+P1 A chest that will not open is not retried (lid clearing, other stance):
+
+- `companion/20261117T013027902540Z`
+
+## docs/migration/test_parity_audit/11-site-scaffold.md
+
+P2 Fill order from the body (test_fill_grows_outward_from_the_body):
+
+- `companion/20261109T234059916010Z`

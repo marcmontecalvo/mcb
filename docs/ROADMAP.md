@@ -89,6 +89,13 @@ others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114); tested 
 | Follow course on a real server (the simulated one is done) | [#89](https://github.com/marcmontecalvo/mcb/issues/89) |
 | Older planner, walk and report items, ported when touched | [#54](https://github.com/marcmontecalvo/mcb/issues/54) |
 
+One copy of the step and gap motors: the mod's `StepMotor` and `GapMotor` use Minecraft types, and
+`sim.motor` repeats their rules in plain Java. Move them into `route` on pure types behind a port
+(`MotorScene`: block facts, line of sight, falling blocks, items and best tool, pose), which the mod
+and the simulator both implement. Start from the simulator's classes, comparing each rule with the
+mod's; `GapMotor` first, then `StepMotor` by kind of step. The mod's motor tests move along and run on
+both, then the simulator's copy is deleted.
+
 Not yet measured live since their fixes: route stops for `world_changed`, and swept stops at pond
 edges after wading became a walk.
 

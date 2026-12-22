@@ -34,7 +34,7 @@ mcb-body host). Where a Python copy of this exists it is deleted, with no fallba
   `reservations`, pruning against the live block). `Container` gains `seenBy`.
 - A double chest is ONE container, whichever half was opened: key it by one canonical half
   (the smaller cell), judged by the block state of the halves (see `BoxSlots`). Asking by the other
-  half finds it. This closes item 4 of `docs/migration/handoff_gather.md`.
+  half finds it.
 - A reservation by a body of one job is seen by every job of the crew.
 
 `SupplyLedger` keeps what belongs to the job: need, shortfall, share, stations, walk rules,

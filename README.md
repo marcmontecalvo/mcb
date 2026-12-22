@@ -22,7 +22,7 @@ kept as written and is history, not a spec.
 
 Where to read first: [docs/ROADMAP.md](docs/ROADMAP.md) (what is next; GitHub issues are the
 tracker), [docs/IMPLEMENTED.md](docs/IMPLEMENTED.md) (what is verified and its limits),
-[docs/ARCHITECTURE_CONTRACTS.md](docs/ARCHITECTURE_CONTRACTS.md) (what Java owns and what Python
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) (what Java owns and what Python
 owns), [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/DECISION_MATRIX.md](docs/DECISION_MATRIX.md)
 (rules the code follows), and [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md) (running the lab).
 Agents working here also read [CLAUDE.md](CLAUDE.md).

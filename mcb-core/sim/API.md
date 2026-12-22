@@ -77,7 +77,8 @@ lag. People teleport.
 
 ## Other units
 - Standing, passing and reach come only through `SimRules`; the sim does what reach says even where vanilla differs.
-- `sim.motor` repeats the rules of the mod's `StepMotor` and `GapMotor`; see `docs/migration/handoff_sim.md` for the move.
+- `sim.motor` repeats the rules of the mod's `StepMotor` and `GapMotor`. One shared copy in `route` is planned
+  (`docs/ROADMAP.md`, "Navigation and movement"); until then a rule changed in one is changed in the other.
 
 Notes: a falling block stops at y=-64 in a world with nothing below; `SimWorld.rest(Function)` says what an unset cell is;
 `SimWorld.unload` also works on worlds built from `GoldenWorlds`.

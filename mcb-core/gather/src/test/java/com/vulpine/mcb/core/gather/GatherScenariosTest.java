@@ -16,7 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
-/** The gather job end to end on the simulator (gather_port_spec section 7, G1 to G10). */
+/** The gather job end to end on the simulator (scenarios G1 to G10). */
 class GatherScenariosTest {
     private static final String LOG = "minecraft:oak_log", COBBLE = "minecraft:cobblestone", STONE = "minecraft:stone",
         IRON_ORE = "minecraft:iron_ore", RAW_IRON = "minecraft:raw_iron", PICKAXE = "minecraft:stone_pickaxe",

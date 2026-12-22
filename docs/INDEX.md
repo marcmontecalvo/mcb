@@ -17,8 +17,8 @@ New here? Read the [README](../README.md), then [STATUS.md](STATUS.md).
 
 | Document | What it holds |
 |---|---|
-| [ARCHITECTURE_CONTRACTS.md](ARCHITECTURE_CONTRACTS.md) | Rules between the Java units, the mod and Python |
-| [migration/README.md](migration/README.md) | The Java port: binding architecture, unit specs |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | What Java and Python each do, the Java units, and the rules between them |
+| [migration/README.md](migration/README.md) | Records of the Java port |
 | [migration/PLAN_2026-12-19.md](migration/PLAN_2026-12-19.md) | Where the port resumes |
 | [migration/FIX_PARITY_MATRIX_2026-12-07.md](migration/FIX_PARITY_MATRIX_2026-12-07.md) | How the old Python handled each fault, against Java |
 | [BRIDGE_PROTOCOL.md](BRIDGE_PROTOCOL.md) | Messages between the mod and the lab |

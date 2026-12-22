@@ -749,7 +749,7 @@ Evidence and tables: [TEAM_COORDINATION.md](TEAM_COORDINATION.md), section 10.
 
 ## Target architecture: Java does the work, Python is a thin layer (November 29, 2026)
 
-The user's decision. It extends "Java plans, Python asks" (ARCHITECTURE_CONTRACTS) from
+The user's decision. It extends "Java plans, Python asks" ([ARCHITECTURE.md](ARCHITECTURE.md)) from
 routing to the task logic.
 
 - **Target.** Everything a bot does in the world runs in the mod: body, sensing, route
@@ -808,8 +808,7 @@ Not built yet; this is the agreed direction.
 
 ## Java migration, first wave (November 30, 2026)
 
-Spec: [migration/ARCHITECTURE.md](migration/ARCHITECTURE.md) (binding). State and next
-steps: [ROADMAP.md](ROADMAP.md) "Java migration: state and next steps". The build unit of
+Rules: [ARCHITECTURE.md](ARCHITECTURE.md). State and next steps: [ROADMAP.md](ROADMAP.md). The build unit of
 "Several bots and a person on one build" above is now partly built (shared board, zones,
 claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
 
@@ -856,7 +855,7 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
   (last used Oct 26 / Nov 7), the scored legacy courses driven by the Python controller (last
   run Nov 12; their acceptance entries are marked historical), the model-execution and tandem
   experiments (last run Oct 26) and the per-run planner knobs. They existed only to drive the
-  Python controller. Record: [migration/py_nav_delete_plan.md](migration/py_nav_delete_plan.md)
+  Python controller. Record: `migration/py_nav_delete_plan.md` (git history)
   section 7.
 - **A hand dig never wears a tool** (`StrikeSlot`, owner question Nov 30). With no suitable
   tool, the body keeps the selected slot if it holds nothing or an item without durability (a
@@ -938,7 +937,7 @@ Owner's rule, in the Java gather planner (`Replacements`; offline only).
 
 ## FOUND.md pass (December 2, 2026)
 
-Offline gates only; every item is listed in [migration/HANDOFF_2026-12-01.md](migration/HANDOFF_2026-12-01.md) 5.3, and the
+Offline gates only; every item is listed in `migration/HANDOFF_2026-12-01.md` 5.3 (git history), and the
 questions left for the owner in 5.2.
 - **A hindered walk is nobody's fault.** A walk cut short by another body, another job's cells or the clock says so
   (`Action.hindered`). Its callers defer or retry instead of blaming the target; it is no stall evidence (`StallWatch`
@@ -1015,7 +1014,7 @@ is fine. This is about cells that are not the walker's job's:
   goto, follow) breaks its walls, roof, floor or glass. Walks go through its doors. A finished build without a door is
   walked around, never cut through.
 
-Replaces the earlier behaviour in [migration/handoff_companion.md](migration/handoff_companion.md) ("does not wait for the
+Replaces the earlier behaviour in `migration/handoff_companion.md` ("does not wait for the
 other job to end"). First bullet built Dec 3 (builds only): the nav layer re-plans a failed walk once with `others` off and fails `others_cells` when that succeeds (also when the walk has no stand at all under its own rules but has some with their cells allowed); a build waits on the owner (`job_waiting`, snapshot `waits`) and retries when it ends or its cells change. Gather, goto and follow keep their old give-up. Second bullet built Dec 3 too. Both checked live together Dec 3 (`scripts/check-build-kept.py`, 14/14).
 
 ## Gather work pool, step 5 (December 3)
@@ -1297,11 +1296,11 @@ Each item below came from a live house-large run on `scripts/run-build-java.py`;
 - **Why.** The combat deciders move to Java next and read teams on every look; a Python-only board would have to be
   pushed into the mod each tick. One book also means every bot reads the same teams.
 - **Plan.** The combat port is cut into slices, each on its own branch merged green to main
-  (`docs/migration/COMBAT_PORT_PLAN_2026-12-07.md`).
+  (`migration/COMBAT_PORT_PLAN_2026-12-07.md`, git history).
 
 ## December 2 review follow-ups settled and implemented (#92)
 
-Owner decisions on all open questions from [HANDOFF_2026-12-01.md](migration/HANDOFF_2026-12-01.md) section 5.2:
+Owner decisions on all open questions from `migration/HANDOFF_2026-12-01.md` (git history) section 5.2:
 
 - **Stray drop lifetime reads the world (`P13`):** Strays are not kept indefinitely and do not hard-code 5 minutes. `Drop`
   carries remaining `ticksLeft` (`UNKNOWN_LIFETIME` / `UNLIMITED_LIFETIME`) and `DropView.despawnTicks()` exposes the server
