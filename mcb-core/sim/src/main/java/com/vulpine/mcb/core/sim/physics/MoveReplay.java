@@ -194,7 +194,7 @@ public final class MoveReplay {
     }
 
     /**
-     * One tick's item action ({@code name[:a,b,c]}): {@code wind_charge} (thrown along the look), {@code wind_burst:x,y,z},{@code rocket:lifetime}, {@code riptide:level},
+     * One tick's item action ({@code name[:a,b,c]}): {@code wind_charge} and {@code ender_pearl} (thrown along the look), {@code wind_burst:x,y,z},{@code rocket:lifetime}, {@code riptide:level},
      * {@code knockback:strength,dx,dz[,resistance]} or {@code explosion:x,y,z,radius,multiplier[,resistance]}.
      */
     private static void act(PlayerPhysics body, String act) {
@@ -204,6 +204,7 @@ public final class MoveReplay {
         switch (name) {
             case "wind_burst" -> body.impulses().windBurst(num(a, 0), num(a, 1), num(a, 2));
             case "wind_charge" -> body.throwWindCharge();
+            case "ender_pearl" -> body.throwEnderPearl();
             case "rocket" ->body.gliding().rocket((int) num(a, 0));
             case "riptide" -> body.gliding().riptide((int) num(a, 0));
             case "knockback" -> body.impulses().knockback(num(a, 0), num(a, 1), num(a, 2), a.length > 3 ? num(a, 3) : 0);

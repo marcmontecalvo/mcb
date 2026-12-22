@@ -244,7 +244,6 @@ public final class PlayerPhysics extends Mover {
 
     /** One tick of motion under these controls. */
     public void tick(Controls controls) {
-        enderPearls.step(); // before the start is read: a pearl's arrival is not a step walked
         double fromX = x(), fromY = y(), fromZ = z();
         powder.begin();
         windCharges.step();
@@ -296,6 +295,7 @@ public final class PlayerPhysics extends Mover {
         if (inWater()) swum += travelled;
         else if (sprinting && onGround()) sprinted += travelled;
         updatePose();
+        enderPearls.step(); // after the walk, as the game ticks a thrown pearl after its thrower: an arrival is not a step walked
     }
 
     /**
@@ -304,6 +304,8 @@ public final class PlayerPhysics extends Mover {
      * box and eye follow. A glide or a swim keeps the full box.
      */
     private void updatePose() {
+        // Player.updatePlayerPose: when not even the crawling box fits (a body set down partly inside a block), the pose is left as it was.
+        if (!fits(CRAWL_HEIGHT)) return;
         crouchedByFit = false;
         crawledByFit = false;
         if (gliding.pose() != null || swimming) {

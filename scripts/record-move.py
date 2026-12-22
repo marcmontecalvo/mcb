@@ -100,6 +100,7 @@ def scenario_extras(entry):
         "script": dict(entry.get("script", {})),
         "pitch": entry.get("pitch", 0),
         "lift": entry.get("lift", 0),
+        "radius": entry.get("radius", 0),
     }
 
 
@@ -249,7 +250,7 @@ def main() -> int:
                     play=absolute_play(play, args.start),
                     script=extras["script"],
                     pitch=extras["pitch"],
-                    radius=capture_radius(setup, args.radius),
+                    radius=capture_radius(setup, extras["radius"] or args.radius),
                     down=capture_down(setup, extras["lift"]),
                     note=name,
                 )

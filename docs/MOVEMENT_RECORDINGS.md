@@ -8,10 +8,10 @@ replay tolerance for a committed script is 0.001 blocks and 0.001 blocks per tic
 
 ## Where things stand (2026-12-21)
 
-49 block-only and on-foot scripts are recorded live under `tests/data/moves/` and replay clean (`MoveReplayTest`).
+80 block-only, on-foot, fall and pearl scripts are recorded live under `tests/data/moves/` and replay clean (`MoveReplayTest`).
 Scenarios for potions, enchantments, lava, bubble columns, climbing and soft landings are written and the
 simulator predicts them (section I); they wait for a server turn.
-Still not measured against a live body: potions and enchantments, pushes (TNT, wind charge, knockback, pearl),
+Still not measured against a live body: potions and enchantments, pushes (TNT, wind charge, knockback),
 elytra and rockets, Riptide, lava, bubble columns, currents, climbing other than ladder-up, crawling, item use,
 and the chained combos. Those rules are read from the game code and unit-tested only, so treat them as unverified.
 
@@ -62,11 +62,11 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `ready` scenario
 | fall-armor | iron boots / helmet + Feather Falling IV boots, drop 10 | armor and enchant reduction | todo |
 | fall-resistance | Resistance II drop 10 | reduction | todo |
 | fall-jump-boost | Jump Boost II drop 7 | +2 safe | todo |
-| fall-water-1, fall-water-3, fall-water-20 | water 1, 3 deep under a 20 drop | no damage, deceleration in water | part: fall-water-1 rec; 3 and 20 todo |
-| fall-slime | slime floor, drop 10, sneak and no sneak | bounce velocities, no damage | part: rec without sneak |
-| fall-hay, fall-honey, fall-cobweb, fall-powder-snow, fall-scaffolding, fall-vine, fall-ladder, fall-berries | each block, drop 8 | damage multiplier or cancel | part: fall-honey rec; the rest todo |
-| fall-bed | bed (0.5 multiplier, bounce) | damage x0.5 | todo |
-| cliff-walk-off | sprint off a 6 block cliff | arc, landing tick, damage | todo |
+| fall-water-1, fall-water-3, fall-water-20 | water 1, 3 deep under a 20 drop | no damage, deceleration in water | part: fall-water-1 and 3 rec; 20 todo |
+| fall-slime | slime floor, drop 10, sneak and no sneak | bounce velocities, no damage | rec (with and without sneak) |
+| fall-hay, fall-honey, fall-cobweb, fall-powder-snow, fall-scaffolding, fall-vine, fall-ladder, fall-berries | each block, drop 8 | damage multiplier or cancel | part: fall-honey, fall-hay, fall-cobweb, fall-powder-snow, fall-scaffolding, fall-vine, fall-berries rec; fall-ladder todo |
+| fall-bed | bed (0.5 multiplier, bounce) | damage x0.5 | rec |
+| cliff-walk-off | sprint off a 6 block cliff | arc, landing tick, damage | rec (ends before natural regeneration, which the simulator does not model) |
 
 ### C. Fluids
 | id | setup | measures | status |
@@ -104,7 +104,7 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `ready` scenario
 | powder-snow-out | jump out | vy 0.2 climb | todo |
 | ladder-up, ladder-down, ladder-sneak, vine-up, scaffolding-up/down | climb, hold with sneak | 0.2 up, 0.15 down | part: ladder-up rec; the rest todo |
 | trapdoor-ladder | open trapdoor over a ladder | climbable | todo |
-| carpet, snow-layers, soul-soil, mud, sand | each floor | speed factors (mud, snow layers 8) | todo |
+| carpet, snow-layers, soul-soil, mud, sand | each floor | speed factors (mud, snow layers 8) | rec (soul-soil, mud, sand walk and sprint; carpet-sprint; snow-layers-walk 8 and -sprint 3) |
 
 ### E. Potions and enchantments (each at level I and II; jump and walk on flat stone)
 | id | measures | status |
@@ -130,7 +130,7 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `ready` scenario
 | windcharge-fall-forgiveness | launch, then fall 15 | no damage above the launch height | todo |
 | hit-knockback | zombie (no AI) hits the body | vanilla 0.4 | todo (summon an attacker) |
 | hit-knockback-ice | same on ice | the combo | todo |
-| pearl-throw | ender pearl at a wall | teleport, fall damage 5 | todo (simulator `EnderPearls` built from the vanilla numbers: power 1.5, drag .99, gravity .03, 5 damage that is not a landing, 20 tick cooldown; the arrival is the hit point backed out by the body's size, no water drag, no push-out. The recording replaces those approximations) |
+| pearl-throw | ender pearl at a wall, a flat floor, a ledge edge, a long arc | teleport, fall damage 5 | recorded (`pearl-wall`, `pearl-floor`, `pearl-ledge`, `pearl-long-arc`). Rule: the pearl spawns at eye-0.1, each tick gravity .03 then drag .99 then a ray along the new velocity; on a hit the thrower is set down at the pearl's position before that step, velocity 0, previous onGround kept for the arrival tick, 5 health lost. From z 988.5 (yaw 0): wall 991.44, floor 989.79, ledge (pitch 5) 992.89 airborne at y 80.96, long arc (pitch -40) 1039.39. Pose is left unchanged when not even the crawling box fits. Water drag not recorded |
 | mace-smash | wind charge launch then mace dive | not a motion rule: record the dive speed | todo |
 
 ### G. Elytra, rockets
