@@ -83,6 +83,33 @@ def test_gliding_scenes_wear_the_elytra_and_start_high():
     assert m.SCENARIOS["glide-flat"]["lift"] == m.GLIDE_LIFT
 
 
+def test_item_use_scenarios_hold_use_with_the_item_in_hand():
+    m = load()
+    for name, item in (
+        ("use-eat-walk", "minecraft:bread"),
+        ("use-eat-sprint", "minecraft:bread"),
+        ("use-eat-jump", "minecraft:bread"),
+        ("use-bow-walk", "minecraft:bow"),
+        ("use-shield-walk", "minecraft:shield"),
+    ):
+        entry = m.SCENARIOS[name]
+        assert {"slot": "mainhand", "item": item} in entry["setup"]["equip"], name
+        assert any(step.get("use") and step.get("forward") for step in entry["play"])
+        # eating needs an empty stomach, or the use never starts
+        if item == "minecraft:bread":
+            assert entry["setup"]["food"] < 20
+
+
+def test_crawl_scenarios_lower_a_ceiling_over_the_start():
+    m = load()
+    for name in ("crawl-tunnel", "crawl-tunnel-sprint-jump"):
+        cells = {tuple(p["offset"]) for p in m.SCENARIOS[name]["setup"]["place"]}
+        assert (0, 1, 0) in cells, (
+            name
+        )  # over the start cell, so the body begins crawling
+        assert max(z for _, _, z in cells) < 8, name  # and walks out from under it
+
+
 def test_absolute_act_moves_only_positions():
     m = load()
     assert (

@@ -12,6 +12,8 @@ import com.vulpine.mcb.core.item.ItemIds;
  */
 public final class PlayerPhysics extends Mover {
     public static final double WIDTH = .6, HEIGHT = 1.8, EYE = 1.62, STEP = .6;
+    /** The crouching pose's box and eye, and the crawling (swimming-pose) box and eye, out of water (EntityDimensions of 26.3's Pose table). */
+    public static final double CROUCH_HEIGHT = 1.5, CROUCH_EYE = 1.27, CRAWL_HEIGHT = .6, CRAWL_EYE = .4;
     private static final double WALK = .1, SPRINT = .13, JUMP = .42, SPRINT_JUMP = .2, GRAVITY = .08, AIR_DRAG = .98;
     private static final double GROUND_FRICTION = .6, FRICTION = .91;
     private static final double AIR_WALK = .02, AIR_SPRINT = .025999999;
@@ -39,7 +41,8 @@ public final class PlayerPhysics extends Mover {
     private FallDamage.Body fallBody = FallDamage.Body.HEALTHY;
     /** What the input stage reads of the body besides its keys. */
     private int swiftSneak, food = 20;
-    private boolean using, crawling;
+    private boolean using, crawling, crouchedByFit, crawledByFit;
+    private double eye = EYE;
     /** The four motion slices, each its own class; no-ops until filled in. */
     private final BlockEffects blocks = new BlockEffects(this);
     private final PotionEffects potions = new PotionEffects(this);
@@ -87,7 +90,10 @@ public final class PlayerPhysics extends Mover {
 
     public boolean inWater() { return waterDepth > 0; }
 
-    public boolean eyeInWater() { return world().underWater(x(), y() + EYE, z()); }
+    public boolean eyeInWater() { return world().underWater(x(), y() + eye, z()); }
+
+    /** Height of the eyes above the feet in the current pose. */
+    public double eye() { return eye; }
 
     public boolean sneaking() { return sneaking; }
 
@@ -97,7 +103,7 @@ public final class PlayerPhysics extends Mover {
     public boolean swimming() { return swimming; }
 
     /** The game's pose name for what the body does now (what a recording of the live body reads). */
-    public String pose() { return gliding.pose() != null ? gliding.pose() : swimming || crawling ? "SWIMMING" : sneaking ? "CROUCHING" : "STANDING"; }
+    public String pose() { return gliding.pose() != null ? gliding.pose() : swimming || crawling || crawledByFit ? "SWIMMING" : sneaking || crouchedByFit ? "CROUCHING" : "STANDING"; }
 
     /** Sets the motion the body carries into its next tick (the start of a replayed move). */
     public void velocity(double x, double y, double z) {
@@ -128,7 +134,10 @@ public final class PlayerPhysics extends Mover {
     public void using(boolean held) { using = held; }
 
     /** Whether the body crawls (swimming pose out of water): its keys are slowed like a sneak. */
-    public void crawling(boolean on) { crawling = on; }
+    public void crawling(boolean on) {
+        crawling = on;
+        updatePose();
+    }
 
     /** Health lost to landings since the last call. */
     public double takeDamage() {
@@ -228,7 +237,7 @@ public final class PlayerPhysics extends Mover {
         wasEyeUnder = eyeUnder;
         eyeUnder = eyeInWater();
         // the client's input stage: use, sneak and crawl slow the keys, and a sprint ends on a wall, hunger or wading
-        var keys = InputStage.apply(new InputStage.State(controls.forward(), controls.strafe(), sneaking, controls.sprint(), crawling, using,
+        var keys = InputStage.apply(new InputStage.State(controls.forward(), controls.strafe(), sneaking || crouchedByFit, controls.sprint(), crawling || crawledByFit, using,
                 false, InputStage.sneakSpeed(swiftSneak), food, false, false, inWater(), wasWasEyeUnder, sprinting, horizontalCollision(), swimming));
         sprinting = keys.sprint();
         swimming = sprinting && inWater() && (swimming || wasWasEyeUnder);
@@ -251,6 +260,39 @@ public final class PlayerPhysics extends Mover {
         double travelled = Math.hypot(x() - fromX, z() - fromZ);
         if (inWater()) swum += travelled;
         else if (sprinting && onGround()) sprinted += travelled;
+        updatePose();
+    }
+
+    /**
+     * The pose after a tick ({@code Player.updatePlayerPose}): the one the keys ask for (crouching while sneaking, else standing)
+     * when its box fits where the body is; otherwise crouching when that fits, else crawling. A crawl set by a scene stays. Its
+     * box and eye follow. A glide or a swim keeps the full box.
+     */
+    private void updatePose() {
+        crouchedByFit = false;
+        crawledByFit = false;
+        if (gliding.pose() != null || swimming) {
+            resize(HEIGHT);
+            eye = EYE;
+            return;
+        }
+        double wanted = sneaking ? CROUCH_HEIGHT : HEIGHT;
+        if (crawling) {
+            resize(CRAWL_HEIGHT);
+            eye = CRAWL_EYE;
+            return;
+        }
+        if (!fits(wanted)) {
+            if (fits(CROUCH_HEIGHT)) crouchedByFit = !sneaking;
+            else crawledByFit = true;
+        }
+        double height = crawledByFit ? CRAWL_HEIGHT : sneaking || crouchedByFit ? CROUCH_HEIGHT : HEIGHT;
+        resize(height);
+        eye = crawledByFit ? CRAWL_EYE : height == CROUCH_HEIGHT ? CROUCH_EYE : EYE;
+    }
+
+    private boolean fits(double height) {
+        return world().free(Aabb.at(x(), y(), z(), WIDTH, height), stance(false));
     }
 
     private void settleSpeed() {

@@ -99,7 +99,9 @@ final class MoveRecorder {
         return new MoveScript.Setup(player.getItemBySlot(EquipmentSlot.CHEST).is(Items.ELYTRA),
                 level(player, Enchantments.DEPTH_STRIDER, EquipmentSlot.FEET), level(player, Enchantments.RIPTIDE, EquipmentSlot.MAINHAND),
                 level(player, Enchantments.FEATHER_FALLING, EquipmentSlot.FEET), player.getFoodData().getFoodLevel(),
-                player.fallDistance, effects, player.isVisuallyCrawling());
+                // A live crawl always comes from the pose not fitting, which the replay works out itself; the flag
+                // means "forced for the whole replay" and would keep the body down after it left the gap.
+                player.fallDistance, effects, false);
     }
 
     private static void effect(java.util.Map<String, Integer> into, String name, net.minecraft.world.effect.MobEffectInstance effect) {

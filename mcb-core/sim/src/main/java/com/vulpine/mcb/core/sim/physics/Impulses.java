@@ -75,7 +75,7 @@ final class Impulses {
         double distance = Math.sqrt(sq(p.x() - x) + sq(p.y() - y) + sq(p.z() - z)) / (2 * radius);
         if (distance > 1) return;
         if (forgivesFall) p.forgiveFallFromHere();
-        double ex = p.x() - x, ey = p.y() + PlayerPhysics.EYE - y, ez = p.z() - z;
+        double ex = p.x() - x, ey = p.y() + p.eye() - y, ez = p.z() - z;
         double length = Math.sqrt(ex * ex + ey * ey + ez * ez);
         if (length == 0) return;
         double push = (1 - distance) * seen(p, x, y, z) * multiplier * (1 - resistance);

@@ -199,6 +199,77 @@ class MoveReplayTest {
         assertFalse(seen.onGround());
     }
 
+    private static MoveScript.Held act(String act) {
+        return new MoveScript.Held(0, 0, 0, false, false, false, false, 0, act);
+    }
+
+    private static double peak(MoveScript script) {
+        return script.rows().stream().mapToDouble(r -> r.seen().y()).max().orElseThrow();
+    }
+
+    @Test
+    void aWindChargeBurstUnderABodyInTheAirLiftsItHigherThanAJumpAlone() {
+        var jump = new MoveScript.Held(0, 0, 0, true, false, false, false);
+        var jumpOnly = new ArrayList<MoveScript.Held>();
+        jumpOnly.addAll(held(1, jump));
+        jumpOnly.addAll(held(40, MoveScript.Held.NONE));
+        var alone = MoveReplay.record(header(), jumpOnly);
+        // the jump's tick-4 position is where the charge goes off: just under the feet
+        var at = alone.rows().get(4).seen();
+        var combo = new ArrayList<>(jumpOnly);
+        combo.set(4, act("wind_burst:" + at.x() + "," + (at.y() - .3) + "," + at.z()));
+        var chained = MoveReplay.record(header(), combo);
+        assertTrue(peak(chained) > peak(alone) + .8, "chained peak " + peak(chained) + " vs " + peak(alone));
+    }
+
+    @Test
+    void aWindBurstForgivesTheFallAboveWhereItWentOff() {
+        var jump = new MoveScript.Held(0, 0, 0, true, false, false, false);
+        var rows = new ArrayList<MoveScript.Held>();
+        rows.add(jump);
+        rows.addAll(held(30, MoveScript.Held.NONE));
+        var first = MoveReplay.record(header(), rows).rows().get(4).seen();
+        rows.set(4, act("wind_burst:" + first.x() + "," + (first.y() - .3) + "," + first.z()));
+        rows.addAll(held(80, MoveScript.Held.NONE));
+        var script = MoveReplay.record(header(), rows);
+        assertEquals(20, script.rows().get(script.rows().size() - 1).seen().health(), 1e-9, "no damage from the high landing");
+    }
+
+    @Test
+    void aSprintJumpIntoAWindBurstCarriesMoreSpeedAndHeightThanTheSprintJump() {
+        var rows = new ArrayList<MoveScript.Held>();
+        rows.addAll(held(1, SPRINT_JUMP));
+        rows.addAll(held(40, new MoveScript.Held(1, 0, 0, false, true, false, false)));
+        var plain = MoveReplay.record(header(), rows);
+        var at = plain.rows().get(4).seen();
+        // behind the body and under it, so the push has a forward part
+        var burst = new ArrayList<>(rows);
+        burst.set(4, new MoveScript.Held(1, 0, 0, false, true, false, false, 0,
+                "wind_burst:" + (at.x() - .8) + "," + (at.y() - .3) + "," + at.z()));
+        var chained = MoveReplay.record(header(), burst);
+        assertTrue(chained.rows().get(10).seen().vx() > plain.rows().get(10).seen().vx(), "faster along the run");
+        assertTrue(peak(chained) > peak(plain) + .5, "higher: " + peak(chained) + " vs " + peak(plain));
+    }
+
+    @Test
+    void aRocketLightedMidGlideKeepsPullingUntilItsLifeRunsOut() {
+        var setup = new MoveScript.Setup(true, 0, 0, 0, 20, 0, null, false);
+        var open = new MoveScript.Header("26.3", "25", 1L, new MoveScript.Start(.5, 120, .5, -90, false, 0, 0, 0, -10), List.of(), "glide", null, setup);
+        var all = new ArrayList<MoveScript.Held>();
+        all.add(new MoveScript.Held(0, 0, 0, true, false, false, false));
+        all.addAll(held(1, MoveScript.Held.NONE));
+        all.add(new MoveScript.Held(0, 0, 0, true, false, false, false));
+        all.addAll(held(40, MoveScript.Held.NONE));
+        var glide = MoveReplay.record(open, all);
+        var lit = new ArrayList<>(all);
+        lit.set(8, act("rocket:12"));
+        var boosted = MoveReplay.record(open, lit);
+        double during = boosted.rows().get(18).seen().vx(), after = boosted.rows().get(40).seen().vx();
+        assertTrue(during > glide.rows().get(18).seen().vx() + .5, "pulled while it burns");
+        assertTrue(after < during, "and drag takes it back once it is spent");
+        assertEquals("FALL_FLYING", boosted.rows().get(40).seen().pose());
+    }
+
     @Test
     void healthLostToALandingIsReported() {
         var tall = new MoveScript.Header("26.3", "25", 1L, new MoveScript.Start(.5, 74, .5, -90, false, 0, 0, 0), header().world(), "fall");
