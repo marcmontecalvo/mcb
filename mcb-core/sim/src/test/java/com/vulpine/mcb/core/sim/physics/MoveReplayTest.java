@@ -57,6 +57,31 @@ class MoveReplayTest {
         return rows.get(rows.size() - 1).seen();
     }
 
+    /** The game counts an effect down before the body travels, so one with n ticks left moves the body for n - 1. */
+    @Test
+    void anEffectEndsWhenItsTicksRunOut() {
+        var start = new MoveScript.Start(.5, 64, .5, -90, true, 0, 0, 0);
+        var setup = new MoveScript.Setup(false, 0, 0, 0, 20, 0, java.util.Map.of("levitation", 1), false, 0, 0, 0,
+                java.util.Map.of("levitation", 5));
+        var h = new MoveScript.Header("26.3", "25", 1L, start, header().world(), "scene", null, setup);
+        var rows = MoveReplay.record(h, held(8, MoveScript.Held.NONE)).rows();
+        assertTrue(rows.get(3).seen().vy() > rows.get(2).seen().vy(), "the fourth tick still levitates");
+        assertTrue(rows.get(4).seen().vy() < rows.get(3).seen().vy(), "the fifth tick does not");
+    }
+
+    /** Both of two effects end on their own tick: the one still running keeps working. */
+    @Test
+    void anEffectThatEndsLeavesTheOthersOn() {
+        var still = held(40, MoveScript.Held.NONE);
+        var start = new MoveScript.Start(.5, 74, .5, -90, false, 0, 0, 0);
+        var setup = new MoveScript.Setup(false, 0, 0, 0, 20, 0, java.util.Map.of("levitation", 0, "slow_falling", 0), false,
+                0, 0, 0, java.util.Map.of("levitation", 4));
+        var h = new MoveScript.Header("26.3", "25", 1L, start, header().world(), "scene", null, setup);
+        var last = MoveReplay.record(h, still).rows().get(39).seen();
+        assertEquals(20, last.health(), 1e-9);
+        assertTrue(last.vy() < 0 && last.vy() > -.4, "falling slowly: " + last.vy());
+    }
+
     @Test
     void resistanceTakesAFifthOfAFallForEachLevel() {
         var still = held(30, MoveScript.Held.NONE);

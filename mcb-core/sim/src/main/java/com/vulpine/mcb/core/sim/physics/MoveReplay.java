@@ -41,6 +41,7 @@ public final class MoveReplay {
         var use = new ItemUse(header.setup());
         var rows = new ArrayList<MoveScript.Row>();
         for (int i = 0; i < controls.size(); i++) {
+            expire(body, header.setup(), i);
             step(body, controls.get(i), use);
             rows.add(new MoveScript.Row(i, controls.get(i), seen(body)));
         }
@@ -53,6 +54,7 @@ public final class MoveReplay {
         double maxPosition = 0, maxVelocity = 0;
         var use = new ItemUse(script.header().setup());
         for (var row : script.rows()) {
+            expire(body, script.header().setup(), row.tick());
             step(body, row.held(), use);
             var seen = row.seen();
             if (seen == null) continue;
@@ -131,16 +133,38 @@ public final class MoveReplay {
     /** A scene's worn items, effects and food, the way the live recorder put them on the body. */
     private static void apply(PlayerPhysics body, MoveScript.Setup setup) {
         body.gliding().equipElytra(setup.elytra());
-        body.potions().depthStrider(setup.depthStrider());
         body.soulSpeed(setup.soulSpeed());
         body.swiftSneak(setup.swiftSneak());
         body.food(setup.food() == 0 ? 20 : setup.food());
         body.crawling(setup.crawling());
         body.fallDistance(setup.fallDistance());
+        applyEffects(body, setup, effects(setup, 0));
+    }
+
+    /** The effects still on the body in tick {@code tick}: the game counts one down before the body travels. */
+    private static Map<String, Integer> effects(MoveScript.Setup setup, int tick) {
+        if (setup.effects() == null) return Map.of();
+        var left = setup.effectTicks() == null ? Map.<String, Integer>of() : setup.effectTicks();
+        var on = new HashMap<String, Integer>(setup.effects());
+        on.keySet().removeIf(name -> left.containsKey(name) && left.get(name) <= tick + 1);
+        return on;
+    }
+
+    /** Takes the effects that have run out by tick {@code tick} off the body. */
+    private static void expire(PlayerPhysics body, MoveScript.Setup setup, int tick) {
+        if (setup == null || setup.effectTicks() == null) return;
+        var on = effects(setup, tick);
+        if (!on.equals(effects(setup, tick - 1))) applyEffects(body, setup, on);
+    }
+
+    private static void applyEffects(PlayerPhysics body, MoveScript.Setup setup, Map<String, Integer> effects) {
+        body.potions().clear();
+        body.potions().depthStrider(setup.depthStrider());
         var fall = FallDamage.Body.HEALTHY;
         if (setup.featherFalling() > 0) fall = fall.withArmor(List.of(Map.of("minecraft:feather_falling", setup.featherFalling())));
-        var effects = setup.effects() == null ? Map.<String, Integer>of() : setup.effects();
-        effects.forEach((name, amplifier) -> {
+        for (var effect : effects.entrySet()) {
+            String name = effect.getKey();
+            int amplifier = effect.getValue();
             switch (name) {
                 case "speed" -> body.potions().speed(amplifier);
                 case "slowness" -> body.potions().slowness(amplifier);
@@ -152,7 +176,7 @@ public final class MoveReplay {
                 case "resistance" -> { }  // only falls read it, below
                 default -> throw new IllegalArgumentException("unknown effect in a script header: " + name);
             }
-        });
+        }
         // the effect raises the safe fall distance attribute by one block a level
         if (effects.containsKey("jump_boost")) fall = fall.withSafeFall(fall.safeFall() + effects.get("jump_boost") + 1);
         if (effects.containsKey("slow_falling")) fall = fall.withSlowFalling(true);

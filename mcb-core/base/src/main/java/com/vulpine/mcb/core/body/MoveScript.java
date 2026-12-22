@@ -47,11 +47,19 @@ public record MoveScript(Header header, List<Row> rows) {
      * stance. {@code effects} maps a potion name (speed, slowness, jump_boost, levitation, slow_falling,
      * dolphins_grace) to its amplifier; {@code fallDistance} is the distance the body has already fallen.
      * {@code useTicks} is how long a use of the held item lasts when it is the last one of its stack (32 for food),
-     * and 0 when the use goes on for as long as the key is held.
+     * and 0 when the use goes on for as long as the key is held. {@code effectTicks} maps a potion name to the ticks it
+     * had left; an effect without one lasts the whole move.
      */
     public record Setup(boolean elytra, int depthStrider, int riptide, int featherFalling, int food, double fallDistance,
                         java.util.Map<String, Integer> effects, boolean crawling,
-                        int soulSpeed, int swiftSneak, int useTicks) {
+                        int soulSpeed, int swiftSneak, int useTicks, java.util.Map<String, Integer> effectTicks) {
+        /** A scene whose effects last the whole move. */
+        public Setup(boolean elytra, int depthStrider, int riptide, int featherFalling, int food, double fallDistance,
+                     java.util.Map<String, Integer> effects, boolean crawling, int soulSpeed, int swiftSneak, int useTicks) {
+            this(elytra, depthStrider, riptide, featherFalling, food, fallDistance, effects, crawling, soulSpeed, swiftSneak,
+                    useTicks, null);
+        }
+
         /** A scene whose item use never runs out. */
         public Setup(boolean elytra, int depthStrider, int riptide, int featherFalling, int food, double fallDistance,
                      java.util.Map<String, Integer> effects, boolean crawling, int soulSpeed, int swiftSneak) {
