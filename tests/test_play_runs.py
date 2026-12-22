@@ -1260,3 +1260,99 @@ def test_respawn_evidence_is_preserved_in_match_summary(arenas):
     assert ep["respawn_mode"] == "team"
     assert ep["respawn_count"] == 1
     assert ep["respawns"] == respawns
+
+
+# --- a team's or a player's own library kit --------------------------------------
+
+
+def test_team_kits_become_team_kit_arguments(arenas, tmp_path):
+    run = arena(
+        arena_action="match", arena="crash_site", game="teams",
+        roster=[slot("MCBot", "red"), slot("Ann", "blue")],
+        team_kits={"red": "tank", "blue": "archer"},
+    )["run"]  # fmt: skip
+    argv = pr.command(run, tmp_path)
+    kits = [argv[i + 1] for i, a in enumerate(argv) if a == "--team-kit"]
+    assert kits == ["red=tank", "blue=archer"]
+    assert (
+        "--kit" not in argv
+    )  # the library kits dress them, not the loadout checkboxes
+
+
+def test_player_kits_become_player_kit_arguments(arenas, tmp_path):
+    run = arena(
+        arena_action="match", arena="vault", roster=[BOT, slot("Alex")],
+        player_kits={"Alex": "archer"},
+    )["run"]  # fmt: skip
+    argv = pr.command(run, tmp_path)
+    kits = [argv[i + 1] for i, a in enumerate(argv) if a == "--player-kit"]
+    assert kits == ["Alex=archer"]
+    assert "--kit" not in argv
+
+
+def test_no_library_kits_keep_the_loadout(arenas, tmp_path):
+    run = arena(arena_action="match", arena="vault", kit="keep")["run"]
+    argv = pr.command(run, tmp_path)
+    assert "--team-kit" not in argv and "--player-kit" not in argv
+    assert "--kit" in argv
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        {"team_kits": {"purple": "tank"}},
+        {"team_kits": {"red": "Not A Kit!"}},
+        {"team_kits": {"red": ""}},
+        {"player_kits": {"Nobody": "tank"}},
+        {"player_kits": {"MCBot": "bad kit"}},
+        {"team_kits": {"red": "tank"}, "player_kits": {"MCBot": "archer"}},
+    ],
+)
+def test_bad_library_kits_are_refused(arenas, run):
+    with pytest.raises(ValueError):
+        validate = arena(roster=[slot("MCBot", "red")], **run)
+        pr.check(validate["run"])
+
+
+def test_the_schema_offers_the_kit_pickers(arenas):
+    props = config_schema()["properties"]["run"]["properties"]
+    assert props["team_kits"]["format"] == "kit_map"
+    assert props["player_kits"]["format"] == "kit_map"
+
+
+def test_player_roles_and_preset_become_role_arguments(arenas, tmp_path):
+    run = arena(
+        arena_action="match", arena="vault", roster=[BOT, slot("Alex")],
+        player_roles={"MCBot": "vanguard", "Alex": "medic"},
+        role_preset="raid-mobility",
+    )["run"]  # fmt: skip
+    argv = pr.command(run, tmp_path)
+    roles = [argv[i + 1] for i, a in enumerate(argv) if a == "--role"]
+    assert roles == ["MCBot=vanguard", "Alex=medic"]
+    assert argv[argv.index("--role-kits") + 1] == "raid-mobility"
+
+
+def test_no_roles_leave_the_role_arguments_out(arenas, tmp_path):
+    argv = pr.command(arena(arena_action="match", arena="vault")["run"], tmp_path)
+    assert "--role" not in argv and "--role-kits" not in argv
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        {"player_roles": {"Nobody": "medic"}},
+        {"player_roles": {"MCBot": "wizard"}},
+        {"role_preset": "nonsense"},
+        {"role_preset": "raid-mobility"},  # a preset with nobody in a role
+    ],
+)
+def test_bad_roles_are_refused(arenas, run):
+    with pytest.raises(ValueError):
+        pr.check(arena(roster=[slot("MCBot", "red")], **run)["run"])
+
+
+def test_the_schema_offers_roles_and_presets(arenas):
+    props = config_schema()["properties"]["run"]["properties"]
+    assert props["player_roles"]["format"] == "role_map"
+    presets = {"raid", "raid-iron", "raid-diamond", "raid-mobility"}
+    assert set(props["role_preset"]["enum"]) >= presets
