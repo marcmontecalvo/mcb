@@ -1471,6 +1471,7 @@ def test_every_scene_name_is_accepted_and_the_built_ones_come_first():
         "alcove",
         "corridor",
         "lava-ring",
+        "pit",
     )
     with pytest.raises(ValueError, match="scene"):
         ct.Stage(scene="moat").validate(["zombie"])
@@ -1918,6 +1919,27 @@ def test_an_ordered_trial_posts_an_attack_at_the_mob_and_follows_the_jobs():
     assert out["ordered"] is True and out["killed"] is True and out["end"] == "killed"
     assert out["kills"] == 1 and out["hits"] == 6 and out["crits"] == 1
     assert [b["hits"] for b in out["bots"]] == [4, 2]
+
+
+def test_an_ordered_wither_is_kitted_then_built_by_boss_scene():
+    clock = FakeClock()
+    done = {"state": "succeeded", "result": {"kills": 1, "hits": 4}}
+    fleet = FakeFleet(clock, present=["trial1", "trial2"],
+                      jobs={"job-trial1": done, "job-trial2": done})  # fmt: skip
+
+    out = ct.run_one(fleet, "sword", "wither", timeout=60, clock=clock,
+                     stage=ct.Stage(crew=2, ordered=True, scene="pit"))  # fmt: skip
+
+    attacks = [a for _, i, a in fleet.bot_calls if i == "attack"]
+    assert attacks == [{"mob": "wither", "boss": True}] * 2
+    trials = [s for _, s in fleet.scenes]
+    assert all(t.get("summon") == [] for t in trials[:-1])
+    assert trials[-1] == {"boss": "minecraft:wither"}
+    assert out["killed"] is True
+
+
+def test_the_pit_is_a_built_scene():
+    assert "pit" in ct.BUILT_SCENES
 
 
 def test_an_ordered_attack_that_fails_gives_the_reason():
