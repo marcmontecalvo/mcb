@@ -8,10 +8,10 @@ replay tolerance for a committed script is 0.001 blocks and 0.001 blocks per tic
 
 ## Where things stand (2026-12-21)
 
-Recorded live and replaying clean: walk, sprint, sneak, back, jump, sprint-jump, turn, stand-jump (batch 0).
-Everything else in `MOVEMENT_RULES.md` (block effects, potions, gliding, rockets, Riptide, impulses, powder
-snow) was read from the game code and unit-tested against hand numbers, not yet against a live body. Those
-rules are unverified until their scenarios below replay with zero diffs.
+49 block-only and on-foot scripts are recorded live under `tests/data/moves/` and replay clean (`MoveReplayTest`).
+Still not measured against a live body: potions and enchantments, pushes (TNT, wind charge, knockback, pearl),
+elytra and rockets, Riptide, lava, bubble columns, currents, climbing other than ladder-up, crawling, item use,
+and the chained combos. Those rules are read from the game code and unit-tested only, so treat them as unverified.
 
 ## What the format has to carry (additive; old scripts still read)
 
@@ -42,42 +42,42 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `blk` blocked on
 | walk, sprint, sneak, back, jump, sprint-jump, turn, stand-jump | batch 0 | speeds, jump arc | rec |
 | strafe-left / strafe-right | strafe 1 for 40 | strafe speed (0.98 once, no sprint) | blk: strafe in sim |
 | diagonal-walk | forward 1 + strafe 1 | length cap sqrt2 rule | blk: strafe in sim |
-| sprint-stop | sprint 40 then release | coast ticks to rest (0.546 per tick) | todo |
-| walk-stop | walk 40 then release | decel | todo |
-| sprint-jump-land-stop | sprint-jump then release in the air | air drag, landing slide | todo |
+| sprint-stop | sprint 40 then release | coast ticks to rest (0.546 per tick) | rec |
+| walk-stop | walk 40 then release | decel | rec |
+| sprint-jump-land-stop | sprint-jump then release in the air | air drag, landing slide | rec (sprint-jump-stop) |
 | jump-hold-repeat | jump held 60 ticks | jump delay 10 | rec (jump) |
-| head-bump | jump under a ceiling 2 blocks over feet | vy zeroed on contact | todo |
-| step-up-1 | walk into a 1 block step (no jump) | blocked; then jump up | todo |
-| slab-step / stair-walk | walk up a slab, a stair | step height 0.6 | todo |
-| sneak-edge | sneak off a ledge (stays on) vs walk off | edge clamp 0.025 | todo |
-| crawl | 1.5 high gap (trapdoor or slab ceiling), forward | crawl speed x0.3, pose SWIMMING | sim ready; needs live recording |
+| head-bump | jump under a ceiling 2 blocks over feet | vy zeroed on contact | rec |
+| step-up-1 | walk into a 1 block step (no jump) | blocked; then jump up | rec |
+| slab-step / stair-walk | walk up a slab, a stair | step height 0.6 | rec |
+| sneak-edge | sneak off a ledge (stays on) vs walk off | edge clamp 0.025 | rec (and walk-off-edge, sneak-stop) |
+| crawl | 1.5 high gap (trapdoor or slab ceiling), forward | crawl speed x0.3, pose SWIMMING | part: stopping at the low gap is rec; crawling itself not recorded live |
 | item-use-walk | hold use while walking (eat) | keys x0.2 | sim ready; needs live recording |
 
 ### B. Falls and landings (health tracked)
 | id | setup | measures | status |
 |---|---|---|---|
-| fall-3, fall-4, fall-5, fall-10 | drop heights 3, 4, 5, 10 (a 20 block drop kills the body, and a corpse drifts: lethal falls are left out; fall damage belongs with the health columns) onto stone | damage = height - 3 (health delta), fall tick count | todo |
+| fall-3, fall-4, fall-5, fall-10 | drop heights 3, 4, 5, 10 (a 20 block drop kills the body, and a corpse drifts: lethal falls are left out; fall damage belongs with the health columns) onto stone | damage = height - 3 (health delta), fall tick count | rec |
 | fall-armor | iron boots / helmet + Feather Falling IV boots, drop 10 | armor and enchant reduction | todo |
 | fall-resistance | Resistance II drop 10 | reduction | todo |
 | fall-jump-boost | Jump Boost II drop 7 | +2 safe | todo |
-| fall-water-1, fall-water-3, fall-water-20 | water 1, 3 deep under a 20 drop | no damage, deceleration in water | todo |
-| fall-slime | slime floor, drop 10, sneak and no sneak | bounce velocities, no damage | todo |
-| fall-hay, fall-honey, fall-cobweb, fall-powder-snow, fall-scaffolding, fall-vine, fall-ladder, fall-berries | each block, drop 8 | damage multiplier or cancel | todo |
+| fall-water-1, fall-water-3, fall-water-20 | water 1, 3 deep under a 20 drop | no damage, deceleration in water | part: fall-water-1 rec; 3 and 20 todo |
+| fall-slime | slime floor, drop 10, sneak and no sneak | bounce velocities, no damage | part: rec without sneak |
+| fall-hay, fall-honey, fall-cobweb, fall-powder-snow, fall-scaffolding, fall-vine, fall-ladder, fall-berries | each block, drop 8 | damage multiplier or cancel | part: fall-honey rec; the rest todo |
 | fall-bed | bed (0.5 multiplier, bounce) | damage x0.5 | todo |
 | cliff-walk-off | sprint off a 6 block cliff | arc, landing tick, damage | todo |
 
 ### C. Fluids
 | id | setup | measures | status |
 |---|---|---|---|
-| water-enter-walk | walk off the shore into 3 deep water | entry drag, sink | todo |
-| water-enter-sprint | sprint into water, keep sprint (swim) | swim pose, speed | todo |
+| water-enter-walk | walk off the shore into 3 deep water | entry drag, sink | rec (water-walk-in) |
+| water-enter-sprint | sprint into water, keep sprint (swim) | swim pose, speed | rec (water-sprint-in) |
 | water-swim-walk / water-swim-sprint | forward in 4 deep water | swim speed 0.02 accel, drag 0.8 / 0.9 | todo |
-| water-sink / water-sneak-sink | idle, sneak | sink 0.005 stop, 0.04 per tick | todo |
-| water-surface | jump held from the bottom | swim up 0.04, surface tick | todo |
-| water-exit-bank | swim into a 1 block bank, forward | bank hop 0.3 | todo |
+| water-sink / water-sneak-sink | idle, sneak | sink 0.005 stop, 0.04 per tick | rec (water-sink, water-sneak) |
+| water-surface | jump held from the bottom | swim up 0.04, surface tick | rec |
+| water-exit-bank | swim into a 1 block bank, forward | bank hop 0.3 | rec (water-bank-jump) |
 | water-exit-jump | jump out on a 2 block bank | | todo |
 | water-eyes-under | sprint under a 2 block ceiling pool | sprint kept | todo |
-| shallow-wade | 1 deep water, walk and sprint | wade speed, sprint stops | todo |
+| shallow-wade | 1 deep water, walk and sprint | wade speed, sprint stops | rec (water-shallow) |
 | flowing-water | walk with and against a current 7 long | 0.014 push, drift | todo |
 | bubble-up / bubble-down | soul sand and magma columns, 6 high | 0.06 / -0.03 per cell, top cell | todo |
 | lava-walk | lava pool 2 deep, walk in (invulnerable via fire resistance) | lava drag 0.5 | blk: lava drag in sim |
@@ -89,18 +89,18 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `blk` blocked on
 ### D. Surfaces
 | id | setup | measures | status |
 |---|---|---|---|
-| ice-walk, ice-sprint, ice-stop | ice, packed ice, blue ice floor, walk, sprint, release | slipperiness, push 0.216/grip^3, coast | todo |
-| ice-jump | sprint-jump from ice, land on stone | air keeps momentum | todo |
-| slime-walk | slime floor | speed, landing slow 0.4 + |vy| 0.2 | todo |
-| soul-sand-walk, soul-sand-sprint | soul sand floor | factor 0.4 | todo |
+| ice-walk, ice-sprint, ice-stop | ice, packed ice, blue ice floor, walk, sprint, release | slipperiness, push 0.216/grip^3, coast | rec (ice, packed, blue; walk and sprint) |
+| ice-jump | sprint-jump from ice, land on stone | air keeps momentum | rec |
+| slime-walk | slime floor | speed, landing slow 0.4 + |vy| 0.2 | rec (walk, sprint, jump) |
+| soul-sand-walk, soul-sand-sprint | soul sand floor | factor 0.4 | rec (and jump) |
 | soul-speed-1..3 | soul sand, boots Soul Speed | no slowdown, +0.0405 per level | todo |
-| honey-walk, honey-jump | honey floor | factor 0.4, jump 0.5 | todo |
+| honey-walk, honey-jump | honey floor | factor 0.4, jump 0.5 | rec (and sprint) |
 | honey-wall-slide | sprint into a honey side while falling | -0.05 slide | todo |
-| cobweb-walk | through cobweb | stuck multiplier (0.25, 0.05, 0.25) | blk: cobweb in sim |
+| cobweb-walk | through cobweb | stuck multiplier (0.25, 0.05, 0.25) | rec |
 | berry-bush-walk | sweet berry bush | stuck (0.8, 0.75, 0.8) | blk: berry in sim |
-| powder-snow-bare, powder-snow-boots | walk into a column, bare and in leather boots | stuck, sink, freeze counter | rec (0 diffs, 2026-12-21) |
+| powder-snow-bare, powder-snow-boots | walk into a column, bare and in leather boots | stuck, sink, freeze counter | rec |
 | powder-snow-out | jump out | vy 0.2 climb | todo |
-| ladder-up, ladder-down, ladder-sneak, vine-up, scaffolding-up/down | climb, hold with sneak | 0.2 up, 0.15 down | todo |
+| ladder-up, ladder-down, ladder-sneak, vine-up, scaffolding-up/down | climb, hold with sneak | 0.2 up, 0.15 down | part: ladder-up rec; the rest todo |
 | trapdoor-ladder | open trapdoor over a ladder | climbable | todo |
 | carpet, snow-layers, soul-soil, mud, sand | each floor | speed factors (mud, snow layers 8) | todo |
 
