@@ -99,4 +99,14 @@ class BossPlanTest {
         assertFalse(BossPlan.tooClose(M + "wither", BossPlan.SAFE_DISTANCE));
         assertFalse(BossPlan.tooClose(M + "ender_dragon", 1));
     }
+
+    @Test
+    void theDragonIsSeenAcrossTheWholeIslandAndShotFromWhereTheBodyStands() {
+        assertEquals(BossPlan.SIGHT, BossPlan.sight(M + "wither"));
+        assertTrue(BossPlan.sight(M + "ender_dragon") >= 150);
+        assertTrue(BossPlan.standsGround(M + "ender_dragon"));
+        assertFalse(BossPlan.standsGround(M + "wither"));
+        assertTrue(BossPlan.inRange(M + "ender_dragon", BossPlan.DRAGON_BOW_RANGE));
+        assertFalse(BossPlan.inRange(M + "ender_dragon", BossPlan.DRAGON_BOW_RANGE + 1));
+    }
 }

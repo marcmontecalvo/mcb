@@ -110,8 +110,6 @@ public final class AttackJob implements Job {
     static final double FLANK_OFFSET = 5.0;
     /** How far the body sees entities (its sensor). */
     static final double SENSE_RADIUS = 8;
-    /** A planned boss fight sees as far as the fight reaches: a wither is held 10+ blocks off while it builds. */
-    static final double BOSS_SENSE_RADIUS = FIGHT_RADIUS_MAX;
     /** A roster person this close to an entity of no body is that entity. */
     static final double NAME_RADIUS = 1.5;
     static final String STEP = "job_step";
@@ -574,12 +572,18 @@ public final class AttackJob implements Job {
                 return;
             }
         }
-        if (distance > CHASE_DISTANCE || (arena == null && !found.seen())) {
+        boolean stands = boss && BossPlan.standsGround(found.type());
+        if (stands && !BossPlan.inRange(found.type(), distance)) {
+            detail = "waiting for the " + label + " to come in range, " + String.format(Locale.ROOT, "%.0f", distance) + " blocks away";
+            waitUntil = tick + WAIT_TICKS;
+            return;
+        }
+        if (!stands && (distance > CHASE_DISTANCE || (arena == null && !found.seen()))) {
             if (hop(found, distance, closing, floor, inventory)) return;
             approach(feet(found.at()), WALK_RADIUS, true);
             return;
         }
-        if (wades < WADE_TRIES && Scenes.wading(inventory, new Scenes.Gear(context.dimension(), body.winged(), body.wet(), body.fallProtection()))) {
+        if (!stands && wades < WADE_TRIES && Scenes.wading(inventory, new Scenes.Gear(context.dimension(), body.winged(), body.wet(), body.fallProtection()))) {
             Cell self = new Cell((int) Math.floor(pose.x()), (int) Math.floor(pose.y() + 1e-6), (int) Math.floor(pose.z()));
             Cell water = Scenes.nearestWater(context.world(), self, WADE_RADIUS);
             if (water != null) {
@@ -591,7 +595,8 @@ public final class AttackJob implements Job {
         }
         int maxTicks = TargetPicker.PLAYER.equals(found.type()) ? PLAYER_LOOK_TICKS : FIGHT_TICKS;
         if (directive.mode() != Directive.Mode.AUTO) maxTicks = Math.min(maxTicks, TEAM_LOOK_TICKS);
-        int radius = arena != null ? FIGHT_RADIUS_MAX
+        int radius = stands ? (int) Math.ceil(BossPlan.DRAGON_BOW_RANGE) + 2
+            : arena != null ? FIGHT_RADIUS_MAX
             : Math.min(FIGHT_RADIUS_MAX, Math.max((int) policy.apply(body.id()).threatRadius(), (int) Math.ceil(distance) + 2));
         boolean allowPlayer = playerTarget || TargetPicker.PLAYER.equals(found.type());
         FightOrder order = new FightOrder(found.uuid(), plan.weapon(), plan.tactic(), radius, floor, maxTicks, anchor,
@@ -847,7 +852,7 @@ public final class AttackJob implements Job {
 
     private List<Entity> sensed(Pose pose) {
         List<Entity> out = new ArrayList<>();
-        for (Entity e : context.entities().near(pose.x(), pose.y(), pose.z(), boss ? BOSS_SENSE_RADIUS : SENSE_RADIUS)) {
+        for (Entity e : context.entities().near(pose.x(), pose.y(), pose.z(), boss ? BossPlan.sight(mobTarget) : SENSE_RADIUS)) {
             if (!body.id().equals(e.bodyId())) out.add(e);
         }
         return out;

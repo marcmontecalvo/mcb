@@ -167,7 +167,7 @@ when the kill's receipt arrives before its drop shows.
 
 ### `fight`
 Request: `{"entity":"<uuid>"?, "radius":12?, "floor":6?, "max_ticks":600?, "anchor":[x,y,z]?, "leash":6?, "weapon":"<item>"?, "tactic":{...}?}`.
-A per-tick combat motor (`busy` while it or another task runs). `radius` 2..32, `floor` (health, 0..19),
+A per-tick combat motor (`busy` while it or another task runs). `radius` 2..64 (past 32 only the requested target is fought), `floor` (health, 0..19),
 `max_ticks` 20..2400, `leash` 1..32; any other value fails with `bad_request`. `tactic` is what the Java combat core
 (`mcb-core/combat` `Tactics`, from the old `companion_combat.tactic`) picks for the target and the inventory:
 `{"style", "crit", "sweep", "keep":[min,max]?,

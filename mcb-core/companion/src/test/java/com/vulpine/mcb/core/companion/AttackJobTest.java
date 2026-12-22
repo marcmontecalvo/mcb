@@ -793,6 +793,32 @@ class AttackJobTest {
         assertEquals("attacking", rig.state().get("stage"));
     }
 
+    private Map<String, Object> dragonOrder(double x) {
+        rig.seen.add(hurt("d1", M + "ender_dragon", x, 1.0));
+        bot.inventory(bowAndSword());
+        fights.add(kill());
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "ender_dragon"));
+        payload.put("boss", true);
+        return payload;
+    }
+
+    @Test
+    void aDragonAcrossTheIslandIsWaitedForNotLostAndNotWalkedAfter() {
+        rig.start(AttackJob.KIND, dragonOrder(80));
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("RUNNING", String.valueOf(rig.status()));
+        assertTrue(orders().isEmpty());
+        assertTrue(walked().isEmpty(), "a flying dragon comes back round by itself");
+    }
+
+    @Test
+    void aDragonInBowRangeIsShotFromWhereTheBodyStands() {
+        run(dragonOrder(45));
+        assertTrue(walked().isEmpty());
+        assertEquals(Style.SNIPE, orders().getFirst().tactic().style());
+        assertTrue(orders().getFirst().radius() >= 47, "the order must reach the dragon it names");
+    }
+
     @Test
     void aBossFightBrokenOffForHealthBacksAwayAndHealsInsteadOfEnding() {
         rig.seen.add(hurt("w1", M + "wither", 8, 1.0));

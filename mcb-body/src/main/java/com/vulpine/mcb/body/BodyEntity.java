@@ -1,5 +1,6 @@
 package com.vulpine.mcb.body;
 
+import com.vulpine.mcb.core.combat.BossPlan;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FightOrder.Lift;
@@ -533,7 +534,7 @@ final class BodyEntity {
             var candidates = new java.util.ArrayList<FightLogic.Mob>();
             var entities = new java.util.HashMap<String, LivingEntity>();
             var box = player.getBoundingBox().move(0, launchedFrom == null ? 0 : launchedFrom - player.getY(), 0)
-                    .inflate(reach, FightLogic.MAX_DY, reach);
+                    .inflate(Math.min(reach, FightLogic.MAX_REACH), FightLogic.MAX_DY, Math.min(reach, FightLogic.MAX_REACH));
             for (Entity e : player.level().getEntities(player, box)) {
                 if (!(e instanceof LivingEntity living) || !living.isAlive()) continue;
                 String type = typeId(e);
@@ -1057,7 +1058,9 @@ final class BodyEntity {
             else aim(player, target);
             // out of sight: walk round what hides it (no shot is released without sight, so the
             // chase may turn the body); in sight, step with the aim kept on the shot
-            if (!sight) approach(player, target);
+            // a boss that flies comes back by itself: the body keeps its place, for under it may be the void
+            if (BossPlan.standsGround(typeId(target))) { forward = 0; sprint = false; }
+            else if (!sight) approach(player, target);
             else if (move == CombatLogic.Move.APPROACH || shot == null) walk(player, target, 1);
             else if (move == CombatLogic.Move.RETREAT) walk(player, target, -1);
             if (sight) noPathSince = -1;

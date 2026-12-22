@@ -24,6 +24,12 @@ public final class BossPlan {
     public static final int HOLD_TICKS = BUILD_TICKS + 60;
     /** Distance kept from a building wither: past the blast's reach (power 7 hurts to about 14 blocks). */
     public static final double SAFE_DISTANCE = 16.0;
+    /** How far off a boss on the ground, or near it, is looked for. */
+    public static final double SIGHT = 32.0;
+    /** The dragon circles its whole island, out past the pillars: it is looked for this far. */
+    public static final double DRAGON_SIGHT = 192.0;
+    /** How far off a flying dragon is worth an arrow. */
+    public static final double DRAGON_BOW_RANGE = 60.0;
 
     private BossPlan() {
     }
@@ -50,5 +56,20 @@ public final class BossPlan {
     /** Whether a body this far from a building boss stands inside its blast. */
     public static boolean tooClose(String type, double distance) {
         return "minecraft:wither".equals(type) && distance < SAFE_DISTANCE;
+    }
+
+    /** How far off this boss is looked for. */
+    public static double sight(String type) {
+        return standsGround(type) ? DRAGON_SIGHT : SIGHT;
+    }
+
+    /** Whether the body keeps its place and lets this boss come: the dragon flies, and under it may be the void. */
+    public static boolean standsGround(String type) {
+        return "minecraft:ender_dragon".equals(type);
+    }
+
+    /** Whether a boss the body does not walk after is near enough to shoot. */
+    public static boolean inRange(String type, double distance) {
+        return !standsGround(type) || distance <= DRAGON_BOW_RANGE;
     }
 }

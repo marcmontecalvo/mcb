@@ -43,7 +43,7 @@ public final class FightLogicTest {
                 + "\"anchor\":[1,64.5,-3],\"leash\":32,\"weapon\":\"minecraft:iron_sword\"}"));
         check(full.radius() == 2 && full.floor() == 0 && full.maxTicks() == 2400 && full.leash() == 32, "bounds accepted");
         check(full.anchor()[1] == 64.5 && full.weapon().equals("minecraft:iron_sword"), "anchor and weapon");
-        rejects("{\"radius\":1}"); rejects("{\"radius\":33}"); rejects("{\"radius\":5.5}"); rejects("{\"radius\":\"9\"}");
+        rejects("{\"radius\":1}"); rejects("{\"radius\":65}"); rejects("{\"radius\":5.5}"); rejects("{\"radius\":\"9\"}");
         rejects("{\"floor\":-1}"); rejects("{\"floor\":20}"); rejects("{\"max_ticks\":19}"); rejects("{\"max_ticks\":2401}");
         rejects("{\"leash\":0}"); rejects("{\"leash\":33}"); rejects("{\"anchor\":[1,2]}"); rejects("{\"anchor\":[1,2,\"x\"]}");
         rejects("{\"anchor\":5}"); rejects("{\"entity\":\"nope\"}"); rejects("{\"entity\":7}"); rejects("{\"weapon\":\"\"}");
@@ -144,6 +144,13 @@ public final class FightLogicTest {
         check(FightLogic.reach(12, 15) == 15 + FightLogic.KEEP_MARGIN, "band max plus a margin");
         check(FightLogic.reach(24, 15) == 24, "a wider radius stands");
         check(FightLogic.reach(12, 30.5) == FightLogic.MAX_REACH, "capped at the box the op may scan");
+
+        // the dragon circles its island 60 blocks off: the order reaches it, and nothing else is picked out there
+        check(FightLogic.parse(request("{\"radius\":62}")).radius() == 62, "a boss is fought past the scan box");
+        check(FightLogic.reach(62, 15) == 62, "a boss order's own radius stands");
+        var dragon = List.of(mob("dragon", "minecraft:ender_dragon", 60, 50, true), mob("other", "minecraft:zombie", 40, 0, true));
+        check(FightLogic.pick("dragon", dragon, 62, NEVER).uuid().equals("dragon"), "the dragon asked for, high and far");
+        check(FightLogic.pick("gone", dragon, 62, NEVER) == null, "no other mob is fought past the scan box");
 
         // a chase path round a ledge the straight step cannot climb (live trial: an axe stood under a
         // skeleton two blocks up for 200 ticks)
