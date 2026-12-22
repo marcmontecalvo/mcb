@@ -8,7 +8,7 @@ replay tolerance for a committed script is 0.001 blocks and 0.001 blocks per tic
 
 ## Where things stand (2026-12-21)
 
-70 block-only, on-foot, fall and pearl scripts are recorded live under `tests/data/moves/` and replay clean (`MoveReplayTest`).
+80 block-only, on-foot, fall and pearl scripts are recorded live under `tests/data/moves/` and replay clean (`MoveReplayTest`).
 Scenarios for potions, enchantments, lava, bubble columns, climbing and soft landings are written and the
 simulator predicts them (section I); they wait for a server turn.
 Still not measured against a live body: potions and enchantments, pushes (TNT, wind charge, knockback),
@@ -66,7 +66,7 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `ready` scenario
 | fall-slime | slime floor, drop 10, sneak and no sneak | bounce velocities, no damage | rec (with and without sneak) |
 | fall-hay, fall-honey, fall-cobweb, fall-powder-snow, fall-scaffolding, fall-vine, fall-ladder, fall-berries | each block, drop 8 | damage multiplier or cancel | part: fall-honey, fall-hay, fall-cobweb, fall-powder-snow, fall-scaffolding, fall-vine, fall-berries rec; fall-ladder todo |
 | fall-bed | bed (0.5 multiplier, bounce) | damage x0.5 | rec |
-| cliff-walk-off | sprint off a 6 block cliff | arc, landing tick, damage | todo |
+| cliff-walk-off | sprint off a 6 block cliff | arc, landing tick, damage | rec (ends before natural regeneration, which the simulator does not model) |
 
 ### C. Fluids
 | id | setup | measures | status |
@@ -104,7 +104,7 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `ready` scenario
 | powder-snow-out | jump out | vy 0.2 climb | todo |
 | ladder-up, ladder-down, ladder-sneak, vine-up, scaffolding-up/down | climb, hold with sneak | 0.2 up, 0.15 down | part: ladder-up rec; the rest todo |
 | trapdoor-ladder | open trapdoor over a ladder | climbable | todo |
-| carpet, snow-layers, soul-soil, mud, sand | each floor | speed factors (mud, snow layers 8) | todo |
+| carpet, snow-layers, soul-soil, mud, sand | each floor | speed factors (mud, snow layers 8) | rec (soul-soil, mud, sand walk and sprint; carpet-sprint; snow-layers-walk 8 and -sprint 3) |
 
 ### E. Potions and enchantments (each at level I and II; jump and walk on flat stone)
 | id | measures | status |
