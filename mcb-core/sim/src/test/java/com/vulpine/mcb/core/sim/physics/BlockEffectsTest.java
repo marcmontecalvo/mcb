@@ -99,9 +99,9 @@ class BlockEffectsTest {
     @Test
     void walkingOnSlimeSlowsTheSideSpeedAfterTheStep() {
         floor("minecraft:slime_block");
-        player.velocity(.2, 0, 0);
-        player.tick(Controls.STOP);
         double vyAfter = (0 - GRAVITY) * DRAG;
+        player.velocity(.2, vyAfter, 0); // at rest a body carries its fall, which is what finds the floor
+        player.tick(Controls.STOP);
         double slowed = .2 * (.8f * .91f) * (.4 + Math.abs(vyAfter) * .2);
         assertEquals(slowed, player.vx(), TOLERANCE);
     }
@@ -245,7 +245,7 @@ class BlockEffectsTest {
         floor("minecraft:soul_sand");
         player.soulSpeed(1);
         player.tick(forward().withSprint(true));
-        assertEquals(KEYS * (.1f + .0405) * 1.3 * (.6f * .91f), player.vx(), 1e-6);
+        assertEquals(KEYS * (float) (.1f + (double) .0405f) * 1.3 * (.6f * .91f), player.vx(), 1e-6);
     }
 
     // ---- bubble columns ------------------------------------------------------------------------------

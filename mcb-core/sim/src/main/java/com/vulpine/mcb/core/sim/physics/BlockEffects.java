@@ -50,7 +50,7 @@ final class BlockEffects {
         return slip == null ? base : slip;
     }
 
-    /** What Soul Speed adds to the walking-speed attribute on soul blocks, before the multipliers (in the game's floats). */
+    /** What Soul Speed adds to the walking speed attribute on soul blocks: a float amount, like the game's modifier. */
     double speedBonus() {
         return soulSpeed > 0 && SOUL_SPEED_BLOCKS.contains(under()) ? .0405f + .0105f * (soulSpeed - 1) : 0;
     }
@@ -144,12 +144,13 @@ final class BlockEffects {
     /** Called at the end of the tick: what the blocks the body stands on or in do (the game's applyEffectsFromBlocks). */
     void settle() {
         stepOn();
+        // the cells are met in the direction of the last move (BlockPos.betweenCornersInDirection): falling, the top ones first
         Aabb box = body.box().inflate(-1e-5, -1e-5);
+        int low = floor(box.minY()), high = floor(box.maxY());
+        boolean falling = body.movedY() < 0;
         for (int x = floor(box.minX()); x <= floor(box.maxX()); x++) {
-            // the game visits the cells in the direction of the move (betweenCornersInDirection): a sinking body meets
-            // the top of a column first
-            int low = floor(box.minY()), high = floor(box.maxY()), step = body.movedY < 0 ? -1 : 1;
-            for (int y = step < 0 ? high : low; y >= low && y <= high; y += step) {
+            for (int i = low; i <= high; i++) {
+                int y = falling ? low + high - i : i;
                 for (int z = floor(box.minZ()); z <= floor(box.maxZ()); z++) {
                     String block = body.world().blockAt(x, y, z);
                     if (block == null) continue;
@@ -198,11 +199,10 @@ final class BlockEffects {
         boolean drag = "true".equals(body.world().propertyAt(x, y, z, "drag"));
         boolean top = body.world().openAt(x, y + 1, z);
         if (top) {
-            // onAboveBubbleColumn pushes only; the fall goes on
             body.vy = drag ? Math.max(-.9, body.vy - .03) : Math.min(1.8, body.vy + .1);
         } else {
             body.vy = drag ? Math.max(-.3, body.vy - .03) : Math.min(.7, body.vy + .06);
-            body.resetFall();
+            body.resetFall(); // only inside the column: its surface keeps the fall
         }
     }
 

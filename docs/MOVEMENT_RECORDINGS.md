@@ -99,7 +99,7 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `ready` scenario
 | cobweb-walk | through cobweb | stuck multiplier (0.25, 0.05, 0.25) | rec |
 | berry-bush-walk | sweet berry bush | stuck (0.8, 0.75, 0.8) | rec |
 | powder-snow-bare, powder-snow-boots | walk into a column, bare and in leather boots | stuck, sink, freeze counter | rec |
-| powder-snow-out | jump out | vy 0.2 climb | todo |
+| powder-snow-out | jump out (bare body) | no climb: a body without leather boots just sinks | rec |
 | ladder-up, ladder-down, ladder-sneak, vine-up, scaffolding-up/down | climb, hold with sneak | 0.2 up, 0.15 down | rec |
 | trapdoor-ladder | open trapdoor over a ladder | climbable | rec |
 | carpet, snow-layers, soul-soil, mud, sand | each floor | speed factors (mud, snow layers 8) | rec (soul-soil, mud, sand walk and sprint; carpet-sprint; snow-layers-walk 8 and -sprint 3) |

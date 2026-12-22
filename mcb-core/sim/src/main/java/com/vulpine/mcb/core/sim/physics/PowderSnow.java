@@ -58,7 +58,14 @@ public final class PowderSnow {
     boolean walksOn() { return leatherBoots; }
 
     /** The start of a tick. */
-    void begin() { tickCount++; }
+    void begin(int snowCells) {
+        // the first tick of a body that starts in the snow: nothing has flagged it as inside yet
+        if (tickCount == 0 && snowCells > 0) {
+            inside = true;
+            cells = snowCells;
+        }
+        tickCount++;
+    }
 
     /**
      * The end of a tick: the block effects (stuck, and a fall that is over) and the freezing (LivingEntity.aiStep).

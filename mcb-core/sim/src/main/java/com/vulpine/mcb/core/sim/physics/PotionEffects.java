@@ -92,9 +92,8 @@ public final class PotionEffects {
 
     double waterDrag(double base, double grip) {
         if (dolphinsGrace) return GRACE_DRAG;
-        float efficiency = efficiency(grip);
-        // LivingEntity.travelInWater blends in floats.
-        return efficiency > 0 ? (float) base + (WALK_DRAG - (float) base) * efficiency : base;
+        float efficiency = efficiency(grip), from = (float) base;
+        return efficiency > 0 ? from + (WALK_DRAG - from) * efficiency : base;
     }
 
     /** The swim acceleration in place of {@code base}: Depth Strider blends it toward the body's walking speed. */
@@ -104,8 +103,8 @@ public final class PotionEffects {
 
     /** {@code walking} is the walking-speed attribute before the potion multipliers. */
     double swimSpeed(double base, double grip, double walking) {
-        float efficiency = efficiency(grip);
-        return efficiency > 0 ? (float) base + ((float) (walking * speedFactor()) - (float) base) * efficiency : base;
+        float efficiency = efficiency(grip), from = (float) base;
+        return efficiency > 0 ? from + ((float) (walking * speedFactor()) - from) * efficiency : base;
     }
 
     /** A swimmer off the ground has half the footing Depth Strider needs. */
@@ -113,9 +112,9 @@ public final class PotionEffects {
         return body.onGround() ? 1 : .5;
     }
 
-    /** The water_movement_efficiency attribute (0 to 1), scaled by the footing. */
+    /** The game works water movement in floats: the enchantment's amount, halved off the ground. */
     private float efficiency(double grip) {
         if (depthStrider == 0) return 0;
-        return Math.min(1f, STRIDER_PER_LEVEL + STRIDER_PER_LEVEL * (depthStrider - 1)) * (float) grip;
+        return (STRIDER_PER_LEVEL + STRIDER_PER_LEVEL * (depthStrider - 1)) * (float) grip;
     }
 }

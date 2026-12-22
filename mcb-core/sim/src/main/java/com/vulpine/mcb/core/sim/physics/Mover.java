@@ -13,12 +13,10 @@ public class Mover {
     private double height;
     private double x, y, z;
     protected double vx, vy, vz;
-    /** How far the last move went up or down. */
-    double movedY;
     private boolean onGround, horizontalCollision;
-    /** Set by a teleport: the next move has no footing carried over, as the game reads footing from that move's own fall. */
-    private boolean arrived;
     private double fallDistance;
+    /** How far up or down the last move went. */
+    private double movedY;
 
     public Mover(PhysicsWorld world, double x, double y, double z, double width, double height, double stepHeight) {
         this.world = world;
@@ -71,15 +69,24 @@ public class Mover {
         vx = vy = vz = 0;
         resetFall();
         horizontalCollision = false;
+        movedY = 0;
         onGround = !world.free(box().expand(0, -1e-4, 0), stance(false));
+        // one already at rest: without its fall the next move would stand on nothing
+        if (onGround) vy = restingFall();
     }
+
+    /** The speed a body resting on the ground carries between ticks: none for one that falls before it moves. */
+    double restingFall() { return 0; }
+
+    /** How far up or down the last move went. */
+    final double movedY() { return movedY; }
 
     /** A teleport (an ender pearl's arrival): placed as {@link #place}, but the footing flag is the one the body had. */
     public final void teleport(double nx, double ny, double nz) {
         boolean grounded = onGround;
         place(nx, ny, nz);
         onGround = grounded;
-        arrived = true;
+        vy = 0;
     }
 
     /** A blow that lands on something breaks the fall, as the mace's does: nothing is taken on the landing after it. */
@@ -160,10 +167,10 @@ public class Mover {
         boolean hitX = Math.abs(d[0] - wantX) > Aabb.EPSILON, hitZ = Math.abs(d[2] - wantZ) > Aabb.EPSILON;
         boolean hitY = Math.abs(d[1] - wantY) > Aabb.EPSILON;
         horizontalCollision = hitX || hitZ;
-        onGround = (hitY && wantY < 0)
-            || (onGround && !arrived && wantY == 0 && !world.free(box().expand(0, -1e-4, 0), stance(descending())));
-        arrived = false;
-        // LivingEntity.checkFallDamage looks for water again where the move ended: entering it forgives the fall at once
+        // Entity.move: only a downward move that was stopped stands on something; a move with no fall at all does not
+        onGround = hitY && wantY < 0;
+        movedY = d[1];
+        // LivingEntity.checkFallDamage looks for water again where the move ended: a fall into water is over there and then
         if (inWater || world.waterOver(box()) > 0) {
             resetFall();
         } else if (d[1] < 0) {

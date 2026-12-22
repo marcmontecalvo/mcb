@@ -56,8 +56,8 @@ class InputStageTest {
     void swiftSneakRaisesTheSneakSpeedByFifteenHundredthsPerLevelUpToFullSpeed() {
         assertEquals(keyed(.75), InputStage.apply(with(walk(1, 0), true, false, false, 3)).forward(), 1e-9);
         assertEquals(.3, InputStage.sneakSpeed(0), 1e-9);
-        // The level's modifier is a float, so level 2 is not quite .6.
-        assertEquals(.3 + (double) (.15f * 2), InputStage.sneakSpeed(2), 0);
+        // The enchantment adds a float per level to the double attribute, as vanilla does.
+        assertEquals(.3 + .15f * 2, InputStage.sneakSpeed(2), 1e-9);
         assertEquals(1, InputStage.sneakSpeed(5), 1e-9);
     }
 

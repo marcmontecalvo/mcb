@@ -42,8 +42,9 @@ public final class InputStage {
 
     /** The sneaking-speed attribute under {@code swiftSneakLevel}. */
     public static double sneakSpeed(int swiftSneakLevel) {
-        // The enchantment's modifier is a float, added to the double attribute.
-        return Math.clamp(SNEAK_BASE + (double) (SWIFT_SNEAK_PER_LEVEL * swiftSneakLevel), 0, 1);
+        // the enchantment's amount is a float (base plus per level above one), added onto the attribute's double base
+        float amount = swiftSneakLevel > 0 ? SWIFT_SNEAK_PER_LEVEL + SWIFT_SNEAK_PER_LEVEL * (swiftSneakLevel - 1) : 0;
+        return Math.clamp(SNEAK_BASE + amount, 0, 1);
     }
 
     /**
