@@ -1338,3 +1338,13 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 
 ## Crawling, item use and combos in the simulator (Dec 21)
 - `PlayerPhysics` picks the pose from what fits, as vanilla does: crouch (box 1.5, eye 1.27), else crawl (box 0.6, eye 0.4), and stands again when there is room. Crawling scales input like sneaking; item use scales it by 0.2 and blocks sprinting. `PlayerPhysicsTest` covers each; `MoveReplayTest` covers wind burst plus jump, sprint-jump into a burst and a rocket mid-glide. Offline only: crawl and item use have no live recording yet.
+
+## Elytra dive, body technique (December 22, combat slice 10, first part)
+
+- **What a player does.** Wears the elytra, rockets up over the target, dives at it, takes the elytra off where the fall lands on it and
+  falls with the mace in hand. A miss is lethal, so the choice layer will price it only with a cushion.
+- **Decisions.** `DiveLogic` (pure, `DiveLogicTest`): rocket flight from the climb table (44.1/58.9/73.7 blocks), the dive pitch from height over gap, the
+  release when the fall predicted by `drop(...)` (the game's gravity and drag) lands within a block of the target, and a named give-up for each stuck state (`no_room`, `no_elytra`, `no_rocket`, `takeoff_late`, `glide_lost`, `climb_late`, `dive_late`, `too_low`, `drop_late`).
+- **Body.** The `dive` op (`DiveTask`, request `x`, `y`, `z`, optional `drop`) wears the elytra, jumps, lights the rocket with a real item use, aims,
+  swaps the elytra for a carried chestplate (else into the pack) to end the glide and holds the mace. The reply says where it came down (`landed_gap`, `released_height`, `released_fall`, `health_lost`).
+- **Not yet live.** The choice layer (`Lift`, `Tactics.smash`) does not price the dive until it has worked live; the strike itself is `SmashLogic`'s.
