@@ -130,7 +130,7 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `ready` scenario
 | windcharge-fall-forgiveness | launch, then fall 15 | no damage above the launch height | todo |
 | hit-knockback | zombie (no AI) hits the body | vanilla 0.4 | todo (summon an attacker) |
 | hit-knockback-ice | same on ice | the combo | todo |
-| pearl-throw | ender pearl at a wall | teleport, fall damage 5 | todo |
+| pearl-throw | ender pearl at a wall | teleport, fall damage 5 | todo (simulator `EnderPearls` built from the vanilla numbers: power 1.5, drag .99, gravity .03, 5 damage that is not a landing, 20 tick cooldown; the arrival is the hit point backed out by the body's size, no water drag, no push-out. The recording replaces those approximations) |
 | mace-smash | wind charge launch then mace dive | not a motion rule: record the dive speed | todo |
 
 ### G. Elytra, rockets
