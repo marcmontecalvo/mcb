@@ -2,10 +2,12 @@ package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
+import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimResult;
@@ -50,6 +52,22 @@ class BuildCreativeSimTest {
                 }
             }
         }
+    }
+
+    /** A chest at the site is nothing to a body with every block at hand: it is not walked to and never read. */
+    @Test
+    void aCreativeBodyLeavesTheChestAlone() {
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-12, 64, -12), new Cell(18, 64, 18)), "minecraft:stone");
+        Cell chest = new Cell(-8, 65, 8);
+        w.set(chest, "minecraft:chest");
+        SimBuild b = new SimBuild(w, BuildRig.template(BuildSimTest.hut()), BuildOptions.defaults(), List.of(chest));
+        b.add("b0", new Cell(-6, 65, -2), Map.of()).creative(true);
+        b.start();
+        assertNull(b.job.crew().supplies.surveyChest("b0", new Cell(-6, 65, -2), 0));
+        b.run(2000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertTrue(b.job.crew().ledger().containers().stream().noneMatch(CrewStock.Container::known), "the chest was opened");
     }
 
     @Test

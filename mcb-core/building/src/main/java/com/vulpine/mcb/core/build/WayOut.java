@@ -34,6 +34,7 @@ final class WayOut {
     /** The body standing in {@code feet}, with this health, can still walk out of the site once {@code t} is done. */
     boolean keeps(Cell feet, BuildTask t, double health) {
         if (t.kind() != BuildTask.Kind.PLACE && t.kind() != BuildTask.Kind.SCAFFOLD) return true;
+        if (crew.flies()) return true; // nothing shuts a flying body in (Egress#out)
         if (crew.phase() == Phase.SITE) return true; // Site fills already keep a local exit and work below the feet.
         Box site = room;
         if (!site.contains(feet)) return true; // outside the site there is ground all around
@@ -58,7 +59,7 @@ final class WayOut {
 
     /** The body standing in {@code feet} cannot walk out of the site. */
     boolean marooned(Cell feet) {
-        if (holds(feet)) return false;
+        if (crew.flies() || holds(feet)) return false;
         if (!room.contains(feet)) return new Egress(crew).shut(feet);
         List<Cell> found = crew.reach().wayOut(feet, Set.of(), cell -> !room.contains(cell));
         if (found == null) return true;

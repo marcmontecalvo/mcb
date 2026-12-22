@@ -4,11 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.testing.BuildRig;
+import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -79,6 +81,34 @@ class WayOutTest {
         Cell roof = new Cell(2, 75, 2);
         assertTrue(way.keeps(roof, place(cap, PLANKS), 20), "the fall off the eaves is a way down");
         assertFalse(way.keeps(roof, place(cap, PLANKS), 7), "a fall that would leave less than the floor is none");
+    }
+
+    /**
+     * A crew that flies keeps a way out whatever it places. In a hall the size of house-large the air alone is more
+     * cells than one flood looks at, so the search found no way out of an open-topped yard and called the body
+     * marooned (run 20261222T213151280202Z, nothing placed).
+     */
+    @Test
+    void aFlyingCrewKeepsItsWayOutAndIsNeverMarooned() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x <= 24; x++) for (int z = 0; z <= 24; z++) for (int y = 65; y <= 80; y++) {
+            if (x % 24 == 0 || z % 24 == 0) cells.put(new Cell(x, y, z), PLANKS);
+        }
+        SimWorld world = new SimWorld();
+        world.fill(Box.of(new Cell(-30, 64, -30), new Cell(54, 64, 54)), "minecraft:stone");
+        cells.forEach(world::set);
+        Cell gap = new Cell(12, 65, 24), inside = new Cell(12, 65, 12);
+        world.set(gap, "minecraft:air");
+        world.set(gap.offset(0, 1, 0), "minecraft:air");
+        SimBuild b = new SimBuild(world, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", inside, Map.of()).creative(true);
+        b.start();
+        b.job.crew().phase(Phase.DETAILS);
+        WayOut way = new WayOut(b.job.crew());
+        assertTrue(way.keeps(inside, place(gap, PLANKS), 20));
+        world.set(gap, PLANKS);
+        world.set(gap.offset(0, 1, 0), PLANKS);
+        assertFalse(way.marooned(inside));
     }
 
     private static BuildTask place(Cell c, String state) {

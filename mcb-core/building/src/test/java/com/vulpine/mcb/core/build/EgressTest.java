@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.testing.BuildRig;
@@ -56,6 +57,21 @@ class EgressTest {
         assertFalse(e.out(new Cell(1, 65, 5)), "the same room");
         assertTrue(e.out(new Cell(-1, 65, 3)));
         assertTrue(e.out(new Cell(0, 68, 3)), "three down from the wall top is a drop a body makes");
+    }
+
+    /** The same closed room holds nobody who flies: no flood for a way out, no column to climb. */
+    @Test
+    void aFlyingCrewIsNeverShutIn() {
+        Map<Cell, String> cells = walls(3);
+        SimBuild b = new SimBuild(built(cells), BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(3, 65, 3), Map.of()).creative(true);
+        b.start();
+        Egress e = new Egress(b.job.crew());
+        Cell inside = new Cell(3, 65, 3);
+        assertTrue(e.out(inside));
+        assertFalse(e.shut(inside));
+        assertNull(e.trap(inside));
+        assertEquals(List.of(), e.climb(inside));
     }
 
     @Test

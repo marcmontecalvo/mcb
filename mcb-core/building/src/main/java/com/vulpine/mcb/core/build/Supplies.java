@@ -156,9 +156,12 @@ final class Supplies {
             && a.canSpare(body.id(), task.cost(), body.inventory().counts());
     }
 
-    /** Some chest of the crew has not been read (or is doubted): what is in it may be hoped for. */
+    /**
+     * Some chest of the crew has not been read (or is doubted): what is in it may be hoped for. A creative crew
+     * has every block to hand and opens none ({@link #surveyChest}), so it hopes for nothing.
+     */
     boolean unopened() {
-        return !crew.ledger().containers().stream().allMatch(CrewStock.Container::known);
+        return !crew.flies() && !crew.ledger().containers().stream().allMatch(CrewStock.Container::known);
     }
 
     // ---- loads ----
@@ -460,7 +463,10 @@ final class Supplies {
         lookInterval = LOOK_AGAIN;
     }
 
+    /** The nearest chest for the body to look into; none for a creative body, which takes blocks from its own inventory. */
     Cell surveyChest(String id, Cell feet, long tick) {
+        Body body = crew.members().get(id);
+        if (body != null && body.creative()) return null;
         if (waitsForChest(id, tick)) return null;
         List<Cell> unreachable = unreachableChests();
         return crew.ledger().containers().stream().filter(c -> !c.known())

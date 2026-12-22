@@ -290,10 +290,13 @@ final class Crew {
             ctx.hub().agendas(), handoffSpare());
     }
 
+    /** A crew of creative bodies works from the air; one walker among them keeps the crew on the ground's stands. */
+    boolean flies() {
+        return !members.isEmpty() && members.values().stream().allMatch(Body::creative);
+    }
+
     WorkReach reach() {
-        // A crew of creative bodies works from the air; one walker among them keeps the crew on the ground's stands.
-        boolean flyers = !members.isEmpty() && members.values().stream().allMatch(Body::creative);
-        return flyers ? ctx.reach().flying() : ctx.reach();
+        return flies() ? ctx.reach().flying() : ctx.reach();
     }
 
     void phase(Phase p) {
