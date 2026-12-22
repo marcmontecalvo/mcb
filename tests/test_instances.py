@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-from mclab import bootstrap, modbuild, paths, recorder, server, supervisor
+from mclab import bootstrap, instances, modbuild, paths, recorder, server, supervisor
 from mclab.paths import ROOT, instance_paths
 
 # ---------------------------------------------------------------- resolution
@@ -61,7 +61,7 @@ def test_the_longest_and_hyphenated_names_are_accepted(tmp_path):
 def test_module_constants_follow_the_resolved_instance():
     assert paths.SERVER == paths.INSTANCE.server
     assert paths.INSTANCE_RUNTIME == paths.INSTANCE.runtime
-    assert paths.RUNTIME == ROOT / "runtime"
+    assert paths.RUNTIME == paths.shared_runtime(ROOT)
     assert server.STATE == paths.INSTANCE.state
 
 
@@ -960,3 +960,137 @@ def test_mcplay_selects_the_instance_before_mclab_is_imported():
     assert result.returncode == 0, result.stderr
     assert "INSTANCE play" in result.stdout
     assert str(Path("runtime/instances/play/server")) in result.stdout
+
+
+# ------------------------------------------------- worktrees share one runtime
+
+
+def _worktree(tmp_path):
+    """A main checkout with a linked worktree, laid out as ``git worktree add`` does."""
+    main = tmp_path / "main"
+    (main / ".git/worktrees/wt").mkdir(parents=True)
+    (main / "runtime").mkdir()
+    tree = tmp_path / "wt"
+    tree.mkdir()
+    (tree / ".git").write_text(
+        f"gitdir: {(main / '.git/worktrees/wt').as_posix()}\n", encoding="utf-8"
+    )
+    return main, tree
+
+
+def test_a_main_checkout_owns_its_runtime(tmp_path):
+    (tmp_path / ".git").mkdir()
+    assert paths.shared_runtime(tmp_path, {}) == tmp_path / "runtime"
+
+
+def test_a_worktree_shares_the_main_checkouts_runtime(tmp_path):
+    main, tree = _worktree(tmp_path)
+    assert paths.shared_runtime(tree, {}) == main / "runtime"
+
+
+def test_the_environment_overrides_the_shared_runtime(tmp_path):
+    other = tmp_path / "elsewhere"
+    assert paths.shared_runtime(tmp_path, {"MCLAB_SHARED_RUNTIME": str(other)}) == other
+
+
+def test_a_named_instance_in_a_worktree_lives_in_the_shared_runtime(tmp_path):
+    main, tree = _worktree(tmp_path)
+    runtime = main / "runtime/instances/elytra"
+    paths.write_json(runtime / "config.json", {})
+    p = instance_paths("elytra", tree)
+    assert p.runtime == runtime
+    assert p.server == runtime / "server"
+    assert p.config_file == runtime / "config.json"  # no repo config: the created one
+    assert p.arena_lock_name == ".arena-elytra.lock"
+
+
+def test_a_repo_config_wins_over_a_created_one(tmp_path):
+    main, tree = _worktree(tmp_path)
+    (tree / "config/instances").mkdir(parents=True)
+    (tree / "config/instances/play.json").write_text("{}", encoding="utf-8")
+    assert instance_paths("play", tree).config_file == (
+        tree / "config/instances/play.json"
+    )
+
+
+# ------------------------------------------------------ instance create / list
+
+
+def _lab_config(tmp_path):
+    root = tmp_path / "root"
+    (root / "config").mkdir(parents=True)
+    (root / "runtime").mkdir()
+    paths.write_json(
+        root / "config/lab.json",
+        {
+            "server_host": "127.0.0.1",
+            "game_port": 25575,
+            "bridge_port": 8765,
+            "lab_port": 8768,
+            "supervisor_port": 8766,
+            "heap_gb": 4,
+            "world_seed": 734193,
+            "origin": [1000, 80, 1000],
+        },
+    )
+    return root
+
+
+def test_create_gives_a_lab_mod_instance_its_own_ports(tmp_path):
+    root = _lab_config(tmp_path)
+    made = instances.create("elytra", root=root, free=lambda port: True)
+    cfg = paths.read_json(root / "runtime/instances/elytra/config.json")
+    assert cfg == made
+    assert cfg["lab_mod"] is True and cfg["heap_gb"] == instances.DEFAULT_HEAP_GB
+    taken = {25575, 8765, 8768, 8766}
+    ports = [cfg[k] for k in paths.config_ports(cfg)]
+    assert len(set(ports)) == len(ports) and not taken & set(ports)
+    assert cfg["world_seed"] == 734193 and cfg["origin"] == [1000, 80, 1000]
+
+
+def test_two_created_instances_never_share_a_port(tmp_path):
+    root = _lab_config(tmp_path)
+    a = instances.create("elytra", root=root, free=lambda port: True)
+    b = instances.create("swim", root=root, free=lambda port: True)
+    ports_a = {a[k] for k in paths.config_ports(a)}
+    ports_b = {b[k] for k in paths.config_ports(b)}
+    assert not ports_a & ports_b
+
+
+def test_create_skips_ports_something_else_listens_on(tmp_path):
+    root = _lab_config(tmp_path)
+    busy = {25576, 25577}
+    cfg = instances.create("elytra", root=root, free=lambda port: port not in busy)
+    assert cfg["game_port"] not in busy
+
+
+def test_create_refuses_a_taken_name_and_a_bad_name(tmp_path):
+    root = _lab_config(tmp_path)
+    instances.create("elytra", root=root, free=lambda port: True)
+    with pytest.raises(ValueError, match="exists"):
+        instances.create("elytra", root=root, free=lambda port: True)
+    with pytest.raises(ValueError, match="Invalid"):
+        instances.create("Bad Name", root=root, free=lambda port: True)
+    with pytest.raises(ValueError, match="reserved"):
+        instances.create("lab", root=root, free=lambda port: True)
+
+
+def test_list_names_every_instance_with_its_ports(tmp_path):
+    root = _lab_config(tmp_path)
+    instances.create("swim", root=root, free=lambda port: True)
+    names = [row["name"] for row in instances.listing(root=root)]
+    assert names == ["lab", "swim"]
+
+
+def test_remove_deletes_a_stopped_instance(tmp_path):
+    root = _lab_config(tmp_path)
+    instances.create("swim", root=root, free=lambda port: True)
+    instances.remove("swim", root=root, is_running=lambda name: False)
+    assert not (root / "runtime/instances/swim").exists()
+
+
+def test_remove_refuses_a_running_instance(tmp_path):
+    root = _lab_config(tmp_path)
+    instances.create("swim", root=root, free=lambda port: True)
+    with pytest.raises(RuntimeError, match="running"):
+        instances.remove("swim", root=root, is_running=lambda name: True)

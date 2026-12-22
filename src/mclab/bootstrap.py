@@ -79,7 +79,7 @@ def bootstrap() -> dict:
     if not properties.exists():
         values = (
             _lab_properties(settings)
-            if INSTANCE.name == "lab"
+            if INSTANCE.name == "lab" or "world" not in settings
             else _world_properties(settings)
         )
         properties.write_text("\n".join(f"{k}={v}" for k, v in values.items()) + "\n")

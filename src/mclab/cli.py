@@ -9,7 +9,16 @@ from pathlib import Path
 from uuid import uuid4
 
 from mclab import backends, bootstrap, modbuild, server
-from mclab.paths import ROOT, SERVER, config, config_ports, lock, read_json, write_json
+from mclab.paths import (
+    ROOT,
+    RUNTIME,
+    SERVER,
+    config,
+    config_ports,
+    lock,
+    read_json,
+    write_json,
+)
 
 
 def doctor() -> dict:
@@ -33,7 +42,7 @@ def doctor() -> dict:
     except (OSError, RuntimeError, subprocess.SubprocessError) as error:
         checks.append({"check": "project_jdk", "ok": False, "error": str(error)})
     for name, artifact in lock()["artifacts"].items():
-        path = ROOT / "runtime/downloads" / artifact["name"]
+        path = RUNTIME / "downloads" / artifact["name"]
         checks.append(
             {
                 "check": "checksum:" + name,
@@ -116,6 +125,11 @@ def main() -> int:
     sub.add_parser("mod-install")
     models = sub.add_parser("models").add_subparsers(dest="operation", required=True)
     models.add_parser("probe").add_argument("--backend")
+    inst = sub.add_parser("instance", help="extra lab servers: create | list | remove")
+    inst_sub = inst.add_subparsers(dest="operation", required=True)
+    inst_sub.add_parser("create").add_argument("name")
+    inst_sub.add_parser("list")
+    inst_sub.add_parser("remove").add_argument("name")
     srv = sub.add_parser("server").add_subparsers(dest="operation", required=True)
     srv.add_parser("start").add_argument("--accept-eula", action="store_true")
     srv.add_parser("stop")
@@ -128,6 +142,20 @@ def main() -> int:
     args = parser.parse_args()
     try:
         match args.command:
+            case "instance":
+                from mclab import instances
+
+                match args.operation:
+                    case "create":
+                        result = {
+                            "config": instances.create(args.name),
+                            "use": f"$env:MCLAB_INSTANCE='{args.name}'",
+                        }
+                    case "list":
+                        result = instances.listing()
+                    case _:
+                        instances.remove(args.name)
+                        result = {"removed": args.name}
             case "companion-service":
                 from mclab import companion_service
 

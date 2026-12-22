@@ -16,7 +16,9 @@ dependencies {
     minecraft "com.mojang:minecraft:${pins.minecraft}"
     implementation "net.fabricmc:fabric-loader:${pins.loader}"
     implementation "net.fabricmc.fabric-api:fabric-api:${pins.fabric_api}"
-    compileOnly files('../runtime/downloads/' + pins.artifacts.carpet.name)
+    // A linked worktree has no runtime/: scripts/build-mod.ps1 passes the shared one.
+    def sharedRuntime = System.getenv('MCLAB_SHARED_RUNTIME') ?: '../runtime'
+    compileOnly files(sharedRuntime + '/downloads/' + pins.artifacts.carpet.name)
 }
 
 // mcb-core units the mod runs (sim is for tests and the bench only). Their classes go into
