@@ -25,10 +25,10 @@ final class TrialScene {
 
     /** Every preset covers this many cells either side of the body and this many above its feet. */
     static final int RADIUS = 14, HEIGHT = 8;
-    /** The pit scene lays ground this far out (one layer): a boss fight has bots backing 19 blocks off, and a floating island drops them. */
+    /** The pit scene lays ground this far out: a boss fight has bots backing 19 blocks off, and a floating island drops them. */
     static final int BOSS_GROUND = 45;
 
-    private static final String AIR = "minecraft:air", GRASS = "minecraft:grass_block", STONE = "minecraft:stone", BEDROCK = "minecraft:bedrock",
+    private static final String AIR = "minecraft:air", GRASS = "minecraft:grass_block", DIRT = "minecraft:dirt", STONE = "minecraft:stone", BEDROCK = "minecraft:bedrock",
             WATER = "minecraft:water", LAVA = "minecraft:lava";
 
     /** One cell set: (dx, dy, dz) from the body's feet cell to the block's registry id (default state). */
@@ -86,9 +86,16 @@ final class TrialScene {
                     }
             }
             case "pit" -> {
+                // the ground down to an unbreakable floor, laid whole: the blasts dig past the grass, and only a
+                // scene cell is put back after the fight (a crater left open is a hole the next fight falls into)
                 for (int dx = -BOSS_GROUND; dx <= BOSS_GROUND; dx++)
-                    for (int dz = -BOSS_GROUND; dz <= BOSS_GROUND; dz++)
-                        if (Math.max(Math.abs(dx), Math.abs(dz)) > RADIUS) put(cells, dx, -1, dz, GRASS);  // a bedrock-floored hollow east of the body, two deep and fifteen wide: the wither is built in it
+                    for (int dz = -BOSS_GROUND; dz <= BOSS_GROUND; dz++) {
+                        put(cells, dx, -4, dz, BEDROCK);
+                        put(cells, dx, -3, dz, DIRT);
+                        put(cells, dx, -2, dz, DIRT);
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) > RADIUS) put(cells, dx, -1, dz, GRASS);
+                    }
+                // the bedrock-floored hollow the wither is built in, east of the body
                 for (int dx = 1; dx <= RADIUS; dx++)
                     for (int dz = -7; dz <= 7; dz++) {
                         put(cells, dx, -4, dz, BEDROCK);  // the wither's blasts break stone: a floor it cannot break, two thick
