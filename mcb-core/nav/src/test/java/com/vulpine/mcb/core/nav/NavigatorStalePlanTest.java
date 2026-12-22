@@ -45,6 +45,12 @@ class NavigatorStalePlanTest {
         assertEquals(0, rig.count("plan_finished"), "still searching");
     }
 
+    /** Past the flood that rules out an unreachable goal (sliced by the deadline too, and first): the search itself runs. */
+    private static void searchBegun(NavRig rig) {
+        for (int i = 0; i <= com.vulpine.mcb.body.RoutePlanner.FLOOD_MAX_SLICES; i++) rig.tick();
+        assertEquals(0, rig.count("plan_finished"), "still searching");
+    }
+
     private static void searchOn(NavRig rig) {
         while (rig.count("plan_finished") == 0 && rig.now < 600) rig.tick();
         assertEquals("incomplete", rig.named("plan_finished").get(0).fields().get("status"));
@@ -65,7 +71,7 @@ class NavigatorStalePlanTest {
         assertTrue(beside != null, "a cell next to the route that is not on it");
         NavRig rig = walled();
         GoToAction walk = walk(rig);
-        searchOneTick(rig);
+        searchBegun(rig);
         rig.block(beside[0], 64, beside[1], "minecraft:stone");
         while (rig.motor.routes.isEmpty() && rig.now < 600) rig.tick();
         assertEquals(0, rig.count("plan_stale"), () -> rig.named("plan_stale").toString());
@@ -80,7 +86,7 @@ class NavigatorStalePlanTest {
         int x = (int) Math.floor(mid.x()), z = (int) Math.floor(mid.z());
         NavRig rig = walled();
         GoToAction walk = walk(rig);
-        searchOneTick(rig);
+        searchBegun(rig);
         rig.block(x, 64, z, "minecraft:stone");
         rig.block(x, 65, z, "minecraft:stone");
         while (rig.motor.routes.isEmpty() && rig.now < 600) rig.tick();
@@ -97,7 +103,7 @@ class NavigatorStalePlanTest {
     void aBlockOnTheFirstEdgeOfAPartialRouteIsPlannedAgainAtOnce() {
         NavRig rig = walled();
         GoToAction walk = walk(rig);
-        searchOneTick(rig);
+        searchBegun(rig);
         rig.block(1, 64, 0, "minecraft:stone");
         rig.block(1, 65, 0, "minecraft:stone");
         searchOn(rig);

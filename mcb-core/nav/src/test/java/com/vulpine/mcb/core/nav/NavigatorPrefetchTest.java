@@ -173,7 +173,8 @@ class NavigatorPrefetchTest {
         GoToAction walk = walk(rig);
         until(rig, "route_prefetch_started", 1, 900);
         String planId = (String) field(rig, "route_prefetch_started", 0, "plan_id");
-        long searchedBy = rig.now + (PlanRequests.NODES_WITH_EDITS + SLICE - 1) / SLICE + 2;
+        long searchedBy = rig.now + (PlanRequests.NODES_WITH_EDITS + SLICE - 1) / SLICE + 2
+            + com.vulpine.mcb.body.RoutePlanner.FLOOD_MAX_SLICES;
         while (rig.now < searchedBy) rig.tick();
         assertEquals(0, rig.count("route_prefetch_adopted"), "still walking the first route");
         rig.block(x, 64, z, "minecraft:stone");
