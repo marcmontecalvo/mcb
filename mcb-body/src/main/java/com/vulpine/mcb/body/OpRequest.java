@@ -178,6 +178,7 @@ final class OpRequest {
         request.addProperty("radius", order.radius());
         request.addProperty("clear", order.clear());
         request.addProperty("max_ticks", order.maxTicks());
+        if (order.pearl()) request.addProperty("pearl", true);
         return request;
     }
 

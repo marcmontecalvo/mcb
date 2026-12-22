@@ -185,6 +185,21 @@ class DefenderTest {
     }
 
     @Test
+    void anEscapeThatChoseAPearlOrdersTheThrowAndAPlainOneDoesNot() {
+        body.onCall(settle("escape", h -> h.done("")));
+        step(action(Kind.ESCAPE, null, null), 5);
+        assertEquals(com.vulpine.mcb.core.body.EscapeOrder.DEFAULT, body.calls().getFirst().args().getFirst());
+    }
+
+    @Test
+    void anEscapeWithAPearlOrdersThePearledEscape() {
+        body.onCall(settle("escape", h -> h.done("")));
+        GuardAction pearled = new GuardAction(Kind.ESCAPE, "why", null, null, null, null, null, List.of(ZOMBIE), null, true);
+        step(pearled, 5);
+        assertEquals(com.vulpine.mcb.core.body.EscapeOrder.PEARLED, body.calls().getFirst().args().getFirst());
+    }
+
+    @Test
     void anEscapeReportsItsOutcome() {
         body.onCall(settle("escape", h -> h.done("")));
         Map<String, Object> out = step(action(Kind.ESCAPE, null, null), 5);

@@ -113,8 +113,61 @@ def rockets(entry, flight):
     return entry
 
 
-# Low enough that a charge thrown down bursts within reach of the gliding body.
-LOW_LIFT = 5
+# High enough to open the wings and level off, low enough to be a few blocks over the floor at the boost:
+# glide-flat has dropped SETTLE_DROP blocks by GLIDE_SETTLE ticks after the wings open, which leaves about 5
+# at LOW_LIFT, and about 3 and 7 at the other two LOW_LIFTS.
+# (At a lift of 5 the body reached the floor before the wings could open: recording 20261222T024612Z.)
+LOW_LIFT = 18
+LOW_LIFTS = (15, 16, LOW_LIFT, 20)
+SETTLE_DROP = 13
+GLIDE_SETTLE = 13
+
+
+def ground_charge(down, lift):
+    """Look ``down`` degrees, throw, look back: the charge keeps the body's speed, so it bursts underneath."""
+    return glide(
+        [
+            hold(GLIDE_SETTLE - 1, forward=1),
+            hold(1, forward=1, tilt=down),
+            hold(1, forward=1, act="wind_charge"),
+            hold(1, forward=1, tilt=-down),
+            hold(45, forward=1),
+        ],
+        lift=lift,
+    )
+
+
+CHARGE_COOLDOWN = 10
+
+
+def behind_charges(down, lift, count):
+    """Flick round, throw down behind, flick back: the burst then lands behind the body and pushes it on."""
+    steps = [hold(GLIDE_SETTLE, forward=1)]
+    for _ in range(count):
+        steps += [
+            hold(1, forward=1, turn=180.0, tilt=down, act="wind_charge"),
+            hold(1, forward=1, turn=-180.0, tilt=-down),
+            hold(CHARGE_COOLDOWN - 1, forward=1),
+        ]
+    used = sum(s["ticks"] for s in steps)
+    return glide([*steps, hold(GLIDE_SETTLE + 47 - used, forward=1)], lift=lift)
+
+
+SKIM_THROWS = (52, 95)  # the glide is back about 0.5 blocks over the floor
+SKIM_TICKS = 140
+
+
+def skim():
+    """Low throws behind, each timed to the glide skimming the floor, which is when the burst pushes."""
+    steps, at = [], sum(s["ticks"] for s in DEPLOY)
+    for tick in SKIM_THROWS:
+        steps += [
+            hold(tick - at, forward=1),
+            hold(1, forward=1, turn=180.0, tilt=60, act="wind_charge"),
+            hold(1, forward=1, turn=-180.0, tilt=-60),
+        ]
+        at = tick + 2
+    return glide([*steps, hold(SKIM_TICKS - at, forward=1)], lift=15)
 
 
 def glide_boosts():
@@ -124,23 +177,28 @@ def glide_boosts():
     out["glide-windcharge-open"] = glide(
         [hold(6, forward=1), hold(1, act="wind_charge"), hold(69, forward=1)]
     )
-    out["glide-low"] = glide([hold(60, forward=1)], lift=LOW_LIFT)
+    settle = hold(GLIDE_SETTLE, forward=1)
+    out["glide-low"] = glide([settle, hold(47, forward=1)], lift=LOW_LIFT)
     out["glide-low-rocket"] = rockets(
         glide(
-            [hold(6, forward=1, act="rocket:22"), hold(54, forward=1)], lift=LOW_LIFT
+            [settle, hold(1, forward=1, act="rocket:22"), hold(46, forward=1)],
+            lift=LOW_LIFT,
         ),
         1,
     )
-    # Look straight down, throw, look back: the charge keeps the body's speed, so it bursts underneath.
-    out["glide-low-windcharge"] = glide(
-        [
-            hold(1, forward=1, tilt=90),
-            hold(1, forward=1, act="wind_charge"),
-            hold(1, forward=1, tilt=-90),
-            hold(57, forward=1),
-        ],
-        lift=LOW_LIFT,
-    )
+    for lift in LOW_LIFTS:
+        tag = "" if lift == LOW_LIFT else f"-{lift - SETTLE_DROP}"
+        out.setdefault(
+            f"glide-low{tag}", glide([settle, hold(47, forward=1)], lift=lift)
+        )
+        out[f"glide-low{tag}-windcharge"] = ground_charge(90, lift)
+        out[f"glide-low{tag}-windcharge-60"] = ground_charge(60, lift)
+    for lift in (15, 16):
+        name = f"glide-low-{lift - SETTLE_DROP}"
+        out[f"{name}-behind-45"] = behind_charges(45, lift, 1)
+        out[f"{name}-behind-60"] = behind_charges(60, lift, 1)
+        out[f"{name}-chain-60"] = behind_charges(60, lift, 3)
+    out["glide-low-2-skim"] = skim()
     return out
 
 
@@ -188,7 +246,15 @@ def air_strafe_jumps(ticks, period=12):
 def gliding():
     out = {}
     out["glide-flat"] = glide([hold(80, forward=1)])
-    out["glide-dive"] = glide([hold(9, tilt=5, forward=1), hold(70, forward=1)])
+    # Dives pull up to 18 degrees above level: held at 45 degrees from this height the body dies.
+    out["glide-dive"] = glide(
+        [
+            hold(9, tilt=5, forward=1),
+            hold(12, forward=1),
+            hold(9, tilt=-7, forward=1),
+            hold(60, forward=1),
+        ]
+    )
     out["glide-climb"] = glide(
         [
             hold(9, tilt=5, forward=1),
@@ -215,19 +281,18 @@ def rocketing():
     out = {}
     # Lifetimes: 10 * (flight + 1) plus a fixed middle of the random 0..5 (the replay takes the number as given).
     boost = {1: 22, 2: 32, 3: 42}
-    for name, flight, steer in (
-        ("rocket-flat", 1, []),
-        ("rocket-up", 2, [hold(10, tilt=-3, forward=1)]),
-        ("rocket-dive", 3, [hold(9, tilt=5, forward=1)]),
+    for name, flight, steer, after in (
+        ("rocket-flat", 1, [], [hold(70, forward=1)]),
+        ("rocket-up", 2, [hold(10, tilt=-3, forward=1)], [hold(70, forward=1)]),
+        (
+            "rocket-dive",
+            3,
+            [hold(9, tilt=5, forward=1)],
+            [hold(9, tilt=-7, forward=1), hold(61, forward=1)],
+        ),
     ):
         out[name] = rockets(
-            glide(
-                steer
-                + [
-                    hold(6, forward=1, act=f"rocket:{boost[flight]}"),
-                    hold(70, forward=1),
-                ]
-            ),
+            glide(steer + [hold(6, forward=1, act=f"rocket:{boost[flight]}")] + after),
             flight,
         )
     # On the ground a rocket does nothing.

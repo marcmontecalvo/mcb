@@ -1108,7 +1108,12 @@ public final class BodyRuntime implements AutoCloseable {
                 emit("infrastructure_failure", "fabric_end", Map.of("reason", "spawn_timeout"));
             }
         }
-        if (recorder != null && body != null && body.player() != null) {
+        // A body that dies takes the recording with it: say so now, not when the driver times out.
+        if (recorder != null && (body == null || body.player() == null || !body.player().isAlive())) {
+            recorder = null;
+            emit("move_record_failed", "fabric_start", Map.of("request_sequence", recorderSequence, "reason", "body_died"));
+        }
+        if (recorder != null) {
             recorder.sample(body.player(), body.held());
             if (recorder.finished()) {
                 try { finishRecording(); } catch (java.io.IOException | RuntimeException error) {

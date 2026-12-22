@@ -22,6 +22,27 @@ class PearlsTest {
     }
 
     @Test
+    void theFlightIsTheRecordedOne() {
+        // pearl-floor etc.: it starts .1 under the eye; each tick gravity, then drag, then the ray along the new velocity;
+        // a hit sets the thrower down where the pearl stood before that step, and that tick counts.
+        double pitch = -30, drop = Pearls.EYE;
+        double rad = Math.toRadians(pitch);
+        double vx = 1.5 * Math.cos(rad), vy = -1.5 * Math.sin(rad), x = 0, y = -0.1;
+        int ticks = 0;
+        while (true) {
+            vy = (vy - 0.03) * 0.99;
+            vx *= 0.99;
+            ticks++;
+            if (y + vy <= -drop && vy < 0) break;
+            x += vx;
+            y += vy;
+        }
+        Pearls.Flight f = Pearls.flight(pitch, drop);
+        assertEquals(x, f.distance(), 1e-9);
+        assertEquals(ticks, f.ticks());
+    }
+
+    @Test
     void aHigherArcFliesFartherUpToTheBestPitch() {
         double level = Pearls.flight(0, Pearls.EYE).distance();
         double up = Pearls.flight(-30, Pearls.EYE).distance();

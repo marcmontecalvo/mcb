@@ -164,7 +164,7 @@ public class Mover {
         if (inWater || world.waterOver(box()) > 0) {
             resetFall();
         } else if (d[1] < 0) {
-            fallDistance -= d[1];
+            fallDistance -= (float) d[1];
         }
         if (onGround) {
             if (fallDistance > 0) landed(fallDistance, world.landedOn(x, y, z));
