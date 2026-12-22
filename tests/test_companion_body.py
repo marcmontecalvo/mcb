@@ -136,6 +136,12 @@ def test_every_named_op_is_routed_to_the_body_mod():
     assert sent - BODY_OPS == set()
 
 
+def test_the_lift_ops_are_served_by_the_body_mod():
+    # dive and riptide are body tasks (DiveTask, RiptideTask); the live check sends them
+    # through the bridge, and an op outside BODY_OPS would go to the lab mod instead.
+    assert {"dive", "riptide", "wind_lift"} <= BODY_OPS
+
+
 def test_the_client_walks_edits_and_remembers_nothing():
     """A walk is a goto and a read of the world a region_dump (jobs_client); a body
     that planned, placed or remembered cells in Python was the fault this removed."""

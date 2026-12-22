@@ -58,6 +58,8 @@ BODY_OPS = frozenset(
         "trial",
         "boss_scene",
         "wind_lift",
+        "dive",
+        "riptide",
         "move_record",
         "wear",
         "use_entity",
