@@ -19,6 +19,7 @@ public final class PlayerPhysics extends Mover {
     private static final double AIR_WALK = .02, AIR_SPRINT = .025999999;
     private static final double CLIMB = .2, CLIMB_LIMIT = .15;
     private static final double SWIM = .02, WATER_DRAG = .8, WATER_SPRINT_DRAG = .9, WATER_SINK = GRAVITY / 16, SWIM_UP = .04;
+    private static final double LAVA_SWIM = .02, LAVA_DRAG = .5, LAVA_SHALLOW_Y_DRAG = .8f, BANK_HOP = .3;
     /** Speeds below this read as standing still. */
     private static final double STILL = .003;
     private static final int JUMP_DELAY = 10;
@@ -27,6 +28,7 @@ public final class PlayerPhysics extends Mover {
 
     private double yaw, pitch;
     private double waterDepth;
+    private double lavaDepth;
     private boolean sneaking, sprinting, jumped;
     private int jumpDelay;
     private boolean wasGrounded;
@@ -53,6 +55,7 @@ public final class PlayerPhysics extends Mover {
     public PlayerPhysics(PhysicsWorld world, double x, double y, double z) {
         super(world, x, y, z, WIDTH, HEIGHT, STEP);
         waterDepth = world.waterOver(box());
+        lavaDepth = world.lavaOver(box());
     }
 
     /** The status effects and enchantments that change motion; set them here. */
@@ -89,6 +92,8 @@ public final class PlayerPhysics extends Mover {
     }
 
     public boolean inWater() { return waterDepth > 0; }
+
+    public boolean inLava() { return lavaDepth > 0; }
 
     public boolean eyeInWater() { return world().underWater(x(), y() + eye, z()); }
 
@@ -233,6 +238,9 @@ public final class PlayerPhysics extends Mover {
         pitch = Math.clamp(pitch + controls.tilt(), -90, 90);
         sneaking = controls.sneak();
         waterDepth = world().waterOver(box());
+        lavaDepth = world().lavaOver(box());
+        // Entity.baseTick: lava takes half of the fall being carried, every tick in it
+        if (inLava()) fallDistance(fallDistance() * .5);
         wasWasEyeUnder = wasEyeUnder;
         wasEyeUnder = eyeUnder;
         eyeUnder = eyeInWater();
@@ -250,6 +258,8 @@ public final class PlayerPhysics extends Mover {
             gliding.tick(controls);
         } else if (inWater()) {
             swim(forward, strafe, controls.jump());
+        } else if (inLava()) {
+            wade(forward, strafe);
         } else {
             walk(forward, strafe, controls.jump());
         }
@@ -305,6 +315,8 @@ public final class PlayerPhysics extends Mover {
             jumpDelay = 0;
         } else if (inWater() && (!onGround() || waterDepth > SHALLOW)) {
             vy += SWIM_UP;
+        } else if (inLava() && (!onGround() || lavaDepth > SHALLOW)) {
+            vy += SWIM_UP;
         } else if (onGround() && jumpDelay == 0) {
             vy = Math.max(potions.jump(JUMP * blocks.jumpFactor()), vy);
             if (sprinting) accelerate(SPRINT_JUMP);
@@ -349,7 +361,7 @@ public final class PlayerPhysics extends Mover {
             if (look <= 0 || jumping || world().underWater(x(), y() + 1 - .1, z())) vy += (look - vy) * (look < -.2 ? .085 : .06);
         }
         accelerate(forward, strafe, potions.swimSpeed(SWIM));
-        blocks.current();
+        blocks.current(false);
         moveByVelocity(true, false);
         if (horizontalCollision() && climbing() != null) vy = CLIMB;
         double drag = potions.waterDrag(sprinting ? WATER_SPRINT_DRAG : WATER_DRAG);
@@ -359,7 +371,30 @@ public final class PlayerPhysics extends Mover {
         vy *= WATER_DRAG;
         if (!sprinting) vy = falling && Math.abs(vy - .005) >= STILL && Math.abs(vy - WATER_SINK) < STILL ? -STILL : vy - WATER_SINK;
         // At the bank: a body pressed against it hops out when there is room above.
-        if (horizontalCollision() && climbsOut(vy + .6 - y() + before)) vy = .3;
+        if (horizontalCollision() && climbsOut(vy + .6 - y() + before)) vy = BANK_HOP;
+        blocks.settle();
+    }
+
+    /** {@code LivingEntity.travelInLava}: half the speed is lost each tick (less of the fall where the lava is shallow). */
+    private void wade(double forward, double strafe) {
+        double before = y();
+        boolean falling = vy <= 0;
+        accelerate(forward, strafe, LAVA_SWIM);
+        blocks.current(true);
+        moveByVelocity(false, false);
+        double gravity = potions.fluidGravity(falling);
+        if (world().lavaOver(box()) <= SHALLOW) {
+            vx *= LAVA_DRAG;
+            vy *= LAVA_SHALLOW_Y_DRAG;
+            vz *= LAVA_DRAG;
+            if (!sprinting) vy = falling && Math.abs(vy - .005) >= STILL && Math.abs(vy - gravity / 16) < STILL ? -STILL : vy - gravity / 16;
+        } else {
+            vx *= LAVA_DRAG;
+            vy *= LAVA_DRAG;
+            vz *= LAVA_DRAG;
+        }
+        vy -= gravity / 4;
+        if (horizontalCollision() && climbsOut(vy + .6 - y() + before)) vy = BANK_HOP;
         blocks.settle();
     }
 

@@ -37,6 +37,9 @@ public final class PotionEffects {
 
     public void slowFalling(boolean on) { slowFalling = on; }
 
+    /** {@code LivingEntity.getEffectiveGravity}, as fluid travel reads it. */
+    double fluidGravity(boolean falling) { return falling && slowFalling ? SLOW_FALL_GRAVITY : GRAVITY; }
+
     public void dolphinsGrace(boolean on) { dolphinsGrace = on; }
 
     /** The Depth Strider level on the boots, 0 to 3. */

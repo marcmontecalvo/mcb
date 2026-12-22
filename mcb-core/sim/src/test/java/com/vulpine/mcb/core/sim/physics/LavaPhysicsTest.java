@@ -1,0 +1,99 @@
+package com.vulpine.mcb.core.sim.physics;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.ShapeTable;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.MemoryWorld;
+import org.junit.jupiter.api.Test;
+
+/** The numbers are the 26.3 game's: LivingEntity.travelInLava, jumpInLiquid, FlowingFluid and Entity's lava push. */
+class LavaPhysicsTest {
+    private static final double TOLERANCE = 1e-9;
+    private static final double GRAVITY = .08, KEYS = .98;
+
+    private final MemoryWorld world = new MemoryWorld();
+    private final PhysicsWorld terrain = new PhysicsWorld(world, ShapeTable.vanilla(), BlockTable.vanilla());
+
+    private void fill(int x0, int y0, int z0, int x1, int y1, int z1, String block) {
+        world.fill(new Box(new Cell(x0, y0, z0), new Cell(x1, y1, z1)), block);
+    }
+
+    /** A stone floor at y 63 under lava {@code deep} cells high. */
+    private PlayerPhysics pool(int deep, double y) {
+        fill(-6, 63, -6, 8, 63, 6, "minecraft:stone");
+        fill(-6, 64, -6, 8, 63 + deep, 6, "minecraft:lava");
+        var player = new PlayerPhysics(terrain, .5, y, .5);
+        player.yaw(-90);
+        return player;
+    }
+
+    @Test
+    void aBodySinksSlowlyTowardTwiceAQuarterOfGravity() {
+        var player = pool(8, 68);
+        player.tick(Controls.STOP);
+        assertEquals(-GRAVITY / 4, player.vy(), TOLERANCE);
+        player.tick(Controls.STOP);
+        assertEquals(68 - GRAVITY / 4, player.y(), TOLERANCE);
+        assertEquals(-GRAVITY / 4 * 1.5, player.vy(), TOLERANCE);
+    }
+
+    @Test
+    void theKeysPushSlowlyAndHalfOfTheSpeedCarries() {
+        var player = pool(8, 68);
+        player.tick(Controls.STOP.withForward(1));
+        assertEquals(.5 + .02 * KEYS, player.x(), TOLERANCE);
+        assertEquals(.02 * KEYS * .5, player.vx(), TOLERANCE);
+    }
+
+    @Test
+    void holdingJumpRisesInDeepLava() {
+        var player = pool(8, 66);
+        player.tick(Controls.STOP.withJump(true));
+        assertEquals(66.04, player.y(), TOLERANCE);
+        assertEquals(0, player.vy(), TOLERANCE);
+        player.tick(Controls.STOP.withJump(true));
+        assertEquals(66.08, player.y(), TOLERANCE);
+    }
+
+    @Test
+    void shallowLavaKeepsMoreOfTheFallThanDeepLava() {
+        fill(-6, 63, -6, 8, 63, 6, "minecraft:stone");
+        fill(-6, 64, -6, 8, 64, 6, "minecraft:lava[level=6]");
+        var player = new PlayerPhysics(terrain, .5, 64.1, .5);
+        player.velocity(0, -.05, 0);
+        player.tick(Controls.STOP);
+        assertEquals(-.05 * .8f - GRAVITY / 16 - GRAVITY / 4, player.vy(), TOLERANCE);
+    }
+
+    @Test
+    void lavaHalvesTheFallBeingCarried() {
+        var player = pool(8, 68);
+        player.fallDistance(10);
+        player.tick(Controls.STOP);
+        assertEquals(5, player.fallDistance(), TOLERANCE);
+    }
+
+    @Test
+    void aBodyAgainstABankHopsOut() {
+        var player = pool(2, 65.45);
+        fill(1, 64, -6, 8, 65, 6, "minecraft:stone");
+        player.velocity(.3, 0, 0);
+        player.tick(Controls.STOP.withForward(1));
+        assertEquals(.3, player.vy(), TOLERANCE);
+    }
+
+    @Test
+    void flowingLavaPushesDownhill() {
+        fill(-6, 63, -6, 8, 63, 6, "minecraft:stone");
+        fill(0, 64, 0, 0, 64, 0, "minecraft:lava[level=2]");
+        fill(1, 64, 0, 1, 64, 0, "minecraft:lava[level=4]");
+        var player = new PlayerPhysics(terrain, .5, 64, .5);
+        player.tick(Controls.STOP);
+        player.tick(Controls.STOP);
+        assertTrue(player.x() > .5, "pushed toward the lower level, x " + player.x());
+    }
+}

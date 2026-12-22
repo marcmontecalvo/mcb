@@ -195,31 +195,37 @@ public final class PhysicsWorld {
         return water(view.state(new Cell(x, y, z)));
     }
 
+    /** Height of the lava surface in the cell as the body feels it (1 under more lava), 0 for none. */
+    double lavaSurface(int x, int y, int z) {
+        return lavaHeight(x, y, z);
+    }
+
     /** Height of the water surface in the cell as the body feels it (1 under more water), 0 for none. */
     double waterSurface(int x, int y, int z) {
         return waterHeight(x, y, z);
     }
 
     /**
-     * FlowingFluid.getFlow for the water in the cell: the downhill direction as a unit vector, zero for still water. A
+     * FlowingFluid.getFlow for the water (or, with {@code lava}, the lava) in the cell: the downhill direction as a unit vector, zero for still water. A
      * wall counts as a block that stops flow when something with collision stands in the cell.
      */
-    double[] waterFlow(int x, int y, int z) {
+    double[] fluidFlow(int x, int y, int z, boolean lava) {
         String state = view.state(new Cell(x, y, z));
-        double own = ownHeight(state);
+        double own = ownHeight(state, lava);
         double fx = 0, fz = 0;
         int[][] around = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
         for (int[] d : around) {
             int nx = x + d[0], nz = z + d[1];
             String next = view.state(new Cell(nx, y, nz));
-            if (next != null && fluidOther(next)) continue;
-            double height = ownHeight(next);
+            // the other fluid takes no part in this one's flow
+            if (next != null && (lava ? water(next) : lava(next))) continue;
+            double height = ownHeight(next, lava);
             double diff = 0;
             if (height == 0) {
                 if (next != null && !stopsFlow(next)) {
                     String low = view.state(new Cell(nx, y - 1, nz));
-                    if (low != null && water(low)) {
-                        double lower = ownHeight(low);
+                    if (low != null && fluid(low, lava)) {
+                        double lower = ownHeight(low, lava);
                         if (lower > 0) diff = own - (lower - 0.8888889f);
                     }
                 }
@@ -232,9 +238,9 @@ public final class PhysicsWorld {
             }
         }
         double fy = 0;
-        if (falling(state)) {
+        if (falling(state, lava)) {
             for (int[] d : around) {
-                if (solidFace(x + d[0], y, z + d[1]) || solidFace(x + d[0], y + 1, z + d[1])) {
+                if (solidFace(x + d[0], y, z + d[1], lava) || solidFace(x + d[0], y + 1, z + d[1], lava)) {
                     double len = Math.sqrt(fx * fx + fz * fz);
                     if (len > 0) { fx /= len; fz /= len; }
                     fy = -6;
@@ -246,33 +252,32 @@ public final class PhysicsWorld {
         return len == 0 ? new double[3] : new double[] {fx / len, fy / len, fz / len};
     }
 
-    private boolean falling(String state) {
-        if (state == null || blocks.fluid(state) != BlockTable.Fluid.FLOWING_WATER) return false;
+    private boolean falling(String state, boolean lava) {
+        if (state == null || blocks.fluid(state) != (lava ? BlockTable.Fluid.FLOWING_LAVA : BlockTable.Fluid.FLOWING_WATER)) return false;
         String level = BlockState.property(state, "level");
         return level != null && Integer.parseInt(level) >= 8;
     }
 
-    /** The fluid-height of the cell's own water (amount / 9), 0 when it holds none. */
-    private double ownHeight(String state) {
-        if (state == null || !water(state)) return 0;
-        if (blocks.fluid(state) == BlockTable.Fluid.WATER) return 8 / 9.0;
+    /** The fluid-height of the cell's own water or lava (amount / 9), 0 when it holds none. */
+    private double ownHeight(String state, boolean lava) {
+        if (state == null || !fluid(state, lava)) return 0;
+        if (blocks.fluid(state) == (lava ? BlockTable.Fluid.LAVA : BlockTable.Fluid.WATER)) return 8 / 9.0;
         String level = BlockState.property(state, "level");
         int n = level == null ? 1 : Integer.parseInt(level);
         return n >= 8 ? 8 / 9.0 : (8 - n) / 9.0;
     }
 
-    /** Another fluid, not water: it does not take part in water's flow. */
-    private boolean fluidOther(String state) {
-        return lava(state);
+    private boolean fluid(String state, boolean lava) {
+        return lava ? lava(state) : water(state);
     }
 
     private boolean stopsFlow(String state) {
         return !shapes.collision(state).isEmpty();
     }
 
-    private boolean solidFace(int x, int y, int z) {
+    private boolean solidFace(int x, int y, int z, boolean lava) {
         String state = view.state(new Cell(x, y, z));
-        return state != null && !water(state) && blocks.fullCube(state);
+        return state != null && !fluid(state, lava) && blocks.fullCube(state);
     }
 
     /** The cell is one whole cube to bump into (also where nothing is loaded). */
