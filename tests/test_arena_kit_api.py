@@ -114,3 +114,56 @@ def test_the_default_client_is_the_arena_instances(monkeypatch):
 def test_the_default_client_is_resolved_when_called(kit_client, monkeypatch):
     monkeypatch.setattr(api, "default_client", lambda: kit_client)
     assert api.list_kits()[0] == 200
+
+
+@pytest.fixture
+def kits_dir(tmp_path, monkeypatch):
+    path = tmp_path / "arena-kits.json"
+    path.write_text('{"kits": {"healer": {"name": "Healer"}}, "schema": 1}')
+    monkeypatch.setattr(api, "kits_file", lambda: path)
+    return tmp_path
+
+
+def _backups(kits_dir):
+    return sorted((kits_dir / "backups" / "arena-kits").glob("arena-kits-*.json"))
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda c: api.create_kit({"name": "A", "items": []}, factory(c)),
+        lambda c: api.update_kit("fighter", {"name": "A", "items": []}, factory(c)),
+        lambda c: api.delete_kit("fighter", factory(c)),
+        lambda c: api.duplicate_kit("fighter", {"name": "A"}, factory(c)),
+    ],
+)
+def test_every_kit_write_keeps_a_dated_backup(kits_dir, kit_client, call):
+    call(kit_client)
+    (backup,) = _backups(kits_dir)
+    assert "Healer" in backup.read_text()
+
+
+def test_reads_make_no_backup(kits_dir, kit_client):
+    api.list_kits(factory(kit_client))
+    api.get_kit("fighter", factory(kit_client))
+    assert _backups(kits_dir) == []
+
+
+def test_identical_content_is_not_backed_up_twice(kits_dir, kit_client):
+    api.delete_kit("fighter", factory(kit_client))
+    api.delete_kit("fighter", factory(kit_client))
+    assert len(_backups(kits_dir)) == 1
+
+
+def test_old_backups_are_pruned_to_the_newest(kits_dir, kit_client, monkeypatch):
+    monkeypatch.setattr(api, "BACKUPS_KEPT", 3)
+    path = api.kits_file()
+    for n in range(6):
+        path.write_text(f'{{"kits": {{}}, "n": {n}}}')
+        api.delete_kit("fighter", factory(kit_client))
+    assert len(_backups(kits_dir)) == 3
+
+
+def test_a_missing_kits_file_is_no_error(tmp_path, monkeypatch, kit_client):
+    monkeypatch.setattr(api, "kits_file", lambda: tmp_path / "none.json")
+    assert api.delete_kit("fighter", factory(kit_client))[0] in (200, 403, 404)

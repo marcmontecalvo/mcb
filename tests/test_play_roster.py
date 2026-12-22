@@ -627,3 +627,23 @@ def test_post_roster_needs_the_dashboards_token(dashboard):
     status, _body = call(http, "wrong", "POST", "/api/roster", {"name": "Ann"})
     assert status == 403
     assert pr.roster_state()["players"] == []
+
+
+def test_post_arenas_designs_a_plan_and_refuses_a_bad_name(
+    dashboard, monkeypatch, tmp_path
+):
+    from mclab import arena_designer
+
+    monkeypatch.setattr(arena_designer, "ARENAS", tmp_path)
+    http, token = dashboard
+    status, body = call(http, token, "GET", "/api/arenas/design")
+    assert status == 200 and "stone_bricks" in body["floors"]
+    real = arena_designer.create
+    monkeypatch.setattr(arena_designer, "create", lambda p: real(p, root=tmp_path))
+    status, body = call(http, token, "POST", "/api/arenas", {"name": "dash_pit"})
+    assert status == 200 and body["path"] == "arenas/dash_pit.json"
+    assert (tmp_path / "dash_pit.json").exists()
+    status, body = call(http, token, "POST", "/api/arenas", {"name": "dash_pit"})
+    assert status == 400 and "already exists" in body["error"]
+    status, body = call(http, token, "POST", "/api/arenas", {"name": "Bad Name"})
+    assert status == 400

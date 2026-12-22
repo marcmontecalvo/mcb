@@ -27,6 +27,7 @@ import {
   type WaveMob,
 } from "./forms";
 import { api } from "./api";
+import { DesignArena } from "./DesignArena";
 import { type GearKind, gearOf, gearSubjects, pruneGear, withKit } from "./gear";
 import { RosterPicker, useRosterBook } from "./RosterPicker";
 import {
@@ -52,6 +53,8 @@ import {
 export type House = { path: string; label: string };
 export const HousesCtx = createContext<House[]>([]);
 export const SchemaCtx = createContext<Schema>({});
+/** Re-reads the schema, so an arena just designed shows in the arena list. */
+export const SchemaReloadCtx = createContext<() => void>(() => {});
 export const WhereCtx = createContext<Where>({});
 
 const words = (s: string) =>
@@ -815,6 +818,23 @@ function ArenaStatus({ name }: { name: string | null }) {
   );
 }
 
+/** "Design a new arena" under the arena picker: saves the layout, reloads the list and
+ * picks it. */
+function NewArena({ onCreated }: { onCreated: (name: string) => void }) {
+  const reload = useContext(SchemaReloadCtx);
+  return (
+    <details className="new-arena">
+      <summary>Design a new arena…</summary>
+      <DesignArena
+        onCreated={(name) => {
+          reload();
+          onCreated(name);
+        }}
+      />
+    </details>
+  );
+}
+
 export function Fields({
   schema,
   value,
@@ -1118,6 +1138,9 @@ export function Fields({
           help && <small>{help}</small>
         )}
         {path.join(".") === "run.arena" && <ArenaStatus name={chosen || null} />}
+        {path.join(".") === "run.arena" && (
+          <NewArena onCreated={(name) => change(path, name)} />
+        )}
         {usingCustom && customNode && (
           <WavesInput
             id={"field-" + customPath.join("-")}
