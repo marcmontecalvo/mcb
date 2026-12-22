@@ -675,6 +675,22 @@ public final class BodyHub implements AutoCloseable {
             entry.put("invulnerable", player.isInvulnerable());
             entry.put("fake", CarpetBodyAdapter.isFakePlayer(player));
             entry.put("alive", !player.isDeadOrDying());  // false on the death screen: a match waits for the respawn
+            // health, food and what is carried, for the lab's live panel (an arena match's bots hold no /state of their own)
+            entry.put("health", player.getHealth());
+            entry.put("food", player.getFoodData().getFoodLevel());
+            var carried = new ArrayList<Map<String, Object>>();
+            var held = player.getInventory();
+            for (int slot = 0; slot < held.getContainerSize(); slot++) {
+                var stack = held.getItem(slot);
+                if (stack.isEmpty()) continue;
+                var item = new LinkedHashMap<String, Object>();
+                item.put("slot", slot);
+                item.put("item", net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
+                item.put("count", stack.getCount());
+                if (stack.isDamageableItem()) item.put("damage", stack.getDamageValue());
+                carried.add(Map.copyOf(item));
+            }
+            entry.put("inventory", List.copyOf(carried));
             out.add(Map.copyOf(entry));
         }
         roster = List.copyOf(out);

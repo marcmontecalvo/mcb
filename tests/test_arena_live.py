@@ -138,3 +138,21 @@ def test_a_bot_the_name_book_knows_is_read_even_when_the_server_does_not_flag_it
     bot = live(bridge)["players"][0]
     assert bot["bot"] is True and bot["health"] == 14.0 and bot["food"] == 18
     assert "/state?body=MCBot" in bridge.asked
+
+
+def test_health_food_and_gear_come_from_the_servers_roster_when_it_carries_them():
+    roster = player(
+        "MCBot",
+        health=17.5,
+        food=18,
+        inventory=[
+            {"slot": 0, "item": "minecraft:diamond_sword", "count": 1, "damage": 3}
+        ],
+    )
+    bridge = Bridge([roster])
+    row = live(bridge)["players"][0]
+    assert row["health"] == 17.5 and row["food"] == 18
+    assert row["inventory"] == [
+        {"slot": 0, "item": "diamond_sword", "count": 1, "damage": 3}
+    ]
+    assert bridge.asked == ["/players"]  # no /state read needed
