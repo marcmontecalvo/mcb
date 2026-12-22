@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import {
   type Choices,
   buildRow,
+  conversionText,
   fieldText,
   humanize,
   joinChoices,
@@ -462,5 +463,21 @@ describe("arena mode compatibility and optional labels", () => {
     expect(optionalLabel(node, "teams")).toBe("No mob waves");
     expect(optionalLabel(node, "waves")).toBeNull();
     expect(optionalLabel(undefined, "teams")).toBeNull();
+  });
+});
+
+describe("schematic conversion summary", () => {
+  it("lists size, materials and flags", () => {
+    const text = conversionText({
+      output: "builds/hut.build.json",
+      size: [5, 4, 6],
+      materials: { "minecraft:oak_planks": 42 },
+      flags: [{ count: 2, state: "stairs", how: "placed by hand" }],
+    });
+    expect(text.split("\n")).toEqual([
+      "builds/hut.build.json  size 5×4×6",
+      "     42  minecraft:oak_planks",
+      "  FLAG 2x stairs: placed by hand",
+    ]);
   });
 });

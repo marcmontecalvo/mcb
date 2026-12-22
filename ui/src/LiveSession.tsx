@@ -142,6 +142,17 @@ export function LiveSession({ session }: { session: Rec }) {
 
 export function RecentRun({ session }: { session: Rec }) {
   const [open, setOpen] = useState(false);
+  const [gone, setGone] = useState("");
+  async function remove() {
+    if (!window.confirm("Delete this run and the result folders it wrote? Folders cited in docs are kept."))
+      return;
+    try {
+      await api("/api/delete", "POST", { id: session.id });
+      setGone("Deleted. It leaves this list on the next refresh.");
+    } catch (e) {
+      setGone((e as Error).message);
+    }
+  }
   const end = toEpochSeconds(session.finished_at);
   const start = toEpochSeconds(session.started_at);
   const when = end ?? start;
@@ -155,6 +166,14 @@ export function RecentRun({ session }: { session: Rec }) {
           {start && end && <span>took {formatElapsed(end - start)}</span>}
         </summary>
         {open && <LiveSession session={session} />}
+        {open && (
+          <p>
+            <button type="button" onClick={remove}>
+              Delete this run
+            </button>{" "}
+            {gone && <span role="status">{gone}</span>}
+          </p>
+        )}
       </details>
     </li>
   );
