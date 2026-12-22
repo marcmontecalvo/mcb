@@ -1428,3 +1428,9 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Where.** `EntombedLogic` (pure: `decide` over a small voxel view, a cost search over columns, open 1, solid 10, radius 12) and `BodyRuntime.escapeSolid`, which runs each tick the body has no route, task or scheduled order, and starts a `BreakTask` or a walk. The dig request carries the `pos` array the break op reads.
 - **Why feet before the wall.** A neighbour dig from inside stone has no line of sight (the body's own feet cell lies between the eye and the neighbour), so the feet cell is cleared first.
 - **Verified.** `EntombedLogicTest`; live `scripts/check-companion-entombed.py`: a body beside open air walks out, a body in solid stone digs out and lives at 20 health.
+
+## Lab dashboard parity with /legacy (B6)
+
+- **Stop an inspection hold.** A run started with `--inspect` or `--stage` holds the world until `<run folder>/STOP` exists. The live view shows "Stop and release the world" while the run's stage is `staged` or `inspection`; it posts `/api/release`, which accepts only a folder directly under `results/companion` whose progress is in a hold stage, and writes `STOP`.
+- **Schematic convert and run delete.** The History tab converts a `.litematic` through `/api/convert` and shows size, materials and flags; an opened recent run has "Delete this run" (`/api/delete`; folders cited in docs are kept).
+- **Verified.** `tests/test_dashboard.py -k release_hold`, `ui/src/model.test.ts`, `ui/src/forms.test.ts`; live: Arena duel started from the React UI on its own instance, red won in 13.9 s.
