@@ -122,5 +122,11 @@ public final class EscapeLogicTest {
         check(outruns((x, z) -> 63, 63.42, false, run), "from the start of one");
         check(!outruns((x, z) -> x < 0 ? 66 : z != 0 ? 66 : 63, 63, true, run), "not up walls");
         check(!outruns((x, z) -> 63, 63, true, 1), "nor with no time to");
+
+        check(EscapeLogic.footing(true, false, false, false), "ground is footing");
+        check(EscapeLogic.footing(false, true, false, false), "water is footing");
+        check(EscapeLogic.footing(false, false, true, false), "powder snow is footing");
+        check(EscapeLogic.footing(false, false, false, true), "a ladder is footing");
+        check(!EscapeLogic.footing(false, false, false, false), "mid-jump has none");
     }
 }

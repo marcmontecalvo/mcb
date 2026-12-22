@@ -99,12 +99,8 @@ final class EscapeTask implements BodyEntity.Task {
         return null;
     }
 
-    /**
-     * Whether the body can act this tick: on the ground, or wading where it never will be (water, powder snow, a
-     * ladder), where holding a stale heading would keep it in place until the timeout.
-     */
     private static boolean footing(ServerPlayer player) {
-        return player.onGround() || player.isInWater() || player.isInPowderSnow || player.onClimbable();
+        return EscapeLogic.footing(player.onGround(), player.isInWater(), player.isInPowderSnow, player.onClimbable());
     }
 
     /**
