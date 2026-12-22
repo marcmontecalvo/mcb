@@ -16,7 +16,7 @@ public final class PotionEffects {
     private static final double GRAVITY = .08, SLOW_FALL_GRAVITY = .01, AIR_DRAG = .98f;
     private static final double LEVITATION_PER_LEVEL = .05, LEVITATION_PULL = .2;
     /** Depth Strider's water_movement_efficiency per level, and the drag a full efficiency walks the water at. */
-    private static final double STRIDER_PER_LEVEL = .33333334, WALK_DRAG = .54600006f;
+    private static final float STRIDER_PER_LEVEL = .33333334f, WALK_DRAG = .54600006f;
     private static final double GRACE_DRAG = .96f;
 
     private final PlayerPhysics body;
@@ -93,8 +93,8 @@ public final class PotionEffects {
 
     double waterDrag(double base, double grip) {
         if (dolphinsGrace) return GRACE_DRAG;
-        double efficiency = efficiency(grip);
-        return efficiency > 0 ? base + (WALK_DRAG - base) * efficiency : base;
+        float efficiency = efficiency(grip), from = (float) base;
+        return efficiency > 0 ? from + (WALK_DRAG - from) * efficiency : base;
     }
 
     /** The swim acceleration in place of {@code base}: Depth Strider blends it toward the body's walking speed. */
@@ -103,8 +103,8 @@ public final class PotionEffects {
     }
 
     double swimSpeed(double base, double grip, double walking) {
-        double efficiency = efficiency(grip);
-        return efficiency > 0 ? base + (walking * speedFactor() - base) * efficiency : base;
+        float efficiency = efficiency(grip), from = (float) base;
+        return efficiency > 0 ? from + ((float) (walking * speedFactor()) - from) * efficiency : base;
     }
 
     /** A swimmer off the ground has half the footing Depth Strider needs. */
@@ -112,7 +112,9 @@ public final class PotionEffects {
         return body.onGround() ? 1 : .5;
     }
 
-    private double efficiency(double grip) {
-        return STRIDER_PER_LEVEL * depthStrider * grip;
+    /** The game works water movement in floats: the enchantment's amount, halved off the ground. */
+    private float efficiency(double grip) {
+        if (depthStrider == 0) return 0;
+        return (STRIDER_PER_LEVEL + STRIDER_PER_LEVEL * (depthStrider - 1)) * (float) grip;
     }
 }

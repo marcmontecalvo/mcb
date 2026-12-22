@@ -115,38 +115,47 @@ def riptide_rows(bridge):
 def dive_rows(bridge):
     rows = []
     for distance in DIVE_DISTANCES:
-        kit(
-            bridge,
-            at=list(HOME),
-            home=True,
-            clear=[min(distance + 6, 24), 6, 6],
-            # no mob to land on: the fall is the miss, so the body takes it under Resistance IV
-            effects=[{"effect": "minecraft:resistance", "amplifier": 3, "ticks": 6000}],
-        )
-        bridge.ticks(
-            SETTLE_TICKS
-        )  # the teleport home leaves the body unready for a few ticks
-        give(
-            bridge,
-            [
-                {"item": "minecraft:elytra", "count": 1},
-                {"item": "minecraft:firework_rocket", "count": 8},
-                {"item": MACE, "count": 1},
-            ],
-        )
-        got = call(
-            bridge,
-            "dive",
-            timeout=60,
-            x=HOME[0] + distance + 0.5,
-            y=float(HOME[1]),
-            z=HOME[2] + 0.5,
-        )
+        case = f"dive {distance} blocks"
+        try:
+            # A dive that kills the body leaves none for the next row.
+            if not bridge.http("/state").get("body"):
+                spawn_ready(bridge)
+            kit(
+                bridge,
+                at=list(HOME),
+                home=True,
+                clear=[min(distance + 6, 24), 6, 6],
+                # no mob to land on: the fall is the miss, so the body takes it under Resistance IV
+                effects=[
+                    {"effect": "minecraft:resistance", "amplifier": 3, "ticks": 6000}
+                ],
+            )
+            # The kit leaves the body settling; a give before it is ready is refused.
+            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            give(
+                bridge,
+                [
+                    {"item": "minecraft:elytra", "count": 1},
+                    {"item": "minecraft:firework_rocket", "count": 8},
+                    {"item": MACE, "count": 1},
+                ],
+            )
+            got = call(
+                bridge,
+                "dive",
+                timeout=60,
+                x=HOME[0] + distance + 0.5,
+                y=float(HOME[1]),
+                z=HOME[2] + 0.5,
+            )
+        except Exception as error:  # noqa: BLE001 - a failed row must not end the check
+            rows.append({"case": case, "pass": False, "detail": f"bot lost: {error}"})
+            continue
         gap = got.get("landed_gap")
         ok = got["type"] == "dive_done" and gap is not None and gap <= DIVE_REACH
         rows.append(
             {
-                "case": f"dive {distance} blocks",
+                "case": case,
                 "pass": ok,
                 "detail": f"landed {gap} from the target ({got['type']}: "
                 f"{ {k: v for k, v in got.items() if k not in ('inventory',)} })",

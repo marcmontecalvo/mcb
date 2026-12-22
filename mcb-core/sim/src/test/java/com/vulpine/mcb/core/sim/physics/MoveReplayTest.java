@@ -61,7 +61,7 @@ class MoveReplayTest {
     void resistanceTakesAFifthOfAFallForEachLevel() {
         var still = held(30, MoveScript.Held.NONE);
         assertEquals(13, after(74, still, java.util.Map.of()).health(), 1e-9);
-        assertEquals(15.8, after(74, still, java.util.Map.of("resistance", 1)).health(), 1e-9);
+        assertEquals(15.8f, after(74, still, java.util.Map.of("resistance", 1)).health(), 1e-9);
     }
 
     @Test
