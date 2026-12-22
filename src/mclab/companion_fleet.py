@@ -667,9 +667,13 @@ class Fleet:
 
     def _hub(self, fn):
         """Run ``fn(bridge)`` against the body hub, which holds the teams whichever
-        bot asks: the first bot that can answer does. Raises ``HostError`` when none
-        can (no bot, or none with a session)."""
+        bot asks: the first bot that can answer does. A bot whose body identity the
+        hub no longer holds (``wrong_identity``) is skipped like one with no session;
+        any other refusal is the hub's own answer and is raised. Raises ``HostError``
+        when none can (no bot, or none with a session), or the last
+        ``wrong_identity`` when every bot was refused that way."""
         problem = "No bot is running; add one first"
+        stale: JobError | None = None
         for member in self._snapshot():
             on_bridge = getattr(member.host, "on_bridge", None)
             if on_bridge is None:
@@ -678,6 +682,12 @@ class Fleet:
                 return on_bridge(fn)
             except HostError as error:
                 problem = str(error)
+            except JobError as error:
+                if error.reason != "wrong_identity":
+                    raise
+                stale = error
+        if stale is not None:
+            raise stale
         raise HostError(problem)
 
     def _reset_directives(self) -> None:

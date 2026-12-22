@@ -225,7 +225,7 @@ final class CombatLogic {
 
     /** {elevation degrees (up positive), flight ticks} on the low arc, or null. */
     private static double[] solve(double horizontal, double height, double speed) {
-        double lo = -80, hi = 42;  // ~42 degrees is the drag-limited range peak
+        double lo = -80, hi = peak(horizontal, speed);
         double[] top = fly(hi, horizontal, speed);
         if (top == null || top[0] < height) return null;
         double[] at = null;
@@ -236,6 +236,19 @@ final class CombatLogic {
         }
         at = fly(hi, horizontal, speed);
         return at == null ? null : new double[]{hi, at[1]};
+    }
+
+    /**
+     * The elevation that puts the arrow highest at this horizontal distance: about 42 degrees far out
+     * (the drag-limited range peak), steeper the closer in (straight overhead is the limit at none).
+     */
+    private static double peak(double horizontal, double speed) {
+        double best = 42, top = Double.NEGATIVE_INFINITY;
+        for (double e = 20; e <= 88; e += 2) {
+            double[] at = fly(e, horizontal, speed);
+            if (at != null && at[0] > top + 1e-9) { top = at[0]; best = e; }
+        }
+        return best;
     }
 
     /** {height at the horizontal distance, ticks}, or null when it falls short within 200 ticks. */

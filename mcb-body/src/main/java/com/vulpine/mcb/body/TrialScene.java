@@ -25,6 +25,8 @@ final class TrialScene {
 
     /** Every preset covers this many cells either side of the body and this many above its feet. */
     static final int RADIUS = 14, HEIGHT = 8;
+    /** The pit scene lays ground this far out (one layer): a boss fight has bots backing 19 blocks off, and a floating island drops them. */
+    static final int BOSS_GROUND = 45;
 
     private static final String AIR = "minecraft:air", GRASS = "minecraft:grass_block", STONE = "minecraft:stone", BEDROCK = "minecraft:bedrock",
             WATER = "minecraft:water", LAVA = "minecraft:lava";
@@ -83,7 +85,10 @@ final class TrialScene {
                         put(cells, dx, -1, dz, LAVA);
                     }
             }
-            case "pit" -> {  // a bedrock-floored hollow east of the body, two deep and fifteen wide: the wither is built in it
+            case "pit" -> {
+                for (int dx = -BOSS_GROUND; dx <= BOSS_GROUND; dx++)
+                    for (int dz = -BOSS_GROUND; dz <= BOSS_GROUND; dz++)
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) > RADIUS) put(cells, dx, -1, dz, GRASS);  // a bedrock-floored hollow east of the body, two deep and fifteen wide: the wither is built in it
                 for (int dx = 1; dx <= RADIUS; dx++)
                     for (int dz = -7; dz <= 7; dz++) {
                         put(cells, dx, -4, dz, BEDROCK);  // the wither's blasts break stone: a floor it cannot break, two thick

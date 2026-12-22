@@ -140,6 +140,7 @@ public final class AttackJob implements Job {
     private final String weapon;
     /** The operator ordered a planned boss fight (BossPlan): only then is a wither or a dragon fought at all. */
     private final boolean boss;
+    private boolean bossWon; // the boss is dead; only its withering is left to outlive
     /** The tick a planned boss was first seen (-1 before): a wither is waited out from then, see {@link BossPlan#holding}. */
     private long bossSeenAt = -1;
     /** A boss fight broken off for health: the tick the recovery began (-1 when not recovering). */
@@ -160,6 +161,8 @@ public final class AttackJob implements Job {
     private Medic medic;
     private final Pursuit pursuit = new Pursuit();
     private final Tally tally;
+    /** The body died during this job, a won fight's withering included. */
+    private boolean died;
 
     private JobStatus status = JobStatus.RUNNING;
     private String stage = "attacking", detail = "", reason = "", outcome = "";
@@ -273,6 +276,7 @@ public final class AttackJob implements Job {
     @Override
     public void died(String bodyId, String killedBy) {
         if (body == null || !body.id().equals(bodyId)) return;
+        died = true;
         Action done = pending;
         Pending what = kind;
         String during = what == null ? "wait" : what.name().toLowerCase(Locale.ROOT);
@@ -295,14 +299,17 @@ public final class AttackJob implements Job {
                 case WALK, HOP -> { }
             }
         }
-        if (told) return;
-        Map<String, Object> step = new LinkedHashMap<>();
-        step.put("action", "died");
-        step.put("ok", false);
-        step.put("reason", "died");
-        step.put("killed_by", killedBy);
-        step.put("during", during);
-        step(step);
+        if (!told) {
+            Map<String, Object> step = new LinkedHashMap<>();
+            step.put("action", "died");
+            step.put("ok", false);
+            step.put("reason", "died");
+            step.put("killed_by", killedBy);
+            step.put("during", during);
+            step(step);
+        }
+        // the boss is dead: a withering that outlasts it costs the body, not the win
+        if (bossWon) over(TargetPicker.KILLED);
     }
 
     @Override
@@ -351,6 +358,7 @@ public final class AttackJob implements Job {
         out.put("detail", detail);
         out.put("reason", reason);
         out.putAll(tally.result(outcome, label));
+        if (died) out.put("died", true);
         if (arena != null && lastView != null) {
             out.put("waves_cleared", lastView.waveIndex());
             out.put("waves", lastView.waves());
@@ -409,8 +417,29 @@ public final class AttackJob implements Job {
         return false;
     }
 
+    private boolean withered() {
+        return body.vitals().effect("minecraft:wither") != null;
+    }
+
+    /** The boss is dead, but its withering still kills: cure it, or heal through it, before calling it done. */
+    private void waitOutWithering() {
+        if (!withered()) {
+            over(TargetPicker.KILLED);
+            return;
+        }
+        stage = "recovering";
+        detail = "the " + label + " is dead; curing its withering";
+        Action healing = medic.recover(tick);
+        if (healing != null) hold(healing, Pending.USE);
+        else waitUntil = tick + WAIT_TICKS;
+    }
+
     /** One look: who to fight, what to use, where to go, then the fight itself. */
     private void look() {
+        if (bossWon) {
+            waitOutWithering();
+            return;
+        }
         Pose pose = body.pose();
         Point here = new Point(pose.x(), pose.y(), pose.z());
         List<Entity> seen = sensed(pose);
@@ -720,6 +749,10 @@ public final class AttackJob implements Job {
         boolean walk = false;
         if (ok) {
             if (report.killed() && arena == null) {
+                if (boss && withered()) {
+                    bossWon = true;
+                    return;
+                }
                 over(TargetPicker.KILLED);
                 return;
             }
@@ -843,7 +876,7 @@ public final class AttackJob implements Job {
         return best == null ? null : best.name();
     }
 
-    /** The foes the medic weighs: the match's, or the hostiles in sight and the player being fought. */
+    /** The foes the medic weighs: the match's, or the hostiles in sight and the one being fought (a player, a boss). */
     private List<Foe> foes(List<Entity> seen, MatchView match, Victim found) {
         List<Foe> out = new ArrayList<>();
         if (arena != null) {
@@ -854,7 +887,7 @@ public final class AttackJob implements Job {
             return out;
         }
         for (Entity e : seen) {
-            if (Profiles.HOSTILE.contains(e.type()) || (playerTarget && e.uuid().equals(found.uuid()))) out.add(Foe.of(e));
+            if (Profiles.HOSTILE.contains(e.type()) || (found.uuid() != null && e.uuid().equals(found.uuid()))) out.add(Foe.of(e));
         }
         return out;
     }

@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.combat;
 import com.vulpine.mcb.core.body.FightReport;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.TreeMap;
 
 /** What an attack job did, across the fights (and defences) it was split into. */
 public final class Tally {
@@ -12,6 +13,9 @@ public final class Tally {
     private int crits;
     private double damage;
     private int fights;
+    private int shots;
+    private final Map<String, Double> hurtBy = new TreeMap<>();
+    private Double healthEnd;
 
     public Tally(String job) {
         this.job = job;
@@ -29,7 +33,10 @@ public final class Tally {
         kills += report.kills();
         hits += report.hits();
         crits += report.crits();
-        damage = Math.round((damage + report.damage()) * 10.0) / 10.0;
+        damage = tenth(damage + report.damage());
+        shots += report.shots();
+        report.details().hurtBy().forEach((by, amount) -> hurtBy.merge(by, amount, Double::sum));
+        if (report.details().health() != null) healthEnd = report.details().health();
     }
 
     public String job() {
@@ -56,7 +63,14 @@ public final class Tally {
         return fights;
     }
 
-    /** The job's result, as the reply carries it. */
+    private static double tenth(double value) {
+        return Math.round(value * 10.0) / 10.0;
+    }
+
+    /**
+     * The job's result, as the reply carries it. {@code damage} is what the body dealt; {@code damage_taken} is what it
+     * took, by source in {@code hurt_by}; {@code health_end} is its health when the last fight that read it ended.
+     */
     public Map<String, Object> result(String outcome, String target) {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("outcome", outcome);
@@ -66,6 +80,12 @@ public final class Tally {
         out.put("damage", damage);
         out.put("crits", crits);
         out.put("fights", fights);
+        out.put("shots", shots);
+        out.put("damage_taken", tenth(hurtBy.values().stream().mapToDouble(Double::doubleValue).sum()));
+        Map<String, Double> by = new LinkedHashMap<>();
+        hurtBy.forEach((source, amount) -> by.put(source, tenth(amount)));
+        out.put("hurt_by", by);
+        out.put("health_end", healthEnd);
         return out;
     }
 }

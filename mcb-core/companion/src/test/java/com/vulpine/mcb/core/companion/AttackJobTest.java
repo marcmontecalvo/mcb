@@ -809,6 +809,24 @@ class AttackJobTest {
     }
 
     @Test
+    void aBossFighterHurtUnderFireReachesForTheGoldenAppleNotTheBeef() {
+        rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
+        bot.inventory(new Inventory(Map.of(SWORD, 1, BOW, 1, ARROW, 64, M + "golden_apple", 4, M + "cooked_beef", 8), 20,
+            Map.of(), List.of(new Inventory.Stack(0, SWORD, 1), new Inventory.Stack(1, BOW, 1),
+                new Inventory.Stack(2, ARROW, 64), new Inventory.Stack(3, M + "golden_apple", 4),
+                new Inventory.Stack(4, M + "cooked_beef", 8))));
+        bot.vitals(new Vitals(6, 20, 18, 0));
+        fights.add(kill());
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "wither"));
+        payload.put("boss", true);
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 10; i++) rig.tick();
+        var meals = bot.calls().stream().filter(c -> c.op().equals("eat")).toList();
+        assertFalse(meals.isEmpty());
+        assertEquals(M + "golden_apple", meals.getFirst().args().getFirst());
+    }
+
+    @Test
     void aRecoveredBossFighterGoesBackIn() {
         rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
         bot.inventory(bowAndSword());
@@ -822,6 +840,71 @@ class AttackJobTest {
         for (int i = 0; i < 400; i++) rig.tick();
         assertEquals(1, orders().size());
         assertEquals(Style.SNIPE, orders().getFirst().tactic().style());
+    }
+
+    private void beatTheWitherWithered(Inventory.Stack... extra) {
+        rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
+        Map<String, Integer> counts = new HashMap<>(Map.of(SWORD, 1, BOW, 1, ARROW, 64));
+        List<Inventory.Stack> stacks = new ArrayList<>(List.of(new Inventory.Stack(0, SWORD, 1),
+            new Inventory.Stack(1, BOW, 1), new Inventory.Stack(2, ARROW, 64)));
+        for (Inventory.Stack s : extra) {
+            counts.put(s.item(), s.count());
+            stacks.add(s);
+        }
+        bot.inventory(new Inventory(counts, 20, Map.of(), stacks));
+        bot.vitals(new Vitals(18, 20, 20, 0, List.of(new Vitals.Effect(M + "wither", 1, 800)), 0, 0));
+        fights.add(kill());
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "wither"));
+        payload.put("boss", true);
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 300 && orders().isEmpty(); i++) rig.tick();
+        assertEquals(1, orders().size());
+        rig.seen.clear();
+    }
+
+    @Test
+    void aWonBossFightIsNotOverUntilTheWitheringIsCured() {
+        beatTheWitherWithered(new Inventory.Stack(3, M + "milk_bucket", 1));
+        for (int i = 0; i < 40; i++) rig.tick();
+        var drinks = bot.calls().stream().filter(c -> c.op().equals("drink")).toList();
+        assertFalse(drinks.isEmpty());
+        assertEquals("milk", drinks.getFirst().args().getFirst());
+        assertEquals("RUNNING", rig.status());
+        assertEquals("recovering", rig.state().get("stage"));
+        bot.vitals(Vitals.FULL);
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("DONE", rig.status());
+        assertEquals("killed", rig.state().get("outcome"));
+    }
+
+    @Test
+    void withNoMilkTheWinnerWaitsTheWitheringOut() {
+        beatTheWitherWithered();
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("RUNNING", rig.status());
+        bot.vitals(new Vitals(9, 20, 20, 0));
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("killed", rig.state().get("outcome"));
+    }
+
+    @Test
+    void aWinnerWhoDiesOfTheWitheringHasStillKilledTheBoss() {
+        beatTheWitherWithered();
+        for (int i = 0; i < 60; i++) rig.tick();
+        rig.hub.died("bot", "minecraft:wither");
+        assertEquals("DONE", rig.status());
+        assertEquals("killed", rig.state().get("outcome"));
+        assertEquals("died", steps().getLast().get("action"), "the death is on the record");
+        assertEquals(true, rig.state().get("died"), "and in the result");
+    }
+
+    @Test
+    void aWinnerWithNoWitheringIsDoneAtOnce() {
+        beatTheWitherWithered();
+        bot.vitals(Vitals.FULL);
+        for (int i = 0; i < 40; i++) rig.tick();
+        assertEquals("killed", rig.state().get("outcome"));
+        assertFalse(rig.state().containsKey("died"));
     }
 
     @Test
