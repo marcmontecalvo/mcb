@@ -393,7 +393,7 @@ Earlier runs that found the faults: 20261122T013145553434Z (props for batch cell
 Marc chose to build both LLM paths at once (an MCP stdio server for external agents
 and in-game chat answered by the local Atom Qwen) and to run the companion on a
 separate play server now, so playing and lab runs can happen at the same time. The
-design is [COMPANION_LLM_PLAN_2026-11-23.md](COMPANION_LLM_PLAN_2026-11-23.md).
+current design is [COMPANION.md](COMPANION.md).
 
 - **Not the lab episode path.** `/mcb` jobs ran as lab episodes: `natural_start`
   freezes the clock, turns mob spawning off, replaces the inventory with a kit and
@@ -444,8 +444,8 @@ design is [COMPANION_LLM_PLAN_2026-11-23.md](COMPANION_LLM_PLAN_2026-11-23.md).
   raises `Defend` (a `BaseException`, like `JobCancelled`); the job unwinds, the
   defence runs a step at a time until nothing threatens, then the job runs again.
   The floor (default 3 hearts) and radii are settings (`bot.json` `defense`, the
-  `defense` intent), never a switch: defence is always on. Plan:
-  [COMPANION_DEFENSE_PLAN_2026-11-23.md](COMPANION_DEFENSE_PLAN_2026-11-23.md).
+  `defense` intent), never a switch: defence is always on. The
+  guard has since moved into the mod: [COMPANION.md](COMPANION.md).
 - **Combat technique per target, carried out by the mod (Nov 23).** Marc asked for
   an escape that looks unlike a walk (sprint-jumping, steering from every mob,
   new spawns included), proper use of the sword, axe, spear and bow (no click

@@ -6,7 +6,7 @@ a host call, replying to the commanding player with a short tell, and each
 ``player_chat`` into ``talker.hear``. ``/mcb ask`` also goes to the talker.
 Replies and the talker's speech go out as the operator-level ``api`` actor; the
 command itself runs as the player (``command`` actor) so the host applies
-authority. Docs: COMPANION_LLM_PLAN_2026-11-23.md sections 4 and 6.
+authority. Docs: COMPANION.md, "Intents" and "Chat".
 """
 
 import json

@@ -387,7 +387,7 @@ label it `supplementary_protocol_v1` separately from body mechanics attempts.
 ## Companion chat and player commands (Nov 23, 2026)
 
 Body-bridge additions for the companion track (see
-[COMPANION_LLM_PLAN_2026-11-23.md](COMPANION_LLM_PLAN_2026-11-23.md) section 6). All
+[COMPANION.md](COMPANION.md)). All
 events go through the same 2048-entry body event ring as every other body event
 (`phase: fabric_start`), recorded on the server thread; null values are left out.
 

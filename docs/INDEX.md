@@ -65,9 +65,8 @@ Each Java unit describes its own interface in `mcb-core/<unit>/API.md`.
 
 | Document | What it holds |
 |---|---|
+| [COMPANION.md](COMPANION.md) | The companion host, orders, chat and self-defence |
 | [COMPANION_ABILITIES.md](COMPANION_ABILITIES.md) | What a companion can do |
-| [COMPANION_LLM_PLAN_2026-11-23.md](COMPANION_LLM_PLAN_2026-11-23.md) | The companion host, chat and model |
-| [COMPANION_DEFENSE_PLAN_2026-11-23.md](COMPANION_DEFENSE_PLAN_2026-11-23.md) | How a companion defends itself |
 | [TEAM_COORDINATION.md](TEAM_COORDINATION.md) | Several bots as a team |
 | [WORLD_KNOWLEDGE_DESIGN_2026-11-16.md](WORLD_KNOWLEDGE_DESIGN_2026-11-16.md), [PROJECT_AND_SURVIVAL_PLAN_2026-11-16.md](PROJECT_AND_SURVIVAL_PLAN_2026-11-16.md) | Plans for world memory and long projects |
 

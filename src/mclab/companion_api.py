@@ -25,7 +25,7 @@ takes ``"all"``. And:
 
 The host publishes ``{port, token, pid}`` in its runtime file;
 ``ApiClient.from_runtime`` reads it.
-Docs: COMPANION_LLM_PLAN_2026-11-23.md section 4.
+Docs: COMPANION.md, "Control API".
 """
 
 import hmac

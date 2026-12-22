@@ -39,6 +39,7 @@
 | **Architecture** (Java vs. Python, units and dependencies, contracts, bridge, stall rule, working in Java) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
 | **Doc index, status, roadmap, verified behavior & decisions** | [docs/INDEX.md](docs/INDEX.md), [docs/STATUS.md](docs/STATUS.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/IMPLEMENTED.md](docs/IMPLEMENTED.md), [docs/DECISION_MATRIX.md](docs/DECISION_MATRIX.md) |
 | **Navigation: decisions, limits and how a walk runs** | [docs/NAVIGATION.md](docs/NAVIGATION.md) |
+| **Companion: host, intents, API, chat, self-defence** | [docs/COMPANION.md](docs/COMPANION.md) |
 | **Lab operations, UI & data retention** | [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md), [docs/LAB_UI.md](docs/LAB_UI.md), [docs/DATA_RETENTION.md](docs/DATA_RETENTION.md) |
 | **Java migration records** (what is left to port, fix parity matrix) | [docs/migration/README.md](docs/migration/README.md) |
 | **Body ops & scaffolding** | [docs/BODY_ACTION_OPS.md](docs/BODY_ACTION_OPS.md), [docs/SCAFFOLDING.md](docs/SCAFFOLDING.md) |
