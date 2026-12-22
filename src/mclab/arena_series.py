@@ -110,6 +110,64 @@ def parse_role_specs(specs) -> dict[str, str]:
     return out
 
 
+def parse_kit_specs(specs, *, what: str) -> dict[str, str]:
+    """``["red=tank", ...]`` as ``{team: kit id}`` (``what`` is "team" or "player");
+    a name given twice (in any case) or no ``=`` is refused. The mod checks the kit
+    against its library."""
+    out: dict[str, str] = {}
+    seen: set[str] = set()
+    for spec in specs or ():
+        name, eq, kit = str(spec).partition("=")
+        name, kit = name.strip(), kit.strip().lower()
+        if not eq or not name or not kit or "," in kit:
+            raise ValueError(f"a {what} kit is {what.upper()}=KIT, not {spec!r}")
+        if name.lower() in seen:
+            raise ValueError(f"{name} is given a kit twice")
+        seen.add(name.lower())
+        out[name] = kit
+    return out
+
+
+DEFAULT_LIBRARY_KIT = "fighter"  # what the mod hands out when no kit is asked
+
+
+def kits_request(team_specs, player_specs, teams, participants=None) -> dict | None:
+    """The match's ``kits`` for ``--team-kit`` / ``--player-kit`` specs: one library
+    kit per team (``per_team``) or per player (``class_picker``), the rest dressed in
+    the mod's default fighter; None when neither is given. ``teams``: team -> names;
+    ``participants``: who plays a match without teams."""
+    by_team = parse_kit_specs(team_specs, what="team")
+    by_player = parse_kit_specs(player_specs, what="player")
+    if by_team and by_player:
+        raise ValueError("dress teams or players, not both")
+    if by_team:
+        if not teams:
+            raise ValueError("a team kit needs a match played on teams")
+        known = {t.lower(): t for t in teams}
+        asked = {}
+        for team, kit in by_team.items():
+            if team.lower() not in known:
+                raise ValueError(f"{team} is not a team of this match")
+            asked[known[team.lower()]] = kit
+        return {
+            "mode": "per_team",
+            "team_kits": {t: asked.get(t, DEFAULT_LIBRARY_KIT) for t in teams},
+        }
+    if by_player:
+        people = roster(participants, teams)
+        known = {p.lower(): p for p in people}
+        asked = {}
+        for name, kit in by_player.items():
+            if name.lower() not in known:
+                raise ValueError(f"{name} is not in the match")
+            asked[known[name.lower()]] = kit
+        return {
+            "mode": "class_picker",
+            "player_choices": {p: asked.get(p, DEFAULT_LIBRARY_KIT) for p in people},
+        }
+    return None
+
+
 def parse_wave(text: str, delay: int) -> dict:
     """``pillager*2+vindicator`` as one wave: mobs by full id, after `delay` ticks."""
     mobs: dict[str, int] = {}

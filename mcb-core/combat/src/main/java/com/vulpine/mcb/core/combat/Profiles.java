@@ -54,6 +54,9 @@ public final class Profiles {
     /** Immune to fire: a Fire Aspect burn adds nothing against these. */
     public static final Set<String> FIRE_IMMUNE = names("blaze ghast magma_cube wither wither_skeleton strider zombified_piglin "
             + "ender_dragon");
+    /** The mobs of the water, the targets of Impaling (the game's #sensitive_to_impaling). */
+    public static final Set<String> AQUATIC = names("guardian elder_guardian squid glow_squid dolphin cod salmon "
+            + "tropical_fish pufferfish turtle axolotl drowned");
     /** Immune to poison. */
     public static final Set<String> ARTHROPODS = names("spider cave_spider");
     /** The game's {@code #arthropod} tag (#sensitive_to_bane_of_arthropods): the targets of Bane of Arthropods. */

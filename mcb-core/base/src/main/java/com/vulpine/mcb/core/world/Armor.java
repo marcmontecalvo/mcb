@@ -23,6 +23,20 @@ public record Armor(double points, double toughness, double protection) {
         protection = Math.max(0, protection);
     }
 
+    /** What a player assumes a glinting piece carries: Protection IV, the usual best (4 a piece). */
+    public static final double ASSUMED_PER_PIECE = 4;
+
+    /**
+     * What a player can tell of another's armor by looking: the points and toughness (the bars are visible), and
+     * the enchant glint on each worn piece, but not its levels. Each glinting piece is read as {@link #ASSUMED_PER_PIECE}
+     * protection, a plain piece as none.
+     *
+     * @param glintingPieces how many worn armor pieces glint; at most four count
+     */
+    public static Armor seen(double points, double toughness, int glintingPieces) {
+        return new Armor(points, toughness, ASSUMED_PER_PIECE * Math.max(0, Math.min(4, glintingPieces)));
+    }
+
     public boolean none() {
         return points == 0 && toughness == 0 && protection == 0;
     }

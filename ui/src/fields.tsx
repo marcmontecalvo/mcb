@@ -26,6 +26,8 @@ import {
   toggleChoice,
   type WaveMob,
 } from "./forms";
+import { api } from "./api";
+import { type GearKind, gearOf, gearSubjects, pruneGear, withKit } from "./gear";
 import { RosterPicker, useRosterBook } from "./RosterPicker";
 import {
   type Current,
@@ -443,6 +445,94 @@ function BotName({ name, onRename }: { name: string; onRename: (to: string) => P
       </button>
       {problem && <span className="field-error">{problem}</span>}
     </span>
+  );
+}
+
+type LibraryKit = { id: string; name: string };
+
+/** The library kits to dress a team or player in (the Arena kits page). */
+function useLibraryKits(): LibraryKit[] {
+  const [kits, setKits] = useState<LibraryKit[]>([]);
+  useEffect(() => {
+    let live = true;
+    api<LibraryKit[] | { kits: LibraryKit[] }>("/api/kits")
+      .then((r) => live && setKits(Array.isArray(r) ? r : r.kits))
+      .catch(() => live && setKits([]));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return kits;
+}
+
+/** A library kit for each team or each player of the match: two teams in different
+ * gear, or one player in a kit of their own. Whoever is not set plays the fighter.
+ * Gear for teams and gear for players are not used together, so setting one clears
+ * the other (`clearOther`). */
+export function GearInput({
+  id,
+  title,
+  help,
+  kind,
+  value,
+  roster,
+  onChange,
+  clearOther,
+  options,
+  none = "Fighter (default)",
+}: {
+  id: string;
+  title: string;
+  help?: string;
+  kind: GearKind;
+  value: Json;
+  roster: unknown;
+  onChange: (v: Json) => void;
+  clearOther?: () => void;
+  options?: LibraryKit[];
+  none?: string;
+}) {
+  const library = useLibraryKits();
+  const kits = options ?? library;
+  const subjects = gearSubjects(kind, rosterOf(roster));
+  const map = gearOf(value);
+  const pruned = pruneGear(map, subjects);
+  useEffect(() => {
+    // Someone who left the match (or changed team) takes their gear with them.
+    if (pruned !== map && JSON.stringify(pruned) !== JSON.stringify(Object.keys(map).length ? map : null))
+      onChange(pruned as unknown as Json);
+  }, [JSON.stringify(subjects), JSON.stringify(map)]);
+  if (!subjects.length) return null;
+  return (
+    <fieldset className="field wide gear" id={id}>
+      <legend>{title}</legend>
+      {help && <small>{help}</small>}
+      <div className="roster-rows">
+        {subjects.map((who) => (
+          <div className="roster-row" key={who}>
+            <span className="who">{kind === "team_kits" ? humanize(who) : who}</span>
+            <select
+              aria-label={`${who} ${kind === "player_roles" ? "role" : "gear"}`}
+              value={map[who] ?? ""}
+              onChange={(e) => {
+                onChange(withKit(map, who, e.target.value) as unknown as Json);
+                if (e.target.value) clearOther?.();
+              }}
+            >
+              <option value="">{none}</option>
+              {map[who] && !kits.some((k) => k.id === map[who]) && (
+                <option value={map[who]}>{map[who]}</option>
+              )}
+              {kits.map((k) => (
+                <option key={k.id} value={k.id}>
+                  {k.name || k.id}
+                </option>
+              ))}
+            </select>
+          </div>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 
@@ -871,6 +961,47 @@ export function Fields({
           games: offered("game"),
           waves: offered("waves"),
         }}
+      />
+    );
+  }
+  if (node.format === "role_map") {
+    const parent = path.slice(0, -1);
+    const roles = ((node as { roles?: string[] }).roles ?? []).map((r) => ({
+      id: r,
+      name: humanize(r),
+    }));
+    return (
+      <GearInput
+        id={id}
+        title={title}
+        help={help}
+        kind="player_roles"
+        value={effective}
+        roster={read([...parent, "roster"])}
+        onChange={(v) => change(path, v)}
+        options={roles}
+        none="No role"
+      />
+    );
+  }
+  if (node.format === "kit_map") {
+    const parent = path.slice(0, -1);
+    const kind = path.at(-1) as GearKind;
+    const other = kind === "team_kits" ? "player_kits" : "team_kits";
+    const game = String(read([...parent, "game"]) ?? "waves");
+    const gameNode = schemaAt(root, [...parent, "game"]);
+    const sided = (gameNode ? nonNullSchema(gameNode).sided || [] : []).includes(game);
+    if (kind === "team_kits" && !sided) return null;
+    return (
+      <GearInput
+        id={id}
+        title={title}
+        help={help}
+        kind={kind}
+        value={effective}
+        roster={read([...parent, "roster"])}
+        onChange={(v) => change(path, v)}
+        clearOther={() => change([...parent, other], null)}
       />
     );
   }

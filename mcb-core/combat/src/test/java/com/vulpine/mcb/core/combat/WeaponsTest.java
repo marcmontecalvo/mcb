@@ -228,6 +228,34 @@ class WeaponsTest {
     }
 
     @Test
+    void powerRaisesAnArrowsBaseAndFlameBurnsThroughArmor() {
+        Weapon bow = weapon("bow");
+        assertEquals(6.0, Weapons.plainHit(bow, Map.of(), ZOMBIE), 1e-9);
+        // arrow damage is ceil(speed 3 * (2 + 0.5 a level + 0.5)): Power I 9, Power V 15
+        assertEquals(9.0, Weapons.plainHit(bow, enchanted("power", 1), ZOMBIE), 1e-9);
+        assertEquals(15.0, Weapons.plainHit(bow, enchanted("power", 5), ZOMBIE), 1e-9);
+        // armor softens a Power arrow like any other
+        assertEquals(Weapons.reduceByArmor(15.0, armored(10, 0, 0).armor(), 0),
+                Weapons.plainHit(bow, enchanted("power", 5), armored(10, 0, 0)), 1e-9);
+        // Flame burns 1 a second for 5 s; a bow shot a second apart earns one second of it, unsoftened by armor
+        double plain = Weapons.plainHit(bow, Map.of(), armored(10, 0, 0));
+        assertEquals(plain + 1.0, Weapons.plainHit(bow, enchanted("flame", 1), armored(10, 0, 0)), 1e-9);
+        Foe blaze = Foe.of(M + "blaze");
+        assertEquals(Weapons.plainHit(bow, Map.of(), blaze), Weapons.plainHit(bow, enchanted("flame", 1), blaze), 1e-9);
+        // Sharpness does nothing for an arrow
+        assertEquals(6.0, Weapons.plainHit(bow, enchanted("sharpness", 5), ZOMBIE), 1e-9);
+    }
+
+    @Test
+    void impalingHitsTheWaterBornHarder() {
+        Weapon trident = weapon("trident");
+        Foe guardian = Foe.of(M + "guardian");
+        assertEquals(Weapons.plainHit(trident, Map.of(), guardian) + 2.5 * 3,
+                Weapons.plainHit(trident, enchanted("impaling", 3), guardian), 1e-9);
+        assertEquals(Weapons.plainHit(trident, Map.of(), ZOMBIE), Weapons.plainHit(trident, enchanted("impaling", 3), ZOMBIE), 1e-9);
+    }
+
+    @Test
     void aHitThatDoesNothingNeverKills() {
         Weapon nothing = new Weapon(M + "stick", Kind.SWORD, 0, 12.5);
         assertEquals(Integer.MAX_VALUE, Weapons.hitsToKill(nothing, Map.of(), ZOMBIE, 20));

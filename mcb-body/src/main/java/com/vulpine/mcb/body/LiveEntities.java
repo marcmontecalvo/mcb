@@ -50,16 +50,18 @@ final class LiveEntities {
     }
 
     /**
-     * What {@code e} wears against a blow from {@code attacker}: its armor points and toughness, and the enchantment
-     * protection the game counts for that attack (the same call LivingEntity.actuallyHurt makes).
+     * What {@code e} wears, as a player sees it: the armor points and toughness, and which worn pieces glint. The
+     * levels of an enchantment are not visible, so the protection is assumed from the glint ({@link Armor#seen}), not
+     * read from the game.
      */
     private Armor armor(LivingEntity e, LivingEntity attacker) {
-        var sources = level.damageSources();
-        DamageSource blow = attacker instanceof Player p ? sources.playerAttack(p)
-                : attacker != null ? sources.mobAttack(attacker) : sources.generic();
         double toughness = e.getAttributes().hasAttribute(Attributes.ARMOR_TOUGHNESS)
                 ? e.getAttributeValue(Attributes.ARMOR_TOUGHNESS) : 0;
-        return new Armor(e.getArmorValue(), toughness, EnchantmentHelper.getDamageProtection(level, e, blow));
+        int glint = 0;
+        for (var slot : net.minecraft.world.entity.EquipmentSlot.VALUES) {
+            if (slot.isArmor() && e.getItemBySlot(slot).hasFoil()) glint++;
+        }
+        return Armor.seen(e.getArmorValue(), toughness, glint);
     }
 
     /** Blocks a second: the game's known movement is blocks a tick. */

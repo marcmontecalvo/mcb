@@ -36,8 +36,18 @@ public record FightReport(int kills, boolean killed, At where, int hits, int cri
             Map<String, Integer> killTypes, Map<String, Double> hurtBy, String killedBy,
             Map<String, Integer> lance, List<Map<String, Object>> chargeLog,
             int smashes, double smashDamage, double fallTaken, String smashGivenUp, List<Map<String, Object>> smashLog,
-            int pushes, List<Map<String, Object>> pushLog) {
+            int pushes, List<Map<String, Object>> pushLog, Map<String, Integer> moves) {
         public static final Details NONE = new Details(null, "", 0, 0, 0, Map.of(), Map.of(), null, Map.of(), List.of());
+
+        /** The telemetry of a fight that counted no movement abilities (lunges, launches). */
+        public Details(Double health, String end, int flees, int raises, int blockTicks,
+                Map<String, Integer> killTypes, Map<String, Double> hurtBy, String killedBy,
+                Map<String, Integer> lance, List<Map<String, Object>> chargeLog,
+                int smashes, double smashDamage, double fallTaken, String smashGivenUp, List<Map<String, Object>> smashLog,
+                int pushes, List<Map<String, Object>> pushLog) {
+            this(health, end, flees, raises, blockTicks, killTypes, hurtBy, killedBy, lance, chargeLog,
+                smashes, smashDamage, fallTaken, smashGivenUp, smashLog, pushes, pushLog, Map.of());
+        }
 
         /** The telemetry of a fight that pushed nothing off. */
         public Details(Double health, String end, int flees, int raises, int blockTicks,
@@ -64,6 +74,7 @@ public record FightReport(int kills, boolean killed, At where, int hits, int cri
             chargeLog = copyRows(chargeLog);
             smashLog = copyRows(smashLog);
             pushLog = copyRows(pushLog);
+            moves = copyMap(moves);
         }
 
         static List<Map<String, Object>> copyRows(List<Map<String, Object>> in) {
@@ -125,5 +136,6 @@ public record FightReport(int kills, boolean killed, At where, int hits, int cri
         if (!details.smashLog().isEmpty()) out.put("smash_log", details.smashLog());
         if (details.pushes() > 0) out.put("pushes", details.pushes());
         if (!details.pushLog().isEmpty()) out.put("push_log", details.pushLog());
+        if (!details.moves().isEmpty()) out.put("moves", details.moves());
     }
 }

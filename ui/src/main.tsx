@@ -8,6 +8,7 @@ import { Fields, type House, HousesCtx, SchemaCtx, WhereCtx } from "./fields";
 import { type Where, fieldText, humanize, optionalLabel } from "./forms";
 import { History } from "./History";
 import { KitBuilder } from "./KitBuilder.jsx";
+import { LivePanel } from "./LivePanel";
 import { LiveSession, RecentRun } from "./LiveSession";
 import {
   type Entry,
@@ -838,6 +839,9 @@ function App() {
                   <div className="activity">
                     <Card className="panel" title="Where to watch">
                       <WatchCard job={runningJob} where={where} />
+                    </Card>
+                    <Card className="panel" title="Players, positions and gear">
+                      <LivePanel />
                     </Card>
                     <Card className="panel" title="Now running">
                       {active.length ? (
