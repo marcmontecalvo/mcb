@@ -155,6 +155,13 @@ def test_the_item_scenarios_are_recordable_scenarios():
     assert items.SCENARIOS and set(items.SCENARIOS) <= set(rm.SCENARIOS)
 
 
+def test_the_effect_scenarios_are_recordable_scenarios():
+    rm = load()
+    import move_scenarios_effects as effects
+
+    assert effects.SCENARIOS and set(effects.SCENARIOS) <= set(rm.SCENARIOS)
+
+
 def test_extras_carry_script_pitch_and_lift():
     rm = load()
     entry = {
