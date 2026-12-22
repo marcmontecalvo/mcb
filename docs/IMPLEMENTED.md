@@ -924,7 +924,9 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Pricing.** `Pearls` (combat, pure) gives the flight, the farthest throw, `close` (a gap crossed in at least 20 fewer ticks
   than the walk) and `escape` (at least 8 blocks more lead on a chaser that keeps up); both refuse a pearl that would leave the
   body under the health floor.
-- **Not done.** `ItemActs` now has the body-side `ender_pearl` act (the lab kit's item-use path), but `Guard` does not yet choose a pearl. The wind-jump into smash chain is already priced by `Tactics.smash`.
+- **Flight numbers.** `Pearls.flight` follows the recorded pearl: it starts .1 under the eye, each tick takes gravity, then drag, then the hit check, and the body arrives at the pearl's position before that last step.
+- **Escape.** `Guard` chooses `Pearls.escape` at its three escape sites; `EscapeOrder.PEARLED` reaches the mod as `"pearl": true`, and `EscapeTask` throws (`PearlThrow` aims and times it). Not yet checked live (the MacBook thread runs the chase check); `Pearls.close` (gap crossing) is not wired.
+- The wind-jump into smash chain is already priced by `Tactics.smash`.
 
 ## Wind-charge push and Wind Burst (December 21, combat slice 3b)
 
@@ -1339,3 +1341,13 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 
 ## Several lab servers at once (Dec 22)
 - `mclab instance create|list|remove` makes named lab-mod instances with their own ports, world, mods and locks; worktrees share one runtime (`paths.shared_runtime`, `MCLAB_SHARED_RUNTIME`), so `build-mod.ps1` and mcb-body compile in a fresh worktree. Two servers ran side by side with different mcb-body builds and `record-move.py` recorded on each at once (see docs/LAB_OPERATIONS.md, "Several servers at once"). Parallel launch and recording folders no longer collide (`run_launch.new_run_folder`).
+
+## Elytra dive, body technique (December 22, combat slice 10, first part)
+
+- **What a player does.** Wears the elytra, rockets up over the target, dives at it, takes the elytra off where the fall lands on it and
+  falls with the mace in hand. A miss is lethal, so the choice layer will price it only with a cushion.
+- **Decisions.** `DiveLogic` (pure, `DiveLogicTest`): rocket flight from the climb table (44.1/58.9/73.7 blocks), the dive pitch from height over gap, the
+  release when the fall predicted by `drop(...)` (the game's gravity and drag) lands within a block of the target, and a named give-up for each stuck state (`no_room`, `no_elytra`, `no_rocket`, `takeoff_late`, `glide_lost`, `climb_late`, `dive_late`, `too_low`, `drop_late`).
+- **Body.** The `dive` op (`DiveTask`, request `x`, `y`, `z`, optional `drop`) wears the elytra, jumps, lights the rocket with a real item use, aims,
+  swaps the elytra for a carried chestplate (else into the pack) to end the glide and holds the mace. The reply says where it came down (`landed_gap`, `released_height`, `released_fall`, `health_lost`).
+- **Not yet live.** The choice layer (`Lift`, `Tactics.smash`) does not price the dive until it has worked live; the strike itself is `SmashLogic`'s.

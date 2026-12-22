@@ -160,10 +160,11 @@ public class Mover {
         onGround = (hitY && wantY < 0)
             || (onGround && !arrived && wantY == 0 && !world.free(box().expand(0, -1e-4, 0), stance(descending())));
         arrived = false;
-        if (inWater) {
+        // Entity.move: a body that ends the move in water carries no fall, even on the move that took it in
+        if (inWater || world.waterOver(box()) > 0) {
             resetFall();
         } else if (d[1] < 0) {
-            fallDistance -= d[1];
+            fallDistance -= (float) d[1];
         }
         if (onGround) {
             if (fallDistance > 0) landed(fallDistance, world.landedOn(x, y, z));

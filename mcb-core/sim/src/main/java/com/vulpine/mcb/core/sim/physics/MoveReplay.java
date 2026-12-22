@@ -38,9 +38,10 @@ public final class MoveReplay {
     /** The simulator's own run of these controls, as a script with observed state. */
     public static MoveScript record(MoveScript.Header header, List<MoveScript.Held> controls) {
         var body = start(header);
+        var use = new ItemUse(header.setup());
         var rows = new ArrayList<MoveScript.Row>();
         for (int i = 0; i < controls.size(); i++) {
-            step(body, controls.get(i));
+            step(body, controls.get(i), use);
             rows.add(new MoveScript.Row(i, controls.get(i), seen(body)));
         }
         return new MoveScript(header, rows);
@@ -50,8 +51,9 @@ public final class MoveReplay {
         var body = start(script.header());
         var all = new ArrayList<Diff>();
         double maxPosition = 0, maxVelocity = 0;
+        var use = new ItemUse(script.header().setup());
         for (var row : script.rows()) {
-            step(body, row.held());
+            step(body, row.held(), use);
             var seen = row.seen();
             if (seen == null) continue;
             maxPosition = Math.max(maxPosition, compare(row.tick(), "x", seen.x(), body.x(), tolerance.position(), all));
@@ -187,8 +189,22 @@ public final class MoveReplay {
         return Double.parseDouble(a[i].trim());
     }
 
-    private static void step(PlayerPhysics body, MoveScript.Held held) {
-        body.using(held.use());
+    /** The ticks the scene's item has been in use; it ends for good on the tick it reaches the item's use time. */
+    private static final class ItemUse {
+        private final int lasts;
+        private int ticks;
+
+        ItemUse(MoveScript.Setup setup) {
+            lasts = setup == null ? 0 : setup.useTicks();
+        }
+
+        boolean tick(boolean key) {
+            return key && (lasts == 0 || ++ticks < lasts);
+        }
+    }
+
+    private static void step(PlayerPhysics body, MoveScript.Held held, ItemUse use) {
+        body.using(use.tick(held.use()));
         // the look turns before the item action, as the live recorder applies them
         body.yaw(body.yaw() + held.turn());
         body.pitch(Math.clamp(body.pitch() + held.tilt(), -90, 90));

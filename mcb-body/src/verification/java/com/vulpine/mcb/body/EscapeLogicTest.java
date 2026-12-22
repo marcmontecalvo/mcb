@@ -19,6 +19,8 @@ public final class EscapeLogicTest {
         check(d.radius() == 24 && d.clear() == 16 && d.maxTicks() == 200, "defaults");
         var p = EscapeLogic.parse(JsonParser.parseString("{\"radius\":32,\"clear\":4,\"max_ticks\":1200}").getAsJsonObject());
         check(p.radius() == 32 && p.clear() == 4 && p.maxTicks() == 1200, "bounds accepted");
+        check(!d.pearl() && EscapeLogic.parse(JsonParser.parseString("{\"pearl\":true}").getAsJsonObject()).pearl(), "pearl flag");
+        rejects("{\"pearl\":1}");
         rejects("{\"radius\":3}"); rejects("{\"radius\":33}"); rejects("{\"clear\":3}"); rejects("{\"clear\":33}");
         rejects("{\"max_ticks\":19}"); rejects("{\"max_ticks\":1201}"); rejects("{\"radius\":\"9\"}");
         rejects("{\"radius\":8,\"clear\":9}");  // the clear ring must lie inside the scan

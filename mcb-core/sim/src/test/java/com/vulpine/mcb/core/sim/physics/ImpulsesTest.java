@@ -143,7 +143,7 @@ class ImpulsesTest {
     @Test
     void aBurstCentredOnTheEyesStillShovesAlongAnArbitraryNonZeroLine() {
         // centre at the eye's own height beside the body: the push is horizontal, away from the centre
-        air.impulses().explosion(1.5, 71.62, .5, 1.2, 1.22, 0); air.impulses().apply();
+        air.impulses().explosion(1.5, 70 + PlayerPhysics.EYE, .5, 1.2, 1.22, 0); air.impulses().apply();
         assertTrue(air.vx() < 0);
         assertEquals(0, air.vy(), 1e-9);
     }
