@@ -158,7 +158,7 @@ and a 10 s search before `unreachable`.
 - Done (Dec 7, #60): `companion_body.collect_drops` / `walk_to_drop` walked to scaffolding that had already
   fallen. The Java `DropWatch` (build `Fallen`, gather `CollectDrops`) follows each item to where it rests; the
   Python pickup and the dead Python gather loop are deleted (matrix A8).
-- Route field, heuristic and `provablyUnreachable` are not sliced by the plan deadline (0.3 s in one tick).
+- `provablyUnreachable` is now sliced by the plan deadline (#62: a resumable flood, 256 cells per look at the clock, before the search proper). The route field and heuristic still run in one tick (0.3 s).
 - A starving gather body now looks for game ring by ring round home when no animal is in view and no chest or teammate has food (#63), and gives the hunger up when every place is searched. Still open: harvesting crops as a food source.
 
 **Migration sequence.** On main: step 2, step 5 (S3-S7), step 4's unit and job kind,
@@ -228,8 +228,9 @@ qualification round is owed for all of it. Where everything stands and what come
    `CompanionTender`, `GearWatch`, mcb-core `SafeSpot`/`SpawnSpot`/`CompanionBook`, `mcb-companions.json`).
    The Python host and session forward intents to the mod's `JobQueue` and watch `/jobs`;
    `companion_gear.py`, `companion_java.py` and `bridge.cancel_check` are deleted
-   ([parity matrix](migration/FIX_PARITY_MATRIX_2026-12-07.md) #51-55). Live check pending after
-   `mclab mod-install`.
+   ([parity matrix](migration/FIX_PARITY_MATRIX_2026-12-07.md) #51-55). Dec 22 (#55): the mod was
+   installed and `mclab qual --fast` passed 16/16 on a fresh instance; the live run that captures
+   the P1-9/P1-10 logs and planning time is still to do.
 8. Combat deciders in Java ([migration/combat_world_port_spec.md](migration/combat_world_port_spec.md),
    slices in [migration/COMBAT_PORT_PLAN_2026-12-07.md](migration/COMBAT_PORT_PLAN_2026-12-07.md)):
    done Dec 7: the named places (Java place book, slice 1) and the teams and directives (Java team
