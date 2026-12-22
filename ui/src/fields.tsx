@@ -478,6 +478,8 @@ export function GearInput({
   roster,
   onChange,
   clearOther,
+  options,
+  none = "Fighter (default)",
 }: {
   id: string;
   title: string;
@@ -486,9 +488,12 @@ export function GearInput({
   value: Json;
   roster: unknown;
   onChange: (v: Json) => void;
-  clearOther: () => void;
+  clearOther?: () => void;
+  options?: LibraryKit[];
+  none?: string;
 }) {
-  const kits = useLibraryKits();
+  const library = useLibraryKits();
+  const kits = options ?? library;
   const subjects = gearSubjects(kind, rosterOf(roster));
   const map = gearOf(value);
   const pruned = pruneGear(map, subjects);
@@ -507,14 +512,14 @@ export function GearInput({
           <div className="roster-row" key={who}>
             <span className="who">{kind === "team_kits" ? humanize(who) : who}</span>
             <select
-              aria-label={`${who} gear`}
+              aria-label={`${who} ${kind === "player_roles" ? "role" : "gear"}`}
               value={map[who] ?? ""}
               onChange={(e) => {
                 onChange(withKit(map, who, e.target.value) as unknown as Json);
-                if (e.target.value) clearOther();
+                if (e.target.value) clearOther?.();
               }}
             >
-              <option value="">Fighter (default)</option>
+              <option value="">{none}</option>
               {map[who] && !kits.some((k) => k.id === map[who]) && (
                 <option value={map[who]}>{map[who]}</option>
               )}
@@ -956,6 +961,26 @@ export function Fields({
           games: offered("game"),
           waves: offered("waves"),
         }}
+      />
+    );
+  }
+  if (node.format === "role_map") {
+    const parent = path.slice(0, -1);
+    const roles = ((node as { roles?: string[] }).roles ?? []).map((r) => ({
+      id: r,
+      name: humanize(r),
+    }));
+    return (
+      <GearInput
+        id={id}
+        title={title}
+        help={help}
+        kind="player_roles"
+        value={effective}
+        roster={read([...parent, "roster"])}
+        onChange={(v) => change(path, v)}
+        options={roles}
+        none="No role"
       />
     );
   }

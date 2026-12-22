@@ -4,12 +4,12 @@
 // is dropped so the run never names someone who is not playing.
 import type { Slot } from "./forms";
 
-export type GearKind = "team_kits" | "player_kits";
+export type GearKind = "team_kits" | "player_kits" | "player_roles";
 export type GearMap = Record<string, string>;
 
 /** What the map is about: the teams in play (in roster order) or the players. */
 export function gearSubjects(kind: GearKind, roster: Slot[]): string[] {
-  if (kind === "player_kits") return roster.map((p) => p.name).filter(Boolean);
+  if (kind !== "team_kits") return roster.map((p) => p.name).filter(Boolean);
   const teams: string[] = [];
   for (const p of roster) if (p.team && !teams.includes(p.team)) teams.push(p.team);
   return teams;

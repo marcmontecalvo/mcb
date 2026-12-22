@@ -71,7 +71,7 @@ def isolated_arena_roster(tmp_path, monkeypatch):
 
 class FakeKitClient:
     """The arena mod's kit library as the lobby sees it (``arena_kits`` list and
-    duplicate): the four built-in classes, plus whatever a test duplicates."""
+    duplicate): the ten built-in classes, plus whatever a test duplicates."""
 
     BUILTIN = {
         "fighter": [
@@ -84,6 +84,12 @@ class FakeKitClient:
         ],
         "tank": [{"item": "minecraft:shield", "count": 1}],
         "skirmisher": [{"item": "minecraft:stone_sword", "count": 1}],
+        "aeronaut": [{"item": "minecraft:elytra", "count": 1}],
+        "breacher": [{"item": "minecraft:mace", "count": 1}],
+        "diver": [{"item": "minecraft:trident", "count": 1}],
+        "blinker": [{"item": "minecraft:ender_pearl", "count": 16}],
+        "lancer": [{"item": "minecraft:iron_spear", "count": 1}],
+        "paladin": [{"item": "minecraft:shield", "count": 1}],
     }
 
     def __init__(self):

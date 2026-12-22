@@ -1318,3 +1318,41 @@ def test_the_schema_offers_the_kit_pickers(arenas):
     props = config_schema()["properties"]["run"]["properties"]
     assert props["team_kits"]["format"] == "kit_map"
     assert props["player_kits"]["format"] == "kit_map"
+
+
+def test_player_roles_and_preset_become_role_arguments(arenas, tmp_path):
+    run = arena(
+        arena_action="match", arena="vault", roster=[BOT, slot("Alex")],
+        player_roles={"MCBot": "vanguard", "Alex": "medic"},
+        role_preset="raid-mobility",
+    )["run"]  # fmt: skip
+    argv = pr.command(run, tmp_path)
+    roles = [argv[i + 1] for i, a in enumerate(argv) if a == "--role"]
+    assert roles == ["MCBot=vanguard", "Alex=medic"]
+    assert argv[argv.index("--role-kits") + 1] == "raid-mobility"
+
+
+def test_no_roles_leave_the_role_arguments_out(arenas, tmp_path):
+    argv = pr.command(arena(arena_action="match", arena="vault")["run"], tmp_path)
+    assert "--role" not in argv and "--role-kits" not in argv
+
+
+@pytest.mark.parametrize(
+    "run",
+    [
+        {"player_roles": {"Nobody": "medic"}},
+        {"player_roles": {"MCBot": "wizard"}},
+        {"role_preset": "nonsense"},
+        {"role_preset": "raid-mobility"},  # a preset with nobody in a role
+    ],
+)
+def test_bad_roles_are_refused(arenas, run):
+    with pytest.raises(ValueError):
+        pr.check(arena(roster=[slot("MCBot", "red")], **run)["run"])
+
+
+def test_the_schema_offers_roles_and_presets(arenas):
+    props = config_schema()["properties"]["run"]["properties"]
+    assert props["player_roles"]["format"] == "role_map"
+    presets = {"raid", "raid-iron", "raid-diamond", "raid-mobility"}
+    assert set(props["role_preset"]["enum"]) >= presets

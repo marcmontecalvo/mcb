@@ -65,7 +65,8 @@ MATERIALS = ("weapon_material", "armor_material")
 FIELDS = {
     "arena": (
         "arena", "arena_action", "game", "waves", "custom_waves", "respawn_mode",
-        "respawn_count", "roster", "kit", "team_kits", "player_kits", *MATERIALS,
+        "respawn_count", "roster", "kit", "team_kits", "player_kits",
+        "player_roles", "role_preset", *MATERIALS,
         "corner", "restore", "count",
         "timeout",
     ),
@@ -155,6 +156,16 @@ HELP = {
         "Dress single players in a kit from the Arena kits page; the rest play "
         "the fighter. Not together with team gear.",
     ),
+    "player_roles": (
+        "Squad roles",
+        "Give players a squad role (vanguard, striker, medic). A player with a "
+        "role wears the role kit of the preset below instead of their gear.",
+    ),
+    "role_preset": (
+        "Role kits",
+        "Which bundled set of role kits the squad roles wear; raid-mobility "
+        "carries the move gear (elytra, mace, Riptide, pearls, spear).",
+    ),
     "kit": (
         "Kit",
         "What every player is handed at the start of each match.",
@@ -239,7 +250,8 @@ RUNS = (
         "or a kill race. The bot and people play together; wins, kills, time and "
         "damage taken are recorded.",
         ("arena", "game", "roster", "waves", "custom_waves", "respawn_mode",
-         "respawn_count", "kit", "team_kits", "player_kits", *MATERIALS, "count",
+         "respawn_count", "kit", "team_kits", "player_kits", "player_roles",
+         "role_preset", *MATERIALS, "count",
          "timeout"),
         ("arena", "game", "roster", "waves", "count"),
         {"game": "waves", "roster": [_slot(DEFAULT_BOT)], "kit": DEFAULT_KIT},
@@ -501,6 +513,9 @@ def decorate_schema(run: dict) -> None:
     )
     for name in KIT_MAPS:
         run[name]["format"] = "kit_map"
+    run["player_roles"]["format"] = "role_map"
+    run["player_roles"]["roles"] = list(ROLE_NAMES)
+    run["role_preset"]["enum"] = list(ROLE_PRESETS)
     run["custom_waves"]["format"] = "waves"
     run["custom_waves"]["mobs"] = [
         m for m, group in ct.MOBS.items() if group != ct.ANIMALS
@@ -611,6 +626,8 @@ def _check_roster(roster: list[dict] | None) -> None:
 
 
 KIT_MAPS = ("team_kits", "player_kits")
+ROLE_NAMES = ("vanguard", "striker", "medic")
+ROLE_PRESETS = ("raid", "raid-iron", "raid-diamond", "raid-mobility")
 _KIT_ID = re.compile(r"[a-z0-9_:\-]{1,64}")
 
 
@@ -631,6 +648,21 @@ def _check_kit_maps(run: dict) -> None:
     for who in players or {}:
         if who.lower() not in named:
             raise ValueError(f"{who} has a kit but is not in the match")
+
+
+def _check_roles(run: dict) -> None:
+    """Squad roles for players in the match, and one of the bundled role kit sets."""
+    roles, preset = run["player_roles"], run["role_preset"]
+    if preset not in (None, *ROLE_PRESETS):
+        raise ValueError(f"role kits must be one of {', '.join(ROLE_PRESETS)}")
+    if preset and not roles:
+        raise ValueError("role kits need at least one player with a squad role")
+    named = {e["name"].lower() for e in run["roster"] or ()}
+    for who, role in (roles or {}).items():
+        if role not in ROLE_NAMES:
+            raise ValueError(f"{who}'s role must be one of {', '.join(ROLE_NAMES)}")
+        if who.lower() not in named:
+            raise ValueError(f"{who} has a role but is not in the match")
 
 
 def check(run: dict) -> None:
@@ -667,6 +699,7 @@ def check(run: dict) -> None:
             ct.kit(run["kit"], **gear)
         _check_roster(run["roster"])
         _check_kit_maps(run)
+        _check_roles(run)
         _position(run["corner"], "corner")
     elif family == "combat":
         for name, one in (
@@ -855,6 +888,10 @@ def command(run: dict, out: Path) -> list[str]:
             argv += ["--player-kit", f"{who}={kit}"]
     elif run["kit"] is not None:
         argv += ["--kit", run["kit"]]
+    for who, role in (run["player_roles"] or {}).items():
+        argv += ["--role", f"{who}={role}"]
+    if run["player_roles"] and run["role_preset"]:
+        argv += ["--role-kits", run["role_preset"]]
     argv += _respawn_args(run)
     argv += _gear_args(run) + ["--repeat", str(run["count"])]
     if run["timeout"] is not None:

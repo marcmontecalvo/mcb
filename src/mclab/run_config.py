@@ -87,6 +87,8 @@ class RunSettings:
     roster: list[RosterEntry] | None = None
     team_kits: dict[str, str] | None = None
     player_kits: dict[str, str] | None = None
+    player_roles: dict[str, str] | None = None
+    role_preset: str | None = None
     corner: list[int] | None = None
     restore: bool = False
     weapons: str | None = None
