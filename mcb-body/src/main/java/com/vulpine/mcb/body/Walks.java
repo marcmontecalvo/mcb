@@ -43,6 +43,7 @@ final class Walks implements AutoCloseable {
     private final ClaimTable claims;
     /** By body id, so bodies tick in a fixed order. */
     private final Map<String, Walker> walkers = new TreeMap<>();
+    private final Flights flights = new Flights();
     private BlockTable blocks;
 
     Walks(BodyHub hub, ClaimTable claims) {
@@ -128,6 +129,12 @@ final class Walks implements AutoCloseable {
     }
 
     /** A job body's walk: the navigator's own action, which settles when the walk ends. */
+    /** A creative body's flight to this goal, if it can fly there; walks and flights never run at once. */
+    Action fly(BodyRuntime runtime, Goal goal) {
+        stop(runtime.bodyId(), "replaced");
+        return flights.fly(runtime, goal);
+    }
+
     GoToAction goTo(BodyRuntime runtime, Goal goal, WalkRules rules) {
         return start(walker(runtime), goal, rules, null);
     }
@@ -202,6 +209,7 @@ final class Walks implements AutoCloseable {
 
     /** Stops this body's walk, job or op; nothing if it has none. */
     void stop(String bodyId, String why) {
+        flights.cancel(bodyId, why);
         var w = walkers.get(bodyId);
         if (w != null) end(w, why);
     }
@@ -215,6 +223,7 @@ final class Walks implements AutoCloseable {
 
     /** The body is retired or gone: its walk ends and its navigator, claims and watch go with it. */
     void forget(String bodyId) {
+        flights.cancel(bodyId, "retired");
         var w = walkers.remove(bodyId);
         if (w == null) return;
         end(w, "retired");
@@ -222,6 +231,7 @@ final class Walks implements AutoCloseable {
     }
 
     void tick(long tick) {
+        flights.tick();
         for (var w : new ArrayList<>(walkers.values())) {
             if (!w.runtime.ready()) {
                 end(w, "body_not_ready");
@@ -249,6 +259,7 @@ final class Walks implements AutoCloseable {
 
     @Override
     public void close() {
+        flights.cancelAll("closed");
         for (var w : walkers.values()) w.unwatch();
         walkers.clear();
     }

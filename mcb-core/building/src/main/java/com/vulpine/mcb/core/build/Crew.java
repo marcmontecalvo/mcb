@@ -75,6 +75,8 @@ final class Crew {
 
     final String jobId;
     final BuildBoard board;
+    /** Every item the template needs to place, which a creative body has in any quantity. */
+    final Set<String> templateItems;
     final BuildContext ctx;
     final BuildOptions options;
     final Deferrals deferrals = new Deferrals();
@@ -188,6 +190,7 @@ final class Crew {
         Set<String> uses = new HashSet<>();
         board.template().cells().values().stream().distinct()
             .forEach(state -> uses.addAll(Materials.cost(state, board.facts()).keySet()));
+        this.templateItems = Set.copyOf(uses);
         this.fallen = new Fallen(ctx.drops(), ctx.reach()::world, gone -> Materials.cost(gone, board.facts()).keySet()
             .stream().filter(uses::contains).toList());
         DropTable drops = GamePack.vanilla().drops();
@@ -288,7 +291,9 @@ final class Crew {
     }
 
     WorkReach reach() {
-        return ctx.reach();
+        // A crew of creative bodies works from the air; one walker among them keeps the crew on the ground's stands.
+        boolean flyers = !members.isEmpty() && members.values().stream().allMatch(Body::creative);
+        return flyers ? ctx.reach().flying() : ctx.reach();
     }
 
     void phase(Phase p) {

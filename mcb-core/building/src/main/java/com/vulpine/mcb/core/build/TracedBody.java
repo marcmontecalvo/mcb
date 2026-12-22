@@ -14,6 +14,7 @@ import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Consumer;
 
 /** A job's view of a body: every walk it starts is handed on, so the job knows the ground its walks dug out. */
@@ -21,17 +22,37 @@ final class TracedBody implements Body {
     private final Body inner;
     private final Consumer<Action> walks;
 
+    /** How much of each item a creative body is shown holding: more than any build places. */
+    static final int CREATIVE_STACK = 1_000_000;
+
+    private final Set<String> free;
+
     TracedBody(Body inner, Consumer<Action> walks) {
+        this(inner, walks, Set.of());
+    }
+
+    /** {@code free}: the items a creative body places without carrying them (a survival body ignores it). */
+    TracedBody(Body inner, Consumer<Action> walks, Set<String> free) {
         this.inner = Objects.requireNonNull(inner);
         this.walks = Objects.requireNonNull(walks);
+        this.free = Set.copyOf(free);
     }
 
     @Override public String id() { return inner.id(); }
     @Override public Pose pose() { return inner.pose(); }
     @Override public boolean inWater() { return inner.inWater(); }
     @Override public boolean winged() { return inner.winged(); }
+    @Override public boolean creative() { return inner.creative(); }
     @Override public int fallProtection() { return inner.fallProtection(); }
-    @Override public Inventory inventory() { return inner.inventory(); }
+    @Override
+    public Inventory inventory() {
+        Inventory real = inner.inventory();
+        if (!inner.creative()) return real;
+        // a creative player's block palette: every item the build places, and nothing taking a slot
+        Map<String, Integer> counts = new java.util.HashMap<>(real.counts());
+        for (String item : free) counts.put(item, CREATIVE_STACK);
+        return new Inventory(counts, Math.max(real.freeSlots(), 1), real.uses(), real.stacks());
+    }
     @Override public Vitals vitals() { return inner.vitals(); }
     @Override public boolean busy() { return inner.busy(); }
 

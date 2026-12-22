@@ -38,6 +38,8 @@ public final class ReachWorld {
     private final Map<Cell, Boolean> swims = new HashMap<>();
     private final Map<Cell, Double> floors = new HashMap<>();
     private RouteGeometry geometry;
+    /** A body that flies (creative) hangs in any open cell; it needs no floor under its feet. */
+    private final boolean flying;
 
     public ReachWorld(WorldView view, BlockShapes shapes, BlockTable blocks) {
         this.view = view;
@@ -46,15 +48,17 @@ public final class ReachWorld {
         this.plain = this;
         this.virtual = Map.of();
         this.described = new HashMap<>();
+        this.flying = false;
     }
 
-    private ReachWorld(ReachWorld plain, Map<Cell, String> virtual) {
+    private ReachWorld(ReachWorld plain, Map<Cell, String> virtual, boolean flying) {
         this.view = plain.view;
         this.shapes = plain.shapes;
         this.blocks = plain.blocks;
         this.plain = plain;
         this.virtual = virtual;
         this.described = plain.described;
+        this.flying = flying;
     }
 
     /** This world with {@code cells} reading as the given states (null = unknown). */
@@ -62,7 +66,23 @@ public final class ReachWorld {
         var merged = new HashMap<>(virtual);
         cells.forEach((cell, state) -> merged.put(cell, state == null ? null : BlockState.canonical(state)));
         // A fresh instance whose own cells come before the plain world's reads, so they cannot hide behind one.
-        return new ReachWorld(plain, merged);
+        return new ReachWorld(plain, merged, flying);
+    }
+
+    /** This world read by a flyer: any open cell with head room is a place to hang, on no ground. */
+    public ReachWorld flying() {
+        return flying ? this : new ReachWorld(plain, virtual, true);
+    }
+
+    public boolean isFlying() { return flying; }
+
+    /** A known cell with no collision and a known, collision-free cell over it. */
+    private boolean hangs(Cell feet) {
+        return open(feet) && open(feet.offset(0, 1, 0));
+    }
+
+    private boolean open(Cell c) {
+        return state(c) != null && collision(c).isEmpty();
     }
 
     /** Canonical state, or null when the cell is not loaded. */
@@ -161,6 +181,7 @@ public final class ReachWorld {
 
     /** Feet may stand in {@code feet}: RouteGeometry.standable, or the top of a scaffolding tower. */
     public boolean standable(Cell feet) {
+        if (flying && hangs(feet)) return true;
         // asked for the same few thousand cells by every flood and search of a decision; it reads the cell, the one under it and the one over it
         if (plain != this && !virtual.containsKey(feet) && !virtual.containsKey(feet.offset(0, -1, 0)) && !virtual.containsKey(feet.offset(0, 1, 0))) {
             return plain.standable(feet);

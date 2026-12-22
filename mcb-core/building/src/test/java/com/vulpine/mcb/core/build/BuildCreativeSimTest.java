@@ -1,0 +1,69 @@
+package com.vulpine.mcb.core.build;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.build.testing.BuildRig;
+import com.vulpine.mcb.core.build.testing.SimBuild;
+import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.sim.SimBody;
+import com.vulpine.mcb.core.sim.SimResult;
+import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** Bodies in creative mode build the way a creative player does: no chest, no scaffolds, free blocks, instant breaking. */
+class BuildCreativeSimTest {
+    record Outcome(SimResult result, Map<Cell, String> world, BuildJob job, List<SimBody> bodies, SimWorld sim) {}
+
+    /** No chest anywhere: a creative body needs none. */
+    static Outcome build(int bodies) {
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-12, 64, -12), new Cell(18, 64, 18)), "minecraft:stone");
+        SimBuild b = new SimBuild(w, BuildRig.template(BuildSimTest.hut()), BuildOptions.defaults(), List.of());
+        List<SimBody> made = new java.util.ArrayList<>();
+        for (int i = 0; i < bodies; i++) made.add(b.add("b" + i, new Cell(-6 + i, 65, -2), Map.of()).creative(true));
+        b.start();
+        SimResult r = b.run(2000);
+        Map<Cell, String> out = new LinkedHashMap<>();
+        for (Cell c : BuildSimTest.hut().keySet()) out.put(c, w.state(c));
+        return new Outcome(r, out, b.job, made, w);
+    }
+
+    @Test
+    void creativeBodiesBuildTheHutWithoutAChestOrScaffolds() {
+        Outcome one = build(1);
+        assertEquals(JobStatus.DONE, one.job().status(), String.valueOf(one.job().snapshot()));
+        for (Map.Entry<Cell, String> e : BuildSimTest.hut().entrySet()) {
+            assertEquals(com.vulpine.mcb.core.world.BlockState.canonical(e.getValue()), one.world().get(e.getKey()), e.getKey().text());
+        }
+        assertTrue(one.bodies().get(0).items().snapshot().counts().isEmpty(), "free blocks: nothing was taken from or added to the real inventory");
+        for (int y = 65; y <= 69; y++) {
+            for (int x = -2; x <= 8; x++) {
+                for (int z = -2; z <= 8; z++) {
+                    assertFalse(one.sim().state(new Cell(x, y, z)).contains("scaffolding"), "scaffolding left at " + x + "," + y + "," + z);
+                }
+            }
+        }
+    }
+
+    @Test
+    void moreCreativeBodiesFinishSooner() {
+        Outcome one = build(1);
+        Outcome three = build(3);
+        assertEquals(JobStatus.DONE, three.job().status(), String.valueOf(three.job().snapshot()));
+        assertEquals(one.world(), three.world());
+        assertTrue(three.result().ticks() < one.result().ticks(), three.result().ticks() + " ticks with three, " + one.result().ticks() + " with one");
+    }
+
+    @Test
+    void creativeBeatsSurvivalOnTheSameHut() {
+        Outcome creative = build(1);
+        assertTrue(creative.result().ticks() < BuildSimTest.build(1).result().ticks());
+    }
+}

@@ -50,7 +50,7 @@ final class BodyOps {
         boolean slabMerge = now != null && isSlabHalfBecomingDouble(now, state);
         boolean doubleSlab = BlockState.name(state).endsWith("_slab") && "double".equals(BlockState.property(state, "type"));
         int count = doubleSlab && !slabMerge ? 2 : 1;
-        if (b.items().count(item) < count) return b.refuse(SimReasons.MISSING_ITEM, "need " + count + " " + item + " to place");
+        if (!b.creative() && b.items().count(item) < count) return b.refuse(SimReasons.MISSING_ITEM, "need " + count + " " + item + " to place");
         if (now == null || !(slabMerge || sim.terrain().blocks().sweptOnPlace(now) || sim.terrain().blocks().replaceable(now))) {
             return b.refuse(SimReasons.OCCUPIED, c.text() + " holds " + now);
         }
@@ -77,7 +77,7 @@ final class BodyOps {
         if (other != null) {
             sim.world().set(other, (other.y() == c.y() ? parsed.with("part", "head") : parsed.with("half", "upper")).toString());
         }
-        b.items().remove(item, count);
+        if (!b.creative()) b.items().remove(item, count); // creative blocks are free
         return b.completed("placed " + state + " at " + c.text());
     }
 

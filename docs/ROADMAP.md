@@ -153,8 +153,8 @@ in every stage (longest 14 s), as on Nov 30. Dec 1 cases: a build approach that 
 and a 10 s search before `unreachable`.
 
 **Open from the scaffold merge (`8a48c44`).**
-- `scaffold-challenges`: one `descend` search takes 8.5k nodes and the body stands 7.4 s. Find why the
-  estimate is that loose on the way down.
+- Done (Dec 22, #61): `scaffold-challenges` `descend` now passes in 19 s with one 4,638-node search (was 8,576 and a 7.4 s stand); no standstill. The
+  safe descent places up to 15 scaffolding blocks, so the honest search is large; no loose estimate left to fix.
 - Done (Dec 7, #60): `companion_body.collect_drops` / `walk_to_drop` walked to scaffolding that had already
   fallen. The Java `DropWatch` (build `Fallen`, gather `CollectDrops`) follows each item to where it rests; the
   Python pickup and the dead Python gather loop are deleted (matrix A8).

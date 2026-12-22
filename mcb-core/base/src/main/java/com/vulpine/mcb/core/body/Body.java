@@ -30,6 +30,15 @@ public interface Body {
         return false;
     }
 
+    /**
+     * The body is in creative mode and builds as a creative player does: it flies, takes any block from the creative
+     * inventory without spending it, and breaks any block at once with bare hands. Placing and breaking still need
+     * the real reach and a neighbour face, as in the game.
+     */
+    default boolean creative() {
+        return false;
+    }
+
     /** The worn armor's enchantment points against a fall (Feather Falling 3 a level, Protection 1): worn armor is in no main inventory slot. */
     default int fallProtection() {
         return 0;
