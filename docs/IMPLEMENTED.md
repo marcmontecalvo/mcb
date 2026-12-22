@@ -1351,3 +1351,7 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 - **Body.** The `dive` op (`DiveTask`, request `x`, `y`, `z`, optional `drop`) wears the elytra, jumps, lights the rocket with a real item use, aims,
   swaps the elytra for a carried chestplate (else into the pack) to end the glide and holds the mace. The reply says where it came down (`landed_gap`, `released_height`, `released_fall`, `health_lost`).
 - **Not yet live.** The choice layer (`Lift`, `Tactics.smash`) does not price the dive until it has worked live; the strike itself is `SmashLogic`'s.
+
+## Riptide launch from water, body technique (December 22, combat slice 10, second part)
+
+`RiptideLogic` (pure: `refuse`, `Launch` state machine CHARGE, SPIN, RISE, DONE; give-ups `not_wet`, `no_launch`, `launch_late`) and `RiptideTask` (op `riptide`, no request fields). In water or rain with a Riptide trident and a mace carried, the body picks the trident up, looks straight up, charges 12 ticks, releases, rides the spin and takes the mace out once it ends. The reply carries `level, peak, spin_ticks, ticks, health_lost`, to set against `Weapons.riptidePeak` (9.57 / 18.79 / 30.16). Not yet priced by the choice layer: that waits for a live run. Checked by `RiptideLogicTest`; no live run yet.
