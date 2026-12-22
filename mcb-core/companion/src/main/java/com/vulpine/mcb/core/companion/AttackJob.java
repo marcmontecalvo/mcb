@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.combat.BossPlan;
@@ -138,6 +139,12 @@ public final class AttackJob implements Job {
     private final boolean boss;
     /** The tick a planned boss was first seen (-1 before): a wither is waited out from then, see {@link BossPlan#holding}. */
     private long bossSeenAt = -1;
+    /** A boss fight broken off for health: the tick the recovery began (-1 when not recovering). */
+    private long bossRecoveringSince = -1;
+    /** A boss fight pauses to heal at most this long; a body that cannot heal in that time ends the job low on health. */
+    private static final int BOSS_RECOVER_TICKS = 2400;
+    /** A recovering body rejoins a boss fight once it is back to this fraction of its health. */
+    private static final double BOSS_REJOIN = 0.75;
 
     private Body body;
     /** The body's player name: how matches and the roster list it (the fleet's "default" body plays as MCBot). */
@@ -457,7 +464,10 @@ public final class AttackJob implements Job {
             return;
         }
         int base = arena != null ? 0 : (int) policy.apply(body.id()).floorHealth();
-        if (body.vitals().health() <= base) {
+        boolean bossFight = boss && BossPlan.has(found.type());
+        if (bossFight && (bossRecoveringSince >= 0 || body.vitals().health() <= base)) {
+            if (recoverFromBoss(found, here)) return;
+        } else if (body.vitals().health() <= base) {
             over(TargetPicker.LOW_HEALTH);
             return;
         }
@@ -710,6 +720,10 @@ public final class AttackJob implements Job {
                 return;
             }
             if (TargetPicker.LOW_HEALTH.equals(why)) {
+                if (boss && bossRecoveringSince < 0) {
+                    bossRecoveringSince = tick;
+                    return;
+                }
                 if (was.floor() > was.base()) return;
                 over(TargetPicker.LOW_HEALTH);
                 return;
@@ -841,6 +855,39 @@ public final class AttackJob implements Job {
         if (ally != null) return ally;
         Cell at = directive.position();
         return at == null ? null : new Point(at.x(), at.y(), at.z());
+    }
+
+    /**
+     * A boss fight broken off for health is not over: a player backs away, eats and heals, then goes back in. Walks clear
+     * of the boss, uses what heals, and waits for health to come back to {@link #BOSS_REJOIN}; a body that cannot heal in
+     * {@link #BOSS_RECOVER_TICKS} ends the job {@code low_health}.
+     *
+     * @return true while still recovering (the caller returns), false once it is fit to fight again
+     */
+    private boolean recoverFromBoss(Victim found, Point here) {
+        Vitals vitals = body.vitals();
+        if (bossRecoveringSince < 0) bossRecoveringSince = tick;
+        if (vitals.health() >= vitals.maxHealth() * BOSS_REJOIN) {
+            bossRecoveringSince = -1;
+            return false;
+        }
+        if (tick - bossRecoveringSince > BOSS_RECOVER_TICKS) {
+            over(TargetPicker.LOW_HEALTH);
+            return true;
+        }
+        stage = "recovering";
+        detail = "backing off the " + label + " to heal";
+        Action healing = medic.recover(tick);
+        if (healing != null) {
+            hold(healing, Pending.USE);
+            return true;
+        }
+        if (here.dist(found.at()) < BossPlan.SAFE_DISTANCE) {
+            approach(clearOf(here, found.at()), 2, false);
+        } else {
+            waitUntil = tick + WAIT_TICKS;
+        }
+        return true;
     }
 
     /** A cell past a building boss's blast, straight back from it along the line from the boss to the body. */

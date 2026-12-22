@@ -196,10 +196,10 @@ public final class TrialLogicTest {
         witherReq.addProperty("summon", "x");
         try { TrialLogic.bossSceneName(witherReq); throw new AssertionError("unknown key"); }
         catch (BodyActions.Fail fail) { check(fail.getMessage().equals("bad_request"), fail.getMessage()); }
-        // the pit is a hollow beside the body with a stone floor: the rim is level with the body, the middle is below
+        // the pit is a hollow beside the body with a bedrock floor: the rim is level with the body, the middle is below
         var pit = built(TrialScene.plan("pit"));
         check("minecraft:air".equals(pit.get(key(8, -1, 0))), "the pit is open at its middle");
-        check("minecraft:stone".equals(pit.get(key(8, -3, 0))), "the pit has a stone floor");
+        check("minecraft:bedrock".equals(pit.get(key(8, -3, 0))), "the pit has a bedrock floor");
         check("minecraft:grass_block".equals(pit.get(key(0, -1, 0))), "the body stands on the rim");
 
         // every preset: cells distinct by construction, the body's two cells stay free, floor under the body
@@ -210,7 +210,7 @@ public final class TrialLogicTest {
             check(!plan.isEmpty() && plan.size() <= 9000, name + ": a bounded plan " + plan.size());
             for (var e : plan) {
                 check(Math.abs(e.dx()) <= TrialScene.RADIUS && Math.abs(e.dz()) <= TrialScene.RADIUS
-                        && e.dy() >= -3 && e.dy() < TrialScene.HEIGHT, name + ": inside the box " + e);
+                        && e.dy() >= -4 && e.dy() < TrialScene.HEIGHT, name + ": inside the box " + e);
                 check(e.block().startsWith("minecraft:"), name + ": a registry id " + e.block());
             }
             check("minecraft:air".equals(cells.get(key(0, 0, 0))) && "minecraft:air".equals(cells.get(key(0, 1, 0))),

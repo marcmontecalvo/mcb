@@ -743,6 +743,37 @@ class AttackJobTest {
     }
 
     @Test
+    void aBossFightBrokenOffForHealthBacksAwayAndHealsInsteadOfEnding() {
+        rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
+        bot.inventory(bowAndSword());
+        bot.vitals(new Vitals(6, 20, 20, 0));
+        fights.add(kill());
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "wither"));
+        payload.put("boss", true);
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("RUNNING", rig.status());
+        assertTrue(orders().isEmpty());
+        assertEquals("recovering", rig.state().get("stage"));
+    }
+
+    @Test
+    void aRecoveredBossFighterGoesBackIn() {
+        rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
+        bot.inventory(bowAndSword());
+        bot.vitals(new Vitals(6, 20, 20, 0));
+        fights.add(kill());
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "wither"));
+        payload.put("boss", true);
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 40; i++) rig.tick();
+        bot.vitals(Vitals.FULL);
+        for (int i = 0; i < 400; i++) rig.tick();
+        assertEquals(1, orders().size());
+        assertEquals(Style.SNIPE, orders().getFirst().tactic().style());
+    }
+
+    @Test
     void aBossOrderNamesOnlyAPlannedBoss() {
         rig.seen.add(foe("w1", M + "warden", 3.5));
         Map<String, Object> payload = new HashMap<>(target("mob", M + "warden"));
