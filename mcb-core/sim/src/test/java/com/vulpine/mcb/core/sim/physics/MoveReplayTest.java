@@ -69,6 +69,18 @@ class MoveReplayTest {
         assertTrue(rows.get(19).seen().vy() < .05, "gravity again: " + rows.get(19).seen().vy());
     }
 
+    /** Each effect ends on its own tick: one still running keeps working after another has gone. */
+    @Test
+    void anEffectThatEndsLeavesTheOthersOn() {
+        var start = new MoveScript.Start(.5, 74, .5, -90, false, 0, 0, 0);
+        var setup = new MoveScript.Setup(false, 0, 0, 0, 20, 0, java.util.Map.of("levitation", 0, "slow_falling", 0), false,
+                0, 0, 0, java.util.Map.of("levitation", 4));
+        var h = new MoveScript.Header("26.3", "25", 1L, start, header().world(), "scene", null, setup);
+        var last = MoveReplay.record(h, held(40, MoveScript.Held.NONE)).rows().get(39).seen();
+        assertEquals(20, last.health(), 1e-9);
+        assertTrue(last.vy() < 0 && last.vy() > -.4, "falling slowly: " + last.vy());
+    }
+
     @Test
     void resistanceTakesAFifthOfAFallForEachLevel() {
         var still = held(30, MoveScript.Held.NONE);

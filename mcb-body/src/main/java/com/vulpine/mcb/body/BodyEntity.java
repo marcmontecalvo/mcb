@@ -136,7 +136,7 @@ final class BodyEntity {
     }
 
     /** One swing at full use; true when it was a crit (Player.canCriticalAttack's conditions). */
-    private static boolean strike(ServerPlayer player, LivingEntity target) {
+    static boolean strike(ServerPlayer player, LivingEntity target) {
         boolean crit = player.getAttackStrengthScale(0.5f) > CombatLogic.STRONG && falling(player) && critHere(player)
                 && !player.isSprinting();
         player.attack(target);

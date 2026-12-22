@@ -57,9 +57,9 @@ Status: `rec` recorded live and clean, `todo` not yet recorded, `ready` scenario
 | id | setup | measures | status |
 |---|---|---|---|
 | fall-3, fall-4, fall-5, fall-10 | drop heights 3, 4, 5, 10 (a 20 block drop kills the body, and a corpse drifts: lethal falls are left out; fall damage belongs with the health columns) onto stone | damage = height - 3 (health delta), fall tick count | rec |
-| fall-armor | iron boots / helmet + Feather Falling IV boots, drop 10 | armor and enchant reduction | todo |
-| fall-resistance | Resistance II drop 10 | reduction | todo |
-| fall-jump-boost | Jump Boost II drop 7 | +2 safe | todo |
+| fall-armor | iron boots / helmet + Feather Falling IV boots, drop 10 | armor and enchant reduction | rec |
+| fall-resistance | Resistance II drop 10 | reduction | rec |
+| fall-jump-boost | Jump Boost II drop 7 | +2 safe | rec |
 | fall-water-1, fall-water-3, fall-water-20 | water 1, 3 deep under a 20 drop | no damage, deceleration in water | rec |
 | fall-slime | slime floor, drop 10, sneak and no sneak | bounce velocities, no damage | rec (with and without sneak) |
 | fall-hay, fall-honey, fall-cobweb, fall-powder-snow, fall-scaffolding, fall-vine, fall-ladder, fall-berries | each block, drop 8 | damage multiplier or cancel | rec |

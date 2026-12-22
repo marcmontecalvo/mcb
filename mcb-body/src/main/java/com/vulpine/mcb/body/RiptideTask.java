@@ -24,9 +24,11 @@ final class RiptideTask implements BodyEntity.Task {
     private double peak;
     private int ticks, spinTicks;
     private float yaw;
+    private final AirStrike strike;
+    private boolean forward;
 
-    private RiptideTask(long sequence, int level, float healthBefore, double startY, float yaw) {
-        this.sequence = sequence; this.level = level; this.healthBefore = healthBefore; this.startY = startY; this.yaw = yaw;
+    private RiptideTask(long sequence, int level, float healthBefore, double startY, float yaw, AirStrike strike) {
+        this.strike = strike; this.sequence = sequence; this.level = level; this.healthBefore = healthBefore; this.startY = startY; this.yaw = yaw;
     }
 
     static int level(ServerPlayer player, ItemStack trident) {
@@ -41,7 +43,8 @@ final class RiptideTask implements BodyEntity.Task {
         var why = RiptideLogic.refuse(trident != null, level, player.isInWaterOrRain());
         if (why != null) throw new BodyActions.Fail(why);
         if (BodyEntity.carried(player, DiveTask.MACE) == null) throw new BodyActions.Fail("no_mace");
-        return new RiptideTask(sequence, level, player.getHealth(), player.getY(), player.getYRot());
+        return new RiptideTask(sequence, level, player.getHealth(), player.getY(), player.getYRot(),
+                AirStrike.of(player, request, player.getX(), player.getZ()));
     }
 
     @Override public String name() { return "riptide"; }
@@ -55,7 +58,12 @@ final class RiptideTask implements BodyEntity.Task {
         var step = launch.next(view);
         switch (launch.phase()) {
             case GIVEN_UP -> { return launch.why(); }
-            case DONE -> { return player.onGround() || player.isInWater() ? "done" : null; }
+            case DONE -> {
+                if (strike == null) return player.onGround() || player.isInWater() ? "done" : null;
+                boolean down = strike.step(player);
+                forward = strike.forward() > 0;
+                return down || player.onGround() ? "done" : null;
+            }
             default -> { }
         }
         if (!Float.isNaN(step.pitch())) BodyBuild.aim(player, yaw, step.pitch());
@@ -67,6 +75,12 @@ final class RiptideTask implements BodyEntity.Task {
         return null;
     }
 
+    @Override public BodyRuntime.Controls controls(ServerPlayer player, int tick) {
+        if (!forward) return null;
+        return new BodyRuntime.Controls("native-riptide", tick, tick, tick + 2, 2, 1, 0, 0, 0, false,
+                false, false, false, false, false, false, player.getInventory().getSelectedSlot());
+    }
+
     @Override public Map<String, Object> result(ServerPlayer player) {
         var out = new LinkedHashMap<String, Object>();
         out.put("level", level);
@@ -74,6 +88,7 @@ final class RiptideTask implements BodyEntity.Task {
         out.put("spin_ticks", spinTicks);
         out.put("ticks", ticks);
         out.put("health_lost", Math.round((healthBefore - player.getHealth()) * 10) / 10.0);
+        if (strike != null) strike.report(out);
         return out;
     }
 

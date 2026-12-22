@@ -133,12 +133,12 @@ public final class MoveReplay {
     /** A scene's worn items, effects and food, the way the live recorder put them on the body. */
     private static void apply(PlayerPhysics body, MoveScript.Setup setup) {
         body.gliding().equipElytra(setup.elytra());
-        body.potions().depthStrider(setup.depthStrider());
         body.soulSpeed(setup.soulSpeed());
         body.swiftSneak(setup.swiftSneak());
         body.food(setup.food() == 0 ? 20 : setup.food());
         body.crawling(setup.crawling());
         body.fallDistance(setup.fallDistance());
+        body.potions().depthStrider(setup.depthStrider());
         var effects = setup.effects() == null ? Map.<String, Integer>of() : setup.effects();
         effects.forEach((name, amplifier) -> {
             switch (name) {
