@@ -1163,7 +1163,7 @@ def arena_live(*, client=None, root: Path = ROOT) -> dict:
                 "food": None,
                 "inventory": None,
             }
-            if p.get("fake") is True:
+            if row["bot"]:
                 try:
                     state = client.transport.get(f"/state?body={p['name']}")
                 except ArenaError:

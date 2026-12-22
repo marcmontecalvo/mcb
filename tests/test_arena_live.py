@@ -122,3 +122,19 @@ def test_a_malformed_state_is_tolerated(state):
 def test_a_player_name_that_cannot_join_a_match_is_left_out():
     answer = live(Bridge([player(".Bedrock"), player("Ann")]))
     assert [p["name"] for p in answer["players"]] == ["Ann"]
+
+
+def test_a_bot_the_name_book_knows_is_read_even_when_the_server_does_not_flag_it(
+    monkeypatch,
+):
+    class Names:
+        def is_bot(self, name):
+            return name == "MCBot"
+
+    monkeypatch.setattr(pr, "bot_names", lambda *a, **k: Names())
+    bridge = Bridge(
+        [player("MCBot", fake=False)], {"MCBot": {"health": 14.0, "food": 18}}
+    )
+    bot = live(bridge)["players"][0]
+    assert bot["bot"] is True and bot["health"] == 14.0 and bot["food"] == 18
+    assert "/state?body=MCBot" in bridge.asked
