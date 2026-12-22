@@ -76,11 +76,82 @@ def falls():
         },
         WALK40,
     )
+    out["fall-water-20"] = on(
+        {
+            "place": pit(20, "minecraft:stone")
+            + box("minecraft:water", (-1, 1), (-20, -1), (3, 5))
+        },
+        [hold(IDLE), hold(30, forward=1), hold(60)],
+    )
+    # A honey side while falling: the shaft's far wall is honey, the body sprints into it.
+    out["honey-wall-slide"] = on(
+        {
+            "place": pit(8, "minecraft:stone", 3, 4)
+            + box("minecraft:honey_block", (-1, 1), (-8, -1), (5, 5))
+        },
+        [hold(IDLE), hold(30, forward=1, sprint=True), hold(30)],
+    )
+    # Ladders fill the shaft's far column: the body falls onto them, grabs and holds on.
+    out["fall-ladder"] = on(
+        {
+            "place": pit(8, "minecraft:stone", 3, 4)
+            + box("minecraft:stone", (0, 0), (-9, 0), (5, 5))
+            + [cell("minecraft:ladder[facing=north]", 0, y, 4) for y in range(-8, 0)]
+        },
+        [hold(IDLE), hold(40, forward=1), hold(40)],
+    )
     return out
 
 
 def fluids():
     out = {}
+    # A sealed channel with explicit flow levels: the recorded world is a start-of-run snapshot, so water
+    # that would spread during play must already be placed, and the walls keep it from spreading elsewhere.
+    channel = (
+        box("minecraft:stone", (-1, -1), (0, 1), (-3, 6))
+        + box("minecraft:stone", (1, 1), (0, 1), (-3, 6))
+        + box("minecraft:stone", (0, 0), (0, 1), (-3, -3))
+        + box("minecraft:stone", (0, 0), (0, 1), (6, 6))
+    )
+    # flows toward +z: the source at z=-2, one level thinner every cell
+    out["flowing-water-with"] = on(
+        {
+            "place": channel
+            + [cell("minecraft:water", 0, 0, -2)]
+            + [cell(f"minecraft:water[level={z + 2}]", 0, 0, z) for z in range(-1, 6)]
+        },
+        [hold(50), hold(60, forward=1), hold(IDLE)],
+    )
+    # flows toward -z: the source at z=5
+    out["flowing-water-against"] = on(
+        {
+            "place": channel
+            + [cell("minecraft:water", 0, 0, 5)]
+            # source outward: a flowing cell placed before its feeder drains on the first fluid tick
+            + [
+                cell(f"minecraft:water[level={5 - z}]", 0, 0, z)
+                for z in range(4, -3, -1)
+            ]
+        },
+        [hold(50), hold(60, forward=1), hold(IDLE)],
+    )
+    # The body starts inside a pool with a stone ceiling two cells over the floor: eyes under water.
+    out["water-eyes-under"] = on(
+        {
+            "place": box("minecraft:stone", (-3, 3), (-4, -4), (-2, 9))
+            + box("minecraft:stone", (-3, 3), (2, 2), (-2, 9))
+            + box("minecraft:stone", (-3, -3), (-3, 1), (-2, 9))
+            + box("minecraft:stone", (3, 3), (-3, 1), (-2, 9))
+            + box("minecraft:stone", (-2, 2), (-3, 1), (-2, -2))
+            + box("minecraft:stone", (-2, 2), (-3, 1), (9, 9))
+            + box("minecraft:water", (-2, 2), (-3, 1), (-1, 8))
+        },
+        [hold(IDLE), hold(40, forward=1), hold(30, jump=True), hold(IDLE)],
+    )
+    out["powder-snow-out"] = on(
+        {"place": box("minecraft:powder_snow", (-1, 1), (-3, 0), (-1, 3))},
+        [hold(IDLE), hold(40, forward=1, jump=True), hold(IDLE)],
+    )
     out["water-walk-in"] = on(
         {"place": pool(3)}, [hold(IDLE), hold(60, forward=1), hold(IDLE)]
     )

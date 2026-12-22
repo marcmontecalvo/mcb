@@ -110,13 +110,14 @@ final class BlockEffects {
         PhysicsWorld world = body.world();
         double ax = 0, ay = 0, az = 0;
         int count = 0;
-        for (int x = floor(box.minX()); x <= floor(box.maxX()); x++) {
+        double depth = 0; // the game keeps one running maximum across the cells it visits (x, then y, then z)
+        for (int z = floor(box.minZ()); z <= floor(box.maxZ()); z++) {
             for (int y = floor(box.minY()); y <= floor(box.maxY()); y++) {
-                for (int z = floor(box.minZ()); z <= floor(box.maxZ()); z++) {
+                for (int x = floor(box.minX()); x <= floor(box.maxX()); x++) {
                     double height = lava ? world.lavaSurface(x, y, z) : world.waterSurface(x, y, z);
                     if (height <= 0 || y + height < box.minY()) continue;
                     double[] flow = world.fluidFlow(x, y, z, lava);
-                    double depth = y + height - box.minY();
+                    depth = Math.max(y + height - body.box().minY(), depth);
                     double scale = depth < .4 ? depth : 1;
                     ax += flow[0] * scale;
                     ay += flow[1] * scale;
