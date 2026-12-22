@@ -528,7 +528,7 @@ final class BodyEntity {
             forward = 0; jump = false; sprint = false;
             lastPos = tellMove(player, lastPos);
             account(player);
-            String end = FightLogic.endReason(player.getHealth(), params.floor(), ticks, params.maxTicks());
+            String end = FightLogic.endReason(player.getHealth(), params.floor(), ticks, params.maxTicks(), flying != null);
             if (end != null) return end;
             var candidates = new java.util.ArrayList<FightLogic.Mob>();
             var entities = new java.util.HashMap<String, LivingEntity>();
@@ -1504,7 +1504,14 @@ final class BodyEntity {
                 var log = new java.util.ArrayList<>(flights.stream().map(SmashFlight::row).toList());
                 if (neverLaunched != null) log.add(neverLaunched);
                 if (!log.isEmpty()) out.put("smash_log", log);
-                if (!flyLog.isEmpty()) out.put("fly_log", flyLog);
+                var flown = new java.util.ArrayList<>(flyLog);
+                if (flying != null && flyStrike != null && flown.size() < FLEE_LOG) {  // the fight ended mid-flight: say so, the flight never got to
+                    var row = new LinkedHashMap<String, Object>();
+                    row.put("ended", "interrupted");
+                    flyStrike.report(row);
+                    flown.add(row);
+                }
+                if (!flown.isEmpty()) out.put("fly_log", flown);
             }
             if (requested != null) {
                 out.put("killed", kills.has(requested.toString()));

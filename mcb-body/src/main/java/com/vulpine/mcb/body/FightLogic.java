@@ -154,8 +154,13 @@ final class FightLogic {
 
     /** End reason before acting this tick, or null to carry on. ticks counts this tick. */
     static String endReason(double health, int floor, int ticks, int maxTicks) {
+        return endReason(health, floor, ticks, maxTicks, false);
+    }
+
+    /** As above; a body mid-flight (a dive or riptide launch) outlasts the clock so the strike it climbed for lands. */
+    static String endReason(double health, int floor, int ticks, int maxTicks, boolean inFlight) {
         if (health <= floor) return "low_health";
-        if (ticks > maxTicks) return "timeout";
+        if (ticks > maxTicks && !inFlight) return "timeout";
         return null;
     }
 
