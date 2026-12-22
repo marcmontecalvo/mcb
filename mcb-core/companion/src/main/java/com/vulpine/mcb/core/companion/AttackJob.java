@@ -829,7 +829,7 @@ public final class AttackJob implements Job {
         return best == null ? null : best.name();
     }
 
-    /** The foes the medic weighs: the match's, or the hostiles in sight and the player being fought. */
+    /** The foes the medic weighs: the match's, or the hostiles in sight and the one being fought (a player, a boss). */
     private List<Foe> foes(List<Entity> seen, MatchView match, Victim found) {
         List<Foe> out = new ArrayList<>();
         if (arena != null) {
@@ -840,7 +840,7 @@ public final class AttackJob implements Job {
             return out;
         }
         for (Entity e : seen) {
-            if (Profiles.HOSTILE.contains(e.type()) || (playerTarget && e.uuid().equals(found.uuid()))) out.add(Foe.of(e));
+            if (Profiles.HOSTILE.contains(e.type()) || (found.uuid() != null && e.uuid().equals(found.uuid()))) out.add(Foe.of(e));
         }
         return out;
     }

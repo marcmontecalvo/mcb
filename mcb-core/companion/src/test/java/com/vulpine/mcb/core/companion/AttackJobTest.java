@@ -758,6 +758,24 @@ class AttackJobTest {
     }
 
     @Test
+    void aBossFighterHurtUnderFireReachesForTheGoldenAppleNotTheBeef() {
+        rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
+        bot.inventory(new Inventory(Map.of(SWORD, 1, BOW, 1, ARROW, 64, M + "golden_apple", 4, M + "cooked_beef", 8), 20,
+            Map.of(), List.of(new Inventory.Stack(0, SWORD, 1), new Inventory.Stack(1, BOW, 1),
+                new Inventory.Stack(2, ARROW, 64), new Inventory.Stack(3, M + "golden_apple", 4),
+                new Inventory.Stack(4, M + "cooked_beef", 8))));
+        bot.vitals(new Vitals(6, 20, 18, 0));
+        fights.add(kill());
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "wither"));
+        payload.put("boss", true);
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 10; i++) rig.tick();
+        var meals = bot.calls().stream().filter(c -> c.op().equals("eat")).toList();
+        assertFalse(meals.isEmpty());
+        assertEquals(M + "golden_apple", meals.getFirst().args().getFirst());
+    }
+
+    @Test
     void aRecoveredBossFighterGoesBackIn() {
         rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
         bot.inventory(bowAndSword());
