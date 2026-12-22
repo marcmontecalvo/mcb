@@ -81,4 +81,22 @@ class BossPlanTest {
     void dragonWithABowSnipes() {
         assertEquals(Style.SNIPE, Tactics.bossTactic(DRAGON, 1.0, inv(64, "bow"), false).tactic().style());
     }
+
+    @Test
+    void aWitherIsWaitedOutWhileItBuildsAndTheDragonIsNot() {
+        assertTrue(BossPlan.holding(M + "wither", 0));
+        assertTrue(BossPlan.holding(M + "wither", BossPlan.HOLD_TICKS - 1));
+        assertFalse(BossPlan.holding(M + "wither", BossPlan.HOLD_TICKS));
+        assertFalse(BossPlan.holding(M + "ender_dragon", 0));
+        assertFalse(BossPlan.holding(M + "wither", -1));
+    }
+
+    @Test
+    void theHoldOutlastsTheBuildAndKeepsClearOfItsBlast() {
+        assertTrue(BossPlan.HOLD_TICKS > BossPlan.BUILD_TICKS);
+        assertTrue(BossPlan.SAFE_DISTANCE >= 14);
+        assertTrue(BossPlan.tooClose(M + "wither", 10));
+        assertFalse(BossPlan.tooClose(M + "wither", BossPlan.SAFE_DISTANCE));
+        assertFalse(BossPlan.tooClose(M + "ender_dragon", 1));
+    }
 }

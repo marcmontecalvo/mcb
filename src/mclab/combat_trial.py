@@ -979,6 +979,7 @@ def _ordered_row(client, bots, head, cell, started, timeout, clock) -> dict:
         **base, "end": out["end"], "killed": out["killed"], "seconds": out["seconds"],
         "ttk_s": out["seconds"] if out["killed"] else None, **sums, "bots": rows,
         "deaths": sum(1 for r in rows if r["died"]), "fail_reason": out["error"],
+        "jobs": out["jobs"],
     }  # fmt: skip
     if not row["killed"]:
         row["cleanup"] = _cleanup(client)

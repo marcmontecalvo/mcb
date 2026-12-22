@@ -730,6 +730,19 @@ class AttackJobTest {
     }
 
     @Test
+    void aBuildingWitherIsWaitedOutNotFought() {
+        rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
+        bot.inventory(bowAndSword());
+        fights.add(kill());
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "wither"));
+        payload.put("boss", true);
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 20; i++) rig.tick();
+        assertTrue(orders().isEmpty());
+        assertEquals("attacking", rig.state().get("stage"));
+    }
+
+    @Test
     void aBossOrderNamesOnlyAPlannedBoss() {
         rig.seen.add(foe("w1", M + "warden", 3.5));
         Map<String, Object> payload = new HashMap<>(target("mob", M + "warden"));

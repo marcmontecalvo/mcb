@@ -106,6 +106,8 @@ public final class AttackJob implements Job {
     static final double FLANK_OFFSET = 5.0;
     /** How far the body sees entities (its sensor). */
     static final double SENSE_RADIUS = 8;
+    /** A planned boss fight sees as far as the fight reaches: a wither is held 10+ blocks off while it builds. */
+    static final double BOSS_SENSE_RADIUS = FIGHT_RADIUS_MAX;
     /** A roster person this close to an entity of no body is that entity. */
     static final double NAME_RADIUS = 1.5;
     static final String STEP = "job_step";
@@ -134,6 +136,8 @@ public final class AttackJob implements Job {
     private final String weapon;
     /** The operator ordered a planned boss fight (BossPlan): only then is a wither or a dragon fought at all. */
     private final boolean boss;
+    /** The tick a planned boss was first seen (-1 before): a wither is waited out from then, see {@link BossPlan#holding}. */
+    private long bossSeenAt = -1;
 
     private Body body;
     /** The body's player name: how matches and the roster list it (the fleet's "default" body plays as MCBot). */
@@ -515,6 +519,18 @@ public final class AttackJob implements Job {
         detail = String.format(Locale.ROOT, "%s, %.0f blocks away", arena != null ? found.label() : label, distance)
             + (found.seen() ? "" : " (out of sight)");
         double closing = closing(distance);
+        if (boss && BossPlan.has(found.type())) {
+            if (bossSeenAt < 0) bossSeenAt = tick;
+            if (BossPlan.holding(found.type(), tick - bossSeenAt)) {
+                if (BossPlan.tooClose(found.type(), distance)) {
+                    approach(clearOf(here, found.at()), 2, false);
+                } else {
+                    detail = "waiting out the " + label + " build, " + String.format(Locale.ROOT, "%.0f", distance) + " blocks away";
+                    waitUntil = tick + WAIT_TICKS;
+                }
+                return;
+            }
+        }
         if (distance > CHASE_DISTANCE || (arena == null && !found.seen())) {
             if (hop(found, distance, closing, floor, inventory)) return;
             approach(feet(found.at()), WALK_RADIUS, true);
@@ -768,7 +784,7 @@ public final class AttackJob implements Job {
 
     private List<Entity> sensed(Pose pose) {
         List<Entity> out = new ArrayList<>();
-        for (Entity e : context.entities().near(pose.x(), pose.y(), pose.z(), SENSE_RADIUS)) {
+        for (Entity e : context.entities().near(pose.x(), pose.y(), pose.z(), boss ? BOSS_SENSE_RADIUS : SENSE_RADIUS)) {
             if (!body.id().equals(e.bodyId())) out.add(e);
         }
         return out;
@@ -823,6 +839,20 @@ public final class AttackJob implements Job {
         if (ally != null) return ally;
         Cell at = directive.position();
         return at == null ? null : new Point(at.x(), at.y(), at.z());
+    }
+
+    /** A cell past a building boss's blast, straight back from it along the line from the boss to the body. */
+    private static Cell clearOf(Point here, Point boss) {
+        double dx = here.x() - boss.x();
+        double dz = here.z() - boss.z();
+        double len = Math.hypot(dx, dz);
+        if (len < 1e-6) {
+            dx = -1;
+            dz = 0;
+            len = 1;
+        }
+        double want = BossPlan.SAFE_DISTANCE + 3;
+        return feet(new Point(boss.x() + dx / len * want, here.y(), boss.z() + dz / len * want));
     }
 
     private static Cell feet(Point p) {

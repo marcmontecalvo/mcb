@@ -18,6 +18,13 @@ public final class BossPlan {
     /** What the bot does against the boss now. */
     public enum Phase { RANGED, MELEE }
 
+    /** Ticks a wither is invulnerable while it builds; its completion blast then reaches about 14 blocks. */
+    public static final int BUILD_TICKS = 220;
+    /** How long a wither is waited out from first sight: the build plus a margin for the blast. */
+    public static final int HOLD_TICKS = BUILD_TICKS + 60;
+    /** Distance kept from a building wither: past the blast's reach (power 7 hurts to about 14 blocks). */
+    public static final double SAFE_DISTANCE = 16.0;
+
     private BossPlan() {
     }
 
@@ -33,5 +40,15 @@ public final class BossPlan {
     public static Phase phase(String type, double healthFraction) {
         if ("minecraft:wither".equals(type) && healthFraction >= 0 && healthFraction <= WITHER_POWERED) return Phase.MELEE;
         return Phase.RANGED;
+    }
+
+    /** Whether a boss is still building (waited out, not fought) this many ticks after it was first seen. */
+    public static boolean holding(String type, long sinceSeen) {
+        return "minecraft:wither".equals(type) && sinceSeen >= 0 && sinceSeen < HOLD_TICKS;
+    }
+
+    /** Whether a body this far from a building boss stands inside its blast. */
+    public static boolean tooClose(String type, double distance) {
+        return "minecraft:wither".equals(type) && distance < SAFE_DISTANCE;
     }
 }
