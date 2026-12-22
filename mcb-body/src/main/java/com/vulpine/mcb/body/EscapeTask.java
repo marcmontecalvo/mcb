@@ -133,6 +133,9 @@ final class EscapeTask implements BodyEntity.Task {
         return null;
     }
 
+    /** After the pearl is thrown the landing is a teleport: the settling that follows is its own arrival, not a lost body. */
+    @Override public boolean teleports() { return pearled; }
+
     private static boolean footing(ServerPlayer player) {
         return EscapeLogic.footing(player.onGround(), player.isInWater(), player.isInPowderSnow, player.onClimbable());
     }
@@ -263,6 +266,7 @@ final class EscapeTask implements BodyEntity.Task {
         out.put("distance", Math.hypot(player.getX() - startX, player.getZ() - startZ));
         out.put("nearest", Double.isFinite(nearest) ? nearest : null);
         out.put("health", player.getHealth());
+        if (params.pearl()) out.put("pearled", pearled);
         if (params.glide()) {
             out.put("glided", lifted != null && liftWhy == null);
             if (liftWhy != null) out.put("glide_why", liftWhy);

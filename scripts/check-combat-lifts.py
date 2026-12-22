@@ -573,6 +573,94 @@ def pearl_close_rows(bridge):
     return rows
 
 
+def _scene(bridge, pearls, mob_x, awake, *, walled=False):
+    """A cleared floor at HOME with the guard off, ``pearls`` held and a husk ``mob_x`` blocks east.
+
+    walled: the body sits in a stone box (a 3x3 room, four high, roofed), so no throw can land farther along.
+    """
+    if not bridge.http("/state").get("body"):
+        spawn_ready(bridge)
+    kit(bridge, at=list(HOME), home=True, clear=[24, 16, 24])
+    bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+    jobs_client.defense_stop(bridge)
+    jobs_client.defense_set(bridge, enabled=False)
+    bridge.ticks(
+        210
+    )  # a stopped body rests from defending; nothing of the last row still runs
+    if walled:
+        box = [
+            (x, y, z)
+            for x in range(-2, 3)
+            for z in range(-2, 3)
+            for y in range(0, 6)
+            if (max(abs(x), abs(z)) == 2 and y < 5) or (y == 5)
+        ]
+        lay(bridge, box, STONE)
+    if pearls:
+        give(bridge, [{"item": "minecraft:ender_pearl", "count": pearls}])
+        bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+    kit(bridge, summon=[{"entity": HUSK, "offset": [mob_x, 0, 0], "awake": awake}])
+    bridge.ticks(10)
+    bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+
+
+def _rest(bridge):
+    try:
+        kit(bridge, clear=[24, 16, 24])
+        jobs_client.defense_set(bridge, floor_health=6, enabled=True)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def pearl_edge_rows(bridge):
+    """The pearl's other doors.
+
+    pearl escape: the ``escape`` op with a pearl held, an awake husk 4 blocks off; the throw lands the body away and the
+    escape must go on (done, not ``body_not_ready``), ``pearled`` set.
+    no landing: ``pearl_close`` from inside a roofed stone box, a husk 26 off; refused ``no_landing`` with no throw.
+    """
+    rows = []
+    for name in ("pearl escape", "pearl close no landing"):
+        escape = name == "pearl escape"
+        try:
+            _scene(bridge, 2, 4 if escape else 26, escape, walled=not escape)
+            if escape:
+                got = call(
+                    bridge,
+                    "escape",
+                    timeout=60,
+                    radius=16,
+                    clear=12,
+                    max_ticks=200,
+                    pearl=True,
+                )
+            else:
+                got = call(
+                    bridge, "pearl_close", timeout=60, x=HOME[0] + 26.5, z=HOME[2] + 0.5
+                )
+        except Exception as error:  # noqa: BLE001 - a failed row must not end the check
+            rows.append({"case": name, "pass": False, "detail": f"bot lost: {error}"})
+            continue
+        finally:
+            _rest(bridge)
+        if escape:
+            ok = (
+                got["type"] == "escape_done"
+                and got.get("pearled") is True
+                and got.get("distance", 0) >= 8
+            )
+        else:
+            ok = got["type"] != "pearl_close_done" and "no_landing" in str(got)
+        rows.append(
+            {
+                "case": name,
+                "pass": ok,
+                "detail": f"{got['type']}: { {k: v for k, v in got.items() if k not in ('inventory', 'trace')} }",
+            }
+        )
+    return rows
+
+
 def _escape_ended(bridge, mark):
     return any(
         e["type"] in ("escape_done", "escape_failed") for e in bridge.events[mark:]
@@ -690,6 +778,8 @@ def main():
                 rows += glide_rows(bridge)
             if only == "pearl-close":
                 rows += pearl_close_rows(bridge)
+            if only == "pearl-edge":
+                rows += pearl_edge_rows(bridge)
             if only == "glide-escape":
                 rows += glide_escape_rows(bridge)
             if only in ("riptide-fight", "dive-fight"):

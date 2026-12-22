@@ -927,6 +927,8 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Flight numbers.** `Pearls.flight` follows the recorded pearl: it starts .1 under the eye, each tick takes gravity, then drag, then the hit check, and the body arrives at the pearl's position before that last step.
 - **Escape.** `Guard` chooses `Pearls.escape` at its three escape sites; `EscapeOrder.PEARLED` reaches the mod as `"pearl": true`, and `EscapeTask` throws (`PearlThrow` aims and times it). Not yet checked live (the MacBook thread runs the chase check); `Pearls.close` (gap crossing) is not wired.
 - The wind-jump into smash chain is already priced by `Tactics.smash`.
+- **Escape pearl settling (December 22).** After the pearl lands the body is `settling`; `EscapeTask` did not declare itself a teleport, so the runtime ended every pearl escape with `body_not_ready`. It now returns `teleports()` once pearled and reports `pearled` in its result. Live rows (`COMBAT_LIFT=pearl-edge`): a pearl escape from an awake husk 4 blocks away ends `escape_done` with `pearled` and 17.7 blocks of lead; `pearl_close` into a roofed box refuses with `no_landing`.
+- **Attack job and the pearl, live limit.** The attack job senses entities within 8 blocks, so a mob target farther than that ends `lost`; the pearl hop only fires for player and arena foes (positions come from the roster and the match). The single-body lab has no second player, so the hop is proven by `AttackJobTest` and the direct `pearl_close` rows, not by a live attack job.
 
 ## Wind-charge push and Wind Burst (December 21, combat slice 3b)
 
