@@ -381,7 +381,7 @@ their centre or the top of their box (`visible`), or always (`unoccluded`); dead
 not. `observation.awareness` is `{config, revision, sample_tick}`: `revision` is the
 episode, `sample_tick` the last tick the body sensed. The Oct 31 `sections-v1`
 transport and the 8/4 `visible_blocks` map are gone; `spawn` ignores a leftover
-`terrain_encoding` field. History: [AWARENESS_MODES.md](AWARENESS_MODES.md).
+`terrain_encoding` field.
 
 `policy_sample` records the observation each running server tick. Python records
 actions and apply times, errors and resources in JSONL and SQLite schema v1. A bounded 2304-record queue moves JSON

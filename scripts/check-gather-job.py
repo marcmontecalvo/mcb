@@ -58,8 +58,7 @@ GROUND = {
     "grass_block", "gravel", "podzol", "sand", "sandstone", "stone", "tuff",
 }  # fmt: skip
 DROP = 5  # drop_op: of a kitted stack of 16 cobblestone
-# Seed 42424242's wood is oak (at most 37 oak logs within 40 blocks of a chunk,
-# docs/ROADMAP_HISTORY_2026-11-15.md): 64 logs makes two bodies walk for them.
+# Seed 42424242's wood is oak (at most 37 oak logs within 40 blocks of a chunk): 64 logs makes two bodies walk for them.
 VEIN_KIT = [{"item": M + "stone_pickaxe", "count": 1}]
 CASES = {
     "stone_pickaxe": {"want": {"stone_pickaxe": 1}, "timeout": 300},

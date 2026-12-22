@@ -1,5 +1,9 @@
 # Implementation decisions
 
+Decisions in the order they were made; a later entry wins over an earlier one. The October and
+November proof files and plans that the older entries were based on are no longer in the tree;
+they are in git history (`git show 33cf79c6:docs/<name>`).
+
 ## Bootstrap boundary
 
 The handoff orders milestones and requires G0 (pinned server starts, human joins,
@@ -57,7 +61,7 @@ Do not expose evaluator manifests to decision backends.
 ## Qualified scope and next gates
 
 G1 is passed for `initial-c1-survival-v1`, frozen in
-`config/initial_body_profile.json` and reviewed in `G1_CAPABILITY_REVIEW.json`.
+`config/initial_body_profile.json`.
 The handoff permits leaving capabilities unqualified. The initial C1 profile
 covers movement, aiming, mining and pickup, supported by completed human
 walk/jump, strafe/release, terrain, sprint and view references plus native
@@ -91,7 +95,7 @@ attempts. Its causal chains, complete policy ticks and source/configuration hash
 were audited; earlier failed configurations remain in the report. Provider Choice/chat
 adapters have bounded requests/deadlines, zero retries and sanitized exchanges;
 Atom Qwen chat and hosted OpenRouter Jev have passed real probes and C1 live
-development attempts (see G4_LIVE_INTEGRATION.md). Local SystemOne and direct-scoring
+development attempts. Local SystemOne and direct-scoring
 candidates have now been screened and retained as failed tactical baselines.
 G4 remains open for broader actual-observation and controlled native model trials.
 Upstream jevtests files
@@ -108,8 +112,7 @@ with pending independent action labels. They are not synchronized demonstrations
 training and fresh holdout evaluation remain pending. The authorized hosted Jev
 experiment made 23 paid calls with settled usage of $0.000637602; the verified
 wallet/key cap is $1. Those are historical initial-call costs. Later screening and
-a follow-up C1 trial brought authenticated settled usage to $0.004860996, as
-recorded in G4_JEV_CURRENT_STACK_PROOF.json. See EXPERIMENT_QUEUE.md for current work.
+a follow-up C1 trial brought authenticated settled usage to $0.004860996.
 
 The broader synthetic useful-action screen contains 48 independently reviewed
 states in three option orders. Jev completed 144 cases with 141 correct, one wrong
@@ -118,7 +121,7 @@ deadline; it remains a partial comparison. Marc reports concurrent Hermes agents
 heavily use that service. Preserve the initial runner's admission failures as
 history; the corrected runner stops rather than consuming unadmitted cases.
 No native sensing, construction, calibration or full G4 pass follows from this
-screen. See G4_SCREENING.md and G4_SCREENING_PROOF.json.
+screen.
 
 Synchronous Python audit serialization interrupted motor renewal and exposed
 stale-action failures. Those scored batches are preserved. The event writer now
@@ -143,8 +146,7 @@ The local HTTP concurrency check uses fake model responses, and the full Python
 suite passes 274 tests. No real two-model Minecraft run or winning architecture
 is claimed. Free-form strategic plans, pickup interruption/resumption, later-course
 model navigation and combat require their own work and evidence. The original
-technical handoff and native body/physics profiles remain unchanged. See
-TANDEM_HARNESS_PROOF.json and HYBRID_ARCHITECTURE.md.
+technical handoff and native body/physics profiles remain unchanged.
 
 ## Navigation direction (October 28, 2026)
 
@@ -1640,7 +1642,7 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   its terrain fixtures, the knockback proof, the body's `limits: course` and the Python that drove them (`mclab
   course`, `mclab body`, `mclab experiments`, `mclab report`, `qualify`, `gates`, `courses`, `tactical`, `screening`,
   `navigation_runner` and the proof modules) go in one slice. Nothing in the companion, build, gather or arena work
-  used them. Their results and the G-gate documents (`docs/gates.json`, `G4_*`) stay as history.
+  used them. Their results stay on disk; the G-gate documents were removed on Dec 22 (#97) and are in git history.
 - **Q4 is gone.** The October gate requalify checked only the deleted harness, so the ladder is Q0–Q3. A change to
   `mcb-lab` runs the full Q2 battery plus `scripts/check-natural-reporting.py`.
 - **The lab world is Java.** mcb-lab `LabWorld` builds the platform the courses stood on at server start, from

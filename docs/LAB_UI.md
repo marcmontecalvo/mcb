@@ -431,8 +431,6 @@ Log activity is not proof that a build is still working: an inspection may keep
 the log active after the result is recorded. The dashboard has no reliable
 inspection-wait marker or graceful finish control. Cache versions that cannot be
 recomputed after log pruning are shown as unavailable rather than current stats.
-The metric inventory and audit limitations are in [DASHBOARD_BUILD_REVIEW.md](DASHBOARD_BUILD_REVIEW.md).
-
 ### Legacy dashboard: progress hook
 
 `src/mclab/companion_progress.py`: `write_progress(folder, job=None, stage=None,
