@@ -104,6 +104,48 @@ public final class Scenes {
         return scene(world, self, vitals, healthFloor, knowledge, table, extra, gear.fallProtection());
     }
 
+    /**
+     * Whether a dry body should walk into water before the fight: it carries the whole Riptide kit (a Riptide trident, the
+     * mace it opens a smash for and the bucket for the landing) outside the Nether, and a Riptide throw goes nowhere on dry
+     * land. {@link #base(WorldView, Cell, Vitals, double, Burrow.Knowledge, WindLift, Inventory, Gear)} offers the launch only
+     * to a body already wet, so without this step nothing ever puts a diver in the pool.
+     */
+    public static boolean wading(Inventory inventory, Gear gear) {
+        return !gear.wet() && !NETHER.equals(gear.dimension()) && inventory.count(WATER_BUCKET) > 0 && inventory.count(Weapons.MACE) > 0 && riptideLevel(inventory) > 0;
+    }
+
+    /**
+     * The water surface nearest {@code self} within {@code radius} blocks: a water cell, from two below the body's feet to
+     * its feet, with air over it (a roofed or buried pool has no room to launch from). Null when there is none or the world
+     * there is not loaded.
+     */
+    public static Cell nearestWater(WorldView world, Cell self, int radius) {
+        Cell best = null;
+        long bestDistance = Long.MAX_VALUE;
+        for (int dx = -radius; dx <= radius; dx++) {
+            for (int dz = -radius; dz <= radius; dz++) {
+                long distance = (long) dx * dx + (long) dz * dz;
+                if (distance > (long) radius * radius || distance >= bestDistance) continue;
+                for (int y = self.y(); y >= self.y() - 2; y--) {
+                    Cell at = new Cell(self.x() + dx, y, self.z() + dz);
+                    if (!water(world.state(at)) || !air(world.state(new Cell(at.x(), y + 1, at.z())))) continue;
+                    best = at;
+                    bestDistance = distance;
+                    break;
+                }
+            }
+        }
+        return best;
+    }
+
+    private static boolean water(String state) {
+        return state != null && (state.startsWith("minecraft:water") || state.startsWith("minecraft:flowing_water"));
+    }
+
+    private static boolean air(String state) {
+        return state != null && (state.equals("minecraft:air") || state.equals("minecraft:cave_air"));
+    }
+
     private static int riptideLevel(Inventory inventory) {
         int best = 0;
         for (Inventory.Stack stack : inventory.stacks()) {
