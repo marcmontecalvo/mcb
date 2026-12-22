@@ -114,7 +114,7 @@ class KitValidatorTest {
     @ValueSource(strings = {
             "minecraft:enchanted_golden_apple", "minecraft:lava_bucket", "minecraft:water_bucket",
             "minecraft:flint_and_steel", "minecraft:fire_charge", "minecraft:tnt", "minecraft:end_crystal",
-            "minecraft:ender_pearl", "minecraft:chorus_fruit", "minecraft:command_block", "minecraft:bedrock",
+            "minecraft:chorus_fruit", "minecraft:command_block", "minecraft:bedrock",
             "minecraft:barrier", "minecraft:diamond_pickaxe", "iron_sword", "/give @s diamond_sword"})
     void griefEscapeAndCreativeItemsAreNotInTheCatalog(String item) {
         assertIllegal(withItem("{\"item\":\"" + item + "\",\"count\":1}"));

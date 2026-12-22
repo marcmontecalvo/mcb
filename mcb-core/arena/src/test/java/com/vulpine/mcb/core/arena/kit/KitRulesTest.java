@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.arena.kit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.ArrayList;
@@ -129,5 +130,30 @@ class KitRulesTest {
                 Limits.GIVE_LIST);
         assertEquals("item_not_allowed", issues.get(0).code());
         assertTrue(issues.stream().anyMatch(i -> i.code().equals("kit_cap_exceeded")));
+    }
+
+    @Test
+    void rocketsAndPearlsAreCountedByTheirOwnCaps() {
+        var ok = List.of(give("minecraft:elytra", 1), give("minecraft:firework_rocket", 64),
+                give("minecraft:ender_pearl", 16), give("minecraft:wind_charge", 16));
+        assertTrue(KitRules.check(ok, Limits.LIBRARY).isEmpty(), KitRules.check(ok, Limits.LIBRARY).toString());
+        assertEquals("kit_cap_exceeded", firstCode(List.of(give("minecraft:ender_pearl", 17))));
+        assertEquals("kit_cap_exceeded", firstCode(List.of(give("minecraft:firework_rocket", 65))));
+        var twoStacks = List.of(give("minecraft:ender_pearl", 16), give("minecraft:ender_pearl", 8));
+        assertFalse(KitRules.check(twoStacks, Limits.LIBRARY).isEmpty(), "more than 16 pearls in all");
+        var charges = List.of(give("minecraft:wind_charge", 16), give("minecraft:ender_pearl", 16));
+        assertTrue(KitRules.check(charges, Limits.LIBRARY).isEmpty(), "pearls no longer count as wind charges");
+    }
+
+    @Test
+    void anElytraTakesTheChestSlotAndOnlyDurabilityEnchants() {
+        var clash = List.of(give("minecraft:elytra", 1), give("minecraft:netherite_chestplate", 1));
+        assertEquals("kit_cap_exceeded", firstCode(clash));
+        var good = List.of(give("minecraft:elytra", 1, Map.of("minecraft:unbreaking", 3, "minecraft:mending", 1)));
+        assertTrue(KitRules.check(good, Limits.LIBRARY).isEmpty());
+        var bad = List.of(give("minecraft:elytra", 1, Map.of("minecraft:protection", 4)));
+        assertFalse(KitRules.check(bad, Limits.LIBRARY).isEmpty());
+        var lunge = List.of(give("minecraft:netherite_spear", 1, Map.of("minecraft:lunge", 3, "minecraft:sharpness", 5)));
+        assertTrue(KitRules.check(lunge, Limits.LIBRARY).isEmpty());
     }
 }

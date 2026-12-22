@@ -33,6 +33,8 @@ public final class KitRules {
         int goldenApples = 0;
         int potions = 0;
         int windCharges = 0;
+        int rockets = 0;
+        int pearls = 0;
         int slots = 0;
         var armorSlots = new HashSet<String>();
         var offhandCounts = new HashMap<String, Integer>();
@@ -67,7 +69,13 @@ public final class KitRules {
                     else food += entry.count();
                 }
                 case "potion" -> potions += entry.count();
-                case "utility" -> windCharges += entry.count();
+                case "utility" -> {
+                    switch (item.category()) {
+                        case "firework_rocket" -> rockets += entry.count();
+                        case "ender_pearl" -> pearls += entry.count();
+                        default -> windCharges += entry.count();
+                    }
+                }
                 default -> { }
             }
         }
@@ -81,6 +89,9 @@ public final class KitRules {
         cap(issues, potions > limits.maxPotions(), "Kits may carry at most " + limits.maxPotions() + " potions");
         cap(issues, windCharges > limits.maxWindCharges(),
                 "Kits may carry at most " + limits.maxWindCharges() + " wind charges");
+        cap(issues, rockets > limits.maxFireworkRockets(),
+                "Kits may carry at most " + limits.maxFireworkRockets() + " firework rockets");
+        cap(issues, pearls > limits.maxEnderPearls(), "Kits may carry at most " + limits.maxEnderPearls() + " ender pearls");
         cap(issues, limits.countSlots() && slots > limits.maxGive(),
                 "The kit needs " + slots + " inventory slots; the most is " + limits.maxGive());
         return issues;
@@ -95,7 +106,11 @@ public final class KitRules {
         return switch (item.group()) {
             case "ammo" -> limits.ammoEntryMax();
             case "potion" -> limits.potionEntryMax();
-            case "utility" -> limits.windChargeEntryMax();
+            case "utility" -> switch (item.category()) {
+                case "firework_rocket" -> Math.min(item.maxStack(), limits.maxFireworkRockets());
+                case "ender_pearl" -> Math.min(item.maxStack(), limits.maxEnderPearls());
+                default -> limits.windChargeEntryMax();
+            };
             case "food" -> item.category().equals("golden_apple") ? limits.goldenAppleEntryMax() : limits.foodEntryMax();
             default -> 1;
         };
