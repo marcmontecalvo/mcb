@@ -55,13 +55,17 @@ final class BlockEffects {
         return 1;
     }
 
+    /** What Soul Speed adds to the walking speed attribute on soul blocks: a float amount, like the game's modifier. */
+    double speedBonus() {
+        return soulSpeed > 0 && SOUL_SPEED_BLOCKS.contains(under()) ? .0405f + .0105f * (soulSpeed - 1) : 0;
+    }
+
     /**
      * The speed a body on the ground accelerates by: the game scales it by the block's grip (slippery floors give less push,
-     * 0.21600002 / friction^3 whenever the block is not the default 0.6) and Soul Speed adds to the base walking speed on soul blocks.
+     * 0.21600002 / friction^3 whenever the block is not the default 0.6).
      */
     double groundSpeed(double speed, double base) {
         double grip = friction(base);
-        if (soulSpeed > 0 && SOUL_SPEED_BLOCKS.contains(under())) speed *= 1 + (.0405 + .0105 * (soulSpeed - 1)) / .1;
         float slip = (float) grip;
         return grip != base ? (float) speed * (0.21600002f / (slip * slip * slip)) : speed;
     }
@@ -144,9 +148,13 @@ final class BlockEffects {
     /** Called at the end of the tick: what the blocks the body stands on or in do (the game's applyEffectsFromBlocks). */
     void settle() {
         stepOn();
+        // the cells are met in the direction of the last move (BlockPos.betweenCornersInDirection): falling, the top ones first
         Aabb box = body.box().inflate(-1e-5, -1e-5);
+        int low = floor(box.minY()), high = floor(box.maxY());
+        boolean falling = body.movedY() < 0;
         for (int x = floor(box.minX()); x <= floor(box.maxX()); x++) {
-            for (int y = floor(box.minY()); y <= floor(box.maxY()); y++) {
+            for (int i = low; i <= high; i++) {
+                int y = falling ? low + high - i : i;
                 for (int z = floor(box.minZ()); z <= floor(box.maxZ()); z++) {
                     String block = body.world().blockAt(x, y, z);
                     if (block == null) continue;
@@ -194,9 +202,12 @@ final class BlockEffects {
     private void bubbles(int x, int y, int z) {
         boolean drag = "true".equals(body.world().propertyAt(x, y, z, "drag"));
         boolean top = body.world().openAt(x, y + 1, z);
-        if (top) body.vy = drag ? Math.max(-.9, body.vy - .03) : Math.min(1.8, body.vy + .1);
-        else body.vy = drag ? Math.max(-.3, body.vy - .03) : Math.min(.7, body.vy + .06);
-        body.resetFall();
+        if (top) {
+            body.vy = drag ? Math.max(-.9, body.vy - .03) : Math.min(1.8, body.vy + .1);
+        } else {
+            body.vy = drag ? Math.max(-.3, body.vy - .03) : Math.min(.7, body.vy + .06);
+            body.resetFall(); // only inside the column: its surface keeps the fall
+        }
     }
 
     /** The block id in the cell, "" where nothing is loaded (the tables are immutable and refuse null keys). */

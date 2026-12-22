@@ -71,13 +71,13 @@ class FallDamageTest {
         var worn = java.util.List.of(piece("feather_falling", 4), piece("protection", 4), piece("protection", 4));
         FallDamage.Body body = FULL.withArmor(worn);
         assertEquals(20, body.protection());
-        assertEquals(7 * 0.2, FallDamage.damage(10, STONE, body), 1e-9);
+        assertEquals(7f * (1 - 20 / 25f), FallDamage.damage(10, STONE, body), 1e-9);
         // Feather Falling IV alone: 12 points -> 7 x 0.52
-        assertEquals(7 * 0.52, FallDamage.damage(10, STONE, FULL.withArmor(java.util.List.of(piece("feather_falling", 4)))), 1e-9);
+        assertEquals(7f * (1 - 12 / 25f), FallDamage.damage(10, STONE, FULL.withArmor(java.util.List.of(piece("feather_falling", 4)))), 1e-9);
         // a full Protection IV set and the boots' Feather Falling IV is 28: capped at 20 -> the same 1.4
         var all = java.util.List.of(piece("feather_falling", 4), piece("protection", 4), piece("protection", 4),
                 piece("protection", 4));
-        assertEquals(7 * 0.2, FallDamage.damage(10, STONE, FULL.withArmor(all)), 1e-9);
+        assertEquals(7f * (1 - 20 / 25f), FallDamage.damage(10, STONE, FULL.withArmor(all)), 1e-9);
         assertEquals(0, FallDamage.damage(3, STONE, FULL.withArmor(all)));
     }
 
@@ -101,11 +101,11 @@ class FallDamageTest {
         var boost = new FallDamage.Body(20, 0, 5, 1, 0, 0, false);             // jump boost II
         assertEquals(1, FallDamage.damage(6, STONE, boost));
         var feather = new FallDamage.Body(20, 0, 3, 1, 12, 0, false);          // feather falling IV
-        assertEquals(7 * 0.52, FallDamage.damage(10, STONE, feather), 1e-9);
+        assertEquals(7f * (1 - 12 / 25f), FallDamage.damage(10, STONE, feather), 1e-9);
         var capped = new FallDamage.Body(20, 0, 3, 1, 40, 0, false);           // 20 points at most
-        assertEquals(7 * 0.2, FallDamage.damage(10, STONE, capped), 1e-9);
+        assertEquals(7f * (1 - 20 / 25f), FallDamage.damage(10, STONE, capped), 1e-9);
         var resistance = new FallDamage.Body(20, 0, 3, 1, 0, 1, false);        // resistance I
-        assertEquals(7 * 0.8, FallDamage.damage(10, STONE, resistance), 1e-9);
+        assertEquals(7f * 20 / 25f, FallDamage.damage(10, STONE, resistance), 1e-9);
         var immune = new FallDamage.Body(20, 0, 3, 1, 0, 5, false);
         assertEquals(0, FallDamage.damage(10, STONE, immune));
         var slow = new FallDamage.Body(20, 0, 3, 1, 0, 0, true);

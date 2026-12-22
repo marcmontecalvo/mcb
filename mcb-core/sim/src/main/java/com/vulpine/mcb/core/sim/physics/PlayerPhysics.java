@@ -361,7 +361,9 @@ public final class PlayerPhysics extends Mover {
     private void walk(double forward, double strafe, boolean jumpHeld) {
         boolean grounded = onGround();
         float friction = (grounded ? (float) blocks.friction(GROUND_FRICTION) : 1) * FRICTION;
-        float speed = (float) (WALK * (sprinting ? SPRINT_BOOST : 1) * blocks.speedFactor() * potions.speedFactor() * powder.speedFactor());
+        // flat bonuses join the attribute before the sprint and potion multipliers
+        double attribute = grounded ? WALK + blocks.speedBonus() : WALK;
+        float speed = (float) (attribute * (sprinting ? SPRINT_BOOST : 1) * blocks.speedFactor() * potions.speedFactor() * powder.speedFactor());
         accelerate(forward, strafe, grounded ? blocks.groundSpeed(speed, GROUND_FRICTION) : sprinting ? AIR_SPRINT : AIR_WALK);
         // powder snow is only climbable for the climb-out below: it has no ladder slide cap (vanilla clamps in handleOnClimbable
         // for the CLIMBABLE tag alone), so a fast fall enters it at full speed
@@ -392,11 +394,12 @@ public final class PlayerPhysics extends Mover {
             double look = Gliding.look(yaw, pitch())[1];
             if (look <= 0 || jumping || world().underWater(x(), y() + 1 - .1, z())) vy += (look - vy) * (look < -.2 ? .085 : .06);
         }
+        // the footing is read before the move, for the speed and the drag alike
+        double drag = potions.waterDrag(sprinting ? WATER_SPRINT_DRAG : WATER_DRAG);
         accelerate(forward, strafe, potions.swimSpeed(SWIM));
         blocks.current(false);
         moveByVelocity(true, false);
         if (horizontalCollision() && climbing() != null) vy = CLIMB;
-        double drag = potions.waterDrag(sprinting ? WATER_SPRINT_DRAG : WATER_DRAG);
         boolean falling = vy <= 0;
         vx *= drag;
         vz *= drag;

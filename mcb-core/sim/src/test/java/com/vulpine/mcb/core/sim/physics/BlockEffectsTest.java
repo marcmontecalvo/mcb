@@ -221,7 +221,7 @@ class BlockEffectsTest {
         floor("minecraft:soul_sand");
         player.soulSpeed(1);
         player.tick(forward());
-        assertEquals(KEYS * (.1f + .0405) * (.6f * .91f), player.vx(), TOLERANCE);
+        assertEquals(KEYS * (float) (.1f + (double) .0405f) * (.6f * .91f), player.vx(), TOLERANCE);
     }
 
     @Test
@@ -229,7 +229,7 @@ class BlockEffectsTest {
         floor("minecraft:soul_soil");
         player.soulSpeed(3);
         player.tick(forward());
-        assertEquals(KEYS * (.1f + .0615) * (.6f * .91f), player.vx(), TOLERANCE);
+        assertEquals(KEYS * (float) (.1f + (double) (.0405f + .0105f * 2)) * (.6f * .91f), player.vx(), TOLERANCE);
     }
 
     @Test
@@ -245,7 +245,7 @@ class BlockEffectsTest {
         floor("minecraft:soul_sand");
         player.soulSpeed(1);
         player.tick(forward().withSprint(true));
-        assertEquals(KEYS * (.1f + .0405) * 1.3 * (.6f * .91f), player.vx(), 1e-6);
+        assertEquals(KEYS * (float) (.1f + (double) .0405f) * 1.3 * (.6f * .91f), player.vx(), 1e-6);
     }
 
     // ---- bubble columns ------------------------------------------------------------------------------
