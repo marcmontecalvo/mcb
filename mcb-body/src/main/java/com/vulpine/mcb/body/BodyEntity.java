@@ -413,6 +413,8 @@ final class BodyEntity {
         private final Map<String, Integer> lanceMoves = new java.util.TreeMap<>();
         private final java.util.List<Map<String, Object>> chargeLog = new java.util.ArrayList<>();
         private LanceLogic.Move lastLance;
+        /** Lunge evidence: jabs whose push the game fired (and carried the body), and jabs held back from one. */
+        private int lunges, lungesHeld;
 
         private FightTask(long sequence, FightLogic.Params params, CombatLogic.Tactic tactic, UUID requested,
                           java.util.function.Function<ServerPlayer, RouteGeometry.Reader> reader) {
@@ -800,6 +802,13 @@ final class BodyEntity {
         /** The jab held in keepMin..keepMax (eye to box) with the given spear; the lance's close technique too. */
         private void poke(ServerPlayer player, LivingEntity target, String weapon, double keepMin, double keepMax) {
             holdWeapon(player, weapon);
+            int lunge = lungeLevel(player, player.getMainHandItem());
+            boolean pushes = LungeLogic.fires(lunge, player.getFoodData().getFoodLevel(), player.isInWater(),
+                    player.isFallFlying(), player.isPassenger());
+            if (pushes) {  // the Lunge push ends the jab inside reach: hold the band out past the carry
+                var band = LungeLogic.band(lunge, keepMin, keepMax);
+                keepMin = band[0]; keepMax = band[1];
+            }
             double eye = Math.sqrt(target.getBoundingBox().distanceToSqr(player.getEyePosition()));
             double closing = Double.isNaN(lastEye) ? 0 : lastEye - eye;
             lastEye = eye;
@@ -819,10 +828,23 @@ final class BodyEntity {
             // the item's own minimum charge, and full charge for full damage (the jab resets it)
             boolean charged = !player.cannotAttackWithItem(stack, 5) && player.getAttackStrengthScale(0.5f) > CombatLogic.STRONG;
             if (spear != null && player.hasLineOfSight(target) && CombatLogic.jabReach(eye) && charged) {
+                boolean creeper = target instanceof net.minecraft.world.entity.monster.Creeper;
+                var view = new LungeLogic.View(eye, lunge, player.getFoodData().getFoodLevel(), player.isInWater(),
+                        player.isFallFlying(), player.isPassenger(), creeper);
+                if (!LungeLogic.jab(view)) { lungesHeld++; return; }  // its push would carry the body through
                 float before = target.getHealth();
                 spear.attack(player, net.minecraft.world.entity.EquipmentSlot.MAINHAND);  // the server's STAB path
+                if (pushes) lunges++;
                 if (target.getHealth() < before || !target.isAlive()) hits++;
             }
+        }
+
+        /** The Lunge level of the spear in hand: 0 for none. */
+        private static int lungeLevel(ServerPlayer player, ItemStack stack) {
+            if (stack == null || stack.isEmpty()) return 0;
+            return player.level().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                    .get(net.minecraft.world.item.enchantment.Enchantments.LUNGE)
+                    .map(h -> EnchantmentHelper.getItemEnchantmentLevel(h, stack)).orElse(0);
         }
 
         /** The carried spear the lance charges with: the requested one, else any; null when none is carried. */
@@ -1459,6 +1481,7 @@ final class BodyEntity {
             if (Double.isFinite(closest)) out.put("closest", round1(closest));
             pusher.report(out);
             if (!lanceMoves.isEmpty()) out.put("lance", new LinkedHashMap<>(lanceMoves));
+            if (lunges > 0 || lungesHeld > 0) { out.put("lunges", lunges); out.put("lunges_held", lungesHeld); }
             if (!chargeLog.isEmpty()) out.put("charge_log", chargeLog);
             if ("smash".equals(tactic.style())) {
                 out.put("smashes", smashes);

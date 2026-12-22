@@ -1370,3 +1370,14 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 The choice layer now offers `DIVE` (elytra, rocket, a bucket carried, not in the Nether, `Weapons.DIVE_MIN`..`DIVE_MAX` of room) and `RIPTIDE` (wet, a Riptide trident, a bucket carried, clear space) as smash launches, each only when `Scene.survivesMiss` holds (a water bucket for the fall). A Riptide rises straight up and comes down near where the body stood, so `Tactics.smash` offers it only when the target is within `Weapons.RIPTIDE_GAP` (4) of the body, and `BodyEntity.takeFlight` refuses a farther one with `smash_given_up: too_far` and goes on with the melee. The fight task holds its flight target through the lift (`fly_log`). Live (`scripts/check-combat-lifts.py`, `COMBAT_LIFT=dive-fight|riptide-fight`): dive 2/2 against a husk (hit landed, cushion poured, health 20); Riptide near husk killed, far husk refused `too_far`, health 20.
 
 Also fixed: `CarpetBodyAdapter.pollReady` took a lift's own speed for a teleport and reported `body_not_ready`; `teleported(movedSqr, speed)` now allows what the speed carries (`TeleportTest`).
+
+## The spear's Lunge on the jab (December 22, combat slice 10, fifth part)
+
+A lone spear with the Lunge enchant now jabs with its push in mind (`LungeLogic`, pure, `LungeLogicTest`). The push carries the
+body 1.0 / 2.01 / 3.02 blocks at levels 1 to 3 (`docs/MOVEMENT_MEASUREMENTS.md`) and does nothing while food is under 7, in water,
+gliding or riding. `BodyEntity.poke` reads the level off the held spear, pushes the keep band out past the carry
+(`LungeLogic.band`) so the body lands inside reach and can chain the next jab, and withholds a jab whose push would end less
+than 1.0 from the target's box (3.0 against a creeper). The fight reply carries `lunges` and `lunges_held`.
+Live (`COMBAT_LIFT=lunge`, instance `combat-1`): a level-2 spear against a husk 9 blocks off killed it with 8 lunges at full
+health; a level-3 spear against a husk 3 blocks off held back 8 jabs that would have carried it through, then killed it at full health.
+There is no choice-layer entry: the technique applies whenever the spear in hand has Lunge; nothing hands the bots one yet.
