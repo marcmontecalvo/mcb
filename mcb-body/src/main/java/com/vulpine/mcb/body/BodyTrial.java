@@ -261,13 +261,37 @@ final class BodyTrial {
         return back.size();
     }
 
+    /** Where the wither is built in the pit: this far east of the body and on the pit floor. */
+    private static final int WITHER_DX = 10, WITHER_DY = -2;
+
     /**
-     * The boss_scene op: a boss fight's arena is staged on the play instance only. No boss scene is built yet
-     * (L4 and later build them), so the play instance answers with that reason.
+     * The boss_scene op: a boss fight's arena is staged on the play instance only. The wither's pit is built around
+     * the body and a wither is built on its floor, with the invulnerable build-up a built one has (220 ticks: the
+     * body keeps its distance until it explodes). The dragon's island is not built yet.
      */
-    static Map<String, Object> bossScene() {
+    static Map<String, Object> bossScene(MinecraftServer server, ServerPlayer player, JsonObject request) {
         String refusal = TrialLogic.bossSceneRefusal(System.getProperty("mclab.instance"));
-        throw new BodyActions.Fail(refusal != null ? refusal : TrialLogic.NOT_BUILT);
+        if (refusal != null) throw new BodyActions.Fail(refusal);
+        String name = TrialLogic.bossSceneName(request);
+        var level = player.level();
+        var out = new LinkedHashMap<String, Object>();
+        BlockPos feet = player.blockPosition();
+        out.put("scene", scene(player, feet, name));
+        heal(player);
+        out.put("difficulty", stageDifficulty(server, "hard"));
+        var type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(request.get("boss").getAsString()));
+        Entity entity = type.create(level, EntitySpawnReason.COMMAND);
+        if (entity == null) throw new BodyActions.Fail("cannot_create_entity");
+        var at = feet.offset(WITHER_DX, WITHER_DY, 0);
+        entity.snapTo(at.getX() + .5, at.getY(), at.getZ() + .5, 0f, 0f);
+        if (!level.noCollision(entity)) throw new BodyActions.Fail("no_room");
+        entity.addTag(TAG);
+        if (entity instanceof net.minecraft.world.entity.boss.wither.WitherBoss wither) wither.makeInvulnerable();
+        level.addFreshEntity(entity);
+        out.put("summoned", List.of(Map.of("type", request.get("boss").getAsString(),
+                "uuid", entity.getUUID().toString(), "at", List.of(at.getX(), at.getY(), at.getZ()))));
+        out.put("health", player.getHealth());
+        return out;
     }
 
     private static BlockPos atOffset(ServerPlayer player, BlockPos feet, Entity entity, TrialLogic.Summon summon,
