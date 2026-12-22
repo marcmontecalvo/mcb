@@ -196,9 +196,9 @@ before a live run.
 - Hunger (P1-5): a hungry builder or gatherer eats, fetches food from a crew chest or a teammate, else ends `no_food` on the 2nd miss. A gatherer with no animal in view and no food to fetch also searches ring by ring for game, then hunts (#63). An idle body standing on another's stand or route steps aside.
 - Food along (#23, Dec 6): a builder at the chests for materials also takes food up to 16, as a player would. Food never starts or lengthens a trip and never counts as a shortfall. The dead `SupplyLedger.topups` was removed (scaffolding top-ups live in `ScaffoldMoves`).
 
-- Goto a walking player (P1-9, #20, Dec 6): beside a seen player counts once they have stayed there a second (`GotoJob.SETTLE_TICKS`), so a player who sets off as the body gets there is walked after to where they stop. Places and a last-seen spot still count at once. Live: end gap 2.9, furthest 4.3 (run 20261206T130958925415Z).
+- Goto a walking player (P1-9, #20, Dec 6): beside a seen player counts once they have stayed there a second (`GotoJob.SETTLE_TICKS`), so a player who sets off as the body gets there is walked after to where they stop. Places and a last-seen spot still count at once. Live: end gap 2.9, furthest 4.3 (run 20261206T130958925415Z). Since Dec 22 (#55) the second starts again whenever the player changes cell: one setting off slowly stayed within reach for the whole second, and the bot stopped 16.7 blocks short (run 20261222T213646700257Z). Live after the fix: end gap 2.9, furthest 4.3 (run 20261222T220528797395Z).
 
-P1-10 did not reproduce offline, so it needs live logs.
+P1-10 (follow after a relog) was a fault in the check, not the bot; it passes live (run 20261222T220528797395Z, followed again at gap 3.1).
 
 - Break refused (#24, Dec 6): a gather break refused `out_of_reach`, `entity_in_way` or `no_line_of_sight` is tried once more at once from another side of the same block. A blocker the body names (`data.blocker`) is broken first when it is breakable, not kept and not claimed, then the block is broken from the same stance. A second refusal, or no other stance, gives the block up. Tests: `gather/MineBlocksRetryTest`, `OpOutcomeTest`.
 - Died stop (#94, Dec 6): a gather job whose last body died ends `died`, not `stalled`; the job ends with whatever took its last body out. Tests: `GatherJobTest`.
