@@ -70,4 +70,30 @@ class RouteGeometryTest {
         assertEquals(false, fire.touchesHazard(2.8, .5, 65.1, 66.9), "over it");
         assertEquals(false, fire.touchesHazard(2.5, .5, 64, 65.8), "beside it");
     }
+
+    /** Stone floor with the feet at y -60, read only {@code known} blocks up: the awareness ends there. */
+    private static RouteGeometry deepFloor(int known) {
+        var world = new TestWorld(-4, 4, -64, -50, -4, 4).fill("minecraft:stone", -4, 4, -64, -61, -4, 4);
+        return new RouteGeometry((x, y, z) -> y >= -60 + known ? null : world.cell(x, y, z));
+    }
+
+    private static RouteMotor.Pose deepPose() {
+        return new RouteMotor.Pose(.5, -60, .5, 0, 0, 0, true, 20);
+    }
+
+    /** Head room is counted from the feet, not from the world's zero: a walk below y 0 needs two blocks, not sixty. */
+    @Test
+    void aWalkBelowZeroNeedsOnlyTheBodysOwnHeadRoom() {
+        var target = new RouteMotor.Point(0, -60, 1);
+        assertEquals(true, deepFloor(2).safe(deepPose(), target, -60, .6, false, 3));
+        assertEquals(true, deepFloor(2).safeDiagonal(deepPose(), target, -60, .6, false, 3));
+        assertEquals(false, deepFloor(1).safe(deepPose(), target, -60, .6, false, 3));
+    }
+
+    @Test
+    void aJumpBelowZeroStillNeedsThreeBlocksFromTheTakeOff() {
+        var target = new RouteMotor.Point(0, -60, 1);
+        assertEquals(true, deepFloor(3).safe(deepPose(), target, -60, .6, true, 3));
+        assertEquals(false, deepFloor(2).safe(deepPose(), target, -60, .6, true, 3));
+    }
 }
