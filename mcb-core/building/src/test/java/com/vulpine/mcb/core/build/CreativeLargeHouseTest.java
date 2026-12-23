@@ -21,9 +21,22 @@ class CreativeLargeHouseTest {
     private static final long WHOLE_CAP = 20_000;
 
     @ParameterizedTest
-    @ValueSource(ints = {1, 3})
+    @ValueSource(ints = {1, 2, 3})
     void theCrewFinishesTheDetails(int bodies) {
         StageBench.Run r = StageBench.creative(STAGE, bodies, CAP, BuildBenchTest::allDone);
+        assertEquals(Map.of(), new TreeMap<>(r.left()), String.valueOf(r.job().snapshot()));
+        assertTrue(r.job().board().scaffolds().isEmpty(), r.job().board().scaffolds().toString());
+    }
+
+    /** One of three leaves as the details begin, as the lead of live run 20261223T001318916876Z did: 1,221 of 1,227. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 20, 100, 300})
+    void theRestFinishTheDetailsWhenOneLeaves(int after) {
+        int[] ticks = {0};
+        StageBench.Run r = StageBench.creative(STAGE, 3, CAP, job -> {
+            if (++ticks[0] == after) job.leave("b0");
+            return BuildBenchTest.allDone(job);
+        });
         assertEquals(Map.of(), new TreeMap<>(r.left()), String.valueOf(r.job().snapshot()));
         assertTrue(r.job().board().scaffolds().isEmpty(), r.job().board().scaffolds().toString());
     }
@@ -34,7 +47,7 @@ class CreativeLargeHouseTest {
      * {@code ScaffoldUpTest.aFlyingCrewPlansNoTower} covers that.
      */
     @ParameterizedTest
-    @ValueSource(ints = {1, 3})
+    @ValueSource(ints = {1, 2, 3})
     void theCrewBuildsItFromTheClearedSite(int bodies) {
         long[] last = {System.nanoTime()};
         List<Long> ticks = new ArrayList<>();
