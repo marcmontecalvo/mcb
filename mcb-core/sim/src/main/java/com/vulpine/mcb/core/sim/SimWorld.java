@@ -57,6 +57,7 @@ public final class SimWorld implements WorldView, WorldFeed {
     private final BlockIndex index = new BlockIndex(this);
     private final WorldScan scan = new SectionScan(index);
     private final Random lootRandom = new Random(0);
+    private final Random growth = new Random(0);
     private final Map<Cell, SimInventory> containers = new HashMap<>();
     private final Map<Cell, SimFurnace> furnaces = new TreeMap<>();
     /** The slots of the other blocks a hand fills (hoppers, bookshelves...): nobody stores or takes anything there. */
@@ -154,6 +155,9 @@ public final class SimWorld implements WorldView, WorldFeed {
     public List<Drop> itemEntities() { return drops.seen(); }
 
     Random lootRandom() { return lootRandom; }
+
+    /** How much a plant grows with one bone meal: the same on every run. */
+    Random growth() { return growth; }
 
     void tickDrops(Iterable<SimBody> bodies) { drops.tick(bodies); }
 

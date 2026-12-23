@@ -2,9 +2,11 @@ package com.vulpine.mcb.core.creative;
 
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.Face;
+import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * The one thing to do next to a cell. {@code what} is the state to place, the item to use (null for
@@ -16,6 +18,9 @@ public record Step(Kind kind, String what) {
     private static final String DIRT = "minecraft:dirt";
     private static final String POT = "minecraft:flower_pot";
     private static final String POTTED = "minecraft:potted_";
+    /** Grown from the short plant, but a creative body has the whole plant as an item. */
+    private static final Set<String> TALL = Set.of("minecraft:tall_grass", "minecraft:large_fern");
+    private static final Set<String> IN_WATER = Set.of("minecraft:kelp", "minecraft:kelp_plant", "minecraft:seagrass", "minecraft:tall_seagrass");
 
     public static Step next(String want, String have, BlockTable blocks) {
         if (BlockMatch.matches(want, have)) return new Step(Kind.DONE, null);
@@ -28,6 +33,9 @@ public record Step(Kind kind, String what) {
         BlockState wanted = BlockState.parse(want);
         BlockState there = BlockState.parse(have);
         String name = wanted.name();
+        if (IN_WATER.contains(name) && BlockState.isAir(have)) return new Step(Kind.IMPOSSIBLE, "needs_water");
+        Tend.Next tended = TALL.contains(name) ? null : Tend.next(want, have, free);
+        if (tended != null) return of(tended);
         if (name.startsWith(POTTED)) return onto(free, POT, there, "minecraft:" + plant(name.substring(POTTED.length())));
         if (name.equals("minecraft:dirt_path")) return onto(free, DIRT, there, "minecraft:diamond_shovel");
         if (name.equals("minecraft:farmland")) return onto(free, DIRT, there, "minecraft:diamond_hoe");
@@ -46,6 +54,21 @@ public record Step(Kind kind, String what) {
             if (there.name().equals(name)) return new Step(Kind.PLACE, want);
         }
         return free ? new Step(Kind.PLACE, want) : new Step(Kind.BREAK, null);
+    }
+
+    private static Step of(Tend.Next next) {
+        return switch (next.act()) {
+            case DONE -> new Step(Kind.DONE, null);
+            case PUT -> new Step(Kind.PLACE, next.what());
+            case USE -> new Step(Kind.USE, next.what().equals(Tend.SHOVEL) ? "minecraft:diamond_shovel" : next.what());
+            case WAIT -> new Step(Kind.WAIT, null);
+            case WRONG -> new Step(Kind.BREAK, null);
+        };
+    }
+
+    /** A light is struck on what stands beside the cell, which is open: there is no block in it to use. */
+    static boolean strikes(Step step, String have) {
+        return step.kind() == Kind.USE && Tend.FLINT.equals(step.what()) && BlockState.isAir(have);
     }
 
     /** A block made by using an item on a plainer one. */
