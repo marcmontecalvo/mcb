@@ -115,8 +115,7 @@ Backlog: the arena's team coordinator has no model to talk to, since its model g
 connections ([#126](https://github.com/marcmontecalvo/mcb/issues/126)). Bots fight without it.
 
 Raid work beyond that (fight preemption, the medic, `spread` as the swarm default) is parked until a
-fight needs it. Later: a kite for a lone spear against a group, the bow after a spear charge, and
-reading the dragon's perch so it can be hit in melee.
+fight needs it. Later: a kite for a lone spear against a group, and the bow after a spear charge.
 
 ## Companion and chat
 

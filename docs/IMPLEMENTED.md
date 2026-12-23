@@ -1038,7 +1038,7 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   (`TrialLogic.command`, built from a fixed word list, never request text) before the summon, then checks the world holds
   it (`weather_not_set`, `difficulty_not_set`). The harness stages hard by default (`--difficulty`, `Stage.difficulty`),
   records it and the weather in each row, and puts a staged rain or thunder back to clear after each cell. The new `boss_scene` op is refused with `not_allowed` unless the server
-  is the play instance (`-Dmclab.instance=play`) and otherwise answers `scene_not_built_yet` (no boss scene exists yet).
+  is the play instance (`-Dmclab.instance=play`) and answers `scene_not_built_yet` for a named scene that is not built. The `pit` (Wither) and the End's own island (Ender Dragon) exist.
 - **Tests.** `tests/test_combat_trial.py` (120: crew rows and maths, ordered fights, the ladder merge, the identical-failure
   stop, every scene name, the script's flags; 96% of `combat_trial` and `combat_ladder`), `TrialLogicTest` (each preset's plan,
   build and restore on a model world, overlapping scenes, unbuilt names, `boss_scene` off play). **Not yet live:** no
