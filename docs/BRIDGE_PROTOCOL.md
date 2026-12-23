@@ -440,8 +440,8 @@ runs on the server thread:
 as `invalid_keep_state`). The default is the lab behavior: the first-poll reset overwrites
 what Carpet restored from playerdata. With `keep_state: true` the body keeps its saved
 inventory, equipment, selected slot, health, food, XP, effects, attributes, fire and
-freeze. It still gets survival mode, `stopRiding`, sane abilities (no flying,
-instabuild or invulnerability; `mayBuild`; default walk/fly speed), standing pose, held
+freeze, and creative mode if it left in creative; any other mode becomes survival. It still
+gets `stopRiding`, sane abilities (no flying; in survival no instabuild or invulnerability; `mayBuild`; default walk/fly speed), standing pose, held
 controls released, and the spawn request's position and heading.
 
 **`body_died`** (`fabric_start`): emitted once per spawned body when its player dies
