@@ -55,9 +55,9 @@ In order:
    Open question for Marc: is the dome's terrain built block by block, or is the dome set on
    matching ground?
 5. Then what makes them come out as drawn: ~~container contents, signs, banners, books and pots~~, done December 23
-   ([#106](https://github.com/marcmontecalvo/mcb/issues/106)); portals, fire and candles
-   [#107](https://github.com/marcmontecalvo/mcb/issues/107); grown blocks
-   [#108](https://github.com/marcmontecalvo/mcb/issues/108); ~~frames, stands, paintings and carts~~, done December 23
+   ([#106](https://github.com/marcmontecalvo/mcb/issues/106)); ~~portals, fire and candles
+   ([#107](https://github.com/marcmontecalvo/mcb/issues/107)), grown plants and trees
+   ([#108](https://github.com/marcmontecalvo/mcb/issues/108))~~, done December 23; ~~frames, stands, paintings and carts~~, done December 23
    ([#109](https://github.com/marcmontecalvo/mcb/issues/109)); animals and golems
    [#110](https://github.com/marcmontecalvo/mcb/issues/110).
 
