@@ -2,7 +2,7 @@ package com.vulpine.mcb.core.build.order;
 
 /**
  * Why a cell still to place is or is not ready, job-wide. A cell gets the first status that applies,
- * in the order the constants are listed from FLUID up; READY and ABOVE_LAYER both mean every rule
+ * in the order the constants are listed from DEFERRED up; READY and ABOVE_LAYER both mean every rule
  * that does not depend on the worker passes.
  */
 public enum PlaceStatus {
@@ -29,7 +29,5 @@ public enum PlaceStatus {
     /** The job cannot obtain its cost. */
     SHORT,
     /** A worker set it aside for a while. */
-    DEFERRED,
-    /** Water or lava: never placed by the build. */
-    FLUID
+    DEFERRED
 }

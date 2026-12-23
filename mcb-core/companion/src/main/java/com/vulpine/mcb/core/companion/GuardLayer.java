@@ -287,19 +287,20 @@ public final class GuardLayer {
         Point base = bases.base(body.id());
         List<Guard.Stocked> weapons = List.of();
         boolean loyal = Tactics.loyal(inventory);
-        if (base != null && !Guard.threats(seen, at, s.policy, inventory, loyal).isEmpty()) {
+        Set<String> fought = s.defender.foughtFoes(tick);
+        if (base != null && !Guard.threats(seen, at, s.policy, inventory, loyal, fought).isEmpty()) {
             weapons = weaponsNear(body.id(), base, s);
         }
         boolean night = sky.timeOfDay(body) % 24000 >= 12000;
         Scene scene = scene(body, pose, inventory, s);
         Glides.Setup glide = glide(body, pose, inventory);
         Guard.Situation situation = new Guard.Situation(body.vitals(), at, seen, inventory, null, base, weapons, true, night,
-            s.defender.canHeal(), s.defender.outOfReach(tick), loyal, scene, glide);
+            s.defender.canHeal(), s.defender.outOfReach(tick), loyal, scene, glide, fought);
         GuardAction action = Guard.decide(situation, s.policy);
         // the burrow is planned only when it is the choice, as the Python guard did: a plan per tick is wasted work
         if (action.kind() == Kind.BURROW && !s.defender.canBurrow()) {
             situation = new Guard.Situation(situation.vitals(), at, seen, inventory, null, base, weapons, false, night,
-                situation.canHeal(), situation.outOfReach(), loyal, scene, glide);
+                situation.canHeal(), situation.outOfReach(), loyal, scene, glide, fought);
             action = Guard.decide(situation, s.policy);
         }
         return action;

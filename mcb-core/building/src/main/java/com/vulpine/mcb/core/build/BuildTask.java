@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Map;
 
@@ -22,7 +23,25 @@ public record BuildTask(Kind kind, Cell cell, String state, String item, Map<Str
                         boolean permanent) {
     public enum Kind { BREAK, PLACE, USE, SCAFFOLD }
 
+    /** The empty bucket: what a pour leaves in hand, and what fetches the next one from a source. */
+    public static final String BUCKET = "minecraft:bucket";
+
     public BuildTask {
         cost = Map.copyOf(cost);
+    }
+
+    /** A bucket is used: a full one is poured into the cell, an empty one is filled from it. */
+    public boolean bucket() {
+        return kind == Kind.USE && item != null && item.endsWith("bucket");
+    }
+
+    /** An empty bucket is filled from the source in the cell. */
+    public boolean scoop() {
+        return kind == Kind.USE && BUCKET.equals(item);
+    }
+
+    /** What a bucket leaves in an open cell: the source poured, or air where one was taken. */
+    String leaves() {
+        return scoop() ? BlockState.AIR : item.substring(0, item.length() - "_bucket".length()) + "[level=0]";
     }
 }

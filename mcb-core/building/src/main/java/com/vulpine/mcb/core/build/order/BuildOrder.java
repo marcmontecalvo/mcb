@@ -4,10 +4,13 @@ import com.vulpine.mcb.core.build.BuildTask;
 import com.vulpine.mcb.core.build.BuildTask.Kind;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Turns a {@link Plan} into the pool of ready tasks the job's workers claim from (arch.md "BuildOrder").
@@ -49,16 +52,16 @@ public final class BuildOrder {
                 tasks.add(new BuildTask(Kind.USE, u.cell(), null, null, Map.of(), null, false, r++, false, false, false, false));
             }
         }
-        boolean placing = false;
-        for (int r = 0; r < plan.places().size(); r++) {
-            PlaceCell c = plan.places().get(r);
-            if (!c.open()) continue;
-            placing = true;
+        PlaceList places = plan.placeList();
+        for (int n = 0; n < places.openCount(); n++) {
+            int r = places.openRank(n);
+            PlaceCell c = places.get(r);
             tasks.add(new BuildTask(Kind.PLACE, c.cell(), c.state(), c.item().item(), c.cost(), c.zone(),
                 c.status() == PlaceStatus.ABOVE_LAYER, r, c.structure(), c.detail(), c.door(), false));
         }
+        boolean pouring = pours(plan, tasks);
         boolean needScaffoldItem = false;
-        if (!placing && !plan.places().isEmpty()) {
+        if (places.openCount() == 0 && !places.isEmpty()) {
             if (!plan.shortfall().isEmpty()) {
                 needs.putAll(plan.remaining()); // the whole remaining bill, so one refill fetches everything
             } else if (plan.fallback() != null) {
@@ -74,8 +77,26 @@ public final class BuildOrder {
                 }
             }
         }
+        if (places.isEmpty() && !pouring && !plan.pours().isEmpty()) needs.putAll(plan.shortfall());
         zoneScaffolds(plan, tasks);
         return new Pool(plan.version(), tasks, needs, needScaffoldItem);
+    }
+
+    /**
+     * The cells to pour now, and the empty buckets to fill at the build's own water while cells wait for it. After the
+     * places: a body pours what nothing else needs it for. True when there is any.
+     */
+    private static boolean pours(Plan plan, List<BuildTask> tasks) {
+        int rank = plan.places().size() + plan.uses().size(), before = tasks.size();
+        for (PourCell p : plan.pours()) {
+            if (p.status() == PourCell.Status.READY) tasks.add(use(p.cell(), p.item(), p.zone(), rank++));
+        }
+        for (Cell well : plan.scoops()) tasks.add(use(well, PourRules.BUCKET, null, rank++));
+        return tasks.size() > before;
+    }
+
+    private static BuildTask use(Cell cell, String item, Zone zone, int rank) {
+        return new BuildTask(Kind.USE, cell, null, item, Map.of(item, 1), zone, false, rank, false, true, false, false);
     }
 
     /**
@@ -84,13 +105,17 @@ public final class BuildOrder {
      * stall. The job-wide fallback above still stands for the zones that have no cells of their own.
      */
     private static void zoneScaffolds(Plan plan, List<BuildTask> tasks) {
+        if (plan.zoneFallbacks().isEmpty()) return;
+        Set<Cell> scaffolded = new HashSet<>();
+        for (BuildTask t : tasks) if (t.kind() == Kind.SCAFFOLD) scaffolded.add(t.cell());
         for (Map.Entry<Zone, Fallback> e : plan.zoneFallbacks().entrySet()) {
             Fallback f = e.getValue();
             if (f.kind() != Fallback.Kind.SCAFFOLD && f.kind() != Fallback.Kind.FILL) continue;
-            if (tasks.stream().anyMatch(t -> t.kind() == Kind.SCAFFOLD && t.cell().equals(f.cell()))) continue;
+            if (scaffolded.contains(f.cell())) continue;
             // a cell the job cannot afford to place gains nothing from a scaffold
-            boolean short_ = plan.places().stream().anyMatch(c -> c.cell().equals(f.forCell()) && c.shortOfStock());
-            if (short_) continue;
+            PlaceCell served = served(plan, f);
+            if (served != null && served.shortOfStock()) continue;
+            scaffolded.add(f.cell());
             tasks.add(new BuildTask(Kind.SCAFFOLD, f.cell(), f.item(), f.item(), Map.of(f.item(), 1), e.getKey(), false, 0,
                 false, false, false, f.kind() == Fallback.Kind.FILL));
         }
@@ -98,8 +123,12 @@ public final class BuildOrder {
 
     /** A scaffold works in the zone of the cell it serves. */
     private static Zone zoneOf(Plan plan, Fallback f) {
-        for (PlaceCell c : plan.places()) if (c.cell().equals(f.forCell())) return c.zone();
-        return null;
+        PlaceCell served = served(plan, f);
+        return served == null ? null : served.zone();
+    }
+
+    private static PlaceCell served(Plan plan, Fallback f) {
+        return f.forCell() == null ? null : plan.place(f.forCell());
     }
 
     /** A resolved tool is held for the Use, not used up. */

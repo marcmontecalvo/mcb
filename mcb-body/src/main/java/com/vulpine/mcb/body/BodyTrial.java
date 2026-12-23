@@ -145,7 +145,8 @@ final class BodyTrial {
         var level = player.level();
         var out = new LinkedHashMap<String, Object>();
         // before the feet are read: the ground put back can lift the body
-        int restored = trial.scene() != null ? restoreScene(player) : 0;
+        boolean fights = !trial.summon().isEmpty();
+        int restored = trial.scene() != null || fights ? restoreScene(player) : 0;
         BlockPos feet = player.blockPosition();
         if (trial.surface()) {  // out of a hole or a cave: the trial is fought in the open
             int ground = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, feet.getX(), feet.getZ());
@@ -156,7 +157,8 @@ final class BodyTrial {
             }
             out.put("surface", ground);
         }
-        if (trial.scene() != null) out.put("scene", scene(player, feet, trial.scene(), restored));
+        if (trial.scene() != null || fights)
+            out.put("scene", scene(player, feet, trial.scene() != null ? trial.scene() : TrialScene.NONE, restored, fights));
         // before the clear: nothing new walks in between the clear and the summon
         if (trial.naturalSpawns() != null) out.put("natural_spawns", stageNaturalSpawns(server, trial.naturalSpawns()));
         if (trial.clear() > 0) out.put("cleared", clear(player, trial.clear()));
@@ -243,13 +245,17 @@ final class BodyTrial {
      * ({@code restored} cells).
      * Every block id and every cell is checked before the first block changes: a block entity (a chest) in the way
      * is refused, since putting the block state back would not bring its contents.
+     * With {@code fights} the ground around the feet is claimed too, scene or not, so what the fight digs or places
+     * is put back with it; a block entity there is left out of the claim, not refused.
      */
-    private static Map<String, Object> scene(ServerPlayer player, BlockPos feet, String name, int restored) {
+    private static Map<String, Object> scene(ServerPlayer player, BlockPos feet, String name, int restored,
+                                             boolean fights) {
         var out = new LinkedHashMap<String, Object>();
         out.put("restored", restored);
-        if (name.equals(TrialScene.NONE)) return out;
+        boolean built = !name.equals(TrialScene.NONE);
+        if (!built && !fights) return out;
         var level = player.level();
-        var plan = TrialScene.plan(name);
+        List<TrialScene.Edit> plan = built ? TrialScene.plan(name) : List.of();
         var cells = new ArrayList<Cell>(plan.size());
         var states = new ArrayList<BlockState>(plan.size());
         for (var edit : plan) {
@@ -260,10 +266,17 @@ final class BodyTrial {
             cells.add(new Cell(level, pos));
             states.add(BuiltInRegistries.BLOCK.getValue(id).defaultBlockState());
         }
-        SCENES.claim(player.getUUID().toString(), cells, cell -> cell.level().getBlockState(cell.pos()));
+        var claim = new ArrayList<>(cells);
+        if (fights) for (var at : TrialScene.ground()) {
+            var pos = feet.offset(at.dx(), at.dy(), at.dz());
+            if (level.isInWorldBounds(pos) && level.getBlockEntity(pos) == null) claim.add(new Cell(level, pos));
+        }
+        SCENES.claim(player.getUUID().toString(), claim, cell -> cell.level().getBlockState(cell.pos()));
         for (int i = 0; i < cells.size(); i++) level.setBlock(cells.get(i).pos(), states.get(i), SET);
-        out.put("name", name);
-        out.put("cells", cells.size());
+        if (built) {
+            out.put("name", name);
+            out.put("cells", cells.size());
+        }
         return out;
     }
 
@@ -272,7 +285,9 @@ final class BodyTrial {
     /** Puts the body's last scene back as it was, the body lifted out of any ground that buries it; how many cells changed back. */
     static int restoreScene(ServerPlayer player) {
         var back = SCENES.release(player.getUUID().toString());
-        for (var cell : back.entrySet()) cell.getKey().level().setBlock(cell.getKey().pos(), cell.getValue(), SET);
+        int changed = 0;
+        for (var cell : back.entrySet())
+            if (cell.getKey().level().setBlock(cell.getKey().pos(), cell.getValue(), SET)) changed++;
         if (!back.isEmpty()) {
             var level = player.level();
             var feet = player.blockPosition();
@@ -280,7 +295,7 @@ final class BodyTrial {
             if (up > 0) player.teleportTo(level, feet.getX() + .5, feet.getY() + up, feet.getZ() + .5, java.util.Set.of(),
                     player.getYRot(), player.getXRot(), true);
         }
-        return back.size();
+        return changed;
     }
 
     private static boolean open(net.minecraft.server.level.ServerLevel level, BlockPos pos) {
@@ -309,7 +324,7 @@ final class BodyTrial {
         BlockPos feet = player.blockPosition();
         // a boss an earlier trial left alive waits where the bots respawn and kills each one as it joins
         out.put("cleared", clear(player, BOSS_CLEAR_RADIUS));
-        out.put("scene", scene(player, feet, name, restored));
+        out.put("scene", scene(player, feet, name, restored, true));
         heal(player);
         out.put("difficulty", stageDifficulty(server, "hard"));
         var type = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(request.get("boss").getAsString()));

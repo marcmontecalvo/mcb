@@ -310,6 +310,28 @@ public final class TrialLogicTest {
         catch (BodyActions.Fail fail) { check(fail.getMessage().equals("scene_not_built_yet"), fail.getMessage()); }
 
         ledger();
+        ground();
+    }
+
+    /** A trial puts back the ground its fight dug: a shaft left open is a hole the next fight falls into. */
+    private static void ground() {
+        var cells = TrialScene.ground();
+        var keys = new java.util.LinkedHashSet<String>();
+        for (var c : cells) check(keys.add(key(c.dx(), c.dy(), c.dz())), "twice " + c);
+        for (int dy = -1; dy >= -4; dy--) check(keys.contains(key(0, dy, 0)), "the shaft under the feet, " + dy);
+        check(keys.contains(key(20, -3, -20)), "a hole where the fight drifted to");
+        check(keys.contains(key(3, 2, 0)), "a block the body placed over the ground");
+        // the scene and the ground are one claim: what the scene built and what the fight dug both come back
+        var world = new java.util.HashMap<String, String>();
+        var plan = TrialScene.plan("alcove");
+        var claim = new java.util.ArrayList<String>(keys);
+        for (var e : plan) claim.add(key(e.dx(), e.dy(), e.dz()));
+        var ledger = new TrialScene.Ledger<String, String>();
+        ledger.claim("bot", claim, k -> world.getOrDefault(k, was(k)));
+        for (var e : plan) world.put(key(e.dx(), e.dy(), e.dz()), e.block());
+        for (int dy = -1; dy >= -3; dy--) world.put(key(0, dy, 0), "minecraft:air");
+        for (var back : ledger.release("bot").entrySet()) world.put(back.getKey(), back.getValue());
+        for (var k : world.keySet()) check(world.get(k).equals(was(k)), "restored " + k);
     }
 
     /** Build then restore on a model world: the ledger returns every cell to what stood there. */

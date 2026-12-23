@@ -1141,13 +1141,14 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   sources, 499 `water_bucket` in the materials), and so do its 3 infested stone bricks. Largest materials:
   grass_block 20,395, sandstone 20,120, spruce_planks 10,196.
 - **Java takes it whole.** `Template.load` gives 959,920 cells (195 ms, about 67 MB), and a build job on flat ground
-  starts with 81,985 targets (1.2 s, about 250 MB). The job cannot finish it yet: fluid cells are not placed (ROADMAP
-  "Big builds").
+  starts with 81,985 targets (1.2 s, about 250 MB). Its water is poured since December 23 (below); the whole build has
+  not been run yet (ROADMAP "Big builds").
 - **Column hash.** `site.Column`'s record hash (31x + z) put (x, z) and (x + 1, z - 31) in one bucket, and
   `PlaceRules` keyed its columns by `(x << 32) ^ z`, whose `Long.hashCode` is x ^ z: on the mansion's 24k columns,
   `Map.copyOf` probing and treeified `HashMap` buckets were the hottest frames. `Column` now mixes like `Cell`, and
   `PlaceRules` keys by `Column`. With one body, over 600 ticks, p95 tick time went from 640 to 312 ms and p99 from
-  758 to 421 ms. The rest of the time is the full replan per placement (ROADMAP "Big builds" item 2).
+  758 to 421 ms. The rest of the time was the full replan per placement, gone since December 22
+  ("The build plan follows the blocks that change").
 - **Tests.** `tests/test_schematic.py::test_real_mansion_is_its_litematic_as_is` (the file equals a fresh conversion
   apart from the name, block count against the litematic's `TotalBlocks`, the water and the bricks),
   `build/MansionTemplateTest` (cells, blocks, sources; a job takes all 81,985), `build/site/ColumnTest`.
@@ -1444,6 +1445,23 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Why feet before the wall.** A neighbour dig from inside stone has no line of sight (the body's own feet cell lies between the eye and the neighbour), so the feet cell is cleared first.
 - **Verified.** `EntombedLogicTest`; live `scripts/check-companion-entombed.py`: a body beside open air walks out, a body in solid stone digs out and lives at 20 health.
 
+## The build plan follows the blocks that change (December 22)
+
+- **What changed.** A placed or broken block used to rebuild the whole plan and everything the crew derives from it.
+  Now `LiveRows` reads the world again only round the changed cells, `PlaceTable` holds what never changes in arrays by
+  row, and a plan is one pass over those arrays. What the crew reads from the plan is kept by row in the same way: the want list and the work per column (`WantKeeper`), the zones (`ZoneKeeper`), the first of each open
+  cell (`PlaceList`), and the board's cell lookup (`CellIndex`, plain arrays instead of a hash map of boxed numbers).
+- **Same answers.** `PlanUpdateTest` and `KeepersTest` take whole builds step by step and compare every updated plan,
+  want list and zone list with one worked out from nothing. `CellIndexTest` covers the lookup.
+- **Timing, one body on the mansion (81,985 blocks), 3,000 ticks, 1,015 blocks placed** (`CrewTimingTest`, no
+  profiler): p95 went from 265 to 44 ms, p99 from 351 to 103 ms, median from 0.66 to 0.19 ms. The slowest tick is still
+  376 ms, and the first ten ticks together take 3.2 s, because the first plan is worked out whole. A tick has 50 ms, so
+  about one tick in twenty is still near or over it. What is left is spread over the walk search, the load
+  assignment and the local order. The timings are printed, never asserted.
+- **The plan alone** (`PlanTimingTest`, mansion, 20 blocks a change): median 7.6 ms, p95 10.9 ms, against 1,101 ms from
+  nothing in the same run.
+- **Not run live.** These are simulator and unit tests; no live mansion build has been made with it.
+
 ## Lab dashboard parity with /legacy (B6)
 
 - **Stop an inspection hold.** A run started with `--inspect` or `--stage` holds the world until `<run folder>/STOP` exists. The live view shows "Stop and release the world" while the run's stage is `staged` or `inspection`; it posts `/api/release`, which accepts only a folder directly under `results/companion` whose progress is in a hold stage, and writes `STOP`.
@@ -1481,3 +1499,18 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Arena `lagoon`:** sealed pool deck for the Riptide diver; water bucket in kits; rain counts as wet.
 
 - **Dive strike over water (2026-12-22):** the dive's landing forecast (`SmashLogic.clearance`) now stops at the first water the body will enter, because entering water resets the fall and the one-tick strike window used to pass unused above a pool (lagoon: 8 launches, 0 strikes). Live lagoon diver vs archer: 3 of 3 launches struck and won (kill-ending strikes show as `interrupted`, `dealt 0` in the fly log because the fight ends before the flight settles).
+
+## The build job pours water and lava (December 23, #102)
+
+- **What it does.** Water and lava sources are poured, and a waterlogged block is placed and then filled. A cell whose target
+  is waterlogged is done only when it is. How it goes about it: [BUILDING.md](BUILDING.md#water-and-lava).
+- **Offline.** `BucketsTest`, `PourRulesTest`, `PourSimTest`, `ReachCheckPlaceTest`. `MansionTemplateTest` plans all 499 of the
+  mansion's sources and fills them from two buckets.
+- **Live ops.** `scripts/check-buckets.py`: 17 of 17 (`results/companion/20261223T050026770493Z`): pour, waterlog, scoop, and
+  each refusal.
+- **Live build.** `tests/fixtures/schematics/pool.build.json` (15 water cells, two waterlogged stairs, one lava cell) with two
+  water buckets and one lava bucket in the chests: 120 of 120 blocks right in 33 s, none wrong
+  (`results/companion/20261223T050244425784Z`).
+- **Known limit.** When a template's wet cells never touch (the tower's 43 waterlogged stairs), the job asks for one water
+  bucket per cell: it does not look for water in the world.
+- **Not run live.** The mansion and the dome, and bubble columns over soul sand or magma.

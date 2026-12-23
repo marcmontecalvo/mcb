@@ -142,9 +142,9 @@ public final class Medic {
         meal = false;
     }
 
-    /** The health a fight breaks off at: {@link UsePicker#fightFloor} for what is held now. */
-    public int fightFloor(int floor) {
-        return UsePicker.fightFloor(Self.of(body.vitals(), body.pose()), Held.of(body.inventory(), facts), floor);
+    /** The health a fight breaks off at: {@link UsePicker#fightFloor} for what is held now, against these foes. */
+    public int fightFloor(List<Foe> foes, int floor) {
+        return UsePicker.fightFloor(Self.of(body.vitals(), body.pose()), Held.of(body.inventory(), facts), foes, floor);
     }
 
     /**

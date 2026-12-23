@@ -17,6 +17,14 @@ final class Edits {
 
     private Edits() {}
 
+    /**
+     * Whether a use the body called done did what it was for. A scoop is for the bucket, whatever the cell
+     * holds afterwards; a pour is for the water, and the plant that stands in it may still be to come.
+     */
+    private static boolean took(BuildTask use, Verdict after) {
+        return use.scoop() || (use.bucket() ? after != Verdict.POUR : after == Verdict.OK);
+    }
+
     /** Counts the edit; a failed one first asks the board whether the cell is done anyway. */
     static Outcome settle(Crew crew, WorkerStats stats, WayOut wayOut, Body body, String id, BuildTask task, Action a,
                           boolean ok, long tick) {
@@ -28,8 +36,8 @@ final class Edits {
         // the board may not have heard of what the use did, or of what another body did to the door meanwhile
         if (task.kind() == BuildTask.Kind.USE) crew.board.reread(c);
         int index = crew.board.index(c);
-        boolean noEffect = ok && task.kind() == BuildTask.Kind.USE && index >= 0
-            && States.classify(crew.board.target(index), crew.board.world().state(c), false) != Verdict.OK;
+        boolean noEffect = ok && task.kind() == BuildTask.Kind.USE && index >= 0 && !took(task,
+            States.classify(crew.board.target(index), crew.board.world().state(c), false));
         if (ok && !noEffect) {
             switch (task.kind()) {
                 case PLACE, SCAFFOLD -> stats.placed();
@@ -42,7 +50,7 @@ final class Edits {
         }
         // a block that was to come out and is still there has not been done by anyone
         boolean takingOut = crew.openings.opens(c) || crew.breakOuts.holds(c);
-        if (!noEffect && task.kind() != BuildTask.Kind.SCAFFOLD && !takingOut && crew.board.verdict(c) == Verdict.OK) {
+        if (!noEffect && task.kind() != BuildTask.Kind.SCAFFOLD && !takingOut && !task.scoop() && crew.board.verdict(c) == Verdict.OK) {
             stats.already++; // a person or another body did it: done, not a failure
             crew.deferrals.done(c);
             return new Outcome(true, false, false);

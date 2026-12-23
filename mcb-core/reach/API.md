@@ -38,6 +38,10 @@ the plain one: its own cells (also one made unknown) are answered before the pla
 `sources` empty = any neighbour (a build's required support passes its cell). A PLACE into a
 cell holding a non-replaceable block is `occupied`: break it first (purpose BREAK).
 
+A bucket is a PLACE too. A full one goes in through any neighbour's face the eye sees, sneaking, so a dry
+block that could take the water is passed by; it also goes into a dry block that can be waterlogged. An
+empty one (`minecraft:air` into a source) needs the liquid's surface in sight.
+
 ## Spots
 | Type | Members | Status |
 |---|---|---|

@@ -270,13 +270,12 @@ class PlaceRulesTest {
     }
 
     @Test
-    void fluidsAreNeverPlaced() {
+    void fluidsArePouredNotPlaced() {
         cells.put(new Cell(0, 1, 0), "minecraft:water[level=0]");
         stock.put("minecraft:water_bucket", 1);
         Plan p = plan();
-        PlaceCell c = at(p, new Cell(0, 1, 0));
-        assertEquals(PlaceStatus.FLUID, c.status());
-        assertTrue(c.fluid());
+        assertTrue(p.places().stream().noneMatch(c -> c.cell().equals(new Cell(0, 1, 0))));
+        assertEquals(List.of(new Cell(0, 1, 0)), p.pours().stream().map(PourCell::cell).toList());
     }
 
     @Test

@@ -125,6 +125,17 @@ public final class Materials {
         return stateMaterials(state, facts).items();
     }
 
+    /** What a build uses on this cell: its {@link #cost}, and for a wet one the buckets, the empty one that fetches more water too. */
+    public static Set<String> uses(String state, BlockFacts facts) {
+        Set<String> out = new TreeSet<>(cost(state, facts).keySet());
+        if (States.isWet(state)) {
+            String full = States.bucketFor(state);
+            out.add(full);
+            if (full.equals("minecraft:water_bucket")) out.add("minecraft:bucket");
+        }
+        return out;
+    }
+
     /** The first held tool of this kind ("hoe": any item ending "_hoe"), in item-id order; null if none. */
     public static String heldTool(Map<String, Integer> inventory, String kind) {
         for (String item : new TreeSet<>(inventory.keySet())) {

@@ -84,6 +84,7 @@ class GuardTest {
         boolean night = true;
         boolean canHeal = true;
         Set<String> outOfReach = Set.of();
+        Set<String> fought = Set.of();
         boolean loyal;
         Scene scene = Scene.NONE;
         Glides.Setup glide = Glides.Setup.NONE;
@@ -99,11 +100,12 @@ class GuardTest {
         Sit night(boolean v) { night = v; return this; }
         Sit canHeal(boolean v) { canHeal = v; return this; }
         Sit outOfReach(String... v) { outOfReach = Set.of(v); return this; }
+        Sit fought(String... v) { fought = Set.of(v); return this; }
         Sit loyal(boolean v) { loyal = v; return this; }
 
         Situation build() {
             return new Situation(new Vitals(health, 20, 20, 5), HERE, seen, inventory, "MCBot", base, weapons, canBurrow, night,
-                    canHeal, outOfReach, loyal, scene, glide);
+                    canHeal, outOfReach, loyal, scene, glide, fought);
         }
 
         GuardAction decide() {
@@ -176,6 +178,29 @@ class GuardTest {
         Inventory sword = bow("iron_sword");
         assertEquals(List.of(), Guard.threats(List.of(zombie), HERE, POLICY, sword, false));
         assertEquals(List.of(), Guard.threats(List.of(zombie), HERE, POLICY, Inventory.empty(10), false));  // nothing held: the radius
+    }
+
+    @Test
+    void aSummonerAlreadyFoughtIsHuntedPastTheThreatRadius() {
+        // live (evoker+vindicator 20261223T005632Z): the vindicator dead, the evoker stood 24 blocks off in plain view
+        // and the guard called it clear, leaving it to summon again
+        Sighting evoker = mob("evoker", 24.5, "e");
+        GuardAction action = sit().seen(evoker).inventory(bow("iron_sword")).fought("e").decide();
+        assertEquals(Kind.FIGHT, action.kind());
+        assertEquals("e", action.target());
+        assertEquals(24, Guard.fightRadius(action.threats(), POLICY));  // the fight looks as far as the guard did
+        assertEquals(Kind.FIGHT, sit().seen(evoker).inventory(kit("iron_sword")).fought("e").decide().kind());
+
+        assertEquals(Kind.NONE, sit().seen(evoker).inventory(bow()).decide().kind());  // never met: not our fight
+        assertEquals(Kind.NONE, sit().seen(mobAt(24.5, "z")).inventory(bow()).fought("z").decide().kind());  // a zombie lost is lost
+        assertEquals(Kind.NONE, sit().seen(mob("evoker", 33.5, "e")).inventory(bow()).fought("e").decide().kind());
+    }
+
+    @Test
+    void aHurtBodyDoesNotRunFromASummonerItAlreadyGotAwayFrom() {
+        Sighting evoker = mob("evoker", 24.5, "e");
+        assertEquals(Kind.NONE, sit().health(5).seen(evoker).inventory(bow()).fought("e").decide().kind());
+        assertEquals(Kind.BURROW, sit().health(5).seen(mob("evoker", 10.5, "e")).inventory(bow()).fought("e").decide().kind());
     }
 
     @Test
@@ -359,7 +384,7 @@ class GuardTest {
     @ValueSource(doubles = {6.0, 4.0})
     void atTheFloorItNeverFights(double health) {
         Inventory armed = kit("diamond_sword");
-        assertEquals(Kind.BURROW, sit().health(health).inventory(armed).decide().kind());
+        assertEquals(Kind.BURROW, sit().health(health).inventory(armed).seen(mobAt(12.5, null)).decide().kind());
         assertEquals(Kind.SHELTER, sit().health(health).inventory(armed).base(BASE).decide().kind());
         assertEquals(Kind.REGROUP, sit().health(health).inventory(armed).seen(mob(), player()).decide().kind());
         // the owner: "if there's another player or bot, stay with them during combat"
@@ -370,8 +395,31 @@ class GuardTest {
     void theFloorIsAdjustable() {
         Inventory armed = kit("iron_sword");
         DefensePolicy careful = POLICY.with(Map.of("floor_health", 14));
-        assertEquals(Kind.BURROW, sit().health(12.0).inventory(armed).decide(careful).kind());
+        assertEquals(Kind.BURROW, sit().health(12.0).inventory(armed).seen(mobAt(12.5, null)).decide(careful).kind());
         assertEquals(Kind.FIGHT, sit().health(12.0).inventory(armed).decide().kind());
+    }
+
+    @Test
+    void aHurtBodyRunsClearBeforeItDigs() {
+        // live: a vindicator 1.4 blocks off killed the body 24 ticks into its hole
+        GuardAction action = sit().health(4.6).seen(mob("vindicator", 1.9, "v")).decide();
+        assertEquals(Kind.ESCAPE, action.kind());
+        assertEquals("hurt, a vindicator too close to dig in: running", action.reason());
+        assertEquals(Kind.ESCAPE, sit().health(4.6).seen(mob("vindicator", 12.5, "v")).decide().kind());
+        assertEquals(Kind.BURROW, sit().health(4.6).seen(mob("zombie", 9.5, "z")).decide().kind(), "slow enough to dig before it comes");
+        assertEquals(Kind.ESCAPE, sit().health(4.6).seen(mob("zombie", 7.5, "z")).decide().kind());
+        Threat enderman = new Threat("e", M + "enderman", new Point(4.5, 64.0, 0.5), 4.0, null);
+        assertFalse(Guard.spoilsDigging(enderman), "faster than a sprint: running gains nothing");
+        assertEquals(Kind.ESCAPE, sit().health(4.6).seen(mob("vex", 9.5, "x")).decide().kind(), "flies through blocks");
+    }
+
+    @Test
+    void anEscapeAlwaysEndsFarEnoughOffToDig() {
+        // an escape stops 16 blocks clear: a longer dig room would have the body run for ever
+        for (String type : Profiles.MELEE) {
+            if (Profiles.pace(type) < Pursuit.SPRINT_SPEED / 20.0) assertTrue(Guard.digRoom(type) <= 16.0, type);
+        }
+        assertTrue(Guard.digRoom(Guard.CREEPER) <= 16.0);
     }
 
     @Test
@@ -405,10 +453,10 @@ class GuardTest {
 
     @Test
     void hurtByDayItHidesOnlyWhileItCanHeal() {
-        assertEquals(Kind.BURROW, sit().health(4.0).night(false).decide().kind());
+        assertEquals(Kind.BURROW, sit().health(4.0).seen(mobAt(12.5, null)).night(false).decide().kind());
         assertEquals(Kind.ESCAPE, sit().health(4.0).night(false).canHeal(false).decide().kind());
         // at night the hole waits for day, healing or not
-        assertEquals(Kind.BURROW, sit().health(4.0).canHeal(false).decide().kind());
+        assertEquals(Kind.BURROW, sit().health(4.0).seen(mobAt(12.5, null)).canHeal(false).decide().kind());
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.order.Pool;
 import com.vulpine.mcb.core.build.rules.Gate;
 import com.vulpine.mcb.core.build.rules.Materials;
@@ -110,7 +111,8 @@ final class Openings {
     private boolean lost(long tick) {
         Cell t = now.target();
         if (crew.deferrals.stanceless(t, tick) && !crew.scaffolding.pending(t, crew.members().keySet())) return true;
-        return crew.whole().places().stream().anyMatch(p -> p.cell().equals(t) && p.shortOfStock());
+        PlaceCell p = crew.whole().place(t);
+        return p != null && p.shortOfStock();
     }
 
     /** Lets the block go back (or stay) without its cell; false when none is out. */

@@ -48,6 +48,8 @@ final class PlaceSearch {
         BlockState wanted = BlockState.parse(state);
         if (isDoubleSlab(wanted)) return doubleSlab(eye, target, wanted, occupant, allowed);
         if (!world.blocks().replaceable(occupant)) return Verdict.no("occupied");
+        if (BlockState.isAir(state)) return scoop(eye, target);
+        if (world.blocks().liquid(state)) return pour(eye, target, occupant, allowed);
         if (world.blocks().item(state) == null) return Verdict.no("unplaceable");
         boolean scaffolding = wanted.name().equals(ItemIds.SCAFFOLDING);
         // BodyBuild punches out a dry, instantly broken occupant (grass, flowers) first: it hides nothing.
@@ -66,6 +68,42 @@ final class PlaceSearch {
         Scan scan = scan(sight, eye, scaffolding, sources, sneaks, (source, face, hit, sneak) ->
             lands(sight, source, face, sneak, scaffolding, target) && ClickRules.makes(state, face, hit.y() - target.y()));
         return outcome(scan, unknown[0]);
+    }
+
+    /**
+     * A full bucket emptied into the cell: any face toward it will do. It is used sneaking, which pours past a dry
+     * stair or slab instead of into it (BucketItem.emptyContents).
+     */
+    private Verdict pour(Vec eye, Cell target, String occupant, Set<Cell> allowed) {
+        boolean[] unknown = {false};
+        ReachWorld sight = world.blocks().sweptOnPlace(occupant) ? world.with(Map.of(target, AIR)) : world;
+        List<Source> sources = sources(sight, target, false, allowed, unknown);
+        if (sources.isEmpty()) return Verdict.no(unknown[0] ? "unknown" : "no_support_face");
+        Scan scan = scan(sight, eye, false, sources, new boolean[] {true}, (source, face, hit, sneak) -> true);
+        return outcome(scan, unknown[0]);
+    }
+
+    /** A source fills 8/9 of its cell. */
+    private static final double SURFACE = 8 / 9.0;
+
+    /**
+     * An empty bucket filled from the source in the cell: it takes the first source its ray meets, so the surface is
+     * looked down on from above, where no other source of the pool comes first.
+     */
+    private Verdict scoop(Vec eye, Cell target) {
+        if (!world.blocks().liquid(world.state(target))) return Verdict.no("unplaceable");
+        double top = target.y() + SURFACE;
+        boolean inReach = false, unknown = false;
+        for (double[] o : Sight.HIT_OFFSETS) {
+            Vec point = new Vec(target.x() + 0.5 + o[0], top, target.z() + 0.5 + o[1]);
+            if (eye.distance(point) > reach) continue;
+            inReach = true;
+            if (eye.y() <= top) continue;
+            Sight.Clip clip = Sight.clip(world, false, eye, point);
+            unknown |= clip.unknown();
+            if (clip.hit() == null && !clip.unknown()) return Verdict.placed(new Click(target, Face.UP, point, false));
+        }
+        return Verdict.no(unknown ? "unknown" : inReach ? "no_line_of_sight" : "out_of_reach");
     }
 
     private static Verdict outcome(Scan scan, boolean sourceUnknown) {

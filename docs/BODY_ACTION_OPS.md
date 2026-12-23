@@ -72,6 +72,11 @@ a log when holding an axe, makes a path with a shovel or farmland with a hoe.
 `_done`: `{"pos", "before", "after"}` (states). `_failed` also: `nothing_to_use`, `out_of_reach`,
 `no_line_of_sight`, `no_effect` (the use was not consumed). A menu the use opens is closed.
 
+With a bucket as `item`, `pos` is the cell the fluid goes into or comes out of, and it may be air. A water or
+lava bucket fills an open cell; a water bucket also fills a dry block that can be waterlogged. `minecraft:bucket`
+takes up a source, or the water out of a waterlogged block. `_failed` also: `occupied` (a block that takes no
+fluid is there) and `no_support_face` (nothing beside the cell to pour against). Cauldrons are an ordinary use.
+
 ### `break_block`
 Request: `{"pos":[x,y,z]}` plus optional `"tool"` (otherwise the best tool in
 the inventory for the block, chosen like `equip`). `"tool":"hand"` (`Body.BARE_HAND`) digs by hand with nothing that

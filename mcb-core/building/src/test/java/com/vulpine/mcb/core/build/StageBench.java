@@ -178,12 +178,12 @@ final class StageBench {
             deferred.put(c, new Deferrals.Deferral(c, (String) d.get("reason"), 0, 0));
         }
         BuildBoard board = job.board();
-        Map<Cell, PlaceCell> plan = job.crew().work(job.now()).cells();
+        Crew.Work work = job.crew().work(job.now());
         for (Cell c : board.template().cells().keySet()) {
             Verdict v = board.verdict(c);
             if (v == Verdict.OK) continue;
             Deferrals.Deferral d = deferred.get(c);
-            PlaceCell p = plan.get(c);
+            PlaceCell p = work.place(c);
             String status = p == null ? "" : " " + p.status() + (p.gate() == null ? "" : "/" + p.gate());
             out.put(c, v + (d == null ? "" : " " + d.reason()) + status + " " + board.template().cells().get(c) + " now " + world.state(c));
         }
@@ -193,9 +193,9 @@ final class StageBench {
     /** The structure cells of the template that are not right yet. */
     static Map<Cell, String> structureLeft(Run run) {
         Map<Cell, String> out = new TreeMap<>();
-        Map<Cell, PlaceCell> cells = run.job().crew().work(run.job().now()).cells();
+        Crew.Work work = run.job().crew().work(run.job().now());
         run.left().forEach((c, why) -> {
-            PlaceCell p = cells.get(c);
+            PlaceCell p = work.place(c);
             if (p != null && p.structure()) out.put(c, why);
         });
         return out;
