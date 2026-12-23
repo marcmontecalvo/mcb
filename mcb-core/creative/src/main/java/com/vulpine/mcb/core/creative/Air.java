@@ -8,7 +8,8 @@ import java.util.List;
 
 /**
  * Where a flying body fits, and which straight moves it can make without touching a block. A body
- * is 0.6 wide and 1.8 high; its position is the middle of its feet. An unloaded cell is solid.
+ * is 0.6 wide and 1.8 high; its position is the middle of its feet. An unloaded cell is solid, and so is a portal:
+ * a creative body that touches one is in another world at once.
  * One instance reads each cell once, so use a fresh one after the world has changed.
  */
 public final class Air {
@@ -80,7 +81,8 @@ public final class Air {
             for (int x = x0; x <= x1; x++) {
                 for (int z = z0; z <= z1; z++) {
                     Cell cell = new Cell(x, y, z);
-                    List<Box3> boxes = known(cell) ? world.collision(cell) : y < y0 ? List.of() : SOLID;
+                    List<Box3> boxes = !known(cell) ? y < y0 ? List.of() : SOLID
+                            : y >= y0 && Lights.away(world.state(cell)) ? SOLID : world.collision(cell);
                     for (Box3 box : boxes) {
                         if (mayLeave && hits(origin, origin, cell, box)) continue;
                         if (hits(from, to, cell, box)) return false;

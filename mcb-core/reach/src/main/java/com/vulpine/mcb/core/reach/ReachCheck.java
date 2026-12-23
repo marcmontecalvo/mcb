@@ -64,7 +64,7 @@ public final class ReachCheck {
     /** How far a survival player reaches what is no block. */
     private static final double HANG_REACH = 3;
 
-    /** BodyBuild.use: a block to click, then the nearest visible point of it; of a shelf's front, where its slots are. */
+    /** BodyBuild.use: a block to click, then the nearest visible point of it; of a shelf's front, where its slots are, and of the top of snow, where more goes on. */
     public Verdict useFrom(Vec eye, Cell target) {
         String state = world.state(target);
         if (state == null) return Verdict.no("unknown");
@@ -101,6 +101,7 @@ public final class ReachCheck {
     /** The only face a click on this block does anything on; null when any will do. */
     private static Face front(String state) {
         String name = BlockState.name(state);
+        if (name.equals("minecraft:snow")) return Face.UP;
         if (!name.equals("minecraft:chiseled_bookshelf") && !name.endsWith("_shelf")) return null;
         String facing = BlockState.property(state, "facing");
         if (facing != null) for (Face f : FACES) if (f.name().equalsIgnoreCase(facing)) return f;

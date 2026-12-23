@@ -18,6 +18,7 @@ import com.vulpine.mcb.core.reach.DoorHinge;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.sim.physics.Aabb;
+import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
@@ -69,6 +70,7 @@ final class BodyOps {
         if (sim.rules() instanceof ReachRules && !DoorHinge.possible(sim.reachWorld(), c, state)) {
             return b.refuse(SimReasons.STATE_UNREACHABLE, "the blocks beside " + c.text() + " put the hinge on the other side");
         }
+        if (Tending.unmade(state)) return b.refuse(SimReasons.STATE_UNREACHABLE, "no click makes " + state);
         BlockState parsed = BlockState.parse(state);
         Cell other = otherHalf(parsed, c);
         if (other != null) {
@@ -84,6 +86,7 @@ final class BodyOps {
         if (other != null) {
             sim.world().set(other, (other.y() == c.y() ? parsed.with("part", "head") : parsed.with("half", "upper")).toString());
         }
+        Tending.joined(sim.world(), c, state);
         if (!b.creative()) b.items().remove(item, count); // creative blocks are free
         return b.completed("placed " + state + " at " + c.text());
     }
@@ -101,10 +104,12 @@ final class BodyOps {
     }
 
     static ActionHandle use(SimBody b, Cell c, String requestedItem) {
-        String why = reach(b, c, Goal.Purpose.USE);
-        if (why != null) return b.refuse(why, "cannot use " + c.text());
         String item = requestedItem == null ? null : ItemIds.namespaced(requestedItem);
+        boolean strikes = Tend.FLINT.equals(item) && BlockState.isAir(b.sim().world().state(c));
+        String why = strikes ? null : reach(b, c, Goal.Purpose.USE);
+        if (why != null) return b.refuse(why, "cannot use " + c.text());
         if (item != null && !b.creative() && b.items().count(item) < 1) return b.refuse(SimReasons.MISSING_ITEM, "no " + item + " to use");
+        if (strikes) return Tending.strike(b, c);
         if (Buckets.isBucket(item)) return Buckets.use(b, c, item, BodyOps::hasSupportFace);
         SimWorld world = b.sim().world();
         String state = world.state(c);
@@ -120,7 +125,11 @@ final class BodyOps {
             toggle(world, c, state);
             return b.completed("toggled " + BlockState.name(state) + " at " + c.text());
         }
-        if (item != null) return b.completed("used " + item + " on " + c.text() + ": bone meal and the like are not modelled, nothing changes");
+        if (item != null && state != null) {
+            Optional<ActionHandle> tended = Tending.use(b, c, state, item);
+            if (tended.isPresent()) return tended.get();
+        }
+        if (item != null) return b.completed("used " + item + " on " + c.text() + ": what it does is not modelled, nothing changes");
         return b.refuse(SimReasons.NOT_USABLE, (state == null ? "unloaded" : state) + " cannot be used by hand");
     }
 

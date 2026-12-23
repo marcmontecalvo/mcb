@@ -11,10 +11,13 @@ import java.util.Set;
 final class Hands {
     /** Beyond this from the eye to the middle of a cell no point of it is in reach. */
     static final double FAR = 5.4;
+    private static final String FIRE = "minecraft:fire";
 
+    private final ReachWorld world;
     private final ReachCheck check;
 
     Hands(ReachWorld world) {
+        this.world = world;
         this.check = new ReachCheck(world);
     }
 
@@ -59,7 +62,8 @@ final class Hands {
     boolean can(Step step, Cell cell, Vec eye) {
         return switch (step.kind()) {
             case BREAK -> check.breakFrom(eye, cell).ok();
-            case USE -> check.useFrom(eye, cell).ok();
+            case USE -> Step.strikes(step, world.state(cell)) ? check.placeFrom(eye, cell, FIRE, Set.of()).ok()
+                    : check.useFrom(eye, cell).ok();
             case PLACE -> check.placeFrom(eye, cell, step.what(), Set.of()).ok();
             default -> false;
         };

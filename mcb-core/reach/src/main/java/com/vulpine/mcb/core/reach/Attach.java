@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.reach;
 
+import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 
@@ -37,6 +38,7 @@ final class Attach {
         Cell holder = support.cell(at);
         String below = world.state(holder);
         if (below == null) return Fit.UNKNOWN;
+        if (Tend.column(state, below)) return Fit.OK;
         // the support's face that touches the block
         Face touching = support.side().opposite();
         return holds(world, below, touching, name, support.kind()) ? Fit.OK : Fit.NO;
