@@ -24,6 +24,13 @@ public final class CritForecastTest {
     }
 
     public static void main(String[] args) {
+        // --- an axe drawn as a vindicator closes: no hop before it is charged, and running, since backing off is slower than it
+        check(CritForecast.plan(scene(5.1, 0, VINDICATOR, VINDICATOR, 1.43, 22), Ways.ALL).hop() == null, "no hop on an empty charge");
+        check(CritForecast.outpaced(scene(5.1, 0, VINDICATOR, VINDICATOR, 1.43, 22)), "a vindicator outpaces backing off");
+        check(!CritForecast.outpaced(scene(5.1, 0, ZOMBIE, ZOMBIE, 1.43, 22)), "a zombie does not");
+        check(!CritForecast.outpaced(scene(5.1, 0, VINDICATOR, VINDICATOR, 1.43, 3)), "nearly charged: fight");
+        check(!CritForecast.outpaced(scene(2.0, 0, VINDICATOR, VINDICATOR, 1.43, 22)), "already on the body: keep the shield up");
+        check(!CritForecast.outpaced(scene(5.1, 0, VINDICATOR, VINDICATOR, 0, 22)), "no melee reach, no hurry");
         // --- the body's hop, against the worked jump of MOB_MOVEMENT section 1
         double[] sprint = CritForecast.body(SPRINTING, Step.HOLD, 0, Hop.SPRINT);
         check(near(sprint[0], 0.4806, 1e-3), "sprint-jump tick 1: " + sprint[0]);

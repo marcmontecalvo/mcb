@@ -282,7 +282,14 @@ class TargetPickerTest {
 
     @Test
     void aMobThatIsNotYetInTheBotsFaceLeavesTheCasterToBeShot() {
-        assertEquals("e", uuid(hunt(match(mob("e", 5.5, EVOKER), mob("v", 4.5, "minecraft:vindicator")), "e")));
+        assertEquals("e", uuid(hunt(match(mob("e", 5.5, EVOKER), mob("z", 4.5, "minecraft:zombie")), "e")));
+        assertEquals("e", uuid(hunt(match(mob("e", 9.5, EVOKER), mob("v", 7.0, "minecraft:vindicator")), "e")));
+    }
+
+    @Test
+    void anAxeAboutToLandIsMetBeforeTheCasterIsShot() {
+        assertEquals("v", uuid(hunt(match(mob("e", 5.5, EVOKER), mob("v", 4.5, "minecraft:vindicator")), "e")));
+        assertEquals("v", uuid(hunt(match(mob("v", 4.0, "minecraft:vindicator"), mob("w", 5.0, "minecraft:vindicator")), "v")), "the nearer axe keeps the fight");
     }
 
     @Test

@@ -27,7 +27,7 @@ final class CritForecast {
     /** Mob.DEFAULT_ATTACK_REACH (sqrt 2.04 - 0.6) and the body's half width. */
     static final double MOB_REACH = Math.sqrt(2.04) - 0.6, BODY_HALF = 0.3;
     /** Margins against the forecast's error: kept outside a mob's reach, inside the body's. */
-    static final double SAFE = 0.2, REACH_MARGIN = 0.2;
+    static final double SAFE = 0.2, REACH_MARGIN = 0.2, RUN_ROOM = 1;
     /** A skeleton inside 7.5 blocks strafes backward: 0.0688 b/tick along its facing. */
     static final double ARCHER_BACK = 0.0688, ARCHER_CLOSE = 7.5;
     /** Past this gap beyond reach nothing is forecast: the body walks in. */
@@ -178,6 +178,15 @@ final class CritForecast {
     private static boolean reaches(Scene s, double gap, double feet) { return eyeGap(s, gap, feet) < s.reach() - REACH_MARGIN; }
 
     private static boolean threat(Scene s) { return s.mobReach() > 0; }
+
+    /**
+     * The target closes faster than this body backs off, with most of a charge still to wait for and room left: turn
+     * and sprint, shield down, instead of being walked down. One already on the body is met behind the shield.
+     */
+    static boolean outpaced(Scene s) {
+        return threat(s) && -s.intent() >= WALK * INPUT / (1 - GROUND_DRAG)
+                && s.ticksToFull() > FIRST && s.gap() > s.mobReach() + RUN_ROOM;
+    }
 
     /**
      * {strike tick, safety margin up to it}, or null when this course strikes nothing before the target reaches the

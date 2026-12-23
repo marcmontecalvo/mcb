@@ -255,6 +255,26 @@ class GuardTest {
         assertEquals("e", sit().seen(mob(), evoker).inventory(kit("iron_sword")).decide().target());
     }
 
+    /** Live trial 20261222T235206Z: the bow stayed on the evoker while the vindicator beside the bot killed it in 5 seconds. */
+    @Test
+    void theAxeInItsFaceIsFoughtBeforeTheEvoker() {
+        Sighting evoker = mob("evoker", 5.5, "e");
+        GuardAction action = sit().seen(mob("vindicator", 2.7, "v"), evoker).inventory(bow("iron_sword")).decide();
+        assertEquals("v", action.target());
+        assertEquals(Style.MELEE, action.tactic().style());
+        assertEquals("v", sit().seen(mob("vindicator", 4.5, "v"), evoker).inventory(bow("iron_sword")).decide().target(),
+                "an axe crosses that before a bow is drawn");
+        assertEquals("e", sit().seen(mob("vindicator", 7.0, "v"), mob("evoker", 9.5, "e")).inventory(bow("iron_sword")).decide().target(), "not on it yet");
+        assertEquals("e", sit().seen(mob("zombie", 4.5, "z"), evoker).inventory(bow("iron_sword")).decide().target(), "a zombie there can wait");
+        assertEquals("e", sit().seen(mob("vindicator", 1.7, "v"), mob("evoker", 2.7, "e")).inventory(bow("iron_sword")).decide().target(),
+                "the evoker is in reach too");
+        assertEquals("e", sit().seen(mob("vex", 1.7, "x"), evoker).inventory(bow("iron_sword")).decide().target(), "its vexes end with it");
+        assertEquals("v", sit().seen(mob("vex", 1.7, "x"), mob("vindicator", 4.5, "v"), evoker).inventory(bow("iron_sword")).decide().target(),
+                "a vex nearer still does not hide the axe (live trial 20261223T001840Z)");
+        assertEquals("v", sit().seen(mob("evoker", 5.0, "e"), mob("vindicator", 5.4, "v")).inventory(bow("iron_sword")).decide().target(),
+                "nor does the evoker it walks out from behind");
+    }
+
     @Test
     void aMobItCannotFightWithWhatItHoldsCountsAsUnarmed() {
         GuardAction action = sit().seen(mob("phantom", 4.5, "p")).inventory(kit("iron_sword")).decide();

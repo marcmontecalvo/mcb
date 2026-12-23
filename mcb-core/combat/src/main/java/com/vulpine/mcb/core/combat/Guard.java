@@ -204,6 +204,8 @@ public final class Guard {
 
         Threat target = null;
         Plan plan = null;
+        Threat presser = null;
+        Plan pressing = null;
         for (Threat t : seen) {
             Plan p = Tactics.tactic(t.foe(), s.inventory(), s.loyal(), s.scene().at(t.position(), mates));
             if (p.avoids()) continue;
@@ -212,6 +214,15 @@ public final class Guard {
                 target = t;
                 plan = p;
             }
+            if (presser == null && presses(t)) {
+                presser = t;
+                pressing = p;
+            }
+        }
+        // Any mob on the bot holds it, not only the nearest: a vex nearer still must not hide the axe behind it.
+        if (target != null && presser != null && Profiles.first(target.type()) && heldBy(presser, target)) {
+            target = presser;
+            plan = pressing;
         }
         if (target != null) {
             return new GuardAction(Kind.FIGHT, "fighting the " + name(target.type()) + (ally != null ? " beside " + ally.name() : ""),
@@ -264,5 +275,15 @@ public final class Guard {
     private static String a(Threat t) {
         String n = name(t.type());
         return ("aeiou".indexOf(n.charAt(0)) >= 0 ? "an " : "a ") + n;
+    }
+
+    /** Whether the foe is on the body hand to hand, near enough to land its blows while the body aims elsewhere. */
+    private static boolean presses(Threat t) {
+        return Profiles.presses(t.type()) && t.distance() <= Profiles.pressRange(t.type());
+    }
+
+    /** Whether a pressing foe is fought before the other one: the other is out of the body's own reach. */
+    private static boolean heldBy(Threat presser, Threat other) {
+        return presses(presser) && other.distance() > TargetPicker.MELEE_PRESS;
     }
 }

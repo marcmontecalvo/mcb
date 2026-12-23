@@ -407,6 +407,17 @@ class AttackJobTest {
     }
 
     @Test
+    void aFightLeftForAFoeThatClosedInPicksAgainAtOnce() {
+        rig.seen.add(foe("z1", ZOMBIE, 3.6));
+        fights.add(fail("pressed", 0, 5));
+        fights.add(kill());
+        rig.start(AttackJob.KIND, target("mob", ZOMBIE));
+        for (int i = 0; i < AttackJob.DEFEND_WAIT_TICKS && orders().size() < 2; i++) rig.tick();
+        assertEquals(2, orders().size(), "it must not stand waiting with a foe in its face");
+        assertTrue(walked().isEmpty());
+    }
+
+    @Test
     void aCancelledFightCancelsTheJob() {
         seeAlex(3.5);
         fights.add(fail("cancelled:player_stop", 0, 3));

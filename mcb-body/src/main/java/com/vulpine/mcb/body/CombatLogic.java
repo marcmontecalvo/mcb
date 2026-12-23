@@ -107,6 +107,15 @@ final class CombatLogic {
     enum Act { NONE, JUMP, STRIKE, SPRINT_STRIKE }
 
     /**
+     * Ticks until a swing is at full strength. {@code speed} is the body's attack speed with {@code applied}, the
+     * modifier of the weapon the game last saw in the hand; {@code held} is the one held now. They differ on the tick a
+     * weapon is drawn: the game swaps the modifier on its next tick, so an axe drawn from the bow would read as fast.
+     */
+    static double ticksToFull(double scale, double speed, double applied, double held) {
+        return Math.max(0, (1 - scale) * 20 / (speed - applied + held));
+    }
+
+    /**
      * One tick of a swung weapon. With a crit wanted and possible here (not in water, on a
      * ladder or under a low ceiling), jump when the cooldown will be full as the fall starts
      * and strike on the way down. Otherwise strike only at full strength; when a grounded

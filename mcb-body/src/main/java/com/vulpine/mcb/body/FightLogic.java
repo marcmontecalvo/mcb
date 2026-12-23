@@ -2,6 +2,7 @@ package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.Hostiles;
+import com.vulpine.mcb.core.combat.Profiles;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -164,20 +165,23 @@ final class FightLogic {
         return null;
     }
 
-    /** A fightable mob in view this near is pressing in: it is fought before a requested target past KEEP_FAR. */
+    /** A fightable mob in view this near is pressing in: it is fought before a requested target out of reach (see {@link #pick}). */
     static final double PRESS = 3.0;
     static final double KEEP_FAR = 6.0;
 
     /**
      * The requested entity while present and within radius, else the nearest fightable mob in view; null when none.
-     * A mob pressing in (PRESS) comes first while the requested one is further than KEEP_FAR: the axe in the body's
-     * face before the archer across the room.
+     * A mob pressing in (PRESS) comes first while the requested one is out of reach: the axe in the body's face before
+     * the archer across the room. Up to KEEP_FAR only one that fights hand to hand ({@link Profiles#presses}) does;
+     * past it any fightable mob does.
      */
     static Mob pick(String requested, List<Mob> mobs, int radius, Set<String> neverEngage) {
         if (requested != null)
             for (var mob : mobs)
                 if (mob.uuid().equals(requested) && mob.distance() <= radius) {
-                    var pressing = mob.distance() > KEEP_FAR ? nearest(mobs, PRESS, neverEngage) : null;
+                    var pressing = mob.distance() > KEEP_FAR ? nearest(mobs, PRESS, neverEngage)
+                            : mob.distance() > PRESS ? nearest(mobs.stream().filter(m -> Profiles.presses(m.type())).toList(), PRESS, neverEngage)
+                            : null;
                     return pressing != null ? pressing : mob;
                 }
         return nearest(mobs, radius, neverEngage);
@@ -190,6 +194,29 @@ final class FightLogic {
             if (best == null || mob.distance() < best.distance()) best = mob;
         }
         return best;
+    }
+
+    /** How much nearer than the planner's own press range a foe must be, so the planner agrees when it is asked. */
+    static final double PRESS_MARGIN = 0.5;
+
+    /**
+     * The foes that have closed in on a body shooting at {@code requested} from afar: mobs in sight that fight hand to
+     * hand, nearer than it and within {@link Profiles#pressRange}. A ranged order has no melee plan (no crits, no
+     * shield), so such a foe is the planner's to answer. None when the requested foe is gone or itself in the face.
+     */
+    static Set<String> pressing(String requested, List<Mob> mobs, Set<String> neverEngage) {
+        Mob aim = null;
+        for (Mob m : mobs) if (m.uuid().equals(requested)) aim = m;
+        if (aim == null || aim.distance() <= PRESS) return Set.of();
+        Set<String> out = new java.util.HashSet<>();
+        for (Mob m : mobs) {
+            if (m != aim && Profiles.presses(m.type()) && fightable(m.type(), neverEngage) && m.lineOfSight()
+                    && Math.abs(m.dy()) <= MAX_DY && m.distance() < aim.distance()
+                    && m.distance() <= Profiles.pressRange(m.type()) - PRESS_MARGIN) {
+                out.add(m.uuid());
+            }
+        }
+        return out;
     }
 
     /** Blocks off, in view, at which a foe the body has hit is still its own: about the range a mob follows from, so it is not done with the body either. */

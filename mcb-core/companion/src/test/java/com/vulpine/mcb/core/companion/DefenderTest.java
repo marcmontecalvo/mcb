@@ -185,6 +185,14 @@ class DefenderTest {
     }
 
     @Test
+    void aFightLeftForAFoeThatClosedInEndsTheStepAtOnce() {
+        body.onCall(settle("fight", h -> h.fail("pressed", "", new FightReport(0, false, null, 0, 0, 2, 0, 0, 0, "pressed"))));
+        Map<String, Object> out = step(fight(), 1);
+        assertEquals("pressed", out.get("reason"));
+        assertEquals(java.util.Set.of(), defender.outOfReach(now));
+    }
+
+    @Test
     void anEscapeThatChoseAPearlOrdersTheThrowAndAPlainOneDoesNot() {
         body.onCall(settle("escape", h -> h.done("")));
         step(action(Kind.ESCAPE, null, null), 5);

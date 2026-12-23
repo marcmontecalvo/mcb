@@ -40,6 +40,12 @@ public final class CombatLogicTest {
     }
 
     public static void main(String[] args) {
+        // --- the charge left is the held weapon's own, also on the tick it was drawn: the game applies its speed a tick late
+        double drawn = CombatLogic.ticksToFull(0, 4.0, 0, -3.0);
+        check(Math.abs(drawn - 20) < 1e-6, "an axe just drawn from the bow needs its full 20 ticks: " + drawn);
+        check(Math.abs(CombatLogic.ticksToFull(0.5, 1.0, -3.0, -3.0) - 10) < 1e-6, "half charged, speed already applied");
+        check(Math.abs(CombatLogic.ticksToFull(0, 1.0, -3.0, 0) - 5) < 1e-6, "axe put away for an empty hand");
+        check(CombatLogic.ticksToFull(1, 1.0, -3.0, -3.0) == 0, "charged");
         // --- tactic parsing: absent = crit melee (the old fight, now with crits)
         var d = CombatLogic.parseTactic(JsonParser.parseString("{}").getAsJsonObject());
         check(d.style().equals("melee") && d.crit() && d.sweep() && d.melee() == null && !d.noGaze(), "default tactic");
