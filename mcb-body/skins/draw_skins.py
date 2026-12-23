@@ -1,4 +1,4 @@
-"""Draws the red and blue team skins (64x64, classic arms) and a front/back picture of each."""
+"""Draws the red and blue team skins (64x64, wide arms) and pictures of each."""
 
 import random
 from pathlib import Path
@@ -63,7 +63,6 @@ def draw(team):
             rect(x0 + 1, 22, 6, 2, WHITE)
             rect(x0 + 1, 25, 6, 2, WHITE)
 
-    # arms: steel shoulder, dark elbow, team-coloured forearm (what armor leaves in sight)
     for x, y in ((40, 16), (32, 48)):
         box(x, y, 4, 12, 4, main)
         rect(x + 4, y, 4, 4, STEEL)
@@ -83,7 +82,10 @@ def draw(team):
 
 def view(im, back=False):
     page = Image.new("RGBA", (16, 32), (0, 0, 0, 0))
-    f = lambda x, y, w, h: im.crop((x, y, x + w, y + h))
+
+    def f(x, y, w, h):
+        return im.crop((x, y, x + w, y + h))
+
     if back:
         parts = [
             (f(24, 8, 8, 8), 4, 0),
