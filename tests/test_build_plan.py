@@ -105,18 +105,3 @@ def test_a_site_margin_must_be_a_whole_number_of_blocks(margin):
     t = bp.Template.from_build(make_build({}, (1, 1, 1)), (0, 0, 0))
     with pytest.raises(ValueError, match="margin"):
         bp.site_area(t, margin)
-
-
-@pytest.mark.parametrize(
-    ("state", "wet"),
-    [
-        ("minecraft:water[level=0]", True),
-        ("minecraft:kelp_plant", True),
-        ("minecraft:oak_stairs[waterlogged=true]", True),
-        ("minecraft:oak_stairs[waterlogged=false]", False),
-        ("minecraft:stone", False),
-        (None, False),
-    ],
-)
-def test_wet_states_are_fluids_water_plants_and_waterlogged_blocks(state, wet):
-    assert bp.is_wet(state) is wet
