@@ -97,6 +97,8 @@ public final class BodyHub implements AutoCloseable {
     private final com.vulpine.mcb.core.job.JobHub jobHub;
     /** Each body's navigator (mcb-core/nav/API.md): job walks and goto ops; ticked in {@link #preTick}. */
     private final Walks walks;
+    /** The companions' chat: who a line is for, stop words and what their models answer; ticked in {@link #preTick}. */
+    private final ServerChat chat = new ServerChat(new ChatGame());
     private static final java.lang.reflect.Type JSON_MAP = new com.google.gson.reflect.TypeToken<Map<String, Object>>() { }.getType();
 
     public BodyHub(MinecraftServer server) throws IOException {
@@ -260,6 +262,8 @@ public final class BodyHub implements AutoCloseable {
 
     com.vulpine.mcb.core.combat.TeamBook teams() { return teams; }
 
+    ServerChat chat() { return chat; }
+
     /** The stock of the crew a starting job belongs to (jobs start only after the constructor). */
     private com.vulpine.mcb.core.crew.CrewStock crewStock(com.vulpine.mcb.core.job.JobRequest job,
                                                          com.vulpine.mcb.core.job.JobContext context) {
@@ -409,6 +413,16 @@ public final class BodyHub implements AutoCloseable {
                 respond(exchange, 202, Map.of("status", "queued", "launch_id", launchId));
                 return;
             }
+            if (exchange.getRequestMethod().equals("POST") && path.equals("/chat")) {
+                var bytes = exchange.getRequestBody().readNBytes(MAX_REQUEST_BYTES + 1);
+                if (bytes.length > MAX_REQUEST_BYTES) {
+                    respond(exchange, 413, Map.of("error", "request_too_large"));
+                    return;
+                }
+                chat.post(JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject());
+                respond(exchange, 202, Map.of("status", "queued", "launch_id", launchId));
+                return;
+            }
             respond(exchange, 404, Map.of("error", "not_found"));
         } catch (RuntimeException error) {
             respond(exchange, 400, Map.of("error", "invalid_request"));
@@ -550,6 +564,7 @@ public final class BodyHub implements AutoCloseable {
         // Navigators after the jobs (a walk a job starts this tick plans now) and before the tails (the motor order
         // a navigator gives this tick takes its first step in this same tick), as nav/API.md asks: tick, then motors.
         walks.tick(tick);
+        chat.tick();
         publishMarks();
         // After the drain, so a request queued during a long tick counts as contact.
         bodies.all().forEach(BodyRuntime::preTickTail);
@@ -739,7 +754,9 @@ public final class BodyHub implements AutoCloseable {
             data.put("stopped", stop.names());
             data.put("asked", stop.asked());
         }
-        hub.emitShared("player_command", "fabric_start", data);
+        Runnable emit = () -> hub.emitShared("player_command", "fabric_start", data);
+        if (sub.equals("ask")) hub.chat.heard(player, "command", (String) args.get("text"), data, emit);
+        else emit.run();
         if (sub.equals("ready")) com.vulpine.mcb.arena.ArenaRuntime.heardReady(player.getName().getString());
         if (stop == null) return null;
         stop.stopped().forEach(companion -> hub.jobs.stop(companion.id(), "player_stop"));
@@ -817,28 +834,74 @@ public final class BodyHub implements AutoCloseable {
         var data = new HashMap<String, Object>();
         data.put("player_uuid", player.getUUID().toString());
         data.put("player_name", player.getName().getString());
-        data.put("text", CompanionChat.truncate(text));
+        String line = CompanionChat.truncate(text);
+        data.put("text", line);
         addSender(data, player);
-        hub.emitShared("player_chat", "fabric_start", data);
+        hub.chat.heard(player, "chat", line, data, () -> hub.emitShared("player_chat", "fabric_start", data));
         if (CompanionChat.saysReady(text)) com.vulpine.mcb.arena.ArenaRuntime.heardReady(player.getName().getString());
     }
 
     /** /say: speaks as a body (the one named, else the first; MCB with none), to one online player or to everyone. */
-    void say(String text, String to, String speaker) {
-        server.execute(() -> {
-            String who = CompanionChat.speaker(speaker, bodies.all().stream().map(BodyRuntime::name)
-                    .filter(java.util.Objects::nonNull).toList());
-            if (to == null) {
-                server.getPlayerList().broadcastSystemMessage(
-                        net.minecraft.network.chat.Component.literal(CompanionChat.broadcast(who, text)), false);
-                return;
-            }
-            var player = server.getPlayerList().getPlayerByName(to);
-            if (player == null) return; // offline or unknown: accepted, nothing emitted
-            player.sendSystemMessage(net.minecraft.network.chat.Component
-                    .literal(CompanionChat.whisper(who, text))
-                    .withStyle(net.minecraft.ChatFormatting.GRAY, net.minecraft.ChatFormatting.ITALIC));
-        });
+    void say(String text, String to, String speaker) { server.execute(() -> sayNow(text, to, speaker)); }
+
+    private void sayNow(String text, String to, String speaker) {
+        String who = CompanionChat.speaker(speaker, bodies.all().stream().map(BodyRuntime::name)
+                .filter(java.util.Objects::nonNull).toList());
+        chat.said(who, text, to);
+        if (to == null) {
+            server.getPlayerList().broadcastSystemMessage(
+                    net.minecraft.network.chat.Component.literal(CompanionChat.broadcast(who, text)), false);
+            return;
+        }
+        var player = server.getPlayerList().getPlayerByName(to);
+        if (player == null) return; // offline or unknown: accepted, nothing emitted
+        player.sendSystemMessage(net.minecraft.network.chat.Component
+                .literal(CompanionChat.whisper(who, text))
+                .withStyle(net.minecraft.ChatFormatting.GRAY, net.minecraft.ChatFormatting.ITALIC));
+    }
+
+    /** The game as the companions' chat sees it, by the names players know the bots by. */
+    private final class ChatGame implements ServerChat.Game {
+        @Override public void onServerThread(Runnable task) { server.execute(task); }
+
+        @Override public Map<String, Object> status(String bot) {
+            var body = require(bot);
+            return ServerChat.status(body.snapshot(), jobs.jobOf(body.bodyId()).flatMap(jobHub::snapshot).orElse(null),
+                    guard.sleeping(body.bodyId()), guard.snapshot(body.bodyId()).get("defending"));
+        }
+
+        @Override public void say(String bot, String text) {
+            sayNow(text, null, require(bot).name());
+            emitShared("bot_said", "fabric_start", Map.of("name", bot, "text", text));
+        }
+
+        /** Its job, walk and action end; in a fight or in bed the guard also rests a while. No body: nothing to end here. */
+        @Override public void stop(String bot) {
+            var body = bodyNamed(bot);
+            if (body == null) return;
+            String id = body.bodyId();
+            jobs.stop(id, "player_stop");
+            if (guard.sleeping(id) || guard.snapshot(id).get("defending") != null) guard.stop(id, server.getTickCount());
+        }
+
+        @Override public String job(String bot) {
+            var body = bodyNamed(bot);
+            return body == null ? null : jobs.jobOf(body.bodyId()).flatMap(jobHub::snapshot).map(job -> (String) job.get("kind")).orElse(null);
+        }
+
+        @Override public String teamOf(String name) { return teams.teamOf(name); }
+
+        @Override public Map<String, Object> team(String bot) { return teams.snapshotFor(bot, server.getTickCount()); }
+
+        @Override public void teamNote(String team, String sender, String text, String channel) { teams.note(team, sender, text, channel); }
+
+        @Override public void emit(String type, Map<String, Object> data) { emitShared(type, "fabric_start", data); }
+
+        private BodyRuntime require(String bot) {
+            var body = bodyNamed(bot);
+            if (body == null) throw new IllegalStateException("not in the world: " + bot);
+            return body;
+        }
     }
 
     private static String text(JsonObject request, String key, String fallback) {
@@ -861,6 +924,7 @@ public final class BodyHub implements AutoCloseable {
 
     @Override public void close() {
         active = null;
+        chat.close();
         jobs.close();
         crews.save(crewsFile);
         ServerKept.save(jobHub, keptFile);

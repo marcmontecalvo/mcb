@@ -125,6 +125,7 @@ CORE_UNITS = (
     "combat",
     "arena",
     "creative",
+    "chat",
 )
 # Source-bound inputs archived with evidence and hashed for provenance.
 MOD_SOURCES = (
