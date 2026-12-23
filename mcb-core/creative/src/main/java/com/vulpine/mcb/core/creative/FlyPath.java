@@ -46,8 +46,13 @@ public final class FlyPath {
      * might be a step shorter.
      */
     static Optional<List<Cell>> into(Air air, Vec from, Box box, Predicate<Cell> usable) {
-        return find(air, from, c -> box.contains(c) && usable.test(c), c -> outside(c.x(), box.min().x(), box.max().x())
-                + outside(c.y(), box.min().y(), box.max().y()) + outside(c.z(), box.min().z(), box.max().z()));
+        return into(air, from, box, usable, MAX_CELLS).path();
+    }
+
+    static Search into(Air air, Vec from, Box box, Predicate<Cell> usable, int limit) {
+        return search(air, from, c -> box.contains(c) && usable.test(c),
+                c -> outside(c.x(), box.min().x(), box.max().x()) + outside(c.y(), box.min().y(), box.max().y())
+                        + outside(c.z(), box.min().z(), box.max().z()), limit);
     }
 
     private static int outside(int at, int min, int max) {

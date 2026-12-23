@@ -1,0 +1,221 @@
+package com.vulpine.mcb.core.creative;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.ShapeTable;
+import com.vulpine.mcb.core.sim.SimBody;
+import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.sim.Simulation;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+/** Several creative bodies on one build: they share the work and never touch each other. */
+class CrewTest {
+    private static final String STONE = "minecraft:stone";
+    private static final String AIR = "minecraft:air";
+
+    private final SimWorld world = SimWorld.sparse().rest(cell -> AIR);
+    private final Simulation sim = new Simulation(world);
+    private final Map<Cell, String> targets = new LinkedHashMap<>();
+    private final List<SimBody> crew = new ArrayList<>();
+    private CreativeBuildJob job;
+
+    @BeforeEach
+    void ground() {
+        world.fill(Box.of(new Cell(-16, 0, -16), new Cell(40, 0, 40)), "minecraft:dirt");
+        sim.hub().onError((failed, where, error) -> {
+            throw new AssertionError(where, error);
+        });
+    }
+
+    private void want(Box box, String state) {
+        for (Cell cell : box) targets.put(cell, state);
+    }
+
+    private void crew(int n) {
+        for (int i = 0; i < n; i++) {
+            crew.add(sim.addBody("bot" + i, new Cell(-4, 1, 2 * i), Map.of()).creative(true));
+        }
+    }
+
+    private void start() {
+        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets);
+        world.listen(job.changes());
+        sim.start(job);
+    }
+
+    /** Runs to the end; no two bodies are ever in one place. Returns the ticks it took. */
+    private int run(int limit) {
+        int[] ticks = {0};
+        sim.runUntil(s -> {
+            ticks[0]++;
+            apart(crew);
+            return job.status().terminal();
+        }, limit);
+        return ticks[0];
+    }
+
+    static void apart(List<SimBody> crew) {
+        for (int i = 0; i < crew.size(); i++) {
+            for (int j = 0; j < i; j++) {
+                Pose a = crew.get(i).pose();
+                Pose b = crew.get(j).pose();
+                boolean touch = Math.abs(a.x() - b.x()) < .6 && Math.abs(a.z() - b.z()) < .6
+                        && Math.abs(a.y() - b.y()) < 1.8;
+                assertTrue(!touch, () -> "bodies touch: " + a + " " + b);
+            }
+        }
+    }
+
+    private void assertBuilt() {
+        targets.forEach((cell, state) -> assertTrue(BlockMatch.matches(state, world.state(cell)),
+                () -> cell + " wants " + state + " has " + world.state(cell) + "\n" + job.snapshot()));
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+    }
+
+    @SuppressWarnings("unchecked")
+    private int placedBy(String id) {
+        return (int) ((Map<String, Map<String, Object>>) job.snapshot().get("bodies")).get(id).get("placed");
+    }
+
+    private int solidBlock(int bodies) {
+        want(Box.of(new Cell(0, 1, 0), new Cell(19, 3, 19)), STONE);
+        crew(bodies);
+        start();
+        int ticks = run(4_000);
+        assertBuilt();
+        return ticks;
+    }
+
+    @Test
+    void oneBodyIsTheMeasure() {
+        assertTrue(solidBlock(1) < 2_200);
+    }
+
+    @Test
+    void twoBodiesShareTheWork() {
+        assertTrue(solidBlock(2) < 1_300);
+        assertTrue(placedBy("bot0") > 450 && placedBy("bot1") > 450, () -> job.snapshot().toString());
+    }
+
+    @Test
+    void tenBodiesShareTheWork() {
+        assertTrue(solidBlock(10) < 500);
+        for (int i = 0; i < 10; i++) assertTrue(placedBy("bot" + i) > 60, () -> job.snapshot().toString());
+    }
+
+    @Test
+    void theyAllGoHome() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(9, 3, 9)), STONE);
+        crew(3);
+        start();
+        run(1_000);
+        assertBuilt();
+        for (int i = 0; i < 3; i++) assertEquals(new Cell(-4, 1, 2 * i), crew.get(i).feet());
+    }
+
+    @Test
+    void theyClearTogetherToo() {
+        world.fill(Box.of(new Cell(0, 1, 0), new Cell(11, 4, 11)), "minecraft:dirt");
+        want(Box.of(new Cell(0, 1, 0), new Cell(11, 4, 11)), AIR);
+        want(Box.of(new Cell(0, 1, 0), new Cell(11, 1, 11)), STONE);
+        crew(4);
+        start();
+        run(2_000);
+        assertBuilt();
+    }
+
+    /** One doorway is the only way in and out, and nobody is shut in. */
+    @Test
+    void aRoomWithOneDoorway() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(8, 5, 8)), STONE);
+        want(Box.of(new Cell(1, 1, 1), new Cell(7, 4, 7)), AIR);
+        want(Box.of(new Cell(0, 1, 4), new Cell(0, 2, 4)), AIR);
+        for (int x = 1; x < 8; x += 2) want(Box.of(new Cell(x, 1, 7), new Cell(x, 1, 7)), "minecraft:torch");
+        for (int x = 1; x < 8; x += 2) want(Box.of(new Cell(x, 4, 4), new Cell(x, 4, 4)), "minecraft:lantern[hanging=true]");
+        crew(4);
+        start();
+        run(2_000);
+        assertBuilt();
+        Exits exits = new Exits(new Air(sim.reachWorld()), job.watchBox());
+        crew.forEach(body -> assertTrue(exits.open(body.feet())));
+    }
+
+    /** What nothing else gets to is dug to and repaired, by one while the others go on. */
+    @Test
+    void sealedCellsAreReachedWithACrew() {
+        world.fill(Box.of(new Cell(0, 1, 0), new Cell(16, 7, 6)), STONE);
+        world.set(new Cell(3, 4, 3), AIR);
+        world.set(new Cell(13, 4, 3), AIR);
+        want(Box.of(new Cell(0, 1, 0), new Cell(16, 7, 6)), STONE);
+        crew(3);
+        start();
+        run(2_000);
+        assertBuilt();
+    }
+
+    @Test
+    void floatingBlocksGetTheirBridgesAndLoseThemAgain() {
+        for (int i = 0; i < 4; i++) want(Box.of(new Cell(6 * i, 6, 3), new Cell(6 * i, 6, 3)), STONE);
+        crew(3);
+        start();
+        run(2_000);
+        assertBuilt();
+        for (int i = 0; i < 4; i++) {
+            for (int y = 1; y < 6; y++) assertEquals(AIR, world.state(new Cell(6 * i, y, 3)));
+        }
+    }
+
+    @Test
+    void theOthersFinishWhenOneLeavesInTheMiddleOfARepair() {
+        world.fill(Box.of(new Cell(0, 1, 0), new Cell(6, 7, 6)), STONE);
+        world.set(new Cell(3, 4, 3), AIR);
+        want(Box.of(new Cell(0, 1, 0), new Cell(6, 7, 6)), STONE);
+        crew(2);
+        start();
+        String[] digger = {null};
+        sim.runUntil(s -> {
+            for (SimBody body : crew) if (body.breaking().isPresent()) digger[0] = body.id();
+            return digger[0] != null && job.snapshot().get("focus") != null;
+        }, 500);
+        for (int i = 0; i < 3; i++) sim.step();
+        job.leave(digger[0]);
+        run(1_500);
+        assertBuilt();
+    }
+
+    @Test
+    void oneThatJoinsLateGetsAShare() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(19, 3, 19)), STONE);
+        crew(1);
+        start();
+        for (int i = 0; i < 100; i++) sim.step();
+        SimBody late = sim.addBody("late", new Cell(-4, 1, 10), Map.of()).creative(true);
+        crew.add(late);
+        job.join(late);
+        run(3_000);
+        assertBuilt();
+        assertTrue(placedBy("late") > 300, () -> job.snapshot().toString());
+    }
+
+    @Test
+    void aSurvivalBodyStandsAsideWhileTheOthersBuild() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(5, 3, 5)), STONE);
+        crew(1);
+        crew.add(sim.addBody("walker", new Cell(-4, 1, 6), Map.of()));
+        start();
+        run(1_000);
+        assertBuilt();
+        assertEquals(0, placedBy("walker"));
+    }
+}

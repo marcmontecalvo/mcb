@@ -37,9 +37,9 @@ public record Step(Kind kind, String what) {
         BlockState wanted = BlockState.parse(want);
         BlockState there = BlockState.parse(have);
         String name = wanted.name();
-        if (inWater(wanted) && !BlockMatch.source(WATER, there) && !there.name().equals(name)) return poured(WATER, free);
+        if (inWater(wanted) && blocks.fluid(have) != BlockTable.Fluid.WATER) return poured(WATER, free);
         Tend.Next tended = TALL.contains(name) ? null : Tend.next(want, have, free);
-        if (tended != null) return of(tended);
+        if (tended != null) return of(tended, wanted.property("waterlogged") != null);
         if (name.startsWith(POTTED)) return onto(free, POT, there, "minecraft:" + plant(name.substring(POTTED.length())));
         if (name.equals("minecraft:dirt_path")) return onto(free, DIRT, there, "minecraft:diamond_shovel");
         if (name.equals("minecraft:farmland")) return onto(free, DIRT, there, "minecraft:diamond_hoe");
@@ -87,10 +87,10 @@ public record Step(Kind kind, String what) {
         return !pours() ? what : (LAVA_BUCKET.equals(what) ? LAVA : WATER) + "[level=0]";
     }
 
-    private static Step of(Tend.Next next) {
+    private static Step of(Tend.Next next, boolean holdsWater) {
         return switch (next.act()) {
             case DONE -> new Step(Kind.DONE, null);
-            case PUT -> new Step(Kind.PLACE, next.what());
+            case PUT -> new Step(Kind.PLACE, holdsWater ? BlockState.parse(next.what()).with("waterlogged", "false").toString() : next.what());
             case USE -> new Step(Kind.USE, next.what().equals(Tend.SHOVEL) ? "minecraft:diamond_shovel" : next.what());
             case WAIT -> new Step(Kind.WAIT, null);
             case WRONG -> new Step(Kind.BREAK, null);

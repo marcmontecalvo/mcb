@@ -201,13 +201,14 @@ class CreativeBuildJobTest {
     @Test
     void whatCannotBeBuiltIsNamedAndTheRestIsFinished() {
         want(0, 1, 0, STONE);
-        want(2, 1, 0, "minecraft:water[level=0]");
+        want(2, 1, 0, "minecraft:air");
+        want(2, 2, 0, "minecraft:lily_pad");
         body("Ada", HOME);
         start();
         run(400);
         assertEquals(JobStatus.FAILED, job.status());
         assertEquals(STONE, world.state(new Cell(0, 1, 0)));
-        assertEquals(Map.of("2,1,0", "cannot_place_liquid"), job.snapshot().get("failed"));
+        assertEquals(Map.of("2,2,0", "no_support"), job.snapshot().get("failed"));
     }
 
     @Test
@@ -271,8 +272,8 @@ class CreativeBuildJobTest {
         assertEquals("done", end.get("phase"));
         assertEquals(24, end.get("done"));
         assertEquals(Map.of("correct", 25, "wrong", 0, "missing", 0, "unknown", 0), end.get("counts"));
-        assertEquals(Map.of("Ada", Map.of("state", "waiting", "placed", 23, "broken", 1),
-                "Bob", Map.of("state", "waiting", "placed", 0, "broken", 0)), end.get("bodies"));
+        assertEquals(Map.of("Ada", Map.of("state", "waiting", "placed", 14, "broken", 1),
+                "Bob", Map.of("state", "waiting", "placed", 9, "broken", 0)), end.get("bodies"));
         assertEquals(24, job.keeps().size());
         assertTrue(job.cellsVersion() >= 24);
         assertTrue(job.watchBox().contains(new Cell(-6, 1, 0)));
