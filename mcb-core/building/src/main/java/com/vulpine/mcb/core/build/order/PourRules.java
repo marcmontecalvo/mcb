@@ -169,6 +169,7 @@ final class PourRules {
             for (int i : basin) {
                 if (!isLiveSource(i) || liveSourcesBeside(i) < PAIR || !holdsWaterNow(i)) continue;
                 Cell c = board.cell(i);
+                if (isWaterSource(board.world().state(c.offset(0, 1, 0)))) continue; // a bucket takes the one on top
                 if (wells.stream().noneMatch(w -> w.distanceSquared(c) <= PAIR)) wells.add(c);
                 if (wells.size() == most) return wells;
             }

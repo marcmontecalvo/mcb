@@ -46,26 +46,41 @@ class ReachCheckPlaceTest {
         assertEquals(click.hit(), verdict.hit());
     }
 
-    /** A bucket has no block to place: any face toward the cell will do for pouring into it or scooping it out. */
+    /** A bucket has no block to place: any face toward the cell will do for pouring into it. */
     @Test
     void aBucketIsPouredAgainstAnythingBesideTheCell() {
-        for (String left : List.of("minecraft:water[level=0]", "minecraft:lava[level=0]", "minecraft:air")) {
+        for (String left : List.of("minecraft:water[level=0]", "minecraft:lava[level=0]")) {
             var verdict = place(flat(), AHEAD, left);
             assertTrue(verdict.ok(), left + ": " + verdict.reason());
             assertEquals(new Cell(0, 63, 2), verdict.click().source());
+            assertTrue(place(flat().set(AHEAD, GRASS), AHEAD, left).ok(), "grass is punched out first");
             assertEquals("no_support_face", place(flat(), new Cell(0, 66, 2), left).reason());
         }
     }
 
-    /** Water clicked on a dry stair fills the stair, so it cannot be poured past it; lava can. */
+    /** Used sneaking, water goes past a dry stair and not into it. */
     @Test
-    void waterIsNotPouredAgainstABlockThatWouldTakeIt() {
-        String stair = "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=%s]";
-        Cell open = new Cell(0, 65, 2), below = new Cell(0, 64, 2);
-        var dry = flat().set(below, stair.formatted(false));
-        assertEquals("no_support_face", place(dry, open, "minecraft:water[level=0]").reason());
-        assertTrue(place(dry, open, "minecraft:lava[level=0]").ok());
-        assertTrue(place(flat().set(below, stair.formatted(true)), open, "minecraft:water[level=0]").ok());
+    void waterIsPouredAgainstADryStair() {
+        String stair = "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]";
+        var verdict = place(flat().set(new Cell(0, 64, 2), stair), new Cell(0, 65, 2), "minecraft:water[level=0]");
+        assertTrue(verdict.ok(), verdict.reason());
+        assertTrue(verdict.click().sneak());
+    }
+
+    /** An empty bucket takes the first source it is pointed at: the middle of a deep pool is reached by its surface. */
+    @Test
+    void aSourceIsScoopedByItsSurface() {
+        String water = "minecraft:water[level=0]", air = "minecraft:air";
+        Cell middle = new Cell(0, 63, 2);
+        var pool = flat().fill(new Box(new Cell(-2, 60, 1), new Cell(2, 63, 4)), water);
+        var verdict = place(pool, middle, air);
+        assertTrue(verdict.ok(), verdict.reason());
+        assertEquals(middle, verdict.click().source());
+        assertEquals("no_line_of_sight", place(pool, new Vec(0.5, 63.5, 0.5), middle, air).reason());
+        assertEquals("out_of_reach", place(pool, new Cell(0, 60, 4), air).reason());
+        pool.fill(new Box(new Cell(-2, 64, 1), new Cell(2, 64, 3)), "minecraft:glass");
+        assertEquals("no_line_of_sight", place(pool, middle, air).reason());
+        assertEquals("unplaceable", place(flat(), AHEAD, air).reason());
     }
 
     /** With no floor under the cell and nothing above it, any one wall beside it will do: it is clicked on its face to the cell. */

@@ -289,6 +289,8 @@ final class BodyBuild {
         BlockPos pos = pos(request);
         var level = player.level();
         var before = level.getBlockState(pos);
+        if (request.has("item") && BodyBucket.handles(before, request.get("item").getAsString()))
+            return BodyBucket.use(player, pos, request.get("item").getAsString());
         if (before.isAir()) throw new BodyActions.Fail("nothing_to_use");
         if (request.has("item")) selectItem(player, request.get("item").getAsString());
         else StrikeSlot.unholdScaffold(player);

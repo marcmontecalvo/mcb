@@ -91,7 +91,7 @@ public final class ReachWork implements WorkReach {
     /**
      * A scaffold is a place of its item; a place carries its state. The state of a scaffold task is its
      * item id, which is a block id too (scaffolding, dirt). A bucket used on air or on a fluid has no
-     * face there to click: it is reached as a place is, against what stands beside the cell.
+     * face there to click: it is reached as a place is, against what stands beside the cell, or by the surface of the source.
      */
     static Work workOf(ReachWorld world, BuildTask t) {
         return switch (t.kind()) {
