@@ -7,16 +7,23 @@ import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
 import com.vulpine.mcb.core.world.Cell;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 /**
  * How fast crews of different sizes build a large plan, and what each tick costs. Not a test: run it with
- * {@code :creative:crewBench -Pplan=<file> -Pcrews=1,2,5,10 -Pticks=3000}.
+ * {@code :creative:crewBench -Pplan=<file> -Pcrews=1,2,5,10 -Pticks=3000}. {@code -Pleft=<file>} starts with all built
+ * but the cells listed there, and is written with what is left when the file is not there yet: so the end of a long
+ * build can be looked at by itself.
  */
 final class CrewBench {
     private CrewBench() {
@@ -28,7 +35,8 @@ final class CrewBench {
         Thread bench = Thread.currentThread();
         Map<String, Integer> hot = new java.util.concurrent.ConcurrentHashMap<>();
         Thread sampler = Thread.ofPlatform().daemon().start(() -> sample(bench, hot));
-        Arrays.stream(args[1].split(",")).parallel().map(n -> run(targets, Integer.parseInt(n), Integer.parseInt(args[2])))
+        Arrays.stream(args[1].split(",")).parallel().map(n -> run(targets, Integer.parseInt(n), Integer.parseInt(args[2]),
+                args.length > 3 ? Path.of(args[3]) : null))
                 .forEach(System.out::println);
         sampler.interrupt();
         hot.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(25)
@@ -53,14 +61,42 @@ final class CrewBench {
         }
     }
 
+    private static String name(Cell cell) {
+        return cell.x() + "," + cell.y() + "," + cell.z();
+    }
+
+    private static List<String> read(Path file) {
+        try {
+            return Files.readAllLines(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void write(Path file, List<String> lines) {
+        try {
+            Files.write(file, lines);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     @SuppressWarnings("unchecked")
-    private static String run(Map<Cell, String> targets, int bodies, int limit) {
+    private static String run(Map<Cell, String> targets, int bodies, int limit, Path left) {
         SimWorld world = SimWorld.sparse().rest(c -> c.y() < 63 ? "minecraft:dirt"
                 : c.y() == 63 ? "minecraft:grass_block[snowy=false]" : "minecraft:air");
         Simulation sim = new Simulation(world);
         List<SimBody> crew = new ArrayList<>();
         for (int i = 0; i < bodies; i++) {
             crew.add(sim.addBody("bot" + i, new Cell(-4, 64, 2 * i), Map.of()).creative(true));
+        }
+        if (left != null && Files.exists(left)) {
+            Set<String> missing = new HashSet<>(read(left));
+            targets.forEach((cell, state) -> {
+                if (!missing.contains(name(cell))) {
+                    world.set(cell, state);
+                }
+            });
         }
         CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets);
         world.listen(job.changes());
@@ -82,6 +118,10 @@ final class CrewBench {
                 ((Map<String, Map<String, Object>>) job.snapshot().get("bodies")).values()
                         .forEach(b -> doing.merge(b.get("state").toString().split(" ")[0], 1, Integer::sum));
             }
+        }
+        if (left != null && !Files.exists(left)) {
+            write(left, targets.entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey())))
+                    .map(e -> name(e.getKey())).toList());
         }
         long[] sorted = Arrays.copyOfRange(took, Math.min(20, ticks), ticks);
         Arrays.sort(sorted);

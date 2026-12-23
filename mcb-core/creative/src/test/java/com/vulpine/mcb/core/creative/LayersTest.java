@@ -27,6 +27,24 @@ class LayersTest {
     }
 
     @Test
+    void eachPlotHasLayersOfItsOwn() {
+        Cell here = new Cell(15, 1, -1);
+        Cell above = new Cell(0, 2, -16);
+        Cell next = new Cell(16, 1, -1);
+        for (Cell cell : List.of(above, here, next)) {
+            layers.put(cell, PLACE);
+        }
+        Layers.Plot plot = Layers.Plot.of(here);
+        assertEquals(new Layers.Plot(0, -1), plot);
+        assertEquals(0.5, plot.from(new Cell(8, 70, -8)), .3);
+        assertEquals(Set.of(plot, new Layers.Plot(1, -1)), layers.plots());
+        assertEquals(List.of(Set.of(here), Set.of(above)), List.copyOf(layers.inOrder(plot).values()));
+        layers.remove(next);
+        assertEquals(Set.of(plot), layers.plots());
+        assertTrue(layers.inOrder(new Layers.Plot(1, -1)).isEmpty());
+    }
+
+    @Test
     void aCellWhoseStepChangesMovesAndOneThatIsDoneGoes() {
         Cell cell = new Cell(0, 1, 0);
         layers.put(cell, BREAK);

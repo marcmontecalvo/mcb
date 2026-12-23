@@ -14,23 +14,53 @@ final class Layers {
     /** Above every layer number of a world, so that all breaking comes before all placing. */
     private static final int BREAKS = -100_000;
 
+    /** Blocks along each side of a plot. */
+    static final int PLOT = 16;
+
+    /** A square of the site, from the ground up. */
+    record Plot(int x, int z) {
+        static Plot of(Cell cell) {
+            return new Plot(Math.floorDiv(cell.x(), PLOT), Math.floorDiv(cell.z(), PLOT));
+        }
+
+        /** How far the middle of it is from the cell, along the ground. */
+        double from(Cell cell) {
+            return Math.hypot((x + .5) * PLOT - cell.x() - .5, (z + .5) * PLOT - cell.z() - .5);
+        }
+    }
+
     private final Map<Cell, Step> steps = new HashMap<>();
     private final TreeMap<Integer, Set<Cell>> layers = new TreeMap<>();
+    private final Map<Plot, TreeMap<Integer, Set<Cell>>> plots = new HashMap<>();
 
     void put(Cell cell, Step step) {
         remove(cell);
         steps.put(cell, step);
-        layers.computeIfAbsent(layer(cell, step), y -> new LinkedHashSet<>()).add(cell);
+        add(layers, cell, step);
+        add(plots.computeIfAbsent(Plot.of(cell), p -> new TreeMap<>()), cell, step);
     }
 
     void remove(Cell cell) {
         Step step = steps.remove(cell);
         if (step != null) {
-            Set<Cell> layer = layers.get(layer(cell, step));
-            layer.remove(cell);
-            if (layer.isEmpty()) {
-                layers.remove(layer(cell, step));
+            take(layers, cell, step);
+            TreeMap<Integer, Set<Cell>> plot = plots.get(Plot.of(cell));
+            take(plot, cell, step);
+            if (plot.isEmpty()) {
+                plots.remove(Plot.of(cell));
             }
+        }
+    }
+
+    private static void add(TreeMap<Integer, Set<Cell>> to, Cell cell, Step step) {
+        to.computeIfAbsent(layer(cell, step), y -> new LinkedHashSet<>()).add(cell);
+    }
+
+    private static void take(TreeMap<Integer, Set<Cell>> from, Cell cell, Step step) {
+        Set<Cell> layer = from.get(layer(cell, step));
+        layer.remove(cell);
+        if (layer.isEmpty()) {
+            from.remove(layer(cell, step));
         }
     }
 
@@ -61,5 +91,16 @@ final class Layers {
     /** The layers with work left, the first to be done first. */
     NavigableMap<Integer, Set<Cell>> inOrder() {
         return Collections.unmodifiableNavigableMap(layers);
+    }
+
+    /** The plots with work left. */
+    Set<Plot> plots() {
+        return Collections.unmodifiableSet(plots.keySet());
+    }
+
+    /** As {@link #inOrder()}, of one plot only. */
+    NavigableMap<Integer, Set<Cell>> inOrder(Plot plot) {
+        TreeMap<Integer, Set<Cell>> own = plots.get(plot);
+        return own == null ? Collections.emptyNavigableMap() : Collections.unmodifiableNavigableMap(own);
     }
 }
