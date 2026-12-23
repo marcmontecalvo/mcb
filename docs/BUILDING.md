@@ -1,0 +1,101 @@
+# Building
+
+How one or more bodies turn a schematic into blocks in the world. The code is the `building` unit
+(`com.vulpine.mcb.core.build`), started in the mod by
+`mcb-body/src/main/java/com/vulpine/mcb/body/BuildJobs.java`. The full interface, with every rule and
+event, is in [mcb-core/building/API.md](../mcb-core/building/API.md); materials are in
+[mcb-core/supply/API.md](../mcb-core/supply/API.md). This page is the overview. What has been proven is
+in [STATUS.md](STATUS.md), and what is next is in [ROADMAP.md](ROADMAP.md#building).
+
+## Principles
+
+- **The goal is "the world matches the template".** The job compares the world with the template
+  instead of ticking off a list, so it survives interruptions, a person helping, mobs, explosions and
+  falling blocks.
+- **Game knowledge comes from the running game.** Items, drops, recipes and block behaviour are dumped
+  from the game into the knowledge pack ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)), not
+  typed in by hand.
+- **Nothing is guessed.** A block or recipe that no code handles is reported.
+- **Abilities are never restricted.** A builder walks with every ability. The job adds only the cells
+  that must not be touched and the items that must not be spent.
+
+## The template
+
+`src/mclab/schematic.py` converts a Litematica `.litematic` file to the build file the mod reads. Sponge
+`.schem` and vanilla structure `.nbt` files are refused with a clear error.
+
+A build order names the template, its `origin`, a `rotation` (0, 90, 180 or 270; default 0), a `mirror`
+flag (default off), and a `margin` of ground round it to prepare (0 to 16; default 1). It can also carry
+`until`, `scaffolds`, `protected_cells` and `furnaces`.
+
+## One job, any number of bodies
+
+Each template has one shared `BuildJob`. Bodies and people can join or leave at any tick; the job never
+splits into one job per body. Another job's cells are waited for, with no timer, and the wait is
+reported. A finished build stays owned, so later jobs do not dig into it, until it is released.
+
+## Phases
+
+A build goes through `materials`, `site`, `structure`, `details` and `cleanup`.
+
+1. **Materials** counts what the template needs against what the crew holds.
+2. **Site** takes down whole trees, cuts and fills the ground, and clears leaves. Once it has passed it
+   is not entered again. Its milestone is `site_ready`.
+3. **Structure** places the blocks that hold the build up. Its milestone is `structure_done`.
+4. **Details** places the finer blocks, doors last, and does the uses (such as tilling dirt).
+5. **Cleanup** takes down every scaffold and temporary block. The milestone is `built`.
+
+`until` can end the job after the site or the structure.
+
+## How a builder picks its next task
+
+Every tick a builder takes the best task it can do from where it stands. If there is none, it walks to
+a stand that covers its part of the build. If there is no such stand, it fetches materials, then fetches
+ahead, then waits.
+
+Bridges, towers and temporary blocks are used only when nothing else can be done
+([SCAFFOLDING.md](SCAFFOLDING.md)). A cell that has been closed in is reached by taking out a neighbour
+and putting it back. A body that has shut itself in walks out, or breaks out through at most two of the
+build's own blocks, which are then placed again.
+
+A cell that fails is set aside for the whole crew, for longer each time, and comes back at once when a
+block near it changes.
+
+## Materials
+
+Each job has one ledger over everything the crew holds, in packs and in chests
+([CREW_MEMORY.md](CREW_MEMORY.md)). Builders reserve what they are going to fetch, take no more than the
+job still needs, and craft or smelt on the way when the parts are there. A shortfall is reported once
+per item.
+
+## How a build ends
+
+| End | Meaning |
+|---|---|
+| `DONE` | The world matches the template and the scaffolding is gone, or `until` was reached |
+| `FAILED stalled` | No body is left on the job |
+| `FAILED blocked` | Every cell left has no place to stand, and nothing has changed for 60 ticks |
+| `FAILED shut_in` | As `blocked`, but all that is left is a body that nothing gets out |
+| `FAILED site_blocked`, `site_unknown` | The ground cannot be prepared, or has not been seen |
+| `CANCELLED` | Someone stopped it |
+
+To find out why a build went wrong, start with [BUILD_DEBUGGING.md](BUILD_DEBUGGING.md). The snapshot
+names the phase, the current stop, the shortfall, the waits, and each deferred cell with its refusals.
+
+## Running one
+
+`scripts/run-build.py` runs a build in the lab, from a schematic or from a saved checkpoint
+([LAB_OPERATIONS.md](LAB_OPERATIONS.md)). On the play server a build is an order to a companion
+([COMPANION.md](COMPANION.md)).
+
+## Not supported yet
+
+- **Contents and entities.** Chest contents, sign text, banner patterns, item frames and animals are
+  not built. Water sources and waterlogged blocks are the first step of the big builds
+  ([ROADMAP.md](ROADMAP.md#big-builds)).
+- **Redstone timing** ([ROADMAP.md](ROADMAP.md#redstone)).
+- **Other schematic formats**, `.schem` and `.nbt`.
+- **Mod packs such as Create.** The plan is to treat a machine as a small structure the builder places,
+  with a handler that loads it, waits and collects, priced like a furnace. First, the knowledge pack has
+  to learn from the game which neighbour a block needs: today `needs_support` comes from a list of
+  vanilla block classes, so a mod's block gets none.

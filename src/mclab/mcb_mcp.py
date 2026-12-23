@@ -14,7 +14,7 @@ Modes:
   and talk to players and each other in game chat. Pass ``--claim-chat`` to switch
   that bot's ``chat_mode`` to ``external`` for the life of the MCP session.
 
-Docs: COMPANION_LLM_PLAN_2026-11-23.md section 5.
+Docs: COMPANION.md, "MCP".
 """
 
 import argparse

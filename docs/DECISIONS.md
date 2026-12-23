@@ -1,5 +1,9 @@
 # Implementation decisions
 
+Decisions in the order they were made; a later entry wins over an earlier one. The October and
+November proof files and plans that the older entries were based on are no longer in the tree;
+they are in git history (`git show 33cf79c6:docs/<name>`).
+
 ## Bootstrap boundary
 
 The handoff orders milestones and requires G0 (pinned server starts, human joins,
@@ -57,7 +61,7 @@ Do not expose evaluator manifests to decision backends.
 ## Qualified scope and next gates
 
 G1 is passed for `initial-c1-survival-v1`, frozen in
-`config/initial_body_profile.json` and reviewed in `G1_CAPABILITY_REVIEW.json`.
+`config/initial_body_profile.json`.
 The handoff permits leaving capabilities unqualified. The initial C1 profile
 covers movement, aiming, mining and pickup, supported by completed human
 walk/jump, strafe/release, terrain, sprint and view references plus native
@@ -91,7 +95,7 @@ attempts. Its causal chains, complete policy ticks and source/configuration hash
 were audited; earlier failed configurations remain in the report. Provider Choice/chat
 adapters have bounded requests/deadlines, zero retries and sanitized exchanges;
 Atom Qwen chat and hosted OpenRouter Jev have passed real probes and C1 live
-development attempts (see G4_LIVE_INTEGRATION.md). Local SystemOne and direct-scoring
+development attempts. Local SystemOne and direct-scoring
 candidates have now been screened and retained as failed tactical baselines.
 G4 remains open for broader actual-observation and controlled native model trials.
 Upstream jevtests files
@@ -108,8 +112,7 @@ with pending independent action labels. They are not synchronized demonstrations
 training and fresh holdout evaluation remain pending. The authorized hosted Jev
 experiment made 23 paid calls with settled usage of $0.000637602; the verified
 wallet/key cap is $1. Those are historical initial-call costs. Later screening and
-a follow-up C1 trial brought authenticated settled usage to $0.004860996, as
-recorded in G4_JEV_CURRENT_STACK_PROOF.json. See EXPERIMENT_QUEUE.md for current work.
+a follow-up C1 trial brought authenticated settled usage to $0.004860996.
 
 The broader synthetic useful-action screen contains 48 independently reviewed
 states in three option orders. Jev completed 144 cases with 141 correct, one wrong
@@ -118,7 +121,7 @@ deadline; it remains a partial comparison. Marc reports concurrent Hermes agents
 heavily use that service. Preserve the initial runner's admission failures as
 history; the corrected runner stops rather than consuming unadmitted cases.
 No native sensing, construction, calibration or full G4 pass follows from this
-screen. See G4_SCREENING.md and G4_SCREENING_PROOF.json.
+screen.
 
 Synchronous Python audit serialization interrupted motor renewal and exposed
 stale-action failures. Those scored batches are preserved. The event writer now
@@ -143,8 +146,7 @@ The local HTTP concurrency check uses fake model responses, and the full Python
 suite passes 274 tests. No real two-model Minecraft run or winning architecture
 is claimed. Free-form strategic plans, pickup interruption/resumption, later-course
 model navigation and combat require their own work and evidence. The original
-technical handoff and native body/physics profiles remain unchanged. See
-TANDEM_HARNESS_PROOF.json and HYBRID_ARCHITECTURE.md.
+technical handoff and native body/physics profiles remain unchanged.
 
 ## Navigation direction (October 28, 2026)
 
@@ -157,8 +159,8 @@ and Jev setting goals, cost profiles and tactical interrupts instead of choosing
 waypoints. Server-side Carpet bodies remain primary. Baritone is the reference,
 and becomes a candidate motor only if MCB still loses at matched terrain awareness.
 Mob avoidance is a weight, not a policy: the bot is meant to play and fight
-alongside human players. Details, phases and the list of superseded documents
-are in NAVIGATION_DIRECTION_2026-10-28.md.
+alongside human players. The current design is in [NAVIGATION.md](NAVIGATION.md); the
+original phases are in git history (`git show 33cf79c6:docs/NAVIGATION_DIRECTION_2026-10-28.md`).
 
 ## Mod split, in-mod movement, Baritone-derived baseline (October 28, 2026)
 
@@ -168,8 +170,8 @@ the lab can evaluate any body; move per-tick movement and reflexes into
 edges) as one flagged phase with ablations. Baritone (LGPL-3.0) may be read and
 its move logic and cost values reimplemented as MCB's own code with reference
 notes; Baritone source is not copied. Earlier wording that no baseline source was
-consulted described the bootstrap increment, not a standing rule. See section 0
-of NAVIGATION_DIRECTION_2026-10-28.md.
+consulted described the bootstrap increment, not a standing rule. See
+[NAVIGATION.md](NAVIGATION.md#decisions).
 
 
 ## Mod split implementation (October 28, 2026)
@@ -391,7 +393,7 @@ Earlier runs that found the faults: 20261122T013145553434Z (props for batch cell
 Marc chose to build both LLM paths at once (an MCP stdio server for external agents
 and in-game chat answered by the local Atom Qwen) and to run the companion on a
 separate play server now, so playing and lab runs can happen at the same time. The
-design is [COMPANION_LLM_PLAN_2026-11-23.md](COMPANION_LLM_PLAN_2026-11-23.md).
+current design is [COMPANION.md](COMPANION.md).
 
 - **Not the lab episode path.** `/mcb` jobs ran as lab episodes: `natural_start`
   freezes the clock, turns mob spawning off, replaces the inventory with a kit and
@@ -442,8 +444,8 @@ design is [COMPANION_LLM_PLAN_2026-11-23.md](COMPANION_LLM_PLAN_2026-11-23.md).
   raises `Defend` (a `BaseException`, like `JobCancelled`); the job unwinds, the
   defence runs a step at a time until nothing threatens, then the job runs again.
   The floor (default 3 hearts) and radii are settings (`bot.json` `defense`, the
-  `defense` intent), never a switch: defence is always on. Plan:
-  [COMPANION_DEFENSE_PLAN_2026-11-23.md](COMPANION_DEFENSE_PLAN_2026-11-23.md).
+  `defense` intent), never a switch: defence is always on. The
+  guard has since moved into the mod: [COMPANION.md](COMPANION.md).
 - **Combat technique per target, carried out by the mod (Nov 23).** Marc asked for
   an escape that looks unlike a walk (sprint-jumping, steering from every mob,
   new spawns included), proper use of the sword, axe, spear and bow (no click
@@ -465,8 +467,8 @@ design is [COMPANION_LLM_PLAN_2026-11-23.md](COMPANION_LLM_PLAN_2026-11-23.md).
   preset and the awareness payload (and so the world-memory namespace) are
   unchanged. A creeper is fought by each weapon's own way of staying out of its
   fuse: an arrow from range, a sword or axe hit then a sprint away, a spear's
-  jab from past its 3-block fuse (`outreach`); only bare hands walk away. Plan:
-  [COMPANION_COMBAT_PLAN_2026-11-23.md](COMPANION_COMBAT_PLAN_2026-11-23.md).
+  jab from past its 3-block fuse (`outreach`); only bare hands walk away. Design:
+  [COMBAT.md](COMBAT.md).
 - **Weapon swaps are measured, not assumed (Nov 23).**
   - **Swaps:** a spear's charge opens a fight before a swing weapon only when it kills sooner (`companion_combat.charge_first`). Alone, a swing weapon's first crit lands on arrival; after a charge the swap resets its cooldown. A 10x matrix measured the charge-then-sword slower than the sword alone (zombie 3.5 s against 2.7). A lone spear still charges, and jabs up close rather than backing off for a run-up.
   - **Archers:** a skeleton, stray or bogged is a threat out to 16 blocks, its bow's reach, whatever the threat radius. A group fight was called clear with the third skeleton shooting from past 12.
@@ -484,8 +486,8 @@ design is [COMPANION_LLM_PLAN_2026-11-23.md](COMPANION_LLM_PLAN_2026-11-23.md).
   name themselves (the target is whoever is named; the order is theirs); to forbid
   it, refuse `actor.name == target` in `Host._check_player_target`. A target in
   creative, spectator or invulnerable ends the job `invulnerable`: it is not a
-  failure. The operator-only `trial` op stays off `/mcb`, MCP and the chat model. Plan:
-  [COMPANION_COMBAT_PLAN_2026-11-23.md](COMPANION_COMBAT_PLAN_2026-11-23.md) section 14.
+  failure. The operator-only `trial` op stays off `/mcb`, MCP and the chat model. Design:
+  [COMBAT.md](COMBAT.md#ordered-fights).
 - **In an arena the bot hunts every wave mob and fights to the end (Nov 24).** Marc wanted no
   12-block defensive radius in the arena: all five ravagers of a wave must die wherever they are.
   `attack {arena}` reads the match's wave mobs from `arena_status` and takes the nearest, walking to
@@ -747,7 +749,7 @@ Evidence and tables: [TEAM_COORDINATION.md](TEAM_COORDINATION.md), section 10.
 
 ## Target architecture: Java does the work, Python is a thin layer (November 29, 2026)
 
-The user's decision. It extends "Java plans, Python asks" (ARCHITECTURE_CONTRACTS) from
+The user's decision. It extends "Java plans, Python asks" ([ARCHITECTURE.md](ARCHITECTURE.md)) from
 routing to the task logic.
 
 - **Target.** Everything a bot does in the world runs in the mod: body, sensing, route
@@ -806,8 +808,7 @@ Not built yet; this is the agreed direction.
 
 ## Java migration, first wave (November 30, 2026)
 
-Spec: [migration/ARCHITECTURE.md](migration/ARCHITECTURE.md) (binding). State and next
-steps: [ROADMAP.md](ROADMAP.md) "Java migration: state and next steps". The build unit of
+Rules: [ARCHITECTURE.md](ARCHITECTURE.md). State and next steps: [ROADMAP.md](ROADMAP.md). The build unit of
 "Several bots and a person on one build" above is now partly built (shared board, zones,
 claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
 
@@ -854,7 +855,7 @@ claims in `mcb-core`); see IMPLEMENTED.md for what is and is not done.
   (last used Oct 26 / Nov 7), the scored legacy courses driven by the Python controller (last
   run Nov 12; their acceptance entries are marked historical), the model-execution and tandem
   experiments (last run Oct 26) and the per-run planner knobs. They existed only to drive the
-  Python controller. Record: [migration/py_nav_delete_plan.md](migration/py_nav_delete_plan.md)
+  Python controller. Record: `migration/py_nav_delete_plan.md` (git history)
   section 7.
 - **A hand dig never wears a tool** (`StrikeSlot`, owner question Nov 30). With no suitable
   tool, the body keeps the selected slot if it holds nothing or an item without durability (a
@@ -936,7 +937,7 @@ Owner's rule, in the Java gather planner (`Replacements`; offline only).
 
 ## FOUND.md pass (December 2, 2026)
 
-Offline gates only; every item is listed in [migration/HANDOFF_2026-12-01.md](migration/HANDOFF_2026-12-01.md) 5.3, and the
+Offline gates only; every item is listed in `migration/HANDOFF_2026-12-01.md` 5.3 (git history), and the
 questions left for the owner in 5.2.
 - **A hindered walk is nobody's fault.** A walk cut short by another body, another job's cells or the clock says so
   (`Action.hindered`). Its callers defer or retry instead of blaming the target; it is no stall evidence (`StallWatch`
@@ -1013,13 +1014,13 @@ is fine. This is about cells that are not the walker's job's:
   goto, follow) breaks its walls, roof, floor or glass. Walks go through its doors. A finished build without a door is
   walked around, never cut through.
 
-Replaces the earlier behaviour in [migration/handoff_companion.md](migration/handoff_companion.md) ("does not wait for the
+Replaces the earlier behaviour in `migration/handoff_companion.md` ("does not wait for the
 other job to end"). First bullet built Dec 3 (builds only): the nav layer re-plans a failed walk once with `others` off and fails `others_cells` when that succeeds (also when the walk has no stand at all under its own rules but has some with their cells allowed); a build waits on the owner (`job_waiting`, snapshot `waits`) and retries when it ends or its cells change. Gather, goto and follow keep their old give-up. Second bullet built Dec 3 too. Both checked live together Dec 3 (`scripts/check-build-kept.py`, 14/14).
 
 ## Gather work pool, step 5 (December 3)
 
 Built from the owner's Dec 2 rule (one work pool, bots share veins and trees, bulk stops at the count;
-[GATHER_POOL_DESIGN_2026-12-02.md](GATHER_POOL_DESIGN_2026-12-02.md) 4.3-4.5, as built in 9.2):
+[GATHERING.md](GATHERING.md)):
 
 - **A body's want of a raw item is its piece, decided once.** `GatherWorker.decide` sizes each raw want of the request
   to what the body holds plus its piece of the team's shortage, before the satisfied check, the plan and `giveUp` read
@@ -1295,11 +1296,11 @@ Each item below came from a live house-large run on `scripts/run-build-java.py`;
 - **Why.** The combat deciders move to Java next and read teams on every look; a Python-only board would have to be
   pushed into the mod each tick. One book also means every bot reads the same teams.
 - **Plan.** The combat port is cut into slices, each on its own branch merged green to main
-  (`docs/migration/COMBAT_PORT_PLAN_2026-12-07.md`).
+  (`migration/COMBAT_PORT_PLAN_2026-12-07.md`, git history).
 
 ## December 2 review follow-ups settled and implemented (#92)
 
-Owner decisions on all open questions from [HANDOFF_2026-12-01.md](migration/HANDOFF_2026-12-01.md) section 5.2:
+Owner decisions on all open questions from `migration/HANDOFF_2026-12-01.md` (git history) section 5.2:
 
 - **Stray drop lifetime reads the world (`P13`):** Strays are not kept indefinitely and do not hard-code 5 minutes. `Drop`
   carries remaining `ticksLeft` (`UNKNOWN_LIFETIME` / `UNLIMITED_LIFETIME`) and `DropView.despawnTicks()` exposes the server
@@ -1640,7 +1641,7 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   its terrain fixtures, the knockback proof, the body's `limits: course` and the Python that drove them (`mclab
   course`, `mclab body`, `mclab experiments`, `mclab report`, `qualify`, `gates`, `courses`, `tactical`, `screening`,
   `navigation_runner` and the proof modules) go in one slice. Nothing in the companion, build, gather or arena work
-  used them. Their results and the G-gate documents (`docs/gates.json`, `G4_*`) stay as history.
+  used them. Their results stay on disk; the G-gate documents were removed on Dec 22 (#97) and are in git history.
 - **Q4 is gone.** The October gate requalify checked only the deleted harness, so the ladder is Q0–Q3. A change to
   `mcb-lab` runs the full Q2 battery plus `scripts/check-natural-reporting.py`.
 - **The lab world is Java.** mcb-lab `LabWorld` builds the platform the courses stood on at server start, from

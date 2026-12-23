@@ -339,7 +339,7 @@ final class BodyEntity {
     /**
      * The fight motor: per tick it picks the target and carries out the tactic Python chose
      * (CombatLogic: crit melee, spear poke, creeper hit-and-back, bow snipe, hunt).
-     * Docs: COMPANION_COMBAT_PLAN_2026-11-23.md.
+     * Docs: docs/COMBAT.md.
      */
     static final class FightTask implements Task {
         final long sequence;

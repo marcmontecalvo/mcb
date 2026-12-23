@@ -434,7 +434,7 @@ for i in range(20):
     schedules.append(schedule_case(f"seeded_{i}", groups, deps))
 
 # The cases where the Java planner deliberately differs from this one (when a worn tool's replacement is
-# planned, docs/migration/gather_port_spec.md "Differs from Python"): their outputs are the Java planner's.
+# planned, mcb-core/gather/API.md "Differs from the old Python"): their outputs are the Java planner's.
 JAVA_PLANS = json.loads(
     (Path(__file__).with_name("gather_java_plans.json")).read_text(encoding="utf-8")
 )

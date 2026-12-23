@@ -658,7 +658,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
             if (supported == 0 || supported < required) return false;
             double bottom = Math.max(pose.y(), topSupport);
             // Jump room is measured from the take-off (RoutePlanner.stepClear).
-            if (!clear(x, z, bottom, Math.max(bottom + 1.8, jumping ? originY + 3.0 : 0))) return false;
+            if (!clear(x, z, bottom, jumping ? Math.max(bottom + 1.8, originY + 3.0) : bottom + 1.8)) return false;
         }
         return true;
     }

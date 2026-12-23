@@ -1,0 +1,110 @@
+# Gathering
+
+How one or more bodies collect a list of items, from raw blocks to finished goods. The code is the
+`gather` unit. The full interface, with every payload field and event, is in
+[mcb-core/gather/API.md](../mcb-core/gather/API.md). This page is the overview and holds the owner's
+decisions. What has been proven is in [STATUS.md](STATUS.md), and what is next is in
+[ROADMAP.md](ROADMAP.md#gathering).
+
+## The goal is an inventory
+
+A gather order says what the team should hold, not what to do. `GatherPlanner` works out the steps
+(mine, hunt, shear, craft, smelt, transform) from what the bodies hold now, and plans again as that
+changes. Drops, recipes and tool rules come from the knowledge pack
+([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)), and where to look for a raw item comes from
+`knowledge/sources/vanilla-26.3.json`.
+
+## The order
+
+| Field | Default | Meaning |
+|---|---|---|
+| `want` | | The items and counts |
+| `home` | | Where the search is centred |
+| `explore_cap` | 64 | How far to explore (0 to 64) |
+| `vision_radius` | 32 | How far a body looks for blocks (1 to 64) |
+| `finish_deposits` | true | Mine out a vein once it is begun, even past the count |
+| `deliver` | | A chest to bring the result to |
+| `protected_cells` | | Blocks that must not be touched |
+| `keep` | | Items that must not be spent |
+| `starter_tools` | true | Make the tools the job needs |
+| `spare_pickaxes` | 3 | Pickaxes to carry |
+| `carry_logs` | 16 | Logs to keep for tools and stations |
+
+## One pool of work
+
+A raw item is wanted by the team, not by a body. Each body takes one piece from a shared pool and comes
+back for the next. A piece is a side of a deposit, some bulk, a search, or a wait for the others. No
+new deposit is begun while the work in hand already covers what is missing.
+
+| Deposit | What it is | How it is shared |
+|---|---|---|
+| Vein | Touching ore blocks with the same drop, diagonals included | By side: each block goes to the nearest body. Mined out once begun |
+| Tree | One tree | One body, and it always comes down whole |
+| Bulk | Stone, its variants, deepslate, dirt, grass, sand, red sand, gravel, moss, clay and sugar cane | Any number of bodies. Stops at the count |
+
+`"deposit": "vein"` or `"tree"` in the sources file sets the kind. Nether gold, nether quartz and
+ancient debris have no source entry yet.
+
+A body seated on a deposit it has not started gives the seat up when the count is reached. One that is
+finishing a vein goes on to the end and collects every drop.
+
+## Crafted items
+
+Crafted wants are divided in whole crafts among the bodies that can make them, the cheapest first. What
+a body already owns, is making, or holds the parts for stays its own. When a body runs out of work and
+another has crafts it has not begun, the rest is divided again. A body with nothing left to do while the
+others work says `share_done` once.
+
+## Tools and drops
+
+A worn tool is replaced by the rule in [DECISIONS.md](DECISIONS.md) ("Replacing a worn tool"). Drops are
+followed one by one, so a body knows which are its own. A drop that has sunk is left until it floats.
+
+## How a job ends
+
+It is done when the team holds the count and every body has settled. Anything it could not get is
+reported with a reason: `no_source_in_view`, `no_reachable_source`, `no_animals_in_view`,
+`animals_not_caught`, `low_health`, `inventory_full` or `no_delivery_chest`. A body that spends 1,200
+ticks without useful work or a declared wait is reported as stalled and leaves the job.
+
+`scripts/run-gather.py` runs a gather in the lab ([LAB_OPERATIONS.md](LAB_OPERATIONS.md)). On the play
+server it is an order to a companion ([COMPANION.md](COMPANION.md)).
+
+## Owner's decisions (December 2)
+
+- Bodies work from one pool, finish the deposit they begin, and stop bulk at the count. Clay and sugar
+  cane are bulk.
+- With `finish_deposits` off, a tree that has been begun still comes down whole.
+- Ore mined for a tool or another step follows the same rule: its vein is finished too.
+- Large veins are finished, with no size cap, even when that brings home several hundred extra.
+- Helping another body stays the pool's last piece of work, and `share_done` keeps its name.
+- Ore passed on the way is taken by default (below).
+
+## Decided, not built
+
+Both are in [#65](https://github.com/marcmontecalvo/mcb/issues/65).
+
+**Helping as a piece of the pool.** Help between bodies still runs beside the pool, in `HelpDesk`.
+
+**Ore on the way, `grab_ores`.** A body that comes across ore it is not looking for mines it, as a
+person would. The option is on by default; speed tests that measure only the wanted work turn it off.
+
+- **What counts:** any vein the body can mine with a tool it holds and that is not already wanted. Not
+  logs, bulk or animals.
+- **Where:** within 8 blocks sideways and 4 up or down of the body or of the stands on its current walk,
+  as seen by the scans it already makes. That is ore it passes, not ore it would travel for. The reach
+  is to be measured when this is built.
+- **When:** after the current break or at the end of the current walk. The body takes the whole vein,
+  then goes back to what it was doing. Another body joins only if the ore is wanted.
+- **Tools:** the lowest tool that will do. It is skipped when the uses left on that tool are needed for
+  the body's own work.
+- **Full pack:** blocks dug through that are neither wanted nor kit are thrown away first. Ore is never
+  thrown away for them.
+- **Counting:** what is grabbed does not count toward the order. It is kept, and delivered with the rest.
+  The event is `ore_grabbed {body, deposit, item, count}`.
+
+## Known limits
+
+- Two and three bodies fell a grove 2 to 3% slower than before the pool; the cause is open.
+- A side is measured in a straight line, so its owner may have a longer way round to it. A block one
+  body cannot reach goes to the other side.

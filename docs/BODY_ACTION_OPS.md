@@ -4,7 +4,7 @@ Admin ops on `mcb-body` (POST `/admin`, the usual envelope: `schema_version`,
 `run_id`, `episode_id`, `body_id`, `sequence`, `op`). Each emits one event
 `<op>_done` or `<op>_failed` carrying `request_sequence`. `_failed` has a
 `reason`, and both carry the body's `inventory` (`[{slot, item, count}]`).
-Plan: [BUILD_AND_GATHER_PLAN_2026-11-01.md](BUILD_AND_GATHER_PLAN_2026-11-01.md).
+The jobs that use them: [BUILDING.md](BUILDING.md), [GATHERING.md](GATHERING.md).
 
 All actions are ones a player could do: real reach checks
 (`isWithinBlockInteractionRange`), a line of sight from the eye, items only from

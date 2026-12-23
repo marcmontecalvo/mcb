@@ -1,0 +1,93 @@
+# Companion and chat
+
+This page describes how a companion bot is run, told what to do, talked to, and kept alive on the play server. The Java job and guard contracts are in [`mcb-core/companion/API.md`](../mcb-core/companion/API.md), the bridge ops in [BODY_ACTION_OPS.md](BODY_ACTION_OPS.md), the list of what a companion can do in [COMPANION_ABILITIES.md](COMPANION_ABILITIES.md), and team play in [TEAM_COORDINATION.md](TEAM_COORDINATION.md).
+
+## Principles
+
+- **A model picks tasks, never motor actions.** Its latency never sits in the movement loop.
+- **One validated path.** The MCP server, the in-game talker, the `/mcb` command and the HTTP API are thin adapters over one call: `Host.call(intent, args, actor)`. The arguments are checked in one place, `companion_intents.py`.
+- **`stop` is code.** Stop words are recognized before any model is asked, and a stop never waits behind other work.
+- **Jobs run in the mod.** The mod's `JobQueue` runs, queues, replaces and stops jobs. Python sends requests and reads snapshots.
+- **Abilities and self-defence are always on.** Settings tune them. They are not an off switch.
+
+## Parts
+
+| Part | Where | Does |
+|---|---|---|
+| Play server | `config/instances/play.json`, files in `runtime/instances/play/` | A normal world with `mcb-body` only. Game port 25565 (open to the LAN, online mode), bridge 8775, supervisor 8776, companion host 8777 |
+| Companion host | `companion_host.py` | One process for the fleet. Holds each bot's session, the event log and the control API |
+| Session | `companion_session.py`, `companion_jobs.py` | Spawns the body and turns a validated intent into a Java job |
+| Keeper and guard | `CompanionKeeper` (mod), `GuardLayer` and `Defender` (companion unit) | Death, respawn and self-defence |
+| Talker | `companion_talker.py`, `llm_chat.py` | Answers players in chat with a model |
+| Ingress | `companion_ingress.py` | Takes chat and `/mcb` commands from the game |
+| MCP server | `mcb_mcp.py` | Lets an outside agent drive the bots |
+
+Start it from the repo root:
+
+```powershell
+uv run --env-file .env --locked mcplay server start
+```
+
+The supervisor starts the companion host and restarts it if it dies. The host inherits the model key from that environment. Without the key the talker says it can't think, while jobs, MCP and stop still work.
+
+The mod keeps a companion's position, its `death` place and its guard settings in `mcb-companions.json` in the world. A spawn uses the kept position, then the configured spawn point, then the world spawn. The mod respawns a dead companion itself (`body_respawned`). If that fails it reports `companion_respawn_failed` and the host opens a new session.
+
+## Intents
+
+| Kind | Intents |
+|---|---|
+| Instant | `status`, `job_status`, `list_places`, `remember_place`, `say`, `team_say`, `team_status`, `tactic`, `defense`, `log_level`, `stop` |
+| Jobs | `goto`, `follow`, `gather`, `build`, `attack` |
+
+A job takes `when`. `now` replaces the running and queued jobs, and `next` queues behind them. `stop` ends the job, drops the queue and releases the body, but keeps the session.
+
+Every call carries an actor, which says where it came from: `mcp`, `api`, `chat`, `command` or `bot`. Chat and command speakers are checked against the owner and allowlist in `config/companion.json`. Anyone else gets only `status` and `list_places`. Naming a player as an attack target needs the owner or someone on the allowlist.
+
+## Control API
+
+The host listens on the companion port. The port, token and pid are in the runtime file `companion-host.json`, and every request needs the bearer token.
+
+| Request | Does |
+|---|---|
+| `POST /call {intent, args?, key?, source?, bot?}` | Runs an intent. A repeated `key` does not start the job twice |
+| `GET /jobs/<id>?wait=` | Reads a job, waiting up to 60 seconds for it to end |
+| `GET /events?after=&wait=` | Reads chat, job, defence and session events |
+| `GET /health` | Host state |
+| `GET /bots`, `POST /bots`, `DELETE /bots/<id>`, `POST /bots/<id>/restart` | Manages the fleet |
+| `POST /trial` | Runs an operator's combat trial. It is not an MCP tool |
+| `POST /shutdown` | Ends the host |
+
+`bot` picks one bot. Only `stop` accepts `"all"`.
+
+## MCP
+
+`mclab.mcb_mcp` is a stdio server that offers the intents plus `wait_job`, `wait_events`, `read_chat`, `set_chat_mode`, `list_bots`, `add_bot`, `remove_bot` and `set_teams`. It drives the whole fleet by default. `--bot <id>` (or `MCB_BOT`) pins it to one bot. With `--claim-chat`, or `set_chat_mode` set to `external`, the outside agent answers that bot's chat and the built-in talker stays quiet. Configurations are in `.mcp.json` and `.mcp.json.example`, and the usage rules are in the `mcb-companion` skill.
+
+## Chat
+
+The talker answers a line that names the bot (or `@name`), and `/mcb ask`. A line that is only a stop word (`stop`, `halt`, `cancel`, `wait`, `freeze`, `enough`) is handled in code.
+
+Any other line goes to the model with the intents as tools. The backend is the bot's `roles.talker` in `bots/<id>/bot.json`, looked up in `config/backends.json`, and any OpenAI-compatible server with tool calling works. The bot's character is `bots/<id>/SOUL.md` and the shared prompt is `prompts/companion-talker-v1.md`. A tool call runs with the speaker's permissions, so the model cannot do more than the person asking. A reply is at most two lines, and a job started from chat gets a one-line message when it ends.
+
+## Self-defence
+
+`GuardLayer` looks at every body each tick, before the jobs. When a body has something to fear it is borrowed from its job, defended one step at a time, and given back when the way is clear. An arena attack fights for itself and is left alone.
+
+A threat is a hostile mob in sight, within the threat radius and within 6 blocks of the body's height. Archers count from 16 blocks. `Guard.decide` then picks the first line that fits:
+
+1. **Health at or below the floor:** go to an ally, else go home, else burrow (at night, or when health can come back), else escape. It never fights here.
+2. **A mob that is never engaged is near**, such as a warden or a boss: escape.
+3. **A held weapon suits a threat:** fight it, staying within 6 blocks of an ally if one is near.
+4. **A weapon is stored at the base:** fetch it.
+5. **No weapon for it:** go to an ally, else go home. With neither, by day walk away, or escape at a sprint if the mob is pressing. By night burrow, else escape.
+
+An escape glides off on wind charges or throws an ender pearl when the body holds what it needs and that gains ground. Otherwise it sprints. Before each step the body puts on armor it carries, and eats, drinks or throws a potion if the moment calls for it. A burrow is left when health is 4 above the floor, or cannot return, and the bot is armed or it is day.
+
+| Setting (`defense` intent) | Default | Range |
+|---|---|---|
+| `floor_hearts` | 3 | 0.5 to 9.5 |
+| `threat_radius` | 12 | 2 to 32 |
+| `ally_radius` | 32 | 0 to 64 |
+| `base_radius` | 64 | 0 to 256 |
+
+The base is the place named `base`, saved with `remember_place`. Each defence writes `defense`, `defense_step` and `defense_end` events with the reason in words.

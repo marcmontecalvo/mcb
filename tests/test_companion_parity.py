@@ -1,6 +1,6 @@
 """Every combat action is callable the same way from /mcb, the control API, MCP and the
 chat model, and the operator-only trial op stays off all of them (the parity rule in
-COMPANION_COMBAT_PLAN_2026-11-23.md)."""
+docs/COMBAT.md, "Ordered fights")."""
 
 import re
 from pathlib import Path

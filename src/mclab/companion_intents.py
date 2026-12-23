@@ -3,7 +3,7 @@
 Every adapter turns its input into ``(intent, args, actor)`` and calls the host.
 ``validate`` returns normalized arguments or raises ``ValueError`` with a message a
 model can act on. ``tool_schemas`` describes the same intents as tools (MCP
-``inputSchema`` / OpenAI ``parameters``). Docs: COMPANION_LLM_PLAN_2026-11-23.md.
+``inputSchema`` / OpenAI ``parameters``). Docs: COMPANION.md.
 """
 
 import math

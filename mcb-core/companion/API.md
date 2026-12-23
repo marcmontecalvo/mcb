@@ -64,8 +64,8 @@ that waits near its player is not on its way.
 Not this unit: base `JobHub.replace`/`stop` and `JobQueue` serve every kind. Ops: `docs/BODY_ACTION_OPS.md`, "Job ops".
 
 ## attack job and guard layer
-`AttackJob.factory(players, teams, arenas, roster, facts, policyFor)`: kind `attack`, payload
-`{target?: {mob: type} | {player: name} | {arena: name|true} | {}, weapon?: item}`. `policyFor` is a
+`AttackJob.factory(players, team, arenas, roster, facts, policy)`: kind `attack`, payload
+`{target?: {mob: type} | {player: name} | {arena: name|true} | {}, weapon?: item}`. `policy` is a
 `Function<String, DefensePolicy>` asked per body id, so each body fights to its own floor health and threat radius.
 
 `GuardLayer` (one per host, ticked before the jobs) defends a body that is not in a fight of its own and lends it
@@ -77,3 +77,11 @@ back to its job after. Events (`events.emit(bodyId, type, data)`):
 Ops (mod, job-safe): `defense_set {floor_health?, threat_radius?, ally_radius?, base_radius?, enabled?}` replies
 `defense_set_done {defense: {defending, resting_ticks, policy, enabled}}` or `defense_set_failed {reason: bad_request,
 detail}` (nothing changes); `defense_stop {}` ends a defence and lets the body rest. The body's `defense` is also in /state.
+
+## What is remembered, and helpers
+| Type | Use |
+|---|---|
+| `CompanionBook` | what the world remembers of each companion: its last safe cell and guard settings |
+| `SafeSpot` | finds that safe cell: a dry stance the healthy body stood on, to come back to; writes are throttled |
+| `SpawnSpot` | where a companion spawns or returns to; null means nowhere is known |
+| `Defender` | carries out one `GuardAction`, polled once a tick |

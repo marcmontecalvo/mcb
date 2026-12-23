@@ -1,7 +1,7 @@
 """The companion host: one long-lived process per play instance that owns one bot.
 
 ``Host`` implements ``companion_protocol.Host``; MCP, the control API, the talker and
-``/mcb`` are thin adapters over ``call``. Docs: COMPANION_LLM_PLAN_2026-11-23.md.
+``/mcb`` are thin adapters over ``call``. Docs: COMPANION.md.
 
 Threads
 - The **worker** (``companion-worker``) owns the session: the bridge, the body, world
