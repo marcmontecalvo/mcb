@@ -784,6 +784,7 @@ class Host:
                 self._defending = data.get("reason") or "a threat"
             elif kind == "defense_end":
                 self._defending = None
+                self._told.pop(job_id, None)  # the job's own stage shows again
         if kind == "defense":
             reason = data.get("reason")
             if reason:

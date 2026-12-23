@@ -458,13 +458,22 @@ def test_a_defence_during_a_job_is_tagged_with_it_and_shown_as_its_stage(host, m
     session = made[0]
     job = submit(host)
     mod = session.running()
+
+    def progress():
+        reply = host.call("job_status", {"job_id": job["id"]}, OPERATOR)
+        return reply["result"]["job"]["progress"]
+
     wait_state(host, job["id"], "running")
+    session.tell(mod, stage="walking", detail="to 1 64 1")
+    assert _until(lambda: progress()["stage"] == "walking")
     session.guard_event("defense", action="fight", reason="fighting the zombie")
     assert _until(lambda: len(_guard_events(host)) == 1)
     assert _guard_events(host)[0]["data"]["job"] == job["id"]
-    current = host.call("job_status", {"job_id": job["id"]}, OPERATOR)["result"]["job"]
-    assert current["progress"]["stage"] == "defending"
-    assert current["progress"]["detail"] == "fighting the zombie"
+    assert progress()["stage"] == "defending"
+    assert progress()["detail"] == "fighting the zombie"
+    session.guard_event("defense_end", end="clear", steps=1)
+    # the job tells the same as before the fight, and that is shown again
+    assert _until(lambda: progress()["stage"] == "walking")
     session.end(mod)
     assert host.wait_job(job["id"], 5)["state"] == "succeeded"
 
