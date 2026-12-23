@@ -509,3 +509,13 @@ def test_a_boss_order_reaches_the_mod_and_a_plain_one_does_not():
     assert ordered.payload == {"target": {"mob": "minecraft:wither"}, "boss": True}
     plain = jobs.prepare("attack", {"target": {"mob": ZOMBIE}}, API, FEET)
     assert "boss" not in plain.payload
+
+
+def test_the_nearest_hostile_is_an_attack_without_a_named_target():
+    """The mod takes no ``nearest_hostile`` key: it refused every such attack."""
+    from mclab import companion_intents
+
+    args = companion_intents.validate("attack", {"nearest_hostile": True})
+    assert jobs.attack(args, None).payload["target"] == {}
+    args = companion_intents.validate("attack", {"mob": "zombie"})
+    assert jobs.attack(args, None).payload["target"] == args["target"]

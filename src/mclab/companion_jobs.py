@@ -187,9 +187,10 @@ def _escort(kind: str, payload: dict, label: str, player: str | None) -> JobSpec
 def attack(args: dict, actor) -> JobSpec:
     """The owner's order, run by the attack job in the mod: it finds the target, closes
     in and fights it, and the guard stands down for an arena match. ``target``:
-    ``{"mob": id}``, ``{"player": name}``, ``{"arena": name | True}`` or ``{}`` (any
-    hostile)."""
-    payload = {"target": args["target"]}
+    ``{"mob": id}``, ``{"player": name}``, ``{"arena": name | True}``, or
+    ``{"nearest_hostile": True}``, which the mod takes as an empty target."""
+    target = args["target"]
+    payload = {"target": {} if target.get("nearest_hostile") else target}
     if args.get("weapon"):
         payload["weapon"] = args["weapon"]
     if args.get("boss") is True:
