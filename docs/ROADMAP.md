@@ -57,8 +57,8 @@ In order:
 5. Then what makes them come out as drawn: ~~container contents, signs, banners, books and pots~~, done December 23
    ([#106](https://github.com/marcmontecalvo/mcb/issues/106)); portals, fire and candles
    [#107](https://github.com/marcmontecalvo/mcb/issues/107); grown blocks
-   [#108](https://github.com/marcmontecalvo/mcb/issues/108); frames, stands, paintings and carts
-   [#109](https://github.com/marcmontecalvo/mcb/issues/109); animals and golems
+   [#108](https://github.com/marcmontecalvo/mcb/issues/108); ~~frames, stands, paintings and carts~~, done December 23
+   ([#109](https://github.com/marcmontecalvo/mcb/issues/109)); animals and golems
    [#110](https://github.com/marcmontecalvo/mcb/issues/110).
 
 ### Redstone

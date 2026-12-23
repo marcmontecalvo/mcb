@@ -104,6 +104,23 @@ without sneaking, as the game asks. Half a double chest goes down as a single ch
 put beside it. What a block only shows because it is filled, used or powered (a record in a jukebox, a lit furnace, an open
 barrel, a hopper switched off) never makes it wrong.
 
+## Frames, paintings, armor stands and minecarts
+
+What hangs or stands in the build is in the same file, each thing with its cell and with what belongs in it or on it.
+
+- **When.** Last of all, one thing at a time per cell: the walls, the details and what goes into the containers come first.
+  A crew looks at what hangs and stands there once a second, because no block change tells of it; what somebody knocks down
+  goes up again.
+- **How.** From within three blocks, as far as a player reaches a thing that is no block. The body puts it up, then uses the
+  item, each piece of armor or the cart's load on it, and turns a frame until the item points right. It sneaks while it puts
+  a thing up, so that a barrel or a chest behind it stays shut. A stand looks at whoever puts it down, so the body turns
+  to match.
+- **Paintings.** Which picture comes up is the game's choice among the largest that fit. Another one than drawn stays and is
+  named in the snapshot (`other_pictures`); the job does not try again.
+- **Carts.** A cart that stood there already is looked into before anything is fetched for it. Once seen on its rail it is
+  done for good, since it may roll away.
+- **Not built.** Loose items on the ground, animals and golems.
+
 ## How a build ends
 
 | End | Meaning |
@@ -126,7 +143,7 @@ names the phase, the current stop, the shortfall, the waits, and each deferred c
 
 ## Not supported yet
 
-- **Entities.** Item frames, armor stands, paintings, minecarts and animals are not built
+- **Animals and golems** are not built ([#110](https://github.com/marcmontecalvo/mcb/issues/110))
   ([ROADMAP.md](ROADMAP.md#big-builds)).
 - **Redstone timing** ([ROADMAP.md](ROADMAP.md#redstone)).
 - **Other schematic formats**, `.schem` and `.nbt`.

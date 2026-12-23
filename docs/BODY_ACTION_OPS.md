@@ -429,6 +429,15 @@ are there without their dye or ink), `cannot_edit` (somebody else is writing on 
 Placing a sign with `place_block` closes its editor at once, so that another body can write on it.
 Live check: `scripts/check-signs.py`.
 
+### `furnish`
+Puts up an item frame, painting, armor stand or minecart, unless it is there, and gives it what belongs in it or on it.
+Request: `{"pos":[x,y,z], "fixture":{"type":"minecraft:item_frame", "cell":[x,y,z], "facing":"south", "item":"minecraft:clock",
+"turns":3}}`; a painting has `variant`, a stand `yaw` and `worn` (`{"head":"minecraft:iron_helmet"}`), a cart `slots` as in `fill`.
+`_done`: `{"pos", "fixture"}`: what is there now. A painting's `variant` is the one the game chose.
+`_failed`, with `fixture` when something is there: `missing_item`, `slot_taken`, `slot_refused`, `cannot_open`, `no_effect`;
+without: `no_room` (the game refused it), `no_support_face`, `out_of_reach` (three blocks), `no_line_of_sight`.
+Live check: `scripts/check-furnish.py`.
+
 ### Places: `places`, `place_set`, `place_remove`
 The body's place book (`PlaceBook` in `mcb-core/companion`, served by `PlaceOps`), per body and dimension.
 The body files its own `home` (provenance `spawn` at the first spawn) and `death` (provenance `died`).

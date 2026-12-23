@@ -1515,6 +1515,17 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   bucket per cell: it does not look for water in the world.
 - **Not run live.** The mansion and the dome, and bubble columns over soul sand or magma.
 
+## The build job hangs frames and paintings, dresses armor stands and sets minecarts (December 23, #109)
+
+- **What it does.** The build file carries what hangs and stands (dome: 417 frames, 20 armor stands, 4 hopper minecarts;
+  tower: 23 frames, 15 armor stands, 10 paintings) and the crew puts each up with its item, armor or load. How:
+  [BUILDING.md](BUILDING.md#frames-paintings-armor-stands-and-minecarts).
+- **Live op.** `scripts/check-furnish.py` 19 of 19 (`results/companion/20261223T074326969554Z`).
+- **Live build.** `tests/fixtures/schematics/gallery.build.json` (four frames, a glow frame, a painting, two armor stands, a chest
+  minecart, a minecart) by two bots: ten of ten in 26 s, each at the first try (`results/companion/20261223T074333724152Z`).
+- **Known limits.** The dome's fifth hopper minecart stands off its rail and is left out (flag `no_rail`). The picture of a painting is chance. A stand has no arms, pose or held items: a player cannot give them.
+- **Not run live.** The dome's and the tower's own.
+
 ## The build job fills containers and writes signs (December 23, #106)
 
 - **What it does.** The build file carries what containers hold, what signs say and which exact item a block is placed from;

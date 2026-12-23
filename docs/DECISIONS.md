@@ -1867,3 +1867,10 @@ The attack-op fight clock does not run out while a Riptide launch or dive is in 
 The Python converter writes them ([#106](https://github.com/marcmontecalvo/mcb/issues/106) asks for it there), as an exception to "nothing new in the converter": it is
 the only reader of schematics. The Java job does the rest. A slot counts as filled once it was seen to hold its items, and is
 not refilled when a hopper or furnace moves them on. Hoppers are filled last.
+
+### What hangs and stands belongs to its cell (December 23)
+
+A frame, painting, armor stand or minecart is work on its cell, so claims, fetching and setting aside are those of the other
+work ([#109](https://github.com/marcmontecalvo/mcb/issues/109)). It goes up last. A painting with another picture than drawn is
+recorded and left: the game draws it at random, and knocking it down until it fits is a loop. A cart seen on its rail
+is done, since it may roll away. A lid, a lit furnace or a hopper's redstone beside a cell is no reason to try again what failed there.
