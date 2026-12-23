@@ -61,8 +61,6 @@ PARSE = {
     "native_route_edge_rejected",
     "native_route_finished",
     "native_step_confirmed",
-    "python_silence",
-    "python_silence_end",
     "gather_note",
 }
 NOISE = {

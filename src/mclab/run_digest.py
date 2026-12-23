@@ -11,9 +11,9 @@ Written when ``scripts/run-build.py`` / ``run-gather.py`` end, however they end
 Sources, cheapest first: the small files the run writes (summary.json,
 progress.json, launch_status.json, build.json, run_config.json, provenance.json),
 then one pass over the event log (``deep``) for what only the log knows:
-standstills (``scripts/analysis/idle_gaps.py``), Python silences
-(``silence_gaps.py``), time per speed class (``speed_class``) and, for runs
-whose build.json has no phase timings, phases inferred by ``build_stats.scan``.
+standstills (``scripts/analysis/idle_gaps.py``), time per speed class
+(``speed_class``) and, for runs whose build.json has no phase timings, phases
+inferred by ``build_stats.scan``.
 """
 
 from __future__ import annotations
@@ -61,7 +61,6 @@ RUN_WRITES = (
 )
 DEFAULT_BUILD = "tests/fixtures/schematics/small-house.build.json"  # run-build.py
 STANDSTILL_S, STANDSTILL_MOVE = 5.0, 0.5  # idle_gaps.py defaults
-SILENCE_S = 1.5  # silence_gaps.py default
 # upper bounds in blocks per tick, horizontal; anything faster is "sprint"
 SPEED_CLASSES = (("stopped", 0.05), ("slow", 0.19), ("walk", 0.245))
 CONFIG_KEYS = (
@@ -507,7 +506,7 @@ def _motion(bodies: dict) -> dict | None:
 
 
 def log_analysis(run: Path) -> dict:
-    """The one pass over the event log: standstills, silences, motion."""
+    """The one pass over the event log: standstills and motion."""
     source = event_log.locate(run)
     if source is None:
         return {}
@@ -519,8 +518,6 @@ def log_analysis(run: Path) -> dict:
     # idle_gaps reports overlapping windows (one per anchor sample): a standstill
     # is their union
     spans = idle.merge([(w["start"], w["end"]) for w in violations])
-    silences = _analysis("silence_gaps").scan(run, SILENCE_S, show=lambda *_: None)
-    found = silences["silences"]
     return {
         "standstills": {
             "count": len(spans),
@@ -528,12 +525,6 @@ def log_analysis(run: Path) -> dict:
             "max_s": _r(max((z - a for a, z in spans), default=0.0)),
             "exempt": sum(w["kind"] == "EXEMPT" for w in windows),
             "inconclusive": any(m["incomplete"] for m in meta) or not meta,
-        },
-        "silences": {
-            "count": len(found),
-            "total_s": _r(sum(found)),
-            "max_s": _r(max(found, default=0.0)),
-            "gc_pauses": len(silences["gc_pauses"]),
         },
         "motion": _motion(bodies),
     }
