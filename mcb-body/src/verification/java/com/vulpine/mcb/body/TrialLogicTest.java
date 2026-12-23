@@ -164,6 +164,14 @@ public final class TrialLogicTest {
             try { TrialLogic.command(bad[0], bad[1]); throw new AssertionError("built a command for " + bad[0] + " " + bad[1]); }
             catch (BodyActions.Fail fail) { check(fail.getMessage().equals("bad_request"), fail.getMessage()); }
         }
+        // natural spawning: a stray slime must not join (or end) the fight that is measured
+        check(parse("{}").naturalSpawns() == null, "unstaged natural spawning stays alone");
+        check("off".equals(parse("{\"natural_spawns\":\"off\"}").naturalSpawns()), "natural spawning off");
+        check("on".equals(parse("{\"natural_spawns\":\"on\"}").naturalSpawns()), "natural spawning back on");
+        check("gamerule spawn_mobs false".equals(TrialLogic.command("natural_spawns", "off")), "the rule, off");
+        check("gamerule spawn_mobs true".equals(TrialLogic.command("natural_spawns", "on")), "the rule, on");
+        rejects("{\"natural_spawns\":\"false\"}", "bad_request");
+        rejects("{\"natural_spawns\":true}", "bad_request");
         rejects("{\"dimension\":\"mars\"}", "bad_request");
         rejects("{\"weather\":\"snow\"}", "bad_request");
         rejects("{\"difficulty\":\"peaceful\"}", "bad_request");
@@ -185,8 +193,38 @@ public final class TrialLogicTest {
         check("pit".equals(TrialLogic.bossSceneName(witherReq)), "the wither fights in the pit");
         var dragonReq = new com.google.gson.JsonObject();
         dragonReq.addProperty("boss", "minecraft:ender_dragon");
-        try { TrialLogic.bossSceneName(dragonReq); throw new AssertionError("the dragon has no scene yet"); }
-        catch (BodyActions.Fail fail) { check(fail.getMessage().equals(TrialLogic.NOT_BUILT), fail.getMessage()); }
+        check("end-island".equals(TrialLogic.bossSceneName(dragonReq)), "the dragon fights on its own island");
+        // the natural dragon loads some ticks after the body arrives: only then can it be told dead from unloaded
+        check(TrialLogic.dragonStep(true, false, TrialLogic.DRAGON_LOAD_TICKS - 1, false).equals("wait"), "its crystals may still be loading");
+        check(TrialLogic.dragonStep(true, false, TrialLogic.DRAGON_LOAD_TICKS, false).equals("ready"), "a live dragon is ready");
+        check(TrialLogic.dragonStep(false, false, 9999, false).equals("wait"), "a new End brings its own dragon");
+        check(TrialLogic.dragonStep(false, true, TrialLogic.DRAGON_LOAD_TICKS - 1, false).equals("wait"), "it may still be loading");
+        check(TrialLogic.dragonStep(false, true, TrialLogic.DRAGON_LOAD_TICKS, false).equals("respawn"), "a killed dragon is called back");
+        check(TrialLogic.dragonStep(false, true, 9999, true).equals("wait"), "the call is made once");
+        // the game writes a dragon's kill down only when its death has run, 200 ticks after the last hit: one cleared away
+        // before that was never killed, and the next dragon comes without the pillars being built again
+        check(!TrialLogic.dragonDying(200f, false), "a living dragon stays in its End");
+        check(TrialLogic.dragonDying(1f, true), "one flying to the portal to die is as good as dead");
+        check(TrialLogic.dragonDying(0f, false), "so is one already dying");
+        // a body that died in the End respawns at the world's spawn, far from where the fight took it from
+        check(TrialLogic.homeward(true, true).equals("back"), "a body still in the End goes back where it came from");
+        check(TrialLogic.homeward(false, true).equals("back"), "so does one that died there and respawned elsewhere");
+        check(TrialLogic.homeward(true, false).equals("spawn"), "from the End with nothing remembered: the overworld's spawn");
+        check(TrialLogic.homeward(false, false).equals("stay"), "no visit, not in the End: left where it is");
+        // the call takes one crystal on each side of the exit portal: a second one on a side outlives the call
+        check(TrialLogic.emptyRims(java.util.List.of()).size() == 4, "an empty portal takes four crystals");
+        var left = TrialLogic.emptyRims(java.util.List.of(new double[]{3.5, .5}, new double[]{12.5, -39.5}));
+        check(left.size() == 3 && left.stream().noneMatch(side -> side[0] == 3), "a side that has its crystal gets no second one");
+        check(TrialLogic.onRim(3.5, .5) && TrialLogic.onRim(.5, -2.5), "the portal's own crystals");
+        check(!TrialLogic.onRim(12.5, -39.5) && !TrialLogic.onRim(.5, .5), "a pillar's crystal is not the portal's");
+        // the pillars stand every 36 degrees at 42 blocks: the body arrives between two of them, on the outermost ground
+        var spot = TrialLogic.islandSpot((x, z) -> Math.hypot(x, z) < 50 ? 60 : -64);
+        check(spot != null && spot[1] == 60 && Math.hypot(spot[0], spot[2]) > 47 && Math.hypot(spot[0], spot[2]) < 50, "the island's edge");
+        for (int k = 0; k < 10; k++) {
+            double turn = Math.toRadians(36 * k);
+            check(Math.hypot(spot[0] - 42 * Math.cos(turn), spot[2] - 42 * Math.sin(turn)) > 10, "clear of pillar " + k);
+        }
+        check(TrialLogic.islandSpot((x, z) -> -64) == null, "no island, no spot");
         var zombieReq = new com.google.gson.JsonObject();
         zombieReq.addProperty("boss", "minecraft:zombie");
         try { TrialLogic.bossSceneName(zombieReq); throw new AssertionError("not a boss"); }
@@ -202,14 +240,32 @@ public final class TrialLogicTest {
         check("minecraft:bedrock".equals(pit.get(key(8, -3, 0))), "the pit has a bedrock floor");
         check("minecraft:grass_block".equals(pit.get(key(0, -1, 0))), "the body stands on the rim");
 
+        // the pit's ground runs on well past the box: a bot backing off the boss must not walk off a floating island
+        for (int d : new int[] {-TrialScene.BOSS_GROUND, TrialScene.BOSS_GROUND}) {
+            check("minecraft:grass_block".equals(pit.get(key(d, -1, 0))), "the pit scene has ground out to " + d + " west and east");
+            check("minecraft:grass_block".equals(pit.get(key(0, -1, d))), "the pit scene has ground out to " + d + " north and south");
+        }
+        // the blasts dig past the grass: all the ground down to the floor is the scene's, so the restore fills the craters
+        for (int[] at : new int[][] {{0, 0}, {-20, 5}, {30, -30}, {TrialScene.BOSS_GROUND, TrialScene.BOSS_GROUND}}) {
+            for (int dy = -3; dy <= -2; dy++)
+                check("minecraft:dirt".equals(pit.get(key(at[0], dy, at[1]))), "dirt under the pit's ground at " + at[0] + " " + dy + " " + at[1]);
+            check("minecraft:bedrock".equals(pit.get(key(at[0], -4, at[1]))), "a floor no blast breaks at " + at[0] + " " + at[1]);
+        }
+        // a body in a hollow when the ground comes back is lifted to the first height with room for it
+        check(TrialLogic.lift(up -> true, 12) == 0, "a body with room stays put");
+        check(TrialLogic.lift(up -> up >= 2, 12) == 2, "a buried body rises to the first free height");
+        check(TrialLogic.lift(up -> false, 12) == 0, "no room anywhere: left where it is");
+        check(TrialScene.BOSS_GROUND >= 40, "the ground reaches the boss's safe distance plus the retreat margin twice over");
+
         // every preset: cells distinct by construction, the body's two cells stay free, floor under the body
         for (var name : TrialScene.BUILT) {
             var plan = TrialScene.plan(name);
             var cells = built(plan);
             check(cells.size() == plan.size(), name + ": no cell edited twice");
-            check(!plan.isEmpty() && plan.size() <= 9000, name + ": a bounded plan " + plan.size());
+            check(!plan.isEmpty() && plan.size() <= (name.equals("pit") ? 40000 : 16000), name + ": a bounded plan " + plan.size());
             for (var e : plan) {
-                check(Math.abs(e.dx()) <= TrialScene.RADIUS && Math.abs(e.dz()) <= TrialScene.RADIUS
+                int reach = name.equals("pit") ? TrialScene.BOSS_GROUND : TrialScene.RADIUS;
+                check(Math.abs(e.dx()) <= reach && Math.abs(e.dz()) <= reach
                         && e.dy() >= -4 && e.dy() < TrialScene.HEIGHT, name + ": inside the box " + e);
                 check(e.block().startsWith("minecraft:"), name + ": a registry id " + e.block());
             }
@@ -259,6 +315,28 @@ public final class TrialLogicTest {
         catch (BodyActions.Fail fail) { check(fail.getMessage().equals("scene_not_built_yet"), fail.getMessage()); }
 
         ledger();
+        ground();
+    }
+
+    /** A trial puts back the ground its fight dug: a shaft left open is a hole the next fight falls into. */
+    private static void ground() {
+        var cells = TrialScene.ground();
+        var keys = new java.util.LinkedHashSet<String>();
+        for (var c : cells) check(keys.add(key(c.dx(), c.dy(), c.dz())), "twice " + c);
+        for (int dy = -1; dy >= -4; dy--) check(keys.contains(key(0, dy, 0)), "the shaft under the feet, " + dy);
+        check(keys.contains(key(20, -3, -20)), "a hole where the fight drifted to");
+        check(keys.contains(key(3, 2, 0)), "a block the body placed over the ground");
+        // the scene and the ground are one claim: what the scene built and what the fight dug both come back
+        var world = new java.util.HashMap<String, String>();
+        var plan = TrialScene.plan("alcove");
+        var claim = new java.util.ArrayList<String>(keys);
+        for (var e : plan) claim.add(key(e.dx(), e.dy(), e.dz()));
+        var ledger = new TrialScene.Ledger<String, String>();
+        ledger.claim("bot", claim, k -> world.getOrDefault(k, was(k)));
+        for (var e : plan) world.put(key(e.dx(), e.dy(), e.dz()), e.block());
+        for (int dy = -1; dy >= -3; dy--) world.put(key(0, dy, 0), "minecraft:air");
+        for (var back : ledger.release("bot").entrySet()) world.put(back.getKey(), back.getValue());
+        for (var k : world.keySet()) check(world.get(k).equals(was(k)), "restored " + k);
     }
 
     /** Build then restore on a model world: the ledger returns every cell to what stood there. */

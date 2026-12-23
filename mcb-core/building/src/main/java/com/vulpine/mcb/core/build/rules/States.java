@@ -17,10 +17,12 @@ import java.util.Set;
  */
 public final class States {
     public static final Set<String> AIR = Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air");
-    public static final Set<String> FLUIDS = Set.of("minecraft:water", "minecraft:lava");
+    public static final String WATER = "minecraft:water", LAVA = "minecraft:lava";
+    private static final String BUBBLE_COLUMN = "minecraft:bubble_column";
+    public static final Set<String> FLUIDS = Set.of(WATER, LAVA);
     /** Always water, yet carry no {@code waterlogged} property. */
     public static final Set<String> WATER_PLANTS = Set.of("minecraft:seagrass", "minecraft:tall_seagrass",
-        "minecraft:kelp", "minecraft:kelp_plant", "minecraft:bubble_column");
+        "minecraft:kelp", "minecraft:kelp_plant", BUBBLE_COLUMN);
     /** Blocks a placement simply replaces. */
     public static final Set<String> REPLACEABLE;
 
@@ -52,7 +54,7 @@ public final class States {
     /** Server-driven or cosmetic properties: a cell with another value of these still counts as correct. */
     public static final List<IgnoreRule> DEFAULT_IGNORE = List.of(
         new IgnoreRule("", Set.of("distance", "persistent", "power", "powered", "waterlogged", "snowy",
-            // books in a chiseled bookshelf (PlacementLogic.IGNORED has the same)
+            // books in a chiseled bookshelf
             "slot_0_occupied", "slot_1_occupied", "slot_2_occupied", "slot_3_occupied", "slot_4_occupied",
             "slot_5_occupied")),
         new IgnoreRule("farmland", Set.of("moisture")),
@@ -61,6 +63,21 @@ public final class States {
         new IgnoreRule("_wall", Set.of("north", "east", "south", "west", "up")),
         new IgnoreRule("_pane", SIDES),
         new IgnoreRule("iron_bars", SIDES));
+    /**
+     * What a block shows of being filled, used or powered: nobody places it that way, and it changes while the block is
+     * in use. What belongs inside is {@code Contents}' to see to.
+     */
+    static final List<IgnoreRule> IN_USE = List.of(
+        new IgnoreRule("jukebox", Set.of("has_record")),
+        new IgnoreRule("lectern", Set.of("has_book")),
+        new IgnoreRule("brewing_stand", Set.of("has_bottle_0", "has_bottle_1", "has_bottle_2")),
+        new IgnoreRule("furnace", Set.of("lit")),
+        new IgnoreRule("smoker", Set.of("lit")),
+        new IgnoreRule("barrel", Set.of("open")),
+        new IgnoreRule("hopper", Set.of("enabled")),
+        new IgnoreRule("dispenser", Set.of("triggered")),
+        new IgnoreRule("dropper", Set.of("triggered")),
+        new IgnoreRule("crafter", Set.of("triggered", "crafting")));
 
     private static final int PARSE_CACHE_LIMIT = 1 << 16;
     private static final Map<String, BlockState> PARSED = new HashMap<>();
@@ -89,7 +106,7 @@ public final class States {
     public static boolean isWet(String state) {
         if (state == null || state.isEmpty()) return false;
         BlockState s = parse(state);
-        return FLUIDS.contains(s.name()) || WATER_PLANTS.contains(s.name()) || "true".equals(s.property("waterlogged"));
+        return FLUIDS.contains(s.name()) || WATER_PLANTS.contains(s.name()) || isWaterlogged(s);
     }
 
     /** Solid enough to count as a neighbour: not replaceable and not something that needs support itself. */
@@ -187,11 +204,12 @@ public final class States {
         return state;
     }
 
-    /** The properties {@link #DEFAULT_IGNORE} skips for this block id. */
+    /** The properties {@link #DEFAULT_IGNORE} and {@link #IN_USE} skip for this block id. */
     public static synchronized Set<String> ignored(String ident) {
         return IGNORED.computeIfAbsent(ident, id -> {
             Set<String> out = new HashSet<>();
             for (IgnoreRule r : DEFAULT_IGNORE) if (id.endsWith(r.suffix())) out.addAll(r.properties());
+            for (IgnoreRule r : IN_USE) if (id.endsWith(r.suffix())) out.addAll(r.properties());
             return Set.copyOf(out);
         });
     }
@@ -210,7 +228,10 @@ public final class States {
         return withOpen;
     }
 
-    /** Does the live state satisfy the target, ignoring server-driven properties? */
+    /**
+     * Does the live state satisfy the target, ignoring server-driven properties? Water in or out of the block is
+     * ignored too: only {@link #classify} asks for a bucket.
+     */
     public static boolean same(String target, String current) {
         return same(parse(target), parse(current));
     }
@@ -222,9 +243,31 @@ public final class States {
         Set<String> skip = ignoredFor(t);
         for (Map.Entry<String, String> e : t.properties().entrySet()) {
             if (skip.contains(e.getKey())) continue;
+            if (e.getKey().equals("type") && awaitsOtherHalf(t, c)) continue;
             if (!e.getValue().equals(c.property(e.getKey()))) return false;
         }
         return true;
+    }
+
+    /** Only what the block shows of being used changed (a barrel's lid, a hopper's redstone): nothing beside it can do more now. */
+    public static boolean onlyInUse(String before, String after) {
+        if (before == null || after == null) return false;
+        BlockState a = parse(before), b = parse(after);
+        if (!a.name().equals(b.name()) || !a.properties().keySet().equals(b.properties().keySet())) return false;
+        for (Map.Entry<String, String> e : a.properties().entrySet()) {
+            boolean shows = IN_USE.stream().anyMatch(r -> a.name().endsWith(r.suffix()) && r.properties().contains(e.getKey()));
+            if (!shows && !e.getValue().equals(b.property(e.getKey()))) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Half a double chest goes down as a single one; putting the other half beside it joins the two (BodyBuild.place
+     * sees to that). Two single chests somebody else stood side by side are taken as they are.
+     */
+    private static boolean awaitsOtherHalf(BlockState t, BlockState c) {
+        String type = t.property("type");
+        return t.name().endsWith("chest") && ("left".equals(type) || "right".equals(type)) && "single".equals(c.property("type"));
     }
 
     /** Whether a Use fixes the cell and what to hold: a door to toggle, a pot waiting for its plant, dirt for a hoe. */
@@ -260,10 +303,48 @@ public final class States {
             // A fluid cannot be broken; leave it.
             return AIR.contains(c.name()) || FLUIDS.contains(c.name()) || keepExisting ? Verdict.OK : Verdict.BREAK;
         }
-        if (same(t, c)) return Verdict.OK;
+        boolean open = REPLACEABLE.contains(c.name());
+        if (FLUIDS.contains(t.name())) {
+            // Flowing water or lava comes from its source; only the source is poured.
+            if (isSource(t) ? holdsSource(t.name(), c) : open) return Verdict.OK;
+            return open ? Verdict.POUR : Verdict.BREAK;
+        }
+        if (WATER_PLANTS.contains(t.name()) && !same(t, c)) {
+            // A column bubbles by itself; the others are planted once their water is in.
+            if (holdsSource(WATER, c)) return t.name().equals(BUBBLE_COLUMN) ? Verdict.OK : Verdict.PLACE;
+            if (open) return Verdict.POUR;
+        }
+        if (same(t, c)) return isWaterlogged(t) && !isWaterlogged(c) ? Verdict.POUR : Verdict.OK;
         if (useItem(t, c).fixes()) return Verdict.USE;
         if (halfOfDouble(t, c)) return Verdict.PLACE; // the second slab goes on the half already there
-        return REPLACEABLE.contains(c.name()) ? Verdict.PLACE : Verdict.BREAK;
+        return open ? Verdict.PLACE : Verdict.BREAK;
+    }
+
+    /** Still water or lava, the kind a bucket pours and scoops: level 0, or no level given. */
+    public static boolean isSource(String state) {
+        return state != null && isSource(parse(state));
+    }
+
+    private static boolean isSource(BlockState s) {
+        return FLUIDS.contains(s.name()) && "0".equals(s.properties().getOrDefault("level", "0"));
+    }
+
+    private static boolean holdsSource(String fluid, BlockState c) {
+        return fluid.equals(c.name()) ? isSource(c) : fluid.equals(WATER) && c.name().equals(BUBBLE_COLUMN);
+    }
+
+    /** A block with a source of water in it. */
+    public static boolean isWaterlogged(String state) {
+        return state != null && isWaterlogged(parse(state));
+    }
+
+    private static boolean isWaterlogged(BlockState s) {
+        return "true".equals(s.property("waterlogged"));
+    }
+
+    /** The full bucket that a {@link Verdict#POUR} cell takes. */
+    public static String bucketFor(String target) {
+        return parse(target).name().equals(LAVA) ? "minecraft:lava_bucket" : "minecraft:water_bucket";
     }
 
     /** A double slab target over a single slab of the same block: placing the second half completes it. */

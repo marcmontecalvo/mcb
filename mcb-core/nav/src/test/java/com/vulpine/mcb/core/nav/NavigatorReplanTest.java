@@ -24,6 +24,49 @@ class NavigatorReplanTest {
         return (int) rig.named("plan_accepted").get(plan).fields().get("excluded");
     }
 
+    private static Entity cloud(double x) {
+        return new Entity("breath", Entity.HARMFUL_CLOUD, x, 64, 0.5, 5, 0.5, null, false, false);
+    }
+
+    private static boolean through(NavRig rig, int route, int x) {
+        return rig.motor.routes.get(route).points().stream().anyMatch(p -> (int) Math.floor(p.x()) == x && Math.abs(p.z()) <= 2);
+    }
+
+    @Test
+    void aWalkIsPlannedRoundABreathCloud() {
+        NavRig rig = NavRig.walking().floor(0, 20, -9, 9, 64);
+        rig.entities.add(cloud(8.5));
+        GoToAction walk = rig.goTo(NavRig.standOn(14, 64, 0));
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+        assertFalse(through(rig, 0, 8), "round it");
+        assertEquals(1, rig.count("plan_accepted"));
+    }
+
+    @Test
+    void aBreathCloudThatLandsOnTheWayIsPlannedRoundOnce() {
+        NavRig rig = NavRig.walking().floor(0, 20, -9, 9, 64);
+        GoToAction walk = rig.goTo(NavRig.standOn(14, 64, 0));
+        while (rig.motor.routes.isEmpty() && rig.now < 100) rig.tick();
+        rig.tick();
+        rig.entities.add(cloud(8.5));
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+        assertTrue(rig.motor.cancels.contains("harmful_cloud"), rig.motor.cancels::toString);
+        assertEquals(2, rig.count("plan_accepted"));
+        assertFalse(through(rig, rig.motor.routes.size() - 1, 8), "round it");
+    }
+
+    @Test
+    void aCloudThatFillsTheOnlyWayIsRunThrough() {
+        NavRig rig = NavRig.walking().floor(0, 20, 0, 0, 64);
+        rig.entities.add(cloud(8.5));
+        GoToAction walk = rig.goTo(NavRig.standOn(14, 64, 0));
+        rig.run(walk, 600);
+        assertEquals(Action.Status.DONE, walk.status());
+        assertFalse(rig.motor.cancels.contains("harmful_cloud"), "the plan knew of it");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"route_no_progress", "route_step_deadline", "route_swept_geometry_unknown_or_unsafe",
         "route_drop_requires_water", "route_target_unknown_or_changed"})

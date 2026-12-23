@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.crew;
 
 import com.vulpine.mcb.core.item.BoxSlots;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
@@ -22,8 +23,27 @@ import java.util.function.Predicate;
  * same reason. Ticks only.
  */
 public final class CrewStock {
-    /** A container the crew knows; {@code seenTick} is -1, contents empty and {@code seenBy} null until first seen. */
-    public record Container(Cell cell, Map<String, Integer> contents, long seenTick, String seenBy) {
+    /**
+     * A container the crew knows: its contents by item id, and of those the stacks that carry data by their
+     * {@link ItemKey}; {@code seenTick} is -1, contents empty and {@code seenBy} null until first seen.
+     */
+    public record Container(Cell cell, Map<String, Integer> contents, Map<String, Integer> exact, long seenTick, String seenBy) {
+        /** One that holds nothing but plain items. */
+        public Container(Cell cell, Map<String, Integer> contents, long seenTick, String seenBy) {
+            this(cell, contents, Map.of(), seenTick, seenBy);
+        }
+
+        /** Its contents by full item key. */
+        public Map<String, Integer> keyed() {
+            return ItemKey.split(contents, exact, exact.keySet());
+        }
+
+        /** The same with the stacks of {@code wanted} keys counted under those keys instead of their id. */
+        public Container keyed(Set<String> wanted) {
+            Map<String, Integer> split = ItemKey.split(contents, exact, wanted);
+            return split == contents ? this : new Container(cell, split, exact, seenTick, seenBy);
+        }
+
         public boolean known() { return seenTick >= 0; }
     }
 
@@ -86,7 +106,7 @@ public final class CrewStock {
     }
 
     /**
-     * What {@code by} saw in the container at {@code tick}: replaces what was known, of both halves of a double
+     * What {@code by} saw in the container at {@code tick}, by {@link ItemKey}: replaces what was known, of both halves of a double
      * chest. Remembers whether the block was a single container then, so a chest joined later is not taken whole.
      */
     public void observe(Cell c, Map<String, Integer> contents, long tick, String by) {
@@ -97,7 +117,9 @@ public final class CrewStock {
             drop(swallowed);
             rehome(swallowed, k);
         });
-        keep(k, new Container(k, positive(contents), tick, by));
+        Map<String, Integer> held = positive(contents);
+        keep(k, new Container(k, Collections.unmodifiableMap(new TreeMap<>(ItemKey.byId(held))),
+            Collections.unmodifiableMap(ItemKey.exactOnly(held)), tick, by));
         if (other.isEmpty() && single(c)) singles.add(k);
         else singles.remove(k);
         other.ifPresent(o -> mate(k, k.equals(c) ? o : c));
@@ -283,10 +305,11 @@ public final class CrewStock {
 
     private static Container both(Cell k, Container kept, Container half) {
         if (kept == null || half == null || !kept.known() || !half.known()) return new Container(k, Map.of(), -1, null);
-        Map<String, Integer> sum = new TreeMap<>(kept.contents());
-        half.contents().forEach((item, n) -> sum.merge(item, n, Integer::sum));
+        Map<String, Integer> sum = new TreeMap<>(kept.keyed());
+        half.keyed().forEach((item, n) -> sum.merge(item, n, Integer::sum));
         Container older = half.seenTick() < kept.seenTick() ? half : kept;
-        return new Container(k, Collections.unmodifiableMap(sum), older.seenTick(), older.seenBy());
+        return new Container(k, Collections.unmodifiableMap(new TreeMap<>(ItemKey.byId(sum))),
+            Collections.unmodifiableMap(ItemKey.exactOnly(sum)), older.seenTick(), older.seenBy());
     }
 
     private void keep(Cell k, Container c) {

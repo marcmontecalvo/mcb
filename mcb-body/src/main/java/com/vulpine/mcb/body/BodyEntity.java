@@ -1,5 +1,7 @@
 package com.vulpine.mcb.body;
 
+import com.vulpine.mcb.core.combat.BossPlan;
+import com.vulpine.mcb.core.combat.Profiles;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FightOrder.Lift;
@@ -14,6 +16,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.KineticWeapon;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -94,7 +97,8 @@ final class BodyEntity {
         boolean tamed = ActionLogic.pet(target instanceof OwnableEntity owned && owned.getOwnerReference() != null,
                 target instanceof net.minecraft.world.entity.monster.Enemy);
         var other = target instanceof net.minecraft.world.entity.player.Player p ? p : null;
-        return ActionLogic.refusal(target instanceof Animal, target instanceof net.minecraft.world.entity.monster.Enemy, tamed,
+        return ActionLogic.refusal(target instanceof Animal,
+                target instanceof net.minecraft.world.entity.monster.Enemy || target instanceof EndCrystal, tamed,
                 other != null, target instanceof net.minecraft.world.entity.npc.villager.AbstractVillager, allowPlayer,
                 target == body, other == null || ActionLogic.hurtable(other.isCreative(), other.isSpectator(), other.isInvulnerable()));
     }
@@ -127,11 +131,21 @@ final class BodyEntity {
         return null;
     }
 
+    private static double ticksToFull(ServerPlayer player, float scale) {
+        var speed = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED);
+        var id = net.minecraft.world.item.Item.BASE_ATTACK_SPEED_ID;
+        var applied = speed.getModifier(id);
+        double[] held = {0};
+        player.getMainHandItem().forEachModifier(net.minecraft.world.entity.EquipmentSlot.MAINHAND,
+                (attribute, modifier) -> { if (modifier.is(id)) held[0] += modifier.amount(); });
+        return CombatLogic.ticksToFull(scale, speed.getValue(), applied == null ? 0 : applied.amount(), held[0]);
+    }
+
     /** This tick's swing: jump for a crit, strike (sprinting to spare bystanders a sweep), or wait. */
     private static CombatLogic.Act meleeAct(ServerPlayer player, LivingEntity target, boolean inReach,
                                             boolean critWanted, boolean sweepOk) {
         float scale = player.getAttackStrengthScale(0.5f);
-        double toFull = Math.max(0, (1 - scale) * player.getCurrentItemAttackStrengthDelay());
+        double toFull = ticksToFull(player, scale);
         var kind = CombatLogic.kind(heldId(player));
         return CombatLogic.melee(inReach, scale, toFull, player.onGround(), falling(player), critHere(player),
                 critWanted, kind.crits(), kind == CombatLogic.Kind.SWORD && bystanders(player, target), sweepOk);
@@ -181,7 +195,7 @@ final class BodyEntity {
         boolean melees = target instanceof net.minecraft.world.entity.monster.Enemy && !archer;
         double reach = melees ? CritForecast.mobReach(target.getBbWidth() / 2, ux, uz) : 0;
         float scale = player.getAttackStrengthScale(0.5f);
-        double toFull = Math.max(0, (1 - scale) * player.getCurrentItemAttackStrengthDelay());
+        double toFull = ticksToFull(player, scale);
         double knock = CritForecast.KNOCK
                 * (1 - target.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE));
         return new CritForecast.Scene(gap, half, box.minY - player.getY(), box.maxY - player.getY(),
@@ -336,7 +350,7 @@ final class BodyEntity {
     /**
      * The fight motor: per tick it picks the target and carries out the tactic Python chose
      * (CombatLogic: crit melee, spear poke, creeper hit-and-back, bow snipe, hunt).
-     * Docs: COMPANION_COMBAT_PLAN_2026-11-23.md.
+     * Docs: docs/COMBAT.md.
      */
     static final class FightTask implements Task {
         final long sequence;
@@ -353,6 +367,8 @@ final class BodyEntity {
         private FightLogic.Hurt hurt;
         /** Where the requested target died (its drops lie there, a hunt collects them), or null. */
         private java.util.List<Double> diedAt;
+        /** The end crystal the fight was sent to shoot, or null: not a living thing, so it is never in the candidates. */
+        private EndCrystal crystal;
         /** The radius the fight looks in: params.radius widened to the tactic's stand-off band (FightLogic.reach). */
         final int reach;
         /** Health the targets lost while targeted (arrows land ticks after the shot, so it is read per tick). */
@@ -361,6 +377,8 @@ final class BodyEntity {
         /** The foe last struck: still the body's own past the fight's radius (FightLogic.unfinished), or null. */
         private java.util.UUID struck;
         private float trackedHealth;
+        /** The foes already in its face when a ranged fight began: the planner chose this fight knowing of them. */
+        private java.util.Set<String> pressers;
         /** Chase: a walk round what blocks the straight step (FightLogic.chase); null while the step is open. */
         static final int CHASE_REPLAN = 20, CHASE_RETRY = 10;
         static final double CHASE_RANGE = 2.5;  // across: a melee hit lands from here
@@ -371,12 +389,16 @@ final class BodyEntity {
         /** No chase path since this tick (-1: a path, or in reach), the target this far off then (FightLogic.noPath). */
         private int noPathSince = -1;
         private double noPathAt;
+        /** No arrow's flight to the crystal is clear since this tick (-1: one is; CombatLogic.shotBlocked). */
+        private int noShotSince = -1;
         /** The last failed search, for the failure's evidence: from, to, cells reached, the start's four exits. */
         private Map<String, Object> lostPath;
         /** hit_and_back after a hit, poke from a swelling creeper: backing off until its swell is gone. */
         private boolean retreating;
         /** Flee: the escape's heading kept between ticks, the tick of the last flee step, flees begun. */
         private int fleeHeading = -1, fleeTick = -2, flees;
+        /** Leaving a damaging cloud: the heading kept between ticks, and the tick of the last step out. */
+        private int cloudHeading = -1, cloudTick = -2;
         /** The first FLEE_LOG flee starts (fleeStart), reported as the result's flee_log. */
         static final int FLEE_LOG = 8;
         private final java.util.List<Map<String, Object>> fleeLog = new java.util.ArrayList<>();
@@ -385,7 +407,7 @@ final class BodyEntity {
         /** The mobs the fight sees this tick (a raised shield answers any of them, not just the target). */
         private final java.util.List<LivingEntity> near = new java.util.ArrayList<>();
         /** Times the shield went up, and ticks it was up. */
-        private int raises, blockTicks;
+        private int raises, blockTicks, braced;
         /** Poke: the eye-to-box gap a tick ago (NaN for a new target), to lead the band by its closing. */
         private double lastEye = Double.NaN;
         /** The nearest the target came (feet to feet), the fuse margin's evidence. */
@@ -398,6 +420,8 @@ final class BodyEntity {
         private Keys air;
         /** Whether there was level room behind the body when it last stood in a crit melee. */
         private boolean roomBehind;
+        /** The target closes faster than this body backs off while its weapon charges: run, shield down. */
+        private boolean outrun;
         /** The tracked target's feet {x, z} a tick ago (null: new target), and its step since ({dx, dz}). */
         private double[] targetAt, targetStep;
         /** Health the tracked target lost since the last tick (a charge hit lands in the player's own tick). */
@@ -482,16 +506,19 @@ final class BodyEntity {
             var tactic = CombatLogic.parseTactic(request);
             UUID requested = null;
             boolean commandedPlayer = false;
+            EndCrystal crystal = null;
             if (params.entity() != null) {
                 Entity target = find(player, request);
                 boolean commanded = FightLogic.allowPlayer(request);
                 String refused = refusal(player, target, commanded);
                 if (refused != null) throw new BodyActions.Fail(refused);
                 requested = target.getUUID();
+                if (target instanceof EndCrystal shot) crystal = shot;
                 commandedPlayer = commanded && target instanceof net.minecraft.world.entity.player.Player;
             }
             var task = new FightTask(sequence, params, tactic, requested, reader);
             task.commandedPlayer = commandedPlayer;
+            task.crystal = crystal;
             task.holdWeapon(player, params.weapon());
             return task;
         }
@@ -499,7 +526,10 @@ final class BodyEntity {
         @Override public String name() { return "fight"; }
         @Override public long requestSequence() { return sequence; }
 
-        /** Hold the requested weapon while carried, else the best one; re-picks after a break. */
+        /**
+         * Hold the requested weapon while carried, else the best one; re-picks after a break. A fresh draw has no
+         * charge: the game empties it on its next tick, and a plan made on the old weapon's starts a worthless hop.
+         */
         private void holdWeapon(ServerPlayer player, String weapon) {
             boolean carried = false;
             if (weapon != null) {
@@ -512,6 +542,7 @@ final class BodyEntity {
             if (!FightLogic.needsReselect(heldId(player), desired)) return;
             if (desired != null) BodyBuild.selectItem(player, desired);
             else player.getInventory().setSelectedSlot(emptyHotbar(player));
+            player.resetAttackStrengthTicker();
         }
 
         private void addMob(ServerPlayer player, LivingEntity living, String type,
@@ -533,7 +564,7 @@ final class BodyEntity {
             var candidates = new java.util.ArrayList<FightLogic.Mob>();
             var entities = new java.util.HashMap<String, LivingEntity>();
             var box = player.getBoundingBox().move(0, launchedFrom == null ? 0 : launchedFrom - player.getY(), 0)
-                    .inflate(reach, FightLogic.MAX_DY, reach);
+                    .inflate(Math.min(reach, FightLogic.MAX_REACH), FightLogic.MAX_DY, Math.min(reach, FightLogic.MAX_REACH));
             for (Entity e : player.level().getEntities(player, box)) {
                 if (!(e instanceof LivingEntity living) || !living.isAlive()) continue;
                 String type = typeId(e);
@@ -551,6 +582,11 @@ final class BodyEntity {
             if (smashing != Smash.LAUNCH && smashing != Smash.AIR && smashing != Smash.FLY
                     && pusher.push(player, ticks, java.util.List.copyOf(entities.values()), this::pushable)) return null;
             if (FightLogic.avoid(candidates, CombatLogic.fightsCreepers(tactic), params.neverEngage())) return "avoid";
+            if (smashing != Smash.LAUNCH && smashing != Smash.AIR && smashing != Smash.FLY && flying == null
+                    && leaveCloud(player)) return null;
+            if (crystal != null) return shootCrystal(player);
+            if (pressed(candidates, entities)) { stopDraw(player); return "pressed"; }
+            if (diedAt != null && flying == null && FightLogic.casterLeft(candidates, reach, params.neverEngage())) { stopDraw(player); return "done"; }
             var pick = FightLogic.pick(requested == null ? null : requested.toString(), candidates, reach, params.neverEngage());
             if (pick == null && struck != null) pick = FightLogic.unfinished(struck.toString(), candidates, params.neverEngage());
             // a flight up is the fight's own: the foe is out of sight and range from there, and the flight holds it
@@ -573,19 +609,32 @@ final class BodyEntity {
                 if ("closing".equals(call)) { noPathSince = ticks; noPathAt = distance; }
                 else if ("unreachable".equals(call)) { stopDraw(player); return "unreachable"; }
             }
+            if (dodgeFangs(player)) return null;
             switch (tactic.style()) {
                 case "snipe" -> {
+                    if (brace(player)) return null;
                     if (CombatLogic.snipeClose(distance, tactic.melee() != null)) { stopDraw(player); melee(player, target, tactic.melee()); }
                     else { lowerShield(player); snipe(player, target, distance); }
                 }
                 case "poke" -> { lowerShield(player); poke(player, target); }
-                case "lance" -> { lowerShield(player); lance(player, target, distance); }
+                case "lance" -> lance(player, target, distance);  // it lowers the shield itself, while the spear is out
                 case "hit_and_back" -> hitAndBack(player, target, distance);
                 case "throw" -> throwTrident(player, target, distance);
                 case "smash" -> smash(player, target);
                 default -> melee(player, target, params.weapon());  // melee and hunt
             }
             return null;
+        }
+
+        /** Whether a melee foe has closed in since this ranged fight began (FightLogic.pressing); never in a hunt or a flight. */
+        private boolean pressed(java.util.List<FightLogic.Mob> candidates, Map<String, LivingEntity> entities) {
+            if (requested == null || flying != null || !("snipe".equals(tactic.style()) || "throw".equals(tactic.style())))
+                return false;
+            LivingEntity aim = entities.get(requested.toString());
+            if (aim == null || !(aim instanceof net.minecraft.world.entity.player.Player || Hostiles.isHostile(typeId(aim)))) return false;
+            var now = FightLogic.pressing(requested.toString(), candidates, params.neverEngage());
+            if (pressers == null) { pressers = now; return false; }
+            return !pressers.containsAll(now);
         }
 
         /** Whether a foe may be knocked into the void, lava or a drop: not in a hunt, which wants what it leaves. */
@@ -603,17 +652,104 @@ final class BodyEntity {
          * The off-hand shield (ShieldLogic): up while a melee mob would reach the body before a late raise blocks,
          * down the tick a strike is ready in reach. One an axe disabled is on cooldown: none until it ends.
          */
-        private void guard(ServerPlayer player, boolean reach) {
+        private void guard(ServerPlayer player, boolean reach, boolean biteDue) {
             ItemStack off = player.getOffhandItem();
-            boolean shield = off.has(DataComponents.BLOCKS_ATTACKS) && !player.getCooldowns().isOnCooldown(off);
+            boolean shield = shieldReady(player);
             boolean blocking = shielded(player);
             if (blocking) blockTicks++;
-            boolean strike = reach && player.getAttackStrengthScale(0.5f) > CombatLogic.STRONG;
-            switch (ShieldLogic.act(shield, blocking, strike, shield && meleeThreat(player))) {
+            boolean strike = ShieldLogic.strikes(reach && player.getAttackStrengthScale(0.5f) > CombatLogic.STRONG, biteDue);
+            switch (ShieldLogic.act(shield, blocking, strike, biteDue || shield && !outrun && meleeThreat(player))) {
                 case RAISE -> { player.gameMode.useItem(player, player.level(), off, InteractionHand.OFF_HAND); raises++; }
                 case LOWER -> player.stopUsingItem();
                 case HOLD, NONE -> { }
             }
+        }
+
+        private static boolean shieldReady(ServerPlayer player) {
+            ItemStack off = player.getOffhandItem();
+            return off.has(DataComponents.BLOCKS_ATTACKS) && !player.getCooldowns().isOnCooldown(off);
+        }
+
+        /**
+         * The foe whose blow on this body is due, to meet behind the shield, or null: a ravager's bite in reach, else
+         * the nearest vex coming in on its charge. A hop under way is finished first (its strike lands well inside the
+         * recovery it was started in).
+         */
+        private LivingEntity biting(ServerPlayer player) {
+            if (!shieldReady(player) || !player.onGround() && !shielded(player)) return null;
+            LivingEntity ravager = ravagerBiting(player);
+            return ravager != null ? ravager : vexCharging(player);
+        }
+
+        private static LivingEntity nearer(ServerPlayer player, LivingEntity a, LivingEntity b) {
+            return a == null || player.distanceToSqr(b) < player.distanceToSqr(a) ? b : a;
+        }
+
+        /** While shooting: the draw is dropped and the shield met with a charging vex (biting); true while it is. */
+        private boolean brace(ServerPlayer player) {
+            var biter = biting(player);
+            if (biter == null) return false;
+            stopDraw(player);
+            aim(player, biter);
+            guard(player, false, true);
+            return true;
+        }
+
+        /** The heading out of the fangs under way, or -1. */
+        private int fangWay = -1;
+
+        /** Steps off a line of fangs about to bite (FangLogic); true while it does. Mid-hop there is no stepping: it lands first. */
+        private boolean dodgeFangs(ServerPlayer player) {
+            if (flying != null || !player.onGround()) return false;
+            var fangs = new java.util.ArrayList<double[]>();
+            for (var f : player.level().getEntitiesOfClass(net.minecraft.world.entity.projectile.EvokerFangs.class,
+                    player.getBoundingBox().inflate(3, 1, 3)))
+                fangs.add(new double[] {f.getX() - player.getX(), f.getZ() - player.getZ()});
+            if (!FangLogic.bites(fangs)) { fangWay = -1; return false; }
+            boolean[] open = new boolean[FangLogic.DX.length];
+            for (int i = 0; i < open.length; i++) open[i] = stepCode(player, FangLogic.DX[i], FangLogic.DZ[i]) == 1;
+            fangWay = FangLogic.way(fangs, open, fangWay);
+            if (fangWay < 0) return false;
+            stopDraw(player);
+            lowerShield(player);
+            BodyBuild.aim(player, FightLogic.yaw(FangLogic.DX[fangWay], FangLogic.DZ[fangWay]), 0);
+            forward = 1;
+            sprint = true;
+            return true;
+        }
+
+        /** The nearest vex on its charge at this body and due before a later raise blocks (ShieldLogic.chargeDue), or null. */
+        private LivingEntity vexCharging(ServerPlayer player) {
+            LivingEntity best = null;
+            for (var e : near) {
+                if (heavier(player, e)) return null;
+                if (!(e instanceof net.minecraft.world.entity.monster.Vex v) || !v.isCharging() || v.getTarget() != player) continue;
+                Vec3 to = player.getEyePosition().subtract(v.position());
+                double closing = to.lengthSqr() < 1e-6 ? 0 : v.getDeltaMovement().dot(to.normalize());
+                if (ShieldLogic.chargeDue(gap(player, v), closing)) best = nearer(player, best, v);
+            }
+            return best;
+        }
+
+        /** Whether a walker is near enough to land its blow on a body standing behind the shield for a vex: that one is moved off from. */
+        private static boolean heavier(ServerPlayer player, LivingEntity e) {
+            return Profiles.presses(typeId(e)) && swings(e) && player.distanceTo(e) <= Profiles.pressRange(typeId(e));
+        }
+
+        private LivingEntity ravagerBiting(ServerPlayer player) {
+            boolean close = false;
+            for (var e : near) {
+                if (!(e instanceof net.minecraft.world.entity.monster.Ravager r) || r.getTarget() != player
+                        || !bitesSoon(player, r)) continue;
+                close = true;
+                if (r.getAttackTick() > 0 || r.getStunnedTick() > 0) braced = 0;
+                if (ShieldLogic.biteDue(r.getAttackTick(), r.getStunnedTick(), r.getRoarTick(), braced)) {
+                    braced++;
+                    return r;
+                }
+            }
+            if (!close) braced = 0;
+            return null;
         }
 
         private static boolean shielded(ServerPlayer player) {
@@ -625,22 +761,32 @@ final class BodyEntity {
 
         /**
          * Whether some mob in the fight hits in melee and will be in reach before a raise blocks: archers,
-         * spellcasters and creepers do not swing, and a stunned ravager is the opening to strike, not a threat.
+         * spellcasters and creepers do not swing, and a ravager stunned or just done biting is the opening to
+         * strike, not a threat.
          */
         private boolean meleeThreat(ServerPlayer player) {
-            var body = player.getBoundingBox();
             for (var e : near) {
-                if (!swings(e)) continue;
-                var box = e.getBoundingBox();
-                double gx = Math.max(0, Math.max(box.minX - body.maxX, body.minX - box.maxX));
-                double gy = Math.max(0, Math.max(box.minY - body.maxY, body.minY - box.maxY));
-                double gz = Math.max(0, Math.max(box.minZ - body.maxZ, body.minZ - box.maxZ));
-                double dx = player.getX() - e.getX(), dz = player.getZ() - e.getZ(), d = Math.hypot(dx, dz);
-                Vec3 v = e.getDeltaMovement();
-                double closing = d < 1e-6 ? 0 : (v.x * dx + v.z * dz) / d;
-                if (ShieldLogic.threatened(Math.sqrt(gx * gx + gy * gy + gz * gz), closing)) return true;
+                if (!swings(e) || e instanceof net.minecraft.world.entity.monster.Ravager r && r.getAttackTick() > 0) continue;
+                if (bitesSoon(player, e)) return true;
             }
             return false;
+        }
+
+        /** The space between the two boxes; 0 when they touch. */
+        private static double gap(ServerPlayer player, LivingEntity e) {
+            var body = player.getBoundingBox();
+            var box = e.getBoundingBox();
+            double gx = Math.max(0, Math.max(box.minX - body.maxX, body.minX - box.maxX));
+            double gy = Math.max(0, Math.max(box.minY - body.maxY, body.minY - box.maxY));
+            double gz = Math.max(0, Math.max(box.minZ - body.maxZ, body.minZ - box.maxZ));
+            return Math.sqrt(gx * gx + gy * gy + gz * gz);
+        }
+
+        private static boolean bitesSoon(ServerPlayer player, LivingEntity e) {
+            double dx = player.getX() - e.getX(), dz = player.getZ() - e.getZ(), d = Math.hypot(dx, dz);
+            Vec3 v = e.getDeltaMovement();
+            double closing = d < 1e-6 ? 0 : (v.x * dx + v.z * dz) / d;
+            return ShieldLogic.threatened(gap(player, e), closing);
         }
 
         /** Whether a mob hits with what it holds or its body: not one that shoots, casts or blows up, nor a stunned ravager. */
@@ -658,9 +804,18 @@ final class BodyEntity {
          */
         private void melee(ServerPlayer player, LivingEntity target, String weapon) {
             holdWeapon(player, weapon);
-            aim(player, target);
+            var biter = biting(player);
+            aim(player, biter != null ? biter : target);
             boolean reach = inReach(player, target);
-            guard(player, reach);
+            outrun = biter == null && tactic.crit() && CombatLogic.kind(heldId(player)).crits()
+                    && player.getFoodData().getFoodLevel() > EscapeLogic.SPRINT_FOOD
+                    && CritForecast.outpaced(critScene(player, target, targetStep));
+            guard(player, reach, biter != null);
+            if (biter != null) {  // stand behind the shield, facing the bite; the strike comes in the opening after
+                air = null;
+                if (reach) noPathSince = -1;
+                return;
+            }
             if (chase != null && player.onGround() && (reach || straight(player, target))) chase = null;  // round it: the forecast's again
             if (tactic.crit() && CombatLogic.kind(heldId(player)).crits() && critHere(player) && chase == null
                     && player.hasLineOfSight(target)) {
@@ -727,7 +882,7 @@ final class BodyEntity {
             switch (plan.step()) {
                 case APPROACH -> { approach(player, target); sprint = true; }
                 case RETREAT -> {  // backward while that is level, else turn and run round the step or the wall
-                    if (!roomBehind) { flee(player, target, "cooldown"); return; }
+                    if (!roomBehind || outrun) { flee(player, target, "cooldown"); return; }
                     walk(player, target, -1);
                     air = new Keys(-1, false);  // off a ledge, or knocked up
                 }
@@ -795,6 +950,32 @@ final class BodyEntity {
         }
 
         /**
+         * Runs out of a damaging cloud (dragon's breath) before anything else is done in the fight. With no
+         * safe way out it fights on: standing idle in the cloud only costs health.
+         */
+        private boolean leaveCloud(ServerPlayer player) {
+            boolean leaving = ticks - cloudTick <= 1;
+            if (!leaving) cloudHeading = -1;
+            var clouds = CloudLogic.leaving(player.getX(), player.getY(), player.getZ(), BodyClouds.harmful(player), leaving);
+            if (clouds.isEmpty()) return false;
+            if (!player.onGround()) {  // mid-jump: hold the heading taken off on
+                if (cloudHeading < 0) return false;
+                BodyBuild.aim(player, FightLogic.yaw(EscapeLogic.DX[cloudHeading], EscapeLogic.DZ[cloudHeading]), 0);
+                sprint = true;
+            } else {
+                var steer = EscapeTask.turn(player, EscapeTask.out(player, geometry(player), clouds, cloudHeading));
+                cloudHeading = steer.heading();
+                if (cloudHeading < 0) return false;
+                sprint = steer.sprint();
+                jump = steer.jump();
+            }
+            cloudTick = ticks;
+            stopDraw(player);
+            forward = 1;
+            return true;
+        }
+
+        /**
          * Spear: hold the band just past the target's reach and jab at full charge. The band is
          * judged a few ticks ahead at the gap's closing speed (CombatLogic.poke), so the body backs off
          * before a target walking in is inside it. A creeper's band (FUSE_KEEP) keeps it from lighting;
@@ -810,7 +991,7 @@ final class BodyEntity {
             int lunge = lungeLevel(player, player.getMainHandItem());
             boolean pushes = LungeLogic.fires(lunge, player.getFoodData().getFoodLevel(), player.isInWater(),
                     player.isFallFlying(), player.isPassenger());
-            if (pushes) {  // the Lunge push ends the jab inside reach: hold the band out past the carry
+            if (pushes && target instanceof net.minecraft.world.entity.monster.Creeper) {  // the push must not end inside the fuse: hold the band out past the carry
                 var band = LungeLogic.band(lunge, keepMin, keepMax);
                 keepMin = band[0]; keepMax = band[1];
             }
@@ -886,6 +1067,12 @@ final class BodyEntity {
             double bodyV = velocity.x * ux + velocity.z * uz;
             double closing = targetStep == null ? 0 : -(targetStep[0] * ux + targetStep[1] * uz);
             boolean using = player.isUsingItem() && player.getUseItem().get(DataComponents.KINETIC_WEAPON) != null;
+            if (tactic.melee() != null && !creeper && LungeLogic.fires(lungeLevel(player, stack), player.getFoodData().getFoodLevel(),
+                    player.isInWater(), player.isFallFlying(), player.isPassenger())) {
+                if (using) player.stopUsingItem();
+                lungeIn(player, target, spear, eye);
+                return;
+            }
             boolean hit = using && dealtNow > 0;
             if (hit) {
                 hits++;
@@ -907,11 +1094,13 @@ final class BodyEntity {
             if (act.move() == LanceLogic.Move.MELEE || act.move() == LanceLogic.Move.JAB) {
                 if (using) player.stopUsingItem();
                 if (act.move() == LanceLogic.Move.JAB) {
+                    lowerShield(player);
                     poke(player, target, spear, LanceLogic.JAB_KEEP_MIN, LanceLogic.JAB_KEEP_MAX);
                 }
                 else melee(player, target, tactic.melee());
                 return;
             }
+            lowerShield(player);
             air = null;
             holdWeapon(player, spear);
             switch (act.use()) {
@@ -937,6 +1126,28 @@ final class BodyEntity {
             if (eye <= LanceLogic.FAR + 1) noPathSince = -1;
         }
 
+        /**
+         * A Lunge spear with a swing weapon carried (LungeLogic.open): run in with the spear, jab from past a sword's reach
+         * so the push ends beside the target, and fight on with the swing weapon.
+         */
+        private void lungeIn(ServerPlayer player, LivingEntity target, String spear, double eye) {
+            var held = player.getMainHandItem();
+            boolean charged = BuiltInRegistries.ITEM.getKey(held.getItem()).toString().equals(spear)
+                    && !player.cannotAttackWithItem(held, 5) && player.getAttackStrengthScale(0.5f) > CombatLogic.STRONG;
+            var open = LungeLogic.open(eye, lanceMelee, charged, player.hasLineOfSight(target));
+            lanceMelee = open != LungeLogic.Open.CLOSE;
+            lanceMoves.merge("lunge_" + open.name().toLowerCase(), 1, Integer::sum);
+            if (open == LungeLogic.Open.MELEE) { melee(player, target, tactic.melee()); return; }
+            lowerShield(player);
+            air = null;
+            if (open == LungeLogic.Open.JAB) { poke(player, target, spear, LanceLogic.JAB_KEEP_MIN, LanceLogic.JAB_KEEP_MAX); return; }
+            holdWeapon(player, spear);
+            aim(player, target);
+            approach(player, target);
+            sprint = true;
+            if (eye <= LanceLogic.FAR + 1) noPathSince = -1;
+        }
+
         private static void useHeld(ServerPlayer player) {
             player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
         }
@@ -959,7 +1170,7 @@ final class BodyEntity {
         private void hitAndBack(ServerPlayer player, LivingEntity target, double distance) {
             holdWeapon(player, params.weapon());
             boolean reach = inReach(player, target);
-            guard(player, reach);
+            guard(player, reach, false);
             String plan = CombatLogic.hitAndBack(retreating, distance, swollen(target), reach, player.getAttackStrengthScale(0.5f));
             switch (plan) {
                 case "strike" -> { aim(player, target); player.setSprinting(true); strike(player, target); retreating = true; }
@@ -1002,14 +1213,49 @@ final class BodyEntity {
             if (shoot(player, target, distance, CombatLogic.TRIDENT_DRAW, CombatLogic.TRIDENT_SPEED)) { tridentThrows++; tridentOut = true; }
         }
 
+        /** One tick at an end crystal: bow only, since it blows up when it breaks. Its end is the fight's end. */
+        private String shootCrystal(ServerPlayer player) {
+            if (!crystal.isAlive()) {
+                kills.died(crystal.getUUID().toString(), typeId(crystal));
+                diedAt = java.util.List.of(crystal.getX(), crystal.getY(), crystal.getZ());
+                stopDraw(player);
+                return "done";
+            }
+            double distance = Math.sqrt(player.distanceToSqr(crystal));
+            closest = Math.min(closest, distance);
+            lowerShield(player);
+            holdWeapon(player, params.weapon());
+            forward = 0; sprint = false;
+            double[] shot = crystalShot(player);
+            if (shot != null) { noShotSince = -1; BodyBuild.aim(player, (float) shot[0], (float) shot[1]); }
+            else {
+                if (noShotSince < 0) noShotSince = ticks;
+                if (CombatLogic.shotBlocked(noShotSince, ticks)) { stopDraw(player); return "unreachable"; }
+                aim(player, crystal);
+            }
+            draw(player, CombatLogic.FULL_DRAW, shot != null, shot != null);
+            return null;
+        }
+
+        /** The aim whose arc reaches the crystal past the pillar's rim, the middle first, then higher and to the sides. */
+        private double[] crystalShot(ServerPlayer player) {
+            Vec3 from = player.getEyePosition().subtract(0, .1, 0), feet = crystal.position().subtract(from);
+            var points = new java.util.ArrayList<double[]>();
+            for (double y : new double[]{1, 1.5, 1.9})
+                for (double[] side : new double[][]{{0, 0}, {-.7, 0}, {.7, 0}, {0, -.7}, {0, .7}})
+                    points.add(new double[]{feet.x + side[0], feet.y + y, feet.z + side[1]});
+            return CombatLogic.clearShot(points, CombatLogic.ARROW_SPEED, (ax, ay, az, bx, by, bz) ->
+                    player.level().clip(new ClipContext(from.add(ax, ay, az), from.add(bx, by, bz), ClipContext.Block.COLLIDER,
+                            ClipContext.Fluid.NONE, player)).getType() == net.minecraft.world.phys.HitResult.Type.MISS);
+        }
+
         /** Bow: keep the band, draw 20 ticks, aim with drop and lead, release. */
-        private void snipe(ServerPlayer player, LivingEntity target, double distance) {
+        private void snipe(ServerPlayer player, Entity target, double distance) {
             shoot(player, target, distance, CombatLogic.FULL_DRAW, CombatLogic.ARROW_SPEED);
         }
 
         /** The held projectile weapon (a bow, a trident): keep the band, draw `fullDraw`, aim at `speed`, release. */
-        private boolean shoot(ServerPlayer player, LivingEntity target, double distance, int fullDraw, double speed) {
-            boolean released = false;
+        private boolean shoot(ServerPlayer player, Entity target, double distance, int fullDraw, double speed) {
             holdWeapon(player, params.weapon());
             var move = CombatLogic.keep(distance, tactic.keepMin(), tactic.keepMax());
             boolean sight = player.hasLineOfSight(target);
@@ -1020,14 +1266,22 @@ final class BodyEntity {
             else aim(player, target);
             // out of sight: walk round what hides it (no shot is released without sight, so the
             // chase may turn the body); in sight, step with the aim kept on the shot
-            if (!sight) approach(player, target);
+            // a boss that flies comes back by itself: the body keeps its place, for under it may be the void
+            if (BossPlan.standsGround(typeId(target))) { forward = 0; sprint = false; }
+            else if (!sight) approach(player, target);
             else if (move == CombatLogic.Move.APPROACH || shot == null) walk(player, target, 1);
             else if (move == CombatLogic.Move.RETREAT) walk(player, target, -1);
             if (sight) noPathSince = -1;
+            return draw(player, fullDraw, sight, shot != null);
+        }
+
+        /** One tick of the draw: start, hold or release it; true when it released. */
+        private boolean draw(ServerPlayer player, int fullDraw, boolean sight, boolean inRange) {
+            boolean released = false;
             // The draw is an item use run here, as a client sends use-item when no entity is in its reach;
             // through the click helper, its entity-reach guard cancelled the draw whenever a mob stood 3 to
             // 4.5 blocks along the aim (CombatLogic.draw).
-            switch (CombatLogic.draw(player.isUsingItem(), player.getTicksUsingItem(), fullDraw, sight, shot != null)) {
+            switch (CombatLogic.draw(player.isUsingItem(), player.getTicksUsingItem(), fullDraw, sight, inRange)) {
                 case START -> player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
                 case RELEASE -> { player.releaseUsingItem(); shots++; released = true; }
                 case HOLD, NONE -> { }
@@ -1041,6 +1295,7 @@ final class BodyEntity {
         }
 
         private void strike(ServerPlayer player, LivingEntity target) {
+            braced = 0;
             if (BodyEntity.strike(player, target)) crits++;
             hits++;
             struck = target.getUUID();
@@ -1342,7 +1597,7 @@ final class BodyEntity {
         }
 
         /** Aim at the target; an enderman's legs, never its eyes (looking at them provokes it). */
-        private void aim(ServerPlayer player, LivingEntity target) {
+        private void aim(ServerPlayer player, Entity target) {
             if (!tactic.noGaze()) { aimAt(player, target); return; }
             Vec3 eye = player.getEyePosition(), at = target.position().add(0, .5, 0);
             BodyBuild.aim(player, (float) Math.toDegrees(Math.atan2(-(at.x - eye.x), at.z - eye.z)),
@@ -1351,6 +1606,11 @@ final class BodyEntity {
 
         /** One step toward (sign 1) or away from (-1) the target when that cell is standable, safe, in the leash. */
         private void walk(ServerPlayer player, Entity target, int sign) {
+            if (FightSwim.floats(geometry(player), pose(player))) {
+                climb = null;
+                if (swims(player, sign * (target.getX() - player.getX()), sign * (target.getZ() - player.getZ()))) forward = sign;
+                return;
+            }
             if (!player.onGround()) {
                 if (climb != null && climb.forward() == sign && climb.pushing(player.getX(), player.getZ())) forward = sign;
                 return;
@@ -1364,6 +1624,13 @@ final class BodyEntity {
                 jump = true;
                 climb = FightLogic.Climb.of(player.getX(), player.getZ(), FightLogic.direction(dx, dz), sign);
             }
+        }
+
+        /** Whether a floating body may swim one cell that way, on over the water or out onto the bank (FightSwim), in the leash. */
+        private boolean swims(ServerPlayer player, double dx, double dz) {
+            int[] dir = FightLogic.direction(dx, dz);
+            var on = FightSwim.next(geometry(player), pose(player), dir[0], dir[1]);
+            return on != null && FightLogic.withinLeash(params.anchor(), params.leash(), (int) on.x(), on.y(), (int) on.z());
         }
 
         /** Whether the next step toward the target, straight or along the chase path, is a hop up. */
@@ -1412,7 +1679,7 @@ final class BodyEntity {
          * ledge, a wall). With no path the body holds still and lets the target come (FightLogic.noPath); one
          * that keeps off ends the fight "unreachable".
          */
-        private void approach(ServerPlayer player, LivingEntity target) {
+        private void approach(ServerPlayer player, Entity target) {
             if (chase == null) {
                 walk(player, target, 1);
                 if (forward != 0) return;  // the straight step is open
@@ -1433,7 +1700,7 @@ final class BodyEntity {
             jump = jump || next[1] > player.getY() + .25;
         }
 
-        private void planChase(ServerPlayer player, LivingEntity target) {
+        private void planChase(ServerPlayer player, Entity target) {
             var steps = FightLogic.steps(geometry(player), player.getFoodData().getFoodLevel(),
                     params.anchor(), params.leash());
             double[] start = {Math.floor(player.getX()), Math.rint(player.getY() * 2) / 2, Math.floor(player.getZ())};
@@ -1462,6 +1729,8 @@ final class BodyEntity {
         @Override public BodyRuntime.Controls controls(ServerPlayer player, int tick) {
             if (flying != null) return flying.controls(player, tick);  // the flight steers, not the fight
             keepFooting(player);
+            // over its head in water it treads water through everything it does, or it fights on the bed until it drowns
+            if (FightSwim.floats(geometry(player), pose(player))) jump = true;
             // an item in use (a draw) keeps the body held, so a release of the controls cannot end it
             if (forward == 0 && !jump && !player.isUsingItem()) return null;
             boolean run = sprint && forward > 0 && player.getFoodData().getFoodLevel() > EscapeLogic.SPRINT_FOOD;

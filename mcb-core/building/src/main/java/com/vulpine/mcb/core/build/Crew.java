@@ -6,10 +6,11 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.order.PlaceRules;
-import com.vulpine.mcb.core.build.order.PlaceStatus;
 import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.order.Pool;
+import com.vulpine.mcb.core.build.order.PourCell;
 import com.vulpine.mcb.core.build.order.Stock;
+import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
@@ -22,7 +23,9 @@ import com.vulpine.mcb.core.build.site.Fill;
 import com.vulpine.mcb.core.build.site.Site;
 import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.consume.TeammateFood;
+import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.DropTable;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.Loot;
 import com.vulpine.mcb.core.job.ClaimKey;
@@ -35,7 +38,6 @@ import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -53,9 +55,14 @@ import java.util.function.Predicate;
  * evaluate the rules at most once between edits.
  */
 final class Crew {
-    /** The ready work at one moment: the plan, its pool, the plan's cells by position, what each zone has left and the cells the pool has a task for. */
-    record Work(Plan plan, Pool pool, Map<Cell, PlaceCell> cells, Map<Zone, ZoneLeft> zones, Set<Cell> poolCells,
-                List<Assignment.Want> wants, Map<Column, Integer> left) {}
+    /** The ready work at one moment: the plan, its pool, what each zone has left and the cells the pool has a task for. */
+    record Work(Plan plan, Pool pool, boolean siting, Map<Zone, ZoneLeft> zones, Set<Cell> poolCells,
+                WantList wants, Map<Column, Integer> left) {
+        /** The cell as the plan still has it to place; null when it has not, and while the site is prepared. */
+        PlaceCell place(Cell c) {
+            return siting ? null : plan.place(c);
+        }
+    }
 
     /**
      * The cells a zone still has to place (given-up ones aside) and what they cost: structure items only
@@ -95,6 +102,10 @@ final class Crew {
     final Waits waits = new Waits(this);
     final Smelting smelting = new Smelting(this);
     private final PlaceRules rules;
+    /** The rules {@link #whole} asks: its own, because rules update the plan they last made. */
+    private final PlaceRules wholeRules;
+    private final WantKeeper wantKeeper = new WantKeeper();
+    private final ZoneKeeper zoneKeeper = new ZoneKeeper();
     /** What another running job owns in this job's dimension: the same answer for every walk of the job. */
     private final Predicate<Cell> others;
     private final Map<Phase, TaskSource> sources;
@@ -169,6 +180,7 @@ final class Crew {
     private final Map<String, Walking> walking = new HashMap<>();
     private Map<String, Integer> workStock = Map.of();
     private int plans;
+    private final Set<Cell> pourAnyway = new HashSet<>();
     private Plan whole;
     private long wholeVersion;
     private long wholeOpenings;
@@ -182,13 +194,16 @@ final class Crew {
         this.options = options;
         this.sources = sources;
         this.rules = new PlaceRules(board);
+        this.wholeRules = rules.sibling();
         this.others = cell -> ctx.hub().ownedByOther(jobId, ctx.dimension(), cell);
         // the site is not a TaskSource: its tasks depend on the job's stock and deferrals, which a source is not given
         this.site = new SiteTasks(board.template(), options.margin(), reserved());
         this.restores = new Restores(board, Site.of(board.template(), options.margin()));
         Set<String> uses = new HashSet<>();
         board.template().cells().values().stream().distinct()
-            .forEach(state -> uses.addAll(Materials.cost(state, board.facts()).keySet()));
+            .forEach(state -> uses.addAll(Materials.uses(state, board.facts())));
+        board.template().data().forEach((c, d) -> uses.addAll(Materials.cost(board.template().cells().get(c), d, board.facts()).keySet()));
+        ctx.ledger().exact(board.template().exactItems());
         this.templateItems = Set.copyOf(uses);
         this.fallen = new Fallen(ctx.drops(), ctx.reach()::world, gone -> Materials.cost(gone, board.facts()).keySet()
             .stream().filter(uses::contains).toList());
@@ -289,13 +304,10 @@ final class Crew {
             ctx.hub().agendas(), handoffSpare());
     }
 
-    /** A crew of creative bodies works from the air; one walker among them keeps the crew on the ground's stands. */
-    boolean flies() {
-        return !members.isEmpty() && members.values().stream().allMatch(Body::creative);
-    }
-
     WorkReach reach() {
-        return flies() ? ctx.reach().flying() : ctx.reach();
+        // A crew of creative bodies works from the air; one walker among them keeps the crew on the ground's stands.
+        boolean flyers = !members.isEmpty() && members.values().stream().allMatch(Body::creative);
+        return flyers ? ctx.reach().flying() : ctx.reach();
     }
 
     void phase(Phase p) {
@@ -623,15 +635,12 @@ final class Crew {
             all.addAll(planned);
             pool = new Pool(pool.version(), all, pool.needs(), pool.needScaffoldItem());
         }
-        Map<Cell, PlaceCell> cells = new HashMap<>();
-        for (PlaceCell c : plan.places()) cells.put(c.cell(), c);
         Set<Cell> poolCells = new HashSet<>();
         for (BuildTask t : pool.tasks()) poolCells.add(t.cell());
         boolean siting = phase == Phase.SITE;
         // while the site is prepared nothing of the structure is loaded: a body fetches the filler, not the walls
-        WorkProfile profile = WorkProfile.of(plan, pool, phase);
-        work = new Work(plan, pool, siting ? Map.of() : cells, siting ? Map.of() : zones(plan), poolCells,
-            profile.wants(), profile.left());
+        WantKeeper.Profile profile = wantKeeper.of(plan, pool, phase);
+        work = new Work(plan, pool, siting, siting ? Map.of() : zones(plan), poolCells, profile.wants(), profile.left());
         workVersion = board.version();
         workGeneration = generation;
         workPhase = phase;
@@ -894,7 +903,8 @@ final class Crew {
         if (source == null) return new ArrayList<>();
         List<BuildTask> out = new ArrayList<>();
         for (BuildTask t : source.tasks(whole(), board, c -> false, false, this::towered).tasks()) {
-            boolean placing = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE; // a scaffold to put up is no reason for one
+            // a scaffold to put up is no reason for one
+            boolean placing = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE || t.kind() == BuildTask.Kind.FILL;
             if ((placing || board.scaffolds().containsKey(t.cell())) && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)) out.add(t);
         }
         return out;
@@ -933,7 +943,7 @@ final class Crew {
             || wholeBreakOuts != breakOuts.version() || !wholeStock.equals(stock)) {
             Set<Cell> out = new HashSet<>(openings.held());
             out.addAll(breakOuts.held());
-            whole = rules.plan(Stock.of(stock), out, board.scaffolds().keySet());
+            whole = wholeRules.plan(Stock.of(stock), out, board.scaffolds().keySet());
             wholeVersion = board.version();
             wholeOpenings = openings.version();
             wholeBreakOuts = breakOuts.version();
@@ -943,37 +953,20 @@ final class Crew {
     }
 
     private Map<Zone, ZoneLeft> zones(Plan plan) {
-        Map<Zone, List<PlaceCell>> byZone = new TreeMap<>(Comparator.comparingInt(Zone::x).thenComparingInt(Zone::z));
-        for (PlaceCell c : plan.places()) {
-            if (!c.fluid() && !plan.givenUp().contains(c.cell())) byZone.computeIfAbsent(c.zone(), z -> new ArrayList<>()).add(c);
-        }
         // Once every chest has been looked in, a structure cell the job is short for is not coming: it
         // must not keep the zone's details from being fetched (one oak slab short of house-large kept a
         // wing's anvil, stonecutter and pane in the chest while its body stood idle).
-        boolean allSeen = !supplies.unopened();
-        Map<Zone, ZoneLeft> out = new LinkedHashMap<>();
-        byZone.forEach((zone, list) -> {
-            boolean structure = list.stream().anyMatch(c -> c.structure() && !(allSeen && c.status() == PlaceStatus.SHORT));
-            Map<String, Integer> cost = new LinkedHashMap<>();
-            Map<String, Integer> unit = new LinkedHashMap<>();
-            List<Cell> cells = new ArrayList<>(list.size());
-            for (PlaceCell c : list) {
-                cells.add(c.cell());
-                if (!structure || c.structure()) {
-                    c.cost().forEach((item, n) -> {
-                        cost.merge(item, n, Integer::sum);
-                        unit.merge(item, n, Math::max);
-                    });
-                }
-            }
-            out.put(zone, new ZoneLeft(zone, cells, structure, cost, unit));
-        });
-        return out;
+        return zoneKeeper.of(plan, ledger().containers().stream().allMatch(CrewStock.Container::known));
     }
 
     /** The zone a task works in; breaks and uses carry none, so it is the zone of their cell. */
     Zone zoneOf(BuildTask t) {
         return t.zone() != null ? t.zone() : Zones.zoneOf(board.template(), t.cell());
+    }
+
+    /** A body put up {@code part}, as much of one of the template's fixtures as could be had; {@code now} is there. */
+    void hung(Fixture part, Fixture now) {
+        for (Fixture f : board.contents().lacking()) if (f.bare().equals(part.bare())) board.hung(f, now);
     }
 
     /** Job-wide stock: what every member carries plus what the ledger knows the chests hold. */
@@ -983,13 +976,36 @@ final class Crew {
         return out;
     }
 
-    /** The items of every cell not built yet, those set aside and those the plan has given up for now among them. */
+    /**
+     * The items of every cell not built yet, those set aside and those the plan has given up for now among them, and
+     * what its containers still take.
+     */
     Set<String> unbuilt() {
         Set<String> out = new HashSet<>();
+        for (Cell c : board.contents().open()) out.addAll(board.contents().cost(c).keySet());
+        for (Fixture f : board.contents().lacking()) out.addAll(f.cost(board.contents().now(f)).keySet());
         board.template().cells().forEach((c, state) -> {
-            if (board.verdict(c) != Verdict.OK) out.addAll(Materials.cost(state, board.facts()).keySet());
+            if (board.verdict(c) == Verdict.OK) return;
+            out.addAll(Materials.uses(state, board.facts()));
+            CellData data = board.template().data().get(c);
+            if (data != null) out.addAll(Materials.cost(state, data, board.facts()).keySet());
         });
         return out;
+    }
+
+    /**
+     * Nobody has anything to do while cells wait to fill from the sources beside them: water takes ticks for that,
+     * not seconds, so something keeps it away and they are poured by hand. False when no cell waits so.
+     */
+    boolean pourUnfilled(Plan plan) {
+        List<Cell> dry = plan.pours().stream().filter(p -> p.status() == PourCell.Status.FILLS).map(PourCell::cell).toList();
+        if (dry.isEmpty()) return false;
+        pourAnyway.addAll(dry);
+        rules.pourAnyway(pourAnyway);
+        wholeRules.pourAnyway(pourAnyway);
+        work = null;
+        whole = null;
+        return true;
     }
 
     private Map<String, Integer> carried() {

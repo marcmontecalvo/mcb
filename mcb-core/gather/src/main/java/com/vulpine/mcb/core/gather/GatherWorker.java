@@ -531,7 +531,7 @@ final class GatherWorker implements Route {
             hunger.giveUp();
             return false;
         }
-        begin(tick, EXPLORE, new Explore(ops, point, Explore.surfaceNear(point, job.reach()), job.rules()), null);
+        begin(tick, EXPLORE, new Explore(ops, point, job.reach().surfaceNear(point), job.rules()), null);
         return true;
     }
 
@@ -568,7 +568,7 @@ final class GatherWorker implements Route {
             Cell point = search.next(List.of(block.key())).orElse(null);
             if (point == null) continue;
             Cell level = underground(block.step()) ? new Cell(point.x(), body().pose().cell().y(), point.z()) : point;
-            begin(tick, EXPLORE, new Explore(ops, point, Explore.surfaceNear(level, job.reach()), job.rules()), null);
+            begin(tick, EXPLORE, new Explore(ops, point, job.reach().surfaceNear(level), job.rules()), null);
             return true;
         }
         return false;
@@ -716,7 +716,7 @@ final class GatherWorker implements Route {
         if (kept.isEmpty()) return inventory;
         var counts = new LinkedHashMap<>(inventory.counts());
         kept.forEach(batch -> counts.merge(batch.result, batch.output(), Integer::sum));
-        return new Inventory(counts, inventory.freeSlots(), inventory.uses());
+        return new Inventory(counts, inventory.freeSlots(), inventory.uses(), List.of(), inventory.offhand());
     }
 
     /** Starts what was chosen; else notes what stands in its way. */

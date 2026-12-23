@@ -1,19 +1,13 @@
 package com.vulpine.mcb.core.build.order;
 
 import com.vulpine.mcb.core.build.BuildBoard;
-import com.vulpine.mcb.core.build.rules.Gate;
 import com.vulpine.mcb.core.build.rules.GateReason;
-import com.vulpine.mcb.core.build.rules.GivenUp;
-import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
-import com.vulpine.mcb.core.build.rules.Zones;
-import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.world.Cell;
-import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
-import java.util.BitSet;
-import java.util.Comparator;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -28,228 +22,351 @@ import java.util.Set;
  * limit and running inventory budget, fetch_first's starved rule) is left to the caller; the layer rule's
  * "unless it is in reach" becomes {@link PlaceStatus#ABOVE_LAYER} plus {@link PlaceCell#pendingBelow()}.
  * Python's {@code skipped} is the deferred set; the storeys order (an A/B variant) is not ported.
+ *
+ * <p>The world is read, and cells and zone groups are made, only for what changed since the plan before
+ * ({@link LiveRows}); what one block can change far away (which layer is lowest, whether structure is left) is worked
+ * out again over plain arrays. The plan is the same as one worked out from nothing: FullReplan, in the tests, is that.
  */
 public final class PlaceRules {
-    private static final double REACH2 = Zones.WORK_REACH * Zones.WORK_REACH;
-    /** Details this many layers off a pane, and in work reach, go before it. */
-    private static final int GLAZING_RISE = 2;
+    private static final PlaceStatus[] STATUSES = PlaceStatus.values();
+    /** A row that is not to place, among the {@link #made} keys. */
+    private static final int ABSENT = -1;
 
     private final BuildBoard board;
-    private final CellFacts facts;
+    private final PlaceTable table;
+    private final LiveRows rows;
+    private final GivenUpRows hold;
+
+    // One plan's working values, by row, column, zone or cost; kept only so as not to be allocated each time.
+    private final boolean[] ready, glazingHeld, sealed;
+    private final boolean[] shortCost, zoneStructure, zoneReady;
+    private final int[] belowTodo, shortBelow, zoneLow;
+    private Set<Cell> sealedCells = Set.of();
+    private Set<Cell> pourAnyway = Set.of();
+
+    /** What each row's {@link PlaceCell} was made from (see {@link #key}), to make another only when that changes. */
+    private final int[] made;
+    private final PlaceCell[] cells;
+    private final Map<Zone, PlaceList.Group> groups = new HashMap<>();
+    private final boolean[] zoneDirty;
+    private PlaceList list = PlaceList.of(List.of());
 
     public PlaceRules(BuildBoard board) {
-        this.board = board;
-        this.facts = new CellFacts(board);
+        this(board, new PlaceTable(board));
     }
 
-    /** One cell still to place while the rules run; frozen into a {@link PlaceCell} at the end. */
-    private static final class Row {
-        final int i;
-        final Cell cell;
-        GateReason gate;
-        boolean ground, shortOfStock, deferred, sealedBlocker, glazingHeld;
+    private PlaceRules(BuildBoard board, PlaceTable table) {
+        this.board = board;
+        this.table = table;
+        rows = new LiveRows(board, table);
+        hold = new GivenUpRows(board, table, rows);
+        ready = new boolean[table.size];
+        glazingHeld = new boolean[table.size];
+        sealed = new boolean[table.size];
+        shortCost = new boolean[table.costs.size()];
+        zoneStructure = new boolean[table.zones.length];
+        zoneReady = new boolean[table.zones.length];
+        zoneDirty = new boolean[table.zones.length];
+        zoneLow = new int[table.zones.length];
+        belowTodo = new int[table.columns];
+        shortBelow = new int[table.columns];
+        made = new int[table.size];
+        Arrays.fill(made, ABSENT);
+        cells = new PlaceCell[table.size];
+    }
 
-        Row(int i, Cell cell) {
-            this.i = i;
-            this.cell = cell;
-        }
+    /**
+     * Rules over the same board that remember their own last plan: for a second series of plans with other deferred
+     * cells or stock, which would otherwise undo the first one's work each time.
+     */
+    public PlaceRules sibling() {
+        return new PlaceRules(board, table);
+    }
+
+    /** Cells between two sources that did not fill in the time water takes: from now on they are poured like any other. */
+    public void pourAnyway(Set<Cell> cells) {
+        pourAnyway = Set.copyOf(cells);
     }
 
     /** The plan at the board's current version for a job that can obtain {@code stock}. */
     public Plan plan(Stock stock, Set<Cell> deferred, Set<Cell> scaffolds) {
-        WorldView world = board.world();
-        CellFacts f = facts;
-        BreakRules.Breaks br = BreakRules.breaks(board, f, deferred, scaffolds);
+        BreakRules.Breaks br = BreakRules.breaks(board, table.facts, deferred, scaffolds);
         List<UseCell> uses = BreakRules.uses(board, deferred, stock);
+        rows.refresh();
+        boolean deferredChanged = hold.defer(deferred);
+        seal(br.sealedBlockers());
+        for (int c = 0; c < shortCost.length; c++) shortCost[c] = !stock.covers(table.costs.get(c));
 
-        List<Row> rows = new ArrayList<>();
-        BitSet places = board.indices(Verdict.PLACE);
-        for (int i = places.nextSetBit(0); i >= 0; i = places.nextSetBit(i + 1)) {
-            if (f.cost[i].isEmpty()) continue; // an upper half: the lower one carries it
-            Row r = new Row(i, board.cell(i));
-            r.gate = Gate.check(r.cell, f.placeState[i], world, board.facts());
-            r.ground = States.isSolid(world.state(r.cell.offset(0, -1, 0)), board.facts());
-            r.shortOfStock = !stock.covers(f.cost[i]);
-            r.deferred = deferred.contains(r.cell);
-            r.sealedBlocker = br.sealedBlockers().contains(r.cell);
-            rows.add(r);
-        }
-        rows.sort(Comparator.comparing((Row r) -> f.fluid[r.i]).thenComparingInt(r -> r.cell.y())
-            .thenComparing(r -> !r.ground).thenComparing(r -> !f.insideCorner[r.i])
-            .thenComparingInt(r -> r.cell.x()).thenComparingInt(r -> r.cell.z()));
-
-        markGlazing(rows);
-        // Details wait while a structure cell is placeable now, and do not hold the structure's layer
-        // (run 20261117T184243178083Z: with no structure to place, the details it carries go in).
-        Set<Zone> structureZones = new HashSet<>();
-        for (Row r : rows) {
-            if (!r.glazingHeld && !f.detail[r.i] && !f.door[r.i] && readyNow(r)) structureZones.add(f.zone[r.i]);
-        }
+        for (int k = 0; k < rows.count; k++) ready[rows.order[k]] = readyNow(rows.order[k]);
+        markGlazing();
+        // Details hold until no structure cell is ready. With no structure to place (run
+        // 20261117T184243178083Z), the details it carries go in.
+        Set<Zone> structureZones = structureZones();
         boolean structureLeft = !structureZones.isEmpty();
-
-        // Bottom up: nothing above the lowest layer with a placeable cell (run 20261102T212736219778Z: a
-        // missed floor corner got its wall on top). Cells waiting on another cell, or short of items, do
-        // not hold their layer.
-        Integer lowest = null;
-        Map<Zone, Integer> zoneLowest = new HashMap<>();
-        for (Row r : rows) {
-            if (r.glazingHeld || f.fluid[r.i] || (structureLeft && f.detail[r.i]) || r.shortOfStock || f.door[r.i]
-                || r.deferred || r.gate != null) {
-                continue;
-            }
-            int y = r.cell.y();
-            if (lowest == null || y < lowest) lowest = y;
-            zoneLowest.merge(f.zone[r.i], y, Math::min);
-        }
-
-        // A deferred cell, and whatever hangs on it, keeps no door out (run 20261118T070135016043Z) and
-        // holds no column (run 20261118T094938114426Z).
-        List<GivenUp.Todo> todo = new ArrayList<>(rows.size());
-        for (Row r : rows) todo.add(f.todo[r.i]);
-        Set<Cell> givenUp = GivenUp.of(todo, deferred, board.facts(), world);
+        hold.update(deferredChanged);
         boolean othersLeft = false;
-        for (Row r : rows) othersLeft |= !f.door[r.i] && !givenUp.contains(r.cell);
-
-        Map<Column, Integer> belowTodo = new HashMap<>();
-        Map<Column, Integer> shortBelow = new HashMap<>();
-        for (Row r : rows) {
-            if (r.glazingHeld || f.fluid[r.i]) continue;
-            Column col = Column.of(r.cell);
-            // a window gap does not hold up the wall above it
-            if (!r.deferred && !(structureLeft && f.detail[r.i])) belowTodo.merge(col, r.cell.y(), Math::min);
-            // A structure cell short of its item gives up its layer but not its column (run
-            // 20261121T154048852669Z: planks went in over two missing foundation cells). Only one whose
-            // support is in place, and never a detail (a lantern never handed over would hold it for good).
-            if (!f.detail[r.i] && !f.door[r.i] && !givenUp.contains(r.cell) && r.shortOfStock && r.gate == null) {
-                shortBelow.merge(col, r.cell.y(), Math::min);
-            }
+        for (int k = 0; k < rows.count && !othersLeft; k++) {
+            int r = rows.order[k];
+            othersLeft = !table.is(r, PlaceTable.DOOR) && !hold.givenUp[r];
         }
+        Map<Zone, Integer> zoneLowest = zoneLowest(structureLeft);
+        columnLows(structureLeft);
+        makeCells(structureLeft, othersLeft);
 
-        List<PlaceCell> out = new ArrayList<>(rows.size());
-        for (Row r : rows) {
-            int y = r.cell.y();
-            Column col = Column.of(r.cell);
-            boolean pendingBelow = belowTodo.getOrDefault(col, y) < y;
-            PlaceStatus status = status(r, structureLeft, othersLeft, shortBelow.getOrDefault(col, y) < y,
-                zoneLowest.get(f.zone[r.i]));
-            out.add(new PlaceCell(r.cell, f.placeState[r.i], board.target(r.i), f.cost[r.i], f.item[r.i], f.zone[r.i],
-                r.gate, status, f.structure[r.i], f.detail[r.i], f.door[r.i], f.glazing[r.i], f.fluid[r.i], r.ground,
-                f.insideCorner[r.i], r.shortOfStock, r.deferred, r.glazingHeld, r.sealedBlocker, pendingBelow));
-        }
-
-        LinkedHashMap<String, Integer> remaining = remaining(out, givenUp, stock);
+        LinkedHashMap<String, Integer> remaining = remaining(stock);
+        PourRules.Pours pours = table.pours.plan(stock, deferred, hold.cells, pourAnyway);
+        pours.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
+        // an item only a chest lacks holds up no block: the scaffold step still runs
+        boolean placesShort = remaining.entrySet().stream().anyMatch(e -> stock.count(e.getKey()) < e.getValue());
+        boolean busy = list.openCount() > 0 || !br.breaks().isEmpty() || uses.stream().anyMatch(u -> !u.toggle())
+            || pours.pours().stream().anyMatch(p -> p.status() == PourCell.Status.READY);
+        FillRules.Fills fills = FillRules.plan(board, table.facts, stock, deferred, hold.cells, structureLeft, busy);
+        fills.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         Map<String, Integer> unbuilt = new HashMap<>(remaining);
-        for (PlaceCell c : out) if (givenUp.contains(c.cell())) c.cost().forEach((item, n) -> unbuilt.merge(item, n, Integer::sum));
+        fills.held().forEach((item, n) -> unbuilt.merge(item, n, Integer::sum));
+        for (int k = 0; k < rows.count; k++) {
+            int r = rows.order[k];
+            if (hold.givenUp[r]) table.costs.get(table.cost[r]).forEach((item, n) -> unbuilt.merge(item, n, Integer::sum));
+        }
         LinkedHashMap<String, Integer> shortfall = new LinkedHashMap<>();
         remaining.forEach((item, n) -> {
-            int have = stock.count(item);
-            if (n > have) shortfall.put(item, n - have);
+            int missing = n - stock.count(item);
+            if (missing > 0) shortfall.put(item, missing);
         });
-        Set<Cell> pending = new HashSet<>();
-        for (PlaceCell c : out) pending.add(c.cell());
-        Fallback fallback = Fallbacks.first(out, pending, givenUp, stock, unbuilt, f.reserved, world, board.facts());
-        Map<Zone, Fallback> zoneFallbacks = zoneFallbacks(out, pending, givenUp, stock, unbuilt);
-        return new Plan(board.version(), br.breaks(), uses, out, lowest, zoneLowest, givenUp, br.sealedBlockers(),
-            othersLeft, structureLeft, structureZones, remaining, unbuilt, shortfall, fallback, zoneFallbacks);
+
+        List<PlaceCell> stuck = new ArrayList<>();
+        Map<Integer, List<PlaceCell>> stuckByZone = new HashMap<>();
+        stuck(stuck, stuckByZone);
+        Fallback fallback = fallback(stuck, stock, unbuilt);
+        Map<Zone, Fallback> zoneFallbacks = new HashMap<>();
+        stuckByZone.forEach((zone, waiting) -> {
+            Fallback f = fallback(waiting, stock, unbuilt);
+            if (f != null) zoneFallbacks.put(table.zones[zone], f);
+        });
+        return new Plan(board.version(), br.breaks(), uses, list, pours.pours(), pours.scoops(), fills.fills(), placesShort,
+            zoneLowest.isEmpty() ? null : Collections.min(zoneLowest.values()), zoneLowest, hold.cells,
+            br.sealedBlockers(), othersLeft, structureLeft, structureZones, remaining, unbuilt, shortfall, fallback,
+            zoneFallbacks);
     }
 
-    /** Placeable this tick, the layer and reach rules aside (Python's ready_now). */
-    private boolean readyNow(Row r) {
-        return !r.deferred && !facts.fluid[r.i] && !r.sealedBlocker && !r.shortOfStock && r.gate == null;
+    private void seal(Set<Cell> now) {
+        if (now.equals(sealedCells)) return;
+        for (Cell c : sealedCells) seal(c, false);
+        sealedCells = Set.copyOf(now);
+        for (Cell c : sealedCells) seal(c, true);
+    }
+
+    private void seal(Cell c, boolean on) {
+        int i = board.index(c);
+        if (i >= 0 && table.rowOf[i] >= 0) sealed[table.rowOf[i]] = on;
+    }
+
+    private boolean readyNow(int r) {
+        return !hold.deferred[r] && !sealed[r] && !shortCost[table.cost[r]]
+            && rows.gate[r] == null;
     }
 
     /**
-     * Glazing goes in after the details round it, the way a person finishes a window (run
-     * 20261120T141244368734Z: the balcony's low panes went in first and its flower pots, out of sight,
-     * were then reached by way of a tree). Only a detail ready now holds a pane.
+     * Glazing goes in after the details round it: low panes went in first and flower pots, out of sight behind
+     * them, were reached by way of a tree (run 20261120T141244368734Z). Only a detail ready now holds a pane.
      */
-    private void markGlazing(List<Row> rows) {
-        List<Cell> decor = new ArrayList<>();
-        for (Row r : rows) {
-            if (facts.detail[r.i] && !facts.glazing[r.i] && !facts.door[r.i] && readyNow(r)) decor.add(r.cell);
-        }
-        if (decor.isEmpty()) return;
-        for (Row r : rows) {
-            if (!facts.glazing[r.i]) continue;
-            for (Cell q : decor) {
-                int dx = r.cell.x() - q.x(), dy = r.cell.y() - q.y(), dz = r.cell.z() - q.z();
-                if (Math.abs(dy) <= GLAZING_RISE && dx * dx + dz * dz <= REACH2) {
-                    r.glazingHeld = true;
-                    break;
+    private void markGlazing() {
+        for (int p = 0; p < table.panes.length; p++) {
+            boolean held = false;
+            if (rows.present[table.panes[p]]) {
+                for (int d : table.paneDecor[p]) {
+                    if (rows.present[d] && ready[d]) {
+                        held = true;
+                        break;
+                    }
                 }
             }
+            glazingHeld[table.panes[p]] = held;
         }
     }
 
-    /**
-     * The first rule that refuses the cell, in Python's offerable order; the layer rule last, because a
-     * worker standing in reach may still take a cell above the layer.
-     */
-    private PlaceStatus status(Row r, boolean structureLeft, boolean othersLeft, boolean shortBelow, Integer low) {
-        int i = r.i;
-        if (facts.fluid[i]) return PlaceStatus.FLUID;
-        if (r.glazingHeld) return PlaceStatus.GLAZING_HELD;
-        if (r.deferred) return PlaceStatus.DEFERRED;
-        if (shortBelow) return PlaceStatus.SHORT_BELOW;
-        // The doorway is the body's way in and out: a door placed early shut the body inside (it cannot
-        // open doors; run 20261102T225803126737Z).
-        if (facts.door[i] && othersLeft) return PlaceStatus.DOOR_HELD;
-        if (structureLeft && facts.detail[i]) return PlaceStatus.DETAIL_HELD;
-        if (r.sealedBlocker) return PlaceStatus.SEALED_BLOCKER;
-        if (r.shortOfStock) return PlaceStatus.SHORT;
-        if (r.gate != null) return PlaceStatus.GATED;
-        if (low != null && r.cell.y() > low && !facts.detail[i]) return PlaceStatus.ABOVE_LAYER;
-        return PlaceStatus.READY;
+    private Set<Zone> structureZones() {
+        Arrays.fill(zoneStructure, false);
+        for (int k = 0; k < rows.count; k++) {
+            int r = rows.order[k];
+            if (ready[r] && !glazingHeld[r] && !table.is(r, PlaceTable.DETAIL | PlaceTable.DOOR)) {
+                zoneStructure[table.zone[r]] = true;
+            }
+        }
+        Set<Zone> out = new HashSet<>();
+        for (int z = 0; z < zoneStructure.length; z++) if (zoneStructure[z]) out.add(table.zones[z]);
+        return out;
     }
 
     /**
-     * What every cell not given up still costs, in Python's Counter order, plus the cheapest tool of each
-     * kind a tool Use needs and the stock lacks: one refill then fetches everything.
+     * Bottom up: a missed floor corner got its wall on top (run 20261102T212736219778Z). Cells waiting on another
+     * cell or short of items don't hold their layer; a window gap does not hold up the wall above it.
      */
-    private LinkedHashMap<String, Integer> remaining(List<PlaceCell> cells, Set<Cell> givenUp, Stock stock) {
+    private Map<Zone, Integer> zoneLowest(boolean structureLeft) {
+        Arrays.fill(zoneLow, Integer.MAX_VALUE);
+        int never = PlaceTable.DOOR | (structureLeft ? PlaceTable.DETAIL : 0);
+        for (int k = 0; k < rows.count; k++) {
+            int r = rows.order[k];
+            if (table.is(r, never) || glazingHeld[r] || hold.deferred[r] || rows.gate[r] != null
+                || shortCost[table.cost[r]]) continue;
+            zoneLow[table.zone[r]] = Math.min(zoneLow[table.zone[r]], table.y[r]);
+        }
+        Map<Zone, Integer> out = new HashMap<>();
+        for (int z = 0; z < zoneLow.length; z++) if (zoneLow[z] != Integer.MAX_VALUE) out.put(table.zones[z], zoneLow[z]);
+        return out;
+    }
+
+    /**
+     * Per column, the lowest cell to go in before those above it, and the lowest one short of its items. A deferred
+     * cell holds no column (run 20261118T094938114426Z). Planks went in over two missing foundation cells (run
+     * 20261121T154048852669Z), so a short cell holds what is above it; but only one whose support is in place, and
+     * never a detail: a lantern never handed over would hold the column for good.
+     */
+    private void columnLows(boolean structureLeft) {
+        Arrays.fill(belowTodo, Integer.MAX_VALUE);
+        Arrays.fill(shortBelow, Integer.MAX_VALUE);
+        for (int k = 0; k < rows.count; k++) {
+            int r = rows.order[k];
+            if (glazingHeld[r]) continue;
+            int column = table.column[r];
+            boolean detail = table.is(r, PlaceTable.DETAIL);
+            if (!hold.deferred[r] && !(structureLeft && detail)) belowTodo[column] = Math.min(belowTodo[column], table.y[r]);
+            if (!detail && !table.is(r, PlaceTable.DOOR) && !hold.givenUp[r] && shortCost[table.cost[r]]
+                && rows.gate[r] == null) shortBelow[column] = Math.min(shortBelow[column], table.y[r]);
+        }
+    }
+
+    private PlaceStatus status(int r, boolean structureLeft, boolean othersLeft) {
+        if (glazingHeld[r]) return PlaceStatus.GLAZING_HELD;
+        if (hold.deferred[r]) return PlaceStatus.DEFERRED;
+        if (shortBelow[table.column[r]] < table.y[r]) return PlaceStatus.SHORT_BELOW;
+        // A door placed early shut the body inside (run 20261102T225803126737Z): last, and a deferred cell
+        // keeps no door out (run 20261118T070135016043Z).
+        if (othersLeft && table.is(r, PlaceTable.DOOR)) return PlaceStatus.DOOR_HELD;
+        boolean detail = table.is(r, PlaceTable.DETAIL);
+        if (structureLeft && detail) return PlaceStatus.DETAIL_HELD;
+        if (sealed[r]) return PlaceStatus.SEALED_BLOCKER;
+        if (shortCost[table.cost[r]]) return PlaceStatus.SHORT;
+        if (rows.gate[r] != null) return PlaceStatus.GATED;
+        int low = zoneLow[table.zone[r]];
+        return low != Integer.MAX_VALUE && table.y[r] > low && !detail ? PlaceStatus.ABOVE_LAYER : PlaceStatus.READY;
+    }
+
+    /** Everything about a row that can differ from one plan to the next. */
+    private int key(int r, PlaceStatus status) {
+        GateReason gate = rows.gate[r];
+        return status.ordinal() | (gate == null ? 0 : gate.ordinal() + 1) << 4 | bit(rows.ground[r], 8)
+            | bit(shortCost[table.cost[r]], 9) | bit(hold.deferred[r], 10) | bit(glazingHeld[r], 11) | bit(sealed[r], 12)
+            | bit(belowTodo[table.column[r]] < table.y[r], 13) | bit(hold.givenUp[r], 14);
+    }
+
+    private static int bit(boolean on, int at) {
+        return on ? 1 << at : 0;
+    }
+
+    /** Brings {@link #cells}, {@link #groups} and {@link #list} up to date. */
+    private void makeCells(boolean structureLeft, boolean othersLeft) {
+        Arrays.fill(zoneDirty, false);
+        Arrays.fill(zoneReady, false);
+        boolean changed = false;
+        for (int r = 0; r < table.size; r++) {
+            int key = ABSENT;
+            if (rows.present[r]) {
+                PlaceStatus status = status(r, structureLeft, othersLeft);
+                if (status == PlaceStatus.READY) zoneReady[table.zone[r]] = true;
+                key = key(r, status);
+            }
+            if (key == made[r]) continue;
+            made[r] = key;
+            cells[r] = key == ABSENT ? null : make(r, STATUSES[key & 15]);
+            zoneDirty[table.zone[r]] = true;
+            changed = true;
+        }
+        if (!changed) return;
+
+        Map<Integer, List<PlaceCell>> dirty = new HashMap<>();
+        for (int z = 0; z < zoneDirty.length; z++) if (zoneDirty[z]) dirty.put(z, new ArrayList<>());
+        PlaceCell[] ranked = new PlaceCell[rows.count];
+        int[] open = new int[rows.count];
+        int opened = 0, structure = 0;
+        for (int k = 0; k < rows.count; k++) {
+            int r = rows.order[k];
+            ranked[k] = cells[r];
+            if (cells[r].open()) open[opened++] = k;
+            if (table.is(r, PlaceTable.STRUCTURE)) structure++;
+            if (zoneDirty[table.zone[r]]) dirty.get(table.zone[r]).add(cells[r]);
+        }
+        dirty.forEach((z, in) -> {
+            if (in.isEmpty()) groups.remove(table.zones[z]);
+            else groups.put(table.zones[z], new PlaceList.Group(table.zones[z], in));
+        });
+        list = new PlaceList(ranked, Arrays.copyOf(rows.order, rows.count), cells.clone(), c -> {
+            int i = board.index(c);
+            return i < 0 ? -1 : table.rowOf[i];
+        }, Map.copyOf(groups), Arrays.copyOf(open, opened), structure);
+    }
+
+    private PlaceCell make(int r, PlaceStatus status) {
+        CellFacts f = table.facts;
+        int i = table.index[r];
+        return new PlaceCell(table.cell[r], f.placeState[i], board.target(i), f.cost[i], f.item[i], f.zone[i], rows.gate[r],
+            status, f.structure[i], f.detail[i], f.door[i], f.glazing[i], rows.ground[r], f.insideCorner[i],
+            shortCost[table.cost[r]], hold.deferred[r], glazingHeld[r], sealed[r],
+            belowTodo[table.column[r]] < table.y[r]);
+    }
+
+    /** What the cells not given up cost, in the order their items first come up, and the tools the stock lacks. */
+    private LinkedHashMap<String, Integer> remaining(Stock stock) {
+        int[] times = new int[table.costs.size()];
+        int[] met = new int[table.costs.size()];
+        int n = 0;
+        for (int k = 0; k < rows.count; k++) {
+            int r = rows.order[k];
+            if (!hold.givenUp[r] && times[table.cost[r]]++ == 0) met[n++] = table.cost[r];
+        }
         LinkedHashMap<String, Integer> out = new LinkedHashMap<>();
-        for (PlaceCell c : cells) {
-            if (!givenUp.contains(c.cell())) c.cost().forEach((item, n) -> out.merge(item, n, Integer::sum));
+        for (int m = 0; m < n; m++) {
+            int count = times[met[m]];
+            table.costs.get(met[m]).forEach((item, each) -> out.merge(item, each * count, Integer::sum));
         }
-        BitSet places = board.indices(Verdict.PLACE);
-        for (int i = places.nextSetBit(0); i >= 0; i = places.nextSetBit(i + 1)) {
-            String kind = facts.toolKind[i];
-            if (kind != null && !givenUp.contains(board.cell(i)) && stock.tool(kind) == null) {
+        for (int i : table.toolCells) {
+            String kind = table.facts.toolKind[i];
+            if (board.verdictAt(i) == Verdict.PLACE && stock.tool(kind) == null && !hold.cells.contains(board.cell(i))) {
                 out.put("minecraft:wooden_" + kind, 1);
             }
         }
         return out;
     }
 
-    /** Step 9 per zone, for each zone that has no READY cell: what a worker sent there could do. */
-    private Map<Zone, Fallback> zoneFallbacks(List<PlaceCell> cells, Set<Cell> pending, Set<Cell> givenUp, Stock stock,
-                                              Map<String, Integer> unbuilt) {
-        Map<Zone, List<PlaceCell>> byZone = new LinkedHashMap<>();
-        Set<Zone> ready = new HashSet<>();
-        for (PlaceCell c : cells) {
-            byZone.computeIfAbsent(c.zone(), z -> new ArrayList<>()).add(c);
-            if (c.status() == PlaceStatus.READY) ready.add(c.zone());
+    /**
+     * The cells {@link Fallbacks} may have something to do for: gated, not given up, and not merely waiting for the
+     * cell below. {@code byZone} has them for each zone with nothing ready, without the ones next to a placeable
+     * cell: those get their support from it, and a scaffold would only be taken down again.
+     */
+    private void stuck(List<PlaceCell> all, Map<Integer, List<PlaceCell>> byZone) {
+        for (int k = 0; k < rows.count; k++) {
+            int r = rows.order[k];
+            GateReason gate = rows.gate[r];
+            if (gate == null || hold.givenUp[r]) continue;
+            int below = table.beside[r * PlaceTable.SIDES + PlaceTable.BELOW];
+            if (gate == GateReason.BELOW && below >= 0 && rows.present[below]) continue;
+            all.add(cells[r]);
+            if (!zoneReady[table.zone[r]] && !besidePlaceable(r)) {
+                byZone.computeIfAbsent(table.zone[r], z -> new ArrayList<>()).add(cells[r]);
+            }
         }
-        Set<Cell> placeable = new HashSet<>();
-        for (PlaceCell c : cells) if (c.open()) placeable.add(c.cell());
-        Map<Zone, Fallback> out = new HashMap<>();
-        byZone.forEach((zone, list) -> {
-            if (ready.contains(zone)) return;
-            // A cell next to one that can be placed now gets its support from it (the eaves another zone
-            // is laying): a scaffold for it would only be taken down again. Python's step 9 had no such
-            // case, it ran only when nothing at all could be placed.
-            List<PlaceCell> stuck = new ArrayList<>(list.size());
-            for (PlaceCell c : list) if (!besidePlaceable(c.cell(), placeable)) stuck.add(c);
-            Fallback fb = Fallbacks.first(stuck, pending, givenUp, stock, unbuilt, facts.reserved, board.world(), board.facts());
-            if (fb != null) out.put(zone, fb);
-        });
-        return out;
     }
 
-    private static boolean besidePlaceable(Cell c, Set<Cell> placeable) {
-        for (int[] v : new int[][] {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}) {
-            if (placeable.contains(c.offset(v[0], v[1], v[2]))) return true;
+    private boolean besidePlaceable(int row) {
+        for (int s = row * PlaceTable.SIDES, end = s + PlaceTable.SIDES; s < end; s++) {
+            int n = table.beside[s];
+            if (n >= 0 && rows.present[n] && cells[n].open()) return true;
         }
         return false;
+    }
+
+    private Fallback fallback(List<PlaceCell> waiting, Stock stock, Map<String, Integer> unbuilt) {
+        return Fallbacks.first(waiting, c -> list.at(c) != null, hold.cells, stock, unbuilt, table.facts.reserved,
+            board.world(), board.facts());
     }
 }

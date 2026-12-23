@@ -1,9 +1,13 @@
 package com.vulpine.mcb.core.sim;
 
+import com.vulpine.mcb.body.FightSwim;
+import com.vulpine.mcb.body.RouteGeometry;
+import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.body.WindLift;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.nav.NavFacts;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.sim.physics.Controls;
@@ -15,6 +19,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 /**
  * The live fight op on one animal or mob: it ends with the target dead or past the radius, the body too weak, the time
@@ -98,8 +103,14 @@ final class SimFight {
     /** What the body holds this tick. */
     Controls controls() { return controls; }
 
-    /** Null while it runs, "done", or why it ended. */
+    /** Null while it runs, "done", or why it ended. In water over its head the body treads water all the while, as the live one does. */
     String tick() {
+        String end = act();
+        if (body.physics().inWater() && FightSwim.floats(geometry(), swimmer())) controls = controls.withJump(true);
+        return end;
+    }
+
+    private String act() {
         ticks++;
         charged++;
         controls = Controls.STOP;
@@ -221,6 +232,12 @@ final class SimFight {
 
     /** A step along the way to it; with none the body holds still and lets it come for a while. */
     private String approach(Cell goal, boolean exact, double distance) {
+        if (swims(target.at())) {
+            lostAt = -1;
+            pathTick = -REPLAN;
+            controls = face(target.at(), 1, true);
+            return null;
+        }
         if (ticks - pathTick >= REPLAN) {
             path = new ArrayList<>(way(body.feet(), goal, exact));
             pathTick = ticks;
@@ -238,6 +255,24 @@ final class SimFight {
         Cell next = path.getFirst();
         controls = face(new Vec(next.x() + .5, next.y(), next.z() + .5), 1, next.y() > body.pose().y() + .6);
         return null;
+    }
+
+    /** Whether it floats and may swim one cell on toward there (FightSwim). */
+    private boolean swims(Vec at) {
+        if (!body.physics().inWater()) return false;
+        Pose p = body.pose();
+        double dx = at.x() - p.x(), dz = at.z() - p.z();
+        boolean alongX = Math.abs(dx) >= Math.abs(dz);
+        return FightSwim.next(geometry(), swimmer(), alongX ? (int) Math.signum(dx) : 0, alongX ? 0 : (int) Math.signum(dz)) != null;
+    }
+
+    private RouteGeometry geometry() {
+        return new RouteGeometry(NavFacts.reader(body.sim().terrain(), Set.of()));
+    }
+
+    private RouteMotor.Pose swimmer() {
+        var p = body.physics();
+        return new RouteMotor.Pose(p.x(), p.y(), p.z(), p.vx(), p.vz(), p.yaw(), p.onGround(), body.vitals().food(), p.inWater());
     }
 
     private boolean near(Cell c) {

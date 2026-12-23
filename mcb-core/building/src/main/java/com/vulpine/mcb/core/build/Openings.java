@@ -1,6 +1,8 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.build.order.FillCell;
+import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.order.Pool;
 import com.vulpine.mcb.core.build.rules.Gate;
 import com.vulpine.mcb.core.build.rules.Materials;
@@ -29,8 +31,8 @@ import java.util.function.Predicate;
  * nothing hangs on it, and if the cell can be placed (and both cells reached) once it is out.
  */
 final class Openings {
-    /** The cell it is for and the block that is out, or coming out. */
-    private record Opening(Cell target, Cell block) {}
+    /** The cell it is for and the block that is out, or coming out; {@code filling}: the cell is a container to put items into. */
+    private record Opening(Cell target, Cell block, boolean filling) {}
 
     /** A way to open a cell: the block, the scaffolding that takes and how far or how much that is. */
     private record Way(Cell block, List<Cell> scaffolding, double cost) {}
@@ -98,7 +100,7 @@ final class Openings {
     /** Ends the opening when its cell is in, or when it turned out to be no way to it: the block then goes back. */
     void review(long tick) {
         if (now == null) return;
-        if (standing(now.target())) {
+        if (now.filling() ? crew.board.done(now.target()) : standing(now.target())) {
             tried.remove(now.target());
             close();
         } else if (standing(now.block()) ? crew.deferrals.stanceless(now.block(), tick) : lost(tick)) {
@@ -110,7 +112,10 @@ final class Openings {
     private boolean lost(long tick) {
         Cell t = now.target();
         if (crew.deferrals.stanceless(t, tick) && !crew.scaffolding.pending(t, crew.members().keySet())) return true;
-        return crew.whole().places().stream().anyMatch(p -> p.cell().equals(t) && p.shortOfStock());
+        PlaceCell p = crew.whole().place(t);
+        if (p != null) return p.shortOfStock();
+        FillCell f = crew.whole().fill(t);
+        return f != null && f.status() == FillCell.Status.SHORT;
     }
 
     /** Lets the block go back (or stay) without its cell; false when none is out. */
@@ -159,16 +164,17 @@ final class Openings {
 
     /** True when a block is now to come out for {@code t}, which no scaffolding by anybody reaches. */
     boolean make(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
-        if (now != null || t.kind() != BuildTask.Kind.PLACE || inReach.contains(t.cell()) || crew.scaffolding.any()) return false;
+        boolean opens = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.FILL;
+        if (now != null || !opens || inReach.contains(t.cell()) || crew.scaffolding.any()) return false;
         if (crew.scaffolding.pending(t.cell(), crew.members().keySet())) return false;
         if (!quiet(crew.work(tick).pool(), crew.board, t.structure())) return false;
         if (!asked.computeIfAbsent(t.cell(), k -> new HashSet<>()).add(self)) return false;
         Way way = way(self, feet, t, inv, tick);
         if (way == null) return false;
         if (!way.scaffolding().isEmpty()
-            && !Scaffolder.register(crew, ScaffoldPlans.Plan.reach(self, t.cell(), way.scaffolding()), tick)) return false;
+            && !Scaffolder.register(crew, ScaffoldPlans.Plan.reach(self, t, way.scaffolding()), tick)) return false;
         crew.scaffolding.unsettle(t.cell()); // with the block out it is another question
-        now = new Opening(t.cell(), way.block());
+        now = new Opening(t.cell(), way.block(), t.kind() == BuildTask.Kind.FILL);
         version++;
         return true;
     }
@@ -187,7 +193,7 @@ final class Openings {
     /** A plain block of the template, as it should be, that comes out whole and can be put back. */
     private boolean removable(Cell n) {
         String state = crew.board.template().cells().get(n);
-        if (state == null || !standing(n) || crew.options.protectedCells().contains(n)) return false;
+        if (state == null || crew.board.template().data().containsKey(n) || !standing(n) || crew.options.protectedCells().contains(n)) return false;
         BlockState s = States.parse(state);
         BlockFacts facts = crew.board.facts();
         if (!States.isStructure(state) || States.isGlazing(state) || States.FLUIDS.contains(s.name())
@@ -209,14 +215,16 @@ final class Openings {
         return drops.of(block, drops.tier(0)).equals(List.of(Loot.one(item)));
     }
 
-    /** With the block out the cell can be placed, with the cell in the block can, and nothing round it falls. */
+    /** With the block out the cell can be placed (if it does not stand), with the cell in the block can, and nothing round it falls. */
     private boolean fits(Cell n, BuildTask t) {
         BlockFacts facts = crew.board.facts();
         WorldView world = crew.board.world();
         WorldView out = over(world, Map.of(n, BlockState.AIR));
         String back = States.placeState(crew.board.template().cells().get(n));
-        if (!goesIn(t.cell(), t.state(), out, facts)
-            || !goesIn(n, back, over(world, Map.of(n, BlockState.AIR, t.cell(), t.state())), facts)) return false;
+        boolean stands = t.kind() == BuildTask.Kind.FILL;
+        String in = stands ? world.state(t.cell()) : t.state();
+        if (!stands && !goesIn(t.cell(), in, out, facts)
+            || !goesIn(n, back, over(world, Map.of(n, BlockState.AIR, t.cell(), in)), facts)) return false;
         for (int[] d : FACES) {
             Cell m = n.offset(d[0], d[1], d[2]);
             String state = world.state(m);

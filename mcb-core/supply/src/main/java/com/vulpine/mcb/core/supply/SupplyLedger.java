@@ -53,6 +53,8 @@ public final class SupplyLedger {
     private final List<Consumer<Map<String, Integer>>> listeners = new ArrayList<>();
     private final Furnaces furnaces;
     private long scopeChanges;
+    /** The exact items the job has a place for, by {@link com.vulpine.mcb.core.item.ItemKey}: counted apart from their id. */
+    private Set<String> exact = Set.of();
     private Predicate<Cell> scope = c -> true;
     private Predicate<Cell> protectedCells = c -> false;
     private Supplier<WalkRules> walkRules = () -> WalkRules.OPEN;
@@ -159,7 +161,15 @@ public final class SupplyLedger {
 
     /** The container as this job sees it: unopened while it doubts this very record. */
     private Container asSeen(Container box) {
-        return doubts.get(box.cell()) == box ? new Container(box.cell(), Map.of(), -1, null) : box;
+        return doubts.get(box.cell()) == box ? new Container(box.cell(), Map.of(), -1, null) : box.keyed(exact);
+    }
+
+    /**
+     * The exact items (item keys with data) this job has a place for. From now on containers and carried stacks that
+     * hold one count it under its key and no longer under its plain id; every other job still sees the id.
+     */
+    public void exact(Set<String> keys) {
+        exact = Set.copyOf(keys);
     }
 
     /** Slots of the container at {@code c}: a single one's where its block cannot be seen. */
@@ -202,7 +212,7 @@ public final class SupplyLedger {
     public Inventory carried(String bodyId) {
         Body b = bodies.get(bodyId);
         if (b == null) throw new IllegalArgumentException("unknown body: " + bodyId);
-        return b.inventory();
+        return b.inventory().keyed(exact);
     }
 
     // ---- reservations: the crew's, seen by every job of it ----
@@ -255,12 +265,12 @@ public final class SupplyLedger {
             if (needed != null) {
                 int others = 0;
                 for (Map.Entry<String, Body> e : bodies.entrySet()) {
-                    if (!e.getKey().equals(bodyId)) others += e.getValue().inventory().count(item);
+                    if (!e.getKey().equals(bodyId)) others += e.getValue().inventory().keyed(exact).count(item);
                 }
                 // Only this job's bodies walk for this job's need; other jobs' reservations serve theirs.
                 int cap = needed - others
                     - stock.reserved(item, b -> !b.equals(bodyId) && bodies.containsKey(b), tick);
-                int own = self == null ? 0 : self.inventory().count(item);
+                int own = self == null ? 0 : self.inventory().keyed(exact).count(item);
                 target = Math.min(n, Math.max(own, cap));
             }
             if (target > 0) out.put(item, target);

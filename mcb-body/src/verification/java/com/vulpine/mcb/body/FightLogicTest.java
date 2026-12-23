@@ -43,7 +43,7 @@ public final class FightLogicTest {
                 + "\"anchor\":[1,64.5,-3],\"leash\":32,\"weapon\":\"minecraft:iron_sword\"}"));
         check(full.radius() == 2 && full.floor() == 0 && full.maxTicks() == 2400 && full.leash() == 32, "bounds accepted");
         check(full.anchor()[1] == 64.5 && full.weapon().equals("minecraft:iron_sword"), "anchor and weapon");
-        rejects("{\"radius\":1}"); rejects("{\"radius\":33}"); rejects("{\"radius\":5.5}"); rejects("{\"radius\":\"9\"}");
+        rejects("{\"radius\":1}"); rejects("{\"radius\":65}"); rejects("{\"radius\":5.5}"); rejects("{\"radius\":\"9\"}");
         rejects("{\"floor\":-1}"); rejects("{\"floor\":20}"); rejects("{\"max_ticks\":19}"); rejects("{\"max_ticks\":2401}");
         rejects("{\"leash\":0}"); rejects("{\"leash\":33}"); rejects("{\"anchor\":[1,2]}"); rejects("{\"anchor\":[1,2,\"x\"]}");
         rejects("{\"anchor\":5}"); rejects("{\"entity\":\"nope\"}"); rejects("{\"entity\":7}"); rejects("{\"weapon\":\"\"}");
@@ -119,13 +119,48 @@ public final class FightLogicTest {
         check(FightLogic.pick("pillager", press, 24, NEVER).uuid().equals("vindicator"), "the axe in its face first");
         var close = List.of(mob("pillager", "minecraft:pillager", 5, 0, true),
                 mob("vindicator", "minecraft:vindicator", 2.2, 0, true));
-        check(FightLogic.pick("pillager", close, 24, NEVER).uuid().equals("pillager"), "a requested target near too is kept");
+        check(FightLogic.pick("pillager", close, 24, NEVER).uuid().equals("vindicator"), "the axe before a bow five blocks off");
+        var both = List.of(mob("pillager", "minecraft:pillager", 2.8, 0, true),
+                mob("vindicator", "minecraft:vindicator", 2.2, 0, true));
+        check(FightLogic.pick("pillager", both, 24, NEVER).uuid().equals("pillager"), "a requested target in reach too is kept");
+        var archers = List.of(mob("pillager", "minecraft:pillager", 5, 0, true),
+                mob("skeleton", "minecraft:skeleton", 2.2, 0, true));
+        check(FightLogic.pick("pillager", archers, 24, NEVER).uuid().equals("pillager"), "an archer beside it does not press");
+        var vexed = List.of(mob("evoker", "minecraft:evoker", 5, 0, true), mob("vex", "minecraft:vex", 2.2, 0, true));
+        check(FightLogic.pick("evoker", vexed, 24, NEVER).uuid().equals("evoker"), "the evoker before its vexes");
         var walled = List.of(mob("pillager", "minecraft:pillager", 15, 0, true),
                 mob("vindicator", "minecraft:vindicator", 2.2, 0, false));
         check(FightLogic.pick("pillager", walled, 24, NEVER).uuid().equals("pillager"), "one it cannot see does not press");
         var creeper = List.of(mob("pillager", "minecraft:pillager", 15, 0, true),
                 mob("creeper", "minecraft:creeper", 2.2, 0, true));
         check(FightLogic.pick("pillager", creeper, 24, NEVER).uuid().equals("pillager"), "a creeper is never fought for it");
+
+        // Live trial 20261223T000256Z: a vindicator walked up on a bow drawn at an evoker and landed every hit
+        var caster = mob("e", "minecraft:evoker", 9.0, 0, true);
+        java.util.function.Function<FightLogic.Mob, Set<String>> closes = m -> FightLogic.pressing("e", List.of(caster, m), NEVER);
+        check(closes.apply(mob("v", "minecraft:vindicator", 5.0, 0, true)).equals(Set.of("v")), "an axe about to land presses");
+        check(closes.apply(mob("v", "minecraft:vindicator", 5.8, 0, true)).isEmpty(), "the planner must already count it as pressing");
+        check(closes.apply(mob("z", "minecraft:zombie", 4.0, 0, true)).isEmpty(), "a zombie four blocks off can wait");
+        check(closes.apply(mob("z", "minecraft:zombie", 2.4, 0, true)).equals(Set.of("z")), "a zombie in reach presses");
+        check(closes.apply(mob("x", "minecraft:vex", 1.5, 0, true)).isEmpty(), "vexes end with the evoker");
+        check(closes.apply(mob("v", "minecraft:vindicator", 5.0, 0, false)).isEmpty(), "one behind a wall does not press");
+        check(closes.apply(mob("v", "minecraft:vindicator", 5.0, 7, true)).isEmpty(), "nor one on another level");
+        check(closes.apply(mob("c", "minecraft:creeper", 2.0, 0, true)).isEmpty(), "a creeper is backed away from, not met");
+        check(FightLogic.pressing("e", List.of(mob("e", "minecraft:evoker", 2.8, 0, true), mob("v", "minecraft:vindicator", 2.0, 0, true)), NEVER).isEmpty(),
+                "a target in reach keeps the fight");
+        check(FightLogic.pressing("v", List.of(mob("v", "minecraft:vindicator", 4.0, 0, true), mob("w", "minecraft:vindicator", 5.0, 0, true)), NEVER).isEmpty(),
+                "a farther axe does not take the fight from a nearer one");
+        check(FightLogic.pressing("gone", List.of(mob("v", "minecraft:vindicator", 4.0, 0, true)), NEVER).isEmpty(), "no target, nothing to leave");
+
+        // Live trial 20261223T081935Z: the vindicator dead, the body chased the evoker and its vexes with the axe it had
+        // drawn, landed next to nothing and was worn down. The planner takes the bow to an evoker, so it is asked again.
+        var after = List.of(caster, mob("x", "minecraft:vex", 2.0, 0, true));
+        check(FightLogic.casterLeft(after, 24, NEVER), "an evoker out of reach is the planner's to answer");
+        check(!FightLogic.casterLeft(List.of(mob("x", "minecraft:vex", 2.0, 0, true), mob("z", "minecraft:zombie", 6, 0, true)), 24, NEVER), "no caster: on to the next foe");
+        check(!FightLogic.casterLeft(List.of(mob("e", "minecraft:evoker", 2.5, 0, true)), 24, NEVER), "one in reach is struck where it stands");
+        check(!FightLogic.casterLeft(List.of(caster, mob("w", "minecraft:vindicator", 4, 0, true)), 24, NEVER), "a second axe on the body comes first");
+        check(!FightLogic.casterLeft(List.of(mob("e", "minecraft:evoker", 9, 0, false)), 24, NEVER), "nor one out of sight");
+        check(!FightLogic.casterLeft(after, 8, NEVER), "nor past the fight's radius");
 
         // Live trial 20261221T131042Z: a creeper hit on ice slid 13 blocks off while the body backed away from it, the fight
         // ended "clear" and the guard stood down beside a hurt creeper in plain view. A player goes back and finishes it.
@@ -144,6 +179,13 @@ public final class FightLogicTest {
         check(FightLogic.reach(12, 15) == 15 + FightLogic.KEEP_MARGIN, "band max plus a margin");
         check(FightLogic.reach(24, 15) == 24, "a wider radius stands");
         check(FightLogic.reach(12, 30.5) == FightLogic.MAX_REACH, "capped at the box the op may scan");
+
+        // the dragon circles its island 60 blocks off: the order reaches it, and nothing else is picked out there
+        check(FightLogic.parse(request("{\"radius\":62}")).radius() == 62, "a boss is fought past the scan box");
+        check(FightLogic.reach(62, 15) == 62, "a boss order's own radius stands");
+        var dragon = List.of(mob("dragon", "minecraft:ender_dragon", 60, 50, true), mob("other", "minecraft:zombie", 40, 0, true));
+        check(FightLogic.pick("dragon", dragon, 62, NEVER).uuid().equals("dragon"), "the dragon asked for, high and far");
+        check(FightLogic.pick("gone", dragon, 62, NEVER) == null, "no other mob is fought past the scan box");
 
         // a chase path round a ledge the straight step cannot climb (live trial: an axe stood under a
         // skeleton two blocks up for 200 ticks)

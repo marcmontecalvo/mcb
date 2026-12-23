@@ -1,10 +1,15 @@
 package com.vulpine.mcb.core.sim;
 
+import com.vulpine.mcb.core.item.BoxSlots;
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.SignText;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldFeed;
@@ -54,6 +59,13 @@ public final class SimWorld implements WorldView, WorldFeed {
     private final Random lootRandom = new Random(0);
     private final Map<Cell, SimInventory> containers = new HashMap<>();
     private final Map<Cell, SimFurnace> furnaces = new TreeMap<>();
+    /** The slots of the other blocks a hand fills (hoppers, bookshelves...): nobody stores or takes anything there. */
+    private final Map<Cell, SimInventory> fixtures = new HashMap<>();
+    /** The signs something is written on. */
+    private final Map<Cell, SignText> signs = new HashMap<>();
+    /** Frames, paintings, stands and carts, in the order they were put up. */
+    private final List<Fixture> hung = new ArrayList<>();
+    private String picture = "minecraft:kebab";
     private final List<WorldChanges> listeners = new ArrayList<>();
     private final TreeSet<Cell> unsettled = new TreeSet<>(BOTTOM_UP);
     private final Box loaded;
@@ -209,23 +221,27 @@ public final class SimWorld implements WorldView, WorldFeed {
         if (!sameBlock(was, now)) {
             SimFurnace furnace = SimFurnace.of(now);
             if (furnace != null) furnaces.put(c, furnace);
+            else if (!isContainerBlock(now) && BoxSlots.inside(now) > 0) fixtures.put(c, new SimInventory(BoxSlots.inside(now)));
         }
         // Only a falling block can move, and only if it was just placed or its support just changed.
         if (blocks().gravity(now)) unsettled.add(c);
         Cell above = c.offset(0, 1, 0);
         String stateAbove = state(above);
         if (stateAbove != null && blocks().gravity(stateAbove)) unsettled.add(above);
+        if (BlockState.isAir(now)) hung.removeIf(f -> f.support().equals(c));
         scaffolds.changed(c, was, now);
         for (WorldChanges l : List.copyOf(listeners)) l.onChange(c, was, now);
         return this;
     }
 
-    /** A chest or furnace taken out of the world drops what it holds (a shulker box takes it along). */
+    /** A block that holds items and is taken out of the world drops them (a shulker box takes them along). */
     private void spill(Cell c, String was) {
-        SimInventory chest = containers.remove(c);
+        SimInventory chest = containers.remove(c), fixture = fixtures.remove(c);
+        signs.remove(c);
         SimFurnace furnace = furnaces.remove(c);
         if (dropMode != DropMode.ENTITIES) return;
         if (chest != null && !BlockState.name(was).endsWith("shulker_box")) drops.spill(physics(), c, chest);
+        if (fixture != null) drops.spill(physics(), c, fixture);
         if (furnace == null) return;
         var held = furnace.state();
         for (var slot : List.of(held.input(), held.fuel(), held.output())) {
@@ -244,6 +260,7 @@ public final class SimWorld implements WorldView, WorldFeed {
         if (defaults.apply(c) == null) cells.remove(c);
         else cells.put(c, null);
         containers.remove(c);
+        fixtures.remove(c);
         furnaces.remove(c);
         return this;
     }
@@ -260,7 +277,39 @@ public final class SimWorld implements WorldView, WorldFeed {
     @Override public WorldView world() { return this; }
 
     /** Who lives in the simulation this world is in: bodies, people, animals. Nobody without one. */
-    @Override public EntityView entities() { return living; }
+    @Override
+    public EntityView entities() {
+        return new EntityView() {
+            @Override public List<Entity> near(double x, double y, double z, double radius) { return living.near(x, y, z, radius); }
+
+            @Override
+            public List<Fixture> fixtures(Cell c) {
+                if (state(c) == null) return null;
+                return hung(c).stream().map(f -> f.cart() ? f.bare() : f).toList(); // a cart's load is not seen from outside
+            }
+        };
+    }
+
+    /** What hangs, stands or rides in the cell. */
+    public List<Fixture> hung(Cell c) {
+        return hung.stream().filter(f -> f.cell().equals(c)).toList();
+    }
+
+    /** {@code now} (null: nothing) in the place of {@code was} (null: nothing). */
+    public void hung(Fixture was, Fixture now) {
+        if (was != null) hung.remove(was);
+        if (now != null) hung.add(now);
+    }
+
+    /** The picture the next paintings show, whatever was asked for. */
+    public SimWorld picture(String variant) {
+        picture = variant;
+        return this;
+    }
+
+    String picture() {
+        return picture;
+    }
 
     void living(EntityView living) { this.living = living; }
 
@@ -296,6 +345,29 @@ public final class SimWorld implements WorldView, WorldFeed {
     /** The furnace, smoker or blast furnace at {@code c}, if the block there is one. */
     public Optional<SimFurnace> furnace(Cell c) {
         return Optional.ofNullable(furnaces.get(c));
+    }
+
+    /** What is written there; {@link SignText#BLANK} for a new sign and for anything else. */
+    public SignText sign(Cell c) {
+        return signs.getOrDefault(c, SignText.BLANK);
+    }
+
+    void sign(Cell c, SignText says) {
+        signs.put(c, says);
+    }
+
+    /** What each slot of the block holds, by slot; empty for one that has none. */
+    public List<SlotItem> inside(Cell c) {
+        SimInventory box = box(c);
+        return box == null ? List.of() : box.bySlot();
+    }
+
+    /** The slots of any block a hand fills (a furnace's as a copy: {@link SimFurnace#hold} puts it back); null for none. */
+    SimInventory box(Cell c) {
+        SimFurnace furnace = furnaces.get(c);
+        if (furnace != null) return furnace.box();
+        SimInventory chest = containers.get(c);
+        return chest != null ? chest : fixtures.get(c);
     }
 
     /** One tick of every furnace; a block that shows whether it burns follows. */

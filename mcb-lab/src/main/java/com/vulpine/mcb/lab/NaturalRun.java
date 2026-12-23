@@ -91,7 +91,7 @@ final class NaturalRun {
         tickLimit = request.get("tick_limit").getAsInt();
         mobs = request.get("mobs").getAsBoolean();
         showMarkers = request.has("show_markers") && request.get("show_markers").getAsBoolean();
-        kit = request.has("kit") ? LabKit.stacks(LabKit.stackSpecs(request.getAsJsonArray("kit"))) : null;
+        kit = request.has("kit") ? LabKit.stacks(LabKit.stackSpecs(request.getAsJsonArray("kit")), server.registryAccess()) : null;
         goalDy = goalDy(request);
         stallTicks = request.has("stall_ticks") ? request.get("stall_ticks").getAsInt() : 0;
         if (stallTicks != 0 && (stallTicks < 40 || stallTicks > 2400))

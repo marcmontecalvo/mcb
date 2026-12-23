@@ -1,0 +1,67 @@
+# Navigation and walks
+
+This page describes how a body gets from one place to another today, and the decisions behind it. Class-level contracts are in [`mcb-core/nav/API.md`](../mcb-core/nav/API.md), [`route/API.md`](../mcb-core/route/API.md) and [`reach/API.md`](../mcb-core/reach/API.md). Movement physics and measured numbers are in [MOVEMENT_RULES.md](MOVEMENT_RULES.md) and [MOVEMENT_MEASUREMENTS.md](MOVEMENT_MEASUREMENTS.md).
+
+## Goal
+
+A body plays alongside people. It has to arrive quickly, survive the trip, and cost little server time per bot. Bodies are server-side Carpet players. A language model may choose where a body goes, but it never chooses waypoints, and no model runs inside the movement loop.
+
+## Decisions
+
+- **Search.** Routes come from a deterministic A* search. The same world and request give the same route.
+- **Costs are game ticks.** Walking costs about 4.63 ticks per block, sprinting 3.56 and swimming 9.1. Flowing water costs 1.5 times still water. Breaking a block costs its real break time with the tool the body holds.
+- **One search covers every move.** Walking, breaking, placing, pillaring, bridging, gaps and drops compete in the same search, so the body digs only when digging is cheaper than walking around.
+- **Goals are sets.** A goal can be a cell, an area, or any stand from which one of several blocks can be reached (`Goal.StandOn`, `Near`, `Reach`, `ReachAny`). One search covers all the stands.
+- **Unknown space is allowed in a plan, not in a step.** An unloaded cell costs a penalty of 2.0. The route ends as a segment at the loaded edge, and the motor never steps into a cell it has not observed.
+- **Survival is part of the cost.** A fall costs 40 ticks per hit point and is refused if it would leave the body below 6 health. Diving has a breath budget with a reserve. The walk waits to heal or breathe when it has to.
+- **The mod is split.** `mcb-body` (port 8765) moves bodies and owns all per-tick movement and reflexes. `mcb-lab` (port 8768) scores any player and does not need the body.
+- **Baritone is a reference, not a dependency.** Its behavior is reimplemented, not copied, because it is LGPL-3.0. A class or constant that follows it carries a reference note. See [BARITONE_WEIGHTS_AND_MOVES_2026-10-30.md](BARITONE_WEIGHTS_AND_MOVES_2026-10-30.md).
+- **Comparisons use matched awareness.** Two planners are compared only when both know the same amount of the world.
+- **Abilities are always on.** There are no planner flags per task or per test.
+
+Baritone would be reconsidered as the motor only if MCB clearly lost a natural-terrain comparison at equal awareness and the gap did not close. In the November 1 comparison MCB finished 90 of 90 trips on three seeds, with a median time between 0.90 and 1.13 of Baritone's, so the rule did not apply.
+
+## How one walk runs
+
+1. A job asks its `Navigator` for a goal. It may restrict the walk with `WalkRules`; it cannot steer it.
+2. `Navigator.tick` runs before the motors. Planning is sliced at 10 ms per body per tick, so a long search never freezes the server.
+3. The search stops at 10,000 nodes when edits are allowed and 4,000 when only walking. The heuristic weight is 4 with edits and 1 without.
+4. The route is followed in segments, and the next segment is searched while the current one is walked.
+5. A partial route must bring the body at least 17.8 ticks closer, otherwise it is not taken.
+6. `redirect` gives a moving body a new goal without stopping it. Following a player uses this.
+
+Limits that apply to every walk:
+
+- At most 64 breaks and 64 placements, and a support stack of at most 3 blocks.
+- Gaps of 2 blocks when sprinting, 1 otherwise. Sprinting needs more than 6 food.
+- Cells that belong to another job are never edited.
+- Other bodies and stands claimed by them are costs, not walls. A claimed stand costs 200 ticks.
+- A cloud that hurts (dragon's breath) costs 40 ticks a step. One the plan did not know of on the next eight steps makes
+  the walk plan again. A body already in fire may walk out of it; no walk leads into fire.
+- The previous route is slightly cheaper, which stops the body switching between equal routes. An edge that failed in this walk is excluded; one that failed in an earlier walk costs more but stays possible.
+
+A walk that does not arrive ends with one reason: `unreachable`, `no_spot`, `no_progress`, `stuck`, `body_in_way`, `cells_taken`, `deadline`, `cancelled` or `refused`.
+
+## Terrain
+
+The planner reads the live world through `NavTerrain` and `WorldView`. An unloaded cell reads as unknown. No terrain snapshot is uploaded for planning.
+
+A body never stands in or on lava, fire, soul fire, cactus, berry bushes, magma, campfires, bubble columns or wither roses. Powder snow is walkable only in leather boots.
+
+## Water
+
+- A body leaves water only at a level exit, because vanilla does not let a player jump out one block above the surface.
+- Water is a valid landing for a drop.
+- Flowing water costs more, but the direction of the push is not modelled.
+- Keeping the head above water is a reflex and is always allowed.
+
+## Danger from mobs
+
+Mobs do not affect route choice today. `RoutePlanner` has terms for nearby hazards and mob avoidance, but walks pass neutral values for them. A body handles a hostile through the retreat reflex and through combat. Darkness is not priced either.
+
+## Not built yet
+
+- Launches, 3-block gaps and water-bucket landings: [marcmontecalvo/mcb#118](https://github.com/marcmontecalvo/mcb/issues/118).
+- Iron doors: [marcmontecalvo/mcb#113](https://github.com/marcmontecalvo/mcb/issues/113).
+- Teleport edges such as Waystones, and a chunk-level check that a far goal is reachable.
+- Open movement faults: [#90](https://github.com/marcmontecalvo/mcb/issues/90), [#89](https://github.com/marcmontecalvo/mcb/issues/89), [#54](https://github.com/marcmontecalvo/mcb/issues/54).

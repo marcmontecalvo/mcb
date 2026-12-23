@@ -4,8 +4,9 @@ package com.vulpine.mcb.body;
  * The off-hand shield in a melee fight (pure; the fight reads the world). A shield blocks only once it has been up
  * its block delay (5 ticks), and a raised one slows the body to a fifth, so it is raised when a melee mob will be in
  * reach before a late raise would be up, kept up while that holds, and dropped the tick a strike is ready in reach
- * (the strike comes first) or when nothing is close. A shield an axe disabled counts as none until its cooldown ends.
- * Docs: COMPANION_COMBAT_PLAN_2026-11-23.md section 15.
+ * (the strike comes first) or when nothing is close. A ravager's bite is the exception: it outweighs a strike, so the
+ * shield meets it (biteDue) and the strike comes in the opening after, while the ravager recovers or is stunned. A shield an axe disabled counts as none until its cooldown ends.
+ * Docs: docs/COMBAT.md, "Shields and armor".
  */
 final class ShieldLogic {
     private ShieldLogic() {}
@@ -19,10 +20,36 @@ final class ShieldLogic {
      * 0.83 blocks; a little more for the tick the hit is judged.
      */
     static final double MOB_REACH = 1.3;
+    /** Two of a ravager's bite intervals (20 ticks): braced this long with no bite, it cannot reach, so strike. */
+    static final int BRACE_TICKS = 40;
 
     /** Whether a melee mob `gap` blocks off, closing at `closing` blocks a tick, is in reach before a raise blocks. */
     static boolean threatened(double gap, double closing) {
         return gap - Math.max(0, closing) * RAISE_TICKS <= MOB_REACH;
+    }
+
+    /**
+     * Whether a ravager in reach is about to bite: not in the 10 ticks after its last bite, nor stunned. Its roar
+     * (as the stun ends) hits all round, so it counts. `braced`: ticks spent behind the shield since the last opening.
+     */
+    static boolean biteDue(int attackTick, int stunnedTick, int roarTick, int braced) {
+        return braced < BRACE_TICKS && stunnedTick == 0 && (roarTick > 0 || attackTick == 0);
+    }
+
+    /** A vex's thrust, blocks a tick each tick (Vex.VexMoveControl at speed 1). */
+    static final double VEX_THRUST = 0.05;
+
+    /**
+     * Whether a charging vex `gap` blocks off, closing at `closing` a tick, is on the body before a later raise
+     * blocks. It strikes on contact from any side, and two of its hits outweigh any strike given up to meet it.
+     */
+    static boolean chargeDue(double gap, double closing) {
+        return gap <= Math.max(0, closing) * RAISE_TICKS + VEX_THRUST * RAISE_TICKS * (RAISE_TICKS + 1) / 2;
+    }
+
+    /** Whether a ready strike goes now: not while a bite is due, which the shield meets first. */
+    static boolean strikes(boolean ready, boolean biteDue) {
+        return ready && !biteDue;
     }
 
     /**

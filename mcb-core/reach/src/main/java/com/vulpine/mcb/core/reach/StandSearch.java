@@ -60,7 +60,7 @@ final class StandSearch {
         List<Goal.Reach> left = new ArrayList<>();
         List<Goal.Reach> ungrounded = new ArrayList<>();
         for (Goal.Reach one : Spots.parts(goal)) {
-            if (one.purpose() == Goal.Purpose.PLACE) {
+            if (one.purpose() == Goal.Purpose.PLACE || one.purpose() == Goal.Purpose.HANG) {
                 visit(one, false);
                 continue;
             }

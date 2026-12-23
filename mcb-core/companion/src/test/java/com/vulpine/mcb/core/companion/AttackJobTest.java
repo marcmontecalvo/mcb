@@ -17,6 +17,7 @@ import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ScriptedBody;
 import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.combat.BossPlan;
 import com.vulpine.mcb.core.combat.DefensePolicy;
 import com.vulpine.mcb.core.combat.Directive;
 import com.vulpine.mcb.core.combat.Directive.Mode;
@@ -26,6 +27,7 @@ import com.vulpine.mcb.core.combat.TargetPicker.Person;
 import com.vulpine.mcb.core.combat.TeamBook;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.JobEvent;
+import com.vulpine.mcb.core.world.Armor;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.ArrayDeque;
@@ -321,6 +323,16 @@ class AttackJobTest {
     }
 
     @Test
+    void aTargetThatDiesAsTheFightRunsOutOfTimeIsKilledNotLost() {
+        seeAlex(3.5);
+        fights.add(new Fight(false, "timeout", new FightReport(1, true, null, 0, 0, 8.0, 8, 201, 14, "timeout")));
+        Map<String, Object> state = run(target("player", "Alex"));
+        assertEquals("DONE", rig.status());
+        assertEquals("killed", state.get("outcome"));
+        assertEquals(1, orders().size(), "nothing is shot at the dying body");
+    }
+
+    @Test
     void aPlayerWhoLoggedOutEndsTheJobLostAndACreativeOneInvulnerableWithoutAFight() {
         seeAlex(3.5);
         roster.clear();
@@ -404,6 +416,17 @@ class AttackJobTest {
         seeAlex(3.5);
         fights.add(fail("low_health", 3, 40));
         assertTally(run(target("player", "Alex")), "low_health", "Alex", 0, 3, 1);
+    }
+
+    @Test
+    void aFightLeftForAFoeThatClosedInPicksAgainAtOnce() {
+        rig.seen.add(foe("z1", ZOMBIE, 3.6));
+        fights.add(fail("pressed", 0, 5));
+        fights.add(kill());
+        rig.start(AttackJob.KIND, target("mob", ZOMBIE));
+        for (int i = 0; i < AttackJob.DEFEND_WAIT_TICKS && orders().size() < 2; i++) rig.tick();
+        assertEquals(2, orders().size(), "it must not stand waiting with a foe in its face");
+        assertTrue(walked().isEmpty());
     }
 
     @Test
@@ -793,6 +816,498 @@ class AttackJobTest {
         assertEquals("attacking", rig.state().get("stage"));
     }
 
+    private Map<String, Object> dragonOrder(double x) {
+        rig.seen.add(hurt("d1", M + "ender_dragon", x, 1.0));
+        bot.inventory(bowAndSword());
+        fights.add(kill());
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "ender_dragon"));
+        payload.put("boss", true);
+        return payload;
+    }
+
+    @Test
+    void aDragonAcrossTheIslandIsWaitedForNotLostAndNotWalkedAfter() {
+        rig.start(AttackJob.KIND, dragonOrder(80));
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("RUNNING", String.valueOf(rig.status()));
+        assertTrue(orders().isEmpty());
+        assertTrue(walked().isEmpty(), "a flying dragon comes back round by itself");
+    }
+
+    @Test
+    void aDragonInBowRangeIsShotFromWhereTheBodyStands() {
+        run(dragonOrder(45));
+        assertTrue(walked().isEmpty());
+        assertEquals(Style.SNIPE, orders().getFirst().tactic().style());
+        assertTrue(orders().getFirst().radius() >= 47, "the order must reach the dragon it names");
+    }
+
+    /** A body out by the rim of the End's island, the dragon {@code gap} blocks further along. */
+    private Map<String, Object> dragonFromTheRim(double gap) {
+        rig.dimension = "minecraft:the_end";
+        bot.pose(new Pose(55.5, 64, -24.5, 0, 0, true));
+        Map<String, Object> payload = dragonOrder(55.5 + gap);
+        return payload;
+    }
+
+    @Test
+    void withTheCrystalsDownTheBodyGoesBackToTheMiddleOfTheIsland() {
+        rig.start(AttackJob.KIND, dragonFromTheRim(80));
+        for (int i = 0; i < 5; i++) rig.tick();
+        assertEquals(1, walked().size());
+        Cell to = walked().getFirst().centre();
+        assertEquals(20, Math.hypot(to.x() + 0.5, to.z() + 0.5), 1.5, "near the portal the dragon circles, not on it");
+        assertTrue(to.x() > 0 && to.z() < 0, "on the body's own side");
+        assertTrue(orders().isEmpty());
+    }
+
+    @Test
+    void theWayBackToTheMiddleComesBeforeAShotFromTheRim() {
+        Map<String, Object> payload = dragonFromTheRim(10);
+        walksMoveTheBody(true);
+        run(payload);
+        List<String> ops = bot.calls().stream().map(c -> c.op()).filter(op -> op.equals("goTo") || op.equals("fight")).toList();
+        assertEquals(List.of("goTo", "fight"), ops, "a dragon that knocks the body about out there knocks it into the void");
+    }
+
+    @Test
+    void crystalsStillStandingAreShotBeforeTheWayBack() {
+        Map<String, Object> payload = dragonFromTheRim(30);
+        rig.seen.add(crystal("c1", 75));
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 5; i++) rig.tick();
+        assertEquals("c1", orders().getFirst().entity());
+    }
+
+    @Test
+    void aBodyThatCannotGetBackShootsFromWhereItStands() {
+        Map<String, Object> payload = dragonFromTheRim(30);
+        walksMoveTheBody(false);
+        run(payload);
+        assertEquals("d1", orders().getFirst().entity());
+        assertEquals(1, walked().size(), "not walked at again at once");
+    }
+
+    @Test
+    void aDragonOutsideTheEndHasNoIslandToGoBackTo() {
+        Map<String, Object> payload = dragonFromTheRim(30);
+        rig.dimension = "minecraft:overworld";
+        run(payload);
+        assertTrue(walked().isEmpty());
+    }
+
+    private static Entity crystal(String uuid, double x) {
+        return new Entity(uuid, M + "end_crystal", x, 90, 0.5, 2, 2, null, false, false, Set.of(), null, Armor.NONE,
+            Entity.HEALTH_UNKNOWN);
+    }
+
+    @Test
+    void theNearestEndCrystalIsShotBeforeTheDragonAndItsKillDoesNotEndTheFight() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.add(crystal("c-far", 40));
+        rig.seen.add(crystal("c-near", 20));
+        fights.add(kill());
+        fights.add(kill());
+        run(payload);
+        assertEquals(List.of("c-near", "c-far", "d1"), orders().stream().map(FightOrder::entity).toList());
+        assertEquals(Style.SNIPE, orders().getFirst().tactic().style());
+        assertTrue(walked().isEmpty());
+    }
+
+    @Test
+    void crystalsAreShotWhileTheDragonIsOutOfRange() {
+        Map<String, Object> payload = dragonOrder(80);
+        rig.seen.add(crystal("c1", 20));
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("RUNNING", String.valueOf(rig.status()));
+        assertEquals(List.of("c1"), orders().stream().map(FightOrder::entity).toList());
+    }
+
+    @Test
+    void aCrystalNoArrowReachesIsGivenUpAfterTheSecondFailureAndTheDragonIsFought() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.add(crystal("caged", 20));
+        fights.clear();
+        fights.add(fail("unreachable", 0, 40));
+        fights.add(fail("unreachable", 0, 40));
+        fights.add(kill());
+        run(payload);
+        assertEquals(List.of("caged", "caged", "d1"), orders().stream().map(FightOrder::entity).toList());
+        assertEquals(1, walked().size(), "one other stand is tried before the crystal is left alone");
+    }
+
+    @Test
+    void aCrystalHiddenByItsPillarIsShotFromAStandTowardTheIslandsMiddle() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.add(crystal("hidden", 42));
+        fights.clear();
+        fights.add(fail("unreachable", 0, 20));
+        fights.add(kill());
+        fights.add(kill());
+        run(payload);
+        assertEquals(List.of("goTo", "fight"), bot.calls().stream().map(c -> c.op())
+            .filter(op -> op.equals("goTo") || op.equals("fight")).skip(1).limit(2).toList());
+        double[] stand = BossPlan.crystalStand(42, 90, 0.5, 64);
+        assertEquals((int) Math.floor(stand[0]), walked().getFirst().centre().x());
+        assertEquals((int) Math.floor(stand[1]), walked().getFirst().centre().z());
+        assertEquals(64, walked().getFirst().centre().y(), "no ground is known there, so the body's own height is kept");
+    }
+
+    @Test
+    void theStandForACrystalIsOnTheGroundThereAndNotInsideTheHill() {
+        Map<String, Object> payload = dragonOrder(45);
+        double[] stand = BossPlan.crystalStand(42, 90, 0.5, 64);
+        int x = (int) Math.floor(stand[0]);
+        int z = (int) Math.floor(stand[1]);
+        for (int y = 55; y <= 67; y++) rig.world.set(new Cell(x, y, z), "minecraft:end_stone");
+        rig.seen.add(crystal("hidden", 42));
+        fights.clear();
+        fights.add(fail("unreachable", 0, 20));
+        fights.add(kill());
+        fights.add(kill());
+        run(payload);
+        assertEquals(new Cell(x, 68, z), walked().getFirst().centre());
+    }
+
+    /** Has a walk really move the body to where it was sent, or leave it where it is; fights answer from the queue. */
+    private void walksMoveTheBody(boolean arrives) {
+        bot.onCall(call -> {
+            ActionHandle h = call.handle();
+            if (call.op().equals("goTo")) {
+                Cell to = ((Goal.Near) call.args().getFirst()).centre();
+                if (arrives) bot.pose(new Pose(to.x() + 0.5, 64, to.z() + 0.5, 0, 0, true));
+                h.done("arrived");
+            } else if (call.op().equals("fight")) {
+                Fight f = fights.poll();
+                if (f == null) return;
+                if (f.ok()) h.done("", f.report());
+                else h.fail(f.reason(), "", f.report());
+            }
+        });
+    }
+
+    private static Entity crystal(String uuid, double x, double y) {
+        return new Entity(uuid, M + "end_crystal", x, y, 0.5, 2, 2, null, false, false, Set.of(), null, Armor.NONE,
+            Entity.HEALTH_UNKNOWN);
+    }
+
+    @Test
+    void aCrystalBesideTheBodyIsWalkedClearOfBeforeItIsShot() {
+        Map<String, Object> payload = dragonOrder(25);
+        rig.seen.add(crystal("beside", 3, 64));
+        fights.clear();
+        fights.add(kill());
+        fights.add(kill());
+        walksMoveTheBody(true);
+        run(payload);
+        assertEquals(1, walked().size());
+        Cell to = walked().getFirst().centre();
+        assertFalse(BossPlan.inBlast(Math.hypot(to.x() + 0.5 - 3, to.z())), "the walk ends out of the blast: " + to);
+        assertEquals(List.of("goTo", "fight", "fight"), bot.calls().stream().map(c -> c.op())
+            .filter(op -> op.equals("goTo") || op.equals("fight")).toList());
+        assertEquals("beside", orders().getFirst().entity());
+    }
+
+    @Test
+    void aCrystalAtASafeDistanceIsShotBeforeOneWhoseBlastWouldReachTheBody() {
+        Map<String, Object> payload = dragonOrder(25);
+        rig.seen.add(crystal("beside", 3, 64));
+        rig.seen.add(crystal("safe", 30, 64));
+        fights.clear();
+        fights.add(kill());
+        fights.add(kill());
+        fights.add(kill());
+        walksMoveTheBody(true);
+        run(payload);
+        assertEquals("safe", orders().getFirst().entity());
+        assertEquals("fight", bot.calls().stream().map(c -> c.op())
+            .filter(op -> op.equals("goTo") || op.equals("fight")).findFirst().orElseThrow());
+    }
+
+    @Test
+    void aCrystalTheBodyCannotGetClearOfIsLeftAloneAndTheDragonIsFought() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.add(crystal("beside", 3, 64));
+        fights.clear();
+        fights.add(kill());
+        walksMoveTheBody(false);
+        run(payload);
+        assertEquals(1, walked().size(), "one walk, not one after another");
+        assertEquals(List.of("d1"), orders().stream().map(FightOrder::entity).toList());
+    }
+
+    private static final String PICK = M + "iron_pickaxe", COBBLE = M + "cobblestone";
+
+    /** A crystal on a pillar at (12, 80, -40) with iron bars all round it, and a body that can build up to it. */
+    private Map<String, Object> cagedCrystal(Inventory carried) {
+        Map<String, Object> payload = dragonOrder(45);
+        bot.inventory(carried);
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                for (int y = 79; y <= 82; y++) {
+                    if (Math.abs(dx) == 2 || Math.abs(dz) == 2 || y == 82) rig.world.set(new Cell(12 + dx, y, -40 + dz), M + "iron_bars");
+                }
+            }
+        }
+        rig.seen.add(new Entity("caged", M + "end_crystal", 12.5, 80, -39.5, 2, 2, null, false, false, Set.of(), null, Armor.NONE,
+            Entity.HEALTH_UNKNOWN));
+        return payload;
+    }
+
+    private static Inventory climber() {
+        return new Inventory(Map.of(SWORD, 1, BOW, 1, ARROW, 64, PICK, 1, COBBLE, 64), 20, Map.of(), List.of(
+            new Inventory.Stack(0, SWORD, 1), new Inventory.Stack(1, BOW, 1), new Inventory.Stack(2, ARROW, 64),
+            new Inventory.Stack(3, PICK, 1), new Inventory.Stack(4, COBBLE, 64)));
+    }
+
+    /** Climbs, digs and walks work (or the climbs do not); returns the order things were done in. */
+    private List<String> openTheCage(Map<String, Object> payload, boolean climbs) {
+        List<String> done = new ArrayList<>();
+        bot.onCall(call -> {
+            ActionHandle h = call.handle();
+            switch (call.op()) {
+                case "goTo" -> {
+                    if (call.args().getFirst() instanceof Goal.StandOn up) {
+                        done.add("climb");
+                        Cell to = up.cells().first();
+                        assertEquals(new Cell(12, 79, -37), to, "beside the pillar, toward the island's middle");
+                        if (climbs) bot.pose(new Pose(to.x() + 0.5, to.y(), to.z() + 0.5, 0, 0, true));
+                        if (climbs) h.done("arrived"); else h.fail("no_path", "no way");
+                        return;
+                    }
+                    Cell to = ((Goal.Near) call.args().getFirst()).centre();
+                    done.add("walk");
+                    bot.pose(new Pose(to.x() + 0.5, 64, to.z() + 0.5, 0, 0, true));
+                    h.done("arrived");
+                }
+                case "breakBlock" -> {
+                    Cell bars = (Cell) call.args().getFirst();
+                    done.add("break " + bars.y());
+                    rig.world.set(bars, M + "air");
+                    h.done("");
+                }
+                case "fight" -> {
+                    FightOrder order = (FightOrder) call.args().getFirst();
+                    done.add("shoot " + order.entity());
+                    if (order.entity().equals("caged")) {
+                        Pose p = bot.pose();
+                        assertFalse(BossPlan.inBlast(Math.sqrt(Math.pow(p.x() - 12.5, 2) + Math.pow(p.y() - 80, 2) + Math.pow(p.z() + 39.5, 2))));
+                        assertEquals(12.5, p.x(), 1.0, "straight out from the gap");
+                    }
+                    h.done("", kill().report());
+                }
+                default -> { }
+            }
+        });
+        run(payload);
+        return done;
+    }
+
+    @Test
+    void aCrystalBehindBarsIsBuiltUpToOpenedAndShotFromTheGround() {
+        assertEquals(List.of("climb", "break 79", "break 80", "break 81", "walk", "shoot caged", "shoot d1"),
+            openTheCage(cagedCrystal(climber()), true));
+    }
+
+    @Test
+    void aCrystalAnArrowReachesIsShotBeforeTheOneBehindBars() {
+        Map<String, Object> payload = cagedCrystal(climber());
+        rig.seen.add(crystal("open", 30, 64));
+        assertEquals(List.of("shoot open", "climb"), openTheCage(payload, true).subList(0, 2));
+    }
+
+    @Test
+    void aCageTheBodyCannotClimbToIsLeftAfterTheSecondTry() {
+        assertEquals(List.of("climb", "climb", "shoot d1"), openTheCage(cagedCrystal(climber()), false));
+    }
+
+    @Test
+    void aBodyThatWouldNotSurviveTheFallFromTheCageShootsTheDragonInsteadOfClimbing() {
+        bot.vitals(new Vitals(8, 20, 20, 0));
+        assertEquals(List.of("shoot d1"), openTheCage(cagedCrystal(climber()), true));
+    }
+
+    @Test
+    void aHurtClimberEatsFirstAndThenClimbs() {
+        Map<String, Object> payload = cagedCrystal(new Inventory(Map.of(SWORD, 1, BOW, 1, ARROW, 64, PICK, 1, COBBLE, 64,
+            M + "cooked_beef", 8), 20, Map.of(), List.of(new Inventory.Stack(0, SWORD, 1), new Inventory.Stack(1, BOW, 1),
+            new Inventory.Stack(2, ARROW, 64), new Inventory.Stack(3, PICK, 1), new Inventory.Stack(4, COBBLE, 64),
+            new Inventory.Stack(5, M + "cooked_beef", 8))));
+        bot.vitals(new Vitals(8, 20, 10, 0));
+        List<String> ops = new ArrayList<>();
+        bot.onCall(call -> {
+            ops.add(call.op());
+            if (call.op().equals("eat")) bot.vitals(new Vitals(20, 20, 20, 5));
+            if (!call.op().equals("goTo")) call.handle().done("");
+        });
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 200 && !ops.contains("goTo"); i++) rig.tick();
+        assertEquals(List.of("eat", "goTo"), ops);
+    }
+
+    @Test
+    void aClimbTheBodyWasNotReadyForDoesNotCountAgainstTheCage() {
+        Map<String, Object> payload = cagedCrystal(climber());
+        int[] climbs = {0};
+        bot.onCall(call -> {
+            if (call.op().equals("goTo") && ++climbs[0] <= 3) call.handle().fail("cancelled", "settling");
+        });
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 200; i++) rig.tick();
+        assertEquals(4, climbs[0]);
+        assertTrue(orders().isEmpty(), "the cage is still being climbed to");
+    }
+
+    @Test
+    void aDragonThatPerchesWhileTheBodyIsAtACageWaitsUntilItsCrystalIsShot() {
+        Map<String, Object> payload = cagedCrystal(climber());
+        List<String> ops = new ArrayList<>();
+        bot.onCall(call -> {
+            ActionHandle h = call.handle();
+            if (call.op().equals("goTo") && call.args().getFirst() instanceof Goal.StandOn up) {
+                ops.add("climb");
+                Cell to = up.cells().first();
+                bot.pose(new Pose(to.x() + 0.5, to.y(), to.z() + 0.5, 0, 0, true));
+                rig.seen.removeIf(e -> e.uuid().equals("d1"));
+                rig.seen.add(perched(3));
+                h.done("arrived");
+            } else if (call.op().equals("breakBlock")) {
+                ops.add("break");
+                rig.world.set((Cell) call.args().getFirst(), M + "air");
+                h.done("");
+            } else {
+                ops.add(call.op());
+                if (!call.op().equals("goTo")) return;
+                Cell to = ((Goal.Near) call.args().getFirst()).centre();
+                bot.pose(new Pose(to.x() + 0.5, 64, to.z() + 0.5, 0, 0, true));
+                h.done("arrived");
+            }
+        });
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals(List.of("climb", "break", "break", "break", "goTo", "fight"), ops);
+        assertEquals("caged", orders().getFirst().entity());
+    }
+
+    @Test
+    void withoutAPickaxeOrBlocksTheCrystalBehindBarsIsLeftAloneAndNoArrowIsWasted() {
+        assertEquals(List.of("shoot d1"), openTheCage(cagedCrystal(bowAndSword()), true));
+    }
+
+    @Test
+    void aCrystalBeyondBowRangeIsWalkedTowardOnceAndNotForEver() {
+        Map<String, Object> payload = dragonOrder(80);
+        rig.seen.add(crystal("far", 90));
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("RUNNING", String.valueOf(rig.status()));
+        assertEquals(1, walked().size(), "the stand did not bring it in range: it is not walked to again");
+        assertTrue(orders().isEmpty());
+    }
+
+    @Test
+    void withNoBowNoCrystalIsWalkedToward() {
+        Map<String, Object> payload = dragonOrder(80);
+        rig.seen.add(crystal("far", 90));
+        bot.inventory(new Inventory(Map.of(SWORD, 1), 20, Map.of(), List.of(new Inventory.Stack(0, SWORD, 1))));
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertTrue(walked().isEmpty());
+    }
+
+    @Test
+    void withNoBowTheCrystalsAreLeftAlone() {
+        Map<String, Object> payload = dragonOrder(20);
+        rig.seen.add(crystal("c1", 20));
+        bot.inventory(new Inventory(Map.of(SWORD, 1), 20, Map.of(), List.of(new Inventory.Stack(0, SWORD, 1))));
+        run(payload);
+        assertEquals("d1", orders().getFirst().entity());
+    }
+
+    @Test
+    void aPerchedDragonIsWalkedToAndFoughtWithTheSword() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.clear();
+        rig.seen.add(new Entity("d1", M + "ender_dragon", 3, 64, 0.5, 0.6, 1.8, null, false, false,
+            Set.of(Entity.PERCHED), null, Armor.NONE, 1.0));
+        run(payload);
+        assertEquals(SWORD, orders().getFirst().weapon());
+        assertEquals(Style.MELEE, orders().getFirst().tactic().style());
+    }
+
+    private static Entity perched(double x) {
+        return new Entity("d1", M + "ender_dragon", x, 64, 0.5, 0.6, 1.8, null, false, false, Set.of(Entity.PERCHED), null,
+            Armor.NONE, 1.0);
+    }
+
+    @Test
+    void aPerchedDragonFarOffIsWalkedToTheReachOfItsHeadAndNoPearlIsThrownAtIt() {
+        Map<String, Object> payload = dragonOrder(45);
+        bot.inventory(new Inventory(Map.of(SWORD, 1, BOW, 1, ARROW, 64, PEARL, 8), 20, Map.of(), List.of(
+            new Inventory.Stack(0, SWORD, 1), new Inventory.Stack(1, BOW, 1), new Inventory.Stack(2, ARROW, 64),
+            new Inventory.Stack(3, PEARL, 8))));
+        rig.seen.clear();
+        rig.seen.add(perched(45));
+        bot.onCall(call -> { });
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 5; i++) rig.tick();
+        assertTrue(pearlHops().isEmpty(), "a pearl lands inside it");
+        assertEquals(BossPlan.PERCH_REACH, walked().getFirst().radius(), "its head and wings throw back whoever walks into it");
+    }
+
+    @Test
+    void thePerchedDragonTheSwordCannotReachIsNotWalkedInto() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.clear();
+        rig.seen.add(perched(14));
+        fights.clear();
+        fights.add(fail("unreachable", 0, 47));
+        fights.add(kill());
+        run(payload);
+        assertEquals(BossPlan.PERCH_REACH, walked().getFirst().radius());
+    }
+
+    @Test
+    void theWalkToAPerchedDragonStopsWhenItTakesOff() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.clear();
+        rig.seen.add(perched(45));
+        bot.onCall(call -> { });
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 20; i++) rig.tick();
+        assertEquals(1, walked().size());
+        assertTrue(orders().isEmpty());
+        rig.seen.clear();
+        rig.seen.add(hurt("d1", M + "ender_dragon", 45, 1.0));
+        for (int i = 0; i < 20; i++) rig.tick();
+        assertEquals(Style.SNIPE, orders().getFirst().tactic().style(), "it is shot again, not walked after");
+    }
+
+    @Test
+    void theWalkToAPerchedDragonStopsWhenTheBodyIsHurtOnTheWay() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.clear();
+        rig.seen.add(perched(45));
+        bot.onCall(call -> { });
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 20; i++) rig.tick();
+        bot.vitals(new Vitals(6, 20, 20, 0));
+        for (int i = 0; i < 20; i++) rig.tick();
+        assertEquals("recovering", rig.state().get("stage"));
+    }
+
+    @Test
+    void aFlyingDragonThatGotAwayIsNotWalkedAfter() {
+        Map<String, Object> payload = dragonOrder(45);
+        fights.clear();
+        fights.add(fail("unreachable", 0, 40));
+        fights.add(kill());
+        run(payload);
+        assertEquals(2, orders().size());
+        assertTrue(walked().isEmpty());
+    }
+
     @Test
     void aBossFightBrokenOffForHealthBacksAwayAndHealsInsteadOfEnding() {
         rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
@@ -809,6 +1324,24 @@ class AttackJobTest {
     }
 
     @Test
+    void aBossFighterHurtUnderFireReachesForTheGoldenAppleNotTheBeef() {
+        rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
+        bot.inventory(new Inventory(Map.of(SWORD, 1, BOW, 1, ARROW, 64, M + "golden_apple", 4, M + "cooked_beef", 8), 20,
+            Map.of(), List.of(new Inventory.Stack(0, SWORD, 1), new Inventory.Stack(1, BOW, 1),
+                new Inventory.Stack(2, ARROW, 64), new Inventory.Stack(3, M + "golden_apple", 4),
+                new Inventory.Stack(4, M + "cooked_beef", 8))));
+        bot.vitals(new Vitals(6, 20, 18, 0));
+        fights.add(kill());
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "wither"));
+        payload.put("boss", true);
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 10; i++) rig.tick();
+        var meals = bot.calls().stream().filter(c -> c.op().equals("eat")).toList();
+        assertFalse(meals.isEmpty());
+        assertEquals(M + "golden_apple", meals.getFirst().args().getFirst());
+    }
+
+    @Test
     void aRecoveredBossFighterGoesBackIn() {
         rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
         bot.inventory(bowAndSword());
@@ -822,6 +1355,71 @@ class AttackJobTest {
         for (int i = 0; i < 400; i++) rig.tick();
         assertEquals(1, orders().size());
         assertEquals(Style.SNIPE, orders().getFirst().tactic().style());
+    }
+
+    private void beatTheWitherWithered(Inventory.Stack... extra) {
+        rig.seen.add(hurt("w1", M + "wither", 8, 1.0));
+        Map<String, Integer> counts = new HashMap<>(Map.of(SWORD, 1, BOW, 1, ARROW, 64));
+        List<Inventory.Stack> stacks = new ArrayList<>(List.of(new Inventory.Stack(0, SWORD, 1),
+            new Inventory.Stack(1, BOW, 1), new Inventory.Stack(2, ARROW, 64)));
+        for (Inventory.Stack s : extra) {
+            counts.put(s.item(), s.count());
+            stacks.add(s);
+        }
+        bot.inventory(new Inventory(counts, 20, Map.of(), stacks));
+        bot.vitals(new Vitals(18, 20, 20, 0, List.of(new Vitals.Effect(M + "wither", 1, 800)), 0, 0));
+        fights.add(kill());
+        Map<String, Object> payload = new HashMap<>(target("mob", M + "wither"));
+        payload.put("boss", true);
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 300 && orders().isEmpty(); i++) rig.tick();
+        assertEquals(1, orders().size());
+        rig.seen.clear();
+    }
+
+    @Test
+    void aWonBossFightIsNotOverUntilTheWitheringIsCured() {
+        beatTheWitherWithered(new Inventory.Stack(3, M + "milk_bucket", 1));
+        for (int i = 0; i < 40; i++) rig.tick();
+        var drinks = bot.calls().stream().filter(c -> c.op().equals("drink")).toList();
+        assertFalse(drinks.isEmpty());
+        assertEquals("milk", drinks.getFirst().args().getFirst());
+        assertEquals("RUNNING", rig.status());
+        assertEquals("recovering", rig.state().get("stage"));
+        bot.vitals(Vitals.FULL);
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("DONE", rig.status());
+        assertEquals("killed", rig.state().get("outcome"));
+    }
+
+    @Test
+    void withNoMilkTheWinnerWaitsTheWitheringOut() {
+        beatTheWitherWithered();
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("RUNNING", rig.status());
+        bot.vitals(new Vitals(9, 20, 20, 0));
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("killed", rig.state().get("outcome"));
+    }
+
+    @Test
+    void aWinnerWhoDiesOfTheWitheringHasStillKilledTheBoss() {
+        beatTheWitherWithered();
+        for (int i = 0; i < 60; i++) rig.tick();
+        rig.hub.died("bot", "minecraft:wither");
+        assertEquals("DONE", rig.status());
+        assertEquals("killed", rig.state().get("outcome"));
+        assertEquals("died", steps().getLast().get("action"), "the death is on the record");
+        assertEquals(true, rig.state().get("died"), "and in the result");
+    }
+
+    @Test
+    void aWinnerWithNoWitheringIsDoneAtOnce() {
+        beatTheWitherWithered();
+        bot.vitals(Vitals.FULL);
+        for (int i = 0; i < 40; i++) rig.tick();
+        assertEquals("killed", rig.state().get("outcome"));
+        assertFalse(rig.state().containsKey("died"));
     }
 
     @Test
@@ -985,6 +1583,90 @@ class AttackJobTest {
         run(target("arena", "duel"));
         assertEquals("u-Ann", orders().getFirst().entity());
         assertTrue(orders().getFirst().allowPlayer());
+    }
+
+    private String firstTarget(boolean solo) {
+        views.add(new Match("running", 0, mob("near", "minecraft:zombie", 8.5), mob("taken", "minecraft:husk", 7.5)).with(
+            new MatchView.Participant("u-Bob", "Bob", null, true, new Point(1.5, 64, 0.5)),
+            new MatchView.Participant("u-bot", "bot", null, true, new Point(0.5, 64, 0.5))));
+        team.set(Map.of("coop", List.of("Bob", "bot")), "duel", "waves", "m1", solo ? List.of("coop") : List.of(), Map.of());
+        team.claim("Bob", "taken", "husk", "duel", rig.now);
+        bot.onCall(call -> {
+            call.handle().done("", kill().report());
+            views.clear();
+            views.add(new Match("won", 0));
+        });
+        run(target("arena", "duel"));
+        return orders().getFirst().entity();
+    }
+
+    @Test
+    void aSquadLeavesAMateTheFoeItHasTaken() {
+        assertEquals("near", firstTarget(false));
+    }
+
+    @Test
+    void aSoloTeamsBotTakesTheNearestWhoeverHasClaimedIt() {
+        assertEquals("taken", firstTarget(true));
+    }
+
+    /** The bot fights "a"; then Bob, with "b" on him, is near death. */
+    private void mateFallsDuringAFight(boolean solo) {
+        MatchView.Participant me = new MatchView.Participant("u-bot", "bot", null, true, new Point(0.5, 64, 0.5));
+        Match.Mob[] mobs = {mob("a", "minecraft:zombie", 5.5), mob("b", "minecraft:husk", 13.5)};
+        views.add(new Match("running", 0, mobs).with(me, new MatchView.Participant("u-Bob", "Bob", null, true, new Point(12.5, 64, 0.5))));
+        team.set(Map.of("coop", List.of("Bob", "bot")), "duel", "waves", "m1", solo ? List.of("coop") : List.of(), Map.of());
+        bot.onCall(call -> { });
+        rig.start(AttackJob.KIND, target("arena", "duel"));
+        rig.ticks(25);
+        assertEquals(List.of("a"), orders().stream().map(FightOrder::entity).toList(), "an unhurt mate breaks off nothing");
+        views.clear();
+        views.add(new Match("running", 0, mobs).with(me, new MatchView.Participant("u-Bob", "Bob", null, true, new Point(12.5, 64, 0.5), 6)));
+        rig.ticks(60);
+    }
+
+    @Test
+    void aFightIsBrokenOffOnceForAMateNearDeath() {
+        mateFallsDuringAFight(false);
+        assertEquals(List.of("a", "b"), orders().stream().map(FightOrder::entity).toList());
+        assertEquals(AttackJob.FIGHT_TICKS, orders().getLast().maxTicks());
+        assertEquals("RUNNING", rig.status());
+    }
+
+    /** A medic with splashes to spare fights a zombie; its mate Bob stands at {@code x} with {@code health}. */
+    private List<String> medicsOps(double x, double health) {
+        Inventory.Stack splash = new Inventory.Stack(3, "minecraft:splash_potion", 5, "minecraft:healing",
+            List.of(new Vitals.Effect("minecraft:instant_health", 0, 1)));
+        bot.inventory(new Inventory(Map.of(SWORD, 1, "minecraft:splash_potion", 5), 20, Map.of(), List.of(splash)));
+        MatchView.Participant me = new MatchView.Participant("u-bot", "bot", null, true, new Point(0.5, 64, 0.5));
+        Match.Mob zombie = mob("a", "minecraft:zombie", -9.5);
+        views.add(new Match("running", 0, zombie).with(me, new MatchView.Participant("u-Bob", "Bob", null, true, new Point(x, 64, 0.5))));
+        team.set(Map.of("coop", List.of("Bob", "bot")), "duel", "waves", "m1", List.of(), Map.of("bot", "medic"));
+        bot.onCall(call -> {
+            if (!"fight".equals(call.op())) call.handle().done("");
+        });
+        rig.start(AttackJob.KIND, target("arena", "duel"));
+        rig.ticks(15);
+        views.clear();
+        views.add(new Match("running", 0, zombie).with(me, new MatchView.Participant("u-Bob", "Bob", null, true, new Point(x, 64, 0.5), health)));
+        rig.ticks(40);
+        return bot.calls().stream().map(c -> c.op()).toList();
+    }
+
+    @Test
+    void theMedicBreaksOffToHealAMateInReachOnceTillThatShows() {
+        assertEquals(List.of("fight", "throwPotion", "fight"), medicsOps(4.5, 9));
+    }
+
+    @Test
+    void theMedicDoesNotBreakOffForASoreMate() {
+        assertEquals(List.of("fight"), medicsOps(4.5, 15));
+    }
+
+    @Test
+    void aSoloTeamsBotFightsOnWhateverHappensToItsMate() {
+        mateFallsDuringAFight(true);
+        assertEquals(List.of("a"), orders().stream().map(FightOrder::entity).toList());
     }
 
     /** The match lists players by name; the fleet's "default" body plays as MCBot, so the job asks for its name. */

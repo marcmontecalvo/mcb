@@ -9,10 +9,10 @@ import json
 import math
 import re
 from collections import Counter
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from mclab import nbt
+from mclab import block_data, entity_data, nbt
 
 AIR = "minecraft:air"
 _AIR_IDS = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
@@ -28,6 +28,11 @@ class Schematic:
     size: tuple[int, int, int]
     palette: tuple[str, ...]  # state strings, entry 0 is minecraft:air
     cells: tuple[int, ...]
+    # cell index -> what it holds, says or shows beyond its state (mclab.block_data)
+    data: dict[int, dict] = field(default_factory=dict)
+    # frames, paintings, stands and carts (mclab.entity_data)
+    entities: tuple[dict, ...] = ()
+    lost: tuple[dict, ...] = ()  # flags for what cannot be carried over
 
     def state_at(self, x: int, y: int, z: int) -> str:
         sx, sy, sz = self.size
@@ -98,7 +103,8 @@ def load_litematic(path) -> Schematic:
     version = root.get("Version")
     if version not in (5, 6, 7):
         raise ValueError(f"unsupported litematic version {version}")
-    regions = [_read_region(r) for r in root["Regions"].values()]
+    tags = list(root["Regions"].values())
+    regions = [_read_region(r) for r in tags]
     if not regions:
         raise ValueError("litematic has no regions")
     low = tuple(min(c[a] for c, *_ in regions) for a in range(3))
@@ -123,6 +129,25 @@ def load_litematic(path) -> Schematic:
                     n += 1
     if len(palette) > 0xFFFF:
         raise ValueError("palette too large for uint16 indices")
+    data, lost, entities, left = {}, Counter(), [], Counter()
+    for (corner, *_), tag in zip(regions, tags, strict=True):
+        origin = tuple(p - lo for p, lo in zip(_vec(tag["Position"]), low, strict=True))
+        placed, flags = entity_data.read_entities(
+            tag.get("Entities", []), origin, (sx, sy, sz), lambda c: palette[cells[c]]
+        )
+        entities += placed
+        for flag in flags:
+            left[(flag["state"], flag["reason"], flag["how"])] += flag["count"]
+        for tile in tag.get("TileEntities", []):  # from the region's lowest corner
+            x, y, z = (
+                t + c - lo for t, c, lo in zip(_vec(tile), corner, low, strict=True)
+            )
+            cell = (y * sz + z) * sx + x
+            entry, flags = block_data.read_tile(palette[cells[cell]], tile)
+            if entry:
+                data[cell] = entry
+            for flag in flags:
+                lost[(flag["state"], flag["reason"], flag["how"])] += flag["count"]
     meta = root.get("Metadata", {})
     return Schematic(
         name=meta.get("Name") or Path(path).stem,
@@ -131,6 +156,13 @@ def load_litematic(path) -> Schematic:
         size=(sx, sy, sz),
         palette=tuple(palette),
         cells=tuple(cells),
+        data=data,
+        entities=tuple(entities),
+        lost=tuple(
+            {"state": state, "count": n, "reason": reason, "how": how}
+            for flags in (lost, left)
+            for (state, reason, how), n in sorted(flags.items())
+        ),
     )
 
 
@@ -224,6 +256,10 @@ def upgrade_ids(schem: Schematic, blocks: dict) -> tuple[Schematic, dict[str, st
         remap.append(lookup.setdefault(state, len(palette)))
         if remap[-1] == len(palette):
             palette.append(state)
+    applies = {o: n for o, n in _RENAMED.items() if o not in blocks and n in blocks}
+    data = {c: block_data.rename_items(d, applies) for c, d in schem.data.items()}
+    entities = tuple(entity_data.rename_entity(e, applies) for e in schem.entities)
+    schem = replace(schem, data=data, entities=entities)
     if not renamed:
         return schem, {}
     cells = tuple(remap[c] for c in schem.cells)
@@ -294,7 +330,14 @@ def material_list(schem: Schematic, blocks_json: dict | None = None):
             materials[item] += per_cell * cells
         if flag:
             flags.append({"state": schem.palette[index], "count": cells, **flag})
-    return materials, flags
+    for data in schem.data.values():
+        materials.update(block_data.data_materials(data))
+        if "item" in data:  # placed from this one instead of a plain one
+            materials[data["item"]] += 1
+            materials[block_data.item_id(data["item"])] -= 1
+    for entity in schem.entities:
+        materials.update(entity_data.entity_materials(entity))
+    return +materials, flags + list(schem.lost)
 
 
 # ------------------------------------------------------------- build.json
@@ -305,7 +348,16 @@ def to_build_json(
 ) -> dict:
     materials, flags = material_list(schem, blocks_json)
     raw = b"".join(c.to_bytes(2, "little") for c in schem.cells)
-    extra = {"renamed": renamed} if renamed else {}
+    items: dict[str, int] = {}
+    data = block_data.pack(schem.data, items)
+    entities = entity_data.pack(schem.entities, items)
+    extra = {"items": list(items)} if data or entities else {}
+    if data:
+        extra["data"] = data
+    if entities:
+        extra["entities"] = entities
+    if renamed:
+        extra["renamed"] = renamed
     return {
         "schema": 1,
         "name": schem.name,
@@ -342,6 +394,8 @@ def from_build_json(data: dict) -> Schematic:
         size=(sx, sy, sz),
         palette=palette,
         cells=cells,
+        data=block_data.unpack(data, len(cells)),
+        entities=entity_data.unpack(data, len(cells)),
     )
 
 

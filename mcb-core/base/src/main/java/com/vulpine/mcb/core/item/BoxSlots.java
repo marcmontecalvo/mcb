@@ -25,18 +25,46 @@ public final class BoxSlots {
     }
 
     /**
+     * The slots of any block a hand puts items into (one half of a double chest counts its own); 0 for anything else.
+     * A furnace's third slot is its output, which takes nothing.
+     */
+    public static int inside(String state) {
+        if (of(state) > 0) return SINGLE;
+        String name = state == null ? "" : BlockState.name(state).substring("minecraft:".length());
+        return switch (name) {
+            case "dispenser", "dropper", "crafter" -> 9;
+            case "chiseled_bookshelf" -> 6;
+            case "hopper", "brewing_stand" -> 5;
+            case "furnace", "blast_furnace", "smoker" -> 3;
+            case "lectern", "jukebox", "decorated_pot" -> 1;
+            default -> name.endsWith("_shelf") ? 3 : 0;
+        };
+    }
+
+    /**
+     * Where the other half of a chest drawn as half a double one belongs, whatever stands there; empty for any other
+     * state. A left half joins clockwise of its facing, a right half counter-clockwise, as the game joins them.
+     */
+    public static Optional<Cell> partnerCell(Cell cell, String state) {
+        var block = BlockState.parse(state);
+        String type = block.property("type");
+        if (!block.name().endsWith("chest") || !"left".equals(type) && !"right".equals(type)) return Optional.empty();
+        int[] step = step(block.property("facing"), type.equals("left"));
+        return step == null ? Optional.empty() : Optional.of(cell.offset(step[0], 0, step[1]));
+    }
+
+    /**
      * Where the other half of the double chest at {@code cell} stands, when that half answers: the same
-     * block, facing the same way, of the other type. A left half joins clockwise of its facing, a right half
-     * counter-clockwise, as the game joins them.
+     * block, facing the same way, of the other type.
      */
     public static Optional<Cell> otherHalf(Cell cell, Function<Cell, String> states) {
         String state = states.apply(cell);
         if (state == null || BoxSlots.of(state) != 2 * SINGLE) return Optional.empty();
         var block = BlockState.parse(state);
         String type = block.property("type");
-        int[] step = step(block.property("facing"), type.equals("left"));
-        if (step == null) return Optional.empty();
-        Cell other = cell.offset(step[0], 0, step[1]);
+        Optional<Cell> belongs = partnerCell(cell, state);
+        if (belongs.isEmpty()) return belongs;
+        Cell other = belongs.get();
         String there = states.apply(other);
         if (there == null) return Optional.empty();
         var half = BlockState.parse(there);

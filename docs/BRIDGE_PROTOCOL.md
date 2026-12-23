@@ -2,8 +2,8 @@
 
 ## Split into mcb-body and mcb-lab (October 28, 2026)
 
-Section 0, step A of [the navigation direction](NAVIGATION_DIRECTION_2026-10-28.md)
-split the single `mclab` mod into two independent mods (decision D9). **This
+The single `mclab` mod was split into two independent mods
+(see [NAVIGATION.md](NAVIGATION.md#decisions)). **This
 section overrides the rest of this document where they conflict**; the sections
 below describe the single-mod bridge and remain accurate for everything not listed here.
 
@@ -70,68 +70,18 @@ one; `kit` with its own `player` serves that person instead). A `rejected` or
 send `REQUEST_BUDGET` (400) requests before it fails loudly; the companion host sets
 `budget = None`.
 
-## Development native route execution (Step B)
+## Walks
 
-**No Python code sends these operations any more, except `cancel_route`** (a walk is one
-`goto`, `docs/BODY_ACTION_OPS.md`). The Python planner, map upload and control profiles that
-sent them were deleted (`docs/migration/py_nav_delete_plan.md`); the Java side stays until
-stage S7 of that plan, and the rest of this section describes it. The Java body plans
-routes and executes movement and actions at START_SERVER_TICK. The body uses live position/velocity and fresh local sensor facts for motion. It does not import the
-lab or score itself. Legacy `/controls` timing, permission and qualification
-contracts are unchanged.
+The mod plans and executes a walk; a client sends one `goto`
+([BODY_ACTION_OPS.md](BODY_ACTION_OPS.md)) and reads how it ends. The per-step operations a Python
+planner once sent (`follow_route`, `follow_step`, `follow_gap`, `plan_route`, `planner_map` and the rest)
+are gone; old event logs still hold them, so the analysis scripts still read them.
 
-New authenticated body `/admin` operations use the existing identity and monotonic
-request sequence envelope:
+`cancel_route` takes no extra fields. It stops the walk, its edits and any gap jump, releases the
+inputs, and is acknowledged with `route_cancelled`.
 
-| Operation | Fields | Acknowledgement |
-| --- | --- | --- |
-| `follow_route` | `route_id`, `route` (2–32 `[x,y,z]` standing nodes), full `movement_policy`, `use_doors`, `climb_vines`; checked same-cell centering may also carry `center_only` and `arrival_radius` | `route_accepted` |
-| `follow_step` | `step_id`, `plan` (`source`, `target`, explicit `breaks`/`places`, `kind`, optional `exit`), full `terrain_policy` | `step_accepted` |
-| `follow_gap` | `gap_id`, gap `plan` (`source`, `target`), `movement_policy`, `use_doors`, `climb_vines` | `gap_accepted` |
-| `cancel_route` | no extra fields; cancels route, edits, gap and reflex inputs | `route_cancelled` |
-| `route_policy` | `use_doors`, `climb_vines`; latches development raw-control permissions when no native objective is active | `route_policy_accepted` |
-| `planner_map` | versioned `begin`, palette/section delta batches, `commit`, `abort`, `status`, or `reset` (only with no active plans) | `planner_map_accepted` with committed generation |
-| `planner_request` | ordered, checksummed compressed request frames for a plan too large for one HTTP message | `planner_request_accepted` |
-| `plan_route` | position or terrain mode, policy, endpoints and committed `map_generation`; large requests reference staged request data | `plan_accepted`, followed by a planner report |
-| `cancel_plan` | `plan_id` | `plan_cancelled` |
-
-Native objectives require a ready body spawned with `extended_observation: true`.
-Ordinary routes enforce adjacency, standing-height,
-diagonal and drop permissions. Gap objectives separately enforce known runway,
-level gap width, landing/headroom and sprint/food permission. Edits use real
-hotbar/aim/mine/use inputs; no world writes, fabricated item counts or teleport
-fallback exist. Body admission independently enforces edit shape, budgets,
-material allowlist and protected positions/blocks.
-
-State and extended-policy snapshots expose `route_follower`, `step_follower`,
-`gap_follower` and `reflex_follower`. They carry the accepted objective ID, progress,
-state and failure reason. A normal route/gap finishes with `done`; an edit finishes
-with `edits_ready`, **not** a committed move. Python requires freshly observed edit
-geometry plus the matching inventory debit adjusted for recorded pickups, then
-hands over the next movement step. Failure becomes `needs_replan`; missing facts
-never provide support or clearance. Progress/stop events stay in the body stream.
-
-Native per-tick sensing uses the configured awareness bounds and occlusion rules,
-never force-loads a chunk, and does not use lab fixture observations. A local
-threat reflex can choose a checked retreat from nearby observed hostiles, avoiding
-unknown terrain and deferring takeover while airborne. This is not a combat
-controller or the later survival cost model.
-
-Planning reads the selected memory-policy snapshot, including admitted historical
-geometry where enabled. Committed generations use immutable copy-on-write sections;
-absence is unknown. A plan captures its own door/vine permissions and does not
-change an executing route. Map compression and framing stay below the 16 KiB HTTP
-request cap. A lost commit acknowledgement is reconciled against the body's
-generation; other failed partial transfers abort and surface an error. If the
-generation cannot be reconciled, the next attempt resets the map only after all
-plans have stopped. The motor
-continues to validate fresh local geometry before moving or editing.
-
-An objective replacement releases old inputs and clears scheduled controls. Raw
-`/controls` cannot be mixed into an active native route/edit/gap/reflex. Explicit
-release, despawn, body loss and the existing two-second contact watchdog stop
-native execution as well. Heartbeats keep the external objective owner alive;
-Python/HTTP is outside the per-tick movement/action loop.
+`/state` shows the motors as `route_follower`, `step_follower` and `gap_follower`: the current order,
+its progress, its state and the reason it failed.
 
 ## Transport and thread boundary
 
@@ -381,7 +331,7 @@ their centre or the top of their box (`visible`), or always (`unoccluded`); dead
 not. `observation.awareness` is `{config, revision, sample_tick}`: `revision` is the
 episode, `sample_tick` the last tick the body sensed. The Oct 31 `sections-v1`
 transport and the 8/4 `visible_blocks` map are gone; `spawn` ignores a leftover
-`terrain_encoding` field. History: [AWARENESS_MODES.md](AWARENESS_MODES.md).
+`terrain_encoding` field.
 
 `policy_sample` records the observation each running server tick. Python records
 actions and apply times, errors and resources in JSONL and SQLite schema v1. A bounded 2304-record queue moves JSON
@@ -437,7 +387,7 @@ label it `supplementary_protocol_v1` separately from body mechanics attempts.
 ## Companion chat and player commands (Nov 23, 2026)
 
 Body-bridge additions for the companion track (see
-[COMPANION_LLM_PLAN_2026-11-23.md](COMPANION_LLM_PLAN_2026-11-23.md) section 6). All
+[COMPANION.md](COMPANION.md)). All
 events go through the same 2048-entry body event ring as every other body event
 (`phase: fabric_start`), recorded on the server thread; null values are left out.
 

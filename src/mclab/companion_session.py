@@ -6,7 +6,7 @@ the world: where it spawns (the position it was kept at, else ``spawn_point``, e
 world spawn), the respawn after a death and the line it says for it, the gear it puts
 on, the guard settings it was given, and every job's queue. Every method except ``say``
 and ``snapshot`` runs on the host's worker thread (the bridge has thread affinity).
-Docs: COMPANION_LLM_PLAN_2026-11-23.md, section 2; what moved to Java:
+Docs: COMPANION.md, "Parts"; what moved to Java:
 docs/migration/FIX_PARITY_MATRIX_2026-12-07.md.
 
 - Spawn: ``spawn`` carries no position. The mod fills it in and persists the spot, the
@@ -32,6 +32,7 @@ from pathlib import Path
 from mclab import companion_jobs, jobs_client, log_level, paths
 from mclab.awareness import Awareness
 from mclab.companion_body import (
+    BodyDied,
     CompanionBody,
     await_sampled_stream,
     open_bridge,
@@ -528,10 +529,15 @@ class Session:
 
     def finish(self, spec: JobSpec, snapshot: dict) -> dict:
         """What a job that ended with ``DONE`` gave (its intent's result), or the
-        ``JobFailed`` / ``BodyDied`` of its end."""
+        ``JobFailed`` / ``BodyDied`` of its end, carrying what it had done by then."""
         state = snapshot.get("state") or {}
-        why = companion_jobs.why_ended(spec.kind, snapshot["status"], state)
-        return spec.result(state, why, self._feet())
+        try:
+            why = companion_jobs.why_ended(spec.kind, snapshot["status"], state)
+            return spec.result(state, why, self._feet())
+        except (JobFailed, BodyDied) as ended:
+            if spec.spent is not None:
+                ended.result = spec.spent(state)
+            raise
 
     def set_log_level(self, level: str | None) -> dict:
         """Raise or lower this bot's logging (lab: full detail, live: lean) without a

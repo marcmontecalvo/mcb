@@ -1,0 +1,181 @@
+# Combat
+
+How a bot fights: which weapon and style it uses against each target, when it eats, drinks or runs,
+and how that is measured. The same rules serve self-defence, an ordered attack and an arena match.
+What has been proven is in [STATUS.md](STATUS.md), and what is next is in
+[ROADMAP.md](ROADMAP.md#combat-and-arena).
+
+| For | Read |
+|---|---|
+| When a bot defends itself, and the settings for it | [COMPANION.md](COMPANION.md#self-defence) |
+| The arenas and how to add one | [ARENAS.md](ARENAS.md) |
+| Matches, kits, the lobby and the arena server | [ARENA_RUNTIME.md](ARENA_RUNTIME.md), [LOBBY_MENU.md](LOBBY_MENU.md) |
+| Several bots fighting as a team | [TEAM_COORDINATION.md](TEAM_COORDINATION.md) |
+| Damage, cooldowns and enchantments in this game version | [COMBAT_MECHANICS_26.3.md](COMBAT_MECHANICS_26.3.md) |
+| What the body can do in a fight, move by move | [COMPANION_ABILITIES.md](COMPANION_ABILITIES.md), [design/COMBAT_ABILITIES_2026-12-18.md](design/COMBAT_ABILITIES_2026-12-18.md) |
+| The order in which mobs and bosses are taken on | [design/MOB_LADDER_2026-12-18.md](design/MOB_LADDER_2026-12-18.md) |
+
+## Principles
+
+These are the owner's decisions.
+
+- Each weapon is used properly. The bot never clicks as fast as it can: it waits for the cooldown and
+  takes the critical hit when there is one.
+- Each target gets its own method. Hunting an animal is not fighting a mob, and a creeper, a skeleton
+  and a zombie are not fought alike.
+- Walking away and escaping look different. A bot walks away from something that is not pressing it,
+  and sprint-jumps when it has to get out.
+- A mace is an opener. The bot smashes after a wind-charge launch or an elytra dive, then carries on
+  with a sword or an axe. It does not climb a ledge to drop from.
+- Every ability is always on. None is switched off for a task or a test.
+- Numbers come from the game's own code, collected in the mechanics page, not from a wiki.
+
+## Who decides what
+
+The `combat` unit in `mcb-core` decides, and knows nothing about the running game. The mod carries the
+decision out every tick, because a critical hit or a bow release cannot wait for anything slower.
+
+| Part | Classes |
+|---|---|
+| Whether to fight, walk away or escape | `Guard`, `GuardAction`, `DefensePolicy` |
+| The style and the weapon for a target | `Tactics`, `Profiles`, `Weapons` |
+| Which target an ordered fight takes next | `TargetPicker`, `Pursuit`, `FoeWeights`, `Tally` |
+| Food and potions | `UsePicker`, `Medic`, `Marks` |
+| Getting away: pearls, gliding, digging in | `Pearls`, `Glides`, `Burrow` |
+| Room for a mace smash | `Scene` |
+| What a team agrees on by itself | `Squad`, `TeamBook`, `MatchView` |
+| Team orders and boss fights | `Directive`, `BossPlan` |
+| Carrying it out in the mod | `CombatLogic`, `CritForecast`, `LanceLogic`, `ShieldLogic`, `GearLogic`, `EscapeLogic` |
+
+## Styles by target
+
+For each target the bot goes down a list of styles and takes the first one its kit and the place allow.
+The table is `Profiles`.
+
+| Target | Styles, in order |
+|---|---|
+| Zombie, husk, drowned, zombie villager, vindicator | smash, melee, shoot |
+| Spider, cave spider, hoglin, zoglin, piglin brute, wither skeleton, player | melee, smash, shoot |
+| Silverfish, endermite, slime, magma cube, witch | melee, shoot |
+| Breeze, vex | melee |
+| Evoker (taken before the others) | shoot, throw, melee |
+| Skeleton, stray, bogged, pillager, illusioner | shoot, throw, melee |
+| Creeper | shoot, spear charge, throw, hit and back off |
+| Ravager | smash, behind the shield, shoot, throw |
+| Phantom, blaze, ghast | shoot, throw |
+| Enderman | melee, and it is never looked at |
+| Warden, guardian, elder guardian, ender dragon, wither | never engaged in self-defence |
+| Anything else | an animal, so it is hunted |
+
+An animal is shot when there are arrows. Otherwise the bot picks the weapon that needs the fewest ticks,
+then the one that wears least, and never one about to break.
+
+In "melee", a spear with Lunge carried beside a sword or axe opens the fight: one jab from past a sword's reach carries the bot
+in, then the sword or axe takes over. It does so against players, and against a mob only when that costs no extra swing.
+
+## Choosing the weapon
+
+Weapons are ranked by what their hit does to this target: base damage, the enchantments that count
+against it (Smite on a zombie, not on a spider) and the armor it wears. The time to kill is the number of
+hits less one, times the weapon's cycle.
+
+- A trident is thrown only when it has Loyalty.
+- A bow counts only with arrows.
+- A smash needs a clear column above, must beat a plain swing, must not splash a teammate, and must not
+  risk a fall below the health floor if it misses.
+
+## Shields and armor
+
+`GearLogic` wears the best piece carried for each slot, judged against the kind of damage coming in,
+since each protection enchantment stops only its own kind. An equally good worn piece stays on. A shield
+goes in the off hand unless something that is not gear, such as a totem, is already there.
+
+A shield blocks five ticks after it is raised, and a raised one slows the body. So `ShieldLogic` raises it
+when a melee mob will be in reach before a later raise would work, and lowers it the tick a strike is
+ready. A ravager is the exception: its bite is met with the shield, and the strike comes in the opening
+after it. A charging vex is met the same way, bow in hand or not, unless a vindicator or another walker is near
+enough to hit the bot while it stands there.
+
+An evoker's fangs go through armor and shields, so `FangLogic` steps the bot off their line before they
+bite. When the foe a fight was for is dead and an evoker is still out of reach, the fight ends, so the
+bot takes its bow to the evoker instead of chasing it by hand.
+
+## Food and potions
+
+Before a fight, and between fights, `UsePicker` asks what the moment calls for. The first that applies
+wins:
+
+1. Put out a fire.
+2. Cure an effect. Milk is kept for withering.
+3. Heal at 10 health or less. With a foe within 6 blocks it is a splash on itself, a golden apple or a
+   drink. Farther off it is a drink, and with none within 16 blocks it is food.
+4. Eat at 6 food or less.
+5. Throw a harmful potion that breaks at least 5 blocks from the bot and 4.5 from a friend, and that is
+   worth it for the foes it reaches.
+6. Drink a buff while the foes are near but at least 7 blocks off.
+7. Eat to a full bar.
+
+## Escaping
+
+The bot walks away calmly from a single mob by day that is not pressing it. Otherwise it runs the
+`escape` operation, which sprint-jumps and steers every tick away from every hostile around it, including
+ones that appear on the way. It ends `clear` after 20 ticks with nothing within 16 blocks, or `cornered`, or
+`timeout`.
+
+**Water over its head.** A fight steers the body itself, so the runtime's own tread-water hold stands down while it runs.
+The fight therefore keeps the body afloat (`FightSwim`): in water it cannot stand in with its head out it holds jump through
+everything it does, shooting included, and where it would step at its target it swims there, or out onto a bank no higher
+than the water's top cell. Not covered: a roof over the water, where rising does not reach air.
+
+## Ordered fights
+
+An `attack` job names exactly one of a player, a kind of mob, or the nearest hostile. It can also name a
+weapon, which then decides the style, and say whether to start now or after the current job. It comes
+from `/mcb attack`, the control API, the MCP tool or chat.
+
+It ends `killed`, `lost`, `invulnerable`, `low_health` or cancelled, and reports the target, hits, damage
+and critical hits.
+
+- An ordered fight takes on mobs that self-defence would avoid.
+- Attacking a player needs the operator, or a player named in the configuration. Self-defence never
+  attacks a player, and a bot never targets itself.
+- A boss is fought only when `BossPlan` has a plan for it, which today means the wither and the ender
+  dragon. The bot keeps 16 blocks from a wither until it has finished building and its blast is over,
+  shoots it down to half health, then fights it in melee, because arrows no longer hurt it. The dragon's
+  end crystals go first, because they heal it: the bot walks to where each one can be shot from outside its
+  blast (14 blocks), with a high arc where the pillar's rim stops every low one, and for the two behind iron bars it builds up to the cage, breaks one side open, comes
+  down and shoots. Then it walks back to within 30 blocks of the island's middle, where the dragon circles and a
+  knock does not end in the void, shoots the dragon while it flies, takes the sword to it while it is perched
+  (from 10 blocks, where the head comes within reach; nearer, the head and wings throw it back),
+  and leaves its breath by the shortest way. It heals before a climb it would not survive falling from. The caged crystals need a pickaxe and enough blocks to climb with; without
+  them they are left.
+
+In an arena match the job hunts every mob in the bounds. See
+[the bot's hunt](ARENA_RUNTIME.md#the-bots-hunt).
+
+## Fighting as a team
+
+Bots of one team in an arena match agree on their foes without a word: `Squad` is a pure rule over the match
+status, so every bot that reads the same status gets the same answer. It names no target. It weighs foes, and
+the usual rules still apply, so an enemy in the bot's face always comes first. A team started with
+`--solo TEAM` skips all of this, and an order from the captain (other than `kite`) overrules it.
+
+- **Against players** the team calls one enemy: the one nearest the whole team, a hurt one before a healthy one.
+  The call moves only to an enemy that is clearly better.
+- **A mate at 10 health or less** with foes on it gets help from the nearest healthy mate. A bot checks this every
+  half second while it fights and breaks its fight off once for that mate.
+- **In a raid** a foe a mate is fighting counts as 1.8 times as far, so the team spreads out (`spread`, the default).
+  With roles, the vanguard prefers vindicators, ravagers and anything beside a mate; the strikers share one
+  evoker or witch; the medic throws healing at a mate at 12 or less within 5 blocks, regeneration at one at 16 or
+  less, and runs to a hurt one within 24. It keeps two healing splashes for itself.
+- `stack` and `kite` (the captain's to set) make foes far from the leader count as twice as far. They do not hold
+  the bots near the leader: that leash cost the old Python squad its tempo and was not ported.
+
+## Measuring a fight
+`scripts/combat-trial.py` runs one weapon against one target over and over on a test server and writes the
+result to `results/companion/trials/<stamp>.json`: win rate, time to kill, damage taken and critical hits.
+The operation under it is `trial`, in [BODY_ACTION_OPS.md](BODY_ACTION_OPS.md), and only an operator can
+call it. A plain trial refuses bosses.
+
+A combat change is compared with the same trials before and after. A result from one fight is not
+evidence, because the game's rolls differ each time.

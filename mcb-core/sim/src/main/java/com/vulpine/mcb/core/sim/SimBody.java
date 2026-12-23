@@ -16,6 +16,9 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.SignText;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.nav.GoToAction;
 import com.vulpine.mcb.core.nav.NavFacts;
 import com.vulpine.mcb.core.reach.Vec;
@@ -257,7 +260,8 @@ public final class SimBody implements Body {
         return begin(Op.BREAK);
     }
 
-    @Override public Action placeBlock(Cell c, String state) { return instant(() -> BodyOps.place(this, c, state)); }
+    @Override public Action placeBlock(Cell c, String state) { return instant(() -> BodyOps.place(this, c, state, null)); }
+    @Override public Action placeBlock(Cell c, String state, String item) { return instant(() -> BodyOps.place(this, c, state, item)); }
 
     @Override public Action useBlock(Cell c, String item) { return instant(() -> BodyOps.use(this, c, item)); }
 
@@ -265,6 +269,12 @@ public final class SimBody implements Body {
     public Action container(Cell c, ContainerOp containerOp, Map<String, Integer> moved) {
         return instant(() -> BodyOps.container(this, c, containerOp, moved));
     }
+
+    @Override public Action fill(Cell c, List<SlotItem> slots) { return instant(() -> BodyOps.fill(this, c, slots)); }
+
+    @Override public Action furnish(Fixture want) { return instant(() -> Furnish.run(this, want)); }
+
+    @Override public Action write(Cell c, boolean front, SignText text) { return instant(() -> BodyOps.write(this, c, front, text)); }
 
     @Override public Action craft(String recipe, int times, Cell table) { return instant(() -> BodyOps.craft(this, recipe, times, table)); }
     @Override public Action craft(String recipe, int times, Cell table, Map<String, Integer> uses) { return instant(() -> BodyOps.craft(this, recipe, times, table, uses)); }

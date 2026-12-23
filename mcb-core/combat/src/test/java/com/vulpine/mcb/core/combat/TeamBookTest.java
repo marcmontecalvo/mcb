@@ -145,6 +145,19 @@ class TeamBookTest {
     }
 
     @Test
+    void aSquadIsBriefedFromTheBookAndASoloTeamIsNot() {
+        book.set(Map.of("red", List.of("Ann", "Bob"), "blue", List.of("Cat", "Dan")), "duel", "waves", "m1", List.of("blue"),
+                Map.of("Ann", "vanguard"));
+        assertNull(book.brief("Cat", 0), "a solo team");
+        assertNull(book.brief("stranger", 0));
+        assertEquals(new Squad.Brief(Map.of("ann", "vanguard"), null, null, null, Map.of()), book.brief("ann", 0));
+        book.strategy("red", "stack", "evoker", "bob", "captain");
+        book.claim("Bob", "u1", "zombie", "duel", 5);
+        assertEquals(new Squad.Brief(Map.of("ann", "vanguard"), "stack", "minecraft:evoker", "Bob", Map.of("Bob", "u1")),
+                book.brief("Ann", 6));
+    }
+
+    @Test
     void strategyIsValidatedAndRecorded() {
         redBlue();
         assertNull(book.strategy("red"));

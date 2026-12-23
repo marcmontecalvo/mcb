@@ -29,7 +29,7 @@ Writes results/companion/trials/<UTC stamp>.json: every trial, the per-cell
 ``summary`` (kill rate, time-to-kill spread, health left, hits, crit rate, flees,
 ends, failures; per crew: wins, ttk median and p90, deaths, damage taken) and the
 ``regressions`` against --baseline. Prints the summary table and `TRIALS <path>` at
-the end. Docs: docs/COMPANION_COMBAT_PLAN_2026-11-23.md section 5.
+the end. Docs: docs/COMBAT.md, "Measuring a fight".
 
 The mob ladder (docs/design/MOB_LADDER_2026-12-18.md section 5): a crew of 1, 2, 4 or
 8 bots fights the mob, one cell per crew size, merged into the ladder file

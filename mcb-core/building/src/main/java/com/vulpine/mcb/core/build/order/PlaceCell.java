@@ -23,7 +23,7 @@ import java.util.Map;
  */
 public record PlaceCell(Cell cell, String state, String target, Map<String, Integer> cost, ItemCount item, Zone zone,
                         GateReason gate, PlaceStatus status, boolean structure, boolean detail, boolean door,
-                        boolean glazing, boolean fluid, boolean groundSupported, boolean insideCorner,
+                        boolean glazing, boolean groundSupported, boolean insideCorner,
                         boolean shortOfStock, boolean deferred, boolean glazingHeld, boolean sealedBlocker,
                         boolean pendingBelow) {
     /** Every rule that does not depend on a worker's position passes. */

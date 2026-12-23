@@ -363,8 +363,8 @@ def lunge_rows(bridge):
     """The spear's Lunge on the jab, against a husk that fights back (``fight`` op, poke style, lone spear).
 
     far: the husk stands 9 blocks off; the push must close the gap in a chain, a blow must land, the body live.
-    close: a level 3 spear against a husk 3 blocks off, where a push would carry the body through it: the push is
-    held back (``lunges_held``), the body keeps its band, and the husk is still killed or hurt, the body alive.
+    close: a level 3 spear against a husk 3 blocks off, inside the push's carry: the body jabs anyway (``lunges``;
+    only a creeper holds a push back), and the husk is killed or hurt, the body alive.
     """
     rows = []
     for case, level, mob_x in (("far", 2, 9), ("close", 3, 3)):
@@ -406,15 +406,12 @@ def lunge_rows(bridge):
                 pass
         landed = (got.get("hits", 0) or 0) >= 1 or (got.get("damage", 0) or 0) > 0
         alive = got.get("health", 20) > 0
-        if case == "far":
-            ok = (
-                got["type"] == "fight_done"
-                and alive
-                and landed
-                and got.get("lunges", 0) >= 1
-            )
-        else:
-            ok = got["type"] == "fight_done" and alive and landed
+        ok = (
+            got["type"] == "fight_done"
+            and alive
+            and landed
+            and got.get("lunges", 0) >= 1
+        )
         rows.append(
             {
                 "case": name,

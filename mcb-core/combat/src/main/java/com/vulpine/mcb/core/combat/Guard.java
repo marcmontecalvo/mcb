@@ -85,12 +85,14 @@ public final class Guard {
      * @param loyal a carried trident has Loyalty: it is thrown, and comes back
      * @param scene what a wind-charge smash needs that does not depend on the foe ({@link Scenes#base}); {@link Scene#NONE} for none
      * @param glide wings and sky for a glide-boost escape ({@link Glides}); {@link Glides.Setup#NONE} for none
+     * @param fought uuids lately fought: one that makes more foes while it lives (an evoker) is not let go at the threat radius
      */
     public record Situation(Vitals vitals, Point position, List<Sighting> seen, Inventory inventory, String name, Point base,
                             List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,
-                            boolean loyal, Scene scene, Glides.Setup glide) {
+                            boolean loyal, Scene scene, Glides.Setup glide, Set<String> fought) {
         public Situation {
             glide = glide == null ? Glides.Setup.NONE : glide;
+            fought = fought == null ? Set.of() : Set.copyOf(fought);
         }
 
         /** A situation whose body has no glide setup. */
@@ -98,7 +100,7 @@ public final class Guard {
                          List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,
                          boolean loyal, Scene scene) {
             this(vitals, position, seen, inventory, name, base, baseWeapons, canBurrow, night, canHeal, outOfReach, loyal, scene,
-                    Glides.Setup.NONE);
+                    Glides.Setup.NONE, Set.of());
         }
     }
 
@@ -108,6 +110,15 @@ public final class Guard {
      * backs off to while the mob still comes.
      */
     public static List<Threat> threats(List<Sighting> seen, Point position, DefensePolicy policy, Inventory inventory, boolean loyal) {
+        return threats(seen, position, policy, inventory, loyal, Set.of());
+    }
+
+    /**
+     * The threats, with a summoner already fought ({@link Profiles#first}) kept as far as a fight reaches: it backs off
+     * and sends the next vexes, so out of the threat radius is not over.
+     */
+    public static List<Threat> threats(List<Sighting> seen, Point position, DefensePolicy policy, Inventory inventory, boolean loyal,
+                                       Set<String> fought) {
         List<Threat> out = new ArrayList<>();
         Map<Foe, Boolean> shoots = new HashMap<>();
         for (Sighting e : seen) {
@@ -116,6 +127,7 @@ public final class Guard {
             double d = e.at().dist(position);
             double limit = policy.threatRadius();
             if (ARCHERS.contains(e.type())) limit = Math.max(limit, ARCHER_RANGE);
+            if (Profiles.first(e.type()) && fought.contains(String.valueOf(e.uuid()))) limit = Math.max(limit, FIGHT_RADIUS_MAX);
             if (d > limit && !inventory.counts().isEmpty()) {
                 boolean ranged = shoots.computeIfAbsent(e.foe(), f -> {
                     Tactic tactic = Tactics.tactic(f, inventory, loyal).tactic();
@@ -163,6 +175,8 @@ public final class Guard {
 
     /** Blocks per tick a zombie-speed chaser (vanilla 0.23 attribute, about 4.3 blocks a second) covers. */
     static final double CHASE_PACE = 4.317 / 20.0;
+    /** Ticks to dig a hole three deep and lid it, measured live. */
+    static final double DIG_TICKS = 55.0;
 
     /**
      * A run away: a held ender pearl is thrown when the nearest threat keeps up and the throw gains ground
@@ -181,12 +195,13 @@ public final class Guard {
     }
 
     public static GuardAction decide(Situation s, DefensePolicy policy) {
-        List<Threat> seen = threats(s.seen(), s.position(), policy, s.inventory(), s.loyal());
+        boolean low = s.vitals().health() <= policy.floorHealth();
+        // a hurt body that got away from the summoner stays away
+        List<Threat> seen = threats(s.seen(), s.position(), policy, s.inventory(), s.loyal(), low ? Set.of() : s.fought());
         if (seen.isEmpty()) return GuardAction.of(Kind.NONE, "no threat near", null, List.of());
         List<Ally> friends = allies(s.seen(), s.name(), s.position(), policy);
         Ally ally = friends.isEmpty() ? null : friends.get(0);
         Point base = s.base() != null && s.base().dist(s.position()) <= policy.baseRadius() ? s.base() : null;
-        boolean low = s.vitals().health() <= policy.floorHealth();
         String near = a(seen.get(0)) + " near";  // every reason says what the bot reacts to
         List<Point> mates = friends.stream().map(Ally::position).toList();  // the smash'"'"'s splash would hurt them
 
@@ -194,7 +209,11 @@ public final class Guard {
             String hurt = "hurt, " + near;
             if (ally != null) return GuardAction.of(Kind.REGROUP, hurt + ": staying with " + ally.name(), ally.position(), seen);
             if (base != null) return GuardAction.of(Kind.SHELTER, hurt + ": going home", base, seen);
-            if (s.canBurrow() && (s.night() || s.canHeal())) return GuardAction.of(Kind.BURROW, hurt + ": hiding in a hole", null, seen);
+            if (s.canBurrow() && (s.night() || s.canHeal())) {
+                Threat spoiler = seen.stream().filter(Guard::spoilsDigging).findFirst().orElse(null);
+                if (spoiler == null) return GuardAction.of(Kind.BURROW, hurt + ": hiding in a hole", null, seen);
+                return escape(s, policy, seen, "hurt, " + a(spoiler) + " too close to dig in: running");
+            }
             return escape(s, policy, seen, hurt + " and nowhere to hide: running");
         }
 
@@ -204,6 +223,8 @@ public final class Guard {
 
         Threat target = null;
         Plan plan = null;
+        Threat presser = null;
+        Plan pressing = null;
         for (Threat t : seen) {
             Plan p = Tactics.tactic(t.foe(), s.inventory(), s.loyal(), s.scene().at(t.position(), mates));
             if (p.avoids()) continue;
@@ -212,6 +233,15 @@ public final class Guard {
                 target = t;
                 plan = p;
             }
+            if (presser == null && presses(t)) {
+                presser = t;
+                pressing = p;
+            }
+        }
+        // Any mob on the bot holds it, not only the nearest: a vex nearer still must not hide the axe behind it.
+        if (target != null && presser != null && Profiles.first(target.type()) && heldBy(presser, target)) {
+            target = presser;
+            plan = pressing;
         }
         if (target != null) {
             return new GuardAction(Kind.FIGHT, "fighting the " + name(target.type()) + (ally != null ? " beside " + ally.name() : ""),
@@ -264,5 +294,31 @@ public final class Guard {
     private static String a(Threat t) {
         String n = name(t.type());
         return ("aeiou".indexOf(n.charAt(0)) >= 0 ? "an " : "a ") + n;
+    }
+
+    /**
+     * Whether the foe reaches the body before its hole is dug and lidded, and running helps: a vex flies through the
+     * blocks, so no hole keeps it out, and a walker the body cannot outrun is no worse at the hole than on the run.
+     */
+    static boolean spoilsDigging(Threat t) {
+        if (t.type().equals(M + "vex")) return true;
+        if (!Profiles.MELEE.contains(t.type()) && !t.type().equals(CREEPER)) return false;
+        double pace = Profiles.pace(t.type());
+        return pace < Pursuit.SPRINT_SPEED / 20.0 && t.distance() < digRoom(t.type());
+    }
+
+    /** How far off a walker must be for the body to finish a hole before it arrives. */
+    static double digRoom(String type) {
+        return Profiles.pace(type) * DIG_TICKS + 1.0;
+    }
+
+    /** Whether the foe is on the body hand to hand, near enough to land its blows while the body aims elsewhere. */
+    private static boolean presses(Threat t) {
+        return Profiles.presses(t.type()) && t.distance() <= Profiles.pressRange(t.type());
+    }
+
+    /** Whether a pressing foe is fought before the other one: the other is out of the body's own reach. */
+    private static boolean heldBy(Threat presser, Threat other) {
+        return presses(presser) && other.distance() > TargetPicker.MELEE_PRESS;
     }
 }

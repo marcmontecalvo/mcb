@@ -67,6 +67,33 @@ public final class Profiles {
     public static final Set<String> MELEE = names("zombie husk drowned zombie_villager vindicator ravager piglin_brute "
             + "wither_skeleton zombified_piglin spider cave_spider silverfish endermite hoglin zoglin vex slime magma_cube "
             + "enderman piglin");
+    /** Melee mobs whose one hit costs so much that they are met before they are in reach (see {@link #pressRange}). */
+    public static final Set<String> HEAVY = names("vindicator ravager piglin_brute hoglin");
+
+    /** Melee mobs that hit for about a quarter of a full health bar through iron armour. */
+    private static final Set<String> HARD = names("vex wither_skeleton enderman piglin zombified_piglin zoglin");
+
+    /** Movement speed attributes read from the game (an angry enderman's and zombified piglin's include the boost). */
+    private static final Map<String, Double> SPEED = Map.ofEntries(
+            Map.entry(M + "zombie", 0.23), Map.entry(M + "husk", 0.23), Map.entry(M + "drowned", 0.23),
+            Map.entry(M + "zombie_villager", 0.23), Map.entry(M + "zombified_piglin", 0.28), Map.entry(M + "vindicator", 0.35),
+            Map.entry(M + "piglin_brute", 0.35), Map.entry(M + "piglin", 0.35), Map.entry(M + "ravager", 0.3),
+            Map.entry(M + "spider", 0.3), Map.entry(M + "cave_spider", 0.3), Map.entry(M + "hoglin", 0.3),
+            Map.entry(M + "zoglin", 0.3), Map.entry(M + "enderman", 0.45));
+    private static final double DEFAULT_SPEED = 0.25;
+
+    /** How fast a mob closes on foot over flat ground, in blocks per tick. */
+    public static double pace(String type) {
+        double speed = SPEED.getOrDefault(type, DEFAULT_SPEED);
+        return speed * speed / 0.454;
+    }
+
+    /** About what one melee hit of this mob costs a body in iron armour on hard; 0 for anything that is not {@link #MELEE}. */
+    public static double blow(String type) {
+        if (!MELEE.contains(type)) return 0;
+        return HEAVY.contains(type) ? 10 : HARD.contains(type) ? 5 : 2.5;
+    }
+
     /** Mobs that hurt from range and keep their distance. */
     public static final Set<String> ARCHERS = names("pillager skeleton stray bogged witch blaze ghast illusioner breeze");
     /** Mobs a fire resistance potion is drunk against. */
@@ -156,6 +183,24 @@ public final class Profiles {
 
     public static boolean first(String type) {
         return of(type).first();
+    }
+
+    /**
+     * Whether a mob of this type at arm's length is dealt with before a foe further off: one that fights hand to hand
+     * and stays there. A vex does not count: it flits in and out, and only its evoker's death stops them coming.
+     */
+    public static boolean presses(String type) {
+        return MELEE.contains(type) && !(M + "vex").equals(type);
+    }
+
+    /**
+     * How near a mob that {@link #presses} takes the fight from a foe further off: hand to hand for most, a second of
+     * its run sooner for a {@link #HEAVY} one, so the body has turned and drawn its blade before the first blow. 0 for
+     * a mob that never does.
+     */
+    public static double pressRange(String type) {
+        if (!presses(type)) return 0;
+        return HEAVY.contains(type) ? 6.0 : TargetPicker.MELEE_PRESS;
     }
 
     /** Max health of a mob fought in melee; one not listed is taken as a zombie's. */

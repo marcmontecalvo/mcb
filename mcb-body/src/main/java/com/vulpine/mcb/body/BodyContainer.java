@@ -1,10 +1,10 @@
 package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.item.ItemKey;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ContainerInput;
@@ -12,6 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -43,13 +44,8 @@ final class BodyContainer {
         BodyBuild.checkPermission(player, pos);
         StrikeSlot.unholdScaffold(player);
         var hit = BodyBuild.nearestHit(player, pos); // out_of_reach / no_line_of_sight
-        boolean sneaking = player.isShiftKeyDown();
-        player.setShiftKeyDown(false);
-        try {
-            level.getBlockState(pos).useWithoutItem(level, player, hit);
-        } finally { player.setShiftKeyDown(sneaking); }
+        open(player, pos, hit);
         var menu = player.containerMenu;
-        if (menu == player.inventoryMenu) throw new BodyActions.Fail("cannot_open");
         var moved = new ArrayList<Map<String, Object>>();
         int boxSlots = menu.slots.size() - PLAYER_SLOTS;
         try {
@@ -63,12 +59,22 @@ final class BodyContainer {
             var out = new LinkedHashMap<String, Object>();
             out.put("pos", List.of(pos.getX(), pos.getY(), pos.getZ()));
             out.put("moved", moved.stream().filter(m -> (int) m.get("count") > 0).toList());
-            out.put("contents", contents(menu, boxSlots));
+            out.put("contents", contents(player, menu, boxSlots));
             return out;
         } finally {
-            try { eyes.saw(cell, ServerCrews.totals(contents(menu, boxSlots))); }
+            try { eyes.saw(cell, ServerCrews.totals(contents(player, menu, boxSlots))); }
             finally { player.closeContainer(); }
         }
+    }
+
+    /** Opens the block's menu as a use of it with nothing in mind does; cannot_open when it shows none. */
+    static void open(ServerPlayer player, BlockPos pos, BlockHitResult hit) {
+        boolean sneaking = player.isShiftKeyDown();
+        player.setShiftKeyDown(false);
+        try {
+            player.level().getBlockState(pos).useWithoutItem(player.level(), player, hit);
+        } finally { player.setShiftKeyDown(sneaking); }
+        if (player.containerMenu == player.inventoryMenu) throw new BodyActions.Fail("cannot_open");
     }
 
     static List<ActionLogic.Stack> requested(JsonObject request) {
@@ -78,8 +84,7 @@ final class BodyContainer {
             var entry = element.getAsJsonObject();
             String item = entry.get("item").getAsString();
             int count = entry.get("count").getAsInt();
-            var id = Identifier.tryParse(item);
-            if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) throw new BodyActions.Fail("unknown_item");
+            if (!BodyActions.known(item)) throw new BodyActions.Fail("unknown_item");
             if (count < 1 || count > 2304) throw new BodyActions.Fail("invalid_count");
             out.add(new ActionLogic.Stack(item, count));
         }
@@ -105,10 +110,29 @@ final class BodyContainer {
         return out;
     }
 
-    private static int total(AbstractContainerMenu menu, int from, int to, String item) {
+    /** How many the slots hold of what an {@link ItemKey} asks for: any stack of a plain id, only its own of an exact one. */
+    private static int total(ServerPlayer player, AbstractContainerMenu menu, int from, int to, String item) {
         int n = 0;
-        for (int i = from; i < to; i++) { var s = menu.getSlot(i).getItem(); if (!s.isEmpty() && itemId(s).equals(item)) n += s.getCount(); }
+        for (int i = from; i < to; i++) {
+            var s = menu.getSlot(i).getItem();
+            if (!s.isEmpty() && ItemKey.serves(ItemKeys.key(s, player.registryAccess()), item)) n += s.getCount();
+        }
         return n;
+    }
+
+    /** The slots that serve {@code item}, those that hold exactly it first. */
+    private static List<Integer> sources(ServerPlayer player, AbstractContainerMenu menu, int from, int to, String item) {
+        var own = new ArrayList<Integer>();
+        var others = new ArrayList<Integer>();
+        for (int i = from; i < to; i++) {
+            var s = menu.getSlot(i).getItem();
+            if (s.isEmpty()) continue;
+            String key = ItemKeys.key(s, player.registryAccess());
+            if (key.equals(item)) own.add(i);
+            else if (ItemKey.serves(key, item)) others.add(i);
+        }
+        own.addAll(others);
+        return own;
     }
 
     /** Moves up to stack.count of an item between the box and the player's slots; fails when it cannot all move. */
@@ -117,12 +141,12 @@ final class BodyContainer {
         int total = menu.slots.size();
         int fromLo = deposit ? boxSlots : 0, fromHi = deposit ? total : boxSlots;
         int toLo = deposit ? 0 : boxSlots, toHi = deposit ? boxSlots : total;
-        if (total(menu, fromLo, fromHi, stack.item()) < stack.count()) throw new BodyActions.Fail("missing_item");
-        int before = total(menu, toLo, toHi, stack.item());
+        if (total(player, menu, fromLo, fromHi, stack.item()) < stack.count()) throw new BodyActions.Fail("missing_item");
+        int before = total(player, menu, toLo, toHi, stack.item());
         int remaining = stack.count();
-        for (int i = fromLo; i < fromHi && remaining > 0; i++) {
+        for (int i : sources(player, menu, fromLo, fromHi, stack.item())) {
+            if (remaining <= 0) break;
             var source = menu.getSlot(i).getItem();
-            if (source.isEmpty() || !itemId(source).equals(stack.item())) continue;
             int take = Math.min(remaining, source.getCount());
             if (take == source.getCount()) {
                 menu.clicked(i, 0, ContainerInput.QUICK_MOVE, player);
@@ -136,10 +160,10 @@ final class BodyContainer {
                 menu.clicked(i, 0, ContainerInput.PICKUP, player); // the rest goes back
                 if (!menu.getCarried().isEmpty()) throw new BodyActions.Fail("could_not_return_stack");
             }
-            int arrived = total(menu, toLo, toHi, stack.item()) - before;
+            int arrived = total(player, menu, toLo, toHi, stack.item()) - before;
             remaining = stack.count() - arrived;
         }
-        int arrived = total(menu, toLo, toHi, stack.item()) - before;
+        int arrived = total(player, menu, toLo, toHi, stack.item()) - before;
         if (arrived < stack.count()) {
             if (arrived > 0) { /* partial moves stay moved; the failure reports the shortfall */ }
             throw new BodyActions.Fail(deposit ? "container_full" : "inventory_full");
@@ -161,7 +185,7 @@ final class BodyContainer {
         return empty;
     }
 
-    private static List<Map<String, Object>> contents(AbstractContainerMenu menu, int boxSlots) {
+    private static List<Map<String, Object>> contents(ServerPlayer player, AbstractContainerMenu menu, int boxSlots) {
         var out = new ArrayList<Map<String, Object>>();
         for (int i = 0; i < boxSlots; i++) {
             var s = menu.getSlot(i).getItem();
@@ -170,6 +194,8 @@ final class BodyContainer {
             entry.put("slot", i);
             entry.put("item", itemId(s));
             entry.put("count", s.getCount());
+            String data = ItemKeys.data(s, player.registryAccess());
+            if (!data.isEmpty()) entry.put("data", data);
             out.add(entry);
         }
         return out;

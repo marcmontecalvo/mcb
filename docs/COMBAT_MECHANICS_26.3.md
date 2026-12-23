@@ -158,7 +158,7 @@ Not yet settled (a trial or a later javap read settles each before its slice bui
 | Wither: skull damage and blue-skull rate, the Wither effect level by difficulty | L9 pit trial, wither damage logged per source |
 | Warden: melee damage after the difficulty scale, how it digs out | L11, one `/summon` in a sealed arena, `defense_step` hits logged |
 | Shulker bullet: damage, levitation length, whether a shield blocks it | L8, 20 bullets taken with a shield up and 20 without |
-| Ravager stun on a blocked bite | Abilities doc G4 (the shield-vs-ravager cell) |
+| Ravager stun on a blocked bite | **Settled (Dec 22, bytecode and 4 live wins).** 20 ticks between bites. A blocked bite has a 0.5 chance to stun it for 40 ticks (and push the blocker), otherwise the blocker takes a strong knockback. It cannot move while biting, stunned or roaring. Its roar hits within 4 blocks for 6. Open: whether a shield blocks the roar |
 | Sulfur cube: what it does at all | L5 first trial, observe only, then write a profile |
 | Evoker fang patterns, vex count and lifespan | L4, logged from `defense_step` damage sources |
 | Phantom geometry | Already listed as unverified in §7 |

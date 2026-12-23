@@ -181,6 +181,29 @@ final class RouteFeed {
         return cut;
     }
 
+    /** Cut short of where it was planned to ({@link #cutAt}): the way on from its end is still to be planned. */
+    boolean cut() {
+        return result.status().equals("cut");
+    }
+
+    /**
+     * Where a body past node {@code passed} leaves this route for another place: of the next {@code reach} nodes it only
+     * has to walk to, the one nearest that place. -1 when none is nearer than the node it is at: the place is behind it.
+     */
+    int junction(int passed, int reach, Cell place) {
+        if (!(next(passed) instanceof Walk window)) return -1;
+        int best = passed;
+        for (int i = passed + 1; i <= Math.min(window.to(), passed + reach); i++) {
+            if (squared(nodes.get(i), place) < squared(nodes.get(best), place)) best = i;
+        }
+        return best == passed ? -1 : best;
+    }
+
+    private static double squared(Node n, Cell c) {
+        double dx = n.x() - c.x(), dy = n.y() - c.y(), dz = n.z() - c.z();
+        return dx * dx + dy * dy + dz * dz;
+    }
+
     private RoutePlanner.Edit pending(Node a, Node b) {
         List<Node> key = List.of(a, b);
         return done.contains(key) ? null : edits.get(key);

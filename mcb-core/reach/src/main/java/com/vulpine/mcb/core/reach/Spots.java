@@ -122,7 +122,7 @@ public final class Spots {
     /** Can the body do the goal from where it is now: real eye, not crowding a place target, not standing in an avoided cell. */
     public Verdict arrived(Pose body, Goal.Reach goal, Set<Cell> supports) {
         if (goal.avoid().contains(body.cell())) return Verdict.no("avoided");
-        if (goal.purpose() == Goal.Purpose.PLACE && ReachCheck.crowded(body, goal.target())) return Verdict.no("crowded");
+        if (ReachCheck.fillsCell(goal) && ReachCheck.crowded(body, goal.target())) return Verdict.no("crowded");
         return check.check(ReachCheck.eye(body), goal, supports);
     }
 

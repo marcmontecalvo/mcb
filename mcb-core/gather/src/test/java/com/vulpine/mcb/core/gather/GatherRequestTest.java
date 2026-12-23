@@ -31,6 +31,22 @@ class GatherRequestTest {
     }
 
     @Test
+    void whatABuildKeepsMayBeSpecialItemsAndHundredsOfKinds() {
+        var keep = new java.util.ArrayList<Object>(java.util.List.of("oak_planks", "minecraft:blue_banner{\"minecraft:banner_patterns\":[]}"));
+        for (int i = 0; i < 900; i++) keep.add("minecraft:kind_" + i);
+        var read = read(Map.of("keep", keep)).keep();
+        assertEquals(902, read.size());
+        assertTrue(read.contains("minecraft:oak_planks") && read.contains("minecraft:blue_banner"));
+    }
+
+    @Test
+    void keepIsAListOfItems() {
+        for (Object bad : java.util.List.of("minecraft:dirt", java.util.List.of(1), java.util.List.of(" "))) {
+            assertThrows(IllegalArgumentException.class, () -> read(Map.of("keep", bad)));
+        }
+    }
+
+    @Test
     void nothingIsReservedByDefault() {
         assertEquals(Map.of(), read(Map.of()).reserve());
     }

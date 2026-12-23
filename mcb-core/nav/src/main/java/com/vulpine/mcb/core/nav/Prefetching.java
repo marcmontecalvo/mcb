@@ -14,7 +14,8 @@ import java.util.Set;
  * ({@code navigation_segmented.py} {@code _start_prefetch} / adoption, at 18450385^).
  *
  * <p>Only one thread of control: the walk still owns the plan. A prefetch is a search the walk may take up, never a
- * second walk; whatever replans the walk (a redirect, a failed order, a break in the route) drops it.
+ * second walk; whatever replans the walk (a failed order, a break in the route) drops it. A walk sent to another place
+ * drops it too, and has the way to that place searched from where it leaves its route ({@link Following#turnAhead}).
  */
 final class Prefetching {
     private final Env env;
@@ -84,12 +85,13 @@ final class Prefetching {
     }
 
     /**
-     * A route that does not reach the goal, long enough to be worth it, that changes nothing on the way: the world past
+     * A route that does not reach the goal, cut or long enough to be worth it, that changes nothing on the way: the world past
      * an edit still to make is not the world the search would read (the walk's own edits are never heard as changes).
      */
     private static boolean due(Walk w) {
         RouteFeed feed = w.feed;
-        return feed != null && w.input != null && !feed.reached() && feed.nodes().size() >= 3 && !feed.editsFrom(w.index);
+        return feed != null && w.input != null && !feed.reached() && (feed.cut() || feed.nodes().size() >= 3)
+            && !feed.editsFrom(w.index);
     }
 
     private Walk.Prefetch start(Walk w, Frame f) {

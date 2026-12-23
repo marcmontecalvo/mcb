@@ -148,6 +148,21 @@ class TacticsTest {
     }
 
     @Test
+    void aRavagerIsMetBehindTheShieldAlreadyOnTheArm() {
+        // a dressed bot wears its shield in the off hand, so none is left in the bag
+        Inventory bag = inv("iron_sword");
+        Inventory held = new Inventory(bag.counts(), bag.freeSlots(), bag.uses(), bag.stacks(),
+            new Stack(Inventory.OFFHAND_SLOT, M + "shield", 1));
+        Plan t = tactic("ravager", held);
+        assertFalse(t.avoids());
+        assertEquals(Style.MELEE, style(t));
+        assertEquals(M + "iron_sword", t.weapon());
+        Inventory torch = new Inventory(bag.counts(), bag.freeSlots(), bag.uses(), bag.stacks(),
+            new Stack(Inventory.OFFHAND_SLOT, M + "torch", 1));
+        assertTrue(tactic("ravager", torch).avoids());
+    }
+
+    @Test
     void aRavagerIsMetBehindAShieldWhenTheBotCarriesOne() {
         Plan t = tactic("ravager", inv(64, "iron_sword", "iron_axe", "bow", "shield"));
         assertEquals(Style.MELEE, style(t));
@@ -337,6 +352,39 @@ class TacticsTest {
         // the rule itself: a charge that saves two swings opens the fight
         var big = new Weapons.Weapon(M + "x_spear", Weapons.Kind.SPEAR, 3, 19, 2.2);  // 1 + floor(12.3)
         assertTrue(Tactics.chargeFirst(big, wooden, 20.0));
+    }
+
+    @Test
+    void aLungeSpearOpensOnAPlayerAndHandsOverToTheSword() {
+        Map<String, Integer> lunge = Map.of(M + "lunge", 3);
+        // a player keeps its distance: the push that closes the gap is worth the swap
+        assertEquals(plan("diamond_spear", Style.LANCE, true, true, 0, 0, "iron_sword"), tactic("player", lancer(lunge)));
+        // without the enchantment the jab pushes nowhere, and the sword is the quicker kill
+        assertEquals(plan("iron_sword", Style.MELEE, true, true, 0, 0, null), tactic("player", lancer(Map.of())));
+    }
+
+    @Test
+    void aLungeSpearOpensOnAMobOnlyWhenItCostsNoSwing() {
+        Map<String, Integer> lunge = Map.of(M + "lunge", 3);
+        var spear = Weapons.of(M + "diamond_spear").orElseThrow();
+        var sword = Weapons.of(M + "iron_sword").orElseThrow();  // 9 a crit
+        Foe husk = Foe.of(M + "husk");
+        double jab = Weapons.plainHit(spear, lunge, husk), swing = Weapons.hit(sword, Map.of(), husk);
+        assertTrue(Tactics.lungeFirst(spear, lunge, sword, Map.of(), husk, 2 * swing + jab));
+        assertFalse(Tactics.lungeFirst(spear, lunge, sword, Map.of(), husk, 2 * swing));
+        assertFalse(Tactics.lungeFirst(spear, Map.of(), sword, Map.of(), husk, 2 * swing + jab));
+    }
+
+    @Test
+    void aFoeOneSwingWouldKillIsNotLungedAt() {
+        var spear = Weapons.of(M + "diamond_spear").orElseThrow();
+        var sword = Weapons.of(M + "iron_sword").orElseThrow();
+        assertFalse(Tactics.lungeFirst(spear, Map.of(M + "lunge", 3), sword, Map.of(), Foe.of(PLAYER), 2.0));
+    }
+
+    private static Inventory lancer(Map<String, Integer> enchantments) {
+        return new Inventory(Map.of(M + "diamond_spear", 1, M + "iron_sword", 1), 10, Map.of(),
+                List.of(stack(0, "diamond_spear", enchantments)));
     }
 
     @Test

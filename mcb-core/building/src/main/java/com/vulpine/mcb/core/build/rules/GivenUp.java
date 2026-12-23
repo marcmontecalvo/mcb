@@ -24,7 +24,30 @@ public final class GivenUp {
     private static final Map<String, int[]> AXIS_VEC =
         Map.of("x", new int[] {1, 0, 0}, "y", new int[] {0, 1, 0}, "z", new int[] {0, 0, 1});
 
+    /**
+     * What a cell needs before it can be built: the one cell it hangs on ({@code second} is null), or either
+     * of the two neighbours along its axis.
+     */
+    public record Support(Cell first, Cell second) {
+        public boolean hangs() {
+            return second == null;
+        }
+    }
+
     private GivenUp() {}
+
+    /** The cells {@code t} depends on; null when it depends on none. */
+    public static Support support(Todo t, BlockFacts facts) {
+        BlockState s = States.parse(t.state());
+        String kind = States.supportKind(s, facts);
+        if (kind != null) {
+            Cell sup = States.supportCell(kind, s, t.cell());
+            if (sup != null) return new Support(sup, null);
+        }
+        int[] v = AXIS_VEC.get(s.properties().getOrDefault("axis", ""));
+        if (v == null) return null;
+        return new Support(t.cell().offset(-v[0], -v[1], -v[2]), t.cell().offset(v[0], v[1], v[2]));
+    }
 
     /**
      * Deferred cells and everything that depends on them. A cell hangs on its support cell (live when that
@@ -39,19 +62,10 @@ public final class GivenUp {
         Map<Cell, Cell> hangs = new HashMap<>();
         Map<Cell, Cell[]> axisDeps = new HashMap<>();
         for (Todo t : todo) {
-            BlockState s = States.parse(t.state());
-            String kind = States.supportKind(s, facts);
-            if (kind != null) {
-                Cell sup = States.supportCell(kind, s, t.cell());
-                if (sup != null) {
-                    hangs.put(t.cell(), sup);
-                    continue;
-                }
-            }
-            int[] v = AXIS_VEC.get(s.properties().getOrDefault("axis", ""));
-            if (v != null) {
-                axisDeps.put(t.cell(), new Cell[] {t.cell().offset(-v[0], -v[1], -v[2]), t.cell().offset(v[0], v[1], v[2])});
-            }
+            Support s = support(t, facts);
+            if (s == null) continue;
+            if (s.hangs()) hangs.put(t.cell(), s.first());
+            else axisDeps.put(t.cell(), new Cell[] {s.first(), s.second()});
         }
         Context ctx = new Context(hangs, axisDeps, todoCells, dead, facts, world);
 

@@ -82,9 +82,18 @@ final class Supplies {
     private record NoWay(long until, List<Object> stores) {}
 
     private Assignment assignment;
+    /** What the assignment was made from: the work itself (never changed, so the same object is the same work) and the rest. */
+    private Crew.Work assigned;
     private List<Object> key;
     /** How long after the chests were last read they are looked into again: doubles with each look that found nothing new. */
     private long lookInterval = LOOK_AGAIN;
+    /** The job's first tick: what a chest held before that is hearsay. */
+    private long began;
+
+    /** The job starts at {@code tick}. */
+    void begins(long tick) {
+        began = tick;
+    }
     /** What the chests held when the interval was last set (with every chest read), or null. */
     private Map<String, Integer> lookStored;
 
@@ -110,8 +119,8 @@ final class Supplies {
         });
         boolean cut = regions.update(at, work.left(), crew.phase(), tick);
         Map<String, Integer> stored = crew.ledger().stored();
-        List<Object> now = List.of(work, purses, Map.copyOf(underway), Map.copyOf(stored), unopened());
-        if (assignment != null && !cut && now.equals(key)) return assignment;
+        List<Object> now = List.of(purses, Map.copyOf(underway), Map.copyOf(stored), unopened());
+        if (assignment != null && !cut && work == assigned && now.equals(key)) return assignment;
         Map<String, Map<String, Integer>> spoken = new LinkedHashMap<>();
         purses.forEach((id, held) -> {
             Map<String, Integer> all = new HashMap<>(held);
@@ -124,6 +133,7 @@ final class Supplies {
             spoken.put(id, all);
         });
         assignment = Assignment.of(work.wants(), spoken, this::owner, stored, unopened());
+        assigned = work;
         key = now;
         return assignment;
     }
@@ -156,17 +166,9 @@ final class Supplies {
             && a.canSpare(body.id(), task.cost(), body.inventory().counts());
     }
 
-    /**
-     * Some chest of the crew has not been read (or is doubted): what is in it may be hoped for. A creative crew
-     * has every block to hand and opens none ({@link #surveyChest}), so it hopes for nothing.
-     */
+    /** Some chest of the crew has not been read (or is doubted): what is in it may be hoped for. */
     boolean unopened() {
-        return !crew.flies() && !crew.ledger().containers().stream().allMatch(CrewStock.Container::known);
-    }
-
-    /** What the chests hold that the crew can draw on: nothing for a creative crew, which opens none. */
-    Map<String, Integer> stored() {
-        return crew.flies() ? Map.of() : crew.ledger().stored();
+        return !crew.ledger().containers().stream().allMatch(CrewStock.Container::known);
     }
 
     // ---- loads ----
@@ -177,7 +179,7 @@ final class Supplies {
      */
     Map<String, Integer> load(Body body, Assignment a, boolean ahead, long tick) {
         String id = body.id();
-        if (crew.flies() || waitsForChest(id, tick)) return Map.of(); // a creative crew has every block to hand
+        if (waitsForChest(id, tick)) return Map.of();
         Map<String, Integer> carried = keptCarried(body);
         int frag = fragmentation(body);
         Predicate<Map<String, Integer>> fits = items -> fits(carried, frag, items);
@@ -240,6 +242,9 @@ final class Supplies {
         String best = null;
         int surplus = 0;
         for (String item : FOOTHOLD_ITEMS) {
+            // on its way to one body for a chest it fills: another would take what is over again and again, and what
+            // that one holds counts for the job, so the first never got its own together
+            if (assignment != null && assignment.collected(item)) continue;
             int carried = 0;
             for (Body m : crew.members().values()) carried += m.inventory().count(item);
             int required = need.getOrDefault(item, 0) + reserve.getOrDefault(item, 0);
@@ -445,15 +450,18 @@ final class Supplies {
     }
 
     /**
-     * The chests a waiting body may look into again: every read one it can get to, once the last of them was read
-     * {@link #lookInterval} ago, and none before. Looked into together: one after another every 200 ticks kept the crew
-     * walking to empty chests.
+     * The chests a waiting body may look into again: at once those last read before the job began (the crew remembers
+     * them from another day, and who has filled them since is not known), else every read one it can get to, once the
+     * last of them was read {@link #lookInterval} ago, and none before. Looked into together: one after another every
+     * 200 ticks kept the crew walking to empty chests.
      */
     List<Cell> old(long tick) {
         restartLooks();
         List<Cell> unreachable = unreachableChests();
         List<CrewStock.Container> read = crew.ledger().containers().stream()
             .filter(c -> c.known() && !unreachable.contains(c.cell())).toList();
+        List<Cell> remembered = read.stream().filter(c -> c.seenTick() < began).map(CrewStock.Container::cell).toList();
+        if (!remembered.isEmpty()) return remembered;
         long last = read.stream().mapToLong(CrewStock.Container::seenTick).max().orElse(Long.MAX_VALUE);
         if (read.isEmpty() || tick - last < lookInterval) return List.of();
         return read.stream().map(CrewStock.Container::cell).toList();
@@ -468,10 +476,7 @@ final class Supplies {
         lookInterval = LOOK_AGAIN;
     }
 
-    /** The nearest chest for the body to look into; none for a creative body, which takes blocks from its own inventory. */
     Cell surveyChest(String id, Cell feet, long tick) {
-        Body body = crew.members().get(id);
-        if (body != null && body.creative()) return null;
         if (waitsForChest(id, tick)) return null;
         List<Cell> unreachable = unreachableChests();
         return crew.ledger().containers().stream().filter(c -> !c.known())

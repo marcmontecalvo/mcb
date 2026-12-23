@@ -46,6 +46,43 @@ class ReachCheckPlaceTest {
         assertEquals(click.hit(), verdict.hit());
     }
 
+    /** A bucket has no block to place: any face toward the cell will do for pouring into it. */
+    @Test
+    void aBucketIsPouredAgainstAnythingBesideTheCell() {
+        for (String left : List.of("minecraft:water[level=0]", "minecraft:lava[level=0]")) {
+            var verdict = place(flat(), AHEAD, left);
+            assertTrue(verdict.ok(), left + ": " + verdict.reason());
+            assertEquals(new Cell(0, 63, 2), verdict.click().source());
+            assertTrue(place(flat().set(AHEAD, GRASS), AHEAD, left).ok(), "grass is punched out first");
+            assertEquals("no_support_face", place(flat(), new Cell(0, 66, 2), left).reason());
+        }
+    }
+
+    /** Used sneaking, water goes past a dry stair and not into it. */
+    @Test
+    void waterIsPouredAgainstADryStair() {
+        String stair = "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]";
+        var verdict = place(flat().set(new Cell(0, 64, 2), stair), new Cell(0, 65, 2), "minecraft:water[level=0]");
+        assertTrue(verdict.ok(), verdict.reason());
+        assertTrue(verdict.click().sneak());
+    }
+
+    /** An empty bucket takes the first source it is pointed at: the middle of a deep pool is reached by its surface. */
+    @Test
+    void aSourceIsScoopedByItsSurface() {
+        String water = "minecraft:water[level=0]", air = "minecraft:air";
+        Cell middle = new Cell(0, 63, 2);
+        var pool = flat().fill(new Box(new Cell(-2, 60, 1), new Cell(2, 63, 4)), water);
+        var verdict = place(pool, middle, air);
+        assertTrue(verdict.ok(), verdict.reason());
+        assertEquals(middle, verdict.click().source());
+        assertEquals("no_line_of_sight", place(pool, new Vec(0.5, 63.5, 0.5), middle, air).reason());
+        assertEquals("out_of_reach", place(pool, new Cell(0, 60, 4), air).reason());
+        pool.fill(new Box(new Cell(-2, 64, 1), new Cell(2, 64, 3)), "minecraft:glass");
+        assertEquals("no_line_of_sight", place(pool, middle, air).reason());
+        assertEquals("unplaceable", place(flat(), AHEAD, air).reason());
+    }
+
     /** With no floor under the cell and nothing above it, any one wall beside it will do: it is clicked on its face to the cell. */
     @Test
     void aBlockCanBePlacedAgainstAnyWallBesideTheCell() {
@@ -100,7 +137,7 @@ class ReachCheckPlaceTest {
 
     @Test
     void aBlockWithoutAnItemIsUnplaceable() {
-        assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:water").reason());
+        assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:fire[age=0]").reason());
         assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:not_a_block").reason());
     }
 
@@ -254,10 +291,28 @@ class ReachCheckPlaceTest {
     }
 
     @Test
-    void aStandingSignTakesOnlyTheRotationsTheCardinalYawsMake() {
-        var w = flat();
-        assertTrue(place(w, AHEAD, "minecraft:oak_sign[rotation=4,waterlogged=false]").ok());
-        assertEquals("state_unreachable", place(w, AHEAD, "minecraft:oak_sign[rotation=3,waterlogged=false]").reason());
+    void aStandingSignOrHeadTakesEverySixteenthOfATurn() {
+        for (int r = 0; r < 16; r++) {
+            assertTrue(place(flat(), AHEAD, "minecraft:oak_sign[rotation=" + r + ",waterlogged=false]").ok(), "sign " + r);
+            assertTrue(place(flat(), AHEAD, "minecraft:skeleton_skull[powered=false,rotation=" + r + "]").ok(), "skull " + r);
+        }
+    }
+
+    @Test
+    void aHangingSignOnTwoChainsTakesAClickThatIsNotSneaking() {
+        Cell high = new Cell(0, 66, 2);
+        var w = flat().set(new Cell(0, 67, 2), "minecraft:stone");
+        assertFalse(place(w, high, "minecraft:oak_hanging_sign[attached=false,rotation=4,waterlogged=false]").click().sneak());
+        assertTrue(place(w, high, "minecraft:oak_hanging_sign[attached=true,rotation=3,waterlogged=false]").click().sneak());
+        assertEquals("state_unreachable", place(w, high, "minecraft:oak_hanging_sign[attached=false,rotation=3,waterlogged=false]").reason());
+    }
+
+    @Test
+    void aHangingSignOnAWallFacesAlongIt() {
+        Cell high = new Cell(0, 65, 2);
+        var w = flat().set(new Cell(0, 65, 3), "minecraft:stone");
+        assertTrue(place(w, high, "minecraft:oak_wall_hanging_sign[facing=east,waterlogged=false]").ok());
+        assertEquals("state_unreachable", place(w, high, "minecraft:oak_wall_hanging_sign[facing=north,waterlogged=false]").reason());
     }
 
     // ---- what can exist there

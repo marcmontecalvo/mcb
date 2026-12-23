@@ -13,11 +13,15 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.SignText;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.ItemStack;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -120,7 +124,8 @@ final class LiveBody implements Body {
         if (row.get("enchantments") != null) {
             ((Map<String, ? extends Number>) row.get("enchantments")).forEach((id, level) -> enchantments.put(id, level.intValue()));
         }
-        return new Inventory.Stack(slot, item, count, (String) row.get("potion"), effects, enchantments);
+        return new Inventory.Stack(slot, item, count, (String) row.get("potion"), effects, enchantments,
+                (String) row.getOrDefault("data", ""), ((Number) row.getOrDefault("uses_left", 0)).intValue());
     }
 
     @Override
@@ -128,7 +133,7 @@ final class LiveBody implements Body {
         return inventory(runtime.player());
     }
 
-    /** The main 36 slots; no player is an empty inventory with no room. */
+    /** The main 36 slots, and apart from them what the off hand holds; no player is an empty inventory with no room. */
     static Inventory inventory(ServerPlayer p) {
         if (p == null) return Inventory.empty(0);
         var counts = new TreeMap<String, Integer>();
@@ -140,15 +145,25 @@ final class LiveBody implements Body {
             if (stack.isEmpty()) { free++; continue; }
             String item = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
             counts.merge(item, stack.getCount(), Integer::sum);
-            var row = new LinkedHashMap<String, Object>();
-            BodyPotion.describe(stack, row); // the same "potion" and "effects" the observation's inventory rows carry
-            BodyEnchantments.describe(stack, row); // and its "enchantments": a trident is thrown only with Loyalty
-            slots.add(stack(i, item, stack.getCount(), row));
+            slots.add(described(p, i, item, stack));
             if (stack.isDamageableItem()) {
                 uses.computeIfAbsent(item, k -> new ArrayList<>()).add(Math.max(1, stack.getMaxDamage() - stack.getDamageValue()));
             }
         }
-        return new Inventory(counts, free, uses, slots);
+        var arm = p.getOffhandItem();
+        var offhand = arm.isEmpty() ? null
+            : described(p, Inventory.OFFHAND_SLOT, BuiltInRegistries.ITEM.getKey(arm.getItem()).toString(), arm);
+        return new Inventory(counts, free, uses, slots, offhand);
+    }
+
+    private static Inventory.Stack described(ServerPlayer p, int slot, String item, ItemStack stack) {
+        var row = new LinkedHashMap<String, Object>();
+        BodyPotion.describe(stack, row); // the same "potion" and "effects" the observation's inventory rows carry
+        BodyEnchantments.describe(stack, row); // and its "enchantments": a trident is thrown only with Loyalty
+        String data = ItemKeys.data(stack, p.registryAccess());
+        if (!data.isEmpty()) row.put("data", data);
+        if (stack.isDamageableItem()) row.put("uses_left", Math.max(1, stack.getMaxDamage() - stack.getDamageValue()));
+        return stack(slot, item, stack.getCount(), row);
     }
 
     @Override
@@ -194,6 +209,11 @@ final class LiveBody implements Body {
     }
 
     @Override
+    public Action placeBlock(Cell c, String state, String item) {
+        return op("place_block", OpRequest.placeBlock(c, state, item));
+    }
+
+    @Override
     public Action useBlock(Cell c, String item) {
         return op("use_block", OpRequest.useBlock(c, item));
     }
@@ -201,6 +221,21 @@ final class LiveBody implements Body {
     @Override
     public Action container(Cell c, ContainerOp kind, Map<String, Integer> items) {
         return op("container", OpRequest.container(c, kind, items));
+    }
+
+    @Override
+    public Action fill(Cell c, List<SlotItem> slots) {
+        return op("fill", OpRequest.fill(c, slots));
+    }
+
+    @Override
+    public Action write(Cell c, boolean front, SignText text) {
+        return op("write", OpRequest.write(c, front, text));
+    }
+
+    @Override
+    public Action furnish(Fixture want) {
+        return op("furnish", OpRequest.furnish(want));
     }
 
     @Override

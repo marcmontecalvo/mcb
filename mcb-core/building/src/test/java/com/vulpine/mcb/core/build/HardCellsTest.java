@@ -13,8 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 
 /** Cells whose way in is not a stand beside them: a face nobody has put there, a floor no walk leads to. */
 class HardCellsTest {
@@ -46,43 +44,6 @@ class HardCellsTest {
         SimBuild b = ScaffoldingTest.build(w, cells, Map.of(STONE, 4, "minecraft:hopper", 2, "minecraft:dirt", 1), BuildOptions.defaults());
         b.run(3000);
         done(b, w, cells);
-    }
-
-    /** A creative body holds nothing and is short of nothing: the temporary block is out of its inventory like any other. */
-    @Test
-    void aCreativeBodyTakesTheTemporaryBlockOutOfItsInventory() {
-        Map<Cell, String> cells = hoppers();
-        SimWorld w = ScaffoldingTest.ground();
-        SimBuild b = creative(w, cells);
-        b.run(3000);
-        done(b, w, cells);
-    }
-
-    /** The two hoppers of the large house: a ceiling over them, a rail under the one and air under the other. */
-    @ParameterizedTest
-    @ValueSource(ints = {1, 2, 3})
-    void creativeBodiesPlaceTwoFacingHoppersUnderACeiling(int bodies) {
-        Map<Cell, String> cells = new LinkedHashMap<>();
-        for (int x = -3; x <= 4; x++) for (int y = 65; y <= 68; y++) cells.put(new Cell(x, y, -1), PLANKS);
-        for (int x = -3; x <= 4; x++) for (int z = 0; z <= 2; z++) cells.put(new Cell(x, 68, z), PLANKS);
-        cells.put(new Cell(0, 65, 0), STONE);
-        SimWorld w = ScaffoldingTest.ground();
-        cells.forEach(w::set);
-        cells.put(new Cell(0, 66, 0), "minecraft:detector_rail[powered=false,shape=east_west,waterlogged=false]");
-        cells.put(new Cell(0, 67, 0), EAST);
-        cells.put(new Cell(1, 67, 0), WEST);
-        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
-        for (int i = 0; i < bodies; i++) b.add("b" + i, new Cell(i, 65, 4), Map.of()).creative(true);
-        b.start();
-        b.run(3000);
-        done(b, w, cells);
-    }
-
-    private static SimBuild creative(SimWorld w, Map<Cell, String> cells) {
-        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
-        b.add("b0", new Cell(0, 65, 2), Map.of()).creative(true);
-        b.start();
-        return b;
     }
 
     /** With nothing to put there the job says what it is short of. */

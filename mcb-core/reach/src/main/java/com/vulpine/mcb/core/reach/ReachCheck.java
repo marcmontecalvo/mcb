@@ -58,15 +58,53 @@ public final class ReachCheck {
         if (state == null) return Verdict.no("unknown");
         if (BlockState.isAir(state) || world.blocks().liquid(state)) return Verdict.no("nothing_to_break");
         if (world.blocks().hardness(state) < 0) return Verdict.no("unbreakable");
-        return nearestHit(eye, target);
+        return nearestHit(eye, target, null);
     }
 
-    /** BodyBuild.use: a block to click, then the nearest visible point of it. */
+    /** How far a survival player reaches what is no block. */
+    private static final double HANG_REACH = 3;
+
+    /** BodyBuild.use: a block to click, then the nearest visible point of it; of a shelf's front, where its slots are. */
     public Verdict useFrom(Vec eye, Cell target) {
         String state = world.state(target);
         if (state == null) return Verdict.no("unknown");
         if (BlockState.isAir(state) || world.blocks().liquid(state)) return Verdict.no("nothing_to_use");
-        return nearestHit(eye, target);
+        return nearestHit(eye, target, front(state));
+    }
+
+    /** The same for one side of a sign: only from that side of it. */
+    private Verdict useSide(Vec eye, Cell target, boolean front) {
+        String state = world.state(target);
+        boolean there = state != null && !BlockState.isAir(state) && !world.blocks().liquid(state);
+        return there && !SignSides.sees(front, state, eye, target) ? Verdict.no("no_line_of_sight") : useFrom(eye, target);
+    }
+
+    /**
+     * BodyFixture: the block behind the cell, clicked on its {@code side}. A button or a skull in the cell itself is
+     * clicked past, not through. From no further than {@link #HANG_REACH}, whence what goes in it or on it goes in too.
+     */
+    private Verdict hangFrom(Vec eye, Cell target, String side) {
+        Face face = Face.of(side);
+        if (face == null) throw new IllegalArgumentException("no side: " + side);
+        Cell behind = face.opposite().step(target);
+        String state = world.state(behind);
+        if (state == null) return Verdict.no("unknown");
+        if (BlockState.isAir(state) || world.blocks().liquid(state)) return Verdict.no("no_support_face");
+        return new ReachCheck(world, Math.min(reach, HANG_REACH), anyPoint).nearestHit(eye, behind, face);
+    }
+
+    /** What a body must not stand in the way of: a block, or a stand that needs its cell free. A frame hangs over anybody. */
+    static boolean fillsCell(Goal.Reach goal) {
+        return goal.purpose() == Goal.Purpose.PLACE || goal.purpose() == Goal.Purpose.HANG && goal.state().equals(Face.UP.id());
+    }
+
+    /** The only face a click on this block does anything on; null when any will do. */
+    private static Face front(String state) {
+        String name = BlockState.name(state);
+        if (!name.equals("minecraft:chiseled_bookshelf") && !name.endsWith("_shelf")) return null;
+        String facing = BlockState.property(state, "facing");
+        if (facing != null) for (Face f : FACES) if (f.name().equalsIgnoreCase(facing)) return f;
+        return null;
     }
 
     /** {@code sources}: the only neighbours to click (empty: any). */
@@ -78,8 +116,10 @@ public final class ReachCheck {
      * BodyBuild.nearestHit: of the sample points on all six faces of the block's outline that are
      * in reach and whose ray meets this block first, the one nearest the eye. A ray that has to
      * cross a cell nobody has loaded cannot be judged: that is {@code unknown}, not a refusal.
+     *
+     * @param only the one face to look for points on; null: all six
      */
-    private Verdict nearestHit(Vec eye, Cell target) {
+    private Verdict nearestHit(Vec eye, Cell target, Face only) {
         var outline = world.outline(target, false);
         int inReach = 0;
         boolean unknown = false;
@@ -87,10 +127,12 @@ public final class ReachCheck {
         double bestDistance = Double.MAX_VALUE;
         if (anyPoint && beyondReach(eye, target, outline)) return Verdict.no("out_of_reach");
         if (anyPoint && walledOff(eye, target)) return Verdict.no("no_line_of_sight");
+        if (only != null && !toward(only, eye, target)) return Verdict.no("no_line_of_sight");
         // The faces toward the eye first: whoever asks for any point mostly finds it on one of them.
         for (int turned = 0; turned < 12; turned++) {
             Face face = FACES[turned % 6];
             if (anyPoint ? toward(face, eye, target) == turned >= 6 : turned >= 6) continue;
+            if (only != null && face != only) continue;
             double plane = Sight.plane(face, outline);
             for (double[] offset : Sight.HIT_OFFSETS) {
                 Vec point = Sight.facePoint(target, face, plane, offset);
@@ -153,6 +195,9 @@ public final class ReachCheck {
         return switch (goal.purpose()) {
             case BREAK -> breakFrom(eye, goal.target());
             case USE -> useFrom(eye, goal.target());
+            case USE_FRONT -> useSide(eye, goal.target(), true);
+            case USE_BACK -> useSide(eye, goal.target(), false);
+            case HANG -> hangFrom(eye, goal.target(), goal.state());
             case PLACE -> placeFrom(eye, goal.target(), goal.state(), sources);
         };
     }

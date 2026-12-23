@@ -84,6 +84,7 @@ class GuardTest {
         boolean night = true;
         boolean canHeal = true;
         Set<String> outOfReach = Set.of();
+        Set<String> fought = Set.of();
         boolean loyal;
         Scene scene = Scene.NONE;
         Glides.Setup glide = Glides.Setup.NONE;
@@ -99,11 +100,12 @@ class GuardTest {
         Sit night(boolean v) { night = v; return this; }
         Sit canHeal(boolean v) { canHeal = v; return this; }
         Sit outOfReach(String... v) { outOfReach = Set.of(v); return this; }
+        Sit fought(String... v) { fought = Set.of(v); return this; }
         Sit loyal(boolean v) { loyal = v; return this; }
 
         Situation build() {
             return new Situation(new Vitals(health, 20, 20, 5), HERE, seen, inventory, "MCBot", base, weapons, canBurrow, night,
-                    canHeal, outOfReach, loyal, scene, glide);
+                    canHeal, outOfReach, loyal, scene, glide, fought);
         }
 
         GuardAction decide() {
@@ -176,6 +178,29 @@ class GuardTest {
         Inventory sword = bow("iron_sword");
         assertEquals(List.of(), Guard.threats(List.of(zombie), HERE, POLICY, sword, false));
         assertEquals(List.of(), Guard.threats(List.of(zombie), HERE, POLICY, Inventory.empty(10), false));  // nothing held: the radius
+    }
+
+    @Test
+    void aSummonerAlreadyFoughtIsHuntedPastTheThreatRadius() {
+        // live (evoker+vindicator 20261223T005632Z): the vindicator dead, the evoker stood 24 blocks off in plain view
+        // and the guard called it clear, leaving it to summon again
+        Sighting evoker = mob("evoker", 24.5, "e");
+        GuardAction action = sit().seen(evoker).inventory(bow("iron_sword")).fought("e").decide();
+        assertEquals(Kind.FIGHT, action.kind());
+        assertEquals("e", action.target());
+        assertEquals(24, Guard.fightRadius(action.threats(), POLICY));  // the fight looks as far as the guard did
+        assertEquals(Kind.FIGHT, sit().seen(evoker).inventory(kit("iron_sword")).fought("e").decide().kind());
+
+        assertEquals(Kind.NONE, sit().seen(evoker).inventory(bow()).decide().kind());  // never met: not our fight
+        assertEquals(Kind.NONE, sit().seen(mobAt(24.5, "z")).inventory(bow()).fought("z").decide().kind());  // a zombie lost is lost
+        assertEquals(Kind.NONE, sit().seen(mob("evoker", 33.5, "e")).inventory(bow()).fought("e").decide().kind());
+    }
+
+    @Test
+    void aHurtBodyDoesNotRunFromASummonerItAlreadyGotAwayFrom() {
+        Sighting evoker = mob("evoker", 24.5, "e");
+        assertEquals(Kind.NONE, sit().health(5).seen(evoker).inventory(bow()).fought("e").decide().kind());
+        assertEquals(Kind.BURROW, sit().health(5).seen(mob("evoker", 10.5, "e")).inventory(bow()).fought("e").decide().kind());
     }
 
     @Test
@@ -253,6 +278,26 @@ class GuardTest {
     void anEvokerIsFoughtBeforeNearerMobs() {
         Sighting evoker = mob("evoker", 9.5, "e");
         assertEquals("e", sit().seen(mob(), evoker).inventory(kit("iron_sword")).decide().target());
+    }
+
+    /** Live trial 20261222T235206Z: the bow stayed on the evoker while the vindicator beside the bot killed it in 5 seconds. */
+    @Test
+    void theAxeInItsFaceIsFoughtBeforeTheEvoker() {
+        Sighting evoker = mob("evoker", 5.5, "e");
+        GuardAction action = sit().seen(mob("vindicator", 2.7, "v"), evoker).inventory(bow("iron_sword")).decide();
+        assertEquals("v", action.target());
+        assertEquals(Style.MELEE, action.tactic().style());
+        assertEquals("v", sit().seen(mob("vindicator", 4.5, "v"), evoker).inventory(bow("iron_sword")).decide().target(),
+                "an axe crosses that before a bow is drawn");
+        assertEquals("e", sit().seen(mob("vindicator", 7.0, "v"), mob("evoker", 9.5, "e")).inventory(bow("iron_sword")).decide().target(), "not on it yet");
+        assertEquals("e", sit().seen(mob("zombie", 4.5, "z"), evoker).inventory(bow("iron_sword")).decide().target(), "a zombie there can wait");
+        assertEquals("e", sit().seen(mob("vindicator", 1.7, "v"), mob("evoker", 2.7, "e")).inventory(bow("iron_sword")).decide().target(),
+                "the evoker is in reach too");
+        assertEquals("e", sit().seen(mob("vex", 1.7, "x"), evoker).inventory(bow("iron_sword")).decide().target(), "its vexes end with it");
+        assertEquals("v", sit().seen(mob("vex", 1.7, "x"), mob("vindicator", 4.5, "v"), evoker).inventory(bow("iron_sword")).decide().target(),
+                "a vex nearer still does not hide the axe (live trial 20261223T001840Z)");
+        assertEquals("v", sit().seen(mob("evoker", 5.0, "e"), mob("vindicator", 5.4, "v")).inventory(bow("iron_sword")).decide().target(),
+                "nor does the evoker it walks out from behind");
     }
 
     @Test
@@ -339,7 +384,7 @@ class GuardTest {
     @ValueSource(doubles = {6.0, 4.0})
     void atTheFloorItNeverFights(double health) {
         Inventory armed = kit("diamond_sword");
-        assertEquals(Kind.BURROW, sit().health(health).inventory(armed).decide().kind());
+        assertEquals(Kind.BURROW, sit().health(health).inventory(armed).seen(mobAt(12.5, null)).decide().kind());
         assertEquals(Kind.SHELTER, sit().health(health).inventory(armed).base(BASE).decide().kind());
         assertEquals(Kind.REGROUP, sit().health(health).inventory(armed).seen(mob(), player()).decide().kind());
         // the owner: "if there's another player or bot, stay with them during combat"
@@ -350,8 +395,31 @@ class GuardTest {
     void theFloorIsAdjustable() {
         Inventory armed = kit("iron_sword");
         DefensePolicy careful = POLICY.with(Map.of("floor_health", 14));
-        assertEquals(Kind.BURROW, sit().health(12.0).inventory(armed).decide(careful).kind());
+        assertEquals(Kind.BURROW, sit().health(12.0).inventory(armed).seen(mobAt(12.5, null)).decide(careful).kind());
         assertEquals(Kind.FIGHT, sit().health(12.0).inventory(armed).decide().kind());
+    }
+
+    @Test
+    void aHurtBodyRunsClearBeforeItDigs() {
+        // live: a vindicator 1.4 blocks off killed the body 24 ticks into its hole
+        GuardAction action = sit().health(4.6).seen(mob("vindicator", 1.9, "v")).decide();
+        assertEquals(Kind.ESCAPE, action.kind());
+        assertEquals("hurt, a vindicator too close to dig in: running", action.reason());
+        assertEquals(Kind.ESCAPE, sit().health(4.6).seen(mob("vindicator", 12.5, "v")).decide().kind());
+        assertEquals(Kind.BURROW, sit().health(4.6).seen(mob("zombie", 9.5, "z")).decide().kind(), "slow enough to dig before it comes");
+        assertEquals(Kind.ESCAPE, sit().health(4.6).seen(mob("zombie", 7.5, "z")).decide().kind());
+        Threat enderman = new Threat("e", M + "enderman", new Point(4.5, 64.0, 0.5), 4.0, null);
+        assertFalse(Guard.spoilsDigging(enderman), "faster than a sprint: running gains nothing");
+        assertEquals(Kind.ESCAPE, sit().health(4.6).seen(mob("vex", 9.5, "x")).decide().kind(), "flies through blocks");
+    }
+
+    @Test
+    void anEscapeAlwaysEndsFarEnoughOffToDig() {
+        // an escape stops 16 blocks clear: a longer dig room would have the body run for ever
+        for (String type : Profiles.MELEE) {
+            if (Profiles.pace(type) < Pursuit.SPRINT_SPEED / 20.0) assertTrue(Guard.digRoom(type) <= 16.0, type);
+        }
+        assertTrue(Guard.digRoom(Guard.CREEPER) <= 16.0);
     }
 
     @Test
@@ -385,10 +453,10 @@ class GuardTest {
 
     @Test
     void hurtByDayItHidesOnlyWhileItCanHeal() {
-        assertEquals(Kind.BURROW, sit().health(4.0).night(false).decide().kind());
+        assertEquals(Kind.BURROW, sit().health(4.0).seen(mobAt(12.5, null)).night(false).decide().kind());
         assertEquals(Kind.ESCAPE, sit().health(4.0).night(false).canHeal(false).decide().kind());
         // at night the hole waits for day, healing or not
-        assertEquals(Kind.BURROW, sit().health(4.0).canHeal(false).decide().kind());
+        assertEquals(Kind.BURROW, sit().health(4.0).seen(mobAt(12.5, null)).canHeal(false).decide().kind());
     }
 
     @Test
@@ -590,5 +658,16 @@ class GuardTest {
     void theActionCarriesWhatItSaw() {
         GuardAction action = sit().seen(mob(), mobAt(2.5, "near")).inventory(kit("iron_sword")).decide();
         assertEquals(List.of("near", mob().uuid()), uuids(action.threats()));
+    }
+
+    @Test
+    void aRavagerIsFoughtWithTheShieldAlreadyOnTheArm() {
+        Map<String, Integer> bag = Map.of(M + "iron_sword", 1);
+        Inventory bare = new Inventory(bag, 10);
+        Inventory armed = new Inventory(bag, 10, Map.of(), List.of(), new Inventory.Stack(Inventory.OFFHAND_SLOT, M + "shield", 1));
+        assertNotEquals(Kind.FIGHT, sit().seen(mob("ravager")).inventory(bare).decide().kind());
+        GuardAction action = sit().seen(mob("ravager")).inventory(armed).decide();
+        assertEquals(Kind.FIGHT, action.kind());
+        assertEquals(Style.MELEE, action.tactic().style());
     }
 }

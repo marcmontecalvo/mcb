@@ -17,7 +17,7 @@ import java.util.function.Function;
  * charge (WindPusher). Unlike a walk away (a route to one spot), it
  * steers each tick: the safe heading with the least hostile pressure (EscapeLogic).
  * Ends done ("clear" or "timeout" in the result), or fails "cornered" when no heading is
- * safe for CORNERED_TICKS. Docs: COMPANION_COMBAT_PLAN_2026-11-23.md section 3.
+ * safe for CORNERED_TICKS. Docs: docs/COMBAT.md, "Escaping".
  */
 final class EscapeTask implements BodyEntity.Task {
     /** A jump clears about 1.25 blocks above the 1.8-block body. */
@@ -175,7 +175,11 @@ final class EscapeTask implements BodyEntity.Task {
      * escape and the fight's flee from a swelling creeper.
      */
     static Steer steer(ServerPlayer player, RouteGeometry geometry, java.util.List<double[]> mobs, int current) {
-        var steer = look(player, geometry, mobs, current);
+        return turn(player, look(player, geometry, mobs, current));
+    }
+
+    /** Turns the body to a steer taken with {@link #look}. */
+    static Steer turn(ServerPlayer player, Steer steer) {
         if (steer.heading() >= 0)
             BodyBuild.aim(player, FightLogic.yaw(EscapeLogic.DX[steer.heading()], EscapeLogic.DZ[steer.heading()]), 0);
         return steer;
@@ -187,6 +191,17 @@ final class EscapeTask implements BodyEntity.Task {
     }
 
     static Steer look(RouteMotor.Pose pose, RouteGeometry geometry, java.util.List<double[]> mobs, int current) {
+        return look(pose, geometry, safe -> EscapeLogic.heading(pose.x(), pose.z(), mobs, safe, current));
+    }
+
+    /** The steer out of damaging clouds: the shortest safe way ({@link CloudLogic#wayOut}). */
+    static Steer out(ServerPlayer player, RouteGeometry geometry, java.util.List<CloudLogic.Cloud> clouds, int current) {
+        return look(BodyEntity.pose(player), geometry,
+                safe -> CloudLogic.wayOut(player.getX(), player.getZ(), clouds, safe, current));
+    }
+
+    /** The steer along the heading {@code choose} picks from the safe ones (-1: none). */
+    private static Steer look(RouteMotor.Pose pose, RouteGeometry geometry, java.util.function.ToIntFunction<boolean[]> choose) {
         int bx = (int) Math.floor(pose.x()), bz = (int) Math.floor(pose.z());
         double y = Math.rint(pose.y() * 2) / 2;
         boolean sprint = EscapeLogic.sprint(pose.food());
@@ -202,7 +217,7 @@ final class EscapeTask implements BodyEntity.Task {
             // a step up needs a jump at some pace
             if (offset > 0) safe[h] = fast[h] || hops.contains(CritForecast.Hop.WALK);
         }
-        int heading = EscapeLogic.heading(pose.x(), pose.z(), mobs, safe, current);
+        int heading = choose.applyAsInt(safe);
         if (heading < 0) return new Steer(-1, false, false);
         if (rise[heading] > 0) return new Steer(heading, fast[heading], true);
         // a sprint jump gains only over level ground with headroom, a cell and more ahead

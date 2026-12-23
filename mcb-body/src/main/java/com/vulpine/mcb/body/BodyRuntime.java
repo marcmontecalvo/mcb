@@ -596,8 +596,44 @@ public final class BodyRuntime implements AutoCloseable {
         return true;
     }
 
+    private int cloudExpiry = -1, cloudHeading = -1;
+
+    /** With no motor and no job but eating: a body standing in a damaging cloud (dragon's breath) walks out of it. */
+    private void leaveCloud() {
+        boolean ours = expiryTick >= 0 && expiryTick == cloudExpiry;
+        boolean hold = false;
+        if (body != null && body.player() != null && body.player().isAlive() && readyState.equals("ready")
+                && scheduled.isEmpty() && (ours || expiryTick < 0)
+                && breakTask == null && (actionTask == null || actionTask instanceof ConsumeTask)
+                && (recorder == null || !recorder.playing())
+                && (stepMotor == null || !stepMotor.active()) && (gapMotor == null || !gapMotor.active())) {
+            var p = body.player();
+            var clouds = CloudLogic.leaving(p.getX(), p.getY(), p.getZ(), BodyClouds.harmful(p), ours);
+            boolean jump = false, sprint = true;
+            if (clouds.isEmpty()) {
+                cloudHeading = -1;
+            } else if (p.onGround()) {  // mid-jump it holds the heading taken off on
+                var steer = EscapeTask.out(p, new RouteGeometry(localReader(p)), clouds, cloudHeading);
+                cloudHeading = steer.heading();
+                jump = steer.jump();
+                sprint = steer.sprint();
+            }
+            if (cloudHeading >= 0) {
+                int tick = server.getTickCount();
+                body.controls(new Controls("native-route", tick, tick, tick + 2, 2, 1, 0,
+                        FightLogic.yaw(EscapeLogic.DX[cloudHeading], EscapeLogic.DZ[cloudHeading]),
+                        RouteMotor.levelPitch(p.getXRot()), jump, false, sprint && !p.isUsingItem(),
+                        false, false, false, false, p.getInventory().getSelectedSlot()));
+                expiryTick = cloudExpiry = tick + 2;
+                hold = true;
+            }
+        }
+        if (!hold && ours) { body.release(); expiryTick = -1; }
+        if (!hold) cloudHeading = -1;
+    }
+
     private void tickRoute() {
-        if (routeMotor == null || !routeMotor.active()) { treadWater(); escapeSolid(); return; }
+        if (routeMotor == null || !routeMotor.active()) { treadWater(); escapeSolid(); leaveCloud(); return; }
         if (body == null || !readyState.equals("ready") || body.player() == null || !body.player().isAlive()) {
             cancelRoute("body_not_ready");
             if (body != null) body.release();
@@ -746,6 +782,10 @@ public final class BodyRuntime implements AutoCloseable {
             // every container op, a job's or a client's, tells the body's crew what it saw
             case "container" -> bodyAction("container", sequence, player -> { requireFree(); return BodyContainer.run(player, request,
                     hub.crews().eyes(bodyId, LiveWorlds.name(player.level()), server.getTickCount())); });
+            // what is put into a build's own containers is part of the build: no crew hears of it as stock
+            case "fill" -> bodyAction("fill", sequence, player -> { requireFree(); return BodyFill.run(player, request); });
+            case "write" -> bodyAction("write", sequence, player -> { requireFree(); return BodySign.run(player, request); });
+            case "furnish" -> bodyAction("furnish", sequence, player -> { requireFree(); return BodyFixture.run(player, request); });
             case "goto" -> hub.walks().handle(this, request, sequence);
             case "cancel_route" -> {
                 hub.walks().stop(bodyId, "cancel_route");
@@ -869,6 +909,7 @@ public final class BodyRuntime implements AutoCloseable {
         data.put("reason", error instanceof BodyActions.Fail || error instanceof BodyBuild.PlacedWrong
                 ? error.getMessage() : "invalid_request:" + error.getClass().getSimpleName());
         if (error instanceof BodyBuild.PlacedWrong wrong) data.put("placed", wrong.placed);
+        if (error instanceof BodyFill.Partly partly) data.putAll(partly.now);
         if (error instanceof BodyBuild.Unplaceable why) data.put("diagnosis", why.diagnosis);
         if (error instanceof BodyBuild.Occluded o) {
             data.put("blocker", List.of(o.blocker.getX(), o.blocker.getY(), o.blocker.getZ()));

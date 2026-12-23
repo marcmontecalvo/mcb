@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** What a body carries, slot by slot: the enchantments a stack reports. */
@@ -47,6 +48,21 @@ class InventoryTest {
         assertEquals(List.of(1, 5), inv.stacks().stream().map(Inventory.Stack::slot).toList());
         assertEquals(Map.of(LOYALTY, 1), inv.stacks().get(0).enchantments());
         assertEquals(Map.of(M + "sharpness", 2), inv.stacks().get(1).enchantments());
+    }
+
+    @Test
+    void stacksAJobHasAPlaceForAreCountedAndWornUnderTheirKey() {
+        String pick = M + "iron_pickaxe", named = "{\"minecraft:custom_name\":\"Old\"}";
+        Inventory inv = new Inventory(Map.of(pick, 2, M + "stone", 9), 30, Map.of(pick, List.of(250, 40)), List.of(
+            new Inventory.Stack(0, pick, 1, null, null, null, "", 40), new Inventory.Stack(1, pick, 1, null, null, null, named, 250),
+            new Inventory.Stack(2, M + "stone", 9)));
+        assertTrue(inv == inv.keyed(Set.of(M + "dirt{}")), "nothing it holds is asked for");
+        Inventory keyed = inv.keyed(Set.of(pick + named));
+        assertEquals(Map.of(pick, 1, pick + named, 1, M + "stone", 9), keyed.counts());
+        assertEquals(List.of(40), keyed.uses(pick));
+        assertEquals(List.of(250), keyed.uses(pick + named));
+        assertEquals(List.of(pick, pick + named, M + "stone"), keyed.stacks().stream().map(Inventory.Stack::item).toList());
+        assertEquals(30, keyed.freeSlots());
     }
 
     @Test

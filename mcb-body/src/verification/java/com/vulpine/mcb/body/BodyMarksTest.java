@@ -62,6 +62,10 @@ public final class BodyMarksTest {
         check(Optional.of(BLOCK).equals(OpRequest.workBlock("place_block", OpRequest.placeBlock(BLOCK, "minecraft:stone"))), "place");
         check(Optional.of(BLOCK).equals(OpRequest.workBlock("use_block", OpRequest.useBlock(BLOCK, null))), "use");
         check(Optional.of(BLOCK).equals(OpRequest.workBlock("container", OpRequest.container(BLOCK, com.vulpine.mcb.core.body.Body.ContainerOp.PEEK, java.util.Map.of()))), "container");
+        check(Optional.of(BLOCK).equals(OpRequest.workBlock("fill", OpRequest.fill(BLOCK, java.util.List.of()))), "fill");
+        check(Optional.of(BLOCK).equals(OpRequest.workBlock("write", OpRequest.write(BLOCK, true, null))), "write");
+        check(Optional.of(BLOCK).equals(OpRequest.workBlock("furnish", OpRequest.furnish(
+                new com.vulpine.mcb.core.item.Fixture("minecraft:item_frame", BLOCK, "up", null, 0, null, 0, java.util.Map.of(), java.util.List.of())))), "furnish");
         check(Optional.of(BLOCK).equals(OpRequest.workBlock("furnace", OpRequest.furnace(BLOCK, com.vulpine.mcb.core.body.FurnaceOrder.peek()))), "furnace");
         check(Optional.of(BLOCK).equals(OpRequest.workBlock("craft", OpRequest.craft("minecraft:chest", 1, BLOCK))), "craft at a table");
         check(OpRequest.workBlock("craft", OpRequest.craft("minecraft:stick", 1, null)).isEmpty(), "a hand craft has no block");

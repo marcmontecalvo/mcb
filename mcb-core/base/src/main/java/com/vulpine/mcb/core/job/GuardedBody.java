@@ -12,7 +12,11 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.SignText;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiConsumer;
@@ -78,6 +82,12 @@ final class GuardedBody implements Body {
     }
 
     @Override
+    public Action placeBlock(Cell c, String state, String item) {
+        Action no = refused("placeBlock");
+        return no != null ? no : plain.get().placeBlock(c, state, item);
+    }
+
+    @Override
     public Action useBlock(Cell c, String item) {
         Action no = refused("useBlock");
         return no != null ? no : plain.get().useBlock(c, item);
@@ -87,6 +97,24 @@ final class GuardedBody implements Body {
     public Action container(Cell c, ContainerOp op, Map<String, Integer> items) {
         Action no = refused("container");
         return no != null ? no : plain.get().container(c, op, items);
+    }
+
+    @Override
+    public Action fill(Cell c, List<SlotItem> slots) {
+        Action no = refused("fill");
+        return no != null ? no : plain.get().fill(c, slots);
+    }
+
+    @Override
+    public Action write(Cell c, boolean front, SignText text) {
+        Action no = refused("write");
+        return no != null ? no : plain.get().write(c, front, text);
+    }
+
+    @Override
+    public Action furnish(Fixture want) {
+        Action no = refused("furnish");
+        return no != null ? no : plain.get().furnish(want);
     }
 
     @Override

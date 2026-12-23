@@ -188,17 +188,6 @@ class BuildSmeltingTest {
         assertTrue(List.of(F1.text(), F2.text()).contains(wait.get("cell")), String.valueOf(wait));
     }
 
-    /** Glass comes out of the creative inventory like any block: nobody cooks the sand they happen to hold. */
-    @Test
-    void aCreativeBodySmeltsNothing() {
-        SimBuild b = build(16, BuildOptions.defaults());
-        b.add("a", new Cell(-6, 65, 4), Map.of(SAND, 20, COAL, 8)).creative(true);
-        b.start();
-        b.run(job -> String.valueOf(job.snapshot()).contains("state=smelting"), 12_000);
-        assertEquals(JobStatus.DONE, b.job.status(), "it went to a furnace: " + b.job.snapshot());
-        assertEquals(WINDOWS, placed(GLASS, 16));
-    }
-
     @Test
     void sixteenGlassAreSplitOverBothFurnaces() {
         SimBuild b = build(16, "a").start();

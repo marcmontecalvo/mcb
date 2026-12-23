@@ -32,10 +32,10 @@ public final class LungeLogicTest {
         // --- a jab that carries the body inside the spear's own reach is a chain: the next jab is in reach
         check(LungeLogic.jab(view(4.4, 1)), "L1 from 4.4 ends at 3.4: chains");
         check(LungeLogic.jab(view(3.2, 1)), "L1 from 3.2 ends at 2.2: still in reach");
-        // ... one that carries it past the end of the reach is withheld, and the body closes or backs to the band
-        check(!LungeLogic.jab(view(2.6, 3)), "L3 from 2.6 would end inside the target");
-        check(!LungeLogic.jab(view(3.9, 3)), "L3 from 3.9 ends at 0.9: past it");
-        check(LungeLogic.jab(view(4.1, 3)), "L3 from 4.1 ends at 1.1: the melee weapon or back step takes it");
+        // a push that would end inside the target is still thrown: the target stops the body where it stands
+        check(LungeLogic.jab(view(2.6, 3)), "L3 from 2.6: the target stops the body");
+        check(LungeLogic.jab(view(3.9, 3)), "L3 from 3.9: thrown (live: 127 withheld jabs, lancer lost 6 of 6)");
+        check(LungeLogic.jab(view(4.1, 3)), "L3 from 4.1: thrown");
         // a hungry body gets no push, so any jab in reach is plain and kept
         check(LungeLogic.jab(new LungeLogic.View(2.6, 3, 6, false, false, false, false)), "no push: plain jab");
 
@@ -55,6 +55,16 @@ public final class LungeLogicTest {
         check(band[0] > 3.5 && band[1] <= CombatLogic.JAB_MAX, "L3: " + band[0] + ".." + band[1]);
         band = LungeLogic.band(0, 2.5, 4.0);
         check(band[0] == 2.5 && band[1] == 4.0, "no level: the plain band");
+
+        // --- the opener: jab from outside a sword's reach, so the push ends inside it, then the sword has the target
+        check(LungeLogic.open(9.0, false, true, true) == LungeLogic.Open.CLOSE, "far off: run in");
+        check(LungeLogic.open(4.4, false, true, true) == LungeLogic.Open.JAB, "in the spear's reach, past the sword's: jab");
+        check(LungeLogic.open(4.4, false, false, true) == LungeLogic.Open.CLOSE, "spear not charged: keep running in");
+        check(LungeLogic.open(4.4, false, true, false) == LungeLogic.Open.CLOSE, "behind a wall: no jab");
+        check(LungeLogic.open(2.9, false, true, true) == LungeLogic.Open.MELEE, "in the sword's reach already: the sword");
+        check(LungeLogic.open(4.4, true, true, true) == LungeLogic.Open.MELEE, "after the jab the sword keeps the target");
+        check(LungeLogic.open(5.9, true, true, true) == LungeLogic.Open.MELEE, "a step back does not bring the spear out");
+        check(LungeLogic.open(6.1, true, true, true) == LungeLogic.Open.CLOSE, "far out again: the spear again");
 
         System.out.println("LungeLogicTest ok");
     }

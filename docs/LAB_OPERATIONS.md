@@ -156,8 +156,7 @@ Path map (touched path → Q2 fast subset):
 - `mcb-lab/**` → full Q2 plus `scripts/check-natural-reporting.py`
 
 Q4 (the October gate requalify: `mclab body qualify`, `mclab course reset-check`,
-`execution-check`) was deleted with the course harness on Dec 19, 2026; `docs/gates.json`
-is the historical record of those gates.
+`execution-check`) was deleted with the course harness on Dec 19, 2026.
 
 A live run without its Q2 is **diagnostic**: report it as such and do not count it as
 evidence. The lab refuses bodies after 32 qualification spawns; restart the server

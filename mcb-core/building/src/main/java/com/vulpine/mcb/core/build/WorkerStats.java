@@ -13,7 +13,7 @@ final class WorkerStats {
     String state = "idle";
     String zone;
     String task;
-    int placed, broken, used, already, stalls, fetches, emptyFetches;
+    int placed, broken, used, filled, already, stalls, fetches, emptyFetches;
     long idleTicks, walkTicks, actTicks, fetchTicks, awayTicks;
     final Map<String, Integer> failed = new TreeMap<>();
     private final Map<Phase, PhaseStats> phases = new EnumMap<>(Phase.class);
@@ -80,6 +80,7 @@ final class WorkerStats {
         m.put("placed", placed);
         m.put("broken", broken);
         m.put("used", used);
+        if (filled > 0) m.put("filled", filled);
         m.put("already", already);
         m.put("failed", new LinkedHashMap<>(failed));
         m.put("idle_ticks", idleTicks);

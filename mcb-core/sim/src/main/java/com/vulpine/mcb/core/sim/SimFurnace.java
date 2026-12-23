@@ -70,6 +70,24 @@ public final class SimFurnace {
         output = less(output, n);
     }
 
+    /** Its three slots as the menu numbers them: input, fuel, output. */
+    SimInventory box() {
+        SimInventory out = new SimInventory(3);
+        Slot[] slots = {input, fuel, output};
+        for (int i = 0; i < slots.length; i++) if (!slots[i].empty()) out.put(i, slots[i].item(), slots[i].count());
+        return out;
+    }
+
+    /** What a hand left in the input and fuel slots of {@link #box}. */
+    void hold(SimInventory box) {
+        input = slot(box.at(0));
+        fuel = slot(box.at(1));
+    }
+
+    private static Slot slot(SimInventory.Stack s) {
+        return s == null ? Slot.EMPTY : Slot.of(s.item(), s.count());
+    }
+
     /** One tick: burn, light the next piece of fuel when there is something to cook, cook. */
     void tick() {
         if (burning > 0) burning--;

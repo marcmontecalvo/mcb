@@ -25,6 +25,21 @@ public final class ShieldLogicTest {
         // no threat: the shield comes down (blocking walks at a fifth of the speed)
         check(ShieldLogic.act(true, true, false, false) == Act.LOWER, "clear: lower");
         check(ShieldLogic.act(true, false, false, false) == Act.NONE, "clear: nothing");
+        // a ravager's bite is due from the end of its last one's recovery: the shield is met with it, not a strike
+        check(ShieldLogic.biteDue(0, 0, 0, 0), "ready to bite");
+        check(!ShieldLogic.biteDue(10, 0, 0, 0), "just bit: the opening");
+        check(!ShieldLogic.biteDue(0, 40, 0, 0), "stunned: the opening");
+        check(ShieldLogic.biteDue(0, 0, 20, 0), "its roar after a stun hits all round: behind the shield");
+        check(!ShieldLogic.biteDue(0, 0, 0, ShieldLogic.BRACE_TICKS), "two bites' time and none came: it cannot reach, strike");
+        check(ShieldLogic.act(true, true, ShieldLogic.strikes(true, true), true) == Act.HOLD, "charged, bite due: hold");
+        check(ShieldLogic.act(true, false, ShieldLogic.strikes(true, true), true) == Act.RAISE, "charged, bite due: raise");
+        check(ShieldLogic.act(true, true, ShieldLogic.strikes(true, false), true) == Act.LOWER, "charged, no bite due: strike");
+        // a vex on its charge strikes on contact: it is met while a raise still has time to block
+        check(ShieldLogic.chargeDue(0.2, 0), "a vex at the body");
+        check(ShieldLogic.chargeDue(1.0, 0), "setting off a block away: it gathers speed on the way");
+        check(ShieldLogic.chargeDue(3.0, 0.4), "at 0.4 a tick from 3 blocks: there before a late shield is up");
+        check(!ShieldLogic.chargeDue(6.0, 0.4), "far off: time for a strike yet");
+        check(!ShieldLogic.chargeDue(3.0, -0.3), "swinging round, heading away");
         System.out.println("ShieldLogicTest ok");
     }
 }

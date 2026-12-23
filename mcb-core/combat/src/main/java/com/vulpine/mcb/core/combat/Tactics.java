@@ -54,9 +54,11 @@ public final class Tactics {
     /**
      * What is held, read against one target: how many of each, the wear of each, and the enchantments of the better-
      * enchanted stack of each weapon (the one worth wielding against this foe). Every hit a choice weighs comes from here.
+     *
+     * @param shield whether there is a shield to fight behind, in the bag or already on the arm
      */
     private record Kit(Map<String, Integer> counts, Map<String, List<Integer>> wear, Map<String, Map<String, Integer>> enchants,
-                       Foe foe) {
+                       Foe foe, boolean shield) {
         static Kit of(Inventory inventory, Foe foe) {
             Map<String, Map<String, Integer>> best = new HashMap<>();
             for (Inventory.Stack s : inventory.stacks()) {
@@ -65,13 +67,13 @@ public final class Tactics {
                 Map<String, Integer> have = best.get(s.item());
                 if (have == null || Weapons.hit(w, s.enchantments(), foe) > Weapons.hit(w, have, foe)) best.put(s.item(), s.enchantments());
             }
-            return new Kit(inventory.counts(), inventory.uses(), best, foe);
+            return new Kit(inventory.counts(), inventory.uses(), best, foe, inventory.holds(SHIELD));
         }
 
         Kit without(String item) {
             Map<String, Integer> others = new HashMap<>(counts);
             others.remove(item);
-            return new Kit(others, wear, enchants, foe);
+            return new Kit(others, wear, enchants, foe, shield);
         }
 
         Map<String, Integer> on(Weapon w) {
@@ -183,9 +185,14 @@ public final class Tactics {
      * is avoided.
      */
     public static Plan bossTactic(Foe foe, double healthFraction, Inventory inventory, boolean loyal) {
+        return bossTactic(foe, healthFraction, inventory, loyal, false);
+    }
+
+    /** {@link #bossTactic(Foe, double, Inventory, boolean)}, told whether a dragon is perched on its portal. */
+    public static Plan bossTactic(Foe foe, double healthFraction, Inventory inventory, boolean loyal, boolean perched) {
         if (!BossPlan.has(foe.type())) return AVOID;
         Kit kit = Kit.of(inventory, foe);
-        if (BossPlan.phase(foe.type(), healthFraction) == BossPlan.Phase.RANGED) {
+        if (BossPlan.phase(foe.type(), healthFraction, perched) == BossPlan.Phase.RANGED) {
             Plan ranged = firstStep(RANGED_STEPS, kit, loyal, Scene.NONE);
             if (ranged != null) return ranged;
         }
@@ -261,6 +268,24 @@ public final class Tactics {
         double rest = health - Weapons.hit(spear, spearEnchants, foe);
         int after = rest <= 0 ? 0 : Weapons.hitsToKill(swing, swingEnchants, foe, rest);
         return after < alone;
+    }
+
+    /** The enchantment whose jab pushes the body forward (the mod's LungeLogic). */
+    private static final String LUNGE = "minecraft:lunge";
+
+    /**
+     * Whether to open with a Lunge spear's jab before the swing weapon: the jab hits from past a sword's reach and its push
+     * ends inside it. A player keeps its distance, so closing the gap is worth the swap whenever one swing would not
+     * already kill. A mob walks in by itself, so there the jab must save the swing that the swap's cooldown costs.
+     */
+    static boolean lungeFirst(Weapon spear, Map<String, Integer> spearEnchants, Weapon swing, Map<String, Integer> swingEnchants,
+            Foe foe, double health) {
+        if (spearEnchants.getOrDefault(LUNGE, 0) <= 0) return false;
+        int alone = Weapons.hitsToKill(swing, swingEnchants, foe, health) - 1;
+        if (alone == 0) return false;
+        if ("minecraft:player".equals(foe.type())) return true;
+        double rest = health - Weapons.plainHit(spear, spearEnchants, foe);
+        return (rest <= 0 ? 0 : Weapons.hitsToKill(swing, swingEnchants, foe, rest)) <= alone;
     }
 
     // --- internals ------------------------------------------------------------------
@@ -451,20 +476,21 @@ public final class Tactics {
                 return snipePlan(bow, kit);
             }
             case MELEE -> {
-                // The spear's charge opens from range and the best swing weapon takes over up close, when that kills
-                // sooner than the swing weapon alone.
+                // The spear opens from range, with a Lunge jab or its charge, and the best swing weapon takes over up
+                // close, when that beats the swing weapon alone.
                 Weapon spear = best(kit, Kind.SPEAR);
                 double health = Profiles.health(target);
                 Weapon swing = quickest(kit, SWING_KINDS, health);
                 if (swing == null) return spear == null ? null : new Plan(spear.item(), Tactic.LANCE);
-                if (spear != null && chargeFirst(spear, kit.on(spear), swing, kit.on(swing), kit.foe(), health)) {
+                if (spear != null && (lungeFirst(spear, kit.on(spear), swing, kit.on(swing), kit.foe(), health)
+                        || chargeFirst(spear, kit.on(spear), swing, kit.on(swing), kit.foe(), health))) {
                     return new Plan(spear.item(), new Tactic(Style.LANCE, true, true, 0, 0, swing.item(), false));
                 }
                 return new Plan(swing.item(), tac(Style.MELEE, true, true));
             }
             case SHIELDED -> {
                 // melee behind the off-hand shield: each strike drops it, so the swing weapon with the fewest hits
-                if (kit.counts().getOrDefault(SHIELD, 0) <= 0) return null;
+                if (!kit.shield()) return null;
                 Weapon w = fewestHits(kit, SWING_KINDS, Profiles.health(target));
                 return w == null ? null : new Plan(w.item(), tac(Style.MELEE, true, true));
             }

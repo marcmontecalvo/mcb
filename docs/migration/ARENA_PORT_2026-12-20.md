@@ -2,7 +2,7 @@
 
 `PLAN_2026-12-19.md` step 2 says the arena moves into the mod in six slices, before any combat expansion. This file
 holds the seams: where each piece goes, what the wire looks like after it, and what Python is deleted. Where it disagrees
-with an older arena doc, it wins; `ARCHITECTURE.md` still binds the code. Each slice follows the plan's rules: a fresh
+with an older arena doc, it wins; [ARCHITECTURE.md](../ARCHITECTURE.md) still binds the code. Each slice follows the plan's rules: a fresh
 branch off `origin/main`, a parity pass recorded in `FIX_PARITY_MATRIX_2026-12-07.md`, tests first, the Python copy
 deleted in the same slice, the live check inside the slice, merged green.
 

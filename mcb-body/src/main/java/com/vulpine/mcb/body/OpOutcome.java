@@ -1,9 +1,14 @@
 package com.vulpine.mcb.body;
 
+import com.google.gson.Gson;
+import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.EscapeReport;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceState;
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.SignText;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 
 import java.util.ArrayList;
@@ -35,7 +40,10 @@ final class OpOutcome {
             if (data.containsKey("placed")) detail = (detail.isEmpty() ? "" : detail + " ") + "placed=" + data.get("placed");
             code = code.isEmpty() ? "failed" : code;
             var blocker = cell(data.get("blocker"));
-            if (type.equals("fight_failed") && hasFightTelemetry(data)) {
+            if (data.containsKey("inside")) handle.filled(code, detail, slots(data.get("inside")));
+            else if (data.containsKey("fixture")) handle.furnished(code, detail, fixture(data.get("fixture")));
+            else if (data.containsKey("sign")) handle.wrote(code, detail, sign(data.get("sign")));
+            else if (type.equals("fight_failed") && hasFightTelemetry(data)) {
                 handle.fail(code, detail, fight(data, code));
             } else if (type.equals("escape_failed") && (data.containsKey("ticks") || data.containsKey("jumps"))) {
                 handle.fail(code, detail, escape(data));
@@ -45,6 +53,9 @@ final class OpOutcome {
             return;
         }
         if (data.get("furnace") instanceof Map<?, ?> furnace) handle.done(detail(data), furnace(furnace));
+        else if (data.containsKey("inside")) handle.filled(null, detail(data), slots(data.get("inside")));
+        else if (data.containsKey("fixture")) handle.furnished(null, detail(data), fixture(data.get("fixture")));
+        else if (data.containsKey("sign")) handle.wrote(null, detail(data), sign(data.get("sign")));
         else if (type.equals("fight_done")) handle.done(detail(data), fight(data));
         else if (type.equals("escape_done")) handle.done(detail(data), escape(data));
         else handle.done(detail(data), contents(data.get("contents")));
@@ -169,16 +180,35 @@ final class OpOutcome {
         return count == 0 ? FurnaceState.Slot.EMPTY : FurnaceState.Slot.of((String) slot.get("item"), count);
     }
 
-    /** A container's {@code contents} ({@code [{slot, item, count}]}) as item totals; empty for any other reply. */
+    /** A container's {@code contents} ({@code [{slot, item, count, data?}]}) as totals by item key; empty for any other reply. */
     static Map<String, Integer> contents(Object contents) {
         var out = new TreeMap<String, Integer>();
         if (!(contents instanceof List<?> rows)) return out;
         for (var row : rows) {
             if (!(row instanceof Map<?, ?> entry)) continue;
             if (!(entry.get("item") instanceof String item) || !(entry.get("count") instanceof Number count)) continue;
-            out.merge(item, count.intValue(), Integer::sum);
+            out.merge(entry.get("data") instanceof String data ? item + data : item, count.intValue(), Integer::sum);
         }
         return out;
+    }
+
+    /** A fill's {@code inside} (rows as in {@link #contents}), slot by slot. */
+    private static List<SlotItem> slots(Object inside) {
+        var out = new ArrayList<SlotItem>();
+        for (var row : rows(inside)) {
+            if (!(row.get("slot") instanceof Number slot) || !(row.get("item") instanceof String item)
+                    || !(row.get("count") instanceof Number count)) continue;
+            out.add(new SlotItem(slot.intValue(), row.get("data") instanceof String data ? item + data : item, count.intValue()));
+        }
+        return out;
+    }
+
+    private static Fixture fixture(Object there) {
+        return BodyFixture.read(new Gson().toJsonTree(there).getAsJsonObject());
+    }
+
+    private static SignText sign(Object says) {
+        return CellData.sign(new Gson().toJsonTree(says).getAsJsonObject());
     }
 
     /** The fields a log reader wants first; the full reply is in the event log under the same request_sequence. */

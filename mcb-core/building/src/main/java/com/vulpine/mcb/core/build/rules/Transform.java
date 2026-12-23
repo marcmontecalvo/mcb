@@ -1,6 +1,9 @@
 package com.vulpine.mcb.core.build.rules;
 
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -46,6 +49,33 @@ public final class Transform {
             }
         }
         return new BlockState(ident, out).toString();
+    }
+
+    /** Paintings of an odd width hang around the block that was clicked; one of an even width reaches further to one side. */
+    private static final Set<String> ODD_PAINTINGS = Set.of("kebab", "aztec", "alban", "aztec2", "bomb", "plant", "wasteland", "meditative",
+        "wanderer", "graham", "prairie_ride", "cavebird", "cotan", "endboss", "fern", "owlemons", "sunflowers", "tides", "dennis",
+        "backyard", "pond", "bouquet");
+
+    /**
+     * What stands or hangs in the build, turned with it and already in its new cell. In a mirrored build a painting of
+     * an even width reaches to the other side, so it hangs one block over to cover the same wall.
+     */
+    static Fixture fixture(Fixture f, int quarterTurns, boolean mirror) {
+        String facing = f.facing() == null ? null : face(f.facing(), quarterTurns, mirror);
+        int yaw = (mirror ? -f.yaw() : f.yaw()) + 90 * quarterTurns;
+        // an item lying in a frame on the floor or the ceiling is turned with the building, a map by quarters
+        int step = f.item() == null || facing == null || SIDES.contains(facing) ? 0 : ItemKey.id(f.item()).equals("minecraft:filled_map") ? 1 : 2;
+        int turns = f.turns() + ("down".equals(facing) ? -step : step) * quarterTurns;
+        Cell cell = f.cell();
+        if (mirror && f.variant() != null && !ODD_PAINTINGS.contains(f.variant().substring(f.variant().indexOf(':') + 1))) {
+            cell = switch (face(facing, 1, false)) {
+                case "north" -> cell.offset(0, 0, -1);
+                case "south" -> cell.offset(0, 0, 1);
+                case "west" -> cell.offset(-1, 0, 0);
+                default -> cell.offset(1, 0, 0);
+            };
+        }
+        return new Fixture(f.type(), cell, facing, f.item(), turns, f.variant(), yaw, f.worn(), f.slots());
     }
 
     private static String face(String d, int quarterTurns, boolean mirror) {

@@ -24,11 +24,11 @@ final class ItemTable implements ItemFacts {
     }
 
     private Entry entry(String item) {
-        return entries.getOrDefault(item, PLAIN);
+        return entries.getOrDefault(ItemKey.id(item), PLAIN);
     }
 
     @Override public int stackSize(String item) { return entry(item).stack(); }
-    @Override public int nutrition(String item) { return foods.getOrDefault(item, 0); }
+    @Override public int nutrition(String item) { return foods.getOrDefault(ItemKey.id(item), 0); }
     @Override public Set<String> foods() { return foods.keySet(); }
     @Override public Tool tool(String item) { return entry(item).tool(); }
     @Override public int durability(String item) { return entry(item).durability(); }

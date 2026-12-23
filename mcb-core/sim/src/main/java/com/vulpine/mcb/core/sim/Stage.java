@@ -22,8 +22,8 @@ import java.util.Map;
 import java.util.zip.GZIPInputStream;
 
 /**
- * A stage file the lab saves ({@code results/stages/<key>/<stage>.json}, version 2: build_flow.md
- * section 2): the site box cells, container contents, the bot's inventory and scaffolds at a
+ * A stage file the lab saves ({@code results/stages/<key>/<stage>.json}, version 2):
+ * the site box cells, container contents, the bot's inventory and scaffolds at a
  * milestone. {@link #world()} is sparse: cells the file does not list read null (unknown),
  * containers hold their recorded contents.
  *

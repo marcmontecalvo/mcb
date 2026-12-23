@@ -131,7 +131,10 @@ final class Rig implements WorldFeed, Players {
         return Optional.of(new Player(names.getOrDefault(id, id), dimension, p.x(), p.y(), p.z(), p.onGround()));
     }
 
-    @Override public String dimension() { return "minecraft:overworld"; }
+    /** The dimension the jobs run in. */
+    String dimension = "minecraft:overworld";
+
+    @Override public String dimension() { return dimension; }
     @Override public WorldView world() { return world; }
     @Override public EntityView entities() {
         return (x, y, z, radius) -> seen.stream()

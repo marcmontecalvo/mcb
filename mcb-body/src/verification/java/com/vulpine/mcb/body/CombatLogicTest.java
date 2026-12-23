@@ -40,6 +40,12 @@ public final class CombatLogicTest {
     }
 
     public static void main(String[] args) {
+        // --- the charge left is the held weapon's own, also on the tick it was drawn: the game applies its speed a tick late
+        double drawn = CombatLogic.ticksToFull(0, 4.0, 0, -3.0);
+        check(Math.abs(drawn - 20) < 1e-6, "an axe just drawn from the bow needs its full 20 ticks: " + drawn);
+        check(Math.abs(CombatLogic.ticksToFull(0.5, 1.0, -3.0, -3.0) - 10) < 1e-6, "half charged, speed already applied");
+        check(Math.abs(CombatLogic.ticksToFull(0, 1.0, -3.0, 0) - 5) < 1e-6, "axe put away for an empty hand");
+        check(CombatLogic.ticksToFull(1, 1.0, -3.0, -3.0) == 0, "charged");
         // --- tactic parsing: absent = crit melee (the old fight, now with crits)
         var d = CombatLogic.parseTactic(JsonParser.parseString("{}").getAsJsonObject());
         check(d.style().equals("melee") && d.crit() && d.sweep() && d.melee() == null && !d.noGaze(), "default tactic");
@@ -162,6 +168,9 @@ public final class CombatLogicTest {
         check(lead != null && missBy(lead, 0, 0, 20, .15, 0, 0) < .4, "a walking target is led");
         check(missBy(still, 0, 0, 20, .15, 0, 0) > .8, "unled would miss it");
         check(CombatLogic.aim(0, 0, 400, 0, 0, 0) == null, "out of range");
+        // a target close in and high (a wither hovering over the body) needs a steeper arc than the 42 degree range peak
+        double[] steep = CombatLogic.aim(0, 7, 4, 0, 0, 0);
+        check(steep != null && missBy(steep, 0, 7, 4, 0, 0, 0) < .3, "a close, high target is shot at a steep angle");
         // a thrown trident leaves at 2.5 a tick, not 3: aimed higher, and it still lands
         double[] trident = CombatLogic.aim(0, 0, 20, 0, 0, 0, CombatLogic.TRIDENT_SPEED);
         check(trident != null && trident[1] < still[1], "a trident aims higher than an arrow");
@@ -173,6 +182,53 @@ public final class CombatLogicTest {
         check(CombatLogic.TRIDENT_DRAW == 10, "a trident throws after 10 ticks of draw");
         check(CombatLogic.snipeClose(3.5, true) && !CombatLogic.snipeClose(3.5, false) && !CombatLogic.snipeClose(6, true),
                 "switch to melee when it closes in and a melee weapon is held");
+        clearShots();
         System.out.println("CombatLogicTest ok");
+    }
+
+    /** True when no sampled point of the segment is inside the box (blocks relative to the shooter's eye). */
+    private static CombatLogic.Clear outside(double y1, double z0, double z1) {
+        return (ax, ay, az, bx, by, bz) -> {
+            for (int s = 0; s <= 40; s++) {
+                double f = s / 40.0, y = ay + (by - ay) * f, z = az + (bz - az) * f;
+                if (y < y1 && z > z0 && z < z1) return false;
+            }
+            return true;
+        };
+    }
+
+    /** An end crystal on its pillar, seen from the ground 48 blocks out: the pillar's edge hides its middle, not its top. */
+    private static void clearShots() {
+        var middle = new double[]{0, 38, 48};
+        var top = new double[]{0, 38.9, 48};
+        var points = java.util.List.of(middle, top);
+        double[] open = CombatLogic.clearShot(points, CombatLogic.ARROW_SPEED, (ax, ay, az, bx, by, bz) -> true);
+        double[] centre = CombatLogic.aim(0, 38, 48, 0, 0, 0);
+        check(open != null && open[0] == centre[0] && open[1] == centre[1], "clear: the middle is shot when nothing is in the way");
+        var pillar = outside(37, 45, 51);
+        double[] lob = CombatLogic.clearShot(java.util.List.of(middle), CombatLogic.ARROW_SPEED, pillar);
+        check(lob != null && lob[1] < centre[1] - 15, "clear: the edge stops the middle's low arc, so the arrow is lobbed over it");
+        check(missBy(lob, 0, 38, 48, 0, 0, 0) < .5, "clear: the lob comes down on the crystal");
+        // the End's tallest pillar, 5 blocks to its rim, from where the bot stands for it: no low arc clears the rim
+        var tallest = java.util.List.of(new double[]{0, 44.5, 37}, new double[]{0, 45.4, 37});
+        var rim = outside(42.5, 31.5, 42.5);
+        double[] onto = CombatLogic.clearShot(tallest, CombatLogic.ARROW_SPEED, rim);
+        check(onto != null && onto[1] < -70 && missBy(onto, 0, 44.5, 37, 0, 0, 0) < .5, "clear: the tallest pillar's crystal is lobbed at");
+        CombatLogic.Clear roofed = (ax, ay, az, bx, by, bz) -> rim.test(ax, ay, az, bx, by, bz) && !(az < 37 && bz > 34 && ay > 48 && by < 48);
+        check(CombatLogic.clearShot(tallest, CombatLogic.ARROW_SPEED, roofed) == null, "clear: a cage's roof stops the lob");
+        double[] over = CombatLogic.clearShot(points, CombatLogic.ARROW_SPEED, pillar);
+        check(over != null && over[1] < centre[1], "clear: aims higher over the edge");
+        check(missBy(over, 0, 38.9, 48, 0, 0, 0) < .3, "clear: the higher shot lands on the crystal");
+        check(CombatLogic.clearShot(points, CombatLogic.ARROW_SPEED, outside(200, 20, 21)) == null, "clear: no shot through a wall");
+        check(CombatLogic.clearShot(points, CombatLogic.ARROW_SPEED, outside(200, 49, 60)) != null, "clear: blocks behind the target do not count");
+        check(CombatLogic.clearShot(java.util.List.of(new double[]{0, 0, 400}), CombatLogic.ARROW_SPEED, pillar) == null, "clear: out of range");
+        // sideways too: the path is tested along the shot's own direction
+        CombatLogic.Clear east = (ax, ay, az, bx, by, bz) -> bx < 5;
+        check(CombatLogic.clearShot(java.util.List.of(new double[]{20, 0, 0}), CombatLogic.ARROW_SPEED, east) == null, "clear: tested toward +x");
+        check(CombatLogic.clearShot(java.util.List.of(new double[]{-20, 0, 0}), CombatLogic.ARROW_SPEED, east) != null, "clear: open toward -x");
+        // standing still, a blocked shot stays blocked: the fight says so within a second
+        check(!CombatLogic.shotBlocked(-1, 500), "blocked: a clear shot never is");
+        check(!CombatLogic.shotBlocked(100, 119), "blocked: a passing mob gets a second to move on");
+        check(CombatLogic.shotBlocked(100, 120), "blocked: no clear flight for a second");
     }
 }

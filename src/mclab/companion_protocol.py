@@ -13,7 +13,7 @@
 - A server with several bots answers through a ``Fleet`` (companion_fleet.py): the
   same calls plus ``bot=<id>`` (none: the first bot; ``"all"``: ``stop`` only).
 
-Docs: COMPANION_LLM_PLAN_2026-11-23.md.
+Docs: COMPANION.md.
 """
 
 from typing import Protocol

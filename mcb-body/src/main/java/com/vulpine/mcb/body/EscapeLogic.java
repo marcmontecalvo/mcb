@@ -7,7 +7,7 @@ import java.util.List;
  * Pure decisions of the per-tick escape op (no Minecraft types), checked by EscapeLogicTest.
  * Each tick: steer the heading whose next cell is safe and leads furthest from every
  * hostile in range (a repulsion field, so new spawns turn the run), sprint, and jump
- * on landing to sprint-jump. Docs: COMPANION_COMBAT_PLAN_2026-11-23.md section 3.
+ * on landing to sprint-jump. Docs: docs/COMBAT.md, "Escaping".
  */
 final class EscapeLogic {
     private EscapeLogic() {}

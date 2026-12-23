@@ -86,6 +86,12 @@ class StatesGoldenTest {
         for (JsonElement e : rows) check(e.getAsJsonObject());
     }
 
+    private static TreeSet<String> inUse(String ident) {
+        var out = new TreeSet<String>();
+        States.IN_USE.stream().filter(u -> ident.endsWith(u.suffix())).forEach(u -> out.addAll(u.properties()));
+        return out;
+    }
+
     private void check(JsonObject r) {
         String state = r.get("state").getAsString();
         String at = "row " + state;
@@ -148,11 +154,18 @@ class StatesGoldenTest {
         }
 
         assertEquals(r.get("place_state").getAsString(), States.placeState(state), at + " place_state");
-        assertEquals(sorted(strings(r.getAsJsonArray("ignored_properties"))),
-            sorted(States.ignoredFor(state)), at + " ignored");
+        var ignored = new TreeSet<>(strings(r.getAsJsonArray("ignored_properties")));
+        // Python filled nothing: what use changes (#106) came later. StatesTest covers it.
+        ignored.addAll(inUse(ident));
+        assertEquals(ignored, new TreeSet<>(States.ignoredFor(state)), at + " ignored");
         assertTrue(States.same(state, state), at + " same_as_self");
 
+        // Python never poured: it left water, lava and waterlogging alone. StatesTest covers those targets.
+        boolean poured = States.isWet(state);
         for (JsonElement c : r.getAsJsonArray("classify_vs_current")) {
+            if (poured) {
+                break;
+            }
             JsonArray row = c.getAsJsonArray();
             String current = str(row.get(0));
             assertEquals(Verdict.valueOf(row.get(1).getAsString().toUpperCase()),
@@ -163,9 +176,18 @@ class StatesGoldenTest {
         for (JsonElement c : r.getAsJsonObject("classify_vs_other_property_values").getAsJsonArray("rows")) {
             JsonArray row = c.getAsJsonArray();
             String current = row.get(2).getAsString();
+            // Python called an open barrel, a lit furnace and the first half of a double chest wrong.
+            boolean firstHalf = ident.endsWith("chest") && "single".equals(States.parse(current).property("type"));
+            if (inUse(ident).contains(row.get(0).getAsString()) || firstHalf) {
+                assertTrue(States.same(state, current), at + " same " + current);
+                assertEquals(Verdict.OK, States.classify(state, current, false), at + " classify " + current);
+                continue;
+            }
             assertEquals(row.get(3).getAsBoolean(), States.same(state, current), at + " same " + current);
-            assertEquals(Verdict.valueOf(row.get(4).getAsString().toUpperCase()),
-                States.classify(state, current, false), at + " classify " + current);
+            if (!poured) {
+                assertEquals(Verdict.valueOf(row.get(4).getAsString().toUpperCase()),
+                    States.classify(state, current, false), at + " classify " + current);
+            }
         }
         for (JsonElement c : r.getAsJsonObject("use_item").getAsJsonArray("rows")) {
             JsonArray row = c.getAsJsonArray();

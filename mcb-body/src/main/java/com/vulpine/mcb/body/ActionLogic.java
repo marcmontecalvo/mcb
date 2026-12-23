@@ -1,5 +1,7 @@
 package com.vulpine.mcb.body;
 
+import com.vulpine.mcb.core.item.ItemKey;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -100,7 +102,11 @@ final class ActionLogic {
     /** First requested item whose total exceeds what is available, or null when all can be moved. */
     static String firstMissing(List<Stack> requested, List<Stack> available) {
         var have = totals(available);
-        for (var e : totals(requested).entrySet()) if (have.getOrDefault(e.getKey(), 0) < e.getValue()) return e.getKey();
+        for (var e : totals(requested).entrySet()) {
+            int n = 0;
+            for (var held : have.entrySet()) if (ItemKey.serves(held.getKey(), e.getKey())) n += held.getValue();
+            if (n < e.getValue()) return e.getKey();
+        }
         return null;
     }
 
@@ -108,7 +114,8 @@ final class ActionLogic {
      * Which slots a drop of {@code wanted} (item -> count, in its iteration order) takes from, so that slots come
      * free: the smallest stacks of an item first, whole while they fit in what is left, then part of the next
      * smallest. Equal stacks give from the higher slot first, so the main inventory (9..35) before the hotbar.
-     * {@code slots} is indexed by inventory slot; takes no more than there is.
+     * {@code slots} is indexed by inventory slot; takes no more than there is. Items are {@link ItemKey}s: a plain id
+     * takes plain stacks first, then any of its id.
      */
     static List<Take> dropPlan(List<Stack> slots, Map<String, Integer> wanted) {
         var out = new ArrayList<Take>();
@@ -116,10 +123,12 @@ final class ActionLogic {
             var order = new ArrayList<Integer>();
             for (int i = 0; i < slots.size(); i++) {
                 var s = slots.get(i);
-                if (s.count() > 0 && s.item().equals(e.getKey())) order.add(i);
+                if (s.count() > 0 && ItemKey.serves(s.item(), e.getKey())) order.add(i);
             }
-            order.sort((a, b) -> slots.get(a).count() != slots.get(b).count()
-                    ? Integer.compare(slots.get(a).count(), slots.get(b).count()) : Integer.compare(b, a));
+            order.sort((a, b) -> !slots.get(a).item().equals(slots.get(b).item())
+                    && (slots.get(a).item().equals(e.getKey()) || slots.get(b).item().equals(e.getKey()))
+                    ? (slots.get(a).item().equals(e.getKey()) ? -1 : 1)
+                    : slots.get(a).count() != slots.get(b).count() ? Integer.compare(slots.get(a).count(), slots.get(b).count()) : Integer.compare(b, a));
             int left = e.getValue();
             for (int i : order) {
                 if (left <= 0) break;
@@ -134,15 +143,19 @@ final class ActionLogic {
     /**
      * The slot to place or spend {@code item} from: its smallest stack, the lowest slot (the hotbar first) on a tie;
      * -1 when none is held. A pickup fills a part stack before it takes a free slot, so spending the smallest stack
-     * first keeps at most one part stack of an item and never holds a slot that merging would free.
+     * first keeps at most one part stack of an item and never holds a slot that merging would free. Items are
+     * {@link ItemKey}s: a plain id is spent from a stack with data only when no plain one is held.
      */
     static int spendSlot(List<Stack> slots, String item) {
-        int best = -1;
+        int best = -1, other = -1;
         for (int i = 0; i < slots.size(); i++) {
             var s = slots.get(i);
-            if (s.count() > 0 && s.item().equals(item) && (best < 0 || s.count() < slots.get(best).count())) best = i;
+            if (s.count() <= 0 || !ItemKey.serves(s.item(), item)) continue;
+            if (!s.item().equals(item)) {
+                if (other < 0 || s.count() < slots.get(other).count()) other = i;
+            } else if (best < 0 || s.count() < slots.get(best).count()) best = i;
         }
-        return best;
+        return best < 0 ? other : best;
     }
 
     /**

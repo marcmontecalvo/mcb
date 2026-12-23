@@ -12,7 +12,7 @@
 - **Long runs:** Run in the background and wait for exit notifications (no sleep/poll loops). Never stop a progressing run (check `progress.json` `updated_at` and the 5s stall rule).
 - **Worktrees:** Do A/B work under `D:/mcb-wt/<name>`. Never `git stash` in `D:\mcb` (other sessions keep uncommitted work there). Tests write launch records to tmp (`tests/conftest.py`), not `results/launches`.
 - **Killing processes:** by pid you started, never by name. `taskkill /IM java.exe` on Nov 30 took down the lab and arena servers and other agents' builds.
-- **Doc precedence:** `docs/NAVIGATION_DIRECTION_2026-10-28.md` overrides older docs where they conflict. Update `docs/ROADMAP.md`, `docs/IMPLEMENTED.md`, and `docs/DECISIONS.md` / `docs/DECISION_MATRIX.md` when finishing items. Do not edit `Minecraft_AI_Technical_Handoff.md`.
+- **Doc precedence:** `docs/NAVIGATION.md` and `docs/ARCHITECTURE.md` describe the current design and override dated docs where they conflict. Update `docs/ROADMAP.md`, `docs/IMPLEMENTED.md`, and `docs/DECISIONS.md` / `docs/DECISION_MATRIX.md` when finishing items. Do not edit `Minecraft_AI_Technical_Handoff.md`.
 - **Servers:** start play/arena servers and the dashboard detached (`Start-Process`); a server started from an agent shell dies with the session.
 - **Merge, don't linger:** the repo is public on purpose. Land finished work green on `main` and push; leave nothing parked in worktrees or branches.
 
@@ -36,13 +36,15 @@
 
 | Topic | Path |
 |---|---|
-| **Architecture contracts** (Java vs. Python, motors, follower outcomes, companion layers, stall rule, pruning) | [docs/ARCHITECTURE_CONTRACTS.md](docs/ARCHITECTURE_CONTRACTS.md) |
-| **Doc index, roadmap, verified behavior & decisions** | [docs/INDEX.md](docs/INDEX.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/IMPLEMENTED.md](docs/IMPLEMENTED.md), [docs/DECISION_MATRIX.md](docs/DECISION_MATRIX.md) |
-| **Authoritative navigation direction & acceptance tracker** | [docs/NAVIGATION_DIRECTION_2026-10-28.md](docs/NAVIGATION_DIRECTION_2026-10-28.md), `docs/SPRINT_ACCEPTANCE.json` |
+| **Architecture** (Java vs. Python, units and dependencies, contracts, bridge, stall rule, working in Java) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) |
+| **Doc index, status, roadmap, verified behavior & decisions** | [docs/INDEX.md](docs/INDEX.md), [docs/STATUS.md](docs/STATUS.md), [docs/ROADMAP.md](docs/ROADMAP.md), [docs/IMPLEMENTED.md](docs/IMPLEMENTED.md), [docs/DECISION_MATRIX.md](docs/DECISION_MATRIX.md) |
+| **Navigation: decisions, limits and how a walk runs** | [docs/NAVIGATION.md](docs/NAVIGATION.md) |
+| **Companion: host, intents, API, chat, self-defence** | [docs/COMPANION.md](docs/COMPANION.md) |
 | **Lab operations, UI & data retention** | [docs/LAB_OPERATIONS.md](docs/LAB_OPERATIONS.md), [docs/LAB_UI.md](docs/LAB_UI.md), [docs/DATA_RETENTION.md](docs/DATA_RETENTION.md) |
-| **Java migration specs** (binding `ARCHITECTURE.md`, port plans, Python deletion plan) | [docs/migration/README.md](docs/migration/README.md) |
-| **Java migration, body ops & scaffolding** | `docs/JAVA_MIGRATION_STATUS_2026-11-03.md`, `docs/BODY_ACTION_OPS.md`, `docs/SCAFFOLDING.md` |
+| **Java migration records** (what is left to port, fix parity matrix) | [docs/migration/README.md](docs/migration/README.md) |
+| **Body ops & scaffolding** | [docs/BODY_ACTION_OPS.md](docs/BODY_ACTION_OPS.md), [docs/SCAFFOLDING.md](docs/SCAFFOLDING.md) |
 | **Where the migration resumes** | [docs/migration/PLAN_2026-12-19.md](docs/migration/PLAN_2026-12-19.md) |
-| **Python→Java test-parity audit** (P1 gaps in section 4) | [docs/migration/TEST_PARITY_AUDIT_2026-12-03.md](docs/migration/TEST_PARITY_AUDIT_2026-12-03.md) |
-| **Gather work pool** (shared deposits, re-offering) | [docs/GATHER_POOL_DESIGN_2026-12-02.md](docs/GATHER_POOL_DESIGN_2026-12-02.md) |
+| **Building** (phases, crew, materials) **and gathering** (work pool, deposits, owner's rules) | [docs/BUILDING.md](docs/BUILDING.md), [docs/GATHERING.md](docs/GATHERING.md) |
+| **Combat and arena** (who decides what, weapons, shields, escapes; arena runtime, layouts, teams) | [docs/COMBAT.md](docs/COMBAT.md), [docs/ARENA_RUNTIME.md](docs/ARENA_RUNTIME.md), [docs/ARENAS.md](docs/ARENAS.md), [docs/TEAM_COORDINATION.md](docs/TEAM_COORDINATION.md) |
+| **Unit APIs** (signatures and contracts per `mcb-core` unit) | `mcb-core/<unit>/API.md` |
 | **Companion MCP server** (`mclab.mcb_mcp`) | `.mcp.json` (`mcb-fleet`, play instance; needs the companion host up via `mcplay server start`). Per-bot `--claim-chat` variant in `.mcp.json.example`; skill `mcb-companion` |

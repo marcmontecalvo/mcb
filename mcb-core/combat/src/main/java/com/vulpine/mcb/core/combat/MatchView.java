@@ -32,7 +32,12 @@ public interface MatchView {
     record Mob(String uuid, String type, String name, Point at, double health) {}
 
     /** A player in the match; {@code team} is null in modes without teams. */
-    record Participant(String uuid, String name, String team, boolean alive, Point at) {}
+    record Participant(String uuid, String name, String team, boolean alive, Point at, double health) {
+        /** A player whose health is not known: taken as unhurt. */
+        public Participant(String uuid, String name, String team, boolean alive, Point at) {
+            this(uuid, name, team, alive, at, Squad.PLAYER_HEALTH);
+        }
+    }
 
     /** A mob fighting for a team. */
     record TeamMob(String uuid, String team, String type, String name, Point at, double health, boolean alive) {}

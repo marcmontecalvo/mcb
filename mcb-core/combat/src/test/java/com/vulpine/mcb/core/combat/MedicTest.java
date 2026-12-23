@@ -224,15 +224,15 @@ class MedicTest {
     @Test
     void theFightBreaksOffLowerWhileSomethingHeldHeals() {
         holding(vitals(20, 20), HEALING);
-        assertEquals(UsePicker.HEAL_AT, medic.fightFloor(6));
+        assertEquals(UsePicker.HEAL_AT, medic.fightFloor(List.of(), 6));
         holding(vitals(20, 20), HARMING, BREAD);
-        assertEquals(6, medic.fightFloor(6));
+        assertEquals(6, medic.fightFloor(List.of(), 6));
     }
 
     @Test
     void theFloorStaysUnderTheHealthLeft() {
         holding(vitals(8, 20), HEALING);
-        assertEquals(6, medic.fightFloor(4));
+        assertEquals(6, medic.fightFloor(List.of(), 4));
     }
 
     // --- friends ----------------------------------------------------------------------

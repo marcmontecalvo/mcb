@@ -105,7 +105,7 @@ final class LabKit {
             var entry = element.getAsJsonObject();
             String item = entry.get("item").getAsString();
             int count = entry.get("count").getAsInt();
-            if (item.isEmpty() || Identifier.tryParse(item) == null) throw new IllegalArgumentException("unknown_item");
+            if (item.isEmpty() || Identifier.tryParse(KeyedItems.id(item)) == null) throw new IllegalArgumentException("unknown_item");
             if (count < 1 || count > 2048) throw new IllegalArgumentException("invalid_count");
             out.add(Map.entry(item, count));
         }
@@ -135,13 +135,9 @@ final class LabKit {
     }
 
     /** Checks every id against the item registry before anything is given. */
-    static List<ItemStack> stacks(List<Map.Entry<String, Integer>> specs) {
+    static List<ItemStack> stacks(List<Map.Entry<String, Integer>> specs, net.minecraft.core.HolderLookup.Provider registries) {
         var out = new ArrayList<ItemStack>();
-        for (var spec : specs) {
-            var id = Identifier.tryParse(spec.getKey());
-            if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) throw new IllegalArgumentException("unknown_item");
-            out.add(new ItemStack(BuiltInRegistries.ITEM.getValue(id), spec.getValue()));
-        }
+        for (var spec : specs) out.add(KeyedItems.stack(spec.getKey(), spec.getValue(), registries));
         return out;
     }
 
@@ -282,8 +278,12 @@ final class LabKit {
                 }
             }
             var box = new AABB(feet.getX() - dx, feet.getY(), feet.getZ() - dz, feet.getX() + dx + 1, feet.getY() + dy + 1, feet.getZ() + dz + 1);
-            for (var item : level.getEntitiesOfClass(ItemEntity.class, box)) item.discard();
             for (var mob : level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, box)) mob.discard(); // fixtures from earlier kits
+            for (var e : level.getEntitiesOfClass(net.minecraft.world.entity.Entity.class, box)) {
+                if (e instanceof net.minecraft.world.entity.decoration.HangingEntity || e instanceof net.minecraft.world.entity.decoration.ArmorStand
+                        || e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart) e.discard();
+            }
+            for (var item : level.getEntitiesOfClass(ItemEntity.class, box)) item.discard(); // last: a cart spills its load
         }
         if (request.has("place")) {
             var list = request.getAsJsonArray("place");
@@ -309,7 +309,7 @@ final class LabKit {
                 placed++;
             }
         }
-        if (request.has("inventory")) stacks = give(player, withFlight(stacks(stackSpecs(request.getAsJsonArray("inventory"))),
+        if (request.has("inventory")) stacks = give(player, withFlight(stacks(stackSpecs(request.getAsJsonArray("inventory")), player.registryAccess()),
                 flightDurations(request.getAsJsonArray("inventory"))));
         int worn = 0, affected = 0;
         if (request.has("equip")) worn = wear(player, equipSpecs(request.getAsJsonArray("equip")));
@@ -377,13 +377,11 @@ final class LabKit {
         if (!(level.getBlockEntity(pos) instanceof net.minecraft.world.Container container)) throw new IllegalArgumentException("not_a_container");
         for (var element : contents) {
             var entry = element.getAsJsonObject();
-            var id = Identifier.tryParse(entry.get("item").getAsString());
+            var one = KeyedItems.stack(entry.get("item").getAsString(), 1, level.registryAccess());
             int count = entry.get("count").getAsInt();
-            if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) throw new IllegalArgumentException("unknown_item");
             if (count < 1 || count > 2048) throw new IllegalArgumentException("invalid_count");
-            var item = BuiltInRegistries.ITEM.getValue(id);
             while (count > 0) {
-                var stack = new ItemStack(item, Math.min(count, new ItemStack(item).getMaxStackSize()));
+                var stack = one.copyWithCount(Math.min(count, one.getMaxStackSize()));
                 int slot = 0;
                 while (slot < container.getContainerSize() && !container.getItem(slot).isEmpty()) slot++;
                 if (slot >= container.getContainerSize()) throw new IllegalArgumentException("container_full");

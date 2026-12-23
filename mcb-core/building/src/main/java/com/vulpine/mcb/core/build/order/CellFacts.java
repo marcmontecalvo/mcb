@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build.order;
 
 import com.vulpine.mcb.core.build.BuildBoard;
+import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.build.rules.GivenUp;
 import com.vulpine.mcb.core.build.rules.ItemCount;
 import com.vulpine.mcb.core.build.rules.Materials;
@@ -10,8 +11,10 @@ import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.build.scaffold.SealedAir;
 import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -30,7 +33,6 @@ final class CellFacts {
     /** "hoe" / "shovel" for a target that needs that tool's Use, else null. */
     final String[] toolKind;
     final Zone[] zone;
-    final GivenUp.Todo[] todo;
     /** Template cells that are not air: no scaffold column may pass through them. */
     final Set<Cell> reserved;
     private final Template template;
@@ -54,31 +56,56 @@ final class CellFacts {
         airTarget = new boolean[size];
         toolKind = new String[size];
         zone = new Zone[size];
-        todo = new GivenUp.Todo[size];
         Set<Cell> res = new HashSet<>();
+        Map<String, Kind> kinds = new HashMap<>();
+        Map<Zone, Zone> zones = new HashMap<>();
         for (int i = 0; i < size; i++) {
             Cell c = board.cell(i);
-            String target = board.target(i);
-            String ident = States.parse(target).name();
-            airTarget[i] = States.AIR.contains(ident);
-            if (!airTarget[i]) res.add(c);
-            // Python's todo carries the placed state: every class test below reads it, not the target
-            String place = States.placeState(target);
-            placeState[i] = place;
-            cost[i] = Collections.unmodifiableMap(Materials.cost(target, facts));
-            item[i] = Materials.itemForState(target, facts);
-            fluid[i] = States.FLUIDS.contains(States.parse(place).name());
-            detail[i] = States.isDetail(place);
-            door[i] = States.isDoor(place);
-            glazing[i] = States.isGlazing(place);
-            structure[i] = States.isStructure(place);
+            Kind k = kinds.computeIfAbsent(board.target(i), target -> Kind.of(target, facts));
+            CellData data = template.data().get(c);
+            if (data != null && data.item() != null) k = k.from(Materials.cost(board.target(i), data, facts));
+            airTarget[i] = k.air;
+            if (!k.air) res.add(c);
+            placeState[i] = k.place;
+            cost[i] = k.cost;
+            item[i] = k.item;
+            fluid[i] = k.fluid;
+            detail[i] = k.detail;
+            door[i] = k.door;
+            glazing[i] = k.glazing;
+            structure[i] = k.structure;
+            toolKind[i] = k.tool;
             insideCorner[i] = Zones.insideCorner(template, c);
-            String use = Materials.TOOL_USES.get(ident);
-            toolKind[i] = use == null ? null : use.substring(1);
-            zone[i] = Zones.zoneOf(template, c);
-            todo[i] = new GivenUp.Todo(c, place);
+            zone[i] = zones.computeIfAbsent(Zones.zoneOf(template, c), z -> z);
         }
         reserved = Collections.unmodifiableSet(res);
+    }
+
+    /** What every cell with the same target shares: the mansion's box has 960,000 cells and a few hundred targets. */
+    private record Kind(String place, Map<String, Integer> cost, ItemCount item, boolean air, boolean fluid, boolean detail,
+                        boolean door, boolean glazing, boolean structure, String tool) {
+        /** The same block placed from the items of {@code exact}. */
+        Kind from(Map<String, Integer> exact) {
+            if (item == null || exact.equals(cost)) return this;
+            String key = exact.keySet().stream().filter(i -> ItemKey.id(i).equals(item.item())).findFirst().orElse(item.item());
+            return new Kind(place, Collections.unmodifiableMap(exact), new ItemCount(key, item.count()), air, fluid, detail,
+                door, glazing, structure, tool);
+        }
+
+        static Kind of(String target, BlockFacts facts) {
+            String ident = States.parse(target).name();
+            // Python's todo carries the placed state: every class test reads it, not the target
+            String place = States.placeState(target);
+            String use = Materials.TOOL_USES.get(ident);
+            return new Kind(place, Collections.unmodifiableMap(Materials.cost(target, facts)),
+                Materials.itemForState(target, facts), States.AIR.contains(ident),
+                States.FLUIDS.contains(States.parse(place).name()), States.isDetail(place), States.isDoor(place),
+                States.isGlazing(place), States.isStructure(place), use == null ? null : use.substring(1));
+        }
+    }
+
+    GivenUp.Todo todo(int i, Cell c) {
+        return new GivenUp.Todo(c, placeState[i]);
     }
 
     /** Template air the finished shell closes in; only needed once a scaffold stands in a template cell. */

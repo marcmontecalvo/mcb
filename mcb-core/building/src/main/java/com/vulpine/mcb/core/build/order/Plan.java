@@ -14,7 +14,11 @@ import java.util.Set;
  * @param breaks         cells to break, sorted canopy leaves last, then y, x, z (deferred cells left out)
  * @param uses           cells to Use, sorted y, x, z (deferred cells left out)
  * @param places         every cell still to place that costs something, in Python's order without the
- *                       body-distance terms: fluids last, y, ground-supported first, inside corners first, x, z
+ *                       body-distance terms: y, ground-supported first, inside corners first, x, z
+ * @param pours          every cell that lacks its water or lava, basin by basin from the bottom up
+ * @param scoops         water sources of the build to fill an empty bucket at now; each fills again at once
+ * @param fills          every container that stands and lacks items, or that somebody has to look into
+ * @param placesShort    the stock lacks something the blocks and pours still cost
  * @param lowest         the lowest layer with ready work (Python's global layer rule); null when none
  * @param zoneLowest     the same per zone (Python's layer rule with a body position)
  * @param givenUp        deferred cells and the cells that hang on them, transitively
@@ -30,14 +34,18 @@ import java.util.Set;
  * @param fallback       Python's step 9 over the whole build: what to do when nothing can be placed
  * @param zoneFallbacks  the same per zone, for every zone without a READY cell
  */
-public record Plan(long version, List<BreakCell> breaks, List<UseCell> uses, List<PlaceCell> places, Integer lowest,
+public record Plan(long version, List<BreakCell> breaks, List<UseCell> uses, List<PlaceCell> places, List<PourCell> pours,
+                   List<Cell> scoops, List<FillCell> fills, boolean placesShort, Integer lowest,
                    Map<Zone, Integer> zoneLowest, Set<Cell> givenUp, Set<Cell> sealedBlockers, boolean othersLeft,
                    boolean structureLeft, Set<Zone> structureZones, LinkedHashMap<String, Integer> remaining,
                    Map<String, Integer> unbuilt, LinkedHashMap<String, Integer> shortfall, Fallback fallback, Map<Zone, Fallback> zoneFallbacks) {
     public Plan {
         breaks = List.copyOf(breaks);
         uses = List.copyOf(uses);
-        places = List.copyOf(places);
+        places = PlaceList.of(places);
+        pours = List.copyOf(pours);
+        scoops = List.copyOf(scoops);
+        fills = List.copyOf(fills);
         zoneLowest = Map.copyOf(zoneLowest);
         givenUp = Set.copyOf(givenUp);
         sealedBlockers = Set.copyOf(sealedBlockers);
@@ -46,6 +54,16 @@ public record Plan(long version, List<BreakCell> breaks, List<UseCell> uses, Lis
         unbuilt = Map.copyOf(unbuilt);
         shortfall = new LinkedHashMap<>(shortfall);
         zoneFallbacks = Map.copyOf(zoneFallbacks);
+    }
+
+    /** The places as the list that also answers by cell and by zone. */
+    public PlaceList placeList() {
+        return (PlaceList) places;
+    }
+
+    /** The cell still to place there; null when nothing is. */
+    public PlaceCell place(Cell cell) {
+        return placeList().at(cell);
     }
 
     /** A copy: the record stays immutable although Python's Counter order needs a LinkedHashMap. */
@@ -59,8 +77,14 @@ public record Plan(long version, List<BreakCell> breaks, List<UseCell> uses, Lis
         return new LinkedHashMap<>(shortfall);
     }
 
-    /** Nothing at all is left to break, use or place. */
+    /** The container there that still lacks items; null when none does. */
+    public FillCell fill(Cell cell) {
+        for (FillCell f : fills) if (f.cell().equals(cell)) return f;
+        return null;
+    }
+
+    /** Nothing at all is left to break, use, place, pour or fill. */
     public boolean finished() {
-        return breaks.isEmpty() && uses.isEmpty() && places.isEmpty();
+        return breaks.isEmpty() && uses.isEmpty() && places.isEmpty() && pours.isEmpty() && fills.isEmpty();
     }
 }

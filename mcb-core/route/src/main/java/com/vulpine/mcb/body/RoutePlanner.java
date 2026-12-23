@@ -3,9 +3,11 @@ package com.vulpine.mcb.body;
 import com.google.gson.JsonObject;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
@@ -57,8 +59,8 @@ public final class RoutePlanner {
             "minecraft:powder_snow", "minecraft:sweet_berry_bush", "minecraft:wither_rose", "minecraft:bubble_column");
 
     private final RouteGeometry.Reader reader;
-    private final Map<Long, Map<String, Object>> cells = new HashMap<>();
-    private final Map<Long, double[]> heights = new HashMap<>();
+    private final CellMap<Map<String, Object>> cells = new CellMap<>();  // as read; null is unknown
+    private final CellMap<double[]> heights = new CellMap<>();
     private Node start;  // advance() may snap a start inside a climbable cell to its cell
     private final Node goal;
     private final double radius;
@@ -281,6 +283,9 @@ public final class RoutePlanner {
     /** The dig field's part of it (tests). */
     double digEstimate(Node node) { return field(node, 0); }
 
+    /** Cells the estimate's fields have settled so far (tests). */
+    int pricedCells() { return fieldDistance.size() + airDistance.size() + riseDistance.size(); }
+
     private boolean canRecoverStart() {
         return edits != null && edits.stepEdits && !edits.breakCosts.isEmpty()
                 && integral(start.y) && fullDry(at(start.x, start.y - 1, start.z));
@@ -291,6 +296,11 @@ public final class RoutePlanner {
     public static final int FLOOD_STRIDE = 256;
     /** The most calls (past their deadline) the flood can take before the search proper begins. */
     public static final int FLOOD_MAX_SLICES = FLOOD_LIMIT / FLOOD_STRIDE + 1;
+    /**
+     * Cells the estimate's fields settle between looks at the clock, about 10 ms of them: a call past its deadline still
+     * makes this much headway, so every search ends whatever its deadlines.
+     */
+    public static final int FIELD_STRIDE = 4096;
 
     /**
      * A near goal must not burn the node limit. When no edit can create support (no place, pillar or bridge),
@@ -505,10 +515,20 @@ public final class RoutePlanner {
             if (verdict == Flood.UNREACHABLE || noGoalStance()) return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
             best = new State(start, 0);
             costs.put(best, 0.0); airUsed.put(best, 0.0); states.add(best);
+        }
+        settledWork = 0;
+        if (!seeded) {
+            if (!priced(best, deadlineNanos)) return new Result("searching", List.of(), 0, 0, List.of());
+            seeded = true;
             frontier.add(new double[]{heuristic(best), 0, 0, 0});
         }
         int slice = 0;
-        while (!frontier.isEmpty() && expanded < nodeLimit) {
+        while (open != null || !frontier.isEmpty() && expanded < nodeLimit) {
+            if (open != null) {
+                if (!finish(open, deadlineNanos)) return new Result("searching", List.of(), expanded, 0, List.of());
+                open = null;
+                continue;
+            }
             if ((++slice & 63) == 0 && System.nanoTime() > deadlineNanos) return new Result("searching", List.of(), expanded, 0, List.of());
             var entry = frontier.poll();
             int index = (int) entry[2];
@@ -534,96 +554,7 @@ public final class RoutePlanner {
             if (here == null ? goals == null && distance(node) == 0 : here.end() == 0) return terminal = reached(state, cost);
             // A dear end waits its turn: the way to a cheaper one may lead through it.
             if (here != null) frontier.add(new double[]{cost + here.end(), cost, index, 2});
-            if (unknownPenalty > 0 && !node.equals(start) && frontierNode(node)) {
-                double total = cost + exitRemainder(state);
-                frontier.add(new double[]{total, cost, index, 1});
-                if (total < exitValue) { exitValue = total; exit = state; }
-            }
-            boolean nodeAir = breathableNode(node);
-            double nodeAirUsed = airUsed.getOrDefault(state, 0.0);
-            double nodeEscape = nodeAir ? 0.0 : Double.NaN;
-            for (var move : moves(state)) {
-                if (!excluded.isEmpty() && excluded.contains(List.of(node, move.target))) continue;
-                // Falls add up along the route: each edge alone may pass while the route needing both would not.
-                double taken = takenAlong.getOrDefault(state, 0.0) + move.hp;
-                if (!FallDamage.leaves(fall, taken)) {
-                    double needed = FallDamage.HEALTH_FLOOR + taken - fall.hitPoints();
-                    shortfall = shortfall == 0 ? needed : Math.min(shortfall, needed);
-                    continue;
-                }
-                boolean targetAir = breathableNode(move.target);
-                double nextAir;
-                if (targetAir) {
-                    nextAir = 0.0;
-                } else {
-                    double edgeAir = move.target.y < node.y
-                            ? (node.y - move.target.y) * Breath.DESCENT_TICKS_PER_BLOCK
-                            : move.target.y > node.y
-                            ? (move.target.y - node.y) * Breath.ASCENT_TICKS_PER_BLOCK
-                            : Math.hypot(move.target.x - node.x, move.target.z - node.z) * Breath.SWIM_TICKS_PER_BLOCK;
-                    nextAir = nodeAirUsed + edgeAir;
-                    double targetEscape = diveGeometry().airEscapeTicks(move.target.x, (int) Math.floor(move.target.y), move.target.z);
-                    boolean isGoal = isGoalTarget(move.target);
-                    if (Double.isNaN(nodeEscape)) {
-                        nodeEscape = diveGeometry().airEscapeTicks(node.x, (int) Math.floor(node.y), node.z);
-                    }
-                    boolean escaping = !isGoal && !nodeAir && targetEscape < nodeEscape - 1e-6;
-                    if (!escaping) {
-                        double neededTicks = nextAir + (isGoal ? Breath.ACTION_AIR : 0.0) + targetEscape;
-                        if (!Double.isFinite(neededTicks)) {
-                            diveTooDeep = true;
-                            continue;
-                        }
-                        if (!Breath.leaves(breath, neededTicks)) {
-                            if (Breath.possibleAtFull(breath, neededTicks)) {
-                                int sf = Breath.shortfall(breath, neededTicks);
-                                airShortfall = airShortfall == 0 ? sf : Math.min(airShortfall, sf);
-                            } else {
-                                diveTooDeep = true;
-                            }
-                            continue;
-                        }
-                    }
-                }
-                double total = cost + survival(move.target, move.cost) * (baritoneSearch && favored.contains(move.target) ? FAVOR : 1);
-                if (!edgeCosts.isEmpty()) total += edgeCosts.getOrDefault(List.of(node, move.target), 0.0);
-                State nextState;
-                if (targetAir) {
-                    nextState = new State(move.target, 0);
-                    if (total >= costs.getOrDefault(nextState, Double.POSITIVE_INFINITY)) continue;
-                } else {
-                    var s0 = new State(move.target, 0);
-                    Double c0 = costs.get(s0);
-                    if (c0 == null) {
-                        nextState = s0;
-                    } else {
-                        double a0 = airUsed.getOrDefault(s0, 0.0);
-                        if (total < c0 - 1e-9 && nextAir <= a0 + 1e-9) {
-                            nextState = s0;
-                        } else if (nextAir < a0 - Breath.DESCENT_TICKS_PER_BLOCK) {
-                            var s1 = new State(move.target, 1);
-                            Double c1 = costs.get(s1);
-                            double a1 = c1 == null ? Double.POSITIVE_INFINITY : airUsed.getOrDefault(s1, 0.0);
-                            if (c1 == null || nextAir < a1 - 1e-6 || (Math.abs(nextAir - a1) <= 1e-6 && total < c1 - 1e-9)) {
-                                nextState = s1;
-                            } else {
-                                continue;
-                            }
-                        } else {
-                            continue;
-                        }
-                    }
-                }
-                costs.put(nextState, total); previous.put(nextState, state);
-                takenAlong.put(nextState, taken); edgeHp.put(nextState, move.hp); airUsed.put(nextState, nextAir);
-                if (edits != null) {
-                    int d = depth.getOrDefault(state, 0);
-                    if (move.edit == null) plans.remove(nextState); else { plans.put(nextState, move.edit); d++; }
-                    depth.put(nextState, d);
-                }
-                states.add(nextState);
-                frontier.add(new double[]{total + heuristic(nextState), total, states.size() - 1, 0});
-            }
+            open = new Expansion(state, cost, index, overlay, unknownPenalty > 0 && !node.equals(start) && frontierNode(node));
         }
         State end = exit;
         if (end == null) {
@@ -633,6 +564,153 @@ public final class RoutePlanner {
         }
         overlay = null;
         return terminal = result(frontier.isEmpty() ? "unreachable" : "incomplete", end, costs.get(end), true);
+    }
+
+    /**
+     * A state taken off the frontier whose ways on are not all in it yet. Pricing one of them may settle more of the
+     * estimate's fields than the slice has time for (0.3 s of it in one tick on a buried goal), so the expansion stops
+     * there and the next call carries on from the same way, with the same edits in view.
+     */
+    private static final class Expansion {
+        final State state;
+        final double cost;
+        final int index;
+        final Map<Long, Map<String, Object>> overlay;
+        boolean exits;  // the way out into unknown space from here is still to be priced
+        Iterator<Move> moves;  // null until the way out is
+        boolean air;
+        double airUsed, escape;
+        State next;  // reached and recorded, but not priced yet
+        double total;
+        int nextIndex;
+
+        Expansion(State state, double cost, int index, Map<Long, Map<String, Object>> overlay, boolean exits) {
+            this.state = state; this.cost = cost; this.index = index; this.overlay = overlay; this.exits = exits;
+        }
+    }
+    private Expansion open;
+    private boolean seeded;  // the start is priced and on the frontier
+    private int settledWork;  // cells settled since the clock was last looked at
+
+    /** Puts the open state's remaining ways on into the frontier; false when the deadline came first. */
+    private boolean finish(Expansion e, long deadline) {
+        State state = e.state;
+        Node node = state.node;
+        overlay = e.overlay;
+        if (e.exits) {
+            if (exitDug(node) && !fieldReady(node, deadline)) return false;
+            double total = e.cost + exitRemainder(state);
+            frontier.add(new double[]{total, e.cost, e.index, 1});
+            if (total < exitValue) { exitValue = total; exit = state; }
+            e.exits = false;
+        }
+        if (e.moves == null) {
+            e.air = breathableNode(node);
+            e.airUsed = airUsed.getOrDefault(state, 0.0);
+            e.escape = e.air ? 0.0 : Double.NaN;
+            e.moves = moves(state).iterator();
+        }
+        while (e.next != null || e.moves.hasNext()) {
+            if (e.next == null) reach(e, e.moves.next());
+            if (e.next == null) continue;
+            if (!priced(e.next, deadline)) return false;
+            frontier.add(new double[]{e.total + heuristic(e.next), e.total, e.nextIndex, 0});
+            e.next = null;
+        }
+        return true;
+    }
+
+    /** Records where the move leads as the expansion's next state, unless it is barred or no better than a known way there. */
+    private void reach(Expansion e, Move move) {
+        State state = e.state;
+        Node node = state.node;
+        if (!excluded.isEmpty() && excluded.contains(List.of(node, move.target))) return;
+        // Falls add up along the route: each edge alone may pass while the route needing both would not.
+        double taken = takenAlong.getOrDefault(state, 0.0) + move.hp;
+        if (!FallDamage.leaves(fall, taken)) {
+            double needed = FallDamage.HEALTH_FLOOR + taken - fall.hitPoints();
+            shortfall = shortfall == 0 ? needed : Math.min(shortfall, needed);
+            return;
+        }
+        boolean targetAir = breathableNode(move.target);
+        double nextAir;
+        if (targetAir) {
+            nextAir = 0.0;
+        } else {
+            double edgeAir = move.target.y < node.y
+                    ? (node.y - move.target.y) * Breath.DESCENT_TICKS_PER_BLOCK
+                    : move.target.y > node.y
+                    ? (move.target.y - node.y) * Breath.ASCENT_TICKS_PER_BLOCK
+                    : Math.hypot(move.target.x - node.x, move.target.z - node.z) * Breath.SWIM_TICKS_PER_BLOCK;
+            nextAir = e.airUsed + edgeAir;
+            double targetEscape = diveGeometry().airEscapeTicks(move.target.x, (int) Math.floor(move.target.y), move.target.z);
+            boolean isGoal = isGoalTarget(move.target);
+            if (Double.isNaN(e.escape)) {
+                e.escape = diveGeometry().airEscapeTicks(node.x, (int) Math.floor(node.y), node.z);
+            }
+            boolean escaping = !isGoal && !e.air && targetEscape < e.escape - 1e-6;
+            if (!escaping) {
+                double neededTicks = nextAir + (isGoal ? Breath.ACTION_AIR : 0.0) + targetEscape;
+                if (!Double.isFinite(neededTicks)) {
+                    diveTooDeep = true;
+                    return;
+                }
+                if (!Breath.leaves(breath, neededTicks)) {
+                    if (Breath.possibleAtFull(breath, neededTicks)) {
+                        int sf = Breath.shortfall(breath, neededTicks);
+                        airShortfall = airShortfall == 0 ? sf : Math.min(airShortfall, sf);
+                    } else {
+                        diveTooDeep = true;
+                    }
+                    return;
+                }
+            }
+        }
+        double total = e.cost + survival(move.target, move.cost) * (baritoneSearch && favored.contains(move.target) ? FAVOR : 1);
+        if (!edgeCosts.isEmpty()) total += edgeCosts.getOrDefault(List.of(node, move.target), 0.0);
+        State nextState = targetAir ? new State(move.target, 0) : epochFor(move.target, total, nextAir);
+        if (nextState == null || targetAir && total >= costs.getOrDefault(nextState, Double.POSITIVE_INFINITY)) return;
+        costs.put(nextState, total); previous.put(nextState, state);
+        takenAlong.put(nextState, taken); edgeHp.put(nextState, move.hp); airUsed.put(nextState, nextAir);
+        if (edits != null) {
+            int d = depth.getOrDefault(state, 0);
+            if (move.edit == null) plans.remove(nextState); else { plans.put(nextState, move.edit); d++; }
+            depth.put(nextState, d);
+        }
+        states.add(nextState);
+        e.next = nextState; e.total = total; e.nextIndex = states.size() - 1;
+    }
+
+    /** The state an underwater place is reached as: cheaper, or dearer with more air left; null when neither. */
+    private State epochFor(Node target, double total, double nextAir) {
+        var s0 = new State(target, 0);
+        Double c0 = costs.get(s0);
+        if (c0 == null) return s0;
+        double a0 = airUsed.getOrDefault(s0, 0.0);
+        if (total < c0 - 1e-9 && nextAir <= a0 + 1e-9) return s0;
+        if (nextAir >= a0 - Breath.DESCENT_TICKS_PER_BLOCK) return null;
+        var s1 = new State(target, 1);
+        Double c1 = costs.get(s1);
+        double a1 = c1 == null ? Double.POSITIVE_INFINITY : airUsed.getOrDefault(s1, 0.0);
+        return c1 == null || nextAir < a1 - 1e-6 || (Math.abs(nextAir - a1) <= 1e-6 && total < c1 - 1e-9) ? s1 : null;
+    }
+
+    /** Counts work about to be done against the stride; true when the stride is used up and the deadline has passed. */
+    private boolean outOfTime(int units, long deadline) {
+        settledWork += units;
+        if (settledWork < FIELD_STRIDE) return false;
+        settledWork = 0;
+        return System.nanoTime() > deadline;
+    }
+
+    /** Settles all that heuristic(s) will ask of the fields, in the order it asks; false when the deadline came first. */
+    private boolean priced(State s, long deadline) {
+        if (unknownPenalty > 0 && heuristicWeight == 0) return true;
+        if (digAware() && !fieldReady(s.node, deadline)) return false;
+        if (!riseFieldAware()) return true;
+        if (!riseReady(s.node, deadline)) return false;
+        Integer floorY = dropFloor(s);
+        return floorY == null || riseReady(new Node(s.node.x, floorY, s.node.z), deadline);
     }
 
     /**
@@ -771,9 +849,11 @@ public final class RoutePlanner {
         int edited = depth.getOrDefault(s, 0);
         double walk = ticks ? unknownPenalty * direct(node, WALK, true, buried(node), edited) : unknownPenalty * distance(node);
         // Under rock the unknown is dug, not walked: never cheaper than the relaxed dig estimate (run 20261113T174328610209Z).
-        if (digAware() && coveredAbove(node.x, (int) Math.floor(node.y) + 1, node.z))
-            return Math.max(walk, field(node, edited) + EDIT_STEP);
+        if (exitDug(node)) return Math.max(walk, field(node, edited) + EDIT_STEP);
         return walk;
+    }
+    private boolean exitDug(Node node) {
+        return digAware() && coveredAbove(node.x, (int) Math.floor(node.y) + 1, node.z);
     }
     /** Known solid non-foliage cover over the node with no known air above it, below goal height. */
     private boolean buried(Node node) {
@@ -947,14 +1027,17 @@ public final class RoutePlanner {
     private double riseFieldFor(State s) {
         Node node = s.node;
         double direct = riseField(node);
+        Integer floorY = dropFloor(s);
+        if (floorY == null) return direct;
+        return Math.min(direct, (node.y - floorY) * LADDER_DOWN + riseField(new Node(node.x, floorY, node.z)));
+    }
+    /** The foot of the dropped scaffold column the state is in, or null when it is in none or already below it. */
+    private Integer dropFloor(State s) {
         var dropState = activeScaffoldDropState(s);
         var drop = dropState == null ? null : plans.get(dropState);
-        if (drop != null) {
-            int floorY = drop.places.get(SCAFFOLD_DROP_CRANE)[1];
-            if (node.y >= floorY)
-                return Math.min(direct, (node.y - floorY) * LADDER_DOWN + riseField(new Node(node.x, floorY, node.z)));
-        }
-        return direct;
+        if (drop == null) return null;
+        int floorY = drop.places.get(SCAFFOLD_DROP_CRANE)[1];
+        return s.node.y >= floorY ? floorY : null;
     }
 
     // --- rise/gap/drop bound: lazy 3D backward Dijkstra from the goal ---
@@ -968,9 +1051,8 @@ public final class RoutePlanner {
     /** The first places of a scaffold drop build its crane; the rest fall down the shaft. */
     public static final int SCAFFOLD_DROP_CRANE = 5;
     private PriorityQueue<double[]> riseQueue;  // {distance, x, y, z}
-    private final Map<Long, Double> riseDistance = new HashMap<>();
-    private final Map<Long, Double> riseTentative = new HashMap<>();
-    private final Map<Long, Integer> riseEditCount = new HashMap<>();
+    private final CellNumbers riseDistance = new CellNumbers(), riseTentative = new CellNumbers();
+    private final CellNumbers riseEditCount = new CellNumbers();
     private int riseX0, riseX1, riseY0, riseY1, riseZ0, riseZ1;
     private double riseBoundaryMin = INF;
     private Boolean gapOn;
@@ -1083,22 +1165,39 @@ public final class RoutePlanner {
         }
         return INF;
     }
-    private double riseField(Node node) {
+    /** Settles the rise field up to the cell (or its budget); false when the deadline came first. */
+    private boolean settleRise(long k, long deadline) {
         if (riseQueue == null) riseFieldInit();
+        while (!riseDistance.containsKey(k) && !riseQueue.isEmpty() && riseDistance.size() < RISE_BUDGET) {
+            if (outOfTime(1, deadline)) return false;
+            riseFieldSettle();
+        }
+        return true;
+    }
+    private boolean insideRise(Node node, int ny) {
+        return node.x >= riseX0 && node.x <= riseX1 && node.z >= riseZ0 && node.z <= riseZ1 && ny >= riseY0 && ny <= riseY1;
+    }
+    private Node clampRise(Node node, int ny) {
+        return new Node(Math.max(riseX0, Math.min(riseX1, node.x)),
+                Math.max(riseY0, Math.min(riseY1, ny)), Math.max(riseZ0, Math.min(riseZ1, node.z)));
+    }
+    /** Settles what riseField(node) asks for, slice by slice; false when the deadline came first. */
+    private boolean riseReady(Node node, long deadline) {
         int ny = (int) Math.floor(node.y + EPS);
         long k = key(node.x, ny, node.z);
-        Double d = riseDistance.get(k);
-        while (d == null && !riseQueue.isEmpty() && riseDistance.size() < RISE_BUDGET) {
-            riseFieldSettle();
-            d = riseDistance.get(k);
-        }
-        if (d != null) return d;
-        boolean inside = node.x >= riseX0 && node.x <= riseX1 && node.z >= riseZ0 && node.z <= riseZ1
-                && ny >= riseY0 && ny <= riseY1;
+        if (!settleRise(k, deadline)) return false;
+        return riseDistance.containsKey(k) || insideRise(node, ny) || riseReady(clampRise(node, ny), deadline);
+    }
+    private double riseField(Node node) {
+        int ny = (int) Math.floor(node.y + EPS);
+        long k = key(node.x, ny, node.z);
+        settleRise(k, Long.MAX_VALUE);
+        double d = riseDistance.get(k);
+        if (!Double.isNaN(d)) return d;
+        boolean inside = insideRise(node, ny);
         if (inside && !riseQueue.isEmpty()) return riseQueue.peek()[0];
         if (inside) return riseBoundaryMin < INF ? riseBoundaryMin : 1e6;
-        var clamp = new Node(Math.max(riseX0, Math.min(riseX1, node.x)),
-                Math.max(riseY0, Math.min(riseY1, ny)), Math.max(riseZ0, Math.min(riseZ1, node.z)));
+        var clamp = clampRise(node, ny);
         int dx = Math.abs(clamp.x - node.x), dz = Math.abs(clamp.z - node.z);
         double walk = riseRate() * (Math.max(dx, dz) + (SQRT2 - 1) * Math.min(dx, dz));
         return Math.max(0, riseField(clamp) - walk);
@@ -1149,10 +1248,10 @@ public final class RoutePlanner {
         int x = (int) entry[1], y = (int) entry[2], z = (int) entry[3];
         long k = key(x, y, z);
         double v = entry[0];
-        if (riseDistance.putIfAbsent(k, v) != null) return;
+        if (!riseDistance.add(k, v)) return;
         if (x == riseX0 || x == riseX1 || z == riseZ0 || z == riseZ1 || y == riseY0 || y == riseY1)
             riseBoundaryMin = Math.min(riseBoundaryMin, v);
-        int e = riseEditCount.getOrDefault(k, 0);
+        int e = (int) riseEditCount.getOrDefault(k, 0);
         boolean supported = naturalSupport(x, y, z);
         boolean canPlace = !supported && canPlaceSupport(x, y, z);
         if (!supported && !canPlace) return;
@@ -1332,56 +1431,127 @@ public final class RoutePlanner {
     // here either: at weight 4 the search then floods everything below it. Edits are priced alone, so shared cuts and
     // the chain make it an estimate, not a strict lower bound.
     static final int FIELD_BUDGET = 150_000, FIELD_MARGIN_H = 16, FIELD_MARGIN_V = 8, COVER_SCAN = 64;
-    private final Map<Long, Integer> fieldEditCount = new HashMap<>();  // dig moves on each stance's field path
+    private final CellNumbers fieldEditCount = new CellNumbers();  // dig moves on each stance's field path
     static final double INF = Double.POSITIVE_INFINITY;
     private PriorityQueue<double[]> fieldQueue;  // {distance, x, y, z, blocks left to fall: 0 standing}
     // Over nothing to stand on a body has two states. Standing (these three): a floor was paid for, and the search's
     // nodes stand. In the air (air*): walked off the cell before, it only falls.
-    private final Map<Long, Double> fieldDistance = new HashMap<>();  // settled cells
-    private final Map<Long, Double> fieldTentative = new HashMap<>();
-    private final Map<Long, Double> airDistance = new HashMap<>(), airTentative = new HashMap<>();
-    private final Map<Long, Integer> airEditCount = new HashMap<>();
-    private final Map<Long, Double> enterCosts = new HashMap<>();
+    private final CellNumbers fieldDistance = new CellNumbers();  // settled cells
+    private final CellNumbers fieldTentative = new CellNumbers();
+    private final CellNumbers airDistance = new CellNumbers(), airTentative = new CellNumbers();
+    private final CellNumbers airEditCount = new CellNumbers();
+    private final CellNumbers enterCosts = new CellNumbers();
     private int fieldX0, fieldX1, fieldY0, fieldY1, fieldZ0, fieldZ1;
     private double stoneStep = -1;
-    private final Map<Long, int[]> fieldNear = new HashMap<>();  // unsettled cell -> its nearest settled one (empty: none)
+    private final List<int[]> fieldCells = new ArrayList<>();  // the settled cells, in order
+    private final CellMap<int[]> fieldNear = new CellMap<>();  // unsettled cell -> its nearest settled one, and how far off
+    private List<int[]> nearLevel, nearNext = new ArrayList<>();  // cells nearRadius - 1 off a settled one, and those a block on
+    private int nearRadius = 1, nearAt, nearLow, nearHigh;
     private static final int[][] FIELD_STEPS = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {1, 0, 1}, {1, 0, -1},
             {-1, 0, 1}, {-1, 0, -1}, {0, 1, 0}, {0, -1, 0}};
 
     private boolean digAware() {
         return edits != null && ticks && !edits.breakCosts.isEmpty();
     }
+    /** Settles the dig field up to the cell (or its budget); false when the deadline came first. */
+    private boolean settleField(long k, long deadline) {
+        if (fieldQueue == null) fieldInit();
+        while (!fieldDistance.containsKey(k) && !fieldQueue.isEmpty() && fieldDistance.size() + airDistance.size() < FIELD_BUDGET) {
+            if (outOfTime(1, deadline)) return false;
+            fieldSettle();
+        }
+        return true;
+    }
+    private boolean insideField(Node node, int ny) {
+        return node.x >= fieldX0 && node.x <= fieldX1 && node.z >= fieldZ0 && node.z <= fieldZ1 && ny >= fieldY0 && ny <= fieldY1;
+    }
+    private Node clampField(Node node, int ny) {
+        return new Node(Math.max(fieldX0, Math.min(fieldX1, node.x)),
+                Math.max(fieldY0, Math.min(fieldY1, ny)), Math.max(fieldZ0, Math.min(fieldZ1, node.z)));
+    }
+    /**
+     * With the whole field settled, spreads each settled cell outwards a block at a time until the cell k has its nearest
+     * one (within FIELD_MARGIN_H, by the larger offset; the cheapest of those, then the first by x, y, z); false when the
+     * deadline came first. A cell's nearest are those of its neighbours one block nearer, so each cell looks at 26
+     * others once, where a look around from every cell asked would take up to 33^3.
+     */
+    private boolean settleNear(long k, long deadline) {
+        if (nearLevel == null) {
+            nearLevel = fieldCells;
+            nearLow = fieldY0;
+            nearHigh = fieldY1;
+            for (var c : fieldCells) {
+                nearLow = Math.min(nearLow, c[1]);
+                nearHigh = Math.max(nearHigh, c[1]);
+            }
+        }
+        // Only a finished level is final: a cell of the one under way may still find a cheaper settled cell.
+        while (nearRadius <= FIELD_MARGIN_H && !nearLevel.isEmpty() && (nearAt > 0 || !fieldNear.containsKey(k))) {
+            while (nearAt < nearLevel.size()) {
+                if ((nearAt & 1) == 0 && outOfTime(1, deadline)) return false;  // 26 lookups: about half a settled cell
+                spreadNear(nearLevel.get(nearAt++));
+            }
+            nearLevel = nearNext;
+            nearNext = new ArrayList<>();
+            nearAt = 0;
+            nearRadius++;
+        }
+        return true;
+    }
+    private void spreadNear(int[] cell) {
+        int[] from = nearRadius == 1 ? cell : fieldNear.get(key(cell));
+        double least = fieldDistance.get(key(from));
+        for (int x = Math.max(fieldX0, cell[0] - 1); x <= Math.min(fieldX1, cell[0] + 1); x++)
+            for (int y = Math.max(nearLow, cell[1] - 1); y <= Math.min(nearHigh, cell[1] + 1); y++)
+                for (int z = Math.max(fieldZ0, cell[2] - 1); z <= Math.min(fieldZ1, cell[2] + 1); z++) {
+                    long k = key(x, y, z);
+                    if (fieldDistance.containsKey(k)) continue;
+                    var known = fieldNear.get(k);
+                    if (known == null) nearNext.add(new int[]{x, y, z});
+                    else if (known[3] < nearRadius || !cheaper(from, least, known)) continue;
+                    fieldNear.put(k, new int[]{from[0], from[1], from[2], nearRadius});
+                }
+    }
+    private boolean cheaper(int[] a, double cost, int[] b) {
+        int c = Double.compare(cost, fieldDistance.get(key(b)));
+        for (int i = 0; c == 0 && i < 3; i++) c = Integer.compare(a[i], b[i]);
+        return c < 0;
+    }
+    /** Does what field(node) asks for, slice by slice; false when the deadline came first. */
+    private boolean fieldReady(Node node, long deadline) {
+        int ny = (int) Math.floor(node.y);
+        long k = key(node.x, ny, node.z);
+        if (!settleField(k, deadline)) return false;
+        if (fieldDistance.containsKey(k)) return true;
+        if (!insideField(node, ny)) return fieldReady(clampField(node, ny), deadline);
+        return !fieldQueue.isEmpty() || settleNear(k, deadline);
+    }
     /** Lower bound on the cost from the node to the goal through the relaxed graph (0 outside it). */
     private double field(Node node) { return field(node, 0); }
     /** @param edited the edits already on the route to the node */
     private double field(Node node, int edited) {
-        if (fieldQueue == null) fieldInit();
         int ny = (int) Math.floor(node.y);
         long k = key(node.x, ny, node.z);
-        Double d = fieldDistance.get(k);
-        while (d == null && !fieldQueue.isEmpty() && fieldDistance.size() + airDistance.size() < FIELD_BUDGET) {
-            fieldSettle();
-            d = fieldDistance.get(k);
-        }
-        if (d != null) {
+        settleField(k, Long.MAX_VALUE);
+        double d = fieldDistance.get(k);
+        if (!Double.isNaN(d)) {
             // editCost adds EDIT_CHAIN per edit already on the route: k more edits from depth dn add k*dn more.
             return d + EDIT_CHAIN * fieldEditCount.getOrDefault(k, 0) * (double) edited;
         }
-        boolean inside = node.x >= fieldX0 && node.x <= fieldX1 && node.z >= fieldZ0 && node.z <= fieldZ1
-                && ny >= fieldY0 && ny <= fieldY1;
+        boolean inside = insideField(node, ny);
         // Unsettled inside the box with the budget spent: at least the queue minimum.
         if (inside && !fieldQueue.isEmpty()) return fieldQueue.peek()[0];
         // Outside the box: no cheaper than the nearest box cell's value less a walk to it (triangle inequality),
         // else exits beyond the box looked free and segments ran away from the goal (plan-330: ended 40 blocks off).
         if (!inside) {
-            var clamp = new Node(Math.max(fieldX0, Math.min(fieldX1, node.x)),
-                    Math.max(fieldY0, Math.min(fieldY1, ny)), Math.max(fieldZ0, Math.min(fieldZ1, node.z)));
+            var clamp = clampField(node, ny);
             return Math.max(lineEstimate(node), field(clamp) - walk(node.x - clamp.x, node.z - clamp.z));
         }
         // No way from this cell inside the box (an aquifer, rock the rules keep): the same bound from the nearest
         // cell that has one. The line alone drew run 20261201T013615057221Z's search to the caves beyond them.
-        var near = fieldNear.computeIfAbsent(k, __ -> nearestSettled(node.x, ny, node.z));
-        if (near.length == 0) return lineEstimate(node);
+        settleNear(k, Long.MAX_VALUE);
+        var near = fieldNear.get(k);
+        if (near == null) return lineEstimate(node);
         return Math.max(lineEstimate(node), fieldDistance.get(key(near[0], near[1], near[2]))
                 - walk(node.x - near[0], node.z - near[2]) - COST_HEURISTIC * Math.abs(ny - near[1]));
     }
@@ -1397,24 +1567,14 @@ public final class RoutePlanner {
         return COST_HEURISTIC * (Math.max(ax, az) + (SQRT2 - 1) * Math.min(ax, az));
     }
 
-    /** The cheapest settled cell of the first cube shell around (x, y, z) that has one; empty when none has. */
-    private int[] nearestSettled(int x, int y, int z) {
-        for (int r = 1; r <= FIELD_MARGIN_H; r++) {
-            int[] best = {};
-            double least = INF;
-            for (int dx = -r; dx <= r; dx++) for (int dy = -r; dy <= r; dy++) {
-                int step = Math.abs(dx) == r || Math.abs(dy) == r ? 1 : 2 * r;
-                for (int dz = -r; dz <= r; dz += step) {
-                    Double d = fieldDistance.get(key(x + dx, y + dy, z + dz));
-                    if (d == null || d >= least) continue;
-                    least = d;
-                    best = new int[]{x + dx, y + dy, z + dz};
-                }
-            }
-            if (best.length > 0) return best;
-        }
-        return new int[0];
+    /** The settled cell the dig field prices an unsettled one from: {x, y, z}, or null (tests). */
+    int[] nearestSettled(int x, int y, int z) {
+        settleNear(key(x, y, z), Long.MAX_VALUE);
+        var near = fieldNear.get(key(x, y, z));
+        return near == null ? null : Arrays.copyOf(near, 3);
     }
+    /** What the dig field settled the cell at, or NaN (tests). */
+    double settledAt(int x, int y, int z) { return fieldDistance.get(key(x, y, z)); }
 
     private double extraCost(int x, int y, int z) {
         return edits.extraCosts.getOrDefault(key(x, y, z), 0.0);
@@ -1487,8 +1647,9 @@ public final class RoutePlanner {
         int fall = (int) e[4];
         boolean air = fall > 0;
         long k = key(x, y, z);
-        if ((air ? airDistance : fieldDistance).putIfAbsent(k, e[0]) != null) return;
-        int chain = (air ? airEditCount : fieldEditCount).getOrDefault(k, 0);
+        if (!(air ? airDistance : fieldDistance).add(k, e[0])) return;
+        if (!air) fieldCells.add(new int[]{x, y, z});
+        int chain = (int) (air ? airEditCount : fieldEditCount).getOrDefault(k, 0);
         double sFeet = enterCost(x, y, z), sHead = enterCost(x, y + 1, z);
         boolean supported = naturalSupport(x, y, z), placed = !supported && !air;
         // Nobody dives: a cell under water is entered only from water, sideways or rising (swimOut).
@@ -1620,8 +1781,7 @@ public final class RoutePlanner {
         relax(fieldTentative, fieldEditCount, cx, cy, cz, total, chain, 0);
         if (fall > 0 && !naturalSupport(cx, cy, cz)) relax(airTentative, airEditCount, cx, cy, cz, total, chain, fall);
     }
-    private void relax(Map<Long, Double> tentative, Map<Long, Integer> count, int cx, int cy, int cz, double total, int chain,
-            int fall) {
+    private void relax(CellNumbers tentative, CellNumbers count, int cx, int cy, int cz, double total, int chain, int fall) {
         long ck = key(cx, cy, cz);
         if (total >= tentative.getOrDefault(ck, INF)) return;
         tentative.put(ck, total);
@@ -1661,8 +1821,8 @@ public final class RoutePlanner {
     /** Price of opening one body cell: 0 passable, its break cost if breakable, INF for walls and lava. */
     private double enterCost(int x, int y, int z) {
         long k = key(x, y, z);
-        Double known = enterCosts.get(k);
-        if (known == null) { known = computeEnter(x, y, z); enterCosts.put(k, known); }
+        double known = enterCosts.get(k);
+        if (Double.isNaN(known)) { known = computeEnter(x, y, z); enterCosts.put(k, known); }
         return known;
     }
     private double computeEnter(int x, int y, int z) {
@@ -2225,10 +2385,12 @@ public final class RoutePlanner {
         }
         return baseCell(x, y, z);
     }
+    /** Stands for a cell not read yet; compared by identity, so it must not be an empty Map.of(), which is shared. */
+    private static final Map<String, Object> UNREAD = new HashMap<>();
     private Map<String, Object> baseCell(int x, int y, int z) {
         long key = key(x, y, z);
-        var known = cells.get(key);
-        if (known != null || cells.containsKey(key)) return known;
+        var known = cells.at(key, UNREAD);
+        if (known != UNREAD) return known;
         var read = reader.cell(x, y, z);
         cells.put(key, read);
         return read;

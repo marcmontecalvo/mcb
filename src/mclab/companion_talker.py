@@ -6,7 +6,7 @@ one worker thread. ``stop`` is decided in code from the words alone; a model nev
 sees it. The model's tool calls run with the *speaker's* actor, so authority holds;
 the talker's own spoken replies go out as the operator-level ``api`` actor so an
 unauthorized player's question still gets an answer.
-Docs: COMPANION_LLM_PLAN_2026-11-23.md section 6.
+Docs: COMPANION.md, "Chat".
 """
 
 import json

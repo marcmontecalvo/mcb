@@ -51,13 +51,8 @@ final class Egress {
         return BuildBoard.watchBox(crew.board.template(), BuildJob.SCAFFOLD_ROOM);
     }
 
-    /**
-     * A body with its feet in {@code from} can walk out of the site. A crew that flies always can: it goes over the
-     * top, or takes a block out of the way in one hit. Searching for its way looked at every cell of air in the
-     * house, and gave up before it was through them.
-     */
+    /** A body with its feet in {@code from} can walk out of the site. */
     boolean out(Cell from) {
-        if (crew.flies()) return true;
         if (!room.contains(from) || open.contains(from)) return true;
         if (shut.contains(from)) return false;
         Set<Cell> seen = new HashSet<>();
@@ -76,7 +71,6 @@ final class Egress {
      * phase: a pit dug while the site is prepared shuts a body in as well as a wall does.
      */
     boolean shut(Cell feet) {
-        if (crew.flies()) return false;
         if (room.contains(feet)) return !out(feet);
         return crew.reach().wayOut(feet, Set.of(), past(feet)) == null;
     }
@@ -103,7 +97,6 @@ final class Egress {
      * at the site, no walk leaves because there is nowhere to leave to, and nothing shuts a body in.
      */
     Set<Cell> trap(Cell feet) {
-        if (crew.flies()) return null;
         Set<Cell> pocket = pocket(feet);
         return pocket != null && groundPast(feet) ? pocket : null;
     }
@@ -189,7 +182,6 @@ final class Egress {
      * which has no way out, can raise where it walks and leave from the top of; empty when there is none.
      */
     List<Cell> climb(Cell from) {
-        if (crew.flies()) return List.of(); // it needs no column to rise
         Set<Cell> here = walked(from);
         List<Cell> feet = new ArrayList<>(here);
         if (feet.size() == 1) return List.of(); // a body does not build where it stands, and there is nowhere else

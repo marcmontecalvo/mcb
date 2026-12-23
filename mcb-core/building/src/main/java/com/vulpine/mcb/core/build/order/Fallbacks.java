@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.world.WorldView;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** Step 9 of next_actions (build_plan.py 1526-1566): what to do when nothing can be placed. */
 final class Fallbacks {
@@ -25,13 +26,13 @@ final class Fallbacks {
      * with nothing solid under it, gets a scaffold. Only a surplus over what the build itself still needs
      * may be spent on it.
      */
-    static Fallback first(List<PlaceCell> cells, Set<Cell> pending, Set<Cell> givenUp, Stock stock,
+    static Fallback first(Iterable<PlaceCell> cells, Predicate<Cell> pending, Set<Cell> givenUp, Stock stock,
                           Map<String, Integer> unbuilt, Set<Cell> reserved, WorldView world, BlockFacts facts) {
         for (PlaceCell t : cells) {
             Cell pos = t.cell();
             GateReason reason = t.gate();
             if (reason == null || givenUp.contains(pos)) continue;
-            if (reason == GateReason.BELOW && pending.contains(pos.offset(0, -1, 0))) continue;
+            if (reason == GateReason.BELOW && pending.test(pos.offset(0, -1, 0))) continue;
             if (reason == GateReason.UNFILLED) {
                 // water under the block: dirt fills the column up from the bed; permanent, never cleaned up
                 if (stock.count(FILL_ITEM) <= unbuilt.getOrDefault(FILL_ITEM, 0)) {

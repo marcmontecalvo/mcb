@@ -102,10 +102,10 @@ final class ServerCrews {
         };
     }
 
-    /** A container op's {@code contents} (one entry per slot: item, count) as item totals. */
+    /** A container op's {@code contents} (one entry per slot: item, count, and its data if any) as totals by item key. */
     static Map<String, Integer> totals(List<Map<String, Object>> slots) {
         Map<String, Integer> out = new TreeMap<>();
-        for (var slot : slots) out.merge((String) slot.get("item"), ((Number) slot.get("count")).intValue(), Integer::sum);
+        for (var slot : slots) out.merge(slot.get("item") + (String) slot.getOrDefault("data", ""), ((Number) slot.get("count")).intValue(), Integer::sum);
         return out;
     }
 

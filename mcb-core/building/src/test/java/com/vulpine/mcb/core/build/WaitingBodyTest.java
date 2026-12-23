@@ -137,7 +137,7 @@ class WaitingBodyTest {
         Cell far = new Cell(12, 65, 12);
         world.set(far, "minecraft:chest");
         rig.ledger.addContainer(far);
-        rig.ledger.observe(far, Map.of(), 0, "earlier");
+        rig.ledger.observe(far, Map.of(), 1, "other"); // as the job begins: an older memory would send it to look at once
         ScriptedBody a = new ScriptedBody("a").pose(Puppet.at(new Cell(-4, 65, 0))).inventory(Inventory.empty(36));
         start(a);
         for (int i = 0; i < 5; i++) step();

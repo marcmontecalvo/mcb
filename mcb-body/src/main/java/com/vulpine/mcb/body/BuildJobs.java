@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.GamePack;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.JobContext;
 import com.vulpine.mcb.core.job.JobFactory;
@@ -79,7 +80,7 @@ final class BuildJobs implements JobFactory {
         if (JobPayload.ids(payload, "bodies").isEmpty()) throw JobPayload.bad("bodies");
         Cell origin = JobPayload.cell(payload.get("origin"), "origin");
         var pack = GamePack.vanilla();
-        Template template = template(payload, origin, pack.blocks());
+        Template template = template(payload, origin, pack.blocks(), job.world());
         int margin = JobPayload.whole(payload.getOrDefault("margin", 1), "margin", 0, 16);
         String phase = payload.containsKey("phase") ? JobPayload.text(payload, "phase") : "all";
         Phase first = switch (phase) {
@@ -118,13 +119,14 @@ final class BuildJobs implements JobFactory {
         if (table != null) ledger.noteStation(Recipe.Station.CRAFTING_TABLE, table);
         BuildJob build = BuildJob.create(request.id(), template, options,
             BuildContext.live(world, job.drops(), pack.blocks(), job.hub(), ledger, shapes, blocks,
-                (c, except) -> occupied(world, c, except), job.dimension(), new GatherErrand(gather, job, request.id())), first);
+                (c, except) -> occupied(world, c, except), job.dimension(), new GatherErrand(gather, job, request.id()))
+                .withEntities(job.entities()), first);
         build.adoptScaffolds(scaffolds);
         job.watch(build.watchBox(), build.changes());
         return build;
     }
 
-    private static Template template(Map<String, Object> payload, Cell origin, BlockFacts facts) {
+    private static Template template(Map<String, Object> payload, Cell origin, BlockFacts facts, WorldView world) {
         Map<String, Object> template = JobPayload.object(payload.get("template"), "template");
         JobPayload.whole(template.get("schema"), "template.schema", 1, 1);
         List<?> dims = JobPayload.list(template.get("size"), "template.size", 3);
@@ -142,7 +144,8 @@ final class BuildJobs implements JobFactory {
         if (rotation % 90 != 0) throw JobPayload.bad("rotation");
         if (!(payload.getOrDefault("mirror", false) instanceof Boolean mirror)) throw JobPayload.bad("mirror");
         try {
-            return Template.parse(GSON.toJson(template).getBytes(StandardCharsets.UTF_8), origin, rotation, mirror);
+            return Template.parse(GSON.toJson(template).getBytes(StandardCharsets.UTF_8), origin, rotation, mirror)
+                .named(key -> ItemKey.exact(key) ? ItemKeys.canonical(key, ((LiveWorld) world).level().registryAccess()) : key);
         } catch (RuntimeException bad) {
             throw JobPayload.bad("template: " + bad.getMessage());
         }

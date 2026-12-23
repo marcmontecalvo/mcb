@@ -51,7 +51,7 @@ public final class PlayerKit {
         var gives = give.stream()
                 .map(g -> new TrialLogic.Give(g.item(), g.count(), g.enchantments(), g.potion()))
                 .toList();
-        var trial = new TrialLogic.Trial(0, true, true, null, gives, List.of(), false, true, null, null, null);
+        var trial = new TrialLogic.Trial(0, true, true, null, gives, List.of(), false, true, null, null, null, null);
         try {
             return new PlayerKit(trial, BodyTrial.arenaStacks(anyone, gives, Limits.ROLE_PRESET));
         } catch (BodyActions.Fail fail) {

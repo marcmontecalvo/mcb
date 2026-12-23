@@ -3,9 +3,11 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -25,16 +27,23 @@ import java.util.function.Predicate;
  * What the chests give is never more than the cells use beyond what the bodies already carry, so the
  * bodies together never carry more than the job needs. Worked out anew from what is carried and stored
  * now; nothing is remembered, so a death, a thief or a person placing blocks only changes the next answer.
+ *
+ * <p>It is worked out whenever a body picks up or places something, over every cell left of the build, so it counts in
+ * arrays by the items' numbers ({@link Bill}).
  */
 final class Assignment {
     /** A cell still to do and everything it costs; {@code later}: it cannot go in before others (a detail while structure is left). */
-    record Want(Cell cell, Map<String, Integer> cost, boolean later) {
-        Want {
-            cost = new TreeMap<>(cost); // item order: costs are compared and summed the same on every run
+    record Want(Cell cell, Bill bill, boolean later) {
+        Want(Cell cell, Map<String, Integer> cost, boolean later) {
+            this(cell, Bill.of(cost), later);
         }
 
         Want(Cell cell, Map<String, Integer> cost) {
             this(cell, cost, false);
+        }
+
+        Map<String, Integer> cost() {
+            return bill.cost();
         }
     }
 
@@ -42,18 +51,81 @@ final class Assignment {
 
     record Due(String body, How how) {}
 
-    private record Helped(String by, String owner) {}
+    /** One body: what is left of the items it carries, and the cells it is to do. */
+    private static final class Payer {
+        final String id;
+        /** The items it came with, by name and by number. */
+        final String[] names;
+        final int[] numbers;
+        /** What it has left of every item, by the item's number. */
+        final int[] purse;
+        final Due[] dues = new Due[How.values().length];
+        final List<Want> carried = new ArrayList<>();
+        final List<Want> fetches = new ArrayList<>();
+        int carriedLater;
+        int fetchesLater;
+        /** The cells of another's part it does, by the owner. */
+        final Map<String, List<Want>> helping = new HashMap<>();
+        final Map<String, Integer> gives = new TreeMap<>();
 
-    private final Map<Cell, Due> due = new HashMap<>();
-    private final Map<String, List<Want>> carried = new HashMap<>();
-    private final Map<String, List<Want>> fetches = new HashMap<>();
+        Payer(String id, String[] names, int[] numbers, int[] purse) {
+            this.id = id;
+            this.names = names;
+            this.numbers = numbers;
+            this.purse = purse;
+            for (How how : How.values()) dues[how.ordinal()] = new Due(id, how);
+        }
+
+        void add(Want w, How how) {
+            (how == How.FETCH ? fetches : carried).add(w);
+            if (!w.later()) return;
+            if (how == How.FETCH) fetchesLater++;
+            else carriedLater++;
+        }
+
+        /** How many of the cell's items it has left. */
+        int held(Bill bill) {
+            int n = 0;
+            for (int i = 0; i < bill.items.length; i++) n += Math.min(bill.counts[i], purse[bill.items[i]]);
+            return n;
+        }
+
+        int take(int item, int n) {
+            int got = Math.min(n, purse[item]);
+            purse[item] -= got;
+            return got;
+        }
+    }
+
+    private final WantList wants;
+    private final Due[] due;
+    private final Map<String, Payer> byId = new HashMap<>();
+    private final Payer[] payers;
+    private final int[] store;
+    private final boolean[] collected;
     private final Map<String, List<Want>> unpaid = new HashMap<>();
-    private final Map<Helped, List<Want>> helping = new LinkedHashMap<>();
-    private final Map<String, Map<String, Integer>> gives = new HashMap<>();
-    private final Map<String, Map<String, Integer>> purses = new LinkedHashMap<>();
-    private final Map<String, Integer> store = new HashMap<>();
 
-    private Assignment() {}
+    private Assignment(WantList wants, Map<String, Map<String, Integer>> purses) {
+        this.wants = wants;
+        due = new Due[wants.size()];
+        purses.values().forEach(m -> m.keySet().forEach(Bill::number)); // the arrays have a place for every item
+        int items = Bill.numbers();
+        store = new int[items];
+        collected = new boolean[items];
+        payers = new Payer[purses.size()];
+        int n = 0;
+        for (Map.Entry<String, Map<String, Integer>> e : purses.entrySet()) {
+            String[] names = e.getValue().keySet().toArray(new String[0]);
+            int[] numbers = new int[names.length];
+            int[] purse = new int[items];
+            for (int i = 0; i < names.length; i++) {
+                numbers[i] = Bill.number(names[i]);
+                purse[numbers[i]] = e.getValue().get(names[i]);
+            }
+            payers[n] = new Payer(e.getKey(), names, numbers, purse);
+            byId.put(e.getKey(), payers[n++]);
+        }
+    }
 
     /**
      * @param wants    the cells still to do, in the order the build does them
@@ -64,37 +136,76 @@ final class Assignment {
      */
     static Assignment of(List<Want> wants, Map<String, Map<String, Integer>> purses, Function<Cell, String> owner,
                          Map<String, Integer> stored, boolean unopened) {
-        Assignment a = new Assignment();
-        purses.forEach((id, m) -> a.purses.put(id, new HashMap<>(m)));
-        Map<String, Integer> need = new HashMap<>();
-        for (Want w : wants) w.cost().forEach((item, n) -> need.merge(item, n, Integer::sum));
-        need.forEach((item, n) -> {
-            int held = 0;
-            for (Map<String, Integer> p : a.purses.values()) held += p.getOrDefault(item, 0);
-            int room = Math.max(0, n - held);
-            a.store.put(item, unopened ? room : Math.min(room, stored.getOrDefault(item, 0)));
-        });
-        List<Want> rest = new ArrayList<>();
-        for (Want w : wants) {
-            String o = owner.apply(w.cell());
-            if (!a.pays(o, w, How.CARRIED, o)) rest.add(w);
-        }
-        rest.removeIf(w -> a.pays(owner.apply(w.cell()), w, How.FETCH, owner.apply(w.cell())));
-        rest.removeIf(w -> a.anyPays(w, How.CARRIED, owner.apply(w.cell())));
-        rest.removeIf(w -> a.anyPays(w, How.FETCH, owner.apply(w.cell())));
-        rest.removeIf(w -> a.handover(w, owner.apply(w.cell())));
-        for (Want w : rest) a.unpaid.computeIfAbsent(String.valueOf(owner.apply(w.cell())), k -> new ArrayList<>()).add(w);
+        Assignment a = new Assignment(WantList.of(wants), purses);
+        a.fillStore(stored, unopened);
+        a.assign(owner);
         return a;
+    }
+
+    /** What the chests can give: no more than the cells use beyond what the bodies hold. */
+    private void fillStore(Map<String, Integer> stored, boolean unopened) {
+        for (Want w : wants) {
+            Bill bill = w.bill();
+            for (int i = 0; i < bill.items.length; i++) store[bill.items[i]] += bill.counts[i];
+        }
+        for (Payer p : payers) {
+            for (int item : p.numbers) store[item] -= p.purse[item];
+        }
+        int[] inChests = new int[unopened ? 0 : store.length];
+        if (!unopened) {
+            stored.forEach((name, n) -> {
+                int item = Bill.number(name);
+                if (item < inChests.length) inChests[item] = n; // a later number is of an item no cell uses
+            });
+        }
+        for (int item = 0; item < store.length; item++) {
+            int room = Math.max(0, store[item]);
+            store[item] = unopened ? room : Math.min(room, inChests[item]);
+        }
+    }
+
+    private void assign(Function<Cell, String> owner) {
+        int size = wants.size();
+        String[] owners = new String[size];
+        Payer[] owning = new Payer[size];
+        int[] rest = new int[size]; // the cells nobody has yet, by their place in the list
+        int left = 0;
+        for (int i = 0; i < size; i++) {
+            Want w = wants.get(i);
+            owners[i] = owner.apply(w.cell());
+            // neighbours in the order are mostly one body's
+            owning[i] = i > 0 && owners[i] != null && owners[i].equals(owners[i - 1]) ? owning[i - 1] : byId.get(owners[i]);
+            if (!pays(owning[i], i, How.CARRIED, owners[i])) rest[left++] = i;
+        }
+        for (int step = 0; step < 4 && left > 0; step++) {
+            int kept = 0;
+            for (int r = 0; r < left; r++) {
+                int i = rest[r];
+                boolean paid = switch (step) {
+                    case 0 -> pays(owning[i], i, How.FETCH, owners[i]);
+                    case 1 -> pays(most(i), i, How.CARRIED, owners[i]);
+                    case 2 -> pays(most(i), i, How.FETCH, owners[i]);
+                    default -> handover(i, owning[i]);
+                };
+                if (!paid) rest[kept++] = i;
+            }
+            left = kept;
+        }
+        for (int r = 0; r < left; r++) {
+            unpaid.computeIfAbsent(String.valueOf(owners[rest[r]]), k -> new ArrayList<>()).add(wants.get(rest[r]));
+        }
     }
 
     /** Who is to do the cell and how it gets the items; null: nobody can pay it. */
     Due due(Cell c) {
-        return due.get(c);
+        int i = wants.position(c);
+        return i < 0 ? null : due[i];
     }
 
     /** The cells body {@code id} has to fetch something for, in build order. */
     List<Want> fetches(String id) {
-        return fetches.getOrDefault(id, List.of());
+        Payer p = byId.get(id);
+        return p == null ? List.of() : p.fetches;
     }
 
     /** The cells of {@code id}'s part nobody can pay: only crafting or a person can help. */
@@ -104,7 +215,8 @@ final class Assignment {
 
     /** The cells of {@code owner}'s part that {@code id} carries the items for. */
     List<Want> helping(String id, String owner) {
-        return helping.getOrDefault(new Helped(id, owner), List.of());
+        Payer p = byId.get(id);
+        return p == null ? List.of() : p.helping.getOrDefault(owner, List.of());
     }
 
     /**
@@ -114,8 +226,8 @@ final class Assignment {
      */
     boolean canSpare(String id, Map<String, Integer> cost, Map<String, Integer> held) {
         Map<String, Integer> whole = new HashMap<>(cost);
-        for (Want w : carried.getOrDefault(id, List.of())) {
-            if (w.cost().size() > 1) w.cost().forEach((item, n) -> whole.merge(item, n, Integer::sum));
+        for (Want w : carried(id)) {
+            if (w.bill().items.length > 1) w.cost().forEach((item, n) -> whole.merge(item, n, Integer::sum));
         }
         return cost.keySet().stream().allMatch(item -> held.getOrDefault(item, 0) >= whole.get(item));
     }
@@ -125,8 +237,8 @@ final class Assignment {
      * while structure is left) are not in it. How long the body has still to work, in cells.
      */
     int queue(String id) {
-        return (int) carried.getOrDefault(id, List.of()).stream().filter(w -> !w.later()).count()
-            + (int) fetches(id).stream().filter(w -> !w.later()).count();
+        Payer p = byId.get(id);
+        return p == null ? 0 : p.carried.size() - p.carriedLater + p.fetches.size() - p.fetchesLater;
     }
 
     /**
@@ -136,9 +248,12 @@ final class Assignment {
      */
     Map<String, Integer> spare(String id) {
         Map<String, Integer> out = new TreeMap<>();
-        purses.getOrDefault(id, Map.of()).forEach((item, n) -> {
-            if (n > 0) out.put(item, n);
-        });
+        Payer p = byId.get(id);
+        if (p == null) return out;
+        for (int i = 0; i < p.names.length; i++) {
+            int n = p.purse[p.numbers[i]];
+            if (n > 0) out.put(p.names[i], n);
+        }
         return out;
     }
 
@@ -147,13 +262,22 @@ final class Assignment {
      * (A cell it is to finish with what others hand over through a chest is not: part of it is not in its bag.)
      */
     List<Want> placeable(String id) {
-        return carried.getOrDefault(id, List.of()).stream()
-            .filter(w -> !w.later() && due.get(w.cell()).how() == How.CARRIED).toList();
+        return carried(id).stream().filter(w -> !w.later() && due(w.cell()).how() == How.CARRIED).toList();
     }
 
     /** What {@code id} carries of cells that another body, carrying more of them, is to do. */
     Map<String, Integer> gives(String id) {
-        return gives.getOrDefault(id, Map.of());
+        Payer p = byId.get(id);
+        return p == null ? Map.of() : p.gives;
+    }
+
+    /**
+     * A cell takes many of this item at once (a chest to fill) and the body that does it has not got them together: they
+     * come from the chests or from another body.
+     */
+    boolean collected(String item) {
+        int i = Bill.number(item);
+        return i < collected.length && collected[i];
     }
 
     /**
@@ -162,18 +286,24 @@ final class Assignment {
      * nothing to fetch. {@code ahead} false: cells that cannot go in yet are left for a later load. Nor are they
      * worth a trip of their own to a body that carries things for some of them: a body with nothing to do went for
      * one item at a time, as the cells changed hands.
+     *
+     * @param fits whether a load does; one that does not never does with more in it. It must not keep the map
      */
     Map<String, Integer> load(String id, boolean ahead, Predicate<Map<String, Integer>> fits) {
+        Payer p = byId.get(id);
+        if (p == null || p.carriedLater > 0 && p.fetchesLater == p.fetches.size()) return Map.of();
         Map<String, Integer> out = new LinkedHashMap<>();
-        for (Want w : carried.getOrDefault(id, List.of())) w.cost().forEach((item, n) -> out.merge(item, n, Integer::sum));
-        if (carriesLater(id) && fetches(id).stream().allMatch(Want::later)) return Map.of();
+        for (Want w : p.carried) w.cost().forEach((item, n) -> out.merge(item, n, Integer::sum));
+        Set<Bill> tooMuch = new HashSet<>();
         boolean any = false;
-        for (Want w : fetches(id)) {
-            if (w.later() && !ahead) continue;
-            Map<String, Integer> with = new LinkedHashMap<>(out);
-            w.cost().forEach((item, n) -> with.merge(item, n, Integer::sum));
-            if (any && !fits.test(with)) continue;
+        for (Want w : p.fetches) {
+            if (w.later() && !ahead || tooMuch.contains(w.bill())) continue;
             w.cost().forEach((item, n) -> out.merge(item, n, Integer::sum));
+            if (any && !fits.test(out)) {
+                w.cost().forEach((item, n) -> out.computeIfPresent(item, (k, sum) -> sum.equals(n) ? null : sum - n));
+                tooMuch.add(w.bill());
+                continue;
+            }
             any = true;
         }
         return any ? out : Map.of();
@@ -181,83 +311,75 @@ final class Assignment {
 
     /** It holds the items of cells that cannot go in yet. */
     boolean carriesLater(String id) {
-        return carried.getOrDefault(id, List.of()).stream().anyMatch(Want::later);
+        Payer p = byId.get(id);
+        return p != null && p.carriedLater > 0;
     }
 
-    private boolean anyPays(Want w, How how, String owner) {
-        String best = null;
+    private List<Want> carried(String id) {
+        Payer p = byId.get(id);
+        return p == null ? List.of() : p.carried;
+    }
+
+    /** The body that has most of the cell's items left (the first of equals); null: none has any. */
+    private Payer most(int i) {
+        Bill bill = wants.get(i).bill();
+        Payer best = null;
         int most = 0;
-        for (String id : purses.keySet()) {
-            int has = held(id, w);
+        for (Payer p : payers) {
+            int has = p.held(bill);
             if (has > most) {
-                best = id;
+                best = p;
                 most = has;
             }
         }
-        return best != null && pays(best, w, how, owner);
-    }
-
-    /** How many of the cell's items the body has left. */
-    private int held(String id, Want w) {
-        int n = 0;
-        for (Map.Entry<String, Integer> e : w.cost().entrySet()) n += Math.min(e.getValue(), purses.get(id).getOrDefault(e.getKey(), 0));
-        return n;
+        return best;
     }
 
     /** Gives the cell to the body if it can pay: all from its purse, or (FETCH) what it lacks from the chests. */
-    private boolean pays(String id, Want w, How how, String owner) {
-        Map<String, Integer> purse = id == null ? null : purses.get(id);
-        if (purse == null) return false;
-        for (Map.Entry<String, Integer> e : w.cost().entrySet()) {
-            int lacks = e.getValue() - purse.getOrDefault(e.getKey(), 0);
-            if (lacks > (how == How.FETCH ? store.getOrDefault(e.getKey(), 0) : 0)) return false;
+    private boolean pays(Payer p, int i, How how, String owner) {
+        if (p == null) return false;
+        Want w = wants.get(i);
+        Bill bill = w.bill();
+        for (int k = 0; k < bill.items.length; k++) {
+            int item = bill.items[k];
+            if (bill.counts[k] - p.purse[item] > (how == How.FETCH ? store[item] : 0)) return false;
         }
-        w.cost().forEach((item, n) -> {
-            int own = Math.min(n, purse.getOrDefault(item, 0));
-            if (own > 0) purse.merge(item, -own, Integer::sum);
-            if (n > own) store.merge(item, own - n, Integer::sum);
-        });
-        due.put(w.cell(), new Due(id, how));
-        (how == How.CARRIED ? carried : fetches).computeIfAbsent(id, k -> new ArrayList<>()).add(w);
-        if (owner != null && !owner.equals(id)) helping.computeIfAbsent(new Helped(id, owner), k -> new ArrayList<>()).add(w);
+        for (int k = 0; k < bill.items.length; k++) {
+            int lacks = bill.counts[k] - p.take(bill.items[k], bill.counts[k]);
+            store[bill.items[k]] -= lacks;
+            collected[bill.items[k]] |= lacks > 0 && bill.counts[k] > 1;
+        }
+        due[i] = p.dues[how.ordinal()];
+        p.add(w, how);
+        if (owner != null && !owner.equals(p.id)) p.helping.computeIfAbsent(owner, k -> new ArrayList<>()).add(w);
         return true;
     }
 
     /** The bodies and chests hold the cell between them: it is the body's that has most of it, the others give. */
-    private boolean handover(Want w, String owner) {
-        String to = null;
-        int most = 0;
-        for (String id : purses.keySet()) {
-            int has = held(id, w);
-            if (has > most || has == most && has > 0 && id.equals(owner)) {
-                to = id;
-                most = has;
-            }
-        }
+    private boolean handover(int i, Payer owner) {
+        Want w = wants.get(i);
+        Bill bill = w.bill();
+        Payer to = most(i);
         if (to == null) return false;
-        for (Map.Entry<String, Integer> e : w.cost().entrySet()) {
-            int have = store.getOrDefault(e.getKey(), 0);
-            for (Map<String, Integer> p : purses.values()) have += p.getOrDefault(e.getKey(), 0);
-            if (have < e.getValue()) return false;
+        if (owner != null && owner.held(bill) == to.held(bill)) to = owner;
+        for (int k = 0; k < bill.items.length; k++) {
+            int have = store[bill.items[k]];
+            for (Payer p : payers) have += p.purse[bill.items[k]];
+            if (have < bill.counts[k]) return false;
         }
-        String receiver = to;
-        w.cost().forEach((item, n) -> {
-            int left = n - take(receiver, item, n);
-            for (String id : purses.keySet()) {
-                int got = id.equals(receiver) ? 0 : take(id, item, left);
-                if (got > 0) gives.computeIfAbsent(id, k -> new TreeMap<>()).merge(item, got, Integer::sum);
+        for (int k = 0; k < bill.items.length; k++) {
+            int item = bill.items[k];
+            int left = bill.counts[k] - to.take(item, bill.counts[k]);
+            collected[item] |= left > 0 && bill.counts[k] > 1;
+            for (Payer p : payers) {
+                int got = p == to ? 0 : p.take(item, left);
+                if (got > 0) p.gives.merge(bill.names[k], got, Integer::sum);
                 left -= got;
             }
-            if (left > 0) store.merge(item, -left, Integer::sum);
-        });
-        due.put(w.cell(), new Due(receiver, How.HANDOVER));
-        carried.computeIfAbsent(receiver, k -> new ArrayList<>()).add(w); // it keeps its part of the cell
+            store[item] -= left;
+        }
+        due[i] = to.dues[How.HANDOVER.ordinal()];
+        to.add(w, How.HANDOVER); // it keeps its part of the cell
         return true;
-    }
-
-    private int take(String id, String item, int n) {
-        int got = Math.min(n, purses.get(id).getOrDefault(item, 0));
-        if (got > 0) purses.get(id).merge(item, -got, Integer::sum);
-        return got;
     }
 }

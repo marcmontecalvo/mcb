@@ -32,6 +32,10 @@ One body's walk inside the server tick. Status per type: `done` or `stub`.
 - `NavEvents.event(name, fields)`: append to the body event log.
 - `ClaimTable`: the shared base table (`ClaimKey.stand(cell)` of other bodies = planner cost).
 
+## Other public types
+- `Defense`: the hook through which a walk lets the body fight.
+- `Frost`: the body's freeze state (powder snow).
+
 ## Value types (`done`)
 `Spot(int x, double y, int z)` standing point (y = floor height, fractional on slabs) with `cell()`, `Spot.of(Cell)`;
 `MovePolicy(diagonals, sprint, shapes, maxDrop 0..LANDING_MAX (20; landing-scan depth only), maxGap 0..2, swim, climb)`;

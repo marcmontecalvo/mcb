@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.sim;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -38,6 +39,27 @@ class SimInventoryTest {
         assertEquals(2, inv.freeSlots());
         // 63 more fill the second stack, and two more slots hold 128.
         assertEquals(63 + 128, inv.room(STONE));
+    }
+
+    @Test
+    void aPlainRequestIsServedByPlainStacksFirst() {
+        String named = STONE + "{\"minecraft:custom_name\":\"Filter\"}";
+        SimInventory body = new SimInventory(SimInventory.BODY_SLOTS), chest = new SimInventory(SimInventory.CHEST_SLOTS);
+        chest.put(0, named, 5);
+        chest.put(1, STONE, 10);
+        assertEquals(15, chest.count(STONE));
+        assertEquals(12, chest.transferTo(body, STONE, 12));
+        assertEquals(Map.of(STONE, 10, named, 2), body.contents());
+        assertEquals(3, chest.transferTo(body, named, 9));
+        assertEquals(Map.of(STONE, 15), body.snapshot().counts());
+        assertEquals(Map.of(STONE, 10, named, 5), body.snapshot().keyed(java.util.Set.of(named)).counts());
+    }
+
+    @Test
+    void theEmptyHandIsNoItemToSelect() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.add(STONE, 1);
+        assertEquals(-1, inv.select(null));
     }
 
     @Test
@@ -374,6 +396,18 @@ class SimInventoryTest {
         assertEquals(10, inv.at(1).count());
         assertEquals(10, inv.count(STONE), "the live inventory snapshot leaves the offhand out");
         assertEquals(35, inv.freeSlots());
+    }
+
+    @Test
+    void theSnapshotNamesTheOffhandApartFromTheBag() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        assertNull(inv.snapshot().offhand());
+        inv.putOffhand("minecraft:shield", 1);
+        var seen = inv.snapshot();
+        assertEquals("minecraft:shield", seen.offhand().item());
+        assertEquals(0, seen.count("minecraft:shield"), "worn, so not stock to spend");
+        assertTrue(seen.holds("minecraft:shield"));
+        assertEquals(36, seen.freeSlots());
     }
 
     @Test

@@ -48,6 +48,13 @@ class KitLibraryTest {
         assertFalse(Files.exists(store), "reading never creates the file");
     }
 
+    /** A spear alone lost every duel: its jab is weaker than a sword up close. */
+    @Test
+    void theLancerCarriesASwordForCloseWork() {
+        String lancer = lib.listKits().stream().filter(k -> k.id().equals("lancer")).findFirst().orElseThrow().toString();
+        assertTrue(lancer.contains("diamond_spear") && lancer.contains("iron_sword"), lancer);
+    }
+
     @Test
     void createSlugsTheNameStampsAndPersistsSortedJson() throws IOException {
         var kit = lib.create(spec("My Cool Kit!", SWORD));

@@ -1113,3 +1113,32 @@ def test_the_teams_need_a_bot_to_ask_through(fleet):
     with pytest.raises(HostError, match="No bot"):
         fleet.set_teams({"red": ["Ann"]})
     assert fleet.team_view().team_names() == []
+
+
+def test_the_hub_asks_the_next_bot_when_one_bots_body_does_not_know_it(fleet, hub):
+    """The body routes a team op by the asking bot's body id: a bot whose id the body no
+    longer holds answers wrong_identity, and the team book (the body's, not the bot's)
+    must still be reachable through the next bot."""
+    fleet.add()
+    fleet.add()
+    first, second = fleet._snapshot()[:2]
+
+    def stale(fn):
+        raise JobError("team_set", "wrong_identity")
+
+    first.host.on_bridge = stale
+    snap = fleet.set_teams({"red": ["MCBot", "MCBot2"]}, mode="teams")
+    assert snap["teams"]["red"]["members"] == ["MCBot", "MCBot2"]
+    assert second is not first
+
+
+def test_the_hub_reports_the_refusal_when_no_bot_can_ask_for_it(fleet, hub):
+    fleet.add()
+
+    def stale(fn):
+        raise JobError("team_set", "wrong_identity")
+
+    for member in fleet._snapshot():
+        member.host.on_bridge = stale
+    with pytest.raises(JobError, match="wrong_identity"):
+        fleet.set_teams({"red": ["MCBot"]})

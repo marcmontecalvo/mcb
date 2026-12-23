@@ -74,16 +74,6 @@ final class StageBench {
      */
     static Run run(String resource, int bodies, String until, long maxTicks, Map<String, Integer> extra,
                    java.util.function.Predicate<BuildJob> watch, boolean asHeld) {
-        return run(resource, bodies, until, maxTicks, extra, watch, asHeld, false);
-    }
-
-    /** The stage finished by a flying creative crew: empty hands, and the operator's chests stand there unopened. */
-    static Run creative(String resource, int bodies, long maxTicks, java.util.function.Predicate<BuildJob> watch) {
-        return run(resource, bodies, null, maxTicks, Map.of(), watch, false, true);
-    }
-
-    private static Run run(String resource, int bodies, String until, long maxTicks, Map<String, Integer> extra,
-                           java.util.function.Predicate<BuildJob> watch, boolean asHeld, boolean creative) {
         Stage s = stage(resource);
         SimWorld world = s.world();
         yard(world);
@@ -110,7 +100,7 @@ final class StageBench {
                 }
             }
         }
-        for (int i = 0; i < bodies; i++) b.add("b" + i, spots.get(i), creative ? Map.of() : kit).creative(creative);
+        for (int i = 0; i < bodies; i++) b.add("b" + i, spots.get(i), kit);
         long t0 = System.nanoTime();
         b.start();
         SimResult r = b.run(watch, maxTicks);
@@ -188,12 +178,12 @@ final class StageBench {
             deferred.put(c, new Deferrals.Deferral(c, (String) d.get("reason"), 0, 0));
         }
         BuildBoard board = job.board();
-        Map<Cell, PlaceCell> plan = job.crew().work(job.now()).cells();
+        Crew.Work work = job.crew().work(job.now());
         for (Cell c : board.template().cells().keySet()) {
             Verdict v = board.verdict(c);
             if (v == Verdict.OK) continue;
             Deferrals.Deferral d = deferred.get(c);
-            PlaceCell p = plan.get(c);
+            PlaceCell p = work.place(c);
             String status = p == null ? "" : " " + p.status() + (p.gate() == null ? "" : "/" + p.gate());
             out.put(c, v + (d == null ? "" : " " + d.reason()) + status + " " + board.template().cells().get(c) + " now " + world.state(c));
         }
@@ -203,9 +193,9 @@ final class StageBench {
     /** The structure cells of the template that are not right yet. */
     static Map<Cell, String> structureLeft(Run run) {
         Map<Cell, String> out = new TreeMap<>();
-        Map<Cell, PlaceCell> cells = run.job().crew().work(run.job().now()).cells();
+        Crew.Work work = run.job().crew().work(run.job().now());
         run.left().forEach((c, why) -> {
-            PlaceCell p = cells.get(c);
+            PlaceCell p = work.place(c);
             if (p != null && p.structure()) out.put(c, why);
         });
         return out;

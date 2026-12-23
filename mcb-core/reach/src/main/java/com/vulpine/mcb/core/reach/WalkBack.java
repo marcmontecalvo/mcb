@@ -19,8 +19,7 @@ import java.util.TreeSet;
  * @param limited the limit stopped the search before every walk was followed to its beginning: nothing is known
  */
 record WalkBack(Cell stand, int cost, boolean limited) {
-    /** @param rank what the whole walk by this cell is thought to cost; the search follows the cheapest first */
-    private record Node(int rank, int cost, Cell cell, Cell stand) {}
+    private record Node(int cost, Cell cell, Cell stand) {}
 
     static WalkBack meet(ReachWorld world, WalkFlood flood, Collection<Cell> stands, int maxDrop, int limit) {
         return new Search(world, flood, maxDrop, limit).run(stands);
@@ -37,7 +36,7 @@ record WalkBack(Cell stand, int cost, boolean limited) {
         private final int maxDrop;
         private final int limit;
         private final Map<Cell, Integer> cost = new HashMap<>();
-        private final PriorityQueue<Node> heap = new PriorityQueue<>(Comparator.comparingInt(Node::rank)
+        private final PriorityQueue<Node> heap = new PriorityQueue<>(Comparator.comparingInt(Node::cost)
             .thenComparing(Node::cell).thenComparing(Node::stand));
 
         Search(ReachWorld world, WalkFlood flood, int maxDrop, int limit) {
@@ -86,26 +85,6 @@ record WalkBack(Cell stand, int cost, boolean limited) {
             Cell below = to.offset(0, -1, 0), above = to.offset(0, 1, 0);
             if (Stands.isScaffolding(world.state(below))) come(node, below, WalkFlood.CLIMB);
             if (Stands.isScaffolding(world.state(to))) come(node, above, WalkFlood.DESCEND);
-            if (world.isFlying()) flownFrom(node);
-        }
-
-        /** {@link WalkFlood}'s moves through open air, turned round: a flyer comes from above and below too. */
-        private void flownFrom(Node node) {
-            Cell to = node.cell();
-            if (!world.standable(to)) return;
-            come(node, to.offset(0, 1, 0), WalkFlood.STEP_LEVEL);
-            come(node, to.offset(0, -1, 0), WalkFlood.STEP_LEVEL);
-            for (int[] step : WalkFlood.STEPS) come(node, to.offset(-step[0], 0, -step[1]), WalkFlood.STEP_LEVEL);
-        }
-
-        /**
-         * What is left of the way from a cell back to where the flood started. Ground bounds a walk's search, open air
-         * does not: only a search that heads for the body crosses a building site within the limit.
-         */
-        private int left(Cell c) {
-            if (flood == null || !world.isFlying()) return 0;
-            Cell from = flood.from();
-            return WalkFlood.STEP_LEVEL * (Math.abs(c.x() - from.x()) + Math.abs(c.y() - from.y()) + Math.abs(c.z() - from.z()));
         }
 
         /** Where the flood started counts whatever it is: a body stands there. */
@@ -117,7 +96,7 @@ record WalkBack(Cell stand, int cost, boolean limited) {
             Integer known = cost.get(c);
             if (known != null && known <= sofar) return;
             cost.put(c, sofar);
-            heap.add(new Node(sofar + left(c), sofar, c, stand));
+            heap.add(new Node(sofar, c, stand));
         }
     }
 }

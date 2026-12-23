@@ -16,7 +16,6 @@ public final class Batch {
     private final ReachWorld world;
     private final double reach;
     private final Spots spots;
-    private long checks;
 
     public Batch(ReachWorld world) {
         this(world, ReachCheck.REACH);
@@ -27,16 +26,6 @@ public final class Batch {
         this.world = world;
         this.reach = reach;
         this.spots = new Spots(world, reach);
-    }
-
-    /** Reach checks this batch has run: what a plan costs the server tick. */
-    long checks() {
-        return checks;
-    }
-
-    /** A reach check run for this batch's plan by {@link HoverPlan}. */
-    void counted() {
-        checks++;
     }
 
     /**
@@ -69,11 +58,10 @@ public final class Batch {
 
     /**
      * The same for work some of which only comes along: every spot does some of {@code pending}, and the
-     * {@code riders} it reaches too count half. No spot is planned for riders alone. A flying body's is a {@link HoverPlan}.
+     * {@code riders} it reaches too count half. No spot is planned for riders alone.
      */
     public Plan plan(Cell from, Collection<Work> pending, Collection<Work> riders, Set<Cell> occupied,
                                Set<Cell> claimed, int maxDrop, int limit) {
-        if (world.isFlying()) return new HoverPlan(this, reach, from, pending, riders, occupied, claimed, maxDrop).run(world, limit);
         var along = new ArrayList<>(riders);
         var remaining = new ArrayList<>(pending);
         var out = new ArrayList<SpotWork>();
@@ -130,7 +118,8 @@ public final class Batch {
     /** The greedy fixed point behind {@link #from}, for any eye (a sound spot repeats it from the off-centre ones). */
     private List<Work> doable(ReachWorld base, Vec eye, Cell stand, Collection<Work> pending) {
         var left = new ArrayList<Work>(pending);
-        left.removeIf(w -> w.cell().equals(stand) || w.cell().equals(stand.offset(0, 1, 0)));
+        left.removeIf(w -> (w.purpose() != Goal.Purpose.HANG || ReachCheck.fillsCell(w.goal()))
+            && (w.cell().equals(stand) || w.cell().equals(stand.offset(0, 1, 0))));
         var taken = new ArrayList<Work>();
         ReachWorld now = base;
         boolean progress = true;
@@ -138,7 +127,6 @@ public final class Batch {
             progress = false;
             var check = new ReachCheck(now, reach);
             for (Work w : left) {
-                checks++;
                 if (!check.check(eye, w.goal(), Set.of()).ok()) continue;
                 taken.add(w);
                 left.remove(w);
@@ -150,41 +138,16 @@ public final class Batch {
         return taken;
     }
 
-    /**
-     * As {@link #doable}, asking each work once per pass and going on past the ones that cannot be done yet: a few
-     * passes over the works, where starting again after each one asks the blocked ones every time.
-     */
-    List<Work> inPasses(ReachWorld base, Cell stand, Collection<Work> pending) {
-        Vec eye = ReachCheck.eyeAt(stand);
-        var left = new ArrayList<Work>(pending);
-        left.removeIf(w -> w.cell().equals(stand) || w.cell().equals(stand.offset(0, 1, 0)));
-        var taken = new ArrayList<Work>();
-        ReachWorld now = base;
-        int before;
-        do {
-            before = left.size();
-            for (var it = left.iterator(); it.hasNext();) {
-                Work w = it.next();
-                checks++;
-                if (!new ReachCheck(now, reach).check(eye, w.goal(), Set.of()).ok()) continue;
-                taken.add(w);
-                it.remove();
-                now = apply(now, w);
-            }
-        } while (!left.isEmpty() && left.size() < before);
-        return taken;
-    }
-
     /** The world after a work: a place is there, a break is air; a use changes nothing. */
-    static ReachWorld apply(ReachWorld now, Work w) {
+    private static ReachWorld apply(ReachWorld now, Work w) {
         return switch (w.purpose()) {
             case PLACE -> now.with(Map.of(w.cell(), w.state()));
             case BREAK -> now.with(Map.of(w.cell(), BlockState.AIR));
-            case USE -> now;
+            case USE, USE_FRONT, USE_BACK, HANG -> now;
         };
     }
 
-    Spot spot(ReachWorld base, Option o) {
+    private Spot spot(ReachWorld base, Option o) {
         return new Spot(o.stand(), o.walk(), sound(base, o), 0, o.claimed());
     }
 
@@ -193,7 +156,7 @@ public final class Batch {
         return Stands.sound(o.stand(), eye -> doable(base, eye, o.stand(), o.works()).size() == o.works().size());
     }
 
-    static boolean places(List<Work> works) {
+    private static boolean places(List<Work> works) {
         for (Work w : works) if (w.purpose() == Goal.Purpose.PLACE) return true;
         return false;
     }
@@ -203,7 +166,7 @@ public final class Batch {
      * a roof missed from the same stand again and again): as {@link Spots} does for one cell, the first sound one of the
      * {@link Spots#SOUND_RANKED} best of the same rank (walkable, as clean, as claimed) goes first. None sound: the best.
      */
-    Option soundFirst(ReachWorld base, List<Option> options, Option best) {
+    private Option soundFirst(ReachWorld base, List<Option> options, Option best) {
         if (sound(base, best)) return best;
         var ranked = new ArrayList<>(options);
         ranked.sort(ORDER);
@@ -217,7 +180,7 @@ public final class Batch {
     }
 
     /** A stand with the works it does and what ranks it: {@code value} counts a work twice, a rider once. */
-    record Option(Cell stand, List<Work> works, int value, int walk, boolean clean, boolean claimed) {
+    private record Option(Cell stand, List<Work> works, int value, int walk, boolean clean, boolean claimed) {
         Option walked(int cost) {
             return new Option(stand, works, value, cost, clean, claimed);
         }
@@ -227,7 +190,7 @@ public final class Batch {
      * Walkable first, clean feet, unclaimed, then most work per step walked (compared by cross
      * multiplication, so no rounding decides a tie), cheaper walk, cell.
      */
-    static final Comparator<Option> ORDER = (a, b) -> {
+    private static final Comparator<Option> ORDER = (a, b) -> {
         int c = Boolean.compare(a.walk() < 0, b.walk() < 0);
         if (c != 0) return c;
         c = Boolean.compare(!a.clean(), !b.clean());

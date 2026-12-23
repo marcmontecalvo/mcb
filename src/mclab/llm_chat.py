@@ -3,7 +3,7 @@
 HTTP hygiene follows ``backends.HttpBackend``: no redirects, a response byte limit,
 the key from the environment, and errors that never echo a provider body. One
 request at a time per call, no retries; the deadline is a hard wall-clock limit.
-Docs: COMPANION_LLM_PLAN_2026-11-23.md section 6.
+Docs: COMPANION.md, "Chat".
 """
 
 import json

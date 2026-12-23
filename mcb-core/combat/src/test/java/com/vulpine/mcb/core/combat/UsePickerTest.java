@@ -207,8 +207,26 @@ class UsePickerTest {
     }
 
     @Test
+    void aMateGetsAHealingSplashAtItsChestWhileTheBotsOwnAreLeft() {
+        Held three = new Held(11, M + "splash_potion", 3, SPLASH_HEAL.potion(), SPLASH_HEAL.effects(), 0);
+        Point feet = new Point(4, 64, 0);
+        Use use = UsePicker.mateHeal(List.of(three), true, "mate", feet, Map.of());
+        assertEquals("support", use.reason());
+        assertEquals(com.vulpine.mcb.core.body.ThrowAt.point(4, 65, 0), use.at());
+        assertEquals(List.of("mate"), use.targets());
+        assertNull(UsePicker.mateHeal(List.of(SPLASH_HEAL), true, "mate", feet, Map.of()), "the last ones are its own");
+        assertNull(UsePicker.mateHeal(List.of(three), true, "mate", feet, Map.of("mate", Set.of(Marks.SUPPORTED))));
+        assertNull(UsePicker.mateHeal(List.of(three), true, "mate", feet, Map.of("mate", Set.of(Marks.IN_FLIGHT))));
+        assertNull(UsePicker.mateHeal(List.of(three), false, "mate", feet, Map.of()), "no regeneration held");
+        Held regen = potion(12, "regeneration", "regeneration", 0, "splash_potion", 900);
+        Use sore = UsePicker.mateHeal(List.of(regen), false, "mate", feet, Map.of());
+        assertEquals(900, sore.duration());
+        assertNull(UsePicker.mateHeal(List.of(regen), false, "mate", feet, Map.of("mate", Set.of(sore.effect()))), "still working");
+    }
+
+    @Test
     void hurtInMeleeWithoutASplashEatsAGoldenApple() {
-        Use use = decide(body(8), List.of(HEAL, GAPPLE), List.of(foe("vindicator", 2)));
+        Use use = decide(body(8), List.of(HEAL, GAPPLE), List.of(foe("zombie", 2)));
         assertEquals(Kind.EAT, use.kind());
         assertEquals(M + "golden_apple", use.item());
     }
@@ -216,7 +234,7 @@ class UsePickerTest {
     @Test
     void aGoldenAppleIsNotEatenAgainWhileItsRegenerationRuns() {
         Self b = body(8, running("regeneration", 1, 60));
-        Use use = decide(b, List.of(HEAL, GAPPLE), List.of(foe("vindicator", 2)));
+        Use use = decide(b, List.of(HEAL, GAPPLE), List.of(foe("zombie", 2)));
         assertEquals(Kind.DRINK, use.kind());
         assertEquals(M + "strong_healing", use.potion());
     }
@@ -480,25 +498,125 @@ class UsePickerTest {
         assertNull(decide(body(20, 6), List.of(BEEF), List.of(foe("vindicator", 3))));
     }
 
+    // --- a slow heal the foes would hit through ------------------------------------
+
+    @Test
+    void nothingIsEatenOrDrunkWhileAHardHitterCouldKillItMeanwhile() {
+        assertNull(decide(body(8), List.of(HEAL, GAPPLE), List.of(foe("vindicator", 2))));
+        assertNull(decide(body(3), List.of(GAPPLE), List.of(foe("vex", 1))));
+        assertNull(decide(body(8), List.of(HEAL, GAPPLE), List.of(foe("vindicator", 7))), "it is here before the drink is down");
+    }
+
+    @Test
+    void theHealIsTakenOnceTheHardHitterCannotGetThereInTime() {
+        assertEquals("heal", decide(body(8), List.of(HEAL, GAPPLE), List.of(foe("vindicator", 12))).reason());
+    }
+
+    @Test
+    void absorptionCountsAsHealthForASlowHeal() {
+        Foe zombie = foe("zombie", 1);
+        assertFalse(UsePicker.outlasts(4, List.of(zombie)));
+        assertTrue(UsePicker.outlasts(8, List.of(zombie)));
+    }
+
+    @Test
+    void onlyTheTwoHardestHittersCountSinceAHitShieldsFromTheNext() {
+        List<Foe> three = List.of(foe("zombie", 1), foe("zombie", 1), foe("zombie", 1));
+        assertTrue(UsePicker.outlasts(10.5, three));
+        assertFalse(UsePicker.outlasts(10, three));
+    }
+
+    @Test
+    void aFoeThatShootsDoesNotStopASlowHeal() {
+        assertTrue(UsePicker.outlasts(3, List.of(foe("pillager", 1), foe("player", 1))));
+    }
+
     // --- the fight floor ------------------------------------------------------------
 
     @Test
     void theFightBreaksOffToHealWhileAHealIsHeld() {
-        assertEquals(UsePicker.HEAL_AT, UsePicker.fightFloor(body(20), List.of(SPLASH_HEAL), 0));
-        assertEquals(UsePicker.HEAL_AT, UsePicker.fightFloor(body(20), List.of(GAPPLE), 0));
+        assertEquals(UsePicker.HEAL_AT, UsePicker.fightFloor(body(20), List.of(SPLASH_HEAL), List.of(), 0));
+        assertEquals(UsePicker.HEAL_AT, UsePicker.fightFloor(body(20), List.of(GAPPLE), List.of(), 0));
         assertTrue(UsePicker.canHeal(List.of(REGEN)));
         assertFalse(UsePicker.canHeal(List.of(HARM, BEEF)));
     }
 
     @Test
     void theFloorStaysUnderTheHealthLeftSoAFightStillRuns() {
-        assertEquals(5, UsePicker.fightFloor(body(7), List.of(GAPPLE), 0));
+        assertEquals(5, UsePicker.fightFloor(body(7), List.of(GAPPLE), List.of(), 0));
+    }
+
+    @Test
+    void aHealThatCouldNotBeUsedThereDoesNotBreakTheFightOff() {
+        List<Foe> vindicator = List.of(foe("vindicator", 12));
+        assertEquals(6, UsePicker.fightFloor(body(20), List.of(GAPPLE), vindicator, 6));
+        assertEquals(6, UsePicker.fightFloor(body(20), List.of(HEAL), vindicator, 6));
+        assertEquals(UsePicker.HEAL_AT, UsePicker.fightFloor(body(20), List.of(GAPPLE, SPLASH_HEAL), vindicator, 6));
+        assertEquals(UsePicker.HEAL_AT, UsePicker.fightFloor(body(20), List.of(GAPPLE), List.of(foe("zombie", 12)), 6));
     }
 
     @Test
     void withNoHealTheFightKeepsTheCallersFloor() {
-        assertEquals(0, UsePicker.fightFloor(body(20), List.of(BEEF), 0));
-        assertEquals(6, UsePicker.fightFloor(body(20), List.of(BEEF), 6));
+        assertEquals(0, UsePicker.fightFloor(body(20), List.of(BEEF), List.of(), 0));
+        assertEquals(6, UsePicker.fightFloor(body(20), List.of(BEEF), List.of(), 6));
+    }
+
+    // --- the wither effect --------------------------------------------------------------
+
+    private static final Held MILK = new Held(5, M + "milk_bucket", 1, "milk", List.of(), 0);
+
+    @Test
+    void aBucketOfMilkIsHeldAsADrink() {
+        Inventory inventory = new Inventory(Map.of(M + "milk_bucket", 1), 10, Map.of(),
+            List.of(new Inventory.Stack(5, M + "milk_bucket", 1)));
+        assertEquals(List.of(MILK), Held.of(inventory, FACTS));
+    }
+
+    @Test
+    void aWitheredBodyOutOfTheFightDrinksItsMilk() {
+        Use use = decide(body(18, running("wither", 1, 800)), List.of(BEEF, GAPPLE, MILK));
+        assertEquals(Kind.DRINK, use.kind());
+        assertEquals("milk", use.potion());
+        assertEquals("cure", use.reason());
+    }
+
+    @Test
+    void milkIsKeptWhenTheWitheringLeftIsSlight() {
+        assertNull(decide(body(20, running("wither", 0, 100)), List.of(MILK)));
+        assertNull(decide(body(20), List.of(MILK)));
+    }
+
+    @Test
+    void aWitheringThatWouldKillAWeakBodyIsCuredThoughShort() {
+        assertEquals("cure", decide(body(4, running("wither", 1, 80)), List.of(BEEF, MILK)).reason());
+    }
+
+    @Test
+    void aWitheredBodyWithoutMilkTakesTheAppleThoughItIsFed() {
+        Use use = decide(body(8, running("wither", 1, 600)), List.of(BEEF, GAPPLE));
+        assertEquals(M + "golden_apple", use.item());
+        assertEquals("heal", use.reason());
+        assertNull(decide(body(8), List.of(BEEF, GAPPLE)), "a fed body with nothing eating at it heals by itself");
+    }
+
+    @Test
+    void aWitheredHungryBodyHealsBeforeItEats() {
+        assertEquals(M + "golden_apple", decide(body(8, 12, 0, running("wither", 1, 600)), List.of(BEEF, GAPPLE)).item());
+    }
+
+    @Test
+    void inTheFightMilkWaitsForTheHealsToRunOut() {
+        Self hurt = body(8, running("wither", 1, 600));
+        assertEquals("heal", decide(hurt, List.of(GAPPLE, MILK), List.of(foe("wither", 12))).reason());
+        assertEquals("cure", decide(hurt, List.of(BEEF, MILK), List.of(foe("wither", 12))).reason());
+        Use close = decide(hurt, List.of(MILK), List.of(foe("wither", 1)));
+        assertTrue(close == null || !"cure".equals(close.reason()), "no standing still to drink beside the foe");
+    }
+
+    @Test
+    void milkIsNeitherFoodNorAHeal() {
+        assertNull(decide(body(20, 5), List.of(MILK)));
+        assertFalse(UsePicker.canHeal(List.of(MILK)));
     }
 
     // --- what a use does --------------------------------------------------------------

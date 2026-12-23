@@ -106,8 +106,8 @@ public final class BuiltinKits {
                         g("shield", 1), g("cooked_beef", 16), g("golden_apple", 2),
                         potion("splash_potion", 2, "strong_healing"))));
         kits.add(new Kit("lancer", "Lancer",
-                "Charging spearman: a Lunge diamond spear for gap-closing, with diamond boots and a shield.", List.of(
-                        multi("diamond_spear", 1, "lunge", 3, "sharpness", 3, "unbreaking", 2),
+                "Charging spearman: a Lunge diamond spear to close the gap, an iron sword once it is closed, diamond boots and a shield.", List.of(
+                        multi("diamond_spear", 1, "lunge", 3, "sharpness", 3, "unbreaking", 2), g("iron_sword", 1),
                         g("iron_helmet", 1, "protection", 2), g("iron_chestplate", 1, "protection", 2),
                         g("iron_leggings", 1, "protection", 2), g("diamond_boots", 1, "protection", 2),
                         g("shield", 1), g("cooked_beef", 16), g("golden_apple", 2),

@@ -28,12 +28,19 @@ import java.util.TreeSet;
 final class Following {
     /** A body at the end of its route has stopped sliding well before this many ticks. */
     private static final int REST_TICKS = 10;
+    /** How many steps ahead a harmful cloud stops the walk for a new plan. */
+    private static final int CLOUD_STEPS = 8;
     /** The centring motor lets go inside its radius, still sliding, and can end outside it: a stand is worth another go. */
     private static final int CENTRINGS = 3;
     /** The motors' refusal when the body's health no longer allows a planned drop. */
     private static final String HURT = "route_drop_hurts";
     /** An edit not made, or not made to its end: somebody owns its cells now. */
     static final String TAKEN = GoToAction.CELLS_TAKEN;
+    /**
+     * A walk whose place moved leaves its route within this many steps: about 1.5 s at a sprint, longer than a search to
+     * a place in sight takes at 10 ms a tick, and little to walk back when the new way leaves the old one early.
+     */
+    private static final int TURN_REACH = 8;
     private final Env env;
     private final Breathing breathing;
     private final Prefetching prefetching;
@@ -335,6 +342,9 @@ final class Following {
                 if (changedAhead(w, s)) {
                     env.ports.motor().cancel("world_changed");
                     w.replan();
+                } else if (cloudAhead(w, f, s)) {
+                    env.ports.motor().cancel("harmful_cloud");
+                    w.replan();
                 } else if (refillBeforeDive(w, f, Math.min(w.feed.nodes().size() - 1, w.from + Math.max(0, s.nextIndex() - 1)))) {
                     return;
                 } else if (settledToStop(w, f)) {
@@ -369,6 +379,22 @@ final class Following {
     }
 
     /**
+     * A harmful cloud the plan did not know of lies on the next steps: the dragon breathed on the way, or a cloud grew.
+     * One the plan did know of is walked through, for the planner found nothing shorter round it.
+     */
+    private boolean cloudAhead(Walk w, Frame f, MotorStatus s) {
+        List<Node> nodes = w.feed.nodes();
+        int next = w.from + Math.max(0, s.nextIndex() - 1);
+        for (int i = next; i < Math.min(nodes.size(), next + CLOUD_STEPS); i++) {
+            Node n = nodes.get(i);
+            if (!f.crowd().inCloud(n)) continue;
+            long key = RoutePlanner.key(n.x(), (int) Math.floor(n.y() + 1e-6), n.z());
+            if (w.input == null || w.input.stanceCosts().getOrDefault(key, 0.0) < Crowd.CLOUD_COST) return true;
+        }
+        return false;
+    }
+
+    /**
      * Cells next to the way still to walk changed (changes made by our own steps never get here): the route stops only
      * when they broke it within the stretch the motor walks now. Each edge they touch is asked again of the planner over
      * the live world. A break past that stretch cuts the route there and the body walks on, as a GPS reroutes past a
@@ -392,6 +418,33 @@ final class Following {
         w.favored = w.feed.nodes();
         w.dropPrefetch("cut"); // searched from an end the route no longer has
         return false;
+    }
+
+    /**
+     * The walk heads for another place now: the running route is cut where it comes nearest that place, a few steps on,
+     * and the motor is given the shorter way without a stop. False, nothing changed, when the way there leads back.
+     */
+    boolean turnAhead(Walk w, Frame f) {
+        MotorStatus s = env.ports.motor().status();
+        if (!s.id().equals(w.orderId) || s.state() != MotorStatus.State.FOLLOWING) return false;
+        int passed = w.from + Math.max(0, s.nextIndex() - 1);
+        int junction = w.feed.junction(passed, TURN_REACH, w.destination().centre());
+        if (junction < 0) return false;
+        RouteFeed cut = w.feed.cutAt(junction);
+        if (junction != w.to) {
+            RouteFeed.Walk way = (RouteFeed.Walk) cut.next(passed);
+            RouteOrder order = Orders.route(env.id("route"), way.points(), w.rules, f.body);
+            if (!env.ports.motor().startRoute(order).isEmpty()) return false;
+            walked(w, w.lastNext, s.nextIndex());
+            w.order(Walk.Kind.ROUTE, order.id());
+            w.index = w.from = way.from();
+            w.to = way.to();
+        }
+        w.feed = cut;
+        w.favored = cut.nodes();
+        env.emit("route_turned", "route_id", w.orderId, "from", passed, "junction", Orders.text(cut.last()),
+            "goal", w.destination().centre().text());
+        return true;
     }
 
     /** One planner over the live world for every edge one tick asks about: its cell cache is read once. */

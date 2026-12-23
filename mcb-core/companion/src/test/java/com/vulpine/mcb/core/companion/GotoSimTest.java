@@ -76,10 +76,16 @@ class GotoSimTest {
         for (int i = 0; i < 150; i++) scene.sim.step();
         scene.go(Map.of("player", "steve"));
         double start = scene.gap(bot);
+        // The way there is priced and searched over some ticks before the first step (the server used to freeze for it).
+        long asked = scene.sim.tick();
+        double stood = bot.pose().x();
+        while (bot.pose().x() < stood + 0.5 && scene.sim.tick() < asked + 60) scene.ticks(1);
+        assertTrue(scene.sim.tick() - asked <= 20, "set off after " + (scene.sim.tick() - asked) + " ticks " + scene);
+        double off = scene.gap(bot);
         scene.clear();
         while (scene.sim.tick() < there && scene.status().equals("RUNNING")) scene.ticks(1);
-        // Someone chasing a friend who walks steadily closes the gap; it must not open past where it began.
-        assertTrue(scene.furthest.get("bot") <= start + 2, "started " + start + " " + scene);
+        // Someone chasing a friend who walks steadily closes the gap; it must not open past where the walk began.
+        assertTrue(scene.furthest.get("bot") <= off + 0.5, "set off at " + off + " " + scene);
         assertTrue(scene.gap(bot) <= start / 2, "started " + start + " " + scene);
     }
 

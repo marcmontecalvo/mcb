@@ -1,0 +1,76 @@
+# Where MCB stands
+
+State on December 22, 2026. What is next is in [ROADMAP.md](ROADMAP.md). The dated record of
+each change, with its runs and limits, is in [IMPLEMENTED.md](IMPLEMENTED.md).
+
+"Live" means it passed on a real Minecraft server. "Simulator" means it passed only in the
+offline Java simulator, and "tests" means unit tests only. Update the row when that changes.
+
+## Building
+
+| What | Proven |
+|---|---|
+| The Java build driver, started by `scripts/run-build.py`, is the only builder | Live |
+| `small-house`, one body | Live |
+| `house-large`, one, two and three bodies: 1,227 of 1,227 details, nothing wrong | Live. One body about 1,757 s, two 748-849 s, three 666-790 s |
+| Footholds, picking up fallen scaffolding, filling yard holes, removing dirt left by tree felling | Live |
+| Shares, peer hand-offs and the body agenda | Live |
+| Mansion (81,985 blocks), tower (337,464) and dome (844,297) | They convert to plans. None can be built yet |
+
+## Gathering
+
+| What | Proven |
+|---|---|
+| Gathering in Java, scenarios G1-G10 | Live and simulator |
+| One pool of work, with deposits shared between bodies | Live |
+| A starving body hunts for game | Simulator |
+
+## Navigation and movement
+
+| What | Proven |
+|---|---|
+| Planner, navigator and motors, all in Java | Live. Goto battery 23 of 23, job check 22 of 22 |
+| Scaffold challenges | Live |
+| Planning spread over ticks, so a search never freezes the server | Live, 22 of 22 |
+| Swimming and diving with a breath budget | Live |
+| Follow course | Simulator |
+| Movement physics: 220 live recordings replay exactly in the simulator | Recorded live, replayed in the simulator |
+
+## Combat
+
+| What | Proven |
+|---|---|
+| Attack, guard and squad jobs in the mod | Live. `scripts/combat-trial.py` 12 of 12 |
+| Mace opener on a wind charge, Wind Burst, elytra dive, Riptide strike, spear Lunge, glide escape, pearl close | Live, `scripts/check-combat-lifts.py` |
+| Enchantments counted in gear and attack choice: Sharpness, Smite, Bane of Arthropods, Breach, Density, Wind Burst, Fire Aspect, Power, Flame, Impaling, the protections, Feather Falling | Tests, and used in live fights |
+| Not counted yet: crossbow enchantments, Punch, Knockback, Infinity, Channeling | Not built |
+| Lancer against skirmisher | Live. Lunges in, then draws a sword: 9 of 20 (0 of 14 with only a spear) |
+| Bots on one team: shared target, help for a dying mate, medic | Live. With a medic it beat the same bots on their own in the raid ladder, without one it did not ([TEAM_COORDINATION.md](TEAM_COORDINATION.md)) |
+| Two against two | Live, 34 fights, none stuck. No proven edge for the team rules |
+| Wither | Live. 8 of 9, then 4 of 4 after the fix |
+| Ender Dragon | One bot won 4 of 4 on the real End island, Hard, kit E (December 23) |
+| Warden, Elder Guardian | Not started |
+
+## Arena
+
+| What | Proven |
+|---|---|
+| Kits, plans, lobby, series, standings and the match driver, all in the mod | Live |
+| Arena designer and duels started from the lab page | Live |
+
+## Companion and chat
+
+| What | Proven |
+|---|---|
+| Body keeper in the mod: spawn, dress, guard, death and respawn | Live |
+| Jobs, place book and team book in Java | Live |
+| MCP and HTTP API, intents, chat and the coordinator, still in Python | Live. The checks that need a player are owed ([#81](https://github.com/marcmontecalvo/mcb/issues/81)) |
+
+## Lab
+
+| What | Proven |
+|---|---|
+| React page: run forms, live arena panel, schematic conversion, deleting runs, ending an inspection | Live |
+| Several lab servers side by side (`MCLAB_INSTANCE`) | Live |
+| `mclab qual --fast` | Live, 16 of 16 |
+| The old page at `/legacy` | Still served |

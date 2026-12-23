@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build.rules;
 
 import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.world.BlockState;
 import java.util.Map;
 import java.util.Set;
@@ -123,6 +124,26 @@ public final class Materials {
         LinkedHashMap<String, Integer> out = new LinkedHashMap<>();
         if (one == null) return out;
         return stateMaterials(state, facts).items();
+    }
+
+    /** The same for a cell with {@code data} (or null): placed from its exact item where it has one. */
+    public static LinkedHashMap<String, Integer> cost(String state, CellData data, BlockFacts facts) {
+        LinkedHashMap<String, Integer> plain = cost(state, facts);
+        if (data == null || data.item() == null || !plain.containsKey(ItemKey.id(data.item()))) return plain;
+        LinkedHashMap<String, Integer> out = new LinkedHashMap<>();
+        plain.forEach((item, n) -> out.put(item.equals(ItemKey.id(data.item())) ? data.item() : item, n));
+        return out;
+    }
+
+    /** What a build uses on this cell: its {@link #cost}, and for a wet one the buckets, the empty one that fetches more water too. */
+    public static Set<String> uses(String state, BlockFacts facts) {
+        Set<String> out = new TreeSet<>(cost(state, facts).keySet());
+        if (States.isWet(state)) {
+            String full = States.bucketFor(state);
+            out.add(full);
+            if (full.equals("minecraft:water_bucket")) out.add("minecraft:bucket");
+        }
+        return out;
     }
 
     /** The first held tool of this kind ("hoe": any item ending "_hoe"), in item-id order; null if none. */

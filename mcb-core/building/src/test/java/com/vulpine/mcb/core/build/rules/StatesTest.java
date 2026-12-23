@@ -23,6 +23,16 @@ class StatesTest {
     }
 
     @Test
+    void aLidOrRedstoneOnlyShowsUse() {
+        assertTrue(States.onlyInUse("minecraft:barrel[facing=up,open=false]", "minecraft:barrel[facing=up,open=true]"));
+        assertTrue(States.onlyInUse("minecraft:hopper[enabled=true,facing=down]", "minecraft:hopper[enabled=false,facing=down]"));
+        assertFalse(States.onlyInUse("minecraft:barrel[facing=up,open=false]", "minecraft:barrel[facing=north,open=true]"));
+        assertFalse(States.onlyInUse("minecraft:oak_door[open=false]", "minecraft:oak_door[open=true]"), "a door lets a body through");
+        assertFalse(States.onlyInUse("minecraft:air", "minecraft:barrel[facing=up,open=true]"));
+        assertFalse(States.onlyInUse(null, "minecraft:stone"));
+    }
+
+    @Test
     void unloadedAndEmptyAreNeverAnything() {
         assertFalse(States.isWet(null));
         assertFalse(States.isWet(""));
@@ -67,13 +77,66 @@ class StatesTest {
         assertEquals(Verdict.BREAK, States.classify("minecraft:air", "minecraft:stone", false));
         assertEquals(Verdict.OK, States.classify("minecraft:air", "minecraft:stone", true));
         assertEquals(Verdict.OK, States.classify("minecraft:air", "minecraft:water[level=0]", false));
-        assertEquals(Verdict.OK, States.classify("minecraft:water[level=0]", "minecraft:water[level=5]", false));
         assertEquals(Verdict.PLACE, States.classify("minecraft:stone", "minecraft:short_grass", false));
         assertEquals(Verdict.PLACE, States.classify("minecraft:oak_slab[type=double]", "minecraft:oak_slab[type=top]", false));
         assertEquals(Verdict.BREAK, States.classify("minecraft:oak_slab[type=double]",
             "minecraft:oak_slab[type=top,waterlogged=true]", false));
     }
 
+    @Test
+    void aSourceIsPouredUnlessOneIsThere() {
+        String water = "minecraft:water[level=0]", lava = "minecraft:lava[level=0]";
+        assertEquals(Verdict.OK, States.classify(water, water, false));
+        assertEquals(Verdict.OK, States.classify("minecraft:water", water, false), "no level is a source");
+        assertEquals(Verdict.OK, States.classify(water, "minecraft:bubble_column[drag=true]", false), "a column is a source that bubbles");
+        assertEquals(Verdict.POUR, States.classify(water, "minecraft:water[level=5]", false), "flowing water is no source");
+        assertEquals(Verdict.POUR, States.classify(water, "minecraft:water[level=8]", false), "nor is falling water");
+        assertEquals(Verdict.POUR, States.classify(water, "minecraft:air", false));
+        assertEquals(Verdict.POUR, States.classify(water, "minecraft:short_grass", false));
+        assertEquals(Verdict.POUR, States.classify(lava, "minecraft:cave_air", false));
+        assertEquals(Verdict.POUR, States.classify(lava, water, false), "the other fluid");
+        assertEquals(Verdict.OK, States.classify(lava, "minecraft:lava", false));
+        assertEquals(Verdict.BREAK, States.classify(water, "minecraft:stone", false));
+        assertEquals(Verdict.UNKNOWN, States.classify(water, null, false));
+    }
+
+    @Test
+    void flowingWaterComesFromItsSource() {
+        String flow = "minecraft:water[level=3]";
+        assertEquals(Verdict.OK, States.classify(flow, "minecraft:air", false));
+        assertEquals(Verdict.OK, States.classify(flow, "minecraft:water[level=0]", false));
+        assertEquals(Verdict.OK, States.classify(flow, "minecraft:short_grass", false), "the flow washes it away");
+        assertEquals(Verdict.BREAK, States.classify(flow, "minecraft:dirt", false));
+    }
+
+    @Test
+    void waterPlantsStandInWater() {
+        String column = "minecraft:bubble_column[drag=false]", kelp = "minecraft:kelp[age=3]";
+        assertEquals(Verdict.OK, States.classify(column, "minecraft:water[level=0]", false), "it bubbles by itself");
+        assertEquals(Verdict.OK, States.classify(column, "minecraft:bubble_column[drag=true]", false));
+        assertEquals(Verdict.POUR, States.classify(column, "minecraft:air", false));
+        assertEquals(Verdict.BREAK, States.classify(column, "minecraft:stone", false));
+        assertEquals(Verdict.POUR, States.classify("minecraft:seagrass", "minecraft:air", false), "the water goes in first");
+        assertEquals(Verdict.POUR, States.classify("minecraft:seagrass", "minecraft:water[level=2]", false));
+        assertEquals(Verdict.PLACE, States.classify("minecraft:seagrass", "minecraft:water[level=0]", false));
+        assertEquals(Verdict.BREAK, States.classify(kelp, "minecraft:stone", false));
+    }
+
+    @Test
+    void aWaterloggedTargetTakesABucketOnceTheBlockStands() {
+        String wet = "minecraft:oak_stairs[facing=east,half=bottom,waterlogged=true]";
+        String dry = "minecraft:oak_stairs[facing=east,half=bottom,waterlogged=false]";
+        assertEquals(Verdict.POUR, States.classify(wet, dry, false));
+        assertEquals(Verdict.OK, States.classify(wet, wet, false));
+        assertEquals(Verdict.OK, States.classify(dry, wet, false), "a drier target is not worth a bucket");
+        assertEquals(Verdict.PLACE, States.classify(wet, "minecraft:water[level=0]", false));
+        assertEquals(Verdict.PLACE, States.classify(wet, "minecraft:air", false));
+        assertEquals(Verdict.BREAK, States.classify(wet, "minecraft:oak_stairs[facing=west,half=bottom,waterlogged=false]", false));
+        assertTrue(States.same(wet, dry), "an edit of ours is known by its block, wet or not");
+        String shut = "minecraft:oak_trapdoor[facing=east,half=bottom,open=false,waterlogged=true]";
+        assertEquals(Verdict.USE, States.classify(shut,
+            "minecraft:oak_trapdoor[facing=east,half=bottom,open=true,waterlogged=false]", false), "toggled first, then filled");
+    }
     @Test
     void upperDoorHalvesIgnoreOpenAndNeverUse() {
         String upper = "minecraft:oak_door[facing=east,half=upper,hinge=left,open=false]";
@@ -94,6 +157,36 @@ class StatesTest {
         assertEquals(new UseFix(true, "#hoe"), States.useItem("minecraft:farmland[moisture=0]", "minecraft:grass_block[snowy=false]"));
         assertEquals("minecraft:dirt", States.placeState("minecraft:dirt_path"));
         assertEquals(UseFix.NO, States.useItem("minecraft:stone", "minecraft:dirt"));
+    }
+
+    @Test
+    void halfADoubleChestStandsAsASingleOneUntilTheOtherHalfIsThere() {
+        String left = "minecraft:chest[facing=south,type=left]";
+        assertEquals(Verdict.OK, States.classify(left, "minecraft:chest[facing=south,type=single]", false));
+        assertEquals(Verdict.OK, States.classify(left, left, false));
+        assertEquals(Verdict.BREAK, States.classify(left, "minecraft:chest[facing=south,type=right]", false));
+        assertEquals(Verdict.BREAK, States.classify(left, "minecraft:chest[facing=east,type=single]", false));
+        assertEquals(Verdict.BREAK, States.classify("minecraft:chest[facing=south,type=single]", left, false));
+        assertEquals(Verdict.BREAK, States.classify("minecraft:piston_head[type=left]", "minecraft:piston_head[type=single]", false));
+    }
+
+    @Test
+    void whatUsingABlockChangesDoesNotMakeItWrong() {
+        for (String[] pair : new String[][] {
+            {"minecraft:jukebox[has_record=true]", "minecraft:jukebox[has_record=false]"},
+            {"minecraft:lectern[facing=south,has_book=true]", "minecraft:lectern[facing=south,has_book=false]"},
+            {"minecraft:brewing_stand[has_bottle_0=true,has_bottle_1=false]", "minecraft:brewing_stand[has_bottle_0=false,has_bottle_1=true]"},
+            {"minecraft:hopper[enabled=false,facing=down]", "minecraft:hopper[enabled=true,facing=down]"},
+            {"minecraft:dropper[facing=up,triggered=true]", "minecraft:dropper[facing=up,triggered=false]"},
+            {"minecraft:blast_furnace[facing=south,lit=false]", "minecraft:blast_furnace[facing=south,lit=true]"},
+            {"minecraft:smoker[facing=south,lit=false]", "minecraft:smoker[facing=south,lit=true]"},
+            {"minecraft:barrel[facing=up,open=false]", "minecraft:barrel[facing=up,open=true]"}}) {
+            assertTrue(States.same(pair[0], pair[1]), pair[0]);
+            assertTrue(States.same(pair[1], pair[0]), pair[1]);
+        }
+        assertFalse(States.same("minecraft:hopper[enabled=false,facing=down]", "minecraft:hopper[enabled=true,facing=north]"));
+        assertFalse(States.same("minecraft:candle[lit=true]", "minecraft:candle[lit=false]"));
+        assertFalse(States.same("minecraft:oak_trapdoor[open=true]", "minecraft:oak_trapdoor[open=false]"));
     }
 
     @Test

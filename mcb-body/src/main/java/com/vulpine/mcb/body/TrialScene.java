@@ -25,8 +25,10 @@ final class TrialScene {
 
     /** Every preset covers this many cells either side of the body and this many above its feet. */
     static final int RADIUS = 14, HEIGHT = 8;
+    /** The pit scene lays ground this far out: a boss fight has bots backing 19 blocks off, and a floating island drops them. */
+    static final int BOSS_GROUND = 45;
 
-    private static final String AIR = "minecraft:air", GRASS = "minecraft:grass_block", STONE = "minecraft:stone", BEDROCK = "minecraft:bedrock",
+    private static final String AIR = "minecraft:air", GRASS = "minecraft:grass_block", DIRT = "minecraft:dirt", STONE = "minecraft:stone", BEDROCK = "minecraft:bedrock",
             WATER = "minecraft:water", LAVA = "minecraft:lava";
 
     /** One cell set: (dx, dy, dz) from the body's feet cell to the block's registry id (default state). */
@@ -83,7 +85,17 @@ final class TrialScene {
                         put(cells, dx, -1, dz, LAVA);
                     }
             }
-            case "pit" -> {  // a bedrock-floored hollow east of the body, two deep and fifteen wide: the wither is built in it
+            case "pit" -> {
+                // the ground down to an unbreakable floor, laid whole: the blasts dig past the grass, and only a
+                // scene cell is put back after the fight (a crater left open is a hole the next fight falls into)
+                for (int dx = -BOSS_GROUND; dx <= BOSS_GROUND; dx++)
+                    for (int dz = -BOSS_GROUND; dz <= BOSS_GROUND; dz++) {
+                        put(cells, dx, -4, dz, BEDROCK);
+                        put(cells, dx, -3, dz, DIRT);
+                        put(cells, dx, -2, dz, DIRT);
+                        if (Math.max(Math.abs(dx), Math.abs(dz)) > RADIUS) put(cells, dx, -1, dz, GRASS);
+                    }
+                // the bedrock-floored hollow the wither is built in, east of the body
                 for (int dx = 1; dx <= RADIUS; dx++)
                     for (int dz = -7; dz <= 7; dz++) {
                         put(cells, dx, -4, dz, BEDROCK);  // the wither's blasts break stone: a floor it cannot break, two thick
@@ -95,6 +107,25 @@ final class TrialScene {
             default -> {}  // flat
         }
         return List.copyOf(cells.values());
+    }
+
+    /** How far from the feet, and how far under them, a fight changes the ground: burrows, shelters, scaffolds. */
+    static final int GROUND = 24, GROUND_DOWN = 6;
+
+    /** A cell relative to the body's feet. */
+    record Offset(int dx, int dy, int dz) {}
+
+    /**
+     * The cells a trial puts back whatever its scene builds. Before this, a burrow dug in one trial stayed open and
+     * the next fight at the same spot was fought from the bottom of it.
+     */
+    static List<Offset> ground() {
+        int side = 2 * GROUND + 1;
+        var out = new ArrayList<Offset>(side * side * (GROUND_DOWN + HEIGHT));
+        for (int dy = -GROUND_DOWN; dy < HEIGHT; dy++)
+            for (int dx = -GROUND; dx <= GROUND; dx++)
+                for (int dz = -GROUND; dz <= GROUND; dz++) out.add(new Offset(dx, dy, dz));
+        return List.copyOf(out);
     }
 
     private static void put(Map<Long, Edit> cells, int dx, int dy, int dz, String block) {

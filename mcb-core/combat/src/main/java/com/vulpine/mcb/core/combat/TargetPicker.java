@@ -396,14 +396,17 @@ public final class TargetPicker {
     /**
      * {@code pick}, or the foe in the bot's face that comes before it. No order, no call and no caster turns the bot's
      * back on what is hitting it: an enemy player within {@link #PRESS_GAP} while {@code pick} is further than
-     * {@link #KEEP_FAR}; a mob that fights hand to hand within {@link #MELEE_PRESS} while {@code pick} is not that near.
+     * {@link #KEEP_FAR}; a mob that fights hand to hand within {@link #MELEE_PRESS}
+     * (a heavy one within {@link Profiles#pressRange}, unless {@code pick} comes to blows too) while {@code pick} is further and not that near.
      */
     private static Row guard(Row pick, List<Row> mobs, ToDoubleFunction<Row> gap) {
         if (gap.applyAsDouble(pick) <= MELEE_PRESS) return pick;
+        boolean closing = Profiles.presses(pick.type());
         List<Row> brutes = new ArrayList<>();
         for (Row m : mobs) {
             if (m != pick && !PLAYER.equals(m.type()) && !Profiles.RANGED.contains(m.type())
-                    && gap.applyAsDouble(m) <= MELEE_PRESS) {
+                    && gap.applyAsDouble(m) <= (closing ? MELEE_PRESS : Math.max(MELEE_PRESS, Profiles.pressRange(m.type())))
+                    && gap.applyAsDouble(m) < gap.applyAsDouble(pick)) {
                 brutes.add(m);
             }
         }

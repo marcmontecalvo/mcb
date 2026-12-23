@@ -10,6 +10,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
 
 /**
  * What a worker does from where it stands: every ready task it can do without moving, best first in
@@ -30,16 +31,17 @@ final class LocalOrder {
             case USE -> 1;
             case PLACE -> 2;
             case SCAFFOLD -> 3;
+            case FILL -> 4;
         };
     }
 
     /** The order of tasks doable from one stand, given the worker's last edit. */
-    static Comparator<BuildTask> order(Map<Cell, PlaceCell> cells, Cell last, String lastItem) {
+    static Comparator<BuildTask> order(Function<Cell, PlaceCell> cells, Cell last, String lastItem) {
         return order(cells, last, lastItem, false);
     }
 
-    /** As {@link #order(Map, Cell, String)}, with top-down breaks when {@code topDownBreaks} is true. */
-    static Comparator<BuildTask> order(Map<Cell, PlaceCell> cells, Cell last, String lastItem, boolean topDownBreaks) {
+    /** As {@link #order(Function, Cell, String)}, with top-down breaks when {@code topDownBreaks} is true. */
+    static Comparator<BuildTask> order(Function<Cell, PlaceCell> cells, Cell last, String lastItem, boolean topDownBreaks) {
         return Comparator.comparingInt(LocalOrder::kindRank)
             .thenComparingInt(t -> topDownBreaks && t.kind() == BuildTask.Kind.BREAK ? -t.cell().y() : t.cell().y())
             .thenComparing(t -> !insideCorner(cells, t))
@@ -48,8 +50,8 @@ final class LocalOrder {
             .thenComparingInt(BuildTask::baseRank);
     }
 
-    private static boolean insideCorner(Map<Cell, PlaceCell> cells, BuildTask t) {
-        PlaceCell c = cells.get(t.cell());
+    private static boolean insideCorner(Function<Cell, PlaceCell> cells, BuildTask t) {
+        PlaceCell c = cells.apply(t.cell());
         return c != null && c.insideCorner();
     }
 
@@ -62,7 +64,7 @@ final class LocalOrder {
     static BuildTask best(Crew crew, Crew.Work work, List<BuildTask> open, Pose at, Inventory inv, Cell last,
                           String lastItem, long tick, Set<Deferrals.Pair> hitAvoids) {
         BuildTask best = null;
-        Comparator<BuildTask> order = order(work.cells(), last, lastItem, crew.phase() == Phase.SITE);
+        Comparator<BuildTask> order = order(work::place,last, lastItem, crew.phase() == Phase.SITE);
         for (BuildTask t : open) {
             if (best != null && order.compare(t, best) >= 0) continue;
             if (doable(crew, work, t, at, inv, tick, hitAvoids)) best = t;
@@ -116,7 +118,7 @@ final class LocalOrder {
             case BREAK -> {
                 if (c.equals(stand.offset(0, -1, 0))) return false; // the body would drop into the hole
             }
-            case USE -> { }
+            case USE, FILL -> { }
         }
         return layerOk(work, t);
     }
@@ -124,7 +126,7 @@ final class LocalOrder {
     /** Above the zone's layer only with nothing pending below in its column (Python's layer rule). */
     static boolean layerOk(Crew.Work work, BuildTask t) {
         if (!t.reachOnly()) return true;
-        PlaceCell pc = work.cells().get(t.cell());
+        PlaceCell pc = work.place(t.cell());
         return pc != null && !pc.pendingBelow();
     }
 

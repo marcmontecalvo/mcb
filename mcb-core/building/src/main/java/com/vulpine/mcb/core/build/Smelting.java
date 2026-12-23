@@ -52,15 +52,14 @@ final class Smelting {
         return crew.ledger().furnaces();
     }
 
-    /** What {@code body} does at the furnaces now: collect what cooked, else start what the house will need; or nothing (a creative crew has every block already). */
+    /** What {@code body} does at the furnaces now: collect what cooked, else start what the house will need; or nothing. */
     Optional<Task> next(Body body, long tick) {
         Optional<Batch> cooked = furnaces().ready(body.id(), tick).or(() -> furnaces().ready(null, tick));
         if (cooked.isPresent()) {
             collecting.put(body.id(), cooked.get().cell);
             return Optional.of(new FinishSmelt(crew.ledger(), body, cooked.get()));
         }
-        if (crew.flies() || starting != null || tick < retryAt) return Optional.empty();
-        if (crew.supplies.unopened() || !worthStarting(tick)) return Optional.empty();
+        if (starting != null || tick < retryAt || crew.supplies.unopened() || !worthStarting(tick)) return Optional.empty();
         Map<String, Integer> unbuilt = crew.work(tick).plan().unbuilt();
         List<Object> key = List.of(unbuilt, crew.ledger().stored(), furnaces().pendingOutput(), furnaces().free(tick).size());
         if (key.equals(nothing.get(body.id()))) return Optional.empty();

@@ -47,14 +47,14 @@ final class NextActionsAdapter {
         List<PlaceCell> todo = new ArrayList<>(plan.places());
         if (todo.isEmpty()) return List.of();
         if (near != null) {
-            todo.sort(Comparator.comparing(PlaceCell::fluid).thenComparingInt(t -> t.cell().y())
+            todo.sort(Comparator.comparingInt((PlaceCell t) -> t.cell().y())
                 .thenComparing(t -> !t.groundSupported()).thenComparingLong(t -> body.far(t.cell()))
                 .thenComparingInt(t -> t.cell().x()).thenComparingInt(t -> t.cell().z()));
         }
         Integer lowest = plan.lowest();
         // ponytail: run 20261110T150634125260Z built walls without the staircase that was still in the chests
         boolean starved = fetchFirst && todo.stream().anyMatch(t -> !t.glazingHeld()
-            && (lowest == null || t.cell().y() < lowest) && !t.fluid() && !t.door() && !(plan.structureLeft() && t.detail())
+            && (lowest == null || t.cell().y() < lowest) && !t.door() && !(plan.structureLeft() && t.detail())
             && !t.deferred() && t.shortOfStock() && t.gate() == null);
 
         Zone active = null;

@@ -12,7 +12,7 @@ area and the inventory, heals, sets the time, gives the kit and summons the mob
 
 ``scripts/combat-trial.py`` runs the weapon x mob matrix and writes
 ``results/companion/trials/<UTC stamp>.json``.
-Docs: COMPANION_COMBAT_PLAN_2026-11-23.md section 5.
+Docs: docs/COMBAT.md, "Measuring a fight".
 """
 
 from __future__ import annotations
@@ -22,28 +22,37 @@ import json
 import math
 import re
 import statistics
+import sys
 import time
 from collections import Counter
 from datetime import UTC, datetime
 from pathlib import Path
 
+from mclab.combat_ladder import NOT_FOUGHT
+
 M = "minecraft:"
-CLEAR = 24  # blocks around the bot cleared of mobs, drops and earlier trial mobs
 # A trial's mobs left alive (an escape, a timeout, a death) are cleared at once and
 # again before a walk back: live, a skeleton a spear escaped from shot the bot dead
 # on its way to the next scene. The body clears trial mobs anywhere loaded.
 CLEANUP = 48
+# Staging clears as far: spawning is off by then, but mobs from before the run stay in
+# the world, and one inside the range it notices a player from joins the fight.
+CLEAR = CLEANUP
 DISTANCE = 8  # the mob is summoned about this far from the bot, in its sight
 DAY = 6000  # noon: no natural spawns joining in
 POLL = 5.0  # seconds per events long-poll
 JOB_WAIT = 60.0  # the control API caps a job long-poll at this
+STOP_WAIT = 5.0  # a stopped job settles within a tick or two
 SETTLE = 30.0  # seconds for a busy bot to go quiet before a trial (twice, with a stop)
 GRACE = 3.0  # after a defence ends, this long for the guard to take it up again
 FINAL = ("died", "stopped")  # defence ends nothing takes up again
 # Every trial is fought on one arena: a bot further than ARENA_SLACK blocks across
 # from it walks back first (one that drifted into a trench or onto ice between
-# trials measured the terrain, not the weapon), for at most ARENA_WAIT seconds.
+# trials measured the terrain, not the weapon), for at most ARENA_WAIT seconds. So
+# does one more than ARENA_RISE above or below it: a bot still down the burrow it dug
+# after the last fight sees no mob from there.
 ARENA_SLACK = 4.0
+ARENA_RISE = 1.5
 ARENA_WAIT = 120.0
 DONE = ("succeeded", "failed", "cancelled")
 # The parts a kit is made of, in the dashboard's order: part -> (label, group, what
@@ -157,22 +166,33 @@ def _enchanted(item: str, count: int = 1, **enchantments: int) -> dict:
 
 def _kit_e() -> list[dict]:
     """Kit E: netherite with enchantments, a mace, wind charges, a water bucket,
-    pearls, the potions (fire resistance among them) and golden apples."""
+    pearls, the potions (fire resistance among them) and golden apples, and milk."""
     return [
         _enchanted("netherite_sword", **_E_SWORD),
         _enchanted("netherite_axe", **_E_AXE),
         _enchanted("bow", **_E_BOW),
-        {"item": M + "arrow", "count": 64},
+        # ten End crystals and a flying dragon outlast one stack
+        *({"item": M + "arrow", "count": 64} for _ in range(4)),
         _enchanted("mace", **_E_MACE),
         _enchanted("shield", unbreaking=3),
         *(_enchanted(f"netherite_{piece}", **_E_ARMOR) for piece in ARMOR),
         {"item": M + "cooked_beef", "count": 16},
         {"item": M + "golden_apple", "count": 8},
+        # the answer to a withering, which outlasts the Wither; milk never stacks
+        *({"item": M + "milk_bucket", "count": 1} for _ in range(2)),
         *kit("potions"),
         {"item": M + "wind_charge", "count": 64},
         {"item": M + "water_bucket", "count": 1},
         {"item": M + "ender_pearl", "count": 16},
     ]
+
+
+# what a player brings to open the End's two caged crystals: blocks to build up to
+# each (up to 22 over the island) and a pickaxe for the bars
+CLIMB_GEAR = (
+    _enchanted("netherite_pickaxe", efficiency=5, unbreaking=3),
+    {"item": M + "cobblestone", "count": 64},
+)
 
 
 def kit(
@@ -263,7 +283,11 @@ SCENES = ("flat", "step-4", "pool", "alcove", "corridor", "lava-ring", "nether-f
 BUILT_SCENES = (*SCENES[:6], "pit")
 # mobs the bots fight by a boss plan: the body builds them in a boss scene (the
 # play instance only) and an ordered attack carries ``boss: true``
-BOSS_PLANNED = frozenset({"wither"})
+BOSS_PLANNED = frozenset({"wither", "ender_dragon"})
+# bosses fought in their own place: the scene takes each bot there, so each asks
+BOSS_VISITED = frozenset({"ender_dragon"})
+# a boss that is not in the world this long after its scene was asked for never came
+BOSS_READY = 90.0
 # the mob stands inside the ring with the bot, the lava at its back
 SCENE_DISTANCE = {"lava-ring": 3}
 DEFAULT_SCENE = "flat"
@@ -377,10 +401,15 @@ def scene(
     out = {
         "surface": True,
         "clear": CLEAR,
+        # only the summoned mobs fight: run_matrix puts natural spawning back on
+        "natural_spawns": "off",
         "clear_inventory": True,
         "heal": True,
         "time": time if stage is None else TIMES[stage.time],
-        "give": kit(weapon, tier=tier, armor=armor),
+        "give": [
+            *kit(weapon, tier=tier, armor=armor),
+            *(CLIMB_GEAR if "ender_dragon" in mobs else ()),
+        ],
         # the kit's armor and shield go on before the summon: the session dresses
         # only an idle bot, and the summon sets the guard off at once
         "wear": True,
@@ -502,6 +531,13 @@ def _typed_kills(data: dict) -> Counter:
     return Counter({_bare(k): int(v) for k, v in types.items() if _number(v)})
 
 
+def _kills_of(mob: str, result: dict) -> int:
+    """How many of ``mob`` a job killed. A crystal or a bystander is a kill too, so
+    the total only stands in for a result that names no types."""
+    types = _typed_kills(result)
+    return types[_bare(mob)] if types else result.get("kills") or 0
+
+
 def _stop(client) -> None:
     """A trial past its time leaves nothing running into the next."""
     try:
@@ -538,7 +574,9 @@ def parse_arena(text: str) -> tuple[int, int, int]:
 
 
 def locate(client) -> tuple[int, int, int] | None:
-    """The block the bot stands in (the default arena), or None when unknown."""
+    """The block the bot stands in (the default arena), or None when unknown. A bot the
+    last dragon fight left in the End goes back to the overworld first."""
+    client.trial({"scene": "none"})
     where = _position(client)
     return None if where is None else tuple(math.floor(v) for v in where)
 
@@ -551,16 +589,34 @@ def home(client, arena, clock=time.monotonic) -> dict:
     if where is None:
         return {"from": None, "end": "unknown"}
     away = math.hypot(where[0] - (arena[0] + 0.5), where[2] - (arena[2] + 0.5))
-    if away <= ARENA_SLACK:
+    if away <= ARENA_SLACK and abs(where[1] - arena[1]) <= ARENA_RISE:
         return {"from": away, "end": "there"}
     head = {"from": away, **_cleanup(client)}
-    reply = client.call("goto", dict(zip("xyz", arena, strict=True)), source="api")
+    # a boss blasts the ground away: put back, there is a floor to walk home on
+    client.trial({"scene": "none"})
+    # queued: it waits for a body the scene op just moved between worlds, which refuses
+    # a job until it is ready again
+    goal = {**dict(zip("xyz", arena, strict=True)), "when": "next"}
+    reply = client.call("goto", goal, source="api")
     if not reply.get("ok"):
         return {**head, "end": "refused", "error": reply.get("error")}
     job = _wait(client, reply["result"]["job"]["id"], clock() + ARENA_WAIT, clock)
     if job == "timeout":
         return {**head, "end": "timeout"}
-    return {**head, "end": "lost_job" if job is None else job["state"]}
+    if job is None:
+        return {**head, "end": "lost_job"}
+    out = {**head, "end": job["state"]}
+    if job.get("error"):
+        out["error"] = job["error"]
+    return out
+
+
+def _unreached(back: dict | None) -> str | None:
+    """Why a bot is not at the arena after ``home``, or None: a fight held anywhere
+    else is on ground the scene never built, so it measures nothing."""
+    if back is None or back["end"] in ("there", "succeeded", "unknown"):
+        return None
+    return str(back.get("error") or back["end"])
 
 
 def _cleanup(client) -> dict:
@@ -838,10 +894,13 @@ def _order(client, bots, mob: str, started: float, timeout: float, clock) -> dic
         if job == "timeout":
             _stop_all(client)
             end = "timeout"
+            # a stopped job still carries its totals: read them once it has settled
+            for k in range(i, len(bots)):
+                jobs[k] = bots[k].wait_job(ids[k], STOP_WAIT)
             break
         jobs[i] = job
     results = [j.get("result") or {} if isinstance(j, dict) else {} for j in jobs]
-    kills = sum(r.get("kills") or 0 for r in results)
+    kills = sum(_kills_of(mob, r) for r in results)
     failed = next(
         (j for j in jobs if isinstance(j, dict) and j.get("state") != "succeeded"), None
     )
@@ -854,7 +913,27 @@ def _order(client, bots, mob: str, started: float, timeout: float, clock) -> dic
             end = "failed" if failed is not None else "no_kill"
     return {"end": end, "killed": end == "killed", "seconds": clock() - started,
             "jobs": jobs, "results": results,
-            "error": None if failed is None else failed.get("error")}  # fmt: skip
+            "error": None if failed is None or end == "timeout"
+            else failed.get("error")}  # fmt: skip
+
+
+def _boss_ready(bot, mob: str, clock) -> dict:
+    """Ask for the boss scene until it says the boss is in the world, and return that
+    reply. The first ask builds the scene or takes the bot to it; later ones report how
+    far it is. A scene that reports no ``ready`` was built at once."""
+    deadline = clock() + BOSS_READY
+    while True:
+        reply = bot.trial({"boss": f"minecraft:{mob}"})
+        result = reply.get("result") or {}
+        if not reply.get("ok") or result.get("ready", True):
+            return reply
+        if clock() >= deadline:
+            step = result.get("step")
+            return {"ok": False, "result": result,
+                    "error": f"boss_not_ready: {mob} still at step {step!r} "
+                             f"after {BOSS_READY:.0f} s"}  # fmt: skip
+        after = int(bot.events(0, wait=0).get("latest", 0))
+        bot.events(after, wait=POLL)
 
 
 def run_crew(
@@ -885,7 +964,7 @@ def run_crew(
                "deaths": 0, "ttk_s": None, "boss_phases": []}  # fmt: skip
         return {**row, "fail_reason": fail_reason(row)}
 
-    settled, waited, back = True, 0.0, None
+    settled, waited, back, lost = True, 0.0, None, None
     for i, bot in enumerate(bots):
         ok, seconds = settle(bot, clock)
         settled, waited = settled and ok, waited + seconds
@@ -893,12 +972,17 @@ def run_crew(
             there = home(bot, arena, clock)
             if i == 0:
                 back = there
+            why = _unreached(there)
+            if why and lost is None:
+                lost = f"arena_unreached: {bot.name}: {why}"
             if there["end"] != "there" and there["from"] is not None:
                 ok, more = settle(bot, clock)  # the walk may have woken the guard
                 settled, waited = settled and ok, waited + more
     head.update(settled=settled, settle=waited)
     if back is not None:
         head["arena"] = back
+    if lost:
+        return refused(lost, "arena_unreached")
     cell = group(mob)[0]
     mode = stage.tactic or ("focus" if len(bots) > 1 and not stage.ordered else None)
     if len(bots) > 1:
@@ -916,9 +1000,12 @@ def run_crew(
         if not reply.get("ok"):
             return refused(reply.get("error"))
     if boss:
-        reply = bots[0].trial({"boss": f"minecraft:{mob}"})
-        if not reply.get("ok"):
-            return refused(reply.get("error"))
+        visitors = [*bots[1:], bots[0]] if mob in BOSS_VISITED else bots[:1]
+        for bot in visitors:
+            reply = _boss_ready(bot, mob, clock)
+            if not reply.get("ok"):
+                return refused(reply.get("error"))
+        started = clock()  # waiting for the boss is not fighting it
     if mode is not None and not stage.ordered:
         # a directive that names the mob is posted once the mob is in the world: the
         # lead's summon reply is its arrival (the host adds the entity before replying)
@@ -968,19 +1055,31 @@ def _ordered_row(client, bots, head, cell, started, timeout, clock) -> dict:
         return {**row, "fail_reason": fail_reason(row)}
     rows = [
         {"name": bot.name, "role": None,
-         "died": "died" in str((job or {}).get("error") or "").lower(),
-         "health_end": None, "damage_taken": None,
+         # a winner that dies of its wounds has a job that succeeded: the result tells
+         "died": bool(result.get("died"))
+         or "died" in str((job or {}).get("error") or "").lower(),
+         "health_end": result.get("health_end"),
+         "damage_taken": round(result.get("damage_taken") or 0.0, 1),
+         "damage_dealt": round(result.get("damage") or 0.0, 1),
+         "fights": result.get("fights") or 0,
          "hits": result.get("hits") or 0, "items_used": 0}
         for bot, job, result in zip(bots, out["jobs"], out["results"], strict=True)
     ]  # fmt: skip
     sums = {k: sum(r.get(k) or 0 for r in out["results"])
             for k in ("kills", "hits", "crits", "shots")}  # fmt: skip
+    healths = [r["health_end"] for r in rows if r["health_end"] is not None]
     row = {
         **base, "end": out["end"], "killed": out["killed"], "seconds": out["seconds"],
         "ttk_s": out["seconds"] if out["killed"] else None, **sums, "bots": rows,
         "deaths": sum(1 for r in rows if r["died"]), "fail_reason": out["error"],
+        "health": min(healths) if healths else None,
+        "damage_taken": round(sum(r["damage_taken"] for r in rows), 1),
+        "damage_dealt": round(sum(r["damage_dealt"] for r in rows), 1),
         "jobs": out["jobs"],
     }  # fmt: skip
+    kill_types = sum((_typed_kills(r) for r in out["results"]), Counter())
+    if kill_types:
+        row["kill_types"] = dict(sorted(kill_types.items()))
     if not row["killed"]:
         row["cleanup"] = _cleanup(client)
     row["fail_reason"] = fail_reason(row)
@@ -1011,12 +1110,16 @@ def run_one(
         if back["end"] != "there" and back["from"] is not None:
             settled, more = settle(client, clock)  # the walk may have woken the guard
             waited += more
-    after = int(client.events(0, wait=0).get("latest", 0))
-    started = clock()
-    reply = client.trial(spec)
     head = {"weapon": weapon, "mob": mob, "settled": settled, "settle": waited}
     if back is not None:
         head["arena"] = back
+    why = _unreached(back)
+    if why:
+        return {**head, "end": "arena_unreached", "killed": False,
+                "error": f"arena_unreached: {why}"}  # fmt: skip
+    after = int(client.events(0, wait=0).get("latest", 0))
+    started = clock()
+    reply = client.trial(spec)
     if not reply.get("ok"):
         return {**head, "end": "scene_refused", "killed": False,
                 "error": reply.get("error")}  # fmt: skip
@@ -1080,17 +1183,29 @@ def _clear_weather(client, stage: Stage | None) -> None:
         pass
 
 
+def _restore_spawns(client) -> None:
+    """Put natural spawning back on after a run (every trial turns it off)."""
+    try:
+        client.trial({"natural_spawns": "on"})
+    except Exception as exc:  # noqa: BLE001 - said, since the world keeps the rule
+        print(f"natural spawning was not put back on: {exc}", file=sys.stderr)
+
+
 def _release(client, added, staged: bool) -> None:
-    """Take out the bots the run added and restore a built scene."""
+    """Take out the bots the run added; put back the scene and the ground dug."""
     for name in added:
         try:
             client.remove_bot(name)
         except Exception:  # noqa: BLE001 - the rest still leave
             pass
+    try:
+        client.trial({"scene": "none"})
+    except Exception:  # noqa: BLE001 - the next trial restores it at its start
+        pass
     if staged:
-        try:
-            client.trial({"scene": "none"})
-        except Exception:  # noqa: BLE001 - the next trial restores it at its start
+        try:  # a boss that outlived its row would kill every bot that respawns
+            client.trial({"clear": CLEANUP})
+        except Exception:  # noqa: BLE001 - the next boss scene clears again
             pass
 
 
@@ -1180,6 +1295,7 @@ def run_matrix(
     finally:
         if weathered:  # a run stopped mid-cell leaves no weather behind
             _clear_weather(client, stage)
+        _restore_spawns(client)
         _release(client, added, stage is not None and stage.scene is not None)
     if ladder is not None:
         from mclab import combat_ladder
@@ -1411,7 +1527,7 @@ def _damage_taken(row: dict) -> float | None:
 
 def _ladder_figures(rows: list[dict], killed: list[dict]) -> dict:
     """What the mob ladder reads of a cell: wins (a kill with no bot lost), the
-    kill-time median and p90, deaths and the damage taken, and why it stopped."""
+    kill-time median and p90, deaths and the damage taken."""
     deaths = [r.get("deaths") or 0 for r in rows]
     times = [
         r["ttk_s"] if _number(r.get("ttk_s")) else r.get("seconds") for r in killed
@@ -1426,18 +1542,16 @@ def _ladder_figures(rows: list[dict], killed: list[dict]) -> dict:
         "ttk_median_s": spread["median"] if spread else None,
         "ttk_p90_s": spread["p90"] if spread else None,
         "deaths_total": sum(deaths),
-        "deaths_per_trial": sum(deaths) / len(rows),
+        "deaths_per_trial": sum(deaths) / len(rows) if rows else None,
         "damage_taken_median": statistics.median(taken) if taken else None,
-        "stopped_identical": next(
-            (r["stopped_identical"] for r in rows if r.get("stopped_identical")), None
-        ),
     }
 
 
 def summary(trials: list[dict]) -> dict:
-    """Per ``weapon/mob`` cell: trials, kills and kill rate; the spread of the
-    time to kill (kills only) and of the health left; mean hits, crits, shots and
-    flees; the crit rate (crits over hits); and how the trials ended and failed."""
+    """Per ``weapon/mob`` cell: trials, kills, and how the trials ended and failed;
+    then, of the trials fought only: the kill rate, the spread of the time to kill
+    (kills only) and of the health left, mean hits, crits, shots and flees, and the
+    crit rate (crits over hits)."""
     cells: dict[str, list[dict]] = {}
     for row in trials:
         name = cell_name(row.get("weapon"), row.get("mob"), row.get("crew") or 1)
@@ -1445,19 +1559,22 @@ def summary(trials: list[dict]) -> dict:
     out = {}
     for cell, rows in cells.items():
         killed = [r for r in rows if r.get("killed")]
-        hits = sum(r["hits"] for r in rows if _number(r.get("hits")))
-        crits = sum(r["crits"] for r in rows if _number(r.get("crits")))
+        fought = [r for r in rows if r.get("end") not in NOT_FOUGHT]
+        hits = sum(r["hits"] for r in fought if _number(r.get("hits")))
+        crits = sum(r["crits"] for r in fought if _number(r.get("crits")))
         failures = Counter(f for r in rows for f in r.get("failures") or ())
         out[cell] = {
             "n": len(rows),
             "killed": len(killed),
-            "kill_rate": len(killed) / len(rows),
+            "kill_rate": len(killed) / len(fought) if fought else None,
             "seconds": _spread(
                 [r["seconds"] for r in killed if _number(r.get("seconds"))]
             ),
-            "health": _spread([r["health"] for r in rows if _number(r.get("health"))]),
+            "health": _spread(
+                [r["health"] for r in fought if _number(r.get("health"))]
+            ),
             **{
-                key: _mean(rows, key)
+                key: _mean(fought, key)
                 for key in (
                     "hits",
                     "crits",
@@ -1471,10 +1588,14 @@ def summary(trials: list[dict]) -> dict:
             "crit_rate": crits / hits if hits else None,
             "ends": dict(Counter(str(r.get("end")) for r in rows)),
             "failures": dict(failures),
-            **_ladder_figures(rows, killed),
+            **_ladder_figures(fought, killed),
+            "stopped_identical": next(
+                (r["stopped_identical"] for r in rows if r.get("stopped_identical")),
+                None,
+            ),
         }
         hurt: Counter = Counter()
-        for r in rows:
+        for r in fought:
             if isinstance(r.get("hurt_by"), dict):
                 hurt.update({k: v for k, v in r["hurt_by"].items() if _number(v)})
         if hurt:  # per trial: the cell's sources of damage, side by side
@@ -1504,7 +1625,8 @@ def compare(now: dict, base: dict) -> list[dict]:
         b = base.get(cell)
         if b is None:
             continue
-        if b["kill_rate"] - c["kill_rate"] >= WORSE_KILL_RATE:
+        rates = b["kill_rate"], c["kill_rate"]  # None: never fought
+        if None not in rates and rates[0] - rates[1] >= WORSE_KILL_RATE:
             flag(cell, "kill_rate", b["kill_rate"], c["kill_rate"])
         if c["seconds"] and b["seconds"]:
             was, is_ = b["seconds"]["median"], c["seconds"]["median"]

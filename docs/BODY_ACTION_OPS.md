@@ -4,7 +4,7 @@ Admin ops on `mcb-body` (POST `/admin`, the usual envelope: `schema_version`,
 `run_id`, `episode_id`, `body_id`, `sequence`, `op`). Each emits one event
 `<op>_done` or `<op>_failed` carrying `request_sequence`. `_failed` has a
 `reason`, and both carry the body's `inventory` (`[{slot, item, count}]`).
-Plan: [BUILD_AND_GATHER_PLAN_2026-11-01.md](BUILD_AND_GATHER_PLAN_2026-11-01.md).
+The jobs that use them: [BUILDING.md](BUILDING.md), [GATHERING.md](GATHERING.md).
 
 All actions are ones a player could do: real reach checks
 (`isWithinBlockInteractionRange`), a line of sight from the eye, items only from
@@ -71,6 +71,11 @@ block's nearest visible face: opens or closes doors, trapdoors and gates, strips
 a log when holding an axe, makes a path with a shovel or farmland with a hoe.
 `_done`: `{"pos", "before", "after"}` (states). `_failed` also: `nothing_to_use`, `out_of_reach`,
 `no_line_of_sight`, `no_effect` (the use was not consumed). A menu the use opens is closed.
+
+With a bucket as `item`, `pos` is the cell the fluid goes into or comes out of, and it may be air. A water or
+lava bucket fills an open cell; a water bucket also fills a dry block that can be waterlogged. `minecraft:bucket`
+takes up a source, or the water out of a waterlogged block. `_failed` also: `occupied` (a block that takes no
+fluid is there) and `no_support_face` (nothing beside the cell to pour against). Cauldrons are an ordinary use.
 
 ### `break_block`
 Request: `{"pos":[x,y,z]}` plus optional `"tool"` (otherwise the best tool in
@@ -167,7 +172,7 @@ when the kill's receipt arrives before its drop shows.
 
 ### `fight`
 Request: `{"entity":"<uuid>"?, "radius":12?, "floor":6?, "max_ticks":600?, "anchor":[x,y,z]?, "leash":6?, "weapon":"<item>"?, "tactic":{...}?}`.
-A per-tick combat motor (`busy` while it or another task runs). `radius` 2..32, `floor` (health, 0..19),
+A per-tick combat motor (`busy` while it or another task runs). `radius` 2..64 (past 32 only the requested target is fought), `floor` (health, 0..19),
 `max_ticks` 20..2400, `leash` 1..32; any other value fails with `bad_request`. `tactic` is what the Java combat core
 (`mcb-core/combat` `Tactics`, from the old `companion_combat.tactic`) picks for the target and the inventory:
 `{"style", "crit", "sweep", "keep":[min,max]?,
@@ -397,6 +402,41 @@ this). Every `container` op, a job's or a direct one, writes what it saw to the 
 (see Crews below): the box's item totals once it was opened, also after `container_full`,
 `inventory_full` or `missing_item` (what a partial move moved stays moved), and `not_a_container`
 forgets the cell.
+
+### `fill`
+Puts items into single slots of any block that holds some: chests, hoppers, furnaces, brewing stands and the like
+through their menu, chiseled bookshelves, shelves, lecterns, jukeboxes and decorated pots by using the item on them.
+Request: `{"pos":[x,y,z], "slots":[{"slot":0,"item":"minecraft:dirt","count":5}, ...]}`; no `slots` only looks.
+`item` is an item key (an id, with its data components when it is a special one). A slot is brought up to `count`:
+what does not belong there comes out first, and what it holds beyond the ask stays. A double chest's halves are asked for
+each by its own cell. A slot that cannot be filled does not keep the others from it.
+`_done`: `{"pos", "inside":[{slot,item,count,data?}]}`: all the block holds now.
+`_failed`: the first reason, with `inside` once the block was seen into: `not_a_container`, `missing_item`,
+`inventory_full`, `slot_refused` (the slot does not take the item), `slot_taken` (a lectern or pot that gives nothing
+back), `cannot_open`, `out_of_reach`, `no_line_of_sight`, `bad_slot`, `invalid_count`.
+Live check: `scripts/check-fill.py`.
+
+### `write`
+Writes one side of a sign, standing, on a wall or hanging. Request: `{"pos":[x,y,z], "front":true, "text":
+{"front":{"lines":["","Ores"],"color":"orange","glow":true}, "back":{...}, "waxed":true}}`; without `text` it only reads.
+`text` is what the whole sign is to say in the end (a side left out may say anything); the visit does the `front` or
+the back of it, from where the body stands in front of that side. It types the words, then uses the dye and the ink
+(`ink_sac` takes a glow away), and waxes the sign when the other side is right already.
+`_done`: `{"pos", "sign":{front?, back?, waxed}}`: all it says now; a side nobody wrote on is left out.
+`_failed`, with `sign`: `wrong_side`, `waxed` (it says something else and takes nothing more), `missing_item` (the words
+are there without their dye or ink), `cannot_edit` (somebody else is writing on it), `sign_refused`; without:
+`not_a_sign`, `out_of_reach`, `no_line_of_sight`.
+Placing a sign with `place_block` closes its editor at once, so that another body can write on it.
+Live check: `scripts/check-signs.py`.
+
+### `furnish`
+Puts up an item frame, painting, armor stand or minecart, unless it is there, and gives it what belongs in it or on it.
+Request: `{"pos":[x,y,z], "fixture":{"type":"minecraft:item_frame", "cell":[x,y,z], "facing":"south", "item":"minecraft:clock",
+"turns":3}}`; a painting has `variant`, a stand `yaw` and `worn` (`{"head":"minecraft:iron_helmet"}`), a cart `slots` as in `fill`.
+`_done`: `{"pos", "fixture"}`: what is there now. A painting's `variant` is the one the game chose.
+`_failed`, with `fixture` when something is there: `missing_item`, `slot_taken`, `slot_refused`, `cannot_open`, `no_effect`;
+without: `no_room` (the game refused it), `no_support_face`, `out_of_reach` (three blocks), `no_line_of_sight`.
+Live check: `scripts/check-furnish.py`.
 
 ### Places: `places`, `place_set`, `place_remove`
 The body's place book (`PlaceBook` in `mcb-core/companion`, served by `PlaceOps`), per body and dimension.

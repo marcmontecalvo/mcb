@@ -65,7 +65,7 @@ and retry; do not retry in a loop.
   - `attack {player | mob | nearest_hostile | arena, weapon?}`
   - `wait_job {job_id, timeout_s 1-60, default 30, bot?}`
 
-Auto-defence is always on (`docs/COMPANION_DEFENSE_PLAN_2026-11-23.md`): the host's
+Auto-defence is always on (`docs/COMPANION.md`, "Self-defence"): the mod's
 guard interrupts a job or idle when a hostile is near, defends, then resumes the
 job (`status.defense.active` explains why). Save a real base with
 `remember_place {name: "base"}`.

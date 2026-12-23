@@ -1,5 +1,8 @@
 package com.vulpine.mcb.core.body;
 
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.SignText;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
 import java.util.Map;
@@ -85,8 +88,8 @@ public interface Action {
     }
 
     /**
-     * For a container action, the container's contents once it settled (what the supply ledger
-     * learns); empty for every other action.
+     * For a container action, the container's contents by {@link com.vulpine.mcb.core.item.ItemKey} once it settled
+     * (what the supply ledger learns); empty for every other action.
      */
     default Map<String, Integer> items() {
         return Map.of();
@@ -95,6 +98,21 @@ public interface Action {
     /** Actual container transfers, when the body reports them. A failed action can have moved some items. */
     default Map<String, Integer> moved() {
         return Map.of();
+    }
+
+    /** For a fill that got to see into the block, what each slot holds after it, done or failed; empty otherwise. */
+    default Optional<List<SlotItem>> inside() {
+        return Optional.empty();
+    }
+
+    /** For a furnish that got to the place, what hangs or stands there after it, done or failed; empty when nothing does. */
+    default Optional<Fixture> fixture() {
+        return Optional.empty();
+    }
+
+    /** For a write that got to the sign, what it says after it, done or failed; empty otherwise. */
+    default Optional<SignText> sign() {
+        return Optional.empty();
     }
 
     /** For a furnace action that is DONE, what the furnace held after it; empty otherwise. */
