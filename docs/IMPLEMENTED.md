@@ -1635,7 +1635,18 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   loaded were all read every tick (now one a chunk); a request was limited to 256 KB and a template to 32,768 cells and 256 a side.
 - **After a restart.** The request with its template is written once per build. The progress written with each world save was 0.2 kB
   right after a start; it grows with a bit per template cell for the blocks placed, before gzip.
-- **The creative builder** no longer copies the template.
+- **The creative builder** no longer copies the template. With the crews' layers its ticks fit (`BigCreativeBenchTest`, simulator, 1,500
+  ticks after the first block; they were 173 ms on the dome alone and 274 on the tower with one bot):
+
+| Build | Bots | Height standing at the start | Median | p95 | Slowest |
+|---|---|---|---|---|---|
+| Dome alone | 1 | none | 0.3 ms | 1.0 ms | 41 ms |
+| Dome alone | 10 | none, 40%, 80% | 2.4, 1.7, 1.3 ms | 6.4, 4.6, 3.1 ms | 32, 12, 60 ms |
+| Tower | 1 | none | 0.6 ms | 2.4 ms | 19 ms |
+| Tower | 10 | none, 50%, 90% | 5.0, 3.5, 1.5 ms | 24.8, 5.7, 4.6 ms | 45, 26, 31 ms |
+
+  Before that the job takes 1.2 to 1.7 s to start, in one tick, and reads the box for 16 to 44 s of game time with single ticks of up to
+  281 ms. It holds 73 to 169 MB.
 - **Not run live.** All of this is the simulator and unit tests: no server has been given one of these files yet.
 
 ## Creative crews (December 23)
