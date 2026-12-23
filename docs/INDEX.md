@@ -32,6 +32,7 @@ Each Java unit describes its own interface in `mcb-core/<unit>/API.md`.
 | Document | What it holds |
 |---|---|
 | [BUILDING.md](BUILDING.md) | How a schematic becomes blocks: phases, crew, materials, endings |
+| [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md) | The creative body's own builder: how it flies, places and gets at closed-in cells |
 | [GATHERING.md](GATHERING.md) | How a team collects items: the shared work pool, deposits, the owner's rules |
 | [SCAFFOLDING.md](SCAFFOLDING.md) | How bodies scaffold and clean up |
 | [BUILD_DEBUGGING.md](BUILD_DEBUGGING.md) | Finding out why a build went wrong |

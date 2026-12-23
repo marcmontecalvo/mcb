@@ -336,10 +336,14 @@ def drive(
     if resumed and resumed.get("crafting_table"):
         payload["crafting_table"] = resumed["crafting_table"]
     deadline = time.monotonic() + args.max_minutes * 60 if args.max_minutes else None
-    for phase in build_lab.phases(resumed, args.until):
+    if args.creative:
+        kind, phases = "creative_build", (build_lab.CREATIVE,)
+    else:
+        kind, phases = "build", build_lab.phases(resumed, args.until)
+    for phase in phases:
         job_id = build_lab.job_id(bridge, phase)
         started = time.monotonic()
-        jobs_client.start_job(bridge, job_id, "build", body_ids, phase=phase, **payload)
+        jobs_client.start_job(bridge, job_id, kind, body_ids, phase=phase, **payload)
         try:
             result = build_lab.watch(bridge, job_id, progress, deadline=deadline)
         except BaseException:
@@ -458,6 +462,14 @@ def run(args, config, parser):
                             tools,
                             resumed,
                         )
+                        if args.creative:
+                            # a spawn and a kit both leave a body in survival: the
+                            # crew is made creative last, before the job starts
+                            # only the first bridge reaches the lab: the others
+                            # are named as the player
+                            kit(bridge, gamemode="creative")
+                            for extra in extras:
+                                kit(bridge, player=extra.name, gamemode="creative")
                         bodies = [body, *(extra.body for extra in extras)]
                         ids = [
                             bridge.body_id,
@@ -565,6 +577,11 @@ def main() -> int:
         "--empty",
         action="store_true",
         help="start with empty hands and gather every material",
+    )
+    parser.add_argument(
+        "--creative",
+        action="store_true",
+        help="every body builds in creative mode (flies, free blocks, instant breaks)",
     )
     parser.add_argument("--scaffolding", type=int)
     parser.add_argument(

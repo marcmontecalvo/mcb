@@ -14,6 +14,7 @@ import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.item.RecipeTable;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.reach.DoorHinge;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.sim.physics.Aabb;
@@ -65,6 +66,9 @@ final class BodyOps {
         if (!(sim.rules() instanceof ReachRules) && !slabMerge && !hasSupportFace(sim, c)) {
             return b.refuse(SimReasons.NO_SUPPORT_FACE, "nothing to place " + c.text() + " against");
         }
+        if (sim.rules() instanceof ReachRules && !DoorHinge.possible(sim.reachWorld(), c, state)) {
+            return b.refuse(SimReasons.STATE_UNREACHABLE, "the blocks beside " + c.text() + " put the hinge on the other side");
+        }
         BlockState parsed = BlockState.parse(state);
         Cell other = otherHalf(parsed, c);
         if (other != null) {
@@ -100,7 +104,7 @@ final class BodyOps {
         String why = reach(b, c, Goal.Purpose.USE);
         if (why != null) return b.refuse(why, "cannot use " + c.text());
         String item = requestedItem == null ? null : ItemIds.namespaced(requestedItem);
-        if (item != null && b.items().count(item) < 1) return b.refuse(SimReasons.MISSING_ITEM, "no " + item + " to use");
+        if (item != null && !b.creative() && b.items().count(item) < 1) return b.refuse(SimReasons.MISSING_ITEM, "no " + item + " to use");
         if (Buckets.isBucket(item)) return Buckets.use(b, c, item, BodyOps::hasSupportFace);
         SimWorld world = b.sim().world();
         String state = world.state(c);
@@ -108,7 +112,7 @@ final class BodyOps {
             String potted = "minecraft:potted_" + Blocks.bare(item);
             if (BlockFacts.vanilla().has(potted)) {
                 world.set(c, potted);
-                b.items().remove(item, 1);
+                if (!b.creative()) b.items().remove(item, 1);
                 return b.completed("planted " + item + " at " + c.text());
             }
         }

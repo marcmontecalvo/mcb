@@ -61,6 +61,19 @@ final class LabKit {
         return true;
     }
 
+    /**
+     * {@code gamemode}: "creative" or "survival" for the subject once the kit is laid (a spawn and a kit reset both
+     * start it in survival, so a creative body is made creative last); absent leaves the mode as it is.
+     */
+    static net.minecraft.world.level.GameType gameMode(JsonObject request) {
+        if (!request.has("gamemode")) return null;
+        return switch (request.get("gamemode").getAsString()) {
+            case "creative" -> net.minecraft.world.level.GameType.CREATIVE;
+            case "survival" -> net.minecraft.world.level.GameType.SURVIVAL;
+            default -> throw new IllegalArgumentException("invalid_gamemode");
+        };
+    }
+
     /** {@code bare: true}: the subject starts from a bare body (see {@link #strip}) before the rest of the kit is laid. */
     static boolean bare(JsonObject request) {
         return request.has("bare") && request.get("bare").getAsBoolean();
@@ -301,6 +314,8 @@ final class LabKit {
         int worn = 0, affected = 0;
         if (request.has("equip")) worn = wear(player, equipSpecs(request.getAsJsonArray("equip")));
         if (request.has("effects")) affected = affect(player, effectSpecs(request.getAsJsonArray("effects")));
+        var mode = gameMode(request);
+        if (mode != null) player.gameMode.changeGameModeForPlayer(mode);
         if (request.has("food")) {
             int food = request.get("food").getAsInt();
             if (food < 0 || food > 20) throw new IllegalArgumentException("invalid_food");

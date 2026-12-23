@@ -126,7 +126,7 @@ final class BuildJobs implements JobFactory {
         return build;
     }
 
-    private static Template template(Map<String, Object> payload, Cell origin, BlockFacts facts, WorldView world) {
+    static Template template(Map<String, Object> payload, Cell origin, BlockFacts facts, WorldView world) {
         Map<String, Object> template = JobPayload.object(payload.get("template"), "template");
         JobPayload.whole(template.get("schema"), "template.schema", 1, 1);
         List<?> dims = JobPayload.list(template.get("size"), "template.size", 3);
@@ -166,7 +166,7 @@ final class BuildJobs implements JobFactory {
     }
 
     /** Every cell is between the world's floor and ceiling: outside them the live world answers void air, which no block replaces. */
-    private static void inWorld(Template template, WorldView world) {
+    static void inWorld(Template template, WorldView world) {
         for (Cell c : template.cells().keySet()) {
             if ("minecraft:void_air".equals(world.state(c))) throw JobPayload.bad("origin: " + c.text() + " is outside the world");
         }

@@ -106,6 +106,7 @@ def test_the_crews_furnaces_go_from_the_stage_to_each_phase_as_its_chests_do(
         until=None,
         bots=2,
         resume=None,
+        creative=False,
     )
     resumed = {"scaffolds": [], "furnaces": [[-14, 65, 0]]}
 
@@ -127,6 +128,51 @@ def test_the_crews_furnaces_go_from_the_stage_to_each_phase_as_its_chests_do(
         ("structure", [[-14, 65, 0]]),
         ("details", at_details),
     ]
+
+
+def test_a_creative_run_is_one_job_of_the_creative_builder(
+    program, tmp_path, monkeypatch
+):
+    import argparse
+
+    from mclab import build_lab, jobs_client
+
+    started = []
+    state = {"stop": "done", "counts": dict(wrong=0, missing=0, unknown=0)}
+    done = {"status": "DONE", "state": state}
+    monkeypatch.setattr(build_lab, "job_id", lambda _b, phase: phase)
+    monkeypatch.setattr(build_lab, "watch", lambda *_a, **_kw: done)
+    monkeypatch.setattr(
+        build_lab,
+        "checkpoint",
+        lambda *_a, **_kw: {"scaffolds": [], "crafting_table": None},
+    )
+    monkeypatch.setattr(ck, "site_box", lambda *_a, **_kw: [[0, 0, 0], [1, 1, 1]])
+    monkeypatch.setattr(
+        jobs_client,
+        "start_job",
+        lambda _b, job_id, kind, bodies, **_kw: started.append((job_id, kind, bodies)),
+    )
+    (tmp_path / "provenance.json").write_text("{}", encoding="utf-8")
+    args = argparse.Namespace(
+        build=HOUSE,
+        start=START,
+        seed=SEED,
+        rotation=0,
+        margin=0,
+        max_minutes=None,
+        until=None,
+        bots=1,
+        resume=None,
+        creative=True,
+    )
+
+    rows = program["drive"](
+        object(), [], ["a"], tmp_path, None, args, [0, 64, 0], {}, None, [], None
+    )
+
+    assert started == [("creative", "creative_build", ["a"])]
+    assert [(row["case"], row["pass"]) for row in rows] == [("creative job", True)]
 
 
 def test_whole_build_needs_a_terminal_empty_live_diff():
@@ -515,6 +561,7 @@ def _run_timing_harness(
         stage=False,
         inspect=inspect,
         show_markers=show_markers,
+        creative=False,
         bots=1,
         max_minutes=None,
         supply=False,

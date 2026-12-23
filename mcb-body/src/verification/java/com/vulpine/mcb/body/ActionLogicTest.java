@@ -95,6 +95,14 @@ public final class ActionLogicTest {
                 DIRT, 64, DIRT, 64, DIRT, 16), DIRT) == 1, "equal stacks: the hotbar's");
         check(ActionLogic.spendSlot(slots(COBBLE, 3, DIRT, 64, DIRT, 40), DIRT) == 2, "another item's smaller stack is not it");
         check(ActionLogic.spendSlot(slots(COBBLE, 3, AIR, 0), DIRT) == -1, "none held");
+
+        // a creative player takes what it needs from the creative menu into a hotbar slot
+        check(ActionLogic.creativeSlot(slots(COBBLE, 64, AIR, 0, DIRT, 1), 0) == 1, "the first empty hotbar slot");
+        var sword = "minecraft:netherite_sword";
+        check(ActionLogic.creativeSlot(slots(sword, 1, COBBLE, 64, DIRT, 64, DIRT, 64, DIRT, 64, DIRT, 64, DIRT, 64,
+                DIRT, 64, DIRT, 64), 0) == 1, "a full hotbar: a block stack, never the sword in hand");
+        check(ActionLogic.creativeSlot(slots(sword, 1, sword, 1, sword, 1, sword, 1, sword, 1, sword, 1, sword, 1,
+                sword, 1, sword, 1), 4) == 4, "nothing but single items: the slot in hand");
     }
 
     private static final String DIRT = "minecraft:dirt", COBBLE = "minecraft:cobblestone", AIR = "minecraft:air";

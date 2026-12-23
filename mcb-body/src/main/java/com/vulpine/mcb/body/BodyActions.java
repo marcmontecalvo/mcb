@@ -213,14 +213,23 @@ final class BodyActions {
         // The smallest stack: what is placed from it frees its slot soonest (ActionLogic.spendSlot).
         int found = ActionLogic.spendSlot(java.util.stream.IntStream.range(0, 36).mapToObj(inventory::getItem)
                 .map(s -> new ActionLogic.Stack(ItemKeys.key(s, player.registryAccess()), s.getCount())).toList(), item);
-        if (found < 0) throw new Fail("missing_item");
+        if (found < 0 && !player.isCreative()) throw new Fail("missing_item");
         int into = -1;
         // "slot": the hotbar slot to swap into (the caller keeps its tools and fill there).
         if (request.has("slot")) {
             into = request.get("slot").getAsInt();
             if (into < 0 || into > 8) throw new Fail("bad_slot");
         }
-        int hotbar = toHotbar(player, found, into);
+        int hotbar;
+        if (found >= 0) hotbar = toHotbar(player, found, into);
+        else {
+            // A creative player takes the item from the creative menu into a hotbar slot.
+            hotbar = into >= 0 ? into : ActionLogic.creativeSlot(java.util.stream.IntStream.range(0, 9).mapToObj(inventory::getItem)
+                    .map(s -> new ActionLogic.Stack(itemId(s), s.getCount())).toList(), inventory.getSelectedSlot());
+            var given = ItemKeys.stack(item, 1, player.registryAccess());
+            given.setCount(given.getMaxStackSize());
+            inventory.setItem(hotbar, given);
+        }
         if (!ItemKey.serves(ItemKeys.key(inventory.getItem(hotbar), player.registryAccess()), item)) throw new Fail("swap_failed");
         inventory.setSelectedSlot(hotbar);
         var out = new LinkedHashMap<String, Object>();

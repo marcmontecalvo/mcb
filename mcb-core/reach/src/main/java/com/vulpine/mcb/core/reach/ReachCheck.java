@@ -113,6 +113,15 @@ public final class ReachCheck {
     }
 
     /**
+     * The blocks that can be clicked to put {@code state} into the target from some eye; sight and support are not
+     * looked at. A hopper that faces east is only made against the block east of it, a bottom slab never against the
+     * side of a top one. Empty: something has to be put beside the target first.
+     */
+    public List<Cell> holders(Cell target, String state) {
+        return new PlaceSearch(world, reach).holders(target, state);
+    }
+
+    /**
      * BodyBuild.nearestHit: of the sample points on all six faces of the block's outline that are
      * in reach and whose ray meets this block first, the one nearest the eye. A ray that has to
      * cross a cell nobody has loaded cannot be judged: that is {@code unknown}, not a refusal.

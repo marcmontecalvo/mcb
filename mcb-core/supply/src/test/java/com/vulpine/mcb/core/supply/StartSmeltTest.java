@@ -136,6 +136,22 @@ class StartSmeltTest {
         assertEquals(11, furnace(SPOT).input().count());
     }
 
+    /** Logs burnt over logs give charcoal: what goes in and what burns are one item, and the furnace is still made. */
+    @Test
+    void aFurnaceIsCraftedForLogsThatCookOverTheSameLogs() {
+        rig.world.set(TABLE, "minecraft:crafting_table");
+        rig.ledger.noteStation(Station.CRAFTING_TABLE, TABLE);
+        rig.spotsAt(SPOT);
+        rig.known(NEAR, SmeltPlanTest.LOG, 24, COBBLE, 8);
+        Order order = plan(map(SmeltPlanTest.CHARCOAL, 3));
+        assertEquals(order.ingredient(), order.fuel(), String.valueOf(order));
+
+        assertEquals(Status.DONE, clock.run(new StartSmelt(rig.ledger, a, order)));
+
+        assertEquals(FURNACE, BlockState.name(rig.world.state(SPOT)));
+        assertEquals(SmeltPlanTest.LOG, furnace(SPOT).input().item());
+    }
+
     /** The job's own furnace sits in the chest: the smelter is crafted from cobblestone, the house's is left. */
     @Test
     void aFurnaceTheJobPlacesIsNeverTakenForTheSmelter() {
