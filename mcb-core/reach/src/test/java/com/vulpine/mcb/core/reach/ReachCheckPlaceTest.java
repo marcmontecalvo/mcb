@@ -169,7 +169,7 @@ class ReachCheckPlaceTest {
 
     @Test
     void aBlockWithoutAnItemIsUnplaceable() {
-        assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:fire[age=0]").reason());
+        assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:end_gateway").reason());
         assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:not_a_block").reason());
     }
 
@@ -492,5 +492,41 @@ class ReachCheckPlaceTest {
         var verdict = place(w, new Vec(7.5, 65.62, 0.5), new Cell(9, 64, 0), SCAFFOLD);
         assertTrue(verdict.ok(), verdict.reason());
         assertEquals(new Cell(8, 64, 0), verdict.click().source());
+    }
+
+    /** A body walks through kelp, yet more kelp goes on by a click on the top of it. */
+    @Test
+    void aPlantGoesOnFromThePieceBelow() {
+        var w = flat().set(AHEAD, "minecraft:sugar_cane[age=0]");
+        Verdict v = place(w, AHEAD.offset(0, 1, 0), "minecraft:sugar_cane");
+        assertTrue(v.ok(), v::reason);
+        assertEquals(AHEAD, v.click().source());
+        assertEquals("no_support_face", place(w, AHEAD.offset(0, 1, 0), "minecraft:stone").reason());
+    }
+
+    @Test
+    void aVineHangsOnTheSideThatIsClicked() {
+        Cell wall = AHEAD.offset(0, 1, 1), at = AHEAD.offset(0, 1, 0);
+        var w = flat().set(wall, "minecraft:stone");
+        assertTrue(place(w, at, "minecraft:vine[north=false,south=true]").ok());
+        assertFalse(place(w, at, "minecraft:vine[north=true,south=false]").ok());
+    }
+
+    /** Fire has no item: the block beside the cell is struck. */
+    @Test
+    void aLightIsStruckOnTheBlockBesideTheCell() {
+        var w = flat();
+        assertTrue(place(w, AHEAD, "minecraft:fire").ok());
+        assertTrue(place(w, AHEAD, "minecraft:nether_portal[axis=x]").ok());
+        assertEquals("no_support_face", place(w, AHEAD.offset(0, 2, 0), "minecraft:fire").reason());
+    }
+
+    /** More snow goes on the top of a layer only. */
+    @Test
+    void snowIsUsedFromAbove() {
+        var w = flat().set(AHEAD, "minecraft:snow[layers=6]");
+        var check = new ReachCheck(ReachFixtures.world(w));
+        assertTrue(check.useFrom(EYE, AHEAD).ok());
+        assertFalse(check.useFrom(new Vec(0.5, 64.3, 0.5), AHEAD).ok());
     }
 }

@@ -70,6 +70,7 @@ final class ClickRules {
             String rotation = parsed.property("rotation");
             return !sneak && (rotation == null || Integer.parseInt(rotation) % 4 == 0);
         }
+        if (isSheet(name)) return "true".equals(parsed.property(face.opposite().id()));
         if (facesClickedSide(name)) {
             Face facing = Face.of(parsed.property("facing"));
             if (facing != null && facing != face) return false;
@@ -85,6 +86,11 @@ final class ClickRules {
     private static boolean facesClickedSide(String name) {
         return name.equals("end_rod") || name.equals("lightning_rod") || name.endsWith("amethyst_cluster") || name.endsWith("amethyst_bud")
             || name.endsWith("_wall_sign") || name.endsWith("_wall_banner");
+    }
+
+    /** A vine or a lichen hangs on the block that was clicked. */
+    private static boolean isSheet(String name) {
+        return name.equals("vine") || name.equals("glow_lichen") || name.equals("sculk_vein") || name.equals("resin_clump");
     }
 
     private static boolean isHalf(String value) {

@@ -14,12 +14,15 @@ import java.util.Set;
 final class Hands {
     /** Beyond this from the eye to the middle of a cell no point of it is in reach. */
     static final double FAR = 5.4;
+    private static final String FIRE = "minecraft:fire";
 
+    private final ReachWorld world;
     private final ReachCheck check;
     private final Map<Cell, List<SlotItem>> books;
 
     /** @param books what goes into the bookshelves, for {@code FILL} */
     Hands(ReachWorld world, Map<Cell, List<SlotItem>> books) {
+        this.world = world;
         this.books = books;
         this.check = new ReachCheck(world);
     }
@@ -65,7 +68,8 @@ final class Hands {
     boolean can(Step step, Cell cell, Vec eye) {
         return switch (step.kind()) {
             case BREAK -> check.breakFrom(eye, cell).ok();
-            case USE -> check.useFrom(eye, cell).ok();
+            case USE -> Step.strikes(step, world.state(cell)) ? check.placeFrom(eye, cell, FIRE, Set.of()).ok()
+                    : check.useFrom(eye, cell).ok();
             case FILL -> check.fillFrom(eye, cell, books.get(cell).stream().map(SlotItem::slot).toList()).ok();
             case PLACE -> check.placeFrom(eye, cell, step.what(), Set.of()).ok();
             default -> false;
