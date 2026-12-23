@@ -271,8 +271,8 @@ class CreativeBuildJobTest {
         assertEquals("done", end.get("phase"));
         assertEquals(24, end.get("done"));
         assertEquals(Map.of("correct", 25, "wrong", 0, "missing", 0, "unknown", 0), end.get("counts"));
-        assertEquals(Map.of("Ada", Map.of("state", "waiting", "placed", 23, "broken", 1),
-                "Bob", Map.of("state", "waiting", "placed", 0, "broken", 0)), end.get("bodies"));
+        assertEquals(Map.of("Ada", Map.of("state", "waiting", "placed", 14, "broken", 1),
+                "Bob", Map.of("state", "waiting", "placed", 9, "broken", 0)), end.get("bodies"));
         assertEquals(24, job.keeps().size());
         assertTrue(job.cellsVersion() >= 24);
         assertTrue(job.watchBox().contains(new Cell(-6, 1, 0)));

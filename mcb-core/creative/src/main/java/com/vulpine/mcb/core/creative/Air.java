@@ -17,10 +17,22 @@ public final class Air {
     private static final double EPSILON = 1e-6;
     private static final List<Box3> SOLID = List.of(Box3.FULL);
 
+    /** Whether others leave a line free, from the feet at one end to the feet at the other. */
+    interface Others {
+        boolean free(Vec from, Vec to);
+    }
+
     private final ReachWorld world;
+    private final Others others;
 
     public Air(ReachWorld world) {
+        this(world, (from, to) -> true);
+    }
+
+    /** The air with the other bodies in it. */
+    Air(ReachWorld world, Others others) {
         this.world = world;
+        this.others = others;
     }
 
     /** The feet position of a body in the middle of {@code cell}. */
@@ -41,7 +53,7 @@ public final class Air {
     }
 
     public boolean fits(Vec feet) {
-        return clear(feet, feet, false);
+        return clear(feet, feet, false) && others.free(feet, feet);
     }
 
     /**
@@ -49,7 +61,7 @@ public final class Air {
      * at the start does not count, so a body caught inside a block can leave it.
      */
     public boolean clear(Vec from, Vec to) {
-        return clear(from, to, true);
+        return clear(from, to, true) && others.free(from, to);
     }
 
     private boolean clear(Vec from, Vec to, boolean mayLeave) {

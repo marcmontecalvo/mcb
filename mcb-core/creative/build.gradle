@@ -4,3 +4,8 @@ dependencies {
     testImplementation project(':sim')
     testImplementation project(':building') // only its Template, to read the house files
 }
+
+// -Pdoing: the house tests also count what each body was doing on every tick.
+tasks.named('test', Test) {
+    systemProperty 'mcb.doing', providers.gradleProperty('doing').isPresent()
+}
