@@ -201,6 +201,11 @@ public final class TrialLogicTest {
         check(TrialLogic.dragonStep(false, true, TrialLogic.DRAGON_LOAD_TICKS - 1, false).equals("wait"), "it may still be loading");
         check(TrialLogic.dragonStep(false, true, TrialLogic.DRAGON_LOAD_TICKS, false).equals("respawn"), "a killed dragon is called back");
         check(TrialLogic.dragonStep(false, true, 9999, true).equals("wait"), "the call is made once");
+        // the game writes a dragon's kill down only when its death has run, 200 ticks after the last hit: one cleared away
+        // before that was never killed, and the next dragon comes without the pillars being built again
+        check(!TrialLogic.dragonDying(200f, false), "a living dragon stays in its End");
+        check(TrialLogic.dragonDying(1f, true), "one flying to the portal to die is as good as dead");
+        check(TrialLogic.dragonDying(0f, false), "so is one already dying");
         // a body that died in the End respawns at the world's spawn, far from where the fight took it from
         check(TrialLogic.homeward(true, true).equals("back"), "a body still in the End goes back where it came from");
         check(TrialLogic.homeward(false, true).equals("back"), "so does one that died there and respawned elsewhere");

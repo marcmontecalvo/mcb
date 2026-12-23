@@ -532,7 +532,9 @@ def test_a_bot_away_from_the_arena_walks_back_before_the_scene():
                      arena=(100, 64, -20))  # fmt: skip
 
     gotos = [c for c in client.calls if c[0] == "goto"]
-    assert gotos == [("goto", {"x": 100, "y": 64, "z": -20}, "api")]
+    # queued, not "now": a bot the scene op just brought home from the End is not
+    # ready for a tick or more, and a job that replaces the running one is refused
+    assert gotos == [("goto", {"x": 100, "y": 64, "z": -20, "when": "next"}, "api")]
     # measured across, from the arena block's centre; any trial mob still about
     # is cleared before the walk, so none shoots the bot on the way
     assert out["arena"] == {"from": pytest.approx(9.97, abs=0.01),
@@ -553,7 +555,7 @@ def test_a_bot_in_a_hole_at_the_arena_climbs_out_before_the_scene():
                      arena=(100, 64, -20))  # fmt: skip
 
     assert [c[1] for c in client.calls if c[0] == "goto"] == [
-        {"x": 100, "y": 64, "z": -20}
+        {"x": 100, "y": 64, "z": -20, "when": "next"}
     ]
     assert out["arena"]["end"] == "succeeded"
 

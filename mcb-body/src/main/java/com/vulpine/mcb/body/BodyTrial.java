@@ -356,13 +356,16 @@ final class BodyTrial {
         }
     }
 
+    /** How far round a pillar's top the game empties before it builds the pillar again. */
+    private static final int SPIKE_REBUILD_RADIUS = 10;
+
     private static final Map<java.util.UUID, Visit> VISITS = new java.util.HashMap<>();
 
     /**
      * The dragon's fight: the End's own island, pillars, crystals, endermen and dragon; nothing is built. Asked again
      * until {@code ready}: the first call takes the body there, later ones wait for the dragon, calling a killed one
      * back the game's way (four crystals on the portal). A ready island is made whole once per visit (dragon at full
-     * health, a crystal on every pillar and none on the portal), unless another player is already fighting there.
+     * health, every pillar whole with its bars and crystal, none on the portal), unless another player is already fighting there.
      */
     private static Map<String, Object> dragonScene(MinecraftServer server, ServerPlayer player) {
         var end = server.getLevel(Level.END);
@@ -385,7 +388,7 @@ final class BodyTrial {
             if (!shared) {
                 dragon.setHealth(dragon.getMaxHealth());
                 clearPortal(end);
-                restockPillars(end);
+                if (!visit.called) rebuildPillars(end);  // the call has built them itself
             }
             heal(player);
             visit.stocked = true;
@@ -445,14 +448,34 @@ final class BodyTrial {
         for (var crystal : crystals(end)) if (TrialLogic.onRim(crystal.getX(), crystal.getZ())) crystal.discard();
     }
 
-    private static void restockPillars(net.minecraft.server.level.ServerLevel end) {
+    /**
+     * Builds every pillar again as the game does when a dragon is called back: its top emptied (an earlier fight's
+     * steps, half a cage), then the pillar, its bars and its crystal placed. For a dragon that was not called.
+     */
+    private static void rebuildPillars(net.minecraft.server.level.ServerLevel end) {
         for (var spike : net.minecraft.world.level.levelgen.feature.EndSpikeFeature.getSpikesForLevel(end)) {
-            end.getChunk(spike.getCenterX() >> 4, spike.getCenterZ() >> 4);
-            if (!end.getEntitiesOfClass(net.minecraft.world.entity.boss.enderdragon.EndCrystal.class,
-                    spike.getTopBoundingBox()).isEmpty()) continue;
-            end.addFreshEntity(new net.minecraft.world.entity.boss.enderdragon.EndCrystal(end, spike.getCenterX() + .5,
-                    spike.getHeight() + 1, spike.getCenterZ() + .5));
+            int x = spike.getCenterX(), y = spike.getHeight(), z = spike.getCenterZ(), r = SPIKE_REBUILD_RADIUS;
+            for (int cx = x - r >> 4; cx <= x + r >> 4; cx++) for (int cz = z - r >> 4; cz <= z + r >> 4; cz++) end.getChunk(cx, cz);
+            end.getEntitiesOfClass(net.minecraft.world.entity.boss.enderdragon.EndCrystal.class, spike.getTopBoundingBox())
+                    .forEach(Entity::discard);
+            for (var pos : BlockPos.betweenClosed(x - r, y - r, z - r, x + r, y + r, z + r)) end.removeBlock(pos, false);
+            new net.minecraft.world.level.levelgen.feature.EndSpikeFeature(List.of(spike), false, java.util.Optional.empty())
+                    .place(end, end.getChunkSource().getGenerator(), end.getRandom(), new BlockPos(x, 45, z));
         }
+    }
+
+    /**
+     * Ends a dying dragon's death at once, the game's way: the kill is written down, so the next fight's dragon is
+     * called back. Cleared away or left alone in an End nobody is in, it would never count as killed.
+     */
+    private static void finishDragons(net.minecraft.server.level.ServerLevel end) {
+        for (var dragon : List.copyOf(end.getEntities(net.minecraft.world.entity.EntityTypes.ENDER_DRAGON, BodyTrial::dying)))
+            dragon.kill(end);
+    }
+
+    private static boolean dying(net.minecraft.world.entity.boss.enderdragon.EnderDragon dragon) {
+        return TrialLogic.dragonDying(dragon.getHealth(), dragon.getPhaseManager().getCurrentPhase().getPhase()
+                == net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase.DYING);
     }
 
     /**
@@ -464,6 +487,7 @@ final class BodyTrial {
         var visit = VISITS.remove(player.getUUID());
         String way = TrialLogic.homeward(player.level().dimension() == Level.END, visit != null && visit.from != null);
         if (way.equals("stay")) return;
+        if (player.level() instanceof net.minecraft.server.level.ServerLevel left && left.dimension() == Level.END) finishDragons(left);
         var server = player.level().getServer();
         boolean back = way.equals("back");
         var home = back ? visit.home : server.overworld();
@@ -508,14 +532,16 @@ final class BodyTrial {
     /**
      * Removes what an earlier trial summoned anywhere loaded (one left alive by an escape or a death
      * waits where the bot was, not where it respawns), and within the radius hostile mobs, drops
-     * and projectiles.
+     * and projectiles. The End's own dragon stays: a dying one's kill is written down, a living one waits for its next fight.
      */
     private static int clear(ServerPlayer player, int radius) {
+        if (player.level().dimension() == Level.END) finishDragons(player.level());
         var box = player.getBoundingBox().inflate(radius);
         var found = new ArrayList<Entity>();
         for (var e : player.level().getAllEntities()) {
             if (e instanceof ServerPlayer) continue;
             boolean ours = e.entityTags().contains(TAG);
+            if (!ours && e instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon) continue;
             boolean litter = e instanceof ItemEntity || e instanceof ExperienceOrb || e instanceof Projectile;
             if (ours || (litter || e instanceof Enemy) && box.intersects(e.getBoundingBox())) found.add(e);
         }

@@ -83,6 +83,14 @@ final class TrialLogic {
     }
 
     /**
+     * Whether a dragon's fight is over though it is still in the world: a last hit leaves it 1 health to fly to the
+     * portal with, and its death there takes 200 ticks more before the game counts it killed.
+     */
+    static boolean dragonDying(float health, boolean dyingPhase) {
+        return health <= 0 || dyingPhase;
+    }
+
+    /**
      * Where a body goes when its dragon fight is over: "back" to where the fight took it from, also when it died in the
      * End and respawned at the world's spawn; "spawn", the overworld's, from the End with nothing remembered; else "stay".
      */

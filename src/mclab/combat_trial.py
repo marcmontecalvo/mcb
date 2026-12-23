@@ -594,7 +594,10 @@ def home(client, arena, clock=time.monotonic) -> dict:
     head = {"from": away, **_cleanup(client)}
     # a boss blasts the ground away: put back, there is a floor to walk home on
     client.trial({"scene": "none"})
-    reply = client.call("goto", dict(zip("xyz", arena, strict=True)), source="api")
+    # queued: it waits for a body the scene op just moved between worlds, which refuses
+    # a job until it is ready again
+    goal = {**dict(zip("xyz", arena, strict=True)), "when": "next"}
+    reply = client.call("goto", goal, source="api")
     if not reply.get("ok"):
         return {**head, "end": "refused", "error": reply.get("error")}
     job = _wait(client, reply["result"]["job"]["id"], clock() + ARENA_WAIT, clock)
