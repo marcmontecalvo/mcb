@@ -404,7 +404,11 @@ public final class CreativeBuildJob implements Job {
             dirty.add(cell);
             progress.changed(cell);
             version++;
-            hopeless.changed(cell);
+            if (before != null && after != null && table.replaceable(before) && !table.replaceable(after)) {
+                hopeless.filled(cell);
+            } else {
+                hopeless.changed(cell);
+            }
             spaces.changed(cell);
             lights.saw(cell, after);
             forgive(cell);
@@ -1020,7 +1024,12 @@ public final class CreativeBuildJob implements Job {
         }
         // A buried cell is not flown to: there is nothing to do there but dig, and that is for later.
         while (outside && w.focus == null && !hasStand(ready.get(0))) {
-            hopeless.add(ready.remove(0));
+            Cell cell = ready.remove(0);
+            if (!enclosed(cell) && look.shuts(todo(cell), cell)) {
+                hopeless.addShutting(cell);
+            } else {
+                hopeless.add(cell);
+            }
             if (ready.isEmpty()) {
                 return at < open.size() && spent();
             }
