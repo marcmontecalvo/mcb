@@ -108,6 +108,8 @@ public final class PlaceRules {
         makeCells(structureLeft, othersLeft);
 
         LinkedHashMap<String, Integer> remaining = remaining(stock);
+        PourRules.Pours pours = table.pours.plan(stock, deferred, hold.cells);
+        pours.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         Map<String, Integer> unbuilt = new HashMap<>(remaining);
         for (int k = 0; k < rows.count; k++) {
             int r = rows.order[k];
@@ -128,7 +130,7 @@ public final class PlaceRules {
             Fallback f = fallback(waiting, stock, unbuilt);
             if (f != null) zoneFallbacks.put(table.zones[zone], f);
         });
-        return new Plan(board.version(), br.breaks(), uses, list,
+        return new Plan(board.version(), br.breaks(), uses, list, pours.pours(), pours.scoops(),
             zoneLowest.isEmpty() ? null : Collections.min(zoneLowest.values()), zoneLowest, hold.cells,
             br.sealedBlockers(), othersLeft, structureLeft, structureZones, remaining, unbuilt, shortfall, fallback,
             zoneFallbacks);
@@ -147,7 +149,7 @@ public final class PlaceRules {
     }
 
     private boolean readyNow(int r) {
-        return !hold.deferred[r] && !table.is(r, PlaceTable.FLUID) && !sealed[r] && !shortCost[table.cost[r]]
+        return !hold.deferred[r] && !sealed[r] && !shortCost[table.cost[r]]
             && rows.gate[r] == null;
     }
 
@@ -189,7 +191,7 @@ public final class PlaceRules {
      */
     private Map<Zone, Integer> zoneLowest(boolean structureLeft) {
         Arrays.fill(zoneLow, Integer.MAX_VALUE);
-        int never = PlaceTable.FLUID | PlaceTable.DOOR | (structureLeft ? PlaceTable.DETAIL : 0);
+        int never = PlaceTable.DOOR | (structureLeft ? PlaceTable.DETAIL : 0);
         for (int k = 0; k < rows.count; k++) {
             int r = rows.order[k];
             if (table.is(r, never) || glazingHeld[r] || hold.deferred[r] || rows.gate[r] != null
@@ -212,7 +214,7 @@ public final class PlaceRules {
         Arrays.fill(shortBelow, Integer.MAX_VALUE);
         for (int k = 0; k < rows.count; k++) {
             int r = rows.order[k];
-            if (glazingHeld[r] || table.is(r, PlaceTable.FLUID)) continue;
+            if (glazingHeld[r]) continue;
             int column = table.column[r];
             boolean detail = table.is(r, PlaceTable.DETAIL);
             if (!hold.deferred[r] && !(structureLeft && detail)) belowTodo[column] = Math.min(belowTodo[column], table.y[r]);
@@ -222,7 +224,6 @@ public final class PlaceRules {
     }
 
     private PlaceStatus status(int r, boolean structureLeft, boolean othersLeft) {
-        if (table.is(r, PlaceTable.FLUID)) return PlaceStatus.FLUID;
         if (glazingHeld[r]) return PlaceStatus.GLAZING_HELD;
         if (hold.deferred[r]) return PlaceStatus.DEFERRED;
         if (shortBelow[table.column[r]] < table.y[r]) return PlaceStatus.SHORT_BELOW;
@@ -296,7 +297,7 @@ public final class PlaceRules {
         CellFacts f = table.facts;
         int i = table.index[r];
         return new PlaceCell(table.cell[r], f.placeState[i], board.target(i), f.cost[i], f.item[i], f.zone[i], rows.gate[r],
-            status, f.structure[i], f.detail[i], f.door[i], f.glazing[i], f.fluid[i], rows.ground[r], f.insideCorner[i],
+            status, f.structure[i], f.detail[i], f.door[i], f.glazing[i], rows.ground[r], f.insideCorner[i],
             shortCost[table.cost[r]], hold.deferred[r], glazingHeld[r], sealed[r],
             belowTodo[table.column[r]] < table.y[r]);
     }

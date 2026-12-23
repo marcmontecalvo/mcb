@@ -17,10 +17,12 @@ import java.util.Set;
  */
 public final class States {
     public static final Set<String> AIR = Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air");
-    public static final Set<String> FLUIDS = Set.of("minecraft:water", "minecraft:lava");
+    public static final String WATER = "minecraft:water", LAVA = "minecraft:lava";
+    private static final String BUBBLE_COLUMN = "minecraft:bubble_column";
+    public static final Set<String> FLUIDS = Set.of(WATER, LAVA);
     /** Always water, yet carry no {@code waterlogged} property. */
     public static final Set<String> WATER_PLANTS = Set.of("minecraft:seagrass", "minecraft:tall_seagrass",
-        "minecraft:kelp", "minecraft:kelp_plant", "minecraft:bubble_column");
+        "minecraft:kelp", "minecraft:kelp_plant", BUBBLE_COLUMN);
     /** Blocks a placement simply replaces. */
     public static final Set<String> REPLACEABLE;
 
@@ -89,7 +91,7 @@ public final class States {
     public static boolean isWet(String state) {
         if (state == null || state.isEmpty()) return false;
         BlockState s = parse(state);
-        return FLUIDS.contains(s.name()) || WATER_PLANTS.contains(s.name()) || "true".equals(s.property("waterlogged"));
+        return FLUIDS.contains(s.name()) || WATER_PLANTS.contains(s.name()) || isWaterlogged(s);
     }
 
     /** Solid enough to count as a neighbour: not replaceable and not something that needs support itself. */
@@ -210,7 +212,10 @@ public final class States {
         return withOpen;
     }
 
-    /** Does the live state satisfy the target, ignoring server-driven properties? */
+    /**
+     * Does the live state satisfy the target, ignoring server-driven properties? Water in or out of the block is
+     * ignored too: only {@link #classify} asks for a bucket.
+     */
     public static boolean same(String target, String current) {
         return same(parse(target), parse(current));
     }
@@ -260,10 +265,48 @@ public final class States {
             // A fluid cannot be broken; leave it.
             return AIR.contains(c.name()) || FLUIDS.contains(c.name()) || keepExisting ? Verdict.OK : Verdict.BREAK;
         }
-        if (same(t, c)) return Verdict.OK;
+        boolean open = REPLACEABLE.contains(c.name());
+        if (FLUIDS.contains(t.name())) {
+            // Flowing water or lava comes from its source; only the source is poured.
+            if (isSource(t) ? holdsSource(t.name(), c) : open) return Verdict.OK;
+            return open ? Verdict.POUR : Verdict.BREAK;
+        }
+        if (WATER_PLANTS.contains(t.name()) && !same(t, c)) {
+            // A column bubbles by itself; the others are planted once their water is in.
+            if (holdsSource(WATER, c)) return t.name().equals(BUBBLE_COLUMN) ? Verdict.OK : Verdict.PLACE;
+            if (open) return Verdict.POUR;
+        }
+        if (same(t, c)) return isWaterlogged(t) && !isWaterlogged(c) ? Verdict.POUR : Verdict.OK;
         if (useItem(t, c).fixes()) return Verdict.USE;
         if (halfOfDouble(t, c)) return Verdict.PLACE; // the second slab goes on the half already there
-        return REPLACEABLE.contains(c.name()) ? Verdict.PLACE : Verdict.BREAK;
+        return open ? Verdict.PLACE : Verdict.BREAK;
+    }
+
+    /** Still water or lava, the kind a bucket pours and scoops: level 0, or no level given. */
+    public static boolean isSource(String state) {
+        return state != null && isSource(parse(state));
+    }
+
+    private static boolean isSource(BlockState s) {
+        return FLUIDS.contains(s.name()) && "0".equals(s.properties().getOrDefault("level", "0"));
+    }
+
+    private static boolean holdsSource(String fluid, BlockState c) {
+        return fluid.equals(c.name()) ? isSource(c) : fluid.equals(WATER) && c.name().equals(BUBBLE_COLUMN);
+    }
+
+    /** A block with a source of water in it. */
+    public static boolean isWaterlogged(String state) {
+        return state != null && isWaterlogged(parse(state));
+    }
+
+    private static boolean isWaterlogged(BlockState s) {
+        return "true".equals(s.property("waterlogged"));
+    }
+
+    /** The full bucket that a {@link Verdict#POUR} cell takes. */
+    public static String bucketFor(String target) {
+        return parse(target).name().equals(LAVA) ? "minecraft:lava_bucket" : "minecraft:water_bucket";
     }
 
     /** A double slab target over a single slab of the same block: placing the second half completes it. */

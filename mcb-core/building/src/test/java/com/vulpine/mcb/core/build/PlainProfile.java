@@ -22,7 +22,7 @@ record PlainProfile(List<Assignment.Want> wants, Map<Column, Integer> left) {
         }
         if (phase != Phase.SITE) {
             for (PlaceCell cell : plan.places()) {
-                if (cell.fluid() || plan.givenUp().contains(cell.cell()) || wants.containsKey(cell.cell())) continue;
+                if (plan.givenUp().contains(cell.cell()) || wants.containsKey(cell.cell())) continue;
                 boolean later = phase == Phase.STRUCTURE && !cell.structure();
                 wants.put(cell.cell(), new Assignment.Want(cell.cell(), cell.cost(), later));
                 if (!later) left.merge(Column.of(cell.cell()), 1, Integer::sum);

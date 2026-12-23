@@ -51,7 +51,7 @@ final class ZoneKeeper {
         List<PlaceCell> todo = new ArrayList<>();
         boolean structure = false;
         for (PlaceCell c : group.cells()) {
-            if (c.fluid() || givenUp.contains(c.cell())) continue;
+            if (givenUp.contains(c.cell())) continue;
             todo.add(c);
             structure |= c.structure() && !(allSeen && c.status() == PlaceStatus.SHORT);
         }

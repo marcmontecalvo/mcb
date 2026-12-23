@@ -760,7 +760,7 @@ public final class BuildJob implements Job {
 
     /** All that is left of the plan is to shut doors or gates by hand (a body that walked through opened them). */
     boolean onlyHandDoors(Plan plan) {
-        if (!plan.places().isEmpty() || !plan.breaks().isEmpty() || plan.uses().isEmpty()) return false;
+        if (!plan.places().isEmpty() || !plan.pours().isEmpty() || !plan.breaks().isEmpty() || plan.uses().isEmpty()) return false;
         for (UseCell u : plan.uses()) {
             int index = crew.board.index(u.cell());
             if (index < 0 || !Crew.handDoor(crew.board.target(index))) return false;

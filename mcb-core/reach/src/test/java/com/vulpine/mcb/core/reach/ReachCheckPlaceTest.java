@@ -46,6 +46,28 @@ class ReachCheckPlaceTest {
         assertEquals(click.hit(), verdict.hit());
     }
 
+    /** A bucket has no block to place: any face toward the cell will do for pouring into it or scooping it out. */
+    @Test
+    void aBucketIsPouredAgainstAnythingBesideTheCell() {
+        for (String left : List.of("minecraft:water[level=0]", "minecraft:lava[level=0]", "minecraft:air")) {
+            var verdict = place(flat(), AHEAD, left);
+            assertTrue(verdict.ok(), left + ": " + verdict.reason());
+            assertEquals(new Cell(0, 63, 2), verdict.click().source());
+            assertEquals("no_support_face", place(flat(), new Cell(0, 66, 2), left).reason());
+        }
+    }
+
+    /** Water clicked on a dry stair fills the stair, so it cannot be poured past it; lava can. */
+    @Test
+    void waterIsNotPouredAgainstABlockThatWouldTakeIt() {
+        String stair = "minecraft:oak_stairs[facing=north,half=bottom,shape=straight,waterlogged=%s]";
+        Cell open = new Cell(0, 65, 2), below = new Cell(0, 64, 2);
+        var dry = flat().set(below, stair.formatted(false));
+        assertEquals("no_support_face", place(dry, open, "minecraft:water[level=0]").reason());
+        assertTrue(place(dry, open, "minecraft:lava[level=0]").ok());
+        assertTrue(place(flat().set(below, stair.formatted(true)), open, "minecraft:water[level=0]").ok());
+    }
+
     /** With no floor under the cell and nothing above it, any one wall beside it will do: it is clicked on its face to the cell. */
     @Test
     void aBlockCanBePlacedAgainstAnyWallBesideTheCell() {
@@ -100,7 +122,7 @@ class ReachCheckPlaceTest {
 
     @Test
     void aBlockWithoutAnItemIsUnplaceable() {
-        assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:water").reason());
+        assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:fire[age=0]").reason());
         assertEquals("unplaceable", place(flat(), AHEAD, "minecraft:not_a_block").reason());
     }
 

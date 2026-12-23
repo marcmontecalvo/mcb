@@ -69,6 +69,12 @@ final class LiveRows {
         if (i >= 0 && table.rowOf[i] >= 0) read(table.rowOf[i]);
     }
 
+    /** The template wants the fluid under a cell: it is no hole to fill. */
+    private boolean wetBelow(Cell c) {
+        int below = board.index(c.offset(0, -1, 0));
+        return below >= 0 && States.isWet(board.target(below));
+    }
+
     private void read(int r) {
         boolean was = present[r];
         present[r] = board.verdictAt(table.index[r]) == Verdict.PLACE;
@@ -79,7 +85,7 @@ final class LiveRows {
         }
         WorldView world = board.world();
         Cell c = table.cell[r];
-        gate[r] = Gate.check(c, table.facts.placeState[table.index[r]], world, board.facts());
+        gate[r] = Gate.check(c, table.facts.placeState[table.index[r]], world, board.facts(), wetBelow(c));
         boolean below = solid(c.offset(0, -1, 0));
         if (below != ground[r]) reorder = true;
         ground[r] = below;

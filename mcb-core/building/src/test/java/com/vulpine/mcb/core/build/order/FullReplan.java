@@ -62,16 +62,17 @@ final class FullReplan {
         List<Row> rows = new ArrayList<>();
         BitSet places = board.indices(Verdict.PLACE);
         for (int i = places.nextSetBit(0); i >= 0; i = places.nextSetBit(i + 1)) {
-            if (f.cost[i].isEmpty()) continue; // an upper half: the lower one carries it
+            if (f.cost[i].isEmpty() || f.fluid[i]) continue; // an upper half: the lower one carries it
             Row r = new Row(i, board.cell(i));
-            r.gate = Gate.check(r.cell, f.placeState[i], world, board.facts());
+            int under = board.index(r.cell.offset(0, -1, 0));
+            r.gate = Gate.check(r.cell, f.placeState[i], world, board.facts(), under >= 0 && States.isWet(board.target(under)));
             r.ground = States.isSolid(world.state(r.cell.offset(0, -1, 0)), board.facts());
             r.shortOfStock = !stock.covers(f.cost[i]);
             r.deferred = deferred.contains(r.cell);
             r.sealedBlocker = br.sealedBlockers().contains(r.cell);
             rows.add(r);
         }
-        rows.sort(Comparator.comparing((Row r) -> f.fluid[r.i]).thenComparingInt(r -> r.cell.y())
+        rows.sort(Comparator.comparingInt((Row r) -> r.cell.y())
             .thenComparing(r -> !r.ground).thenComparing(r -> !f.insideCorner[r.i])
             .thenComparingInt(r -> r.cell.x()).thenComparingInt(r -> r.cell.z()));
 
@@ -90,7 +91,7 @@ final class FullReplan {
         Integer lowest = null;
         Map<Zone, Integer> zoneLowest = new HashMap<>();
         for (Row r : rows) {
-            if (r.glazingHeld || f.fluid[r.i] || (structureLeft && f.detail[r.i]) || r.shortOfStock || f.door[r.i]
+            if (r.glazingHeld || (structureLeft && f.detail[r.i]) || r.shortOfStock || f.door[r.i]
                 || r.deferred || r.gate != null) {
                 continue;
             }
@@ -110,7 +111,7 @@ final class FullReplan {
         Map<Column, Integer> belowTodo = new HashMap<>();
         Map<Column, Integer> shortBelow = new HashMap<>();
         for (Row r : rows) {
-            if (r.glazingHeld || f.fluid[r.i]) continue;
+            if (r.glazingHeld) continue;
             Column col = Column.of(r.cell);
             // a window gap does not hold up the wall above it
             if (!r.deferred && !(structureLeft && f.detail[r.i])) belowTodo.merge(col, r.cell.y(), Math::min);
@@ -130,11 +131,13 @@ final class FullReplan {
             PlaceStatus status = status(r, structureLeft, othersLeft, shortBelow.getOrDefault(col, y) < y,
                 zoneLowest.get(f.zone[r.i]));
             out.add(new PlaceCell(r.cell, f.placeState[r.i], board.target(r.i), f.cost[r.i], f.item[r.i], f.zone[r.i],
-                r.gate, status, f.structure[r.i], f.detail[r.i], f.door[r.i], f.glazing[r.i], f.fluid[r.i], r.ground,
+                r.gate, status, f.structure[r.i], f.detail[r.i], f.door[r.i], f.glazing[r.i], r.ground,
                 f.insideCorner[r.i], r.shortOfStock, r.deferred, r.glazingHeld, r.sealedBlocker, pendingBelow));
         }
 
         LinkedHashMap<String, Integer> remaining = remaining(out, givenUp, stock);
+        PourRules.Pours pours = new PourRules(board, f).plan(stock, deferred, givenUp);
+        pours.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         Map<String, Integer> unbuilt = new HashMap<>(remaining);
         for (PlaceCell c : out) if (givenUp.contains(c.cell())) c.cost().forEach((item, n) -> unbuilt.merge(item, n, Integer::sum));
         LinkedHashMap<String, Integer> shortfall = new LinkedHashMap<>();
@@ -146,13 +149,13 @@ final class FullReplan {
         for (PlaceCell c : out) pending.add(c.cell());
         Fallback fallback = Fallbacks.first(out, pending::contains,givenUp, stock, unbuilt, f.reserved, world, board.facts());
         Map<Zone, Fallback> zoneFallbacks = zoneFallbacks(out, pending, givenUp, stock, unbuilt);
-        return new Plan(board.version(), br.breaks(), uses, out, lowest, zoneLowest, givenUp, br.sealedBlockers(),
+        return new Plan(board.version(), br.breaks(), uses, out, pours.pours(), pours.scoops(), lowest, zoneLowest, givenUp, br.sealedBlockers(),
             othersLeft, structureLeft, structureZones, remaining, unbuilt, shortfall, fallback, zoneFallbacks);
     }
 
     /** Placeable this tick, the layer and reach rules aside (Python's ready_now). */
     private boolean readyNow(Row r) {
-        return !r.deferred && !facts.fluid[r.i] && !r.sealedBlocker && !r.shortOfStock && r.gate == null;
+        return !r.deferred && !r.sealedBlocker && !r.shortOfStock && r.gate == null;
     }
 
     /**
@@ -184,7 +187,6 @@ final class FullReplan {
      */
     private PlaceStatus status(Row r, boolean structureLeft, boolean othersLeft, boolean shortBelow, Integer low) {
         int i = r.i;
-        if (facts.fluid[i]) return PlaceStatus.FLUID;
         if (r.glazingHeld) return PlaceStatus.GLAZING_HELD;
         if (r.deferred) return PlaceStatus.DEFERRED;
         if (shortBelow) return PlaceStatus.SHORT_BELOW;

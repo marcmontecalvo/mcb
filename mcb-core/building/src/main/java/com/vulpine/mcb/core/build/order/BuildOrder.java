@@ -59,6 +59,7 @@ public final class BuildOrder {
             tasks.add(new BuildTask(Kind.PLACE, c.cell(), c.state(), c.item().item(), c.cost(), c.zone(),
                 c.status() == PlaceStatus.ABOVE_LAYER, r, c.structure(), c.detail(), c.door(), false));
         }
+        boolean pouring = pours(plan, tasks);
         boolean needScaffoldItem = false;
         if (places.openCount() == 0 && !places.isEmpty()) {
             if (!plan.shortfall().isEmpty()) {
@@ -76,8 +77,26 @@ public final class BuildOrder {
                 }
             }
         }
+        if (places.isEmpty() && !pouring && !plan.pours().isEmpty()) needs.putAll(plan.shortfall());
         zoneScaffolds(plan, tasks);
         return new Pool(plan.version(), tasks, needs, needScaffoldItem);
+    }
+
+    /**
+     * The cells to pour now, and the empty buckets to fill at the build's own water while cells wait for it. After the
+     * places: a body pours what nothing else needs it for. True when there is any.
+     */
+    private static boolean pours(Plan plan, List<BuildTask> tasks) {
+        int rank = plan.places().size() + plan.uses().size(), before = tasks.size();
+        for (PourCell p : plan.pours()) {
+            if (p.status() == PourCell.Status.READY) tasks.add(use(p.cell(), p.item(), p.zone(), rank++));
+        }
+        for (Cell well : plan.scoops()) tasks.add(use(well, PourRules.BUCKET, null, rank++));
+        return tasks.size() > before;
+    }
+
+    private static BuildTask use(Cell cell, String item, Zone zone, int rank) {
+        return new BuildTask(Kind.USE, cell, null, item, Map.of(item, 1), zone, false, rank, false, true, false, false);
     }
 
     /**

@@ -16,11 +16,12 @@ import java.util.stream.IntStream;
 
 /**
  * What the place rules need to know of a template and never changes, in arrays by row. A row is a template cell that
- * costs something; rows are numbered in the plan's order (fluids last, y, inside corners first, x, z), so a plan
+ * costs something and is no fluid (those are {@link PourRules}); rows are numbered in the plan's order (y, inside
+ * corners first, x, z), so a plan
  * only has to put a layer's ground-supported rows before its others. Built once per job and only read after that.
  */
 final class PlaceTable {
-    static final int FLUID = 1, DETAIL = 2, DOOR = 4, GLAZING = 8, STRUCTURE = 16;
+    static final int DETAIL = 1, DOOR = 2, GLAZING = 4, STRUCTURE = 8;
     /** Details this many layers off a pane, and in work reach, go before it. */
     /** The neighbours {@link #beside} holds for a row, and where the cell below is among them. */
     static final int SIDES = 6, BELOW = 0;
@@ -30,18 +31,19 @@ final class PlaceTable {
     private static final int[] NONE = {};
 
     final CellFacts facts;
+    final PourRules pours;
     /** The number of rows. */
     final int size;
     /** The template index of each row, and the row of each template index (-1: it costs nothing). */
     final int[] index, rowOf;
     final Cell[] cell;
     final int[] y;
-    /** FLUID, DETAIL, DOOR, GLAZING and STRUCTURE, or-ed. */
+    /** DETAIL, DOOR, GLAZING and STRUCTURE, or-ed. */
     final byte[] kind;
     final int[] column, zone, cost;
     final int columns;
     final Zone[] zones;
-    /** The first row of each layer, fluids apart, and {@link #size} after the last. */
+    /** The first row of each layer, and {@link #size} after the last. */
     final int[] layers;
 
     /** The distinct costs. */
@@ -66,8 +68,9 @@ final class PlaceTable {
     PlaceTable(BuildBoard board) {
         CellFacts f = new CellFacts(board);
         facts = f;
-        index = IntStream.range(0, f.size).filter(i -> !f.cost[i].isEmpty()).boxed()
-            .sorted(Comparator.comparing((Integer i) -> f.fluid[i]).thenComparingInt(i -> board.cell(i).y())
+        pours = new PourRules(board, f);
+        index = IntStream.range(0, f.size).filter(i -> !f.cost[i].isEmpty() && !f.fluid[i]).boxed()
+            .sorted(Comparator.comparingInt((Integer i) -> board.cell(i).y())
                 .thenComparing(i -> !f.insideCorner[i]).thenComparingInt(i -> board.cell(i).x())
                 .thenComparingInt(i -> board.cell(i).z()))
             .mapToInt(Integer::intValue).toArray();
@@ -92,7 +95,7 @@ final class PlaceTable {
             rowOf[i] = r;
             cell[r] = board.cell(i);
             y[r] = cell[r].y();
-            kind[r] = (byte) ((f.fluid[i] ? FLUID : 0) | (f.detail[i] ? DETAIL : 0) | (f.door[i] ? DOOR : 0)
+            kind[r] = (byte) ((f.detail[i] ? DETAIL : 0) | (f.door[i] ? DOOR : 0)
                 | (f.glazing[i] ? GLAZING : 0) | (f.structure[i] ? STRUCTURE : 0));
             column[r] = columnIds.computeIfAbsent(Column.of(cell[r]), c -> columnIds.size());
             zone[r] = zoneIds.computeIfAbsent(f.zone[i], z -> {
@@ -103,7 +106,7 @@ final class PlaceTable {
                 costs.add(f.cost[i]);
                 return costs.size() - 1;
             });
-            if (r == 0 || y[r] != y[r - 1] || is(r, FLUID) != is(r - 1, FLUID)) starts[layerCount++] = r;
+            if (r == 0 || y[r] != y[r - 1]) starts[layerCount++] = r;
         }
         starts[layerCount] = size;
         layers = Arrays.copyOf(starts, layerCount + 1);
@@ -112,7 +115,7 @@ final class PlaceTable {
 
         panes = IntStream.range(0, size).filter(r -> is(r, GLAZING)).toArray();
         int[] decor = IntStream.range(0, size)
-            .filter(r -> is(r, DETAIL) && !is(r, GLAZING) && !is(r, DOOR) && !is(r, FLUID)).toArray();
+            .filter(r -> is(r, DETAIL) && !is(r, GLAZING) && !is(r, DOOR)).toArray();
         paneDecor = new int[panes.length][];
         for (int p = 0; p < panes.length; p++) {
             Cell pane = cell[panes[p]];

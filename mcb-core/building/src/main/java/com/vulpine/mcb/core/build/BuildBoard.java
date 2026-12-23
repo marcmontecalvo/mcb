@@ -172,9 +172,9 @@ public final class BuildBoard implements WorldChanges {
         return byVerdict.get(v).cardinality();
     }
 
-    /** Counts as Diff.progress: correct non-air cells; a cell to Use or break is wrong, one to place is missing. */
+    /** Counts as Diff.progress: correct non-air cells; a cell to Use or break is wrong, one to place or pour is missing. */
     public Diff.Progress progress() {
-        return new Diff.Progress(correct, count(Verdict.BREAK) + count(Verdict.USE), count(Verdict.PLACE),
+        return new Diff.Progress(correct, count(Verdict.BREAK) + count(Verdict.USE), count(Verdict.PLACE) + count(Verdict.POUR),
             count(Verdict.UNKNOWN));
     }
 

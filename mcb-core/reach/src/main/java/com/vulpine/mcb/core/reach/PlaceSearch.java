@@ -48,6 +48,7 @@ final class PlaceSearch {
         BlockState wanted = BlockState.parse(state);
         if (isDoubleSlab(wanted)) return doubleSlab(eye, target, wanted, occupant, allowed);
         if (!world.blocks().replaceable(occupant)) return Verdict.no("occupied");
+        if (BlockState.isAir(state) || world.blocks().liquid(state)) return bucket(eye, target, state, allowed);
         if (world.blocks().item(state) == null) return Verdict.no("unplaceable");
         boolean scaffolding = wanted.name().equals(ItemIds.SCAFFOLDING);
         // BodyBuild punches out a dry, instantly broken occupant (grass, flowers) first: it hides nothing.
@@ -65,6 +66,21 @@ final class PlaceSearch {
         boolean[] sneaks = scaffolding ? new boolean[] {true, false} : new boolean[] {true};
         Scan scan = scan(sight, eye, scaffolding, sources, sneaks, (source, face, hit, sneak) ->
             lands(sight, source, face, sneak, scaffolding, target) && ClickRules.makes(state, face, hit.y() - target.y()));
+        return outcome(scan, unknown[0]);
+    }
+
+    /**
+     * A bucket: what it leaves in the cell is a fluid (poured) or air (scooped). Any face toward the cell will
+     * do, but water aimed at a dry block that takes water goes into that block and not past it.
+     */
+    private Verdict bucket(Vec eye, Cell target, String state, Set<Cell> allowed) {
+        boolean[] unknown = {false};
+        List<Source> sources = sources(world, target, false, allowed, unknown);
+        if (BlockState.name(state).equals("minecraft:water")) {
+            sources.removeIf(s -> "false".equals(BlockState.property(world.state(s.cell()), "waterlogged")));
+        }
+        if (sources.isEmpty()) return Verdict.no(unknown[0] ? "unknown" : "no_support_face");
+        Scan scan = scan(world, eye, false, sources, new boolean[] {true}, (source, face, hit, sneak) -> true);
         return outcome(scan, unknown[0]);
     }
 

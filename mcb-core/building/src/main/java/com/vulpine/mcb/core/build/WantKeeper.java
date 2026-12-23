@@ -72,7 +72,7 @@ final class WantKeeper {
         for (int rank = 0; rank < places.size(); rank++) {
             PlaceCell cell = places.get(rank);
             int r = places.rowAt(rank);
-            if (cell.fluid() || givenUp[r] == round || m.byRow[r] >= 0) continue;
+            if (givenUp[r] == round || m.byRow[r] >= 0) continue;
             boolean notYet = phase == Phase.STRUCTURE && !cell.structure();
             m.put(r, want(r, cell.cell(), cell.cost(), notYet));
             if (!notYet) m.count(column[r]);

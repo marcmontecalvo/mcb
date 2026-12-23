@@ -950,7 +950,7 @@ final class Worker implements Route {
             idleShareDone = false;
             return WorkerStats.Use.IDLE;
         }
-        if (t.kind() == BuildTask.Kind.USE && alreadyDone(t.cell())) {
+        if (t.kind() == BuildTask.Kind.USE && !t.scoop() && alreadyDone(t.cell())) {
             // a use toggles: on a door another body just shut (the board has yet to hear) it would open it again
             crew.board.reread(t.cell());
             crew.claims().release(ClaimKey.cell(t.cell()), id);

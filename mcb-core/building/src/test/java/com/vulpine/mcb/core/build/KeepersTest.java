@@ -104,7 +104,7 @@ class KeepersTest {
         Map<Zone, List<PlaceCell>> todo = new TreeMap<>(Comparator.comparingInt(Zone::x).thenComparingInt(Zone::z));
         plan.placeList().groups().forEach((zone, group) -> {
             for (PlaceCell c : group.cells()) {
-                if (c.fluid() || plan.givenUp().contains(c.cell())) continue;
+                if (plan.givenUp().contains(c.cell())) continue;
                 todo.computeIfAbsent(zone, z -> new ArrayList<>()).add(c);
             }
         });

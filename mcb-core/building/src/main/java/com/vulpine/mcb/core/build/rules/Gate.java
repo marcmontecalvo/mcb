@@ -14,6 +14,11 @@ public final class Gate {
 
     /** Null when {@code state} is placeable at {@code pos} now, else the reason. */
     public static GateReason check(Cell pos, String state, WorldView world, BlockFacts facts) {
+        return check(pos, state, world, facts, false);
+    }
+
+    /** The same; with {@code wetBelow} the build wants the fluid under the cell, so that is no hole to fill first. */
+    public static GateReason check(Cell pos, String state, WorldView world, BlockFacts facts, boolean wetBelow) {
         String[] around = new String[AROUND.length];
         for (int i = 0; i < AROUND.length; i++) {
             around[i] = world.state(pos.offset(AROUND[i][0], AROUND[i][1], AROUND[i][2]));
@@ -27,7 +32,7 @@ public final class Gate {
         String ident = target.name();
         Cell below = pos.offset(0, -1, 0);
         String belowState = around[5];
-        if (!States.FLUIDS.contains(ident) && States.FLUIDS.contains(States.parse(belowState).name())) {
+        if (!wetBelow && !States.FLUIDS.contains(ident) && States.FLUIDS.contains(States.parse(belowState).name())) {
             return GateReason.UNFILLED; // over water: fill the column with dirt first, never float
         }
         if (facts.of(ident).gravity() && !States.isSolid(belowState, facts)) return GateReason.BELOW;
