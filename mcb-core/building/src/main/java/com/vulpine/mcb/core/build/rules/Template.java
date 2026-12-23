@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.item.SlotItem;

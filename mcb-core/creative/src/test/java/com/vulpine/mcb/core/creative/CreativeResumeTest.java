@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
+import com.vulpine.mcb.core.item.CellData;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.BlockTable;
@@ -32,7 +34,7 @@ class CreativeResumeTest {
 
     private final SimWorld world = SimWorld.sparse().rest(cell -> AIR);
     private final Map<Cell, String> targets = new LinkedHashMap<>();
-    private final Map<Cell, List<SlotItem>> books = new LinkedHashMap<>();
+    private final Map<Cell, CellData> data = new LinkedHashMap<>();
     /** What stood outside the plan before the build, which has to stand there after it. */
     private final Map<Cell, String> before = new LinkedHashMap<>();
     private Simulation sim;
@@ -60,7 +62,7 @@ class CreativeResumeTest {
             throw new AssertionError(where, error);
         });
         for (int i = 0; i < crew.size(); i++) sim.addBody(crew.get(i) + restarts, footing(at.get(i)), Map.of()).creative(true);
-        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, books);
+        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, data, world.entities());
         if (progress != null) job.goOn(progress);
         changes = job.changes();
         world.listen(changes);
@@ -180,16 +182,42 @@ class CreativeResumeTest {
         List<SlotItem> slots = List.of(new SlotItem(1, "minecraft:book", 1), new SlotItem(4, "minecraft:book", 1));
         targets.put(shelf, "minecraft:chiseled_bookshelf[facing=north,slot_0_occupied=false,slot_1_occupied=true,slot_2_occupied=false,"
                 + "slot_3_occupied=false,slot_4_occupied=true,slot_5_occupied=false]");
-        books.put(shelf, slots);
+        data.put(shelf, new CellData(slots, null, null));
         want(Box.of(new Cell(0, 1, 4), new Cell(5, 5, 4)), STONE);
         begin();
-        until(() -> !((List<?>) job.saved().orElseThrow().progress().get("stocked")).isEmpty(), 800);
+        until(() -> !filled().isEmpty(), 800);
         assertTrue(!job.status().terminal());
         restart();
-        assertEquals(List.of(2, 1, 0), job.saved().orElseThrow().progress().get("stocked"));
+        assertEquals(List.of(2, 1, 0), filled());
         until(() -> false, 900);
         built();
         assertEquals(slots, world.inside(shelf));
+    }
+
+    private List<?> filled() {
+        return (List<?>) ((Map<?, ?>) job.saved().orElseThrow().progress().get("contents")).get("done");
+    }
+
+    /** A chest somebody has taken from since and a cart that has rolled away were done: neither is seen to again. */
+    @Test
+    void whatWasFilledAndPutUpOnceIsDoneForGood() {
+        Cell chest = new Cell(0, 1, 0), rail = new Cell(2, 1, 0);
+        SlotItem coal = new SlotItem(3, "minecraft:coal", 5);
+        Fixture cart = new Fixture("minecraft:chest_minecart", rail, null, null, 0, null, 0, Map.of(), List.of(coal));
+        targets.put(chest, "minecraft:barrel[facing=up,open=false]");
+        targets.put(rail, "minecraft:rail[shape=north_south,waterlogged=false]");
+        data.put(chest, new CellData(List.of(coal), null, null));
+        data.put(rail, new CellData(List.of(), null, null, List.of(cart)));
+        want(Box.of(new Cell(0, 1, 6), new Cell(9, 6, 6)), STONE);
+        begin();
+        until(() -> !filled().isEmpty() && !((List<?>) ((Map<?, ?>) job.saved().orElseThrow().progress().get("contents")).get("carts")).isEmpty(), 800);
+        assertTrue(!job.status().terminal());
+        restart();
+        world.hung(cart, null);
+        until(() -> false, 1500);
+        built();
+        assertEquals(List.of(coal), world.inside(chest));
+        assertEquals(List.of(), world.hung(rail));
     }
 
     @Test
@@ -223,7 +251,7 @@ class CreativeResumeTest {
     @Test
     void aBrokenRecordIsRefusedByName() {
         targets.put(new Cell(0, 1, 0), STONE);
-        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, books);
+        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, data, world.entities());
         for (Map<String, Object> wrong : List.<Map<String, Object>>of(Map.of("version", 9), Map.of("version", 1, "restore", 4))) {
             assertTrue(assertThrows(IllegalArgumentException.class, () -> job.goOn(wrong)).getMessage().startsWith("bad_saved: "));
         }

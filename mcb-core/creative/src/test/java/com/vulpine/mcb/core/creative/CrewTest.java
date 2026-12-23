@@ -49,7 +49,7 @@ class CrewTest {
     }
 
     private void start() {
-        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, Map.of());
+        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, Map.of(), world.entities());
         world.listen(job.changes());
         sim.start(job);
     }

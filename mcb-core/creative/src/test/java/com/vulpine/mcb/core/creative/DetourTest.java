@@ -31,7 +31,8 @@ class DetourTest {
     }
 
     private Optional<Detour> dig(Cell body) {
-        return Detour.dig(look(), body, HOLE, new Step(Step.Kind.PLACE, STONE), Map.of());
+        return Detour.dig(look(), body, HOLE, new Step(Step.Kind.PLACE, STONE),
+            new Fittings(Map.of(), Map.of(), world, BlockTable.vanilla(), world.entities()));
     }
 
     @Test

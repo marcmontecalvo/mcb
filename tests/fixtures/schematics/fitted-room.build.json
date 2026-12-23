@@ -1,0 +1,313 @@
+{
+ "schema": 1,
+ "name": "Fitted",
+ "source": "generated",
+ "data_version": null,
+ "size": [
+  16,
+  6,
+  12
+ ],
+ "palette": [
+  "minecraft:air",
+  "minecraft:stone_bricks",
+  "minecraft:chest[facing=east,type=single,waterlogged=false]",
+  "minecraft:chest[facing=east,type=left,waterlogged=false]",
+  "minecraft:chest[facing=east,type=right,waterlogged=false]",
+  "minecraft:barrel[facing=east,open=false]",
+  "minecraft:furnace[facing=east,lit=false]",
+  "minecraft:dispenser[facing=east,triggered=false]",
+  "minecraft:brewing_stand[has_bottle_0=false,has_bottle_1=false,has_bottle_2=false]",
+  "minecraft:jukebox[has_record=true]",
+  "minecraft:lectern[facing=north,has_book=true,powered=false]",
+  "minecraft:shulker_box[facing=up]",
+  "minecraft:hopper[enabled=true,facing=down]",
+  "minecraft:oak_wall_sign[facing=south,waterlogged=false]",
+  "minecraft:birch_sign[rotation=5,waterlogged=false]",
+  "minecraft:oak_hanging_sign[attached=false,rotation=0,waterlogged=false]",
+  "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]",
+  "minecraft:rail[shape=north_south,waterlogged=false]",
+  "minecraft:water_cauldron[level=3]",
+  "minecraft:lava_cauldron",
+  "minecraft:white_wall_banner[facing=north]",
+  "minecraft:glass",
+  "minecraft:water[level=0]",
+  "minecraft:lava[level=0]",
+  "minecraft:dirt",
+  "minecraft:kelp_plant",
+  "minecraft:kelp[age=5]",
+  "minecraft:tall_seagrass[half=lower]",
+  "minecraft:tall_seagrass[half=upper]",
+  "minecraft:sea_pickle[pickles=3,waterlogged=true]",
+  "minecraft:tube_coral[waterlogged=true]",
+  "minecraft:oak_stairs[facing=east,half=bottom,shape=straight,waterlogged=true]"
+ ],
+ "blocks": "AQABAAEAAQABAAEAAQABAAEAFQAVABUAFQAVABUAFQABAAEAAQABAAEAAQABAAEAAQAVABgAFQAVABUAFQAVAAEAAQABAAEAAQABAAEAAQABABUAFQAYABUAGAAVABUAAQABAAEAAQABAAEAAQABAAEAFQAVABUAGAAVABUAFQABAAEAAQABAAEAAQABAAEAAQAVABUAFQAVABUAFQAVAAEAAQABAAEAAQABAAEAAQABABUAFQAVABUAFQAVABUAAQABAAEAAQABAAEAAQABAAEAFQAVABUAFQAAAAAAAAABAAEAAQABAAEAAQABAAEAAQAVABUAFQAVAAAAAAABAAEAAQABAAEAAQABAAEAAQABABUAFQAVABUAAAABAAEAAQABAAEAAQABAAEAAQABAAEAFQAVABUAFQAAAAAAAQABAAEAAQABAAEAAQABAAEAAQAVABUAFQAVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQABAAEAAQABAAEAAQABAAEAFQAVABUAFQAVABUAFQABAAIAAAAAAAAAAAAAAAAAAQAVABkAFgAWABYAFgAVAAEAAAAAAAAAAAAAAAAAAAABABUAFgAbABYAHgAWABUAAQADAAAAAAAAAAAAAAAAAAEAFQAWABYAHQAWABYAFQABAAQAAAAAAAAAAAAQAAAAAQAVABYAFgAWABYAFgAVAAEAAAAAAAAADgAAAAAAAAABABUAFQAVABUAFQAVABUAAQAFAAAAAAAAAAAAEQAAAAEAFQAVABUAFQAAAAAAAAABAAYAEwAAAAAAAAAAAAAAAQAVABcAFwAVAAAAAAABAAEABwAAAAAAAAAAABIAAAABABUAFwAXABUAAAABAB8AAQAIAAAACQAKAAsADAAAAAEAFQAXABcAFQAAAAAAAQABAAEAAQABAAEAAQABAAEAAQAVABUAFQAVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQABAAEAAQABAAEAAQABAAEAFQAVABUAFQAVABUAFQABAAAAAAANAAAAAAAAAAAAAQAVABoAFgAWABYAFgAVAAEAAAAAAAAAAAAAAAAAAAABABUAFgAcABYAFgAWABUAAQABAAAAAAAAAAAAAAAAAAEAFQAWABYAFgAWABYAFQABAAEAAAAAAAAAAAAAAAAAAQAVABYAFgAWABYAFgAVAAEAAAAAAAAAAAAAAAAAAAABABUAFQAVABUAFQAVABUAAQAAAAAAAAAAAAAAAAAAAAEAFQAVABUAFQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAVABcAFwAVAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABABUAFwAXABUAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAFQAXABcAFQAAAAAAAAABAAEAAQABAAEAAQABAAEAAQAVABUAFQAVAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQABAAEAAQABAAEAAQABAAEAFQAVABUAFQAVABUAFQABAAAAAAAAAAAAAAAAAAAAAQAVABYAFgAWABYAFgAVAAEAAAAAAAAAAAAAAAAAAAABABUAFgAWABYAFgAWABUAAQAAAAAAAAAAAAAAAAAAAAEAFQAWABYAFgAWABYAFQABAAAAAAAAAAAAAAAAAAAAAQAVABYAFgAWABYAFgAVAAEAAAAAAAAAAAAAAAAAAAABABUAFQAVABUAFQAVABUAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAFAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAEAAQABAAEAAQABAAEAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQABAAEAAQABAAEAAQABAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAADwAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAEAAQABAAEAAQABAAEAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQABAAEAAQABAAEAAQABAAEAAAAAAAAAAAAAAAAAAAABAAEAAQABAAEAAQABAAEAAQAAAAAAAAAAAAAAAAAAAAEAAQABAAEAAQABAAEAAQABAAAAAAAAAAAAAAAAAAAAAQABAAEAAQABAAEAAQABAAEAAAAAAAAAAAAAAAAAAAABAAEAAQABAAEAAQABAAEAAQAAAAAAAAAAAAAAAAAAAAEAAQABAAEAAQABAAEAAQABAAAAAAAAAAAAAAAAAAAAAQABAAEAAQABAAEAAQABAAEAAAAAAAAAAAAAAAAAAAABAAEAAQABAAEAAQABAAEAAQAAAAAAAAAAAAAAAAAAAAEAAQABAAEAAQABAAEAAQABAAAAAAAAAAAAAAAAAAAAAQABAAEAAQABAAEAAQABAAEAAAAAAAAAAAAAAAAAAAABAAEAAQABAAEAAQABAAEAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+ "materials": {},
+ "flags": [],
+ "items": [
+  "minecraft:coal",
+  "minecraft:diamond",
+  "minecraft:bread",
+  "minecraft:oak_log",
+  "minecraft:cobblestone",
+  "minecraft:apple",
+  "minecraft:arrow",
+  "minecraft:blaze_powder",
+  "minecraft:music_disc_cat",
+  "minecraft:writable_book",
+  "minecraft:torch",
+  "minecraft:stone",
+  "minecraft:clock",
+  "minecraft:compass",
+  "minecraft:map",
+  "minecraft:iron_helmet",
+  "minecraft:diamond_chestplate",
+  "minecraft:golden_leggings",
+  "minecraft:leather_boots",
+  "minecraft:emerald",
+  "minecraft:white_banner{\"minecraft:banner_patterns\":[{\"color\":\"red\",\"pattern\":\"minecraft:stripe_top\"}]}"
+ ],
+ "data": [
+  {
+   "cell": 209,
+   "slots": [
+    [
+     0,
+     0,
+     5
+    ],
+    [
+     13,
+     1,
+     64
+    ],
+    [
+     26,
+     2,
+     3
+    ]
+   ]
+  },
+  {
+   "cell": 241,
+   "slots": [
+    [
+     1,
+     3,
+     64
+    ]
+   ]
+  },
+  {
+   "cell": 257,
+   "slots": [
+    [
+     2,
+     4,
+     64
+    ]
+   ]
+  },
+  {
+   "cell": 289,
+   "slots": [
+    [
+     4,
+     5,
+     9
+    ]
+   ]
+  },
+  {
+   "cell": 305,
+   "slots": [
+    [
+     1,
+     0,
+     7
+    ]
+   ]
+  },
+  {
+   "cell": 321,
+   "slots": [
+    [
+     8,
+     6,
+     16
+    ]
+   ]
+  },
+  {
+   "cell": 337,
+   "slots": [
+    [
+     4,
+     7,
+     3
+    ]
+   ]
+  },
+  {
+   "cell": 339,
+   "slots": [
+    [
+     0,
+     8,
+     1
+    ]
+   ]
+  },
+  {
+   "cell": 340,
+   "slots": [
+    [
+     0,
+     9,
+     1
+    ]
+   ]
+  },
+  {
+   "cell": 341,
+   "slots": [
+    [
+     0,
+     10,
+     20
+    ]
+   ]
+  },
+  {
+   "cell": 342,
+   "slots": [
+    [
+     0,
+     11,
+     3
+    ]
+   ]
+  },
+  {
+   "cell": 403,
+   "sign": {
+    "front": {
+     "lines": [
+      "Hello",
+      "Marc",
+      "",
+      ""
+     ],
+     "color": "red",
+     "glow": true
+    },
+    "waxed": true
+   }
+  },
+  {
+   "cell": 276,
+   "sign": {
+    "front": {
+     "lines": [
+      "front",
+      "",
+      "",
+      ""
+     ],
+     "color": "black",
+     "glow": false
+    },
+    "back": {
+     "lines": [
+      "back",
+      "side",
+      "",
+      ""
+     ],
+     "color": "blue",
+     "glow": false
+    }
+   }
+  },
+  {
+   "cell": 852,
+   "sign": {
+    "front": {
+     "lines": [
+      "hang",
+      "",
+      "",
+      ""
+     ],
+     "color": "black",
+     "glow": false
+    }
+   }
+  },
+  {
+   "cell": 723,
+   "item": 20
+  }
+ ],
+ "entities": [
+  {
+   "type": "minecraft:item_frame",
+   "cell": 423,
+   "facing": "west",
+   "item": 12,
+   "turns": 3
+  },
+  {
+   "type": "minecraft:glow_item_frame",
+   "cell": 802,
+   "facing": "down",
+   "item": 13
+  },
+  {
+   "type": "minecraft:item_frame",
+   "cell": 243,
+   "facing": "up",
+   "item": 14,
+   "turns": 1
+  },
+  {
+   "type": "minecraft:painting",
+   "cell": 487,
+   "facing": "west",
+   "variant": "minecraft:kebab"
+  },
+  {
+   "type": "minecraft:armor_stand",
+   "cell": 230,
+   "yaw": 90,
+   "worn": {
+    "head": 15,
+    "chest": 16,
+    "legs": 17,
+    "feet": 18
+   }
+  },
+  {
+   "type": "minecraft:armor_stand",
+   "cell": 262,
+   "yaw": 0
+  },
+  {
+   "type": "minecraft:chest_minecart",
+   "cell": 294,
+   "slots": [
+    [
+     0,
+     0,
+     3
+    ],
+    [
+     26,
+     19,
+     2
+    ]
+   ]
+  }
+ ]
+}

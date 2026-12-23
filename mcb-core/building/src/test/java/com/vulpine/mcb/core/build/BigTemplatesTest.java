@@ -34,9 +34,10 @@ class BigTemplatesTest {
         return w;
     }
 
+    /** {@code placed}: a tree that is grown is one sapling, however many blocks it is drawn with. */
     @ParameterizedTest
-    @CsvSource({"dome-base, 63, 63, 3744000, 844297", "tower-large, 47, 47, 3728907, 337464", "dome-base-only, 49, 63, 2953340, 213389"})
-    void aBuildJobStartsAndIsWorkedOn(String name, int y, int floor, int cells, int blocks) {
+    @CsvSource({"dome-base, 63, 63, 3744000, 844297, 837334", "tower-large, 47, 47, 3728907, 337464, 337464", "dome-base-only, 49, 63, 2953389, 213438, 206475"})
+    void aBuildJobStartsAndIsWorkedOn(String name, int y, int floor, int cells, int blocks, int placed) {
         Template t = load(name, y);
         assertEquals(cells, t.cells().size());
         assertEquals(blocks, t.blocks().size());
@@ -48,7 +49,7 @@ class BigTemplatesTest {
         b.start();
         for (int i = 0; i < 20; i++) b.sim.step();
         assertEquals(JobStatus.RUNNING, b.job.status());
-        assertEquals(blocks, b.job.snapshot().get("total"));
+        assertEquals(placed, b.job.snapshot().get("total"));
     }
 
     /** Sunk into flat ground without its hill: only its cellars are dug, the ground round them is nobody's business. */

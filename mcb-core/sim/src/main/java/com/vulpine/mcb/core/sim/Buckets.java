@@ -55,7 +55,9 @@ final class Buckets {
             return b.refuse(SimReasons.NO_EFFECT, c.text() + " already holds a source");
         }
         String after;
-        if (fluid.equals(WATER) && "false".equals(BlockState.property(now, "waterlogged"))) {
+        if (now.equals("minecraft:cauldron")) {
+            after = fluid.equals(WATER) ? "minecraft:water_cauldron[level=3]" : "minecraft:lava_cauldron";
+        } else if (fluid.equals(WATER) && "false".equals(BlockState.property(now, "waterlogged"))) {
             after = BlockState.parse(now).with("waterlogged", "true").toString();
         } else if (!b.sim().terrain().blocks().replaceable(now)) {
             return b.refuse(SimReasons.NOT_USABLE, now + " takes no " + fluid);

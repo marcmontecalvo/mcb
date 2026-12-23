@@ -18,7 +18,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -45,7 +44,7 @@ class TendedBuildTest {
 
     private void start() {
         sim.addBody("Ada", new Cell(-4, 1, 0), Map.of()).creative(true);
-        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, Map.of());
+        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, Map.of(), world.entities());
         world.listen(job.changes());
         sim.start(job);
     }
@@ -168,19 +167,19 @@ class TendedBuildTest {
         assertEquals("minecraft:short_grass", world.state(new Cell(2, 1, 5)));
     }
 
-    /** The garden live fixture: all but its pond, since this builder pours no water; the oak is copied as it is drawn. */
+    /** The garden live fixture, its pond too; the oak is copied as it is drawn. */
     @Test
-    void theGardenButForItsPond() {
+    void theWholeGarden() {
         Path dir = Path.of("").toAbsolutePath();
         while (!Files.isDirectory(dir.resolve("tests/fixtures/schematics"))) dir = dir.getParent();
-        Set<String> wet = Set.of("minecraft:water", "minecraft:kelp", "minecraft:kelp_plant", "minecraft:tall_seagrass");
-        Template.load(dir.resolve("tests/fixtures/schematics/garden.build.json"), new Cell(0, 1, 0)).cells().forEach((cell, state) -> {
-            if (!wet.contains(BlockState.name(state))) targets.put(cell, state);
-        });
+        targets.putAll(Template.load(dir.resolve("tests/fixtures/schematics/garden.build.json"), new Cell(0, 1, 0)).cells());
         start();
-        sim.runUntil(s -> job.status().terminal(), 4000);
+        sim.runUntil(s -> job.status().terminal(), 6000);
         assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
         assertTrue(world.state(new Cell(3, 5, 8)).startsWith("minecraft:oak_log"));
         assertEquals(PORTAL, world.state(new Cell(1, 4, 2)));
+        targets.forEach((cell, state) -> {
+            if (state.startsWith("minecraft:kelp")) assertTrue(world.state(cell).startsWith("minecraft:kelp"), cell::toString);
+        });
     }
 }

@@ -2,13 +2,13 @@ package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.EscapeOrder;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.combat.Profiles;
+import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;

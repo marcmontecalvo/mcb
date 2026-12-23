@@ -24,6 +24,8 @@ Every body that joined builds at once ([crews](#crews)). Each tick a body does o
 | `Layers`, `Shares` | the cells left, by layer and by plot, and how a layer is split between bodies |
 | `Traffic` | who is flying where, so that no two bodies touch |
 | `Progress` | the counts a snapshot reports, kept up to date cell by cell |
+| `Basins` | when water and lava are poured |
+| `Fittings` | what goes into, onto and beside the blocks: container contents, sign text, frames, paintings, stands and carts |
 | `CreativeBuildJob` | the job itself |
 
 ## Crews
@@ -67,13 +69,43 @@ The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the surv
 - Half a tall plant in the plan becomes the short plant or nothing (`Halves`), and a vine that nothing holds is left out: it
   grows down from the one above (`HangingVines`).
 - Trees are built as drawn, block by block. The survival builder grows them ([BUILDING.md](BUILDING.md#fire-portals-candles-and-plants)).
-- Water plants need water that is there already: this builder pours none (`needs_water`).
+- Water plants and live coral go into water that is poured first ([below](#water-and-lava)).
+
+## Water and lava
+
+`Basins` decides when. A bucket is a `USE` step like any other, so crews, detours and filler work for it too.
+
+- **Basins.** Wet cells that touch are one basin. It is poured once its floor and walls stand, bottom layer first. Nothing
+  above it has to be there, so a pool is usually full before its room is closed.
+- **Every source is poured, but for those that fill by themselves:** a water cell between two sources. The inside of a deep pool
+  has nothing to pour against and fills that way, a ring at a time. What has not filled after 40 still ticks is poured, against
+  filler if need be. Lava never fills by itself.
+- **Waterlogged blocks** are placed dry and then poured into. Live coral is the other way round: it dies in the dry.
+- **Flowing water** comes from its source. The cell counts as right while it has room.
+- **Cauldrons** are filled with one bucket.
+- Sugar cane waits for the water beside it, and seagrass grows tall once the water over it is in.
+
+## Contents, signs and what hangs or stands
+
+A build file carries these ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)). What is done is kept by `Contents` in
+`mcb-core/base`, which the survival builder uses too. Each is a `FILL` step on the block's own cell.
+
+- **As soon as the block stands**, while its room is still open. A creative body has every item, so a container is filled in one
+  visit, with the exact items (named, enchanted). Patterned banners and pots with sherds are placed from their exact item.
+- **Hoppers and what stands over one** come last, when their redstone is there to hold the items.
+- **A block over a chest** or a shulker box waits until that is filled: it would not open.
+- **Signs** are written from in front of each side. One that is waxed with other words is broken and put up again.
+- **Frames, stands and carts** wait for the block they hang or stand on and their own cells, paintings for the wall around them and
+  the frames on it. They are looked at once a second, and what somebody knocks down goes up again.
+- **Paintings** show the drawn picture: a creative body takes the painting of that very picture (`minecraft:painting/variant`). Where that
+  one has no room it hangs a plain one, and the game picks. Another picture than drawn is named in the snapshot (`other_pictures`).
+- A dig goes round filled containers and walls with something on them where it can. What it does take out is filled again.
 
 ## After a restart
 
 As the survival build ([BUILDING.md](BUILDING.md#after-a-restart)), with `survives_restart: true` in the request. The record holds
-the cells outside the build to put back, the bookshelves already filled, the fires that were lit, where the bodies started from and the counts. It names no body, so another crew can go on
-with it. A bot that comes back with `keep_state` is in creative again if it left in creative. A fire that was lit and has burnt out is not lit again.
+the cells outside the build to put back, what was filled, written and put up once (`Contents.save`), the fires that were lit, where the bodies started from and
+the counts. It names no body, so another crew can go on with it. A bot that comes back with `keep_state` is in creative again if it left in creative. A fire that was lit and has burnt out is not lit again.
 
 ## Running one
 
@@ -99,7 +131,8 @@ failed because of one:
 | 10 | 67 s | all, and all 4,410 cells right | 7.7 / 103 ms |
 
 The blocks left out came from three faults in aiming: a look along the exact edge of a block, a flower that stands off the
-middle of its block, and blocks that face the body. All three are fixed; two bodies have not been run live since the flower's fix.
+middle of its block, and blocks that face the body. All three are fixed. With them, and with the item frame and the four
+paintings in the file, two bodies took 172 s (`20261223T172215235837Z`) and ten 69 s (`20261223T172623349821Z`), every cell right.
 The mansion has not been built live.
 
 ## Measured offline
@@ -118,7 +151,14 @@ and fails when two bodies touch. `mcb-core/gradlew -p mcb-core :creative:crewBen
 The mansion (82,000 blocks on 140 by 120) takes ten bodies about 27,500 ticks, 3 to 4 ms each. The last 3,000 blocks take
 8,000 of those: single blocks far apart, and trees and stairs that hang free.
 
+`fitted-room` (`tests/fixtures/schematics`) has every kind of container, sign and fixture, a planted pool and a pit of lava. One body
+built it live in 62 seconds (run `20261223T165427491403Z`): all 1,152 cells right, and `scripts/analysis/check_fittings.py`
+found all contents, signs, frames, stands and the cart in the saved world as the plan has them.
+
+Water, contents and decorations included, ten bodies on the dome (1,796 containers and signs, 441 frames, stands and carts) take 1.6 ms a tick in
+the median and 5.4 ms at p95, and on the half-built tower 3.1 and 5.2 ms (`BigCreativeBenchTest`, 1,500 ticks each, simulator).
+
 ## Not supported
 
-Liquids, container contents, sign text, frames, paintings, armor stands and carts. The survival builder has these.
-Books in chiseled bookshelves are put in (`Step` kind `FILL`), because they are part of the block's state and show from outside.
+- Lily pads, and cauldrons that are only partly full. Both are reported in `failed`.
+- Animals and golems, and what the converter flags (posed stands, invisible frames), as in survival.

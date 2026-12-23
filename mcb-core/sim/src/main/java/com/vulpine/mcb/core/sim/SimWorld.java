@@ -356,7 +356,7 @@ public final class SimWorld implements WorldView, WorldFeed {
         return signs.getOrDefault(c, SignText.BLANK);
     }
 
-    void sign(Cell c, SignText says) {
+    public void sign(Cell c, SignText says) {
         signs.put(c, says);
     }
 

@@ -1,11 +1,8 @@
-package com.vulpine.mcb.core.build.rules;
+package com.vulpine.mcb.core.item;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.vulpine.mcb.core.item.Fixture;
-import com.vulpine.mcb.core.item.SignText;
-import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,7 +30,7 @@ public record CellData(List<SlotItem> slots, String item, SignText sign, List<Fi
     }
 
     /** The same with one more fixture in the cell; {@code data} may be null. */
-    static CellData with(CellData data, Fixture more) {
+    public static CellData with(CellData data, Fixture more) {
         if (data == null) return new CellData(List.of(), null, null, List.of(more));
         List<Fixture> all = new ArrayList<>(data.fixtures);
         all.add(more);
@@ -41,7 +38,7 @@ public record CellData(List<SlotItem> slots, String item, SignText sign, List<Fi
     }
 
     /** The same with every item key passed through {@code name}. */
-    CellData named(UnaryOperator<String> name) {
+    public CellData named(UnaryOperator<String> name) {
         return new CellData(named(slots, name), item == null ? null : name.apply(item), sign, fixtures.stream().map(f -> named(f, name)).toList());
     }
 
@@ -57,7 +54,7 @@ public record CellData(List<SlotItem> slots, String item, SignText sign, List<Fi
     }
 
     /** One row of the build file's {@code entities}, in the cell and turned as the file has it. */
-    static Fixture fixture(JsonObject row, Cell cell, List<String> items) {
+    public static Fixture fixture(JsonObject row, Cell cell, List<String> items) {
         Map<String, String> worn = new TreeMap<>();
         if (row.has("worn")) row.getAsJsonObject("worn").entrySet().forEach(e -> worn.put(e.getKey(), items.get(e.getValue().getAsInt())));
         return new Fixture(row.get("type").getAsString(), cell, row.has("facing") ? row.get("facing").getAsString() : null,
@@ -66,7 +63,7 @@ public record CellData(List<SlotItem> slots, String item, SignText sign, List<Fi
     }
 
     /** One row of the build file's {@code data}; {@code items} is its list of item keys. */
-    static CellData parse(JsonObject row, List<String> items) {
+    public static CellData parse(JsonObject row, List<String> items) {
         String item = row.has("item") ? items.get(row.get("item").getAsInt()) : null;
         return new CellData(slots(row, items), item, row.has("sign") ? sign(row.getAsJsonObject("sign")) : null);
     }

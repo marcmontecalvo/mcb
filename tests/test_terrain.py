@@ -119,6 +119,15 @@ def test_what_holds_something_is_never_left_out():
     assert out.palette[out.cells[1]] == terrain.VOID
 
 
+def test_the_soil_a_tree_is_to_grow_on_stays():
+    at = 6 * 22 * 22 + 18 * 22 + 3  # on the hill's grass, far from the house
+    schem = made(HILL.size, hill, trees=({"cell": at, "kind": "oak", "cells": []},))
+    out = schematic.leave_ground(schem, terrain.left_out(schem)[0])
+    soil = at - 22 * 22
+    assert out.palette[out.cells[soil]] == GRASS
+    assert out.palette[out.cells[soil + 1]] == terrain.VOID
+
+
 def test_a_build_file_says_what_is_left_and_costs_nothing_for_it():
     schem = schematic.leave_ground(HILL, terrain.left_out(HILL)[0])
     build = json.loads(json.dumps(schematic.to_build_json(schem)))

@@ -2,10 +2,10 @@ package com.vulpine.mcb.core.build.order;
 
 import com.vulpine.mcb.core.build.BuildBoard;
 import com.vulpine.mcb.core.build.BuildTask.Writing;
-import com.vulpine.mcb.core.build.Contents;
 import com.vulpine.mcb.core.build.order.FillCell.Status;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.item.Contents;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.item.SignText;

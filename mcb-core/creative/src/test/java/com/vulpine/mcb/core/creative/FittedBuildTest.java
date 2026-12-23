@@ -1,0 +1,196 @@
+package com.vulpine.mcb.core.creative;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.item.CellData;
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.SignText;
+import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.ShapeTable;
+import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.sim.Simulation;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** Creative bodies fill containers, write signs and put up frames, paintings, stands and carts. */
+class FittedBuildTest {
+    private static final String STONE = "minecraft:stone", AIR = "minecraft:air", COAL = "minecraft:coal", CLOCK = "minecraft:clock";
+    private static final String CHEST = "minecraft:chest[facing=%s,type=%s,waterlogged=false]";
+    private static final SignText.Side HELLO = new SignText.Side(List.of("Hello", "Marc"), "red", true);
+    private static final SignText.Side BYE = new SignText.Side(List.of("Bye"), "black", false);
+
+    private final SimWorld world = SimWorld.sparse().rest(cell -> AIR);
+    private final Simulation sim = new Simulation(world);
+    private final Map<Cell, String> targets = new LinkedHashMap<>();
+    private final Map<Cell, CellData> data = new LinkedHashMap<>();
+    private CreativeBuildJob job;
+
+    @BeforeEach
+    void ground() {
+        world.fill(Box.of(new Cell(-16, 0, -16), new Cell(24, 0, 24)), "minecraft:dirt");
+        sim.hub().onError((failed, where, error) -> {
+            throw new AssertionError(where, error);
+        });
+    }
+
+    private static List<SlotItem> coal(int... slots) {
+        List<SlotItem> out = new ArrayList<>();
+        for (int slot : slots) out.add(new SlotItem(slot, COAL, slot + 1));
+        return out;
+    }
+
+    private void holds(Cell cell, String state, List<SlotItem> slots) {
+        targets.put(cell, state);
+        data.put(cell, new CellData(slots, null, null));
+    }
+
+    private void says(Cell cell, String state, SignText text) {
+        targets.put(cell, state);
+        data.put(cell, new CellData(List.of(), null, text));
+    }
+
+    private void put(Fixture f) {
+        targets.putIfAbsent(f.cell(), AIR);
+        List<Fixture> all = new ArrayList<>(data.containsKey(f.cell()) ? data.get(f.cell()).fixtures() : List.of());
+        all.add(f);
+        data.put(f.cell(), new CellData(List.of(), null, null, all));
+    }
+
+    private void room() {
+        for (Cell cell : Box.of(new Cell(0, 1, 0), new Cell(8, 6, 8))) {
+            boolean inside = cell.x() > 0 && cell.x() < 8 && cell.y() > 1 && cell.y() < 6 && cell.z() > 0 && cell.z() < 8;
+            targets.put(cell, inside ? AIR : STONE);
+        }
+    }
+
+    private void start(int bodies) {
+        for (int i = 0; i < bodies; i++) sim.addBody("b" + i, new Cell(-4, 1, 2 * i), Map.of()).creative(true);
+        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, data, world.entities());
+        world.listen(job.changes());
+        sim.start(job);
+    }
+
+    private void build(int bodies, int ticks) {
+        start(bodies);
+        sim.runUntil(s -> job.status().terminal(), ticks);
+        built();
+    }
+
+    private void built() {
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        targets.forEach((cell, state) -> assertTrue(BlockMatch.matches(state, world.state(cell)),
+                () -> cell + " wants " + state + " has " + world.state(cell)));
+        data.forEach((cell, all) -> {
+            if (!all.slots().isEmpty()) assertEquals(all.slots(), world.inside(cell), () -> "in " + cell);
+            if (all.sign() != null) assertTrue(all.sign().in(world.sign(cell)), () -> cell + " says " + world.sign(cell));
+            assertEquals(all.fixtures(), world.hung(cell), () -> "hung in " + cell);
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void aClosedRoomIsFittedOut(int bodies) {
+        room();
+        holds(new Cell(1, 2, 1), CHEST.formatted("east", "single"), coal(0, 5, 26));
+        holds(new Cell(1, 2, 3), "minecraft:furnace[facing=east,lit=true]", coal(1));
+        holds(new Cell(1, 2, 4), "minecraft:barrel[facing=east,open=false]", coal(3));
+        says(new Cell(4, 3, 1), "minecraft:oak_wall_sign[facing=south,waterlogged=false]", new SignText(HELLO, null, true));
+        says(new Cell(4, 2, 4), "minecraft:oak_sign[rotation=3,waterlogged=false]", new SignText(HELLO, BYE, false));
+        put(new Fixture("minecraft:item_frame", new Cell(7, 3, 3), "west", CLOCK, 3, null, 0, Map.of(), List.of()));
+        put(new Fixture("minecraft:glow_item_frame", new Cell(4, 5, 4), "down", null, 0, null, 0, Map.of(), List.of()));
+        put(new Fixture(Fixture.PAINTING, new Cell(7, 4, 6), "west", null, 0, "minecraft:kebab", 0, Map.of(), List.of()));
+        put(new Fixture(Fixture.STAND, new Cell(6, 2, 2), null, null, 0, null, 90, Map.of("head", "minecraft:iron_helmet"), List.of()));
+        targets.put(new Cell(3, 2, 6), "minecraft:rail[shape=north_south,waterlogged=false]");
+        put(new Fixture("minecraft:chest_minecart", new Cell(3, 2, 6), null, null, 0, null, 0, Map.of(), coal(2, 4)));
+        build(bodies, 4000);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void aChestIsFilledBeforeItsLidIsBuiltOver(int bodies) {
+        targets.putAll(Map.of(new Cell(0, 2, 0), STONE, new Cell(1, 2, 0), STONE));
+        holds(new Cell(0, 1, 0), CHEST.formatted("north", "right"), coal(1));
+        holds(new Cell(1, 1, 0), CHEST.formatted("north", "left"), coal(2));
+        start(bodies);
+        List<String> early = new ArrayList<>();
+        world.listen((cell, before, after) -> {
+            boolean full = world.inside(new Cell(0, 1, 0)).size() + world.inside(new Cell(1, 1, 0)).size() == 2;
+            if (cell.y() == 2 && after.equals(STONE) && !full) early.add(cell.text());
+        });
+        sim.runUntil(s -> job.status().terminal(), 1000);
+        built();
+        assertEquals(List.of(), early);
+    }
+
+    @Test
+    void aHopperIsFilledWhenAllElseIsDone() {
+        targets.put(new Cell(0, 1, 0), STONE);
+        holds(new Cell(0, 2, 0), "minecraft:hopper[enabled=true,facing=down]", coal(0));
+        holds(new Cell(0, 3, 0), "minecraft:barrel[facing=up,open=false]", coal(1));
+        for (int y = 1; y < 8; y++) targets.put(new Cell(3, y, 0), STONE);
+        start(1);
+        Cell top = new Cell(3, 7, 0);
+        sim.runUntil(s -> !world.inside(new Cell(0, 2, 0)).isEmpty() || job.status().terminal(), 1000);
+        assertEquals(STONE, world.state(top));
+        sim.runUntil(s -> job.status().terminal(), 1000);
+        built();
+    }
+
+    @Test
+    void whatStandsAlreadyIsKept() {
+        room();
+        put(new Fixture("minecraft:item_frame", new Cell(7, 3, 3), "west", CLOCK, 3, null, 0, Map.of(), List.of()));
+        says(new Cell(4, 3, 1), "minecraft:oak_wall_sign[facing=south,waterlogged=false]", new SignText(HELLO, null, false));
+        build(1, 3000);
+        world.removeListener(job.changes());
+        CreativeBuildJob again = new CreativeBuildJob("again", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, data, world.entities());
+        world.listen(again.changes());
+        sim.start(again);
+        sim.runUntil(s -> again.status().terminal(), 3000);
+        assertEquals(JobStatus.DONE, again.status(), () -> again.snapshot().toString());
+        built();
+    }
+
+    @Test
+    void whatIsKnockedDownGoesUpAgain() {
+        Fixture stand = new Fixture(Fixture.STAND, new Cell(0, 1, 0), null, null, 0, null, 0, Map.of(), List.of());
+        put(stand);
+        for (int y = 1; y < 12; y++) targets.put(new Cell(5, y, 5), STONE);
+        start(1);
+        sim.runUntil(s -> !world.hung(stand.cell()).isEmpty(), 500);
+        world.hung(stand, null);
+        sim.runUntil(s -> job.status().terminal(), 1000);
+        built();
+    }
+
+    @Test
+    void aSignWaxedWithOtherWordsIsPutUpAnew() {
+        Cell at = new Cell(2, 1, 2);
+        says(at, "minecraft:oak_sign[rotation=0,waterlogged=false]", new SignText(HELLO, null, true));
+        world.set(at, "minecraft:oak_sign[rotation=0,waterlogged=false]");
+        world.sign(at, new SignText(BYE, null, true));
+        build(1, 1000);
+    }
+
+    @Test
+    void whatCannotGoUpIsNamedAndTheRestIsBuilt() {
+        put(new Fixture("minecraft:minecart", new Cell(0, 1, 0), null, null, 0, null, 0, Map.of(), List.of())); // no rail
+        targets.put(new Cell(3, 1, 0), STONE);
+        start(1);
+        sim.runUntil(s -> job.status().terminal(), 1000);
+        assertEquals(JobStatus.FAILED, job.status());
+        assertEquals(STONE, world.state(new Cell(3, 1, 0)));
+        assertEquals(java.util.Set.of("0,1,0"), ((Map<?, ?>) job.snapshot().get("failed")).keySet());
+    }
+}

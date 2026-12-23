@@ -1,6 +1,6 @@
 package com.vulpine.mcb.core.build;
 
-import com.vulpine.mcb.core.build.rules.CellData;
+import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.item.Fixture;

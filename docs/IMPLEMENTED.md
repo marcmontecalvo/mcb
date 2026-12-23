@@ -1558,7 +1558,7 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Live op.** `scripts/check-furnish.py` 19 of 19 (`results/companion/20261223T074326969554Z`).
 - **Live build.** `tests/fixtures/schematics/gallery.build.json` (four frames, a glow frame, a painting, two armor stands, a chest
   minecart, a minecart) by two bots: ten of ten in 26 s, each at the first try (`results/companion/20261223T074333724152Z`).
-- **Known limits.** The dome's fifth hopper minecart stands off its rail and is left out (flag `no_rail`). The picture of a painting is chance. A stand has no arms, pose or held items: a player cannot give them.
+- **Known limits.** The dome's fifth hopper minecart stands off its rail and is left out (flag `no_rail`). The picture of a painting is chance in survival. A stand has no arms, pose or held items: a player cannot give them.
 - **Not run live.** The dome's and the tower's own.
 
 ## A build stops in the wrong place and lists its special items (December 23)
@@ -1570,8 +1570,7 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   named stones listed (`results/companion/20261223T165655570071Z`).
 - **Blocks that face the player's look** (barrel, dispenser, dropper, piston, observer, crafter) are placed from where that look
   makes the drawn facing. A barrel facing up had held up the first live run until its time limit.
-- **The large house's file** now has the drawing's item frame and four paintings. The survival crew hangs them; the creative
-  builder does not yet.
+- **The large house's file** now has the drawing's item frame and four paintings. Both builders hang them.
 - **Known limits.** A finished build stays protected, so a second order for the same house is refused: a special item left out
   is added by hand.
 
@@ -1659,4 +1658,16 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#proven-live).
 - **Found live.** A look along the exact edge of a block counted as clear, and a flower was aimed at in the middle of its block
   though the game shifts it. Two lab servers with natural worlds at once swapped their settings files.
-- **Not run live.** The mansion, a crew over a restart, and two bodies since the flower's fix.
+- **Not run live.** The mansion, and a crew over a restart.
+
+## The creative builder does what the survival builder does (December 23)
+
+- **What it does.** Water, lava, waterlogged blocks and cauldrons, container contents, sign text, exact items (a patterned banner), item
+  frames, paintings, armor stands and minecarts. How: [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#water-and-lava).
+- **Shared.** `Contents` and `CellData` moved from the building unit to `mcb-core/base`; both builders keep what is done with them.
+- **Live.** `fitted-room` has all of it: one body in 62 s, two and three as well. The one-body run's contents, signs and entities were read
+  back from the saved world with `scripts/analysis/check_fittings.py`. `house-large` with its frame and paintings:
+  2, 5 and 10 bodies, every cell right; the last run (`20261223T173231070886Z`, five bodies) with the very pictures that are drawn.
+- **Found live with crews, and fixed for both builders.** A ray exactly along the edge of a block counted as sight (`Sight`). A dig on the
+  rim of a flower hit the block behind it, over and over (`BreakTask`).
+- **Not run live.** Contents and carts over a restart, and a pool deeper than three layers.

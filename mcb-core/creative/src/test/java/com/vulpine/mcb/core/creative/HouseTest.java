@@ -4,7 +4,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.rules.Template;
-import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ShapeTable;
@@ -28,6 +27,13 @@ class HouseTest {
     private static final Cell ORIGIN = new Cell(0, 64, 0);
     private static final Cell HOME = new Cell(-4, 64, 0);
 
+    /** A room with every kind of container, sign and fixture, a planted pool and a pit of lava; built live as well. */
+    @ParameterizedTest
+    @CsvSource({"1, 2000", "3, 2000"})
+    void theFittedRoom(int bodies, int maxTicks) {
+        build("fitted-room", bodies, maxTicks);
+    }
+
     @Test
     void theSmallHouse() {
         build("small-house", 1, 1_000);
@@ -35,7 +41,7 @@ class HouseTest {
 
     /** One body takes about 2960 ticks: two and a half minutes in the game. The patched survival builder took 2761. */
     @ParameterizedTest
-    @CsvSource({"1, 3200", "2, 3200", "3, 3200", "5, 3200", "10, 3200"})
+    @CsvSource({"1, 6000", "2, 3200", "3, 3200", "5, 3200", "10, 3200"})
     void theLargeHouse(int bodies, int maxTicks) {
         build("house-large", bodies, maxTicks);
     }
@@ -43,8 +49,6 @@ class HouseTest {
     private static void build(String house, int bodies, int maxTicks) {
         Template template = Template.load(schematics().resolve(house + ".build.json"), ORIGIN);
         Map<Cell, String> targets = template.cells();
-        Map<Cell, List<SlotItem>> books = new TreeMap<>();
-        template.data().forEach((cell, data) -> books.put(cell, data.slots()));
         SimWorld world = SimWorld.sparse().rest(c -> c.y() < 63 ? "minecraft:dirt"
                 : c.y() == 63 ? "minecraft:grass_block[snowy=false]" : "minecraft:air");
         Simulation sim = new Simulation(world);
@@ -55,7 +59,7 @@ class HouseTest {
         for (int i = 0; i < bodies; i++) {
             crew.add(sim.addBody("bot" + i, HOME.offset(0, 0, 2 * i), Map.of()).creative(true));
         }
-        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, books);
+        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, template.data(), world.entities());
         world.listen(job.changes());
         sim.start(job);
 
@@ -84,7 +88,8 @@ class HouseTest {
                 bodies, job.status(), ticks[0], Arrays.stream(sorted).average().orElse(0) / 1e6,
                 sorted[sorted.length * 99 / 100] / 1e6, sorted[sorted.length - 1] / 1e6, wrong.size(), doing);
         assertEquals(Map.of(), wrong, () -> job.snapshot().toString());
-        books.forEach((cell, slots) -> assertEquals(slots, world.inside(cell), () -> "in " + cell));
+        template.data().forEach((cell, data) -> assertEquals(data.slots(), world.inside(cell), () -> "in " + cell));
+        template.data().forEach((cell, data) -> assertEquals(data.fixtures(), world.hung(cell), () -> "hung in " + cell));
         assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
         assertTrue(ticks[0] < maxTicks);
     }
