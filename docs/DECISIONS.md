@@ -1861,3 +1861,9 @@ The first live Wither trials (crew 2, kit E, pit scene, `20261222T185745Z` and `
 ### Arena abilities: fight budget, water, back-off (December 22)
 
 The attack-op fight clock does not run out while a Riptide launch or dive is in flight (the budget was 60 ticks; a launch alone costs more). Water is allowed in sealed arena pools and rain counts as wet for Riptide. A spear bot does not back off between hits: measured worse (stone 67% to 20%). Pearls and glides stay gated by fight state, not by holding the item.
+
+### Contents and signs are part of the build file (December 23)
+
+The Python converter writes them ([#106](https://github.com/marcmontecalvo/mcb/issues/106) asks for it there), as an exception to "nothing new in the converter": it is
+the only reader of schematics. The Java job does the rest. A slot counts as filled once it was seen to hold its items, and is
+not refilled when a hopper or furnace moves them on. Hoppers are filled last.

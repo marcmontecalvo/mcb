@@ -42,18 +42,29 @@ public final class BoxSlots {
     }
 
     /**
+     * Where the other half of a chest drawn as half a double one belongs, whatever stands there; empty for any other
+     * state. A left half joins clockwise of its facing, a right half counter-clockwise, as the game joins them.
+     */
+    public static Optional<Cell> partnerCell(Cell cell, String state) {
+        var block = BlockState.parse(state);
+        String type = block.property("type");
+        if (!block.name().endsWith("chest") || !"left".equals(type) && !"right".equals(type)) return Optional.empty();
+        int[] step = step(block.property("facing"), type.equals("left"));
+        return step == null ? Optional.empty() : Optional.of(cell.offset(step[0], 0, step[1]));
+    }
+
+    /**
      * Where the other half of the double chest at {@code cell} stands, when that half answers: the same
-     * block, facing the same way, of the other type. A left half joins clockwise of its facing, a right half
-     * counter-clockwise, as the game joins them.
+     * block, facing the same way, of the other type.
      */
     public static Optional<Cell> otherHalf(Cell cell, Function<Cell, String> states) {
         String state = states.apply(cell);
         if (state == null || BoxSlots.of(state) != 2 * SINGLE) return Optional.empty();
         var block = BlockState.parse(state);
         String type = block.property("type");
-        int[] step = step(block.property("facing"), type.equals("left"));
-        if (step == null) return Optional.empty();
-        Cell other = cell.offset(step[0], 0, step[1]);
+        Optional<Cell> belongs = partnerCell(cell, state);
+        if (belongs.isEmpty()) return belongs;
+        Cell other = belongs.get();
         String there = states.apply(other);
         if (there == null) return Optional.empty();
         var half = BlockState.parse(there);

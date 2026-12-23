@@ -100,7 +100,9 @@ list counts all of it, down to a sign's dye, glow ink and honeycomb.
 
 A chest the crew remembers from before the job is looked into again as soon as something is short, and before
 anybody goes to gather. A body turns to the very sixteenth a sign, banner or head has, and hangs a sign on two chains
-without sneaking, as the game asks.
+without sneaking, as the game asks. Half a double chest goes down as a single chest and joins when its other half is
+put beside it. What a block only shows because it is filled, used or powered (a record in a jukebox, a lit furnace, an open
+barrel, a hopper switched off) never makes it wrong.
 
 ## How a build ends
 

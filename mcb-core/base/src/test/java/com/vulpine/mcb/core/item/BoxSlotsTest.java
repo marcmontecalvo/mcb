@@ -36,6 +36,17 @@ class BoxSlotsTest {
     }
 
     @Test
+    void theOtherHalfHasItsPlaceBeforeItStands() {
+        Cell at = new Cell(0, 64, 0);
+        assertEquals(Optional.of(at.offset(-1, 0, 0)), BoxSlots.partnerCell(at, "minecraft:chest[facing=south,type=left]"));
+        assertEquals(Optional.of(at.offset(1, 0, 0)), BoxSlots.partnerCell(at, "minecraft:trapped_chest[facing=south,type=right]"));
+        for (String none : new String[] {"minecraft:chest[facing=south,type=single]", "minecraft:chest[type=left]", "minecraft:barrel[facing=up]",
+            "minecraft:oak_slab[type=top]"}) {
+            assertEquals(Optional.empty(), BoxSlots.partnerCell(at, none), none);
+        }
+    }
+
+    @Test
     void otherHalfIsWhereTheChestJoinsAndOnlyWhenThatHalfAnswers() {
         Cell at = new Cell(0, 64, 0);
         Map<Cell, String> world = new HashMap<>();

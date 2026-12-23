@@ -1,5 +1,7 @@
 package com.vulpine.mcb.body;
 
+import com.vulpine.mcb.core.item.BoxSlots;
+import com.vulpine.mcb.core.world.Cell;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -82,6 +84,9 @@ final class BodyBuild {
         String item = request.has("item") ? request.get("item").getAsString()
                 : BuiltInRegistries.ITEM.getKey(block.asItem()).toString();
         var level = player.level();
+        var other = BoxSlots.partnerCell(new Cell(pos.getX(), pos.getY(), pos.getZ()), PlacementLogic.render(target));
+        if (other.isPresent())
+            target = PlacementLogic.now(target, render(level.getBlockState(new BlockPos(other.get().x(), other.get().y(), other.get().z()))));
         // A double slab is two uses: a slab, then a second one clicked onto its open half (the slab's
         // own canBeReplaced). Only neighbours were ever clicked, so all three double slabs of run
         // 20261118T070135016043Z were state_unreachable.
@@ -165,12 +170,15 @@ final class BodyBuild {
             int[] rejected = new int[3]; // cannot_place, no_state, wrong_state
             var wrong = new java.util.TreeSet<String>();
             diagnosis.add(why);
+            // Without the sneak key a click on a chest, a barrel or a crafting table opens it.
+            boolean opens = level.getBlockState(source.block()).getMenuProvider(level, source.block()) != null;
             for (BlockHitResult hit : found) {
                 Vec3 at = hit.getLocation();
                 float pitch = PlacementLogic.pitchTo(at.x - eye.x, at.y - eye.y, at.z - eye.z);
                 for (float yaw : PlacementLogic.yaws(target)) {
                     aim(player, yaw, pitch);
                     for (boolean sneak : sneaks) {
+                        if (!sneak && opens) continue;
                         player.setShiftKeyDown(sneak);
                         var context = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, stack, hit);
                         if (!context.canPlace()) { rejected[0]++; continue; }

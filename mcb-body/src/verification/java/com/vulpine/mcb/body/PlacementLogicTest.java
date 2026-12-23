@@ -14,6 +14,8 @@ public final class PlacementLogicTest {
         check(!PlacementLogic.matches(target, PlacementLogic.parse("minecraft:oak_stairs[facing=east,half=bottom]")), "facing differs");
         check(!PlacementLogic.matches(target, PlacementLogic.parse("minecraft:oak_stairs[facing=north,half=top]")), "half differs");
         check(!PlacementLogic.matches(target, PlacementLogic.parse("minecraft:stone")), "block differs");
+        check(PlacementLogic.matches(PlacementLogic.parse("minecraft:jukebox[has_record=true]"), PlacementLogic.parse("minecraft:jukebox[has_record=false]")),
+            "a jukebox is placed empty (storeroom run 20261223T064522685944Z)");
         check(PlacementLogic.matches(PlacementLogic.parse("minecraft:oak_log"), PlacementLogic.parse("minecraft:oak_log[axis=x]")),
                 "unnamed property is free");
         check(!PlacementLogic.matches(PlacementLogic.parse("minecraft:oak_log[axis=x]"), PlacementLogic.parse("minecraft:oak_log[axis=y]")),
@@ -56,6 +58,17 @@ public final class PlacementLogicTest {
         check(PlacementLogic.sneaks(PlacementLogic.parse("minecraft:oak_hanging_sign[attached=false,rotation=4]")).length == 2
                 && PlacementLogic.sneaks(PlacementLogic.parse("minecraft:oak_hanging_sign[attached=true,rotation=4]")).length == 1
                 && PlacementLogic.sneaks(PlacementLogic.parse("minecraft:scaffolding")).length == 2, "who reads the sneak key");
+        var left = PlacementLogic.parse("minecraft:chest[facing=south,type=left]");
+        check("single".equals(PlacementLogic.now(left, "minecraft:air").properties().get("type"))
+                && "single".equals(PlacementLogic.now(left, null).properties().get("type"))
+                && "single".equals(PlacementLogic.now(left, "minecraft:chest[facing=east,type=single]").properties().get("type"))
+                && "single".equals(PlacementLogic.now(left, "minecraft:trapped_chest[facing=south,type=single]").properties().get("type")),
+            "the first half goes down as a single chest");
+        check(PlacementLogic.now(left, "minecraft:chest[facing=south,type=single,waterlogged=false]").equals(left)
+                && PlacementLogic.sneaks(left).length == 2, "the second half joins the first");
+        var single = PlacementLogic.parse("minecraft:chest[facing=south,type=single]");
+        check(PlacementLogic.now(single, "minecraft:chest[facing=south,type=single]").equals(single)
+                && PlacementLogic.sneaks(single).length == 1, "a single chest stays single");
 
         check(PlacementLogic.HIT_OFFSETS.length == 19 && PlacementLogic.HIT_OFFSETS[0][0] == 0, "hit grid");
         for (String face : new String[] {"up", "down", "north", "south", "east", "west"}) {
