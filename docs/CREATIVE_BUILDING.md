@@ -107,11 +107,11 @@ and fails when two bodies touch. `mcb-core/gradlew -p mcb-core :creative:crewBen
 
 | Bodies | `house-large` |
 |---|---|
-| 1 | 2,950 |
-| 2 | 1,732 |
-| 3 | 1,427 |
-| 5 | 1,121 |
-| 10 | 889 |
+| 1 | 2,977 |
+| 2 | 1,839 |
+| 3 | 1,301 |
+| 5 | 1,020 |
+| 10 | 859 |
 
 The mansion (82,000 blocks on 140 by 120) takes ten bodies about 27,500 ticks, 3 to 4 ms each. The last 3,000 blocks take
 8,000 of those: single blocks far apart, and trees and stairs that hang free.
