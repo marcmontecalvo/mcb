@@ -64,7 +64,7 @@ public interface Action {
     }
 
     /**
-     * For a walk that settled: the cells it broke on its way, each with the state it had before. A builder puts back
+     * For a walk: the cells it broke on its way (so far, while it runs), each with the state it had before. A builder puts back
      * ground its walks dug out of the site. Empty for every other action.
      */
     default Map<Cell, String> broken() {

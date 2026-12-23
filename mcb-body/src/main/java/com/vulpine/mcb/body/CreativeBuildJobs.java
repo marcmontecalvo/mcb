@@ -43,6 +43,7 @@ final class CreativeBuildJobs implements JobFactory {
         BuildJobs.inWorld(template, job.world());
         if (blocks == null) blocks = blockTable.get();
         var build = new CreativeBuildJob(request.id(), job.world(), shapes, blocks, template.cells(), books(template));
+        if (!request.progress().isEmpty()) build.goOn(request.progress());
         job.watch(build.watchBox(), build.changes());
         return build;
     }

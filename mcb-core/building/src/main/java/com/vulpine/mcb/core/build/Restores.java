@@ -80,6 +80,26 @@ final class Restores {
         }
     }
 
+    /** The holes still open and what was there, those of walks still under way too: for the saved job. */
+    synchronized Map<Cell, String> save() {
+        review();
+        Map<Cell, String> out = new LinkedHashMap<>();
+        holes.forEach((c, was) -> {
+            String now = board.world().state(c);
+            if (now == null || gaping(now)) out.put(c, was);
+        });
+        for (Action walk : pending) {
+            walk.broken().forEach((c, was) -> { if (mayRestore(c, was)) out.putIfAbsent(c, was); });
+        }
+        return out;
+    }
+
+    /** Takes over the holes an earlier run of the job left. */
+    synchronized void restore(Map<Cell, String> saved) {
+        holes.putAll(saved);
+        version++;
+    }
+
     /** Moves each time a hole is added: work built from the old holes is stale. */
     synchronized long version() {
         return version;

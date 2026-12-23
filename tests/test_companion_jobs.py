@@ -393,7 +393,13 @@ def _building(done, phase="structure", **state):
 def test_build_is_one_java_job_with_the_template(house):
     spec = jobs.prepare("build", _build(rotation=90), API, FEET)
     assert spec.kind == "build"
-    assert spec.payload == {"template": SMALL, "origin": [10, 64, 10], "rotation": 90}
+    assert spec.payload == {
+        "template": SMALL,
+        "origin": [10, 64, 10],
+        "rotation": 90,
+        "survives_restart": True,
+    }
+    assert spec.lasts
     told, result = watch(
         spec,
         _building(0, "site"),
@@ -441,6 +447,16 @@ def test_a_build_of_a_broken_job_says_its_error(house):
     assert "stopped: NullPointerException" in fails(
         spec, {"error": "NullPointerException"}
     )
+
+
+def test_a_build_gone_on_with_after_a_restart_reads_like_any_build():
+    spec = jobs.started_by_the_mod("build")
+    assert spec.lasts and not jobs.started_by_the_mod("attack").lasts
+    told, result = watch(spec, _building(1), _building(2, "done", stop="done"))
+    assert told[0] == {"stage": "structure", "done": 1, "total": 2, "detail": ""}
+    assert result == {"placed": 2}
+    short = _building(1, stop="blocked", shortfall={PLANKS: 2})
+    assert fails(spec, short) == "The build stopped: blocked (short of 2 oak planks)"
 
 
 def test_a_build_waiting_on_another_job_says_which_and_where(house):
