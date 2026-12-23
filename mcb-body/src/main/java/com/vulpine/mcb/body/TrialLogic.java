@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
  * The trial op's request (pure, checked by TrialLogicTest): set the scene for a combat
  * trial on the play server. It clears the area and the inventory, gives items, heals,
  * sets the time and summons mobs at offsets from the body. It takes structured fields
- * only, never a command string. Docs: COMPANION_COMBAT_PLAN_2026-11-23.md section 5.
+ * only, never a command string. Docs: docs/COMBAT.md, "Measuring a fight".
  */
 final class TrialLogic {
     private TrialLogic() {}

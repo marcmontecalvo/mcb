@@ -32,6 +32,8 @@ the plain one: its own cells (also one made unknown) are answered before the pla
 | | `breakFrom(eye, target)`, `useFrom(eye, target)`, `placeFrom(eye, target, state, sources)`, `check(eye, Goal.Reach, sources)` -> `Verdict` | done |
 | `Verdict(ok, reason, Click click, Vec hit)` | reasons = executor reasons (`out_of_reach`, `no_line_of_sight`, `state_unreachable`, `no_support_face`, `occupied`, ...) + `unknown`, `unplaceable`, `crowded`, `avoided` | done |
 | `Click(source, face, hit, sneak)` | the click BodyBuild.place would make | done |
+| `Look` | what an eye ray meets first: cell, face and point | done |
+| `DropWatch` | follows the items that come from a body's own work | done |
 
 `sources` empty = any neighbour (a build's required support passes its cell). A PLACE into a
 cell holding a non-replaceable block is `occupied`: break it first (purpose BREAK).

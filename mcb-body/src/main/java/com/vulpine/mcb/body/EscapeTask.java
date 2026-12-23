@@ -17,7 +17,7 @@ import java.util.function.Function;
  * charge (WindPusher). Unlike a walk away (a route to one spot), it
  * steers each tick: the safe heading with the least hostile pressure (EscapeLogic).
  * Ends done ("clear" or "timeout" in the result), or fails "cornered" when no heading is
- * safe for CORNERED_TICKS. Docs: COMPANION_COMBAT_PLAN_2026-11-23.md section 3.
+ * safe for CORNERED_TICKS. Docs: docs/COMBAT.md, "Escaping".
  */
 final class EscapeTask implements BodyEntity.Task {
     /** A jump clears about 1.25 blocks above the 1.8-block body. */

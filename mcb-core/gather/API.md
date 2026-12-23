@@ -23,6 +23,7 @@ Depends on base (api), reach, supply and trees (implementation).
 |---|---|
 | `GatherJob.KIND` (`"gather"`), `GatherJob.factory(GamePack, Function<WorldView, ReachWorld>)` | The job kind. Register the factory with `JobHub.register`; the mod does this in `BodyHub`. |
 | `GatherPlanner(GamePack).plan(wants, Inventory, Options) -> Plan(steps, missing, cost, surplus)` | Pure cost planner, port of `gather_plan.plan`, checked against `golden/gather/plan.json`. |
+| `PlanQuery` | The read-only `gather_plan` op: wants and an inventory in, tasks, missing, cost and surplus out. |
 | `GatherPlanner.members(want)` | The items a want stands for (`#tag` members, or the item itself). |
 | `GatherPlanner.Options(stations, known, prefer, foodPoints, starter, kit[, unreplaceable[, stored]])`, `Options.DEFAULT`, `Kit(sparePickaxes, carryLogs)`, `Missing(item, reason)` | Planner inputs and outputs. `stored` is what the crew's chests can spare (item -> count, default none): priced between held and fresh stock, so stored fuel is burnt first, and ore whose product is stored takes no kit. |
 | `GatherStep` (sealed): `Gather`, `Hunt`, `Shear`, `Craft`, `Smelt`, `Transform`, `PlaceStation`, `Equip` | Plan steps. No container steps: delivery and storage go through supply. |
@@ -151,17 +152,16 @@ on arrival those it can break from where it stands, and lets the rest go. The ne
 `unreachable` or `no_spot` passes over all 8 for this step; any other end says nothing about them and is tried again
 after 20 ticks.
 
-Why 8: the stand search runs inside the tick the walk starts in. A stand search now asks only whether a block can be
-seen (`reach.StandSearch`, `AnyPointTest`: same stands, same order). Median ms on one machine under the same load,
-before -> after (2026-12-01):
+Why 8: the stand search runs inside the tick the walk starts in, and its cost grows with the targets. It asks only
+whether a block can be seen (`reach.StandSearch`, `AnyPointTest`). Median ms on one machine under load:
 
 | targets | 1 | 8 | 64 |
 |---|---|---|---|
-| oak grove (16 trees) | 1.71 -> 1.0 | 6.94 -> 5.7 | 36.6 -> 19.0 |
-| open stone floor | 2.79 -> 0.51 | 7.30 -> 1.38 | 32.5 -> 7.7 |
-| cave wall | 2.32 -> 0.55 | 5.57 -> 2.7 | 23.4 -> 11.5 |
+| oak grove (16 trees) | 1.0 | 5.7 | 19.0 |
+| open stone floor | 0.51 | 1.38 | 7.7 |
+| cave wall | 0.55 | 2.7 | 11.5 |
 
-Buried blocks were cheap before (0.05 for 1, 4.6 for 64). One such search a tick per job (`WalkTurn`, the others wait
+Buried blocks are cheap. One such search a tick per job (`WalkTurn`, the others wait
 `planning_turn`). Eight stays: more candidates bring little once a walk may end at any of them.
 
 A body seated on a deposit (below) takes these from its side of it only, with no spacing from the others. One on none

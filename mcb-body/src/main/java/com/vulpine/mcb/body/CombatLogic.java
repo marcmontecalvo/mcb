@@ -10,7 +10,7 @@ import java.util.stream.Collectors;
 /**
  * Pure combat technique of the fight op (no Minecraft types), checked by CombatLogicTest.
  * Game rules are from the 26.3 bytecode (docs/COMBAT_MECHANICS_26.3.md); the tactic comes
- * from Python's companion_combat (docs/COMPANION_COMBAT_PLAN_2026-11-23.md).
+ * from mcb-core's combat unit (docs/COMBAT.md).
  */
 final class CombatLogic {
     private CombatLogic() {}

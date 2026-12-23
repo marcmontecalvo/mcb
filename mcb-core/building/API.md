@@ -137,6 +137,10 @@ teammate is still at work; once per idle stretch, again after it has worked or t
 | `order.BuildOrder` | `pool(Plan) -> Pool(version, tasks, needs, needScaffoldItem)`; `BuildTask(kind BREAK PLACE USE SCAFFOLD, cell, state, item, cost, zone, reachOnly, baseRank, structure, detail, door, permanent)`. Ranking per worker is the worker's |
 | `rules.*`, `scaffold.*`, `site.*` | pure rule functions (block facts, gate, zones; scaffold stability, towers, bridges, cleanup; site fill and cut), tested against the frozen goldens (`mcb-core/golden/README.md`) |
 
+Two more types are used by the mod: `rules.States` (what a blockstate is, what it needs, and how a template state compares
+with a live one) and `Restock` (the host's way of gathering a material the crew's chests lack; the mod implements it as a gather run). Other public types not named on this page are parts
+of the build job, public only because its packages share them. Don't call them from another unit.
+
 Trees and felling one are the `trees` unit (`trees/API.md`); `Felling` shares the site's trees out by `Tree.claim()`.
 A running build answers `Job.owns(cell)` for its template cells, protected cells and standing scaffolds, so other
 jobs (gather) in the same dimension leave them alone (`JobHub.ownedByOther`, asked with a dimension).

@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Consumer;
 
 /**
  * The single live truth of a build job for every worker: the verdict of each template cell against the
@@ -53,6 +54,7 @@ public final class BuildBoard implements WorldChanges {
     private final EnumMap<Verdict, BitSet> byVerdict = new EnumMap<>(Verdict.class);
     private int correct; // OK cells whose target is not air (Diff.progress counts those)
     private long version;
+    private final ChangeLog changes = new ChangeLog();
     private BiFunction<Cell, String, String> walkers = (c, state) -> null;
     private final Map<Cell, ScaffoldMark> scaffolds = new LinkedHashMap<>();
     private final Map<Cell, String> foreign = new LinkedHashMap<>();
@@ -183,6 +185,19 @@ public final class BuildBoard implements WorldChanges {
         return version;
     }
 
+    /**
+     * Hands over each cell that changed after {@code since}, an earlier version of this board (a cell may come more than
+     * once). False, with nothing handed over, when that is too long ago: then everything has to be read again.
+     */
+    public boolean changedSince(long since, Consumer<Cell> out) {
+        return changes.since(since, out);
+    }
+
+    /** The live verdict of the template cell at this position. */
+    public Verdict verdictAt(int index) {
+        return verdicts[index];
+    }
+
     /** The job's temporary blocks still standing (read-only view). */
     public Map<Cell, ScaffoldMark> scaffolds() {
         return Collections.unmodifiableMap(scaffolds);
@@ -247,6 +262,7 @@ public final class BuildBoard implements WorldChanges {
                 set(i, States.classify(targets[i], state, false));
                 if (verdicts[i] == Verdict.OK) scaffolds.remove(c);
             }
+            changes.add(version + 1, c);
             any = true;
         }
         if (any) version++;
@@ -265,7 +281,7 @@ public final class BuildBoard implements WorldChanges {
         Verdict now = States.classify(targets[i], state, false);
         if (now == verdicts[i]) return false;
         set(i, now);
-        version++;
+        changes.add(++version, c);
         return true;
     }
 
@@ -276,7 +292,7 @@ public final class BuildBoard implements WorldChanges {
     @Override
     public void onChange(Cell c, String oldState, String newState) {
         if (!watch.contains(c)) return;
-        version++;
+        changes.add(++version, c);
         Integer i = index.get(c);
         if (i != null) set(i, States.classify(targets[i], newState, false));
         if (newState == null) return; // unloaded: what was known about the cell stays until it loads again

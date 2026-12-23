@@ -11,6 +11,7 @@ Deterministic tick-driven stand-in for the server. Use it from tests: `testImple
 | `SimInventory` | real slots (body 36: hotbar 0-8, main rows 9-35; chest 27) with stack sizes: a stack stays in the slot it landed in and nothing merges by itself, so fullness is by slot. `add` (first partial stack of the item, else first empty slot, from slot 0), `addShifted` (a menu's shift-click: from the last hotbar slot back, then the main rows from the end; used for crafted stacks and a furnace's output), `remove`/`take` (lowest slot first, a worn piece before a new one), `put(slot,item,count)` / `at(slot)` for scene setup, `copy`, `count`, `room`, `freeSlots`, `contents`, `snapshot() -> Inventory`. A chest withdrawal or deposit moves a whole slot by shift-click and a part of one item by item in the menu's order (main rows, then hotbar), as `BodyContainer` does. Not modelled: the selected slot, the offhand and armour slots | done |
 | `SimBody implements Body` | from `Simulation.addBody(id, feet[, items])`; plus `feet()`, `setFeet`, `items()`, `held()`, `currentOp()`, `blocked()` | done |
 | `SimAnimal` | `Simulation.addAnimal(id, type, feet, seed)`: a passive animal of the pack with its health, that wanders and runs from a blow; `Body.fight` hunts it, `Body.useEntity` shears or milks it | done |
+| `SimMob` | a hostile melee mob (a zombie): walks straight at the nearest body in its follow range, strikes in reach every cooldown, dies and drops as the pack says. It does not path round walls, burn, call for help or fall | done |
 | `SimHuman` | `scripted(id, feet).at(t).place/breakBlock/swap/moveTo/take/put(...)`; `helpful(id, feet, seed, template, every)`, `clumsy(id, feet, seed, template, wrongStates, every)`; `log()` | done |
 | `Simulation` | `new Simulation(world[, costs, rules])`, `addBody`, `addHuman`, `hub()`, `start(job[, bodies])`, `step()`, `runUntil(pred, max)`, `runJobs(max)`, `occupant(Cell)`, `body(id)`, `bodies()`, `humans()`, `tick()`, `result()` | done |
 | `SimResult` | `ticks`, `finished`, `jobs`, per-body `BodyStats(walking, acting, idle, blocked, walkedBlocks, actions, failures)`, `closestBodies`, `ticksWithin2`, `failures()`, `table()`, `json()` (infinite closest = null) | done |
@@ -21,6 +22,7 @@ Deterministic tick-driven stand-in for the server. Use it from tests: `testImple
 | `SimReasons` | failure reason constants | done |
 | `SimItems` | `toolClass`, `mines`, `speed`, `needsTool`, `itemFor(state)`, `dropOf(state, tool)`, `stackSize`, `isFood`, answered from base's game pack (`ItemFacts`, `BlockFacts`); what a block or animal drops is the pack's loot (`PackLoot`) | done |
 | `SimFurnace` | `SimWorld.furnace(Cell)`: a furnace, smoker or blast furnace's slots, burning by the pack's recipes, cook and fuel ticks in `SimWorld` steps | done |
+| `sim.physics.*`, `sim.motor.*` | the body's physics and motors behind `SimBody` (player and item physics, gliding, potion effects, powder snow, digging, move replay), for tests of one part alone | done |
 
 ## Step order (`Simulation.step()`)
 1. tick t = tick + 1. 2. people and animals act. 3. `hub.tick(t)`: jobs start actions; instant ones (place, use, container,
@@ -52,7 +54,7 @@ sampled. Same inputs, same run: no wall clock, no unseeded randomness, ordered c
   `no_food` (none, or not that one), `not_hungry`; the food in `vitals()` rises. Any op while busy: `busy`. `cancel()`: `cancelled`.
   `fight(order)`: a running op as live: it walks at the target, strikes when the blow is charged (weapon damage and speed
   from the pack, wear, hunger), and ends with the target dead or past the radius, the body too weak, the time up or no way
-  there; `fight()` is the report. An order without a target ends at once (nothing here is hostile). `SNIPE` (arrows) is
+  there; `fight()` is the report. An order without a target ends at once: the body does not look for one. Only a `SimMob` strikes back. `SNIPE` (arrows) is
   `not_simulated`. `useEntity`: shears a sheep, milks a cow;
   `not_found`, `out_of_reach`, `no_line_of_sight`, `missing_item`, `no_effect` (shorn already, the wrong item or animal).
 - `drop(items, toward)`: all of them or `missing_item`; they fly as thrown and the thrower cannot pick them up for 40 ticks.
@@ -71,7 +73,7 @@ sampled. Same inputs, same run: no wall clock, no unseeded randomness, ordered c
   section once (`BlockIndex`) and follows changes, as the mod's palette check does.
 
 ## Not modelled
-Monsters and fights with them, arrows (`SNIPE`), knockback on bodies, fluid flow (water and lava stay where they are set;
+Monsters other than the simple melee mob (`SimMob`), arrows (`SNIPE`), knockback on bodies, fluid flow (water and lava stay where they are set;
 items and bodies do float), joined chests (every chest cell holds 27 slots), redstone, plant growth, chunk loading, server
 lag. People teleport.
 

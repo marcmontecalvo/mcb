@@ -122,7 +122,7 @@ class GatherScenariosTest {
         var one = veins(1);
         veins(2);
         // Eight veins of twelve, seven blocks under the grass, for three.
-        // Bodies share a finishing vein and the tunnel to it (pooled deposits, GATHER_POOL_DESIGN_2026-12-02), so
+        // Bodies share a finishing vein and the tunnel to it (pooled deposits, docs/GATHERING.md), so
         // they are close for more than a tenth of the ticks. Every close tick is that finishing tunnel: two bodies dig
         // it side by side to the end (310 of 2739 ticks before Dec 17; 393 of 2735 once a change near a route stopped
         // replanning a walk whose steps still hold). A sixth still means they spread over separate veins until then.

@@ -6,7 +6,7 @@ package com.vulpine.mcb.body;
  * reach before a late raise would be up, kept up while that holds, and dropped the tick a strike is ready in reach
  * (the strike comes first) or when nothing is close. A ravager's bite is the exception: it outweighs a strike, so the
  * shield meets it (biteDue) and the strike comes in the opening after, while the ravager recovers or is stunned. A shield an axe disabled counts as none until its cooldown ends.
- * Docs: COMPANION_COMBAT_PLAN_2026-11-23.md section 15.
+ * Docs: docs/COMBAT.md, "Shields and armor".
  */
 final class ShieldLogic {
     private ShieldLogic() {}

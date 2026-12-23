@@ -36,7 +36,7 @@ import java.util.Map;
  * give, wear (when asked), heal, set the time, summon. Every registry id is checked before anything
  * changes; a summon with no room where it would stand fails (never left to suffocate in
  * a hillside). Docs:
- * COMPANION_COMBAT_PLAN_2026-11-23.md section 5.
+ * docs/COMBAT.md, "Measuring a fight".
  */
 final class BodyTrial {
     private BodyTrial() {}

@@ -53,6 +53,14 @@ Diagnostic failures retained:
 - `hills/20261027T023500851674Z`
 - `hills/20261027T023019834165Z`
 
+## docs/BUILD_AND_GATHER_PLAN_2026-11-01.md
+
+7. Implementation status (Nov 1, 2026):
+
+- `companion/20261101T172441585144Z`
+- `companion/20261101T172600197748Z`
+- `companion/20261102T120137588638Z`
+
 ## docs/CONTROL_PROFILE_R2_2026-10-28.md
 
 Failure and fix:
@@ -65,6 +73,12 @@ Attempt ledger:
 - `natural/20261028T230707159321Z`
 - `natural/20261028T230917200471Z`
 - `natural/20261028T231058310383Z`
+
+## docs/GATHER_POOL_DESIGN_2026-12-02.md
+
+9.2 As built in step 5:
+
+- `companion/20261203T173428263093Z`
 
 ## docs/JAVA_MIGRATION_STATUS_2026-11-03.md
 
@@ -379,6 +393,12 @@ Oct 31 (late): fixes after cohort 20, not yet run live:
 - `natural/20261031T145932251116Z`
 - `natural/20261101T003648618347Z`
 - `natural/20261101T013038711889Z`
+
+## docs/WORLD_KNOWLEDGE_DESIGN_2026-11-16.md
+
+The problem:
+
+- `companion/20261116T234547601261Z`
 
 ## docs/migration/HANDOFF_2026-12-02.md
 

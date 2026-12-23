@@ -31,12 +31,12 @@ Each Java unit describes its own interface in `mcb-core/<unit>/API.md`.
 
 | Document | What it holds |
 |---|---|
+| [BUILDING.md](BUILDING.md) | How a schematic becomes blocks: phases, crew, materials, endings |
+| [GATHERING.md](GATHERING.md) | How a team collects items: the shared work pool, deposits, the owner's rules |
 | [SCAFFOLDING.md](SCAFFOLDING.md) | How bodies scaffold and clean up |
 | [BUILD_DEBUGGING.md](BUILD_DEBUGGING.md) | Finding out why a build went wrong |
 | [CREW_MEMORY.md](CREW_MEMORY.md) | What a crew remembers and shares |
 | [design/BODY_AGENDA_2026-12-18.md](design/BODY_AGENDA_2026-12-18.md) | How a body picks its next job |
-| [GATHER_POOL_DESIGN_2026-12-02.md](GATHER_POOL_DESIGN_2026-12-02.md) | One pool of gathering work, shared deposits |
-| [BUILD_AND_GATHER_PLAN_2026-11-01.md](BUILD_AND_GATHER_PLAN_2026-11-01.md) | The original plan |
 
 ## Navigation and movement
 
@@ -52,13 +52,13 @@ Each Java unit describes its own interface in `mcb-core/<unit>/API.md`.
 
 | Document | What it holds |
 |---|---|
+| [COMBAT.md](COMBAT.md) | How a bot fights: styles, weapons, shields, potions, escaping, trials |
 | [COMBAT_MECHANICS_26.3.md](COMBAT_MECHANICS_26.3.md) | Damage, enchantments and weapons in this version |
 | [MOB_MOVEMENT_26.3.md](MOB_MOVEMENT_26.3.md) | How each mob moves and attacks |
 | [design/COMBAT_ABILITIES_2026-12-18.md](design/COMBAT_ABILITIES_2026-12-18.md) | Combat abilities and chained moves |
 | [design/MOB_LADDER_2026-12-18.md](design/MOB_LADDER_2026-12-18.md) | Training from basic mobs to bosses |
-| [COMPANION_COMBAT_PLAN_2026-11-23.md](COMPANION_COMBAT_PLAN_2026-11-23.md) | Combat design the code comments refer to |
 | [ARENAS.md](ARENAS.md), [ARENA_RUNTIME.md](ARENA_RUNTIME.md) | Arena files, and running matches |
-| [ARENA_PLAY_PLAN.md](ARENA_PLAY_PLAN.md), [LOBBY_MENU.md](LOBBY_MENU.md) | Arena play plan, and the in-game lobby |
+| [LOBBY_MENU.md](LOBBY_MENU.md) | The in-game lobby |
 | [migration/ARENA_PORT_2026-12-20.md](migration/ARENA_PORT_2026-12-20.md) | The arena's move into the mod |
 
 ## Companion and chat
@@ -68,7 +68,6 @@ Each Java unit describes its own interface in `mcb-core/<unit>/API.md`.
 | [COMPANION.md](COMPANION.md) | The companion host, orders, chat and self-defence |
 | [COMPANION_ABILITIES.md](COMPANION_ABILITIES.md) | What a companion can do |
 | [TEAM_COORDINATION.md](TEAM_COORDINATION.md) | Several bots as a team |
-| [WORLD_KNOWLEDGE_DESIGN_2026-11-16.md](WORLD_KNOWLEDGE_DESIGN_2026-11-16.md), [PROJECT_AND_SURVIVAL_PLAN_2026-11-16.md](PROJECT_AND_SURVIVAL_PLAN_2026-11-16.md) | Plans for world memory and long projects |
 
 ## Lab
 
@@ -80,7 +79,6 @@ Each Java unit describes its own interface in `mcb-core/<unit>/API.md`.
 | [RUN_CONFIG.md](RUN_CONFIG.md) | Settings shared by all launches |
 | [LOGGING_LEVELS.md](LOGGING_LEVELS.md) | What each log level keeps |
 | [DATA_RETENTION.md](DATA_RETENTION.md) | What gets pruned and when |
-| [LAB_COMPANION_PLAN_2026-11-15.md](LAB_COMPANION_PLAN_2026-11-15.md) | The original lab and companion plan |
 
 ## Specification
 

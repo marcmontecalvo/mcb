@@ -93,9 +93,17 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
   gets to a cell: no edit cuts it, builds in it, or loosens a falling block that rests in it.
 
 ## RouteReflex
-- `public final class RouteReflex`; `public static final Set<String> HOSTILES`;
+- `public final class RouteReflex`; `public static boolean close(String type, double distance)`: a hostile of this type
+  (base `Hostiles`) is near enough to retreat from (a creeper from farther away);
   `public static List<RouteMotor.Point> retreat(RouteMotor.Pose, List<Map<String,Object>> entities, RouteMotor.Geometry)`
   (entities: `type`, `position` [x,y,z]; empty = no retreat).
+
+## Doors, powder snow, wind charges
+- `HandOpened`: which doors, gates and trapdoors a hand opens (wood and copper, not iron), and when one that was opened
+  is behind the body.
+- `PowderSnowFloor.of(Reader, leatherBoots[, inside])`: the planner's view of powder snow; leather boots stand on it.
+- `WindLift`: how high a wind charge launch lifts a body, by method, with its cooldown. The numbers are measured
+  (`knowledge/measured/wind_lift-26.3.json`).
 
 Not public (no core caller): `TerrainPlanner`,
 `RouteMotor`'s constructor and tick, `RoutePlanner.search` / `withInteraction` / `withAvoidStances`.

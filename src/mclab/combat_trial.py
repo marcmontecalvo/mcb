@@ -12,7 +12,7 @@ area and the inventory, heals, sets the time, gives the kit and summons the mob
 
 ``scripts/combat-trial.py`` runs the weapon x mob matrix and writes
 ``results/companion/trials/<UTC stamp>.json``.
-Docs: COMPANION_COMBAT_PLAN_2026-11-23.md section 5.
+Docs: docs/COMBAT.md, "Measuring a fight".
 """
 
 from __future__ import annotations
