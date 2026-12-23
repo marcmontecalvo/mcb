@@ -1,0 +1,100 @@
+package com.vulpine.mcb.core.creative;
+
+import com.vulpine.mcb.core.reach.Vec;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.PriorityQueue;
+import java.util.Set;
+import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
+
+/** Shortest way through open air, cell by cell, and the longest straight leg along it. */
+public final class FlyPath {
+    /** Cells looked at before a search gives up; far more than a trip across a large house needs. */
+    static final int MAX_CELLS = 20_000;
+    private static final int[][] STEPS = {{0, 1, 0}, {1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, -1, 0}};
+
+    private FlyPath() {}
+
+    private record Node(Cell cell, double cost, double total, long order) implements Comparable<Node> {
+        @Override
+        public int compareTo(Node other) {
+            int by = Double.compare(total, other.total);
+            return by != 0 ? by : Long.compare(order, other.order);
+        }
+    }
+
+    /** The way to one cell, or empty when it cannot be reached. */
+    public static Optional<List<Cell>> to(Air air, Vec from, Cell goal) {
+        if (!air.fits(goal)) return Optional.empty();
+        return find(air, from, goal::equals, c -> Math.abs(c.x() - goal.x()) + Math.abs(c.y() - goal.y())
+                + Math.abs(c.z() - goal.z()));
+    }
+
+    /**
+     * The way to the nearest cell that passes {@code goal}. {@code left} must never overestimate
+     * the number of cells still to go.
+     */
+    public static Optional<List<Cell>> find(Air air, Vec from, Predicate<Cell> goal, ToDoubleFunction<Cell> left) {
+        Map<Cell, Double> best = new HashMap<>();
+        Map<Cell, Cell> previous = new HashMap<>();
+        Set<Cell> closed = new HashSet<>();
+        PriorityQueue<Node> open = new PriorityQueue<>();
+        long order = 0;
+        for (Cell start : starts(air, from)) {
+            double cost = from.distance(Air.centre(start));
+            best.put(start, cost);
+            open.add(new Node(start, cost, cost + left.applyAsDouble(start), order++));
+        }
+        while (!open.isEmpty() && closed.size() < MAX_CELLS) {
+            Node node = open.poll();
+            Cell at = node.cell();
+            if (!closed.add(at)) continue;
+            if (goal.test(at)) return Optional.of(trace(previous, at));
+            for (int[] step : STEPS) {
+                Cell next = at.offset(step[0], step[1], step[2]);
+                double cost = node.cost() + 1;
+                if (closed.contains(next) || best.getOrDefault(next, Double.MAX_VALUE) <= cost) continue;
+                if (!air.fits(next) || !air.clear(Air.centre(at), Air.centre(next))) continue;
+                best.put(next, cost);
+                previous.put(next, at);
+                open.add(new Node(next, cost, cost + left.applyAsDouble(next), order++));
+            }
+        }
+        return Optional.empty();
+    }
+
+    /** The cells round the body it can move straight into: it may be off centre or on half a block. */
+    private static List<Cell> starts(Air air, Vec from) {
+        Cell own = from.cell();
+        if (air.fits(own) && air.clear(from, Air.centre(own))) return List.of(own);
+        List<Cell> starts = new ArrayList<>();
+        for (int y = -1; y <= 1; y++)
+            for (int x = -1; x <= 1; x++)
+                for (int z = -1; z <= 1; z++) {
+                    Cell cell = own.offset(x, y, z);
+                    if (air.fits(cell) && air.clear(from, Air.centre(cell))) starts.add(cell);
+                }
+        return starts;
+    }
+
+    private static List<Cell> trace(Map<Cell, Cell> previous, Cell end) {
+        List<Cell> path = new ArrayList<>();
+        for (Cell at = end; at != null; at = previous.get(at)) path.add(at);
+        Collections.reverse(path);
+        return path;
+    }
+
+    /** The farthest cell of {@code path}, from {@code next} on, that is one clear straight move away; -1 for none. */
+    public static int leg(Air air, Vec at, List<Cell> path, int next) {
+        for (int i = path.size() - 1; i >= next; i--)
+            if (air.clear(at, Air.centre(path.get(i)))) return i;
+        return -1;
+    }
+}
