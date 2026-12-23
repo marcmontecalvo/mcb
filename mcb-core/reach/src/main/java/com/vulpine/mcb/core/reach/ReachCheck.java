@@ -61,6 +61,9 @@ public final class ReachCheck {
         return nearestHit(eye, target, null);
     }
 
+    /** How far a survival player reaches what is no block. */
+    private static final double HANG_REACH = 3;
+
     /** BodyBuild.use: a block to click, then the nearest visible point of it; of a shelf's front, where its slots are. */
     public Verdict useFrom(Vec eye, Cell target) {
         String state = world.state(target);
@@ -78,7 +81,7 @@ public final class ReachCheck {
 
     /**
      * BodyFixture: the block behind the cell, clicked on its {@code side}. A button or a skull in the cell itself is
-     * clicked past, not through.
+     * clicked past, not through. From no further than {@link #HANG_REACH}, whence what goes in it or on it goes in too.
      */
     private Verdict hangFrom(Vec eye, Cell target, String side) {
         Face face = Face.of(side);
@@ -87,7 +90,12 @@ public final class ReachCheck {
         String state = world.state(behind);
         if (state == null) return Verdict.no("unknown");
         if (BlockState.isAir(state) || world.blocks().liquid(state)) return Verdict.no("no_support_face");
-        return nearestHit(eye, behind, face);
+        return new ReachCheck(world, Math.min(reach, HANG_REACH), anyPoint).nearestHit(eye, behind, face);
+    }
+
+    /** What a body must not stand in the way of: a block, or a stand that needs its cell free. A frame hangs over anybody. */
+    static boolean fillsCell(Goal.Reach goal) {
+        return goal.purpose() == Goal.Purpose.PLACE || goal.purpose() == Goal.Purpose.HANG && goal.state().equals(Face.UP.id());
     }
 
     /** The only face a click on this block does anything on; null when any will do. */

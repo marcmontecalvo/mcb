@@ -13,6 +13,7 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
@@ -230,6 +231,11 @@ final class LiveBody implements Body {
     @Override
     public Action write(Cell c, boolean front, SignText text) {
         return op("write", OpRequest.write(c, front, text));
+    }
+
+    @Override
+    public Action furnish(Fixture want) {
+        return op("furnish", OpRequest.furnish(want));
     }
 
     @Override

@@ -42,6 +42,8 @@ public final class BuildJob implements Job {
     /** All members idle this long, with no deferral that time alone ends: nothing more will happen. */
     public static final long BLOCKED_TICKS = 60;
     public static final String KIND = "build";
+    /** How often the bodies look what hangs and stands in the build: no change of a block tells of it. */
+    private static final int LOOK_TICKS = 20;
     /** Why a job stopped when all that was left was a body shut in that nothing gets out. */
     static final String SHUT_IN = "shut_in";
     /** Why a worker dropped out, and the job's stop when the last one did: its own code threw. */
@@ -373,6 +375,7 @@ public final class BuildJob implements Job {
         crew.board.prune(tick);
         crew.deferrals.prune(tick);
         crew.fallen.look(tick);
+        if ((tick - firstTick) % LOOK_TICKS == 0) crew.board.look(ctx.entities());
         if (crew.phase() == Phase.SITE) crew.siteDrops.look(tick);
         List<Cell> unseen = crew.unseen();
         if (!unseen.isEmpty()) crew.board.recheck(unseen);

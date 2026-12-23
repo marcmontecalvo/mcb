@@ -29,6 +29,7 @@ public final class SimReasons {
     public static final String CANNOT_OPEN = "cannot_open";
     public static final String NOT_A_SIGN = "not_a_sign";
     public static final String WAXED = "waxed";
+    public static final String NO_ROOM = "no_room";
     public static final String CONTAINER_FULL = "container_full";
     public static final String INVENTORY_FULL = "inventory_full";
     public static final String UNKNOWN_RECIPE = "unknown_recipe";

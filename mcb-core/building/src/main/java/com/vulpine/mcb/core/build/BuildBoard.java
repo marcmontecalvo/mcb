@@ -5,10 +5,12 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
@@ -102,6 +104,16 @@ public final class BuildBoard implements WorldChanges {
     /** A body read the sign there, or wrote on it: this is what it says now. */
     public void says(Cell c, SignText now) {
         if (contents.read(c, now)) changes.add(++version, c);
+    }
+
+    /** Everybody sees what hangs and stands there; asked again now and then ({@link Contents#look}). */
+    public void look(EntityView view) {
+        for (Cell c : contents.look(view)) changes.add(++version, c);
+    }
+
+    /** A body put {@code want} up, or what belongs in or on it: this is there now. */
+    public void hung(Fixture want, Fixture now) {
+        if (contents.worked(want, now)) changes.add(++version, want.cell());
     }
 
     /** The cell is as the template has it, what goes into its slots or stands on it too. */

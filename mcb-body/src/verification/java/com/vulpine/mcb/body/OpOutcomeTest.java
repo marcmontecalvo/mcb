@@ -77,6 +77,17 @@ public final class OpOutcomeTest {
         check(settle("fill_done", Map.of("inside", List.of())).inside().equals(Optional.of(List.of())), "an empty block was seen to be empty");
         check(settle("fill_failed", Map.of("reason", "cannot_open")).inside().isEmpty(), "a block that did not open was not seen into");
 
+        // A furnish says what hangs there, also when it stopped short.
+        var stand = new com.vulpine.mcb.core.item.Fixture("minecraft:armor_stand", new com.vulpine.mcb.core.world.Cell(1, 2, -3), null, null, 0, null, 90,
+                Map.of("head", "minecraft:iron_helmet"), List.of());
+        var cart = new com.vulpine.mcb.core.item.Fixture("minecraft:chest_minecart", stand.cell(), null, null, 0, null, 0, Map.of(),
+                List.of(new com.vulpine.mcb.core.item.SlotItem(4, "minecraft:coal", 7)));
+        var frame = new com.vulpine.mcb.core.item.Fixture("minecraft:item_frame", stand.cell(), "up", "minecraft:clock", 5, null, 0, Map.of(), List.of());
+        for (var there : List.of(stand, cart, frame))
+            check(settle("furnish_done", Map.of("fixture", BodyFixture.row(there))).fixture().equals(Optional.of(there)), "a furnish's " + there.type());
+        var part = settle("furnish_failed", Map.of("reason", "missing_item", "fixture", BodyFixture.row(stand)));
+        check(part.reason().equals("missing_item") && part.fixture().equals(Optional.of(stand)), "a failed furnish still says what is there");
+        check(settle("furnish_failed", Map.of("reason", "no_room")).fixture().isEmpty(), "nothing went up");
         // A write says what is on the sign, also when it stopped short.
         var says = new SignText(new SignText.Side(List.of("", "Ores"), "orange", true), null, false);
         check(settle("write_done", Map.of("sign", BodySign.row(says))).sign().equals(Optional.of(says)), "a write's sign");

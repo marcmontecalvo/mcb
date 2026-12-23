@@ -3,10 +3,14 @@ package com.vulpine.mcb.core.build.rules;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.UnaryOperator;
 
 /**
@@ -15,20 +19,59 @@ import java.util.function.UnaryOperator;
  * @param slots what goes into it, by slot; empty for nothing
  * @param item  the exact item the block is placed from (a patterned banner, a pot with sherds), or null for a plain one
  * @param sign  what is written on it, or null
+ * @param fixtures what hangs, stands or rides in the cell beside its block
  */
-public record CellData(List<SlotItem> slots, String item, SignText sign) {
+public record CellData(List<SlotItem> slots, String item, SignText sign, List<Fixture> fixtures) {
     public CellData {
         slots = List.copyOf(slots);
+        fixtures = List.copyOf(fixtures);
+    }
+
+    /** With nothing hung or stood there. */
+    public CellData(List<SlotItem> slots, String item, SignText sign) {
+        this(slots, item, sign, List.of());
+    }
+
+    /** The same with one more fixture in the cell; {@code data} may be null. */
+    static CellData with(CellData data, Fixture more) {
+        if (data == null) return new CellData(List.of(), null, null, List.of(more));
+        List<Fixture> all = new ArrayList<>(data.fixtures);
+        all.add(more);
+        return new CellData(data.slots, data.item, data.sign, all);
     }
 
     /** The same with every item key passed through {@code name}. */
     CellData named(UnaryOperator<String> name) {
-        return new CellData(slots.stream().map(s -> new SlotItem(s.slot(), name.apply(s.key()), s.count())).toList(),
-            item == null ? null : name.apply(item), sign);
+        return new CellData(named(slots, name), item == null ? null : name.apply(item), sign, fixtures.stream().map(f -> named(f, name)).toList());
+    }
+
+    private static List<SlotItem> named(List<SlotItem> slots, UnaryOperator<String> name) {
+        return slots.stream().map(s -> new SlotItem(s.slot(), name.apply(s.key()), s.count())).toList();
+    }
+
+    private static Fixture named(Fixture f, UnaryOperator<String> name) {
+        Map<String, String> worn = new TreeMap<>();
+        f.worn().forEach((slot, key) -> worn.put(slot, name.apply(key)));
+        return new Fixture(f.type(), f.cell(), f.facing(), f.item() == null ? null : name.apply(f.item()), f.turns(), f.variant(), f.yaw(),
+            worn, named(f.slots(), name));
+    }
+
+    /** One row of the build file's {@code entities}, in the cell and turned as the file has it. */
+    static Fixture fixture(JsonObject row, Cell cell, List<String> items) {
+        Map<String, String> worn = new TreeMap<>();
+        if (row.has("worn")) row.getAsJsonObject("worn").entrySet().forEach(e -> worn.put(e.getKey(), items.get(e.getValue().getAsInt())));
+        return new Fixture(row.get("type").getAsString(), cell, row.has("facing") ? row.get("facing").getAsString() : null,
+            row.has("item") ? items.get(row.get("item").getAsInt()) : null, row.has("turns") ? row.get("turns").getAsInt() : 0,
+            row.has("variant") ? row.get("variant").getAsString() : null, row.has("yaw") ? row.get("yaw").getAsInt() : 0, worn, slots(row, items));
     }
 
     /** One row of the build file's {@code data}; {@code items} is its list of item keys. */
     static CellData parse(JsonObject row, List<String> items) {
+        String item = row.has("item") ? items.get(row.get("item").getAsInt()) : null;
+        return new CellData(slots(row, items), item, row.has("sign") ? sign(row.getAsJsonObject("sign")) : null);
+    }
+
+    private static List<SlotItem> slots(JsonObject row, List<String> items) {
         List<SlotItem> slots = new ArrayList<>();
         if (row.has("slots")) {
             for (JsonElement e : row.getAsJsonArray("slots")) {
@@ -36,8 +79,7 @@ public record CellData(List<SlotItem> slots, String item, SignText sign) {
                 slots.add(new SlotItem(s.get(0).getAsInt(), items.get(s.get(1).getAsInt()), s.get(2).getAsInt()));
             }
         }
-        String item = row.has("item") ? items.get(row.get("item").getAsInt()) : null;
-        return new CellData(slots, item, row.has("sign") ? sign(row.getAsJsonObject("sign")) : null);
+        return slots;
     }
 
     /**

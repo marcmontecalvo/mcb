@@ -65,6 +65,8 @@ public final class OpRequestTest {
         if (!CellData.sign(OpRequest.write(AT, false, text).getAsJsonObject("text")).equals(text)) {
             throw new AssertionError("the write op reads " + OpRequest.write(AT, false, text));
         }
+        var picture = new com.vulpine.mcb.core.item.Fixture("minecraft:painting", AT, "north", null, 0, "minecraft:orb", 0, java.util.Map.of(), java.util.List.of());
+        if (!BodyFixture.read(OpRequest.furnish(picture).getAsJsonObject("fixture")).equals(picture)) throw new AssertionError("the furnish op reads " + OpRequest.furnish(picture));
         is(OpRequest.write(AT, true, null), "{\"pos\":[1,64,-2],\"front\":true}"); // only a look
         refused("{\"slots\":[{\"slot\":-1,\"item\":\"minecraft:dirt\",\"count\":1}]}", "bad_slot");
         refused("{\"slots\":[{\"slot\":0,\"item\":\"minecraft:dirt\",\"count\":0}]}", "invalid_count");

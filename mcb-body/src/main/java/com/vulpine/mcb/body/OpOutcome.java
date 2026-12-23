@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.EscapeReport;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceState;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
@@ -40,6 +41,7 @@ final class OpOutcome {
             code = code.isEmpty() ? "failed" : code;
             var blocker = cell(data.get("blocker"));
             if (data.containsKey("inside")) handle.filled(code, detail, slots(data.get("inside")));
+            else if (data.containsKey("fixture")) handle.furnished(code, detail, fixture(data.get("fixture")));
             else if (data.containsKey("sign")) handle.wrote(code, detail, sign(data.get("sign")));
             else if (type.equals("fight_failed") && hasFightTelemetry(data)) {
                 handle.fail(code, detail, fight(data, code));
@@ -52,6 +54,7 @@ final class OpOutcome {
         }
         if (data.get("furnace") instanceof Map<?, ?> furnace) handle.done(detail(data), furnace(furnace));
         else if (data.containsKey("inside")) handle.filled(null, detail(data), slots(data.get("inside")));
+        else if (data.containsKey("fixture")) handle.furnished(null, detail(data), fixture(data.get("fixture")));
         else if (data.containsKey("sign")) handle.wrote(null, detail(data), sign(data.get("sign")));
         else if (type.equals("fight_done")) handle.done(detail(data), fight(data));
         else if (type.equals("escape_done")) handle.done(detail(data), escape(data));
@@ -198,6 +201,10 @@ final class OpOutcome {
             out.add(new SlotItem(slot.intValue(), row.get("data") instanceof String data ? item + data : item, count.intValue()));
         }
         return out;
+    }
+
+    private static Fixture fixture(Object there) {
+        return BodyFixture.read(new Gson().toJsonTree(there).getAsJsonObject());
     }
 
     private static SignText sign(Object says) {

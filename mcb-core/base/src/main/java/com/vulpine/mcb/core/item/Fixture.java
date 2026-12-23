@@ -53,6 +53,19 @@ public record Fixture(String type, Cell cell, String facing, String item, int tu
         return type.endsWith("minecart");
     }
 
+    /**
+     * The cell it is put up in, by clicking the block behind that: its own, or for a stand or a cart the one above when
+     * a block is in its own (a rail, a slab, a pressure plate): it comes down onto that.
+     */
+    public Cell mount(boolean open) {
+        return facing != null || open && !cart() ? cell : cell.offset(0, 1, 0);
+    }
+
+    /** The side of the block it is put up on. */
+    public String side() {
+        return facing == null ? "up" : facing;
+    }
+
     /** The block it hangs on, stands on or rides on. */
     public Cell support() {
         if (cart()) return cell;

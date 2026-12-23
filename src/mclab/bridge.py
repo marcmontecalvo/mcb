@@ -72,6 +72,7 @@ BODY_OPS = frozenset(
         "container",
         "fill",
         "write",
+        "furnish",
         "places",
         "place_set",
         "place_remove",

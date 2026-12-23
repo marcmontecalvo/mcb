@@ -112,9 +112,9 @@ final class GuardedBody implements Body {
     }
 
     @Override
-    public Action furnish(Fixture want, boolean look) {
+    public Action furnish(Fixture want) {
         Action no = refused("furnish");
-        return no != null ? no : plain.get().furnish(want, look);
+        return no != null ? no : plain.get().furnish(want);
     }
 
     @Override

@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
@@ -125,9 +126,9 @@ public final class Template {
             }
         }
         Map<Cell, CellData> data = new LinkedHashMap<>();
+        List<String> items = new ArrayList<>();
+        if (build.has("items")) build.getAsJsonArray("items").forEach(e -> items.add(e.getAsString()));
         if (build.has("data")) {
-            List<String> items = new ArrayList<>();
-            if (build.has("items")) build.getAsJsonArray("items").forEach(e -> items.add(e.getAsString()));
             for (JsonElement e : build.getAsJsonArray("data")) {
                 JsonObject row = e.getAsJsonObject();
                 int cell = row.get("cell").getAsInt();
@@ -135,6 +136,18 @@ public final class Template {
                     throw new IllegalArgumentException("build file data for a cell outside its size");
                 }
                 data.put(placed(origin, cell % sx, cell / (sx * sz), cell / sx % sz, sx, sz, turns, mirror), CellData.parse(row, items));
+            }
+        }
+        if (build.has("entities")) {
+            for (JsonElement e : build.getAsJsonArray("entities")) {
+                JsonObject row = e.getAsJsonObject();
+                int cell = row.get("cell").getAsInt();
+                if (cell < 0 || cell >= sx * sy * sz) {
+                    throw new IllegalArgumentException("build file entity in a cell outside its size");
+                }
+                Cell at = placed(origin, cell % sx, cell / (sx * sz), cell / sx % sz, sx, sz, turns, mirror);
+                Fixture f = Transform.fixture(CellData.fixture(row, at, items), turns, mirror);
+                data.put(f.cell(), CellData.with(data.get(f.cell()), f));
             }
         }
         Cell size = turns % 2 == 1 ? new Cell(sz, sy, sx) : new Cell(sx, sy, sz);
@@ -180,6 +193,7 @@ public final class Template {
         for (CellData d : data.values()) {
             if (d.item() != null && ItemKey.exact(d.item())) out.add(d.item());
             for (SlotItem s : d.slots()) if (ItemKey.exact(s.key())) out.add(s.key());
+            for (Fixture f : d.fixtures()) for (String key : f.cost(null).keySet()) if (ItemKey.exact(key)) out.add(key);
         }
         return out;
     }

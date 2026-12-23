@@ -6,11 +6,14 @@ import com.vulpine.mcb.core.build.Contents;
 import com.vulpine.mcb.core.build.order.FillCell.Status;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +23,7 @@ import java.util.Set;
  * Which containers of the template are to be filled now and with what, and which signs written. A chest, a barrel or a
  * sign has its turn as soon as the structure stands, with the details. A hopper, and what stands over one, is filled
  * when nothing else can be done: until its redstone holds it, what goes in runs straight through (a storage hall's item filters).
+ * Frames, paintings, stands and carts come last of all: they are in the way of whoever still works there.
  */
 final class FillRules {
     /** The most slots one task fills: a chest of 27 kinds is brought in loads a body can carry beside its blocks. */
@@ -43,7 +47,8 @@ final class FillRules {
     static Fills plan(BuildBoard board, CellFacts facts, Stock stock, Set<Cell> deferred, Set<Cell> givenUp,
                       boolean structure, boolean busy) {
         Contents contents = board.contents();
-        if (contents.open().isEmpty()) return Fills.NOTHING;
+        List<Fixture> lacking = contents.lacking();
+        if (contents.open().isEmpty() && lacking.isEmpty()) return Fills.NOTHING;
         List<FillCell> fills = new ArrayList<>();
         Map<String, Integer> bill = new LinkedHashMap<>(), held = new LinkedHashMap<>();
         for (Cell c : contents.open()) {
@@ -63,8 +68,31 @@ final class FillRules {
                 : none ? Status.SHORT : Status.READY;
             fills.add(new FillCell(c, load, writing, cost, facts.zone[board.index(c)], status));
         }
+        boolean filling = fills.stream().anyMatch(f -> f.status() == Status.READY);
+        Set<Cell> taken = new HashSet<>();
+        for (FillCell f : fills) taken.add(f.cell());
+        for (Fixture want : lacking) {
+            Cell c = want.cell();
+            boolean seen = contents.seen(want), aside = deferred.contains(c) || givenUp.contains(c);
+            boolean stands = board.verdict(c) == Verdict.OK && holds(board, want.support());
+            Fixture now = contents.now(want);
+            boolean look = contents.closed(want);
+            if ((seen || !stands) && !look) want.cost(now).forEach((item, n) -> (aside ? held : bill).merge(item, n, Integer::sum));
+            if (!stands || !taken.add(c)) continue; // one thing at a time in a cell
+            Fixture next = look ? want.bare() : seen ? want.affordable(now, stock::count, LOAD) : null;
+            Status status = aside ? Status.DEFERRED : structure || busy || filling || !seen ? Status.WAITS
+                : next == null || !look && next.in(now) ? Status.SHORT : Status.READY;
+            fills.add(new FillCell(c, List.of(), null, next, next == null ? Map.of() : next.cost(now), facts.zone[board.index(c)], status));
+        }
         fills.sort(Comparator.comparing((FillCell f) -> !hopper(board, f.cell())).thenComparingInt(f -> f.cell().y()));
         return new Fills(fills, bill, held);
+    }
+
+    /** The block it hangs or stands on is there: the template's own, or any that was there before. */
+    private static boolean holds(BuildBoard board, Cell support) {
+        if (board.index(support) >= 0) return board.verdict(support) == Verdict.OK;
+        String state = board.world().state(support);
+        return state != null && !BlockState.isAir(state);
     }
 
     /** The next side of a sign that says {@code now}; a look when nobody knows what it says (null). */

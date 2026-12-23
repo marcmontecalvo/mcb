@@ -119,7 +119,8 @@ final class BuildJobs implements JobFactory {
         if (table != null) ledger.noteStation(Recipe.Station.CRAFTING_TABLE, table);
         BuildJob build = BuildJob.create(request.id(), template, options,
             BuildContext.live(world, job.drops(), pack.blocks(), job.hub(), ledger, shapes, blocks,
-                (c, except) -> occupied(world, c, except), job.dimension(), new GatherErrand(gather, job, request.id())), first);
+                (c, except) -> occupied(world, c, except), job.dimension(), new GatherErrand(gather, job, request.id()))
+                .withEntities(job.entities()), first);
         build.adoptScaffolds(scaffolds);
         job.watch(build.watchBox(), build.changes());
         return build;

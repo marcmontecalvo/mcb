@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
@@ -76,6 +77,42 @@ class TemplateTest {
         assertEquals(chest, Template.parse(withData(DATA), o, 180, false).data().get(o.offset(1, 0, 0)));
         assertEquals(chest, Template.parse(withData(DATA), o, 0, true).data().get(o.offset(1, 0, 0)));
         assertEquals(sign, Template.parse(withData(DATA), o, 90, false).data().get(o.offset(0, 0, 1)));
+    }
+
+    private static final String HUNG = """
+        ,"items": ["minecraft:clock", "minecraft:stone{\\"minecraft:custom_name\\":\\"Item filter\\"}"],
+        "entities": [
+          {"type": "minecraft:item_frame", "cell": 0, "facing": "west", "item": 1, "turns": 3},
+          {"type": "minecraft:item_frame", "cell": 0, "facing": "up", "item": 0, "turns": 1},
+          {"type": "minecraft:painting", "cell": 1, "facing": "north", "variant": "minecraft:pool"},
+          {"type": "minecraft:armor_stand", "cell": 1, "yaw": 90, "worn": {"head": 1}},
+          {"type": "minecraft:hopper_minecart", "cell": 1, "slots": [[2, 0, 5]]}]}""";
+
+    @Test
+    void whatHangsAndStandsTurnsWithIt() {
+        Cell o = new Cell(5, 64, 5), next = o.offset(1, 0, 0);
+        Fixture frame = new Fixture("minecraft:item_frame", o, "west", NAMED, 3, null, 0, Map.of(), List.of());
+        Fixture lying = new Fixture("minecraft:item_frame", o, "up", "minecraft:clock", 1, null, 0, Map.of(), List.of());
+        Fixture picture = new Fixture(Fixture.PAINTING, next, "north", null, 0, "minecraft:pool", 0, Map.of(), List.of());
+        Fixture stand = new Fixture(Fixture.STAND, next, null, null, 0, null, 90, Map.of("head", NAMED), List.of());
+        Fixture cart = new Fixture("minecraft:hopper_minecart", next, null, null, 0, null, 0, Map.of(), List.of(new SlotItem(2, "minecraft:clock", 5)));
+        Template t = Template.parse(withData(HUNG), o, 0, false);
+        assertEquals(List.of(frame, lying), t.data().get(o).fixtures());
+        assertEquals(List.of(picture, stand, cart), t.data().get(next).fixtures());
+        assertEquals(java.util.Set.of(NAMED), t.exactItems());
+        assertEquals(Map.of("head", "named"), t.named(k -> k.equals(NAMED) ? "named" : k).data().get(next).fixtures().get(1).worn());
+
+        List<Fixture> turned = Template.parse(withData(HUNG), o, 90, false).data().get(o).fixtures();
+        assertEquals("north", turned.get(0).facing());
+        assertEquals(3, turned.get(0).turns(), "on a wall it hangs as it hung");
+        assertEquals(3, turned.get(1).turns(), "on the floor it turns along");
+        assertEquals(180, Template.parse(withData(HUNG), o, 90, false).data().get(o.offset(0, 0, 1)).fixtures().get(1).yaw());
+
+        Map<Cell, CellData> mirrored = Template.parse(withData(HUNG), o, 0, true).data();
+        assertEquals("east", mirrored.get(next).fixtures().getFirst().facing());
+        assertEquals(270, mirrored.get(o).fixtures().getFirst().yaw());
+        // two wide, it reached one block to the west; now it hangs one to the east to reach over the same wall
+        assertTrue(mirrored.get(next).fixtures().stream().anyMatch(f -> f.type().equals(Fixture.PAINTING)));
     }
 
     @Test

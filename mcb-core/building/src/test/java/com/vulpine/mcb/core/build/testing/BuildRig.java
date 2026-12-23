@@ -92,7 +92,8 @@ public final class BuildRig {
         // no crafting-station spot: the build tests carry what they place
         this.ledger = new SupplyLedger(jobId, claims, stock, ItemFacts.vanilla(), RecipeBook.vanilla(), (c, f, t) -> Optional.empty());
         this.reach = new MeteredReach(world);
-        this.ctx = new BuildContext(world, world instanceof SimWorld sim ? sim.drops() : NO_DROPS, Facts.vanilla(), hub, ledger, reach, occupied, DIMENSION, restock);
+        BuildContext plain = new BuildContext(world, world instanceof SimWorld sim ? sim.drops() : NO_DROPS, Facts.vanilla(), hub, ledger, reach, occupied, DIMENSION, restock);
+        this.ctx = world instanceof SimWorld sim ? plain.withEntities(sim.entities()) : plain;
     }
 
     /**

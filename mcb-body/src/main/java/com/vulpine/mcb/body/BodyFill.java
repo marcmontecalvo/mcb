@@ -143,7 +143,7 @@ final class BodyFill {
         return -1;
     }
 
-    private static String fill(ServerPlayer player, AbstractContainerMenu menu, int target, SlotItem asked) {
+    static String fill(ServerPlayer player, AbstractContainerMenu menu, int target, SlotItem asked) {
         var slot = menu.getSlot(target);
         boolean belongs = serves(player, slot.getItem(), asked.key());
         int lacks = asked.count() - (belongs ? slot.getItem().getCount() : 0);

@@ -49,4 +49,20 @@ class UseSidesTest {
         assertEquals(from("minecraft:stone", SOUTH, Purpose.USE), from(shelf, SOUTH, Purpose.USE));
         assertEquals("no_line_of_sight", from(shelf, NORTH, Purpose.USE));
     }
+
+    private static String hang(Cell cell, String side, Vec eye) {
+        var world = new MemoryWorld().fill(new Box(new Cell(-5, 60, -5), new Cell(5, 70, 5)), "minecraft:air").set(AT, "minecraft:stone")
+            .set(new Cell(0, 64, 1), "minecraft:oak_button[face=wall,facing=south,powered=false]");
+        return new ReachCheck(ReachFixtures.world(world)).check(eye, Work.hang(cell, side).goal(), Set.of()).reason();
+    }
+
+    @Test
+    void aFrameHangsOnTheSideItLooksToFromCloseBy() {
+        Cell before = new Cell(0, 64, 1);
+        assertEquals(from("minecraft:stone", SOUTH, Purpose.USE), hang(before, "south", SOUTH), "past the button in the same cell");
+        assertEquals("no_line_of_sight", hang(before, "south", NORTH), "from behind the wall");
+        assertEquals("no_support_face", hang(before, "north", SOUTH), "nothing to hang it on");
+        assertEquals("out_of_reach", hang(before, "south", new Vec(0.5, 65.62, 4.6)), "an item goes in from three blocks, not four and a half");
+        assertEquals(from("minecraft:stone", SOUTH, Purpose.USE), hang(new Cell(0, 65, 0), "up", SOUTH), "a stand on top");
+    }
 }

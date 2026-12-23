@@ -16,6 +16,7 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.nav.GoToAction;
@@ -270,6 +271,8 @@ public final class SimBody implements Body {
     }
 
     @Override public Action fill(Cell c, List<SlotItem> slots) { return instant(() -> BodyOps.fill(this, c, slots)); }
+
+    @Override public Action furnish(Fixture want) { return instant(() -> Furnish.run(this, want)); }
 
     @Override public Action write(Cell c, boolean front, SignText text) { return instant(() -> BodyOps.write(this, c, front, text)); }
 

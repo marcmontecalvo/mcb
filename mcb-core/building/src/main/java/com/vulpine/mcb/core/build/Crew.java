@@ -25,6 +25,7 @@ import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.consume.TeammateFood;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.DropTable;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.Loot;
 import com.vulpine.mcb.core.job.ClaimKey;
@@ -963,6 +964,11 @@ final class Crew {
         return t.zone() != null ? t.zone() : Zones.zoneOf(board.template(), t.cell());
     }
 
+    /** A body put up {@code part}, as much of one of the template's fixtures as could be had; {@code now} is there. */
+    void hung(Fixture part, Fixture now) {
+        for (Fixture f : board.contents().lacking()) if (f.bare().equals(part.bare())) board.hung(f, now);
+    }
+
     /** Job-wide stock: what every member carries plus what the ledger knows the chests hold. */
     Map<String, Integer> stock() {
         Map<String, Integer> out = new TreeMap<>(ledger().stored());
@@ -977,6 +983,7 @@ final class Crew {
     Set<String> unbuilt() {
         Set<String> out = new HashSet<>();
         for (Cell c : board.contents().open()) out.addAll(board.contents().cost(c).keySet());
+        for (Fixture f : board.contents().lacking()) out.addAll(f.cost(board.contents().now(f)).keySet());
         board.template().cells().forEach((c, state) -> {
             if (board.verdict(c) == Verdict.OK) return;
             out.addAll(Materials.uses(state, board.facts()));

@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.Facts;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SignText.Side;
 import com.vulpine.mcb.core.item.SlotItem;
@@ -208,6 +209,40 @@ class FillRulesTest {
         world.set(BOX, CHEST);
         assertEquals(Status.WAITS, fill(plan(), BOX).status());
         assertEquals(Status.READY, fill(plan(WALL), BOX).status());
+    }
+
+    @Test
+    void aFrameWaitsForTheChestsAndForSomebodyToLook() {
+        String frame = "minecraft:item_frame";
+        Fixture label = new Fixture(frame, BOX.offset(0, 0, -1), "north", IRON, 2, null, 0, Map.of(), List.of());
+        cells.put(label.cell(), "minecraft:air");
+        data.put(label.cell(), new CellData(List.of(), null, null, List.of(label)));
+        stock.put(frame, 1);
+        start();
+        assertEquals(1, plan().remaining().get(frame), "on the bill before its chest stands");
+        world.set(BOX, CHEST);
+        List<Fixture> there = new ArrayList<>();
+        assertEquals(Status.WAITS, fill(plan(), label.cell()).status(), "nobody has looked");
+        com.vulpine.mcb.core.world.EntityView view = new com.vulpine.mcb.core.world.EntityView() {
+            @Override public List<com.vulpine.mcb.core.world.Entity> near(double x, double y, double z, double radius) { return List.of(); }
+            @Override public List<Fixture> fixtures(Cell c) { return there; }
+        };
+        board.look(view);
+        assertEquals(Status.WAITS, fill(plan(), label.cell()).status(), "the chest is filled first");
+        board.inside(BOX, List.of(new SlotItem(2, DIRT, 10)));
+        assertEquals(List.of(label), tasks(plan()).stream().map(BuildTask::fixture).toList());
+        stock.put(IRON, 0);
+        assertEquals(List.of(label.bare()), tasks(plan()).stream().map(BuildTask::fixture).toList(), "empty for now");
+        there.add(label.bare());
+        board.look(view);
+        assertEquals(Status.SHORT, fill(plan(), label.cell()).status());
+        assertEquals(Map.of(IRON, 1), plan().shortfall());
+        there.set(0, label);
+        board.look(view);
+        assertTrue(plan().finished());
+        there.clear();
+        board.look(view);
+        assertFalse(plan().finished(), "somebody knocked it down");
     }
 
     @Test

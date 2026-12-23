@@ -126,11 +126,10 @@ public interface Body {
 
     /**
      * Puts up an item frame, a painting, an armor stand or a minecart where {@code want} has it, when it is not there yet,
-     * and what belongs in it or on it: a frame's item turned as asked, a stand's armor, a cart's load. Only looks when
-     * {@code look} is set. The settled action's {@link Action#fixture()} is what is there after, also when it failed part
+     * and what belongs in it or on it: a frame's item turned as asked, a stand's armor, a cart's load. The settled action's {@link Action#fixture()} is what is there after, also when it failed part
      * way; which picture a painting shows is the game's choice.
      */
-    default Action furnish(Fixture want, boolean look) {
+    default Action furnish(Fixture want) {
         return ActionHandle.failed("not_supported", "this body puts up no frames or stands");
     }
 

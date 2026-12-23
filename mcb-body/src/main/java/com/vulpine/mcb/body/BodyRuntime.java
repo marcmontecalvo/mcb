@@ -749,6 +749,7 @@ public final class BodyRuntime implements AutoCloseable {
             // what is put into a build's own containers is part of the build: no crew hears of it as stock
             case "fill" -> bodyAction("fill", sequence, player -> { requireFree(); return BodyFill.run(player, request); });
             case "write" -> bodyAction("write", sequence, player -> { requireFree(); return BodySign.run(player, request); });
+            case "furnish" -> bodyAction("furnish", sequence, player -> { requireFree(); return BodyFixture.run(player, request); });
             case "goto" -> hub.walks().handle(this, request, sequence);
             case "cancel_route" -> {
                 hub.walks().stop(bodyId, "cancel_route");

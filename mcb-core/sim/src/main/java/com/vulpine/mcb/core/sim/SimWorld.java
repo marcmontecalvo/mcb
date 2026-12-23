@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.sim;
 
 import com.vulpine.mcb.core.item.BoxSlots;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.BlockState;
@@ -8,6 +9,7 @@ import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldFeed;
@@ -61,6 +63,9 @@ public final class SimWorld implements WorldView, WorldFeed {
     private final Map<Cell, SimInventory> fixtures = new HashMap<>();
     /** The signs something is written on. */
     private final Map<Cell, SignText> signs = new HashMap<>();
+    /** Frames, paintings, stands and carts, in the order they were put up. */
+    private final List<Fixture> hung = new ArrayList<>();
+    private String picture = "minecraft:kebab";
     private final List<WorldChanges> listeners = new ArrayList<>();
     private final TreeSet<Cell> unsettled = new TreeSet<>(BOTTOM_UP);
     private final Box loaded;
@@ -223,6 +228,7 @@ public final class SimWorld implements WorldView, WorldFeed {
         Cell above = c.offset(0, 1, 0);
         String stateAbove = state(above);
         if (stateAbove != null && blocks().gravity(stateAbove)) unsettled.add(above);
+        if (BlockState.isAir(now)) hung.removeIf(f -> f.support().equals(c));
         scaffolds.changed(c, was, now);
         for (WorldChanges l : List.copyOf(listeners)) l.onChange(c, was, now);
         return this;
@@ -271,7 +277,39 @@ public final class SimWorld implements WorldView, WorldFeed {
     @Override public WorldView world() { return this; }
 
     /** Who lives in the simulation this world is in: bodies, people, animals. Nobody without one. */
-    @Override public EntityView entities() { return living; }
+    @Override
+    public EntityView entities() {
+        return new EntityView() {
+            @Override public List<Entity> near(double x, double y, double z, double radius) { return living.near(x, y, z, radius); }
+
+            @Override
+            public List<Fixture> fixtures(Cell c) {
+                if (state(c) == null) return null;
+                return hung(c).stream().map(f -> f.cart() ? f.bare() : f).toList(); // a cart's load is not seen from outside
+            }
+        };
+    }
+
+    /** What hangs, stands or rides in the cell. */
+    public List<Fixture> hung(Cell c) {
+        return hung.stream().filter(f -> f.cell().equals(c)).toList();
+    }
+
+    /** {@code now} (null: nothing) in the place of {@code was} (null: nothing). */
+    public void hung(Fixture was, Fixture now) {
+        if (was != null) hung.remove(was);
+        if (now != null) hung.add(now);
+    }
+
+    /** The picture the next paintings show, whatever was asked for. */
+    public SimWorld picture(String variant) {
+        picture = variant;
+        return this;
+    }
+
+    String picture() {
+        return picture;
+    }
 
     void living(EntityView living) { this.living = living; }
 

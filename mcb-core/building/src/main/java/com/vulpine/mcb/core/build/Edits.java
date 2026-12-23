@@ -26,9 +26,10 @@ final class Edits {
         return use.scoop() || (use.bucket() ? after != Verdict.POUR : after == Verdict.OK);
     }
 
-    /** Whether all this fill or write was for is in the slots, or on the sign, after it. */
+    /** Whether all this fill or write was for is in the slots, on the sign, or hung or stood there, after it. */
     private static boolean landed(BuildTask fill, Action a) {
         BuildTask.Writing w = fill.sign();
+        if (fill.fixture() != null) return fill.fixture().in(a.fixture().orElse(null));
         if (w == null) return fill.slots().stream().allMatch(s -> s.in(a.inside().orElse(List.of())));
         if (w.text() == null) return a.sign().isPresent();
         return a.sign().filter(now -> w.text().has(w.front(), now) && w.text().cost(w.front(), now).isEmpty()).isPresent();
@@ -48,6 +49,7 @@ final class Edits {
         // what went in before it failed is in
         if (fill) a.inside().ifPresent(slots -> crew.board.inside(c, slots));
         if (fill) a.sign().ifPresent(now -> crew.board.says(c, now));
+        if (fill && task.fixture() != null) a.fixture().ifPresent(now -> crew.hung(task.fixture(), now));
         int index = crew.board.index(c);
         boolean noEffect = ok && task.kind() == BuildTask.Kind.USE && index >= 0 && !took(task,
             States.classify(crew.board.target(index), crew.board.world().state(c), false))

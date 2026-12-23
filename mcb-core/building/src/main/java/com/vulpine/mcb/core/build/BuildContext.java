@@ -8,7 +8,9 @@ import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.List;
 import java.util.Objects;
 import java.util.function.BiPredicate;
 import java.util.function.Predicate;
@@ -23,7 +25,7 @@ import java.util.function.Predicate;
  * whose box does not count (null: every box counts), so a body that is leaving a cell is not held there by its own.
  */
 public record BuildContext(WorldView world, DropView drops, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach,
-                           BiPredicate<Cell, String> occupied, String dimension, Restock restock) {
+                           BiPredicate<Cell, String> occupied, String dimension, Restock restock, EntityView entities) {
     public BuildContext {
         Objects.requireNonNull(world, "world");
         Objects.requireNonNull(drops, "drops");
@@ -34,6 +36,13 @@ public record BuildContext(WorldView world, DropView drops, BlockFacts facts, Jo
         Objects.requireNonNull(occupied, "occupied");
         Objects.requireNonNull(dimension, "dimension");
         Objects.requireNonNull(restock, "restock");
+        Objects.requireNonNull(entities, "entities");
+    }
+
+    /** A host that shows no frames, paintings, stands or carts. */
+    public BuildContext(WorldView world, DropView drops, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach,
+                        BiPredicate<Cell, String> occupied, String dimension, Restock restock) {
+        this(world, drops, facts, hub, ledger, reach, occupied, dimension, restock, (x, y, z, radius) -> List.of());
     }
 
     /** A host that cannot tell whose box it is: every box counts whoever asks. */
@@ -49,7 +58,12 @@ public record BuildContext(WorldView world, DropView drops, BlockFacts facts, Jo
 
     /** The same context with {@code restock} as where a short builder goes for what no chest has. */
     public BuildContext withRestock(Restock restock) {
-        return new BuildContext(world, drops, facts, hub, ledger, reach, occupied, dimension, restock);
+        return new BuildContext(world, drops, facts, hub, ledger, reach, occupied, dimension, restock, entities);
+    }
+
+    /** The same context with {@code entities} as what the bodies see hanging and standing in the build. */
+    public BuildContext withEntities(EntityView entities) {
+        return new BuildContext(world, drops, facts, hub, ledger, reach, occupied, dimension, restock, entities);
     }
 
     /** The hub's table: a job with a table of its own would not see what other jobs' bodies hold. */

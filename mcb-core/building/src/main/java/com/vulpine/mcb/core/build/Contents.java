@@ -1,23 +1,47 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.build.rules.CellData;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.EntityView;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 
 /**
  * What is still to go into the containers of a template and onto its signs. A slot that was seen to hold its items is
  * done for the job: hoppers move what they get and furnaces burn it, so what a slot holds later says nothing about the
- * build.
+ * build. What hangs or stands in a cell is looked at again and again instead, since anybody can knock it down; only a
+ * minecart that was seen in its place is done for good: it may roll on.
  */
 public final class Contents {
+    /** One frame, painting, stand or cart of the template and what is there of it. */
+    private static final class Hung {
+        private final Fixture want;
+        private Fixture now;
+        private boolean seen;
+        /** A body has worked on it, so its load is known. */
+        private boolean opened;
+
+        private Hung(Fixture want) {
+            this.want = want;
+        }
+
+        private boolean done() {
+            return want.in(now);
+        }
+    }
+
+    private final Map<Cell, List<Hung>> hung = new TreeMap<>();
+
     private static final class Box {
         /** The block was put there empty, or somebody looked at what it holds or says. */
         private boolean known;
@@ -37,6 +61,7 @@ public final class Contents {
         this.data = data;
         data.forEach((c, d) -> {
             if (asks(d)) open.put(c, new Box(d.slots()));
+            if (!d.fixtures().isEmpty()) hung.put(c, d.fixtures().stream().map(Hung::new).toList());
         });
     }
 
@@ -51,7 +76,7 @@ public final class Contents {
 
     /** Everything the template puts in or on it is, or was, there. */
     public boolean done(Cell c) {
-        return !open.containsKey(c);
+        return !open.containsKey(c) && hung.getOrDefault(c, List.of()).stream().allMatch(Hung::done);
     }
 
     /** What it holds or says now is known; until then a body looks before anybody fetches anything for it. */
@@ -81,6 +106,83 @@ public final class Contents {
     public Map<String, Integer> cost(Cell c) {
         SignText sign = sign(c);
         return sign == null ? SlotItem.cost(left(c)) : sign.cost(says(c));
+    }
+
+    /** What still has to be put up, or to go into or onto what is up. */
+    public List<Fixture> lacking() {
+        return hung.values().stream().flatMap(List::stream).filter(h -> !h.done()).map(h -> h.want).toList();
+    }
+
+    /** Somebody has seen whether it is up. */
+    public boolean seen(Fixture want) {
+        Hung h = of(want);
+        return h != null && h.seen;
+    }
+
+    /** A cart that stood there already: what it carries is not known before a body has looked inside. */
+    public boolean closed(Fixture want) {
+        Hung h = of(want);
+        return h != null && h.now != null && !h.opened && !want.slots().isEmpty();
+    }
+
+    /** What is there of it; null for nothing. */
+    public Fixture now(Fixture want) {
+        Hung h = of(want);
+        return h == null ? null : h.now;
+    }
+
+    /** The paintings that hang with another picture than the template's, and what hangs there: which one comes up is chance. */
+    public Map<Fixture, Fixture> otherPictures() {
+        Map<Fixture, Fixture> out = new LinkedHashMap<>();
+        hung.values().forEach(all -> all.forEach(h -> {
+            if (h.want.otherPicture(h.now)) out.put(h.want, h.now);
+        }));
+        return out;
+    }
+
+    private Hung of(Fixture want) {
+        for (Hung h : hung.getOrDefault(want.cell(), List.of())) if (h.want.equals(want)) return h;
+        return null;
+    }
+
+    /** What is in each cell with something to hang or stand, read again. The cells where that changed anything. */
+    List<Cell> look(EntityView view) {
+        List<Cell> changed = new ArrayList<>();
+        hung.forEach((c, all) -> {
+            List<Fixture> there = view.fixtures(c);
+            if (there == null) return; // not loaded: what was known stays
+            boolean any = false;
+            for (Hung h : all) {
+                Fixture f = there.stream().filter(t -> t.type().equals(h.want.type()) && Objects.equals(t.facing(), h.want.facing()))
+                    .findFirst().orElse(null);
+                any |= see(h, f, false);
+            }
+            if (any) changed.add(c);
+        });
+        return changed;
+    }
+
+    /** A body put it up or worked on it: this is there now, its load too. True when that changes what is to do. */
+    boolean worked(Fixture want, Fixture now) {
+        Hung h = of(want);
+        return h != null && see(h, now, true);
+    }
+
+    private static boolean see(Hung h, Fixture now, boolean inside) {
+        Fixture is = now;
+        if (h.want.cart() && !inside && h.now != null) {
+            is = h.now; // it is or was there, and what went in is not seen from outside
+        } else if (h.want.cart() && now != null && h.now != null) {
+            // what was in once is done, as in any container: a hopper cart hands it on
+            List<SlotItem> held = new ArrayList<>(now.slots());
+            h.want.slots().stream().filter(s -> s.in(h.now.slots()) && !s.in(now.slots())).forEach(held::add);
+            is = new Fixture(now.type(), now.cell(), null, null, 0, null, now.yaw(), Map.of(), held);
+        }
+        boolean changed = !h.seen || inside && !h.opened || !Objects.equals(is, h.now);
+        h.seen = true;
+        h.opened |= inside;
+        h.now = is;
+        return changed;
     }
 
     /** The block was put there just now, or is gone: whatever was in it or on it is not any more. */
