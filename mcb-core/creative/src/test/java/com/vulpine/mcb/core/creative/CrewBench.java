@@ -165,7 +165,7 @@ final class CrewBench {
                 .forEach(e -> System.out.println("LEFT " + name(e.getKey()) + " " + e.getValue() + " has " + world.state(e.getKey())
                         + " " + ((Map<?, ?>) job.snapshot().get("failed")).get(name(e.getKey()))));
         System.out.println("WAITS " + job.waits());
-        long[] sorted = Arrays.copyOfRange(took, Math.min(20, ticks), ticks);
+        int at = 0; for (int i = 0; i < ticks; i++) if (took[i] > took[at]) at = i; System.out.println("WORST tick " + at); long[] sorted = Arrays.copyOfRange(took, Math.min(20, ticks), ticks);
         Arrays.sort(sorted);
         Map<String, Object> end = job.snapshot();
         return String.format("BENCH x%d %s: %d ticks, %s of %s done; ms per tick: first %.0f mean %.1f p95 %.1f p99 %.1f most %.1f; %s; failed %d",

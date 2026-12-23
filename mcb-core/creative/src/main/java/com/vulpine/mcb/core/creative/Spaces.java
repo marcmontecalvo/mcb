@@ -6,10 +6,12 @@ import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -48,7 +50,7 @@ final class Spaces {
         final boolean[] out = new boolean[CELLS / 2 + 1];
         /** By face, the section that was beside it when the doors to that were worked out, and those doors. */
         final Section[] beside = new Section[FACES.length];
-        final List<List<Door>> doors = new ArrayList<>(java.util.Collections.nCopies(FACES.length, null));
+        final List<List<Door>> doors = new ArrayList<>(Collections.nCopies(FACES.length, null));
     }
 
     private final Box site;
@@ -57,6 +59,7 @@ final class Spaces {
     private final Map<Room, Space> spaces = new HashMap<>();
     /** The sections that are not as in {@code base}. */
     private final Set<Cell> own = new HashSet<>();
+    private final Iterator<Cell> ahead;
     private Air air;
 
     Spaces(Air air, Box site) {
@@ -67,6 +70,7 @@ final class Spaces {
         this.air = air;
         this.site = site;
         this.base = base;
+        this.ahead = base == null ? all(site) : Collections.emptyIterator();
     }
 
     /** As it would be with another block in {@code cell}; {@code air} has it. */
@@ -74,6 +78,19 @@ final class Spaces {
         Spaces then = new Spaces(air, site, this);
         then.touch(cell);
         return then;
+    }
+
+    /** Reads some more of the site, so that no question later has to read all of it at once. False once all of it is known. */
+    boolean readOn(int sections) {
+        for (; sections > 0 && ahead.hasNext(); sections--) {
+            Room any = new Room(ahead.next(), 1);
+            doors(any);
+        }
+        return ahead.hasNext();
+    }
+
+    private static Iterator<Cell> all(Box site) {
+        return Box.of(sectionOf(site.min()), sectionOf(site.max())).iterator();
     }
 
     /** The world is read through this from now on. */

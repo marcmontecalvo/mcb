@@ -145,7 +145,8 @@ def left_out(schem) -> tuple[str, int] | None:
 
     Ground is natural stone and soil that goes on past the box's bottom or sides, in
     more than a wall's thickness: a stone wall on a hill is not the hill. What grows on
-    it, ponds the build hardly touches and open air below its surface go with it. Ground
+    it, ponds the build hardly touches, open air below its surface and closed caves go
+    with it. Ground
     above the surface that something built stands on stays, so nothing is left hanging.
     """
     box = _Box(schem.size, schem.cells, [_kind(s) for s in schem.palette])
@@ -177,6 +178,9 @@ def left_out(schem) -> tuple[str, int] | None:
     air = box.where("a", "c") & ~close
     outside = box.flood(rim | box.where("t"), air | rim | box.where("t"))
     out |= outside & air & box.below(surface + 1)
+    # a cave nothing was built in or beside would be dug free only to be shut again
+    hollow = box.where("a", "c")
+    out |= hollow & ~box.flood(beside, hollow) & box.below(surface + 1)
     cover = box.where("c")
     for _ in range(2):  # tall grass is two high
         out |= cover & box.up(out)

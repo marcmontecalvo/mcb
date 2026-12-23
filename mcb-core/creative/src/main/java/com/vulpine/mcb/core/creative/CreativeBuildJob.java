@@ -78,6 +78,8 @@ public final class CreativeBuildJob implements Job {
     private static final int PLAN_CELLS = 20_000;
     /** Cells compared with the plan in one tick; a large plan takes a few seconds before the first block. */
     private static final int READ_CELLS = 10_000;
+    /** How many sections of the site are looked at in a tick before the work begins. */
+    private static final int READ_SECTIONS = 60;
     /** How often a chunk that was not loaded is looked at again, and how long the last ones are waited for. */
     private static final int LOOK_AGAIN = 10;
     private static final int LOAD_TICKS = 600;
@@ -518,7 +520,7 @@ public final class CreativeBuildJob implements Job {
             }
         }
         refresh();
-        reading = !dirty.isEmpty();
+        reading = spaces.readOn(READ_SECTIONS) | !dirty.isEmpty();
         budget = PLAN_CELLS;
         int start = Math.max(0, crew.indexOf(first));
         first = null;
@@ -816,6 +818,7 @@ public final class CreativeBuildJob implements Job {
 
     /** The plots in the order a body comes to work in them when it flies on and on. */
     private Map<Layers.Plot, Integer> flights(Cell here, List<Layers.Plot> plots) {
+        budget -= PLAN_CELLS / 5;
         Map<Layers.Plot, Integer> out = new HashMap<>();
         Set<Layers.Plot> left = new HashSet<>(plots);
         spaces.nearest(here, room -> {
@@ -1052,7 +1055,7 @@ public final class CreativeBuildJob implements Job {
             return false;
         }
         List<Cell> stands = standsFor(cell);
-        budget -= stands.size();
+        budget -= stands.size() / 8; // a glance at each, not a search
         Cell here = worker.body.pose().cell();
         return stands.stream().anyMatch(s -> look.before.air().fits(s) && look.at(cell, s) && look.before.joined(here, s));
     }
@@ -1060,7 +1063,7 @@ public final class CreativeBuildJob implements Job {
     /** To a stand in the open from which the cell can be worked, the nearest first. */
     private Optional<List<Cell>> wayTo(Cell cell, Air air) {
         List<Cell> stands = standsFor(cell);
-        budget -= stands.size();
+        budget -= stands.size() / 8; // a glance at each, not a search
         boolean taken = false;
         for (Cell stand : stands) {
             if (!look.before.air().fits(stand) || !look.at(cell, stand)

@@ -55,6 +55,15 @@ def hill(x, y, z):
 HILL = made((22, 12, 22), hill)
 
 
+def test_a_closed_cave_in_the_hill_is_not_dug():
+    """Nothing was built in or beside it: it would be dug free only to be shut again."""
+
+    def cave(x, y, z):
+        return None if (x, y, z) == (4, 2, 18) else hill(x, y, z)
+
+    assert (4, 2, 18) in left(made((22, 12, 22), cave))
+
+
 def test_a_hill_goes_and_the_house_with_its_cellar_stays():
     gone = left(HILL)
     assert terrain.left_out(HILL)[1] == 5
