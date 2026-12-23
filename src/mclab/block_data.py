@@ -151,28 +151,27 @@ def data_materials(data: dict) -> Counter:
     return items
 
 
+def renamed_key(key: str, renames: dict[str, str]) -> str:
+    """The key with renamed ids, inside the item's own data too."""
+    item, brace, rest = key.partition("{")
+    for old, new in renames.items():
+        rest = rest.replace(f'"{old}"', f'"{new}"')
+    return renames.get(item, item) + brace + rest
+
+
 def rename_items(data: dict, renames: dict[str, str]) -> dict:
-    """The data with renamed ids, inside an item's own data too."""
-
-    def renamed(key: str) -> str:
-        item, brace, rest = key.partition("{")
-        for old, new in renames.items():
-            rest = rest.replace(f'"{old}"', f'"{new}"')
-        return renames.get(item, item) + brace + rest
-
     out = dict(data)
     if "slots" in data:
-        out["slots"] = [[slot, renamed(key), n] for slot, key, n in data["slots"]]
+        out["slots"] = [
+            [slot, renamed_key(key, renames), n] for slot, key, n in data["slots"]
+        ]
     if "item" in data:
-        out["item"] = renamed(data["item"])
+        out["item"] = renamed_key(data["item"], renames)
     return out
 
 
-def pack(data: dict[int, dict]) -> dict:
-    """The build file's ``items`` and ``data``; nothing when no cell has any."""
-    if not data:
-        return {}
-    items: dict[str, int] = {}
+def pack(data: dict[int, dict], items: dict[str, int]) -> list[dict]:
+    """The build file's ``data``, with each item as its place in ``items``."""
     rows = []
     for cell, entry in sorted(data.items()):
         row = {"cell": cell, **entry}
@@ -184,7 +183,7 @@ def pack(data: dict[int, dict]) -> dict:
         if "item" in entry:
             row["item"] = items.setdefault(entry["item"], len(items))
         rows.append(row)
-    return {"items": list(items), "data": rows}
+    return rows
 
 
 def unpack(build: dict, cells: int) -> dict[int, dict]:

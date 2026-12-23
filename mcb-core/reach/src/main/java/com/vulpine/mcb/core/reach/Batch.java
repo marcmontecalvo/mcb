@@ -142,7 +142,7 @@ public final class Batch {
         return switch (w.purpose()) {
             case PLACE -> now.with(Map.of(w.cell(), w.state()));
             case BREAK -> now.with(Map.of(w.cell(), BlockState.AIR));
-            case USE, USE_FRONT, USE_BACK -> now;
+            case USE, USE_FRONT, USE_BACK, HANG -> now;
         };
     }
 

@@ -7,6 +7,7 @@ import pytest
 
 from mclab import cli, nbt, schematic
 from mclab.block_data import data_materials
+from mclab.entity_data import entity_materials
 from mclab.schematic import AIR, load_litematic, state_materials
 
 
@@ -423,6 +424,8 @@ def test_real_big_builds_are_their_litematics_with_ids_upgraded(
     stored = Counter()
     for data in schem.data.values():
         stored.update(data_materials(data))
+    for entity in schem.entities:
+        stored.update(entity_materials(entity))
     placed = Counter(build["materials"]) - stored
     assert placed["minecraft:iron_chain"] == chains
     assert used["minecraft:water[level=0]"] == sources

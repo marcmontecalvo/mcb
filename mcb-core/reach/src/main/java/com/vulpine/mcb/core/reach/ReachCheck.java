@@ -76,6 +76,20 @@ public final class ReachCheck {
         return there && !SignSides.sees(front, state, eye, target) ? Verdict.no("no_line_of_sight") : useFrom(eye, target);
     }
 
+    /**
+     * BodyFixture: the block behind the cell, clicked on its {@code side}. A button or a skull in the cell itself is
+     * clicked past, not through.
+     */
+    private Verdict hangFrom(Vec eye, Cell target, String side) {
+        Face face = Face.of(side);
+        if (face == null) throw new IllegalArgumentException("no side: " + side);
+        Cell behind = face.opposite().step(target);
+        String state = world.state(behind);
+        if (state == null) return Verdict.no("unknown");
+        if (BlockState.isAir(state) || world.blocks().liquid(state)) return Verdict.no("no_support_face");
+        return nearestHit(eye, behind, face);
+    }
+
     /** The only face a click on this block does anything on; null when any will do. */
     private static Face front(String state) {
         String name = BlockState.name(state);
@@ -175,6 +189,7 @@ public final class ReachCheck {
             case USE -> useFrom(eye, goal.target());
             case USE_FRONT -> useSide(eye, goal.target(), true);
             case USE_BACK -> useSide(eye, goal.target(), false);
+            case HANG -> hangFrom(eye, goal.target(), goal.state());
             case PLACE -> placeFrom(eye, goal.target(), goal.state(), sources);
         };
     }

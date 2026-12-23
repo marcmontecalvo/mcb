@@ -46,13 +46,17 @@ public sealed interface Goal {
         }
     }
 
-    /** USE_FRONT and USE_BACK are for a block that has two sides, a sign: used by a body standing on that side of it. */
-    enum Purpose { BREAK, PLACE, USE, USE_FRONT, USE_BACK }
+    /**
+     * USE_FRONT and USE_BACK are for a block that has two sides, a sign: used by a body standing on that side of it.
+     * HANG is for what is no block, in the target cell: the block behind it is clicked, on the side the goal's {@code state}
+     * names ("west": the block to the east, on its west side).
+     */
+    enum Purpose { BREAK, PLACE, USE, USE_FRONT, USE_BACK, HANG }
 
     /**
      * Stand anywhere from which {@code target} can be broken, placed against or used. The
      * navigator picks the spot: {@code state} is the blockstate being placed (it can change
-     * which spots work; null unless PLACE), {@code avoid} are cells the body must not stand
+     * which spots work; for HANG the side; null for the others), {@code avoid} are cells the body must not stand
      * in, such as cells about to be filled, and {@code distance} is how far from the eye the work may
      * be. A body that reaches less far than that uses its own reach.
      */
@@ -60,8 +64,8 @@ public sealed interface Goal {
         public Reach {
             Objects.requireNonNull(target, "target");
             Objects.requireNonNull(purpose, "purpose");
-            if (purpose == Purpose.PLACE) Objects.requireNonNull(state, "a place goal needs the state");
-            else if (state != null) throw new IllegalArgumentException("only a place goal carries a state");
+            if (purpose == Purpose.PLACE || purpose == Purpose.HANG) Objects.requireNonNull(state, "a place goal needs the state, a hang goal the side");
+            else if (state != null) throw new IllegalArgumentException("only a place or hang goal carries a state");
             avoid = Collections.unmodifiableSortedSet(new TreeSet<>(avoid));
             checkDistance(distance);
         }
