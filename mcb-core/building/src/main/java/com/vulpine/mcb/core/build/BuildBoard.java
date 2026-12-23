@@ -49,7 +49,7 @@ public final class BuildBoard implements WorldChanges {
     private final Cell[] cells;
     private final String[] targets;
     private final boolean[] airTarget;
-    private final Map<Cell, Integer> index;
+    private final CellIndex index;
     private final Verdict[] verdicts;
     private final EnumMap<Verdict, BitSet> byVerdict = new EnumMap<>(Verdict.class);
     private int correct; // OK cells whose target is not air (Diff.progress counts those)
@@ -73,17 +73,16 @@ public final class BuildBoard implements WorldChanges {
         targets = new String[n];
         airTarget = new boolean[n];
         verdicts = new Verdict[n];
-        index = new HashMap<>(Math.max(16, (int) (n / 0.75f) + 1));
         for (Verdict v : Verdict.values()) byVerdict.put(v, new BitSet(n));
         int i = 0;
         for (Map.Entry<Cell, String> e : template.cells().entrySet()) {
             cells[i] = e.getKey();
             targets[i] = e.getValue();
             airTarget[i] = States.AIR.contains(States.parse(e.getValue()).name());
-            index.put(e.getKey(), i);
             set(i, States.classify(targets[i], world.state(cells[i]), false));
             i++;
         }
+        index = new CellIndex(cells);
     }
 
     /** The cells a build job watches: the template's bounds grown by the site margin plus one. */
@@ -139,8 +138,7 @@ public final class BuildBoard implements WorldChanges {
 
     /** The cell's position in template order, or -1 when it is not a template cell. */
     public int index(Cell c) {
-        Integer i = index.get(c);
-        return i == null ? -1 : i;
+        return index.of(c);
     }
 
     public Cell cell(int index) {
@@ -153,8 +151,8 @@ public final class BuildBoard implements WorldChanges {
 
     /** The live verdict of a template cell; null for any other cell. */
     public Verdict verdict(Cell c) {
-        Integer i = index.get(c);
-        return i == null ? null : verdicts[i];
+        int i = index.of(c);
+        return i < 0 ? null : verdicts[i];
     }
 
     /** Template indices with this verdict (a copy), iterated in template order. */
@@ -256,8 +254,8 @@ public final class BuildBoard implements WorldChanges {
             if (!watch.contains(c)) continue;
             String state = world.state(c);
             if (state == null) continue;
-            Integer i = index.get(c);
-            if (i != null) {
+            int i = index.of(c);
+            if (i >= 0) {
                 if (verdicts[i] != Verdict.UNKNOWN) continue;
                 set(i, States.classify(targets[i], state, false));
                 if (verdicts[i] == Verdict.OK) scaffolds.remove(c);
@@ -274,8 +272,8 @@ public final class BuildBoard implements WorldChanges {
      * so a body must see what is there before it uses it, and after. True when the verdict changed.
      */
     public boolean reread(Cell c) {
-        Integer i = index.get(c);
-        if (i == null || !watch.contains(c)) return false;
+        int i = index.of(c);
+        if (i < 0 || !watch.contains(c)) return false;
         String state = world.state(c);
         if (state == null) return false;
         Verdict now = States.classify(targets[i], state, false);
@@ -293,20 +291,20 @@ public final class BuildBoard implements WorldChanges {
     public void onChange(Cell c, String oldState, String newState) {
         if (!watch.contains(c)) return;
         changes.add(++version, c);
-        Integer i = index.get(c);
-        if (i != null) set(i, States.classify(targets[i], newState, false));
+        int i = index.of(c);
+        if (i >= 0) set(i, States.classify(targets[i], newState, false));
         if (newState == null) return; // unloaded: what was known about the cell stays until it loads again
         Expected e = expected.get(c);
         boolean own = e != null && States.same(e.state(), newState);
         if (own) expected.remove(c);
-        if (i != null) provenance(c, oldState, newState, e);
+        if (i >= 0) provenance(c, oldState, newState, e);
         if (States.AIR.contains(States.parse(newState).name())) {
             scaffolds.remove(c);
             foreign.remove(c);
             return;
         }
         ScaffoldMark mark = scaffolds.get(c);
-        if (i != null && verdicts[i] == Verdict.OK) {
+        if (i >= 0 && verdicts[i] == Verdict.OK) {
             scaffolds.remove(c); // what the template wants there: never a temporary block
         } else if (own && e.scaffold()) {
             scaffolds.put(c, new ScaffoldMark(e.owner(), newState, e.tick()));
@@ -319,7 +317,7 @@ public final class BuildBoard implements WorldChanges {
             if (walker == null) scaffolds.remove(c);
             else scaffolds.put(c, new ScaffoldMark(walker, newState, 0));
         }
-        if (i == null && !own && !scaffolds.containsKey(c)) foreign.put(c, newState);
+        if (i < 0 && !own && !scaffolds.containsKey(c)) foreign.put(c, newState);
         else foreign.remove(c);
     }
 }
