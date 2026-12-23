@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
@@ -101,6 +102,12 @@ final class GuardedBody implements Body {
     public Action fill(Cell c, List<SlotItem> slots) {
         Action no = refused("fill");
         return no != null ? no : plain.get().fill(c, slots);
+    }
+
+    @Override
+    public Action write(Cell c, boolean front, SignText text) {
+        Action no = refused("write");
+        return no != null ? no : plain.get().write(c, front, text);
     }
 
     @Override

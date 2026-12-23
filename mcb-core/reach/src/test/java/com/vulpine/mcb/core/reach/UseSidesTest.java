@@ -1,0 +1,52 @@
+package com.vulpine.mcb.core.reach;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Goal.Purpose;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.MemoryWorld;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+
+/** Blocks a click does different things on from different sides: signs, and shelves with their slots in front. */
+class UseSidesTest {
+    private static final Cell AT = new Cell(0, 64, 0);
+    private static final Vec SOUTH = new Vec(0.5, 65.62, 2.5), NORTH = new Vec(0.5, 65.62, -1.5), EAST = new Vec(2.5, 65.62, 0.5), WEST = new Vec(-1.5, 65.62, 0.5);
+
+    private static String from(String state, Vec eye, Purpose purpose) {
+        var world = new MemoryWorld().fill(new Box(new Cell(-5, 60, -5), new Cell(5, 70, 5)), "minecraft:air").set(AT, state);
+        return new ReachCheck(ReachFixtures.world(world)).check(eye, new Goal.Reach(AT, purpose, null, Set.of()), Set.of()).reason();
+    }
+
+    private static void sides(String state, Vec front, Vec back) {
+        assertEquals(from(state, front, Purpose.USE), from(state, front, Purpose.USE_FRONT), "from before " + state);
+        assertEquals("no_line_of_sight", from(state, back, Purpose.USE_FRONT), "from behind " + state);
+        assertEquals(from(state, back, Purpose.USE), from(state, back, Purpose.USE_BACK), "the back from behind " + state);
+        assertEquals("no_line_of_sight", from(state, front, Purpose.USE_BACK), "the back from before " + state);
+    }
+
+    @Test
+    void aSignIsReadFromTheSideItsWordsAreOn() {
+        sides("minecraft:oak_sign[rotation=0,waterlogged=false]", SOUTH, NORTH);
+        sides("minecraft:oak_sign[rotation=4,waterlogged=false]", WEST, EAST);
+        sides("minecraft:spruce_hanging_sign[attached=false,rotation=8,waterlogged=false]", NORTH, SOUTH);
+        sides("minecraft:oak_wall_sign[facing=east,waterlogged=false]", EAST, WEST);
+        sides("minecraft:oak_wall_hanging_sign[facing=north,waterlogged=false]", NORTH, SOUTH);
+    }
+
+    @Test
+    void besideASignNeitherSideIsSure() {
+        String sign = "minecraft:oak_sign[rotation=0,waterlogged=false]";
+        assertEquals("no_line_of_sight", from(sign, EAST, Purpose.USE_FRONT));
+        assertEquals("no_line_of_sight", from(sign, EAST, Purpose.USE_BACK));
+    }
+
+    @Test
+    void aShelfIsUsedFromItsFront() {
+        String shelf = "minecraft:chiseled_bookshelf[facing=south]";
+        assertEquals(from("minecraft:stone", SOUTH, Purpose.USE), from(shelf, SOUTH, Purpose.USE));
+        assertEquals("no_line_of_sight", from(shelf, NORTH, Purpose.USE));
+    }
+}

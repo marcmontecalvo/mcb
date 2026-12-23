@@ -1,10 +1,12 @@
 package com.vulpine.mcb.core.build.order;
 
 import com.vulpine.mcb.core.build.BuildBoard;
+import com.vulpine.mcb.core.build.BuildTask.Writing;
 import com.vulpine.mcb.core.build.Contents;
 import com.vulpine.mcb.core.build.order.FillCell.Status;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
@@ -15,9 +17,9 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Which containers of the template are to be filled now, and with what. A chest or barrel is filled as soon as the
- * structure stands, with the details. A hopper, and what stands over one, is filled when nothing else can be done:
- * until its redstone holds it, what goes in runs straight through (a storage hall's item filters).
+ * Which containers of the template are to be filled now and with what, and which signs written. A chest, a barrel or a
+ * sign has its turn as soon as the structure stands, with the details. A hopper, and what stands over one, is filled
+ * when nothing else can be done: until its redstone holds it, what goes in runs straight through (a storage hall's item filters).
  */
 final class FillRules {
     /** The most slots one task fills: a chest of 27 kinds is brought in loads a body can carry beside its blocks. */
@@ -45,20 +47,29 @@ final class FillRules {
         List<FillCell> fills = new ArrayList<>();
         Map<String, Integer> bill = new LinkedHashMap<>(), held = new LinkedHashMap<>();
         for (Cell c : contents.open()) {
-            List<SlotItem> left = contents.left(c);
+            SignText sign = contents.sign(c);
             boolean known = contents.known(c), aside = deferred.contains(c) || givenUp.contains(c);
-            // what stands there already may be full: nothing is fetched for it before somebody has looked
+            // what stands there already may be full, or say it all: nothing is fetched for it before somebody has looked
             boolean stands = board.verdict(c) == Verdict.OK;
-            if (known || !stands) SlotItem.cost(left).forEach((item, n) -> (aside ? held : bill).merge(item, n, Integer::sum));
+            if (known || !stands) contents.cost(c).forEach((item, n) -> (aside ? held : bill).merge(item, n, Integer::sum));
             if (!stands) continue;
-            List<SlotItem> load = known ? load(left, stock) : List.of();
+            List<SlotItem> load = known ? load(contents.left(c), stock) : List.of();
+            Writing writing = sign == null ? null : writing(sign, known ? contents.says(c) : null);
+            Map<String, Integer> cost = !known ? Map.of() : sign == null ? SlotItem.cost(load) : sign.cost(writing.front(), contents.says(c));
+            boolean none = known && (sign == null ? load.isEmpty()
+                : cost.entrySet().stream().anyMatch(e -> stock.count(e.getKey()) < e.getValue()));
             Status status = aside ? Status.DEFERRED
                 : structure || busy && runsOut(board, c) ? Status.WAITS
-                : known && load.isEmpty() ? Status.SHORT : Status.READY;
-            fills.add(new FillCell(c, load, facts.zone[board.index(c)], status));
+                : none ? Status.SHORT : Status.READY;
+            fills.add(new FillCell(c, load, writing, cost, facts.zone[board.index(c)], status));
         }
         fills.sort(Comparator.comparing((FillCell f) -> !hopper(board, f.cell())).thenComparingInt(f -> f.cell().y()));
         return new Fills(fills, bill, held);
+    }
+
+    /** The next side of a sign that says {@code now}; a look when nobody knows what it says (null). */
+    private static Writing writing(SignText wanted, SignText now) {
+        return now == null ? new Writing(true, null) : new Writing(wanted.nextIsFront(now), wanted);
     }
 
     /** The first slots the stock can fill, all of them together. */

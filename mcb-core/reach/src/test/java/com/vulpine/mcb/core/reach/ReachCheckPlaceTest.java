@@ -291,10 +291,28 @@ class ReachCheckPlaceTest {
     }
 
     @Test
-    void aStandingSignTakesOnlyTheRotationsTheCardinalYawsMake() {
-        var w = flat();
-        assertTrue(place(w, AHEAD, "minecraft:oak_sign[rotation=4,waterlogged=false]").ok());
-        assertEquals("state_unreachable", place(w, AHEAD, "minecraft:oak_sign[rotation=3,waterlogged=false]").reason());
+    void aStandingSignOrHeadTakesEverySixteenthOfATurn() {
+        for (int r = 0; r < 16; r++) {
+            assertTrue(place(flat(), AHEAD, "minecraft:oak_sign[rotation=" + r + ",waterlogged=false]").ok(), "sign " + r);
+            assertTrue(place(flat(), AHEAD, "minecraft:skeleton_skull[powered=false,rotation=" + r + "]").ok(), "skull " + r);
+        }
+    }
+
+    @Test
+    void aHangingSignOnTwoChainsTakesAClickThatIsNotSneaking() {
+        Cell high = new Cell(0, 66, 2);
+        var w = flat().set(new Cell(0, 67, 2), "minecraft:stone");
+        assertFalse(place(w, high, "minecraft:oak_hanging_sign[attached=false,rotation=4,waterlogged=false]").click().sneak());
+        assertTrue(place(w, high, "minecraft:oak_hanging_sign[attached=true,rotation=3,waterlogged=false]").click().sneak());
+        assertEquals("state_unreachable", place(w, high, "minecraft:oak_hanging_sign[attached=false,rotation=3,waterlogged=false]").reason());
+    }
+
+    @Test
+    void aHangingSignOnAWallFacesAlongIt() {
+        Cell high = new Cell(0, 65, 2);
+        var w = flat().set(new Cell(0, 65, 3), "minecraft:stone");
+        assertTrue(place(w, high, "minecraft:oak_wall_hanging_sign[facing=east,waterlogged=false]").ok());
+        assertEquals("state_unreachable", place(w, high, "minecraft:oak_wall_hanging_sign[facing=north,waterlogged=false]").reason());
     }
 
     // ---- what can exist there

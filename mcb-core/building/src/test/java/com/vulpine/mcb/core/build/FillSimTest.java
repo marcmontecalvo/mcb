@@ -6,6 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
+import com.vulpine.mcb.core.item.SignText;
+import com.vulpine.mcb.core.item.SignText.Side;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.sim.SimWorld;
@@ -85,6 +87,28 @@ class FillSimTest {
         SimBuild b = build(1, Map.of(PLANKS, 26, "minecraft:barrel", 1, DIRT, 5, "minecraft:scaffolding", 16));
         done(b);
         cells.forEach((c, s) -> assertEquals(s.replaceAll("\\[.*", ""), world.state(c).replaceAll("\\[.*", ""), c.text()));
+    }
+
+    @Test
+    void signsSayWhatTheBuildHasThemSayOnBothSides() {
+        Side ores = new Side(List.of("", "Ores"), "orange", true), exit = new Side(List.of("Exit"), "black", false);
+        Map<Cell, SignText> says = Map.of(BOX, new SignText(ores, exit, true), FUNNEL, new SignText(exit, null, true),
+            SHELF, new SignText(null, ores, false), new Cell(8, 66, 2), new SignText(ores, null, false));
+        says.forEach((c, text) -> {
+            cells.put(c, c.y() == 66 ? "minecraft:oak_wall_sign[facing=north,waterlogged=false]" : "minecraft:oak_sign[rotation=6,waterlogged=false]");
+            data.put(c, new CellData(List.of(), null, text));
+        });
+        cells.put(new Cell(8, 65, 3), PLANKS);
+        cells.put(new Cell(8, 66, 3), PLANKS);
+        SimBuild b = build(2, Map.of(PLANKS, 2, "minecraft:oak_sign", 4, "minecraft:orange_dye", 3, "minecraft:glow_ink_sac", 3, "minecraft:honeycomb", 2));
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        says.forEach((c, text) -> assertEquals(text, world.sign(c), c.text()));
+        assertEquals(Map.of(), world.container(STORE).orElseThrow().contents(), "each dye, ink and comb went where it belongs");
+        SimBuild again = new SimBuild(world, BuildRig.template(cells, data), BuildOptions.defaults(), List.of(STORE));
+        again.add("c", new Cell(-6, 65, 2), Map.of());
+        again.start();
+        again.run(2000);
+        assertEquals(JobStatus.DONE, again.job.status(), "a second job only reads them: " + again.job.snapshot());
     }
 
     @Test

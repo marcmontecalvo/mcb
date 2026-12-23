@@ -11,6 +11,8 @@ import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.Facts;
+import com.vulpine.mcb.core.item.SignText;
+import com.vulpine.mcb.core.item.SignText.Side;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -72,7 +74,7 @@ class FillRulesTest {
         assertEquals(10, before.remaining().get(DIRT));
         world.set(BOX, CHEST);
         Plan p = plan();
-        assertEquals(new FillCell(BOX, List.of(new SlotItem(2, DIRT, 10)), fill(p, BOX).zone(), Status.READY), fill(p, BOX));
+        assertEquals(new FillCell(BOX, List.of(new SlotItem(2, DIRT, 10)), null, Map.of(DIRT, 10), fill(p, BOX).zone(), Status.READY), fill(p, BOX));
         assertFalse(p.finished());
         BuildTask t = tasks(p).getFirst();
         assertEquals(Map.of(DIRT, 10), t.cost());
@@ -80,6 +82,48 @@ class FillRulesTest {
         board.inside(BOX, List.of(new SlotItem(2, DIRT, 10)));
         assertTrue(plan().finished());
         assertTrue(plan().remaining().isEmpty());
+    }
+
+    @Test
+    void aSignIsWrittenSideBySideAndWaxedLast() {
+        Side ores = new Side(List.of("", "Ores"), "orange", true), exit = new Side(List.of("Exit"), "black", false);
+        SignText wanted = new SignText(ores, exit, true);
+        sign(wanted);
+        assertEquals(Map.of("minecraft:orange_dye", 1, "minecraft:glow_ink_sac", 1, "minecraft:honeycomb", 1), signItems(plan().remaining()));
+        world.set(BOX, SIGN);
+        BuildTask t = tasks(plan()).getFirst();
+        assertEquals(new BuildTask.Writing(true, wanted), t.sign());
+        assertEquals(Map.of("minecraft:orange_dye", 1, "minecraft:glow_ink_sac", 1), t.cost());
+        board.says(BOX, new SignText(ores, null, false));
+        t = tasks(plan()).getFirst();
+        assertEquals(new BuildTask.Writing(false, wanted), t.sign());
+        assertEquals(Map.of("minecraft:honeycomb", 1), t.cost());
+        board.says(BOX, wanted);
+        assertTrue(plan().finished());
+    }
+
+    @Test
+    void aSignThatStoodAlreadyIsReadFirstAndOneWithoutItsDyeWaits() {
+        world.set(BOX, SIGN);
+        sign(new SignText(new Side(List.of("Ores"), "lime", false), null, false));
+        assertEquals(new BuildTask.Writing(true, null), tasks(plan()).getFirst().sign());
+        board.says(BOX, SignText.BLANK);
+        assertEquals(Status.SHORT, fill(plan(), BOX).status());
+        assertEquals(Map.of("minecraft:lime_dye", 1), plan().shortfall());
+    }
+
+    static final String SIGN = "minecraft:oak_sign[rotation=0,waterlogged=false]";
+
+    void sign(SignText text) {
+        cells.put(BOX, SIGN);
+        data.put(BOX, new CellData(List.of(), null, text));
+        stock.putAll(Map.of("minecraft:oak_sign", 1, "minecraft:orange_dye", 1, "minecraft:glow_ink_sac", 1, "minecraft:honeycomb", 1));
+    }
+
+    static Map<String, Integer> signItems(Map<String, Integer> bill) {
+        Map<String, Integer> out = new HashMap<>(bill);
+        out.remove("minecraft:oak_sign");
+        return out;
     }
 
     @Test

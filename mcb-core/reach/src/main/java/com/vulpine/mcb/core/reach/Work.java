@@ -19,6 +19,9 @@ public record Work(Cell cell, Goal.Purpose purpose, String state) {
 
     public static Work use(Cell c) { return new Work(c, Goal.Purpose.USE, null); }
 
+    /** A sign's front or back, from that side of it. */
+    public static Work useSide(Cell c, boolean front) { return new Work(c, front ? Goal.Purpose.USE_FRONT : Goal.Purpose.USE_BACK, null); }
+
     /** As a goal with nothing avoided. */
     public Goal.Reach goal() {
         return new Goal.Reach(cell, purpose, state, java.util.Set.of());

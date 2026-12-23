@@ -987,8 +987,9 @@ final class Worker implements Route {
                 action = body.useBlock(t.cell(), t.item());
             }
             case FILL -> {
-                op = "fill";
-                action = body.fill(t.cell(), t.slots());
+                op = t.sign() == null ? "fill" : "write";
+                action = t.sign() == null ? body.fill(t.cell(), t.slots())
+                    : body.write(t.cell(), t.sign().front(), t.sign().text());
             }
         }
         stats.state = "working";

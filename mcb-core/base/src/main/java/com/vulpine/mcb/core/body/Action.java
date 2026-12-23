@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.body;
 
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
@@ -100,6 +101,11 @@ public interface Action {
 
     /** For a fill that got to see into the block, what each slot holds after it, done or failed; empty otherwise. */
     default Optional<List<SlotItem>> inside() {
+        return Optional.empty();
+    }
+
+    /** For a write that got to the sign, what it says after it, done or failed; empty otherwise. */
+    default Optional<SignText> sign() {
         return Optional.empty();
     }
 

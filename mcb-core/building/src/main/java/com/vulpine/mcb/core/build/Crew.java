@@ -976,7 +976,7 @@ final class Crew {
      */
     Set<String> unbuilt() {
         Set<String> out = new HashSet<>();
-        for (Cell c : board.contents().open()) board.contents().left(c).forEach(s -> out.add(s.key()));
+        for (Cell c : board.contents().open()) out.addAll(board.contents().cost(c).keySet());
         board.template().cells().forEach((c, state) -> {
             if (board.verdict(c) == Verdict.OK) return;
             out.addAll(Materials.uses(state, board.facts()));

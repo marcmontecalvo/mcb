@@ -101,7 +101,7 @@ public final class BuildOrder {
     private static boolean fills(Plan plan, List<BuildTask> tasks) {
         int rank = plan.places().size() + plan.uses().size() + plan.pours().size() + plan.scoops().size(), before = tasks.size();
         for (FillCell f : plan.fills()) {
-            if (f.status() == FillCell.Status.READY) tasks.add(BuildTask.fill(f.cell(), f.slots(), f.zone(), rank++));
+            if (f.status() == FillCell.Status.READY) tasks.add(BuildTask.fill(f, rank++));
         }
         return tasks.size() > before;
     }

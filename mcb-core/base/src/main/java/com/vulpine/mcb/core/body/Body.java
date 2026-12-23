@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.body;
 
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
@@ -111,6 +112,15 @@ public interface Body {
      */
     default Action fill(Cell c, List<SlotItem> slots) {
         return ActionHandle.failed("not_supported", "this body fills no slots");
+    }
+
+    /**
+     * Makes one side of the sign say what {@code text} has for it, words, dye and glow, and waxes the sign when
+     * {@code text} wants that and has no more to change. The body stands on that side. With a null text it only
+     * looks. The settled action's {@link Action#sign()} is what the sign says after, also when it failed part way.
+     */
+    default Action write(Cell c, boolean front, SignText text) {
+        return ActionHandle.failed("not_supported", "this body writes no signs");
     }
 
     /** One visit to a furnace-like block; the settled action's furnace() is what it holds after. */

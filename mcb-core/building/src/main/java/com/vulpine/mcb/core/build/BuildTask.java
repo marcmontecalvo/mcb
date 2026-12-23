@@ -1,6 +1,8 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.build.order.FillCell;
 import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
@@ -20,21 +22,25 @@ import java.util.Map;
  *                  stands, with nothing pending below it in its column
  * @param permanent a SCAFFOLD that stays (dirt filling water under a block), never taken back in cleanup
  * @param slots     what goes into the slots of the container in the cell (FILL); empty when a body is only to look
+ * @param sign      for a FILL of a sign, the side to write; null otherwise
  */
 public record BuildTask(Kind kind, Cell cell, String state, String item, Map<String, Integer> cost, Zone zone,
                         boolean reachOnly, int baseRank, boolean structure, boolean detail, boolean door,
-                        boolean permanent, List<SlotItem> slots) {
+                        boolean permanent, List<SlotItem> slots, Writing sign) {
     public enum Kind { BREAK, PLACE, USE, SCAFFOLD, FILL }
+
+    /** One side of a sign to write so that the sign gets nearer to {@code text}; a null text: only read it. */
+    public record Writing(boolean front, SignText text) {}
 
     /** Any task but a FILL. */
     public BuildTask(Kind kind, Cell cell, String state, String item, Map<String, Integer> cost, Zone zone,
                      boolean reachOnly, int baseRank, boolean structure, boolean detail, boolean door, boolean permanent) {
-        this(kind, cell, state, item, cost, zone, reachOnly, baseRank, structure, detail, door, permanent, List.of());
+        this(kind, cell, state, item, cost, zone, reachOnly, baseRank, structure, detail, door, permanent, List.of(), null);
     }
 
-    /** Items go into the container in the cell: a detail, done when the structure stands. */
-    public static BuildTask fill(Cell cell, List<SlotItem> slots, Zone zone, int baseRank) {
-        return new BuildTask(Kind.FILL, cell, null, null, SlotItem.cost(slots), zone, false, baseRank, false, true, false, false, slots);
+    /** Items go into the container in the cell, or words onto the sign: a detail, done when the structure stands. */
+    public static BuildTask fill(FillCell f, int baseRank) {
+        return new BuildTask(Kind.FILL, f.cell(), null, null, f.cost(), f.zone(), false, baseRank, false, true, false, false, f.slots(), f.sign());
     }
 
     /** The empty bucket: what a pour leaves in hand, and what fetches the next one from a source. */

@@ -107,9 +107,9 @@ final class BodyBuild {
         BlockHitResult chosen = null;
         float chosenYaw = 0, chosenPitch = 0;
         boolean chosenSneak = true;
-        // Scaffolding is the one block whose item reads the sneak key: a click on the side of a column
-        // goes to the top of the column only when not sneaking (ScaffoldingBlockItem.updatePlacementContext).
-        boolean[] sneaks = blockItem.getBlock() == Blocks.SCAFFOLDING ? new boolean[] {true, false} : new boolean[] {true};
+        // A click on the side of a column of scaffolding goes to the top of the column only when not sneaking
+        // (ScaffoldingBlockItem.updatePlacementContext).
+        boolean[] sneaks = PlacementLogic.sneaks(target);
         Vec3 eye = player.getEyePosition();
         // Blocks to click and the faces to click them on: each neighbour of the cell, on the face toward it.
         var sources = new ArrayList<Source>();
@@ -134,7 +134,7 @@ final class BodyBuild {
         var there = level.getBlockState(pos);
         if (!doubleSlab && !there.is(block) && !there.getShape(level, pos, CollisionContext.of(player)).isEmpty())
             sources.add(new Source(pos, List.of(Direction.values())));
-        if (sneaks.length > 1) {
+        if (blockItem.getBlock() == Blocks.SCAFFOLDING) {
             // A column of scaffolding is extended by clicking its side (not sneaking): the top face
             // is above the eye of a body standing beside a tall column.
             for (BlockPos c = pos.below(); level.getBlockState(c).is(Blocks.SCAFFOLDING); c = c.below())
@@ -168,8 +168,7 @@ final class BodyBuild {
             for (BlockHitResult hit : found) {
                 Vec3 at = hit.getLocation();
                 float pitch = PlacementLogic.pitchTo(at.x - eye.x, at.y - eye.y, at.z - eye.z);
-                for (String facing : PlacementLogic.yawOrder(target)) {
-                    float yaw = PlacementLogic.yawFor(facing);
+                for (float yaw : PlacementLogic.yaws(target)) {
                     aim(player, yaw, pitch);
                     for (boolean sneak : sneaks) {
                         player.setShiftKeyDown(sneak);

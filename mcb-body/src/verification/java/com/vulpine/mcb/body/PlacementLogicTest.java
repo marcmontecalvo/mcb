@@ -48,6 +48,15 @@ public final class PlacementLogicTest {
         check(order.size() == 4 && order.get(0).equals("north") && order.get(1).equals("south"), "yaw order " + order);
         check(PlacementLogic.yawOrder(PlacementLogic.parse("minecraft:stone")).size() == 4, "default yaw order");
 
+        check(PlacementLogic.yaws(target).equals(java.util.List.of(180f, 0f, -90f, 90f)), "yaws of a facing " + PlacementLogic.yaws(target));
+        for (int r = 0; r < 16; r++) {
+            var yaws = PlacementLogic.yaws(PlacementLogic.parse("minecraft:oak_sign[rotation=" + r + "]"));
+            check(((yaws.get(0) + 540) % 360) == r * 22.5f && ((yaws.get(1) + 360) % 360) == r * 22.5f, "yaws of rotation " + r + " " + yaws);
+        }
+        check(PlacementLogic.sneaks(PlacementLogic.parse("minecraft:oak_hanging_sign[attached=false,rotation=4]")).length == 2
+                && PlacementLogic.sneaks(PlacementLogic.parse("minecraft:oak_hanging_sign[attached=true,rotation=4]")).length == 1
+                && PlacementLogic.sneaks(PlacementLogic.parse("minecraft:scaffolding")).length == 2, "who reads the sneak key");
+
         check(PlacementLogic.HIT_OFFSETS.length == 19 && PlacementLogic.HIT_OFFSETS[0][0] == 0, "hit grid");
         for (String face : new String[] {"up", "down", "north", "south", "east", "west"}) {
             double[] centre = PlacementLogic.facePoint(face, 0, 0);

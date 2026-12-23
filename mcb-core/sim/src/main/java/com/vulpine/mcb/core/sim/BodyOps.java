@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.item.RecipeTable;
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.Vec;
@@ -195,6 +196,46 @@ final class BodyOps {
         if (failure != null) b.sim().metrics().failed(b.id(), failure);
         action.filled(failure, "filled " + slots.size() + " slots at " + c.text(), box.bySlot());
         return action;
+    }
+
+    static ActionHandle write(SimBody b, Cell c, boolean front, SignText text) {
+        SimWorld world = b.sim().world();
+        String state = world.state(c);
+        if (state == null || !BlockState.name(state).endsWith("_sign")) return b.refuse(SimReasons.NOT_A_SIGN, "no sign at " + c.text());
+        String why = reach(b, c, text == null ? Goal.Purpose.USE : front ? Goal.Purpose.USE_FRONT : Goal.Purpose.USE_BACK);
+        if (why != null) return b.refuse(why, "cannot reach that side of the sign at " + c.text());
+        String failure = text == null ? null : write(b, world, c, front, text);
+        ActionHandle action = new ActionHandle();
+        if (failure != null) b.sim().metrics().failed(b.id(), failure);
+        action.wrote(failure, "sign at " + c.text(), world.sign(c));
+        return action;
+    }
+
+    /** The words, then dye and ink on them, then the wax that ends it: the reason it stopped short, or null. */
+    private static String write(SimBody b, SimWorld world, Cell c, boolean front, SignText text) {
+        SignText now = world.sign(c);
+        SignText.Side wanted = text.side(front), is = now.side(front);
+        if (!text.has(front, now)) {
+            if (now.waxed()) return SimReasons.WAXED;
+            String color = is == null ? "black" : is.color();
+            boolean glow = is != null && is.glow();
+            world.sign(c, now.with(front, new SignText.Side(wanted.lines(), color, glow)));
+            if (!color.equals(wanted.color())) {
+                if (!spend(b, "minecraft:" + wanted.color() + "_dye")) return SimReasons.MISSING_ITEM;
+                world.sign(c, now.with(front, new SignText.Side(wanted.lines(), wanted.color(), glow)));
+            }
+            if (glow != wanted.glow() && !spend(b, wanted.glow() ? "minecraft:glow_ink_sac" : "minecraft:ink_sac")) return SimReasons.MISSING_ITEM;
+            world.sign(c, now.with(front, wanted));
+        }
+        if (text.in(world.sign(c)) || !text.has(!front, now)) return null;
+        if (!spend(b, "minecraft:honeycomb")) return SimReasons.MISSING_ITEM;
+        world.sign(c, world.sign(c).wax());
+        return null;
+    }
+
+    /** Uses up one of the item; a creative body has it anyway. */
+    private static boolean spend(SimBody b, String item) {
+        return b.creative() || b.items().remove(item, 1);
     }
 
     static ActionHandle furnace(SimBody b, Cell c, FurnaceOrder order) {

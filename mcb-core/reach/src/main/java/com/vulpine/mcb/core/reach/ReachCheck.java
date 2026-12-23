@@ -69,6 +69,13 @@ public final class ReachCheck {
         return nearestHit(eye, target, front(state));
     }
 
+    /** The same for one side of a sign: only from that side of it. */
+    private Verdict useSide(Vec eye, Cell target, boolean front) {
+        String state = world.state(target);
+        boolean there = state != null && !BlockState.isAir(state) && !world.blocks().liquid(state);
+        return there && !SignSides.sees(front, state, eye, target) ? Verdict.no("no_line_of_sight") : useFrom(eye, target);
+    }
+
     /** The only face a click on this block does anything on; null when any will do. */
     private static Face front(String state) {
         String name = BlockState.name(state);
@@ -166,6 +173,8 @@ public final class ReachCheck {
         return switch (goal.purpose()) {
             case BREAK -> breakFrom(eye, goal.target());
             case USE -> useFrom(eye, goal.target());
+            case USE_FRONT -> useSide(eye, goal.target(), true);
+            case USE_BACK -> useSide(eye, goal.target(), false);
             case PLACE -> placeFrom(eye, goal.target(), goal.state(), sources);
         };
     }

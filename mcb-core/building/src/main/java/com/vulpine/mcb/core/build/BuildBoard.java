@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -98,7 +99,12 @@ public final class BuildBoard implements WorldChanges {
         if (contents.saw(c, slots)) changes.add(++version, c);
     }
 
-    /** The cell is as the template has it, what goes into its slots too. */
+    /** A body read the sign there, or wrote on it: this is what it says now. */
+    public void says(Cell c, SignText now) {
+        if (contents.read(c, now)) changes.add(++version, c);
+    }
+
+    /** The cell is as the template has it, what goes into its slots or stands on it too. */
     public boolean done(Cell c) {
         return verdict(c) == Verdict.OK && contents.done(c);
     }

@@ -1,9 +1,11 @@
 package com.vulpine.mcb.core.build.rules;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
@@ -68,9 +70,9 @@ class TemplateTest {
         CellData chest = t.data().get(o), sign = t.data().get(o.offset(1, 0, 0));
         assertEquals(List.of(new SlotItem(0, NAMED, 1), new SlotItem(3, "minecraft:dirt", 64)), chest.slots());
         assertEquals(NAMED, chest.item());
-        assertTrue(chest.signCost().isEmpty());
+        assertNull(chest.sign());
         assertEquals(List.of("A", "", "", ""), sign.sign().front().lines());
-        assertEquals(Map.of("minecraft:red_dye", 1, "minecraft:glow_ink_sac", 1, "minecraft:honeycomb", 1), sign.signCost());
+        assertEquals(Map.of("minecraft:red_dye", 1, "minecraft:glow_ink_sac", 1, "minecraft:honeycomb", 1), sign.sign().cost(SignText.BLANK));
         assertEquals(chest, Template.parse(withData(DATA), o, 180, false).data().get(o.offset(1, 0, 0)));
         assertEquals(chest, Template.parse(withData(DATA), o, 0, true).data().get(o.offset(1, 0, 0)));
         assertEquals(sign, Template.parse(withData(DATA), o, 90, false).data().get(o.offset(0, 0, 1)));

@@ -26,6 +26,14 @@ final class Edits {
         return use.scoop() || (use.bucket() ? after != Verdict.POUR : after == Verdict.OK);
     }
 
+    /** Whether all this fill or write was for is in the slots, or on the sign, after it. */
+    private static boolean landed(BuildTask fill, Action a) {
+        BuildTask.Writing w = fill.sign();
+        if (w == null) return fill.slots().stream().allMatch(s -> s.in(a.inside().orElse(List.of())));
+        if (w.text() == null) return a.sign().isPresent();
+        return a.sign().filter(now -> w.text().has(w.front(), now) && w.text().cost(w.front(), now).isEmpty()).isPresent();
+    }
+
     /** Counts the edit; a failed one first asks the board whether the cell is done anyway. */
     static Outcome settle(Crew crew, WorkerStats stats, WayOut wayOut, Body body, String id, BuildTask task, Action a,
                           boolean ok, long tick) {
@@ -39,10 +47,11 @@ final class Edits {
         boolean fill = task.kind() == BuildTask.Kind.FILL;
         // what went in before it failed is in
         if (fill) a.inside().ifPresent(slots -> crew.board.inside(c, slots));
+        if (fill) a.sign().ifPresent(now -> crew.board.says(c, now));
         int index = crew.board.index(c);
         boolean noEffect = ok && task.kind() == BuildTask.Kind.USE && index >= 0 && !took(task,
             States.classify(crew.board.target(index), crew.board.world().state(c), false))
-            || ok && fill && !task.slots().stream().allMatch(s -> s.in(a.inside().orElse(List.of())));
+            || ok && fill && !landed(task, a);
         if (ok && !noEffect) {
             switch (task.kind()) {
                 case PLACE, SCAFFOLD -> stats.placed();

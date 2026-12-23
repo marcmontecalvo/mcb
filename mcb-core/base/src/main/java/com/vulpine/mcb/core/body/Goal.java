@@ -46,7 +46,8 @@ public sealed interface Goal {
         }
     }
 
-    enum Purpose { BREAK, PLACE, USE }
+    /** USE_FRONT and USE_BACK are for a block that has two sides, a sign: used by a body standing on that side of it. */
+    enum Purpose { BREAK, PLACE, USE, USE_FRONT, USE_BACK }
 
     /**
      * Stand anywhere from which {@code target} can be broken, placed against or used. The

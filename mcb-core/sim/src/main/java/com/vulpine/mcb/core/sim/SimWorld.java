@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.sim;
 
 import com.vulpine.mcb.core.item.BoxSlots;
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
@@ -58,6 +59,8 @@ public final class SimWorld implements WorldView, WorldFeed {
     private final Map<Cell, SimFurnace> furnaces = new TreeMap<>();
     /** The slots of the other blocks a hand fills (hoppers, bookshelves...): nobody stores or takes anything there. */
     private final Map<Cell, SimInventory> fixtures = new HashMap<>();
+    /** The signs something is written on. */
+    private final Map<Cell, SignText> signs = new HashMap<>();
     private final List<WorldChanges> listeners = new ArrayList<>();
     private final TreeSet<Cell> unsettled = new TreeSet<>(BOTTOM_UP);
     private final Box loaded;
@@ -228,6 +231,7 @@ public final class SimWorld implements WorldView, WorldFeed {
     /** A block that holds items and is taken out of the world drops them (a shulker box takes them along). */
     private void spill(Cell c, String was) {
         SimInventory chest = containers.remove(c), fixture = fixtures.remove(c);
+        signs.remove(c);
         SimFurnace furnace = furnaces.remove(c);
         if (dropMode != DropMode.ENTITIES) return;
         if (chest != null && !BlockState.name(was).endsWith("shulker_box")) drops.spill(physics(), c, chest);
@@ -303,6 +307,15 @@ public final class SimWorld implements WorldView, WorldFeed {
     /** The furnace, smoker or blast furnace at {@code c}, if the block there is one. */
     public Optional<SimFurnace> furnace(Cell c) {
         return Optional.ofNullable(furnaces.get(c));
+    }
+
+    /** What is written there; {@link SignText#BLANK} for a new sign and for anything else. */
+    public SignText sign(Cell c) {
+        return signs.getOrDefault(c, SignText.BLANK);
+    }
+
+    void sign(Cell c, SignText says) {
+        signs.put(c, says);
     }
 
     /** What each slot of the block holds, by slot; empty for one that has none. */

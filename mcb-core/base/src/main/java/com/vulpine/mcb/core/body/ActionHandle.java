@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.body;
 
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
@@ -20,6 +21,7 @@ public final class ActionHandle implements Action {
     private Map<String, Integer> items = Map.of();
     private Map<String, Integer> moved = Map.of();
     private Optional<List<SlotItem>> inside = Optional.empty();
+    private Optional<SignText> sign = Optional.empty();
     private Optional<FurnaceState> furnace = Optional.empty();
     private Optional<FightReport> fight = Optional.empty();
     private Optional<EscapeReport> escape = Optional.empty();
@@ -114,6 +116,13 @@ public final class ActionHandle implements Action {
         this.inside = Optional.of(List.copyOf(inside));
     }
 
+    /** Settles a write (null reason: done). What the sign says is kept even when a later step failed. */
+    public void wrote(String reason, String detail, SignText now) {
+        if (reason == null) done(detail);
+        else fail(reason, detail);
+        this.sign = Optional.of(now);
+    }
+
     /** The walk broke this cell, which was {@code was}; the first state given for a cell is kept. */
     public void broke(Cell cell, String was) {
         broken.putIfAbsent(cell, was);
@@ -138,6 +147,7 @@ public final class ActionHandle implements Action {
     @Override public Map<String, Integer> items() { return items; }
     @Override public Map<String, Integer> moved() { return moved; }
     @Override public Optional<List<SlotItem>> inside() { return inside; }
+    @Override public Optional<SignText> sign() { return sign; }
     @Override public Optional<FurnaceState> furnace() { return furnace; }
     @Override public Optional<FightReport> fight() { return fight; }
     @Override public Optional<EscapeReport> escape() { return escape; }

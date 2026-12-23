@@ -16,6 +16,7 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.nav.GoToAction;
 import com.vulpine.mcb.core.nav.NavFacts;
@@ -269,6 +270,8 @@ public final class SimBody implements Body {
     }
 
     @Override public Action fill(Cell c, List<SlotItem> slots) { return instant(() -> BodyOps.fill(this, c, slots)); }
+
+    @Override public Action write(Cell c, boolean front, SignText text) { return instant(() -> BodyOps.write(this, c, front, text)); }
 
     @Override public Action craft(String recipe, int times, Cell table) { return instant(() -> BodyOps.craft(this, recipe, times, table)); }
     @Override public Action craft(String recipe, int times, Cell table, Map<String, Integer> uses) { return instant(() -> BodyOps.craft(this, recipe, times, table, uses)); }
