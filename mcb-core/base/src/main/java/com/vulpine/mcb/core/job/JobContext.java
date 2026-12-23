@@ -27,6 +27,9 @@ public interface JobContext {
     /** Reports every block change in {@code box} until the job ends; the hub closes it. */
     void watch(Box box, WorldChanges changes);
 
+    /** Keeps the chunks of {@code box} loaded until the job ends: a site can be wider than its bodies see. They load over the next ticks. */
+    default void hold(Box box) { }
+
     /** The hub running the job: its events, membership and claims. */
     JobHub hub();
 }

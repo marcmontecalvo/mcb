@@ -19,7 +19,12 @@ public interface WorldFeed {
     /** Reports every block change in {@code box}, within one tick, until the watch is closed. */
     Watch watch(Box box, WorldChanges changes);
 
-    /** An open watch. */
+    /** Keeps the chunks of {@code box} loaded, far from every player too, until it is closed. A world that is always there does nothing. */
+    default Watch hold(Box box) {
+        return () -> { };
+    }
+
+    /** An open watch, or a hold. */
     @FunctionalInterface
     interface Watch extends AutoCloseable {
         @Override

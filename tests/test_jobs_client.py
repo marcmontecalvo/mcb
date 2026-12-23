@@ -294,6 +294,51 @@ def test_region_dump_with_no_parts_and_no_optionals(server):
     assert "containers" not in sent and "dimension" not in sent
 
 
+def test_a_wide_box_is_cut_into_dumps_the_server_takes():
+    box = [[-5, -68, 3], [165, -17, 146]]
+    parts = jobs_client.dump_boxes(box)
+    size = [[b - a + 1 for a, b in zip(low, high, strict=True)] for low, high in parts]
+    volumes = [x * y * z for x, y, z in size]
+    assert max(volumes) <= jobs_client.DUMP_CELLS and len(parts) > 1
+    assert sum(volumes) == 171 * 52 * 144  # every cell once: none left out
+    assert parts[0][0] == box[0] and parts[-1][1] == box[1]
+    assert jobs_client.dump_boxes([[0, 0, 0], [1, 1, 1]]) == [[[0, 0, 0], [1, 1, 1]]]
+
+
+def test_a_wide_region_dump_joins_its_parts(server, monkeypatch):
+    def reply(p):
+        (x0, y, z), (x1, _, _) = p["box"]
+        cells = [[x, y, z, "s"] for x in range(x0, x1 + 1)] + [[9, 9, 9, "chest"]]
+        if x0:
+            cells.pop()
+        return [
+            ("region_dump_part", {"part": 0, "parts": 1, "cells": cells}),
+            (
+                "region_dump_done",
+                {
+                    "box": p["box"],
+                    "dimension": "minecraft:overworld",
+                    "parts": 1,
+                    "cells": len(cells),
+                    "unloaded": 1,
+                    "containers": [],
+                },
+            ),
+        ]
+
+    server.replies["region_dump"] = reply
+    monkeypatch.setattr(jobs_client, "DUMP_CELLS", 4)
+    monkeypatch.setattr(jobs_client.dump_boxes, "__defaults__", (4,))
+    box = [[0, 0, 0], [7, 0, 0]]
+    got = jobs_client.region_dump(server.bridge, box, containers=[[9, 9, 9]])
+    assert [c[0] for c in got["cells"]] == [0, 1, 2, 3, 9, 4, 5, 6, 7]
+    assert got["unloaded"] == 2 and got["box"] == box
+    assert [p.get("containers") for p in op_posts(server, "region_dump")] == [
+        [[9, 9, 9]],
+        None,
+    ]
+
+
 def test_region_dump_missing_part_fails_loudly(server):
     server.replies["region_dump"] = dump_reply(3, drop=1)
     with pytest.raises(JobError) as raised:

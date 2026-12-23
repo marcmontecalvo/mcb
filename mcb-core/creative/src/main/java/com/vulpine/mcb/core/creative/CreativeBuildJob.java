@@ -74,6 +74,9 @@ public final class CreativeBuildJob implements Job {
     private static final int PLAN_CELLS = 20_000;
     /** Cells compared with the plan in one tick; a large plan takes a few seconds before the first block. */
     private static final int READ_CELLS = 10_000;
+    /** How often a chunk that was not loaded is looked at again, and how long the last ones are waited for. */
+    private static final int LOOK_AGAIN = 10;
+    private static final int LOAD_TICKS = 600;
     /** Ticks a body with nothing to do waits before it looks again, and before it gets out of the way. */
     private static final int REST = 5;
     private static final int ASIDE = 20;
@@ -187,7 +190,9 @@ public final class CreativeBuildJob implements Job {
 
     private final Layers pending;
     private final Set<Cell> dirty = new LinkedHashSet<>();
-    private final Set<Cell> unloaded = new HashSet<>();
+    private final Away unloaded = new Away();
+    /** Since when all but the unloaded cells are done; -1 while there is something to do. */
+    private long awaiting = -1;
     private final Map<Cell, String> failed = new LinkedHashMap<>();
     /** Cells outside the build to put back as they were. */
     private final Map<Cell, String> restore = new LinkedHashMap<>();
@@ -480,6 +485,13 @@ public final class CreativeBuildJob implements Job {
         for (Worker w : crew) {
             if (w.act != null && w.act.action.status() != Action.Status.RUNNING) {
                 settle(w);
+            }
+        }
+        if (!unloaded.isEmpty() && ticks % LOOK_AGAIN == 0) {
+            List<Cell> back = unloaded.back(view);
+            if (!back.isEmpty()) {
+                dirty.addAll(back);
+                awaiting = -1;
             }
         }
         refresh();
@@ -1445,7 +1457,13 @@ public final class CreativeBuildJob implements Job {
             dirty.addAll(restore.keySet());
             return;
         }
-        unloaded.forEach(cell -> failed.put(cell, "unloaded"));
+        if (!unloaded.isEmpty()) {
+            awaiting = awaiting < 0 ? ticks : awaiting;
+            if (ticks - awaiting < LOAD_TICKS) {
+                return;
+            }
+        }
+        unloaded.all().forEach(cell -> failed.put(cell, "unloaded"));
         if (failed.isEmpty()) {
             finish(JobStatus.DONE, null);
         } else {

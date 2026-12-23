@@ -923,6 +923,12 @@ public final class JobHub {
             watches.add(feed.watch(box, changes));
         }
 
+        @Override
+        public void hold(Box box) {
+            if (over) throw new IllegalStateException("job_over: a finished job cannot hold " + box);
+            watches.add(feed.hold(box));
+        }
+
         void close() {
             over = true;
             watches.forEach(WorldFeed.Watch::close);

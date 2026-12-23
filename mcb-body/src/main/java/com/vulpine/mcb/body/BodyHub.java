@@ -537,6 +537,7 @@ public final class BodyHub implements AutoCloseable {
         // break, a walk) gets its first step from tickBreak / the motors in this same tick, and an op that settles
         // in a tail (a break that ends) is seen by the job at the next tick's job step.
         WorldWatch.flush();
+        SiteChunks.tick(tick);
         // The guard runs before the jobs: a body it takes this tick is then not driven by its job this tick.
         try {
             var ready = new ArrayList<com.vulpine.mcb.core.body.Body>();
@@ -867,6 +868,7 @@ public final class BodyHub implements AutoCloseable {
         tender.save();
         walks.close();
         WorldWatch.clear();
+        SiteChunks.clear();
         bodies.all().forEach(BodyRuntime::close);
         blank.close();
         http.stop(0);

@@ -13,6 +13,7 @@ import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldChanges;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +34,7 @@ class CreativeBuildJobTest {
     private final Map<Cell, String> targets = new LinkedHashMap<>();
     private final Map<Cell, CellData> data = new LinkedHashMap<>();
     private CreativeBuildJob job;
+    private WorldChanges changes;
 
     @BeforeEach
     void ground() {
@@ -56,7 +58,8 @@ class CreativeBuildJobTest {
 
     private void start() {
         job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, data, world.entities());
-        world.listen(job.changes());
+        changes = job.changes();
+        world.listen(changes);
         sim.start(job);
     }
 
@@ -376,8 +379,27 @@ class CreativeBuildJobTest {
         world.unload(new Cell(3, 1, 0));
         body("Ada", HOME);
         start();
-        run(400);
+        run(1000);
         assertEquals(JobStatus.FAILED, job.status());
         assertEquals(Map.of("3,1,0", "unloaded"), job.snapshot().get("failed"));
+    }
+
+    /** A wide site is not all there when the job starts, and no block change tells of a chunk that comes in. */
+    @Test
+    void whatLoadsLaterIsBuiltToo() {
+        want(0, 1, 0, STONE);
+        want(3, 1, 0, STONE);
+        want(20, 1, 0, STONE);
+        List<Cell> away = List.of(new Cell(3, 1, 0), new Cell(20, 1, 0));
+        away.forEach(world::unload);
+        body("Ada", HOME);
+        start();
+        run(200);
+        assertEquals(JobStatus.RUNNING, job.status());
+        world.removeListener(changes);
+        away.forEach(cell -> world.set(cell, AIR));
+        world.listen(changes);
+        run(400);
+        assertBuilt();
     }
 }

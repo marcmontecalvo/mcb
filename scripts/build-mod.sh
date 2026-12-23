@@ -14,4 +14,6 @@ for project in mcb-core mcb-body mcb-lab; do
   else
     sh "$project/gradlew" -p "$project" build
   fi
+  # Gradle leaves a jar alone when only file times changed (a checkout), and mod-install compares times.
+  if [ -d "$project/build/libs" ]; then touch "$project"/build/libs/*.jar; fi
 done

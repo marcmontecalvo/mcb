@@ -35,6 +35,7 @@ class JobHubKindsTest {
     private static final class Feed implements WorldFeed {
         final MemoryWorld world = new MemoryWorld();
         final List<Box> open = new ArrayList<>();
+        final List<Box> held = new ArrayList<>();
         final String dimension;
 
         Feed(String dimension) { this.dimension = dimension; }
@@ -49,6 +50,12 @@ class JobHubKindsTest {
         public Watch watch(Box box, WorldChanges changes) {
             open.add(box);
             return () -> open.remove(box);
+        }
+
+        @Override
+        public Watch hold(Box box) {
+            held.add(box);
+            return () -> held.remove(box);
         }
     }
 
@@ -84,6 +91,19 @@ class JobHubKindsTest {
         assertEquals(Optional.of("j1"), hub.jobOf("a"));
         assertEquals(List.of("join a"), made.calls);
         assertEquals(Set.of("test"), hub.kinds());
+    }
+
+    @Test
+    void aHeldSiteStaysUntilTheJobEnds() {
+        hub.register("test", (request, context) -> {
+            context.hold(BOX);
+            return make(request, context);
+        });
+        hub.start(request("j1", "test"), feed, List.of(a));
+        assertEquals(List.of(BOX), feed.held);
+        hub.cancel("j1", "enough");
+        hub.tick(1);
+        assertEquals(List.of(), feed.held);
     }
 
     @Test

@@ -269,7 +269,12 @@ def test_an_empty_run_starts_with_nothing_but_the_builders_kit_chest(
 
     bridge = _kit_program(program, monkeypatch)
     args = argparse.Namespace(
-        empty=True, supply=False, coal="item", scaffolding=None, start=START
+        empty=True,
+        supply=False,
+        creative=False,
+        coal="item",
+        scaffolding=None,
+        start=START,
     )
     build = json.loads(HOUSE.read_text(encoding="utf-8"))
     chests, tools = program["kit_stock"](bridge, args, build, load_vanilla_pack())
@@ -280,6 +285,18 @@ def test_an_empty_run_starts_with_nothing_but_the_builders_kit_chest(
     (chest,) = fields["place"]
     assert chest["contents"] == program["BIN_TOOLS"]
     assert chests == [[START[0] - 2, START[1], START[2]]]
+
+
+def test_a_creative_run_lays_no_chests(program, monkeypatch):
+    """A creative body needs no stock, and a mansion's would not fit the chests."""
+    import argparse
+    import json
+
+    bridge = _kit_program(program, monkeypatch)
+    args = argparse.Namespace(creative=True, start=START)
+    build = json.loads(HOUSE.read_text(encoding="utf-8"))
+    assert program["kit_stock"](bridge, args, build, None) == ([], [])
+    assert bridge.kits == [{"inventory": []}]
 
 
 SHUT_IN = ROOT / "tests/fixtures/schematics/shut-in.build.json"
@@ -336,6 +353,7 @@ def test_a_flat_world_run_clears_before_it_lays_the_chests(program, monkeypatch,
     args = argparse.Namespace(
         empty=mode == "empty",
         supply=mode == "supply",
+        creative=False,
         coal="item",
         scaffolding=None,
         start=FLAT_START,
@@ -360,7 +378,12 @@ def test_a_natural_world_run_with_the_bill_is_not_flattened(program, monkeypatch
 
     bridge = _kit_program(program, monkeypatch)
     args = argparse.Namespace(
-        empty=False, supply=False, coal="item", scaffolding=None, start=START
+        empty=False,
+        supply=False,
+        creative=False,
+        coal="item",
+        scaffolding=None,
+        start=START,
     )
     build = json.loads(HOUSE.read_text(encoding="utf-8"))
     program["kit_stock"](bridge, args, build, load_vanilla_pack())
@@ -387,7 +410,12 @@ def test_a_supply_run_stocks_what_the_mods_planner_still_wants(program, monkeypa
 
     bridge = _kit_program(program, monkeypatch, planner)
     args = argparse.Namespace(
-        empty=False, supply=True, coal="ore", scaffolding=None, start=START
+        empty=False,
+        supply=True,
+        creative=False,
+        coal="ore",
+        scaffolding=None,
+        start=START,
     )
     build = json.loads(HOUSE.read_text(encoding="utf-8"))
     chests, tools = program["kit_stock"](bridge, args, build, load_vanilla_pack())

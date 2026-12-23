@@ -32,6 +32,10 @@ try {
             & rtk proxy $gradle -p $project build
         }
         if ($LASTEXITCODE -ne 0) { throw "$project build failed" }
+        # Gradle leaves a jar alone when only file times changed (a checkout), and mod-install compares times.
+        if (Test-Path "$project/build/libs") {
+            Get-ChildItem "$project/build/libs/*.jar" | ForEach-Object { $_.LastWriteTime = Get-Date }
+        }
     }
 } finally {
     Pop-Location
