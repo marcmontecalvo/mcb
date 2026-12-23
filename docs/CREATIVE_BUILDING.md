@@ -95,8 +95,8 @@ A build file carries these ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)
 - **Signs** are written from in front of each side. One that is waxed with other words is broken and put up again.
 - **Frames, stands and carts** wait for the block they hang or stand on and their own cells, paintings for the wall around them and
   the frames on it. They are looked at once a second, and what somebody knocks down goes up again.
-- **Which picture a painting shows** is the game's choice among the largest that fit; another one than drawn is named in
-  the snapshot (`other_pictures`).
+- **Paintings** show the drawn picture: a creative body takes the painting of that very picture (`minecraft:painting/variant`). Where that
+  one has no room it hangs a plain one, and the game picks. Another picture than drawn is named in the snapshot (`other_pictures`).
 - A dig goes round filled containers and walls with something on them where it can. What it does take out is filled again.
 
 ## After a restart
