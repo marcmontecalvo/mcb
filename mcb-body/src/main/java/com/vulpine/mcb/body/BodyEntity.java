@@ -1059,8 +1059,25 @@ final class BodyEntity {
             double distance = Math.sqrt(player.distanceToSqr(crystal));
             closest = Math.min(closest, distance);
             lowerShield(player);
-            snipe(player, crystal, distance);
+            holdWeapon(player, params.weapon());
+            forward = 0; sprint = false;
+            double[] shot = crystalShot(player);
+            if (shot != null) { noPathSince = -1; BodyBuild.aim(player, (float) shot[0], (float) shot[1]); }
+            else aim(player, crystal);
+            draw(player, CombatLogic.FULL_DRAW, shot != null, shot != null);
             return null;
+        }
+
+        /** The aim whose arc reaches the crystal past the pillar's rim, the middle first, then higher and to the sides. */
+        private double[] crystalShot(ServerPlayer player) {
+            Vec3 from = player.getEyePosition().subtract(0, .1, 0), feet = crystal.position().subtract(from);
+            var points = new java.util.ArrayList<double[]>();
+            for (double y : new double[]{1, 1.5, 1.9})
+                for (double[] side : new double[][]{{0, 0}, {-.7, 0}, {.7, 0}, {0, -.7}, {0, .7}})
+                    points.add(new double[]{feet.x + side[0], feet.y + y, feet.z + side[1]});
+            return CombatLogic.clearShot(points, CombatLogic.ARROW_SPEED, (ax, ay, az, bx, by, bz) ->
+                    player.level().clip(new ClipContext(from.add(ax, ay, az), from.add(bx, by, bz), ClipContext.Block.COLLIDER,
+                            ClipContext.Fluid.NONE, player)).getType() == net.minecraft.world.phys.HitResult.Type.MISS);
         }
 
         /** Bow: keep the band, draw 20 ticks, aim with drop and lead, release. */
@@ -1070,7 +1087,6 @@ final class BodyEntity {
 
         /** The held projectile weapon (a bow, a trident): keep the band, draw `fullDraw`, aim at `speed`, release. */
         private boolean shoot(ServerPlayer player, Entity target, double distance, int fullDraw, double speed) {
-            boolean released = false;
             holdWeapon(player, params.weapon());
             var move = CombatLogic.keep(distance, tactic.keepMin(), tactic.keepMax());
             boolean sight = player.hasLineOfSight(target);
@@ -1087,10 +1103,16 @@ final class BodyEntity {
             else if (move == CombatLogic.Move.APPROACH || shot == null) walk(player, target, 1);
             else if (move == CombatLogic.Move.RETREAT) walk(player, target, -1);
             if (sight) noPathSince = -1;
+            return draw(player, fullDraw, sight, shot != null);
+        }
+
+        /** One tick of the draw: start, hold or release it; true when it released. */
+        private boolean draw(ServerPlayer player, int fullDraw, boolean sight, boolean inRange) {
+            boolean released = false;
             // The draw is an item use run here, as a client sends use-item when no entity is in its reach;
             // through the click helper, its entity-reach guard cancelled the draw whenever a mob stood 3 to
             // 4.5 blocks along the aim (CombatLogic.draw).
-            switch (CombatLogic.draw(player.isUsingItem(), player.getTicksUsingItem(), fullDraw, sight, shot != null)) {
+            switch (CombatLogic.draw(player.isUsingItem(), player.getTicksUsingItem(), fullDraw, sight, inRange)) {
                 case START -> player.gameMode.useItem(player, player.level(), player.getMainHandItem(), InteractionHand.MAIN_HAND);
                 case RELEASE -> { player.releaseUsingItem(); shots++; released = true; }
                 case HOLD, NONE -> { }

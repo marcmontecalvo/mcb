@@ -176,6 +176,40 @@ public final class CombatLogicTest {
         check(CombatLogic.TRIDENT_DRAW == 10, "a trident throws after 10 ticks of draw");
         check(CombatLogic.snipeClose(3.5, true) && !CombatLogic.snipeClose(3.5, false) && !CombatLogic.snipeClose(6, true),
                 "switch to melee when it closes in and a melee weapon is held");
+        clearShots();
         System.out.println("CombatLogicTest ok");
+    }
+
+    /** True when no sampled point of the segment is inside the box (blocks relative to the shooter's eye). */
+    private static CombatLogic.Clear outside(double y1, double z0, double z1) {
+        return (ax, ay, az, bx, by, bz) -> {
+            for (int s = 0; s <= 40; s++) {
+                double f = s / 40.0, y = ay + (by - ay) * f, z = az + (bz - az) * f;
+                if (y < y1 && z > z0 && z < z1) return false;
+            }
+            return true;
+        };
+    }
+
+    /** An end crystal on its pillar, seen from the ground 48 blocks out: the pillar's edge hides its middle, not its top. */
+    private static void clearShots() {
+        var middle = new double[]{0, 38, 48};
+        var top = new double[]{0, 38.9, 48};
+        var points = java.util.List.of(middle, top);
+        double[] open = CombatLogic.clearShot(points, CombatLogic.ARROW_SPEED, (ax, ay, az, bx, by, bz) -> true);
+        double[] centre = CombatLogic.aim(0, 38, 48, 0, 0, 0);
+        check(open != null && open[0] == centre[0] && open[1] == centre[1], "clear: the middle is shot when nothing is in the way");
+        var pillar = outside(37, 45, 51);
+        check(CombatLogic.clearShot(java.util.List.of(middle), CombatLogic.ARROW_SPEED, pillar) == null, "clear: the edge stops the middle's arc");
+        double[] over = CombatLogic.clearShot(points, CombatLogic.ARROW_SPEED, pillar);
+        check(over != null && over[1] < centre[1], "clear: aims higher over the edge");
+        check(missBy(over, 0, 38.9, 48, 0, 0, 0) < .3, "clear: the higher shot lands on the crystal");
+        check(CombatLogic.clearShot(points, CombatLogic.ARROW_SPEED, outside(200, 20, 21)) == null, "clear: no shot through a wall");
+        check(CombatLogic.clearShot(points, CombatLogic.ARROW_SPEED, outside(200, 49, 60)) != null, "clear: blocks behind the target do not count");
+        check(CombatLogic.clearShot(java.util.List.of(new double[]{0, 0, 400}), CombatLogic.ARROW_SPEED, pillar) == null, "clear: out of range");
+        // sideways too: the path is tested along the shot's own direction
+        CombatLogic.Clear east = (ax, ay, az, bx, by, bz) -> bx < 5;
+        check(CombatLogic.clearShot(java.util.List.of(new double[]{20, 0, 0}), CombatLogic.ARROW_SPEED, east) == null, "clear: tested toward +x");
+        check(CombatLogic.clearShot(java.util.List.of(new double[]{-20, 0, 0}), CombatLogic.ARROW_SPEED, east) != null, "clear: open toward -x");
     }
 }
