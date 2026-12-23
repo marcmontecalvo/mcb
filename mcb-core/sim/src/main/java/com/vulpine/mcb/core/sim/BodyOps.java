@@ -14,6 +14,7 @@ import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.item.RecipeTable;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.reach.DoorHinge;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.sim.physics.Aabb;
@@ -64,6 +65,9 @@ final class BodyOps {
         if (why != null) return b.refuse(why, "cannot place at " + c.text());
         if (!(sim.rules() instanceof ReachRules) && !slabMerge && !hasSupportFace(sim, c)) {
             return b.refuse(SimReasons.NO_SUPPORT_FACE, "nothing to place " + c.text() + " against");
+        }
+        if (sim.rules() instanceof ReachRules && !DoorHinge.possible(sim.reachWorld(), c, state)) {
+            return b.refuse(SimReasons.STATE_UNREACHABLE, "the blocks beside " + c.text() + " put the hinge on the other side");
         }
         BlockState parsed = BlockState.parse(state);
         Cell other = otherHalf(parsed, c);

@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.DoorHinge;
 import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
@@ -677,6 +678,9 @@ public final class CreativeBuildJob implements Job {
             if (there == null || !table.replaceable(there)) {
                 return "occupied";
             }
+        }
+        if (!DoorHinge.possible(world, cell, step.what())) {
+            return "hinge";
         }
         String have = view.state(cell);
         boolean second = have != null && !table.replaceable(have);

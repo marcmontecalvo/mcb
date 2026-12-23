@@ -109,6 +109,26 @@ class CreativeBuildJobTest {
         build(400);
     }
 
+    /** With only the wall on one side up, the game puts the hinge there whatever is clicked. */
+    @Test
+    void aDoorWaitsForTheWallsThatDecideItsHinge() {
+        world.fill(Box.of(new Cell(4, 1, 0), new Cell(4, 2, 0)), STONE);
+        want(3, 1, 0, "minecraft:birch_door[facing=south,half=lower,hinge=right,open=false,powered=false]");
+        want(3, 2, 0, "minecraft:birch_door[facing=south,half=upper,hinge=right,open=false,powered=false]");
+        want(Box.of(new Cell(2, 1, 0), new Cell(2, 3, 0)), STONE);
+        build(400);
+    }
+
+    @Test
+    void aDoorWhoseHingeTheWallsForbidIsNamed() {
+        world.fill(Box.of(new Cell(4, 1, 0), new Cell(4, 2, 0)), STONE);
+        want(3, 1, 0, "minecraft:birch_door[facing=south,half=lower,hinge=right,open=false,powered=false]");
+        body("Ada", HOME);
+        start();
+        run(400);
+        assertEquals(Map.of("3,1,0", "hinge"), job.snapshot().get("failed"));
+    }
+
     @Test
     void aLanternHangsUnderACeilingInAClosedRoom() {
         want(Box.of(new Cell(0, 1, 0), new Cell(6, 5, 6)), STONE);
