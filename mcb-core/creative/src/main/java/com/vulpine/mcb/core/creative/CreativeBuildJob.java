@@ -641,13 +641,18 @@ public final class CreativeBuildJob implements Job {
         if (focus == null) {
             focus = new Focus(cell);
         }
-        LinkedHashMap<Cell, String> before = new LinkedHashMap<>(focus.overlay);
+        LinkedHashMap<Cell, String> all = new LinkedHashMap<>(way.cells());
+        way.cells().keySet().forEach(this::keep);
+        focus.overlay.forEach(all::putIfAbsent);
         focus.overlay.clear();
-        way.cells().forEach((c, state) -> {
-            keep(c);
-            focus.overlay.put(c, state);
-        });
-        before.forEach(focus.overlay::putIfAbsent);
+        // The order to put them back: filler is taken out again through the way that was dug, so that closes last.
+        for (boolean dug : new boolean[] {false, true}) {
+            all.forEach((c, state) -> {
+                if (BlockState.isAir(state) == dug) {
+                    focus.overlay.put(c, state);
+                }
+            });
+        }
         way.lost().forEach(this::keep);
         dirty.addAll(focus.overlay.keySet());
         shelved.clear();

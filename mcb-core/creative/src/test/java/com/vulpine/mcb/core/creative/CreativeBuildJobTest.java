@@ -137,6 +137,16 @@ class CreativeBuildJobTest {
         build(600);
     }
 
+    /** The filler comes out by the way that was dug to them, before that is closed. */
+    @Test
+    void twoHoppersThatFaceEachOtherInAClosedRoom() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(7, 5, 6)), STONE);
+        want(Box.of(new Cell(1, 1, 1), new Cell(6, 4, 5)), AIR);
+        want(3, 4, 3, "minecraft:hopper[enabled=true,facing=east]");
+        want(4, 4, 3, "minecraft:hopper[enabled=true,facing=west]");
+        build(1500);
+    }
+
     /** Beside a top slab only the top half goes in first; the lantern waits for the whole slab. */
     @Test
     void aDoubleSlabBesideTopSlabsWithALanternUnderIt() {

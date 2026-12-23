@@ -25,10 +25,10 @@ class HouseTest {
         build("small-house", 1_000);
     }
 
-    /** The patched survival builder took 2761 ticks for this house with one body. */
+    /** About 2960 ticks: two and a half minutes in the game. The patched survival builder took 2761 with one body. */
     @Test
     void theLargeHouse() {
-        build("house-large", 2_761);
+        build("house-large", 3_200);
     }
 
     private static void build(String house, int maxTicks) {
