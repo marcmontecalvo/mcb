@@ -10,10 +10,8 @@ now. The files are pinned test data: never regenerate them. A Java behaviour cha
 changes the Java test's expectation (or the file, by hand, with the reason in the commit). The "Python" column below
 names the deleted function a file was recorded from; it is a label for where the data came from, not code to look up.
 
-The one generator still in the tree is `generators/gen_gather.py` (with `common.py`), which records the
-`gather/` files from Python gather code that is still live (section "gather" below). The rest (`gen_diff`, `gen_order`,
-`gen_reach`, `gen_scaffold`, `gen_site`, `gen_stall`, `gen_supply`, `gen_template_states`) went with the code they
-called; git history has them.
+No generator is left in the tree: each went with the code it called. Git history has them; the last, `gen_gather.py`
+with its helpers in `common.py`, is at `git show b1dd8e2:mcb-core/golden/generators/gen_gather.py`.
 
 Recorded at git commit `226be3fe554eb90d3be1c06a5dcecf7616a8d831` (the `reach/` and `gather/` files later; see their
 sections).
@@ -144,8 +142,8 @@ from the body's cell, restricted to cells within 6 (Chebyshev) of the target, `[
 
 ## gather (planner, helpers, candidate cells)
 
-Generator `generators/gen_gather.py` (it sets `common.OUT` and `sys.path` to its own checkout; this predates `common.REPO` following the checkout); seed prefix
-`gather-v1|<topic>|<i>` (topics `plan`, `schedule`, `kit`, `tool`, `weapon`, `world`, `range`). Reruns are byte-identical. Loaded by `mcb-core/gather` tests.
+Recorded by `gen_gather.py` (deleted, see the top); seed prefix
+`gather-v1|<topic>|<i>` (topics `plan`, `schedule`, `kit`, `tool`, `weapon`, `world`, `range`). Loaded by `mcb-core/gather` tests.
 
 | File | Cases | Python |
 |---|---|---|
@@ -154,7 +152,7 @@ Generator `generators/gen_gather.py` (it sets `common.OUT` and `sys.path` to its
 | `gather/candidates.json` | `worlds`: 24 seeded 7x7x7 worlds (`sealed`, `floored`, `buried`, `by_yield`); `ranges`: 60 rows (`near`, `seen`) | `gather_plan._sealed`, `_floored`, `buried_tops`, `_by_yield`, `_near`, `_seen_near` |
 
 Caveats:
-- Four `plan` cases are **not** Python's output: `cobble_300_worn`, `house_mid_job`, `diamond_worn` and `seeded_5` hold the Java planner's (it replaces worn tools by another rule; a step's `hold` appears only where it has one). The generator lays `generators/gather_java_plans.json` (`{name: {tasks, missing, cost, surplus}}`) over its own result, so a rerun keeps them.
+- Four `plan` cases are **not** Python's output: `cobble_300_worn`, `house_mid_job`, `diamond_worn` and `seeded_5` hold the Java planner's (it replaces worn tools by another rule; a step's `hold` appears only where it has one).
 - The storage pass (`add_storage`) is replaced by a pass-through, so no container steps are recorded and `_chest_first` is never triggered.
 - Python's food table has 16 foods, Java's pack 28; the extra Java foods are unreachable in these cases.
 - Costs are compensated float sums in Python; compare with a 1e-6 tolerance.
