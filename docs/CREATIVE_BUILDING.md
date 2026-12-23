@@ -48,6 +48,12 @@ The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the surv
 - Half a tall plant in the plan becomes the short plant or nothing (`Halves`).
 - Water plants need water that is there already: this builder pours none (`needs_water`).
 
+## After a restart
+
+As the survival build ([BUILDING.md](BUILDING.md#after-a-restart)), with `survives_restart: true` in the request. The record holds
+the cells outside the build to put back, the bookshelves already filled, where the bodies started from and the counts. It names no body, so another crew can go on
+with it. A bot that comes back with `keep_state` is in creative again if it left in creative. A fire that had burnt out may be lit once more.
+
 ## Running one
 
 Add `--creative` to `scripts/run-build.py`. `scripts/analysis/watch_build.py` prints progress, and

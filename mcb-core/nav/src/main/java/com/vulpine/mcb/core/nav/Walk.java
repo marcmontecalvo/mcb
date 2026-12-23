@@ -178,7 +178,7 @@ final class Walk {
         this.edges = new EdgeMemory(history);
         this.goal = goal;
         this.rules = Objects.requireNonNull(rules, "rules");
-        this.action = new GoToAction(goal);
+        this.action = new GoToAction(goal, () -> broken);
         this.ends = new Ends(goal);
         this.targets = switch (goal) {
             case Goal.Reach r -> r.purpose() == Goal.Purpose.PLACE ? Set.of() : Set.of(r.target());

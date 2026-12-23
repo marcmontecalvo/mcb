@@ -393,7 +393,13 @@ def _building(done, phase="structure", **state):
 def test_build_is_one_java_job_with_the_template(house):
     spec = jobs.prepare("build", _build(rotation=90), API, FEET)
     assert spec.kind == "build"
-    assert spec.payload == {"template": SMALL, "origin": [10, 64, 10], "rotation": 90}
+    assert spec.payload == {
+        "template": SMALL,
+        "origin": [10, 64, 10],
+        "rotation": 90,
+        "survives_restart": True,
+    }
+    assert spec.lasts
     told, result = watch(
         spec,
         _building(0, "site"),
@@ -470,6 +476,21 @@ def test_a_build_says_up_front_and_at_the_end_what_only_a_person_can_bring(
     assert result["special_left"] == left
 
 
+def test_a_build_gone_on_with_after_a_restart_names_what_is_left_and_in_the_way():
+    relic = 'minecraft:stone{"minecraft:custom_name":"Relic"}'
+    spec = jobs.started_by_the_mod("build")
+    left = [{"cell": "10,64,10", "item": relic, "count": 1}]
+    _, result = watch(spec, _building(1, "done", stop="done", special_left=left))
+    assert result == {
+        "placed": 1,
+        "left_for_you": '1 stone "Relic"',
+        "special_left": left,
+    }
+    rows = [{"cell": "1,65,3", "block": "minecraft:chest", "reason": "protected"}]
+    text = fails(spec, _building(0, "site", stop="site_blocked", site_blocked=rows))
+    assert text.startswith("I did not build the house: its area overlaps")
+
+
 def test_a_build_without_special_items_says_nothing_up_front(house):
     assert jobs.prepare("build", _build(), API, FEET).notice is None
 
@@ -479,6 +500,16 @@ def test_a_build_of_a_broken_job_says_its_error(house):
     assert "stopped: NullPointerException" in fails(
         spec, {"error": "NullPointerException"}
     )
+
+
+def test_a_build_gone_on_with_after_a_restart_reads_like_any_build():
+    spec = jobs.started_by_the_mod("build")
+    assert spec.lasts and not jobs.started_by_the_mod("attack").lasts
+    told, result = watch(spec, _building(1), _building(2, "done", stop="done"))
+    assert told[0] == {"stage": "structure", "done": 1, "total": 2, "detail": ""}
+    assert result == {"placed": 2}
+    short = _building(1, stop="blocked", shortfall={PLANKS: 2})
+    assert fails(spec, short) == "The build stopped: blocked (short of 2 oak planks)"
 
 
 def test_a_build_waiting_on_another_job_says_which_and_where(house):

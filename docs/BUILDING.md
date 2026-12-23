@@ -138,6 +138,24 @@ What hangs or stands in the build is in the same file, each thing with its cell 
 To find out why a build went wrong, start with [BUILD_DEBUGGING.md](BUILD_DEBUGGING.md). The snapshot
 names the phase, the current stop, the shortfall, the waits, and each deferred cell with its refusals.
 
+## After a restart
+
+A build goes on where it was after the server stops, restarts or crashes, if its request says `survives_restart: true`. An order
+to a companion always says so. A lab run does not, since its arena is wiped. It holds for this builder and the creative one.
+
+- **What is built is not saved.** The world shows it, and the build looks again. What is left to fetch follows from that. The
+  record holds what the world cannot show: the site, the request, whose the temporary blocks are, the ground that was dug out,
+  the chests filled once, what cooks in the furnaces, and the time spent.
+- **Where.** `mcb-projects/` in the world folder, two small files a build: the request, written once, and the progress, written
+  with every world save. After a crash the world and the record are both back at the last save.
+- **Who goes on.** The bots that worked on it, known by name. When the last one leaves, or the server starts, the build waits
+  (`parked` in `GET /jobs`) and goes on when the first is back; the others join as they come. It waits without a deadline.
+- **What ends it.** Cancelling it, taking its bot out of the fleet, or the death of its last body, as for any build. A record
+  that cannot be read is renamed and the reason is in the server log.
+
+Not saved: a job still waiting in the queue, and loose drops on the ground. After a crash a chunk can be a little newer than the
+record; the build goes by the world. `scripts/check-build-resume.py` stops and then kills a server of its own under two builds.
+
 ## Running one
 
 `scripts/run-build.py` runs a build in the lab, from a schematic or from a saved checkpoint

@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * The {@link Action} a {@link Navigator} hands out for one goTo. RUNNING until the walk ends;
@@ -54,8 +55,16 @@ public final class GoToAction implements Action {
     private NavOutcome outcome;
     private long advances;
 
+    /** What the walk has broken so far. */
+    private final Supplier<Map<Cell, String>> soFar;
+
     GoToAction(Goal goal) {
+        this(goal, Map::of);
+    }
+
+    GoToAction(Goal goal, Supplier<Map<Cell, String>> soFar) {
         this.goal = Objects.requireNonNull(goal, "goal");
+        this.soFar = Objects.requireNonNull(soFar, "soFar");
     }
 
     /** Where the walk heads: the newest place once it was redirected. */
@@ -77,7 +86,7 @@ public final class GoToAction implements Action {
 
     @Override public Set<Cell> othersCells() { return outcome == null ? Set.of() : outcome.othersCells(); }
 
-    @Override public Map<Cell, String> broken() { return outcome == null ? Map.of() : outcome.broken(); }
+    @Override public Map<Cell, String> broken() { return outcome == null ? Map.copyOf(soFar.get()) : outcome.broken(); }
 
     @Override public List<Cell> placed() { return outcome == null ? List.of() : outcome.placed(); }
 

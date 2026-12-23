@@ -503,13 +503,16 @@ cannot start ends it FAILED with a readable snapshot (`job_dequeued`). Failures:
 field as `bad_request`. A job id is refused with `job_exists` while that job runs and while it is among the 64
 most recently finished jobs.
 
+`survives_restart: true` in the payload keeps a `build` or `creative_build` over a restart ([BUILDING.md](BUILDING.md#after-a-restart)):
+with its bodies gone it is `PARKED`, and it goes on when a body of the same name is ready. The id stays the same.
+
 ### `job_join` / `job_leave`
 `{job_id, body}`. `_done`: `{job_id, body}`. Join failures: `no_running_job`, `unknown_body`, `body_in_job`,
 `other_crew` (`detail` `<body> is in <crew>`). Leave failure: `not_in_job`.
 
 ### `job_cancel`
 `{job_id, why?}` (default `requested`). `_done`: `{job_id}`. Failure: `no_running_job`. A queued job is dropped and
-ends CANCELLED.
+ends CANCELLED, and so does a parked one.
 
 ### `job_release`
 `{job_id}`. `_done`: `{job_id}`. Failure: `no_kept_job`. A build that ended DONE keeps its cells owned (see "Job events");
@@ -527,7 +530,7 @@ A lab job's bodies are never stopped by it.
 `job_started`, `job_joined`, `job_left`, `job_body_gone`, `job_cancelled`, `job_ended` `{status}`,
 `job_error` `{where, error}`, `job_kept` `{cells}` (a job that ended DONE keeps `Job.keeps()` owned: a finished build keeps its
 walls, roof, floor and doors, not its inside; no walk breaks or places in them, and walks use the doors; saved in
-`mcb-kept.json` in the world root and reloaded at start), `job_released`, and any event a kind emits. Each carries `job_id` and `job_tick`, and goes
+`mcb-kept.json` in the world root and reloaded at start), `job_released`, `job_parked` `{why}` and `job_unparked` (a job that outlives the server waits for its bodies, and goes on), and any event a kind emits. Each carries `job_id` and `job_tick`, and goes
 into the bridge event log. A job that throws ends FAILED and emits `job_error`; its watches close, its claims
 are released, and the other jobs keep running (`JobHub` isolates each job).
 
@@ -554,8 +557,8 @@ decides afresh (`Route.rejoin`).
   `body_conflict`. Ending a job's route (`end`) cancels the stops waiting on it.
 
 ### `GET /jobs` and `GET /jobs?id=<job id>`
-Without `id`: `{schema_version, launch_id, running:[id], queued:[{id, kind, bodies, position}], finished:[id], kept:[{id, kind, dimension, cells}]}`
-(`cells` is a count).
+Without `id`: `{schema_version, launch_id, running:[id], queued:[{id, kind, bodies, position}], finished:[id], kept:[{id, kind, dimension, cells}],
+parked:[{id, kind, dimension, waits_for:[name]}]}` (`cells` is a count).
 With `id`: `{schema_version, launch_id, id, kind, status, bodies, state}`, where `state` is the kind's snapshot. A missing id gets 404
 `{error:"unknown_job"}`. The 64 most recently finished jobs keep their snapshot
 (`JobHub.KEEP_FINISHED`). Snapshots are published

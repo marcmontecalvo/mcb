@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.build.site.SitePlan;
 import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.consume.Consumables;
 import com.vulpine.mcb.core.item.ItemKey;
+import com.vulpine.mcb.core.job.CellLists;
 import com.vulpine.mcb.core.job.DelegatingRoute;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobStatus;
@@ -113,10 +114,17 @@ public final class BuildJob implements Job {
     private boolean siteSeen;
     /** What the job must not touch and was in the site when it began: it ended on that. */
     private Map<Cell, String> inTheWay = Map.of();
+    /** The template's cells, as a box. */
+    private final Box site;
+    /** What {@link #goOn} was given, until the first tick has taken the rest of it. */
+    private Map<String, Object> resumed = Map.of();
+    /** The ticks earlier jobs of this build ran. */
+    private long elapsedBefore;
 
     private BuildJob(String id, Template template, BuildOptions options, BuildContext ctx, Phase first) {
         this.id = id;
         this.ctx = ctx;
+        this.site = template.cells().isEmpty() ? Box.of(template.origin(), template.origin()) : Box.around(template.cells().keySet());
         // the box reaches the hill dirt the site may cut (a block there that nobody reports would leave the plan stale)
         int room = Math.max(options.margin() + SiteRules.BORROW_RADIUS, SCAFFOLD_ROOM);
         BuildBoard board = new BuildBoard(template, ctx.facts(), ctx.world(), BuildBoard.watchBox(template, room));
@@ -241,6 +249,36 @@ public final class BuildJob implements Job {
             changed(c, BlockState.AIR, state);
             crew.siteScaffoldGone(c);
         }
+    }
+
+    /** How far the build is, but for what the world shows: {@link #goOn} takes it back. */
+    @Override
+    public Optional<Saved> saved() {
+        return Optional.of(new Saved(site, SavedBuild.of(this, tick)));
+    }
+
+    /**
+     * Before the job starts: it goes on from where an earlier job of the same request was ({@link #saved}), after the
+     * server went down with it. A site that was ready is not prepared again: what stands in it now is the build.
+     */
+    public void goOn(Map<String, Object> progress) {
+        SavedBuild.restore(progress, crew, id);
+        resumed = progress;
+        elapsedBefore = progress.containsKey("elapsed") ? CellLists.number(progress.get("elapsed"), "elapsed") : 0;
+        if (Boolean.TRUE.equals(progress.get("site_ready")) && !siteReady) {
+            siteReady = true;
+            crew.phase(Phase.STRUCTURE);
+        }
+    }
+
+    boolean siteReady() { return siteReady; }
+
+    /** The part of the progress that is told in ticks. */
+    private void resumeClock(long tick) {
+        CellLists.map(resumed.get("milestones"), "milestones")
+            .forEach((name, age) -> milestones.put(name, tick - CellLists.number(age, "milestones")));
+        SavedBuild.restoreBatches(resumed, crew, tick);
+        resumed = Map.of();
     }
 
     /** Where the host reports every block change in {@link #watchBox()}, whoever made it. */
@@ -381,6 +419,7 @@ public final class BuildJob implements Job {
         if (firstTick < 0) {
             firstTick = tick;
             crew.supplies.begins(tick);
+            resumeClock(tick);
             // what an earlier phase of the build left cooking is this job's to collect
             ctx.ledger().furnaces().inherit(tick);
             Map<String, Integer> special = crew.specials.wanted();
@@ -390,7 +429,10 @@ public final class BuildJob implements Job {
         crew.board.prune(tick);
         crew.deferrals.prune(tick);
         crew.fallen.look(tick);
-        if ((tick - firstTick) % LOOK_TICKS == 0) crew.board.look(ctx.entities());
+        if ((tick - firstTick) % LOOK_TICKS == 0) {
+            crew.board.look(ctx.entities());
+            crew.board.lookForRestored();
+        }
         if (crew.phase() == Phase.SITE) crew.siteDrops.look(tick);
         List<Cell> unseen = crew.unseen();
         if (!unseen.isEmpty()) crew.board.recheck(unseen);
@@ -862,7 +904,7 @@ public final class BuildJob implements Job {
 
     long now() { return tick; }
 
-    long elapsed() { return firstTick < 0 ? 0 : tick - firstTick + 1; }
+    long elapsed() { return elapsedBefore + (firstTick < 0 ? 0 : tick - firstTick + 1); }
 
     /** Nobody worked this tick and a wait on another job's cells is held: the job waits on that job, it is not stuck. */
     boolean held() { return idleTicks > 0 && crew.waits.any(); }

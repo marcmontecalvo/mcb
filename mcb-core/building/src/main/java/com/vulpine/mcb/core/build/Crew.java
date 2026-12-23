@@ -30,6 +30,7 @@ import com.vulpine.mcb.core.item.DropTable;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.Loot;
+import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.HandoffSite;
@@ -246,9 +247,16 @@ final class Crew {
 
     /** What stands in the site and must not be touched ({@link SitePlan#inTheWay}). */
     SitePlan.InTheWay inTheWay() {
+        return SitePlan.inTheWay(site.site(), board.template(), board.world(), guarded(), ownInSite());
+    }
+
+    /** What the site leaves alone though it is not the template's: temporary blocks and the crew's own furnaces and table. */
+    private Set<Cell> ownInSite() {
         Set<Cell> keep = new HashSet<>(options.keepCells());
         keep.addAll(board.scaffolds().keySet());
-        return SitePlan.inTheWay(site.site(), board.template(), board.world(), guarded(), keep);
+        keep.addAll(ledger().furnaces().cells());
+        ledger().station(Recipe.Station.CRAFTING_TABLE).ifPresent(keep::add);
+        return keep;
     }
 
     /** The fill cells the site pool offers, as of the last {@link #work}; none in any other phase. */
@@ -600,8 +608,7 @@ final class Crew {
         plans++;
         Pool pool;
         if (phase == Phase.SITE) {
-            Set<Cell> keep = new HashSet<>(options.keepCells());
-            keep.addAll(board.scaffolds().keySet());
+            Set<Cell> keep = ownInSite();
             siteResult = withTools(site.evaluate(board.world(), deferred, keep, carried(), stock, lying,
                 Math.max(1, members.size()), anyEmpty, reserve, felling::open, plan.version()), tick);
             pool = siteResult.pool();
@@ -926,8 +933,7 @@ final class Crew {
         List<Cell> candidates = new ArrayList<>();
         for (Cell c : active) if (deferrals.stanceless(c, tick)) candidates.add(c);
         if (candidates.isEmpty()) return new ArrayList<>();
-        Set<Cell> keep = new HashSet<>(options.keepCells());
-        keep.addAll(board.scaffolds().keySet());
+        Set<Cell> keep = ownInSite();
         List<BuildTask> out = new ArrayList<>();
         for (BuildTask t : site.stancelessBreaks(board.world(), keep, candidates, felling::open)) {
             List<String> tools = Tools.harvesting(reach(), board.world().state(t.cell()));
