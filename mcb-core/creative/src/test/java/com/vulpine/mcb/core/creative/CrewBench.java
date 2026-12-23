@@ -143,6 +143,8 @@ final class CrewBench {
         long[] took = new long[limit];
         Map<String, Integer> doing = new TreeMap<>();
         int ticks = 0;
+        int moved = 0;
+        Object last = null;
         for (; ticks < limit && !job.status().terminal(); ticks++) {
             long began = System.nanoTime();
             sim.step();
@@ -156,6 +158,13 @@ final class CrewBench {
             }
             if (ticks % 10_000 == 9_999 && out != null && !out.equals(left)) {
                 keep(out, targets, world, job);
+            }
+            Object right = job.snapshot().get("done");
+            moved = right.equals(last) ? moved : ticks;
+            last = right;
+            if (ticks - moved >= 1500 && ticks - moved < 1600 && ticks % 5 == 0) {
+                System.out.println("STILL " + ticks + " " + crew.stream().map(b -> b.id() + " " + b.pose().cell() + " "
+                        + job.focusOf(b.id())).toList());
             }
             if (ticks % 1000 == 0) {
                 Map<String, Object> now = job.snapshot();

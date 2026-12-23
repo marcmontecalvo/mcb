@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.Deque;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
@@ -99,6 +100,8 @@ public final class CreativeBuildJob implements Job {
     private static final int LET_GO_REST = 400;
     private static final int MAX_RESTS = 5;
     private static final int MAX_DIGS = 40;
+    /** How often a body comes to a cell and finds another in the way before it leaves it for now. */
+    private static final int HINDERED = 4;
     /** How far from a cell dug to the buried ones are done in the same visit. */
     private static final int ROOM = 8;
     /** How far from a buried cell a dig to it starts at most. */
@@ -138,6 +141,8 @@ public final class CreativeBuildJob implements Job {
         long stuck = -1;
         /** It looks for work again from this tick. */
         long rest;
+        /** How often in a row somebody was in the way where it came to work. */
+        int hindered;
         /** Another would work where it hovers with nothing to do, or close the room it is in. */
         boolean leave;
 
@@ -1131,8 +1136,16 @@ public final class CreativeBuildJob implements Job {
             // Unless it is only that somebody hovers there now.
             if (!traffic.fills(w.body.id(), w.aim) && !traffic.hides(w.body.id(), eye, w.aim)) {
                 refused.computeIfAbsent(w.aim, c -> new HashSet<>()).add(w.destination);
+            } else if (++w.hindered >= HINDERED) {
+                // Two bodies in each other's way would fly to and fro for good: this one gives way.
+                w.hindered = 0;
+                w.shelved.add(w.aim);
+                ready.remove(w.aim);
             }
             w.aim = null;
+            if (ready.isEmpty()) {
+                return false;
+            }
         }
         // A buried cell is not flown to: there is nothing to do there but dig, and that is for later.
         while (outside && w.focus == null && !hasStand(ready.get(0))) {
@@ -1453,6 +1466,7 @@ public final class CreativeBuildJob implements Job {
     }
 
     private void act(Cell cell, Cell stand) {
+        worker.hindered = 0;
         worker.aim = null;
         worker.homeward = false;
         worker.stuck = -1;
@@ -1613,7 +1627,7 @@ public final class CreativeBuildJob implements Job {
             budget -= DIG_CELLS;
             ReachWorld finished = finished(cell);
             Cell from = new Air(finished).fits(nearest.get().from) ? nearest.get().from : mouth(finished, cell);
-            Optional<Detour> way = Detour.dig(finished, from, cell, todo(cell), fittings)
+            Optional<Detour> way = dig(finished, from, cell)
                     .filter(dig -> !dig.cells().isEmpty() && crew.stream().noneMatch(o -> o != worker
                             && (dig.cells().keySet().stream().anyMatch(o::has) || dig.lost().stream().anyMatch(o::has))));
             if (way.isPresent()) {
@@ -1834,7 +1848,42 @@ public final class CreativeBuildJob implements Job {
     }
 
     private Optional<Detour> dig(ReachWorld as, Cell cell) {
-        return Detour.dig(as, mouth(as, cell), cell, todo(cell), fittings);
+        return dig(as, mouth(as, cell), cell);
+    }
+
+    /** From there, or when that takes out what is hard to put back, from another side of the cell. */
+    private Optional<Detour> dig(ReachWorld as, Cell from, Cell cell) {
+        Optional<Detour> best = Detour.dig(as, from, cell, todo(cell), fittings);
+        if (best.isPresent() && !best.get().dear() || !spaces.open(worker.body.pose().cell())) {
+            return best;
+        }
+        for (Cell side : sides(as, cell)) {
+            Optional<Detour> way = side.equals(from) ? Optional.empty() : Detour.dig(as, side, cell, todo(cell), fittings);
+            if (way.isPresent() && (best.isEmpty() || way.get().cost() < best.get().cost())) {
+                best = way;
+            }
+        }
+        return best;
+    }
+
+    /** The nearest place in the open on each side of a cell. */
+    private Collection<Cell> sides(ReachWorld as, Cell cell) {
+        Air air = new Air(as);
+        Map<Face, Cell> out = new EnumMap<>(Face.class);
+        for (Cell at : Box.of(cell, cell).grow(MOUTH)) {
+            int dx = at.x() - cell.x(), dy = at.y() - cell.y(), dz = at.z() - cell.z();
+            int most = Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz)));
+            if (most == 0) {
+                continue;
+            }
+            Face side = Math.abs(dy) == most ? dy > 0 ? Face.UP : Face.DOWN : Math.abs(dx) == most ? dx > 0 ? Face.EAST : Face.WEST
+                    : dz > 0 ? Face.SOUTH : Face.NORTH;
+            Cell best = out.get(side);
+            if ((best == null || Spaces.steps(at, cell) < Spaces.steps(best, cell)) && air.fits(at) && spaces.open(at)) {
+                out.put(side, at);
+            }
+        }
+        return out.values();
     }
 
     /**

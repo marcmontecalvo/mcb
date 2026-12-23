@@ -27,7 +27,7 @@ import java.util.Set;
  * to take out on the way to it (a dig). {@code cells} is in the order to put them back; {@code lost} are the blocks that
  * fall off with them.
  */
-record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
+record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost, double cost) {
     static final String FILLER = "minecraft:dirt";
     private static final int MAX_CELLS = 20_000;
     /** Cells looked at for the shortest line of filler, and how long a straight one may be when there is none that near. */
@@ -83,7 +83,7 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
     private static Detour filled(List<Cell> way) {
         LinkedHashMap<Cell, String> cells = new LinkedHashMap<>();
         way.forEach(c -> cells.put(c, FILLER));
-        return new Detour(cells, Set.of());
+        return new Detour(cells, Set.of(), 0);
     }
 
     /** The shortest straight line from one of these cells to where something can be placed. */
@@ -124,6 +124,11 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
             }
             return out;
         }
+    }
+
+    /** It takes something out that only filler can bring back: another way in may be better. */
+    boolean dear() {
+        return cost >= FILLED;
     }
 
     /** The cheapest way through blocks from a body to where the step can be done. */
@@ -190,7 +195,7 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
         }
         cells.keySet().forEach(c -> lost.addAll(dependants(world, c)));
         lost.removeAll(cells.keySet());
-        return new Detour(cells, lost);
+        return new Detour(cells, lost, goal.cost);
     }
 
     /** The blocks to take out to get from one middle to the next; null when that does not open the way. */
