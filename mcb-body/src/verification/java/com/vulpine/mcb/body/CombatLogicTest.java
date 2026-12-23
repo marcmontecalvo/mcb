@@ -206,7 +206,16 @@ public final class CombatLogicTest {
         double[] centre = CombatLogic.aim(0, 38, 48, 0, 0, 0);
         check(open != null && open[0] == centre[0] && open[1] == centre[1], "clear: the middle is shot when nothing is in the way");
         var pillar = outside(37, 45, 51);
-        check(CombatLogic.clearShot(java.util.List.of(middle), CombatLogic.ARROW_SPEED, pillar) == null, "clear: the edge stops the middle's arc");
+        double[] lob = CombatLogic.clearShot(java.util.List.of(middle), CombatLogic.ARROW_SPEED, pillar);
+        check(lob != null && lob[1] < centre[1] - 15, "clear: the edge stops the middle's low arc, so the arrow is lobbed over it");
+        check(missBy(lob, 0, 38, 48, 0, 0, 0) < .5, "clear: the lob comes down on the crystal");
+        // the End's tallest pillar, 5 blocks to its rim, from where the bot stands for it: no low arc clears the rim
+        var tallest = java.util.List.of(new double[]{0, 44.5, 37}, new double[]{0, 45.4, 37});
+        var rim = outside(42.5, 31.5, 42.5);
+        double[] onto = CombatLogic.clearShot(tallest, CombatLogic.ARROW_SPEED, rim);
+        check(onto != null && onto[1] < -70 && missBy(onto, 0, 44.5, 37, 0, 0, 0) < .5, "clear: the tallest pillar's crystal is lobbed at");
+        CombatLogic.Clear roofed = (ax, ay, az, bx, by, bz) -> rim.test(ax, ay, az, bx, by, bz) && !(az < 37 && bz > 34 && ay > 48 && by < 48);
+        check(CombatLogic.clearShot(tallest, CombatLogic.ARROW_SPEED, roofed) == null, "clear: a cage's roof stops the lob");
         double[] over = CombatLogic.clearShot(points, CombatLogic.ARROW_SPEED, pillar);
         check(over != null && over[1] < centre[1], "clear: aims higher over the edge");
         check(missBy(over, 0, 38.9, 48, 0, 0, 0) < .3, "clear: the higher shot lands on the crystal");

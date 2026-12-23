@@ -238,14 +238,35 @@ final class CombatLogic {
     /**
      * {yaw, pitch} for the first of these points (each {dx, dy, dz}, a target that stands still) whose whole flight is
      * clear, or null when none is. An arc can pass over an edge that hides the target from the eye, and the other way
-     * round, so the flight itself is tested, one segment a tick as the game moves it.
+     * round, so the flight itself is tested, one segment a tick as the game moves it. When no low arc is clear the high
+     * ones are tried: slower and less exact, but they come down over a rim, and this target does not move.
      */
     static double[] clearShot(java.util.List<double[]> points, double speed, Clear clear) {
         for (double[] p : points) {
             double[] shot = aim(p[0], p[1], p[2], 0, 0, 0, speed);
             if (shot != null && flightClear(shot, Math.hypot(p[0], p[2]), speed, clear)) return shot;
         }
+        for (double[] p : points) {
+            double horizontal = Math.hypot(p[0], p[2]);
+            double up = lob(horizontal, p[1], speed);
+            if (Double.isNaN(up)) continue;
+            double[] shot = {Math.toDegrees(Math.atan2(-p[0], p[2])), -up};
+            if (flightClear(shot, horizontal, speed, clear)) return shot;
+        }
         return null;
+    }
+
+    /** The elevation in degrees of the high arc to a still target, or NaN when it is out of range. */
+    private static double lob(double horizontal, double height, double speed) {
+        double lo = peak(horizontal, speed), hi = 89.5;
+        double[] top = fly(lo, horizontal, speed);
+        if (top == null || top[0] < height) return Double.NaN;
+        for (int i = 0; i < 50; i++) {
+            double mid = (lo + hi) / 2;
+            double[] at = fly(mid, horizontal, speed);
+            if (at != null && at[0] >= height) lo = mid; else hi = mid;
+        }
+        return lo;
     }
 
     /** Ticks without a clear flight before a standing shot at a target that stands still is given up (1 s). */
