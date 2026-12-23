@@ -132,6 +132,41 @@ class GuardLayerTest {
         assertEquals("RUNNING", rig.status());
     }
 
+    private void evoker(double x) {
+        rig.seen.add(new Entity("e1", M + "evoker", x, 64, 0.5, 0.6, 1.95, null, false, false));
+    }
+
+    /**
+     * A summoner the body has fought backs off past sixteen blocks, farther than an archer's threat reaches. It is still
+     * the fight's business: left alone it comes back with more vexes.
+     */
+    @Test
+    void aFoughtSummonerThatBacksOffPastAnArchersRangeIsStillHunted() {
+        walk();
+        rig.ticks(2);
+        evoker(8.5);
+        List<Integer> fights = new ArrayList<>();
+        bot.onCall(call -> {
+            if (!call.op().equals("fight")) return;
+            fights.add(1);
+            rig.seen.clear();
+            if (fights.size() == 1) evoker(22.5);
+            call.handle().done("", new FightReport(1, true, null, 3, 1, 12.0, 0, 80, 2.5, ""));
+        });
+        tick(60);
+        assertEquals(2, fights.size(), "it goes after the evoker it was fighting");
+        assertEquals("clear", last("defense_end").data().get("end"));
+    }
+
+    @Test
+    void aSummonerNeverFoughtIsLeftAloneAtThatDistance() {
+        walk();
+        rig.ticks(2);
+        evoker(22.5);
+        tick(40);
+        assertEquals(List.of(), types());
+    }
+
     /**
      * Run 20261218T133059180398Z: a cave spider in a cave under a tree took an unarmed gatherer off its job 42 times and
      * never touched it. The Python guard read the observation's visible entities; a player reacts to what they see.
