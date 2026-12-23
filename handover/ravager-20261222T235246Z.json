@@ -1,0 +1,354 @@
+{
+  "started": "20261222T235246Z",
+  "timeout": 60.0,
+  "repeat": 3,
+  "arena": [
+    2,
+    -60,
+    1
+  ],
+  "gear": {
+    "tier": "iron",
+    "armor": "iron"
+  },
+  "summary": {
+    "I/ravager": {
+      "n": 3,
+      "killed": 2,
+      "kill_rate": 0.6666666666666666,
+      "seconds": {
+        "median": 11.274620625001262,
+        "mean": 11.274620625001262,
+        "min": 11.168854207993718,
+        "max": 11.380387042008806,
+        "p90": 11.380387042008806
+      },
+      "health": {
+        "median": 12.726664543151855,
+        "mean": 10.702220598856607,
+        "min": 3.0999984741210938,
+        "max": 16.279998779296875,
+        "p90": 16.279998779296875
+      },
+      "hits": 8.666666666666666,
+      "crits": 8.0,
+      "shots": 0.0,
+      "flees": 0.0,
+      "damage": 100.0,
+      "raises": 3.0,
+      "armor": 15.0,
+      "crit_rate": 0.9230769230769231,
+      "ends": {
+        "defense_died": 1,
+        "killed": 2
+      },
+      "failures": {
+        "fight: timeout": 3,
+        "fight: low_health": 1
+      },
+      "trials": 3,
+      "wins": 2,
+      "ttk_median_s": 11.274620625001262,
+      "ttk_p90_s": 11.380387042008806,
+      "deaths_total": 0,
+      "deaths_per_trial": 0.0,
+      "damage_taken_median": 14.399999999999999,
+      "stopped_identical": null,
+      "hurt_by": {
+        "ravager": 9.6
+      }
+    }
+  },
+  "regressions": [],
+  "stage": {
+    "crew": 1,
+    "tactic": null,
+    "ordered": false,
+    "scene": null,
+    "dimension": "overworld",
+    "time": "noon",
+    "weather": null,
+    "difficulty": "hard",
+    "bots": []
+  },
+  "crews": null,
+  "ladder": "/Users/marc/repos/mcb-wt/abilities/results/companion/ladder.json",
+  "ladder_regressions": [],
+  "trials": [
+    {
+      "crew": 1,
+      "weapon": "I",
+      "mob": "ravager",
+      "settled": true,
+      "settle": 0.0019764580065384507,
+      "arena": {
+        "from": 0.5522680508593633,
+        "end": "there"
+      },
+      "scene": "flat",
+      "armor": 15.0,
+      "end": "defense_died",
+      "killed": false,
+      "seconds": 12.494999832997564,
+      "first_kill": null,
+      "actions": [
+        "fight",
+        "burrow"
+      ],
+      "steps": 3,
+      "kills": 0,
+      "hits": 8,
+      "crits": 8,
+      "shots": 0,
+      "damage": 100.0,
+      "jumps": 0,
+      "ticks": 207,
+      "flees": 0,
+      "raises": 3,
+      "block_ticks": 22,
+      "closest": 1.9,
+      "health": 3.0999984741210938,
+      "ends": [],
+      "failures": [
+        "fight: timeout",
+        "fight: low_health"
+      ],
+      "picks": {
+        "ravager iron_axe melee": 2
+      },
+      "hurt_by": {
+        "ravager": 18.4
+      },
+      "cleanup": {
+        "error": "trial failed: body_not_ready"
+      },
+      "fail_reason": "fight: timeout",
+      "scene_result": {
+        "request_sequence": 275,
+        "surface": -60,
+        "wear": {
+          "put_on": [
+            "minecraft:iron_helmet",
+            "minecraft:iron_chestplate",
+            "minecraft:iron_leggings",
+            "minecraft:iron_boots",
+            "minecraft:shield"
+          ],
+          "worn": {
+            "head": "minecraft:iron_helmet",
+            "chest": "minecraft:iron_chestplate",
+            "legs": "minecraft:iron_leggings",
+            "feet": "minecraft:iron_boots",
+            "offhand": "minecraft:shield"
+          },
+          "armor": 15.0
+        },
+        "difficulty": "hard",
+        "natural_spawns": "off",
+        "cleared": 5,
+        "summoned": [
+          {
+            "type": "minecraft:ravager",
+            "uuid": "9b60d24b-865d-44e8-a51f-0b1822c952b9",
+            "at": [
+              10,
+              -60,
+              1
+            ]
+          }
+        ],
+        "given": 11,
+        "health": 20.0,
+        "time": 6000
+      },
+      "dimension": "overworld",
+      "difficulty": "hard",
+      "weather": null,
+      "ordered": false,
+      "repeat": 1
+    },
+    {
+      "crew": 1,
+      "weapon": "I",
+      "mob": "ravager",
+      "settled": true,
+      "settle": 2.3240147909818916,
+      "arena": {
+        "from": 7.444138633851468,
+        "cleared": 16,
+        "end": "succeeded"
+      },
+      "scene": "flat",
+      "armor": 15.0,
+      "end": "killed",
+      "killed": true,
+      "seconds": 11.380387042008806,
+      "first_kill": 11.380384917007177,
+      "actions": [
+        "fight"
+      ],
+      "steps": 2,
+      "kills": 1,
+      "hits": 9,
+      "crits": 8,
+      "shots": 0,
+      "damage": 100.0,
+      "jumps": 0,
+      "ticks": 225,
+      "flees": 0,
+      "raises": 3,
+      "block_ticks": 19,
+      "closest": 1.8,
+      "health": 16.279998779296875,
+      "ends": [
+        "clear"
+      ],
+      "failures": [
+        "fight: timeout"
+      ],
+      "picks": {
+        "ravager iron_axe melee": 2
+      },
+      "kill_types": {
+        "ravager": 1
+      },
+      "fail_reason": null,
+      "scene_result": {
+        "request_sequence": 311,
+        "surface": -60,
+        "wear": {
+          "put_on": [
+            "minecraft:iron_helmet",
+            "minecraft:iron_chestplate",
+            "minecraft:iron_leggings",
+            "minecraft:iron_boots",
+            "minecraft:shield"
+          ],
+          "worn": {
+            "head": "minecraft:iron_helmet",
+            "chest": "minecraft:iron_chestplate",
+            "legs": "minecraft:iron_leggings",
+            "feet": "minecraft:iron_boots",
+            "offhand": "minecraft:shield"
+          },
+          "armor": 15.0
+        },
+        "difficulty": "hard",
+        "natural_spawns": "off",
+        "cleared": 0,
+        "summoned": [
+          {
+            "type": "minecraft:ravager",
+            "uuid": "f5d233fe-22e6-4096-b8fa-56461816aa40",
+            "at": [
+              10,
+              -60,
+              3
+            ]
+          }
+        ],
+        "given": 11,
+        "health": 20.0,
+        "time": 6000
+      },
+      "dimension": "overworld",
+      "difficulty": "hard",
+      "weather": null,
+      "ordered": false,
+      "repeat": 2
+    },
+    {
+      "crew": 1,
+      "weapon": "I",
+      "mob": "ravager",
+      "settled": true,
+      "settle": 0.0061432080110535026,
+      "arena": {
+        "from": 5.810232353357309,
+        "cleared": 4,
+        "end": "succeeded"
+      },
+      "scene": "flat",
+      "armor": 15.0,
+      "end": "killed",
+      "killed": true,
+      "seconds": 11.168854207993718,
+      "first_kill": 11.168851666996488,
+      "actions": [
+        "fight"
+      ],
+      "steps": 2,
+      "kills": 1,
+      "hits": 9,
+      "crits": 8,
+      "shots": 0,
+      "damage": 100.0,
+      "jumps": 0,
+      "ticks": 222,
+      "flees": 0,
+      "raises": 3,
+      "block_ticks": 25,
+      "closest": 1.9,
+      "health": 12.726664543151855,
+      "ends": [
+        "clear"
+      ],
+      "failures": [
+        "fight: timeout"
+      ],
+      "picks": {
+        "ravager iron_axe melee": 2
+      },
+      "kill_types": {
+        "ravager": 1
+      },
+      "hurt_by": {
+        "ravager": 10.4
+      },
+      "fail_reason": null,
+      "scene_result": {
+        "request_sequence": 337,
+        "surface": -60,
+        "wear": {
+          "put_on": [
+            "minecraft:iron_helmet",
+            "minecraft:iron_chestplate",
+            "minecraft:iron_leggings",
+            "minecraft:iron_boots",
+            "minecraft:shield"
+          ],
+          "worn": {
+            "head": "minecraft:iron_helmet",
+            "chest": "minecraft:iron_chestplate",
+            "legs": "minecraft:iron_leggings",
+            "feet": "minecraft:iron_boots",
+            "offhand": "minecraft:shield"
+          },
+          "armor": 15.0
+        },
+        "difficulty": "hard",
+        "natural_spawns": "off",
+        "cleared": 0,
+        "summoned": [
+          {
+            "type": "minecraft:ravager",
+            "uuid": "b7025515-3fad-48db-9aca-df6c68cc1d53",
+            "at": [
+              8,
+              -60,
+              1
+            ]
+          }
+        ],
+        "given": 11,
+        "health": 20.0,
+        "time": 6000
+      },
+      "dimension": "overworld",
+      "difficulty": "hard",
+      "weather": null,
+      "ordered": false,
+      "repeat": 3
+    }
+  ]
+}
