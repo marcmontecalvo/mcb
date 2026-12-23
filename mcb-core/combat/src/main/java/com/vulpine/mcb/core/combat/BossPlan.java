@@ -49,6 +49,9 @@ public final class BossPlan {
     public static final double CRYSTAL_CLEAR = 20.0;
     /** How far from the island's middle a stand stays: off the exit portal, whose pool takes the body out of the End. */
     private static final double PORTAL_CLEAR = 6.0;
+    /** Where the dragon is fought from: this far from the island's middle, and walked back to from past the second. */
+    private static final double DRAGON_STAND = 20.0;
+    private static final double DRAGON_STAND_MAX = 30.0;
 
     private BossPlan() {
     }
@@ -129,6 +132,16 @@ public final class BossPlan {
         double back = Math.sqrt(Math.max(0, CRYSTAL_SHOT * CRYSTAL_SHOT - up * up));
         back = Math.max(CRYSTAL_BACK_MIN, Math.min(CRYSTAL_BACK_MAX, back));
         return around(x, z, ux, uz, back, bodyY, crystals);
+    }
+
+    /**
+     * Where to fight the flying dragon from, as {x, z}, for a body at (x, z) in the End: near the island's middle, which
+     * the dragon circles and lands on, on the body's own side; null when it is near enough already. Out by the rim the
+     * dragon is seldom in bow range, and its wings knock a body there into the void.
+     */
+    public static double[] dragonStand(double x, double z) {
+        double out = Math.hypot(x, z);
+        return out <= DRAGON_STAND_MAX ? null : new double[] {x / out * DRAGON_STAND, z / out * DRAGON_STAND};
     }
 
     /** Whether an end crystal going off this far away hurts the body. */

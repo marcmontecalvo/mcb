@@ -832,6 +832,60 @@ class AttackJobTest {
         assertTrue(orders().getFirst().radius() >= 47, "the order must reach the dragon it names");
     }
 
+    /** A body out by the rim of the End's island, the dragon {@code gap} blocks further along. */
+    private Map<String, Object> dragonFromTheRim(double gap) {
+        rig.dimension = "minecraft:the_end";
+        bot.pose(new Pose(55.5, 64, -24.5, 0, 0, true));
+        Map<String, Object> payload = dragonOrder(55.5 + gap);
+        return payload;
+    }
+
+    @Test
+    void withTheCrystalsDownTheBodyGoesBackToTheMiddleOfTheIsland() {
+        rig.start(AttackJob.KIND, dragonFromTheRim(80));
+        for (int i = 0; i < 5; i++) rig.tick();
+        assertEquals(1, walked().size());
+        Cell to = walked().getFirst().centre();
+        assertEquals(20, Math.hypot(to.x() + 0.5, to.z() + 0.5), 1.5, "near the portal the dragon circles, not on it");
+        assertTrue(to.x() > 0 && to.z() < 0, "on the body's own side");
+        assertTrue(orders().isEmpty());
+    }
+
+    @Test
+    void theWayBackToTheMiddleComesBeforeAShotFromTheRim() {
+        Map<String, Object> payload = dragonFromTheRim(10);
+        walksMoveTheBody(true);
+        run(payload);
+        List<String> ops = bot.calls().stream().map(c -> c.op()).filter(op -> op.equals("goTo") || op.equals("fight")).toList();
+        assertEquals(List.of("goTo", "fight"), ops, "a dragon that knocks the body about out there knocks it into the void");
+    }
+
+    @Test
+    void crystalsStillStandingAreShotBeforeTheWayBack() {
+        Map<String, Object> payload = dragonFromTheRim(30);
+        rig.seen.add(crystal("c1", 75));
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 5; i++) rig.tick();
+        assertEquals("c1", orders().getFirst().entity());
+    }
+
+    @Test
+    void aBodyThatCannotGetBackShootsFromWhereItStands() {
+        Map<String, Object> payload = dragonFromTheRim(30);
+        walksMoveTheBody(false);
+        run(payload);
+        assertEquals("d1", orders().getFirst().entity());
+        assertEquals(1, walked().size(), "not walked at again at once");
+    }
+
+    @Test
+    void aDragonOutsideTheEndHasNoIslandToGoBackTo() {
+        Map<String, Object> payload = dragonFromTheRim(30);
+        rig.dimension = "minecraft:overworld";
+        run(payload);
+        assertTrue(walked().isEmpty());
+    }
+
     private static Entity crystal(String uuid, double x) {
         return new Entity(uuid, M + "end_crystal", x, 90, 0.5, 2, 2, null, false, false, Set.of(), null, Armor.NONE,
             Entity.HEALTH_UNKNOWN);

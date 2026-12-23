@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.combat;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.FightOrder.Style;
@@ -134,6 +135,15 @@ class BossPlanTest {
                 assertTrue(Math.hypot(stand[0], stand[1]) <= 12, "near the island's middle");
             }
         }
+    }
+
+    @Test
+    void theDragonsStandIsNearTheMiddleOnTheBodysOwnSide() {
+        assertNull(BossPlan.dragonStand(20, 0), "near enough already");
+        assertNull(BossPlan.dragonStand(-21, 21));
+        double[] stand = BossPlan.dragonStand(56, -24);
+        assertEquals(20, Math.hypot(stand[0], stand[1]), 1e-9);
+        assertEquals(-24.0 / 56, stand[1] / stand[0], 1e-9);
     }
 
     @Test

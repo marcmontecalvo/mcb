@@ -129,9 +129,11 @@ and critical hits.
   dragon. The bot keeps 16 blocks from a wither until it has finished building and its blast is over,
   shoots it down to half health, then fights it in melee, because arrows no longer hurt it. The dragon's
   end crystals go first, because they heal it: the bot walks to where each one can be shot from outside its
-  blast (14 blocks), and for the two behind iron bars it builds up to the cage, breaks one side open, comes
-  down and shoots. Then it shoots the dragon while it flies, takes the sword to it while it is perched,
-  and walks out of its breath. The caged crystals need a pickaxe and enough blocks to climb with; without
+  blast (14 blocks), with a high arc where the pillar's rim stops every low one, and for the two behind iron bars it builds up to the cage, breaks one side open, comes
+  down and shoots. Then it walks back to within 30 blocks of the island's middle, where the dragon circles and a
+  knock does not end in the void, shoots the dragon while it flies, takes the sword to it while it is perched
+  (from 10 blocks, where the head comes within reach; nearer, the head and wings throw it back),
+  and leaves its breath by the shortest way. It heals before a climb it would not survive falling from. The caged crystals need a pickaxe and enough blocks to climb with; without
   them they are left.
 
 In an arena match the job hunts every mob in the bounds. See

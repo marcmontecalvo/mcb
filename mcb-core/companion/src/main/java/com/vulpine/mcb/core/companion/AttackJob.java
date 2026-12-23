@@ -104,6 +104,9 @@ public final class AttackJob implements Job {
     static final int WALK_RADIUS = 6;
     static final int RETRY_WALK_RADIUS = 2;
     static final int WAIT_TICKS = 20;
+    private static final String THE_END = "minecraft:the_end";
+    /** After a walk back to the island's middle, the next one is this much later: one that found no way is not asked again at once. */
+    private static final int MIDDLE_RETRY_TICKS = 200;
     /** An arena walk that has not arrived by now is cancelled (4 s). */
     static final int ARENA_WALK_TICKS = 80;
     static final int DEFEND_WAIT_TICKS = 10;
@@ -157,6 +160,7 @@ public final class AttackJob implements Job {
     /** End crystals no arrow had a clear way to, and those whose stand was walked to (once each). */
     private final Set<String> crystalsHidden = new HashSet<>();
     private final Set<String> crystalStands = new HashSet<>();
+    private long noMiddleUntil;
     /** End crystals the body stood in the blast of and walked away from (once each). */
     private final Set<String> crystalsCleared = new HashSet<>();
     /** End crystals behind iron bars, by uuid, kept once seen: a cage with one side broken open is still climbed down from. */
@@ -624,6 +628,7 @@ public final class AttackJob implements Job {
         }
         boolean stands = boss && BossPlan.standsGround(found.type(), perched);
         if ((stands || (boss && BossPlan.standsGround(found.type()) && atCage(seen, pose))) && snipeCrystal(seen, here, inventory, floor, base, directive, anchor, leash)) return;
+        if (stands && backToTheMiddle(here)) return;
         if (stands && !BossPlan.inRange(found.type(), distance)) {
             detail = "waiting for the " + label + " to come in range, " + String.format(Locale.ROOT, "%.0f", distance) + " blocks away";
             waitUntil = tick + WAIT_TICKS;
@@ -812,6 +817,17 @@ public final class AttackJob implements Job {
     }
 
     /** Walks to where the sword meets a perched dragon's head, and no nearer: its head and wings throw a body back. */
+    /** With no crystal left to deal with, a body out by the rim walks back to where the dragon is fought from. */
+    private boolean backToTheMiddle(Point here) {
+        if (!THE_END.equals(context.dimension()) || tick < noMiddleUntil) return false;
+        double[] stand = BossPlan.dragonStand(here.x(), here.z());
+        if (stand == null) return false;
+        noMiddleUntil = tick + MIDDLE_RETRY_TICKS;
+        detail = "walking back to the middle of the island";
+        approach(crystalGround(stand, here), RETRY_WALK_RADIUS, false);
+        return true;
+    }
+
     private void approachPerch(Point dragon, boolean far) {
         approach(feet(dragon), BossPlan.PERCH_REACH, far);
         perchWalk = true;
