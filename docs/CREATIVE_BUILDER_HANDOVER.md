@@ -20,12 +20,20 @@ Package `mcb-core/creative` (`com.vulpine.mcb.core.creative`):
 | `Detour` | temporary filler bridge, and digging through and repairing |
 | `CreativeBuildJob` | the job: groups, work, shelve, unstick, refill, go home, final check |
 
-Status: all written; `:creative:test` not green yet.
+Status: all written. `:creative:test` has 78 tests and 1 is red: `HouseTest.theLargeHouse`.
+
+- Small house offline: DONE in 142 ticks, all 100 cells right.
+- Large house offline: not finished within 2761 ticks (the old patched builder's time). 6 of 4410
+  cells are still air, in two shapes. Cause not diagnosed yet:
+  - two hoppers facing each other, (4,67,2) facing east and (5,67,2) facing west;
+  - a double birch slab with a hanging lantern under it, twice: (20,67,1)/(20,66,1) and
+    (20,67,9)/(20,66,9).
+  - Snapshot at the end: placed 1218, pending 7, shelved 4, restoring 0, `failed` empty.
 
 ## Next
 
-1. `:creative:test` green.
-2. Small and large house offline, 1 body. The old patched builder took 2761 ticks for the large one.
+1. Find why those 6 cells never go in (small tests of the two shapes first), fix, large house green.
+2. Compare the large house's ticks with 2761.
 3. Factory in mcb-body next to `BuildJobs.java`, registered in `BodyHub`; add `creative` to
    `coreUnits` in `mcb-body/build.gradle`; wire `run-build.py --creative` to it.
 4. Rebuild and install mods on the `creative` instance (`MCLAB_INSTANCE=creative`), one live large

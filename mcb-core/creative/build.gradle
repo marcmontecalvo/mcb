@@ -2,4 +2,5 @@ dependencies {
     api project(':base')
     api project(':reach')
     testImplementation project(':sim')
+    testImplementation project(':building') // only its Template, to read the house files
 }
