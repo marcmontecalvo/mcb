@@ -85,6 +85,12 @@ public final class PlaceBook {
     }
 
     /** The body's own and the shared places of that dimension, by name. */
+    /** What a body asked for a place it does not know is told: the ones it knows in this dimension. */
+    String unknown(String body, String dimension, String name) {
+        return "I don't know a place called '" + name + "'; known: "
+            + String.join(", ", list(body, dimension).stream().map(Place::name).toList());
+    }
+
     public synchronized List<Place> list(String body, String dimension) {
         List<Place> out = new ArrayList<>();
         for (Place p : places.values()) {

@@ -139,7 +139,7 @@ public final class GotoJob implements Job {
             place = places.find(travellers.getFirst().walker.body().id(), dimension, placeName) instanceof PlaceBook.Place p
                 ? p.cell() : null;
             if (place == null) {
-                end(JobStatus.FAILED, "unknown_place", unknown());
+                end(JobStatus.FAILED, "unknown_place", places.unknown(travellers.getFirst().walker.body().id(), dimension, placeName));
                 return;
             }
         }
@@ -206,13 +206,6 @@ public final class GotoJob implements Job {
     /** Close enough to a player who moved a step while the body arrived. */
     private static boolean near(Traveller t, Goal.Near goal) {
         return Walker.inside(Goal.near(goal.centre(), goal.radius() + 1), t.walker.body().pose());
-    }
-
-    /** What the body would be told: the places it knows in this dimension. */
-    private String unknown() {
-        String known = String.join(", ", places.list(travellers.getFirst().walker.body().id(), dimension).stream()
-            .map(PlaceBook.Place::name).toList());
-        return "I don't know a place called '" + placeName + "'; known: " + known;
     }
 
     private Cell goal() {

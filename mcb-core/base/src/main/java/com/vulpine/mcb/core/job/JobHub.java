@@ -277,6 +277,15 @@ public final class JobHub {
         return guarded[0];
     }
 
+    /** What the body guards besides itself ({@link Job#ward}); empty for a body in no job. */
+    public Optional<Ward> ward(String bodyId) {
+        Entry entry = entryOf(bodyId);
+        if (entry == null) return Optional.empty();
+        List<Ward> ward = new ArrayList<>(1);
+        run(entry, "ward", () -> entry.job.ward(bodyId).ifPresent(ward::add));
+        return ward.stream().findFirst();
+    }
+
     private Entry entryOf(String bodyId) {
         String jobId = jobOfBody.get(bodyId);
         return jobId == null ? null : running.get(jobId);

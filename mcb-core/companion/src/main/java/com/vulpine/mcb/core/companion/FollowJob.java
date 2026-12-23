@@ -11,11 +11,15 @@ import com.vulpine.mcb.core.job.JobFactory;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.job.Ward;
+import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Players;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 
 /**
  * Kind {@code follow}: {@code {player, distance?: 2..8 (4), hint?: [x, y, z]}}. Every body keeps within its distance of
@@ -23,9 +27,15 @@ import java.util.Map;
  * go where the player was last seen and wait there. A failed walk is tried again a second later, for as long as it takes.
  * Ends by itself only when the player was never seen ({@code not_seen}), went to another dimension (after the bodies
  * reached the place they were last seen at: {@code target_left_dimension}), or no body is left ({@code no_bodies}).
+ *
+ * <p>Kind {@code guard}: {@code {target: {player} | {pos: [x, y, z]} | {place: name}, distance?, hint?}}. The same walk after a
+ * player, or to a post and back to it whenever something drew the body off, with the player or post as the body's
+ * {@link Ward}: the self-defence (GuardLayer) fights what comes near it, which a follower leaves alone. A place nobody
+ * remembered makes it FAILED with {@code unknown_place}.
  */
 public final class FollowJob implements Job {
     public static final String KIND = "follow";
+    public static final String GUARD = "guard";
 
     /** Let out this much over the distance before walking again, so a body does not start for every step of the player. */
     private static final double SLACK = 1.0;
@@ -51,29 +61,61 @@ public final class FollowJob implements Job {
     private final String id;
     private final WalkRules rules;
     private final Players players;
-    private final Target target;
+    private final String kind;
+    /** Null only while a named place is not looked up yet. */
+    private Target target;
+    private final String placeName;
+    private final PlaceBook places;
+    private final String dimension;
     private final double distance;
     private final List<Follower> followers = new ArrayList<>();
     private JobStatus status = JobStatus.RUNNING;
     private String reason = "";
     private String detail;
 
-    private FollowJob(JobRequest request, JobContext context, Players players) {
+    private FollowJob(String kind, JobRequest request, JobContext context, Players players, PlaceBook places) {
         this.id = request.id();
+        this.kind = kind;
         this.rules = Walker.rules(id, context).withPurpose(WalkPurpose.FOLLOW);
         this.players = players;
-        this.target = Target.read(request.payload(), JobPayload.text(request.payload(), "player"), players, context.world());
+        this.places = places;
+        this.dimension = context.dimension();
+        var to = kind.equals(GUARD) ? JobPayload.object(request.payload().get("target"), "target")
+            : Map.<String, Object>of("player", JobPayload.text(request.payload(), "player"));
+        if (to.size() != 1 || !Set.of("player", "pos", "place").containsAll(to.keySet())) throw JobPayload.bad("target");
+        this.placeName = to.containsKey("place") ? JobPayload.text(to, "place") : null;
+        if (placeName != null && placeName.isBlank()) throw JobPayload.bad("target");
+        if (to.containsKey("player")) {
+            this.target = Target.read(request.payload(), JobPayload.text(to, "player"), players, context.world());
+        } else if (to.containsKey("pos")) {
+            Cell post = JobPayload.cell(to.get("pos"), "target");
+            this.target = Target.post(post, post.x() + " " + post.y() + " " + post.z());
+        }
         Object asked = request.payload().get("distance");
         this.distance = asked == null ? 4 : JobPayload.whole(asked, "distance", 2, 8);
-        this.detail = "looking for " + target.name();
+        this.detail = "looking for " + label();
     }
 
     public static JobFactory factory(Players players) {
-        return (request, context) -> new FollowJob(request, context, players);
+        return (request, context) -> new FollowJob(KIND, request, context, players, null);
+    }
+
+    public static JobFactory guards(Players players, PlaceBook places) {
+        return (request, context) -> new FollowJob(GUARD, request, context, players, places);
+    }
+
+    private String label() {
+        return target == null ? placeName : target.name();
+    }
+
+    @Override
+    public Optional<Ward> ward(String bodyId) {
+        return kind.equals(GUARD) && target != null && target.known() && target.elsewhere() == null
+            ? Optional.of(target.ward()) : Optional.empty();
     }
 
     @Override public String id() { return id; }
-    @Override public String kind() { return KIND; }
+    @Override public String kind() { return kind; }
     @Override public JobStatus status() { return status; }
 
     @Override
@@ -92,7 +134,7 @@ public final class FollowJob implements Job {
 
     @Override
     public void cancel(String why) {
-        end(JobStatus.CANCELLED, why, "stopped following " + target.name());
+        end(JobStatus.CANCELLED, why, (kind.equals(GUARD) ? "stopped guarding " : "stopped following ") + label());
     }
 
     /** The walk is forgotten (the hub cancels it); the body keeps its place in the job. */
@@ -120,8 +162,17 @@ public final class FollowJob implements Job {
     public void tick(long tick) {
         if (status.terminal()) return;
         if (followers.isEmpty()) {
-            end(JobStatus.FAILED, "no_bodies", "nobody is left to follow " + target.name());
+            end(JobStatus.FAILED, "no_bodies", "nobody is left to " + kind + " " + label());
             return;
+        }
+        if (target == null) {
+            String first = followers.getFirst().walker.body().id();
+            PlaceBook.Place place = places.find(first, dimension, placeName);
+            if (place == null) {
+                end(JobStatus.FAILED, "unknown_place", places.unknown(first, dimension, placeName));
+                return;
+            }
+            target = Target.post(place.cell(), placeName);
         }
         target.look(tick, followers.stream().map(f -> f.walker.body()).toList());
         List<Follower> alive = followers.stream().filter(f -> !f.suspended && players.body(f.walker.body().id()).isPresent()).toList();
@@ -179,8 +230,9 @@ public final class FollowJob implements Job {
         out.put("stage", status.terminal() ? "ended" : first == null ? "waiting" : first.status);
         out.put("detail", detail);
         out.put("reason", reason);
-        out.put("target", target.name());
+        out.put("target", label());
         out.put("distance", distance);
+        if (target == null) return out;  // a place nobody knows
         out.put("seen", target.seen());
         out.put("online", target.online());
         if (target.known()) {

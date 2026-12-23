@@ -216,6 +216,21 @@ INTENTS = {
         },
         ["player"],
     ),
+    "guard": (
+        "Guard a player, a named place or a position until stopped or given another "
+        "job: stay beside it, fight hostile mobs that come near it (follow only "
+        "fights those that threaten the bot) and return to it afterwards. Give "
+        "exactly one of: player, place, x/y/z.",
+        {
+            "player": {"type": "string", "description": "the player to guard"},
+            "place": {"type": "string", "description": "a name from list_places"},
+            **_xyz("post"),
+            "distance": {"type": "integer", "minimum": 2, "maximum": 8},
+            **_WHEN,
+            **_LOG,
+        },
+        [],
+    ),
     "gather": (
         "Collect an item: mine, chop, craft and smelt as needed until the bot holds "
         "`count` of it. Item is a Minecraft id such as oak_log or iron_ingot, or a "
@@ -284,7 +299,7 @@ INTENTS = {
         [],
     ),
 }
-JOB_INTENTS = frozenset({"goto", "follow", "gather", "build", "attack"})
+JOB_INTENTS = frozenset({"goto", "follow", "guard", "gather", "build", "attack"})
 INSTANT_INTENTS = frozenset(INTENTS) - JOB_INTENTS
 # What an unauthorized player's chat may make the bot do: look, never act.
 UNTRUSTED_INTENTS = frozenset({"status", "list_places"})
@@ -351,7 +366,8 @@ def _when(args):
     return value
 
 
-def _goto(args):
+def _target(args, intent):
+    """Exactly one of a position, a named place and a player."""
     forms = [
         form
         for form, present in (
@@ -362,15 +378,24 @@ def _goto(args):
         if present
     ]
     if len(forms) != 1:
-        raise ValueError("goto needs exactly one target: x/y/z, place or player")
+        raise ValueError(f"{intent} needs exactly one target: x/y/z, place or player")
     if forms[0] == "pos":
-        target = {"pos": _pos(args, required=True)}
-    elif forms[0] == "place":
-        target = {"place": _place_name(args)}
-    else:
-        target = {"player": _player(args)}
+        return {"pos": _pos(args, required=True)}
+    if forms[0] == "place":
+        return {"place": _place_name(args)}
+    return {"player": _player(args)}
+
+
+def _goto(args):
+    target = _target(args, "goto")
     radius = _int(args, "radius", 1, 8, 2)
     return {"target": target, "radius": radius, "when": _when(args)}
+
+
+def _guard(args):
+    target = _target(args, "guard")
+    distance = _int(args, "distance", 2, 8, 3)
+    return {"target": target, "distance": distance, "when": _when(args)}
 
 
 def _place_name(args, key="place"):
@@ -561,6 +586,7 @@ _VALIDATORS = {
     "remember_place": lambda a: {"name": _place_name(a, "name"), "pos": _pos(a)},
     "job_status": lambda a: {"job_id": _text(a, "job_id", JOB_ID, "a job id")},
     "goto": _goto,
+    "guard": _guard,
     "follow": lambda a: {
         "player": _player(a),
         "distance": _int(a, "distance", 2, 8, 3),

@@ -123,15 +123,18 @@ def _walk_result(aim: str, player: str | None, state: dict, why, feet):
     raise JobFailed(f"I could not {aim}; I stopped at {here} ({why})")
 
 
+def _aimed(target: dict) -> tuple[dict, str]:
+    """A walk's target as the job reads it, and what to call it."""
+    if "player" in target:
+        return {"player": target["player"]}, target["player"]
+    if "place" in target:  # the job looks it up in the body's places
+        return {"place": target["place"]}, target["place"]
+    return {"pos": list(target["pos"])}, where(target["pos"])
+
+
 def goto(args: dict, actor) -> JobSpec:
-    target, player = args["target"], args["target"].get("player")
-    if player is not None:
-        to, label = {"player": player}, player
-    elif "place" in target:
-        label = target["place"]
-        to = {"place": label}  # the job looks it up in the body's places
-    else:
-        to, label = {"pos": list(target["pos"])}, where(target["pos"])
+    player = args["target"].get("player")
+    to, label = _aimed(args["target"])
 
     def telling(state):
         gap = state.get("gap")
@@ -151,15 +154,27 @@ def follow(args: dict, actor) -> JobSpec:
     """Keep within ``distance`` of the player until stopped (never ends by itself).
     Out of sight, the bot goes where they were last seen and waits."""
     player = args["player"]
+    payload = {"player": player, "distance": args["distance"], **_hint(player, actor)}
+    return _escort("follow", payload, player, player)
 
+
+def guard(args: dict, actor) -> JobSpec:
+    """A follow of the player, or a post kept, whose ward the bot's self-defence
+    fights for too."""
+    player = args["target"].get("player")
+    to, label = _aimed(args["target"])
+    payload = {"target": to, "distance": args["distance"], **_hint(player, actor)}
+    return _escort("guard", payload, label, player)
+
+
+def _escort(kind: str, payload: dict, label: str, player: str | None) -> JobSpec:
     def result(state, why, feet):
         if why is not None:
-            _walk_result(f"follow {player}", player, state, why, feet)
+            _walk_result(f"{kind} {label}", player, state, why, feet)
         return state
 
-    payload = {"player": player, "distance": args["distance"], **_hint(player, actor)}
     return JobSpec(
-        "follow",
+        kind,
         payload,
         lambda state: {"stage": state.get("stage"), "detail": state.get("detail")},
         result,
@@ -311,9 +326,13 @@ def prepare(intent: str, args: dict, actor, feet) -> JobSpec:
     """The job spec of a job intent."""
     if intent == "build":
         return build(args, feet)
-    maker = {"goto": goto, "follow": follow, "gather": gather, "attack": attack}.get(
-        intent
-    )
+    maker = {
+        "goto": goto,
+        "follow": follow,
+        "guard": guard,
+        "gather": gather,
+        "attack": attack,
+    }.get(intent)
     if maker is None:
         raise JobFailed(f"{intent} is not a job")
     return maker(args, actor)

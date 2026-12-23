@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.body.FightOrder.Style;
 import com.vulpine.mcb.core.body.FightOrder.Tactic;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.job.Ward;
 import com.vulpine.mcb.core.combat.TargetPicker.Sighting;
 import com.vulpine.mcb.core.combat.Tactics.Plan;
 import com.vulpine.mcb.core.world.Armor;
@@ -86,13 +87,22 @@ public final class Guard {
      * @param scene what a wind-charge smash needs that does not depend on the foe ({@link Scenes#base}); {@link Scene#NONE} for none
      * @param glide wings and sky for a glide-boost escape ({@link Glides}); {@link Glides.Setup#NONE} for none
      * @param fought uuids lately fought: one that makes more foes while it lives (an evoker) is not let go at the threat radius
+     * @param ward what the body guards besides itself, or null
      */
     public record Situation(Vitals vitals, Point position, List<Sighting> seen, Inventory inventory, String name, Point base,
                             List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,
-                            boolean loyal, Scene scene, Glides.Setup glide, Set<String> fought) {
+                            boolean loyal, Scene scene, Glides.Setup glide, Set<String> fought, Ward ward) {
         public Situation {
             glide = glide == null ? Glides.Setup.NONE : glide;
             fought = fought == null ? Set.of() : Set.copyOf(fought);
+        }
+
+        /** A situation whose body guards only itself. */
+        public Situation(Vitals vitals, Point position, List<Sighting> seen, Inventory inventory, String name, Point base,
+                         List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,
+                         boolean loyal, Scene scene, Glides.Setup glide, Set<String> fought) {
+            this(vitals, position, seen, inventory, name, base, baseWeapons, canBurrow, night, canHeal, outOfReach, loyal, scene,
+                    glide, fought, null);
         }
 
         /** A situation whose body has no glide setup. */
@@ -139,6 +149,25 @@ public final class Guard {
         }
         out.sort(Comparator.comparingDouble(Threat::distance));
         return out;
+    }
+
+    /** {@code own} and the hostiles within the threat radius of the ward and roughly level with it, nearest to the body first. */
+    private static List<Threat> withWard(List<Threat> own, Situation s, DefensePolicy policy) {
+        Point ward = at(s.ward());
+        List<Threat> out = new ArrayList<>(own);
+        for (Sighting e : s.seen()) {
+            if (e.at() == null || !Profiles.HOSTILE.contains(e.type()) || Profiles.neverEngaged(e.type())) continue;
+            if (Math.abs(e.at().y() - ward.y()) > THREAT_DY || e.at().dist(ward) > policy.threatRadius()) continue;
+            String uuid = String.valueOf(e.uuid());
+            if (own.stream().anyMatch(t -> t.uuid().equals(uuid))) continue;
+            out.add(new Threat(uuid, e.type(), e.at(), e.at().dist(s.position()), e.armor()));
+        }
+        out.sort(Comparator.comparingDouble(Threat::distance));
+        return out;
+    }
+
+    private static Point at(Ward ward) {
+        return new Point(ward.x(), ward.y(), ward.z());
     }
 
     /** The radius a fight looks in: the threat radius, widened to the farthest threat seen, so a fight never ends done with an archer still shooting. */
@@ -198,11 +227,13 @@ public final class Guard {
         boolean low = s.vitals().health() <= policy.floorHealth();
         // a hurt body that got away from the summoner stays away
         List<Threat> seen = threats(s.seen(), s.position(), policy, s.inventory(), s.loyal(), low ? Set.of() : s.fought());
-        if (seen.isEmpty()) return GuardAction.of(Kind.NONE, "no threat near", null, List.of());
+        // a hurt guard looks after itself first: what is near its ward alone is no reason to act
+        List<Threat> foes = low || s.ward() == null ? seen : withWard(seen, s, policy);
+        if (foes.isEmpty()) return GuardAction.of(Kind.NONE, "no threat near", null, List.of());
         List<Ally> friends = allies(s.seen(), s.name(), s.position(), policy);
         Ally ally = friends.isEmpty() ? null : friends.get(0);
         Point base = s.base() != null && s.base().dist(s.position()) <= policy.baseRadius() ? s.base() : null;
-        String near = a(seen.get(0)) + " near";  // every reason says what the bot reacts to
+        String near = a(foes.get(0)) + " near";  // every reason says what the bot reacts to
         List<Point> mates = friends.stream().map(Ally::position).toList();  // the smash'"'"'s splash would hurt them
 
         if (low) {
@@ -225,7 +256,7 @@ public final class Guard {
         Plan plan = null;
         Threat presser = null;
         Plan pressing = null;
-        for (Threat t : seen) {
+        for (Threat t : s.ward() == null ? foes : closestFirst(foes, at(s.ward()))) {
             Plan p = Tactics.tactic(t.foe(), s.inventory(), s.loyal(), s.scene().at(t.position(), mates));
             if (p.avoids()) continue;
             if (s.outOfReach().contains(t.uuid()) && !RANGED_STYLES.contains(p.tactic().style())) continue;
@@ -243,11 +274,16 @@ public final class Guard {
             target = presser;
             plan = pressing;
         }
+        if (target != null && s.ward() != null) {
+            return new GuardAction(Kind.FIGHT, "fighting the " + name(target.type()) + " to guard " + s.ward().name(), target.uuid(),
+                    plan.weapon(), null, at(s.ward()), (double) policy.threatRadius(), foes, plan.tactic());
+        }
         if (target != null) {
             return new GuardAction(Kind.FIGHT, "fighting the " + name(target.type()) + (ally != null ? " beside " + ally.name() : ""),
                     target.uuid(), plan.weapon(), null, ally != null ? ally.position() : null, ally != null ? ALLY_LEASH : null, seen,
                     plan.tactic());
         }
+        if (seen.isEmpty()) return GuardAction.of(Kind.NONE, near + " " + s.ward().name() + ", nothing to fight it with", null, foes);
         if (base != null) {
             Stocked pick = null;
             double[] best = null;
@@ -278,6 +314,11 @@ public final class Guard {
             return GuardAction.of(Kind.BURROW, unarmed + ": hiding in a hole", null, seen);
         }
         return escape(s, policy, seen, unarmed + " and nowhere to hide: running");
+    }
+
+    /** By how near each is to the body or to its ward, whichever is nearer. */
+    private static List<Threat> closestFirst(List<Threat> foes, Point ward) {
+        return foes.stream().sorted(Comparator.comparingDouble(t -> Math.min(t.distance(), t.position().dist(ward)))).toList();
     }
 
     /** Best weapon first, then nearest; a stocked item that is no melee weapon is a fault. */

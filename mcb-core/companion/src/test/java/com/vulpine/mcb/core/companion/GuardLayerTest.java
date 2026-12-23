@@ -132,6 +132,27 @@ class GuardLayerTest {
         assertEquals("RUNNING", rig.status());
     }
 
+    /** The zombie is 18 blocks from the bot, out of its own threat radius, and 3 from the player it guards. */
+    @Test
+    void aGuardFightsWhatThreatensItsWard() {
+        rig.steve(15.5).start("guard", Map.of("target", Map.of("player", "Steve"), "distance", 3));
+        rig.ticks(2);
+        zombie(18.5);
+        tick(1);
+        assertEquals("fight", last("defense").data().get("action"));
+        assertEquals(new com.vulpine.mcb.core.world.Cell(15, 64, 0), orders().getFirst().anchor(), "it fights around its ward");
+        assertEquals(12, orders().getFirst().leash());
+    }
+
+    @Test
+    void aFollowerLeavesWhatIsFarFromItself() {
+        rig.steve(15.5).start("follow", Map.of("player", "Steve", "distance", 3));
+        rig.ticks(2);
+        zombie(18.5);
+        tick(5);
+        assertEquals(List.of(), types());
+    }
+
     private void evoker(double x) {
         rig.seen.add(new Entity("e1", M + "evoker", x, 64, 0.5, 0.6, 1.95, null, false, false));
     }

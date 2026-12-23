@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.body.FightOrder.Style;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.job.Ward;
 import com.vulpine.mcb.core.combat.GuardAction.Kind;
 import com.vulpine.mcb.core.combat.Guard.Situation;
 import com.vulpine.mcb.core.combat.Guard.Stocked;
@@ -89,6 +90,9 @@ class GuardTest {
         Scene scene = Scene.NONE;
         Glides.Setup glide = Glides.Setup.NONE;
 
+        Ward ward;
+
+        Sit ward(double x) { ward = new Ward(x, 64.0, 0.5, "Marc"); return this; }
         Sit glide(Glides.Setup v) { glide = v; return this; }
         Sit scene(Scene v) { scene = v; return this; }
         Sit health(double v) { health = v; return this; }
@@ -105,7 +109,7 @@ class GuardTest {
 
         Situation build() {
             return new Situation(new Vitals(health, 20, 20, 5), HERE, seen, inventory, "MCBot", base, weapons, canBurrow, night,
-                    canHeal, outOfReach, loyal, scene, glide, fought);
+                    canHeal, outOfReach, loyal, scene, glide, fought, ward);
         }
 
         GuardAction decide() {
@@ -119,6 +123,51 @@ class GuardTest {
 
     private static Sit sit() {
         return new Sit();
+    }
+
+    // --- a guard's ward
+
+    @Test
+    void aMobNearTheWardIsFoughtAroundIt() {
+        GuardAction a = sit().inventory(kit("iron_sword")).ward(15.5).seen(mobAt(20.5, "z")).decide();
+        assertEquals(Kind.FIGHT, a.kind());
+        assertEquals("z", a.target());
+        assertEquals(new Point(15.5, 64.0, 0.5), a.anchor());
+        assertEquals((double) POLICY.threatRadius(), a.leash());
+        assertEquals("fighting the zombie to guard Marc", a.reason());
+    }
+
+    @Test
+    void theMobNearestToTheBotOrItsWardComesFirst() {
+        // 9 from the bot and 6 from the ward against 17 from the bot and 2 from the ward
+        GuardAction a = sit().inventory(kit("iron_sword")).ward(15.5).seen(mobAt(9.5, "far"), mobAt(17.5, "close")).decide();
+        assertEquals("close", a.target());
+        a = sit().inventory(kit("iron_sword")).ward(15.5).seen(mobAt(2.0, "onMe"), mobAt(17.5, "close")).decide();
+        assertEquals("onMe", a.target());
+    }
+
+    @Test
+    void aMobNearTheWardIsLeftToItByABotThatCannotFightIt() {
+        // it reaches only the ward: a hurt or unarmed bot, or one that must not engage it, goes on with its job
+        assertEquals(Kind.NONE, sit().ward(15.5).seen(mobAt(20.5, "z")).decide().kind());
+        assertEquals(Kind.NONE, sit().inventory(kit("iron_sword")).health(4).ward(15.5).seen(mobAt(20.5, "z")).decide().kind());
+        assertEquals(Kind.NONE, sit().inventory(kit("iron_sword")).ward(15.5).seen(mob("warden", 20.5, "w")).decide().kind());
+        // one it found no way to is not fought again until its time is up
+        Sit ledge = sit().inventory(kit("iron_sword")).ward(15.5).seen(mobAt(20.5, "z"));
+        ledge.outOfReach = Set.of("z");
+        assertEquals(Kind.NONE, ledge.decide().kind());
+    }
+
+    @Test
+    void aMobFarFromBothOrOnAnotherLevelIsNoThreatToTheWard() {
+        assertEquals(Kind.NONE, sit().inventory(kit("iron_sword")).ward(15.5).seen(mobAt(28.5, "z")).decide().kind());
+        assertEquals(Kind.NONE, sit().inventory(kit("iron_sword")).ward(15.5).seen(mob("zombie", 17.5, 50.0, 0.5, "z")).decide().kind());
+    }
+
+    @Test
+    void aHurtGuardStillLooksAfterItself() {
+        GuardAction a = sit().inventory(kit("iron_sword")).health(4).ward(3.5).seen(mob(), player("Marc", 3.5)).decide();
+        assertEquals(Kind.REGROUP, a.kind());
     }
 
     private static List<String> uuids(List<Threat> found) {

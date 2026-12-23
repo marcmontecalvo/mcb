@@ -29,8 +29,8 @@ from mclab.run_launch import script_run
 # Job ids stay unique for the server's launch: a fresh one per run, so the check runs twice per launch.
 RUN = uuid.uuid4().hex[:8]
 CASES = (
-    "goto_place", "goto_player", "goto_unseen", "follow_walker", "follow_two", "follow_logout", "stop_walk", "stop_edit",
-    "replace", "queue",
+    "goto_place", "goto_player", "goto_unseen", "follow_walker", "follow_two", "follow_logout", "guard_player", "guard_post",
+    "follow_leaves", "stop_walk", "stop_edit", "replace", "queue",
 )  # fmt: skip
 WALL_S = 40  # every case ends well inside it on a healthy server
 FOLLOW = 3  # blocks behind the leader
@@ -331,6 +331,84 @@ class Check:
             back and self.to_leader("first")[0] <= NEAR,
             [self.snapshot()["state"], self.to_leader("first")],
         )
+
+    def ward_case(self, kind, **payload):
+        """The leader stands EAST - 4 blocks off and the bot, with a sword, does its job."""
+        kit(
+            self.bridges["first"],
+            player=self.player("leader"),
+            at=at(self.origin, EAST - 4, 0, 0),
+            home=True,
+        )
+        kit(
+            self.bridges["first"],
+            inventory=[{"item": "minecraft:iron_sword", "count": 1}],
+        )
+        self.start(kind, ["first"], **payload)
+
+    def husk(self):
+        """The husk, asleep until hit, out of the bot's own threat radius and inside its ward's."""
+        kit(
+            self.bridges["first"],
+            summon=[
+                {"entity": "minecraft:husk", "offset": [EAST, 0, 0], "awake": False}
+            ],
+        )
+
+    def killed(self, seconds=WALL_S) -> list:
+        """The fights of this job's self-defence that ended with a kill."""
+        kills = []
+
+        def look():
+            kills[:] = [
+                e["data"]
+                for e in self.bridges["first"].events
+                if e["type"] == "defense_step"
+                and e["data"].get("job") == self.job
+                and e["data"].get("kills")
+            ]
+            return kills
+
+        self.until(look, seconds)
+        return kills
+
+    def guard_player(self):
+        self.ward_case(
+            "guard", target={"player": self.player("leader")}, distance=FOLLOW
+        )
+        self.stage("waiting", 15)
+        self.husk()
+        kills = self.killed()
+        self.record("a guard kills what comes near its player", kills, kills)
+        back = self.stage("waiting", 15)
+        self.record(
+            "...and stands beside them again",
+            back and self.to_leader("first")[0] <= NEAR,
+            [self.snapshot()["state"], self.to_leader("first")],
+        )
+
+    def guard_post(self):
+        post = at(self.origin, 4, 0, 0)
+        self.ward_case("guard", target={"pos": post}, distance=2)
+        self.stage("waiting", 15)
+        kit(
+            self.bridges["first"],
+            summon=[{"entity": "minecraft:husk", "offset": [12, 0, 0]}],
+        )
+        kills = self.killed()
+        self.record("a guard kills what comes near its post", kills, kills)
+        self.stage("waiting", 15)
+        self.bridges["first"].ticks(20)
+        stood = self.bridges["first"].state()["body"]["position"]
+        self.record(
+            "...and is back at it", math.dist(stood, post) <= 4.5, [stood, post]
+        )
+
+    def follow_leaves(self):
+        self.ward_case("follow", player=self.player("leader"), distance=8)
+        self.stage("waiting", 15)
+        self.husk()
+        self.record("a follower leaves what is far from it", not self.killed(5), "")
 
     def stop_walk(self):
         self.go("first", EAST)

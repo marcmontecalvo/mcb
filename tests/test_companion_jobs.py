@@ -194,6 +194,31 @@ def test_follow_tells_what_the_job_does():
     assert told[0]["detail"] == "20 blocks from Steve"
 
 
+def test_guard_sends_its_ward_and_tells_what_the_job_does():
+    args = {"target": {"player": "Steve"}, "distance": 3}
+    spec = jobs.prepare("guard", args, API, FEET)
+    assert spec.kind == "guard"
+    assert spec.payload == {"target": {"player": "Steve"}, "distance": 3}
+    told, _ = watch(spec, {"stage": "waiting", "detail": "near Steve"})
+    assert told[0] == {"stage": "waiting", "detail": "near Steve"}
+    assert fails(spec, {"reason": "not_seen"}) == "I can't see Steve"
+    asker = Actor("chat", name="Steve", uuid="u", position=(20.5, 70.0, 3.5))
+    assert jobs.prepare("guard", args, asker, FEET).payload["hint"] == [20, 70, 3]
+
+
+def test_guard_of_a_place_or_a_position():
+    args = {"target": {"place": "gate"}, "distance": 3}
+    spec = jobs.prepare("guard", args, API, FEET)
+    assert spec.payload == {"target": {"place": "gate"}, "distance": 3}
+    state = {"reason": "unknown_place", "detail": "I don't know a place"}
+    assert fails(spec, state) == "I don't know a place"
+    args = {"target": {"pos": (1, 64, -3)}, "distance": 3}
+    spec = jobs.prepare("guard", args, API, FEET)
+    assert spec.payload["target"] == {"pos": [1, 64, -3]}
+    text = fails(spec, {"error": "boom"})
+    assert text == "I could not guard 1 64 -3; I stopped at 0 64 0 (boom)"
+
+
 def test_follow_that_breaks_says_so():
     spec = _walker("follow")
     text = fails(spec, {"error": "boom"})

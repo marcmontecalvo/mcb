@@ -295,12 +295,12 @@ public final class GuardLayer {
         Scene scene = scene(body, pose, inventory, s);
         Glides.Setup glide = glide(body, pose, inventory);
         Guard.Situation situation = new Guard.Situation(body.vitals(), at, seen, inventory, null, base, weapons, true, night,
-            s.defender.canHeal(), s.defender.outOfReach(tick), loyal, scene, glide, fought);
+            s.defender.canHeal(), s.defender.outOfReach(tick), loyal, scene, glide, fought, hub.ward(body.id()).orElse(null));
         GuardAction action = Guard.decide(situation, s.policy);
         // the burrow is planned only when it is the choice, as the Python guard did: a plan per tick is wasted work
         if (action.kind() == Kind.BURROW && !s.defender.canBurrow()) {
             situation = new Guard.Situation(situation.vitals(), at, seen, inventory, null, base, weapons, false, night,
-                situation.canHeal(), situation.outOfReach(), loyal, scene, glide, fought);
+                situation.canHeal(), situation.outOfReach(), loyal, scene, glide, fought, situation.ward());
             action = Guard.decide(situation, s.policy);
         }
         return action;
@@ -338,14 +338,18 @@ public final class GuardLayer {
         return out;
     }
 
-    private static double sense(DefensePolicy policy) {
-        return Math.max(Math.max(policy.threatRadius(), policy.allyRadius()), Guard.ARCHER_RANGE);
+    /** How far to look: what bears on the body itself, and all that is near its ward. */
+    private double sense(Body body, DefensePolicy policy) {
+        double own = Math.max(Math.max(policy.threatRadius(), policy.allyRadius()), Guard.ARCHER_RANGE);
+        Pose pose = body.pose();
+        return hub.ward(body.id()).map(w -> new Point(w.x(), w.y(), w.z()).dist(new Point(pose.x(), pose.y(), pose.z())) + policy.threatRadius())
+            .filter(d -> d > own && d <= Target.SIGHT).orElse(own);
     }
 
     private List<Entity> near(Body body, State s) {
         Pose pose = body.pose();
         List<Entity> out = new ArrayList<>();
-        for (Entity e : feeds.apply(body).entities().near(pose.x(), pose.y(), pose.z(), sense(s.policy))) {
+        for (Entity e : feeds.apply(body).entities().near(pose.x(), pose.y(), pose.z(), sense(body, s.policy))) {
             if (!body.id().equals(e.bodyId())) out.add(e);
         }
         return out;

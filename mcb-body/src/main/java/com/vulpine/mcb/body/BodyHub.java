@@ -114,6 +114,7 @@ public final class BodyHub implements AutoCloseable {
         var players = new LivePlayers(server, this::bodyPlayer);
         jobHub.register(GotoJob.KIND, GotoJob.factory(players, places));
         jobHub.register(FollowJob.KIND, FollowJob.factory(players));
+        jobHub.register(FollowJob.GUARD, FollowJob.guards(players, places));
         var worlds = new LiveWorlds(server, this::bodyIdOf);
         var jobBodies = this.jobBodies = new JobBodies();
         this.crews = new ServerCrews(launchId, jobBodies, dimension -> worlds.feed(dimension).world());

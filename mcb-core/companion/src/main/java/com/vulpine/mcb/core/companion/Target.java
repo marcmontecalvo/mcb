@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.companion;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.job.JobPayload;
+import com.vulpine.mcb.core.job.Ward;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Players;
@@ -50,6 +51,14 @@ final class Target {
         z = hint.z() + 0.5;
     }
 
+    /** A place to stay at: known, always in sight and never elsewhere. */
+    static Target post(Cell cell, String name) {
+        Target post = new Target(name, cell, null, null);
+        post.seen = true;
+        post.online = true;
+        return post;
+    }
+
     static Target read(Map<String, Object> payload, String name, Players players, WorldView world) {
         Object hint = payload.get("hint");
         return new Target(name, hint == null ? null : JobPayload.cell(hint, "hint"), players, world);
@@ -57,6 +66,7 @@ final class Target {
 
     /** Looks for the player with the eyes of these bodies. */
     void look(long tick, Collection<Body> bodies) {
+        if (players == null) return;  // a post
         Optional<Player> found = players.find(asked);
         online = found.isPresent();
         seen = false;
@@ -122,6 +132,9 @@ final class Target {
     String elsewhere() { return elsewhere; }
 
     long seenTick() { return seenTick; }
+
+    /** Where it is, or was seen last, for the guard. */
+    Ward ward() { return new Ward(x, y, z, name); }
 
     /** From the body's feet to where the player is, or was seen last. */
     double gap(Pose pose) {

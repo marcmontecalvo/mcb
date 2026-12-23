@@ -17,7 +17,7 @@ def test_every_intent_has_a_tool_schema_with_a_description():
 def test_job_intents_and_instant_intents_are_disjoint_and_complete():
     assert ci.JOB_INTENTS | ci.INSTANT_INTENTS == set(ci.INTENTS)
     assert not ci.JOB_INTENTS & ci.INSTANT_INTENTS
-    assert ci.JOB_INTENTS == {"goto", "follow", "gather", "build", "attack"}
+    assert ci.JOB_INTENTS == {"goto", "follow", "guard", "gather", "build", "attack"}
 
 
 def test_unknown_intent_and_unknown_argument_are_refused():
@@ -133,6 +133,25 @@ def test_follow_defaults_and_bounds():
         ci.validate("follow", {"player": "no spaces allowed"})
     with pytest.raises(ValueError, match="distance"):
         ci.validate("follow", {"player": "Marc", "distance": 1})
+
+
+def test_guard_takes_one_ward():
+    assert ci.validate("guard", {"player": "Marc"}) == {
+        "target": {"player": "Marc"},
+        "distance": 3,
+        "when": "now",
+    }
+    assert ci.validate("guard", {"place": "Gate", "distance": 5})["target"] == {
+        "place": "gate"
+    }
+    at = ci.validate("guard", {"x": 1, "y": 64, "z": -3, "when": "next"})
+    assert at["target"] == {"pos": (1, 64, -3)} and at["when"] == "next"
+    for bad in ({}, {"player": "Marc", "place": "gate"}, {"x": 1}):
+        with pytest.raises(ValueError):
+            ci.validate("guard", bad)
+    with pytest.raises(ValueError, match="distance"):
+        ci.validate("guard", {"player": "Marc", "distance": 9})
+    assert "guard" not in ci.UNTRUSTED_INTENTS
 
 
 def test_build_template_name_and_optional_origin():

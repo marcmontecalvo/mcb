@@ -59,6 +59,9 @@ public interface Job {
     /** False while the job fights for this body itself (an attack in an arena): the guard stands down. */
     default boolean guarded(String bodyId) { return true; }
 
+    /** What this body guards for the job besides itself: the self-defence fights what threatens it too. */
+    default Optional<Ward> ward(String bodyId) { return Optional.empty(); }
+
     /**
      * Cells that are this job's to change while it runs: what it builds, keeps or has put up for a while. Other jobs
      * ask {@link JobHub#ownedByOther} before they take a block away.

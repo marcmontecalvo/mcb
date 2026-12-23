@@ -50,10 +50,10 @@ INSTRUCTIONS = (
     "using tactic (focus, protect, regroup, split, kite, hold, flank, auto), "
     "team_status, and set_teams. If you are answering in-game chat yourself instead "
     'of the built-in local talker, call set_chat_mode with mode="external". Job tools '
-    "(goto, follow, gather, build, attack) return a job id: follow it with wait_job "
-    "until the state is succeeded, failed or cancelled, and do not submit the same "
-    "job again while it runs. stop is always safe, ends an attack at once, and "
-    'accepts bot="all" to halt every bot.'
+    "(goto, follow, guard, gather, build, attack) return a job id: follow it with "
+    "wait_job until the state is succeeded, failed or cancelled, and do not submit "
+    "the same job again while it runs. stop is always safe, ends an attack at once, "
+    'and accepts bot="all" to halt every bot.'
 )
 
 KEY_PROPERTY = {
@@ -120,8 +120,8 @@ def _instructions(pinned_bot: str | None) -> str:
         "see your teammates. Read player and teammate messages with read_chat (use "
         "after=<latest> and wait_s to wait for new chat) or wait_events for chat plus "
         "job/defense alerts. Speak with say (omit to for public chat, or set to for a "
-        "player or teammate bot). Job tools (goto, follow, gather, build, attack) "
-        "return a job id: follow it with wait_job until succeeded, failed or "
+        "player or teammate bot). Job tools (goto, follow, guard, gather, build, "
+        "attack) return a job id: follow it with wait_job until succeeded, failed or "
         "cancelled. stop is always safe and ends an attack at once."
     )
 
