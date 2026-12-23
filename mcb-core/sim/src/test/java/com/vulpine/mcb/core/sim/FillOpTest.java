@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +86,8 @@ class FillOpTest {
         sim.world().set(AT, "minecraft:chiseled_bookshelf[facing=west]");
         SimBody b = body(BOOK, 2);
         done(b.fill(AT, List.of(new SlotItem(0, BOOK, 1), new SlotItem(5, BOOK, 1))), new SlotItem(0, BOOK, 1), new SlotItem(5, BOOK, 1));
+        assertEquals("true", BlockState.property(sim.world().state(AT), "slot_5_occupied"));
+        assertEquals("false", BlockState.property(sim.world().state(AT), "slot_1_occupied"));
         Cell back = c(3, 1, 0);
         sim.world().set(AT, T.AIR);
         sim.world().set(back, "minecraft:chiseled_bookshelf[facing=east]");

@@ -46,6 +46,16 @@ class HardCellsTest {
         done(b, w, cells);
     }
 
+    /** Every side it can point to, into a chest and into a hopper, in a line, in a stack and two and two face to face. */
+    @Test
+    void hoppersPointWhereThePlanHasThem() {
+        Map<Cell, String> cells = Hoppers.all();
+        SimWorld w = ScaffoldingTest.ground();
+        SimBuild b = ScaffoldingTest.build(w, cells, Map.of("minecraft:hopper", 32, "minecraft:chest", 2, SCAFFOLDING, 20), BuildOptions.defaults());
+        b.run(9000);
+        done(b, w, cells);
+    }
+
     /** With nothing to put there the job says what it is short of. */
     @Test
     void withoutATemporaryBlockTheJobAsksForOne() {

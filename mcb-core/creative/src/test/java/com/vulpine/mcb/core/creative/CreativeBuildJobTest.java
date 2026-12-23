@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.creative;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ShapeTable;
@@ -11,10 +12,14 @@ import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** One creative body building small structures from start to finish. */
 class CreativeBuildJobTest {
@@ -25,6 +30,7 @@ class CreativeBuildJobTest {
     private final SimWorld world = SimWorld.sparse().rest(cell -> AIR);
     private final Simulation sim = new Simulation(world);
     private final Map<Cell, String> targets = new LinkedHashMap<>();
+    private final Map<Cell, List<SlotItem>> books = new LinkedHashMap<>();
     private CreativeBuildJob job;
 
     @BeforeEach
@@ -48,7 +54,7 @@ class CreativeBuildJobTest {
     }
 
     private void start() {
-        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets);
+        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, books);
         world.listen(job.changes());
         sim.start(job);
     }
@@ -68,6 +74,68 @@ class CreativeBuildJobTest {
         assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
         targets.forEach((cell, state) -> assertTrue(BlockMatch.matches(state, world.state(cell)),
                 () -> cell + " wants " + state + " has " + world.state(cell)));
+        books.forEach((cell, slots) -> assertEquals(slots, world.inside(cell), () -> "in " + cell));
+    }
+
+    private static final String BOOK = "minecraft:book";
+    private static final Cell SHELF = new Cell(3, 2, 3);
+
+    /** A chiseled bookshelf with books in these slots. */
+    private void shelf(Cell at, String facing, int... slots) {
+        StringBuilder state = new StringBuilder("minecraft:chiseled_bookshelf[facing=" + facing);
+        List<Integer> full = Arrays.stream(slots).boxed().toList();
+        for (int i = 0; i < 6; i++) state.append(",slot_").append(i).append("_occupied=").append(full.contains(i));
+        targets.put(at, state + "]");
+        books.put(at, full.stream().map(i -> new SlotItem(i, BOOK, 1)).toList());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"north", "south", "east", "west"})
+    void theBooksGoOnAShelfFacingAnyWay(String facing) {
+        want(3, 1, 3, STONE);
+        shelf(SHELF, facing, 0, 2, 3, 4);
+        build(600);
+    }
+
+    /** Its front looks into the room, and the room is closed when all is built. */
+    @Test
+    void aShelfInTheWallOfAClosedRoomGetsItsBooks() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(6, 5, 6)), STONE);
+        want(Box.of(new Cell(1, 1, 1), new Cell(5, 4, 5)), AIR);
+        shelf(new Cell(3, 2, 0), "south", 0, 1, 2, 3, 4, 5);
+        shelf(new Cell(0, 1, 3), "east", 5);
+        build(2500);
+    }
+
+    /** Everything round them stands already: a way is dug to the front and closed again. */
+    @Test
+    void anEmptyShelfInAFinishedHouseIsFilled() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(6, 5, 6)), STONE);
+        want(Box.of(new Cell(1, 1, 1), new Cell(5, 4, 5)), AIR);
+        targets.forEach(world::set);
+        shelf(new Cell(3, 2, 0), "south", 1, 4);
+        world.set(new Cell(3, 2, 0), "minecraft:chiseled_bookshelf[facing=south]");
+        build(2500);
+    }
+
+    @Test
+    void aBookTakenOutDuringTheBuildIsPutBack() {
+        want(Box.of(new Cell(0, 1, 6), new Cell(5, 6, 6)), STONE);
+        shelf(new Cell(3, 1, 3), "north", 0, 5);
+        body("Ada", HOME);
+        start();
+        sim.runUntil(s -> world.inside(new Cell(3, 1, 3)).size() == 2, 600);
+        world.set(new Cell(3, 1, 3), AIR);
+        run(800);
+        assertBuilt();
+    }
+
+    /** Every side it can point to, into a chest and into a hopper, in a line, in a stack and two and two face to face. */
+    @Test
+    void hoppersPointWhereThePlanHasThem() {
+        Hoppers.all().forEach(targets::put);
+        build(4000);
+        Hoppers.all().forEach((cell, state) -> assertEquals(state, world.state(cell), cell::toString));
     }
 
     @Test

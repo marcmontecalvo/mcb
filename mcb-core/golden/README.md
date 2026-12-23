@@ -38,6 +38,7 @@ sections).
   with the full pack and with these trimmed facts. The supply/refill tests use the tests' `mini` pack
   (`tests/fixtures/knowledge/mini`, every stack 64), described in those files.
 - Fixtures: `tests/fixtures/schematics/{floating-bridge,house-large,small-house}.build.json` (sha256 stored in each file).
+  `fixtures/house-large.build.json` is the file as it was recorded; the one the lab builds has the bookshelves' books since Dec 23.
   `house-large` is placed at origin `[-21,64,58]`, others at `[0,64,0]`, rotation 0, no mirror.
 
 ## Files, schema, source function

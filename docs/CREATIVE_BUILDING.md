@@ -75,8 +75,10 @@ Add `--creative` to `scripts/run-build.py`, with `--bots N` for a crew. `scripts
 ## Proven live
 
 `house-large` on seed 31415926 with one body (run `20261223T123632738579Z`): 4:37 and passed, all 1,227 blocks
-placed and nothing wrong. About 2:12 of that cleared 340 blocks of hillside; the house itself took about 2:20. The only
-differences from the drawing are the books in four chiseled bookshelves. Survival with three bodies takes about 11 minutes.
+placed and nothing wrong. About 2:12 of that cleared 340 blocks of hillside; the house itself took about 2:20. Since
+books go into chiseled bookshelves, the finished house matches its build file in all 4,410 cells (run `20261223T163204104752Z`).
+Every facing of a hopper comes out as drawn, in creative and in survival (`hoppers.build.json`, 676 of 676 cells each).
+Survival with three bodies takes about 11 minutes.
 
 ## Measured offline
 
@@ -85,15 +87,16 @@ and fails when two bodies touch. `mcb-core/gradlew -p mcb-core :creative:crewBen
 
 | Bodies | `house-large` |
 |---|---|
-| 1 | 2,939 |
-| 2 | 1,771 |
-| 3 | 1,454 |
-| 5 | 1,071 |
-| 10 | 805 |
+| 1 | 2,950 |
+| 2 | 1,732 |
+| 3 | 1,427 |
+| 5 | 1,121 |
+| 10 | 889 |
 
 The mansion (82,000 blocks on 140 by 120) takes ten bodies about 27,500 ticks, 3 to 4 ms each. The last 3,000 blocks take
 8,000 of those: single blocks far apart, and trees and stairs that hang free.
 
 ## Not supported
 
-Liquids, container contents, sign text, books in chiseled bookshelves, frames, paintings, armor stands and carts. The survival builder has these.
+Liquids, container contents, sign text, frames, paintings, armor stands and carts. The survival builder has these.
+Books in chiseled bookshelves are put in (`Step` kind `FILL`), because they are part of the block's state and show from outside.

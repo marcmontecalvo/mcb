@@ -98,7 +98,7 @@ final class CrewBench {
                 }
             });
         }
-        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets);
+        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, Map.of());
         world.listen(job.changes());
         sim.start(job);
         long[] took = new long[limit];
