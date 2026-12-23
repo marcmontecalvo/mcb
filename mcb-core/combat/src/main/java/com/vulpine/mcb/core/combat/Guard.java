@@ -36,6 +36,8 @@ public final class Guard {
     public static final String CREEPER = M + "creeper";
     /** A started swell runs down only past 7 blocks. */
     public static final double CREEPER_SWELL = 7.0;
+    /** A creeper this near is on the body: the fight op leaves any fight but a hit and back 3.5 blocks from one. */
+    public static final double CREEPER_ON = 4.0;
     /** Melee weapons, best first, by damage per second with crits. */
     public static final List<String> WEAPONS = Weapons.MELEE_RANKED;
     /** Styles that reach a mob no walk gets to. */
@@ -88,11 +90,13 @@ public final class Guard {
      * @param glide wings and sky for a glide-boost escape ({@link Glides}); {@link Glides.Setup#NONE} for none
      * @param fought uuids lately fought: one that makes more foes while it lives (an evoker) is not let go at the threat radius
      * @param ward what the body guards besides itself, or null
+     * @param helpless uuids of the players that hold nothing to fight with: no one to stay with
      */
     public record Situation(Vitals vitals, Point position, List<Sighting> seen, Inventory inventory, String name, Point base,
                             List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,
-                            boolean loyal, Scene scene, Glides.Setup glide, Set<String> fought, Ward ward) {
+                            boolean loyal, Scene scene, Glides.Setup glide, Set<String> fought, Ward ward, Set<String> helpless) {
         public Situation {
+            helpless = helpless == null ? Set.of() : Set.copyOf(helpless);
             glide = glide == null ? Glides.Setup.NONE : glide;
             fought = fought == null ? Set.of() : Set.copyOf(fought);
         }
@@ -102,7 +106,7 @@ public final class Guard {
                          List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,
                          boolean loyal, Scene scene, Glides.Setup glide, Set<String> fought) {
             this(vitals, position, seen, inventory, name, base, baseWeapons, canBurrow, night, canHeal, outOfReach, loyal, scene,
-                    glide, fought, null);
+                    glide, fought, null, Set.of());
         }
 
         /** A situation whose body has no glide setup. */
@@ -231,10 +235,13 @@ public final class Guard {
         List<Threat> foes = low || s.ward() == null ? seen : withWard(seen, s, policy);
         if (foes.isEmpty()) return GuardAction.of(Kind.NONE, "no threat near", null, List.of());
         List<Ally> friends = allies(s.seen(), s.name(), s.position(), policy);
-        Ally ally = friends.isEmpty() ? null : friends.get(0);
+        List<Sighting> able = s.helpless().isEmpty() ? s.seen()
+                : s.seen().stream().filter(e -> !s.helpless().contains(String.valueOf(e.uuid()))).toList();
+        List<Ally> fighters = allies(able, s.name(), s.position(), policy);
+        Ally ally = fighters.isEmpty() ? null : fighters.get(0);
         Point base = s.base() != null && s.base().dist(s.position()) <= policy.baseRadius() ? s.base() : null;
         String near = a(foes.get(0)) + " near";  // every reason says what the bot reacts to
-        List<Point> mates = friends.stream().map(Ally::position).toList();  // the smash'"'"'s splash would hurt them
+        List<Point> mates = friends.stream().map(Ally::position).toList();  // the smash's splash would hurt them
 
         if (low) {
             String hurt = "hurt, " + near;
@@ -252,12 +259,14 @@ public final class Guard {
             if (Profiles.neverEngaged(t.type())) return GuardAction.of(Kind.ESCAPE, "getting away from " + a(t), null, seen);
         }
 
+        // a creeper on the body ends every other fight, so it is dealt with first: knocked back and left, or run from
+        Threat fuse = seen.stream().filter(t -> t.type().equals(CREEPER) && t.distance() <= CREEPER_ON).findFirst().orElse(null);
         Threat target = null;
         Plan plan = null;
         Threat presser = null;
         Plan pressing = null;
-        for (Threat t : s.ward() == null ? foes : closestFirst(foes, at(s.ward()))) {
-            Plan p = Tactics.tactic(t.foe(), s.inventory(), s.loyal(), s.scene().at(t.position(), mates));
+        for (Threat t : fuse != null ? List.of(fuse) : s.ward() == null ? foes : closestFirst(foes, at(s.ward()))) {
+            Plan p = fuse != null ? Tactics.upClose(t.foe(), s.inventory(), s.scene().at(t.position(), mates)) : Tactics.tactic(t.foe(), s.inventory(), s.loyal(), s.scene().at(t.position(), mates));
             if (p.avoids()) continue;
             if (s.outOfReach().contains(t.uuid()) && !RANGED_STYLES.contains(p.tactic().style())) continue;
             if (target == null || (!Profiles.first(target.type()) && Profiles.first(t.type()))) {
@@ -310,7 +319,7 @@ public final class Guard {
             if (pressed) return escape(s, policy, seen, unarmed + ": running");
             return GuardAction.of(Kind.WALK_AWAY, unarmed + ": walking away", null, seen);
         }
-        if (s.canBurrow() && !(seen.get(0).type().equals(CREEPER) && pressed)) {
+        if (s.canBurrow() && fuse == null && !(seen.get(0).type().equals(CREEPER) && pressed)) {
             return GuardAction.of(Kind.BURROW, unarmed + ": hiding in a hole", null, seen);
         }
         return escape(s, policy, seen, unarmed + " and nowhere to hide: running");

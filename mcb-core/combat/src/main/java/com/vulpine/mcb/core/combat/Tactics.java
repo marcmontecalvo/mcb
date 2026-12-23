@@ -122,6 +122,18 @@ public final class Tactics {
         return new Plan(chosen.weapon(), new Tactic(t.style(), t.crit(), t.sweep(), t.keepMin(), t.keepMax(), t.melee(), true, t.lift()));
     }
 
+    /** The first style for a target already on the body: nothing that needs room to shoot or throw. */
+    public static Plan upClose(Foe foe, Inventory inventory, Scene scene) {
+        List<Step> steps = Profiles.of(foe.type()).steps().stream().filter(s -> s != Step.SNIPE && s != Step.THROW).toList();
+        Plan chosen = firstStep(steps, Kit.of(inventory, foe), false, scene);
+        return chosen == null ? AVOID : chosen;
+    }
+
+    /** Whether anything held fights a common mob: a blade, a bow with arrows, a trident that comes back. */
+    public static boolean armed(Inventory inventory) {
+        return !tactic("minecraft:zombie", inventory, loyal(inventory)).avoids();
+    }
+
     /**
      * Whether a carried trident has Loyalty: only such a one is thrown, since it comes back. Read from the inventory's
      * slots; an inventory that reports none (counts only) has no Loyalty to read.

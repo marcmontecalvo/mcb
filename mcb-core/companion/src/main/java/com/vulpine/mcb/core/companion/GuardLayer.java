@@ -100,6 +100,8 @@ public final class GuardLayer {
     private final Sky sky;
     private final Events events;
     private final Map<String, State> states = new HashMap<>();
+    /** The bodies of this tick. */
+    private final Map<String, Body> present = new HashMap<>();
     /** Null: the bodies stay up at night. */
     private Sleeper sleeper;
     private long now;
@@ -172,6 +174,8 @@ public final class GuardLayer {
     /** One tick over the bodies. */
     public void tick(long tick, Collection<? extends Body> bodies) {
         now = tick;
+        present.clear();
+        for (Body body : bodies) present.put(body.id(), body);
         Set<String> here = new HashSet<>();
         for (Body body : bodies) {
             here.add(body.id());
@@ -301,7 +305,8 @@ public final class GuardLayer {
     private GuardAction decide(Body body, State s, long tick) {
         Pose pose = body.pose();
         Point at = new Point(pose.x(), pose.y(), pose.z());
-        List<Sighting> seen = sightings(inSight(body, near(body, s)));
+        List<Entity> near = inSight(body, near(body, s));
+        List<Sighting> seen = sightings(near);
         Inventory inventory = body.inventory();
         Point base = bases.base(body.id());
         List<Guard.Stocked> weapons = List.of();
@@ -314,12 +319,13 @@ public final class GuardLayer {
         Scene scene = scene(body, pose, inventory, s);
         Glides.Setup glide = glide(body, pose, inventory);
         Guard.Situation situation = new Guard.Situation(body.vitals(), at, seen, inventory, null, base, weapons, true, night,
-            s.defender.canHeal(), s.defender.outOfReach(tick), loyal, scene, glide, fought, hub.ward(body.id()).orElse(null));
+            s.defender.canHeal(), s.defender.outOfReach(tick), loyal, scene, glide, fought, hub.ward(body.id()).orElse(null),
+            helpless(near));
         GuardAction action = Guard.decide(situation, s.policy);
         // the burrow is planned only when it is the choice, as the Python guard did: a plan per tick is wasted work
         if (action.kind() == Kind.BURROW && !s.defender.canBurrow()) {
             situation = new Guard.Situation(situation.vitals(), at, seen, inventory, null, base, weapons, false, night,
-                situation.canHeal(), situation.outOfReach(), loyal, scene, glide, fought, situation.ward());
+                situation.canHeal(), situation.outOfReach(), loyal, scene, glide, fought, situation.ward(), situation.helpless());
             action = Guard.decide(situation, s.policy);
         }
         return action;
@@ -390,6 +396,16 @@ public final class GuardLayer {
                 if (!world.sees(eye, new Vec(e.x(), e.y() + e.height() * MOB_EYE, e.z()))) continue;
             }
             out.add(e);
+        }
+        return out;
+    }
+
+    /** The other bodies near that hold nothing to fight with; what a person holds is not known. */
+    private Set<String> helpless(List<Entity> near) {
+        Set<String> out = new HashSet<>();
+        for (Entity e : near) {
+            Body mate = e.bodyId() == null ? null : present.get(e.bodyId());
+            if (mate != null && !Tactics.armed(mate.inventory())) out.add(e.uuid());
         }
         return out;
     }

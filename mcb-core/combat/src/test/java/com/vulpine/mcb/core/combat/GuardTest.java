@@ -86,6 +86,7 @@ class GuardTest {
         boolean canHeal = true;
         Set<String> outOfReach = Set.of();
         Set<String> fought = Set.of();
+        Set<String> helpless = Set.of();
         boolean loyal;
         Scene scene = Scene.NONE;
         Glides.Setup glide = Glides.Setup.NONE;
@@ -106,10 +107,11 @@ class GuardTest {
         Sit outOfReach(String... v) { outOfReach = Set.of(v); return this; }
         Sit fought(String... v) { fought = Set.of(v); return this; }
         Sit loyal(boolean v) { loyal = v; return this; }
+        Sit helpless(String... v) { helpless = Set.of(v); return this; }
 
         Situation build() {
             return new Situation(new Vitals(health, 20, 20, 5), HERE, seen, inventory, "MCBot", base, weapons, canBurrow, night,
-                    canHeal, outOfReach, loyal, scene, glide, fought, ward);
+                    canHeal, outOfReach, loyal, scene, glide, fought, ward, helpless);
         }
 
         GuardAction decide() {
@@ -415,6 +417,16 @@ class GuardTest {
         assertEquals("a zombie near and no weapon: staying with Marc", action.reason());
     }
 
+    /** Live: two unarmed bots stayed with each other through the night until a creeper and a spider had killed both. */
+    @Test
+    void anAllyThatCannotFightEitherIsNoShelter() {
+        assertEquals(Kind.BURROW, sit().seen(mob(), player("MCBot2", 6.5)).helpless("MCBot2").decide().kind());
+        assertEquals(Kind.BURROW, sit().health(4).inventory(kit("iron_sword")).seen(mobAt(12.5, null), player("MCBot2", 6.5))
+                .helpless("MCBot2").decide().kind());
+        GuardAction action = sit().seen(mob(), player("MCBot2", 2.5), player("Marc", 6.5)).helpless("MCBot2").decide();
+        assertEquals("a zombie near and no weapon: staying with Marc", action.reason());
+    }
+
     @Test
     void unarmedAloneGoesHomeElseBurrows() {
         assertEquals(Kind.SHELTER, sit().base(BASE).decide().kind());
@@ -514,6 +526,34 @@ class GuardTest {
         assertEquals(Kind.FIGHT, action.kind());
         assertEquals("c", action.target());
         assertEquals(Style.HIT_AND_BACK, action.tactic().style());
+    }
+
+    /**
+     * Live: the bow was drawn on a creeper two blocks off, the fight ended at once ("avoid") and was ordered again, ten
+     * times a second, while the zombies beside it struck.
+     */
+    @Test
+    void aCreeperOnTheBotIsHitAndLeftEvenWithABowInTheBag() {
+        GuardAction close = sit().seen(mob("creeper", 3.5, "c")).inventory(bow("iron_sword")).decide();
+        assertEquals(Style.HIT_AND_BACK, close.tactic().style());
+        assertEquals(M + "iron_sword", close.item());
+        GuardAction off = sit().seen(mob("creeper", 8.5, "c")).inventory(bow("iron_sword")).decide();
+        assertEquals(Style.SNIPE, off.tactic().style());
+    }
+
+    /** Any other fight ends while a creeper is that near, so it comes before a zombie nearer still. */
+    @Test
+    void aCreeperOnTheBotComesBeforeANearerZombie() {
+        GuardAction action = sit().seen(mobAt(1.5, "z"), mob("creeper", 3.5, "c")).inventory(bow("iron_sword")).decide();
+        assertEquals("c", action.target());
+        assertEquals("z", sit().seen(mobAt(1.5, "z"), mob("creeper", 8.5, "c")).inventory(bow("iron_sword")).decide().target());
+        assertEquals("c", sit().ward(1.5).seen(mobAt(1.5, "z"), mob("creeper", 3.5, "c")).inventory(kit("iron_sword")).decide().target());
+    }
+
+    @Test
+    void aBotWithOnlyABowRunsFromACreeperOnIt() {
+        assertEquals(Kind.ESCAPE, sit().seen(mob("creeper", 3.5, "c")).inventory(bow()).decide().kind());
+        assertEquals(Kind.ESCAPE, sit().seen(mobAt(1.5, "z"), mob("creeper", 3.5, "c")).inventory(bow()).decide().kind());
     }
 
     @Test

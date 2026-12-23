@@ -15,6 +15,7 @@ import com.vulpine.mcb.core.combat.Burrow;
 import com.vulpine.mcb.core.combat.DefensePolicy;
 import com.vulpine.mcb.core.combat.Guard;
 import com.vulpine.mcb.core.combat.Point;
+import com.vulpine.mcb.core.combat.TargetPicker.Person;
 import com.vulpine.mcb.core.combat.TargetPicker;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.BodyAgenda;
@@ -59,6 +60,7 @@ class GuardLayerTest {
     private final Rig rig = new Rig();
     private final List<Event> events = new ArrayList<>();
     private final List<Guard.Stocked> stocked = new ArrayList<>();
+    private final List<Person> people = new ArrayList<>();
     private int weaponReads;
     private Point base;
     private long night;
@@ -69,7 +71,7 @@ class GuardLayerTest {
     void setUp() {
         bot = rig.body("bot", 0.5).inventory(new Inventory(Map.of(SWORD, 1), 30));
         killsWhatItFights();
-        layer = new GuardLayer(rig.hub, b -> rig, List::of, ItemFacts.vanilla(), Burrow.Knowledge.vanilla(),
+        layer = new GuardLayer(rig.hub, b -> rig, () -> people, ItemFacts.vanilla(), Burrow.Knowledge.vanilla(),
             new GuardLayer.Bases() {
                 @Override public Point base(String bodyId) { return base; }
                 @Override public List<Guard.Stocked> weapons(String bodyId, Point base) {
@@ -144,6 +146,31 @@ class GuardLayerTest {
         assertEquals(12, orders().getFirst().leash());
     }
 
+    /** The other bot's bag is known: with nothing in it to fight with it is no one to stay with. */
+    @Test
+    void anUnarmedBodyDoesNotStayWithAnUnarmedOne() {
+        unarmedBeside(Map.of());
+        assertFalse("regroup".equals(first("bot").get("action")), first("bot").toString());
+    }
+
+    @Test
+    void anUnarmedBodyStaysWithAnArmedOne() {
+        unarmedBeside(Map.of(SWORD, 1));
+        assertEquals("regroup", first("bot").get("action"));
+    }
+
+    private void unarmedBeside(Map<String, Integer> matesBag) {
+        bot.inventory(new Inventory(Map.of(), 30));
+        rig.body("mate", 3.5).inventory(new Inventory(matesBag, 30));
+        rig.seen.add(new Entity("u-mate", M + "player", 3.5, 64, 0.5, 0.6, 1.8, "mate", false, false));
+        people.add(new Person("Mate", Rig.OVERWORLD, "survival", false, new Point(3.5, 64, 0.5)));
+        zombie(8.5);
+        night = 14000;
+        tick(1);
+    }
+    private Map<String, Object> first(String bodyId) {
+        return events.stream().filter(e -> e.body().equals(bodyId) && e.type().equals("defense")).findFirst().orElseThrow().data();
+    }
     @Test
     void aFollowerLeavesWhatIsFarFromItself() {
         rig.steve(15.5).start("follow", Map.of("player", "Steve", "distance", 3));
