@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.tend.Tend;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -50,8 +51,13 @@ final class PlacementLogic {
         return state.block() + "[" + String.join(",", parts) + "]";
     }
 
-    /** Same block, and every non-ignored property named by the target agrees (unnamed ones are free). */
+    /**
+     * Same block, and every non-ignored property named by the target agrees (unnamed ones are free). A plant or a
+     * candle is asked for as what one click makes of it ({@link Tend}), and has to be that.
+     */
     static boolean matches(ParsedState target, ParsedState placed) {
+        Tend.Next tended = Tend.next(render(target), render(placed), false);
+        if (tended != null) return tended.act() == Tend.Act.DONE;
         if (!target.block().equals(placed.block())) return false;
         Set<String> buildIgnores = States.ignoredFor(render(target));
         for (var entry : target.properties().entrySet()) {

@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.creative;
 
+import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import java.util.Map;
 import java.util.Set;
@@ -14,12 +15,14 @@ public final class BlockMatch {
 
     private BlockMatch() {}
 
-    /** What {@code want} does not mention does not count. */
+    /** What {@code want} does not mention does not count; a plant, candle or fire is right when {@link Tend} says so. */
     public static boolean matches(String want, String have) {
         if (have == null) return false;
         BlockState wanted = BlockState.parse(want);
         BlockState there = BlockState.parse(have);
         if (BlockState.isAir(want)) return BlockState.isAir(have) || there.name().equals("minecraft:water");
+        Tend.Next tended = Tend.next(want, have, false);
+        if (tended != null) return tended.act() == Tend.Act.DONE;
         if (!wanted.name().equals(there.name())) return false;
         for (Map.Entry<String, String> property : wanted.properties().entrySet()) {
             if (!derived(wanted, property.getKey()) && !property.getValue().equals(there.property(property.getKey())))

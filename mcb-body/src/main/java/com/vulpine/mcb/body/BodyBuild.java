@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.item.BoxSlots;
+import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.Cell;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
@@ -128,9 +129,11 @@ final class BodyBuild {
             BlockPos neighbour = pos.relative(d);
             var nstate = level.getBlockState(neighbour);
             // Scaffolding has no collision from the side (it is walked through) yet is clicked
-            // like any block; ScaffoldingBlockItem then picks the cell (the top of a column).
+            // like any block; ScaffoldingBlockItem then picks the cell (the top of a column). Kelp, cane and
+            // hanging vines have none either, and go on by a click on the piece that is there.
             if (nstate.canBeReplaced()
-                    || (nstate.getCollisionShape(level, neighbour).isEmpty() && !nstate.is(Blocks.SCAFFOLDING))) continue;
+                    || (nstate.getCollisionShape(level, neighbour).isEmpty() && !nstate.is(Blocks.SCAFFOLDING)
+                        && !Tend.column(PlacementLogic.render(target), render(nstate)))) continue;
             sources.add(new Source(neighbour, List.of(d.getOpposite())));
         }
         // A click on a block that can be replaced goes into its own cell (BlockPlaceContext), whatever face is
@@ -299,10 +302,11 @@ final class BodyBuild {
         var before = level.getBlockState(pos);
         if (request.has("item") && BodyBucket.handles(before, request.get("item").getAsString()))
             return BodyBucket.use(player, pos, request.get("item").getAsString());
+        if (before.isAir() && request.has("item") && Tend.FLINT.equals(request.get("item").getAsString())) return strike(player, pos);
         if (before.isAir()) throw new BodyActions.Fail("nothing_to_use");
         if (request.has("item")) selectItem(player, request.get("item").getAsString());
         else StrikeSlot.unholdScaffold(player);
-        var hit = nearestHit(player, pos);
+        var hit = nearestHit(player, pos, before.is(Blocks.SNOW) ? List.of(Direction.UP) : List.of(Direction.values()));
         Vec3 eye = player.getEyePosition(), at = hit.getLocation();
         float yaw0 = player.getYRot(), pitch0 = player.getXRot();
         aim(player, (float) Math.toDegrees(Math.atan2(-(at.x - eye.x), at.z - eye.z)),
@@ -320,11 +324,54 @@ final class BodyBuild {
         return out;
     }
 
+    /** Flint and steel on what stands beside an open cell, so that the fire, and the portal it makes, is in the cell. */
+    private static Map<String, Object> strike(ServerPlayer player, BlockPos pos) {
+        var level = player.level();
+        selectItem(player, Tend.FLINT);
+        checkArenaUse(player, pos);
+        checkPermission(player, pos);
+        Vec3 eye = player.getEyePosition();
+        int[] stats = new int[2];
+        boolean any = false;
+        for (Direction d : PLACE_ORDER) {
+            BlockPos n = pos.relative(d);
+            var state = level.getBlockState(n);
+            if (state.canBeReplaced() || state.getCollisionShape(level, n).isEmpty()) continue;
+            any = true;
+            for (var hit : hits(player, n, List.of(d.getOpposite()), true, stats)) {
+                Vec3 at = hit.getLocation();
+                aim(player, (float) Math.toDegrees(Math.atan2(-(at.x - eye.x), at.z - eye.z)),
+                        PlacementLogic.pitchTo(at.x - eye.x, at.y - eye.y, at.z - eye.z));
+                // Sneaking, so that a chest or a door beside the cell is not opened instead.
+                boolean sneaking = player.isShiftKeyDown();
+                player.setShiftKeyDown(true);
+                try {
+                    player.gameMode.useItemOn(player, level, player.getItemInHand(InteractionHand.MAIN_HAND), InteractionHand.MAIN_HAND, hit);
+                } finally {
+                    player.setShiftKeyDown(sneaking);
+                }
+                var after = level.getBlockState(pos);
+                if (after.isAir()) throw new BodyActions.Fail("no_effect");
+                var out = new LinkedHashMap<String, Object>();
+                out.put("pos", List.of(pos.getX(), pos.getY(), pos.getZ()));
+                out.put("before", "minecraft:air");
+                out.put("after", render(after));
+                out.put("collision_boxes", PolicySensor.collisionBoxes(level, pos));
+                return out;
+            }
+        }
+        throw new BodyActions.Fail(!any ? "no_support_face" : stats[0] == 0 ? "out_of_reach" : "no_line_of_sight");
+    }
+
     // ---- shared helpers
     /** The closest visible, reachable point on the block (any face), as the real ray result. */
     static BlockHitResult nearestHit(ServerPlayer player, BlockPos pos) {
+        return nearestHit(player, pos, List.of(Direction.values()));
+    }
+
+    private static BlockHitResult nearestHit(ServerPlayer player, BlockPos pos, List<Direction> faces) {
         int[] stats = new int[2];
-        var all = hits(player, pos, List.of(Direction.values()), false, stats);
+        var all = hits(player, pos, faces, faces.size() == 1, stats);
         if (all.isEmpty()) {
             if (stats[0] == 0) throw new BodyActions.Fail("out_of_reach");
             // What the eye-to-centre ray meets first: vines, leaves and grass have an outline and

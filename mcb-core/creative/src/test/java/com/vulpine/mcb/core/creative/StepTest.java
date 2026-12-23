@@ -34,6 +34,16 @@ class StepTest {
         "minecraft:oak_slab[type=double] | minecraft:oak_slab[type=bottom] | PLACE | minecraft:oak_slab[type=double]",
         "minecraft:oak_door[facing=east,half=upper] | minecraft:air | WAIT | -",
         "minecraft:oak_door[facing=east,half=upper] | minecraft:stone | BREAK | -",
+        "minecraft:red_candle[candles=2,lit=true] | minecraft:air | PLACE | minecraft:red_candle[candles=1,lit=false]",
+        "minecraft:red_candle[candles=2,lit=true] | minecraft:red_candle[candles=2,lit=false] | USE | minecraft:flint_and_steel",
+        "minecraft:campfire[facing=east,lit=false] | minecraft:campfire[facing=east,lit=true] | USE | minecraft:diamond_shovel",
+        "minecraft:nether_portal[axis=z] | minecraft:air | USE | minecraft:flint_and_steel",
+        "minecraft:end_portal | minecraft:air | WAIT | -",
+        "minecraft:kelp_plant | minecraft:air | IMPOSSIBLE | needs_water",
+        "minecraft:kelp_plant | minecraft:water[level=0] | PLACE | minecraft:kelp",
+        "minecraft:tall_grass[half=lower] | minecraft:short_grass | PLACE | minecraft:tall_grass[half=lower]",
+        "minecraft:tall_grass[half=upper] | minecraft:air | WAIT | -",
+        "minecraft:red_candle[candles=1,lit=false] | minecraft:red_candle[candles=2,lit=false] | BREAK | -",
     })
     void next(String want, String have, Step.Kind kind, String what) {
         assertEquals(new Step(kind, what), Step.next(want, have, BlockTable.vanilla()));

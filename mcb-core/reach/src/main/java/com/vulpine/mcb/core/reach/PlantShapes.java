@@ -40,6 +40,20 @@ final class PlantShapes {
         if (FACE_HUGGERS.contains(id)) return Shape.ghost(faces(s, id.equals("vine")));
         return switch (id) {
             case "kelp" -> Shape.ghost(px(0, 0, 0, 16, 9, 16));
+            case "weeping_vines" -> Shape.ghost(px(4, 9, 4, 12, 16, 12));
+            case "cave_vines", "cave_vines_plant", "weeping_vines_plant", "pale_hanging_moss" -> Shape.ghost(px(1, 0, 1, 15, 16, 15));
+            case "twisting_vines", "twisting_vines_plant" -> Shape.ghost(px(4, 0, 4, 12, 16, 12));
+            case "bamboo_sapling" -> Shape.ghost(px(4, 0, 4, 12, 12, 12));
+            case "cactus_flower" -> Shape.ghost(px(1, 0, 1, 15, 12, 15));
+            case "pink_petals", "wildflowers" -> Shape.ghost(px(0, 0, 0, 16, 3, 16));
+            case "sea_pickle" -> Shape.solid(px(6, 0, 6, 10, 6, 10));
+            case "turtle_egg" -> Shape.solid(px(3, 0, 3, 12, 7, 12));
+            case "small_dripleaf" -> Shape.ghost(px(2, 0, 2, 14, 13, 14));
+            case "big_dripleaf" -> new Shape(java.util.List.of(px(0, 11, 0, 16, 15, 16)), java.util.List.of(px(0, 11, 0, 16, 15, 16), px(5, 0, 5, 11, 13, 11)));
+            case "big_dripleaf_stem" -> Shape.ghost(px(5, 0, 5, 11, 16, 11));
+            case "cocoa" -> Shape.solid(pod(s));
+            case "nether_portal" -> Shape.ghost("z".equals(s.property("axis")) ? px(6, 0, 0, 10, 16, 16) : px(0, 0, 6, 16, 16, 10));
+            case "end_portal" -> Shape.ghost(px(0, 6, 0, 16, 12, 16));
             case "sugar_cane" -> Shape.ghost(px(3, 0, 3, 13, 16, 13));
             case "red_mushroom", "brown_mushroom" -> Shape.ghost(px(5, 0, 5, 11, 6, 11));
             case "crimson_fungus", "warped_fungus" -> Shape.ghost(px(4, 0, 4, 12, 9, 12));
@@ -61,6 +75,18 @@ final class PlantShapes {
 
     private static Box3 crop(double heightPx) {
         return px(0, 0, 0, 16, heightPx, 16);
+    }
+
+    /** A cocoa pod hangs one sixteenth off the log it faces and grows downward and outward. */
+    private static Box3 pod(BlockState s) {
+        int age = age(s, 2), half = 2 + age, deep = 4 + 2 * age;
+        double low = 7 - 2 * age;
+        return switch (String.valueOf(s.property("facing"))) {
+            case "north" -> px(8 - half, low, 1, 8 + half, 12, 1 + deep);
+            case "west" -> px(1, low, 8 - half, 1 + deep, 12, 8 + half);
+            case "east" -> px(15 - deep, low, 8 - half, 15, 12, 8 + half);
+            default -> px(8 - half, low, 15 - deep, 8 + half, 12, 15);
+        };
     }
 
     private static int age(BlockState s, int max) {
