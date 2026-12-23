@@ -612,8 +612,8 @@ class GatherScenariosTest {
         var ticks = new long[4];
         for (int bodies = 1; bodies <= 3; bodies++) {
             var wilds = new Wilds();
-            bodies(wilds, bodies, PICKAXE, 4);
-            wilds.gather(RAW_IRON, 96).run(40_000).print("no iron");
+            bodies(wilds, bodies, "minecraft:diamond_pickaxe", 2); // the search is timed, not a climb with bare hands
+            wilds.start(Map.of("want", Map.of(RAW_IRON, 96), "starter_tools", false, "explore_cap", 32)).run(40_000).print("no iron");
             assertEquals("missing", wilds.state().get("stop"), wilds::report);
             ticks[bodies] = wilds.sim.tick();
         }

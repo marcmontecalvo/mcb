@@ -69,4 +69,21 @@ class NavigatorPartialRouteTest {
         assertEquals(Action.Status.DONE, walk.status(), () -> walk.detail() + rig.named("plan_finished"));
         assertTrue(rig.pose().cell().y() >= 63, rig.pose().toString());
     }
+
+    /** The only way leads far off before it comes back, for longer than the no-gain clock runs: down one lane and up the next. */
+    @Test
+    void aWayThatFirstLeadsFarFromTheGoalIsWalkedToItsEnd() {
+        NavRig rig = NavRig.walking().floor(0, 180, 0, 2, 64);
+        fill(rig, -1, 64, -1, 181, 68, -1, BEDROCK);
+        fill(rig, -1, 64, 3, 181, 68, 3, BEDROCK);
+        fill(rig, -1, 64, -1, -1, 68, 3, BEDROCK);
+        fill(rig, 181, 64, -1, 181, 68, 3, BEDROCK);
+        fill(rig, 0, 64, 1, 179, 68, 1, BEDROCK);
+        fill(rig, -1, 67, -1, 181, 68, 3, BEDROCK);
+        rig.body.at(0.5, 64, 0.5);
+        GoToAction walk = rig.goTo(NavRig.standOn(0, 64, 2));
+        rig.run(walk, 6000);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+        assertTrue(rig.now > NavClock.NO_GAIN_TICKS, "longer than the clock: " + rig.now);
+    }
 }

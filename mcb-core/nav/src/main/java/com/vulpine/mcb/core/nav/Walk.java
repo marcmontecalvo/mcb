@@ -47,6 +47,8 @@ final class Walk {
     /** The plan searched now is for the next stage of a long climb, not for the goal; and how high the stages went. */
     boolean staging;
     int climbed = Integer.MIN_VALUE;
+    /** The fewest nodes that were ever left of a way to the goal. */
+    private int leastLeft = Integer.MAX_VALUE;
     /** Ticks it has waited at the end of its route for the body to come to rest. */
     int resting;
 
@@ -231,6 +233,19 @@ final class Walk {
         action.advance();
     }
 
+    /**
+     * On a way that ends at the goal, each node nearer its end is a gain, though the way leads off from the goal first (out
+     * of a mine by its own long tunnel). Only a way with less of it left than any before counts, so ways that replace one
+     * another without end are still no progress.
+     */
+    void nearer(long tick) {
+        if (feed == null || !feed.reached()) return;
+        int left = feed.nodes().size() - index;
+        if (left >= leastLeft) return;
+        leastLeft = left;
+        clock.gained(tick);
+    }
+
     boolean running() {
         return ending == null && action.status() == GoToAction.Status.RUNNING;
     }
@@ -266,6 +281,7 @@ final class Walk {
         progress = new Progress();
         staging = false;
         climbed = Integer.MIN_VALUE;
+        leastLeft = Integer.MAX_VALUE;
         cleared = false;
         passed();
         clock.gained(tick);
