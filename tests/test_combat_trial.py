@@ -2026,6 +2026,35 @@ def test_a_bot_that_dies_after_its_kill_counts_as_a_death_and_a_kill():
     assert out["bots"][0]["died"] is True
 
 
+@pytest.mark.parametrize("state", ["succeeded", "failed"])
+def test_only_the_ordered_mob_wins_an_ordered_fight(state):
+    """A crystal or an enderman is a kill too, but the dragon is still alive."""
+    clock = FakeClock()
+    types = {"minecraft:end_crystal": 2, "minecraft:enderman": 1}
+    done = {"state": state, "error": "died",
+            "result": {"kills": 3, "kill_types": types, "died": True}}  # fmt: skip
+    fleet = FakeFleet(clock, present=["trial1"], jobs={"job-trial1": done})
+
+    out = ct.run_one(fleet, "E", "ender_dragon", timeout=60, clock=clock,
+                     stage=ct.Stage(ordered=True))  # fmt: skip
+
+    assert out["killed"] is False
+    assert out["end"] == ("no_kill" if state == "succeeded" else "failed")
+    assert out["kill_types"] == {"end_crystal": 2, "enderman": 1}
+
+
+def test_the_ordered_mob_among_other_kills_wins_an_ordered_fight():
+    clock = FakeClock()
+    types = {"minecraft:end_crystal": 4, "minecraft:ender_dragon": 1}
+    done = {"state": "succeeded", "result": {"kills": 5, "kill_types": types}}
+    fleet = FakeFleet(clock, present=["trial1"], jobs={"job-trial1": done})
+
+    out = ct.run_one(fleet, "E", "ender_dragon", timeout=60, clock=clock,
+                     stage=ct.Stage(ordered=True))  # fmt: skip
+
+    assert out["killed"] is True and out["end"] == "killed"
+
+
 def test_an_ordered_wither_is_kitted_then_built_by_boss_scene():
     clock = FakeClock()
     done = {"state": "succeeded", "result": {"kills": 1, "hits": 4}}

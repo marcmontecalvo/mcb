@@ -517,6 +517,13 @@ def _typed_kills(data: dict) -> Counter:
     return Counter({_bare(k): int(v) for k, v in types.items() if _number(v)})
 
 
+def _kills_of(mob: str, result: dict) -> int:
+    """How many of ``mob`` a job killed. A crystal or a bystander is a kill too, so
+    the total only stands in for a result that names no types."""
+    types = _typed_kills(result)
+    return types[_bare(mob)] if types else result.get("kills") or 0
+
+
 def _stop(client) -> None:
     """A trial past its time leaves nothing running into the next."""
     try:
@@ -874,7 +881,7 @@ def _order(client, bots, mob: str, started: float, timeout: float, clock) -> dic
             break
         jobs[i] = job
     results = [j.get("result") or {} if isinstance(j, dict) else {} for j in jobs]
-    kills = sum(r.get("kills") or 0 for r in results)
+    kills = sum(_kills_of(mob, r) for r in results)
     failed = next(
         (j for j in jobs if isinstance(j, dict) and j.get("state") != "succeeded"), None
     )
@@ -1051,6 +1058,9 @@ def _ordered_row(client, bots, head, cell, started, timeout, clock) -> dict:
         "damage_dealt": round(sum(r["damage_dealt"] for r in rows), 1),
         "jobs": out["jobs"],
     }  # fmt: skip
+    kill_types = sum((_typed_kills(r) for r in out["results"]), Counter())
+    if kill_types:
+        row["kill_types"] = dict(sorted(kill_types.items()))
     if not row["killed"]:
         row["cleanup"] = _cleanup(client)
     row["fail_reason"] = fail_reason(row)

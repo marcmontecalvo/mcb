@@ -57,6 +57,23 @@ class TallyTest {
     }
 
     @Test
+    void killsAreAlsoCountedByType() {
+        Tally tally = new Tally(null);
+        assertNull(tally.result("x", "y").get("kill_types"));
+        tally.add(killed(Map.of("minecraft:end_crystal", 1)));
+        tally.add(killed(Map.of("minecraft:end_crystal", 2, "minecraft:ender_dragon", 1)));
+        assertEquals(
+                Map.of("minecraft:end_crystal", 3, "minecraft:ender_dragon", 1),
+                tally.result("x", "y").get("kill_types"));
+    }
+
+    private static FightReport killed(Map<String, Integer> types) {
+        int kills = types.values().stream().mapToInt(Integer::intValue).sum();
+        return new FightReport(kills, false, null, 0, 0, 0.0, 0, 0, 0.0, "",
+                new FightReport.Details(20.0, "", 0, 0, 0, types, Map.of(), null, Map.of(), java.util.List.of()));
+    }
+
+    @Test
     void damageIsRoundedToATenthAsItIsAdded() {
         Tally tally = new Tally(null);
         for (int i = 0; i < 3; i++) tally.add(report(0, 0, 0, 0.1));
