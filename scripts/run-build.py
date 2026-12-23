@@ -336,10 +336,14 @@ def drive(
     if resumed and resumed.get("crafting_table"):
         payload["crafting_table"] = resumed["crafting_table"]
     deadline = time.monotonic() + args.max_minutes * 60 if args.max_minutes else None
-    for phase in build_lab.phases(resumed, args.until):
+    if args.creative:
+        kind, phases = "creative_build", (build_lab.CREATIVE,)
+    else:
+        kind, phases = "build", build_lab.phases(resumed, args.until)
+    for phase in phases:
         job_id = build_lab.job_id(bridge, phase)
         started = time.monotonic()
-        jobs_client.start_job(bridge, job_id, "build", body_ids, phase=phase, **payload)
+        jobs_client.start_job(bridge, job_id, kind, body_ids, phase=phase, **payload)
         try:
             result = build_lab.watch(bridge, job_id, progress, deadline=deadline)
         except BaseException:

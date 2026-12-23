@@ -228,6 +228,36 @@ class CreativeBuildJobTest {
         assertBuilt();
     }
 
+    /** What the build script and the dashboard read. */
+    @Test
+    void theSnapshotTellsHowFarTheBuildIs() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(5, 4, 0)), STONE);
+        want(0, 5, 0, AIR);
+        world.set(new Cell(0, 5, 0), STONE);
+        world.set(new Cell(0, 1, 0), STONE);
+        body("Ada", HOME);
+        body("Bob", new Cell(-4, 1, 4));
+        start();
+        assertEquals(0, job.snapshot().get("done"));
+        assertEquals(24, job.snapshot().get("total"));
+        assertEquals("building", job.snapshot().get("phase"));
+        sim.step();
+        assertEquals(Map.of("correct", 1, "wrong", 1, "missing", 23, "unknown", 0), job.snapshot().get("counts"));
+        assertTrue(job.owns(new Cell(0, 5, 0)));
+        run(400);
+        assertBuilt();
+        Map<String, Object> end = job.snapshot();
+        assertEquals("done", end.get("stop"));
+        assertEquals("done", end.get("phase"));
+        assertEquals(24, end.get("done"));
+        assertEquals(Map.of("correct", 25, "wrong", 0, "missing", 0, "unknown", 0), end.get("counts"));
+        assertEquals(Map.of("Ada", Map.of("state", "waiting", "placed", 23, "broken", 1),
+                "Bob", Map.of("state", "waiting", "placed", 0, "broken", 0)), end.get("bodies"));
+        assertEquals(24, job.keeps().size());
+        assertTrue(job.cellsVersion() >= 24);
+        assertTrue(job.watchBox().contains(new Cell(-6, 1, 0)));
+    }
+
     @Test
     void aSurvivalBodyIsRefused() {
         want(0, 1, 0, STONE);

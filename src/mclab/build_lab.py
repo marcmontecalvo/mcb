@@ -15,6 +15,8 @@ LABELS = {
     "cleanup": "cleanup",
     "done": "done",
 }
+# A creative build is one job from the first block to the last (job kind creative_build).
+CREATIVE = "creative"
 
 
 def job_id(bridge, phase: str) -> str:
@@ -27,7 +29,7 @@ def release(bridge) -> list[str]:
     until released): the run's arena is wiped after it, and the next run builds there
     again. The ids released; a phase that kept nothing is skipped."""
     released = []
-    for phase in PHASES:
+    for phase in (*PHASES, CREATIVE):
         try:
             jobs_client.release_job(bridge, job_id(bridge, phase))
         except jobs_client.JobError as error:
@@ -42,6 +44,7 @@ TIMING_KEYS = {
     "site": "clearing_and_site_prep",
     "structure": "building_structure",
     "details": "placing_details",
+    CREATIVE: "building_creative",
 }
 
 

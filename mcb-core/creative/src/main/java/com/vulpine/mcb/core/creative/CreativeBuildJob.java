@@ -22,6 +22,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -34,6 +35,8 @@ import java.util.TreeMap;
  * One body builds; another that joined takes over when it leaves.
  */
 public final class CreativeBuildJob implements Job {
+    public static final String KIND = "creative_build";
+
     /** The cells first looked at for the next stand, and how far that look goes. */
     private static final int NEAR = 24;
     private static final int NEAR_CELLS = 3_000;
@@ -50,6 +53,8 @@ public final class CreativeBuildJob implements Job {
         final Body body;
         final Cell home;
         boolean suspended;
+        int placed;
+        int broken;
 
         Worker(Body body) {
             this.body = body;
@@ -108,6 +113,9 @@ public final class CreativeBuildJob implements Job {
     private Cell aim;
     private boolean homeward;
     private int placed;
+    private final int blocks;
+    private long ticks;
+    private long version;
     private JobStatus status = JobStatus.RUNNING;
     private String reason;
 
@@ -122,6 +130,7 @@ public final class CreativeBuildJob implements Job {
         this.box = Box.around(this.targets.keySet());
         this.near = box.grow(AROUND);
         dirty.addAll(this.targets.keySet());
+        this.blocks = (int) this.targets.values().stream().filter(state -> !BlockState.isAir(state)).count();
     }
 
     @Override
@@ -131,7 +140,7 @@ public final class CreativeBuildJob implements Job {
 
     @Override
     public String kind() {
-        return "creative_build";
+        return KIND;
     }
 
     @Override
@@ -152,6 +161,76 @@ public final class CreativeBuildJob implements Job {
         failed.forEach((cell, why) -> cells.put(key(cell), why));
         out.put("failed", cells);
         out.put("reason", reason);
+        out.put("stop", status == JobStatus.DONE ? "done" : reason);
+        out.put("phase", status.terminal() ? "done" : "building");
+        out.put("elapsed_ticks", ticks);
+        progress(out);
+        Map<String, Object> bodies = new LinkedHashMap<>();
+        workers.forEach((bodyId, w) -> bodies.put(bodyId, Map.of("state", doing(w), "placed", w.placed,
+                "broken", w.broken)));
+        out.put("bodies", bodies);
+        return out;
+    }
+
+    /** What is right so far: {@code done} of {@code total} blocks, and how many cells are not as they should be. */
+    private void progress(Map<String, Object> out) {
+        Set<Cell> open = new HashSet<>(dirty);
+        open.addAll(pending.keySet());
+        open.addAll(failed.keySet());
+        open.addAll(unloaded);
+        open.retainAll(targets.keySet());
+        int wrong = 0;
+        int blocksOpen = 0;
+        for (Cell cell : open) {
+            Step step = pending.get(cell);
+            if (step != null && step.kind() == Step.Kind.BREAK) {
+                wrong++;
+            }
+            if (!BlockState.isAir(targets.get(cell))) {
+                blocksOpen++;
+            }
+        }
+        long unknown = open.stream().filter(unloaded::contains).count();
+        out.put("done", blocks - blocksOpen);
+        out.put("total", blocks);
+        out.put("counts", Map.of("correct", targets.size() - open.size(), "wrong", wrong, "unknown", (int) unknown,
+                "missing", open.size() - wrong - (int) unknown));
+    }
+
+    private String doing(Worker w) {
+        if (w.suspended) {
+            return "suspended";
+        }
+        if (w != worker) {
+            return "waiting";
+        }
+        return act != null ? act.step.kind().name().toLowerCase(Locale.ROOT) + " " + key(act.cell)
+                : flying ? "flying to " + key(destination) : "looking";
+    }
+
+    /** Where block changes matter to the job. */
+    public Box watchBox() {
+        return near;
+    }
+
+    @Override
+    public boolean owns(Cell cell) {
+        return targets.containsKey(cell) || restore.containsKey(cell);
+    }
+
+    @Override
+    public long cellsVersion() {
+        return version;
+    }
+
+    @Override
+    public Set<Cell> keeps() {
+        Set<Cell> out = new HashSet<>();
+        targets.forEach((cell, state) -> {
+            if (!BlockState.isAir(state)) {
+                out.add(cell);
+            }
+        });
         return out;
     }
 
@@ -167,6 +246,7 @@ public final class CreativeBuildJob implements Job {
             }
             dirty.add(cell);
             changed = true;
+            version++;
             forgive(cell);
             for (Face face : Face.values()) {
                 forgive(face.step(cell));
@@ -248,6 +328,7 @@ public final class CreativeBuildJob implements Job {
         if (status.terminal()) {
             return;
         }
+        ticks++;
         if (worker == null) {
             worker = workers.values().stream().filter(w -> !w.suspended).findFirst().orElse(null);
             if (worker == null) {
@@ -286,6 +367,11 @@ public final class CreativeBuildJob implements Job {
             blocked.clear();
             if (done.step.kind() == Step.Kind.PLACE && targets.containsKey(done.cell)) {
                 placed++;
+            }
+            if (done.step.kind() == Step.Kind.PLACE) {
+                worker.placed++;
+            } else if (done.step.kind() == Step.Kind.BREAK) {
+                worker.broken++;
             }
             return;
         }
