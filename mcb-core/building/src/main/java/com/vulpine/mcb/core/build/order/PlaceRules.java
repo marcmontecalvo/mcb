@@ -42,6 +42,7 @@ public final class PlaceRules {
     private final boolean[] shortCost, zoneStructure, zoneReady;
     private final int[] belowTodo, shortBelow, zoneLow;
     private Set<Cell> sealedCells = Set.of();
+    private Set<Cell> pourAnyway = Set.of();
 
     /** What each row's {@link PlaceCell} was made from (see {@link #key}), to make another only when that changes. */
     private final int[] made;
@@ -82,6 +83,11 @@ public final class PlaceRules {
         return new PlaceRules(board, table);
     }
 
+    /** Cells between two sources that did not fill in the time water takes: from now on they are poured like any other. */
+    public void pourAnyway(Set<Cell> cells) {
+        pourAnyway = Set.copyOf(cells);
+    }
+
     /** The plan at the board's current version for a job that can obtain {@code stock}. */
     public Plan plan(Stock stock, Set<Cell> deferred, Set<Cell> scaffolds) {
         BreakRules.Breaks br = BreakRules.breaks(board, table.facts, deferred, scaffolds);
@@ -108,7 +114,7 @@ public final class PlaceRules {
         makeCells(structureLeft, othersLeft);
 
         LinkedHashMap<String, Integer> remaining = remaining(stock);
-        PourRules.Pours pours = table.pours.plan(stock, deferred, hold.cells);
+        PourRules.Pours pours = table.pours.plan(stock, deferred, hold.cells, pourAnyway);
         pours.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         Map<String, Integer> unbuilt = new HashMap<>(remaining);
         for (int k = 0; k < rows.count; k++) {

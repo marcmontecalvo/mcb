@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
@@ -61,6 +62,30 @@ class PourSimTest {
     void twoBodiesFillABasin() {
         Map<Cell, String> cells = basin(4, WATER);
         SimBuild b = build(cells, 2, Map.of(BRICKS, 96, "minecraft:water_bucket", 4, "minecraft:scaffolding", 32));
+        b.run(4000);
+        assertBuilt(b, cells);
+    }
+
+    @Test
+    void theEmptyBucketsStayWithTheBodyWhileThereIsWaterToPour() {
+        Map<Cell, String> cells = basin(4, WATER);
+        SimBuild b = build(cells, 1, Map.of(BRICKS, 96, "minecraft:water_bucket", 2, "minecraft:scaffolding", 32));
+        b.run(job -> {
+            boolean dry = cells.entrySet().stream().anyMatch(e -> e.getValue().equals(WATER) && !WATER.equals(b.sim.world().state(e.getKey())));
+            int stored = b.sim.world().container(CHEST).orElseThrow().count("minecraft:bucket");
+            assertTrue(!dry || stored == 0, "put away with water still to pour");
+            return job.status().terminal();
+        }, 4000);
+        assertBuilt(b, cells);
+    }
+
+    @Test
+    void aCellThatShouldFillAndDoesNotIsPouredBeforeTheJobGivesUp() {
+        Map<Cell, String> cells = basin(3, WATER);
+        SimBuild b = build(cells, 1, Map.of("minecraft:water_bucket", 1, "minecraft:scaffolding", 16));
+        // all of it stands but one cell between sources, and nothing stirs the water there
+        Cell dry = new Cell(2, 66, 2);
+        cells.forEach((c, s) -> { if (!c.equals(dry)) b.sim.world().set(c, s); });
         b.run(4000);
         assertBuilt(b, cells);
     }

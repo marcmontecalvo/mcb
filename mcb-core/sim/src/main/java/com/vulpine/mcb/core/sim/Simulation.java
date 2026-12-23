@@ -48,6 +48,7 @@ public final class Simulation {
     private final Map<String, SimMob> mobs = new LinkedHashMap<>();
     private final Set<String> jobIds = new LinkedHashSet<>();
     private final Metrics metrics = new Metrics();
+    private final Buckets.Forming water = new Buckets.Forming();
     private long tick;
     private boolean finished;
     private BiConsumer<String, NavigationEvent> navListener;
@@ -249,6 +250,9 @@ public final class Simulation {
 
     Metrics metrics() { return metrics; }
 
+    /** Where poured water is about to make another source. */
+    Buckets.Forming water() { return water; }
+
     public void step() {
         tick++;
         for (SimHuman h : humans) h.tick(tick, this);
@@ -259,6 +263,7 @@ public final class Simulation {
         pushBodies();
         world.smelt();
         world.settle();
+        water.tick(this);
         world.tickLeaves();
         world.tickDrops(bodies.values());
         metrics.sample(tick, bodies.values(), id -> hub.jobOf(id).isPresent());

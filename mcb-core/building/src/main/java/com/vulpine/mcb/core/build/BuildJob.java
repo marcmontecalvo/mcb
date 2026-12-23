@@ -624,7 +624,8 @@ public final class BuildJob implements Job {
         else if (now == Phase.DONE) end(JobStatus.DONE, "done");
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, stalledEnd());
         else if (abandoned && !towersUp && !holdsTheEnd()) endBlocked(plan, tick); // the towers are down: now it ends
-        else if (!cooking && stuck(tick) && crew.deferrals.onlyStanceless(tick) && !crew.deferrals.onlyNoStance(tick)) {
+        else if (!cooking && stuck(tick) && crew.pourUnfilled(plan)) idleTicks = 0;
+        else if (!cooking && stuck(tick) && crew.deferrals.onlyStanceless(tick) &&!crew.deferrals.onlyNoStance(tick)) {
             // only a stand being avoided for a while is left: that comes back with time, but what nobody has does not
             if (!crew.supplies.unopened() && !want.isEmpty()) restock(plan);
         } else if (!cooking && stuck(tick) && crew.deferrals.onlyNoStance(tick)

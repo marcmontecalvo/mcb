@@ -136,7 +136,7 @@ final class FullReplan {
         }
 
         LinkedHashMap<String, Integer> remaining = remaining(out, givenUp, stock);
-        PourRules.Pours pours = new PourRules(board, f).plan(stock, deferred, givenUp);
+        PourRules.Pours pours = new PourRules(board, f).plan(stock, deferred, givenUp, Set.of());
         pours.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         Map<String, Integer> unbuilt = new HashMap<>(remaining);
         for (PlaceCell c : out) if (givenUp.contains(c.cell())) c.cost().forEach((item, n) -> unbuilt.merge(item, n, Integer::sum));

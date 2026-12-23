@@ -78,7 +78,8 @@ final class PourRules {
         }
     }
 
-    Pours plan(Stock stock, Set<Cell> deferred, Set<Cell> givenUp) {
+    /** @param anyway cells that are poured although two sources beside them should fill them: they did not */
+    Pours plan(Stock stock, Set<Cell> deferred, Set<Cell> givenUp, Set<Cell> anyway) {
         if (wet.length == 0) return Pours.NOTHING;
         Map<String, Integer> bill = new LinkedHashMap<>();
         int water = 0, lavaCells = 0;
@@ -96,27 +97,30 @@ final class PourRules {
         boolean[] sealed = new boolean[walls.length];
         for (int b = 0; b < walls.length; b++) sealed[b] = sealed(b, givenUp);
         List<Cell> wells = water == 0 ? List.of() : wells(Math.max(1, stock.count(BUCKET)));
-        Spot spot = water == 0 || !wells.isEmpty() ? null : spot(sealed, deferred);
+        Spot spot = water == 0 || !wells.isEmpty() ? null : spot(sealed, deferred, anyway);
         // out of reach for now is still the source to make: the bill stays, and the buckets are kept for it
-        if (spot == null && water > 0 && wells.isEmpty() && !deferred.isEmpty()) spot = spot(sealed, Set.of());
+        if (spot == null && water > 0 && wells.isEmpty() && !deferred.isEmpty()) spot = spot(sealed, Set.of(), anyway);
         int needed = !wells.isEmpty() ? Math.min(water, PAIR) : spot != null ? Math.min(water, spot.cost) : water;
         if (!wells.isEmpty()) {
             // an empty bucket is a full one a scoop later
             needed -= Math.min(stock.count(BUCKET), Math.max(0, needed - stock.count(WATER_BUCKET)));
         }
         if (needed > 0) bill.put(WATER_BUCKET, needed);
+        // the empties fetch the rest from that source: on the bill, nobody puts them away as of no use
+        int empties = wells.isEmpty() && spot == null ? 0 : Math.min(stock.count(BUCKET), Math.max(0, water - stock.count(WATER_BUCKET)));
+        if (empties > 0) bill.put(BUCKET, empties);
         if (lavaCells > 0) bill.put(LAVA_BUCKET, lavaCells);
 
         boolean sourceFirst = spot != null && stock.count(WATER_BUCKET) < water;
         List<PourCell> pours = new ArrayList<>();
-        for (int b = 0; b < walls.length; b++) pour(b, sealed[b], stock, deferred, sourceFirst ? spot : null, pours);
+        for (int b = 0; b < walls.length; b++) pour(b, sealed[b], stock, deferred, anyway, sourceFirst ? spot : null, pours);
         long dry = pours.stream().filter(p -> p.item().equals(WATER_BUCKET)
             && (p.status() == Status.READY || p.status() == Status.NO_BUCKET)).count();
         long scoops = Math.min(stock.count(BUCKET), Math.max(0, dry - stock.count(WATER_BUCKET)));
         return new Pours(pours, wells.stream().limit(scoops).toList(), bill);
     }
 
-    private void pour(int b, boolean sealed, Stock stock, Set<Cell> deferred, Spot first, List<PourCell> out) {
+    private void pour(int b, boolean sealed, Stock stock, Set<Cell> deferred, Set<Cell> anyway, Spot first, List<PourCell> out) {
         boolean bucket = stock.count(lava[b] ? LAVA_BUCKET : WATER_BUCKET) > 0;
         int layer = Integer.MAX_VALUE;
         for (int k = start[b]; k < start[b + 1]; k++) {
@@ -125,7 +129,7 @@ final class PourRules {
             Cell c = board.cell(i);
             Status status;
             if (deferred.contains(c)) status = Status.DEFERRED;
-            else if (fills(i)) status = Status.FILLS;
+            else if (!anyway.contains(c) && fills(i)) status = Status.FILLS;
             else {
                 layer = Math.min(layer, c.y());
                 if (!sealed) status = Status.WALLS;
@@ -173,18 +177,18 @@ final class PourRules {
     }
 
     /** The cheapest spot to make, in a basin that holds water before one that does not yet; null when there is none. */
-    private Spot spot(boolean[] sealed, Set<Cell> deferred) {
+    private Spot spot(boolean[] sealed, Set<Cell> deferred, Set<Cell> anyway) {
         Spot best = null;
         for (int b = 0; b < spots.length; b++) {
-            Spot s = spotIn(b, sealed[b], deferred);
+            Spot s = spotIn(b, sealed[b], deferred, anyway);
             if (s != null && (best == null || (s.sealed && !best.sealed) || (s.sealed == best.sealed && s.cost < best.cost))) best = s;
         }
         return best;
     }
 
-    private Spot spotIn(int b, boolean sealed, Set<Cell> deferred) {
+    private Spot spotIn(int b, boolean sealed, Set<Cell> deferred, Set<Cell> anyway) {
         for (int i : spots[b]) {
-            if (deferred.contains(board.cell(i)) || !waits(i) && !isLiveSource(i)) continue;
+            if (deferred.contains(board.cell(i)) || anyway.contains(board.cell(i)) || !waits(i) && !isLiveSource(i)) continue;
             // the neighbours that are sources already first
             int[] pair = sourceTargetsBeside(i).filter(n -> isLiveSource(n) || waits(n) && !deferred.contains(board.cell(n)))
                 .boxed().sorted(Comparator.comparing((Integer n) -> !isLiveSource(n))).limit(PAIR).mapToInt(n -> n).toArray();

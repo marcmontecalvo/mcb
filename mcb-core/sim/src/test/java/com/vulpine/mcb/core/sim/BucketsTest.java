@@ -97,8 +97,13 @@ class BucketsTest {
         done(b.useBlock(c(2, 1, 2), WATER));
         assertEquals("minecraft:air", sim.world().state(c(3, 1, 2)));
         done(b.useBlock(c(4, 1, 2), WATER));
+        for (int i = 0; i < 4; i++) sim.step();
+        assertEquals("minecraft:air", sim.world().state(c(3, 1, 2)));
+        sim.step(); // water moves every fifth tick
         assertEquals(SOURCE, sim.world().state(c(3, 1, 2)));
         done(b.useBlock(c(3, 1, 2), EMPTY));
+        assertEquals("minecraft:air", sim.world().state(c(3, 1, 2)));
+        for (int i = 0; i < 5; i++) sim.step();
         assertEquals(SOURCE, sim.world().state(c(3, 1, 2)));
     }
 

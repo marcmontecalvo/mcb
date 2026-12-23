@@ -4,7 +4,8 @@ import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
-import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.BiPredicate;
 
@@ -87,16 +88,34 @@ final class Buckets {
         return true;
     }
 
-    /** Fills the open cells around a change that have two sources beside them, and on from each one filled. */
+    /** The change reaches the cell and those around it when the water next moves. */
     private static void settle(Simulation sim, Cell changed) {
-        var queue = new ArrayDeque<Cell>();
-        queue.add(changed);
-        for (int[] s : SIDES) queue.add(changed.offset(s[0], 0, s[1]));
-        while (!queue.isEmpty()) {
-            Cell c = queue.poll();
-            if (!forms(sim, c)) continue;
-            sim.world().set(c, WATER + "[level=0]");
-            for (int[] s : SIDES) queue.add(c.offset(s[0], 0, s[1]));
+        sim.water().stir(changed, sim.tick());
+    }
+
+    /**
+     * Where a source may form, and when: water moves every {@link #DELAY} ticks as in the game, so a basin fills
+     * a ring at a time and a cell between two sources is open for a moment first.
+     */
+    static final class Forming {
+        static final int DELAY = 5;
+        private final LinkedHashMap<Cell, Long> due = new LinkedHashMap<>();
+
+        private void stir(Cell changed, long now) {
+            due.putIfAbsent(changed, now + DELAY);
+            for (int[] s : SIDES) due.putIfAbsent(changed.offset(s[0], 0, s[1]), now + DELAY);
+        }
+
+        void tick(Simulation sim) {
+            if (due.isEmpty()) return;
+            var ready = new ArrayList<Cell>();
+            due.forEach((c, at) -> { if (at <= sim.tick()) ready.add(c); });
+            ready.forEach(due::remove);
+            ready.removeIf(c -> !forms(sim, c)); // all from the water as it stood
+            for (Cell c : ready) {
+                sim.world().set(c, WATER + "[level=0]");
+                stir(c, sim.tick());
+            }
         }
     }
 

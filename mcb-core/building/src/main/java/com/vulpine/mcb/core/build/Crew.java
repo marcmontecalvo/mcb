@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.order.PlaceRules;
 import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.order.Pool;
+import com.vulpine.mcb.core.build.order.PourCell;
 import com.vulpine.mcb.core.build.order.Stock;
 import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.States;
@@ -177,6 +178,7 @@ final class Crew {
     private final Map<String, Walking> walking = new HashMap<>();
     private Map<String, Integer> workStock = Map.of();
     private int plans;
+    private final Set<Cell> pourAnyway = new HashSet<>();
     private Plan whole;
     private long wholeVersion;
     private long wholeOpenings;
@@ -197,7 +199,7 @@ final class Crew {
         this.restores = new Restores(board, Site.of(board.template(), options.margin()));
         Set<String> uses = new HashSet<>();
         board.template().cells().values().stream().distinct()
-            .forEach(state -> uses.addAll(Materials.cost(state, board.facts()).keySet()));
+            .forEach(state -> uses.addAll(Materials.uses(state, board.facts())));
         this.templateItems = Set.copyOf(uses);
         this.fallen = new Fallen(ctx.drops(), ctx.reach()::world, gone -> Materials.cost(gone, board.facts()).keySet()
             .stream().filter(uses::contains).toList());
@@ -968,9 +970,24 @@ final class Crew {
     Set<String> unbuilt() {
         Set<String> out = new HashSet<>();
         board.template().cells().forEach((c, state) -> {
-            if (board.verdict(c) != Verdict.OK) out.addAll(Materials.cost(state, board.facts()).keySet());
+            if (board.verdict(c) != Verdict.OK) out.addAll(Materials.uses(state, board.facts()));
         });
         return out;
+    }
+
+    /**
+     * Nobody has anything to do while cells wait to fill from the sources beside them: water takes ticks for that,
+     * not seconds, so something keeps it away and they are poured by hand. False when no cell waits so.
+     */
+    boolean pourUnfilled(Plan plan) {
+        List<Cell> dry = plan.pours().stream().filter(p -> p.status() == PourCell.Status.FILLS).map(PourCell::cell).toList();
+        if (dry.isEmpty()) return false;
+        pourAnyway.addAll(dry);
+        rules.pourAnyway(pourAnyway);
+        wholeRules.pourAnyway(pourAnyway);
+        work = null;
+        whole = null;
+        return true;
     }
 
     private Map<String, Integer> carried() {

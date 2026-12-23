@@ -136,6 +136,28 @@ class PourRulesTest {
     }
 
     @Test
+    void whatDoesNotFillIsPoured() {
+        basin(3, 1, 1, 1, WATER);
+        buildAll(COBBLE);
+        world.set(new Cell(1, 1, 1), WATER);
+        world.set(new Cell(3, 1, 1), WATER);
+        Template t = Template.of("t", new Cell(0, 1, 0), new Cell(16, 4, 16), cells);
+        BuildBoard board = new BuildBoard(t, Facts.vanilla(), world, BuildBoard.watchBox(t, 1));
+        PlaceRules rules = new PlaceRules(board);
+        Cell middle = new Cell(2, 1, 1);
+        assertEquals(Status.FILLS, status(rules.plan(Stock.of(stock), Set.of(), Set.of()), middle));
+        rules.pourAnyway(Set.of(middle));
+        assertEquals(Set.of(middle), ready(rules.plan(Stock.of(stock), Set.of(), Set.of())));
+    }
+
+    @Test
+    void emptyBucketsAreNotKeptWhereNoneCanBeFilled() {
+        basin(2, 1, 1, 1, WATER);
+        stock.put(BUCKET, 3);
+        assertNull(plan().remaining().get(BUCKET));
+    }
+
+    @Test
     void lavaNeverFillsByItself() {
         basin(3, 1, 1, 1, LAVA);
         buildAll(COBBLE);
@@ -185,9 +207,11 @@ class PourRulesTest {
         assertNull(p.shortfall().get(WATER_BUCKET));
         Cell middle = p.pours().stream().filter(x -> x.status() == Status.FILLS).findFirst().orElseThrow().cell();
         assertTrue(uses(p).isEmpty());
+        assertEquals(2, p.remaining().get(BUCKET)); // the empties are the build's: nobody puts them away
 
         world.set(middle, WATER);
         p = plan();
+        assertEquals(2, p.remaining().get(BUCKET));
         assertEquals(List.of(middle), p.scoops());
         assertNull(p.shortfall().get(WATER_BUCKET));
         assertTrue(ready(p).isEmpty()); // no full bucket yet
