@@ -439,6 +439,13 @@ JAVA_PLANS = json.loads(
     (Path(__file__).with_name("gather_java_plans.json")).read_text(encoding="utf-8")
 )
 assert set(JAVA_PLANS) <= {row["name"] for row in plans}, JAVA_PLANS.keys()
+for row in plans:  # Java also takes an ore's deepslate twin, which gives the same
+    for task in row["tasks"]:
+        block = task.get("block", "")
+        if task["type"] == "Gather" and block.endswith("_ore"):
+            deep = "minecraft:deepslate_"
+            twin = block.replace(deep, "minecraft:") if block.startswith(deep) else block.replace("minecraft:", deep)
+            task["alternatives"] = [[task["item"], twin], *task["alternatives"]]
 plans = [row | JAVA_PLANS.get(row["name"], {}) for row in plans]
 
 c.write("gather", "plan", {"cases": plans, "schedules": schedules}, depth=2)

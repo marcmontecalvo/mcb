@@ -1,0 +1,84 @@
+package com.vulpine.mcb.core.gather;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.sim.SimBody;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** An ore nobody can see from the surface is dug down to at the height the game puts most of it, and brought back up. */
+class OreDepthTest {
+    private static final String RAW = "minecraft:raw_iron", PICK = "minecraft:stone_pickaxe", CHEST = "minecraft:chest";
+
+    private final Wilds wilds = new Wilds();
+    private int lowest = Wilds.GROUND;
+
+    private void vein(int x, int y, int z, String ore) {
+        wilds.fill(x, y, z, x + 1, y, z + 1, ore);
+    }
+
+    private Wilds start(String item, int count, Object... more) {
+        var payload = new java.util.LinkedHashMap<String, Object>(Map.of("want", Map.of(item, count), "starter_tools", false, "spare_pickaxes", 0,
+            "carry_logs", 0, "finish_deposits", false));
+        for (int i = 0; i < more.length; i += 2) payload.put((String) more[i], more[i + 1]);
+        return wilds.start(payload);
+    }
+
+    private void run(SimBody body, int ticks) {
+        for (int i = 0; i < ticks && wilds.running(); i++) {
+            wilds.step();
+            lowest = Math.min(lowest, body.pose().cell().y());
+        }
+    }
+
+    @Test
+    void ironFarBelowIsDugDownToFoundAndBroughtBackToTheChestAtHome() {
+        vein(5, 8, 3, "minecraft:iron_ore");
+        wilds.put(3, Wilds.GROUND, 0, CHEST);
+        var body = wilds.body("a", 0, 0, PICK, 3, "minecraft:bread", 8);
+        start(RAW, 3, "deliver", Map.of("container", List.of(3, Wilds.GROUND, 0)));
+        run(body, 12_000);
+        wilds.done();
+        assertTrue(lowest <= 40, "it went down: " + lowest);
+        assertTrue(body.pose().cell().y() >= Wilds.GROUND - 1, "it is out again: " + body.pose());
+        assertEquals(0, body.items().count(RAW));
+    }
+
+    @Test
+    void lavaOnTheStraightWayDownIsGoneRound() {
+        wilds.fill(-3, 34, -3, 3, 38, 3, "minecraft:lava");
+        vein(1, 10, 1, "minecraft:iron_ore");
+        var body = wilds.body("a", 0, 0, PICK, 3, "minecraft:bread", 8);
+        start(RAW, 3);
+        run(body, 12_000);
+        wilds.done();
+        assertEquals(wilds.held(RAW), 3);
+        assertTrue(wilds.broken.get("a").stream().noneMatch(c -> Math.abs(c.x()) <= 3 && Math.abs(c.z()) <= 3 && c.y() == 39), "no block over the lake was cut");
+    }
+
+    @Test
+    void oreInViewIsMinedWithoutGoingDeep() {
+        vein(4, 50, 0, "minecraft:iron_ore");
+        vein(4, 10, 0, "minecraft:iron_ore");
+        var body = wilds.body("a", 0, 0, PICK, 2, "minecraft:bread", 8);
+        start(RAW, 3);
+        run(body, 6_000);
+        wilds.done();
+        assertTrue(lowest >= 44, "it stayed near the first: " + lowest);
+    }
+
+    /** Diamonds lie most just over the bedrock. */
+    @Test
+    void diamondsAreLookedForJustOverTheBedrock() {
+        wilds.fill(10, -57, 3, 11, -57, 4, "minecraft:deepslate_diamond_ore");
+        var body = wilds.body("a", 0, 0, "minecraft:iron_pickaxe", 3, "minecraft:bread", 16);
+        start("minecraft:diamond", 2);
+        run(body, 20_000);
+        wilds.done();
+        assertTrue(lowest <= -30, "lowest " + lowest);
+        assertTrue(new ArrayList<>(wilds.broken.get("a")).stream().allMatch(c -> c.y() > -60));
+    }
+}

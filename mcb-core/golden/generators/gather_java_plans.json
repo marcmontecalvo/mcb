@@ -354,7 +354,12 @@
         "item_count": 3,
         "margin": 0,
         "expected": 1.0,
-        "alternatives": [],
+        "alternatives": [
+          [
+            "minecraft:raw_iron",
+            "minecraft:deepslate_iron_ore"
+          ]
+        ],
         "hold": {
           "awaits": null,
           "barred": [
@@ -409,7 +414,12 @@
         "item_count": 3,
         "margin": 0,
         "expected": 1.0,
-        "alternatives": [],
+        "alternatives": [
+          [
+            "minecraft:diamond",
+            "minecraft:deepslate_diamond_ore"
+          ]
+        ],
         "hold": {
           "awaits": "minecraft:iron_pickaxe",
           "barred": []
@@ -740,7 +750,12 @@
         "item_count": 3,
         "margin": 0,
         "expected": 1.0,
-        "alternatives": [],
+        "alternatives": [
+          [
+            "minecraft:raw_iron",
+            "minecraft:deepslate_iron_ore"
+          ]
+        ],
         "type": "Gather"
       },
       {
@@ -803,7 +818,12 @@
         "item_count": 15,
         "margin": 0,
         "expected": 1.0,
-        "alternatives": [],
+        "alternatives": [
+          [
+            "minecraft:raw_gold",
+            "minecraft:deepslate_gold_ore"
+          ]
+        ],
         "type": "Gather"
       },
       {

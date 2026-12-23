@@ -20,6 +20,7 @@ import com.vulpine.mcb.core.job.Route;
 import com.vulpine.mcb.core.job.Spare;
 import com.vulpine.mcb.core.job.StopTicket;
 import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import java.util.ArrayList;
@@ -32,6 +33,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -44,6 +46,11 @@ final class GatherWorker implements Route {
     private static final double FLOATED_WITHIN = 16;
     /** A body this far under home is down a mine (Python's CLIMB_MIN). */
     private static final int CLIMB_MIN = 4;
+    private static final String OVERWORLD = "minecraft:overworld";
+    /** The highest block there can be in the overworld. */
+    private static final int SKY = 319;
+    /** An ore's height is at least this far under the top of the ground (Python's SURFACE_MARGIN). */
+    private static final int TOPSOIL = 4;
 
     final GatherOps ops;
     private final GatherJob job;
@@ -88,7 +95,7 @@ final class GatherWorker implements Route {
         ops.sunk = new DropWatch(job.context.drops(), List.of(), job::reach, null);
         ops.strays = job.strays;
         ops.items = job.pack.items();
-        search = new Search(body, job.searched, job.home(), job.request.exploreCap());
+        search = new Search(body, job.searched, job.home(), job.request.exploreCap(), job.request.visionRadius());
         hunger = new Hunger(body, job.pack.items());
         chooser = new StepChooser(job, ops, search, hunger);
         deliveries = new Deliveries(job, ops, chooser);
@@ -556,7 +563,8 @@ final class GatherWorker implements Route {
      * body is at: a body down a mine looks on along the mine, not from the surface round home. Trees, animals and
      * surface blocks are looked for on the surface round home, a body down a mine climbing out to it (Python's
      * explore walked surface rings and climbed out of a pit first). A body down a mine looks for what is down there
-     * before it climbs out for the rest, as a player finishes the mine before going up for wood.
+     * before it climbs out for the rest, as a player finishes the mine before going up for wood. An ore of which there
+     * is much more at another height is looked for at that height ({@link #oreHeight}).
      */
     private boolean explore(List<Block> blocks, long tick) {
         var missing = new ArrayList<Block>();
@@ -567,11 +575,35 @@ final class GatherWorker implements Route {
         for (Block block : missing) {
             Cell point = search.next(List.of(block.key())).orElse(null);
             if (point == null) continue;
-            Cell level = underground(block.step()) ? new Cell(point.x(), body().pose().cell().y(), point.z()) : point;
-            begin(tick, EXPLORE, new Explore(ops, point, job.reach().surfaceNear(level), job.rules()), null);
+            Cell to = point;
+            if (!search.atHeight(point)) {
+                boolean here = underground(block.step()) && !search.hadHeight(block.key());
+                to = job.reach().surfaceNear(here ? new Cell(point.x(), body().pose().cell().y(), point.z()) : point);
+            }
+            begin(tick, EXPLORE, new Explore(ops, point, to, job.rules()), null);
             return true;
         }
         return false;
+    }
+
+    /**
+     * The height to dig to for what the step mines; empty when it is as well looked for where the body is, or is no
+     * ore. The heights are those of the overworld.
+     */
+    private OptionalInt oreHeight(GatherStep step) {
+        if (!(step instanceof GatherStep.Gather mine) || !underground(step) || !OVERWORLD.equals(job.context.dimension())) return OptionalInt.empty();
+        int here = body().pose().cell().y();
+        var best = job.pack.ores().best(mine.sources(), here, groundOver(job.home()) - TOPSOIL);
+        return best.isPresent() && best.getAsInt() == here ? OptionalInt.empty() : best;
+    }
+
+    /** The top of the highest block over this cell, so of the ground when the cell is in a mine; the cell itself under open sky. */
+    private int groundOver(Cell cell) {
+        for (int y = SKY; y > cell.y(); y--) {
+            String state = job.context.world().state(new Cell(cell.x(), y, cell.z()));
+            if (state != null && !BlockState.isAir(state)) return y;
+        }
+        return cell.y();
     }
 
     /** Every block the step mines comes from underground. */
@@ -813,7 +845,7 @@ final class GatherWorker implements Route {
         if (work != null && Search.MISSING.contains(reason)) {
             // Food is eaten when it is near; nobody goes looking for it.
             if (feeding) hunger.giveUp();
-            else search.missed(taskKey, reason);
+            else search.missed(taskKey, reason, () -> oreHeight(work));
         } else if (work == null || !reason.equals("inventory_full")) {
             chooser.failed(taskKey, reason, tick);
         }

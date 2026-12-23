@@ -48,9 +48,12 @@ final class Explore extends WorkTask {
         }
     }
 
-    static List<Cell> rings(Cell home, int cap) {
+    static List<Cell> rings(Cell home, int cap) { return rings(home, cap, 16); }
+
+    /** Eight places in each of the rings round {@code home}, no more than {@code apart} from one ring to the next, the last at the cap. */
+    static List<Cell> rings(Cell home, int cap, int apart) {
         var result = new ArrayList<Cell>();
-        for (int radius = Math.min(16, cap); radius > 0; radius = radius == cap ? 0 : Math.min(radius + 16, cap)) {
+        for (int radius = Math.min(apart, cap); radius > 0; radius = radius == cap ? 0 : Math.min(radius + apart, cap)) {
             for (int angle = 0; angle < PER_RING; angle++) {
                 double radians = angle * 2 * Math.PI / PER_RING;
                 result.add(home.offset((int) Math.round(radius * Math.cos(radians)), 0,
