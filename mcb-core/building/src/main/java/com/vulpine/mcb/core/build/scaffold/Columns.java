@@ -22,15 +22,15 @@ public final class Columns {
                                       Set<Cell> reserved, boolean scaffolding) {
         int cur = top;
         for (int i = 0; i < MAX_SCAFFOLD_DEPTH; i++) {
-            String cell = world.state(new Cell(x, cur, z));
+            Cell at = new Cell(x, cur, z);
+            String cell = world.state(at);
             if (cell == null) return null;
             if (States.isSolid(cell, facts)) {
                 if (scaffolding && !States.sturdyUp(cell, facts)) return null;
-                int low = cur + 1;
-                if (low > top) return null;
-                for (int y = low; y <= top; y++) if (reserved.contains(new Cell(x, y, z))) return null;
-                return new Cell(x, low, z);
+                return cur == top ? null : new Cell(x, cur + 1, z);
             }
+            // whatever is further down, the column would pass through this one: over a tower that is a step, not a way down
+            if (reserved.contains(at)) return null;
             cur--;
         }
         return null;

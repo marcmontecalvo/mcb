@@ -87,7 +87,7 @@ final class PropWork {
     private String spare(Inventory inv, Plan plan) {
         Map<String, Integer> stock = crew.stock();
         Set<String> items = new LinkedHashSet<>(SPARE);
-        for (String state : crew.board.template().cells().values()) {
+        for (String state : crew.board.template().cells().counts().keySet()) {
             String name = States.parse(state).name();
             BlockFacts.Fact f = facts.of(name);
             if (name.equals(state) && name.equals(f.item()) && f.fullCube() && !f.gravity()) items.add(name);

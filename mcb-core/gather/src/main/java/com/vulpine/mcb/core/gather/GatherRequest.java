@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -69,7 +70,9 @@ record GatherRequest(Map<String, Integer> wants, Cell home, int exploreCap, int 
         }).collect(Collectors.toUnmodifiableSet());
     }
 
+    /** Cells as rows of three numbers, or from a build's own errand, which protects its whole template, as they are. */
     private static Set<Cell> cells(Map<String, Object> payload, String field, int max) {
+        if (payload.get(field) instanceof FixedCells fixed) return fixed;
         return JobPayload.list(payload.getOrDefault(field, List.of()), field, max).stream()
             .map(c -> JobPayload.cell(c, field)).collect(Collectors.toUnmodifiableSet());
     }

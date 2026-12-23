@@ -1,4 +1,4 @@
-package com.vulpine.mcb.core.build;
+package com.vulpine.mcb.core.build.rules;
 
 import com.vulpine.mcb.core.world.Cell;
 
@@ -19,7 +19,7 @@ final class CellIndex {
         mask = size - 1;
         for (int i = 0; i < cells.length; i++) {
             Cell c = cells[i];
-            int at = slot(c);
+            int at = slot(c.x(), c.y(), c.z());
             if (slots[at + 3] != 0) throw new IllegalArgumentException(c + " is there twice");
             slots[at] = c.x();
             slots[at + 1] = c.y();
@@ -30,14 +30,18 @@ final class CellIndex {
 
     /** The cell's position, -1 when it is not there. */
     int of(Cell c) {
-        return slots[slot(c) + 3] - 1;
+        return of(c.x(), c.y(), c.z());
+    }
+
+    int of(int x, int y, int z) {
+        return slots[slot(x, y, z) + 3] - 1;
     }
 
     /** The slot the cell is in, or the free one where it would go. */
-    private int slot(Cell c) {
-        for (int s = c.hashCode() & mask;; s = s + 1 & mask) {
+    private int slot(int x, int y, int z) {
+        for (int s = Cell.hash(x, y, z) & mask;; s = s + 1 & mask) {
             int at = s * WIDTH;
-            if (slots[at + 3] == 0 || slots[at] == c.x() && slots[at + 1] == c.y() && slots[at + 2] == c.z()) return at;
+            if (slots[at + 3] == 0 || slots[at] == x && slots[at + 1] == y && slots[at + 2] == z) return at;
         }
     }
 }

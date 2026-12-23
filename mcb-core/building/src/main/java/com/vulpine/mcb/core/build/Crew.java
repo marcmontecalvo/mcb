@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.build.order.PourCell;
 import com.vulpine.mcb.core.build.order.Stock;
 import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.build.rules.TemplateCells;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
@@ -39,8 +40,11 @@ import com.vulpine.mcb.core.supply.SmeltPlan;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
+import java.util.AbstractSet;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -165,17 +169,37 @@ final class Crew {
     private Map<String, Integer> siteReserve = Map.of();
     /** Nothing is left to do (of the structure; at all) in the work as it is. */
     private List<Boolean> quiet = List.of(false, false);
-    private Set<Cell> reserved;
+    private FixedCells reserved;
+    /** {@link #reserved} as it is whenever it is asked: what the site is given once. */
+    private final Set<Cell> reservedNow = new AbstractSet<>() {
+        @Override
+        public boolean contains(Object o) {
+            return reserved().contains(o);
+        }
+
+        @Override
+        public java.util.Iterator<Cell> iterator() {
+            return reserved().iterator();
+        }
+
+        @Override
+        public int size() {
+            return reserved().size();
+        }
+    };
     private Set<Cell> guarded;
-    /** The template air the finished shell closes in, worked out once ({@link #sealedAir()}). */
-    private Set<Cell> sealedAir;
+    /** What the walks leave alone while nothing has grown into it: the template's blocks and the air they close in. */
+    private FixedCells built;
+    /** The cells of {@link #built} with leaves grown into them, as of board version {@link #grownAt}. */
+    private Set<Cell> grown = Set.of();
+    private long grownAt = -1;
     /** Counts the times {@link #reserved} was rebuilt: the rules made from it are good while it stands. */
     private long reservedVersion;
     /** The walk rules last made, and what they were made from: the cells they protect and what they keep back. */
     private WalkRules walkRules;
     private long ruledVersion = -1;
     private Map<String, Integer> ruledItems;
-    private long ruledBoard = -1;
+    private Set<Cell> ruledGrown;
     /** The container blocks {@link #guarded} and {@link #reserved} were last built with. */
     private Set<Cell> guardedBoxes;
     /** A tick began since the containers were last read: the next ask reads them again, once. */
@@ -185,6 +209,8 @@ final class Crew {
     private final Map<String, Walking> walking = new HashMap<>();
     private Map<String, Integer> workStock = Map.of();
     private int plans;
+    /** The site plan whose cells that did not read are among those looked at every tick. */
+    private SitePlan siteLooked;
     private final Set<Cell> pourAnyway = new HashSet<>();
     private Plan whole;
     private long wholeVersion;
@@ -203,10 +229,10 @@ final class Crew {
         this.specials = new SpecialItems(board);
         this.others = cell -> ctx.hub().ownedByOther(jobId, ctx.dimension(), cell);
         // the site is not a TaskSource: its tasks depend on the job's stock and deferrals, which a source is not given
-        this.site = new SiteTasks(board.template(), options.margin(), reserved());
+        this.site = new SiteTasks(board.template(), options.margin(), reservedNow, board::changedSince);
         this.restores = new Restores(board, Site.of(board.template(), options.margin()));
         Set<String> uses = new HashSet<>();
-        board.template().cells().values().stream().distinct()
+        board.template().cells().counts().keySet()
             .forEach(state -> uses.addAll(Materials.uses(state, board.facts())));
         board.template().data().forEach((c, d) -> uses.addAll(Materials.cost(board.template().cells().get(c), d, board.facts()).keySet()));
         ctx.ledger().exact(board.template().exactItems());
@@ -281,6 +307,20 @@ final class Crew {
         List<Cell> out = new ArrayList<>(board.cells(Verdict.UNKNOWN));
         if (phase == Phase.SITE && siteResult != null) out.addAll(siteResult.plan().unknown());
         return out;
+    }
+
+    /** Reads the {@link #unseen} cells of the chunks that have loaded; false when none has. */
+    boolean lookForLoaded() {
+        if (phase == Phase.SITE && siteResult != null && siteResult.plan() != siteLooked) {
+            siteLooked = siteResult.plan();
+            siteLooked.unknown().forEach(board::dark);
+        }
+        Predicate<Cell> lit = board.lit();
+        if (lit == null) return false;
+        List<Cell> loaded = unseen();
+        loaded.removeIf(lit.negate());
+        board.recheck(loaded);
+        return true;
     }
 
     boolean siteHasFills() {
@@ -485,7 +525,7 @@ final class Crew {
     }
 
     /** Cells no scaffold may use: what the template builds (not its air) and what the job must not edit. */
-    Set<Cell> reserved() {
+    FixedCells reserved() {
         refresh();
         return reserved;
     }
@@ -496,7 +536,7 @@ final class Crew {
     }
 
     /**
-     * Rebuilds both sets in place when the containers change: the site keeps the reserved set it was given.
+     * Makes both sets anew when the containers change.
      * The containers are read at most once a tick (every cell a walk or the hub asks about would read them all),
      * and at once when the crew learns of a new one, or loses one, in between.
      */
@@ -512,51 +552,68 @@ final class Crew {
         reservedVersion++;
         guarded = new TreeSet<>(options.protectedCells());
         guarded.addAll(boxes);
-        if (reserved == null) reserved = new TreeSet<>(); // in cell order: every walk copies it
-        else reserved.clear();
-        reserved.addAll(guarded);
-        board.template().cells().forEach((c, state) -> {
-            if (!com.vulpine.mcb.core.build.rules.States.AIR.contains(com.vulpine.mcb.core.build.rules.States.parse(state).name())) reserved.add(c);
-        });
+        reserved = board.template().blocks().but(Set.of(), guarded);
+        if (site != null) site.protectedChanged();
     }
 
     /**
      * What the job adds to a walk of any of its bodies: what it builds and protects is not edited, nor is what
-     * another running job owns (asked live), and what it still has to place is not spent on the way. The rules copy
-     * the protected cells (a template's worth) so they are made again only when those cells or what is still to
-     * place change, not at every walk: every walk between hands out the same object. Leaves grown into a cell of the
+     * another running job owns (asked live), and what it still has to place is not spent on the way. The rules
+     * are made again only when those cells or what is still to place change, not at every walk: every walk between
+     * hands out the same object. The template's cells in them are never copied, only what differs is laid over them. Leaves grown into a cell of the
      * house are not protected: they are cut like any leaves. The house's own blocks are never priced for a walk to
      * break: a body walled in breaks out through them only as the last resort ({@link BreakOut}).
      */
     WalkRules walkRules(long tick) {
-        Set<Cell> cells = reserved();
+        refresh();
         Map<String, Integer> items = work(tick).plan().unbuilt();
-        long boardVersion = board.version();
-        if (walkRules != null && ruledVersion == reservedVersion && ruledBoard == boardVersion && items.equals(ruledItems)) {
-            return walkRules;
-        }
-        Set<Cell> kept = new TreeSet<>();
-        for (Cell c : cells) if (guarded.contains(c) || !grownIn(c)) kept.add(c);
-        for (Cell c : sealedAir()) if (!grownIn(c)) kept.add(c);
+        Set<Cell> leaves = grown();
         // a change elsewhere in the watch box (a walk's own dig, a block of the house going in) keeps the object
-        if (walkRules == null || ruledVersion != reservedVersion || !items.equals(ruledItems)
-            || !kept.equals(walkRules.protectedCells())) {
-            walkRules = WalkRules.OPEN.withProtected(kept).withReserved(items).withOthers(others);
+        if (walkRules == null || ruledVersion != reservedVersion || !items.equals(ruledItems) || !leaves.equals(ruledGrown)) {
+            walkRules = WalkRules.OPEN.withProtected(built.but(leaves, guarded)).withReserved(items).withOthers(others);
         }
         ruledVersion = reservedVersion;
-        ruledBoard = boardVersion;
+        ruledGrown = leaves;
         ruledItems = items;
         return walkRules;
     }
 
     /**
-     * Template air the finished shell closes in (an attic gap under a ridge): a walk's foothold there is sealed in
-     * where no stance reaches it, so walks leave it alone (run 20261218T163307282653Z; Python's {@code build_air}
-     * left sealed air out of the cells a foothold may take). Not in {@link #reserved}: the site still clears it.
+     * The cells a walk leaves alone as far as nothing has grown into them. With the template's blocks goes the template
+     * air the finished shell closes in (an attic gap under a ridge): a walk's foothold there is sealed in where no
+     * stance reaches it (run 20261218T163307282653Z; Python's {@code build_air} left sealed air out of the cells a
+     * foothold may take). Not in {@link #reserved}: the site still clears it. Read again only where the board changed.
      */
-    private Set<Cell> sealedAir() {
-        if (sealedAir == null) sealedAir = com.vulpine.mcb.core.build.scaffold.SealedAir.of(board.template(), board.facts());
-        return sealedAir;
+    private Set<Cell> grown() {
+        if (built == null) {
+            FixedCells blocks = board.template().blocks(), sealed = board.sealedAir();
+            TemplateCells cells = board.template().cells();
+            built = sealed.isEmpty() ? blocks : cells.where(i -> {
+                Cell c = cells.cell(i);
+                return blocks.contains(c) || sealed.contains(c);
+            });
+        }
+        if (grownAt == board.version()) return grown;
+        Set<Cell> now = new TreeSet<>();
+        Set<Cell> looked = new HashSet<>();
+        if (grownAt >= 0 && board.changedSince(grownAt, looked::add)) {
+            now.addAll(grown);
+            for (Cell c : looked) {
+                if (built.contains(c) && grownIn(c)) now.add(c);
+                else now.remove(c);
+            }
+        } else {
+            for (Verdict v : List.of(Verdict.BREAK, Verdict.USE, Verdict.PLACE, Verdict.POUR)) {
+                BitSet at = board.indices(v);
+                for (int i = at.nextSetBit(0); i >= 0; i = at.nextSetBit(i + 1)) {
+                    Cell c = board.cell(i);
+                    if (built.contains(c) && grownIn(c)) now.add(c);
+                }
+            }
+        }
+        grownAt = board.version();
+        if (!now.equals(grown)) grown = now;
+        return grown;
     }
 
     /** Leaves standing where the house wants something else: they are in the way, not the house, and are cut. */

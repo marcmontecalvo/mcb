@@ -12,12 +12,14 @@ import com.vulpine.mcb.core.trees.Trees;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Predicate;
 
@@ -86,12 +88,12 @@ final class FellTree extends WorkTask {
         return keys;
     }
 
-    private static TreeSet<Cell> keptAround(GatherJob job, WalkRules rules, Tree tree) {
-        var kept = new TreeSet<>(rules.protectedCells());
+    private static Set<Cell> keptAround(GatherJob job, WalkRules rules, Tree tree) {
+        var kept = new TreeSet<Cell>();
         Box.around(tree.allLogs()).grow(AROUND).forEach(c -> {
             if (job.kept(c)) kept.add(c);
         });
-        return kept;
+        return FixedCells.with(rules.protectedCells(), kept);
     }
 
     /** Blocks the step asked for that this body broke. */

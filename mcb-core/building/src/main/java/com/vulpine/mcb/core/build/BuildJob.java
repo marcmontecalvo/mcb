@@ -112,6 +112,8 @@ public final class BuildJob implements Job {
     private boolean siteReady;
     /** Every cell of the site was seen, with nothing in it the job must not touch. */
     private boolean siteSeen;
+    /** The site was looked over since a chunk of it last loaded. */
+    private boolean siteLooked;
     /** What the job must not touch and was in the site when it began: it ended on that. */
     private Map<Cell, String> inTheWay = Map.of();
     /** The template's cells, as a box. */
@@ -124,7 +126,7 @@ public final class BuildJob implements Job {
     private BuildJob(String id, Template template, BuildOptions options, BuildContext ctx, Phase first) {
         this.id = id;
         this.ctx = ctx;
-        this.site = template.cells().isEmpty() ? Box.of(template.origin(), template.origin()) : Box.around(template.cells().keySet());
+        this.site = BuildBoard.box(template);
         // the box reaches the hill dirt the site may cut (a block there that nobody reports would leave the plan stale)
         int room = Math.max(options.margin() + SiteRules.BORROW_RADIUS, SCAFFOLD_ROOM);
         BuildBoard board = new BuildBoard(template, ctx.facts(), ctx.world(), BuildBoard.watchBox(template, room));
@@ -135,9 +137,7 @@ public final class BuildJob implements Job {
         this.crew = new Crew(id, board, ctx, options, TaskSource.standard());
         siteReady = first != Phase.SITE;
         crew.phase(first);
-        int n = 0;
-        for (String s : template.cells().values()) if (!States.AIR.contains(States.parse(s).name())) n++;
-        this.total = n;
+        this.total = template.blocks().size();
         // a crafting station must never be put down where the house goes
         ctx.ledger().protect(c -> board.index(c) >= 0);
         ctx.ledger().walkRules(this::walkRules);
@@ -211,13 +211,9 @@ public final class BuildJob implements Job {
     @Override
     public Set<Cell> keeps() {
         if (!"done".equals(stop)) return Set.of();
-        Set<Cell> guarded = crew.guarded();
-        Set<Cell> kept = new TreeSet<>();
-        for (int i = 0; i < crew.board.size(); i++) {
-            Cell c = crew.board.cell(i);
-            if (!guarded.contains(c) && !crew.board.scaffolds().containsKey(c)) kept.add(c);
-        }
-        return kept;
+        Set<Cell> not = new TreeSet<>(crew.guarded());
+        not.addAll(crew.board.scaffolds().keySet());
+        return crew.board.template().cells().where(i -> true).but(not, Set.of());
     }
 
     /** What the job still needs for its remaining cells (a walk must not spend it). */
@@ -434,8 +430,7 @@ public final class BuildJob implements Job {
             crew.board.lookForRestored();
         }
         if (crew.phase() == Phase.SITE) crew.siteDrops.look(tick);
-        List<Cell> unseen = crew.unseen();
-        if (!unseen.isEmpty()) crew.board.recheck(unseen);
+        if (crew.lookForLoaded()) siteLooked = false;
         if (!siteReady && !siteFree()) return;
         if (!siteReady && !leaveSite(tick)) return;
         if (phase == null || phase != crew.phase()) enter(crew.phase());
@@ -492,7 +487,7 @@ public final class BuildJob implements Job {
         if (want.isEmpty() || workers.values().stream().anyMatch(Worker::restocking)) return false;
         for (Worker w : workers.values()) {
             if (w.busy() || w.stopReason() != null) continue;
-            w.restock(ctx.restock().errand(w.body(), want, Set.copyOf(crew.reserved()), Set.copyOf(plan.unbuilt().keySet()),
+            w.restock(ctx.restock().errand(w.body(), want, crew.board.template().blocks().but(Set.of(), crew.guarded()), Set.copyOf(plan.unbuilt().keySet()),
                 reserve(plan, want)), want);
             idleTicks = 0;
             return true;
@@ -653,7 +648,8 @@ public final class BuildJob implements Job {
      * cell of the site has been seen. False when the job has ended.
      */
     private boolean siteFree() {
-        if (siteSeen) return true;
+        if (siteSeen || siteLooked) return true;
+        siteLooked = true; // what did not read is looked at again when a chunk of it has loaded
         SitePlan.InTheWay found = crew.inTheWay();
         siteSeen = found.unknown() == 0;
         if (found.cells().isEmpty()) return true;

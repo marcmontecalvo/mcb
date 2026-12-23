@@ -227,11 +227,11 @@ public final class CreativeBuildJob implements Job {
         this.shapes = shapes;
         this.table = table;
         this.world = new ReachWorld(view, shapes, table);
-        this.targets = new LinkedHashMap<>(Halves.mend(targets));
+        this.targets = Halves.mend(targets); // as they are: a large template's cells are not copied
         this.lights = new Lights(this.targets, view);
         this.basins = new Basins(this.targets, view, table);
         this.fittings = new Fittings(data, this.targets, view, table, entities);
-        this.pending = new Layers(cell -> lights.last(cell));
+        this.pending = new Layers(lights::last);
         this.box = Box.around(this.targets.keySet());
         this.near = box.grow(AROUND);
         this.wide = Math.max(box.max().x() - box.min().x(), box.max().z() - box.min().z()) >= WIDE;
@@ -662,7 +662,7 @@ public final class CreativeBuildJob implements Job {
         }
         if (crew.stream().anyMatch(o -> o != w && (o.stuck < 0 || o.seen < version))) {
             aside();
-        } else if (basins.rising(pending.cells().stream().filter(c -> Basins.FILLS.equals(waitsFor(c))).toList(), ticks)) {
+        } else if (basins.rising(basins.pouring(pending).filter(c -> Basins.FILLS.equals(waitsFor(c))).toList(), ticks)) {
             w.rest = ticks + REST;
         } else if (!pending.isEmpty() && !closing) {
             closing = true;

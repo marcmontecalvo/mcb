@@ -153,6 +153,9 @@ The mansion (82,000 blocks on 140 by 120) takes ten bodies about 27,500 ticks, 3
 built it live in 62 seconds (run `20261223T165427491403Z`): all 1,152 cells right, and `scripts/analysis/check_fittings.py`
 found all contents, signs, frames, stands and the cart in the saved world as the plan has them.
 
+Water, contents and decorations included, ten bodies on the dome (1,796 containers and signs, 441 frames, stands and carts) take 1.6 ms a tick in
+the median and 5.4 ms at p95, and on the half-built tower 3.1 and 5.2 ms (`BigCreativeBenchTest`, 1,500 ticks each, simulator).
+
 ## Not supported
 
 - Lily pads, and cauldrons that are only partly full. Both are reported in `failed`.

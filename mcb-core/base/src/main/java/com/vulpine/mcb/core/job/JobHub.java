@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.job;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
 import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
@@ -55,7 +56,7 @@ public final class JobHub {
             Objects.requireNonNull(id, "id");
             Objects.requireNonNull(kind, "kind");
             Objects.requireNonNull(dimension, "dimension");
-            cells = Collections.unmodifiableSet(new TreeSet<>(cells));
+            cells = FixedCells.copyOf(cells);
             if (stamp < 0) throw new IllegalArgumentException("stamp: " + stamp);
         }
     }
@@ -600,9 +601,7 @@ public final class JobHub {
             m.put("kind", k.kind());
             m.put("dimension", k.dimension());
             m.put("tick", k.tick());
-            List<List<Integer>> cells = new ArrayList<>();
-            for (Cell c : k.cells()) cells.add(List.of(c.x(), c.y(), c.z()));
-            m.put("cells", cells);
+            m.put("runs", runs(k.cells()));
             entries.add(m);
         }
         Map<String, Object> out = new LinkedHashMap<>();
@@ -623,21 +622,45 @@ public final class JobHub {
         }
     }
 
+    /** The cells as rows along z, [x, y, z, how many]: a base of four million cells is some ten thousand of them. */
+    private static List<List<Integer>> runs(Set<Cell> cells) {
+        List<List<Integer>> out = new ArrayList<>();
+        Cell from = null;
+        int n = 0;
+        for (Cell c : cells) {
+            if (from != null && c.x() == from.x() && c.y() == from.y() && c.z() == from.z() + n) {
+                n++;
+                continue;
+            }
+            if (from != null) out.add(List.of(from.x(), from.y(), from.z(), n));
+            from = c;
+            n = 1;
+        }
+        if (from != null) out.add(List.of(from.x(), from.y(), from.z(), n));
+        return out;
+    }
+
     private static Kept readKept(Object o) {
         if (!(o instanceof Map<?, ?> m) || !(m.get("id") instanceof String id) || !(m.get("dimension") instanceof String dim)
-                || !(m.get("cells") instanceof List<?> raw)) return null;
-        Set<Cell> cells = new TreeSet<>();
+                || !((m.containsKey("runs") ? m.get("runs") : m.get("cells")) instanceof List<?> raw)) return null;
+        int width = m.containsKey("runs") ? 4 : 3; // a file from before December 23 lists every cell
+        List<Cell> cells = new ArrayList<>();
         for (Object r : raw) {
-            if (!(r instanceof List<?> xyz) || xyz.size() != 3
+            if (!(r instanceof List<?> xyz) || xyz.size() != width
                     || !(xyz.get(0) instanceof Number x) || !(xyz.get(1) instanceof Number y) || !(xyz.get(2) instanceof Number z)) {
                 return null;
             }
-            cells.add(new Cell(x.intValue(), y.intValue(), z.intValue()));
+            int n = 1;
+            if (width == 4) {
+                if (!(xyz.get(3) instanceof Number many)) return null;
+                n = many.intValue();
+            }
+            for (int i = 0; i < n; i++) cells.add(new Cell(x.intValue(), y.intValue(), z.intValue() + i));
         }
         if (cells.isEmpty()) return null;
         String kind = m.get("kind") instanceof String s ? s : "unknown";
         long tick = m.get("tick") instanceof Number n ? n.longValue() : 0;
-        return new Kept(id, kind, dim, cells, tick, 0);
+        return new Kept(id, kind, dim, FixedCells.copyOf(cells), tick, 0);
     }
 
     /** What {@link #cellsStamp} reads for a job that is not running (ended, or never started): it differs from any running job's. */
@@ -812,16 +835,16 @@ public final class JobHub {
 
     /** A job that ended DONE leaves its {@link Job#keeps} cells owned. */
     private void keep(Entry entry) {
-        Set<Cell> cells = new TreeSet<>();
+        List<Set<Cell>> kept = new ArrayList<>();
         long[] version = {0};
         boolean ok = run(entry, "keeps", () -> {
-            cells.addAll(entry.job.keeps());
+            kept.add(FixedCells.copyOf(entry.job.keeps()));
             version[0] = entry.job.cellsVersion();
         });
-        if (!ok || cells.isEmpty()) return;
+        if (!ok || kept.get(0).isEmpty()) return;
         Job job = entry.job;
-        Kept k = new Kept(job.id(), job.kind(), entry.dimension, cells, tick, Math.max(0, version[0]));
-        kept.put(k.id(), k);
+        Kept k = new Kept(job.id(), job.kind(), entry.dimension, kept.get(0), tick, Math.max(0, version[0]));
+        this.kept.put(k.id(), k);
         emit(k.id(), "job_kept", Map.of("cells", k.cells().size()));
         onKeptChange.run();
     }

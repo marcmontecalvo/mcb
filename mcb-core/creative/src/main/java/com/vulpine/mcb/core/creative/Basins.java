@@ -14,6 +14,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.stream.Stream;
 
 /**
  * When the water and lava of a build go in. Wet cells that touch are one basin: it is poured once what keeps it in
@@ -34,10 +36,12 @@ final class Basins {
     private static final class Basin {
         final List<Cell> wet = new ArrayList<>();
         final Set<Cell> walls = new HashSet<>();
-        /** Worked out from what is pending, until that changes. */
-        boolean known;
-        boolean open;
-        int lowest;
+        /** What is to be done with these may have changed: only they are looked at again, as a lake has many cells. */
+        final Set<Cell> stale = new HashSet<>();
+        /** The walls that do not stand yet. */
+        final Set<Cell> open = new HashSet<>();
+        /** The cells still to be poured, by height. */
+        final TreeMap<Integer, Set<Cell>> pouring = new TreeMap<>();
     }
 
     private final Map<Cell, String> targets;
@@ -46,6 +50,7 @@ final class Basins {
     private final Map<Cell, Basin> basins = new HashMap<>();
     /** The basins a cell is in or keeps in. */
     private final Map<Cell, Set<Basin>> beside = new HashMap<>();
+    private final List<Basin> all = new ArrayList<>();
     /** Should have filled by themselves and did not. */
     private final Set<Cell> dry = new HashSet<>();
     private long moved;
@@ -57,6 +62,9 @@ final class Basins {
         targets.forEach((cell, want) -> {
             if (wet(want) && !basins.containsKey(cell)) {
                 Basin basin = flood(cell);
+                all.add(basin);
+                basin.stale.addAll(basin.wet);
+                basin.stale.addAll(basin.walls);
                 basin.wet.forEach(c -> beside.computeIfAbsent(c, at -> new HashSet<>()).add(basin));
                 basin.walls.forEach(c -> beside.computeIfAbsent(c, at -> new HashSet<>()).add(basin));
             }
@@ -109,7 +117,7 @@ final class Basins {
     /** What is to be done with the cell may have changed. */
     void changed(Cell cell, long now) {
         moved = now;
-        beside.getOrDefault(cell, Set.of()).forEach(basin -> basin.known = false);
+        beside.getOrDefault(cell, Set.of()).forEach(basin -> basin.stale.add(cell));
     }
 
     /** Why this step has to wait for water, or the water for something else; null when it need not. */
@@ -121,20 +129,40 @@ final class Basins {
         if (basin == null) {
             return null;
         }
-        if (!basin.known) {
-            basin.open = basin.walls.stream().map(pending::get)
-                    .anyMatch(s -> s != null && s.kind() != Step.Kind.USE);
-            basin.lowest = basin.wet.stream().filter(c -> pours(pending.get(c))).mapToInt(Cell::y).min()
-                    .orElse(Integer.MIN_VALUE);
-            basin.known = true;
-        }
-        if (basin.open) {
+        update(basin, pending);
+        if (!basin.open.isEmpty()) {
             return "walls";
         }
-        if (cell.y() > basin.lowest) {
+        if (!basin.pouring.isEmpty() && cell.y() > basin.pouring.firstKey()) {
             return "lower_water";
         }
         return !dry.contains(cell) && fills(cell) ? FILLS : null;
+    }
+
+    private void update(Basin basin, Layers pending) {
+        for (Cell cell : basin.stale) {
+            Step step = pending.get(cell);
+            if (basin.walls.contains(cell) && step != null && step.kind() != Step.Kind.USE && step.kind() != Step.Kind.FILL) {
+                basin.open.add(cell);
+            } else {
+                basin.open.remove(cell);
+            }
+            if (pours(step) && basins.get(cell) == basin) {
+                basin.pouring.computeIfAbsent(cell.y(), y -> new HashSet<>()).add(cell);
+            } else if (basin.pouring.containsKey(cell.y())) {
+                basin.pouring.get(cell.y()).remove(cell);
+                if (basin.pouring.get(cell.y()).isEmpty()) {
+                    basin.pouring.remove(cell.y());
+                }
+            }
+        }
+        basin.stale.clear();
+    }
+
+    /** All cells still to be poured. */
+    Stream<Cell> pouring(Layers pending) {
+        all.forEach(basin -> update(basin, pending));
+        return all.stream().flatMap(basin -> basin.pouring.values().stream()).flatMap(Set::stream);
     }
 
     private static boolean pours(Step step) {

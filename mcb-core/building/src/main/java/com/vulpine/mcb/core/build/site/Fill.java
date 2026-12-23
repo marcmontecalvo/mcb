@@ -35,7 +35,7 @@ public final class Fill {
      */
     public static Map<String, Integer> stock(Map<String, Integer> inventory, Template template) {
         Map<String, Integer> house = new HashMap<>();
-        for (String state : template.cells().values()) house.merge(ident(state), 1, Integer::sum);
+        template.cells().counts().forEach((state, n) -> house.merge(ident(state), n, Integer::sum));
         Map<String, Integer> out = new LinkedHashMap<>();
         for (String item : FILLERS) {
             int n = inventory.getOrDefault(item, 0) - house.getOrDefault(item, 0);

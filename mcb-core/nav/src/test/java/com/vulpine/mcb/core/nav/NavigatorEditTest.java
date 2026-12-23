@@ -106,7 +106,7 @@ class NavigatorEditTest {
         NavRig rig = walled(false);
         rig.run(rig.goTo(NavRig.standOn(8, 64, 0), WalkRules.OPEN.withProtected(java.util.Set.of(new Cell(9, 64, 0)))), 600);
         StepRules rules = rig.motor.steps.get(0).rules();
-        assertTrue(rules.protectedCells().contains(new Cell(9, 64, 0)));
+        assertFalse(rules.protectedCells().contains(new Cell(9, 64, 0)), "only what the step itself would touch goes to the motor");
         assertTrue(rules.tickLimit() >= 20 && rules.tickLimit() <= 400);
         assertTrue(rules.maxSupportStack() >= 1 && rules.maxSupportStack() <= 3);
     }
