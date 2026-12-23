@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.reach;
 
 import com.vulpine.mcb.core.world.BlockState;
+import java.util.Set;
 
 /**
  * Which blockstates one click can make. The executor (BodyBuild.place) runs the block's own
@@ -21,6 +22,11 @@ import com.vulpine.mcb.core.world.BlockState;
 final class ClickRules {
     /** A side click this close to a face's middle is a float away from either half: neither half is promised. */
     private static final double MIDDLE = 1e-6;
+
+    /** Looking this close to halfway down, either way may come out. */
+    private static final double STEEP = 1e-3;
+    private static final Set<String> FACES_THE_BODY = Set.of("barrel", "dispenser", "dropper", "observer", "piston", "sticky_piston", "crafter",
+        "command_block", "chain_command_block", "repeating_command_block");
 
     private ClickRules() {}
 
@@ -76,6 +82,24 @@ final class ClickRules {
             if (facing != null && facing != face) return false;
         }
         return true;
+    }
+
+    /**
+     * Whether a body that looks from its eye at the clicked point can put this state down. A barrel, a piston and their like
+     * face the body, or away from it for an observer, and up or down when it looks more down or up than ahead. The
+     * executor's yaws make every horizontal side, so only the pitch decides.
+     */
+    static boolean looks(String state, Vec eye, Vec hit) {
+        if (state == null || state.isEmpty()) return true;
+        BlockState parsed = BlockState.parse(state);
+        String name = parsed.name().substring(parsed.name().indexOf(':') + 1);
+        if (!FACES_THE_BODY.contains(name)) return true;
+        String facing = name.equals("crafter") ? parsed.property("orientation") : parsed.property("facing");
+        if (facing == null) return true;
+        double down = eye.y() - hit.y(), ahead = Math.hypot(hit.x() - eye.x(), hit.z() - eye.z());
+        boolean up = facing.startsWith("up");
+        if (!up && !facing.startsWith("down")) return ahead > Math.abs(down) + STEEP;
+        return Math.abs(down) > ahead + STEEP && down > 0 == (up != name.equals("observer"));
     }
 
     /** A hanging sign on two chains, straight under a full block: sneaking hangs it on one point instead. */
