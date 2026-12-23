@@ -133,7 +133,7 @@ public final class StartSmelt implements Task {
             hold.merge(order.ingredient(), order.count(), Integer::sum);
             hold.merge(order.fuel(), order.fuelCount(), Integer::sum);
             crafting = Crafting.start(ledger, body, Map.of(SmeltPlan.FURNACE, toCraft), hold,
-                Set.of(order.ingredient(), order.fuel(), SmeltPlan.FURNACE), tick);
+                Set.copyOf(List.of(order.ingredient(), order.fuel(), SmeltPlan.FURNACE)), tick);
             if (crafting == null) {
                 if (ledger.furnaces().free(tick).isEmpty() && spareFurnaces() == 0 && fromChests == 0) {
                     return end(Status.FAILED, NO_FURNACE);
