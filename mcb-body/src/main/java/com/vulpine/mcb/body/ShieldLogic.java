@@ -36,6 +36,17 @@ final class ShieldLogic {
         return braced < BRACE_TICKS && stunnedTick == 0 && (roarTick > 0 || attackTick == 0);
     }
 
+    /** A vex's thrust, blocks a tick each tick (Vex.VexMoveControl at speed 1). */
+    static final double VEX_THRUST = 0.05;
+
+    /**
+     * Whether a charging vex `gap` blocks off, closing at `closing` a tick, is on the body before a later raise
+     * blocks. It strikes on contact from any side, and two of its hits outweigh any strike given up to meet it.
+     */
+    static boolean chargeDue(double gap, double closing) {
+        return gap <= Math.max(0, closing) * RAISE_TICKS + VEX_THRUST * RAISE_TICKS * (RAISE_TICKS + 1) / 2;
+    }
+
     /** Whether a ready strike goes now: not while a bite is due, which the shield meets first. */
     static boolean strikes(boolean ready, boolean biteDue) {
         return ready && !biteDue;

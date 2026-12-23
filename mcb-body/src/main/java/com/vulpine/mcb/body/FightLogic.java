@@ -219,6 +219,25 @@ final class FightLogic {
         return out;
     }
 
+    /**
+     * Whether, the requested foe dead, a caster the planner puts first ({@link Profiles#first}: the evoker) is in view
+     * out of reach with no walker on the body. This order's weapon was chosen for the dead one, and chasing a caster by
+     * hand lands next to nothing, so the fight is done and the planner picks the weapon for it.
+     */
+    static boolean casterLeft(List<Mob> mobs, int radius, Set<String> neverEngage) {
+        boolean caster = false;
+        for (Mob m : mobs) {
+            if (!fightable(m.type(), neverEngage) || !m.lineOfSight() || Math.abs(m.dy()) > MAX_DY || m.distance() > radius) continue;
+            if (Profiles.first(m.type())) {
+                if (m.distance() <= PRESS) return false;
+                caster = true;
+            } else if (Profiles.presses(m.type()) && m.distance() <= Profiles.pressRange(m.type())) {
+                return false;
+            }
+        }
+        return caster;
+    }
+
     /** Blocks off, in view, at which a foe the body has hit is still its own: about the range a mob follows from, so it is not done with the body either. */
     static final double UNFINISHED = 16;
 
