@@ -12,6 +12,8 @@ public final class BossPlan {
     public static final double UNKNOWN = -1.0;
     /** A wither is powered at or below this share of its health: arrows and wind charges then do nothing. */
     public static final double WITHER_POWERED = 0.5;
+    /** What heals the dragon from the top of each pillar: shot down before the dragon itself. */
+    public static final String END_CRYSTAL = "minecraft:end_crystal";
     /** The bosses a plan exists for. */
     private static final Set<String> PLANNED = Set.of("minecraft:wither", "minecraft:ender_dragon");
 
@@ -39,12 +41,19 @@ public final class BossPlan {
         return PLANNED.contains(type);
     }
 
+    /** {@link #phase(String, double, boolean)} for a boss that is not perched. */
+    public static Phase phase(String type, double healthFraction) {
+        return phase(type, healthFraction, false);
+    }
+
     /**
      * The phase at a health fraction (0..1, or {@link #UNKNOWN}). A wither is shot until it powers up, then met in
-     * melee (a powered wither shrugs off arrows); the dragon is shot, its perch not being read yet.
+     * melee (a powered wither shrugs off arrows); the dragon is shot while it flies and met in melee while it is
+     * perched on its portal (a perched dragon shrugs off arrows).
      */
-    public static Phase phase(String type, double healthFraction) {
+    public static Phase phase(String type, double healthFraction, boolean perched) {
         if ("minecraft:wither".equals(type) && healthFraction >= 0 && healthFraction <= WITHER_POWERED) return Phase.MELEE;
+        if ("minecraft:ender_dragon".equals(type) && perched) return Phase.MELEE;
         return Phase.RANGED;
     }
 
@@ -60,12 +69,20 @@ public final class BossPlan {
 
     /** How far off this boss is looked for. */
     public static double sight(String type) {
-        return standsGround(type) ? DRAGON_SIGHT : SIGHT;
+        return "minecraft:ender_dragon".equals(type) ? DRAGON_SIGHT : SIGHT;
     }
 
-    /** Whether the body keeps its place and lets this boss come: the dragon flies, and under it may be the void. */
+    /**
+     * Whether the body shoots this from where it is instead of walking after it: the dragon flies, and under it may be
+     * the void; an end crystal sits on its pillar and blows up whoever is beside it.
+     */
     public static boolean standsGround(String type) {
-        return "minecraft:ender_dragon".equals(type);
+        return standsGround(type, false);
+    }
+
+    /** {@link #standsGround(String)}, but a dragon perched on its portal is walked to. */
+    public static boolean standsGround(String type, boolean perched) {
+        return END_CRYSTAL.equals(type) || ("minecraft:ender_dragon".equals(type) && !perched);
     }
 
     /** Whether a boss the body does not walk after is near enough to shoot. */

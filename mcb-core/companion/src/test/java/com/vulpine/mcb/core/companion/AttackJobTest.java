@@ -26,6 +26,7 @@ import com.vulpine.mcb.core.combat.TargetPicker.Person;
 import com.vulpine.mcb.core.combat.TeamBook;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.JobEvent;
+import com.vulpine.mcb.core.world.Armor;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.ArrayDeque;
@@ -817,6 +818,78 @@ class AttackJobTest {
         assertTrue(walked().isEmpty());
         assertEquals(Style.SNIPE, orders().getFirst().tactic().style());
         assertTrue(orders().getFirst().radius() >= 47, "the order must reach the dragon it names");
+    }
+
+    private static Entity crystal(String uuid, double x) {
+        return new Entity(uuid, M + "end_crystal", x, 90, 0.5, 2, 2, null, false, false, Set.of(), null, Armor.NONE,
+            Entity.HEALTH_UNKNOWN);
+    }
+
+    @Test
+    void theNearestEndCrystalIsShotBeforeTheDragonAndItsKillDoesNotEndTheFight() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.add(crystal("c-far", 40));
+        rig.seen.add(crystal("c-near", 20));
+        fights.add(kill());
+        fights.add(kill());
+        run(payload);
+        assertEquals(List.of("c-near", "c-far", "d1"), orders().stream().map(FightOrder::entity).toList());
+        assertEquals(Style.SNIPE, orders().getFirst().tactic().style());
+        assertTrue(walked().isEmpty());
+    }
+
+    @Test
+    void crystalsAreShotWhileTheDragonIsOutOfRange() {
+        Map<String, Object> payload = dragonOrder(80);
+        rig.seen.add(crystal("c1", 20));
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("RUNNING", String.valueOf(rig.status()));
+        assertEquals(List.of("c1"), orders().stream().map(FightOrder::entity).toList());
+    }
+
+    @Test
+    void aCrystalNoArrowReachesIsGivenUpAfterTheSecondFailureAndTheDragonIsFought() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.add(crystal("caged", 20));
+        fights.clear();
+        fights.add(fail("unreachable", 0, 40));
+        fights.add(fail("unreachable", 0, 40));
+        fights.add(kill());
+        run(payload);
+        assertEquals(List.of("caged", "caged", "d1"), orders().stream().map(FightOrder::entity).toList());
+        assertTrue(walked().isEmpty());
+    }
+
+    @Test
+    void withNoBowTheCrystalsAreLeftAlone() {
+        Map<String, Object> payload = dragonOrder(20);
+        rig.seen.add(crystal("c1", 20));
+        bot.inventory(new Inventory(Map.of(SWORD, 1), 20, Map.of(), List.of(new Inventory.Stack(0, SWORD, 1))));
+        run(payload);
+        assertEquals("d1", orders().getFirst().entity());
+    }
+
+    @Test
+    void aPerchedDragonIsWalkedToAndFoughtWithTheSword() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.clear();
+        rig.seen.add(new Entity("d1", M + "ender_dragon", 3, 64, 0.5, 0.6, 1.8, null, false, false,
+            Set.of(Entity.PERCHED), null, Armor.NONE, 1.0));
+        run(payload);
+        assertEquals(SWORD, orders().getFirst().weapon());
+        assertEquals(Style.MELEE, orders().getFirst().tactic().style());
+    }
+
+    @Test
+    void aFlyingDragonThatGotAwayIsNotWalkedAfter() {
+        Map<String, Object> payload = dragonOrder(45);
+        fights.clear();
+        fights.add(fail("unreachable", 0, 40));
+        fights.add(kill());
+        run(payload);
+        assertEquals(2, orders().size());
+        assertTrue(walked().isEmpty());
     }
 
     @Test

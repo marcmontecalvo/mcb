@@ -48,6 +48,7 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.world.Players;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -145,6 +146,9 @@ public final class AttackJob implements Job {
     private long bossRecoveringSince = -1;
     /** A boss fight pauses to heal at most this long; a body that cannot heal in that time ends the job low on health. */
     private static final int BOSS_RECOVER_TICKS = 2400;
+    /** Failed fights per end crystal: one at CRYSTAL_TRIES (killed, or behind bars no arrow passes) is left alone. */
+    private final Map<String, Integer> crystalTries = new HashMap<>();
+    private static final int CRYSTAL_TRIES = 2;
     /** A recovering body rejoins a boss fight once it is back to this fraction of its health. */
     private static final double BOSS_REJOIN = 0.75;
 
@@ -553,7 +557,9 @@ public final class AttackJob implements Job {
         if (TargetPicker.PLAYER.equals(found.type()) && found.uuid() != null && !kiting) {
             kiting = kiting(found, here, inventory, named != null);
         }
-        Tactics.Plan plan = plan(found, named, inventory, kiting, scene);
+        Entity live = entity(seen, found.uuid());
+        boolean perched = live != null && live.has(Entity.PERCHED);
+        Tactics.Plan plan = plan(found, named, inventory, kiting, scene, perched);
         if (plan == null) return;
         double distance = here.dist(found.at());
         stage = "attacking";
@@ -572,7 +578,8 @@ public final class AttackJob implements Job {
                 return;
             }
         }
-        boolean stands = boss && BossPlan.standsGround(found.type());
+        boolean stands = boss && BossPlan.standsGround(found.type(), perched);
+        if (stands && snipeCrystal(seen, here, inventory, floor, base, directive, anchor, leash)) return;
         if (stands && !BossPlan.inRange(found.type(), distance)) {
             detail = "waiting for the " + label + " to come in range, " + String.format(Locale.ROOT, "%.0f", distance) + " blocks away";
             waitUntil = tick + WAIT_TICKS;
@@ -606,6 +613,32 @@ public final class AttackJob implements Job {
         hold(body.fight(order), Pending.FIGHT);
     }
 
+    /** Shoots the nearest end crystal in bow range that is still worth an arrow: they heal the dragon. False with none. */
+    private boolean snipeCrystal(List<Entity> seen, Point here, Inventory inventory, int floor, int base, Directive directive,
+                                 Cell anchor, Integer leash) {
+        Entity nearest = null;
+        double distance = BossPlan.DRAGON_BOW_RANGE;
+        for (Entity e : seen) {
+            if (!BossPlan.END_CRYSTAL.equals(e.type()) || crystalTries.getOrDefault(e.uuid(), 0) >= CRYSTAL_TRIES) continue;
+            double away = here.dist(new Point(e.x(), e.y(), e.z()));
+            if (away > distance) continue;
+            nearest = e;
+            distance = away;
+        }
+        if (nearest == null) return false;
+        Tactics.Plan shot = Tactics.rangedTactic(nearest.type(), inventory, Tactics.loyal(inventory)).orElse(null);
+        if (shot == null) return false;
+        Victim crystal = new Victim(nearest.uuid(), nearest.type(), new Point(nearest.x(), nearest.y(), nearest.z()), null, true);
+        int maxTicks = directive.mode() == Directive.Mode.AUTO ? FIGHT_TICKS : TEAM_LOOK_TICKS;
+        FightOrder order = new FightOrder(crystal.uuid(), shot.weapon(), shot.tactic(), (int) Math.ceil(BossPlan.DRAGON_BOW_RANGE) + 2,
+            floor, maxTicks, anchor, leash == null ? FightOrder.DEFAULT_LEASH : leash, false)
+            .allowing("minecraft:ender_dragon");
+        detail = String.format(Locale.ROOT, "shooting an end crystal, %.0f blocks away", distance);
+        fight = new Plan(crystal, shot.weapon(), order, distance, floor, base, shot.tactic().style().name().toLowerCase(Locale.ROOT));
+        hold(body.fight(order), Pending.FIGHT);
+        return true;
+    }
+
     /**
      * What a mace smash needs to know of the fight: room to be lifted by a wind charge, the body's fall and who stands in
      * the splash. Nothing is read unless a mace and a charge are held (the check is not free) or the foe's place is unknown.
@@ -623,14 +656,14 @@ public final class AttackJob implements Job {
     }
 
     /** The plan for the foe, or null with the job failed. */
-    private Tactics.Plan plan(Victim found, String named, Inventory inventory, boolean kiting, Scene scene) {
+    private Tactics.Plan plan(Victim found, String named, Inventory inventory, boolean kiting, Scene scene, boolean perched) {
         boolean loyal = Tactics.loyal(inventory);
         if (Profiles.neverEngaged(found.type())) {
             if (!boss || !BossPlan.has(found.type())) {
                 fail("too_dangerous", "I won't fight a " + label + ": it is too dangerous");
                 return null;
             }
-            Tactics.Plan planned = Tactics.bossTactic(found.foe(), found.health(), inventory, loyal);
+            Tactics.Plan planned = Tactics.bossTactic(found.foe(), found.health(), inventory, loyal, perched);
             if (planned.avoids()) {
                 fail("no_weapon", "I have nothing to fight a " + label + " with");
                 return null;
@@ -750,6 +783,10 @@ public final class AttackJob implements Job {
         FightReport report = recordFightStep(was, done);
         boolean ok = done.status() == Action.Status.DONE;
         String why = done.reason() == null ? "" : done.reason();
+        if (BossPlan.END_CRYSTAL.equals(was.found().type()) && !why.startsWith("cancelled") && !TargetPicker.LOW_HEALTH.equals(why)) {
+            crystalTries.merge(was.found().uuid(), ok && report.killed() ? CRYSTAL_TRIES : 1, Integer::sum);
+            return;
+        }
         int spent;
         boolean walk = false;
         if (ok) {
@@ -790,7 +827,8 @@ public final class AttackJob implements Job {
             }
             boolean timeout = why.equals("timeout");
             spent = timeout ? report.ticks() : 0;
-            walk = why.equals("unreachable") || (timeout && stalled(report, was.distance()));
+            boolean flew = boss && BossPlan.standsGround(was.found().type()) && "snipe".equals(was.style());
+            walk = !flew && (why.equals("unreachable") || (timeout && stalled(report, was.distance())));
         }
         owed = Math.max(0, DEFEND_WAIT_TICKS - spent);
         if (walk) {

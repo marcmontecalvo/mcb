@@ -185,9 +185,14 @@ public final class Tactics {
      * is avoided.
      */
     public static Plan bossTactic(Foe foe, double healthFraction, Inventory inventory, boolean loyal) {
+        return bossTactic(foe, healthFraction, inventory, loyal, false);
+    }
+
+    /** {@link #bossTactic(Foe, double, Inventory, boolean)}, told whether a dragon is perched on its portal. */
+    public static Plan bossTactic(Foe foe, double healthFraction, Inventory inventory, boolean loyal, boolean perched) {
         if (!BossPlan.has(foe.type())) return AVOID;
         Kit kit = Kit.of(inventory, foe);
-        if (BossPlan.phase(foe.type(), healthFraction) == BossPlan.Phase.RANGED) {
+        if (BossPlan.phase(foe.type(), healthFraction, perched) == BossPlan.Phase.RANGED) {
             Plan ranged = firstStep(RANGED_STEPS, kit, loyal, Scene.NONE);
             if (ranged != null) return ranged;
         }

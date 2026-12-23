@@ -109,4 +109,22 @@ class BossPlanTest {
         assertTrue(BossPlan.inRange(M + "ender_dragon", BossPlan.DRAGON_BOW_RANGE));
         assertFalse(BossPlan.inRange(M + "ender_dragon", BossPlan.DRAGON_BOW_RANGE + 1));
     }
+
+    @Test
+    void aPerchedDragonShrugsOffArrowsSoItIsWalkedToAndMetWithTheSword() {
+        assertEquals(BossPlan.Phase.MELEE, BossPlan.phase(M + "ender_dragon", 1.0, true));
+        assertEquals(BossPlan.Phase.RANGED, BossPlan.phase(M + "ender_dragon", 1.0, false));
+        assertEquals(BossPlan.Phase.RANGED, BossPlan.phase(M + "wither", 1.0, true));
+        assertFalse(BossPlan.standsGround(M + "ender_dragon", true));
+        assertTrue(BossPlan.standsGround(M + "ender_dragon", false));
+        Foe dragon = Foe.of(M + "ender_dragon");
+        assertEquals(Style.MELEE, Tactics.bossTactic(dragon, 1.0, inv(64, "bow", "iron_sword"), false, true).tactic().style());
+        assertEquals(Style.SNIPE, Tactics.bossTactic(dragon, 1.0, inv(64, "bow", "iron_sword"), false, false).tactic().style());
+    }
+
+    @Test
+    void anEndCrystalIsShotFromWhereTheBodyStandsAndIsNoBoss() {
+        assertTrue(BossPlan.standsGround(BossPlan.END_CRYSTAL));
+        assertFalse(BossPlan.has(BossPlan.END_CRYSTAL));
+    }
 }
