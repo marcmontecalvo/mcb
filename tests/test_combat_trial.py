@@ -2111,6 +2111,56 @@ def test_an_ordered_attack_that_fails_gives_the_reason():
     assert out["fail_reason"] == "no_reach: dragon perched out of reach"
 
 
+class StoppedFleet(FakeFleet):
+    """Jobs run until the crew is stopped; then each settles as ``final``."""
+
+    def __init__(self, clock, final, **kwargs):
+        super().__init__(clock, **kwargs)
+        self.final = final
+
+    def wait_job(self, job_id, wait=0.0, bot=None):
+        super().wait_job(job_id, wait, bot)
+        stopped = any(intent == "stop" for _, intent, _ in self.bot_calls)
+        return self.final if stopped else {"state": "running"}
+
+
+def _timed_out_fight(final):
+    clock = FakeClock()
+    fleet = StoppedFleet(clock, final, present=["trial1", "trial2"])
+    return ct.run_one(
+        fleet,
+        "sword",
+        "zombie",
+        timeout=20,
+        clock=clock,
+        stage=ct.Stage(crew=2, ordered=True, bots=("trial1", "trial2")),
+    )
+
+
+def test_a_timed_out_ordered_fight_still_reports_what_was_done():
+    result = {"kills": 0, "hits": 5, "shots": 64, "damage": 302.0}
+    out = _timed_out_fight({"state": "cancelled", "error": "stopped", "result": result})
+
+    assert out["end"] == "timeout" and out["killed"] is False
+    assert out["fail_reason"] == "timeout"
+    assert (out["shots"], out["hits"], out["damage_dealt"]) == (128, 10, 604.0)
+
+
+def test_a_timed_out_fight_ends_even_when_its_job_never_settles():
+    out = _timed_out_fight({"state": "running"})
+
+    assert out["end"] == "timeout" and out["fail_reason"] == "timeout"
+    assert out["shots"] == 0
+
+
+def test_kit_e_carries_arrows_for_ten_crystals_and_a_dragon():
+    items = ct.kit("E")
+
+    assert sum(i["count"] for i in items if i["item"] == "minecraft:arrow") >= 256
+    assert all(i["count"] <= 64 for i in items)
+    assert len(items) <= ct.GIVE_CAP
+
+
 def _stub(rows):
     """A run_one that plays back ``rows`` and records the stage of each trial."""
     seen = []

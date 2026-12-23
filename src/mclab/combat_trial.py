@@ -42,6 +42,7 @@ DISTANCE = 8  # the mob is summoned about this far from the bot, in its sight
 DAY = 6000  # noon: no natural spawns joining in
 POLL = 5.0  # seconds per events long-poll
 JOB_WAIT = 60.0  # the control API caps a job long-poll at this
+STOP_WAIT = 5.0  # a stopped job settles within a tick or two
 SETTLE = 30.0  # seconds for a busy bot to go quiet before a trial (twice, with a stop)
 GRACE = 3.0  # after a defence ends, this long for the guard to take it up again
 FINAL = ("died", "stopped")  # defence ends nothing takes up again
@@ -167,7 +168,8 @@ def _kit_e() -> list[dict]:
         _enchanted("netherite_sword", **_E_SWORD),
         _enchanted("netherite_axe", **_E_AXE),
         _enchanted("bow", **_E_BOW),
-        {"item": M + "arrow", "count": 64},
+        # ten End crystals and a flying dragon outlast one stack
+        *({"item": M + "arrow", "count": 64} for _ in range(4)),
         _enchanted("mace", **_E_MACE),
         _enchanted("shield", unbreaking=3),
         *(_enchanted(f"netherite_{piece}", **_E_ARMOR) for piece in ARMOR),
@@ -866,6 +868,9 @@ def _order(client, bots, mob: str, started: float, timeout: float, clock) -> dic
         if job == "timeout":
             _stop_all(client)
             end = "timeout"
+            # a stopped job still carries its totals: read them once it has settled
+            for k in range(i, len(bots)):
+                jobs[k] = bots[k].wait_job(ids[k], STOP_WAIT)
             break
         jobs[i] = job
     results = [j.get("result") or {} if isinstance(j, dict) else {} for j in jobs]
@@ -882,7 +887,8 @@ def _order(client, bots, mob: str, started: float, timeout: float, clock) -> dic
             end = "failed" if failed is not None else "no_kill"
     return {"end": end, "killed": end == "killed", "seconds": clock() - started,
             "jobs": jobs, "results": results,
-            "error": None if failed is None else failed.get("error")}  # fmt: skip
+            "error": None if failed is None or end == "timeout"
+            else failed.get("error")}  # fmt: skip
 
 
 def _boss_ready(bot, mob: str, clock) -> dict:
