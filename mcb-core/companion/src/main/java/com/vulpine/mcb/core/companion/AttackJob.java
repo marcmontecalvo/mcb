@@ -44,6 +44,7 @@ import com.vulpine.mcb.core.job.JobFactory;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.world.Players;
@@ -638,7 +639,10 @@ public final class AttackJob implements Job {
         if ((distance > BossPlan.DRAGON_BOW_RANGE || crystalsHidden.contains(nearest.uuid())) && crystalStands.add(nearest.uuid())) {
             double[] stand = BossPlan.crystalStand(nearest.x(), nearest.y(), nearest.z(), here.y());
             detail = String.format(Locale.ROOT, "walking to where an end crystal can be shot, %.0f blocks away", distance);
-            approach(feet(new Point(stand[0], here.y(), stand[1])), RETRY_WALK_RADIUS, false);
+            // The End's island is a hill: at the body's own height a stand nearer the middle is inside the stone.
+            Cell ground = new ReachWorld(context.world(), KNOWLEDGE.shapes(), KNOWLEDGE.blocks())
+                .surfaceNear(feet(new Point(stand[0], here.y(), stand[1])));
+            approach(ground, RETRY_WALK_RADIUS, false);
             return true;
         }
         Victim crystal = new Victim(nearest.uuid(), nearest.type(), new Point(nearest.x(), nearest.y(), nearest.z()), null, true);

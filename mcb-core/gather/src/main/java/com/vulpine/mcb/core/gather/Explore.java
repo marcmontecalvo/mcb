@@ -3,7 +3,6 @@ package com.vulpine.mcb.core.gather;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
-import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
@@ -59,15 +58,5 @@ final class Explore extends WorkTask {
             }
         }
         return List.copyOf(result);
-    }
-
-    static Cell surfaceNear(Cell point, ReachWorld reach) {
-        for (int distance = 0; distance <= 24; distance++) {
-            Cell above = point.offset(0, distance, 0);
-            if (reach.standable(above)) return above;
-            Cell below = point.offset(0, -distance, 0);
-            if (distance > 0 && reach.standable(below)) return below;
-        }
-        return point;
     }
 }

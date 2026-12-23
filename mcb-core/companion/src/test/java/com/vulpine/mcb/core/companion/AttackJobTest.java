@@ -876,6 +876,23 @@ class AttackJobTest {
         double[] stand = BossPlan.crystalStand(42, 90, 0.5, 64);
         assertEquals((int) Math.floor(stand[0]), walked().getFirst().centre().x());
         assertEquals((int) Math.floor(stand[1]), walked().getFirst().centre().z());
+        assertEquals(64, walked().getFirst().centre().y(), "no ground is known there, so the body's own height is kept");
+    }
+
+    @Test
+    void theStandForACrystalIsOnTheGroundThereAndNotInsideTheHill() {
+        Map<String, Object> payload = dragonOrder(45);
+        double[] stand = BossPlan.crystalStand(42, 90, 0.5, 64);
+        int x = (int) Math.floor(stand[0]);
+        int z = (int) Math.floor(stand[1]);
+        for (int y = 55; y <= 67; y++) rig.world.set(new Cell(x, y, z), "minecraft:end_stone");
+        rig.seen.add(crystal("hidden", 42));
+        fights.clear();
+        fights.add(fail("unreachable", 0, 20));
+        fights.add(kill());
+        fights.add(kill());
+        run(payload);
+        assertEquals(new Cell(x, 68, z), walked().getFirst().centre());
     }
 
     @Test
