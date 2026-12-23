@@ -165,11 +165,12 @@ class CreativeResumeTest {
     @Test
     void whatEachOfACrewDugOutIsPutBack() {
         crew = List.of("Ada", "Bo", "Cy");
+        world.fill(Box.of(new Cell(-16, -9, -16), new Cell(24, -1, 24)), DIRT); // no way round underneath
         world.fill(Box.of(new Cell(0, 1, 0), new Cell(20, 7, 20)), DIRT);
         for (Cell cell : List.of(new Cell(3, 3, 3), new Cell(17, 3, 3), new Cell(3, 3, 17), new Cell(17, 3, 17))) {
             targets.put(cell, GLASS);
         }
-        interrupted(60);
+        interrupted(150);
     }
 
     /** Which books a shelf holds is not seen from outside: the record says it was filled. */
