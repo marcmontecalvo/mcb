@@ -147,6 +147,15 @@ public final class CombatLogicTest {
         check(CombatLogic.hitAndBack(true, 7.6, true, false, 1).equals("retreat"), "still swelling: stay off");
         check(CombatLogic.hitAndBack(true, 7.6, false, false, 1).equals("approach"), "swell gone: go again");
         check(CombatLogic.hitAndBack(false, 3, true, true, 1).equals("retreat"), "a swelling creeper is never hit");
+        // live: two creepers, the one not being hit lit unwatched and killed a full-health body in iron
+        var one = new CombatLogic.Fuse(3.2, false);
+        check(CombatLogic.fuse(one, java.util.List.of()).equals(one), "one creeper: its own fuse");
+        check(CombatLogic.fuse(one, java.util.List.of(new CombatLogic.Fuse(4.1, true))).equals(new CombatLogic.Fuse(3.2, true)),
+                "another one lit near by: back off, whoever is being hit");
+        check(CombatLogic.fuse(new CombatLogic.Fuse(8, false), java.util.List.of(new CombatLogic.Fuse(4, false)))
+                .equals(new CombatLogic.Fuse(4, false)), "backing off from the hit one, the other still counts");
+        check(CombatLogic.fuse(one, java.util.List.of(new CombatLogic.Fuse(12, true))).equals(one), "one lit far off harms nobody here");
+        check(CombatLogic.fuse(new CombatLogic.Fuse(7.6, true), java.util.List.of()).swelling(), "the hit one still counts past that");
 
         // --- bow: full draw, aim with drop and lead
         check(CombatLogic.FULL_DRAW == 20, "full draw");

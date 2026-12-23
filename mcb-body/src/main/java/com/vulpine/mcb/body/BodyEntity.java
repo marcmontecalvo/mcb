@@ -1171,7 +1171,12 @@ final class BodyEntity {
             holdWeapon(player, params.weapon());
             boolean reach = inReach(player, target);
             guard(player, reach, false);
-            String plan = CombatLogic.hitAndBack(retreating, distance, swollen(target), reach, player.getAttackStrengthScale(0.5f));
+            var others = new java.util.ArrayList<CombatLogic.Fuse>();
+            for (LivingEntity e : near)
+                if (e != target && e instanceof net.minecraft.world.entity.monster.Creeper)
+                    others.add(new CombatLogic.Fuse(Math.sqrt(player.distanceToSqr(e)), swollen(e)));
+            var fuse = CombatLogic.fuse(new CombatLogic.Fuse(distance, swollen(target)), others);
+            String plan = CombatLogic.hitAndBack(retreating, fuse.distance(), fuse.swelling(), reach, player.getAttackStrengthScale(0.5f));
             switch (plan) {
                 case "strike" -> { aim(player, target); player.setSprinting(true); strike(player, target); retreating = true; }
                 case "retreat" -> flee(player, target, "after_hit");

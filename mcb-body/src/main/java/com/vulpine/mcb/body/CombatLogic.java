@@ -3,6 +3,7 @@ package com.vulpine.mcb.body;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.FightOrder;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -193,6 +194,23 @@ final class CombatLogic {
         if (retreating || swelling) return distance > CREEPER_SAFE && !swelling ? "approach" : "retreat";
         if (inReach && scale > STRONG) return "strike";
         return "approach";
+    }
+
+    /** A creeper as the hit and back sees it: feet to feet, and whether any swell is left in it. */
+    record Fuse(double distance, boolean swelling) {}
+
+    /**
+     * What {@link #hitAndBack} keeps off: the nearest of the creepers around, lit when the target is, or when any other
+     * is within {@link #CREEPER_SAFE}. The blast of the one not being hit kills just the same.
+     */
+    static Fuse fuse(Fuse target, List<Fuse> others) {
+        double nearest = target.distance();
+        boolean lit = target.swelling();
+        for (Fuse f : others) {
+            nearest = Math.min(nearest, f.distance());
+            lit |= f.swelling() && f.distance() <= CREEPER_SAFE;
+        }
+        return new Fuse(nearest, lit);
     }
 
     static boolean snipeClose(double distance, boolean hasMelee) { return hasMelee && distance < SNIPE_CLOSE; }
