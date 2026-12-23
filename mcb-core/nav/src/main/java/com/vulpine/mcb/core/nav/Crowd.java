@@ -25,6 +25,8 @@ final class Crowd {
     static final double BODY_COST = 40.0;
     /** Ticks for a stand another body has claimed: it will probably be there, but may not. */
     static final double CLAIM_COST = 20.0;
+    /** Ticks a step through dragon's breath is worth going round for: it hurts a body in armor for 3 a second. */
+    static final double CLOUD_COST = 40.0;
     private static final int CLAIM_RADIUS = 16, CLAIM_HEIGHT = 4;
     /** A passing body is cleared by this much beside the swept box before it counts as in the way. */
     private static final double MARGIN = 0.3;
@@ -33,8 +35,10 @@ final class Crowd {
     private final List<Entity> bodies;
     private final Set<Cell> occupied;
     private final Set<Cell> claimed;
+    private final Set<Cell> clouds;
 
-    private Crowd(List<Entity> bodies, Set<Cell> occupied, Set<Cell> claimed) {
+    private Crowd(List<Entity> bodies, Set<Cell> occupied, Set<Cell> claimed, Set<Cell> clouds) {
+        this.clouds = clouds;
         this.bodies = bodies;
         this.occupied = occupied;
         this.claimed = claimed;
@@ -43,14 +47,19 @@ final class Crowd {
     static Crowd of(List<Entity> entities, ClaimTable claims, String bodyId, long tick, Cell around) {
         List<Entity> bodies = new ArrayList<>();
         Set<Cell> occupied = new TreeSet<>();
+        Set<Cell> clouds = new TreeSet<>();
         for (Entity e : entities) {
+            if (Entity.HARMFUL_CLOUD.equals(e.type())) {
+                cloud(e, clouds);
+                continue;
+            }
             if (Hostiles.isHostile(e.type())) continue;
             bodies.add(e);
             cover(e, occupied);
         }
         Set<Cell> claimed = claims(claims, bodyId, tick);
         claimed.removeIf(c -> !near(c, around));
-        return new Crowd(List.copyOf(bodies), Set.copyOf(occupied), Set.copyOf(claimed));
+        return new Crowd(List.copyOf(bodies), Set.copyOf(occupied), Set.copyOf(claimed), Set.copyOf(clouds));
     }
 
     /** The standing cells other bodies have claimed, however far. */
@@ -81,6 +90,24 @@ final class Crowd {
         }
     }
 
+    /** The stances whose feet or body would be in the cloud. */
+    private static void cloud(Entity e, Set<Cell> into) {
+        double reach = e.width() / 2 + 0.3;
+        int feet = (int) Math.floor(e.y());
+        for (int x = (int) Math.floor(e.x() - reach); x <= Math.floor(e.x() + reach); x++) {
+            for (int z = (int) Math.floor(e.z() - reach); z <= Math.floor(e.z() + reach); z++) {
+                if (Math.hypot(x + 0.5 - e.x(), z + 0.5 - e.z()) > reach) continue;
+                into.add(new Cell(x, feet, z));
+                into.add(new Cell(x, feet - 1, z));
+            }
+        }
+    }
+
+    /** Whether a body standing there would be in a harmful cloud. */
+    boolean inCloud(Node n) {
+        return clouds.contains(new Cell(n.x(), (int) Math.floor(n.y() + 1e-6), n.z()));
+    }
+
     /** Extra ticks per stance (planner key = the cell the feet are in). */
     Map<Long, Double> stanceCosts() {
         Map<Long, Double> costs = new HashMap<>();
@@ -89,6 +116,7 @@ final class Crowd {
             costs.merge(key(c), BODY_COST, Math::max);
             costs.merge(key(c.offset(0, -1, 0)), BODY_COST, Math::max);
         }
+        for (Cell c : clouds) costs.merge(key(c), CLOUD_COST, Math::max);
         for (Cell c : claimed) costs.merge(key(c), CLAIM_COST, Math::max);
         return Map.copyOf(costs);
     }

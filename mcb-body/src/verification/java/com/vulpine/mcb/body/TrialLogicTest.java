@@ -193,8 +193,38 @@ public final class TrialLogicTest {
         check("pit".equals(TrialLogic.bossSceneName(witherReq)), "the wither fights in the pit");
         var dragonReq = new com.google.gson.JsonObject();
         dragonReq.addProperty("boss", "minecraft:ender_dragon");
-        try { TrialLogic.bossSceneName(dragonReq); throw new AssertionError("the dragon has no scene yet"); }
-        catch (BodyActions.Fail fail) { check(fail.getMessage().equals(TrialLogic.NOT_BUILT), fail.getMessage()); }
+        check("end-island".equals(TrialLogic.bossSceneName(dragonReq)), "the dragon fights on its own island");
+        // the natural dragon loads some ticks after the body arrives: only then can it be told dead from unloaded
+        check(TrialLogic.dragonStep(true, false, TrialLogic.DRAGON_LOAD_TICKS - 1, false).equals("wait"), "its crystals may still be loading");
+        check(TrialLogic.dragonStep(true, false, TrialLogic.DRAGON_LOAD_TICKS, false).equals("ready"), "a live dragon is ready");
+        check(TrialLogic.dragonStep(false, false, 9999, false).equals("wait"), "a new End brings its own dragon");
+        check(TrialLogic.dragonStep(false, true, TrialLogic.DRAGON_LOAD_TICKS - 1, false).equals("wait"), "it may still be loading");
+        check(TrialLogic.dragonStep(false, true, TrialLogic.DRAGON_LOAD_TICKS, false).equals("respawn"), "a killed dragon is called back");
+        check(TrialLogic.dragonStep(false, true, 9999, true).equals("wait"), "the call is made once");
+        // the game writes a dragon's kill down only when its death has run, 200 ticks after the last hit: one cleared away
+        // before that was never killed, and the next dragon comes without the pillars being built again
+        check(!TrialLogic.dragonDying(200f, false), "a living dragon stays in its End");
+        check(TrialLogic.dragonDying(1f, true), "one flying to the portal to die is as good as dead");
+        check(TrialLogic.dragonDying(0f, false), "so is one already dying");
+        // a body that died in the End respawns at the world's spawn, far from where the fight took it from
+        check(TrialLogic.homeward(true, true).equals("back"), "a body still in the End goes back where it came from");
+        check(TrialLogic.homeward(false, true).equals("back"), "so does one that died there and respawned elsewhere");
+        check(TrialLogic.homeward(true, false).equals("spawn"), "from the End with nothing remembered: the overworld's spawn");
+        check(TrialLogic.homeward(false, false).equals("stay"), "no visit, not in the End: left where it is");
+        // the call takes one crystal on each side of the exit portal: a second one on a side outlives the call
+        check(TrialLogic.emptyRims(java.util.List.of()).size() == 4, "an empty portal takes four crystals");
+        var left = TrialLogic.emptyRims(java.util.List.of(new double[]{3.5, .5}, new double[]{12.5, -39.5}));
+        check(left.size() == 3 && left.stream().noneMatch(side -> side[0] == 3), "a side that has its crystal gets no second one");
+        check(TrialLogic.onRim(3.5, .5) && TrialLogic.onRim(.5, -2.5), "the portal's own crystals");
+        check(!TrialLogic.onRim(12.5, -39.5) && !TrialLogic.onRim(.5, .5), "a pillar's crystal is not the portal's");
+        // the pillars stand every 36 degrees at 42 blocks: the body arrives between two of them, on the outermost ground
+        var spot = TrialLogic.islandSpot((x, z) -> Math.hypot(x, z) < 50 ? 60 : -64);
+        check(spot != null && spot[1] == 60 && Math.hypot(spot[0], spot[2]) > 47 && Math.hypot(spot[0], spot[2]) < 50, "the island's edge");
+        for (int k = 0; k < 10; k++) {
+            double turn = Math.toRadians(36 * k);
+            check(Math.hypot(spot[0] - 42 * Math.cos(turn), spot[2] - 42 * Math.sin(turn)) > 10, "clear of pillar " + k);
+        }
+        check(TrialLogic.islandSpot((x, z) -> -64) == null, "no island, no spot");
         var zombieReq = new com.google.gson.JsonObject();
         zombieReq.addProperty("boss", "minecraft:zombie");
         try { TrialLogic.bossSceneName(zombieReq); throw new AssertionError("not a boss"); }

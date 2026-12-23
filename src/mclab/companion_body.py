@@ -55,7 +55,10 @@ class Result(NamedTuple):
 
 
 class BodyDied(RuntimeError):
-    """The body is dead: its observation carries no position."""
+    """The body is dead: its observation carries no position. ``result`` is what its
+    job had done by then (None: its kind doesn't say)."""
+
+    result: dict | None = None
 
 
 class CompanionBody:

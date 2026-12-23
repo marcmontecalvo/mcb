@@ -53,6 +53,38 @@ class RouteGeometryTest {
         assertEquals(0, shore.footing(20.5, .5, 64, 61).corners(), "unknown is no floor");
     }
 
+    private static final Map<String, Object> FIRE = Map.of("block", "minecraft:fire", "fluid", "minecraft:empty",
+            "collision_boxes", List.of());
+
+    /** Fire burning on the stone at (0, 64, -3), as an end crystal leaves it on the exit portal, and at these other x. */
+    private static RouteGeometry portalFire(Integer... others) {
+        var world = new TestWorld(-6, 6, 55, 70, -6, 6).fill("minecraft:stone", -6, 6, 55, 63, -6, 6);
+        return new RouteGeometry((x, y, z) -> y == 64 && z == -3 && (x == 0 || List.of(others).contains(x)) ? FIRE : world.cell(x, y, z));
+    }
+
+    /** A walk from (x, z) to the middle of the cell at (tx, tz). */
+    private static boolean walks(RouteGeometry geometry, double x, double z, int tx, int tz) {
+        double dx = tx + .5 - x, dz = tz + .5 - z;
+        var pose = new RouteMotor.Pose(x, 64, z, 0, 0, Math.toDegrees(Math.atan2(-dx, dz)), true, 20, false);
+        return geometry.safe(pose, new RouteMotor.Point(tx, 64, tz), 64, Math.hypot(dx, dz), false, 3);
+    }
+
+    @Test
+    void aBodyTouchingFireMayWalkOutOfItAndNoOtherMayWalkIn() {
+        var fire = portalFire();
+        assertEquals(true, fire.touchesHazard(.96, -2.0, 64, 65.8), "its shoulder is in the fire");
+        assertEquals(true, walks(fire, .96, -2.0, 1, -2), "to the middle of its own cell");
+        assertEquals(true, walks(fire, .5, -2.5, 0, -1), "out of the middle of it");
+        assertEquals(false, walks(fire, .5, -.5, 0, -3), "into it");
+        assertEquals(false, walks(fire, .5, -.5, 0, -5), "through it");
+    }
+
+    @Test
+    void aBodyInOneFireMayNotWalkThroughTheNext() {
+        assertEquals(false, walks(portalFire(2), .5, -2.5, 3, -3));
+        assertEquals(true, walks(portalFire(), .5, -2.5, 3, -3), "with the way clear");
+    }
+
     @Test
     void aFloorDeeperThanTheBodyMayDropIsNone() {
         var step = new RouteGeometry(new TestWorld(-2, 2, 55, 70, -2, 2).fill("minecraft:stone", -2, 2, 55, 60, -2, 2));

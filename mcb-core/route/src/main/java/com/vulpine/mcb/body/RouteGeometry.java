@@ -43,12 +43,18 @@ public final class RouteGeometry implements RouteMotor.Geometry {
 
     /** The 0.6-wide body column at (x, z) from bottom to top meets no collision box, hazard or unknown cell. */
     public boolean clear(double x, double z, double bottom, double top) {
+        return clear(x, z, bottom, top, Set.of());
+    }
+
+    /** As {@link #clear(double, double, double, double)}, for a body on its way out of the hazards at {@code leaving}. */
+    private boolean clear(double x, double z, double bottom, double top, Set<Key> leaving) {
         double radius = .3 - 1e-6;
         int feet = (int)Math.floor(bottom + 1e-6);
         for (int cx = (int)Math.floor(x - radius); cx <= Math.floor(x + radius); cx++)
             for (int cz = (int)Math.floor(z - radius); cz <= Math.floor(z + radius); cz++)
                 for (int cy = feet; cy < Math.ceil(top - 1e-6); cy++) {
                     var cell = cell(cx, cy, cz);
+                    if (!leaving.isEmpty() && leaving.contains(new Key(cx, cy, cz))) continue;
                     // Wading (RoutePlanner.clearColumn): water in the feet cell only; the head stays dry.
                     if (cy == feet && cell != null && waterFluid(cell.get("fluid"))
                             && List.of().equals(cell.get("collision_boxes")) && !HAZARDS.contains(cell.get("block"))) continue;
@@ -628,6 +634,19 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         return false;
     }
 
+    /**
+     * The hazards a body standing here is already in that do not stop it (fire, a berry bush). It must be let out of
+     * them: judged like any other body no way was safe, and it burned to death on the exit portal's fire.
+     */
+    private Set<Key> touched(double x, double z, double bottom, double top) {
+        Set<Key> in = new java.util.HashSet<>();
+        any(x, z, bottom, top, (cell, cx, cy, cz) -> {
+            if (cell != null && harmful(cell) && boxes(cell).isEmpty()) in.add(new Key(cx, cy, cz));
+            return false;
+        });
+        return in;
+    }
+
     private boolean sweep(RouteMotor.Pose pose, RouteMotor.Point target, double originY,
                           double distance, boolean jumping, int maxDrop, boolean cut) {
         double yaw = Math.toRadians(pose.yaw());
@@ -637,6 +656,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         // cliff edge: no move, not even away from the void, could pass.
         // Diagonal cuts (cut) ask for two supported corners instead of four.
         int required = 4;
+        Set<Key> leaving = touched(pose.x(), pose.z(), pose.y(), pose.y() + 1.8);
         for (int sample = 0; sample <= 4; sample++) {
             double x = pose.x() - Math.sin(yaw) * distance * sample / 4;
             double z = pose.z() + Math.cos(yaw) * distance * sample / 4;
@@ -658,7 +678,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
             if (supported == 0 || supported < required) return false;
             double bottom = Math.max(pose.y(), topSupport);
             // Jump room is measured from the take-off (RoutePlanner.stepClear).
-            if (!clear(x, z, bottom, jumping ? Math.max(bottom + 1.8, originY + 3.0) : bottom + 1.8)) return false;
+            if (!clear(x, z, bottom, jumping ? Math.max(bottom + 1.8, originY + 3.0) : bottom + 1.8, leaving)) return false;
         }
         return true;
     }

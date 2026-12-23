@@ -193,6 +193,17 @@ public final class ReachWorld {
         return stand;
     }
 
+    /** The nearest cell straight above or below {@code point} where feet may stand, up to 24 away; {@code point} itself with none. */
+    public Cell surfaceNear(Cell point) {
+        for (int distance = 0; distance <= 24; distance++) {
+            Cell above = point.offset(0, distance, 0);
+            if (standable(above)) return above;
+            Cell below = point.offset(0, -distance, 0);
+            if (distance > 0 && standable(below)) return below;
+        }
+        return point;
+    }
+
     /**
      * Feet may be in {@code feet} on a walk: {@link #standable}, or on a floor topped partway up the cell with head
      * room over it (a bottom slab, a path), where a body walking a roof of slabs has its feet. Not a stand to work

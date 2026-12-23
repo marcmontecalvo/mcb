@@ -32,6 +32,7 @@ from pathlib import Path
 from mclab import companion_jobs, jobs_client, log_level, paths
 from mclab.awareness import Awareness
 from mclab.companion_body import (
+    BodyDied,
     CompanionBody,
     await_sampled_stream,
     open_bridge,
@@ -528,10 +529,15 @@ class Session:
 
     def finish(self, spec: JobSpec, snapshot: dict) -> dict:
         """What a job that ended with ``DONE`` gave (its intent's result), or the
-        ``JobFailed`` / ``BodyDied`` of its end."""
+        ``JobFailed`` / ``BodyDied`` of its end, carrying what it had done by then."""
         state = snapshot.get("state") or {}
-        why = companion_jobs.why_ended(spec.kind, snapshot["status"], state)
-        return spec.result(state, why, self._feet())
+        try:
+            why = companion_jobs.why_ended(spec.kind, snapshot["status"], state)
+            return spec.result(state, why, self._feet())
+        except (JobFailed, BodyDied) as ended:
+            if spec.spent is not None:
+                ended.result = spec.spent(state)
+            raise
 
     def set_log_level(self, level: str | None) -> dict:
         """Raise or lower this bot's logging (lab: full detail, live: lean) without a

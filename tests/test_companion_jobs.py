@@ -251,6 +251,23 @@ def test_a_failed_attack_says_why_in_the_mods_words():
     assert fails(spec, {"reason": "low_health"}) == "low_health"
 
 
+@pytest.mark.parametrize(
+    "spec",
+    [
+        jobs.prepare("attack", {"target": {"mob": ZOMBIE}}, API, FEET),
+        jobs.started_by_the_mod("attack"),
+    ],
+)
+def test_an_attack_that_fell_short_still_tells_what_it_did(spec):
+    state = {"stage": "fight", "detail": "it got away", "reason": "x", "shots": 13}
+    assert spec.spent(state) == {"shots": 13}
+
+
+def test_a_walk_that_fell_short_has_nothing_to_tell():
+    spec = jobs.prepare("goto", {"target": {"pos": (1, 2, 3)}, "radius": 2}, API, FEET)
+    assert spec.spent is None
+
+
 # --- gather -------------------------------------------------------------------------
 
 

@@ -87,7 +87,7 @@ final class FightLogic {
                 anchor[i] = n.getAsDouble();
             }
         }
-        return new Params(entity, integer(request, "radius", DEFAULT_RADIUS, 2, 32), integer(request, "floor", DEFAULT_FLOOR, 0, 19),
+        return new Params(entity, integer(request, "radius", DEFAULT_RADIUS, 2, BOSS_REACH), integer(request, "floor", DEFAULT_FLOOR, 0, 19),
                 integer(request, "max_ticks", DEFAULT_MAX_TICKS, 20, 2400), anchor, integer(request, "leash", DEFAULT_LEASH, 1, 32), weapon,
                 neverEngage(request));
     }
@@ -184,7 +184,7 @@ final class FightLogic {
                             : null;
                     return pressing != null ? pressing : mob;
                 }
-        return nearest(mobs, radius, neverEngage);
+        return nearest(mobs, Math.min(radius, MAX_REACH), neverEngage);
     }
 
     private static Mob nearest(List<Mob> mobs, double radius, Set<String> neverEngage) {
@@ -254,8 +254,10 @@ final class FightLogic {
 
     /** Blocks past a stand-off band's far edge the fight still holds its target (a strafe, a step back). */
     static final int KEEP_MARGIN = 3;
-    /** The radius bound of the request: the op never scans a wider box. */
+    /** The op never scans a wider box than this: past it only the requested target is fought. */
     static final int MAX_REACH = 32;
+    /** The radius bound of the request: a boss that flies is shot from where the body stands, far past the scan box. */
+    static final int BOSS_REACH = 64;
 
     /**
      * The radius the fight looks in: the requested one, widened to the stand-off band's far edge plus KEEP_MARGIN.
@@ -263,7 +265,7 @@ final class FightLogic {
      * alive.
      */
     static int reach(int radius, double keepMax) {
-        return Math.min(MAX_REACH, Math.max(radius, (int) Math.ceil(keepMax) + KEEP_MARGIN));
+        return radius > MAX_REACH ? radius : Math.min(MAX_REACH, Math.max(radius, (int) Math.ceil(keepMax) + KEEP_MARGIN));
     }
 
     /**

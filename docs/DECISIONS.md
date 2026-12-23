@@ -1852,11 +1852,19 @@ A body whose head or feet sit in a solid block suffocates, and no motor moved it
 
 A bot prices its own gear's enchantments exactly (Sharpness, Smite, Bane, Fire Aspect, Power, Flame, Impaling vs aquatic mobs, Feather Falling and Protection in falls). A foe's armor is read only from the glint: each glinting piece counts as Protection IV, four pieces at most (`Armor.ASSUMED_PER_PIECE`), never the real level. Crossbow enchantments, Punch, Knockback, Infinity and Channeling stay unpriced until a live run shows they change a choice.
 
-### Boss fights: Wither won 8 of 9 started fights, dragon needs the End first (December 22)
+### Boss fights: Wither won 8 of 9 started fights (December 22), Ender Dragon won 4 of 4 (December 23)
 
 **Latest:** one bot with kit E on Hard won 8 of the 9 fights that started (trial `20261222T220010Z`, details in `IMPLEMENTED.md`). A boss kill stands even if the winner then dies, but the death is reported in the row. A recheck won 4 of 4 with no deaths, slower because it now uses the bow first (trial `20261222T231439Z`). The earlier losses below are kept as the reason for the changes.
 
-The first live Wither trials (crew 2, kit E, pit scene, `20261222T185745Z` and `20261222T191328Z`) won 0 of the rows that ran. The event log shows the bots standing about 5 blocks from the Wither (inside skull range) in a pit only about 15 wide, sniping at well under the bow's rate, losing 11 to 16 hearts to skulls, then dying; one death fell out of the pit and the body then respawned below the world, so later rows were refused `body_not_ready`. A boss fight that drops below 75% health now breaks off, backs away, heals and rejoins (`AttackJob.recoverFromBoss`), and the pit has a bedrock floor. Not fixed yet: keep-distance geometry for the pit, counting arrow damage as hits, and resetting the body after a death. The Ender Dragon's `end-fight` scene is not built: it needs the body to enter the End dimension (obsidian pillars, crystals, the dragon's fight origin is the world's 0,0), which is its own slice. The dragon has 0 trials, and `ender_dragon` stays `never_engage` until it wins.
+The first live Wither trials (crew 2, kit E, pit scene, `20261222T185745Z` and `20261222T191328Z`) won 0 of the rows that ran. The event log shows the bots standing about 5 blocks from the Wither (inside skull range) in a pit only about 15 wide, sniping at well under the bow's rate, losing 11 to 16 hearts to skulls, then dying; one death fell out of the pit and the body then respawned below the world, so later rows were refused `body_not_ready`. A boss fight that drops below 75% health now breaks off, backs away, heals and rejoins (`AttackJob.recoverFromBoss`), and the pit has a bedrock floor. Not fixed yet: keep-distance geometry for the pit, counting arrow damage as hits, and resetting the body after a death. 
+
+The Ender Dragon is fought on the real End island, with the game's own pillars, crystals, endermen and dragon; nothing is built for it. One bot with kit E on Hard won 4 of 4 (trial `20261223T081602Z`, details in `IMPLEMENTED.md`). What the lost fights before it decided:
+
+- The crystals go first, the two caged ones included: the dragon heals from any that is left. A low shot cannot clear the tallest pillar's rim, so that one is shot with a high arc.
+- With the crystals down the bot fights from within 30 blocks of the island's middle. By the rim the dragon is seldom in bow range, and a knock ends in the void.
+- Breath clouds cost a walk 40 ticks a step (`Crowd.CLOUD_COST`). They are a cost and not a wall, so a bot whose only way leads through one still goes.
+- A body already in fire is let out of it. Walking into fire stays unsafe.
+- `ender_dragon` stays `never_engage` in self-defence. Only an ordered `boss` attack takes it on.
 
 ### Arena abilities: fight budget, water, back-off (December 22)
 

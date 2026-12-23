@@ -57,16 +57,82 @@ final class TrialLogic {
     }
 
     /**
-     * The scene a boss_scene request stages: only the wither has one so far (the pit); the dragon's is built with
-     * its slice. A request names its boss and nothing else beyond the envelope.
+     * The scene a boss_scene request stages: the wither's pit is built, the dragon is fought on the End's own island.
+     * A request names its boss and nothing else beyond the envelope.
      */
     static String bossSceneName(com.google.gson.JsonObject request) {
         for (String key : request.keySet()) if (!ENVELOPE.contains(key) && !key.equals("boss")) throw bad();
         if (!request.has("boss") || !request.get("boss").isJsonPrimitive()) throw bad();
         String boss = request.get("boss").getAsString();
         if (!BOSSES.contains(boss)) throw bad();
-        if (boss.equals("minecraft:wither")) return "pit";
-        throw new BodyActions.Fail(NOT_BUILT);
+        return boss.equals("minecraft:wither") ? "pit" : END_ISLAND;
+    }
+
+    static final String END_ISLAND = "end-island";
+    /** Entities load some ticks after their chunks: before this, a missing dragon or crystal may just not be there yet. */
+    static final int DRAGON_LOAD_TICKS = 100;
+
+    /**
+     * What the dragon scene does next: "ready" with a live dragon, "respawn" to call a killed one back (once), else
+     * "wait": a new End brings its own dragon, and a called one takes its time.
+     */
+    static String dragonStep(boolean alive, boolean killedBefore, int ticksHere, boolean called) {
+        if (ticksHere < DRAGON_LOAD_TICKS) return "wait";
+        if (alive) return "ready";
+        return killedBefore && !called ? "respawn" : "wait";
+    }
+
+    /**
+     * Whether a dragon's fight is over though it is still in the world: a last hit leaves it 1 health to fly to the
+     * portal with, and its death there takes 200 ticks more before the game counts it killed.
+     */
+    static boolean dragonDying(float health, boolean dyingPhase) {
+        return health <= 0 || dyingPhase;
+    }
+
+    /**
+     * Where a body goes when its dragon fight is over: "back" to where the fight took it from, also when it died in the
+     * End and respawned at the world's spawn; "spawn", the overworld's, from the End with nothing remembered; else "stay".
+     */
+    static String homeward(boolean inEnd, boolean remembered) {
+        return remembered ? "back" : inEnd ? "spawn" : "stay";
+    }
+
+    /** The blocks from the middle of the exit portal to the four crystals that call the dragon back. */
+    private static final int[][] RIMS = {{3, 0}, {-3, 0}, {0, 3}, {0, -3}};
+
+    /**
+     * The sides of the exit portal still without a crystal, given where the End's crystals stand (x, z): the call uses
+     * up one a side, so a second one there would outlive it and stand beside the fight.
+     */
+    static List<int[]> emptyRims(List<double[]> crystals) {
+        return java.util.Arrays.stream(RIMS)
+                .filter(side -> crystals.stream().noneMatch(at -> onSide(side, at[0], at[1]))).toList();
+    }
+
+    /** Whether a crystal at (x, z) is one of the exit portal's, not a pillar's. */
+    static boolean onRim(double x, double z) {
+        return java.util.Arrays.stream(RIMS).anyMatch(side -> onSide(side, x, z));
+    }
+
+    private static boolean onSide(int[] side, double x, double z) {
+        return Math.abs(x - side[0] - .5) < 1 && Math.abs(z - side[1] - .5) < 1;
+    }
+
+    private static final int ISLAND_FAR = 64, ISLAND_NEAR = 44, ISLAND_LOW = 30;
+
+    /**
+     * Where a body arrives on the End's island: the outermost ground half way between two pillars (they stand every
+     * 36 degrees), so none is overhead. {@code height} gives a column's first free y; null when there is no ground.
+     */
+    static int[] islandSpot(java.util.function.IntBinaryOperator height) {
+        double turn = Math.toRadians(18);
+        for (int radius = ISLAND_FAR; radius >= ISLAND_NEAR; radius--) {
+            int x = (int) Math.round(radius * Math.cos(turn)), z = (int) Math.round(radius * Math.sin(turn));
+            int y = height.applyAsInt(x, z);
+            if (y > ISLAND_LOW) return new int[]{x, y, z};
+        }
+        return null;
     }
 
     /** Every request carries these (bridge.py envelope); anything else unknown is refused. */
