@@ -25,6 +25,8 @@ Every body that joined builds at once ([crews](#crews)). Each tick a body does o
 | `Traffic` | who is flying where, so that no two bodies touch |
 | `Progress` | the counts a snapshot reports, kept up to date cell by cell |
 | `Basins` | when water and lava are poured |
+| `Away` | the cells whose chunk is not loaded yet |
+| `Turf` | grass that turned to dirt under a floor, and dirt that grass grew over |
 | `Fittings` | what goes into, onto and beside the blocks: container contents, sign text, frames, paintings, stands and carts |
 | `CreativeBuildJob` | the job itself |
 
@@ -36,6 +38,8 @@ There are no roles, and nothing about the split is saved: it is worked out from 
   goes on. A body works its piece of the next three layers, then helps with what is left of the others' pieces.
 - **A wide site** (over 40 blocks long) is built in plots of 16 by 16 instead. A body takes the nearest free plot and builds it
   from the ground up, so it does not cross the site for every layer.
+- **The whole site stays loaded** (`JobContext.hold`, `SiteChunks`), however far the bodies are from it. A chunk that comes in late is
+  read then. The site is let go a minute after the job ends.
 - **Not touching.** A body owns the air it is in and the next blocks of its flight. No other body gets a stretch that
   overlaps it, so they fly round each other or wait. Nobody places a block where another body is, or shuts one in.
 - **Detours go in parallel.** A buried or free-hanging cell gets its dig or its filler from the nearest idle body while the
@@ -53,6 +57,10 @@ There are no roles, and nothing about the split is saved: it is worked out from 
 - **It is closed in.** The cheapest way through the blocks is dug and repaired. Filler is taken out by that way before it closes.
 - **A door's hinge** is decided by the full blocks beside it, and by the click only when both sides are even
   (`DoorHinge`). A door waits until the walls allow the side it names.
+- **What hangs on a wall** (torch, button, lever, ladder) needs a click on that very wall: the game tries the clicked block before
+  it looks at where the body faces.
+- **Somebody hovers in the view.** A stand is passed over while a body that stays where it is would be in the way of the click.
+- **What failed is tried once more** when all else is done and nobody is in the way.
 - A cell that still cannot be done is reported in `failed` with its reason, and the rest is finished.
 
 ## Blocks that no click makes
@@ -66,6 +74,8 @@ The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the surv
   reported as `no_portal_frame`. A fire is lit once, whether it keeps burning or not.
 - **Roughly right is right.** An age nobody can see (cactus, cane, vines, kelp), which piece of a vine is its tip, a crop that
   grew further than drawn, and nether wart of any age all count as done. So does a vine with one of its drawn sides.
+- **Grass under a floor may be dirt**, and dirt in the open may be grass: the game makes it so (`Turf`).
+- The upper half of a door goes by its lower half. Old schematics name it wrongly.
 - Half a tall plant in the plan becomes the short plant or nothing (`Halves`).
 - Water plants and live coral go into water that is poured first ([below](#water-and-lava)).
 
@@ -131,7 +141,12 @@ failed because of one:
 The blocks left out came from three faults in aiming: a look along the exact edge of a block, a flower that stands off the
 middle of its block, and blocks that face the body. All three are fixed. With them, and with the item frame and the four
 paintings in the file, two bodies took 172 s (`20261223T172215235837Z`) and ten 69 s (`20261223T172623349821Z`), every cell right.
-The mansion has not been built live.
+
+**The mansion** (81,981 blocks on 169 by 142, flat lab world) with ten bodies, run `20261223T190332544345Z`: 19:13, every block
+right and nothing failed. A tick took 6.8 ms in the median, 9.4 ms at p95 and 24.5 ms at most (means over 100 ticks), and starting the
+job 0.3 s. The lab's setup before it froze the server for 3.5 s once. Against the file, 646 covered grass blocks are dirt, 8 dirt blocks
+are grass, and the broken door halves and half plants are mended. The first run (`20261223T181517586604Z`) stopped gaining
+at 80,650 blocks after 18 minutes; what it found is in [IMPLEMENTED.md](IMPLEMENTED.md).
 
 ## Measured offline
 
@@ -146,8 +161,8 @@ and fails when two bodies touch. `mcb-core/gradlew -p mcb-core :creative:crewBen
 | 5 | 1,020 |
 | 10 | 859 |
 
-The mansion (82,000 blocks on 140 by 120) takes ten bodies about 27,500 ticks, 3 to 4 ms each. The last 3,000 blocks take
-8,000 of those: single blocks far apart, and trees and stairs that hang free.
+The mansion takes ten bodies about 23,200 ticks and nine 23,900, 2 ms each, and all of it comes out right. `-Pleft=<file>` replays only
+the end, and `-Pbodies` prints what every body is doing.
 
 `fitted-room` (`tests/fixtures/schematics`) has every kind of container, sign and fixture, a planted pool and a pit of lava. One body
 built it live in 62 seconds (run `20261223T165427491403Z`): all 1,152 cells right, and `scripts/analysis/check_fittings.py`
