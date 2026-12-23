@@ -1918,6 +1918,15 @@ A creative body flies, places for free and breaks at once, so most of the surviv
 were tried first and dropped. `creative_build` is written from scratch in `mcb-core/creative` and the survival builder is as it was.
 One body builds. The first live run missed one door: with one side wall up the game picks the hinge, so a door now waits for its walls.
 
+### A creative crew shares one plan and keeps nothing (December 23)
+
+Marc asked for 2, then 5 or 10 creative bodies on one build, without taking over the survival crew's code. There is one job with one
+list of what is left, and no roles or claims to keep in step: each layer is cut into equal compact pieces from where the bodies
+are, again and again. So a body can join or leave at any tick, and a restart needs nothing about the split. Two choices were
+measured on the mansion with ten bodies. Layer by layer over the whole site they spent nine tenths of their time flying, so a wide site is
+built plot by plot, and twice as fast. Buried and free-hanging cells used to wait until everybody was idle and then went one by one;
+now idle bodies do them while the others build. Bodies are kept apart by owning the air ahead of them, not by lanes or heights.
+
 ### A saved build holds only what the world does not show (December 23)
 
 A build that outlives the server could save its whole state or look at the world again. It looks again: a saved copy of the built cells

@@ -13,7 +13,11 @@ import java.util.TreeSet;
 public final class Flyer {
     public enum State { FLYING, ARRIVED, BLOCKED }
 
+    /** Why a flight stopped short of another body: the way itself is open. */
+    static final String TRAFFIC = "traffic";
+
     private final Body body;
+    private final Traffic traffic;
     private List<Cell> path = List.of();
     private int next;
     private int leg;
@@ -21,7 +25,13 @@ public final class Flyer {
     private String reason = "";
 
     public Flyer(Body body) {
+        this(body, new Traffic());
+    }
+
+    /** One of a crew: it stops before it runs into another. */
+    Flyer(Body body, Traffic traffic) {
         this.body = body;
+        this.traffic = traffic;
     }
 
     public static Vec feet(Body body) {
@@ -42,12 +52,18 @@ public final class Flyer {
     }
 
     public State tick(Air air) {
+        return tick(air, air);
+    }
+
+    /** {@code blocks} is the air without the others in it: one far ahead is gone by the time the body gets there. */
+    State tick(Air air, Air blocks) {
         if (action != null) {
             switch (action.status()) {
                 case RUNNING -> {
-                    if (air.clear(feet(body), Air.centre(path.get(leg)))) return State.FLYING;
+                    boolean open = blocks.clear(feet(body), Air.centre(path.get(leg)));
+                    if (open && advance()) return State.FLYING;
                     body.cancel();
-                    return blocked("way_blocked");
+                    return blocked(open ? TRAFFIC : "way_blocked");
                 }
                 case FAILED -> {
                     return blocked(action.reason());
@@ -58,14 +74,23 @@ public final class Flyer {
                 }
             }
         }
-        if (next >= path.size()) return State.ARRIVED;
+        if (next >= path.size()) {
+            traffic.hold(body.id(), feet(body));
+            return State.ARRIVED;
+        }
         leg = FlyPath.leg(air, feet(body), path, next);
-        if (leg < 0) return blocked("way_blocked");
+        if (leg < 0) return blocked(FlyPath.leg(blocks, feet(body), path, next) < 0 ? "way_blocked" : TRAFFIC);
+        if (!advance()) return blocked(TRAFFIC);
         action = body.goTo(new Goal.StandOn(new TreeSet<>(List.of(path.get(leg)))));
         return action.status() == Action.Status.FAILED ? blocked(action.reason()) : State.FLYING;
     }
 
+    private boolean advance() {
+        return traffic.advance(body.id(), feet(body), Air.centre(path.get(leg)));
+    }
+
     private State blocked(String why) {
+        traffic.hold(body.id(), feet(body));
         action = null;
         path = List.of();
         next = 0;

@@ -6,12 +6,12 @@ materials, scaffolding, footholds or walks. The survival builder is unchanged.
 
 ## How it builds
 
-One body builds; another that joined takes over when it leaves. Each tick the body does one action or flies on.
+Every body that joined builds at once ([crews](#crews)). Each tick a body does one action or flies on.
 
 1. What is in the way goes first, from the top down.
 2. Then the blocks go in from the bottom up, layer by layer, the nearest one that can be worked first.
-3. For each it flies to a cell from which it can see the click that makes that exact state, and never closes itself in.
-4. At the end it flies home, reads every cell once more, and is done only when all of them match.
+3. For each it flies to a cell from which it can see the click that makes that exact state, and never closes itself or another in.
+4. At the end they all fly home, every cell is read once more, and the job is done only when all of them match.
 
 | Class | Does |
 |---|---|
@@ -21,7 +21,26 @@ One body builds; another that joined takes over when it leaves. Each tick the bo
 | `Exits` | is a spot open to the outside |
 | `Detour` | temporary filler to place against, and digging in and repairing |
 | `Lights` | fires and portals: when they are lit, and keeping the body out of them |
+| `Layers`, `Shares` | the cells left, by layer and by plot, and how a layer is split between bodies |
+| `Traffic` | who is flying where, so that no two bodies touch |
+| `Progress` | the counts a snapshot reports, kept up to date cell by cell |
 | `CreativeBuildJob` | the job itself |
+
+## Crews
+
+There are no roles, and nothing about the split is saved: it is worked out from what is left and where the bodies are.
+
+- **Sharing the work.** Each layer is cut into compact pieces of equal size, one for each body, and cut again as the work
+  goes on. A body works its piece of the next three layers, then helps with what is left of the others' pieces.
+- **A wide site** (over 40 blocks long) is built in plots of 16 by 16 instead. A body takes the nearest free plot and builds it
+  from the ground up, so it does not cross the site for every layer.
+- **Not touching.** A body owns the air it is in and the next blocks of its flight. No other body gets a stretch that
+  overlaps it, so they fly round each other or wait. Nobody places a block where another body is, or shuts one in.
+- **Detours go in parallel.** A buried or free-hanging cell gets its dig or its filler from the nearest idle body while the
+  others still build. A dig is planned as if everything near it were finished, because the others go on building there.
+- **Joining and leaving.** A body that joins gets a share at the next cut. What a leaving body had still to put back goes to another.
+- **Tick time.** All searching in one tick, for all bodies together, comes out of one budget (`PLAN_CELLS`). A body that is
+  left out goes first in the next tick. A large plan is compared with the world over several ticks.
 
 ## When a cell cannot be worked yet
 
@@ -58,7 +77,7 @@ with it. A bot that comes back with `keep_state` is in creative again if it left
 
 ## Running one
 
-Add `--creative` to `scripts/run-build.py`. `scripts/analysis/watch_build.py` prints progress, and
+Add `--creative` to `scripts/run-build.py`, with `--bots N` for a crew. `scripts/analysis/watch_build.py` prints progress, and
 `scripts/analysis/check_house.py <run folder>` compares every cell of the finished world with the plan, states included.
 
 ## Proven live
@@ -68,6 +87,36 @@ placed and nothing wrong. About 2:12 of that cleared 340 blocks of hillside; the
 books go into chiseled bookshelves, the finished house matches its build file in all 4,410 cells (run `20261223T163204104752Z`).
 Every facing of a hopper comes out as drawn, in creative and in survival (`hoppers.build.json`, 676 of 676 cells each).
 Survival with three bodies takes about 11 minutes.
+
+Crews on the same house and seed, on the MacBook on December 23, one or two runs each. No body touched another and no placement
+failed because of one:
+
+| Bodies | Time | Blocks placed of 1,227 | Tick time, p95 / most |
+|---|---|---|---|
+| 1 | 277 s | all | |
+| 2 | 160 s, 158 s | 1,226, 1,224 | 5.6 / 45 ms |
+| 5 | 83 s, 95 s | 1,225, all | 11.4 / 82 ms |
+| 10 | 67 s | all, and all 4,410 cells right | 7.7 / 103 ms |
+
+The blocks left out came from three faults in aiming: a look along the exact edge of a block, a flower that stands off the
+middle of its block, and blocks that face the body. All three are fixed; two bodies have not been run live since the flower's fix.
+The mansion has not been built live.
+
+## Measured offline
+
+Ticks until done, in the simulator, where breaking is quicker than live. `HouseTest` builds the house with each crew
+and fails when two bodies touch. `mcb-core/gradlew -p mcb-core :creative:crewBench -Pcrews=10 -Pticks=30000` builds the mansion.
+
+| Bodies | `house-large` |
+|---|---|
+| 1 | 2,977 |
+| 2 | 1,839 |
+| 3 | 1,301 |
+| 5 | 1,020 |
+| 10 | 859 |
+
+The mansion (82,000 blocks on 140 by 120) takes ten bodies about 27,500 ticks, 3 to 4 ms each. The last 3,000 blocks take
+8,000 of those: single blocks far apart, and trees and stairs that hang free.
 
 ## Not supported
 
