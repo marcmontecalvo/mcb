@@ -79,6 +79,17 @@ class CreativeBuildJobTest {
     }
 
     @Test
+    void aBodyFarAwayComesToTheHouse() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(5, 4, 0)), STONE);
+        Cell far = new Cell(-60, 20, 40);
+        world.fill(Box.of(far.offset(0, -1, 0), far.offset(0, -1, 0)), STONE);
+        body("Ada", far);
+        start();
+        run(600);
+        assertBuilt();
+    }
+
+    @Test
     void wrongBlocksAreClearedFirst() {
         world.fill(Box.of(new Cell(0, 1, 0), new Cell(3, 3, 3)), "minecraft:oak_log[axis=y]");
         want(Box.of(new Cell(0, 1, 0), new Cell(3, 3, 3)), AIR);

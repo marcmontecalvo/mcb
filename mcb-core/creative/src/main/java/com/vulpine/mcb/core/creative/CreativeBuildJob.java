@@ -36,6 +36,8 @@ public final class CreativeBuildJob implements Job {
     /** The cells first looked at for the next stand, and how far that look goes. */
     private static final int NEAR = 24;
     private static final int NEAR_CELLS = 3_000;
+    /** A body further than this from the next cell flies up to it before it looks for a stand. */
+    private static final int CLOSE = 8;
     /** How many times one cell is worked before the build says it does not stay. */
     private static final int MAX_TRIES = 8;
     /** Changes this far outside the build can open a way to it. */
@@ -427,12 +429,25 @@ public final class CreativeBuildJob implements Job {
             refused.computeIfAbsent(aim, c -> new HashSet<>()).add(destination);
             aim = null;
         }
-        if (fly(ready.subList(0, Math.min(NEAR, ready.size())), look, NEAR_CELLS)
+        if (approach(ready.get(0), look.air)
+                || fly(ready.subList(0, Math.min(NEAR, ready.size())), look, NEAR_CELLS)
                 || fly(ready, look, FlyPath.MAX_CELLS)) {
             return true;
         }
         shelved.addAll(ready);
         return false;
+    }
+
+    /** From far away the body first comes near the cell; which stand to work it from is looked for there. */
+    private boolean approach(Cell cell, Air air) {
+        Box close = Box.of(cell, cell).grow(CLOSE);
+        if (close.contains(worker.body.pose().cell())) {
+            return false;
+        }
+        Optional<List<Cell>> path = FlyPath.into(air, Flyer.feet(worker.body), close,
+                stand -> blocked.getOrDefault(stand, 0) < 2);
+        path.ifPresent(this::follow);
+        return path.isPresent();
     }
 
     private boolean refusedAt(Cell cell, Cell stand) {

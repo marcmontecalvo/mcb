@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.creative;
 
 import com.vulpine.mcb.core.reach.Vec;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -37,6 +38,20 @@ public final class FlyPath {
         if (!air.fits(goal)) return Optional.empty();
         return find(air, from, goal::equals, c -> Math.abs(c.x() - goal.x()) + Math.abs(c.y() - goal.y())
                 + Math.abs(c.z() - goal.z()));
+    }
+
+    /**
+     * The way into the box, to a cell that passes {@code usable}. The steps left to a box are known exactly, so a
+     * long trip looks at little more than the way itself; with a rounder goal it looks at every cell on the way that
+     * might be a step shorter.
+     */
+    static Optional<List<Cell>> into(Air air, Vec from, Box box, Predicate<Cell> usable) {
+        return find(air, from, c -> box.contains(c) && usable.test(c), c -> outside(c.x(), box.min().x(), box.max().x())
+                + outside(c.y(), box.min().y(), box.max().y()) + outside(c.z(), box.min().z(), box.max().z()));
+    }
+
+    private static int outside(int at, int min, int max) {
+        return Math.max(0, Math.max(min - at, at - max));
     }
 
     /**

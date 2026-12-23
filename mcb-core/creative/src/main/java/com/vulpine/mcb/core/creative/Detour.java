@@ -132,22 +132,8 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
 
     /** Where the body can fly to near the cell without breaking anything; its own cell when it is shut in. */
     private static Cell near(Air air, Cell body, Cell cell) {
-        // A box, since the steps left to one are known exactly: with a rounder goal a long trip looks at
-        // every cell on the way that might be a step shorter.
-        Box close = Box.of(cell, cell).grow(2 * ROUND);
-        return FlyPath.find(air, Air.centre(body), close::contains, c -> steps(c, close))
+        return FlyPath.into(air, Air.centre(body), Box.of(cell, cell).grow(2 * ROUND), c -> true)
                 .map(way -> way.get(way.size() - 1)).orElse(body);
-    }
-
-    /** How many cells there are from one to the box, with nothing in the way. */
-    private static int steps(Cell from, Box to) {
-        return outside(from.x(), to.min().x(), to.max().x())
-                + outside(from.y(), to.min().y(), to.max().y())
-                + outside(from.z(), to.min().z(), to.max().z());
-    }
-
-    private static int outside(int at, int min, int max) {
-        return Math.max(0, Math.max(min - at, at - max));
     }
 
     /** At least how many cells a body has to go until its eye is within {@code reach} of the cell. */
