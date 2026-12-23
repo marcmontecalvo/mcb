@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.creative;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ShapeTable;
@@ -11,6 +12,7 @@ import com.vulpine.mcb.core.sim.Simulation;
 import com.vulpine.mcb.core.world.Cell;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
@@ -32,7 +34,10 @@ class HouseTest {
     }
 
     private static void build(String house, int maxTicks) {
-        Map<Cell, String> targets = Template.load(schematics().resolve(house + ".build.json"), ORIGIN).cells();
+        Template template = Template.load(schematics().resolve(house + ".build.json"), ORIGIN);
+        Map<Cell, String> targets = template.cells();
+        Map<Cell, List<SlotItem>> books = new TreeMap<>();
+        template.data().forEach((cell, data) -> books.put(cell, data.slots()));
         SimWorld world = SimWorld.sparse().rest(c -> c.y() < 63 ? "minecraft:dirt"
                 : c.y() == 63 ? "minecraft:grass_block[snowy=false]" : "minecraft:air");
         Simulation sim = new Simulation(world);
@@ -40,7 +45,7 @@ class HouseTest {
             throw new AssertionError(where, error);
         });
         sim.addBody("Ada", HOME, Map.of()).creative(true);
-        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets);
+        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, books);
         world.listen(job.changes());
         sim.start(job);
 
@@ -63,6 +68,7 @@ class HouseTest {
         System.out.printf("HOUSE %s: %s, %d ticks, %d ms, slowest tick %d ms, %d of %d cells wrong%n", house, job.status(),
                 ticks[0], (System.nanoTime() - began) / 1_000_000, slowest[0] / 1_000_000, wrong.size(), targets.size());
         assertEquals(Map.of(), wrong, () -> job.snapshot().toString());
+        books.forEach((cell, slots) -> assertEquals(slots, world.inside(cell), () -> "in " + cell));
         assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
     }
 

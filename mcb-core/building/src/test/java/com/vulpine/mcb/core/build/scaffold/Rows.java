@@ -52,7 +52,7 @@ final class Rows {
     /** {origin, size, cells:[[x,y,z,state]]} or {fixture, origin}. */
     static Template template(JsonObject t) {
         if (t.has("fixture")) { // a build file under tests/fixtures/schematics, placed unturned
-            return Template.load(Golden.dir().resolve("../../tests/fixtures/schematics").resolve(t.get("fixture").getAsString()),
+            return Template.load(GoldenWorlds.buildFile(t.get("fixture").getAsString()),
                 cell(t.get("origin")));
         }
         LinkedHashMap<Cell, String> cells = new LinkedHashMap<>();
