@@ -16,7 +16,10 @@
     "PlayerDeathMixin",
     "ServerPlayerRespawnMixin",
     "MobTargetMixin",
-    "CustomClickMixin"
+    "CustomClickMixin",
+    "PlayerProfileAccessor",
+    "ChunkMapAccessor",
+    "TrackedEntityMixin"
   ],
   "injectors": {
     "defaultRequire": 1

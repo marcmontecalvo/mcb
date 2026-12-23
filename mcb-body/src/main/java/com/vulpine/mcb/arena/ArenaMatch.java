@@ -464,6 +464,7 @@ final class ArenaMatch {
         var scoreboard = server.getScoreboard();
         var sbTeam = scoreboard.getPlayerTeam(ArenaLogic.teamName(arena.name(), teamName));
         if (sbTeam != null) scoreboard.addPlayerToTeam(player.getScoreboardName(), sbTeam);
+        if (player instanceof EntityPlayerMPFake) TeamSkins.wear(player, teamName);
     }
 
     private void announce(String text, String color) {
@@ -726,6 +727,7 @@ final class ArenaMatch {
                 var player = server.getPlayerList().getPlayer(id);
                 if (player == null) continue;
                 scoreboard.addPlayerToTeam(player.getScoreboardName(), team);
+                if (player instanceof EntityPlayerMPFake) TeamSkins.wear(player, entry.getKey());
                 place(player, pads.get(Math.floorMod(i++ + padShift(entry.getKey(), pads.size()), pads.size())));
             }
         }
@@ -935,6 +937,10 @@ final class ArenaMatch {
         for (var team : teams.keySet()) {
             var existing = scoreboard.getPlayerTeam(ArenaLogic.teamName(arena.name(), team));
             if (existing != null) scoreboard.removePlayerTeam(existing);
+        }
+        for (var id : participants) {
+            var player = server.getPlayerList().getPlayer(id);
+            if (player instanceof EntityPlayerMPFake) TeamSkins.takeOff(player);
         }
     }
 

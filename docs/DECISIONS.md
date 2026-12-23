@@ -672,10 +672,12 @@ current design is [COMPANION.md](COMPANION.md).
   is not renamed: the dashboard says to do it between matches instead of breaking one.
 - **Team marks, not team colours.** Red or blue name text is hard to read over sky and
   grass, so an arena team has no colour; its prefix is a `■` in the team's colour.
-- **Skins: not yet.** The client shows another player's skin only when Mojang signed its
-  textures (`SkinManager` asks for secure ones; authlib also limits texture hosts), so
-  red and blue skins need signed textures made once (for example through MineSkin) and
-  stored with the mod. That waits on choosing a source.
+- **Team skins (December 23, 2026).** The client shows another player's skin only when Mojang
+  signed its textures, so the red and blue skins were drawn (`mcb-body/skins/draw_skins.py`)
+  and signed once through MineSkin, with Marc's go-ahead; both are public there. What came back
+  is in `team-skins.json`, and `verify_skins.py` checks it against Mojang's keys. Red has a
+  chevron and blue two bars, so they differ by shape too. A bot wears its team's skin for the
+  match and its own afterwards (`TeamSkins`). People and the other team colours keep their own.
 
 ## Lobby menu after the first playtest (November 28, 2026)
 
