@@ -68,7 +68,7 @@ EXTEND = (
 _LAST_SEQUENCE, _LAST_NS, _LAST_TICK, _REPEATS = 12, 13, 14, 15
 
 # Periodic reports that repeat unchanged while nothing happens. Anything else (job
-# events, measurements such as resource samples or silence gaps) keeps one row each.
+# events, measurements such as resource samples) keeps one row each.
 MERGEABLE = {
     ("server_event", "policy_sample"),
     ("server_event", "received"),  # heartbeat receipts only (see _mergeable)

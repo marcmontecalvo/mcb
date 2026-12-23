@@ -861,7 +861,11 @@ def test_end_to_end_fleet_chat_and_per_bot_mcp_agents(monkeypatch):
         assert by_id["mcbot2"]["chat_mode"] == "external"
 
         # Player speaks in-game -> both agents can read it
-        fleet.hear(Actor("chat", "Marc", "u-1", (1.0, 64.0, 2.0)), "MCBot2 scout ahead")
+        fleet.hear(
+            Actor("chat", "Marc", "u-1", (1.0, 64.0, 2.0)),
+            "MCBot2 scout ahead",
+            {"named": ["mcbot2"], "engaged": ["mcbot2"]},
+        )
         chat2 = rpc(bot2_agent, "tools/call", {"name": "read_chat"})["result"][
             "structuredContent"
         ]["result"]
@@ -959,7 +963,7 @@ def test_end_to_end_team_coordination_between_external_mcp_and_built_in_coordina
         host = Host(make_session, bot=bot, idle_s=0.01)
         host.start()
         assert host.wait_ready(5)
-        return Member(bot_id, bot, host, talker=None, stop=[])
+        return Member(bot_id, bot, host, stop=[])
 
     class _StubBackend:
         def complete(self, messages, tools=None):

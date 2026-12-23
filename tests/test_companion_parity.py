@@ -5,7 +5,7 @@ docs/COMBAT.md, "Ordered fights")."""
 import re
 from pathlib import Path
 
-from test_companion_ingress import BOT, FakeHost, FakeTalker, Source
+from test_companion_ingress import BOT, FakeHost, Source
 
 from mclab import companion_intents as intents
 from mclab import mcb_mcp
@@ -82,14 +82,14 @@ def test_every_mcb_subcommand_is_handled_by_the_ingress():
     assert wanted | {"defense"} <= subs
     for sub in sorted(subs):
         host = FakeHost()
-        ingress = Ingress(host, FakeTalker(), Source(), bot=BOT)
+        ingress = Ingress(host, Source(), bot=BOT)
         ingress._command(Actor("command", "Owner", "u-1", None), {"command": sub})
         assert "Unknown command." not in [text for _, text in host.tells()], sub
 
 
 def test_mcb_ready_is_left_to_the_waiting_match():
     host = FakeHost()
-    ingress = Ingress(host, FakeTalker(), Source(), bot=BOT)
+    ingress = Ingress(host, Source(), bot=BOT)
     ingress._command(Actor("command", "Owner", "u-1", None), {"command": "ready"})
     assert host.tells() == []  # the mod said "Ready."; the match's wait answers
 

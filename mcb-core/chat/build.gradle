@@ -1,0 +1,5 @@
+// The companions' in-game chat: who a line is for, stop words, the model turn and what a bot says (API.md).
+// Gson is the server's copy at run time: see versions.gson in ../build.gradle.
+dependencies {
+    api "com.google.code.gson:gson:${rootProject.versions.gson}"
+}

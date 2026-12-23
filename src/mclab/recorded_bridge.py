@@ -74,9 +74,8 @@ class RecordedBridge(Bridge):
             raise RuntimeError("Episode recording failed") from self.writer_error
         if not self.writes(kind, payload):  # the level leaves it out of the log
             return
-        with self._record_lock:  # the silence watchdog records too
-            self.record_sequence += 1
-            sequence = self.record_sequence
+        self.record_sequence += 1
+        sequence = self.record_sequence
         # Transport payloads are immutable after enqueue. Assign identities and
         # capture time here; the writer encodes and stores them.
         value = {
@@ -156,7 +155,6 @@ def new_identity(client: Bridge, prefix: str) -> None:
     client.events.clear()
     client.samples.clear()
     started = time.monotonic_ns()
-    gc.unfreeze()  # the silence watchdog freezes survivors; this one walks all
     collected = gc.collect()
     client.record(
         "between_episode_gc",

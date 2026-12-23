@@ -98,6 +98,13 @@ class Adapter:
         self.log.append(("start", self.name))
 
 
+class FakeFleet(str):
+    """Compares as its name, so a test can say whom an adapter was given."""
+
+    def attach_chat(self, chat):
+        self.chat = chat
+
+
 def _fake_adapters(monkeypatch, log, *, fail=()):
     import sys
     import types as pytypes
@@ -119,28 +126,26 @@ def _fake_adapters(monkeypatch, log, *, fail=()):
         log.append(("on_shutdown", on_shutdown))
         return Adapter(log, "api")
 
-    def start(host, *, bot, instance, **kwargs):
-        if "talker" in fail:
-            raise RuntimeError("no model")
-        log.append(("talker", bot["name"], instance, sorted(kwargs)))
-        return Adapter(log, "talker")
+    class Chat(Adapter):
+        def __init__(self, fleet, post, *, coordinator):
+            super().__init__(log, "chat")
+            self.wiring = (fleet, post, coordinator)
 
-    def ingress(host, talker, source, *, players, **kwargs):
+    def ingress(host, source, *, players, chat, **kwargs):
         log.append(
             (
                 "ingress",
-                host is talker,
+                chat.wiring,
                 source,
                 players,
                 kwargs.get("on_lobby_wanted"),
                 kwargs["on_match"](),
-                kwargs.get("poll_s"),
             )
         )
         return Adapter(log, "ingress")
 
     module("companion_api", serve=serve)
-    module("companion_talker", start=start)
+    module("companion_chat", ChatLink=Chat, bridge_chat_post=lambda: "chat-post")
 
     class Follower:
         def __init__(self, fleet):
@@ -177,51 +182,49 @@ def test_adapters_are_wired_and_the_handshake_written(tmp_path, monkeypatch):
         pass
 
     stops = companion_host._start_adapters(
-        "fleet", {"companion_port": 8777}, "tok", tmp_path, on_shutdown=hook
+        FakeFleet("fleet"), {"companion_port": 8777}, "tok", tmp_path, on_shutdown=hook
     )
     assert log == [
         ("serve", 8777, "tok"),
         ("on_shutdown", hook),
         "follower started",
-        # one ingress for the fleet: the fleet is its host and its talker
+        # one ingress and one chat link for the whole fleet
         (
             "ingress",
-            True,
+            ("fleet", "chat-post", None),
             "events-source",
             "players-source",
             None,
             "look for fleet",
-            None,
         ),
         ("start", "ingress"),
     ]
     handshake = json.loads((tmp_path / "companion-host.json").read_text())
     assert handshake["port"] == 8777 and handshake["token"] == "tok"
     assert handshake["pid"] > 0
-    assert len(stops) == 3
+    assert len(stops) == 4
 
 
 def test_a_failing_adapter_does_not_stop_the_others(tmp_path, monkeypatch):
     log = []
     _fake_adapters(monkeypatch, log, fail=("api",))
     stops = companion_host._start_adapters(
-        "fleet", {"companion_port": 8777}, "tok", tmp_path
+        FakeFleet("fleet"), {"companion_port": 8777}, "tok", tmp_path
     )
     assert log == [
         "follower started",
         (
             "ingress",
-            True,
+            ("fleet", "chat-post", None),
             "events-source",
             "players-source",
             None,
             "look for fleet",
-            None,
         ),
         ("start", "ingress"),
     ]
     assert not (tmp_path / "companion-host.json").exists()
-    assert len(stops) == 2
+    assert len(stops) == 3
 
 
 def test_the_arena_host_serves_the_mods_lobby(tmp_path, monkeypatch):
@@ -257,25 +260,24 @@ def test_the_arena_host_serves_the_mods_lobby(tmp_path, monkeypatch):
         or {"winner": "red"},
     )
     stops = companion_host._start_adapters(
-        "fleet", {"companion_port": 8777}, "tok", tmp_path
+        FakeFleet("fleet"), {"companion_port": 8777}, "tok", tmp_path
     )
     (link,) = links
     assert (link.fleet, link.runtime) == ("fleet", tmp_path)
     assert "link started" in log
     assert link.play({"map": "duel"}) == {"winner": "red"}
     assert played == [({"map": "duel"}, tmp_path)]
-    on_wanted, looked, poll_s = next(e for e in log if e[0] == "ingress")[4:7]
+    on_wanted, looked = next(e for e in log if e[0] == "ingress")[4:6]
     assert looked == "look for fleet"
     on_wanted()
     assert log[-1] == "link woken"
-    assert poll_s == 0.25
-    assert len(stops) == 4
+    assert len(stops) == 5
     for stop in stops:
         stop()
     assert "link stopped" in log and "follower stopped" in log
 
 
-def test_a_member_is_a_host_and_a_talker_under_the_bots_own_name(tmp_path, monkeypatch):
+def test_a_member_is_a_host_under_the_bots_own_name(tmp_path, monkeypatch):
     log = []
     _fake_adapters(monkeypatch, log)
     started = []
@@ -316,36 +318,7 @@ def test_a_member_is_a_host_and_a_talker_under_the_bots_own_name(tmp_path, monke
         ("session", "default"),
         ("session", "mcbot2"),
     ]
-    # the first bot logs where it always did; the others under their own folder
-    talkers = [e for e in log if e[0] == "talker"]
-    assert talkers == [
-        ("talker", "Bot_default", "play", []),
-        ("talker", "Rex", "play", ["results_dir"]),
-    ]
-    assert len(first.stop) == 1 and first.talker is not None
-
-
-def test_a_talker_that_will_not_start_leaves_the_bot_playing(tmp_path, monkeypatch):
-    log = []
-    _fake_adapters(monkeypatch, log, fail=("talker",))
-
-    class FakeHost:
-        def __init__(self, factory, *, bot):
-            pass
-
-        def start(self):
-            log.append("host start")
-
-    monkeypatch.setattr(companion_host, "Host", FakeHost)
-    monkeypatch.setattr(
-        companion_host,
-        "load_bot",
-        lambda settings, root, fleet_id, names: {"name": "MCBot"},
-    )
-    monkeypatch.setattr(companion_host, "session_factory", lambda bot, **kw: None)
-    member = companion_host.member_factory({}, tmp_path, None)("default")
-    assert log == ["host start"]
-    assert member.talker is None and member.stop == []
+    assert first.stop == [] and first.chat_mode == "talker"
 
 
 def test_main_runs_until_a_signal_then_cleans_up(tmp_path, monkeypatch):

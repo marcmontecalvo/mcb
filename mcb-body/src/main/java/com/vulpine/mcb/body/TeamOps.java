@@ -79,6 +79,21 @@ final class TeamOps {
         }
     }
 
+    /** A line said to one team alone. */
+    record Spoken(String team, String sender, String text) {}
+
+    /** What a {@code team_note} says on the team's own channel, or null: public lines are heard where they are said. */
+    static Spoken spoken(JsonObject request) {
+        String team = string(request, "team"), sender = string(request, "sender"), text = string(request, "message");
+        String channel = string(request, "channel");
+        return team == null || sender == null || text == null || channel != null && !channel.equals("team") ? null
+                : new Spoken(team, sender, text);
+    }
+
+    private static String string(JsonObject from, String key) {
+        return from.get(key) instanceof com.google.gson.JsonPrimitive value && value.isString() ? value.getAsString() : null;
+    }
+
     private static Map<String, Object> set(TeamBook book, Map<String, Object> args) {
         Map<String, List<String>> teams = new LinkedHashMap<>();
         for (var entry : JobPayload.object(args.get("teams"), "teams").entrySet()) {
