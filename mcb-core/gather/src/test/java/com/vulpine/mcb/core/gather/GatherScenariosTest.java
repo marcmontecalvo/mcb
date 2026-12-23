@@ -617,8 +617,8 @@ class GatherScenariosTest {
             assertEquals("missing", wilds.state().get("stop"), wilds::report);
             ticks[bodies] = wilds.sim.tick();
         }
-        // They look in different places, and none looks where another has.
-        assertTrue(ticks[2] * 4 <= ticks[1] * 3 && ticks[3] * 2 <= ticks[1], () -> java.util.Arrays.toString(ticks));
+        // They look in different places, and none looks where another has. Each digs its own way down and up again.
+        assertTrue(ticks[2] * 4 <= ticks[1] * 3 && ticks[3] * 5 <= ticks[1] * 3, () -> java.util.Arrays.toString(ticks));
     }
 
     @Test

@@ -444,7 +444,11 @@ for row in plans:  # Java also takes an ore's deepslate twin, which gives the sa
         block = task.get("block", "")
         if task["type"] == "Gather" and block.endswith("_ore"):
             deep = "minecraft:deepslate_"
-            twin = block.replace(deep, "minecraft:") if block.startswith(deep) else block.replace("minecraft:", deep)
+            twin = (
+                block.replace(deep, "minecraft:")
+                if block.startswith(deep)
+                else block.replace("minecraft:", deep)
+            )
             task["alternatives"] = [[task["item"], twin], *task["alternatives"]]
 plans = [row | JAVA_PLANS.get(row["name"], {}) for row in plans]
 

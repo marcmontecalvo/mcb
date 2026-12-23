@@ -47,6 +47,8 @@ final class Walk {
     /** The plan searched now is for the next stage of a long climb, not for the goal; and how high the stages went. */
     boolean staging;
     int climbed = Integer.MIN_VALUE;
+    /** Routes in a row that were stale before the body took a step on them. */
+    int stale;
     /** The fewest nodes that were ever left of a way to the goal. */
     private int leastLeft = Integer.MAX_VALUE;
     /** Ticks it has waited at the end of its route for the body to come to rest. */

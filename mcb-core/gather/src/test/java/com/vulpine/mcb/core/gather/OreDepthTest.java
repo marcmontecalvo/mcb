@@ -38,7 +38,7 @@ class OreDepthTest {
     void ironFarBelowIsDugDownToFoundAndBroughtBackToTheChestAtHome() {
         vein(5, 8, 3, "minecraft:iron_ore");
         wilds.put(3, Wilds.GROUND, 0, CHEST);
-        var body = wilds.body("a", 0, 0, PICK, 3, "minecraft:bread", 8);
+        var body = wilds.body("a", 0, 0, PICK, 3, "minecraft:oak_log", 8, "minecraft:bread", 8);
         start(RAW, 3, "deliver", Map.of("container", List.of(3, Wilds.GROUND, 0)));
         run(body, 12_000);
         wilds.done();

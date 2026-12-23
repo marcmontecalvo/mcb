@@ -18,6 +18,9 @@ final class Planning {
     /** How far up one stage of a long climb goes, and how far round its place it may end. */
     private static final int STAGE = 24, STAGE_RADIUS = 12, STAGE_HEIGHT = 4;
 
+    /** How many routes to the goal in a row are thrown away because blocks changed beside them while they were searched. */
+    private static final int STALE_SEARCHES = 2;
+
     private final Env env;
     private final Healing healing;
     private final Breathing breathing;
@@ -206,7 +209,9 @@ final class Planning {
             // standing still), so it is asked what the change did, edge by edge as a route being walked is: what still
             // holds is walked, and where it broke the way is cut, so the body walks up to the break while the rest is
             // planned again from there. (Python kept a partial plan's tail the same way: `_committed`.)
-            RouteFeed.Break broken = !feed.partial() ? new RouteFeed.Break(-1, "near")
+            // So is a route to the goal after it was searched again for nothing: beside a teammate digging along the way
+            // the next search would be as stale as the last, and the body would stand there until its walk is given up.
+            RouteFeed.Break broken = !feed.partial() && w.stale < STALE_SEARCHES ? new RouteFeed.Break(-1, "near")
                 : w.input == null ? new RouteFeed.Break(-1, "unplanned")
                 : feed.firstBreak(near, at, Following.holds(w.input));
             if (broken != null) {
@@ -214,6 +219,7 @@ final class Planning {
                 env.emit("plan_stale", "plan_id", w.planId, "cell", near.get(0).text(), "why", broken.why(),
                     "cut", walkable ? broken.edge() : -1);
                 if (!walkable) {
+                    w.stale++;
                     w.replan();
                     return false;
                 }
@@ -221,6 +227,7 @@ final class Planning {
                 stand = null;
             }
         }
+        w.stale = 0;
         w.ends.aimAt(stand, env, f.tick);
         w.feed = feed;
         w.favored = feed.nodes();
