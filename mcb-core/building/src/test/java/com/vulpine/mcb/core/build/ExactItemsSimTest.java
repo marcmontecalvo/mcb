@@ -48,12 +48,49 @@ class ExactItemsSimTest {
     }
 
     @Test
-    void aPlainOneIsNoStandInAndTheJobNamesTheItemItLacks() {
+    void aPlainOneIsNoStandInAndThePatternedOneIsLeftForTheOwner() {
         SimBuild b = build(1, Map.of(BRICKS, 5, BANNER, 4, SHERDS, 1));
         b.run(4000);
-        assertNotEquals(JobStatus.DONE, b.job.status());
-        assertEquals(Map.of(PATTERNED, 1), b.job.shortfall(), String.valueOf(b.job.snapshot()));
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
         assertEquals("minecraft:air", b.sim.world().state(FLAG));
+        assertEquals(List.of(Map.of("cell", FLAG.text(), "item", PATTERNED, "count", 1)), b.job.snapshot().get("special_left"));
+    }
+
+    /** A missing banner keeps no door out, and what stands on a missing pot is left with it, named. */
+    @Test
+    void whatIsMissingHoldsUpNothingElse() {
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-12, 64, -12), new Cell(18, 64, 18)), "minecraft:stone");
+        w.putContainer(CHEST, "minecraft:chest", Map.of(BRICKS, 5, "minecraft:oak_door", 1, "minecraft:red_carpet", 1));
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x <= 4; x++) cells.put(new Cell(x, 65, 0), BRICKS);
+        String door = "minecraft:oak_door[facing=north,half=%s,hinge=left,open=false,powered=false]";
+        Cell rug = JAR.offset(0, 1, 0);
+        cells.put(PLAIN, door.formatted("lower"));
+        cells.put(PLAIN.offset(0, 1, 0), door.formatted("upper"));
+        cells.put(FLAG, BANNER + "[rotation=0]");
+        cells.put(JAR, POT + "[cracked=false,facing=north,waterlogged=false]");
+        cells.put(rug, "minecraft:red_carpet");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells, Map.of(FLAG, new CellData(List.of(), PATTERNED, null),
+            JAR, new CellData(List.of(), SHERDS, null))), BuildOptions.defaults(), List.of(CHEST));
+        b.add("b0", new Cell(-6, 65, -2), Map.of());
+        b.start();
+        b.run(6000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:oak_door", com.vulpine.mcb.core.world.BlockState.name(w.state(PLAIN)));
+        assertEquals("minecraft:air", w.state(JAR));
+        assertEquals("minecraft:air", w.state(rug));
+        assertEquals(List.of(rug.text()), b.job.snapshot().get("special_held"));
+    }
+
+    @Test
+    void anItemBroughtWhileTheCrewWorksIsStillUsed() {
+        SimBuild b = build(1, Map.of(BRICKS, 5, BANNER, 1, SHERDS, 1));
+        b.run(40);
+        b.sim.world().putContainer(CHEST, "minecraft:chest", Map.of(BRICKS, 5, BANNER, 1, SHERDS, 1, PATTERNED, 1));
+        b.run(4000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(List.of(), b.job.snapshot().get("special_left"));
     }
 
     @Test

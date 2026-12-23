@@ -1773,20 +1773,24 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
 - **Rejected.** Keeping `mcplay arena start` as a bare `arena_start` (a second way to start, without the ready wait and with
   bots standing idle); a series stored on disk (a restarted server has no match to go on with).
 
-## Protected cells in a build's site (December 3)
+## Protected cells in a build's site (December 3, changed December 23)
 
-Owner's call. The site is the footprint plus the margin (default 1), ground to roof height. Today any protected cell or
-container in it is `protected` in `SitePlan.plan`, so site prep can never finish and the job ends `site_blocked` after
-doing the rest of the prep, with nothing placed. Wanted (not built):
+Owner's call. The site is the footprint plus the margin (default 1), ground to roof height. A protected cell or somebody's
+container anywhere in it fails the job (`site_blocked`) before a tree is cut or a cell cleared, naming each cell and what
+is on it to whoever asked. It means the build was ordered in the wrong place, so the person who ordered it decides.
 
-- **In the margin, go round it.** The margin is working room, not part of the house: the cell is left as it is, like the
-  job's own scaffolding (`keep`), and the rest is cleared and levelled. A wall cell that loses its stand takes the normal
-  reach path (another stand, a tower, a deferral), never a new stall. Low stakes: real builds sit five or more blocks
-  apart (often a hundred); it matters mostly for tests and tight fixtures.
-- **In the footprint, stop before any work.** A container, a protected cell or another build where this house needs a
-  block or air (overlapping builds) fails the job up front, before a tree is cut or a cell cleared, naming the cell and
-  what is on it, and tells whoever asked: the lab driver's result, the player in game chat, or the MCP caller's job
-  result.
+- **Rejected: going round one in the margin** (the December 3 plan). A build that quietly works around something hides
+  that it was put in the wrong place.
+- **Bedrock and other blocks nothing breaks** do not stop it up front: the rest of the site is prepared first, as before.
+
+## Special items a build needs (December 23)
+
+Owner's call. An item with data of its own (a name, an enchantment, a banner's pattern, a pot's sherds) is the owner's to
+supply or to add later. The build names them when it starts, uses the ones the chests hold, builds everything else, and
+ends `DONE` with a list of what is left and where. A plain block never stands in for a special one: the cell stays empty.
+
+- **Rejected: failing or waiting for them.** One named sword would hold up a mansion.
+- **For later, if ever:** bots making some of them (a banner at a loom, a name at an anvil).
 
 ## The mace is an opener on a wind-charge launch, never a ledge hunt (December 18)
 

@@ -1561,6 +1561,20 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Known limits.** The dome's fifth hopper minecart stands off its rail and is left out (flag `no_rail`). The picture of a painting is chance. A stand has no arms, pose or held items: a player cannot give them.
 - **Not run live.** The dome's and the tower's own.
 
+## A build stops in the wrong place and lists its special items (December 23)
+
+- **Wrong place.** A protected cell or somebody's container anywhere in a build's area ends the job in its first tick, naming
+  each cell and what is on it. Live: `results/companion/20261223T164736714060Z`, two supply containers in the margin.
+- **Special items.** Named at the start, used when the chests hold them, else left out and listed at the end by cell; the
+  build is `DONE`. Live: `storeroom` with none in stock, 97 of the 97 other blocks right, the pot, the banner and three
+  named stones listed (`results/companion/20261223T165655570071Z`).
+- **Blocks that face the player's look** (barrel, dispenser, dropper, piston, observer, crafter) are placed from where that look
+  makes the drawn facing. A barrel facing up had held up the first live run until its time limit.
+- **The large house's file** now has the drawing's item frame and four paintings. The survival crew hangs them; the creative
+  builder does not yet.
+- **Known limits.** A finished build stays protected, so a second order for the same house is refused: a special item left out
+  is added by hand.
+
 ## The build job fills containers and writes signs (December 23, #106)
 
 - **What it does.** The build file carries what containers hold, what signs say and which exact item a block is placed from;

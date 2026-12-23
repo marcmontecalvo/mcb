@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.item.Contents;
 import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.BlockState;
@@ -43,22 +44,28 @@ final class FillRules {
     /**
      * @param structure structure is still to go up
      * @param busy      something else can still be placed, used, broken or poured
+     * @param specials  exact items the stock lacks are left to the owner: nothing waits for them
+     * @param leftOut   blocks not placed for want of such an item: nothing goes into or onto them
      */
     static Fills plan(BuildBoard board, CellFacts facts, Stock stock, Set<Cell> deferred, Set<Cell> givenUp,
-                      boolean structure, boolean busy) {
+                      boolean structure, boolean busy, boolean specials, Set<Cell> leftOut) {
         Contents contents = board.contents();
         List<Fixture> lacking = contents.lacking();
         if (contents.open().isEmpty() && lacking.isEmpty()) return Fills.NOTHING;
         List<FillCell> fills = new ArrayList<>();
         Map<String, Integer> bill = new LinkedHashMap<>(), held = new LinkedHashMap<>();
         for (Cell c : contents.open()) {
+            if (leftOut.contains(c)) continue;
             SignText sign = contents.sign(c);
             boolean known = contents.known(c), aside = deferred.contains(c) || givenUp.contains(c);
             // what stands there already may be full, or say it all: nothing is fetched for it before somebody has looked
             boolean stands = board.verdict(c) == Verdict.OK;
-            if (known || !stands) contents.cost(c).forEach((item, n) -> (aside ? held : bill).merge(item, n, Integer::sum));
+            List<SlotItem> left = specials ? obtainable(contents.left(c), stock) : contents.left(c);
+            if (known && sign == null && left.isEmpty()) continue; // all it still takes is the owner's to bring
+            Map<String, Integer> takes = sign == null ? SlotItem.cost(left) : contents.cost(c);
+            if (known || !stands) takes.forEach((item, n) -> (aside ? held : bill).merge(item, n, Integer::sum));
             if (!stands) continue;
-            List<SlotItem> load = known ? load(contents.left(c), stock) : List.of();
+            List<SlotItem> load = known ? load(left, stock) : List.of();
             Writing writing = sign == null ? null : writing(sign, known ? contents.says(c) : null);
             Map<String, Integer> cost = !known ? Map.of() : sign == null ? SlotItem.cost(load) : sign.cost(writing.front(), contents.says(c));
             boolean none = known && (sign == null ? load.isEmpty()
@@ -71,12 +78,15 @@ final class FillRules {
         boolean filling = fills.stream().anyMatch(f -> f.status() == Status.READY);
         Set<Cell> taken = new HashSet<>();
         for (FillCell f : fills) taken.add(f.cell());
-        for (Fixture want : lacking) {
-            Cell c = want.cell();
-            boolean seen = contents.seen(want), aside = deferred.contains(c) || givenUp.contains(c);
-            boolean stands = board.verdict(c) == Verdict.OK && holds(board, want.support());
-            Fixture now = contents.now(want);
-            boolean look = contents.closed(want);
+        for (Fixture drawn : lacking) {
+            Cell c = drawn.cell();
+            if (leftOut.contains(c) || leftOut.contains(drawn.support())) continue;
+            boolean seen = contents.seen(drawn), aside = deferred.contains(c) || givenUp.contains(c);
+            boolean stands = board.verdict(c) == Verdict.OK && holds(board, drawn.support());
+            Fixture now = contents.now(drawn);
+            boolean look = contents.closed(drawn);
+            Fixture want = specials ? obtainable(drawn, now, stock) : drawn;
+            if (!look && seen && want.in(now)) continue;
             if ((seen || !stands) && !look) want.cost(now).forEach((item, n) -> (aside ? held : bill).merge(item, n, Integer::sum));
             if (!stands || !taken.add(c)) continue; // one thing at a time in a cell
             Fixture next = look ? want.bare() : seen ? want.affordable(now, stock::count, LOAD) : null;
@@ -86,6 +96,29 @@ final class FillRules {
         }
         fills.sort(Comparator.comparing((FillCell f) -> !hopper(board, f.cell())).thenComparingInt(f -> f.cell().y()));
         return new Fills(fills, bill, held);
+    }
+
+    private static boolean lacks(Stock stock, String key, int count) {
+        return ItemKey.exact(key) && stock.count(key) < count;
+    }
+
+    /** The slots without those that take an exact item the stock lacks. */
+    private static List<SlotItem> obtainable(List<SlotItem> slots, Stock stock) {
+        return slots.stream().filter(s -> !lacks(stock, s.key(), s.count())).toList();
+    }
+
+    /** The thing without the exact items the stock lacks; what it has of them already stays. */
+    private static Fixture obtainable(Fixture want, Fixture now, Stock stock) {
+        Map<String, Integer> missing = want.cost(now);
+        missing.keySet().removeIf(key -> !lacks(stock, key, 1));
+        List<SlotItem> slots = want.slots().stream()
+            .filter(s -> now != null && s.in(now.slots()) || !lacks(stock, s.key(), s.count())).toList();
+        if (missing.isEmpty() && slots.size() == want.slots().size()) return want;
+        Map<String, String> worn = new LinkedHashMap<>(want.worn());
+        worn.values().removeIf(missing::containsKey);
+        boolean bare = want.item() != null && missing.containsKey(want.item());
+        return new Fixture(want.type(), want.cell(), want.facing(), bare ? null : want.item(), bare ? 0 : want.turns(), want.variant(),
+            want.yaw(), worn, slots);
     }
 
     /** The block it hangs or stands on is there: the template's own, or any that was there before. */

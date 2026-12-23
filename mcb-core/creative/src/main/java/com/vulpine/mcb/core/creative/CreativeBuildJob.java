@@ -122,6 +122,8 @@ public final class CreativeBuildJob implements Job {
         final Set<Cell> shelved = new HashSet<>();
         /** The last change of the world the shelved cells were tried again for. */
         long seen;
+        /** The change they were tried again for once everybody else was out of the way. */
+        long alone = -1;
 
         Worker(Body body, Cell home, Traffic traffic) {
             this.body = body;
@@ -670,6 +672,11 @@ public final class CreativeBuildJob implements Job {
             if (w != digger()) {
                 clearOut = true;
                 aside();
+            } else if (alone() && !w.shelved.isEmpty() && w.alone != version) {
+                // A block that would have shut somebody in can be placed now that they are out.
+                w.alone = version;
+                w.shelved.clear();
+                hopeless.clear();
             } else if (alone()) {
                 unstick();
             } else {

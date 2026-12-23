@@ -50,6 +50,13 @@ public final class ItemKey {
         return out;
     }
 
+    /** Of counts by full key, those of plain items, in the same order. */
+    public static Map<String, Integer> plainOnly(Map<String, Integer> keyed) {
+        Map<String, Integer> out = new LinkedHashMap<>(keyed);
+        out.keySet().removeIf(ItemKey::exact);
+        return out;
+    }
+
     /**
      * Counts by id, with the stacks of {@code wanted} keys counted under those keys instead of their id: nobody spends
      * a named stone as a stone while a job has a place for it.

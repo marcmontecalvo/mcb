@@ -66,22 +66,6 @@ class ReachCheckPlaceTest {
         assertEquals(List.of(), holders(flat(), new Cell(0, 70, 2), "minecraft:stone"));
     }
 
-    /** A barrel, a piston or a dispenser faces whoever puts it down, up or down when they look steeply (run 20261223T170627805083Z). */
-    @Test
-    void whatFacesTheBodyIsPutDownFromTheRightHeight() {
-        String barrel = "minecraft:barrel[facing=%s,open=false]", observer = "minecraft:observer[facing=%s,powered=false]";
-        Vec steep = new Vec(0.5, 67.5, 1.5), level = new Vec(0.5, 65.5, 0.5);
-        for (String side : List.of("north", "south", "east", "west")) {
-            assertEquals("state_unreachable", place(flat(), steep, AHEAD, barrel.formatted(side)).reason());
-            assertTrue(place(flat(), new Vec(0.5, 65, -0.5), AHEAD, barrel.formatted(side)).ok());
-        }
-        assertTrue(place(flat(), steep, AHEAD, barrel.formatted("up")).ok());
-        assertEquals("state_unreachable", place(flat(), steep, AHEAD, barrel.formatted("down")).reason());
-        assertTrue(place(flat(), steep, AHEAD, observer.formatted("down")).ok());
-        assertEquals("state_unreachable", place(flat(), steep, AHEAD, "minecraft:crafter[crafting=false,orientation=north_up,triggered=false]").reason());
-        assertTrue(place(flat(), level, AHEAD, "minecraft:furnace[facing=north,lit=false]").ok(), "a furnace never looks up");
-    }
-
     /** The ray goes exactly through the edge of the block beside the cell, where the game stops it (run 20261223T170227839374Z). */
     @Test
     void aRayAlongTheEdgeOfABlockIsNotSight() {
@@ -343,6 +327,41 @@ class ReachCheckPlaceTest {
         for (String facing : new String[] {"north", "south", "east", "west"}) {
             assertTrue(place(flat(), AHEAD, "minecraft:furnace[facing=" + facing + ",lit=false]").ok(), facing);
         }
+    }
+
+    /**
+     * Run 20261223T164114756936Z: a barrel that opens upward was clicked from three and a half blocks off, where the
+     * game lays it on its side, for as long as the build ran. Only an eye that looks down more than across makes one.
+     */
+    @Test
+    void whatFacesUpIsPlacedFromCloseEnoughToLookDownOnIt() {
+        Cell near = new Cell(0, 64, 1);
+        Cell far = new Cell(0, 64, 4);
+        for (String up : List.of("minecraft:barrel[facing=up,open=false]", "minecraft:dispenser[facing=up,triggered=false]",
+                "minecraft:dropper[facing=up,triggered=false]", "minecraft:piston[extended=false,facing=up]",
+                "minecraft:observer[facing=down,powered=false]", "minecraft:crafter[crafting=false,orientation=up_north,triggered=false]")) {
+            assertTrue(place(flat(), near, up).ok(), up);
+            assertEquals("state_unreachable", place(flat(), far, up).reason(), up);
+        }
+    }
+
+    @Test
+    void whatFacesSidewaysIsPlacedFromFarEnoughNotToLookDownOnIt() {
+        Cell near = new Cell(0, 64, 0);
+        Vec over = new Vec(0.5, 67.62, 0.5);
+        for (String side : List.of("minecraft:barrel[facing=north,open=false]", "minecraft:sticky_piston[extended=false,facing=east]",
+                "minecraft:observer[facing=west,powered=false]", "minecraft:crafter[crafting=false,orientation=south_up,triggered=false]")) {
+            assertTrue(place(flat(), new Cell(0, 64, 4), side).ok(), side);
+            assertEquals("state_unreachable", place(flat(), over, near, side).reason(), side);
+        }
+    }
+
+    @Test
+    void whatFacesDownIsPlacedByLookingUpAtIt() {
+        String down = "minecraft:dispenser[facing=down,triggered=false]";
+        Cell high = new Cell(0, 67, 1);
+        assertTrue(place(flat().set(new Cell(0, 68, 1), "minecraft:stone"), high, down).ok());
+        assertEquals("state_unreachable", place(flat(), new Cell(0, 64, 1), down).reason());
     }
 
     @Test

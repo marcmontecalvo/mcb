@@ -380,6 +380,44 @@ class SiteJobTest {
         assertTrue(r.edits().isEmpty(), "nothing was edited: " + r.edits());
     }
 
+    /** What must not be touched is found before a tree is cut, and told with what it is and where. */
+    @Test
+    void whatIsInTheWayStopsTheJobBeforeAnyWork() {
+        SimWorld w = ground();
+        tree(w, -1, -1);
+        w.set(new Cell(1, 64, 3), "minecraft:air");
+        Cell margin = new Cell(3, 65, 3), house = new Cell(1, 65, 1);
+        w.putContainer(margin, "minecraft:chest", Map.of());
+        w.putContainer(house, "minecraft:barrel", Map.of("minecraft:dirt", 1));
+        Run r = run(w, List.of(new Cell(-3, 65, -3)), 5);
+        assertEquals(JobStatus.FAILED, r.job().status(), String.valueOf(r.job().snapshot()));
+        assertEquals("site_blocked", r.job().snapshot().get("stop"));
+        assertEquals(List.of(), r.edits());
+        assertEquals(Set.of(Map.of("cell", margin.text(), "block", "minecraft:chest", "reason", "protected"),
+            Map.of("cell", house.text(), "block", "minecraft:barrel", "reason", "protected")),
+            new HashSet<>((List<?>) r.job().snapshot().get("site_blocked")));
+        assertEquals(1, r.build().sim.hub().events(0).stream().filter(e -> e.type().equals("job_site_blocked")).count());
+    }
+
+    /** A cell somebody named as protected, in the margin. */
+    @Test
+    void aProtectedCellInTheMarginStopsTheJobBeforeAnyWork() {
+        SimWorld w = ground();
+        tree(w, -1, -1);
+        Cell kept = new Cell(3, 65, 1);
+        w.set(kept, "minecraft:gold_block");
+        SimBuild b = new SimBuild(w, BuildRig.template(Map.of(new Cell(2, 65, 1), "minecraft:oak_planks")),
+            new BuildOptions(1, null, Set.of(kept), Set.of()), List.of());
+        List<Edit> edits = new ArrayList<>();
+        w.listen((c, was, now) -> edits.add(new Edit(c, was, now)));
+        b.add("b", new Cell(-3, 65, -3), KIT);
+        b.start();
+        b.run(5);
+        assertEquals("site_blocked", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertEquals(List.of(Map.of("cell", kept.text(), "block", "minecraft:gold_block", "reason", "protected")), b.job.snapshot().get("site_blocked"));
+        assertEquals(List.of(), edits);
+    }
+
     /** A site cell that never loads ends the job site_unknown, not blocked, and not ready. */
     @Test
     void aSiteCellThatNeverLoadsEndsTheSiteUnknown() {

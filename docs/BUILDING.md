@@ -95,8 +95,10 @@ list counts all of it, down to a sign's dye, glow ink and honeycomb.
   last, when both sides are right, because a waxed sign takes nothing more. A sign waxed with other words has
   to come down first; the job does not do that.
 - **What the stock lacks** does not hold up the rest: the other slots are filled and the shortfall names the item.
-- **Made in survival.** Patterned banners, pots with sherds, named and enchanted items are fetched, not made:
-  the chests must hold them.
+- **Special items are yours to bring.** Patterned banners, pots with sherds, named and enchanted items are fetched, never
+  made. The job names them when it starts (`special_items`), uses the ones the chests hold, and builds everything else.
+  What nobody brought is left out, with whatever hangs on it, and listed at the end by cell (`special_left`,
+  `special_held`); the build is still `DONE`. A plain block never stands in for a special one.
 
 A chest the crew remembers from before the job is looked into again as soon as something is short, and before
 anybody goes to gather. A body turns to the very sixteenth a sign, banner or head has, and hangs a sign on two chains
@@ -125,11 +127,12 @@ What hangs or stands in the build is in the same file, each thing with its cell 
 
 | End | Meaning |
 |---|---|
-| `DONE` | The world matches the template and the scaffolding is gone, or `until` was reached |
+| `DONE` | The world matches the template, but for special items nobody brought, and the scaffolding is gone, or `until` was reached |
 | `FAILED stalled` | No body is left on the job |
 | `FAILED blocked` | Every cell left has no place to stand, and nothing has changed for 60 ticks |
 | `FAILED shut_in` | As `blocked`, but all that is left is a body that nothing gets out |
-| `FAILED site_blocked`, `site_unknown` | The ground cannot be prepared, or has not been seen |
+| `FAILED site_blocked` | Something in the build's area must not be touched (a protected cell, somebody's container): the job stops before any work and names each cell. Or the ground cannot be prepared |
+| `FAILED site_unknown` | The ground has not been seen |
 | `CANCELLED` | Someone stopped it |
 
 To find out why a build went wrong, start with [BUILD_DEBUGGING.md](BUILD_DEBUGGING.md). The snapshot

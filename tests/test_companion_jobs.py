@@ -442,6 +442,59 @@ def test_a_build_that_ends_short_says_why(house, stop, shortfall, text):
     assert fails(spec, _building(1, stop=stop, shortfall=shortfall)) == text
 
 
+def test_a_build_in_the_wrong_place_says_what_is_in_the_way_and_where(house):
+    rows = [
+        {"cell": f"{x},65,3", "block": "minecraft:chest", "reason": "protected"}
+        for x in range(5)
+    ]
+    spec = jobs.prepare("build", _build(), API, FEET)
+    assert fails(
+        spec, _building(0, "site", stop="site_blocked", site_blocked=rows)
+    ) == (
+        "I did not build the hut: its area overlaps something I must not touch "
+        "(chest at 0 65 3, chest at 1 65 3, chest at 2 65 3 and 2 more)"
+    )
+
+
+def test_a_build_says_up_front_and_at_the_end_what_only_a_person_can_bring(
+    house, monkeypatch, tmp_path
+):
+    relic = 'minecraft:stone{"minecraft:custom_name":"Relic"}'
+    path = tmp_path / "vault.build.json"
+    path.write_text(
+        json.dumps({**SMALL, "materials": {PLANKS: 1, relic: 2}}), encoding="utf-8"
+    )
+    monkeypatch.setattr(jobs, "template_path", lambda name: path)
+    spec = jobs.prepare("build", _build(), API, FEET)
+    assert spec.notice == (
+        'The hut needs items I can\'t make: 2 stone "Relic". '
+        "Put them in a chest here or add them later; I build the rest"
+    )
+    left = [{"cell": "10,64,10", "item": relic, "count": 2}]
+    _, result = watch(spec, _building(1, "done", stop="done", special_left=left))
+    assert result["left_for_you"] == '2 stone "Relic"'
+    assert result["special_left"] == left
+
+
+def test_a_build_gone_on_with_after_a_restart_names_what_is_left_and_in_the_way():
+    relic = 'minecraft:stone{"minecraft:custom_name":"Relic"}'
+    spec = jobs.started_by_the_mod("build")
+    left = [{"cell": "10,64,10", "item": relic, "count": 1}]
+    _, result = watch(spec, _building(1, "done", stop="done", special_left=left))
+    assert result == {
+        "placed": 1,
+        "left_for_you": '1 stone "Relic"',
+        "special_left": left,
+    }
+    rows = [{"cell": "1,65,3", "block": "minecraft:chest", "reason": "protected"}]
+    text = fails(spec, _building(0, "site", stop="site_blocked", site_blocked=rows))
+    assert text.startswith("I did not build the house: its area overlaps")
+
+
+def test_a_build_without_special_items_says_nothing_up_front(house):
+    assert jobs.prepare("build", _build(), API, FEET).notice is None
+
+
 def test_a_build_of_a_broken_job_says_its_error(house):
     spec = jobs.prepare("build", _build(), API, FEET)
     assert "stopped: NullPointerException" in fails(

@@ -165,4 +165,19 @@ class FurnishSimTest {
         assertEquals(Map.of(BOOTS, 1), b.job.shortfall(), String.valueOf(b.job.snapshot()));
         assertEquals(List.of(stand(new Cell(3, 65, 0), 90, Map.of("head", HELMET))), world.hung(new Cell(3, 65, 0)));
     }
+
+    /** A frame hangs empty and a stand stands without its helmet when those are special and nobody has them. */
+    @Test
+    void whatIsSpecialIsLeftOutAndTheRestGoesUp() {
+        String relic = "minecraft:stone{\"minecraft:custom_name\":\"Relic\"}", crown = HELMET + "{\"minecraft:enchantments\":{\"minecraft:protection\":4}}";
+        Fixture hung = frame(0, 66, 2, "north", relic, 3), stand = stand(new Cell(3, 65, 0), 90, Map.of("head", crown, "feet", BOOTS));
+        put(hung);
+        put(stand);
+        SimBuild b = build(1, Map.of(STONE, 18, FRAME, 1, Fixture.STAND, 1, BOOTS, 1, SCAFFOLDING, 8));
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(List.of(hung.bare()), world.hung(hung.cell()));
+        assertEquals(List.of(stand(stand.cell(), 90, Map.of("feet", BOOTS))), world.hung(stand.cell()));
+        assertEquals(List.of(Map.of("cell", hung.cell().text(), "item", relic, "count", 1),
+            Map.of("cell", stand.cell().text(), "item", crown, "count", 1)), b.job.snapshot().get("special_left"));
+    }
 }

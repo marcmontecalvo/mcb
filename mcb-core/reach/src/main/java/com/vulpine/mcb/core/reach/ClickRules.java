@@ -14,7 +14,9 @@ import java.util.Set;
  * on a side face by the half of the block that was clicked;</li>
  * <li>a trapdoor clicked on a side face faces that face's direction;</li>
  * <li>a pillar's {@code axis} (logs, chains) is the clicked face's axis;</li>
- * <li>a hopper faces away from the clicked face, down from a floor or a ceiling.</li>
+ * <li>a hopper faces away from the clicked face, down from a floor or a ceiling;</li>
+ * <li>a barrel, a dispenser, a piston and the like face up or down only for an eye that looks more down or up
+ * than across, and sideways only for one that does not ({@link #looks}).</li>
  * </ul>
  * {@link #gives} is the old Python {@code place_state.click_gives} exactly; {@link #makes} adds
  * the rules the executor's cardinal yaws impose and Python never modelled.
@@ -23,12 +25,33 @@ final class ClickRules {
     /** A side click this close to a face's middle is a float away from either half: neither half is promised. */
     private static final double MIDDLE = 1e-6;
 
-    /** Looking this close to halfway down, either way may come out. */
-    private static final double STEEP = 1e-3;
-    private static final Set<String> FACES_THE_BODY = Set.of("barrel", "dispenser", "dropper", "observer", "piston", "sticky_piston", "crafter",
+    /** They face the player, up and down included (BlockPlaceContext.getNearestLookingDirection). */
+    private static final Set<String> FACES_THE_EYE = Set.of("barrel", "dispenser", "dropper", "piston", "sticky_piston", "crafter",
         "command_block", "chain_command_block", "repeating_command_block");
+    private static final String OBSERVER = "observer";
 
     private ClickRules() {}
+
+    /**
+     * Does the slope from {@code eye} to {@code hit} let the block face as {@code state} says? The executor turns to any
+     * of the four sides, but its pitch is the one of the click. An observer looks the way the player does, the others back.
+     */
+    static boolean looks(String state, Vec eye, Vec hit) {
+        BlockState parsed = BlockState.parse(state);
+        String name = parsed.name().substring(parsed.name().indexOf(':') + 1);
+        boolean observer = name.equals(OBSERVER);
+        if (!observer && !FACES_THE_EYE.contains(name)) return true;
+        String facing = parsed.property(name.equals("crafter") ? "orientation" : "facing");
+        if (facing == null) return true;
+        double down = eye.y() - hit.y();
+        double across = Math.hypot(hit.x() - eye.x(), hit.z() - eye.z());
+        // a crafter's orientation is its front, then its top: up_north
+        return switch (facing.split("_")[0]) {
+            case "up" -> (observer ? -down : down) > across + MIDDLE;
+            case "down" -> (observer ? down : -down) > across + MIDDLE;
+            default -> Math.abs(down) < across - MIDDLE;
+        };
+    }
 
     /**
      * Can a click on {@code face} (the clicked block's face toward the target: UP for the floor
@@ -82,24 +105,6 @@ final class ClickRules {
             if (facing != null && facing != face) return false;
         }
         return true;
-    }
-
-    /**
-     * Whether a body that looks from its eye at the clicked point can put this state down. A barrel, a piston and their like
-     * face the body, or away from it for an observer, and up or down when it looks more down or up than ahead. The
-     * executor's yaws make every horizontal side, so only the pitch decides.
-     */
-    static boolean looks(String state, Vec eye, Vec hit) {
-        if (state == null || state.isEmpty()) return true;
-        BlockState parsed = BlockState.parse(state);
-        String name = parsed.name().substring(parsed.name().indexOf(':') + 1);
-        if (!FACES_THE_BODY.contains(name)) return true;
-        String facing = name.equals("crafter") ? parsed.property("orientation") : parsed.property("facing");
-        if (facing == null) return true;
-        double down = eye.y() - hit.y(), ahead = Math.hypot(hit.x() - eye.x(), hit.z() - eye.z());
-        boolean up = facing.startsWith("up");
-        if (!up && !facing.startsWith("down")) return ahead > Math.abs(down) + STEEP;
-        return Math.abs(down) > ahead + STEEP && down > 0 == (up != name.equals("observer"));
     }
 
     /** A hanging sign on two chains, straight under a full block: sneaking hangs it on one point instead. */

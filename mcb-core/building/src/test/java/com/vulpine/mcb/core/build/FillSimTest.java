@@ -1,7 +1,6 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
@@ -9,6 +8,7 @@ import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SignText.Side;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.job.JobEvent;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.world.Box;
@@ -122,12 +122,35 @@ class FillSimTest {
         done(again);
     }
 
+    /** A named item is the owner's to supply: it is told at the start and at the end, and the job is done without it. */
     @Test
-    void theJobNamesTheItemItLacksAndFillsTheRest() {
+    void aSpecialItemNobodyHasIsLeftForTheOwnerAndTheJobIsDone() {
         holds(BOX, CHEST, List.of(new SlotItem(0, TAG, 1), new SlotItem(1, DIRT, 3)));
         SimBuild b = build(1, Map.of("minecraft:chest", 1, DIRT, 3, "minecraft:stick", 5));
-        assertNotEquals(JobStatus.DONE, b.job.status());
-        assertEquals(Map.of(TAG, 1), b.job.shortfall(), String.valueOf(b.job.snapshot()));
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
         assertEquals(List.of(new SlotItem(1, DIRT, 3)), world.inside(BOX));
+        assertEquals(Map.of(TAG, 1), b.job.snapshot().get("special_items"));
+        assertEquals(List.of(Map.of("cell", BOX.text(), "item", TAG, "count", 1)), b.job.snapshot().get("special_left"));
+        assertEquals(Map.of(), b.job.shortfall(), "nothing the crew could get is missing");
+        List<JobEvent> told = b.sim.hub().events(0).stream().filter(e -> e.type().equals("job_special_items")).toList();
+        assertEquals(1, told.size());
+        assertEquals(Map.of(TAG, 1), told.getFirst().data().get("items"));
+    }
+
+    @Test
+    void theSpecialItemsThatAreThereGoInAndOnlyTheRestIsLeft() {
+        holds(FUNNEL, HOPPER, List.of(new SlotItem(0, IRON, 41), new SlotItem(1, TAG, 1), new SlotItem(2, TAG, 1)));
+        SimBuild b = build(1, Map.of("minecraft:hopper", 1, IRON, 41, TAG, 1));
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(List.of(new SlotItem(0, IRON, 41), new SlotItem(1, TAG, 1)), world.inside(FUNNEL));
+        assertEquals(List.of(Map.of("cell", FUNNEL.text(), "item", TAG, "count", 1)), b.job.snapshot().get("special_left"));
+    }
+
+    @Test
+    void aPlainItemNobodyHasStillFailsTheJob() {
+        holds(BOX, CHEST, List.of(new SlotItem(0, TAG, 1), new SlotItem(1, DIRT, 3)));
+        SimBuild b = build(1, Map.of("minecraft:chest", 1));
+        assertEquals(JobStatus.FAILED, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(Map.of(DIRT, 3), b.job.shortfall());
     }
 }
