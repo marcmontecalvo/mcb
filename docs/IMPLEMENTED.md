@@ -1611,3 +1611,30 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Found live.** A bot always came back in survival mode, which ended its creative build. With `keep_state` it now keeps creative.
 - **Not run live.** A crew of several bots over a restart, a build with chests to fetch from, and
   anything the size of the mansion.
+
+## Templates of millions of cells (December 23, #104)
+
+- **What it does.** The dome, the tower and the mansion load and start a survival build job in 512 MB (`BigTemplatesTest`). How the
+  template is stored: `TemplateCells`, `BoxCells`, `FixedCells`. What the converter leaves out: [BUILDING.md](BUILDING.md#the-template).
+- **Measured** with `BigTemplateBenchTest` (`:building:bench`, simulator, one body, MacBook, each build in its own JVM; before is main of
+  December 23, all three in one JVM). "Plan" is the plan after 20 changed blocks, median; "job" is the heap held after 400 ticks.
+
+| Build | File | Load | Template | Plan | Job |
+|---|---|---|---|---|---|
+| Mansion | 2.6 to 0.05 MB | 106 to 25 ms | 74 to 2 MB | 2.6 to 2.6 ms | 211 to 50 MB |
+| Tower | 10.0 to 0.2 MB | 340 to 67 ms | 277 to 9 MB | 9.7 to 10.3 ms | 782 to 197 MB |
+| Dome with its hill | 10.9 to 1.2 MB | 340 to 99 ms | 280 to 11 MB | 149 to 31 ms | 1,074 to 388 MB |
+| Dome alone | 1.2 MB | 109 ms | 9 MB | 14 ms | 131 MB |
+
+- **Ticks.** The first ten together take 1.0 s (mansion), 1.4 s (tower) and 2.3 s (dome, with or without its hill): the server stands
+  still that long once. After that p95 is 10.6, 0.3, 108 and 4.6 ms, the slowest 84, 179, 130 and 126 ms. The body
+  mostly fetched and walked in those 400 ticks, so a tick that places blocks costs more than the median says. The dome with its hill
+  goes over 50 ms whenever a block changes.
+- **What stood in the way besides the template.** Walk rules, every step order and every gather errand copied the template's blocks (an
+  errand of more than 32,768 was refused); the site plan read the whole box again for each block dug (now `SiteKeeper`, by column); cells not
+  loaded were all read every tick (now one a chunk); a request was limited to 256 KB and a template to 32,768 cells and 256 a side.
+- **After a restart.** The request with its template is written once per build. The progress written with each world save was 0.2 kB
+  right after a start; it grows with a bit per template cell for the blocks placed, before gzip.
+- **The creative builder** no longer copies the template. Its ticks are not fixed: median 78 ms on the mansion, 173 on the dome alone and
+  274 on the tower (`BigCreativeBenchTest`), nearly all of it sorting every open cell into layers each time.
+- **Not run live.** All of this is the simulator and unit tests: no server has been given one of these files yet.

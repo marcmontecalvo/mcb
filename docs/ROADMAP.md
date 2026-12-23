@@ -46,10 +46,14 @@ In order:
    ([#102](https://github.com/marcmontecalvo/mcb/issues/102)), by bucket.
 2. ~~Update the plan per changed cell instead of replanning on every placement~~: done December 22
    ([#103](https://github.com/marcmontecalvo/mcb/issues/103)), p95 tick on the mansion 44 ms.
-3. A compact template for multi-million-cell boxes: [#104](https://github.com/marcmontecalvo/mcb/issues/104).
+3. ~~A compact template for multi-million-cell boxes~~: done December 23
+   ([#104](https://github.com/marcmontecalvo/mcb/issues/104)). All three start a job in 512 MB.
 4. The runs, creative with one to five bodies and survival with the materials carried in: [#105](https://github.com/marcmontecalvo/mcb/issues/105).
-   Open question for Marc: is the dome's terrain built block by block, or is the dome set on
-   matching ground?
+   The dome is built without its hill (Marc, December 23: the base is the goal, plain terrain is not worth the time):
+   `dome-base-only.build.json`, 213,389 blocks, origin 14 below the top ground block, on ground at least 15 deep.
+   `dome-base.build.json` still has the hill, for matching or for building it too.
+   Before the creative runs: its builder takes 170 ms and more a tick on these, for it goes through every open cell each time.
+   The crew branch keeps them by layer.
 5. Then what makes them come out as drawn: ~~container contents, signs, banners, books and pots~~, done December 23
    ([#106](https://github.com/marcmontecalvo/mcb/issues/106)); portals, fire and candles
    [#107](https://github.com/marcmontecalvo/mcb/issues/107); grown blocks
