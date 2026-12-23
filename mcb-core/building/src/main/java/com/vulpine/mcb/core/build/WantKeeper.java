@@ -38,6 +38,12 @@ final class WantKeeper {
         grow(places.rowCount());
         Making m = new Making(places, pool.tasks().size() + places.size() + plan.uses().size());
         for (BuildTask task : pool.tasks()) {
+            int r = task.kind() == BuildTask.Kind.PLACE ? places.row(task.cell()) : -1;
+            if (r >= 0 && m.byRow[r] < 0 && !task.cost().isEmpty()) {
+                m.put(r, want(r, task.cell(), task.cost(), false));
+                m.count(column[r]);
+                continue;
+            }
             m.count(number(task.cell()));
             if (task.kind() != BuildTask.Kind.SCAFFOLD && !task.cost().isEmpty()) {
                 m.put(new Assignment.Want(task.cell(), bill(task.cost()), false));
@@ -68,20 +74,20 @@ final class WantKeeper {
             int r = places.rowAt(rank);
             if (cell.fluid() || givenUp[r] == round || m.byRow[r] >= 0) continue;
             boolean notYet = phase == Phase.STRUCTURE && !cell.structure();
-            m.put(r, want(r, cell, notYet));
+            m.put(r, want(r, cell.cell(), cell.cost(), notYet));
             if (!notYet) m.count(column[r]);
         }
     }
 
     /** The row's want, made the first time it is asked for; the rows of other rules hold other cells. */
-    private Assignment.Want want(int r, PlaceCell cell, boolean notYet) {
+    private Assignment.Want want(int r, Cell cell, Map<String, Integer> cost, boolean notYet) {
         Assignment.Want[] kept = notYet ? later : now;
         Assignment.Want want = kept[r];
-        if (want == null || !want.cell().equals(cell.cell())) {
-            want = new Assignment.Want(cell.cell(), bill(cell.cost()), notYet);
+        if (want == null || !want.cell().equals(cell)) {
+            want = new Assignment.Want(cell, bill(cost), notYet);
             kept[r] = want;
             // Only what is due is counted, so the column goes with the want in `now`.
-            if (!notYet) column[r] = number(cell.cell());
+            if (!notYet) column[r] = number(cell);
         }
         return want;
     }

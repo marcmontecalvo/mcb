@@ -1147,7 +1147,8 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   `PlaceRules` keyed its columns by `(x << 32) ^ z`, whose `Long.hashCode` is x ^ z: on the mansion's 24k columns,
   `Map.copyOf` probing and treeified `HashMap` buckets were the hottest frames. `Column` now mixes like `Cell`, and
   `PlaceRules` keys by `Column`. With one body, over 600 ticks, p95 tick time went from 640 to 312 ms and p99 from
-  758 to 421 ms. The rest of the time is the full replan per placement (ROADMAP "Big builds" item 2).
+  758 to 421 ms. The rest of the time was the full replan per placement, gone since December 22
+  ("The build plan follows the blocks that change").
 - **Tests.** `tests/test_schematic.py::test_real_mansion_is_its_litematic_as_is` (the file equals a fresh conversion
   apart from the name, block count against the litematic's `TotalBlocks`, the water and the bricks),
   `build/MansionTemplateTest` (cells, blocks, sources; a job takes all 81,985), `build/site/ColumnTest`.
@@ -1443,6 +1444,23 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Where.** `EntombedLogic` (pure: `decide` over a small voxel view, a cost search over columns, open 1, solid 10, radius 12) and `BodyRuntime.escapeSolid`, which runs each tick the body has no route, task or scheduled order, and starts a `BreakTask` or a walk. The dig request carries the `pos` array the break op reads.
 - **Why feet before the wall.** A neighbour dig from inside stone has no line of sight (the body's own feet cell lies between the eye and the neighbour), so the feet cell is cleared first.
 - **Verified.** `EntombedLogicTest`; live `scripts/check-companion-entombed.py`: a body beside open air walks out, a body in solid stone digs out and lives at 20 health.
+
+## The build plan follows the blocks that change (December 22)
+
+- **What changed.** A placed or broken block used to rebuild the whole plan and everything the crew derives from it.
+  Now `LiveRows` reads the world again only round the changed cells, `PlaceTable` holds what never changes in arrays by
+  row, and a plan is one pass over those arrays. What the crew reads from the plan is kept by row in the same way: the want list and the work per column (`WantKeeper`), the zones (`ZoneKeeper`), the first of each open
+  cell (`PlaceList`), and the board's cell lookup (`CellIndex`, plain arrays instead of a hash map of boxed numbers).
+- **Same answers.** `PlanUpdateTest` and `KeepersTest` take whole builds step by step and compare every updated plan,
+  want list and zone list with one worked out from nothing. `CellIndexTest` covers the lookup.
+- **Timing, one body on the mansion (81,985 blocks), 3,000 ticks, 1,015 blocks placed** (`CrewTimingTest`, no
+  profiler): p95 went from 265 to 44 ms, p99 from 351 to 103 ms, median from 0.66 to 0.19 ms. The slowest tick is still
+  376 ms, and the first ten ticks together take 3.2 s, because the first plan is worked out whole. A tick has 50 ms, so
+  about one tick in twenty is still near or over it. What is left is spread over the walk search, the load
+  assignment and the local order. The timings are printed, never asserted.
+- **The plan alone** (`PlanTimingTest`, mansion, 20 blocks a change): median 7.6 ms, p95 10.9 ms, against 1,101 ms from
+  nothing in the same run.
+- **Not run live.** These are simulator and unit tests; no live mansion build has been made with it.
 
 ## Lab dashboard parity with /legacy (B6)
 
