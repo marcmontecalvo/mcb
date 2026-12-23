@@ -70,7 +70,7 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 |---|---|
 | Body keeper in the mod: spawn, dress, guard, death and respawn | Live |
 | Jobs, place book and team book in Java | Live |
-| In-game chat, in the mod | CHATLIVE |
+| In-game chat, in the mod | Live, on a test server with scripted players. Teams with a captain: offline only |
 | MCP and HTTP API, intents and the coordinator, still in Python | Live. The checks that need a player are owed ([#81](https://github.com/marcmontecalvo/mcb/issues/81)) |
 
 ## Lab

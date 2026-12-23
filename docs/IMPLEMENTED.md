@@ -1713,7 +1713,13 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Deleted.** `companion_talker.py`, the fleet's routing and hand-off between talkers, and the log of when the Python process sent the
   body nothing (`silence_watch.py`, `silence_gaps.py`, the digest's `silences`). `llm_chat.py` stays for the coordinator (#126).
 - **Tests.** `ChatDeskTest`, `ChatWordsTest`, `OpenAiChatTest`, `JobNewsTest`, `ServerChatTest`, `HttpChatModelTest`, `tests/test_companion_chat.py`.
-- **Live.** CHATLIVE
+- **Live.** On an own offline server with two bots and two scripted players (a small protocol client): a question, "follow me", a walk with
+  its "I'm there!" at the end, `/mcb ask` to both bots answered in turn, an `external` bot left alone, a stranger who got no job and could
+  not stop anyone. The usual model server was down that day, so the bot said it could not think, and "stop" still ended a walk in
+  the same tick; the rest ran on `gpu-docker-qwen3`.
+- **Found live.** "Stop" while the model was still working on "come to me" was answered "Stopped.", and then the bot set off. The Python did the
+  same. A stop now drops the orders a bot is still thinking about.
+- **Not run live.** Teams and the captain, and the usual model.
 
 ## Python the mod already covers, deleted (December 23)
 

@@ -70,7 +70,7 @@ The host listens on the companion port. The port, token and pid are in the runti
 
 ## Chat
 
-The mod does the chatting ([mcb-core/chat/API.md](../mcb-core/chat/API.md)). A bot answers a line that names it (or `@name`), the player it is in conversation with, and `/mcb ask`. A line that is only a stop word (`stop`, `halt`, `cancel`, `wait`, `freeze`, `enough`) is handled in code, in the tick it arrives, with no model and no Python.
+The mod does the chatting ([mcb-core/chat/API.md](../mcb-core/chat/API.md)). A bot answers a line that names it (or `@name`), the player it is in conversation with, and `/mcb ask`. A line that is only a stop word (`stop`, `halt`, `cancel`, `wait`, `freeze`, `enough`) is handled in code, in the tick it arrives, with no model and no Python. It also drops what the bot was still thinking about.
 
 Any other line goes to the model with the intents as tools. The backend is the bot's `roles.talker` in `bots/<id>/bot.json`, looked up in `config/backends.json`, and any OpenAI-compatible server with tool calling works. The bot's character is `bots/<id>/SOUL.md` and the shared prompt is `prompts/companion-talker-v1.md`. The model is called on a background thread with a deadline, never on the server tick. A tool call runs with the speaker's permissions, so the model cannot do more than the person asking. A reply is at most two lines, and a job started from chat gets a one-line message when it ends.
 
