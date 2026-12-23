@@ -270,6 +270,24 @@ public final class Tactics {
         return after < alone;
     }
 
+    /** The enchantment whose jab pushes the body forward (the mod's LungeLogic). */
+    private static final String LUNGE = "minecraft:lunge";
+
+    /**
+     * Whether to open with a Lunge spear's jab before the swing weapon: the jab hits from past a sword's reach and its push
+     * ends inside it. A player keeps its distance, so closing the gap is worth the swap whenever one swing would not
+     * already kill. A mob walks in by itself, so there the jab must save the swing that the swap's cooldown costs.
+     */
+    static boolean lungeFirst(Weapon spear, Map<String, Integer> spearEnchants, Weapon swing, Map<String, Integer> swingEnchants,
+            Foe foe, double health) {
+        if (spearEnchants.getOrDefault(LUNGE, 0) <= 0) return false;
+        int alone = Weapons.hitsToKill(swing, swingEnchants, foe, health) - 1;
+        if (alone == 0) return false;
+        if ("minecraft:player".equals(foe.type())) return true;
+        double rest = health - Weapons.plainHit(spear, spearEnchants, foe);
+        return (rest <= 0 ? 0 : Weapons.hitsToKill(swing, swingEnchants, foe, rest)) <= alone;
+    }
+
     // --- internals ------------------------------------------------------------------
 
     private static Tactic tac(Style style, boolean crit, boolean sweep) {
@@ -458,13 +476,14 @@ public final class Tactics {
                 return snipePlan(bow, kit);
             }
             case MELEE -> {
-                // The spear's charge opens from range and the best swing weapon takes over up close, when that kills
-                // sooner than the swing weapon alone.
+                // The spear opens from range, with a Lunge jab or its charge, and the best swing weapon takes over up
+                // close, when that beats the swing weapon alone.
                 Weapon spear = best(kit, Kind.SPEAR);
                 double health = Profiles.health(target);
                 Weapon swing = quickest(kit, SWING_KINDS, health);
                 if (swing == null) return spear == null ? null : new Plan(spear.item(), Tactic.LANCE);
-                if (spear != null && chargeFirst(spear, kit.on(spear), swing, kit.on(swing), kit.foe(), health)) {
+                if (spear != null && (lungeFirst(spear, kit.on(spear), swing, kit.on(swing), kit.foe(), health)
+                        || chargeFirst(spear, kit.on(spear), swing, kit.on(swing), kit.foe(), health))) {
                     return new Plan(spear.item(), new Tactic(Style.LANCE, true, true, 0, 0, swing.item(), false));
                 }
                 return new Plan(swing.item(), tac(Style.MELEE, true, true));

@@ -1393,12 +1393,26 @@ Live (`COMBAT_LIFT=lunge`, instance `combat-1`): a level-2 spear against a husk 
 health; a level-3 spear against a husk 3 blocks off held back 8 jabs that would have carried it through, then killed it at full health.
 Those two runs predate the change below; the check's close row now expects the push to be used. Rerun after it: 2 of 2, both husks
 killed in 8 hits at full health (8 lunges from 9 blocks, 1 from 3 blocks, none held).
-There is no choice-layer entry: the technique applies whenever the spear in hand has Lunge; the arena kit `lancer` carries one.
+A lone spear with Lunge always jabs this way. With a sword or axe carried too, see "Lunging in" below.
 
 Arena fights showed the first version withheld jabs from every target: lancer against skirmisher on `crossroads`, 6 fights, 7 lunges
 and 127 held. Holding back is now for creepers only, and the lancer lunges in every fight (1 to 5 times). **It still loses**: 0 of 8 since
 the fix, 0 of 6 before. It lands 1 to 5 hits a fight to the trident's 5 to 8, and has no sidearm. The arena tally now carries
 `lance_<move>` ticks and `charge_hits`, which showed 2 held-charge hits in 4 fights; why the charge rarely lands on a sprinting player is open.
+
+**Lunging in (December 23).** With a swing weapon carried too, a Lunge spear jabs once from past a sword's reach, the push ends beside the
+target, and the swing weapon takes over until the target is 6 blocks off again (`LungeLogic.open`, `Tactics.lungeFirst`; `LungeLogicTest`,
+`TacticsTest`). The shield, which the lance style lowered on every tick, now stays usable once the swing weapon is out.
+Lancer against skirmisher on `crossroads`, 1v1:
+
+| Lancer kit and rule | Wins | Spear used |
+|---|---|---|
+| Spear only (label `p3-lancer`) | 0 of 6 | yes |
+| Sword added, fought with alone (`p4-lancersword`) | 9 of 10 | never |
+| Lunge, then the sword (`p5-lungein`) | 5 of 10 | 8 of 10 fights |
+| The same with the shield fix (`p6-shield`) | 4 of 10 | every fight |
+
+The shield fix did not show in the wins.
 
 ## Glide boost: wind charges thrown behind while gliding (December 22, combat slice 10, sixth part)
 
@@ -1553,3 +1567,6 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   `PoolFightTest` drowns without it. Live, on the arena server: twelve lagoon matches with no drowning damage; in the three
   sword matches of `results/companion/arena/20261223T094833Z.json` MCBot was in the pool in 310 of 645 samples and its head was
   never under for more than 0.8 s. Not seen live: a long bow fight from inside the pool, as in the original match.
+- **A team's rules run in the Java fight (2026-12-23):** `Squad` (`SquadTest`) gives every bot the same call, help for a dying mate, role
+  preferences and the medic's heals; `AttackJob` asks it. Live matches and what they do and do not show are in
+  [TEAM_COORDINATION.md](TEAM_COORDINATION.md): raid ladder 12 matches, 2v2 34, two bots against `vault-raid` won 3 of 3.

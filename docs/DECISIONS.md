@@ -736,7 +736,8 @@ Evidence and tables: [TEAM_COORDINATION.md](TEAM_COORDINATION.md), section 10.
   8.0 waves and dealt 9718 damage a match; the squad 7.33 to 7.5 waves and 7853 to
   8127; the squad with the Qwen captain 7.0 to 8.0 and 6941 to 8716. One bot alone
   cleared 4.0. The differences between the three-bot arms are within a match's spread.
-- **The medic stays out** until a squad matches the solo bots: the user's rule.
+- **The medic stays out** until a squad matches the solo bots: the user's rule. (December 23: with a medic
+  the squad did better than the same kits on their own; see [TEAM_COORDINATION.md](TEAM_COORDINATION.md).)
 - **A squad look is cut short only when a quicker look can change the plan:** a peel,
   a teammate at `PEEL_HEALTH` or less, or, for the medic, a teammate at `REGEN_AT`.
   At `REGEN_AT` for every role nearly every squad fight op was cut to 60 ticks.
@@ -1882,3 +1883,17 @@ A frame, painting, armor stand or minecart is work on its cell, so claims, fetch
 work ([#109](https://github.com/marcmontecalvo/mcb/issues/109)). It goes up last. A painting with another picture than drawn is
 recorded and left: the game draws it at random, and knocking it down until it fits is a loop. A cart seen on its rail
 is done, since it may roll away. A lid, a lit furnace or a hopper's redstone beside a cell is no reason to try again what failed there.
+
+### A team's rules run in the Java fight, spread out by default (December 23)
+
+The squad's rules are back, in `Squad` ([#88](https://github.com/marcmontecalvo/mcb/issues/88)). Three things differ from the Python version because its own raids
+showed them to cost more than they gave: bots spread over the foes unless the captain says otherwise, nobody is held near a leader,
+and a bot learns of a dying mate while it fights instead of ending its fight to look. The medic plays only when a match names the role.
+
+### The lancer lunges in and draws a sword (December 23)
+
+With only a spear it lost all 14 of its duels with the skirmisher, so its kit has an iron sword too. With the sword alone it won 9 of 10
+but never touched the spear. It now opens on a player with one Lunge jab and fights on with the sword: 9 wins in 20. **That is weaker
+than the sword alone, and kept on purpose:** the swap leaves the sword uncharged beside the foe, but the kit exists to show the lunge.
+Against mobs the lunge opens only when it costs no extra swing (`Tactics.lungeFirst`). To fight for the best result instead, drop the
+player exception in that rule.

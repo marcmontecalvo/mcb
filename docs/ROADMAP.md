@@ -109,15 +109,13 @@ edges after wading became a walk.
 | Remaining combat abilities ([design](design/COMBAT_ABILITIES_2026-12-18.md)): the glide boost while chasing, wind jumps in routes | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
 | Enchantments not priced yet: Quick Charge and the other crossbow ones, Punch, Knockback, Infinity, Channeling, Thorns, Respiration, Aqua Affinity | |
 | Night and shelter: the ordered attack check, the raid ladder up to a full wave, a guard job, beds | [#82](https://github.com/marcmontecalvo/mcb/issues/82) |
-| Arena live checks: PvP series, two bodies in PvE, 2v2, team skins | [#86](https://github.com/marcmontecalvo/mcb/issues/86) |
+| Arena: red and blue team skins, and a 2v2 with a person on each side | [#86](https://github.com/marcmontecalvo/mcb/issues/86) |
 | Several bodies live, and signed skins | [#87](https://github.com/marcmontecalvo/mcb/issues/87) |
-| Team coordination measured again now that the squad runs in the mod: raid ladder and 2v2 against `--solo` | [#88](https://github.com/marcmontecalvo/mcb/issues/88) |
 
 Backlog: the arena's team coordinator has no model to talk to, since its model gateway refuses
 connections ([#126](https://github.com/marcmontecalvo/mcb/issues/126)). Bots fight without it.
 
-Raid work beyond that (fight preemption, the medic, `spread` as the swarm default) is parked until a
-fight needs it. Later: a kite for a lone spear against a group, and the bow after a spear charge.
+Later: a kite for a lone spear against a group, and the bow after a spear charge.
 
 ## Companion and chat
 

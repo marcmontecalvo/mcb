@@ -342,7 +342,7 @@ them. Python holds none of the rules: the dashboard and the lobby ask the mod.
 
 - **Store.** `runtime/arena-kits.json`, one file shared by every instance (the supervisor passes
   `-Dmcb.arena.kits=<path>`; without the property the mod keeps `mcb_arena_kits.json` in the world).
-  Written atomically; the ten built-in classes are read-only: fighter, archer, tank, skirmisher, plus the move kits aeronaut (elytra + 64 rockets), breacher (Density/Wind Burst mace + wind charges), diver (Riptide trident), blinker (ender pearls), lancer (Lunge spear) and paladin (fully enchanted diamond set). Kits may carry elytra, firework rockets (max 64), ender pearls (max 16) and the `lunge` enchant.
+  Written atomically; the ten built-in classes are read-only: fighter, archer, tank, skirmisher, plus the move kits aeronaut (elytra + 64 rockets), breacher (Density/Wind Burst mace + wind charges), diver (Riptide trident), blinker (ender pearls), lancer (Lunge spear and an iron sword) and paladin (fully enchanted diamond set). Kits may carry elytra, firework rockets (max 64), ender pearls (max 16) and the `lunge` enchant.
 - **`arena_kits {action, ...}`** (protocol 11). Actions: `list` (`catalog?`, `include_compiled?`), `get`
   (`id`), `catalog`, `check` (`kit`: validates and scores without saving), `create` (`kit`), `update`
   (`id`, `kit`), `delete` (`id`), `duplicate` (`id`, `name`, `new_id?`, `description?`, `tweak?`:

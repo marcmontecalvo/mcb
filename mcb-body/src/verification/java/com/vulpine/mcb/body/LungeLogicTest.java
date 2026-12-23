@@ -56,6 +56,16 @@ public final class LungeLogicTest {
         band = LungeLogic.band(0, 2.5, 4.0);
         check(band[0] == 2.5 && band[1] == 4.0, "no level: the plain band");
 
+        // --- the opener: jab from outside a sword's reach, so the push ends inside it, then the sword has the target
+        check(LungeLogic.open(9.0, false, true, true) == LungeLogic.Open.CLOSE, "far off: run in");
+        check(LungeLogic.open(4.4, false, true, true) == LungeLogic.Open.JAB, "in the spear's reach, past the sword's: jab");
+        check(LungeLogic.open(4.4, false, false, true) == LungeLogic.Open.CLOSE, "spear not charged: keep running in");
+        check(LungeLogic.open(4.4, false, true, false) == LungeLogic.Open.CLOSE, "behind a wall: no jab");
+        check(LungeLogic.open(2.9, false, true, true) == LungeLogic.Open.MELEE, "in the sword's reach already: the sword");
+        check(LungeLogic.open(4.4, true, true, true) == LungeLogic.Open.MELEE, "after the jab the sword keeps the target");
+        check(LungeLogic.open(5.9, true, true, true) == LungeLogic.Open.MELEE, "a step back does not bring the spear out");
+        check(LungeLogic.open(6.1, true, true, true) == LungeLogic.Open.CLOSE, "far out again: the spear again");
+
         System.out.println("LungeLogicTest ok");
     }
 }

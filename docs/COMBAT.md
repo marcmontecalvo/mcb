@@ -70,6 +70,9 @@ The table is `Profiles`.
 An animal is shot when there are arrows. Otherwise the bot picks the weapon that needs the fewest ticks,
 then the one that wears least, and never one about to break.
 
+In "melee", a spear with Lunge carried beside a sword or axe opens the fight: one jab from past a sword's reach carries the bot
+in, then the sword or axe takes over. It does so against players, and against a mob only when that costs no extra swing.
+
 ## Choosing the weapon
 
 Weapons are ranked by what their hit does to this target: base damage, the enchantments that count

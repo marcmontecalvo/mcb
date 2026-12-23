@@ -355,6 +355,39 @@ class TacticsTest {
     }
 
     @Test
+    void aLungeSpearOpensOnAPlayerAndHandsOverToTheSword() {
+        Map<String, Integer> lunge = Map.of(M + "lunge", 3);
+        // a player keeps its distance: the push that closes the gap is worth the swap
+        assertEquals(plan("diamond_spear", Style.LANCE, true, true, 0, 0, "iron_sword"), tactic("player", lancer(lunge)));
+        // without the enchantment the jab pushes nowhere, and the sword is the quicker kill
+        assertEquals(plan("iron_sword", Style.MELEE, true, true, 0, 0, null), tactic("player", lancer(Map.of())));
+    }
+
+    @Test
+    void aLungeSpearOpensOnAMobOnlyWhenItCostsNoSwing() {
+        Map<String, Integer> lunge = Map.of(M + "lunge", 3);
+        var spear = Weapons.of(M + "diamond_spear").orElseThrow();
+        var sword = Weapons.of(M + "iron_sword").orElseThrow();  // 9 a crit
+        Foe husk = Foe.of(M + "husk");
+        double jab = Weapons.plainHit(spear, lunge, husk), swing = Weapons.hit(sword, Map.of(), husk);
+        assertTrue(Tactics.lungeFirst(spear, lunge, sword, Map.of(), husk, 2 * swing + jab));
+        assertFalse(Tactics.lungeFirst(spear, lunge, sword, Map.of(), husk, 2 * swing));
+        assertFalse(Tactics.lungeFirst(spear, Map.of(), sword, Map.of(), husk, 2 * swing + jab));
+    }
+
+    @Test
+    void aFoeOneSwingWouldKillIsNotLungedAt() {
+        var spear = Weapons.of(M + "diamond_spear").orElseThrow();
+        var sword = Weapons.of(M + "iron_sword").orElseThrow();
+        assertFalse(Tactics.lungeFirst(spear, Map.of(M + "lunge", 3), sword, Map.of(), Foe.of(PLAYER), 2.0));
+    }
+
+    private static Inventory lancer(Map<String, Integer> enchantments) {
+        return new Inventory(Map.of(M + "diamond_spear", 1, M + "iron_sword", 1), 10, Map.of(),
+                List.of(stack(0, "diamond_spear", enchantments)));
+    }
+
+    @Test
     void archersAreShotBackWithABowAndArrows() {
         Plan t = tactic("skeleton", inv(16, "bow", "iron_sword"));
         assertEquals(plan("bow", Style.SNIPE, false, true, 8.0, 15.0, "iron_sword"), t);

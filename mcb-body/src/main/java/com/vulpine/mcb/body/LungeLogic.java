@@ -16,8 +16,22 @@ final class LungeLogic {
     static final double END_MIN = 1.0;
     /** The same against a creeper: its swell starts inside about 3 blocks. */
     static final double CREEPER_END_MIN = 3.0;
+    /** A sword's or axe's reach, eye to box: inside it the swing weapon hits already. */
+    static final double SWING_REACH = 3.0;
     /** The band the lone spear holds is never narrower than this. */
     static final double BAND_WIDTH = 0.4;
+
+    /** CLOSE: run in, spear in hand; JAB: lunge now; MELEE: the swing weapon has the target. */
+    enum Open { CLOSE, JAB, MELEE }
+
+    /**
+     * The opener with a swing weapon carried: one jab from past a sword's reach, whose push ends inside it, then the swing
+     * weapon until the target is far out again (LanceLogic.RETURN: a swap waits its cooldown out first).
+     */
+    static Open open(double eye, boolean inMelee, boolean charged, boolean sees) {
+        if (inMelee ? eye < LanceLogic.RETURN : eye < SWING_REACH) return Open.MELEE;
+        return eye <= CombatLogic.JAB_MAX && charged && sees ? Open.JAB : Open.CLOSE;
+    }
 
     record View(double eye, int level, int food, boolean inWater, boolean gliding, boolean riding, boolean creeper) { }
 

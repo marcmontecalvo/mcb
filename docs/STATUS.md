@@ -44,7 +44,9 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 | Mace opener on a wind charge, Wind Burst, elytra dive, Riptide strike, spear Lunge, glide escape, pearl close | Live, `scripts/check-combat-lifts.py` |
 | Enchantments counted in gear and attack choice: Sharpness, Smite, Bane of Arthropods, Breach, Density, Wind Burst, Fire Aspect, Power, Flame, Impaling, the protections, Feather Falling | Tests, and used in live fights |
 | Not counted yet: crossbow enchantments, Punch, Knockback, Infinity, Channeling | Not built |
-| Lancer against skirmisher | Live, and the lancer loses: 0 of 8 |
+| Lancer against skirmisher | Live. Lunges in, then draws a sword: 9 of 20 (0 of 14 with only a spear) |
+| Bots on one team: shared target, help for a dying mate, medic | Live. With a medic it beat the same bots on their own in the raid ladder, without one it did not ([TEAM_COORDINATION.md](TEAM_COORDINATION.md)) |
+| Two against two | Live, 34 fights, none stuck. No proven edge for the team rules |
 | Wither | Live. 8 of 9, then 4 of 4 after the fix |
 | Ender Dragon | One bot won 4 of 4 on the real End island, Hard, kit E (December 23) |
 | Warden, Elder Guardian | Not started |

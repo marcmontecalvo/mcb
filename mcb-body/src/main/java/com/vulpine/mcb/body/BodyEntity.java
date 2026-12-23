@@ -617,7 +617,7 @@ final class BodyEntity {
                     else { lowerShield(player); snipe(player, target, distance); }
                 }
                 case "poke" -> { lowerShield(player); poke(player, target); }
-                case "lance" -> { lowerShield(player); lance(player, target, distance); }
+                case "lance" -> lance(player, target, distance);  // it lowers the shield itself, while the spear is out
                 case "hit_and_back" -> hitAndBack(player, target, distance);
                 case "throw" -> throwTrident(player, target, distance);
                 case "smash" -> smash(player, target);
@@ -1067,6 +1067,12 @@ final class BodyEntity {
             double bodyV = velocity.x * ux + velocity.z * uz;
             double closing = targetStep == null ? 0 : -(targetStep[0] * ux + targetStep[1] * uz);
             boolean using = player.isUsingItem() && player.getUseItem().get(DataComponents.KINETIC_WEAPON) != null;
+            if (tactic.melee() != null && !creeper && LungeLogic.fires(lungeLevel(player, stack), player.getFoodData().getFoodLevel(),
+                    player.isInWater(), player.isFallFlying(), player.isPassenger())) {
+                if (using) player.stopUsingItem();
+                lungeIn(player, target, spear, eye);
+                return;
+            }
             boolean hit = using && dealtNow > 0;
             if (hit) {
                 hits++;
@@ -1088,11 +1094,13 @@ final class BodyEntity {
             if (act.move() == LanceLogic.Move.MELEE || act.move() == LanceLogic.Move.JAB) {
                 if (using) player.stopUsingItem();
                 if (act.move() == LanceLogic.Move.JAB) {
+                    lowerShield(player);
                     poke(player, target, spear, LanceLogic.JAB_KEEP_MIN, LanceLogic.JAB_KEEP_MAX);
                 }
                 else melee(player, target, tactic.melee());
                 return;
             }
+            lowerShield(player);
             air = null;
             holdWeapon(player, spear);
             switch (act.use()) {
@@ -1115,6 +1123,28 @@ final class BodyEntity {
                 }
                 case HOLD, FLEE, MELEE, JAB -> { }
             }
+            if (eye <= LanceLogic.FAR + 1) noPathSince = -1;
+        }
+
+        /**
+         * A Lunge spear with a swing weapon carried (LungeLogic.open): run in with the spear, jab from past a sword's reach
+         * so the push ends beside the target, and fight on with the swing weapon.
+         */
+        private void lungeIn(ServerPlayer player, LivingEntity target, String spear, double eye) {
+            var held = player.getMainHandItem();
+            boolean charged = BuiltInRegistries.ITEM.getKey(held.getItem()).toString().equals(spear)
+                    && !player.cannotAttackWithItem(held, 5) && player.getAttackStrengthScale(0.5f) > CombatLogic.STRONG;
+            var open = LungeLogic.open(eye, lanceMelee, charged, player.hasLineOfSight(target));
+            lanceMelee = open != LungeLogic.Open.CLOSE;
+            lanceMoves.merge("lunge_" + open.name().toLowerCase(), 1, Integer::sum);
+            if (open == LungeLogic.Open.MELEE) { melee(player, target, tactic.melee()); return; }
+            lowerShield(player);
+            air = null;
+            if (open == LungeLogic.Open.JAB) { poke(player, target, spear, LanceLogic.JAB_KEEP_MIN, LanceLogic.JAB_KEEP_MAX); return; }
+            holdWeapon(player, spear);
+            aim(player, target);
+            approach(player, target);
+            sprint = true;
             if (eye <= LanceLogic.FAR + 1) noPathSince = -1;
         }
 
