@@ -513,7 +513,7 @@ mixed, up to 8 a team). Built, **live check pending**.
 
 - **Names.** The first bot is `MCBot` (fleet id `default`); the others are `MCBot2` … `MCBot99`
   (ids `mcbot2` …). `mclab.companion_names` holds the mapping (`bot_id_for`, `bot_name_for`,
-  `bot_id_for_name`, `is_bot_name`); it imports nothing heavy, so the dashboard and `play_runs`
+  `bot_id_for_name`); it imports nothing heavy, so the dashboard and `play_runs`
   can use it. A roster name matching `MCBot` or `MCBot<N>` is a bot.
 - **Renaming.** Any bot can be renamed (`BotNames`, the arena instance's
   `runtime/instances/arena/bot-names.json`, id -> name; only renamed slots are listed). Its id,

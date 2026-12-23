@@ -9,9 +9,9 @@ refusals) for the fleet, coordinator and API tests to run against it.
 from __future__ import annotations
 
 from mclab import jobs_client
-from mclab.companion_intents import STRATEGY_MODES
 from mclab.jobs_client import JobError
 
+STRATEGY_MODES = ("stack", "spread", "kite")
 DEFAULT_STRATEGY = {"mode": "spread", "focus": None, "leader": None}
 
 
