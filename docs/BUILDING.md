@@ -29,7 +29,8 @@ layers deep and a quarter of the blocks, the converter leaves it out (`src/mclab
 `minecraft:structure_void`, "what is there stays", and both builders neither dig nor place there, nor does the site preparation
 level them. `--ground keep` builds the ground too, for a design whose terrain is part of it; `--ground leave` leaves out a thinner
 layer as well. What stays in the template: everything built, stone walls standing on the ground, ponds the build lines, the air in
-and close round the build (cellars are dug), and ground above the surface that something built stands on.
+and close round the build (cellars are dug), and ground above the surface that something built stands on. The hill's trees go with it,
+unless something built touches them, and so do its closed caves and the skin of slopes below the surface.
 
 The build file then says which layer the surface is in (`ground`). Set the origin so that this layer is level with the ground there:
 origin y = height of the top ground block - `ground`. The ground has to be as deep as the cellars; the dome's go 14 layers down.

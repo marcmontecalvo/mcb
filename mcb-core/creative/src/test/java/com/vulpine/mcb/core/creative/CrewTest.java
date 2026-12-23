@@ -97,6 +97,26 @@ class CrewTest {
         return ticks;
     }
 
+    /** The way in is dug once: closing it after every block took a dig for each. */
+    @Test
+    void aBuriedRoomIsHollowedInOneVisit() {
+        Box room = Box.of(new Cell(20, 2, 20), new Cell(24, 3, 23));
+        world.fill(Box.of(new Cell(14, 1, 14), new Cell(30, 9, 30)), STONE);
+        want(room, "minecraft:air");
+        targets.put(new Cell(22, 2, 21), "minecraft:torch");
+        targets.put(new Cell(60, 1, 20), STONE); // a wide site
+        world.fill(Box.of(new Cell(41, 0, 0), new Cell(64, 0, 40)), "minecraft:dirt");
+        crew(2);
+        start();
+        run(3_000);
+        assertBuilt();
+        assertEquals(STONE, world.state(new Cell(22, 5, 21)));
+        @SuppressWarnings("unchecked")
+        int broken = ((Map<String, Map<String, Object>>) job.snapshot().get("bodies")).values().stream()
+                .mapToInt(b -> (int) b.get("broken")).sum();
+        assertTrue(broken < 40 + 30, () -> "broke " + broken + " blocks for a room of 40");
+    }
+
     @Test
     void oneBodyIsTheMeasure() {
         assertTrue(solidBlock(1) < 2_200);

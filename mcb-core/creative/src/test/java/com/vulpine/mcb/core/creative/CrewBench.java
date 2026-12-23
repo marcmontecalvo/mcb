@@ -26,7 +26,7 @@ import java.util.TreeMap;
  * How fast crews of different sizes build a large plan, and what each tick costs. Not a test: run it with
  * {@code :creative:crewBench -Pplan=<file> -Pcrews=1,2,5,10 -Pticks=3000}. {@code -Pleft=<file>} starts with all built
  * but the cells listed there, and is written with what is left when the file is not there yet: so the end of a long
- * build can be looked at by itself. {@code -Dbench.out=<file>} writes what is left at the end to another file.
+ * build can be looked at by itself. {@code -Dbench.out=<file>} writes what is left at the end to another file, and every 10,000 ticks.
  */
 final class CrewBench {
     private CrewBench() {
@@ -106,6 +106,12 @@ final class CrewBench {
         }
     }
 
+    private static void keep(Path out, Map<Cell, String> targets, SimWorld world, CreativeBuildJob job) {
+        write(out, Halves.mend(targets).entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey())))
+                .map(e -> name(e.getKey()) + " " + world.state(e.getKey())).toList());
+        job.saved().ifPresent(saved -> save(Path.of(out + ".done"), saved.progress()));
+    }
+
     @SuppressWarnings("unchecked")
     private static String run(Map<Cell, String> targets, Map<Cell, CellData> data, int bodies, int limit, Path left) {
         SimWorld world = SimWorld.sparse().rest(c -> c.y() < 63 ? "minecraft:dirt"
@@ -133,6 +139,7 @@ final class CrewBench {
         }
         world.listen(job.changes());
         sim.start(job);
+        Path out = System.getProperty("bench.out") != null ? Path.of(System.getProperty("bench.out")) : left;
         long[] took = new long[limit];
         Map<String, Integer> doing = new TreeMap<>();
         int ticks = 0;
@@ -147,9 +154,13 @@ final class CrewBench {
             if (Boolean.getBoolean("bench.bodies") && ticks % 100 == 0) {
                 System.out.println("AT " + ticks + " " + job.snapshot());
             }
+            if (ticks % 10_000 == 9_999 && out != null && !out.equals(left)) {
+                keep(out, targets, world, job);
+            }
             if (ticks % 1000 == 0) {
                 Map<String, Object> now = job.snapshot();
-                System.out.println("x" + bodies + " " + ticks + " done " + now.get("done") + " pending " + now.get("pending") + " " + doing);
+                System.out.println("x" + bodies + " " + ticks + " done " + now.get("done") + " pending " + now.get("pending") + " " + doing
+                        + " " + job.waits());
                 doing.clear();
             }
             if (ticks % 20 == 0) {
@@ -157,11 +168,8 @@ final class CrewBench {
                         .forEach(b -> doing.merge(b.get("state").toString().split(" ")[0], 1, Integer::sum));
             }
         }
-        Path out = System.getProperty("bench.out") != null ? Path.of(System.getProperty("bench.out")) : left;
         if (out != null && !(out.equals(left) && Files.exists(left))) {
-            write(out, Halves.mend(targets).entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey())))
-                    .map(e -> name(e.getKey()) + " " + world.state(e.getKey())).toList());
-            job.saved().ifPresent(saved -> save(Path.of(out + ".done"), saved.progress()));
+            keep(out, targets, world, job);
         }
         Halves.mend(targets).entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey()))).limit(40)
                 .forEach(e -> System.out.println("LEFT " + name(e.getKey()) + " " + e.getValue() + " has " + world.state(e.getKey())

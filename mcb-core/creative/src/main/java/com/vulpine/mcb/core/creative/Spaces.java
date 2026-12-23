@@ -445,6 +445,14 @@ final class Spaces {
         return Optional.empty();
     }
 
+    /** The section a cell is in and all that touch it. */
+    static List<Cell> around(Cell cell) {
+        Cell section = sectionOf(cell);
+        List<Cell> out = new ArrayList<>();
+        Box.of(section, section).grow(1).forEach(out::add);
+        return out;
+    }
+
     /** The section of a room and the six beside it. */
     static List<Cell> round(Room room) {
         List<Cell> out = new ArrayList<>(List.of(room.section));
