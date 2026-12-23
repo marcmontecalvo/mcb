@@ -45,4 +45,6 @@
 | **Body ops & scaffolding** | [docs/BODY_ACTION_OPS.md](docs/BODY_ACTION_OPS.md), [docs/SCAFFOLDING.md](docs/SCAFFOLDING.md) |
 | **Where the migration resumes** | [docs/migration/PLAN_2026-12-19.md](docs/migration/PLAN_2026-12-19.md) |
 | **Building** (phases, crew, materials) **and gathering** (work pool, deposits, owner's rules) | [docs/BUILDING.md](docs/BUILDING.md), [docs/GATHERING.md](docs/GATHERING.md) |
+| **Combat and arena** (who decides what, weapons, shields, escapes; arena runtime, layouts, teams) | [docs/COMBAT.md](docs/COMBAT.md), [docs/ARENA_RUNTIME.md](docs/ARENA_RUNTIME.md), [docs/ARENAS.md](docs/ARENAS.md), [docs/TEAM_COORDINATION.md](docs/TEAM_COORDINATION.md) |
+| **Unit APIs** (signatures and contracts per `mcb-core` unit) | `mcb-core/<unit>/API.md` |
 | **Companion MCP server** (`mclab.mcb_mcp`) | `.mcp.json` (`mcb-fleet`, play instance; needs the companion host up via `mcplay server start`). Per-bot `--claim-chat` variant in `.mcp.json.example`; skill `mcb-companion` |

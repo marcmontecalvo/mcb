@@ -111,6 +111,9 @@ edges after wading became a walk.
 | Several bodies live, and signed skins | [#87](https://github.com/marcmontecalvo/mcb/issues/87) |
 | Team coordination measured again now that the squad runs in the mod: raid ladder and 2v2 against `--solo` | [#88](https://github.com/marcmontecalvo/mcb/issues/88) |
 
+Backlog: the arena's team coordinator has no model to talk to, since its model gateway refuses
+connections ([#126](https://github.com/marcmontecalvo/mcb/issues/126)). Bots fight without it.
+
 Raid work beyond that (fight preemption, the medic, `spread` as the swarm default) is parked until a
 fight needs it. Later: a kite for a lone spear against a group, the bow after a spear charge, and
 reading the dragon's perch so it can be hit in melee.
