@@ -113,12 +113,17 @@ public final class BossPlan {
 
     /** The same stand, turned about the pillar until it is off the exit portal and out of every crystal's blast. */
     public static double[] crystalStand(double x, double y, double z, double bodyY, List<double[]> crystals) {
+        double out = Math.hypot(x, z);
+        if (out < 1) return standToward(x, y, z, 1, 0, bodyY, List.of());
+        return standToward(x, y, z, -x / out, -z / out, bodyY, crystals);
+    }
+
+    /** The stand for a crystal on the side the unit vector (ux, uz) points to. */
+    static double[] standToward(double x, double y, double z, double ux, double uz, double bodyY, List<double[]> crystals) {
         double up = y - bodyY;
         double back = Math.sqrt(Math.max(0, CRYSTAL_SHOT * CRYSTAL_SHOT - up * up));
         back = Math.max(CRYSTAL_BACK_MIN, Math.min(CRYSTAL_BACK_MAX, back));
-        double out = Math.hypot(x, z);
-        if (out < 1) return new double[] {x + back, z};
-        return around(x, z, -x / out, -z / out, back, bodyY, crystals);
+        return around(x, z, ux, uz, back, bodyY, crystals);
     }
 
     /** Whether an end crystal going off this far away hurts the body. */

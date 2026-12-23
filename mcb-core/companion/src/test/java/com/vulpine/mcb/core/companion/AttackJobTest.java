@@ -973,6 +973,96 @@ class AttackJobTest {
         assertEquals(List.of("d1"), orders().stream().map(FightOrder::entity).toList());
     }
 
+    private static final String PICK = M + "iron_pickaxe", COBBLE = M + "cobblestone";
+
+    /** A crystal on a pillar at (12, 80, -40) with iron bars all round it, and a body that can build up to it. */
+    private Map<String, Object> cagedCrystal(Inventory carried) {
+        Map<String, Object> payload = dragonOrder(45);
+        bot.inventory(carried);
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dz = -2; dz <= 2; dz++) {
+                for (int y = 79; y <= 82; y++) {
+                    if (Math.abs(dx) == 2 || Math.abs(dz) == 2 || y == 82) rig.world.set(new Cell(12 + dx, y, -40 + dz), M + "iron_bars");
+                }
+            }
+        }
+        rig.seen.add(new Entity("caged", M + "end_crystal", 12.5, 80, -39.5, 2, 2, null, false, false, Set.of(), null, Armor.NONE,
+            Entity.HEALTH_UNKNOWN));
+        return payload;
+    }
+
+    private static Inventory climber() {
+        return new Inventory(Map.of(SWORD, 1, BOW, 1, ARROW, 64, PICK, 1, COBBLE, 64), 20, Map.of(), List.of(
+            new Inventory.Stack(0, SWORD, 1), new Inventory.Stack(1, BOW, 1), new Inventory.Stack(2, ARROW, 64),
+            new Inventory.Stack(3, PICK, 1), new Inventory.Stack(4, COBBLE, 64)));
+    }
+
+    /** Climbs, digs and walks work (or the climbs do not); returns the order things were done in. */
+    private List<String> openTheCage(Map<String, Object> payload, boolean climbs) {
+        List<String> done = new ArrayList<>();
+        bot.onCall(call -> {
+            ActionHandle h = call.handle();
+            switch (call.op()) {
+                case "goTo" -> {
+                    if (call.args().getFirst() instanceof Goal.StandOn up) {
+                        done.add("climb");
+                        Cell to = up.cells().first();
+                        assertEquals(new Cell(12, 79, -37), to, "beside the pillar, toward the island's middle");
+                        if (climbs) bot.pose(new Pose(to.x() + 0.5, to.y(), to.z() + 0.5, 0, 0, true));
+                        if (climbs) h.done("arrived"); else h.fail("no_path", "no way");
+                        return;
+                    }
+                    Cell to = ((Goal.Near) call.args().getFirst()).centre();
+                    done.add("walk");
+                    bot.pose(new Pose(to.x() + 0.5, 64, to.z() + 0.5, 0, 0, true));
+                    h.done("arrived");
+                }
+                case "breakBlock" -> {
+                    Cell bars = (Cell) call.args().getFirst();
+                    done.add("break " + bars.y());
+                    rig.world.set(bars, M + "air");
+                    h.done("");
+                }
+                case "fight" -> {
+                    FightOrder order = (FightOrder) call.args().getFirst();
+                    done.add("shoot " + order.entity());
+                    if (order.entity().equals("caged")) {
+                        Pose p = bot.pose();
+                        assertFalse(BossPlan.inBlast(Math.sqrt(Math.pow(p.x() - 12.5, 2) + Math.pow(p.y() - 80, 2) + Math.pow(p.z() + 39.5, 2))));
+                        assertEquals(12.5, p.x(), 1.0, "straight out from the gap");
+                    }
+                    h.done("", kill().report());
+                }
+                default -> { }
+            }
+        });
+        run(payload);
+        return done;
+    }
+
+    @Test
+    void aCrystalBehindBarsIsBuiltUpToOpenedAndShotFromTheGround() {
+        assertEquals(List.of("climb", "break 79", "break 80", "break 81", "walk", "shoot caged", "shoot d1"),
+            openTheCage(cagedCrystal(climber()), true));
+    }
+
+    @Test
+    void aCrystalAnArrowReachesIsShotBeforeTheOneBehindBars() {
+        Map<String, Object> payload = cagedCrystal(climber());
+        rig.seen.add(crystal("open", 30, 64));
+        assertEquals(List.of("shoot open", "climb"), openTheCage(payload, true).subList(0, 2));
+    }
+
+    @Test
+    void aCageTheBodyCannotClimbToIsLeftAfterTheSecondTry() {
+        assertEquals(List.of("climb", "climb", "shoot d1"), openTheCage(cagedCrystal(climber()), false));
+    }
+
+    @Test
+    void withoutAPickaxeOrBlocksTheCrystalBehindBarsIsLeftAloneAndNoArrowIsWasted() {
+        assertEquals(List.of("shoot d1"), openTheCage(cagedCrystal(bowAndSword()), true));
+    }
+
     @Test
     void aCrystalBeyondBowRangeIsWalkedTowardOnceAndNotForEver() {
         Map<String, Object> payload = dragonOrder(80);

@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.combat.BossPlan;
+import com.vulpine.mcb.core.combat.CrystalCage;
 import com.vulpine.mcb.core.combat.Burrow;
 import com.vulpine.mcb.core.combat.DefensePolicy;
 import com.vulpine.mcb.core.combat.Directive;
@@ -56,6 +57,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -121,7 +123,7 @@ public final class AttackJob implements Job {
     /** What the planner knows of blocks, shared by every fight. */
     private static final Burrow.Knowledge KNOWLEDGE = Burrow.Knowledge.vanilla();
 
-    private enum Pending { USE, WALK, FIGHT, HOP }
+    private enum Pending { USE, WALK, FIGHT, HOP, CLIMB, DIG }
 
     private final String id;
     private final JobContext context;
@@ -156,6 +158,15 @@ public final class AttackJob implements Job {
     private final Set<String> crystalStands = new HashSet<>();
     /** End crystals the body stood in the blast of and walked away from (once each). */
     private final Set<String> crystalsCleared = new HashSet<>();
+    /** End crystals behind iron bars, by uuid, kept once seen: a cage with one side broken open is still climbed down from. */
+    private final Map<String, Caged> cages = new HashMap<>();
+    /** The cage being climbed to or dug into, while that action runs. */
+    private Caged caged;
+    /** Climbs and bars that failed before a caged crystal is left alone. */
+    private static final int CAGE_TRIES = 2;
+    /** Climbs to one cage in all, those a hit knocked the body off again included. */
+    private static final int CAGE_CLIMBS = 4;
+    private static final String IRON_BARS = "minecraft:iron_bars";
     /** A recovering body rejoins a boss fight once it is back to this fraction of its health. */
     private static final double BOSS_REJOIN = 0.75;
 
@@ -198,6 +209,19 @@ public final class AttackJob implements Job {
 
     /** What the fight in flight is, for what is done with its report. */
     private record Plan(Victim found, String weapon, FightOrder order, double distance, int floor, int base, String style) {}
+
+    /** A caged crystal: where its climb began, and what went wrong so far. */
+    private static final class Caged {
+        final CrystalCage cage;
+        final double groundY;
+        int failed;
+        int climbs;
+
+        Caged(CrystalCage cage, double groundY) {
+            this.cage = cage;
+            this.groundY = groundY;
+        }
+    }
 
     private AttackJob(JobRequest request, JobContext context, Players players, TeamBook team, Arenas arenas,
             Supplier<List<Person>> roster, ItemFacts facts, Function<String, DefensePolicy> policy) {
@@ -279,7 +303,7 @@ public final class AttackJob implements Job {
      * The body died; the leave follows. What it was doing has failed with the death, so that end is told first (a fight's
      * step, a heal's step), and then the death itself as a {@code died} step: what killed it ({@code killed_by}, null when
      * nothing is known) and what it was {@code during} ({@code fight}, {@code drink}, {@code throw}, {@code eat},
-     * {@code walk}, or {@code wait} with nothing in hand). A fight step that already names the killer tells the death on
+     * {@code walk}, {@code climb}, {@code dig}, or {@code wait} with nothing in hand). A fight step that already names the killer tells the death on
      * its own.
      */
     @Override
@@ -305,7 +329,7 @@ public final class AttackJob implements Job {
                     String named = recordFightStep(was, done).details().killedBy();
                     told = named != null && !named.isEmpty();
                 }
-                case WALK, HOP -> { }
+                case WALK, HOP, CLIMB, DIG -> { }
             }
         }
         if (!told) {
@@ -337,6 +361,7 @@ public final class AttackJob implements Job {
         pending = null;
         kind = null;
         fight = null;
+        caged = null;
         wallCancelled = false;
         waitingStage = false;
         waitUntil = 0;
@@ -623,21 +648,36 @@ public final class AttackJob implements Job {
     /**
      * Shoots the nearest end crystal still worth an arrow whose blast cannot reach the body, for they heal the dragon;
      * one out of bow range, or that no arrow reached, is first walked to its stand, once. With only crystals beside the
-     * body left it walks clear of the nearest, once, and never shoots one from inside its blast. False with none to deal
-     * with.
+     * body left it walks clear of the nearest, once, and never shoots one from inside its blast. A crystal behind bars comes
+     * last: the body builds up to it, breaks one side open and shoots it from the ground. False with none to deal with.
      */
     private boolean snipeCrystal(List<Entity> seen, Point here, Inventory inventory, int floor, int base, Directive directive,
                                  Cell anchor, Integer leash) {
         Entity nearest = null;
         Entity beside = null;
+        Entity opened = null;
+        Entity barred = null;
         double distance = Double.MAX_VALUE;
         double besideDistance = Double.MAX_VALUE;
+        double barredDistance = Double.MAX_VALUE;
         List<double[]> crystals = new ArrayList<>();
         for (Entity e : seen) {
             if (!BossPlan.END_CRYSTAL.equals(e.type())) continue;
             crystals.add(new double[] {e.x(), e.y(), e.z()});
             if (crystalTries.getOrDefault(e.uuid(), 0) >= CRYSTAL_TRIES) continue;
             double away = here.dist(new Point(e.x(), e.y(), e.z()));
+            Caged cage = cageOf(e, here);
+            if (cage != null && !cage.cage.open(context.world())) {
+                if (away < barredDistance && cage.failed < CAGE_TRIES && cage.climbs < CAGE_CLIMBS && canOpen(cage, here, inventory)) {
+                    barred = e;
+                    barredDistance = away;
+                }
+                continue;
+            }
+            if (cage != null && !crystalStands.contains(e.uuid())) {
+                opened = e;
+                continue;
+            }
             if (BossPlan.inBlast(away)) {
                 if (away < besideDistance && !crystalsCleared.contains(e.uuid())) {
                     beside = e;
@@ -649,9 +689,21 @@ public final class AttackJob implements Job {
             nearest = e;
             distance = away;
         }
-        if (nearest == null && beside == null) return false;
+        if (nearest == null && beside == null && opened == null && barred == null) return false;
         Tactics.Plan shot = Tactics.rangedTactic(BossPlan.END_CRYSTAL, inventory, Tactics.loyal(inventory)).orElse(null);
         if (shot == null) return false;
+        if (opened != null) {
+            Caged cage = cages.get(opened.uuid());
+            crystalStands.add(opened.uuid());
+            detail = "walking to where the opened end crystal can be shot";
+            Point ground = new Point(here.x(), cage.groundY, here.z());
+            approach(crystalGround(cage.cage.stand(cage.groundY, crystals), ground), RETRY_WALK_RADIUS, false);
+            return true;
+        }
+        if (nearest == null && beside == null) {
+            openCage(cages.get(barred.uuid()));
+            return true;
+        }
         if (nearest == null) {
             crystalsCleared.add(beside.uuid());
             detail = String.format(Locale.ROOT, "walking clear of an end crystal, %.0f blocks away", besideDistance);
@@ -674,6 +726,41 @@ public final class AttackJob implements Job {
         fight = new Plan(crystal, shot.weapon(), order, distance, floor, base, shot.tactic().style().name().toLowerCase(Locale.ROOT));
         hold(body.fight(order), Pending.FIGHT);
         return true;
+    }
+
+    /** The cage round this crystal, remembered from when it was whole; null for one arrows reach. */
+    private Caged cageOf(Entity crystal, Point here) {
+        Caged known = cages.get(crystal.uuid());
+        if (known != null) return known;
+        CrystalCage cage = CrystalCage.around(context.world(), crystal.x(), crystal.y(), crystal.z());
+        if (cage == null) return null;
+        Caged found = new Caged(cage, here.y());
+        cages.put(crystal.uuid(), found);
+        return found;
+    }
+
+    /** Whether the body carries a tool that breaks the bars and the blocks to build up to them. */
+    private boolean canOpen(Caged cage, Point here, Inventory inventory) {
+        if (KNOWLEDGE.blocks().bestTool(IRON_BARS, inventory) == null) return false;
+        int blocks = 0;
+        for (Map.Entry<String, Integer> held : inventory.counts().entrySet()) {
+            if (KNOWLEDGE.blocks().foothold(held.getKey())) blocks += held.getValue();
+        }
+        return blocks >= cage.cage.perch().y() - (int) Math.floor(here.y());
+    }
+
+    /** One step at a caged crystal: up to the bars, or, up there, the next of them broken. */
+    private void openCage(Caged cage) {
+        caged = cage;
+        Pose pose = body.pose();
+        if (pose.onGround() && feet(new Point(pose.x(), pose.y() + 1e-6, pose.z())).equals(cage.cage.perch())) {
+            detail = "breaking the bars round an end crystal";
+            hold(body.breakBlock(cage.cage.nextBars(context.world())), Pending.DIG);
+            return;
+        }
+        cage.climbs++;
+        detail = "building up to an end crystal behind bars";
+        hold(body.goTo(new Goal.StandOn(new TreeSet<>(Set.of(cage.cage.perch()))), rules), Pending.CLIMB);
     }
 
     /** The ground at {x, z}: the End's island is a hill, and at the body's own height a stand may be inside the stone. */
@@ -810,6 +897,16 @@ public final class AttackJob implements Job {
                 owed = 0;
             }
             case FIGHT -> fought(done);
+            case CLIMB, DIG -> {
+                boolean ok = done.status() == Action.Status.DONE;
+                if (!ok) caged.failed++;
+                caged = null;
+                Map<String, Object> step = new LinkedHashMap<>();
+                step.put("action", what == Pending.CLIMB ? "crystal_climb" : "crystal_bars");
+                step.put("ok", ok);
+                step.put("reason", ok || done.reason() == null ? "" : done.reason());
+                step(step);
+            }
             case HOP -> {
                 // a refused or lost hop is walked from here; the pearl is not thrown at again at once
                 boolean hopped = done.status() == Action.Status.DONE;
