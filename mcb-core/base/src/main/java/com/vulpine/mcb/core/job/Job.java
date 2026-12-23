@@ -59,6 +59,9 @@ public interface Job {
     /** False while the job fights for this body itself (an attack in an arena): the guard stands down. */
     default boolean guarded(String bodyId) { return true; }
 
+    /** The job sees to this body's hunger itself; else the guard layer has it eat what it carries. */
+    default boolean feeds(String bodyId) { return false; }
+
     /** What this body guards for the job besides itself: the self-defence fights what threatens it too. */
     default Optional<Ward> ward(String bodyId) { return Optional.empty(); }
 

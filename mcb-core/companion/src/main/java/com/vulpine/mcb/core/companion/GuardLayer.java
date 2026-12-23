@@ -104,6 +104,7 @@ public final class GuardLayer {
     private final Map<String, Body> present = new HashMap<>();
     /** Null: the bodies stay up at night. */
     private Sleeper sleeper;
+    private final Meals meals;
     private long now;
 
     public GuardLayer(JobHub hub, Function<Body, WorldFeed> feeds, Supplier<List<Person>> roster, ItemFacts facts,
@@ -116,6 +117,7 @@ public final class GuardLayer {
         this.bases = Objects.requireNonNull(bases, "bases");
         this.sky = Objects.requireNonNull(sky, "sky");
         this.events = Objects.requireNonNull(events, "events");
+        this.meals = new Meals(hub, facts);
     }
 
     /** From now on a body with nothing to fear goes to bed at night ({@link Sleeper}). */
@@ -162,6 +164,7 @@ public final class GuardLayer {
     /** The operator's stop: ends a defence in progress and lets the body rest. Nothing to stop is no rest. */
     public void stop(String bodyId, long tick) {
         if (sleeper != null) sleeper.stop(bodyId);
+        meals.drop(bodyId);
         State s = states.get(bodyId);
         if (s == null || !s.defending) return;
         s.defender.cancel();
@@ -198,6 +201,7 @@ public final class GuardLayer {
         s.body = null;
         s.defender = null;
         if (sleeper != null) sleeper.gone(id);
+        meals.gone(id);
     }
 
     private void defend(Body body, State s, long tick) {
@@ -236,10 +240,12 @@ public final class GuardLayer {
         GuardAction next = decide(body, s, tick);
         if (next.kind() == Kind.NONE) {
             s.defender.forgetDefence();
+            if (!sleeping(id) && meals.tick(body, tick)) return;
             if (sleeper != null) sleeper.tick(body, tick);
             return;
         }
         if (sleeper != null) sleeper.wake(id, "threat");
+        meals.drop(id);
         if (job.isPresent()) {
             if (!hub.suspend(id, "defending")) return;
         } else {
@@ -400,12 +406,12 @@ public final class GuardLayer {
         return out;
     }
 
-    /** The other bodies near that hold nothing to fight with; what a person holds is not known. */
+    /** The other bodies near that hold nothing to fight with or are at their health floor; a person's bag is not known. */
     private Set<String> helpless(List<Entity> near) {
         Set<String> out = new HashSet<>();
         for (Entity e : near) {
             Body mate = e.bodyId() == null ? null : present.get(e.bodyId());
-            if (mate != null && !Tactics.armed(mate.inventory())) out.add(e.uuid());
+            if (mate != null && (!Tactics.armed(mate.inventory()) || mate.vitals().health() <= policy(mate.id()).floorHealth())) out.add(e.uuid());
         }
         return out;
     }

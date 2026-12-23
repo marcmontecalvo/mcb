@@ -92,7 +92,7 @@ public final class Guard {
      * @param glide wings and sky for a glide-boost escape ({@link Glides}); {@link Glides.Setup#NONE} for none
      * @param fought uuids lately fought: one that makes more foes while it lives (an evoker) is not let go at the threat radius
      * @param ward what the body guards besides itself, or null
-     * @param helpless uuids of the players that hold nothing to fight with: no one to stay with
+     * @param helpless uuids of the players that hold nothing to fight with, or are badly hurt themselves: no one to stay with
      */
     public record Situation(Vitals vitals, Point position, List<Sighting> seen, Inventory inventory, String name, Point base,
                             List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,

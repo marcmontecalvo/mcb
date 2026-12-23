@@ -277,6 +277,15 @@ public final class JobHub {
         return guarded[0];
     }
 
+    /** The body's job sees to its hunger ({@link Job#feeds}); false for a body in no job. */
+    public boolean feeds(String bodyId) {
+        Entry entry = entryOf(bodyId);
+        if (entry == null) return false;
+        boolean[] feeds = {false};
+        run(entry, "feeds", () -> feeds[0] = entry.job.feeds(bodyId));
+        return feeds[0];
+    }
+
     /** What the body guards besides itself ({@link Job#ward}); empty for a body in no job. */
     public Optional<Ward> ward(String bodyId) {
         Entry entry = entryOf(bodyId);

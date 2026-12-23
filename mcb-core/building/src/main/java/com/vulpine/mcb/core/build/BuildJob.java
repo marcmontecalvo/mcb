@@ -353,6 +353,9 @@ public final class BuildJob implements Job {
         end(JobStatus.CANCELLED, "cancelled");
     }
 
+    /** Each worker eats at its own break, and looks for food when it has none ({@code Consumables}). */
+    @Override public boolean feeds(String bodyId) { return true; }
+
     @Override
     public void tick(long tick) {
         if (status.terminal()) return;

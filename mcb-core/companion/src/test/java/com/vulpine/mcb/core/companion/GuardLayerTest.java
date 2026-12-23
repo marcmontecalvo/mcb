@@ -43,7 +43,7 @@ class GuardLayerTest {
     }
 
     /** A job that fights for its bodies itself, as an arena attack does. */
-    static final class ArenaJob implements Job {
+    static class ArenaJob implements Job {
         @Override public String id() { return "arena"; }
         @Override public String kind() { return "attack"; }
         @Override public void tick(long tick) { }
@@ -159,9 +159,77 @@ class GuardLayerTest {
         assertEquals("regroup", first("bot").get("action"));
     }
 
+    /** Live: hurt, one ran for help to another at 4 health, and died beside it. */
+    @Test
+    void aHurtBodyDoesNotStayWithOneAsHurt() {
+        bot.vitals(new Vitals(4, 20, 20, 5));
+        ScriptedBody mate = rig.body("mate", 3.5).inventory(new Inventory(Map.of(SWORD, 1), 30));
+        mate.vitals(new Vitals(4, 20, 20, 5));
+        beside();
+        assertFalse("regroup".equals(first("bot").get("action")), first("bot").toString());
+    }
+
+    // --- meals: the old session's _recover, for a job that does not feed its bodies
+
+    private static final String BEEF = M + "cooked_beef";
+
+    @Test
+    void aHurtWalkerEatsUntilItHealsAndWalksOn() {
+        bot.inventory(new Inventory(Map.of(BEEF, 3), 30)).vitals(new Vitals(9, 20, 16, 0));
+        walk();
+        tick(2);
+        assertEquals("eat", bot.calls().getLast().op());
+        assertEquals(List.of(BEEF), bot.calls().getLast().args());
+        assertTrue(rig.hub.suspended("bot"));
+        bot.vitals(new Vitals(9, 20, 20, 5));
+        bot.calls().getLast().handle().done("");
+        tick(2);
+        assertFalse(rig.hub.suspended("bot"));
+        assertEquals("goTo", bot.calls().getLast().op());
+    }
+
+    @Test
+    void aFedOrHealthyBodyDoesNotEat() {
+        bot.inventory(new Inventory(Map.of(BEEF, 3), 30)).vitals(new Vitals(9, 20, 18, 0));
+        tick(2);
+        bot.vitals(new Vitals(20, 20, 15, 0));
+        tick(2);
+        assertTrue(bot.calls().isEmpty());
+        bot.vitals(new Vitals(20, 20, 14, 0));
+        tick(1);
+        assertEquals("eat", bot.calls().getLast().op());
+    }
+
+    @Test
+    void aThreatEndsTheMeal() {
+        bot.inventory(new Inventory(Map.of(BEEF, 3, SWORD, 1), 30)).vitals(new Vitals(9, 20, 16, 0));
+        walk();
+        tick(2);
+        assertEquals("eat", bot.calls().getLast().op());
+        zombie(6.5);
+        tick(1);
+        assertEquals("fight", last("defense").data().get("action"));
+        tick(5);
+        assertEquals("clear", last("defense_end").data().get("end"));
+    }
+
+    @Test
+    void aJobThatFeedsItsBodiesIsNotInterrupted() {
+        bot.inventory(new Inventory(Map.of(BEEF, 3), 30)).vitals(new Vitals(9, 20, 10, 0));
+        rig.hub.start(new ArenaJob() {
+            @Override public boolean guarded(String bodyId) { return true; }
+            @Override public boolean feeds(String bodyId) { return true; }
+        }, Rig.OVERWORLD, List.of(bot));
+        tick(3);
+        assertTrue(bot.calls().isEmpty());
+    }
     private void unarmedBeside(Map<String, Integer> matesBag) {
         bot.inventory(new Inventory(Map.of(), 30));
         rig.body("mate", 3.5).inventory(new Inventory(matesBag, 30));
+        beside();
+    }
+
+    private void beside() {
         rig.seen.add(new Entity("u-mate", M + "player", 3.5, 64, 0.5, 0.6, 1.8, "mate", false, false));
         people.add(new Person("Mate", Rig.OVERWORLD, "survival", false, new Point(3.5, 64, 0.5)));
         zombie(8.5);

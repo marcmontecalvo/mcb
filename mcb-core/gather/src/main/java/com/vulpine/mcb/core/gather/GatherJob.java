@@ -300,6 +300,9 @@ public final class GatherJob implements Job {
         reassess = true;
     }
 
+    /** Each worker eats at its own break, and looks for food when it has none ({@code Consumables}). */
+    @Override public boolean feeds(String bodyId) { return true; }
+
     @Override public void tick(long now) {
         if (status.terminal()) return;
         tick = now;
