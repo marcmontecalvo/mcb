@@ -126,7 +126,8 @@ final class CrewBench {
             Halves.mend(targets).forEach((cell, state) -> world.set(cell, other.getOrDefault(cell, state)));
             done = load(Path.of(left + ".done"));
         }
-        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, data, world.entities());
+        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, data, world.entities())
+                .within(Integer.getInteger("bench.slice", 20) * 1_000_000L);
         if (done != null) {
             job.goOn(done);
         }
