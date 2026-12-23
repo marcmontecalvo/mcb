@@ -72,7 +72,7 @@ public final class Sleeper {
         boolean personSleeps(Body body);
     }
 
-    private enum Stage { GO, PLACE, LIE, PICK_UP, COLLECT }
+    private enum Stage { GO, PLACE, LIE, FETCH, PICK_UP, COLLECT }
 
     /** A bed to sleep in: its two halves, and the item it was put down from (null: it stands there already). */
     private record Bed(Cell foot, Cell head, String facing, String item) {
@@ -171,7 +171,13 @@ public final class Sleeper {
             s.left = null;
             if (!take(body, s, bed, job.orElse(null))) return;
             s.end = "bed_fetched";
-            pickUp(body, s);
+            Goal.Near beside = Goal.near(bed.foot(), 2);
+            if (beside.contains(feet(body))) {
+                pickUp(body, s);
+            } else { // a fight ends anywhere
+                s.pending = body.goTo(beside, rules(feeds.apply(body)));
+                s.stage = Stage.FETCH;
+            }
             return;
         }
         if (!nights.bedtime(body)) {
@@ -273,7 +279,7 @@ public final class Sleeper {
             return;
         }
         boolean settled = s.pending.status().terminal();
-        if (!settled && s.job != null && s.stage != Stage.PICK_UP && s.stage != Stage.COLLECT
+        if (!settled && s.job != null && s.stage != Stage.FETCH && s.stage != Stage.PICK_UP && s.stage != Stage.COLLECT
             && !nights.personSleeps(body) && nights.bedtime(body)) {
             body.cancel();
             up(body, s, "person_up");
@@ -295,6 +301,10 @@ public final class Sleeper {
                 s.stage = Stage.LIE;
             }
             case LIE -> up(body, s, ok ? "morning" : s.pending.reason());
+            case FETCH -> {
+                if (ok) pickUp(body, s);
+                else release(body.id(), s, "bed_lost");
+            }
             case PICK_UP -> {
                 if (!ok) {
                     release(body.id(), s, "bed_lost");

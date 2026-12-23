@@ -334,6 +334,27 @@ class SleeperTest {
         assertEquals("breakBlock", last().op());
     }
 
+    /** Live: the fight ended 10 blocks off, the bed was out of reach and given up. */
+    @Test
+    void aBedLeftFarBehindIsWalkedBackTo() {
+        bot.inventory(new Inventory(Map.of(M + "red_bed", 1, M + "iron_sword", 1), 30));
+        tick(200);
+        last().handle().done("");
+        bot.inventory(new Inventory(Map.of(M + "iron_sword", 1), 30));
+        tick(1);
+        rig.seen.add(new Entity("z1", M + "zombie", 5.5, 64, 0.5, 0.6, 1.95, null, false, false));
+        tick(1);
+        assertEquals("fight", last().op());
+        rig.seen.clear();
+        bot.pose(new com.vulpine.mcb.core.body.Pose(12.5, 64, 0.5, 0, 0, true));
+        last().handle().done("", new com.vulpine.mcb.core.body.FightReport(1, true, null, 3, 1, 12.0, 0, 80, 2.5, ""));
+        tick(3);
+        assertEquals("goTo", last().op());
+        last().handle().done("");
+        tick(1);
+        assertEquals("breakBlock", last().op());
+    }
+
     @Test
     void withNoRoomToPutItDownItStaysUp() {
         bot.inventory(new Inventory(Map.of(M + "red_bed", 1), 30));
