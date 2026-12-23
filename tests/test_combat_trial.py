@@ -543,6 +543,21 @@ def test_a_bot_away_from_the_arena_walks_back_before_the_scene():
     assert client.trial_at is not None and client.trial_at >= 3.0  # after the walk
 
 
+def test_a_bot_in_a_hole_at_the_arena_climbs_out_before_the_scene():
+    # a bot that burrowed after the last fight is on the spot but sees no mob from it
+    clock = FakeClock()
+    down = _status(position=[100.5, 61.0, -19.5])
+    client = FakeClient(clock, job={"state": "succeeded"}, statuses=[down, down])
+
+    out = ct.run_one(client, "sword", "zombie", timeout=5, clock=clock,
+                     arena=(100, 64, -20))  # fmt: skip
+
+    assert [c[1] for c in client.calls if c[0] == "goto"] == [
+        {"x": 100, "y": 64, "z": -20}
+    ]
+    assert out["arena"]["end"] == "succeeded"
+
+
 def test_a_bot_within_the_arena_slack_stays_where_it_is():
     clock = FakeClock()
     near = _status(position=[101.5, 64.0, -18.5])
