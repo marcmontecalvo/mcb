@@ -55,7 +55,7 @@ final class Regions {
 
     /** Whose part the column is in, also one that had no work when the cut was made; null before the first cut. */
     String owner(Column c) {
-        String own = finishing.get(c);
+        String own = finishing.isEmpty() ? null : finishing.get(c);
         return own != null ? own : root == null ? null : root.owner(c);
     }
 

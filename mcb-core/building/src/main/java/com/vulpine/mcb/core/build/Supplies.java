@@ -82,6 +82,8 @@ final class Supplies {
     private record NoWay(long until, List<Object> stores) {}
 
     private Assignment assignment;
+    /** What the assignment was made from: the work itself (never changed, so the same object is the same work) and the rest. */
+    private Crew.Work assigned;
     private List<Object> key;
     /** How long after the chests were last read they are looked into again: doubles with each look that found nothing new. */
     private long lookInterval = LOOK_AGAIN;
@@ -110,8 +112,8 @@ final class Supplies {
         });
         boolean cut = regions.update(at, work.left(), crew.phase(), tick);
         Map<String, Integer> stored = crew.ledger().stored();
-        List<Object> now = List.of(work, purses, Map.copyOf(underway), Map.copyOf(stored), unopened());
-        if (assignment != null && !cut && now.equals(key)) return assignment;
+        List<Object> now = List.of(purses, Map.copyOf(underway), Map.copyOf(stored), unopened());
+        if (assignment != null && !cut && work == assigned && now.equals(key)) return assignment;
         Map<String, Map<String, Integer>> spoken = new LinkedHashMap<>();
         purses.forEach((id, held) -> {
             Map<String, Integer> all = new HashMap<>(held);
@@ -124,6 +126,7 @@ final class Supplies {
             spoken.put(id, all);
         });
         assignment = Assignment.of(work.wants(), spoken, this::owner, stored, unopened());
+        assigned = work;
         key = now;
         return assignment;
     }

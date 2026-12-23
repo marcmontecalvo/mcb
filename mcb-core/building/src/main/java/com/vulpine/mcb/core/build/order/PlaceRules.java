@@ -286,10 +286,9 @@ public final class PlaceRules {
             if (in.isEmpty()) groups.remove(table.zones[z]);
             else groups.put(table.zones[z], new PlaceList.Group(table.zones[z], in));
         });
-        PlaceCell[] byRow = cells.clone();
-        list = new PlaceList(ranked, c -> {
+        list = new PlaceList(ranked, Arrays.copyOf(rows.order, rows.count), cells.clone(), c -> {
             int i = board.index(c);
-            return i < 0 || table.rowOf[i] < 0 ? null : byRow[table.rowOf[i]];
+            return i < 0 ? -1 : table.rowOf[i];
         }, Map.copyOf(groups), Arrays.copyOf(open, opened), structure);
     }
 
