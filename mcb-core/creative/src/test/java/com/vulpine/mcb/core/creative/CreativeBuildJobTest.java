@@ -22,7 +22,7 @@ class CreativeBuildJobTest {
     private static final String AIR = "minecraft:air";
     private static final Cell HOME = new Cell(-4, 1, 0);
 
-    private final SimWorld world = new SimWorld();
+    private final SimWorld world = SimWorld.sparse().rest(cell -> AIR);
     private final Simulation sim = new Simulation(world);
     private final Map<Cell, String> targets = new LinkedHashMap<>();
     private CreativeBuildJob job;

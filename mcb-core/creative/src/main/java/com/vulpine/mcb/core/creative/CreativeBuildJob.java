@@ -69,8 +69,10 @@ public final class CreativeBuildJob implements Job {
 
     private final String id;
     private final WorldView view;
-    private final ReachWorld world;
+    private final BlockShapes shapes;
     private final BlockTable table;
+    /** Remembers what it reads, so every tick starts with a new one. */
+    private ReachWorld world;
     private final Map<Cell, String> targets;
     private final Box box;
     private final Box near;
@@ -110,6 +112,7 @@ public final class CreativeBuildJob implements Job {
             Map<Cell, String> targets) {
         this.id = id;
         this.view = view;
+        this.shapes = shapes;
         this.table = table;
         this.world = new ReachWorld(view, shapes, table);
         this.targets = new LinkedHashMap<>(targets);
@@ -249,6 +252,7 @@ public final class CreativeBuildJob implements Job {
             }
             flyer = new Flyer(worker.body);
         }
+        world = new ReachWorld(view, shapes, table);
         if (!worker.body.creative()) {
             finish(JobStatus.FAILED, "not_creative");
             return;
@@ -261,16 +265,9 @@ public final class CreativeBuildJob implements Job {
         }
         refresh();
         if (flying) {
-            switch (flyer.tick(new Air(world))) {
-                case FLYING -> {
-                    return;
-                }
-                case ARRIVED -> flying = false;
-                case BLOCKED -> {
-                    flying = false;
-                    aim = null;
-                    blocked.merge(destination, 1, Integer::sum);
-                }
+            advance();
+            if (flying) {
+                return;
             }
         } else if (worker.body.busy()) {
             return;
@@ -501,8 +498,8 @@ public final class CreativeBuildJob implements Job {
         if (search.path().isEmpty()) {
             return false;
         }
-        follow(search.path().get());
         aim = found[0];
+        follow(search.path().get());
         return true;
     }
 
@@ -510,9 +507,18 @@ public final class CreativeBuildJob implements Job {
         destination = path.get(path.size() - 1);
         flyer.follow(path);
         flying = true;
-        if (flyer.tick(new Air(world)) != Flyer.State.FLYING) {
-            // Already there, or shut at once: the next tick settles it.
-            flying = true;
+        advance();
+    }
+
+    private void advance() {
+        switch (flyer.tick(new Air(world))) {
+            case FLYING -> { }
+            case ARRIVED -> flying = false;
+            case BLOCKED -> {
+                flying = false;
+                aim = null;
+                blocked.merge(destination, 1, Integer::sum);
+            }
         }
     }
 
