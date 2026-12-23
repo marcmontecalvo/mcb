@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.creative;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.job.CellLists;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobStatus;
@@ -43,6 +44,7 @@ import java.util.TreeMap;
 public final class CreativeBuildJob implements Job {
     public static final String KIND = "creative_build";
 
+    private static final String SHELF = "minecraft:chiseled_bookshelf";
     /** The cells first looked at for the next stand, and how far that look goes. */
     private static final int NEAR = 24;
     private static final int NEAR_CELLS = 3_000;
@@ -90,6 +92,10 @@ public final class CreativeBuildJob implements Job {
     /** Remembers what it reads, so every tick starts with a new one. */
     private ReachWorld world;
     private final Map<Cell, String> targets;
+    /** The books of each chiseled bookshelf. */
+    private final Map<Cell, List<SlotItem>> books;
+    /** The bookshelves a body has put their books in. */
+    private final Set<Cell> stocked = new HashSet<>();
     private final Box box;
     private final Box near;
 
@@ -131,13 +137,14 @@ public final class CreativeBuildJob implements Job {
     private String reason;
 
     public CreativeBuildJob(String id, WorldView view, BlockShapes shapes, BlockTable table,
-            Map<Cell, String> targets) {
+            Map<Cell, String> targets, Map<Cell, List<SlotItem>> books) {
         this.id = id;
         this.view = view;
         this.shapes = shapes;
         this.table = table;
         this.world = new ReachWorld(view, shapes, table);
         this.targets = new LinkedHashMap<>(Halves.mend(targets));
+        this.books = new HashMap<>(books);
         this.lights = new Lights(this.targets, view);
         this.box = Box.around(this.targets.keySet());
         this.near = box.grow(AROUND);
@@ -146,8 +153,8 @@ public final class CreativeBuildJob implements Job {
     }
 
     /**
-     * How far the build is, but for what the world shows: the cells outside it to put back, where the bodies started from
-     * and the counts. It is about the build and names no body: another crew can go on with it ({@link #goOn}).
+     * How far the build is, but for what the world shows: the cells outside it to put back, the bookshelves whose
+     * books are in, where the bodies started from and the counts. It is about the build and names no body: another crew can go on with it ({@link #goOn}).
      */
     @Override
     public Optional<Saved> saved() {
@@ -160,6 +167,7 @@ public final class CreativeBuildJob implements Job {
         workers.values().forEach(w -> starts.add(w.home));
         starts.addAll(homes);
         out.put("homes", CellLists.flat(starts));
+        out.put("stocked", CellLists.flat(stocked));
         out.put("placed", placed);
         out.put("elapsed", ticks);
         return Optional.of(new Saved(box, out));
@@ -173,6 +181,7 @@ public final class CreativeBuildJob implements Job {
         restore.putAll(CellLists.states(progress.get("restore"), "restore"));
         dirty.addAll(restore.keySet());
         homes.addAll(CellLists.cells(progress.get("homes"), "homes"));
+        stocked.addAll(CellLists.cells(progress.get("stocked"), "stocked"));
         placed = CellLists.whole(progress.get("placed"), "placed");
         ticks = CellLists.number(progress.get("elapsed"), "elapsed");
     }
@@ -423,6 +432,8 @@ public final class CreativeBuildJob implements Job {
                 worker.placed++;
             } else if (done.step.kind() == Step.Kind.BREAK) {
                 worker.broken++;
+            } else if (done.step.kind() == Step.Kind.FILL) {
+                stocked.add(done.cell);
             }
             return;
         }
@@ -453,6 +464,9 @@ public final class CreativeBuildJob implements Job {
             String have = view.state(cell);
             unloaded.remove(cell);
             pending.remove(cell);
+            if (have != null && !have.startsWith(SHELF)) {
+                stocked.remove(cell); // it comes back empty
+            }
             if (want == null) {
                 continue;
             }
@@ -461,6 +475,9 @@ public final class CreativeBuildJob implements Job {
                 continue;
             }
             Step step = lights.burnt(cell, want, have) ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
+            if (step.kind() == Step.Kind.DONE && lacksBooks(cell, want, have)) {
+                step = new Step(Step.Kind.FILL, null);
+            }
             switch (step.kind()) {
                 case DONE -> {
                     failed.remove(cell);
@@ -477,6 +494,13 @@ public final class CreativeBuildJob implements Job {
             }
         }
         dirty.clear();
+    }
+
+    /** Which book a slot holds is not seen from its state, so a shelf nobody filled is filled once whatever it shows. */
+    private boolean lacksBooks(Cell cell, String want, String have) {
+        List<SlotItem> slots = want.startsWith(SHELF) ? books.getOrDefault(cell, List.of()) : List.of();
+        return !slots.isEmpty() && !(stocked.contains(cell) && slots.stream()
+                .allMatch(s -> "true".equals(BlockState.property(have, "slot_" + s.slot() + "_occupied"))));
     }
 
     private void choose() {
@@ -596,7 +620,7 @@ public final class CreativeBuildJob implements Job {
     /** Looks at one moment of the world: what can be worked from where, without shutting the body in. */
     private final class Look {
         final Air air = new Air(world);
-        final Hands hands = new Hands(world);
+        final Hands hands = new Hands(world, books);
         final Exits before = new Exits(air, box);
         final Map<Cell, Exits> after = new HashMap<>();
 
@@ -690,6 +714,7 @@ public final class CreativeBuildJob implements Job {
         Action action = switch (step.kind()) {
             case BREAK -> body.breakBlock(cell);
             case USE -> body.useBlock(cell, step.what());
+            case FILL -> body.fill(cell, books.get(cell));
             default -> body.placeBlock(cell, step.what());
         };
         act = new Act(cell, step, stand, action, before);
@@ -746,7 +771,7 @@ public final class CreativeBuildJob implements Job {
     private boolean stands(Cell cell) {
         String state = view.state(cell);
         Step step = pending.get(cell);
-        return state != null && !table.replaceable(state) && (step == null || step.kind() == Step.Kind.USE);
+        return state != null && !table.replaceable(state) && (step == null || step.kind() == Step.Kind.USE || step.kind() == Step.Kind.FILL);
     }
 
     /** Nothing can be worked as things are: opens a way to one cell, or says why not. */
@@ -764,7 +789,7 @@ public final class CreativeBuildJob implements Job {
             if (aided.computeIfAbsent(cell, c -> new HashSet<>()).add(aid)) {
                 Optional<Detour> way = aid == Aid.CHAIN
                         ? Detour.chain(world, cell, todo(cell).what())
-                        : Detour.dig(world, worker.body.pose().cell(), cell, todo(cell));
+                        : Detour.dig(world, worker.body.pose().cell(), cell, todo(cell), books);
                 if (way.isPresent()) {
                     take(cell, way.get());
                     return;

@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ShapeTable;
@@ -31,6 +32,7 @@ class CreativeResumeTest {
 
     private final SimWorld world = SimWorld.sparse().rest(cell -> AIR);
     private final Map<Cell, String> targets = new LinkedHashMap<>();
+    private final Map<Cell, List<SlotItem>> books = new LinkedHashMap<>();
     /** What stood outside the plan before the build, which has to stand there after it. */
     private final Map<Cell, String> before = new LinkedHashMap<>();
     private Simulation sim;
@@ -58,7 +60,7 @@ class CreativeResumeTest {
             throw new AssertionError(where, error);
         });
         for (int i = 0; i < crew.size(); i++) sim.addBody(crew.get(i) + restarts, footing(at.get(i)), Map.of()).creative(true);
-        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets);
+        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, books);
         if (progress != null) job.goOn(progress);
         changes = job.changes();
         world.listen(changes);
@@ -159,6 +161,25 @@ class CreativeResumeTest {
         built();
     }
 
+    /** Which books a shelf holds is not seen from outside: the record says it was filled. */
+    @Test
+    void aFilledBookshelfIsNotFilledAgain() {
+        Cell shelf = new Cell(2, 1, 0);
+        List<SlotItem> slots = List.of(new SlotItem(1, "minecraft:book", 1), new SlotItem(4, "minecraft:book", 1));
+        targets.put(shelf, "minecraft:chiseled_bookshelf[facing=north,slot_0_occupied=false,slot_1_occupied=true,slot_2_occupied=false,"
+                + "slot_3_occupied=false,slot_4_occupied=true,slot_5_occupied=false]");
+        books.put(shelf, slots);
+        want(Box.of(new Cell(0, 1, 4), new Cell(5, 5, 4)), STONE);
+        begin();
+        until(() -> !((List<?>) job.saved().orElseThrow().progress().get("stocked")).isEmpty(), 800);
+        assertTrue(!job.status().terminal());
+        restart();
+        assertEquals(List.of(2, 1, 0), job.saved().orElseThrow().progress().get("stocked"));
+        until(() -> false, 900);
+        built();
+        assertEquals(slots, world.inside(shelf));
+    }
+
     @Test
     void theCountsGoOn() {
         want(Box.of(new Cell(0, 1, 0), new Cell(5, 4, 0)), STONE);
@@ -190,7 +211,7 @@ class CreativeResumeTest {
     @Test
     void aBrokenRecordIsRefusedByName() {
         targets.put(new Cell(0, 1, 0), STONE);
-        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets);
+        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, books);
         for (Map<String, Object> wrong : List.<Map<String, Object>>of(Map.of("version", 9), Map.of("version", 1, "restore", 4))) {
             assertTrue(assertThrows(IllegalArgumentException.class, () -> job.goOn(wrong)).getMessage().startsWith("bad_saved: "));
         }

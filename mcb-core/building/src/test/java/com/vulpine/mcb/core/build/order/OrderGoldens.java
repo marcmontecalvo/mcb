@@ -10,7 +10,6 @@ import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -36,9 +35,8 @@ final class OrderGoldens {
 
     /** The same fixture turned clockwise by {@code rotation} degrees and optionally mirrored, at the golden's origin. */
     static Template template(JsonObject golden, int rotation, boolean mirror) {
-        Path repo = Golden.dir().toAbsolutePath().getParent().getParent();
         try {
-            byte[] bytes = Files.readAllBytes(repo.resolve("tests/fixtures/schematics").resolve(golden.get("fixture").getAsString()));
+            byte[] bytes = Files.readAllBytes(GoldenWorlds.buildFile(golden.get("fixture").getAsString()));
             return Template.parse(bytes, GoldenWorlds.cell(golden.get("origin")), rotation, mirror);
         } catch (IOException e) {
             throw new UncheckedIOException(e);

@@ -31,10 +31,9 @@ class TemplateGoldenTest {
         return Stream.of("template/small-house.json", "template/floating-bridge.json", "template/house-large.json.gz");
     }
 
-    /** The build file a golden file was recorded from (tests/fixtures/schematics at the repo root). */
+    /** The build file a golden file was recorded from ({@link GoldenWorlds#buildFile}). */
     static byte[] sourceBytes(JsonObject golden) throws IOException {
-        Path repo = Golden.dir().toAbsolutePath().getParent().getParent();
-        byte[] bytes = Files.readAllBytes(repo.resolve(golden.get("source_file").getAsString()));
+        byte[] bytes = Files.readAllBytes(GoldenWorlds.buildFile(Path.of(golden.get("source_file").getAsString()).getFileName().toString()));
         try {
             String sha = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(bytes));
             assertEquals(golden.get("source_sha256").getAsString(), sha, "fixture is not the recorded file");

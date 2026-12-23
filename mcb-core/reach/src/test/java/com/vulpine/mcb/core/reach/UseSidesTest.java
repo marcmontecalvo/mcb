@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.body.Goal.Purpose;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
+import java.util.Arrays;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -48,6 +49,25 @@ class UseSidesTest {
         String shelf = "minecraft:chiseled_bookshelf[facing=south]";
         assertEquals(from("minecraft:stone", SOUTH, Purpose.USE), from(shelf, SOUTH, Purpose.USE));
         assertEquals("no_line_of_sight", from(shelf, NORTH, Purpose.USE));
+    }
+
+    private static String fill(Vec eye, Cell wall, int... slots) {
+        var world = new MemoryWorld().fill(new Box(new Cell(-5, 60, -5), new Cell(5, 70, 5)), "minecraft:air")
+            .set(AT, "minecraft:chiseled_bookshelf[facing=south]");
+        if (wall != null) world.set(wall, "minecraft:stone");
+        return new ReachCheck(ReachFixtures.world(world)).fillFrom(eye, AT, Arrays.stream(slots).boxed().toList()).reason();
+    }
+
+    /** Slots count from the top left as one looks at the front: here west is left. */
+    @Test
+    void aShelfIsFilledFromWhereEachOfTheSlotsIsSeen() {
+        Vec before = new Vec(0.5, 64.5, 3.5), east = new Vec(3.9, 64.5, 1.7);
+        assertEquals("ok", fill(before, null, 0, 1, 2, 3, 4, 5));
+        assertEquals("no_line_of_sight", fill(NORTH, null, 0));
+        Cell beside = new Cell(1, 64, 1); // hides the right of the front from an eye further east
+        assertEquals("ok", fill(east, null, 0, 1, 2, 3, 4, 5));
+        assertEquals("no_line_of_sight", fill(east, beside, 2));
+        assertEquals("out_of_reach", fill(new Vec(0.5, 64.5, 6.5), null, 0));
     }
 
     private static String hang(Cell cell, String side, Vec eye) {

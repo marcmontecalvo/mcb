@@ -51,7 +51,7 @@ The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the surv
 ## After a restart
 
 As the survival build ([BUILDING.md](BUILDING.md#after-a-restart)), with `survives_restart: true` in the request. The record holds
-the cells outside the build to put back, where the bodies started from and the counts. It names no body, so another crew can go on
+the cells outside the build to put back, the bookshelves already filled, where the bodies started from and the counts. It names no body, so another crew can go on
 with it. A bot that comes back with `keep_state` is in creative again if it left in creative. A fire that had burnt out may be lit once more.
 
 ## Running one
@@ -62,9 +62,12 @@ Add `--creative` to `scripts/run-build.py`. `scripts/analysis/watch_build.py` pr
 ## Proven live
 
 `house-large` on seed 31415926 with one body (run `20261223T123632738579Z`): 4:37 and passed, all 1,227 blocks
-placed and nothing wrong. About 2:12 of that cleared 340 blocks of hillside; the house itself took about 2:20. The only
-differences from the drawing are the books in four chiseled bookshelves. Survival with three bodies takes about 11 minutes.
+placed and nothing wrong. About 2:12 of that cleared 340 blocks of hillside; the house itself took about 2:20. Since
+books go into chiseled bookshelves, the finished house matches its build file in all 4,410 cells (run `20261223T163204104752Z`).
+Every facing of a hopper comes out as drawn, in creative and in survival (`hoppers.build.json`, 676 of 676 cells each).
+Survival with three bodies takes about 11 minutes.
 
 ## Not supported
 
-Liquids, container contents, sign text, books in chiseled bookshelves, frames, paintings, armor stands and carts. The survival builder has these.
+Liquids, container contents, sign text, frames, paintings, armor stands and carts. The survival builder has these.
+Books in chiseled bookshelves are put in (`Step` kind `FILL`), because they are part of the block's state and show from outside.
