@@ -27,6 +27,8 @@ public final class WalkPurpose {
     public static final String ATTACK = "attack";
     /** Away from a threat, or to the gear to meet it. */
     public static final String DEFEND = "defend";
+    /** To a bed to sleep in, or to fetch the one put down. */
+    public static final String SLEEP = "sleep";
     /** To a teammate to hand food. */
     public static final String FEED = "feed";
     /** To a teammate, to be handed part of the building materials it carries. */

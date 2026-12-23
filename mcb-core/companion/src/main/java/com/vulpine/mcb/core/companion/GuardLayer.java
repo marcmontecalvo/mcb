@@ -100,6 +100,8 @@ public final class GuardLayer {
     private final Sky sky;
     private final Events events;
     private final Map<String, State> states = new HashMap<>();
+    /** Null: the bodies stay up at night. */
+    private Sleeper sleeper;
     private long now;
 
     public GuardLayer(JobHub hub, Function<Body, WorldFeed> feeds, Supplier<List<Person>> roster, ItemFacts facts,
@@ -112,6 +114,11 @@ public final class GuardLayer {
         this.bases = Objects.requireNonNull(bases, "bases");
         this.sky = Objects.requireNonNull(sky, "sky");
         this.events = Objects.requireNonNull(events, "events");
+    }
+
+    /** From now on a body with nothing to fear goes to bed at night ({@link Sleeper}). */
+    public void nights(Sleeper.Nights nights) {
+        sleeper = new Sleeper(hub, feeds, knowledge, nights, events);
     }
 
     // --- settings ------------------------------------------------------------------------
@@ -147,6 +154,7 @@ public final class GuardLayer {
 
     /** The operator's stop: ends a defence in progress and lets the body rest. Nothing to stop is no rest. */
     public void stop(String bodyId, long tick) {
+        if (sleeper != null) sleeper.stop(bodyId);
         State s = states.get(bodyId);
         if (s == null || !s.defending) return;
         s.defender.cancel();
@@ -180,6 +188,7 @@ public final class GuardLayer {
         }
         s.body = null;
         s.defender = null;
+        if (sleeper != null) sleeper.gone(id);
     }
 
     private void defend(Body body, State s, long tick) {
@@ -211,12 +220,17 @@ public final class GuardLayer {
         String id = body.id();
         if (!s.enabled || tick < s.restUntil) return;
         Optional<String> job = hub.jobOf(id);
-        if (job.isPresent() && !hub.guarded(id)) return;
+        if (job.isPresent() && !hub.guarded(id)) {
+            if (sleeper != null) sleeper.wake(id, "new_order");
+            return;
+        }
         GuardAction next = decide(body, s, tick);
         if (next.kind() == Kind.NONE) {
             s.defender.forgetDefence();
+            if (sleeper != null) sleeper.tick(body, tick);
             return;
         }
+        if (sleeper != null) sleeper.wake(id, "threat");
         if (job.isPresent()) {
             if (!hub.suspend(id, "defending")) return;
         } else {

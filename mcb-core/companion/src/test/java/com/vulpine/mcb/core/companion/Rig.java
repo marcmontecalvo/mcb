@@ -143,6 +143,6 @@ final class Rig implements WorldFeed, Players {
             .toList();
     }
     @Override public DropView drops() { return (x, y, z, radius) -> List.of(); }
-    @Override public WorldScan scan() { return query -> List.of(); }
+    @Override public WorldScan scan() { return WorldScan.over(world); }
     @Override public Watch watch(Box box, WorldChanges changes) { return () -> { }; }
 }

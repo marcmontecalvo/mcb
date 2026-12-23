@@ -187,6 +187,16 @@ public interface Body {
         return ActionHandle.failed("not_simulated", "this body cannot throw a pearl");
     }
 
+    /**
+     * Lies down in the bed whose head is at {@code head}, within reach, and sleeps until the morning or the skipped night; DONE
+     * once awake by day. Fails without lying down where the game says no: {@code occupied}, {@code not_safe} (monsters
+     * near), {@code too_far}, {@code obstructed}, {@code not_dark}, {@code would_explode} (no beds in this dimension);
+     * {@code woken} when something got it up at night. {@link #cancel} gets it up.
+     */
+    default Action sleep(Cell head) {
+        return ActionHandle.failed("not_supported", "this body does not sleep");
+    }
+
     /** Puts on the best armor it carries, into every free slot; done even when there was nothing to put on. */
     Action wear();
 

@@ -112,6 +112,7 @@ public final class ScriptedBody implements Body {
     @Override public Action escape(EscapeOrder order) { return record("escape", order); }
     @Override public Action pearlClose(double x, double z) { return record("pearlClose", x, z); }
     @Override public Action wear() { return record("wear"); }
+    @Override public Action sleep(Cell head) { return record("sleep", head); }
 
     @Override
     public void cancel() {

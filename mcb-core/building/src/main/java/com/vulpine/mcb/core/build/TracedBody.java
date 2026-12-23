@@ -95,6 +95,7 @@ final class TracedBody implements Body {
     @Override public Action escape(EscapeOrder order) { return inner.escape(order); }
     @Override public Action pearlClose(double x, double z) { return inner.pearlClose(x, z); }
     @Override public Action wear() { return inner.wear(); }
+    @Override public Action sleep(Cell head) { return inner.sleep(head); }
     @Override public void cancel() { inner.cancel(); }
 
     @Override

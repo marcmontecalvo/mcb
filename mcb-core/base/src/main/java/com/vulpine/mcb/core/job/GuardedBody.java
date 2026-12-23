@@ -190,6 +190,12 @@ final class GuardedBody implements Body {
     }
 
     @Override
+    public Action sleep(Cell head) {
+        Action no = refused("sleep");
+        return no != null ? no : plain.get().sleep(head);
+    }
+
+    @Override
     public Action wear() {
         Action no = refused("wear");
         return no != null ? no : plain.get().wear();
