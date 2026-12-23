@@ -1547,3 +1547,9 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Known limits.** Patterned banners, sherd pots, named and enchanted items must be in the chests: nobody makes them. A sign
   waxed with other words is not taken down. Two single chests already standing where a double one is drawn stay single.
 - **Not run live.** The dome's 1,702 containers and the tower's 13.
+- **A fighting bot no longer drowns (2026-12-23):** a fight steers the body, so the runtime's tread-water hold never ran and
+  both bots of lagoon match 20261223T090458026962Z took 34 drowning damage on the pool's bed. The fight now keeps the body
+  afloat in water over its head and swims at its target or out onto the bank (`FightSwim`, shared with the simulator's fight).
+  `PoolFightTest` drowns without it. Live, on the arena server: twelve lagoon matches with no drowning damage; in the three
+  sword matches of `results/companion/arena/20261223T094833Z.json` MCBot was in the pool in 310 of 645 samples and its head was
+  never under for more than 0.8 s. Not seen live: a long bow fight from inside the pool, as in the original match.
