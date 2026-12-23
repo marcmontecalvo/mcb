@@ -612,5 +612,5 @@ mcplay arena stop NAME | status NAME | list | remove NAME [--restore]
 
 Each command prints one JSON object (`ok` first) and exits 0, or prints `reason` and `detail` and
 exits 1. The CLI reads the bridge token from the server state file; it needs a running server.
-The Python side checks waves with the mod's limits before sending and reports `bad_waves`; the mod
-itself answers `bad_request` / `not_allowed`.
+Waves, respawns and team mobs are checked by the mod alone, which answers `bad_request`,
+`not_allowed` or `unsupported_mob`; Python only refuses a waves file that is not a list (`bad_waves`).
