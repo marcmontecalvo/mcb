@@ -29,6 +29,8 @@ final class Sight {
     }
 
     private static final double EPS = 1e-7;
+    /** Two cell sides crossed within this part of the ray are crossed at once. */
+    private static final double TIE = 1e-9;
 
     private Sight() {}
 
@@ -80,6 +82,15 @@ final class Sight {
             if (hit != null) return new Clip(hit, false);
             int axis = tMax[0] <= tMax[1] && tMax[0] <= tMax[2] ? 0 : tMax[1] <= tMax[2] ? 1 : 2;
             if (tMax[axis] > 1) return Clip.MISS;
+            // Through an edge: rounding alone decides which of the two cells beside it the game looks into, so neither may stop it.
+            for (int other = 0; other < 3; other++) {
+                if (other == axis || tMax[other] - tMax[axis] > TIE) continue;
+                Cell beside = new Cell(cell[0] + (other == 0 ? step[0] : 0), cell[1] + (other == 1 ? step[1] : 0), cell[2] + (other == 2 ? step[2] : 0));
+                List<Box3> edge = boxesOf.apply(beside);
+                if (edge == null) return new Clip(null, true);
+                Hit grazed = hitIn(edge, beside, from, delta);
+                if (grazed != null) return new Clip(grazed, false);
+            }
             cell[axis] += step[axis];
             tMax[axis] += tDelta[axis];
         }
