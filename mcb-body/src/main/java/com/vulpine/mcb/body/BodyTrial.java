@@ -196,6 +196,7 @@ final class BodyTrial {
             summoned.add(Map.of("type", summon.type(), "uuid", entity.getUUID().toString(),
                     "at", List.of(at.getX(), at.getY(), at.getZ())));
         }
+        out.put("monsters", monsters(level, feet));
         out.put("given", given);
         out.put("summoned", summoned);
         out.put("health", player.getHealth());
@@ -213,6 +214,25 @@ final class BodyTrial {
         var now = server.getWorldData().getDifficulty().getSerializedName();
         if (!now.equals(name)) throw new BodyActions.Fail("difficulty_not_set");
         return now;
+    }
+
+    /** Why monsters do or do not spawn here: what the game counts against their cap, by type, and what else it asks. */
+    private static Map<String, Object> monsters(net.minecraft.server.level.ServerLevel level, BlockPos at) {
+        var out = new java.util.TreeMap<String, Object>();
+        var state = level.getChunkSource().getLastSpawnState();
+        if (state != null) {
+            out.put("counted", state.getMobCategoryCounts().getInt(net.minecraft.world.entity.MobCategory.MONSTER));
+            out.put("chunks", state.getSpawnableChunkCount());
+        }
+        var loaded = new java.util.TreeMap<String, Integer>();
+        for (var e : level.getAllEntities())
+            if (e instanceof Mob mob && mob.getType().getCategory() == net.minecraft.world.entity.MobCategory.MONSTER)
+                loaded.merge(BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).toString(), 1, Integer::sum);
+        out.put("loaded", loaded);
+        out.put("light", level.getMaxLocalRawBrightness(at));
+        out.put("sky_darken", level.getSkyDarken());
+        out.put("difficulty", level.getDifficulty().getSerializedName());
+        return out;
     }
 
     /** Natural spawning set with the server's gamerule command; what the rule holds afterwards is checked. */
