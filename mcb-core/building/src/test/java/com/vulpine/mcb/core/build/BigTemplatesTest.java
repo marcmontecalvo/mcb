@@ -36,7 +36,7 @@ class BigTemplatesTest {
 
     /** {@code placed}: a tree that is grown is one sapling, however many blocks it is drawn with. */
     @ParameterizedTest
-    @CsvSource({"dome-base, 63, 63, 3744000, 844297, 837334", "tower-large, 47, 47, 3728907, 337464, 337464", "dome-base-only, 49, 63, 2945994, 206317, 1"})
+    @CsvSource({"dome-base, 63, 63, 3744000, 844297, 837334", "tower-large, 47, 47, 3728907, 337464, 337464", "dome-base-only, 49, 63, 2945994, 206317, 201663"})
     void aBuildJobStartsAndIsWorkedOn(String name, int y, int floor, int cells, int blocks, int placed) {
         Template t = load(name, y);
         assertEquals(cells, t.cells().size());

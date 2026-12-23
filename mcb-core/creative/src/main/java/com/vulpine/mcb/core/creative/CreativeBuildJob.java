@@ -56,6 +56,8 @@ public final class CreativeBuildJob implements Job {
     private static final int NEAR = 24;
     private static final int NEAR_CELLS = 3_000;
     private static final int CREW_CELLS = 600;
+    /** On a wide site only what is at hand: a way to one cell is found sooner than one to any of them. */
+    private static final int ROUND_CELLS = 40;
     /** A body further than this from the next cell flies up to it before it looks for a stand. */
     private static final int CLOSE = 8;
     /** How many times one cell is worked before the build says it does not stay. */
@@ -1122,15 +1124,15 @@ public final class CreativeBuildJob implements Job {
         String id = w.body.id();
         Air air = new Air(world, (from, to) -> traffic.free(id, from, to));
         if (approach(ready.get(0), air) || fly(ready.subList(0, Math.min(NEAR, ready.size())), air,
-                crew.size() > 1 ? CREW_CELLS : NEAR_CELLS)) {
+                wide && outside ? ROUND_CELLS : crew.size() > 1 ? CREW_CELLS : NEAR_CELLS)) {
             return true;
         }
-        for (; at < open.size(); at++) {
-            if (waitsFor(open.get(at)) == null) {
-                ready.add(open.get(at));
-            }
-        }
         if (!outside) {
+            for (; at < open.size(); at++) {
+                if (waitsFor(open.get(at)) == null) {
+                    ready.add(open.get(at));
+                }
+            }
             // Shut in: there is little to look through.
             if (fly(ready, air, FlyPath.MAX_CELLS)) {
                 return true;
@@ -1138,10 +1140,19 @@ public final class CreativeBuildJob implements Job {
             w.shelved.addAll(ready);
             return false;
         }
-        for (Cell cell : ready) {
+        for (int next = 0; next < ready.size() || at < open.size(); next++) {
             if (spent()) {
                 return true; // the rest of them next tick
             }
+            for (; next == ready.size() && at < open.size(); at++) {
+                if (waitsFor(open.get(at)) == null) {
+                    ready.add(open.get(at));
+                }
+            }
+            if (next == ready.size()) {
+                break;
+            }
+            Cell cell = ready.get(next);
             Optional<List<Cell>> path = wayTo(cell, air);
             if (path.isPresent()) {
                 w.aim = cell;
