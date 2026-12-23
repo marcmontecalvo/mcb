@@ -196,6 +196,7 @@ final class BodyOps {
             if (failure == null) failure = no;
         }
         b.sim().world().furnace(c).ifPresent(f -> f.hold(box));
+        b.sim().world().showBooks(c);
         ActionHandle action = new ActionHandle();
         if (failure != null) b.sim().metrics().failed(b.id(), failure);
         action.filled(failure, "filled " + slots.size() + " slots at " + c.text(), box.bySlot());

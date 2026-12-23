@@ -11,7 +11,6 @@ import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
@@ -60,8 +59,7 @@ class DiffGoldenTest {
     @MethodSource("files")
     void everyCaseMatchesPython(String file) throws IOException {
         JsonObject golden = Golden.files().json(file).getAsJsonObject();
-        Path repo = Golden.dir().toAbsolutePath().getParent().getParent();
-        byte[] bytes = Files.readAllBytes(repo.resolve("tests/fixtures/schematics").resolve(golden.get("fixture").getAsString()));
+        byte[] bytes = Files.readAllBytes(GoldenWorlds.buildFile(golden.get("fixture").getAsString()));
         Template tpl = Template.parse(bytes, GoldenWorlds.cell(golden.get("origin")),
             golden.get("rotation").getAsInt(), golden.get("mirror").getAsBoolean());
         assertEquals(golden.get("template_cell_count").getAsInt(), tpl.cells().size());

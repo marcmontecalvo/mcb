@@ -1,10 +1,13 @@
 package com.vulpine.mcb.core.creative;
 
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /** Whether a step on a cell can be done from where a body is, as the blocks are in one world. */
@@ -13,8 +16,11 @@ final class Hands {
     static final double FAR = 5.4;
 
     private final ReachCheck check;
+    private final Map<Cell, List<SlotItem>> books;
 
-    Hands(ReachWorld world) {
+    /** @param books what goes into the bookshelves, for {@code FILL} */
+    Hands(ReachWorld world, Map<Cell, List<SlotItem>> books) {
+        this.books = books;
         this.check = new ReachCheck(world);
     }
 
@@ -60,6 +66,7 @@ final class Hands {
         return switch (step.kind()) {
             case BREAK -> check.breakFrom(eye, cell).ok();
             case USE -> check.useFrom(eye, cell).ok();
+            case FILL -> check.fillFrom(eye, cell, books.get(cell).stream().map(SlotItem::slot).toList()).ok();
             case PLACE -> check.placeFrom(eye, cell, step.what(), Set.of()).ok();
             default -> false;
         };

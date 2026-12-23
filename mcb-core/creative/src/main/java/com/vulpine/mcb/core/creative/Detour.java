@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.creative;
 
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.ReachCheck;
@@ -85,7 +86,7 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
     }
 
     /** The cheapest way through blocks from a body to where the step can be done. */
-    static Optional<Detour> dig(ReachWorld world, Cell body, Cell cell, Step step) {
+    static Optional<Detour> dig(ReachWorld world, Cell body, Cell cell, Step step, Map<Cell, List<SlotItem>> books) {
         Set<Cell> keep = new HashSet<>(Set.of(cell));
         if (step.kind() == Step.Kind.PLACE) {
             BlockTable.Support support = world.blocks().support(step.what());
@@ -111,7 +112,7 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
                 continue;
             }
             if (left(node.at, cell, Hands.FAR) == 0
-                    && new Hands(world.with(node.open())).can(step, cell, node.at)) {
+                    && new Hands(world.with(node.open()), books).can(step, cell, node.at)) {
                 return Optional.of(of(world, node));
             }
             for (Face face : Face.values()) {

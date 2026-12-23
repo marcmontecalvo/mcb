@@ -3,14 +3,12 @@ package com.vulpine.mcb.core.build.site;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.vulpine.mcb.core.Golden;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.testing.GoldenWorlds;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -33,8 +31,7 @@ final class SiteGolden {
             Cell size = spec.has("size") ? GoldenWorlds.cell(spec.get("size")) : new Cell(1, 1, 1);
             return Template.of("inline", origin, size, cells);
         }
-        Path repo = Golden.dir().toAbsolutePath().getParent().getParent();
-        byte[] bytes = Files.readAllBytes(repo.resolve("tests/fixtures/schematics").resolve(spec.get("fixture").getAsString()));
+        byte[] bytes = Files.readAllBytes(GoldenWorlds.buildFile(spec.get("fixture").getAsString()));
         int rotation = spec.has("rotation") ? spec.get("rotation").getAsInt() : 0;
         boolean mirror = spec.has("mirror") && spec.get("mirror").getAsBoolean();
         return Template.parse(bytes, origin, rotation, mirror);
