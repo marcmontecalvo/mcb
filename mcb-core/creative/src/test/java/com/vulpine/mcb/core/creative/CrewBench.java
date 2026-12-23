@@ -15,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -85,6 +86,26 @@ final class CrewBench {
         }
     }
 
+    private static void save(Path file, Map<String, Object> progress) {
+        try (var out = new java.io.ObjectOutputStream(Files.newOutputStream(file))) {
+            out.writeObject(new HashMap<>(progress));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> load(Path file) {
+        if (!Files.exists(file)) {
+            return null;
+        }
+        try (var in = new java.io.ObjectInputStream(Files.newInputStream(file))) {
+            return (Map<String, Object>) in.readObject();
+        } catch (IOException | ClassNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     @SuppressWarnings("unchecked")
     private static String run(Map<Cell, String> targets, Map<Cell, CellData> data, int bodies, int limit, Path left) {
         SimWorld world = SimWorld.sparse().rest(c -> c.y() < 63 ? "minecraft:dirt"
@@ -94,15 +115,21 @@ final class CrewBench {
         for (int i = 0; i < bodies; i++) {
             crew.add(sim.addBody("bot" + i, new Cell(-4, 64, 2 * i), Map.of()).creative(true));
         }
+        Map<String, Object> done = null;
         if (left != null && Files.exists(left)) {
-            Set<String> missing = new HashSet<>(read(left));
-            Halves.mend(targets).forEach((cell, state) -> {
-                if (!missing.contains(name(cell))) {
-                    world.set(cell, state);
-                }
-            });
+            Map<Cell, String> other = new HashMap<>();
+            for (String line : read(left)) {
+                String[] at = line.split(" ")[0].split(",");
+                other.put(new Cell(Integer.parseInt(at[0]), Integer.parseInt(at[1]), Integer.parseInt(at[2])),
+                        line.contains(" ") ? line.split(" ")[1] : "minecraft:air");
+            }
+            Halves.mend(targets).forEach((cell, state) -> world.set(cell, other.getOrDefault(cell, state)));
+            done = load(Path.of(left + ".done"));
         }
         CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, data, world.entities());
+        if (done != null) {
+            job.goOn(done);
+        }
         world.listen(job.changes());
         sim.start(job);
         long[] took = new long[limit];
@@ -113,6 +140,9 @@ final class CrewBench {
             sim.step();
             took[ticks] = System.nanoTime() - began;
             CrewTest.apart(crew);
+            if (Boolean.getBoolean("bench.one") && ticks % 5 == 0) {
+                System.out.println("ONE " + ticks + " " + crew.get(3).pose().cell() + " " + ((Map<?, ?>) job.snapshot().get("bodies")).get("bot3") + " " + job.focusOf("bot3"));
+            }
             if (Boolean.getBoolean("bench.bodies") && ticks % 100 == 0) {
                 System.out.println("AT " + ticks + " " + job.snapshot());
             }
@@ -128,11 +158,13 @@ final class CrewBench {
         }
         if (left != null && !Files.exists(left)) {
             write(left, Halves.mend(targets).entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey())))
-                    .map(e -> name(e.getKey())).toList());
+                    .map(e -> name(e.getKey()) + " " + world.state(e.getKey())).toList());
+            save(Path.of(left + ".done"), job.saved().orElseThrow().progress());
         }
         Halves.mend(targets).entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey()))).limit(40)
                 .forEach(e -> System.out.println("LEFT " + name(e.getKey()) + " " + e.getValue() + " has " + world.state(e.getKey())
                         + " " + ((Map<?, ?>) job.snapshot().get("failed")).get(name(e.getKey()))));
+        System.out.println("WAITS " + job.waits());
         long[] sorted = Arrays.copyOfRange(took, Math.min(20, ticks), ticks);
         Arrays.sort(sorted);
         Map<String, Object> end = job.snapshot();

@@ -49,6 +49,11 @@ public final class Air {
         return world.state(cell) != null;
     }
 
+    /** Whether nothing at all is in the cell that a body could touch. */
+    boolean empty(Cell cell) {
+        return known(cell) && !Lights.away(world.state(cell)) && world.collision(cell).isEmpty();
+    }
+
     public boolean fits(Cell feet) {
         return fits(centre(feet));
     }

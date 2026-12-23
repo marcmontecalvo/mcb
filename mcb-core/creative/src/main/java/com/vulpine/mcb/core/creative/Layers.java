@@ -34,6 +34,7 @@ final class Layers {
     private final Map<Cell, Step> steps = new HashMap<>();
     private final TreeMap<Integer, Set<Cell>> layers = new TreeMap<>();
     private final Map<Plot, TreeMap<Integer, Set<Cell>>> plots = new HashMap<>();
+    private final Map<Cell, Set<Cell>> sections = new HashMap<>();
 
     /** {@code last}: the cells that come after everything else, whatever their layer. */
     Layers(Predicate<Cell> last) {
@@ -44,6 +45,7 @@ final class Layers {
         remove(cell);
         steps.put(cell, step);
         add(layers, cell, step);
+        sections.computeIfAbsent(Spaces.sectionOf(cell), s -> new LinkedHashSet<>()).add(cell);
         add(plots.computeIfAbsent(Plot.of(cell), p -> new TreeMap<>()), cell, step);
     }
 
@@ -51,6 +53,11 @@ final class Layers {
         Step step = steps.remove(cell);
         if (step != null) {
             take(layers, cell, step);
+            Set<Cell> section = sections.get(Spaces.sectionOf(cell));
+            section.remove(cell);
+            if (section.isEmpty()) {
+                sections.remove(Spaces.sectionOf(cell));
+            }
             TreeMap<Integer, Set<Cell>> plot = plots.get(Plot.of(cell));
             take(plot, cell, step);
             if (plot.isEmpty()) {
@@ -98,6 +105,11 @@ final class Layers {
     /** The layers with work left, the first to be done first. */
     NavigableMap<Integer, Set<Cell>> inOrder() {
         return Collections.unmodifiableNavigableMap(layers);
+    }
+
+    /** What is left in one section of the site ({@link Spaces#sectionOf}). */
+    Set<Cell> section(Cell section) {
+        return sections.getOrDefault(section, Set.of());
     }
 
     /** The plots with work left. */

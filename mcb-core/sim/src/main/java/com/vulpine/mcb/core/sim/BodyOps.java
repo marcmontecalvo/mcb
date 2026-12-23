@@ -15,6 +15,7 @@ import com.vulpine.mcb.core.item.RecipeTable;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.reach.DoorHinge;
+import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.sim.physics.Aabb;
@@ -131,7 +132,7 @@ final class BodyOps {
             return b.completed("set " + turned + " at " + c.text());
         }
         if (state != null && isOpenable(BlockState.name(state))) {
-            toggle(world, c, state);
+            toggle(world, c, swung(BlockState.parse(state), c, ReachCheck.eye(b.pose())));
             return b.completed("toggled " + BlockState.name(state) + " at " + c.text());
         }
         if (item != null && state != null) {
@@ -588,6 +589,15 @@ final class BodyOps {
     private static boolean isOpenable(String name) {
         String b = Blocks.bare(name);
         return b.endsWith("_door") || b.endsWith("_trapdoor") || b.endsWith("_fence_gate");
+    }
+
+    /** A gate opened from the side it faces turns round to swing away from who opens it (FenceGateBlock). */
+    private static String swung(BlockState gate, Cell c, Vec eye) {
+        Face facing = Face.of(gate.property("facing"));
+        if (!gate.name().endsWith("_fence_gate") || !"false".equals(gate.property("open")) || facing == null) return gate.toString();
+        double x = c.x() + .5 - eye.x(), z = c.z() + .5 - eye.z();
+        Face looks = Math.abs(x) > Math.abs(z) ? x > 0 ? Face.EAST : Face.WEST : z > 0 ? Face.SOUTH : Face.NORTH;
+        return looks == facing.opposite() ? gate.with("facing", looks.id()).toString() : gate.toString();
     }
 
     /** Flips {@code open}; a door's other half follows. */

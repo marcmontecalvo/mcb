@@ -64,7 +64,7 @@ public record Step(Kind kind, String what) {
         }
         String open = wanted.property("open");
         if (open != null) {
-            if (free) return new Step(Kind.PLACE, wanted.with("open", "false").toString());
+            if (free) return new Step(Kind.PLACE, Dials.fresh(wanted.with("open", "false").toString()));
             String now = there.property("open");
             if (now != null && !now.equals(open) && BlockMatch.dry(wanted.with("open", now).toString(), have)) {
                 return name.startsWith("minecraft:iron_") ? new Step(Kind.IMPOSSIBLE, "cannot_open_by_hand")

@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build.rules;
 
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.tend.Lanterns;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
@@ -150,7 +151,7 @@ public final class States {
     /** What the block hangs on: "below", "above", "any_face", "facing_opposite", or null. */
     public static String supportKind(BlockState s, BlockFacts facts) {
         // The pack lists lanterns as unsupported; they hang from above or stand on a block.
-        if (s.name().endsWith("lantern")) return "true".equals(s.property("hanging")) ? "above" : "below";
+        if (Lanterns.small(s.name())) return "true".equals(s.property("hanging")) ? "above" : "below";
         return facts.of(s.name()).needsSupport();
     }
 

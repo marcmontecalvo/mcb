@@ -43,6 +43,7 @@ public final class Dials {
     public static boolean driven(String name, String property) {
         String id = name.substring(name.indexOf(':') + 1);
         return DRIVEN.getOrDefault(id, Set.of()).contains(property) || property.equals("lit") && id.endsWith("copper_bulb")
+            || property.equals("in_wall") && id.endsWith("_fence_gate")
             || property.equals("shape") && (id.equals("rail") || id.endsWith("_rail"));
     }
 

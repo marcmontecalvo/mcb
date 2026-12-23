@@ -161,7 +161,7 @@ class CrewTest {
         start();
         run(2_000);
         assertBuilt();
-        Exits exits = new Exits(new Air(sim.reachWorld()), job.watchBox());
+        Spaces exits = new Spaces(new Air(sim.reachWorld()), job.watchBox());
         crew.forEach(body -> assertTrue(exits.open(body.feet())));
     }
 

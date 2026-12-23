@@ -37,6 +37,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeMap;
 
 /**
  * Builds a set of blocks with a creative body: what is in the way goes first, from the top down, then the blocks go in
@@ -69,6 +70,8 @@ public final class CreativeBuildJob implements Job {
     /** A site longer than this is built plot by plot; a plot with nothing to do is looked at again after some ticks. */
     private static final int WIDE = 40;
     private static final int IDLE = 200;
+    /** With no more than this left in a plot its layers do not matter. */
+    private static final int FEW = 120;
     /** How far from a cell the others keep on such a site when only one more body can dig to it. */
     private static final int CLEAR = 24;
     /** Cells all bodies together may look at in one tick to find their ways; whoever is left out goes first in the next. */
@@ -84,12 +87,20 @@ public final class CreativeBuildJob implements Job {
     /** What one search for a dig takes from the tick's budget, and how long until a cell without one is tried again. */
     private static final int DIG_CELLS = 4_000;
     private static final int DIG_AGAIN = 100;
+    /** How long a body waits by a cell it dug to and cannot work while others still build, and when it may be dug to again. */
+    private static final int LET_GO = 40;
+    private static final int LET_GO_REST = 600;
+    private static final int MAX_LET_GO = 5;
+    /** How far from a buried cell a dig to it starts at most. */
+    private static final int MOUTH = 14;
     /** The same for each cell looked at to find blocks that hang free. */
     private static final int HANGING_CELLS = 40;
     /** Blocks around a cell that a way dug to it may lead through. */
     private static final int DIG_AROUND = 12;
     /** Cells looked at for a way towards a far cell: the way itself and round a building; more means it is shut in. */
-    private static final int FAR_CELLS = 3_000;
+    private static final int FAR_CELLS = 1_500;
+    /** Cells looked at for the shortest way to a stand, before the way is sought from room to room. */
+    private static final int NEAR_BY = 1_500;
     private static final String ENTITY_IN_WAY = "entity_in_way";
     /** The shape of what {@link #saved} gives. */
     private static final int SAVED = 1;
@@ -188,6 +199,8 @@ public final class CreativeBuildJob implements Job {
     /** Who goes first: the body that was left out of the last tick's planning. */
     private Worker first;
     private Look look;
+    /** Which air hangs together, kept from tick to tick. */
+    private final Spaces spaces;
 
     private final Layers pending;
     private final Set<Cell> dirty = new LinkedHashSet<>();
@@ -204,11 +217,11 @@ public final class CreativeBuildJob implements Job {
     private final Map<Cell, Set<String>> reasons = new HashMap<>();
     private final Map<Cell, Set<Aid>> aided = new HashMap<>();
     private final Map<Cell, Integer> tries = new HashMap<>();
-    /** Cells no body in the open can work as the world was at {@code hopelessAt}: what one has looked for, no other looks for again. */
-    private final Set<Cell> hopeless = new HashSet<>();
-    private long hopelessAt;
+    private final Hopeless hopeless = new Hopeless();
     /** When a cell no way could be dug to may be looked at again. */
     private final Map<Cell, Long> digAgain = new HashMap<>();
+    /** How often a dig or a chain to this cell was let go of. */
+    private final Map<Cell, Integer> letGo = new HashMap<>();
     private final Map<Cell, Integer> blocked = new HashMap<>();
     private final Lights lights;
     private final Basins basins;
@@ -242,6 +255,7 @@ public final class CreativeBuildJob implements Job {
         this.pending = new Layers(lights::last);
         this.box = Box.around(this.targets.keySet());
         this.near = box.grow(AROUND);
+        this.spaces = new Spaces(new Air(world), box);
         this.wide = Math.max(box.max().x() - box.min().x(), box.max().z() - box.min().z()) >= WIDE;
         dirty.addAll(this.targets.keySet());
         this.progress = new Progress(this.targets);
@@ -375,6 +389,8 @@ public final class CreativeBuildJob implements Job {
             dirty.add(cell);
             progress.changed(cell);
             version++;
+            hopeless.changed(cell);
+            spaces.changed(cell);
             lights.saw(cell, after);
             forgive(cell);
             for (Face face : Face.values()) {
@@ -497,6 +513,7 @@ public final class CreativeBuildJob implements Job {
             List<Cell> back = unloaded.back(view);
             if (!back.isEmpty()) {
                 dirty.addAll(back);
+                back.forEach(spaces::changed);
                 awaiting = -1;
             }
         }
@@ -514,6 +531,7 @@ public final class CreativeBuildJob implements Job {
     /** The world is read anew: a block has changed. */
     private void see() {
         world = new ReachWorld(view, shapes, table);
+        spaces.look(new Air(world));
         look = null;
     }
 
@@ -597,6 +615,20 @@ public final class CreativeBuildJob implements Job {
         return want != null ? want : restore.get(cell);
     }
 
+    /** A block of live coral dies while no water touches it: it is put in anew once the water beside it is there. */
+    private boolean dried(Cell cell, String want, String have) {
+        if (!want.endsWith("_coral_block") || !have.equals(want.replace("minecraft:", "minecraft:dead_"))) {
+            return false;
+        }
+        for (Face face : Face.values()) {
+            String beside = view.state(face.step(cell));
+            if (beside != null && (table.fluid(beside) == BlockTable.Fluid.WATER || table.fluid(beside) == BlockTable.Fluid.FLOWING_WATER)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /** What is, or will be, on top of the cell. */
     private String over(Cell cell) {
         Cell above = Face.UP.step(cell);
@@ -623,7 +655,7 @@ public final class CreativeBuildJob implements Job {
                 progress.mark(cell, Progress.Mark.UNKNOWN);
                 continue;
             }
-            Step step = lights.burnt(cell, want, have) || Turf.settled(want, have, over(cell), shapes)
+            Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes)
                     ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
             if (step.kind() == Step.Kind.DONE) {
                 step = fittings.next(cell, have);
@@ -672,6 +704,15 @@ public final class CreativeBuildJob implements Job {
         }
         if (w.stuck < 0) {
             w.stuck = ticks;
+        }
+        if (w.focus != null && ticks - w.stuck >= LET_GO && crew.stream().anyMatch(o -> o != w && o.stuck < 0)
+                && letGo.merge(w.focus.cell, 1, Integer::sum) <= MAX_LET_GO) {
+            // What it opened has been built over, or somebody is in the way: others are still at work, so it is, too.
+            aided.remove(w.focus.cell);
+            digAgain.put(w.focus.cell, ticks + LET_GO_REST);
+            endFocus(w);
+            refresh();
+            return;
         }
         if (crew.size() > 1 && w.focus == null && !wide && workAhead()) {
             return;
@@ -757,8 +798,9 @@ public final class CreativeBuildJob implements Job {
         Cell here = w.body.pose().cell();
         List<Layers.Plot> free = new ArrayList<>(pending.plots());
         free.removeIf(plot -> w.idle.containsKey(plot) || crew.stream().anyMatch(o -> plot.equals(o.plot)));
-        free.sort(Comparator.<Layers.Plot>comparingDouble(plot -> plot.from(here)).thenComparingInt(Layers.Plot::x)
-                .thenComparingInt(Layers.Plot::z));
+        Map<Layers.Plot, Integer> far = free.isEmpty() ? Map.of() : flights(here, free);
+        free.sort(Comparator.<Layers.Plot>comparingInt(plot -> far.getOrDefault(plot, Integer.MAX_VALUE))
+                .thenComparingDouble(plot -> plot.from(here)).thenComparingInt(Layers.Plot::x).thenComparingInt(Layers.Plot::z));
         for (Layers.Plot plot : free) {
             if (budget <= 0) {
                 return true; // the rest of them next tick
@@ -772,7 +814,31 @@ public final class CreativeBuildJob implements Job {
         return false;
     }
 
+    /** The plots in the order a body comes to work in them when it flies on and on. */
+    private Map<Layers.Plot, Integer> flights(Cell here, List<Layers.Plot> plots) {
+        Map<Layers.Plot, Integer> out = new HashMap<>();
+        Set<Layers.Plot> left = new HashSet<>(plots);
+        spaces.nearest(here, room -> {
+            for (Cell section : Spaces.round(room)) {
+                Layers.Plot plot = Layers.Plot.of(new Cell(section.x() * Spaces.SIZE, 0, section.z() * Spaces.SIZE));
+                if (left.contains(plot) && !pending.section(section).isEmpty()) {
+                    left.remove(plot);
+                    out.put(plot, out.size());
+                }
+            }
+            return left.isEmpty() ? Optional.of(true) : Optional.empty();
+        });
+        return out;
+    }
+
     private boolean workPlot(Layers.Plot plot) {
+        Collection<Set<Cell>> layers = pending.inOrder(plot).values();
+        if (layers.stream().mapToInt(Set::size).sum() <= FEW) {
+            // So few are left that going by layers is up and down for each: whatever is next to the body.
+            List<Cell> all = new ArrayList<>();
+            layers.forEach(all::addAll);
+            return !all.isEmpty() && work(all);
+        }
         for (Set<Cell> layer : List.copyOf(pending.inOrder(plot).values())) {
             if (work(layer)) {
                 return true;
@@ -823,7 +889,7 @@ public final class CreativeBuildJob implements Job {
 
     /** Whether nobody else hovers in the building: a cell another is in the way of is not one to dig to or give up. */
     private boolean alone() {
-        Exits exits = new Exits(new Air(world), box);
+        Spaces exits = spaces;
         return crew.stream().filter(o -> o != worker && inTheWay(o)).map(o -> o.body.pose().cell())
                 .noneMatch(at -> box.contains(at) && exits.open(at));
     }
@@ -871,10 +937,6 @@ public final class CreativeBuildJob implements Job {
         if (look == null) {
             look = new Look();
         }
-        if (hopelessAt != version) {
-            hopelessAt = version;
-            hopeless.clear();
-        }
         boolean outside = look.before.open(here);
         List<Cell> open = new ArrayList<>();
         for (Cell cell : group) {
@@ -912,6 +974,16 @@ public final class CreativeBuildJob implements Job {
             }
             w.aim = null;
         }
+        // A buried cell is not flown to: there is nothing to do there but dig, and that is for later.
+        while (outside && w.focus == null && !hasStand(ready.get(0))) {
+            hopeless.add(ready.remove(0));
+            if (ready.isEmpty()) {
+                return at < open.size() && budget <= 0;
+            }
+            if (budget <= 0) {
+                return true; // the rest of them next tick
+            }
+        }
         String id = w.body.id();
         Air air = new Air(world, (from, to) -> traffic.free(id, from, to));
         if (approach(ready.get(0), air) || fly(ready.subList(0, Math.min(NEAR, ready.size())), air,
@@ -946,8 +1018,8 @@ public final class CreativeBuildJob implements Job {
         return false;
     }
 
-    /** To a stand in the open from which the cell can be worked, the nearest first. */
-    private Optional<List<Cell>> wayTo(Cell cell, Air air) {
+    /** The cells a body could work this one from as far as its reach goes, the nearest to the body first. */
+    private List<Cell> standsFor(Cell cell) {
         Cell here = worker.body.pose().cell();
         int far = (int) Math.ceil(Hands.FAR);
         List<Cell> stands = new ArrayList<>();
@@ -959,10 +1031,40 @@ public final class CreativeBuildJob implements Job {
         stands.sort(Comparator.<Cell>comparingInt(s -> Math.abs(s.x() - here.x()) + Math.abs(s.y() - here.y())
                 + Math.abs(s.z() - here.z())).thenComparingInt(Cell::y).thenComparingInt(Cell::x)
                 .thenComparingInt(Cell::z));
+        return stands;
+    }
+
+    /** Whether whole blocks are on every side of it, so that nobody can see into the cell. */
+    private boolean enclosed(Cell cell) {
+        for (Face face : Face.values()) {
+            String beside = view.state(face.step(cell));
+            if (beside != null && !table.fullCube(beside)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Whether the cell can be worked from anywhere in the open, whoever hovers there now. */
+    private boolean hasStand(Cell cell) {
+        if (enclosed(cell)) {
+            budget--;
+            return false;
+        }
+        List<Cell> stands = standsFor(cell);
+        budget -= stands.size();
+        Cell here = worker.body.pose().cell();
+        return stands.stream().anyMatch(s -> look.before.air().fits(s) && look.at(cell, s) && look.before.joined(here, s));
+    }
+
+    /** To a stand in the open from which the cell can be worked, the nearest first. */
+    private Optional<List<Cell>> wayTo(Cell cell, Air air) {
+        List<Cell> stands = standsFor(cell);
         budget -= stands.size();
         boolean taken = false;
         for (Cell stand : stands) {
-            if (!look.before.air().fits(stand) || !look.at(cell, stand) || !look.before.open(stand)) {
+            if (!look.before.air().fits(stand) || !look.at(cell, stand)
+                    || !look.before.joined(worker.body.pose().cell(), stand)) {
                 continue;
             }
             if (!air.fits(stand) || !inView(cell, stand)) {
@@ -970,15 +1072,21 @@ public final class CreativeBuildJob implements Job {
             } else {
                 FlyPath.Search search = FlyPath.search(air, Flyer.feet(worker.body), stand::equals,
                         c -> Math.abs(c.x() - stand.x()) + Math.abs(c.y() - stand.y()) + Math.abs(c.z() - stand.z()),
-                        FlyPath.MAX_CELLS);
+                        NEAR_BY);
                 budget -= search.seen().size();
-                return search.path();
+                return search.path().isPresent() || !search.capped() ? search.path() : longWay(air, stand);
             }
         }
         if (!taken && worker.focus == null) {
             hopeless.add(cell);
         }
         return Optional.empty();
+    }
+
+    private Optional<List<Cell>> longWay(Air air, Cell to) {
+        Optional<List<Cell>> way = spaces.way(air, Flyer.feet(worker.body), to);
+        budget -= way.map(List::size).orElse(NEAR_BY);
+        return way;
     }
 
     /** From far away the body first comes near the cell; which stand to work it from is looked for there. */
@@ -1016,8 +1124,8 @@ public final class CreativeBuildJob implements Job {
     /** Looks at one moment of the world: what can be worked from where, without shutting anybody in. */
     private final class Look {
         final Hands hands = new Hands(world, fittings);
-        final Exits before = new Exits(new Air(world), box);
-        final Map<Cell, Exits> after = new HashMap<>();
+        final Spaces before = spaces;
+        final Map<Cell, Spaces> after = new HashMap<>();
 
         boolean from(Cell cell, Vec eye, Cell stand) {
             Step step = todo(cell);
@@ -1058,9 +1166,9 @@ public final class CreativeBuildJob implements Job {
             if (step.kind() != Step.Kind.PLACE) {
                 return true;
             }
-            Exits then = after.computeIfAbsent(cell, c -> {
+            Spaces then = after.computeIfAbsent(cell, c -> {
                 Air air = new Air(world.with(Map.of(c, step.what())));
-                return Exits.divides(air, c) ? new Exits(air, box) : before;
+                return Spaces.divides(air, c) ? spaces.with(air, c) : before;
             });
             if (then == before) {
                 return true;
@@ -1074,24 +1182,15 @@ public final class CreativeBuildJob implements Job {
                     return false;
                 }
             }
-            return closing || worker.focus != null || !worker.refill.isEmpty() || !closesOnWork(then, cell);
+            return closing || worker.focus != null || !closesOnWork(then, cell);
         }
 
         /** Whether the block would close a space round it in which there is still something to do. */
-        private boolean closesOnWork(Exits then, Cell cell) {
+        private boolean closesOnWork(Spaces then, Cell cell) {
             for (Cell at : Box.of(cell.offset(-1, -2, -1), cell.offset(1, 2, 1))) {
-                if (before.air().fits(at) && then.air().fits(at) && before.open(at)) {
-                    then.open(at);
-                }
-            }
-            for (Cell at : then.sealed()) {
-                for (Cell part : List.of(at, at.offset(0, 1, 0))) {
-                    for (Face face : Face.values()) {
-                        Cell next = face.step(part);
-                        if (!next.equals(cell) && pending.containsKey(next)) {
-                            return true;
-                        }
-                    }
+                if (before.air().fits(at) && then.air().fits(at) && before.open(at) && !then.open(at)
+                        && then.hasWork(at, pending, cell)) {
+                    return true;
                 }
             }
             return false;
@@ -1180,6 +1279,8 @@ public final class CreativeBuildJob implements Job {
             default -> body.placeBlock(cell, step.what(), fittings.item(cell, step));
         };
         worker.act = new Act(cell, step, stand, action, before);
+        spaces.changed(cell); // the others look at it in this very tick
+        Step.other(cell, step.kind() == Step.Kind.PLACE ? step.what() : before).ifPresent(spaces::changed);
         see();
     }
 
@@ -1245,6 +1346,22 @@ public final class CreativeBuildJob implements Job {
         return second || Detour.held(world, cell, step.what()) ? null : "nothing_beside";
     }
 
+    String focusOf(String id) {
+        Worker w = workers.get(id);
+        return (w.focus == null ? "-" : key(w.focus.cell) + " +" + w.focus.overlay) + " refill " + w.refill.size() + " aim " + w.aim + " heading " + w.heading;
+    }
+
+    /** How many of the cells that are left wait for what, and what is to be done with those that do not. */
+    Map<String, Integer> waits() {
+        Map<String, Integer> out = new TreeMap<>();
+        for (Cell cell : pending.cells()) {
+            String why = waitsFor(cell);
+            Step step = pending.get(cell);
+            out.merge(why != null ? why : (hopeless.contains(cell) ? "hopeless " : "ready ") + step.kind(), 1, Integer::sum);
+        }
+        return out;
+    }
+
     /** Nothing is left to do but what comes last. */
     private boolean quiet() {
         return pending.cells().stream().allMatch(cell -> lights.last(cell) || fittings.last(cell, pending.get(cell))
@@ -1266,24 +1383,43 @@ public final class CreativeBuildJob implements Job {
         return digAhead() || chainAhead();
     }
 
+    /** A cell to dig to, and where from. */
+    private record Buried(Cell cell, Cell from) {
+    }
+
+    private static int steps(Cell a, Cell b) {
+        return Math.abs(a.x() - b.x()) + Math.abs(a.y() - b.y()) + Math.abs(a.z() - b.z());
+    }
+
     /**
      * Digs to a cell that nobody in the open can work, while others still build: more blocks only bury it deeper. False
      * when there is none, or when the cell is only left because somebody is in the way or a room would be closed.
      */
     private boolean digAhead() {
-        Vec eye = ReachCheck.eye(worker.body.pose());
-        Optional<Cell> nearest = hopeless.stream()
-                .filter(cell -> pending.containsKey(cell) && ticks >= digAgain.getOrDefault(cell, 0L)
-                        && waitsFor(cell) == null && !aided.getOrDefault(cell, Set.of()).contains(Aid.DIG)
-                        && crew.stream().noneMatch(o -> o != worker && o.has(cell)))
-                .min(Comparator.<Cell>comparingDouble(c -> Hands.distance(eye, c)).thenComparingInt(Cell::y)
-                        .thenComparingInt(Cell::x).thenComparingInt(Cell::z));
-        if (nearest.isEmpty() || budget <= 0) {
+        if (budget <= 0) {
             return false;
         }
-        Cell cell = nearest.get();
+        Optional<Buried> nearest = spaces.nearest(worker.body.pose().cell(), room -> {
+            List<Cell> cells = Spaces.round(room).stream().flatMap(s -> hopeless.section(s).stream())
+                    .filter(cell -> pending.containsKey(cell) && ticks >= digAgain.getOrDefault(cell, 0L)
+                            && waitsFor(cell) == null && !aided.getOrDefault(cell, Set.of()).contains(Aid.DIG)
+                            && crew.stream().noneMatch(o -> o != worker && o.has(cell))).toList();
+            if (cells.isEmpty()) {
+                return Optional.empty();
+            }
+            List<Cell> air = spaces.cells(room);
+            return cells.stream().map(cell -> new Buried(cell, air.stream().min(Comparator.<Cell>comparingInt(a -> steps(a, cell))
+                            .thenComparing(Comparator.naturalOrder())).orElseThrow()))
+                    .min(Comparator.<Buried>comparingInt(b -> steps(b.from, b.cell)).thenComparing(Buried::cell));
+        });
+        if (nearest.isEmpty()) {
+            return false;
+        }
+        Cell cell = nearest.get().cell;
         budget -= DIG_CELLS;
-        Optional<Detour> way = Detour.dig(finished(cell), worker.body.pose().cell(), cell, todo(cell), fittings)
+        ReachWorld finished = finished(cell);
+        Cell from = new Air(finished).fits(nearest.get().from) ? nearest.get().from : mouth(finished, cell);
+        Optional<Detour> way = Detour.dig(finished, from, cell, todo(cell), fittings)
                 .filter(dig -> !dig.cells().isEmpty() && crew.stream().noneMatch(o -> o != worker
                         && (dig.cells().keySet().stream().anyMatch(o::has) || dig.lost().stream().anyMatch(o::has))));
         if (way.isEmpty()) {
@@ -1407,8 +1543,7 @@ public final class CreativeBuildJob implements Job {
             if (aided.computeIfAbsent(cell, c -> new HashSet<>()).add(aid)) {
                 Optional<Detour> way = aid == Aid.CHAIN
                         ? Detour.chain(world, cell, todo(cell).puts())
-                        : Detour.dig(world.with(putBack()), worker.body.pose().cell(), cell,
-                                todo(cell), fittings);
+                        : dig(world.with(putBack()), cell);
                 if (way.isPresent()) {
                     take(cell, way.get());
                     return;
@@ -1430,6 +1565,34 @@ public final class CreativeBuildJob implements Job {
                 giveUp(cell, waitsFor(cell));
             }
         }
+    }
+
+    private Optional<Detour> dig(ReachWorld as, Cell cell) {
+        return Detour.dig(as, mouth(as, cell), cell, todo(cell), fittings);
+    }
+
+    /**
+     * Where to start digging to a cell: the nearest place that is open to the outside, wherever the body is now. Looking for
+     * the way from the body took longer than the dig on a large site, and mostly found none. The body itself when it is
+     * shut in, or when nothing near the cell is open.
+     */
+    private Cell mouth(ReachWorld as, Cell cell) {
+        Cell here = worker.body.pose().cell();
+        Air air = new Air(as);
+        if (!spaces.open(here)) {
+            return here;
+        }
+        Cell best = null;
+        for (int far = 2; far <= MOUTH && best == null; far += 3) {
+            List<Cell> near = new ArrayList<>();
+            for (Cell at : Box.of(cell, cell).grow(far)) {
+                near.add(at);
+            }
+            near.sort(Comparator.<Cell>comparingInt(c -> Math.abs(c.x() - cell.x()) + Math.abs(c.y() - cell.y())
+                    + Math.abs(c.z() - cell.z())).thenComparingInt(Cell::y).thenComparingInt(Cell::x).thenComparingInt(Cell::z));
+            best = near.stream().filter(c -> air.fits(c) && spaces.open(c)).findFirst().orElse(null);
+        }
+        return best == null ? here : best;
     }
 
     private void take(Cell cell, Detour way) {
@@ -1455,7 +1618,7 @@ public final class CreativeBuildJob implements Job {
         way.lost().forEach(this::keep);
         dirty.addAll(focus.overlay.keySet());
         worker.shelved.clear();
-        hopeless.clear();
+        focusCells().forEach(hopeless::remove);
         refresh();
     }
 
@@ -1526,7 +1689,8 @@ public final class CreativeBuildJob implements Job {
             return;
         }
         String id = worker.body.id();
-        FlyPath.to(new Air(world, (from, to) -> traffic.free(id, from, to)), Flyer.feet(worker.body), worker.home)
+        Air air = new Air(world, (from, to) -> traffic.free(id, from, to));
+        (wide ? spaces.way(air, Flyer.feet(worker.body), worker.home) : FlyPath.to(air, Flyer.feet(worker.body), worker.home))
                 .ifPresent(path -> {
                     worker.homeward = true;
                     follow(path);
