@@ -54,6 +54,18 @@ record Niche(Cell cell, String tool) {
             && !pack.blocks().of(BlockState.name(above)).gravity() && Candidates.sealed(world, cell, false);
     }
 
+    /** A body has a floor at this cell and room on it, or natural ground that no water or lava is behind in the way of it. */
+    static boolean opens(WorldView world, GamePack pack, Cell cell) {
+        String below = world.state(cell.offset(0, -1, 0));
+        return below != null && solid(pack, below) && freeOrDug(world, pack, cell) && freeOrDug(world, pack, cell.offset(0, 1, 0));
+    }
+
+    private static boolean freeOrDug(WorldView world, GamePack pack, Cell cell) {
+        String state = world.state(cell);
+        if (state == null) return false;
+        return BlockState.isAir(state) || pack.sources().containsKey(BlockState.name(state)) && solid(pack, state) && Candidates.sealed(world, cell, false);
+    }
+
     private static boolean solid(GamePack pack, String state) {
         var fact = pack.blocks().of(BlockState.name(state));
         return !BlockState.isAir(state) && fact.fullCube() && !fact.gravity();

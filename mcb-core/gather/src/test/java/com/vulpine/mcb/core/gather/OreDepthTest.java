@@ -81,4 +81,27 @@ class OreDepthTest {
         assertTrue(lowest <= -30, "lowest " + lowest);
         assertTrue(new ArrayList<>(wilds.broken.get("a")).stream().allMatch(c -> c.y() > -60));
     }
+
+    /** The way out of a diamond mine wears out more than one pickaxe: a player makes the next one on the way. */
+    @Test
+    void diamondsAreBroughtUpFromTheBottomThoughThePickaxesBreakOnTheWay() {
+        wilds.fill(10, -57, 3, 11, -57, 4, "minecraft:deepslate_diamond_ore").put(3, Wilds.GROUND, 0, CHEST);
+        var body = wilds.body("a", 0, 0, "minecraft:iron_pickaxe", 1, PICK, 1, "minecraft:oak_log", 16, "minecraft:crafting_table", 1, "minecraft:bread", 16);
+        start("minecraft:diamond", 2, "deliver", Map.of("container", List.of(3, Wilds.GROUND, 0)));
+        run(body, 30_000);
+        wilds.done();
+        assertTrue(lowest <= -50, "lowest " + lowest);
+        assertTrue(body.pose().cell().y() >= Wilds.GROUND - 1, "it is out again: " + body.pose());
+    }
+
+    /** What is broken at arm's length out of a seam one block high lies where no body fits: it is dug out, not left. */
+    @Test
+    void whatLiesInAHoleTooLowToStandInIsDugOut() {
+        wilds.fill(1, 40, 0, 5, 41, 0, "minecraft:air").fill(7, 41, 0, 9, 41, 1, "minecraft:iron_ore");
+        var body = wilds.sim.addBody("a", Wilds.c(1, 40, 0), Map.of(PICK, 2));
+        wilds.start(Map.of("want", Map.of(RAW, 6), "starter_tools", false, "spare_pickaxes", 0, "carry_logs", 0, "explore_cap", 8));
+        run(body, 2_000);
+        wilds.done();
+        assertEquals(6, wilds.held(RAW));
+    }
 }

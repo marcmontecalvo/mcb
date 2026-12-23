@@ -44,6 +44,9 @@ final class Walk {
     final NavClock clock = new NavClock();
     Ends ends;
     Progress progress = new Progress();
+    /** The plan searched now is for the next stage of a long climb, not for the goal; and how high the stages went. */
+    boolean staging;
+    int climbed = Integer.MIN_VALUE;
     /** Ticks it has waited at the end of its route for the body to come to rest. */
     int resting;
 
@@ -261,6 +264,8 @@ final class Walk {
         action.redirected(goal);
         ends = new Ends(goal);
         progress = new Progress();
+        staging = false;
+        climbed = Integer.MIN_VALUE;
         cleared = false;
         passed();
         clock.gained(tick);
@@ -271,6 +276,7 @@ final class Walk {
     void replan() {
         dropPrefetch("replanned");
         planner = null;
+        staging = false;
         probe = null;
         probed = false;
         clearing = false;

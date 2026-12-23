@@ -55,4 +55,18 @@ class NavigatorPartialRouteTest {
         assertTrue(walk.outcome().broken().containsKey(new Cell(8, 65, 0)), "cut: " + walk.outcome().broken());
         assertEquals("minecraft:air", rig.world.state(new Cell(8, 64, 0)));
     }
+
+    /** From where diamonds lie to the grass: 120 blocks of rock straight up, far more than one search gets through. */
+    @Test
+    void aClimbOutOfTheDeepestMineIsMadeInStages() {
+        NavRig rig = NavRig.walking();
+        rig.body.inventory(new Inventory(Map.of("minecraft:diamond_pickaxe", 1, "minecraft:cobblestone", 256), 30));
+        fill(rig, -40, -62, -40, 40, 63, 40, STONE);
+        fill(rig, 0, -58, 0, 3, -57, 0, "minecraft:air");
+        rig.body.at(0.5, -58, 0.5);
+        GoToAction walk = rig.goTo(com.vulpine.mcb.core.body.Goal.near(new Cell(3, 64, 3), 1, 1));
+        rig.run(walk, 20_000);
+        assertEquals(Action.Status.DONE, walk.status(), () -> walk.detail() + rig.named("plan_finished"));
+        assertTrue(rig.pose().cell().y() >= 63, rig.pose().toString());
+    }
 }

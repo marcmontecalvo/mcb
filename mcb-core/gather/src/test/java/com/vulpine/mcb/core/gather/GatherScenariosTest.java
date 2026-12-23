@@ -512,8 +512,8 @@ class GatherScenariosTest {
     @Test
     void ironNobodySeesIsLookedFor() {
         var wilds = new Wilds();
-        wilds.fill(60, 58, 4, 62, 60, 6, IRON_ORE);
-        wilds.body("a", 0, 0, PICKAXE, 2);
+        wilds.fill(40, 14, 4, 42, 16, 6, IRON_ORE);
+        wilds.body("a", 0, 0, PICKAXE, 4);
         wilds.gather(RAW_IRON, 4).run(12_000).print("iron far").done();
         assertTrue(wilds.held(RAW_IRON) >= 4, wilds::report);
     }

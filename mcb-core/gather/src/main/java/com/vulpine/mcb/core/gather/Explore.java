@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
 final class Explore extends WorkTask {
     static final int PER_RING = 8;
@@ -13,14 +14,20 @@ final class Explore extends WorkTask {
     private final Cell place;
     private final Cell destination;
     private final WalkRules rules;
+    /** Whether the body still has what it digs its way with. */
+    private final BooleanSupplier canDig;
     private boolean arrived;
 
     /** To a place to look from, as near as one can stand to it. */
-    Explore(GatherOps ops, Cell place, Cell destination, WalkRules rules) {
+    Explore(GatherOps ops, Cell place, Cell destination, WalkRules rules) { this(ops, place, destination, rules, () -> true); }
+
+    /** The same down through the rock: the walk ends where the last pickaxe for it breaks, so that another is made. */
+    Explore(GatherOps ops, Cell place, Cell destination, WalkRules rules, BooleanSupplier canDig) {
         super(ops);
         this.place = place;
         this.destination = destination;
         this.rules = rules;
+        this.canDig = canDig;
     }
 
     Cell place() { return place; }
@@ -39,7 +46,10 @@ final class Explore extends WorkTask {
 
     @Override void advance(long tick) {
         if (!ops.active()) ops.walk(tick, Goal.near(destination, 4, 4), destination, rules.withPurpose(WalkPurpose.EXPLORE));
-        else {
+        else if (!canDig.getAsBoolean()) {
+            ops.cancel();
+            defer("pickaxe_worn_out");
+        } else {
             var result = ops.poll(tick);
             if (result == null) return;
             arrived = result.ok();

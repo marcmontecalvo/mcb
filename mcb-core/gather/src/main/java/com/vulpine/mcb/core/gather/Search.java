@@ -93,6 +93,16 @@ final class Search {
         return new ArrayDeque<>(places);
     }
 
+    /** Whether the next place for this source is at the height of its ore. */
+    boolean nextAtHeight(String key) {
+        if (!missingNow.contains(key)) return false;
+        var left = left(key);
+        return !left.isEmpty() && atHeight(left.getFirst());
+    }
+
+    /** The body cannot dig to the height of this ore: it looks round home only. */
+    void staysUp(String key) { queues.get(key).removeIf(atHeight::contains); }
+
     /** Whether this place is at the height of an ore, so that the body goes to the very height. */
     boolean atHeight(Cell place) { return atHeight.contains(place); }
 

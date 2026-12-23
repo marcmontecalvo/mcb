@@ -15,6 +15,9 @@ import java.util.TreeSet;
  * a slice per tick, and turn its verdict into a route to follow, a replan, or the end of the walk.
  */
 final class Planning {
+    /** How far up one stage of a long climb goes, and how far round its place it may end. */
+    private static final int STAGE = 24, STAGE_RADIUS = 12, STAGE_HEIGHT = 4;
+
     private final Env env;
     private final Healing healing;
     private final Breathing breathing;
@@ -45,6 +48,16 @@ final class Planning {
             return;
         }
         w.lastPlan = r.status();
+        boolean staged = w.staging;
+        w.staging = false;
+        if (staged && r.status().equals("reached")) {
+            // A stage is walked to its end and the way to the goal planned on from there. The stages are finitely many.
+            if (follow(w, f, r, null)) {
+                w.feed = w.feed.cutAt(w.feed.nodes().size() - 1);
+                w.clock.gained(f.tick);
+            }
+            return;
+        }
         w.boxedIn = false; // only the last plan counts: a body that got out of a pocket and then failed was not shut in
         switch (r.status()) {
             case "reached" -> reached(w, f, r);
@@ -229,6 +242,7 @@ final class Planning {
             if (follow(w, f, partial.result(), null) && w.progress.record()) w.clock.gained(f.tick);
             return;
         }
+        if (r.status().equals("incomplete") && stage(w, f)) return;
         if (planner.healthShortfall() > 0) {
             // A drop was refused for health alone: the way exists, so heal first (what the motor proved bad is not the cause).
             healing.begin(w, f, planner.healthShortfall());
@@ -260,6 +274,28 @@ final class Planning {
             return;
         }
         w.fail(w.deadEnd());
+    }
+
+    /**
+     * A climb through more rock than one search gets through is made in stages, as a player digs a staircase from
+     * landing to landing (Python's {@code Digger.climb} went up step by step): the next plan goes to anywhere round a
+     * place {@link #STAGE} blocks up on the way. Each stage is higher than all before it, so they end at the goal's
+     * height. False when the goal is not that far up or this height was tried already.
+     */
+    private boolean stage(Walk w, Frame f) {
+        Cell from = f.pose.cell(), to = w.destination().centre();
+        int up = to.y() - from.y(), top = from.y() + STAGE;
+        if (up <= STAGE + STAGE_HEIGHT || top <= w.climbed) return false;
+        w.climbed = top;
+        double part = STAGE / (double) up;
+        Cell landing = new Cell(from.x() + (int) Math.round((to.x() - from.x()) * part), top, from.z() + (int) Math.round((to.z() - from.z()) * part));
+        PlanRequests.PlanInput goal = fromHere(w, f);
+        PlanRequests.PlanInput in = new PlanRequests.PlanInput(goal.reader(), goal.start(), Goal.near(landing, STAGE_RADIUS, STAGE_HEIGHT), goal.rules(),
+            goal.abilities(), goal.body(), goal.excluded(), goal.favored(), goal.stanceCosts(), goal.kept(),
+            java.util.Collections.emptySortedMap(), goal.edgeCosts());
+        take(w, in, PlanRequests.build(in));
+        w.staging = true;
+        return true;
     }
 
     /**
