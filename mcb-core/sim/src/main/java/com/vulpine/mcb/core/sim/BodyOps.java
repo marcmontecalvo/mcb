@@ -73,6 +73,7 @@ final class BodyOps {
             // a bed goes in under a body that stands there, as in the game: the server asks only for the clicked cell
             if (other.y() != c.y() && sim.occupant(other).isPresent()) return b.refuse(SimReasons.ENTITY_IN_WAY, "its upper cell is occupied");
         }
+        state = Buckets.placedInto(now, parsed).toString();
         sim.world().set(c, state);
         if (other != null) {
             sim.world().set(other, (other.y() == c.y() ? parsed.with("part", "head") : parsed.with("half", "upper")).toString());
@@ -98,6 +99,7 @@ final class BodyOps {
         if (why != null) return b.refuse(why, "cannot use " + c.text());
         String item = requestedItem == null ? null : ItemIds.namespaced(requestedItem);
         if (item != null && b.items().count(item) < 1) return b.refuse(SimReasons.MISSING_ITEM, "no " + item + " to use");
+        if (Buckets.isBucket(item)) return Buckets.use(b, c, item, BodyOps::hasSupportFace);
         SimWorld world = b.sim().world();
         String state = world.state(c);
         if (ItemIds.FLOWER_POT.equals(state) && item != null) {
