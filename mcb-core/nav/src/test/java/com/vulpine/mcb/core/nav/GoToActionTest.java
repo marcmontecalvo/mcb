@@ -20,4 +20,13 @@ class GoToActionTest {
             new TreeSet<>()));
         assertEquals(List.of(low, high), walk.placed());
     }
+
+    @Test
+    void aWalkUnderWaySaysWhatItHasBrokenSoFar() {
+        Map<Cell, String> broken = new java.util.HashMap<>();
+        GoToAction walk = new GoToAction(Goal.standOn(new Cell(1, 67, 0)), () -> broken);
+        assertEquals(Map.of(), walk.broken());
+        broken.put(new Cell(1, 64, 0), "minecraft:stone");
+        assertEquals(Map.of(new Cell(1, 64, 0), "minecraft:stone"), walk.broken());
+    }
 }

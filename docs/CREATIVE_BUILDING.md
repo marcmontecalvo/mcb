@@ -99,6 +99,12 @@ A build file carries these ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)
   the snapshot (`other_pictures`).
 - A dig goes round filled containers and walls with something on them where it can. What it does take out is filled again.
 
+## After a restart
+
+As the survival build ([BUILDING.md](BUILDING.md#after-a-restart)), with `survives_restart: true` in the request. The record holds
+the cells outside the build to put back, the bookshelves already filled, where the bodies started from and the counts. It names no body, so another crew can go on
+with it. A bot that comes back with `keep_state` is in creative again if it left in creative. A fire that had burnt out may be lit once more.
+
 ## Running one
 
 Add `--creative` to `scripts/run-build.py`, with `--bots N` for a crew. `scripts/analysis/watch_build.py` prints progress, and

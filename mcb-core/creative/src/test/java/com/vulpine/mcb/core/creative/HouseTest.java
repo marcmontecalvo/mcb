@@ -89,6 +89,7 @@ class HouseTest {
                 sorted[sorted.length * 99 / 100] / 1e6, sorted[sorted.length - 1] / 1e6, wrong.size(), doing);
         assertEquals(Map.of(), wrong, () -> job.snapshot().toString());
         template.data().forEach((cell, data) -> assertEquals(data.slots(), world.inside(cell), () -> "in " + cell));
+        template.data().forEach((cell, data) -> assertEquals(data.fixtures(), world.hung(cell), () -> "hung in " + cell));
         assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
         assertTrue(ticks[0] < maxTicks);
     }

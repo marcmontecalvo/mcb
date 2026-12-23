@@ -114,7 +114,7 @@ public final class ReachWorld {
         if (s == null) return List.of();
         // ScaffoldingBlock.getShape answers FULL to a player holding scaffolding, whatever the state
         if (holdingScaffold && BlockState.name(s).equals(ItemIds.SCAFFOLDING)) return List.of(Box3.FULL);
-        return shapes.outline(s);
+        return shapes.outline(s, c);
     }
 
     /** The outline a click ray stops at, scaffolding not in hand; null for an unknown cell. */
@@ -123,7 +123,7 @@ public final class ReachWorld {
         var known = outlines.get(c);
         if (known != null || outlines.containsKey(c)) return known;
         String s = state(c);
-        var boxes = s == null ? null : shapes.outline(s);
+        var boxes = s == null ? null : shapes.outline(s, c);
         outlines.put(c, boxes);
         return boxes;
     }

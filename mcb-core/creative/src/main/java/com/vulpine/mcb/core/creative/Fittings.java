@@ -60,6 +60,18 @@ final class Fittings {
         data.values().forEach(d -> d.fixtures().forEach(f -> held.merge(f.support(), 1, Integer::sum)));
     }
 
+    /** What is done for good and nobody can see from outside, for a job that goes on after a restart. */
+    Map<String, Object> save() {
+        return contents.save();
+    }
+
+    void restore(Map<String, Object> saved) {
+        contents.restore(saved, cell -> {
+            String have = view.state(cell);
+            return have == null || BlockState.name(have).equals(BlockState.name(targets.getOrDefault(cell, have)));
+        });
+    }
+
     /** What hangs and stands is looked at again: the cells where that changed. */
     List<Cell> look(long ticks) {
         return ticks % LOOK_TICKS == 1 ? contents.look(entities) : List.of();

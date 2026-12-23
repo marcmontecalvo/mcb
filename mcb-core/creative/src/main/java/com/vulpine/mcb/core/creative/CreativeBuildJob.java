@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.creative;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.item.CellData;
+import com.vulpine.mcb.core.job.CellLists;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.BlockShapes;
@@ -32,6 +33,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -85,6 +87,8 @@ public final class CreativeBuildJob implements Job {
     /** Cells looked at for a way towards a far cell: the way itself and round a building; more means it is shut in. */
     private static final int FAR_CELLS = 3_000;
     private static final String ENTITY_IN_WAY = "entity_in_way";
+    /** The shape of what {@link #saved} gives. */
+    private static final int SAVED = 1;
 
     private enum Aid { CHAIN, DIG }
 
@@ -119,9 +123,9 @@ public final class CreativeBuildJob implements Job {
         /** The last change of the world the shelved cells were tried again for. */
         long seen;
 
-        Worker(Body body, Traffic traffic) {
+        Worker(Body body, Cell home, Traffic traffic) {
             this.body = body;
-            this.home = body.pose().cell();
+            this.home = home;
             this.flyer = new Flyer(body, traffic);
         }
 
@@ -167,6 +171,8 @@ public final class CreativeBuildJob implements Job {
     private final Map<String, Worker> workers = new LinkedHashMap<>();
     /** The bodies that can build this tick, and the one whose turn it is. */
     private List<Worker> crew = List.of();
+    /** Where bodies of an earlier run of the build started from, for those that join now. */
+    private final Deque<Cell> homes = new ArrayDeque<>();
     private Worker worker;
     private final Traffic traffic = new Traffic();
     private final Map<Integer, Split> splits = new HashMap<>();
@@ -229,6 +235,43 @@ public final class CreativeBuildJob implements Job {
         this.wide = Math.max(box.max().x() - box.min().x(), box.max().z() - box.min().z()) >= WIDE;
         dirty.addAll(this.targets.keySet());
         this.progress = new Progress(this.targets);
+    }
+
+    /**
+     * How far the build is, but for what the world shows: the cells outside it to put back, what was filled and
+     * put up once ({@link Fittings}), where the bodies started from and the counts. It is about the build and names no body:
+     * another crew can go on with it ({@link #goOn}).
+     */
+    @Override
+    public Optional<Saved> saved() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("version", SAVED);
+        Map<Cell, String> back = new LinkedHashMap<>(restore);
+        back.values().removeIf(Objects::isNull);
+        out.put("restore", CellLists.byState(back));
+        List<Cell> starts = new ArrayList<>();
+        workers.values().forEach(w -> starts.add(w.home));
+        starts.addAll(homes);
+        out.put("homes", CellLists.flat(starts));
+        out.put("contents", fittings.save());
+        out.put("placed", placed);
+        out.put("elapsed", ticks);
+        return Optional.of(new Saved(box, out));
+    }
+
+    /** Before anybody joins: the job goes on from where an earlier one of the same build was ({@link #saved}). */
+    public void goOn(Map<String, Object> progress) {
+        if (CellLists.whole(progress.get("version"), "version") != SAVED) {
+            throw CellLists.bad("version");
+        }
+        restore.putAll(CellLists.states(progress.get("restore"), "restore"));
+        dirty.addAll(restore.keySet());
+        homes.addAll(CellLists.cells(progress.get("homes"), "homes"));
+        if (progress.get("contents") != null) {
+            fittings.restore(CellLists.map(progress.get("contents"), "contents"));
+        }
+        placed = CellLists.whole(progress.get("placed"), "placed");
+        ticks = CellLists.number(progress.get("elapsed"), "elapsed");
     }
 
     @Override
@@ -335,7 +378,9 @@ public final class CreativeBuildJob implements Job {
 
     @Override
     public void join(Body body) {
-        workers.computeIfAbsent(body.id(), id -> new Worker(body, traffic));
+        if (!workers.containsKey(body.id())) {
+            workers.put(body.id(), new Worker(body, homes.isEmpty() ? body.pose().cell() : homes.poll(), traffic));
+        }
     }
 
     @Override

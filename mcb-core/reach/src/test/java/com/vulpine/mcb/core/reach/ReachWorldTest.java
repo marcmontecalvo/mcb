@@ -233,4 +233,32 @@ class ReachWorldTest {
         assertTrue(world.swimmable(deepFeet), "plain world remains swimmable");
         assertFalse(world.with(Map.of(deepFeet, "minecraft:lava")).swimmable(deepFeet), "lava is never swimmable");
     }
+
+    /** Run 20261223T170151313931Z: a tulip shifted to one side of its block was aimed at where it was not, twice, and stayed. */
+    @Test
+    void aFlowerIsAimedAtWhereItStandsInItsBlock() {
+        Cell flower = new Cell(0, 64, 2);
+        BlockShapes shifted = new BlockShapes() {
+            private final BlockShapes table = ShapeTable.vanilla();
+
+            @Override
+            public List<Box3> collision(String state) {
+                return table.collision(state);
+            }
+
+            @Override
+            public List<Box3> outline(String state) {
+                return table.outline(state);
+            }
+
+            @Override
+            public List<Box3> outline(String state, Cell cell) {
+                return cell.equals(flower) ? List.of(Box3.px(9, 0, 9, 15, 10, 15)) : outline(state);
+            }
+        };
+        var world = new ReachWorld(flat().set(flower, "minecraft:orange_tulip"), shifted, BlockTable.vanilla());
+        var hit = new ReachCheck(world).breakFrom(ReachCheck.eyeAt(new Cell(0, 64, 0)), flower).hit();
+        assertTrue(hit.x() >= 9 / 16.0 && hit.z() >= 2 + 9 / 16.0, () -> "aims at " + hit);
+        assertTrue(world.outline(flower, false).equals(shifted.outline("", flower)));
+    }
 }
