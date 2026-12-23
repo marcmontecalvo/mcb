@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.TemplateCells;
 import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.build.scaffold.SealedAir;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
@@ -12,6 +13,7 @@ import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.EntityView;
+import com.vulpine.mcb.core.world.FixedCells;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
@@ -71,6 +73,7 @@ public final class BuildBoard implements WorldChanges {
     /** The template cells whose block is one a worker of the job placed and nobody has changed for another since. */
     private final Set<Cell> laid = new HashSet<>();
     private final Contents contents;
+    private FixedCells sealedAir;
 
     /** Reads every template cell once from {@code world}; later changes arrive through {@link #onChange}. */
     public BuildBoard(Template template, BlockFacts facts, WorldView world, Box watch) {
@@ -166,6 +169,17 @@ public final class BuildBoard implements WorldChanges {
 
     public BlockFacts facts() {
         return facts;
+    }
+
+    /** Template air the finished shell closes in ({@link SealedAir}), worked out once. */
+    public FixedCells sealedAir() {
+        if (sealedAir == null) sealedAir = SealedAir.of(template, facts);
+        return sealedAir;
+    }
+
+    /** The template cells that are right now, as they are now. */
+    FixedCells right() {
+        return cells.where(byVerdict.get(Verdict.OK)::get);
     }
 
     /** The live world every rule reads (never a copy). */

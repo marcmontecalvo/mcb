@@ -284,8 +284,8 @@ public final class PlaceRules {
         }
         if (!changed) return;
 
-        Map<Integer, List<PlaceCell>> dirty = new HashMap<>();
-        for (int z = 0; z < zoneDirty.length; z++) if (zoneDirty[z]) dirty.put(z, new ArrayList<>());
+        List<List<PlaceCell>> dirty = new ArrayList<>(zoneDirty.length);
+        for (boolean is : zoneDirty) dirty.add(is ? new ArrayList<>() : null);
         PlaceCell[] ranked = new PlaceCell[rows.count];
         int[] open = new int[rows.count];
         int opened = 0, structure = 0;
@@ -296,10 +296,12 @@ public final class PlaceRules {
             if (table.is(r, PlaceTable.STRUCTURE)) structure++;
             if (zoneDirty[table.zone[r]]) dirty.get(table.zone[r]).add(cells[r]);
         }
-        dirty.forEach((z, in) -> {
+        for (int z = 0; z < zoneDirty.length; z++) {
+            List<PlaceCell> in = dirty.get(z);
+            if (in == null) continue;
             if (in.isEmpty()) groups.remove(table.zones[z]);
             else groups.put(table.zones[z], new PlaceList.Group(table.zones[z], in));
-        });
+        }
         list = new PlaceList(ranked, Arrays.copyOf(rows.order, rows.count), cells.clone(), c -> {
             int i = board.index(c);
             return i < 0 ? -1 : table.rowOf[i];
@@ -310,7 +312,7 @@ public final class PlaceRules {
         CellFacts f = table.facts;
         int i = table.index[r];
         return new PlaceCell(table.cell[r], f.placeState(i), board.target(i), f.cost(i), f.item(i), f.zone(i), rows.gate[r],
-            status, f.structure(i), f.detail(i), f.door(i), f.glazing(i), rows.ground[r], f.insideCorner(i),
+            status, f.structure(i), f.detail(i), f.door(i), f.glazing(i), rows.ground[r], table.is(r, PlaceTable.CORNER),
             shortCost[table.cost[r]], hold.deferred[r], glazingHeld[r], sealed[r],
             belowTodo[table.column[r]] < table.y[r]);
     }
@@ -329,9 +331,10 @@ public final class PlaceRules {
             int count = times[met[m]];
             table.costs.get(met[m]).forEach((item, each) -> out.merge(item, each * count, Integer::sum));
         }
+        Map<String, Boolean> lacks = new HashMap<>();
         for (int i : table.toolCells) {
             String kind = table.facts.toolKind(i);
-            if (board.verdictAt(i) == Verdict.PLACE && stock.tool(kind) == null && !hold.cells.contains(board.cell(i))) {
+            if (board.verdictAt(i) == Verdict.PLACE && lacks.computeIfAbsent(kind, k -> stock.tool(k) == null) && !hold.cells.contains(board.cell(i))) {
                 out.put("minecraft:wooden_" + kind, 1);
             }
         }

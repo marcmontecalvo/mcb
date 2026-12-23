@@ -2,14 +2,12 @@ package com.vulpine.mcb.core.build.scaffold;
 
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.build.rules.TemplateCells;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.world.Cell;
-import java.util.ArrayDeque;
-import java.util.Deque;
-import java.util.HashSet;
-import java.util.Map;
-import java.util.Set;
-import java.util.TreeSet;
+import com.vulpine.mcb.core.world.FixedCells;
+import java.util.Arrays;
+import java.util.BitSet;
 
 /** Template air that the finished shell would close in: no place to put a foothold. */
 public final class SealedAir {
@@ -21,35 +19,40 @@ public final class SealedAir {
      * one would be sealed in once the shell closes (run 20261120T175636584118Z: dirt at
      * (-12, 75, 63) under the roof ridge).
      */
-    public static Set<Cell> of(Template template, BlockFacts facts) {
-        Map<Cell, String> cells = template.cells();
-        Set<Cell> passable = new HashSet<>();
-        for (Map.Entry<Cell, String> e : cells.entrySet()) {
-            if (States.templatePassable(e.getValue(), facts)) passable.add(e.getKey());
+    public static FixedCells of(Template template, BlockFacts facts) {
+        TemplateCells cells = template.cells();
+        int n = cells.size();
+        boolean[] passes = new boolean[cells.kinds().size()], air = new boolean[passes.length];
+        for (int k = 0; k < passes.length; k++) {
+            String state = cells.kinds().get(k);
+            passes[k] = States.templatePassable(state, facts);
+            air[k] = States.AIR.contains(States.parse(state).name());
         }
         // Flood in from every passable cell on the template's boundary.
-        Set<Cell> seen = new HashSet<>();
-        Deque<Cell> todo = new ArrayDeque<>();
-        for (Cell p : passable) {
+        BitSet seen = new BitSet(n);
+        int[] todo = new int[64];
+        int left = 0;
+        for (int i = 0; i < n; i++) {
+            if (!passes[cells.kind(i)]) continue;
+            Cell p = cells.cell(i);
             for (int[] v : Dirs.NEIGHBOURS) {
-                if (!cells.containsKey(Dirs.add(p, v))) {
-                    seen.add(p);
-                    todo.push(p);
-                    break;
-                }
+                if (cells.index(p.x() + v[0], p.y() + v[1], p.z() + v[2]) >= 0) continue;
+                seen.set(i);
+                if (left == todo.length) todo = Arrays.copyOf(todo, left * 2);
+                todo[left++] = i;
+                break;
             }
         }
-        while (!todo.isEmpty()) {
-            Cell p = todo.pop();
+        while (left > 0) {
+            Cell p = cells.cell(todo[--left]);
             for (int[] v : Dirs.NEIGHBOURS) {
-                Cell n = Dirs.add(p, v);
-                if (passable.contains(n) && seen.add(n)) todo.push(n);
+                int next = cells.index(p.x() + v[0], p.y() + v[1], p.z() + v[2]);
+                if (next < 0 || !passes[cells.kind(next)] || seen.get(next)) continue;
+                seen.set(next);
+                if (left == todo.length) todo = Arrays.copyOf(todo, left * 2);
+                todo[left++] = next;
             }
         }
-        Set<Cell> sealed = new TreeSet<>();
-        for (Cell p : passable) {
-            if (!seen.contains(p) && States.AIR.contains(States.parse(cells.get(p)).name())) sealed.add(p);
-        }
-        return sealed;
+        return cells.where(i -> air[cells.kind(i)] && passes[cells.kind(i)] && !seen.get(i));
     }
 }

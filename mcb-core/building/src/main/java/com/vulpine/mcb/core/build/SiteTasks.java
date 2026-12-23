@@ -19,16 +19,19 @@ import com.vulpine.mcb.core.trees.Trees;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.AbstractSet;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * The site phase as ready work (site_prep.prepare_site, reshaped for any number of bodies): which cells of
@@ -311,9 +314,22 @@ final class SiteTasks {
     }
 
     private static Set<Cell> union(Set<Cell> a, Set<Cell> b) {
-        Set<Cell> out = new HashSet<>(a);
-        out.addAll(b);
-        return out;
+        return new AbstractSet<>() { // a view: one of them is every block of the template
+            @Override
+            public boolean contains(Object o) {
+                return a.contains(o) || b.contains(o);
+            }
+
+            @Override
+            public Iterator<Cell> iterator() {
+                return Stream.concat(a.stream(), b.stream().filter(c -> !a.contains(c))).iterator();
+            }
+
+            @Override
+            public int size() {
+                return a.size() + (int) b.stream().filter(c -> !a.contains(c)).count();
+            }
+        };
     }
 
     /**

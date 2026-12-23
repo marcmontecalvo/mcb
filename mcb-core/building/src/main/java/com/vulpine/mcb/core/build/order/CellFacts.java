@@ -9,7 +9,6 @@ import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.TemplateCells;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
-import com.vulpine.mcb.core.build.scaffold.SealedAir;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.world.Cell;
@@ -29,6 +28,7 @@ final class CellFacts {
     final int size;
     /** Template cells that are not air: no scaffold column may pass through them. */
     final Set<Cell> reserved;
+    private final BuildBoard board;
     private final Template template;
     private final TemplateCells cells;
     private final BlockFacts facts;
@@ -37,9 +37,9 @@ final class CellFacts {
     private final Map<Integer, Kind> own = new HashMap<>();
     private final BitSet isOwn = new BitSet();
     private final Map<Zone, Zone> zones = new HashMap<>();
-    private Set<Cell> sealedAir;
 
     CellFacts(BuildBoard board) {
+        this.board = board;
         template = board.template();
         cells = template.cells();
         facts = board.facts();
@@ -137,7 +137,6 @@ final class CellFacts {
 
     /** Template air the finished shell closes in; only needed once a scaffold stands in a template cell. */
     Set<Cell> sealedAir() {
-        if (sealedAir == null) sealedAir = SealedAir.of(template, facts);
-        return sealedAir;
+        return board.sealedAir();
     }
 }

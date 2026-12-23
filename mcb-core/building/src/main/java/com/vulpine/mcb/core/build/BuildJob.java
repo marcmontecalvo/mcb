@@ -192,13 +192,9 @@ public final class BuildJob implements Job {
     @Override
     public Set<Cell> keeps() {
         if (!"done".equals(stop)) return Set.of();
-        Set<Cell> guarded = crew.guarded();
-        Set<Cell> kept = new TreeSet<>();
-        for (int i = 0; i < crew.board.size(); i++) {
-            Cell c = crew.board.cell(i);
-            if (!guarded.contains(c) && !crew.board.scaffolds().containsKey(c)) kept.add(c);
-        }
-        return kept;
+        Set<Cell> not = new TreeSet<>(crew.guarded());
+        not.addAll(crew.board.scaffolds().keySet());
+        return crew.board.template().cells().where(i -> true).but(not, Set.of());
     }
 
     /** What the job still needs for its remaining cells (a walk must not spend it). */
@@ -436,7 +432,7 @@ public final class BuildJob implements Job {
         if (want.isEmpty() || workers.values().stream().anyMatch(Worker::restocking)) return false;
         for (Worker w : workers.values()) {
             if (w.busy() || w.stopReason() != null) continue;
-            w.restock(ctx.restock().errand(w.body(), want, Set.copyOf(crew.reserved()), Set.copyOf(plan.unbuilt().keySet()),
+            w.restock(ctx.restock().errand(w.body(), want, crew.board.template().blocks().but(Set.of(), crew.guarded()), Set.copyOf(plan.unbuilt().keySet()),
                 reserve(plan, want)), want);
             idleTicks = 0;
             return true;

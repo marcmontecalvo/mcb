@@ -21,7 +21,7 @@ import java.util.stream.IntStream;
  * only has to put a layer's ground-supported rows before its others. Built once per job and only read after that.
  */
 final class PlaceTable {
-    static final int DETAIL = 1, DOOR = 2, GLAZING = 4, STRUCTURE = 8;
+    static final int DETAIL = 1, DOOR = 2, GLAZING = 4, STRUCTURE = 8, CORNER = 16;
     /** Details this many layers off a pane, and in work reach, go before it. */
     /** The neighbours {@link #beside} holds for a row, and where the cell below is among them. */
     static final int SIDES = 6, BELOW = 0;
@@ -38,7 +38,7 @@ final class PlaceTable {
     final int[] index, rowOf;
     final Cell[] cell;
     final int[] y;
-    /** DETAIL, DOOR, GLAZING and STRUCTURE, or-ed. */
+    /** DETAIL, DOOR, GLAZING, STRUCTURE and CORNER (an inside corner), or-ed. */
     final byte[] kind;
     final int[] column, zone, cost;
     final int columns;
@@ -92,7 +92,7 @@ final class PlaceTable {
             cell[r] = board.cell(i);
             y[r] = cell[r].y();
             kind[r] = (byte) ((f.detail(i) ? DETAIL : 0) | (f.door(i) ? DOOR : 0)
-                | (f.glazing(i) ? GLAZING : 0) | (f.structure(i) ? STRUCTURE : 0));
+                | (f.glazing(i) ? GLAZING : 0) | (f.structure(i) ? STRUCTURE : 0) | (f.insideCorner(i) ? CORNER : 0));
             column[r] = columnIds.computeIfAbsent(Column.of(cell[r]), c -> columnIds.size());
             zone[r] = zoneIds.computeIfAbsent(f.zone(i), z -> {
                 zoneList.add(z);
@@ -110,13 +110,14 @@ final class PlaceTable {
         zones = zoneList.toArray(new Zone[0]);
 
         panes = IntStream.range(0, size).filter(r -> is(r, GLAZING)).toArray();
-        int[] decor = IntStream.range(0, size)
-            .filter(r -> is(r, DETAIL) && !is(r, GLAZING) && !is(r, DOOR)).toArray();
-        paneDecor = new int[panes.length][];
-        for (int p = 0; p < panes.length; p++) {
-            Cell pane = cell[panes[p]];
-            paneDecor[p] = Arrays.stream(decor).filter(d -> beside(pane, cell[d])).toArray();
+        // by column: a glass tower has thousands of panes and details, and only those round a pane matter to it
+        Map<Column, int[]> decor = new HashMap<>();
+        if (panes.length > 0) {
+            IntStream.range(0, size).filter(r -> is(r, DETAIL) && !is(r, GLAZING) && !is(r, DOOR))
+                .forEach(r -> decor.merge(Column.of(cell[r]), new int[] {r}, (rows, one) -> append(rows, one[0])));
         }
+        paneDecor = new int[panes.length][];
+        for (int p = 0; p < panes.length; p++) paneDecor[p] = decorRound(cell[panes[p]], decor);
 
         support = new GivenUp.Support[size];
         first = new int[size];
@@ -181,6 +182,18 @@ final class PlaceTable {
         int[] out = Arrays.copyOf(to, to.length + 1);
         out[to.length] = value;
         return out;
+    }
+
+    /** The rows of the details beside a pane, ascending. */
+    private int[] decorRound(Cell pane, Map<Column, int[]> decor) {
+        int far = (int) Zones.WORK_REACH;
+        IntStream.Builder out = IntStream.builder();
+        for (int dx = -far; dx <= far; dx++) {
+            for (int dz = -far; dz <= far; dz++) {
+                for (int d : decor.getOrDefault(new Column(pane.x() + dx, pane.z() + dz), NONE)) if (beside(pane, cell[d])) out.add(d);
+            }
+        }
+        return out.build().sorted().toArray();
     }
 
     private static boolean beside(Cell pane, Cell decor) {

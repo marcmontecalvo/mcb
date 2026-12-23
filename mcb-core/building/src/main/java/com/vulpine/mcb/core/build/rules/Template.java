@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
@@ -32,7 +33,7 @@ import java.util.function.UnaryOperator;
  */
 public final class Template {
     private final TemplateCells cells;
-    private final BlockCells blocks;
+    private FixedCells blocks;
     private final Cell size;
     private final Cell origin;
     private final String name;
@@ -42,7 +43,6 @@ public final class Template {
     private Template(TemplateCells cells, Cell size, Cell origin, String name, Map<String, Integer> materials,
                      Map<Cell, CellData> data) {
         this.cells = cells;
-        this.blocks = new BlockCells(cells);
         this.size = size;
         this.origin = origin;
         this.name = name;
@@ -164,8 +164,13 @@ public final class Template {
         return cells;
     }
 
-    /** The cells that are to have a block, in the template's order: a view, asked as cheaply as {@link #cells}. */
-    public Set<Cell> blocks() {
+    /** The cells that are to have a block, not air. */
+    public FixedCells blocks() {
+        if (blocks == null) {
+            boolean[] block = new boolean[cells.kinds().size()];
+            for (int k = 0; k < block.length; k++) block[k] = !States.AIR.contains(States.parse(cells.kinds().get(k)).name());
+            blocks = cells.where(i -> block[cells.kind(i)]);
+        }
         return blocks;
     }
 

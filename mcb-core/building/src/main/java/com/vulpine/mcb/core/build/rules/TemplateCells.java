@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build.rules;
 
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
 import java.util.AbstractCollection;
 import java.util.AbstractMap;
 import java.util.AbstractSet;
@@ -15,6 +16,8 @@ import java.util.NoSuchElementException;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
+import java.util.stream.IntStream;
 
 /**
  * The cells of a template with the state each is to have, numbered in the template's order. Read-only, and a map like any
@@ -68,6 +71,11 @@ public abstract sealed class TemplateCells extends AbstractMap<Cell, String> per
             counts = Collections.unmodifiableMap(out);
         }
         return counts;
+    }
+
+    /** The cells whose number passes, in the template's order. */
+    public final FixedCells where(IntPredicate wanted) {
+        return FixedCells.copyOf(() -> IntStream.range(0, size()).filter(wanted).mapToObj(this::cell).iterator());
     }
 
     @Override
