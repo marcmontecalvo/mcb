@@ -31,15 +31,29 @@ public final class CloudLogicTest {
                 "but one already leaving goes on until it is clear, since a cloud can grow");
 
         Cloud next = new Cloud(15, 64, 10, 3);
-        List<double[]> centres = CloudLogic.leaving(12.5, 64, 10, List.of(breath, next), false);
+        List<Cloud> centres = CloudLogic.leaving(12.5, 64, 10, List.of(breath, next), false);
         check(centres.size() == 2, "both of two overlapping clouds are left");
         Cloud beside = new Cloud(17, 64, 10, 3);
         check(CloudLogic.leaving(12, 64, 10, List.of(breath, beside), false).size() == 2,
                 "a neighbour within reach counts, so the way out of one is not into the other");
 
         boolean[] safe = {true, true, true, true, true, true, true, true};
-        List<double[]> dead = CloudLogic.leaving(10, 64, 10, List.of(breath), false);
-        check(EscapeLogic.heading(10, 10, dead, safe, -1) >= 0, "dead centre still has a way out");
+        check(CloudLogic.wayOut(10, 10, List.of(breath), safe, -1) >= 0, "dead centre still has a way out");
+        check(CloudLogic.wayOut(12, 10, List.of(breath), safe, -1) == 0, "the near edge is the way out");
+        // two wide clouds east and west overlap over the body: steering off their middles stood it between them
+        List<Cloud> pair = List.of(new Cloud(6, 64, 10, 6), new Cloud(14, 64, 10, 6));
+        double x = 10.4, z = 10;
+        int heading = -1, steps = 0;
+        while (!CloudLogic.leaving(x, 64, z, pair, true).isEmpty() && steps < 60) {
+            heading = CloudLogic.wayOut(x, z, pair, safe, heading);
+            double norm = .25 / Math.hypot(EscapeLogic.DX[heading], EscapeLogic.DZ[heading]);
+            x += EscapeLogic.DX[heading] * norm; z += EscapeLogic.DZ[heading] * norm;
+            steps++;
+        }
+        check(steps <= 26, "it runs straight out by the short side: " + steps);
+        safe[0] = false;
+        check(CloudLogic.wayOut(12, 10, List.of(breath), safe, -1) > 0, "a heading that is not safe is not taken");
+        check(CloudLogic.wayOut(12, 10, List.of(breath), new boolean[8], -1) == -1, "none safe: cornered");
         System.out.println("CloudLogicTest ok");
     }
 }

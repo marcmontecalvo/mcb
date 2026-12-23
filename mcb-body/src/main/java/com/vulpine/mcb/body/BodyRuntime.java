@@ -608,12 +608,12 @@ public final class BodyRuntime implements AutoCloseable {
                 && (recorder == null || !recorder.playing())
                 && (stepMotor == null || !stepMotor.active()) && (gapMotor == null || !gapMotor.active())) {
             var p = body.player();
-            var centres = CloudLogic.leaving(p.getX(), p.getY(), p.getZ(), BodyClouds.harmful(p), ours);
+            var clouds = CloudLogic.leaving(p.getX(), p.getY(), p.getZ(), BodyClouds.harmful(p), ours);
             boolean jump = false, sprint = true;
-            if (centres.isEmpty()) {
+            if (clouds.isEmpty()) {
                 cloudHeading = -1;
             } else if (p.onGround()) {  // mid-jump it holds the heading taken off on
-                var steer = EscapeTask.look(p, new RouteGeometry(localReader(p)), centres, cloudHeading);
+                var steer = EscapeTask.out(p, new RouteGeometry(localReader(p)), clouds, cloudHeading);
                 cloudHeading = steer.heading();
                 jump = steer.jump();
                 sprint = steer.sprint();

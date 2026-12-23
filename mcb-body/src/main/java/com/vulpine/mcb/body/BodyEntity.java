@@ -886,14 +886,14 @@ final class BodyEntity {
         private boolean leaveCloud(ServerPlayer player) {
             boolean leaving = ticks - cloudTick <= 1;
             if (!leaving) cloudHeading = -1;
-            var centres = CloudLogic.leaving(player.getX(), player.getY(), player.getZ(), BodyClouds.harmful(player), leaving);
-            if (centres.isEmpty()) return false;
+            var clouds = CloudLogic.leaving(player.getX(), player.getY(), player.getZ(), BodyClouds.harmful(player), leaving);
+            if (clouds.isEmpty()) return false;
             if (!player.onGround()) {  // mid-jump: hold the heading taken off on
                 if (cloudHeading < 0) return false;
                 BodyBuild.aim(player, FightLogic.yaw(EscapeLogic.DX[cloudHeading], EscapeLogic.DZ[cloudHeading]), 0);
                 sprint = true;
             } else {
-                var steer = EscapeTask.steer(player, geometry(player), centres, cloudHeading);
+                var steer = EscapeTask.turn(player, EscapeTask.out(player, geometry(player), clouds, cloudHeading));
                 cloudHeading = steer.heading();
                 if (cloudHeading < 0) return false;
                 sprint = steer.sprint();

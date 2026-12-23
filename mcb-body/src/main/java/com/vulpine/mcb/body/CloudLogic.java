@@ -30,13 +30,43 @@ final class CloudLogic {
                 && y < cloud.y() + CLOUD_HEIGHT + above && y + BODY_HEIGHT > cloud.y();
     }
 
-    /** The centres {x, z} to move away from, or none when the body is not in a cloud. */
-    static List<double[]> leaving(double x, double y, double z, List<Cloud> clouds, boolean alreadyLeaving) {
+    /** The clouds to get out of, or none when the body is not in one. */
+    static List<Cloud> leaving(double x, double y, double z, List<Cloud> clouds, boolean alreadyLeaving) {
         double margin = alreadyLeaving ? CLEAR : 0, above = alreadyLeaving ? HOP : 0;
         if (clouds.stream().noneMatch(cloud -> touches(x, y, z, cloud, margin, above))) return List.of();
-        List<double[]> centres = new ArrayList<>();
-        for (Cloud cloud : clouds)
-            if (touches(x, y, z, cloud, NEIGHBOUR, HOP)) centres.add(new double[] {cloud.x(), cloud.z()});
-        return centres;
+        List<Cloud> near = new ArrayList<>();
+        for (Cloud cloud : clouds) if (touches(x, y, z, cloud, NEIGHBOUR, HOP)) near.add(cloud);
+        return near;
+    }
+
+    /** How finely and how far a heading is followed to where it leaves the clouds. */
+    private static final double MARCH = 0.5, MARCH_MAX = 24;
+    /** A new heading must be this much shorter than the current one: no turning back and forth. */
+    private static final double KEEP = 0.8;
+
+    /**
+     * The safe heading (EscapeLogic's eight) that is out of every one of these clouds soonest, {@code current} unless
+     * another is clearly shorter; -1 when none is safe. Steering off the clouds' middles instead stands a body still
+     * between two that overlap, where the pushes cancel.
+     */
+    static int wayOut(double x, double z, List<Cloud> clouds, boolean[] safe, int current) {
+        int best = -1;
+        double shortest = Double.POSITIVE_INFINITY;
+        for (int h = 0; h < safe.length; h++) {
+            if (!safe[h]) continue;
+            double way = way(x, z, clouds, h) * (h == current ? KEEP : 1);
+            if (way < shortest) { shortest = way; best = h; }
+        }
+        return best;
+    }
+
+    private static double way(double x, double z, List<Cloud> clouds, int heading) {
+        double norm = Math.hypot(EscapeLogic.DX[heading], EscapeLogic.DZ[heading]);
+        double dx = EscapeLogic.DX[heading] / norm, dz = EscapeLogic.DZ[heading] / norm;
+        for (double along = 0; along < MARCH_MAX; along += MARCH) {
+            double px = x + dx * along, pz = z + dz * along;
+            if (clouds.stream().noneMatch(c -> Math.hypot(px - c.x(), pz - c.z()) <= c.radius() + HALF_WIDTH + CLEAR)) return along;
+        }
+        return MARCH_MAX;
     }
 }
