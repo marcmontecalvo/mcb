@@ -201,6 +201,11 @@ public final class TrialLogicTest {
         check(TrialLogic.dragonStep(false, true, TrialLogic.DRAGON_LOAD_TICKS - 1, false).equals("wait"), "it may still be loading");
         check(TrialLogic.dragonStep(false, true, TrialLogic.DRAGON_LOAD_TICKS, false).equals("respawn"), "a killed dragon is called back");
         check(TrialLogic.dragonStep(false, true, 9999, true).equals("wait"), "the call is made once");
+        // a body that died in the End respawns at the world's spawn, far from where the fight took it from
+        check(TrialLogic.homeward(true, true).equals("back"), "a body still in the End goes back where it came from");
+        check(TrialLogic.homeward(false, true).equals("back"), "so does one that died there and respawned elsewhere");
+        check(TrialLogic.homeward(true, false).equals("spawn"), "from the End with nothing remembered: the overworld's spawn");
+        check(TrialLogic.homeward(false, false).equals("stay"), "no visit, not in the End: left where it is");
         // the call takes one crystal on each side of the exit portal: a second one on a side outlives the call
         check(TrialLogic.emptyRims(java.util.List.of()).size() == 4, "an empty portal takes four crystals");
         var left = TrialLogic.emptyRims(java.util.List.of(new double[]{3.5, .5}, new double[]{12.5, -39.5}));

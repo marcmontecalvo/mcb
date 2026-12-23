@@ -398,8 +398,10 @@ final class BodyTrial {
         if (spot == null) throw new BodyActions.Fail("no_end_island");
         restoreScene(player);
         boolean there = player.level() == end;  // a restart forgot the visit: home is the overworld
-        var home = there ? server.overworld() : player.level();
-        var visit = new Visit(home, there ? null : player.position(), server.getTickCount());
+        var before = VISITS.get(player.getUUID());  // died in the End and asked again: home is still where it first came from
+        var home = before != null ? before.home : there ? server.overworld() : player.level();
+        var from = before != null ? before.from : there ? null : player.position();
+        var visit = new Visit(home, from, server.getTickCount());
         stageDifficulty(server, "hard");
         stageNaturalSpawns(server, "on");
         player.teleportTo(end, spot[0] + .5, spot[1], spot[2] + .5, java.util.Set.of(), 108f, 0f, true);
@@ -438,13 +440,19 @@ final class BodyTrial {
         }
     }
 
-    /** Brings a body that is still in the End after its dragon fight back to where it came from. */
+    /**
+     * Brings a body back from its dragon fight to where the fight took it from: out of the End, or, when it died there,
+     * from the world's spawn, which can be too far from the arena to walk.
+     */
     private static void leaveEnd(ServerPlayer player) {
+        if (!player.isAlive()) return;  // not respawned yet: the visit is kept for the next call
         var visit = VISITS.remove(player.getUUID());
-        if (player.level().dimension() != Level.END) return;
+        String way = TrialLogic.homeward(player.level().dimension() == Level.END, visit != null && visit.from != null);
+        if (way.equals("stay")) return;
         var server = player.level().getServer();
-        var home = visit == null ? server.overworld() : visit.home;
-        var at = visit == null ? null : visit.from;
+        boolean back = way.equals("back");
+        var home = back ? visit.home : server.overworld();
+        var at = back ? visit.from : null;
         if (at == null) {
             home.getChunk(0, 0);
             at = new net.minecraft.world.phys.Vec3(.5, home.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, 0, 0), .5);

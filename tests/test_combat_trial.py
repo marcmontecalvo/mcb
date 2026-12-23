@@ -2224,6 +2224,17 @@ def test_kit_e_carries_arrows_for_ten_crystals_and_a_dragon():
     assert len(items) <= ct.GIVE_CAP
 
 
+def test_a_dragon_fight_brings_what_opens_the_caged_crystals():
+    give = ct.scene("E", "ender_dragon")["give"]
+    counts = {i["item"]: i["count"] for i in give}
+
+    # two caged pillars, each up to 22 blocks over the island
+    assert counts["minecraft:cobblestone"] >= 44
+    assert "minecraft:netherite_pickaxe" in counts
+    assert len(give) <= ct.GIVE_CAP
+    assert ct.scene("E", "wither")["give"] == ct.kit("E"), "no other fight needs it"
+
+
 def _stub(rows):
     """A run_one that plays back ``rows`` and records the stage of each trial."""
     seen = []

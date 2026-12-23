@@ -187,6 +187,14 @@ def _kit_e() -> list[dict]:
     ]
 
 
+# what a player brings to open the End's two caged crystals: blocks to build up to
+# each (up to 22 over the island) and a pickaxe for the bars
+CLIMB_GEAR = (
+    _enchanted("netherite_pickaxe", efficiency=5, unbreaking=3),
+    {"item": M + "cobblestone", "count": 64},
+)
+
+
 def kit(
     weapon: str, *, tier: str = DEFAULT_TIER, armor: str | None = None
 ) -> list[dict]:
@@ -398,7 +406,10 @@ def scene(
         "clear_inventory": True,
         "heal": True,
         "time": time if stage is None else TIMES[stage.time],
-        "give": kit(weapon, tier=tier, armor=armor),
+        "give": [
+            *kit(weapon, tier=tier, armor=armor),
+            *(CLIMB_GEAR if "ender_dragon" in mobs else ()),
+        ],
         # the kit's armor and shield go on before the summon: the session dresses
         # only an idle bot, and the summon sets the guard off at once
         "wear": True,

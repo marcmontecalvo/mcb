@@ -82,6 +82,14 @@ final class TrialLogic {
         return killedBefore && !called ? "respawn" : "wait";
     }
 
+    /**
+     * Where a body goes when its dragon fight is over: "back" to where the fight took it from, also when it died in the
+     * End and respawned at the world's spawn; "spawn", the overworld's, from the End with nothing remembered; else "stay".
+     */
+    static String homeward(boolean inEnd, boolean remembered) {
+        return remembered ? "back" : inEnd ? "spawn" : "stay";
+    }
+
     /** The blocks from the middle of the exit portal to the four crystals that call the dragon back. */
     private static final int[][] RIMS = {{3, 0}, {-3, 0}, {0, 3}, {0, -3}};
 
