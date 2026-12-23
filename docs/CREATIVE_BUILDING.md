@@ -45,7 +45,9 @@ The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the surv
   reported as `no_portal_frame`. A fire is lit once, whether it keeps burning or not.
 - **Roughly right is right.** An age nobody can see (cactus, cane, vines, kelp), which piece of a vine is its tip, a crop that
   grew further than drawn, and nether wart of any age all count as done. So does a vine with one of its drawn sides.
-- Half a tall plant in the plan becomes the short plant or nothing (`Halves`).
+- Half a tall plant in the plan becomes the short plant or nothing (`Halves`), and a vine that nothing holds is left out: it
+  grows down from the one above (`HangingVines`).
+- Trees are built as drawn, block by block. The survival builder grows them ([BUILDING.md](BUILDING.md#fire-portals-candles-and-plants)).
 - Water plants need water that is there already: this builder pours none (`needs_water`).
 
 ## Running one

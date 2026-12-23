@@ -176,6 +176,12 @@ Produced by `mclab schematic convert`; consumed by the builder.
   each old id to its new one, and the CLI prints `RENAMED old -> new`.
 - Any other id the pack lacks (a mod's, a resource pack's, a typo) is kept in the
   palette, counts no item, and is flagged `"reason": "unknown_block"`.
+- `materials` counts what a survival build uses up, bone meal and stacked candles included
+  (`mclab.tend`, held to the body's own rules by `tests/fixtures/tend-costs.json`).
+- The optional `"trees"` lists the trees a survival build grows from a sapling: `cell` (index of the
+  lowest log), `kind` (`oak`) and `cells` (indexes of its other logs and its leaves). `blocks` still has
+  them as drawn, and `materials` counts a sapling and bone meal in their place. `--trees drawn` leaves
+  the key out.
 
 ### What blocks hold, say or show (`items` and `data`)
 

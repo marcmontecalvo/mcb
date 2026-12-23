@@ -951,7 +951,7 @@ final class Worker implements Route {
             idleShareDone = false;
             return WorkerStats.Use.IDLE;
         }
-        if (t.kind() == BuildTask.Kind.USE && !t.scoop() && alreadyDone(t.cell())) {
+        if (t.kind() == BuildTask.Kind.USE && !t.scoop() && alreadyDone(t)) {
             // a use toggles: on a door another body just shut (the board has yet to hear) it would open it again
             crew.board.reread(t.cell());
             crew.claims().release(ClaimKey.cell(t.cell()), id);
@@ -998,8 +998,11 @@ final class Worker implements Route {
     }
 
     /** The world, as it is now, already has what the template wants at the cell. */
-    private boolean alreadyDone(Cell c) {
+    private boolean alreadyDone(BuildTask t) {
+        Cell c = t.cell();
         int index = crew.board.index(c);
+        // somebody else has put the last candle on meanwhile, or the plant has grown
+        if (t.tend() && !t.state().equals(crew.board.world().state(c))) return true;
         return index >= 0 && States.classify(crew.board.target(index), crew.board.world().state(c), false) == Verdict.OK;
     }
 

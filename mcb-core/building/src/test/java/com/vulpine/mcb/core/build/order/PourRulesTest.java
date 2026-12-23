@@ -291,4 +291,16 @@ class PourRulesTest {
         assertTrue(p.pours().isEmpty());
         assertEquals(PlaceStatus.READY, p.place(c).status());
     }
+
+    /** Garden fixture, three bodies: the second bucket went beside the first, where no cell touches both, and that was the last one. */
+    @Test
+    void theLastBucketFinishesTheSourceThatIsHalfMade() {
+        basin(3, 3, 1, 1, WATER);
+        buildAll(COBBLE);
+        world.set(new Cell(1, 1, 2), WATER);
+        stock.put(WATER_BUCKET, 1);
+        stock.put(BUCKET, 1);
+        // the cell that would have made the pair is out of reach for now
+        assertEquals(Set.of(new Cell(2, 1, 3)), ready(plan(Set.of(new Cell(2, 1, 1)))));
+    }
 }

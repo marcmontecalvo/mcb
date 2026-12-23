@@ -54,7 +54,7 @@ public final class RoutePlanner {
     private static final int[][] DIRECTIONS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     private static final int[][] DIAGONALS = {{1, 1}, {1, -1}, {-1, 1}, {-1, -1}};
     // mclab.grid_cache.HAZARDS (lava is excluded by its fluid).
-    private static final Set<String> HAZARDS = Set.of("minecraft:fire", "minecraft:soul_fire",
+    private static final Set<String> HAZARDS = Set.of("minecraft:fire", "minecraft:nether_portal", "minecraft:end_portal", "minecraft:soul_fire",
             "minecraft:cactus", "minecraft:magma_block", "minecraft:campfire", "minecraft:soul_campfire",
             "minecraft:powder_snow", "minecraft:sweet_berry_bush", "minecraft:wither_rose", "minecraft:bubble_column");
 

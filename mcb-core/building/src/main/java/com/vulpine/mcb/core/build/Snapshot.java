@@ -50,6 +50,9 @@ final class Snapshot {
         m.put("site_blocked", blocked.entrySet().stream().limit(CELL_SAMPLE)
             .map(e -> Map.of("cell", e.getKey().text(), "reason", e.getValue())).toList());
         m.put("site_blocked_count", blocked.size());
+        // why a plant is not grown or a portal not open: a job that ends blocked on it must say so
+        m.put("not_tended", crew.notTended().entrySet().stream().limit(CELL_SAMPLE)
+            .map(e -> Map.of("cell", e.getKey().text(), "reason", e.getValue())).toList());
         List<Object> foreign = new ArrayList<>();
         board.foreign().entrySet().stream().limit(CELL_SAMPLE)
             .forEach(e -> foreign.add(Map.of("cell", e.getKey().text(), "state", e.getValue())));

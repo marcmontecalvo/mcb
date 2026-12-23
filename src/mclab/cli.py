@@ -139,6 +139,13 @@ def main() -> int:
     convert.add_argument("input", type=Path)
     convert.add_argument("-o", "--output", type=Path)
     convert.add_argument("--knowledge", type=Path, help="knowledge/<pack_id>")
+    convert.add_argument(
+        "--trees",
+        choices=("grown", "drawn"),
+        default="grown",
+        help="grown: a survival build grows natural trees from saplings (default); "
+        "drawn: it copies every log and leaf",
+    )
     args = parser.parse_args()
     try:
         match args.command:
@@ -164,7 +171,9 @@ def main() -> int:
                 from mclab import schematic
 
                 output = args.output or args.input.with_suffix(".build.json")
-                built = schematic.convert(args.input, output, args.knowledge)
+                built = schematic.convert(
+                    args.input, output, args.knowledge, args.trees
+                )
                 for item, count in built["materials"].items():
                     print(f"{count:>7}  {item}")
                 for old, new in built.get("renamed", {}).items():
@@ -174,6 +183,7 @@ def main() -> int:
                 result = {
                     "output": str(output),
                     "size": built["size"],
+                    "grown_trees": len(built.get("trees", ())),
                     "palette_entries": len(built["palette"]),
                 }
             case "bootstrap":

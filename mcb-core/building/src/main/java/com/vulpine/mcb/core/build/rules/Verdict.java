@@ -10,6 +10,8 @@ public enum Verdict {
     BREAK,
     /** Right block, wrong use state (door open, pot without its plant, dirt waiting for a hoe). */
     USE,
+    /** The right block stands there, or air where a light is struck: use an item on it, once or often ({@code core.tend}). */
+    TEND,
     /** Everything but the water or lava is right: empty a bucket into the cell. */
     POUR,
     /** The cell is not loaded: never assumed air or support. */

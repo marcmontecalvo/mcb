@@ -52,18 +52,31 @@ public final class Tend {
         Map.entry("campfire", Set.of("signal_fire")), Map.entry("soul_campfire", Set.of("signal_fire")));
     /** Sheets on the faces of a cell: one that is asked for is enough. */
     private static final Set<String> SHEETS = Set.of("vine", "glow_lichen", "sculk_vein", "resin_clump");
-    private static final Set<String> FIRES = Set.of("fire", "soul_fire");
+    /** On a sapling that a tree is asked for: {@code oak_sapling[grown=true]}, which is right as any tree of that kind. */
+    public static final String GROWN = "grown";
+    /** Two stages, each of which a bone meal brings on with 45 in 100, and some to spare. */
+    private static final int TREE_MEALS = 6;
+    public static final Set<String> FIRES = Set.of("minecraft:fire", "minecraft:soul_fire");
     private static final String PORTAL = "nether_portal", END_PORTAL = "end_portal", END_FRAME = "end_portal_frame";
 
     private Tend() {}
 
     /** What comes next where {@code want} is asked for and {@code have} stands; {@code free}: a placed block replaces that. Null: not a block of this kind. */
     public static Next next(String want, String have, boolean free) {
-        BlockState w = BlockState.parse(want), h = BlockState.parse(have);
-        String id = id(w), there = id(h);
+        return next(BlockState.parse(want), BlockState.parse(have), free);
+    }
+
+    /** The same for states that are parsed already. */
+    public static Next next(BlockState w, BlockState h, boolean free) {
+        String id = id(w);
         if (!tended(w, id)) return null;
-        if (FIRES.contains(id)) return FIRES.contains(there) ? DONE : struck(have);
-        if (id.equals(PORTAL)) return there.equals(PORTAL) ? DONE : struck(have);
+        String there = id(h);
+        if (isTrue(w, GROWN)) {
+            if (there.equals(id.replace("_sapling", "_log"))) return DONE;
+            return there.equals(id) ? use(BONE_MEAL) : free ? new Next(Act.PUT, "minecraft:" + id) : WRONG;
+        }
+        if (FIRES.contains(w.name())) return FIRES.contains(h.name()) ? DONE : strike(h);
+        if (id.equals(PORTAL)) return there.equals(PORTAL) ? DONE : strike(h);
         if (id.equals(END_PORTAL)) return there.equals(id) ? DONE : free ? WAIT : WRONG;
         if ("upper".equals(w.property("half"))) return there.equals(id) ? DONE : free ? WAIT : WRONG;
         String small = TALL.get(id);
@@ -130,22 +143,45 @@ public final class Tend {
         return new BlockState("minecraft:" + id, first).toString();
     }
 
-    /** What is used on the block after the first of it is put down; flint and steel is not used up. */
+    /** What is used up on the block after the first of it is put down. */
     public static Map<String, Integer> extra(String want) {
-        BlockState w = BlockState.parse(want);
+        Next first = next(want, BlockState.AIR, true);
+        return first == null || first.act() != Act.PUT ? Map.of() : left(want, first.what());
+    }
+
+    /** What is still used up on the block that stands there, about as much as it takes for a plant. */
+    public static Map<String, Integer> left(String want, String have) {
+        BlockState w = BlockState.parse(want), h = BlockState.parse(have);
+        Next next = next(w, h, false);
+        if (next == null || next.act() != Act.USE) return Map.of();
         String id = id(w), family = family(id);
         Map<String, Integer> out = new LinkedHashMap<>();
-        if (!tended(w, id) || "upper".equals(w.property("half"))) return out;
-        if (FIRES.contains(id) || id.equals(PORTAL)) out.put(FLINT, 1);
-        if (TALL.containsKey(id) || isTrue(w, "berries")) out.put(BONE_MEAL, 1);
-        if (id.startsWith("attached_")) out.put(BONE_MEAL, meals(STEM_GROWN, 2));
-        if (CROPS.containsKey(id) && age(w) > 0) out.put(BONE_MEAL, meals(age(w), CROPS.get(id)));
-        if (id.endsWith("candle_cake")) out.put("minecraft:" + candleOf(id), 1);
+        if (next.what().equals(BONE_MEAL)) {
+            Double each = CROPS.get(id);
+            out.put(BONE_MEAL, isTrue(w, GROWN) ? TREE_MEALS : id.startsWith("attached_") ? meals(STEM_GROWN - age(h), 2)
+                : each != null ? meals(age(w) - age(h), each) : 1);
+        }
+        if (id.endsWith("candle_cake") && id(h).equals("cake")) out.put("minecraft:" + candleOf(id), 1);
         if (isTrue(w, "eye")) out.put(ENDER_EYE, 1);
         String count = countOf(family);
-        if (count != null && number(w, count) > 1) out.put("minecraft:" + id, number(w, count) - 1);
-        if (isTrue(w, "lit") && !isTrue(w, "waterlogged") && !id.endsWith("campfire")) out.put(FLINT, 1);
+        if (count != null && number(w, count) > number(h, count)) out.put("minecraft:" + family, number(w, count) - number(h, count));
         return out;
+    }
+
+    /** What a body needs in hand for it, and keeps: flint and steel, or any {@link #SHOVEL}; null for the others. */
+    public static String tool(String want) {
+        BlockState w = BlockState.parse(want);
+        String id = id(w), lit = w.property("lit");
+        if (!tended(w, id)) return null;
+        if (struck(w)) return FLINT;
+        if (lit == null || isTrue(w, "waterlogged")) return null;
+        return id.endsWith("campfire") ? lit.equals("true") ? null : SHOVEL : lit.equals("true") ? FLINT : null;
+    }
+
+    /** There is something for this fire to stand on or hang from: the block below, or what the side it burns on is beside. */
+    public static boolean burns(String fire, String below) {
+        BlockState w = BlockState.parse(fire);
+        return !BlockState.isAir(below) || SIDES.stream().anyMatch(side -> isTrue(w, side));
     }
 
     private static int meals(int ages, double each) {
@@ -161,17 +197,22 @@ public final class Tend {
     /** A block a body strikes a light for rather than putting it down. */
     public static boolean struck(BlockState state) {
         String id = id(state);
-        return FIRES.contains(id) || id.equals(PORTAL);
+        return FIRES.contains("minecraft:" + id) || id.equals(PORTAL);
     }
 
-    private static Next struck(String have) {
-        return BlockState.isAir(have) ? new Next(Act.USE, FLINT) : WRONG;
+    private static Next strike(BlockState have) {
+        return BlockState.isAir(have.name()) ? new Next(Act.USE, FLINT) : WRONG;
+    }
+
+    /** A block these rules are for. */
+    public static boolean tended(BlockState want) {
+        return tended(want, id(want));
     }
 
     private static boolean tended(BlockState w, String id) {
         if (SHEETS.contains(id)) return w.properties().containsValue("true");
         return CROPS.containsKey(id) || TALL.containsKey(id) || COUNT.containsKey(id) || PIECES.containsKey(id) || UNSEEN.containsKey(id)
-            || FIRES.contains(id) || id.equals(PORTAL) || id.equals(END_PORTAL) || id.equals(END_FRAME) || id.startsWith("attached_")
+            || FIRES.contains(w.name()) || id.equals(PORTAL) || id.equals(END_PORTAL) || id.equals(END_FRAME) || id.startsWith("attached_")
             || id.endsWith("candle") || id.endsWith("candle_cake") || id.endsWith("_sapling") && !id.startsWith("potted_");
     }
 

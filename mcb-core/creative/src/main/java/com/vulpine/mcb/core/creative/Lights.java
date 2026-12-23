@@ -57,7 +57,7 @@ final class Lights {
     /** Why the cell is not lit now; null when it can be. */
     String waitsFor(Cell cell, Collection<Cell> pending) {
         if (pending.stream().anyMatch(c -> !last(c))) return "lit_last";
-        if (fire(targets.get(cell))) return BlockState.isAir(view.state(cell.offset(0, -1, 0))) ? "no_support" : null;
+        if (fire(targets.get(cell))) return Tend.burns(targets.get(cell), view.state(cell.offset(0, -1, 0))) ? null : "no_support";
         Optional<PortalFrame> frame = frame(cell);
         if (frame.isEmpty() || !frame.get().border().stream().allMatch(c -> PortalFrame.obsidian(view.state(c)))) return "no_portal_frame";
         return frame.get().strike().equals(cell) ? null : "portal_not_open";

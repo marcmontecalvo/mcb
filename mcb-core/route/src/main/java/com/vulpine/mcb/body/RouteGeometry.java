@@ -12,7 +12,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
     private record Key(int x, int y, int z) {
         @Override public int hashCode() { return Long.hashCode(RoutePlanner.key(x, y, z)); }
     }
-    private static final Set<String> HAZARDS = Set.of("minecraft:lava", "minecraft:fire", "minecraft:soul_fire",
+    private static final Set<String> HAZARDS = Set.of("minecraft:lava", "minecraft:fire", "minecraft:nether_portal", "minecraft:end_portal", "minecraft:soul_fire",
             "minecraft:powder_snow", "minecraft:cactus", "minecraft:sweet_berry_bush", "minecraft:magma_block",
             "minecraft:campfire", "minecraft:soul_campfire", "minecraft:bubble_column", "minecraft:wither_rose");
     private static final Set<String> NO_FLUID = Set.of("minecraft:empty", "empty", "");

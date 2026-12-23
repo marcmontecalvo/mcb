@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.order.PlaceRules;
 import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.order.Pool;
+import com.vulpine.mcb.core.build.order.TendCell;
 import com.vulpine.mcb.core.build.order.PourCell;
 import com.vulpine.mcb.core.build.order.Stock;
 import com.vulpine.mcb.core.build.rules.CellData;
@@ -34,6 +35,7 @@ import com.vulpine.mcb.core.job.HandoffSite;
 import com.vulpine.mcb.core.job.Spare;
 import com.vulpine.mcb.core.supply.SmeltPlan;
 import com.vulpine.mcb.core.supply.SupplyLedger;
+import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayDeque;
@@ -42,6 +44,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -181,6 +184,11 @@ final class Crew {
     private Map<String, Integer> workStock = Map.of();
     private int plans;
     private final Set<Cell> pourAnyway = new HashSet<>();
+    /** How often in a row bone meal has done nothing for a plant that stands. */
+    private final Map<Cell, Integer> fruitless = new HashMap<>();
+    private final Set<Cell> barren = new HashSet<>();
+    /** A bone meal that is used up without effect is chance (a sapling: 55 in 100); this many are not. */
+    private static final int BARREN_AFTER = 40;
     private Plan whole;
     private long wholeVersion;
     private long wholeOpenings;
@@ -1006,6 +1014,35 @@ final class Crew {
         work = null;
         whole = null;
         return true;
+    }
+
+    /** Something was used on the block there: a plant that nothing helps gets no more of it. */
+    void tended(BuildTask t) {
+        if (!t.state().equals(board.world().state(t.cell()))) {
+            fruitless.remove(t.cell());
+        } else if (fruitless.merge(t.cell(), 1, Integer::sum) >= BARREN_AFTER && barren.add(t.cell())) {
+            ctx.hub().emit(jobId, "job_barren", Map.of("cell", t.cell().text(), "state", t.state()));
+            rules.barren(barren);
+            wholeRules.barren(barren);
+            work = null;
+            whole = null;
+        }
+    }
+
+    /** The cells where something is still to be used and nothing is now, and why, as of the last {@link #work}. */
+    Map<Cell, String> notTended() {
+        Map<Cell, String> out = new LinkedHashMap<>();
+        if (phase == Phase.SITE || work == null) return out;
+        for (TendCell t : work.plan().tends()) {
+            if (t.status() != TendCell.Status.READY) out.put(t.cell(), t.status().name().toLowerCase(Locale.ROOT));
+        }
+        return out;
+    }
+
+    /** The template wants a fire or a portal there. */
+    boolean burns(Cell c) {
+        int i = board.index(c);
+        return i >= 0 && Tend.struck(States.parse(board.target(i)));
     }
 
     private Map<String, Integer> carried() {

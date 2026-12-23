@@ -1,7 +1,9 @@
 package com.vulpine.mcb.core.tend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.tend.Tend.Act;
 import java.util.Map;
@@ -134,8 +136,8 @@ class TendTest {
 
     @Test
     void whatItTakesBesidesTheFirstBlock() {
-        assertEquals(Map.of("minecraft:red_candle", 2, "minecraft:flint_and_steel", 1), Tend.extra("minecraft:red_candle[candles=3,lit=true]"));
-        assertEquals(Map.of("minecraft:flint_and_steel", 1), Tend.extra("minecraft:nether_portal[axis=x]"));
+        assertEquals(Map.of("minecraft:red_candle", 2), Tend.extra("minecraft:red_candle[candles=3,lit=true]"));
+        assertEquals(Map.of(), Tend.extra("minecraft:nether_portal[axis=x]"));
         assertEquals(Map.of("minecraft:bone_meal", 4), Tend.extra("minecraft:wheat[age=7]"));
         assertEquals(Map.of("minecraft:bone_meal", 1), Tend.extra("minecraft:tall_seagrass[half=lower]"));
         assertEquals(Map.of(), Tend.extra("minecraft:tall_seagrass[half=upper]"));
@@ -145,6 +147,42 @@ class TendTest {
         assertEquals(Map.of("minecraft:bone_meal", 4), Tend.extra("minecraft:attached_melon_stem[facing=north]"));
         assertEquals(Map.of(), Tend.extra("minecraft:kelp_plant"));
         assertEquals(Map.of(), Tend.extra("minecraft:stone"));
+    }
+
+    @Test
+    void whatIsLeftToUse() {
+        assertEquals(Map.of("minecraft:bone_meal", 2), Tend.left("minecraft:wheat[age=7]", "minecraft:wheat[age=4]"));
+        assertEquals(Map.of("minecraft:red_candle", 1), Tend.left("minecraft:red_candle[candles=3]", "minecraft:red_candle[candles=2]"));
+        assertEquals(Map.of(), Tend.left("minecraft:wheat[age=7]", AIR));
+        assertEquals(Map.of(), Tend.left("minecraft:wheat[age=3]", "minecraft:wheat[age=3]"));
+        assertEquals(Map.of(), Tend.left("minecraft:stone", AIR));
+    }
+
+    @Test
+    void theToolItTakes() {
+        assertEquals(Tend.FLINT, Tend.tool("minecraft:soul_fire"));
+        assertEquals(Tend.FLINT, Tend.tool("minecraft:red_candle[candles=1,lit=true]"));
+        assertEquals(Tend.SHOVEL, Tend.tool("minecraft:campfire[lit=false]"));
+        assertNull(Tend.tool("minecraft:campfire[lit=true]"));
+        assertNull(Tend.tool("minecraft:furnace[lit=true]"));
+        assertNull(Tend.tool("minecraft:wheat[age=7]"));
+    }
+
+    @Test
+    void aGrownTreeIsRightAsAnyTreeOfItsKind() {
+        String tree = "oak_sapling[grown=true]";
+        next(tree, "air", true, Act.PUT, "minecraft:oak_sapling");
+        next(tree, "oak_sapling[stage=1]", false, Act.USE, Tend.BONE_MEAL);
+        next(tree, "oak_log[axis=y]", false, Act.DONE, null);
+        next(tree, "birch_log[axis=y]", false, Act.WRONG, null);
+        assertEquals(Map.of("minecraft:bone_meal", 6), Tend.extra("minecraft:" + tree));
+    }
+
+    @Test
+    void aFireNeedsSomethingToBurnOn() {
+        assertTrue(Tend.burns("minecraft:fire[age=0]", "minecraft:netherrack"));
+        assertFalse(Tend.burns("minecraft:fire[age=0,north=false]", AIR));
+        assertTrue(Tend.burns("minecraft:fire[age=0,north=true]", AIR));
     }
 
     /** A plant goes on by a click on the piece of it that is there already. */

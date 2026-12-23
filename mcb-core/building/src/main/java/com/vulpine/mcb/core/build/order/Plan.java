@@ -17,6 +17,7 @@ import java.util.Set;
  *                       body-distance terms: y, ground-supported first, inside corners first, x, z
  * @param pours          every cell that lacks its water or lava, basin by basin from the bottom up
  * @param scoops         water sources of the build to fill an empty bucket at now; each fills again at once
+ * @param tends          every cell where something is to be used on the block, or a light struck
  * @param fills          every container that stands and lacks items, or that somebody has to look into
  * @param placesShort    the stock lacks something the blocks and pours still cost
  * @param lowest         the lowest layer with ready work (Python's global layer rule); null when none
@@ -35,7 +36,7 @@ import java.util.Set;
  * @param zoneFallbacks  the same per zone, for every zone without a READY cell
  */
 public record Plan(long version, List<BreakCell> breaks, List<UseCell> uses, List<PlaceCell> places, List<PourCell> pours,
-                   List<Cell> scoops, List<FillCell> fills, boolean placesShort, Integer lowest,
+                   List<Cell> scoops, List<TendCell> tends, List<FillCell> fills, boolean placesShort, Integer lowest,
                    Map<Zone, Integer> zoneLowest, Set<Cell> givenUp, Set<Cell> sealedBlockers, boolean othersLeft,
                    boolean structureLeft, Set<Zone> structureZones, LinkedHashMap<String, Integer> remaining,
                    Map<String, Integer> unbuilt, LinkedHashMap<String, Integer> shortfall, Fallback fallback, Map<Zone, Fallback> zoneFallbacks) {
@@ -45,6 +46,7 @@ public record Plan(long version, List<BreakCell> breaks, List<UseCell> uses, Lis
         places = PlaceList.of(places);
         pours = List.copyOf(pours);
         scoops = List.copyOf(scoops);
+        tends = List.copyOf(tends);
         fills = List.copyOf(fills);
         zoneLowest = Map.copyOf(zoneLowest);
         givenUp = Set.copyOf(givenUp);
@@ -83,8 +85,8 @@ public record Plan(long version, List<BreakCell> breaks, List<UseCell> uses, Lis
         return null;
     }
 
-    /** Nothing at all is left to break, use, place, pour or fill. */
+    /** Nothing at all is left to break, use, place, pour, tend or fill. */
     public boolean finished() {
-        return breaks.isEmpty() && uses.isEmpty() && places.isEmpty() && pours.isEmpty() && fills.isEmpty();
+        return breaks.isEmpty() && uses.isEmpty() && places.isEmpty() && pours.isEmpty() && tends.isEmpty() && fills.isEmpty();
     }
 }

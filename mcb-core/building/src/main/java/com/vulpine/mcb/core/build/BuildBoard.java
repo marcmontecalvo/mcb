@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.EntityView;
@@ -66,6 +67,8 @@ public final class BuildBoard implements WorldChanges {
     /** The template cells whose block is one a worker of the job placed and nobody has changed for another since. */
     private final Set<Cell> laid = new HashSet<>();
     private final Contents contents;
+    /** The fires that were lit: one that has nothing to keep it burning goes out, and is not lit again. */
+    private final BitSet lit = new BitSet();
 
     /** Reads every template cell once from {@code world}; later changes arrive through {@link #onChange}. */
     public BuildBoard(Template template, BlockFacts facts, WorldView world, Box watch) {
@@ -84,7 +87,7 @@ public final class BuildBoard implements WorldChanges {
             cells[i] = e.getKey();
             targets[i] = e.getValue();
             airTarget[i] = States.AIR.contains(States.parse(e.getValue()).name());
-            set(i, States.classify(targets[i], world.state(cells[i]), false));
+            set(i, judge(i, world.state(cells[i])));
             i++;
         }
         index = new CellIndex(cells);
@@ -136,6 +139,12 @@ public final class BuildBoard implements WorldChanges {
             z1 = Math.max(z1, c.z());
         }
         return new Box(new Cell(x0, y0, z0), new Cell(x1, y1, z1)).grow(margin + 1);
+    }
+
+    private Verdict judge(int i, String state) {
+        Verdict v = States.classify(targets[i], state, false);
+        if (v == Verdict.OK && Tend.FIRES.contains(States.parse(targets[i]).name())) lit.set(i);
+        return v == Verdict.TEND && lit.get(i) ? Verdict.OK : v;
     }
 
     private void set(int i, Verdict v) {
@@ -208,9 +217,9 @@ public final class BuildBoard implements WorldChanges {
         return byVerdict.get(v).cardinality();
     }
 
-    /** Counts as Diff.progress: correct non-air cells; a cell to Use or break is wrong, one to place or pour is missing. */
+    /** Counts as Diff.progress: correct non-air cells; a cell to Use or break is wrong, one to place, pour or tend is missing. */
     public Diff.Progress progress() {
-        return new Diff.Progress(correct, count(Verdict.BREAK) + count(Verdict.USE), count(Verdict.PLACE) + count(Verdict.POUR),
+        return new Diff.Progress(correct, count(Verdict.BREAK) + count(Verdict.USE), count(Verdict.PLACE) + count(Verdict.POUR) + count(Verdict.TEND),
             count(Verdict.UNKNOWN));
     }
 
@@ -293,7 +302,7 @@ public final class BuildBoard implements WorldChanges {
             int i = index.of(c);
             if (i >= 0) {
                 if (verdicts[i] != Verdict.UNKNOWN) continue;
-                set(i, States.classify(targets[i], state, false));
+                set(i, judge(i, state));
                 if (verdicts[i] == Verdict.OK) scaffolds.remove(c);
             }
             changes.add(version + 1, c);
@@ -312,7 +321,7 @@ public final class BuildBoard implements WorldChanges {
         if (i < 0 || !watch.contains(c)) return false;
         String state = world.state(c);
         if (state == null) return false;
-        Verdict now = States.classify(targets[i], state, false);
+        Verdict now = judge(i, state);
         if (now == verdicts[i]) return false;
         set(i, now);
         changes.add(++version, c);
@@ -328,7 +337,7 @@ public final class BuildBoard implements WorldChanges {
         if (!watch.contains(c)) return;
         changes.add(++version, c);
         int i = index.of(c);
-        if (i >= 0) set(i, States.classify(targets[i], newState, false));
+        if (i >= 0) set(i, judge(i, newState));
         if (newState == null) return; // unloaded: what was known about the cell stays until it loads again
         if (oldState != null && !States.parse(oldState).name().equals(States.parse(newState).name())) contents.emptied(c);
         Expected e = expected.get(c);

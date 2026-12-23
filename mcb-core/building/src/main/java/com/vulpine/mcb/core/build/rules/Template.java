@@ -7,6 +7,8 @@ import com.google.gson.JsonParser;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.tend.HangingVines;
+import com.vulpine.mcb.core.tend.Halves;
 import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -36,15 +38,20 @@ public final class Template {
     private final String name;
     private final Map<String, Integer> materials;
     private final Map<Cell, CellData> data;
+    private final List<Tree> trees;
+
+    /** A tree a survival build grows: its lowest log, its wood ("oak") and the cells of its other logs and its leaves. */
+    public record Tree(Cell base, String kind, List<Cell> cells) {}
 
     private Template(Map<Cell, String> cells, Cell size, Cell origin, String name, Map<String, Integer> materials,
-                     Map<Cell, CellData> data) {
+                     Map<Cell, CellData> data, List<Tree> trees) {
         this.cells = Collections.unmodifiableMap(cells);
         this.size = size;
         this.origin = origin;
         this.name = name;
         this.materials = Collections.unmodifiableMap(materials);
         this.data = Collections.unmodifiableMap(data);
+        this.trees = List.copyOf(trees);
     }
 
     /** A template made by hand (tests): {@code cells} are world positions, {@code size} the footprint after rotation. */
@@ -54,7 +61,7 @@ public final class Template {
 
     /** The same with what some of its cells hold, say or show. */
     public static Template of(String name, Cell origin, Cell size, LinkedHashMap<Cell, String> cells, Map<Cell, CellData> data) {
-        return new Template(new LinkedHashMap<>(cells), size, origin, name, new LinkedHashMap<>(), new LinkedHashMap<>(data));
+        return new Template(new LinkedHashMap<>(cells), size, origin, name, new LinkedHashMap<>(), new LinkedHashMap<>(data), List.of());
     }
 
     /**
@@ -64,7 +71,16 @@ public final class Template {
     public Template named(UnaryOperator<String> name) {
         Map<Cell, CellData> out = new LinkedHashMap<>();
         data.forEach((c, d) -> out.put(c, d.named(name)));
-        return new Template(cells, size, origin, this.name, materials, out);
+        return new Template(cells, size, origin, this.name, materials, out, trees);
+    }
+
+    /**
+     * The same as a crew of players builds it: the trees grown from saplings, half plants mended, and no vines that
+     * hang free. Itself when there is nothing of that in it.
+     */
+    public Template buildable() {
+        Map<Cell, String> out = HangingVines.leaveOut(Halves.mend(Grove.of(cells, trees)));
+        return out == cells ? this : new Template(out, size, origin, name, materials, data, List.of());
     }
 
     /** Reads and places a build file; see {@link #parse(byte[], Cell, int, boolean)}. */
@@ -150,9 +166,24 @@ public final class Template {
                 data.put(f.cell(), CellData.with(data.get(f.cell()), f));
             }
         }
+        List<Tree> trees = new ArrayList<>();
+        if (build.has("trees")) {
+            for (JsonElement e : build.getAsJsonArray("trees")) {
+                JsonObject row = e.getAsJsonObject();
+                List<Cell> rest = new ArrayList<>();
+                row.getAsJsonArray("cells").forEach(c -> rest.add(placed(origin, c.getAsInt(), sx, sy, sz, turns, mirror)));
+                trees.add(new Tree(placed(origin, row.get("cell").getAsInt(), sx, sy, sz, turns, mirror), row.get("kind").getAsString(), rest));
+            }
+        }
         Cell size = turns % 2 == 1 ? new Cell(sz, sy, sx) : new Cell(sx, sy, sz);
         String name = build.has("name") ? build.get("name").getAsString() : "";
-        return new Template(cells, size, origin, name, bill(build), data);
+        return new Template(cells, size, origin, name, bill(build), data, trees);
+    }
+
+    /** Where the file's cell number goes in the world. */
+    private static Cell placed(Cell origin, int cell, int sx, int sy, int sz, int turns, boolean mirror) {
+        if (cell < 0 || cell >= sx * sy * sz) throw new IllegalArgumentException("build file tree in a cell outside its size");
+        return placed(origin, cell % sx, cell / (sx * sz), cell / sx % sz, sx, sz, turns, mirror);
     }
 
     /** Where the file's (x, y, z) goes in the world. */

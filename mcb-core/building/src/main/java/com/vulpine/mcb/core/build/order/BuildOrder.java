@@ -39,7 +39,7 @@ public final class BuildOrder {
                     needs.put(u.missingTool(), 1);
                     continue;
                 }
-                Map<String, Integer> cost = u.item() == null || isTool(u.item()) ? Map.of() : Map.of(u.item(), 1);
+                Map<String, Integer> cost = u.item() == null ? Map.of() : Map.of(u.item(), 1);
                 tasks.add(new BuildTask(Kind.USE, u.cell(), null, u.item(), cost, null, false, r, false, false, false, false));
             }
             return new Pool(plan.version(), tasks, needs, false);
@@ -59,7 +59,7 @@ public final class BuildOrder {
             tasks.add(new BuildTask(Kind.PLACE, c.cell(), c.state(), c.item().item(), c.cost(), c.zone(),
                 c.status() == PlaceStatus.ABOVE_LAYER, r, c.structure(), c.detail(), c.door(), false));
         }
-        boolean pouring = pours(plan, tasks), filling = fills(plan, tasks);
+        boolean pouring = pours(plan, tasks), tending = tends(plan, tasks), filling = fills(plan, tasks);
         boolean needScaffoldItem = false;
         if (places.openCount() == 0 && !places.isEmpty()) {
             if (plan.placesShort()) {
@@ -77,7 +77,7 @@ public final class BuildOrder {
                 }
             }
         }
-        if (places.isEmpty() && !pouring && !filling && !(plan.pours().isEmpty() && plan.fills().isEmpty())) {
+        if (places.isEmpty() && !pouring && !tending && !filling && !(plan.pours().isEmpty() && plan.tends().isEmpty() && plan.fills().isEmpty())) {
             needs.putAll(plan.shortfall());
         }
         zoneScaffolds(plan, tasks);
@@ -97,9 +97,19 @@ public final class BuildOrder {
         return tasks.size() > before;
     }
 
+    /** The blocks to stack, light and feed now, after the pours. True when there is any. */
+    private static boolean tends(Plan plan, List<BuildTask> tasks) {
+        int rank = plan.places().size() + plan.uses().size() + plan.pours().size() + plan.scoops().size(), before = tasks.size();
+        for (TendCell t : plan.tends()) {
+            if (t.status() == TendCell.Status.READY) tasks.add(new BuildTask(Kind.USE, t.cell(), t.seen(), t.item(), Map.of(t.item(), 1), t.zone(),
+                false, rank++, false, true, false, false));
+        }
+        return tasks.size() > before;
+    }
+
     /** The containers to fill, or look into, now; last of all. True when there is any. */
     private static boolean fills(Plan plan, List<BuildTask> tasks) {
-        int rank = plan.places().size() + plan.uses().size() + plan.pours().size() + plan.scoops().size(), before = tasks.size();
+        int rank = plan.places().size() + plan.uses().size() + plan.pours().size() + plan.scoops().size() + plan.tends().size(), before = tasks.size();
         for (FillCell f : plan.fills()) {
             if (f.status() == FillCell.Status.READY) tasks.add(BuildTask.fill(f, rank++));
         }
@@ -140,11 +150,5 @@ public final class BuildOrder {
 
     private static PlaceCell served(Plan plan, Fallback f) {
         return f.forCell() == null ? null : plan.place(f.forCell());
-    }
-
-    /** A resolved tool is held for the Use, not used up. */
-    private static boolean isTool(String item) {
-        String id = States.parse(item).name();
-        return id.endsWith("_hoe") || id.endsWith("_shovel");
     }
 }

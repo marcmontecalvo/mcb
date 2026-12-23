@@ -44,7 +44,8 @@ sampled. Same inputs, same run: no wall clock, no unseeded randomness, ordered c
 - `placeBlock`: `invalid_state`, `missing_item`, reach reason, `occupied` (not air/water/replaceable plant; a slab half
   takes the same slab as `type=double`), `entity_in_way` (any body or person, also itself), `no_support_face`.
   `useBlock`: doors (both halves), trapdoors, gates toggle `open`; other blocks `not_usable`, or DONE with no change when
-  an item is given (bone meal etc. not modelled). Buckets (`Buckets`): water/lava pours a source into an open cell,
+  an item is given. `Tending`: bone meal (crops, tall plants, columns' tips, saplings into trees; `no_effect` where it does
+  nothing), candles and the like stacked, flint and steel (lights, fires, portals in a frame), hoe and shovel on earth. Buckets (`Buckets`): water/lava pours a source into an open cell,
   water also into a `waterlogged=false` block, `minecraft:bucket` scoops either up (`no_effect` on a source,
   `not_usable`, `no_support_face`, `inventory_full`). Fluids do not spread, but an open cell over a full block or a
   source with two water sources beside it becomes one. `placeBlock` sets `waterlogged` from the source it goes into.

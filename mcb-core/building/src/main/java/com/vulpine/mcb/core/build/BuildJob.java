@@ -150,7 +150,7 @@ public final class BuildJob implements Job {
         // site preparation would clear a finished build that stays owned: a template over one is never started
         Map<String, Set<Cell>> kept = ctx.hub().keptOwnersOf(ctx.dimension(), template.cells().keySet());
         if (!kept.isEmpty()) throw new IllegalArgumentException("kept_cells: " + kept.keySet().iterator().next());
-        return new BuildJob(id, template, options, ctx, first);
+        return new BuildJob(id, template.buildable(), options, ctx, first);
     }
 
     @Override public String id() { return id; }
@@ -772,7 +772,7 @@ public final class BuildJob implements Job {
 
     /** All that is left of the plan is to shut doors or gates by hand (a body that walked through opened them). */
     boolean onlyHandDoors(Plan plan) {
-        if (!plan.places().isEmpty() || !plan.pours().isEmpty() || !plan.fills().isEmpty() || !plan.breaks().isEmpty()
+        if (!plan.places().isEmpty() || !plan.pours().isEmpty() || !plan.tends().isEmpty() || !plan.fills().isEmpty() || !plan.breaks().isEmpty()
             || plan.uses().isEmpty()) return false;
         for (UseCell u : plan.uses()) {
             int index = crew.board.index(u.cell());

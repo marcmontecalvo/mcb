@@ -66,6 +66,11 @@ final class Egress {
         return way != null;
     }
 
+    /** Every cell found so far that no walk leads out from. */
+    Set<Cell> pockets() {
+        return Set.copyOf(shut);
+    }
+
     /**
      * A body with its feet in {@code feet} is shut in: no walk leads it anywhere ({@link #past}). Independent of the
      * phase: a pit dug while the site is prepared shuts a body in as well as a wall does.

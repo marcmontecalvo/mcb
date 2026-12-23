@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build.rules;
 
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.HashMap;
@@ -17,7 +18,9 @@ import java.util.Set;
  */
 public final class States {
     public static final Set<String> AIR = Set.of("minecraft:air", "minecraft:cave_air", "minecraft:void_air");
+    private static final BlockState AIR_STATE = BlockState.parse(BlockState.AIR);
     public static final String WATER = "minecraft:water", LAVA = "minecraft:lava";
+    static final String DIRT = "minecraft:dirt", GRASS = "minecraft:grass_block";
     private static final String BUBBLE_COLUMN = "minecraft:bubble_column";
     public static final Set<String> FLUIDS = Set.of(WATER, LAVA);
     /** Always water, yet carry no {@code waterlogged} property. */
@@ -170,7 +173,8 @@ public final class States {
     public static boolean isDetail(String state) {
         String ident = parse(state).name();
         for (String w : DETAIL_WORDS) if (ident.contains(w)) return true;
-        return false;
+        // a plant or a light holds nothing up, and the building must not wait for its water
+        return Tend.tended(parse(state));
     }
 
     /** Glass, panes and bars: what fills a window gap. */
@@ -196,6 +200,13 @@ public final class States {
     /** What the body places: closed (a Use opens it), a pot without its plant, dirt where a tool follows. */
     public static String placeState(String state) {
         BlockState s = parse(state);
+        Tend.Next tended = Tend.next(s, AIR_STATE, true);
+        if (tended != null) {
+            if (tended.act() != Tend.Act.PUT) return state;
+            // put down as it is drawn when nothing is to be used on it after that: a campfire burns from the start
+            BlockState first = parse(tended.what());
+            return first.name().equals(s.name()) && Tend.next(s, first, false).act() == Tend.Act.DONE ? state : tended.what();
+        }
         if (s.name().startsWith("minecraft:potted_")) return Materials.POT;
         if (Materials.TOOL_USES.containsKey(s.name())) return "minecraft:dirt";
         if ("true".equals(s.property("open")) && !"upper".equals(s.property("half"))) {
@@ -238,6 +249,7 @@ public final class States {
 
     private static boolean same(BlockState t, BlockState c) {
         if (AIR.contains(t.name()) && AIR.contains(c.name())) return true;
+        if (t.name().equals(DIRT) && c.name().equals(GRASS)) return true; // grass spreads over it by itself, and would again
         if (!t.name().equals(c.name())) return false;
         if (FLUIDS.contains(t.name())) return true;
         Set<String> skip = ignoredFor(t);
@@ -300,6 +312,7 @@ public final class States {
         if (current == null) return Verdict.UNKNOWN;
         BlockState t = parse(target), c = parse(current);
         if (AIR.contains(t.name())) {
+            if (Grove.inCrown(t, c)) return Verdict.OK;
             // A fluid cannot be broken; leave it.
             return AIR.contains(c.name()) || FLUIDS.contains(c.name()) || keepExisting ? Verdict.OK : Verdict.BREAK;
         }
@@ -309,6 +322,8 @@ public final class States {
             if (isSource(t) ? holdsSource(t.name(), c) : open) return Verdict.OK;
             return open ? Verdict.POUR : Verdict.BREAK;
         }
+        Tend.Next tended = Tend.next(t, c, open);
+        if (tended != null) return tended(tended.act(), t, c);
         if (WATER_PLANTS.contains(t.name()) && !same(t, c)) {
             // A column bubbles by itself; the others are planted once their water is in.
             if (holdsSource(WATER, c)) return t.name().equals(BUBBLE_COLUMN) ? Verdict.OK : Verdict.PLACE;
@@ -318,6 +333,16 @@ public final class States {
         if (useItem(t, c).fixes()) return Verdict.USE;
         if (halfOfDouble(t, c)) return Verdict.PLACE; // the second slab goes on the half already there
         return open ? Verdict.PLACE : Verdict.BREAK;
+    }
+
+    private static Verdict tended(Tend.Act act, BlockState t, BlockState c) {
+        return switch (act) {
+            case DONE -> isWaterlogged(t) && !isWaterlogged(c) ? Verdict.POUR : Verdict.OK;
+            // the upper half comes with the lower one
+            case PUT, WAIT -> WATER_PLANTS.contains(t.name()) && !holdsSource(WATER, c) ? Verdict.POUR : Verdict.PLACE;
+            case USE -> Verdict.TEND;
+            case WRONG -> Verdict.BREAK;
+        };
     }
 
     /** Still water or lava, the kind a bucket pours and scoops: level 0, or no level given. */

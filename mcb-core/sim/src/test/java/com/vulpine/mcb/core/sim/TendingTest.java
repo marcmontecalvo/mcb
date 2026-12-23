@@ -13,7 +13,7 @@ class TendingTest {
     private static final String CANDLE = "minecraft:red_candle", MEAL = "minecraft:bone_meal", FLINT = "minecraft:flint_and_steel";
     private final Simulation sim = T.flat();
     private final SimBody body = sim.addBody("a", c(0, 1, 0), Map.of(CANDLE, 4, MEAL, 20, FLINT, 1, "minecraft:iron_shovel", 1,
-        "minecraft:kelp", 3, "minecraft:tall_grass", 1));
+        "minecraft:kelp", 3, "minecraft:tall_grass", 1, "minecraft:wooden_hoe", 1));
 
     private String used(int x, String state, String item) {
         sim.world().set(c(x, 1, 0), state);
@@ -39,8 +39,22 @@ class TendingTest {
         assertEquals("minecraft:tall_grass[half=lower]", used(2, "minecraft:short_grass", MEAL));
         assertEquals("minecraft:tall_grass[half=upper]", sim.world().state(c(2, 2, 0)));
         assertEquals(18, body.items().count(MEAL));
-        assertEquals("minecraft:nether_wart[age=0]", used(2, "minecraft:nether_wart[age=0]", MEAL));
+        sim.world().set(c(2, 1, 0), "minecraft:nether_wart[age=0]");
+        assertEquals("no_effect", body.useBlock(c(2, 1, 0), MEAL).reason());
         assertEquals(18, body.items().count(MEAL));
+    }
+
+    @Test
+    void aHoeAndAShovelTurnOpenEarth() {
+        assertEquals("minecraft:farmland[moisture=0]", used(1, "minecraft:dirt", "minecraft:wooden_hoe"));
+        assertEquals("minecraft:dirt_path", used(1, "minecraft:grass_block[snowy=false]", "minecraft:iron_shovel"));
+    }
+
+    @Test
+    void aSaplingBecomesATree() {
+        sim.world().set(c(2, 1, 0), "minecraft:birch_sapling[stage=0]");
+        for (int i = 0; i < 20 && !sim.world().state(c(2, 1, 0)).contains("_log"); i++) body.useBlock(c(2, 1, 0), MEAL);
+        assertEquals("minecraft:birch_log[axis=y]", sim.world().state(c(2, 5, 0)));
     }
 
     @Test

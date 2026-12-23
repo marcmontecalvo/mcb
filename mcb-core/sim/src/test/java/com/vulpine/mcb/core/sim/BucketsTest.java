@@ -88,6 +88,32 @@ class BucketsTest {
         assertEquals(0, b.items().count(EMPTY));
     }
 
+    /** Water that flows over a hole becomes a source once the hole is full. */
+    @Test
+    void aCellBetweenTwoSourcesFillsWhenTheOneBelowItDoes() {
+        Simulation sim = T.flat();
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items(WATER, 1));
+        for (int x = 1; x <= 3; x++) for (int z = 1; z <= 3; z++) sim.world().set(c(x, 1, z), T.STONE);
+        sim.world().set(c(2, 1, 2), "minecraft:air");
+        sim.world().set(c(1, 2, 2), SOURCE);
+        sim.world().set(c(3, 2, 2), SOURCE);
+        done(b.useBlock(c(2, 1, 2), WATER));
+        for (int i = 0; i < 5; i++) sim.step();
+        assertEquals(SOURCE, sim.world().state(c(2, 2, 2)));
+    }
+
+    @Test
+    void waterPlantsCountAsSources() {
+        Simulation sim = T.flat();
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items(WATER, 1));
+        sim.world().set(c(2, 1, 1), "minecraft:kelp_plant");
+        sim.world().set(c(3, 2, 1), "minecraft:seagrass");
+        sim.world().set(c(1, 1, 1), T.STONE);
+        done(b.useBlock(c(1, 2, 1), WATER));
+        for (int i = 0; i < 5; i++) sim.step();
+        assertEquals(SOURCE, sim.world().state(c(2, 2, 1)));
+    }
+
     @Test
     void twoSourcesOverAFloorFillTheCellBetweenThemAndNeverRunOut() {
         Simulation sim = T.flat();

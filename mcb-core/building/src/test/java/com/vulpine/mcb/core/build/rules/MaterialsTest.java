@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** Branches of the material rules the goldens do not reach. */
@@ -42,7 +43,6 @@ class MaterialsTest {
         assertEquals(Map.of(), items("minecraft:red_bed[part=head]", NONE));
         assertEquals(Map.of(), items("minecraft:water[level=3]", NONE));
         assertEquals(Map.of("minecraft:lava_bucket", 1), items("minecraft:lava[level=0]", NONE));
-        assertEquals("use flint and steel", Materials.stateMaterials("minecraft:fire", NONE).flag().how());
         assertEquals("no item for this block",
             Materials.stateMaterials("a:b", BlockFacts.of(Map.of("a:b", new BlockFacts.Fact(null, false, null, true)))).flag().how());
         assertEquals(Map.of("minecraft:flower_pot", 1, "minecraft:flowering_azalea", 1),
@@ -55,15 +55,33 @@ class MaterialsTest {
 
     @Test
     void blocksWithNoItemAreFlaggedWithTheirReason() {
-        for (String id : List.of("piston_head", "moving_piston", "fire", "soul_fire", "nether_portal", "end_portal",
-            "end_gateway", "bubble_column", "attached_melon_stem", "attached_pumpkin_stem")) {
+        for (String id : List.of("piston_head", "moving_piston", "end_portal", "end_gateway", "bubble_column")) {
             StateMaterials m = Materials.stateMaterials("minecraft:" + id, NONE);
             assertEquals(Map.of(), m.items(), id);
             assertEquals("no_item", m.flag().reason(), id);
         }
-        assertEquals("light an obsidian frame", Materials.stateMaterials("minecraft:nether_portal[axis=x]", NONE).flag().how());
-        assertNull(Materials.itemForState("minecraft:fire[age=0]", NONE));
-        assertEquals(Map.of(), Materials.cost("minecraft:nether_portal", NONE));
+    }
+
+    /** The flint and steel is a tool that all of them share. */
+    @Test
+    void whatIsLitCostsNothingAndUsesFlint() {
+        for (String state : List.of("minecraft:fire[age=0]", "minecraft:soul_fire", "minecraft:nether_portal[axis=x]")) {
+            assertEquals(new StateMaterials(new LinkedHashMap<>(), null), Materials.stateMaterials(state, NONE), state);
+            assertNull(Materials.itemForState(state, NONE));
+            assertEquals(Set.of("minecraft:flint_and_steel"), Materials.uses(state, NONE));
+        }
+        assertEquals(Set.of("minecraft:red_candle", "minecraft:flint_and_steel"), Materials.uses("minecraft:red_candle[candles=2,lit=true]", NONE));
+    }
+
+    /** The item that is put down comes first: it is the one a body holds. */
+    @Test
+    void whatIsGrownCostsItsSeedAndBoneMeal() {
+        assertEquals(new ItemCount("minecraft:wheat_seeds", 1), Materials.itemForState("minecraft:wheat[age=7]", NONE));
+        assertEquals(Map.of("minecraft:wheat_seeds", 1, "minecraft:bone_meal", 4), items("minecraft:wheat[age=7]", NONE));
+        assertEquals(Map.of("minecraft:melon_seeds", 1, "minecraft:bone_meal", 4), items("minecraft:attached_melon_stem[facing=north]", NONE));
+        assertEquals(Map.of("minecraft:short_grass", 1, "minecraft:bone_meal", 1), items("minecraft:tall_grass[half=lower]", NONE));
+        assertEquals(Map.of("minecraft:cake", 1, "minecraft:red_candle", 1), items("minecraft:red_candle_cake[lit=true]", NONE));
+        assertEquals(Map.of("minecraft:oak_sapling", 1, "minecraft:bone_meal", 6), items("minecraft:oak_sapling[grown=true]", NONE));
     }
 
     @Test
@@ -85,15 +103,15 @@ class MaterialsTest {
         }
         assertEquals(Map.of("minecraft:spruce_door", 1), items("minecraft:spruce_door[half=lower]", NONE));
         assertEquals(Map.of("minecraft:sunflower", 1), items("minecraft:sunflower[half=lower]", NONE));
-        assertEquals(Map.of("minecraft:seagrass", 1), items("minecraft:tall_seagrass[half=lower]", NONE));
+        assertEquals(Map.of("minecraft:seagrass", 1, "minecraft:bone_meal", 1), items("minecraft:tall_seagrass[half=lower]", NONE));
         assertEquals(Map.of("minecraft:red_bed", 1), items("minecraft:red_bed[part=foot]", NONE));
     }
 
     @Test
     void cropsAndWallMountedBlocksMapToTheirItem() {
-        assertEquals(Map.of("minecraft:wheat_seeds", 1), items("minecraft:wheat[age=3]", NONE));
+        assertEquals(Map.of("minecraft:wheat_seeds", 1), items("minecraft:wheat[age=0]", NONE));
         assertEquals(Map.of("minecraft:carrot", 1), items("minecraft:carrots[age=0]", NONE));
-        assertEquals(Map.of("minecraft:cocoa_beans", 1), items("minecraft:cocoa[age=1,facing=north]", NONE));
+        assertEquals(Map.of("minecraft:cocoa_beans", 1), items("minecraft:cocoa[age=0,facing=north]", NONE));
         assertEquals(Map.of("minecraft:string", 1), items("minecraft:tripwire", NONE));
         assertEquals(Map.of("minecraft:kelp", 1), items("minecraft:kelp_plant", NONE));
         assertEquals(Map.of("minecraft:cauldron", 1), items("minecraft:water_cauldron[level=2]", NONE));
@@ -105,7 +123,7 @@ class MaterialsTest {
     @Test
     void aListedBlocksOwnItemWinsOverTheBuiltInTable() {
         BlockFacts listed = BlockFacts.of(Map.of("minecraft:wheat", new BlockFacts.Fact("minecraft:custom", false, null, false)));
-        assertEquals(Map.of("minecraft:custom", 1), items("minecraft:wheat[age=7]", listed));
+        assertEquals(Map.of("minecraft:custom", 1), items("minecraft:wheat[age=0]", listed));
     }
 
     @Test

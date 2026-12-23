@@ -425,16 +425,12 @@ final class Scout {
             found = crew.reach().spots(feet, tasks, taken);
             ranked = ranked(work, found, z, look, reached, failed);
         }
-        Walk best = null;
-        for (Ranked r : ranked) {
-            if (look.leaves(r.walk().spot().stand())) {
-                best = r.walk();
-                break;
-            }
-            if (look.trap == null || r.score() > look.trapScore) {
-                look.trap = r.walk();
-                look.trapScore = r.score();
-            }
+        Walk best = leavable(ranked, look);
+        // Nor does it say that a cell can be done from the rim too when it names the floor of the pool.
+        while (best == null && !ranked.isEmpty() && taken.addAll(look.egress.pockets())) {
+            found = crew.reach().spots(feet, tasks, taken);
+            ranked = ranked(work, found, z, look, reached, failed);
+            best = leavable(ranked, look);
         }
         if (found.complete() && !look.marooned) {
             List<BuildTask> missing = tasks.stream().filter(t -> !t.reachOnly() && !reached.contains(t.cell())).toList();
@@ -456,6 +452,18 @@ final class Scout {
             unreached(work, look, tasks, reached);
         }
         return best;
+    }
+
+    /** The first walk to a stand that the body can leave again; the best of the others is kept as the search's trap. */
+    private static Walk leavable(List<Ranked> ranked, Search look) {
+        for (Ranked r : ranked) {
+            if (look.leaves(r.walk().spot().stand())) return r.walk();
+            if (look.trap == null || r.score() > look.trapScore) {
+                look.trap = r.walk();
+                look.trapScore = r.score();
+            }
+        }
+        return null;
     }
 
     /**

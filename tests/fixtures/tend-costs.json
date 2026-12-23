@@ -1,0 +1,103 @@
+{
+  "minecraft:fire[age=3]": {},
+  "minecraft:soul_fire": {},
+  "minecraft:nether_portal[axis=x]": {},
+  "minecraft:tall_grass[half=lower]": {
+    "minecraft:short_grass": 1,
+    "minecraft:bone_meal": 1
+  },
+  "minecraft:tall_grass[half=upper]": {},
+  "minecraft:large_fern[half=lower]": {
+    "minecraft:fern": 1,
+    "minecraft:bone_meal": 1
+  },
+  "minecraft:tall_seagrass[half=lower]": {
+    "minecraft:seagrass": 1,
+    "minecraft:bone_meal": 1
+  },
+  "minecraft:oak_sapling[stage=0]": {
+    "minecraft:oak_sapling": 1
+  },
+  "minecraft:oak_sapling[grown=true]": {
+    "minecraft:oak_sapling": 1,
+    "minecraft:bone_meal": 6
+  },
+  "minecraft:attached_melon_stem[facing=north]": {
+    "minecraft:melon_seeds": 1,
+    "minecraft:bone_meal": 4
+  },
+  "minecraft:red_candle_cake[lit=true]": {
+    "minecraft:cake": 1,
+    "minecraft:red_candle": 1
+  },
+  "minecraft:candle[candles=1,lit=false,waterlogged=false]": {
+    "minecraft:candle": 1
+  },
+  "minecraft:blue_candle[candles=3,lit=true,waterlogged=false]": {
+    "minecraft:blue_candle": 3
+  },
+  "minecraft:wheat[age=0]": {
+    "minecraft:wheat_seeds": 1
+  },
+  "minecraft:wheat[age=7]": {
+    "minecraft:wheat_seeds": 1,
+    "minecraft:bone_meal": 4
+  },
+  "minecraft:beetroots[age=3]": {
+    "minecraft:beetroot_seeds": 1,
+    "minecraft:bone_meal": 6
+  },
+  "minecraft:carrots[age=4]": {
+    "minecraft:carrot": 1,
+    "minecraft:bone_meal": 2
+  },
+  "minecraft:cocoa[age=2,facing=north]": {
+    "minecraft:cocoa_beans": 1,
+    "minecraft:bone_meal": 2
+  },
+  "minecraft:sweet_berry_bush[age=3]": {
+    "minecraft:sweet_berries": 1,
+    "minecraft:bone_meal": 3
+  },
+  "minecraft:cave_vines[age=0,berries=true]": {
+    "minecraft:glow_berries": 1,
+    "minecraft:bone_meal": 1
+  },
+  "minecraft:cave_vines_plant[berries=false]": {
+    "minecraft:glow_berries": 1
+  },
+  "minecraft:end_portal_frame[eye=true,facing=north]": {
+    "minecraft:end_portal_frame": 1,
+    "minecraft:ender_eye": 1
+  },
+  "minecraft:sea_pickle[pickles=4,waterlogged=true]": {
+    "minecraft:sea_pickle": 4
+  },
+  "minecraft:snow[layers=4]": {
+    "minecraft:snow": 4
+  },
+  "minecraft:turtle_egg[eggs=2,hatch=0]": {
+    "minecraft:turtle_egg": 2
+  },
+  "minecraft:pink_petals[facing=north,flower_amount=3]": {
+    "minecraft:pink_petals": 3
+  },
+  "minecraft:leaf_litter[facing=north,segment_amount=2]": {
+    "minecraft:leaf_litter": 2
+  },
+  "minecraft:nether_wart[age=3]": {
+    "minecraft:nether_wart": 1
+  },
+  "minecraft:kelp_plant": {
+    "minecraft:kelp": 1
+  },
+  "minecraft:vine[east=true,north=false,south=false,up=false,west=false]": {
+    "minecraft:vine": 1
+  },
+  "minecraft:sugar_cane[age=5]": {
+    "minecraft:sugar_cane": 1
+  },
+  "minecraft:campfire[facing=north,lit=true,signal_fire=false,waterlogged=false]": {
+    "minecraft:campfire": 1
+  }
+}

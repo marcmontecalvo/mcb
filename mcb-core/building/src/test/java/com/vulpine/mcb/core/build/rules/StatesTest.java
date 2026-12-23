@@ -12,6 +12,8 @@ import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 
 /** Branches of the state rules the goldens do not reach. */
 class StatesTest {
@@ -216,5 +218,41 @@ class StatesTest {
         assertEquals(GateReason.SUPPORT, Gate.check(new Cell(1, 0, 0), "minecraft:wall_torch[facing=west]", w, FACTS));
         w.unload(new Cell(0, 2, 0));
         assertEquals(GateReason.UNKNOWN, Gate.check(new Cell(0, 1, 0), "minecraft:stone", w, FACTS));
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+        "red_candle[candles=3,lit=true] | air | PLACE",
+        "red_candle[candles=3,lit=true] | red_candle[candles=1,lit=false] | TEND",
+        "red_candle[candles=3,lit=true] | red_candle[candles=3,lit=true] | OK",
+        "red_candle[candles=1,lit=false] | red_candle[candles=3,lit=false] | BREAK",
+        "wheat[age=7] | wheat[age=0] | TEND",
+        "nether_portal[axis=x] | air | TEND",
+        "fire[age=0] | stone | BREAK",
+        "kelp_plant | air | POUR",
+        "kelp_plant | water[level=0] | PLACE",
+        "kelp_plant | kelp[age=3] | OK",
+        "tall_seagrass[half=lower] | seagrass | TEND",
+        "tall_seagrass[half=upper] | water[level=0] | PLACE",
+        "sea_pickle[pickles=1,waterlogged=true] | sea_pickle[pickles=1,waterlogged=false] | POUR",
+        "snow[layers=4] | snow[layers=1] | TEND",
+        "oak_sapling[grown=true] | oak_log[axis=y] | OK",
+    })
+    void whatIsStackedLitAndGrown(String want, String have, Verdict verdict) {
+        assertEquals(verdict, States.classify("minecraft:" + want, "minecraft:" + have, false));
+    }
+
+    @Test
+    void onlyTheFirstOfItIsPutDown() {
+        assertEquals("minecraft:red_candle[candles=1,lit=false]", States.placeState("minecraft:red_candle[candles=3,lit=true,waterlogged=false]"));
+        assertEquals("minecraft:wheat[age=0]", States.placeState("minecraft:wheat[age=7]"));
+        assertEquals("minecraft:kelp", States.placeState("minecraft:kelp_plant"));
+        assertEquals("minecraft:fire[age=0]", States.placeState("minecraft:fire[age=0]"));
+    }
+
+    @Test
+    void grassThatSpreadOverDirtIsNoMistake() {
+        assertEquals(Verdict.OK, States.classify("minecraft:dirt", "minecraft:grass_block[snowy=false]", false));
+        assertEquals(Verdict.BREAK, States.classify("minecraft:grass_block[snowy=false]", "minecraft:dirt", false));
     }
 }

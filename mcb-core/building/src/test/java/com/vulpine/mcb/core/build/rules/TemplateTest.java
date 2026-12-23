@@ -52,6 +52,36 @@ class TemplateTest {
         assertThrows(UnsupportedOperationException.class, () -> t.cells().clear());
     }
 
+    @Test
+    void aListedTreeIsGrownWhereTheCrewBuildsAndStaysDrawnInTheFile() {
+        // a log with one leaf beside it, turned a quarter, which puts the leaf a block further on in z
+        String file = new String(TemplateGoldenTest.build(1, 2, 1, 1, "[\"minecraft:air\",\"minecraft:oak_log\",\"minecraft:oak_leaves\"]", 1, 2),
+            java.nio.charset.StandardCharsets.UTF_8).strip();
+        String trees = ",\"trees\":[{\"cell\":0,\"kind\":\"oak\",\"cells\":[1]}]}";
+        Cell o = new Cell(5, 64, 5);
+        Template t = Template.parse((file.substring(0, file.length() - 1) + trees).getBytes(java.nio.charset.StandardCharsets.UTF_8), o, 90, false);
+        assertEquals(Map.of(o, "minecraft:oak_log", o.offset(0, 0, 1), "minecraft:oak_leaves"), t.cells());
+        Template grown = t.named(key -> key).buildable();
+        assertEquals("minecraft:oak_sapling[grown=true]", grown.cells().get(o));
+        String room = grown.cells().get(o.offset(0, 0, 1));
+        assertEquals(Verdict.OK, States.classify(room, "minecraft:oak_leaves[distance=1,persistent=false]", false));
+        assertEquals(Verdict.OK, States.classify(room, "minecraft:air", false));
+        assertEquals(Verdict.BREAK, States.classify(room, "minecraft:stone", false));
+        assertTrue(Grove.stands(room, "minecraft:birch_log[axis=y]") && Grove.stands(grown.cells().get(o), "minecraft:oak_log[axis=y]"));
+        assertTrue(!Grove.stands(grown.cells().get(o), "minecraft:dirt") && !Grove.stands(null, "minecraft:dirt") && !Grove.stands(room, null));
+        assertEquals(grown, grown.buildable(), "nothing more to change");
+        assertThrows(IllegalArgumentException.class, () -> Template.parse((file.substring(0, file.length() - 1)
+            + trees.replace("[1]", "[2]")).getBytes(java.nio.charset.StandardCharsets.UTF_8), o));
+    }
+
+    @Test
+    void aTreeTurnsTheGrassUnderItToDirt() {
+        Cell ground = new Cell(0, 0, 0), trunk = new Cell(0, 1, 0);
+        Map<Cell, String> cells = Map.of(ground, "minecraft:grass_block[snowy=false]", trunk, "minecraft:birch_log[axis=y]");
+        assertEquals(Map.of(ground, "minecraft:dirt", trunk, "minecraft:birch_sapling[grown=true]"),
+            Grove.of(cells, List.of(new Template.Tree(trunk, "birch", List.of()))));
+    }
+
     private static final String NAMED = "minecraft:stone{\"minecraft:custom_name\":\"Item filter\"}";
     private static final String DATA = """
         ,"items": ["minecraft:dirt", "minecraft:stone{\\"minecraft:custom_name\\":\\"Item filter\\"}"],

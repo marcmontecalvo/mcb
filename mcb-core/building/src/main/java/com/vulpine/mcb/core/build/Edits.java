@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
 
@@ -22,7 +23,9 @@ final class Edits {
      * Whether a use the body called done did what it was for. A scoop is for the bucket, whatever the cell
      * holds afterwards; a pour is for the water, and the plant that stands in it may still be to come.
      */
-    private static boolean took(BuildTask use, Verdict after) {
+    private static boolean took(Crew crew, BuildTask use, Verdict after) {
+        // bone meal works by chance: the body says whether it was used up
+        if (use.tend()) return after == Verdict.OK || use.item().equals(Tend.BONE_MEAL) || !use.state().equals(crew.board.world().state(use.cell()));
         return use.scoop() || (use.bucket() ? after != Verdict.POUR : after == Verdict.OK);
     }
 
@@ -51,10 +54,11 @@ final class Edits {
         if (fill) a.sign().ifPresent(now -> crew.board.says(c, now));
         if (fill && task.fixture() != null) a.fixture().ifPresent(now -> crew.hung(task.fixture(), now));
         int index = crew.board.index(c);
-        boolean noEffect = ok && task.kind() == BuildTask.Kind.USE && index >= 0 && !took(task,
+        boolean noEffect = ok && task.kind() == BuildTask.Kind.USE && index >= 0 && !took(crew, task,
             States.classify(crew.board.target(index), crew.board.world().state(c), false))
             || ok && fill && !landed(task, a);
         if (ok && !noEffect) {
+            if (task.tend()) crew.tended(task);
             switch (task.kind()) {
                 case PLACE, SCAFFOLD -> stats.placed();
                 case BREAK -> stats.broken();

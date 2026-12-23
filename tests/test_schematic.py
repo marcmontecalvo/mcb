@@ -171,11 +171,8 @@ def test_flags():
     for block in (
         "piston_head",
         "moving_piston",
-        "fire",
-        "nether_portal",
         "end_portal",
         "bubble_column",
-        "attached_melon_stem",
     ):
         items, flag = mat("minecraft:" + block)
         assert items == {} and flag["reason"] == "no_item"
@@ -438,3 +435,60 @@ def test_potted_plant_counts_pot_and_plant():
         "minecraft:flower_pot": 1,
         "minecraft:azalea": 1,
     }
+
+
+def oak(tmp_path):
+    """A litematic with one oak as the game grows it, on dirt."""
+    states = [(AIR, None), ("minecraft:dirt", None), ("minecraft:oak_log", None)]
+    states.append(("minecraft:oak_leaves", {"persistent": "false"}))
+    grid = []
+    for y in range(8):
+        for z in range(5):
+            for x in range(5):
+                ring = max(abs(x - 2), abs(z - 2))
+                leaf = ring <= (2 if y < 5 else 1) and 3 <= y <= 6
+                trunk = ring == 0 and 1 <= y <= 5
+                grid.append(1 if y == 0 else 2 if trunk else 3 if leaf else 0)
+    return write_litematic(
+        tmp_path / "oak.litematic", {"r": region((0, 0, 0), (5, 8, 5), states, grid)}
+    )
+
+
+def test_a_tree_is_billed_as_a_sapling_and_bone_meal(tmp_path):
+    built = schematic.convert(oak(tmp_path))
+    assert built["materials"] == {
+        "minecraft:dirt": 25,
+        "minecraft:bone_meal": 6,
+        "minecraft:oak_sapling": 1,
+    }
+    (tree,) = built["trees"]
+    assert (tree["cell"], tree["kind"]) == (25 + 12, "oak")
+    # the blocks stay as they are drawn: the creative builder copies them
+    schem = schematic.from_build_json(built)
+    assert schem.state_at(2, 1, 2) == "minecraft:oak_log"
+    assert schem.trees == (tree,)
+
+
+def test_trees_as_drawn(tmp_path):
+    built = schematic.convert(oak(tmp_path), trees="drawn")
+    assert "trees" not in built
+    assert built["materials"]["minecraft:oak_log"] == 5
+    with pytest.raises(ValueError, match="grown, drawn"):
+        schematic.convert(oak(tmp_path), trees="roughly")
+
+
+def test_what_is_lit_asks_for_flint_and_steel(tmp_path):
+    lit = {"candles": "2", "lit": "true", "waterlogged": "false"}
+    states = [(AIR, None), ("minecraft:candle", lit), ("minecraft:nether_portal", None)]
+    states.append(("minecraft:campfire", {"lit": "true"}))
+
+    def bill(*cells):
+        grid = {"r": region((0, 0, 0), (len(cells), 1, 1), states, cells)}
+        path = write_litematic(tmp_path / "f.litematic", grid)
+        return schematic.convert(path)["materials"]
+
+    flint = {"minecraft:flint_and_steel": 1}
+    assert bill(1, 0) == {"minecraft:candle": 2} | flint
+    assert bill(2, 2) == flint
+    assert bill(2, *[2] * 64) == {"minecraft:flint_and_steel": 2}
+    assert bill(3, 0) == {"minecraft:campfire": 1}

@@ -121,6 +121,28 @@ What hangs or stands in the build is in the same file, each thing with its cell 
   done for good, since it may roll away.
 - **Not built.** Loose items on the ground, animals and golems.
 
+## Fire, portals, candles and plants
+
+What no single click makes is made the way a player makes it. The rules are `com.vulpine.mcb.core.tend` (unit
+`mcb-core/base`), shared with the creative builder ([CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#blocks-that-no-click-makes)):
+candles, pickles, eggs and snow are stacked, candles lit with flint and steel, crops and tall plants grown with bone meal. The
+shortfall and the material list count the bone meal and the candles, and name the flint and steel.
+
+- **Fires and portals come last.** A portal is struck once its obsidian frame stands, by a body that is not in it. A fire is
+  lit once; one that burns out is not lit again.
+- **Plants under water** are planted by a body that wades in while the basin fills: the next layer of water waits for
+  what can still be planted in the one below.
+- **Trees are grown** from a sapling with bone meal, not copied leaf by leaf. The import lists the trees that look like the
+  game's own (oak, birch and jungle with one bare trunk); wherever such a crown may reach, a log or a leaf is right. Trees
+  somebody shaped by hand are built as drawn. To have every tree as drawn, import with
+  `mclab schematic convert <file> --trees drawn`. The creative builder always builds them as drawn.
+- **Vines** go up where a wall holds them. The lengths that hang free are left out, since they grow down by themselves.
+- **What stays undone is named.** `not_tended` in the snapshot gives the cell and why: `no_frame`, `no_support`, or `barren`
+  after 40 bone meals that did nothing (something stands in the plant's way).
+
+One thing a crew cannot do yet: plant the floor of a basin three or more deep with straight walls, where no stand reaches
+the floor. It ends as `no_stance`. A basin that slopes anywhere is fine.
+
 ## How a build ends
 
 | End | Meaning |

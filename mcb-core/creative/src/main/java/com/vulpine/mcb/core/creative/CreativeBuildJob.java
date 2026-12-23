@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.tend.Halves;
+import com.vulpine.mcb.core.tend.HangingVines;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -129,7 +130,7 @@ public final class CreativeBuildJob implements Job {
         this.shapes = shapes;
         this.table = table;
         this.world = new ReachWorld(view, shapes, table);
-        this.targets = new LinkedHashMap<>(Halves.mend(targets));
+        this.targets = new LinkedHashMap<>(HangingVines.leaveOut(Halves.mend(targets)));
         this.lights = new Lights(this.targets, view);
         this.box = Box.around(this.targets.keySet());
         this.near = box.grow(AROUND);

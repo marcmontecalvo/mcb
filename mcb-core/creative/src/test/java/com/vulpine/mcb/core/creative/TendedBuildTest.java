@@ -3,17 +3,22 @@ package com.vulpine.mcb.core.creative;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ShapeTable;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -161,5 +166,21 @@ class TendedBuildTest {
         assertEquals("minecraft:tall_seagrass[half=upper]", world.state(new Cell(2, 2, 0)));
         assertEquals("minecraft:kelp_plant", world.state(new Cell(0, 2, 0)));
         assertEquals("minecraft:short_grass", world.state(new Cell(2, 1, 5)));
+    }
+
+    /** The garden live fixture: all but its pond, since this builder pours no water; the oak is copied as it is drawn. */
+    @Test
+    void theGardenButForItsPond() {
+        Path dir = Path.of("").toAbsolutePath();
+        while (!Files.isDirectory(dir.resolve("tests/fixtures/schematics"))) dir = dir.getParent();
+        Set<String> wet = Set.of("minecraft:water", "minecraft:kelp", "minecraft:kelp_plant", "minecraft:tall_seagrass");
+        Template.load(dir.resolve("tests/fixtures/schematics/garden.build.json"), new Cell(0, 1, 0)).cells().forEach((cell, state) -> {
+            if (!wet.contains(BlockState.name(state))) targets.put(cell, state);
+        });
+        start();
+        sim.runUntil(s -> job.status().terminal(), 4000);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertTrue(world.state(new Cell(3, 5, 8)).startsWith("minecraft:oak_log"));
+        assertEquals(PORTAL, world.state(new Cell(1, 4, 2)));
     }
 }

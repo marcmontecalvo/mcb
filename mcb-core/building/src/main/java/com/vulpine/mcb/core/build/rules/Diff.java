@@ -35,7 +35,7 @@ public record Diff(List<Cell> breaks, List<Place> places, List<Cell> unknown, Li
                 case PLACE -> places.add(new Place(pos, target));
                 case UNKNOWN -> unknown.add(pos);
                 case USE -> uses.add(new UseAt(pos, States.useItem(target, current).item()));
-                case OK -> { }
+                case OK, POUR, TEND -> { }
             }
         }
         return new Diff(breaks, places, unknown, uses);
@@ -50,7 +50,7 @@ public record Diff(List<Cell> breaks, List<Place> places, List<Cell> unknown, Li
                     if (!States.AIR.contains(States.parse(e.getValue()).name())) correct++;
                 }
                 case BREAK, USE -> wrong++;
-                case PLACE -> missing++;
+                case PLACE, POUR, TEND -> missing++;
                 case UNKNOWN -> unknown++;
             }
         }

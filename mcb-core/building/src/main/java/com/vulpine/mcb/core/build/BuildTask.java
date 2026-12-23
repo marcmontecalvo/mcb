@@ -16,7 +16,7 @@ import java.util.Map;
  * build_plan.next_actions (its sort without the body-distance terms), so every worker agrees on
  * what comes first when nothing else separates two tasks.
  *
- * @param state     the state to place (PLACE), the item block (SCAFFOLD), null otherwise
+ * @param state     the state to place (PLACE), the item block (SCAFFOLD), what stands there now for a use that tends it ({@link #tend}), null otherwise
  * @param item      the item to hold: placed item, resolved Use tool or plant, scaffold item; null for an empty hand
  * @param cost      everything the cell uses up (the plant of a pot included); empty for BREAK and empty-hand USE
  * @param reachOnly Python's layer rule: allowed only to a worker that reaches the cell from where it
@@ -52,6 +52,16 @@ public record BuildTask(Kind kind, Cell cell, String state, String item, Map<Str
     public BuildTask {
         cost = Map.copyOf(cost);
         slots = List.copyOf(slots);
+    }
+
+    /** Something is used on a block that stands, to stack, light or grow it, or a light is struck; it may take many. */
+    public boolean tend() {
+        return kind == Kind.USE && state != null;
+    }
+
+    /** A light is struck in an open cell. */
+    public boolean strikes() {
+        return tend() && BlockState.isAir(state);
     }
 
     /** A bucket is used: a full one is poured into the cell, an empty one is filled from it. */
