@@ -65,6 +65,9 @@ There are no roles, and nothing about the split is saved: it is worked out from 
 - **What hangs on a wall** (torch, button, lever, ladder) needs a click on that very wall: the game tries the clicked block before
   it looks at where the body faces.
 - **Somebody hovers in the view.** A stand is passed over while a body that stays where it is would be in the way of the click.
+- **Two bodies in each other's way** at the same cell: after four tries one leaves it for now. An idle body that hovers in a view, or in a
+  room that is to be closed, flies out of the building.
+- **A block that is taken out again and again** for the sake of another is reported as `undone_again` after 40 times.
 - **What failed is tried once more** when all else is done and nobody is in the way.
 - A cell that still cannot be done is reported in `failed` with its reason, and the rest is finished.
 
@@ -175,8 +178,10 @@ and fails when two bodies touch. `mcb-core/gradlew -p mcb-core :creative:crewBen
 | 5 | 1,020 |
 | 10 | 859 |
 
-The mansion takes ten bodies about 23,200 ticks and nine 23,900, 2 ms each, and all of it comes out right. `-Pleft=<file>` replays only
-the end, and `-Pbodies` prints what every body is doing.
+The mansion takes ten bodies 21,500 to 24,300 ticks, and all of it comes out right. **The tower** (337,464 blocks, 273 tall) takes them
+85,706 and 86,139 ticks in two runs, about 72 minutes at full speed: every block right, 5 ms a tick on average, 15 to 17 ms at p95. The first
+tick after the plan is read takes about a second, once. `-Pleft=<file>` replays only the end of a build, `-Pbodies` prints what every body
+is doing, and `-Dbench.out=<file>` keeps what is left every 10,000 ticks. A run in which nothing got done for 1,500 ticks prints `STILL`.
 
 `fitted-room` (`tests/fixtures/schematics`) has every kind of container, sign and fixture, a planted pool and a pit of lava. One body
 built it live in 62 seconds (run `20261223T165427491403Z`): all 1,152 cells right, and `scripts/analysis/check_fittings.py`

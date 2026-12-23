@@ -1716,3 +1716,17 @@ Every Python item left was compared with the Java; what had a Java twin or no us
   launch record cleanup, `build_plan`'s block lists, and helpers without a caller. `prune` still trims old ledgers.
 - **Kept, though only tests call them:** `scaffold_challenges.bridge_turns` / `bridge_length` (they prove a challenge can be
   solved), and constants the tests check against the mod or the catalog (`GIVE_CAP`, `KIT_GROUPS`, `INSTANT_INTENTS`).
+
+## Creative builds of any size (December 23, #105)
+
+- **Result.** The tower's 337,464 blocks come out right in the simulator with ten bodies, in two runs of about 86,000 ticks.
+  Not run live yet. The dome without its hill gets to 204,800 of 206,317 there: rails in slots one block high are among what is left.
+- **The air as a map** (`Spaces`), cells without a stand remembered (`Hopeless`), the last plots shared, a buried room worked in one visit,
+  planning cut off after 20 ms a tick (`within`). How and why: [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#crews), [DECISIONS.md](DECISIONS.md).
+- **Set by hand.** `Dials`: repeaters, comparators, notes, levers and the like are clicked until they match. Gates, shulker boxes,
+  coral and lanterns that are whole blocks were wrong before; `scripts/analysis/sample_board.py` makes a board with one of every kind.
+- **The hill's trees, closed caves and hollow slopes** go with the hill (`terrain.py`), and sand that stays keeps what it lies on.
+- **Found by the simulator.** Digs that took out what only filler brings back, filler of one body used by another, idle bodies in a room
+  about to be closed, and two bodies in each other's way each kept a crew busy for good over a few blocks.
+- **The simulator** breaks both halves of a door, and sand stays on a rail or a torch, as in the game.
+- **Tests.** `SpacesTest`, `HopelessTest`, `DialsTest`, `CrewTest`, `FittedBuildTest`, `ReachCheckPlaceTest`, `SimWorldTest`, `test_terrain.py`.

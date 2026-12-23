@@ -20,7 +20,8 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 | Footholds, picking up fallen scaffolding, filling yard holes, removing dirt left by tree felling | Live |
 | Shares, peer hand-offs and the body agenda | Live |
 | Mansion (81,981 blocks) in creative, ten bodies: every block right | Live, 19:13 |
-| Mansion in survival, tower (337,464) and dome (844,297) | They convert to plans. Not built yet |
+| Tower (337,464 blocks) in creative, ten bodies: every block right | Simulator, twice; not live yet |
+| Mansion in survival, dome with its hill (844,297) or without (206,317) | They convert to plans. Not built yet |
 
 ## Gathering
 
