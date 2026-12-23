@@ -77,34 +77,10 @@ def test_load_waves_takes_an_object_or_a_bare_list(tmp_path):
     with pytest.raises(arena.ArenaError) as missing:
         arena.load_waves("c", root=tmp_path)
     assert missing.value.reason == "no_waves" and "a, b" in missing.value.detail
-
-
-@pytest.mark.parametrize(
-    "waves, text",
-    [
-        ([], "at least one"),
-        ([{"mobs": {}}], "mobs"),
-        ([{"mobs": {"zombie": 1}}], "namespaced"),
-        ([{"mobs": {"minecraft:ender_dragon": 1}}], "not allowed"),
-        ([{"mobs": {"minecraft:zombie": 0}}], "1..64"),
-        ([{"mobs": {"minecraft:zombie": 1.5}}], "1..64"),
-        ([{"mobs": {"minecraft:zombie": 65}}], "1..64"),
-        ([{"mobs": {"minecraft:zombie": 1}, "delay_ticks": -1}], "delay_ticks"),
-        ([{"mobs": {"minecraft:zombie": 1}, "delay_ticks": 72001}], "delay_ticks"),
-        ([{"mobs": {"minecraft:zombie": 1}, "extra": 1}], "unknown"),
-        (["x"], "object"),
-        ([{"mobs": {f"minecraft:m{i}": 64 for i in range(5)}}], "256"),
-        ([{"mobs": {"minecraft:zombie": 1}}] * 51, "50"),
-        ([{"mobs": {"minecraft:zombie": 1}, "mob_cap": 0}], "mob_cap"),
-        ([{"mobs": {"minecraft:zombie": 1}, "mob_cap": 129}], "1..128"),
-        ([{"mobs": {"minecraft:zombie": 1}, "mob_cap": True}], "mob_cap"),
-        ([{"mobs": {"minecraft:zombie": 1}, "mob_cap": "50"}], "mob_cap"),
-    ],
-)
-def test_check_waves_refuses_what_the_runtime_would(waves, text):
-    with pytest.raises(arena.ArenaError) as error:
-        arena.check_waves(waves)
-    assert error.value.reason == "bad_waves" and text in error.value.detail
+    put(tmp_path / "d.json", {"mobs": {}})
+    with pytest.raises(arena.ArenaError) as shape:
+        arena.load_waves("d", root=tmp_path)
+    assert shape.value.reason == "bad_waves"
 
 
 def test_shipped_wave_presets_are_valid():
@@ -309,12 +285,6 @@ def test_build_stop_status_remove_list_and_series_send_their_fields():
         "arena_build", "arena_build", "arena_remove", "arena_status", "arena_list",
         "arena_stop", "arena_series",
     ]  # fmt: skip
-
-
-def test_a_match_checks_its_waves():
-    with pytest.raises(arena.ArenaError) as error:
-        arena.match_request("vault", "waves", waves=[{"mobs": {}}])
-    assert error.value.reason == "bad_waves"
 
 
 def test_wait_for_returns_the_arena_event_or_gives_up():
@@ -708,7 +678,7 @@ def test_cli_reports_failures_as_json_and_exit_one(tmp_path, capsys):
         "reason": "arena_not_ready",
         "detail": "state is building",
     }
-    put(tmp_path / "waves" / "bad.json", [{"mobs": {}}])
+    put(tmp_path / "waves" / "bad.json", {"mobs": {}})
     code, out = run(["start", "vault", "--waves", "bad"], Recorder(), tmp_path, capsys)
     assert code == 1 and out["reason"] == "bad_waves"
     code, out = run(
@@ -815,28 +785,6 @@ def test_a_kit_can_keep_what_each_player_carries():
     assert sent["kit"] == {"heal": True}, "no kit: healed, inventory untouched"
 
 
-def test_normalize_respawns_validates_and_normalizes():
-    assert arena.normalize_respawns() == ("elimination", 0, None)
-    assert arena.normalize_respawns("elimination", 0) == ("elimination", 0, None)
-    assert arena.normalize_respawns("player", 2, 40) == ("player", 2, 40)
-    assert arena.normalize_respawns("team", 3) == ("team", 3, None)
-    assert arena.normalize_respawns("player", 0) == ("elimination", 0, None)
-    assert arena.normalize_respawns("team", 0, 20) == ("elimination", 0, 20)
-    for args in [
-        ("bogus", 1, None),
-        ("elimination", 1, None),
-        ("player", None, None),
-        ("team", -1, None),
-        ("team", 100, None),
-        ("team", True, None),
-        ("team", 1, -1),
-        ("team", 1, 9999),
-    ]:
-        with pytest.raises(arena.ArenaError) as caught:
-            arena.normalize_respawns(*args)
-        assert caught.value.reason == "bad_request"
-
-
 DUEL = {"red": ["Ann"], "blue": ["Bob"]}
 
 
@@ -859,13 +807,6 @@ def test_a_match_carries_only_the_fields_it_was_given():
     }
     bare = {"name": "hall", "mode": "teams", "teams": DUEL}
     assert arena.match_request("hall", "teams", teams=DUEL, waves=[]) == bare
-    # elimination, and lives of nobody, are the match's own default
-    assert (
-        arena.match_request(
-            "hall", "teams", teams=DUEL, respawn_mode="player", respawn_count=0
-        )
-        == bare
-    )
 
 
 def test_a_team_match_carries_its_respawns_mobs_kits_and_roles():
@@ -888,26 +829,6 @@ def test_a_team_match_carries_its_respawns_mobs_kits_and_roles():
         "teams": DUEL,
         **more,
     }
-
-
-@pytest.mark.parametrize(
-    ("mode", "fields", "reason"),
-    [
-        ("waves", {"respawn_mode": "player", "respawn_count": 1}, "bad_request"),
-        ("race", {"respawn_delay_ticks": 5}, "bad_request"),
-        ("waves", {"team_mobs": {"red": []}}, "bad_request"),
-        ("race", {"team_mob_kits": {}}, "bad_request"),
-        (
-            "teams",
-            {"team_mobs": {"red": [{"type": "minecraft:villager", "count": 1}]}},
-            "unsupported_mob",
-        ),
-    ],
-)
-def test_a_match_its_mode_cannot_hold_is_refused(mode, fields, reason):
-    with pytest.raises(arena.ArenaError) as caught:
-        arena.match_request("vault", mode, **fields)
-    assert caught.value.reason == reason
 
 
 def test_the_lobby_op_names_what_it_does_and_carries_its_fields():
@@ -945,17 +866,6 @@ def test_an_error_says_whether_the_server_is_down(reason, down):
 
 def test_protocol_7_adds_the_lobby_view():
     assert arena.PROTOCOL >= 7
-
-
-def test_a_wave_may_hold_more_mobs_at_once_than_its_arena_does():
-    # protocol 9+: a wave's mob_cap (1..MAX_MOB_CAP) overrides the arena's capacity
-    assert arena.PROTOCOL >= 9 and arena.MAX_MOB_CAP == 128
-    arena.check_waves(
-        [
-            {"mobs": {"minecraft:zombie": 64, "minecraft:husk": 36}, "mob_cap": 100},
-            {"mobs": {"minecraft:zombie": 1}},
-        ]
-    )
 
 
 def test_protocol_10_adds_the_kit_library_and_kits_on_kit():

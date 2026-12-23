@@ -21,14 +21,6 @@ PLAYER = Actor("chat", name="Steve", uuid="u-1")
 GOTO = {"x": 1, "y": 64, "z": 1}
 
 
-class Heard:
-    def __init__(self):
-        self.lines = []
-
-    def hear(self, actor, text, *, engaged=True):
-        self.lines.append((actor, text, engaged))
-
-
 RESPAWNED = {
     "type": "body_respawned",
     "position": [0, 64, 0],
@@ -75,9 +67,7 @@ def fleet(sessions, hub, monkeypatch):
         host = Host(session, bot=bot, idle_s=0.01, retry_s=(0.01, 0.02))
         host.start()
         assert host.wait_ready(5)
-        return Member(
-            bot_id, bot, host, talker=Heard(), stop=[lambda: closed.append(bot_id)]
-        )
+        return Member(bot_id, bot, host, stop=[lambda: closed.append(bot_id)])
 
     value = Fleet(factory, limit=3)
     value.closed, value.names, value.holds = closed, names, holds
@@ -166,7 +156,7 @@ def test_a_restarted_bot_comes_back_in_its_place_under_its_new_name(fleet):
     assert fleet.restart("default") == {"id": "default", "name": "Rex"}
     assert fleet.closed == ["default"]
     # Still first: a request naming no bot reaches it, as before the restart.
-    assert fleet.ids() == ["default", "mcbot2"] and fleet.default_id() == "default"
+    assert fleet.ids() == ["default", "mcbot2"] and fleet.member().id == "default"
     assert [row["name"] for row in fleet.bots()] == ["Rex", "MCBot2"]
     assert fleet.call("status", {}, OPERATOR)["ok"]
 
@@ -229,9 +219,9 @@ def test_a_factory_that_refuses_a_bot_leaves_the_fleet_as_it_was():
 def test_the_default_bot_is_the_first_one_present(fleet):
     fleet.add("mcbot3")
     fleet.add("mcbot2")
-    assert fleet.default_id() == "mcbot3"
+    assert fleet.member().id == "mcbot3"
     fleet.remove("mcbot3")
-    assert fleet.default_id() == "mcbot2"
+    assert fleet.member().id == "mcbot2"
 
 
 def test_a_fleet_that_is_shut_down_adds_no_more(fleet):
@@ -252,7 +242,7 @@ def test_two_adds_at_once_make_two_different_bots(monkeypatch):
         entered.wait()  # both factories run at the same time
         bot = {"id": bot_id, "name": bot_name_for(bot_id)}
         host = Host(FakeSession, bot=bot, idle_s=0.01)
-        return Member(bot_id, bot, host, talker=None, stop=[])
+        return Member(bot_id, bot, host, stop=[])
 
     fleet = Fleet(factory, limit=4)
     ids = []
@@ -393,52 +383,34 @@ def test_the_bots_are_listed_with_what_each_is_doing(fleet, sessions):
 # --- chat ----------------------------------------------------------------------------
 
 
-def lines(fleet, bot_id):
-    return fleet.member(bot_id).talker.lines
+def addressed(fleet, bot_id):
+    """The lines on this bot's stream, and whether each was for it."""
+    chat = fleet.events(0, bot=bot_id, types={"chat_in"})["events"]
+    return [(e["data"]["text"], e["data"]["addressed"]) for e in chat]
 
 
-def test_every_bot_hears_the_chat_and_the_first_answers_what_names_nobody(fleet):
+def test_every_bot_records_the_chat_and_whom_the_mod_says_it_is_for(fleet):
     fleet.add()
     fleet.add()
-    fleet.hear(PLAYER, "come here")
-    assert lines(fleet, "default") == [(PLAYER, "come here", True)]
-    assert lines(fleet, "mcbot2") == [(PLAYER, "come here", False)]
+    fleet.hear(PLAYER, "come here", {"named": [], "engaged": ["default"]})
+    fleet.hear(PLAYER, "hello MCBot2", {"named": ["mcbot2"], "engaged": ["mcbot2"]})
+    assert addressed(fleet, "default") == [("come here", True), ("hello MCBot2", False)]
+    assert addressed(fleet, "mcbot2") == [("come here", False), ("hello MCBot2", True)]
 
 
-def test_a_line_that_names_a_bot_is_for_that_bot(fleet):
-    fleet.add()
-    fleet.add()
-    fleet.hear(PLAYER, "hello MCBot2")
-    assert lines(fleet, "default")[0][2] is False  # MCBot is not MCBot2
-    assert lines(fleet, "mcbot2")[0][2] is True
+def test_the_chat_hears_of_every_bots_jobs_and_cannot_break_them(fleet):
+    seen = []
 
-
-def test_a_line_naming_both_is_for_both(fleet):
-    fleet.add()
-    fleet.add()
-    fleet.hear(PLAYER, "@MCBot and mcbot2, line up")
-    assert [lines(fleet, b)[0][2] for b in ("default", "mcbot2")] == [True, True]
-
-
-def test_a_bot_with_no_talker_does_not_stop_the_others_hearing(fleet):
-    fleet.add()
-    fleet.add()
-    fleet.member("default").talker = None
-    fleet.hear(PLAYER, "hi mcbot2")
-    assert lines(fleet, "mcbot2") == [(PLAYER, "hi mcbot2", True)]
-
-
-def test_a_talker_that_fails_does_not_stop_the_others_hearing(fleet):
-    fleet.add()
-    fleet.add()
-
-    class Broken:
-        def hear(self, actor, text, *, engaged=True):
+    class Chat:
+        def on_member_event(self, bot_id, event):
+            seen.append((bot_id, event["type"]))
             raise RuntimeError("down")
 
-    fleet.member("default").talker = Broken()
-    fleet.hear(PLAYER, "hi")
-    assert lines(fleet, "mcbot2") == [(PLAYER, "hi", False)]
+    fleet.attach_chat(Chat())
+    fleet.add()
+    job = job_of(fleet.call("goto", GOTO, PLAYER, bot="default"))
+    finished(fleet, "default", job["id"])
+    until(lambda: ("default", "job_finished") in seen)
 
 
 # --- isolation under a shared server -------------------------------------------------
@@ -520,7 +492,7 @@ def test_fleet_events_aggregates_all_bots_and_records_chat_once(fleet):
     fleet.add()
     job = job_of(fleet.call("goto", GOTO, OPERATOR, bot="mcbot2"))
     finished(fleet, "mcbot2", job["id"])
-    fleet.hear(PLAYER, "hello mcbot2")
+    fleet.hear(PLAYER, "hello mcbot2", {"named": ["mcbot2"], "engaged": ["mcbot2"]})
 
     stream = fleet.events(0, bot="all")
     assert stream["latest"] >= len(stream["events"])
@@ -562,40 +534,33 @@ def test_fleet_events_long_poll_wakes_only_on_matching_type(fleet):
     assert got[0]["events"][0]["data"]["text"] == "wake up"
 
 
-def test_chat_is_recorded_even_when_talker_missing_or_external(fleet, sessions):
+def test_a_chat_mode_is_set_per_bot(fleet):
     fleet.add()
     fleet.add()
-    fleet.member("default").talker = None
     assert fleet.set_chat_mode("mcbot2", "external") == {
         "id": "mcbot2",
         "name": "MCBot2",
         "chat_mode": "external",
     }
-    fleet.hear(PLAYER, "hi mcbot2")
-
-    # Talker on mcbot2 was NOT invoked in external mode
-    assert lines(fleet, "mcbot2") == []
-    # Both hosts recorded chat_in in their own event streams
-    for bot_id in ("default", "mcbot2"):
-        chat = fleet.events(0, bot=bot_id, types={"chat_in"})["events"]
-        assert len(chat) == 1
-        assert chat[0]["data"]["text"] == "hi mcbot2"
-        assert chat[0]["data"]["actor"]["name"] == "Steve"
+    assert [m.chat_mode for m in fleet.members()] == ["talker", "external"]
 
 
-def test_stop_in_chat_still_works_in_external_mode(fleet, sessions):
+def test_a_stop_in_chat_ends_the_records_of_the_bots_the_mod_stopped(fleet, sessions):
     fleet.add()
-    hold(sessions, "default")
-    job = job_of(fleet.call("goto", GOTO, OPERATOR, bot="default"))
-    until(lambda: is_running(sessions["default"][0]))
-    fleet.set_chat_mode("default", "external")
+    fleet.add()
+    hold(sessions, "default", "mcbot2")
+    jobs = {
+        bot: job_of(fleet.call("goto", GOTO, OPERATOR, bot=bot))["id"]
+        for bot in ("default", "mcbot2")
+    }
+    until(lambda: all(is_running(sessions[bot][0]) for bot in jobs))
+    fleet.set_chat_mode("default", "external")  # whoever answers, a stop stops
 
-    fleet.hear(PLAYER, "stop")
-    finished(fleet, "default", job["id"], "cancelled")
-    assert lines(fleet, "default") == []  # talker stayed silent
-    # Chat line was still recorded so the external agent sees why it stopped
-    chat = fleet.events(0, bot="default", types={"chat_in"})["events"]
-    assert any(e["data"]["text"] == "stop" for e in chat)
+    fleet.hear(PLAYER, "mcbot stop", {"named": ["default"], "stopped": ["default"]})
+    finished(fleet, "default", jobs["default"], "cancelled")
+    assert is_running(sessions["mcbot2"][0])
+    # The line is recorded so an external agent sees why its bot stopped
+    assert ("mcbot stop", True) in addressed(fleet, "default")
 
 
 def test_chat_mode_validation_and_unknown_bot(fleet):
@@ -623,8 +588,6 @@ def test_bot_speech_is_mirrored_to_other_bots_without_echoing_or_looping(fleet):
         assert heard[0]["data"]["actor"]["name"] == "MCBot"
         assert heard[0]["data"]["from_bot"] == "default"
         assert heard[0]["data"]["channel"] == "bot"
-        # Talker was NOT auto-triggered (no bot-to-bot LLM ping-pong)
-        assert lines(fleet, peer) == []
 
     # Bot-to-bot whisper reaches ONLY the named bot
     assert fleet.call(
@@ -750,44 +713,8 @@ def test_team_say_speaks_publicly_in_spectated_match_without_leaking_to_enemy_bo
     assert fleet.events(0, bot="mcbot3", types={"chat_in"})["events"] == []
 
 
-def test_group_addressing_engages_all_bots_in_fleet(fleet):
-    fleet.add()  # MCBot
-    fleet.add()  # MCBot2
-    fleet.hear(PLAYER, "everyone grab some wood")
-    until(
-        lambda: len(lines(fleet, "default")) == 1 and len(lines(fleet, "mcbot2")) == 1
-    )
-    assert lines(fleet, "default")[0][2] is True
-    assert lines(fleet, "mcbot2")[0][2] is True
-
-
-def test_multi_bot_handoff_runs_async_talkers_sequentially_and_team_say_falls_back(
-    fleet, sessions
-):
+def test_team_say_without_teams_falls_back_to_public(fleet, sessions):
     fleet.add()
-    fleet.add()
-    order = []
-
-    class AsyncTalker:
-        def __init__(self, tag):
-            self.tag = tag
-            self.done = threading.Event()
-
-        def hear(self, actor, text, *, engaged=True):
-            order.append((self.tag, engaged))
-            self.done.set()
-
-        def wait_idle(self, timeout=5.0):
-            return self.done.wait(timeout)
-
-    fleet.member("default").talker = AsyncTalker("first")
-    fleet.member("mcbot2").talker = AsyncTalker("second")
-
-    fleet.hear(PLAYER, "MCBot and MCBot2 split up")
-    until(lambda: len(order) == 2)
-    assert order == [("first", True), ("second", True)]
-
-    # team_say without active teams falls back to public say
     res = fleet.team_say("default", "Hello all!")
     assert res["team"] is None and res["delivered_to"] == ["public"]
     assert ("Hello all!", None) in sessions["default"][0].said
@@ -820,8 +747,6 @@ def test_a_restarted_bot_keeps_its_chat_mode(fleet):
     assert fleet.bots()[0]["chat_mode"] == "external"
     modes = fleet.events(0, bot="default", types={"chat_mode"})["events"]
     assert [e["data"]["mode"] for e in modes] == ["external"]
-    fleet.hear(PLAYER, "come here")  # addressed to the first bot by default
-    assert lines(fleet, "default") == []  # the talker stays out of an external bot
 
 
 def test_a_restarted_talker_bot_stays_in_talker_mode_without_a_mode_note(fleet):
@@ -955,62 +880,23 @@ def test_team_say_on_a_single_team_without_a_mode_is_coop_and_public(fleet, sess
     assert "public" in reply["delivered_to"]
 
 
-def test_a_teamed_players_group_call_engages_only_their_own_bots(fleet):
-    fleet.add()  # MCBot (red)
-    fleet.add()  # MCBot2 (red)
-    fleet.add()  # MCBot3 (blue)
-    fleet.set_teams(
-        {"red": ["MCBot", "MCBot2", "Steve"], "blue": ["MCBot3", "Bob"]}, mode="teams"
-    )
-    fleet.hear(PLAYER, "team regroup")
-    until(lambda: len(lines(fleet, "mcbot2")) == 1)
-    assert lines(fleet, "default") == [(PLAYER, "team regroup", True)]
-    assert lines(fleet, "mcbot2") == [(PLAYER, "team regroup", True)]
-    assert lines(fleet, "mcbot3") == [(PLAYER, "team regroup", False)]
-    chat = fleet.events(0, bot="all", types={"chat_in"})["events"]
-    assert chat[-1]["data"]["addressed"] == ["default", "mcbot2"]
-
-
-def test_a_group_call_from_a_player_on_no_team_still_engages_every_bot(fleet):
-    fleet.add()
-    fleet.add()
-    fleet.set_teams({"red": ["MCBot"], "blue": ["MCBot2"]}, mode="teams")
-    fleet.hear(PLAYER, "everyone grab some wood")  # Steve is on no team
-    until(lambda: len(lines(fleet, "mcbot2")) == 1)
-    assert lines(fleet, "default")[0][2] is True
-    assert lines(fleet, "mcbot2")[0][2] is True
-
-
-def test_a_teamed_line_naming_a_bot_goes_to_that_bot_not_the_coordinator(fleet):
+def test_a_teamed_line_for_the_captain_goes_to_the_coordinator(fleet):
     fleet.add()
     fleet.add()
     coordinator = Coordinator()
     fleet.attach_coordinator(coordinator)
-    fleet.set_teams({"red": ["MCBot", "MCBot2", "Steve"]}, mode="teams")
-    fleet.hear(PLAYER, "MCBot gather wood")
-    assert coordinator.heard == []
-    assert lines(fleet, "default") == [(PLAYER, "MCBot gather wood", True)]
-    assert lines(fleet, "mcbot2") == [(PLAYER, "MCBot gather wood", False)]
-
-
-def test_a_teamed_group_call_and_callout_still_go_to_the_coordinator(fleet):
-    fleet.add()
-    fleet.add()
-    fleet.add()
-    coordinator = Coordinator()
-    fleet.attach_coordinator(coordinator)
-    fleet.set_teams(
-        {"red": ["MCBot", "MCBot2", "Steve"], "blue": ["MCBot3"]}, mode="teams"
-    )
-    fleet.hear(PLAYER, "team regroup")
-    fleet.hear(PLAYER, "enemy on the left")
+    red = {"team": "red", "captain": True}
+    fleet.hear(PLAYER, "team regroup", {**red, "named": ["default"]}, channel="ask")
+    fleet.hear(PLAYER, "enemy on the left", red)
+    fleet.hear(PLAYER, "MCBot gather wood", {**red, "captain": False})
     assert coordinator.heard == [
         ("red", "Steve", "team regroup"),
         ("red", "Steve", "enemy on the left"),
     ]
-    assert lines(fleet, "default") == [] and lines(fleet, "mcbot2") == []
-    # The enemy bot is not engaged by red's group call.
-    assert [line[2] for line in lines(fleet, "mcbot3")] == [False, False]
+    first = fleet.events(0, bot="all", types={"chat_in"})["events"][0]["data"]
+    assert (first["team"], first["channel"]) == ("red", "ask")
+    assert first["addressed"] == ["default"]
+    assert addressed(fleet, "mcbot2")[0] == ("team regroup", False)
 
 
 def test_two_bots_speaking_at_once_do_not_deadlock_on_each_others_host(monkeypatch):
@@ -1031,7 +917,7 @@ def test_two_bots_speaking_at_once_do_not_deadlock_on_each_others_host(monkeypat
                 both_speaking.wait()
 
         host.subscribe(hold_until_both_speak)
-        return Member(bot_id, bot, host, talker=None, stop=[])
+        return Member(bot_id, bot, host, stop=[])
 
     fleet = Fleet(factory, limit=2)
     fleet.add()

@@ -34,12 +34,8 @@ small records), the build/gather "latest", passing and cited runs, and Gradle
 
 ## At the source
 
-The ledger used to store every per-tick `policy_sample` (~60 KB each) uncompressed, which
-duplicated the run's own event log. That came to about 2 GB per navigation run.
-`recorder._ledger_payload` now stores payloads over `LEDGER_PAYLOAD_MAX` (2 KB) as stubs
-when they are written. No code reads ledger payloads back: proofs count rows, and
-evidence reads the runs and episodes tables. `MCLAB_LEDGER_FULL=1` keeps full payloads
-for a debugging session.
+Runs used to write an episode ledger (`episodes.sqlite3`) beside their event log. Nothing writes one any
+more; `prune` still trims the payloads over `recorder.LEDGER_PAYLOAD_MAX` (2 KB) in the old ones to stubs.
 
 `event_log.EventWriter` (schema v2: `last_sequence`, `last_monotonic_ns`, `last_tick`, `repeats`) also deduplicates unchanged consecutive periodic reports in `MERGEABLE` (`policy_sample`, heartbeat `request`/`received`, `observation`, `policy_observation`, `receipt`) per stream when arriving within `QUIET_NS` (1 s), ignoring `VOLATILE` clocks, counters, and timings. Per-tick detail is kept whenever state changes or after a >1 s pause, while idle stretches collapse to one row carrying first/last timestamps, ticks, and repeat count.
 

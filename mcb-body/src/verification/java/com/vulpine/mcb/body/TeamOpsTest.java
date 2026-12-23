@@ -121,6 +121,14 @@ public final class TeamOpsTest {
         check(!kept.data().containsKey("weapon_dropped"), "a sword is kept: " + kept);
         check("minecraft:iron_sword".equals(map(kept.data().get("directive")).get("weapon")), "a sword stays on the book: " + kept);
 
+        var said = JsonParser.parseString("{\"team\":\"red\",\"sender\":\"Alex\",\"message\":\"left, now!\",\"channel\":\"team\"}").getAsJsonObject();
+        check(TeamOps.spoken(said).equals(new TeamOps.Spoken("red", "Alex", "left, now!")), "a line to the team alone");
+        said.addProperty("channel", "public");
+        check(TeamOps.spoken(said) == null, "a public line is heard where it is said");
+        said.remove("channel");
+        said.addProperty("message", 7);
+        check(TeamOps.spoken(said) == null, "no text, nothing said");
+
         System.out.println("TeamOpsTest ok: " + checks + " checks");
     }
 }

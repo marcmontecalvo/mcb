@@ -4,11 +4,9 @@ import argparse
 import json
 import subprocess
 import sys
-from datetime import UTC, datetime
 from pathlib import Path
-from uuid import uuid4
 
-from mclab import backends, bootstrap, modbuild, server
+from mclab import bootstrap, modbuild, server
 from mclab.paths import (
     ROOT,
     RUNTIME,
@@ -16,7 +14,6 @@ from mclab.paths import (
     config,
     config_ports,
     lock,
-    read_json,
     write_json,
 )
 
@@ -123,8 +120,6 @@ def main() -> int:
     sub.add_parser("bootstrap")
     sub.add_parser("doctor")
     sub.add_parser("mod-install")
-    models = sub.add_parser("models").add_subparsers(dest="operation", required=True)
-    models.add_parser("probe").add_argument("--backend")
     inst = sub.add_parser("instance", help="extra lab servers: create | list | remove")
     inst_sub = inst.add_subparsers(dest="operation", required=True)
     inst_sub.add_parser("create").add_argument("name")
@@ -205,26 +200,6 @@ def main() -> int:
                 result = doctor()
             case "mod-install":
                 result = modbuild.install()
-            case "models":
-                specs = read_json(ROOT / "config/backends.json")["backends"]
-                if args.backend:
-                    specs = [s for s in specs if s["name"] == args.backend]
-                    if len(specs) != 1:
-                        raise ValueError("Select exactly one configured backend")
-                outcomes = backends.probe_config(specs)
-                result = {
-                    "schema_version": 1,
-                    "run_id": "probe-" + uuid4().hex[:12],
-                    "status": "not_ready"
-                    if any(o["status"] == "not_ready" for o in outcomes)
-                    else "complete"
-                    if outcomes
-                    else "skipped_no_configured_backends",
-                    "backends": outcomes,
-                }
-                write_json(ROOT / "results/provider_probes/latest.json", result)
-                stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
-                write_json(ROOT / "results/provider_probes" / (stamp + ".json"), result)
             case "server":
                 if args.operation == "start":
                     result = server.start(args.accept_eula)
@@ -235,8 +210,6 @@ def main() -> int:
         print(json.dumps(result, indent=2))
         if args.command == "doctor":
             return 0 if all(c.get("ok", True) for c in result["checks"]) else 1
-        if args.command == "models":
-            return 1 if result["status"] == "not_ready" else 0
         return 0
     except (OSError, ValueError, RuntimeError) as error:
         print(json.dumps({"error": str(error)}), file=sys.stderr)

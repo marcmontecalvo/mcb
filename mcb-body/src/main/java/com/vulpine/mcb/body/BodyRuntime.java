@@ -840,6 +840,9 @@ public final class BodyRuntime implements AutoCloseable {
     private void teamOp(String op, JsonObject request, long sequence) {
         TeamOps.run(op, request, sequence, hub.teams(), name(), server.getTickCount(),
                 (type, data) -> emit(type, "fabric_start", data));
+        // What a bot tells its team alone, its team mates among the bots hear.
+        var spoken = op.equals("team_note") ? TeamOps.spoken(request) : null;
+        if (spoken != null) hub.chat().teamSaid(spoken.team(), spoken.sender(), spoken.text());
     }
 
     /**

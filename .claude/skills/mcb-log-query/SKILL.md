@@ -39,7 +39,6 @@ log was pruned.
 4. **Purpose-built analyses** (`scripts/analysis/`, run with `uv run --locked python`):
    - `idle_gaps.py RUN_DIR [--min-seconds 5]`: the bot stood still. The stall rule
      allows it only while breaking, placing or crafting.
-   - `silence_gaps.py RUN_DIR`: Python sent the body nothing.
    - `watch_digest.py RUN_DIR [--seconds 120]`: what happened in the last window of a
      live run.
    - `timeline.py <events.jsonl> <out.txt> <positions.pkl>`: requests and routes per tick

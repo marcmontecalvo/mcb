@@ -278,6 +278,11 @@ class TeamCoordinator:
             self._latest_match = None
             self._cond.notify_all()
 
+    def captains(self) -> list[str]:
+        """The teams whose unaddressed chat this coordinator answers."""
+        with self._cond:
+            return sorted(self._brains) if self.backend is not None else []
+
     def on_team_chat(self, team: str, actor: Actor, text: str) -> bool:
         """Wake ``team``'s coordinator immediately on teammate chat. Returns True if
         this coordinator owns the tactical response for ``team``."""

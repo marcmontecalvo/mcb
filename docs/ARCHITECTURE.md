@@ -14,11 +14,11 @@ tick. Python sends an objective, such as "walk there" or "build this", and watch
 | `mcb-core/` | inside the mod | Plain Java 25 units with the bot logic. No Minecraft types |
 | `mcb-body/` | on the server | The Fabric mod. Bundles the core units and connects them to the live world, the player body and HTTP |
 | `mcb-lab/` | on the lab server | Kits, resets, scoring and courses |
-| `src/mclab/`, `scripts/` | outside the server | The captain and chat, the MCP and HTTP APIs, and the lab tooling |
+| `src/mclab/`, `scripts/` | outside the server | The captain, the MCP and HTTP APIs, and the lab tooling |
 
 Python keeps only these jobs:
 
-- **Captain, chat and APIs:** `companion_host.py`, `companion_session.py`, `companion_talker.py`,
+- **Captain and APIs:** `companion_host.py`, `companion_session.py`, `companion_chat.py` (the host's half of chat),
   `companion_intents.py`, `companion_coordinator.py`, `companion_api.py`, `mcb_mcp.py`.
 - **Job clients:** `jobs_client.py` and `job_driver.py` start Java jobs and watch them.
 - **Lab tooling:** server control, launch records, batteries, digests, pruning and the dashboard.
@@ -46,6 +46,7 @@ Each unit with an `API.md` documents its public classes there.
 | `combat` | base, route, reach | `TeamBook`, `TargetPicker` and the fight deciders |
 | `companion` | base, combat, reach | Attack, follow and other companion jobs |
 | `arena` | base | Arena rules |
+| `chat` | none | The bots' chat: who a line is for, stop words, the model's turns, what a bot says |
 | `sim` | nav | A simulated world for tests. Never in the mod jar |
 | `golden` | none | Reference files that tests compare against |
 

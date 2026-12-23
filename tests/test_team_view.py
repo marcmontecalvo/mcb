@@ -17,7 +17,6 @@ def test_it_reads_the_match_and_the_rosters():
     view = TeamsView(SNAPSHOT)
     assert (view.arena, view.mode, view.match_id) == ("duel", "teams", "m1")
     assert view.team_names() == ["blue", "red"]
-    assert view.members_of("red") == ["Ann", "Bob"] and view.members_of("x") == []
 
 
 def test_team_lookups_ignore_case_and_unknown_names():

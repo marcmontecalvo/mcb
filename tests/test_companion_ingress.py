@@ -1,5 +1,6 @@
 import json
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
@@ -16,6 +17,10 @@ class FakeHost:
     def __init__(self):
         self.calls = []
         self.results = {}
+        self.heard = []
+
+    def hear(self, actor, text, route=None, *, channel="public"):
+        self.heard.append((actor, text, route, channel))
 
     def call(self, intent, args, actor, *, key=None):
         self.calls.append((intent, args, actor))
@@ -28,12 +33,19 @@ class FakeHost:
         return [c for c in self.calls if c[0] != "say"]
 
 
-class FakeTalker:
+class FakeChat:
     def __init__(self):
-        self.heard = []
+        self.events, self.launches = [], []
 
-    def hear(self, actor, text):
-        self.heard.append((actor, text))
+    def handle(self, kind, data):
+        self.events.append((kind, data))
+
+    def sync(self, launch_id):
+        self.launches.append(launch_id)
+
+    def flush(self, timeout):
+        self.events.append(("flush", None))
+        return True
 
 
 class Source:
@@ -80,18 +92,18 @@ def command(seq, sub, **data):
 
 
 def make(*batches, host=None, players=None):
-    host, talker = host or FakeHost(), FakeTalker()
+    host, chat = host or FakeHost(), FakeChat()
     source = Source(batch(latest=10), *batches)
-    ingress = Ingress(host, talker, source, bot=BOT, players=players)
+    ingress = Ingress(host, source, bot=BOT, players=players, chat=chat)
     ingress.poll_once()  # the head: nothing replayed
-    return ingress, host, talker, source
+    return ingress, host, chat, source
 
 
 def test_starts_at_the_head_and_never_replays():
-    host, talker = FakeHost(), FakeTalker()
+    host = FakeHost()
     old = batch([command(9, "stop")], latest=9)
     source = Source(old, batch([command(10, "status")]))
-    ingress = Ingress(host, talker, source, bot=BOT)
+    ingress = Ingress(host, source, bot=BOT)
     ingress.poll_once()
     assert host.calls == [] and source.asked == [2**62]
     ingress.poll_once()
@@ -315,12 +327,12 @@ def test_validation_error_is_told_briefly():
     assert text.startswith("Can't do that: item must be") and len(text) <= 256
 
 
-def test_ask_goes_to_the_talker_without_a_reply():
-    ingress, host, talker, _ = make(batch([command(11, "ask", text="what now?")]))
+def test_ask_goes_to_the_fleet_without_a_reply():
+    ingress, host, _, _ = make(batch([command(11, "ask", text="what now?")]))
     ingress.poll_once()
     assert host.calls == []
-    ((actor, text),) = talker.heard
-    assert text == "what now?" and actor.source == "command"
+    ((actor, text, route, channel),) = host.heard
+    assert text == "what now?" and actor.source == "command" and channel == "ask"
     assert actor.name == "Owner" and actor.uuid == UUID
 
 
@@ -443,7 +455,7 @@ def test_the_players_source_lists_the_online_names(bridge):
 
 
 def test_unknown_subcommand_and_missing_fields():
-    ingress, host, talker, _ = make(
+    ingress, host, _, _ = make(
         batch(
             [
                 command(11, "dance"),
@@ -454,12 +466,12 @@ def test_unknown_subcommand_and_missing_fields():
         )
     )
     ingress.poll_once()
-    assert host.non_say() == [] and talker.heard == []
+    assert host.non_say() == [] and host.heard == []
     assert host.tells()[0] == ("Owner", "Unknown command.")
     assert host.tells()[1][1].startswith("Can't do that")
 
 
-def test_chat_line_goes_to_the_talker():
+def test_chat_line_goes_to_the_fleet():
     event = {
         "sequence": 11,
         "type": "player_chat",
@@ -468,13 +480,57 @@ def test_chat_line_goes_to_the_talker():
             "player_uuid": "u-kid",
             "text": "MCBot come here",
             "position": {"x": 1, "y": 2, "z": 3},
+            "stopped": ["default"],
         },
     }
-    ingress, host, talker, _ = make(batch([event]))
+    ingress, host, _, _ = make(batch([event]))
     ingress.poll_once()
-    ((actor, text),) = talker.heard
+    ((actor, text, route, channel),) = host.heard
     assert actor == Actor("chat", "Kid", "u-kid", (1.0, 2.0, 3.0))
     assert text == "MCBot come here" and host.calls == []
+    assert route["stopped"] == ["default"] and channel == "public"
+
+
+def test_the_mods_chat_events_go_to_the_chat_link():
+    events = [
+        {"sequence": n, "type": kind, "data": {"n": n}}
+        for n, kind in enumerate(("chat_tool", "chat_turn", "bot_said"), 11)
+    ]
+    ingress, host, chat, _ = make(batch(events))
+    ingress.poll_once()
+    assert [kind for kind, _ in chat.events] == ["chat_tool", "chat_turn", "bot_said"]
+    assert chat.events[0][1] == {"n": 11}
+    assert host.calls == [] and host.heard == []
+
+
+def test_a_stop_comes_after_the_orders_asked_for_before_it():
+    said = {"player_name": "Ann", "text": "stop", "stopped": ["default"]}
+    events = [
+        {"sequence": 11, "type": "chat_tool", "data": {}},
+        {"sequence": 12, "type": "player_chat", "data": said},
+        {"sequence": 13, "type": "player_chat", "data": {**said, "stopped": []}},
+    ]
+    ingress, host, chat, _ = make(batch(events))
+    order = []
+    host.hear = lambda *a, **k: order.append(len(chat.events))
+    ingress.poll_once()
+    assert [kind for kind, _ in chat.events] == ["chat_tool", "flush"]
+    assert order == [2, 2]  # the order was handed in before the stop was
+
+
+def test_the_loop_keeps_the_mods_chat_set_up():
+    chat = FakeChat()
+    source = Source(batch(latest=5), batch(launch_id="L2"), batch(launch_id="L2"))
+    ingress = Ingress(FakeHost(), source, bot=BOT, poll_s=0.01, chat=chat)
+    ingress.start()
+    try:
+        deadline = time.monotonic() + 5
+        while "L2" not in chat.launches:
+            assert time.monotonic() < deadline
+            time.sleep(0.005)
+    finally:
+        ingress.stop()
+    assert chat.launches[0] == "L1"
 
 
 def test_chat_without_text_or_name_is_ignored():
@@ -483,9 +539,9 @@ def test_chat_without_text_or_name_is_ignored():
         {"sequence": 12, "type": "player_chat", "data": {"text": "hi"}},
         {"sequence": 13, "type": "player_chat", "data": "junk"},
     ]
-    ingress, host, talker, _ = make(batch(events))
+    ingress, host, _, _ = make(batch(events))
     ingress.poll_once()
-    assert talker.heard == []
+    assert host.heard == []
 
 
 def test_a_raising_host_does_not_stop_the_batch():
@@ -512,7 +568,7 @@ def test_bad_position_is_dropped():
 
 
 def test_run_loop_survives_source_errors(capsys):
-    host, talker = FakeHost(), FakeTalker()
+    host = FakeHost()
     seen = threading.Event()
     stopper = threading.Event()
 
@@ -529,7 +585,7 @@ def test_run_loop_survives_source_errors(capsys):
         OSError("down"),
         batch([command(6, "stop")]),
     )
-    ingress = Ingress(host, talker, source, bot=BOT, poll_s=0.01)
+    ingress = Ingress(host, source, bot=BOT, poll_s=0.01)
     ingress.start()
     try:
         assert seen.wait(5)
@@ -616,12 +672,11 @@ def test_default_source_reads_instance_state(monkeypatch, bridge, tmp_path):
 
 
 def test_the_lobbys_call_for_work_wakes_the_host_link():
-    host, talker = FakeHost(), FakeTalker()
+    host = FakeHost()
     woken = []
     wanted = {"sequence": 11, "type": "arena_lobby_wanted", "data": {"work": "orders"}}
     ingress = companion_ingress.Ingress(
         host,
-        talker,
         Source(batch(latest=10), batch([wanted], latest=11)),
         bot=BOT,
         on_lobby_wanted=lambda: woken.append(1),
@@ -641,7 +696,6 @@ def test_a_change_of_the_series_match_wakes_its_follower_and_so_does_a_gap():
     }
     ingress = companion_ingress.Ingress(
         FakeHost(),
-        FakeTalker(),
         Source(
             batch(latest=10),
             batch([changed], latest=11),
@@ -660,9 +714,7 @@ def test_a_change_of_the_series_match_wakes_its_follower_and_so_does_a_gap():
 def test_a_lobby_command_is_not_this_hosts_business():
     # the mod answers /mcb lobby and the menu itself; nothing here knows them
     host = FakeHost()
-    ingress = companion_ingress.Ingress(
-        host, FakeTalker(), Source(batch(latest=10)), bot=BOT
-    )
+    ingress = companion_ingress.Ingress(host, Source(batch(latest=10)), bot=BOT)
     ingress._command(Actor("command", "Ann", "u-a", None), {"command": "lobby"})
     assert [text for _, text in host.tells()] == ["Unknown command."]
 
@@ -688,7 +740,7 @@ def test_ingress_emits_player_join_and_leave_after_baseline():
         ]
     )
     source = Source(batch(latest=1), batch(latest=1), batch(latest=1), batch(latest=1))
-    ingress = Ingress(host, FakeTalker(), source, players=lambda: next(rosters))
+    ingress = Ingress(host, source, players=lambda: next(rosters))
     ingress.poll_once()  # head sync + baseline
     assert host.notes == []
     ingress.poll_once()  # Alice joins

@@ -64,4 +64,11 @@ class DesignFilesTest {
                     "arenas/" + name + ".json is stale: run gradlew -p mcb-core :arena:generateArenaPlans");
         }
     }
+
+    @Test
+    void theCommittedFormOptionsAreWhatTheDesignerAccepts() throws IOException {
+        Path file = arenas().resolve(DesignFiles.FORM);
+        assertTrue(Files.exists(file), file + " is missing: run gradlew -p mcb-core :arena:generateArenaPlans");
+        assertEquals(DesignFiles.formText(), Files.readString(file, StandardCharsets.UTF_8).replace("\r\n", "\n"));
+    }
 }

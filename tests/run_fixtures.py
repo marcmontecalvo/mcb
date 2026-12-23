@@ -34,14 +34,10 @@ def request(op: str, tick: int, **fields) -> dict:
     }
 
 
-def python(kind: str, tick: int, **payload) -> dict:
-    return {"body_id": "b", "monotonic_ns": _at(tick), "type": kind, "payload": payload}
-
-
 def events() -> list[dict]:
     """20 s of a build: walks 5 s, stands 10 s with nothing to show for it (one
     standstill), walks 5 s; a craft at 7.5 s, dirt at 16 s (site), the first house
-    block at 18 s, last work at 19 s; one 2 s Python silence."""
+    block at 18 s, last work at 19 s."""
     out = [server("body_state", 0, {"state": "ready"}), request("kit", 0)]
     x = 0.0
     for tick in range(401):
@@ -52,8 +48,6 @@ def events() -> list[dict]:
         )
     out += [
         server("craft_done", 150, {"request_sequence": 9}),
-        python("python_silence", 240, idle_s=1.5, stack=["wait", "run_job"]),
-        python("python_silence_end", 250, duration_s=2.0),
         request("place_block", 310),
         server("place_block_done", 320, {"placed": "minecraft:dirt"}),
         server("place_block_done", 360, {"placed": "minecraft:oak_planks"}),

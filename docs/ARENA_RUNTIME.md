@@ -31,7 +31,8 @@ Where a plan comes from:
 
 - **A design.** `arena_build {design: "vault", params?, at?}` builds the plan `core.arena.design.Designs`
   generates (`vault`, `duel`, `hall`, `crossroads`, `crash_site`; `params` are the design's keyword
-  parameters, bad ones refuse with `bad_params`, an unknown design with `unknown_design`).
+  parameters, bad ones refuse with `bad_params`, an unknown design with `unknown_design`). The design
+  `custom` is laid out from the dashboard form's numbers; its `params` need a `name` ([ARENAS.md](ARENAS.md)).
   `arena_plan {design, params?}` returns the same plan and its validator problems without building
   anything (`mcplay arena plan` and the previews use it).
 - **A plan file.** `arena_build {plan: {...}, origin?, name?}` for experiments. Exactly one of `plan` and
@@ -513,7 +514,7 @@ mixed, up to 8 a team). Built, **live check pending**.
 
 - **Names.** The first bot is `MCBot` (fleet id `default`); the others are `MCBot2` … `MCBot99`
   (ids `mcbot2` …). `mclab.companion_names` holds the mapping (`bot_id_for`, `bot_name_for`,
-  `bot_id_for_name`, `is_bot_name`); it imports nothing heavy, so the dashboard and `play_runs`
+  `bot_id_for_name`); it imports nothing heavy, so the dashboard and `play_runs`
   can use it. A roster name matching `MCBot` or `MCBot<N>` is a bot.
 - **Renaming.** Any bot can be renamed (`BotNames`, the arena instance's
   `runtime/instances/arena/bot-names.json`, id -> name; only renamed slots are listed). Its id,
@@ -612,5 +613,5 @@ mcplay arena stop NAME | status NAME | list | remove NAME [--restore]
 
 Each command prints one JSON object (`ok` first) and exits 0, or prints `reason` and `detail` and
 exits 1. The CLI reads the bridge token from the server state file; it needs a running server.
-The Python side checks waves with the mod's limits before sending and reports `bad_waves`; the mod
-itself answers `bad_request` / `not_allowed`.
+Waves, respawns and team mobs are checked by the mod alone, which answers `bad_request`,
+`not_allowed` or `unsupported_mob`; Python only refuses a waves file that is not a list (`bad_waves`).

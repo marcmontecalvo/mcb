@@ -434,6 +434,28 @@ runs on the server thread:
 - Without `to`: `<Speaker> text` is broadcast with the player list's system-message
   broadcast, not signed chat (a fake player cannot sign).
 
+### The bots' chat: `POST /chat` (Dec 23, 2026)
+
+The mod chats; the companion host sets it up and runs its tools. Same bearer auth. A good message gets
+`202 {"status": …, "launch_id": …}`, a bad one `400`.
+
+| `kind` | Fields | Means |
+| --- | --- | --- |
+| `setup` | `bots`, `prompt`, `anyone`, `commanders`, `captains`, `tools`, `untrusted` | Who chats and how. Replaces the last one; conversations go on. A bot has `id`, `name`, `soul`, `mode` (`talker`, `external`, `off`), `rounds`, `history`, `room` and `model` (`url`, `model`, `key_env`, `enable_thinking`, `reasoning_effort`, `deadline_ms`) or `model_error` |
+| `tool` | `call_id`, `result` | The answer to a `chat_tool` |
+| `news` | `bot`, `type` (`job_finished`, `job_progress`), `job` | A job a player gave in chat ended or waits |
+
+The model's key is never on the wire: `key_env` names an environment variable of the server's own process.
+
+`player_chat` and `/mcb ask` carry what the mod made of the line: `named` and `engaged` (bot ids), `stopped` (bots
+a stop word stopped), `team`, and `captain` (it is for the team's coordinator). New events:
+
+| Event | Data |
+| --- | --- |
+| `chat_tool` | `call_id`, `bot`, `intent`, `args`, `actor` (`source`, `name`, `uuid`, `position`): run it and answer with `kind: tool` within 15 s |
+| `chat_turn` | One turn for the log: `bot`, `speaker`, `uuid`, `text`, `authorized`, `model`, `latency_ms`, `rounds`, `tool_calls`, `reply` or `error`; `fast_path: "stop"` for a stop word |
+| `bot_said` | `name`, `text`: a line a bot said to everyone in chat |
+
 **Visible player entities** in `visible_entities` (state and policy) carry `name`.
 
 **`spawn` `keep_state`** (optional boolean, default `false`; any non-boolean is rejected

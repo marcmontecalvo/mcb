@@ -597,14 +597,8 @@ def _names(text: str | None) -> list[str]:
 def custom_waves(text: str | None) -> list[dict]:
     """``pillager*2, pillager+vindicator``: one wave per comma (arena-hunt --wave)."""
     from mclab import arena_series
-    from mclab.arena import client
 
-    waves = [arena_series.parse_wave(part, WAVE_DELAY) for part in _names(text)]
-    try:
-        client.check_waves(waves)
-    except client.ArenaError as error:
-        raise ValueError(f"custom waves: {error.detail}") from error
-    return waves
+    return [arena_series.parse_wave(part, WAVE_DELAY) for part in _names(text)]
 
 
 def _position(value, name: str) -> None:

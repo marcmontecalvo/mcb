@@ -224,7 +224,6 @@ def _parse_team_mobs_args(
     else:
         team_mobs = data
         team_mob_kits = None
-    arena.check_team_mobs(team_mobs, team_mob_kits)
     return team_mobs, team_mob_kits
 
 
@@ -279,21 +278,12 @@ def main(argv=None) -> int:
             if args.waves
             else [ah.parse_wave(w, args.delay) for w in args.wave or ()]
         )
-        if waves:
-            arena.check_waves(waves)
         kits = ah.kits_request(args.team_kit, args.player_kit, teams, participants)
         kit = (
             None
             if args.kit == "keep" or kits
             else ct.kit(args.kit, tier=args.tier, armor=args.armor)
         )
-        respawn_mode, respawn_count, respawn_delay = arena.normalize_respawns(
-            args.respawn_mode, args.respawn_count, args.respawn_delay_ticks
-        )
-        if args.mode != "teams" and (
-            respawn_mode != "elimination" or respawn_delay is not None
-        ):
-            parser.error("respawns belong to --mode teams")
         roles = ah.parse_role_specs(args.role)
         unknown = [s for s in args.solo if s not in (teams or {ah.COOP_TEAM: ()})]
         if unknown:
@@ -331,9 +321,9 @@ def main(argv=None) -> int:
             kits=kits,
             wait_first=True,
             ready_timeout=args.ready_timeout,
-            respawn_mode=respawn_mode,
-            respawn_count=respawn_count,
-            respawn_delay_ticks=respawn_delay,
+            respawn_mode=args.respawn_mode,
+            respawn_count=args.respawn_count,
+            respawn_delay_ticks=args.respawn_delay_ticks,
             team_mobs=team_mobs,
             team_mob_kits=team_mob_kits,
             solo=args.solo,

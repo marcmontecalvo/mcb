@@ -62,7 +62,7 @@ def env(monkeypatch, tmp_path, hub):
         host = Host(make_session, bot=bot, idle_s=0.01)
         host.start()
         assert host.wait_ready(5)
-        return Member(bot_id, bot, host, talker=None, stop=[])
+        return Member(bot_id, bot, host, stop=[])
 
     fleet = Fleet(factory, limit=6)
     yield fleet, sessions, tmp_path
@@ -377,7 +377,14 @@ def test_human_teammate_chat_immediately_wakes_coordinator_and_updates_tactics(e
         assert fleet.status("default")["tactic"]["mode"] == "split"
 
         # Ann calls out in chat without even typing a bot's name!
-        fleet.hear(Actor("chat", name="Ann", uuid="u-ann"), "help me, focus Bob!")
+        # The mod notes the line on her team's board and says it is for the captain.
+        assert coord.captains() == ["blue", "red"]
+        fleet.team_record("red", "Ann", "help me, focus Bob!", channel="public")
+        fleet.hear(
+            Actor("chat", name="Ann", uuid="u-ann"),
+            "help me, focus Bob!",
+            {"team": "red", "captain": True},
+        )
         assert coord.wait_idle(5.0)
 
         assert len(backend.calls) == 2
