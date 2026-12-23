@@ -108,6 +108,15 @@ final class BodyOps {
         };
     }
 
+    /** The cell that empties with this one when its block is broken: the other half of a door, a tall flower or a bed. */
+    static Cell partner(String state, Cell c) {
+        BlockState there = BlockState.parse(state);
+        if ("upper".equals(there.property("half"))) return c.offset(0, -1, 0);
+        if (!"head".equals(there.property("part"))) return otherHalf(there, c);
+        Cell ahead = otherHalf(there.with("part", "foot"), c);
+        return new Cell(2 * c.x() - ahead.x(), c.y(), 2 * c.z() - ahead.z());
+    }
+
     static ActionHandle use(SimBody b, Cell c, String requestedItem) {
         String item = requestedItem == null ? null : ItemIds.namespaced(requestedItem);
         boolean strikes = Tend.FLINT.equals(item) && BlockState.isAir(b.sim().world().state(c));
