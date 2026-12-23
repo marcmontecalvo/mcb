@@ -23,7 +23,10 @@ WAIT_CELLS = 3  # cells named in a line about a wait; the rest is counted
 
 
 class JobFailed(Exception):
-    """A job ended without reaching its goal; the message is for a player or model."""
+    """A job ended without reaching its goal; the message is for a player or model.
+    ``result`` is what it had done by then (None: its kind doesn't say)."""
+
+    result: dict | None = None
 
 
 @dataclass(frozen=True)
@@ -31,12 +34,14 @@ class JobSpec:
     """One intent as a Java job. ``telling(state)`` is the job's state as progress
     fields; ``result(state, why, feet)`` is what a job that ended gives: the intent's
     result (``why`` None: it reached its aim) or a ``JobFailed`` saying why not.
-    ``feet`` is the body's feet cell (None: unknown)."""
+    ``feet`` is the body's feet cell (None: unknown). ``spent(state)`` is what a job
+    that ended short of its aim had done (None: its kind doesn't say)."""
 
     kind: str
     payload: dict
     telling: Callable[[dict], dict]
     result: Callable[[dict, str | None, tuple | None], dict]
+    spent: Callable[[dict], dict] | None = None
 
 
 def _short(item: str) -> str:
@@ -175,7 +180,7 @@ def attack(args: dict, actor) -> JobSpec:
     if args.get("boss") is True:
         payload["boss"] = True
 
-    return JobSpec("attack", payload, _staged, _tallied)
+    return JobSpec("attack", payload, _staged, _tallied, _tally)
 
 
 def _staged(state: dict) -> dict:
@@ -189,6 +194,11 @@ def _staged(state: dict) -> dict:
 def _tallied(state: dict, why, feet) -> dict:
     if why is not None:
         raise JobFailed(state.get("detail") or why)
+    return _tally(state)
+
+
+def _tally(state: dict) -> dict:
+    """An attack's counts (kills, shots, damage, ...) without its progress fields."""
     return {
         key: value
         for key, value in state.items()
@@ -199,7 +209,7 @@ def _tallied(state: dict, why, feet) -> dict:
 def started_by_the_mod(kind: str) -> JobSpec:
     """A job the mod gave the body itself (an arena series' attack): it is read, never
     sent."""
-    return JobSpec(kind, {}, _staged, _tallied)
+    return JobSpec(kind, {}, _staged, _tallied, _tally)
 
 
 # --- gather -------------------------------------------------------------------------

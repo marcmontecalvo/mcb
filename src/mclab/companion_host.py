@@ -1023,10 +1023,10 @@ class Host:
                 result = session.finish(spec, snapshot)
                 if status != "DONE":  # an end the spec found no fault in
                     state, result, error = "failed", None, status.lower()
-            except BodyDied:
-                state, error = "failed", "died"
+            except BodyDied as death:
+                state, result, error = "failed", death.result, "died"
             except JobFailed as failure:
-                state, error = "failed", str(failure)
+                state, result, error = "failed", failure.result, str(failure)
             except Exception as failure:  # noqa: BLE001 - recorded on the job
                 log.exception("job %s did not end well", job_id)
                 state, error = "failed", f"{type(failure).__name__}: {failure}"

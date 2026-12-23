@@ -658,8 +658,21 @@ def test_finish_says_why_a_job_failed_and_a_death_is_a_death(make):
     with pytest.raises(cs.JobFailed, match="could not get to 10 64 10.*unreachable"):
         session.finish(spec, failed)
     gone = {"status": "FAILED", "state": {"reason": "no_bodies"}}
-    with pytest.raises(BodyDied):
+    with pytest.raises(BodyDied) as died:
         session.finish(spec, gone)
+    assert died.value.result is None
+
+
+@pytest.mark.parametrize(
+    ("reason", "end"), [("low_health", cs.JobFailed), ("no_bodies", BodyDied)]
+)
+def test_an_attack_that_fell_short_keeps_its_counts(make, reason, end):
+    session, *_ = _started(make)
+    spec = session.prepare("attack", {"target": {}}, Actor("api"))
+    state = {"stage": "fight", "reason": reason, "shots": 13, "damage": 27.6}
+    with pytest.raises(end) as ended:
+        session.finish(spec, {"status": "FAILED", "state": state})
+    assert ended.value.result == {"shots": 13, "damage": 27.6}
 
 
 # --- build templates and the say client ----------------------------------------------

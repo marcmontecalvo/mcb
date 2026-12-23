@@ -611,6 +611,25 @@ def test_death_fails_the_job_and_the_mod_brings_the_body_back(host, made):
     assert made[0].said == []  # the mod said it in the world; the host only logs it
 
 
+@pytest.mark.parametrize(
+    ("failure", "error"),
+    [(BodyDied("the body left its build"), "died"), (JobFailed("too far"), "too far")],
+)
+def test_a_failed_job_keeps_what_it_had_done(host, made, failure, error):
+    def fall_short(snapshot):
+        failure.result = {"shots": 13}
+        raise failure
+
+    made[0].outcomes["build"] = fall_short
+    job = submit(host, "build", template="hut")
+    mod = made[0].running()
+    wait_state(host, job["id"], "running")
+    made[0].end(mod, "FAILED", reason="stopped short")
+    done = host.wait_job(job["id"], 5)
+    assert (done["state"], done["error"]) == ("failed", error)
+    assert done["result"] == {"shots": 13}
+
+
 def test_a_death_and_return_between_two_polls_is_still_reported(host, made):
     made[0].notices.append(dict(RESPAWNED))  # the state was ready at both polls
     assert wait_until(lambda: "chat_out" in types(host))
