@@ -48,8 +48,11 @@ GRACE = 3.0  # after a defence ends, this long for the guard to take it up again
 FINAL = ("died", "stopped")  # defence ends nothing takes up again
 # Every trial is fought on one arena: a bot further than ARENA_SLACK blocks across
 # from it walks back first (one that drifted into a trench or onto ice between
-# trials measured the terrain, not the weapon), for at most ARENA_WAIT seconds.
+# trials measured the terrain, not the weapon), for at most ARENA_WAIT seconds. So
+# does one more than ARENA_RISE above or below it: a bot still down the burrow it dug
+# after the last fight sees no mob from there.
 ARENA_SLACK = 4.0
+ARENA_RISE = 1.5
 ARENA_WAIT = 120.0
 DONE = ("succeeded", "failed", "cancelled")
 # The parts a kit is made of, in the dashboard's order: part -> (label, group, what
@@ -573,7 +576,7 @@ def home(client, arena, clock=time.monotonic) -> dict:
     if where is None:
         return {"from": None, "end": "unknown"}
     away = math.hypot(where[0] - (arena[0] + 0.5), where[2] - (arena[2] + 0.5))
-    if away <= ARENA_SLACK:
+    if away <= ARENA_SLACK and abs(where[1] - arena[1]) <= ARENA_RISE:
         return {"from": away, "end": "there"}
     head = {"from": away, **_cleanup(client)}
     # a boss blasts the ground away: put back, there is a floor to walk home on

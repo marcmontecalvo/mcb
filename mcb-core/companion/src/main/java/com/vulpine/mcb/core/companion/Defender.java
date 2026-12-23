@@ -46,7 +46,8 @@ import java.util.Set;
  */
 public final class Defender {
     /** How a fight gives up on its own; the guard decides again after. */
-    public static final Set<String> FIGHT_ENDS = Set.of("low_health", "avoid", "timeout", "unreachable", "died");
+    public static final Set<String> FIGHT_ENDS = Set.of("low_health", "avoid", "timeout", "unreachable", "died",
+            "pressed");
     public static final int FIGHT_TICKS = 200;
     /** A foe the body found no walk to is fought from range only for this long (30 s). */
     public static final long OUT_OF_REACH_TICKS = 600;

@@ -37,7 +37,7 @@ public record Plan(long version, List<BreakCell> breaks, List<UseCell> uses, Lis
     public Plan {
         breaks = List.copyOf(breaks);
         uses = List.copyOf(uses);
-        places = List.copyOf(places);
+        places = PlaceList.of(places);
         zoneLowest = Map.copyOf(zoneLowest);
         givenUp = Set.copyOf(givenUp);
         sealedBlockers = Set.copyOf(sealedBlockers);
@@ -46,6 +46,16 @@ public record Plan(long version, List<BreakCell> breaks, List<UseCell> uses, Lis
         unbuilt = Map.copyOf(unbuilt);
         shortfall = new LinkedHashMap<>(shortfall);
         zoneFallbacks = Map.copyOf(zoneFallbacks);
+    }
+
+    /** The places as the list that also answers by cell and by zone. */
+    public PlaceList placeList() {
+        return (PlaceList) places;
+    }
+
+    /** The cell still to place there; null when nothing is. */
+    public PlaceCell place(Cell cell) {
+        return placeList().at(cell);
     }
 
     /** A copy: the record stays immutable although Python's Counter order needs a LinkedHashMap. */

@@ -843,6 +843,7 @@ public final class AttackJob implements Job {
                 fail("not_allowed", "I may not attack " + label);
                 return;
             }
+            if (why.equals("pressed")) return;  // a foe closed in: pick again at once
             boolean timeout = why.equals("timeout");
             spent = timeout ? report.ticks() : 0;
             boolean flew = boss && BossPlan.standsGround(was.found().type()) && "snipe".equals(was.style());

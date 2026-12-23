@@ -130,11 +130,21 @@ final class BodyEntity {
         return null;
     }
 
+    private static double ticksToFull(ServerPlayer player, float scale) {
+        var speed = player.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED);
+        var id = net.minecraft.world.item.Item.BASE_ATTACK_SPEED_ID;
+        var applied = speed.getModifier(id);
+        double[] held = {0};
+        player.getMainHandItem().forEachModifier(net.minecraft.world.entity.EquipmentSlot.MAINHAND,
+                (attribute, modifier) -> { if (modifier.is(id)) held[0] += modifier.amount(); });
+        return CombatLogic.ticksToFull(scale, speed.getValue(), applied == null ? 0 : applied.amount(), held[0]);
+    }
+
     /** This tick's swing: jump for a crit, strike (sprinting to spare bystanders a sweep), or wait. */
     private static CombatLogic.Act meleeAct(ServerPlayer player, LivingEntity target, boolean inReach,
                                             boolean critWanted, boolean sweepOk) {
         float scale = player.getAttackStrengthScale(0.5f);
-        double toFull = Math.max(0, (1 - scale) * player.getCurrentItemAttackStrengthDelay());
+        double toFull = ticksToFull(player, scale);
         var kind = CombatLogic.kind(heldId(player));
         return CombatLogic.melee(inReach, scale, toFull, player.onGround(), falling(player), critHere(player),
                 critWanted, kind.crits(), kind == CombatLogic.Kind.SWORD && bystanders(player, target), sweepOk);
@@ -184,7 +194,7 @@ final class BodyEntity {
         boolean melees = target instanceof net.minecraft.world.entity.monster.Enemy && !archer;
         double reach = melees ? CritForecast.mobReach(target.getBbWidth() / 2, ux, uz) : 0;
         float scale = player.getAttackStrengthScale(0.5f);
-        double toFull = Math.max(0, (1 - scale) * player.getCurrentItemAttackStrengthDelay());
+        double toFull = ticksToFull(player, scale);
         double knock = CritForecast.KNOCK
                 * (1 - target.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE));
         return new CritForecast.Scene(gap, half, box.minY - player.getY(), box.maxY - player.getY(),
@@ -366,6 +376,8 @@ final class BodyEntity {
         /** The foe last struck: still the body's own past the fight's radius (FightLogic.unfinished), or null. */
         private java.util.UUID struck;
         private float trackedHealth;
+        /** The foes already in its face when a ranged fight began: the planner chose this fight knowing of them. */
+        private java.util.Set<String> pressers;
         /** Chase: a walk round what blocks the straight step (FightLogic.chase); null while the step is open. */
         static final int CHASE_REPLAN = 20, CHASE_RETRY = 10;
         static final double CHASE_RANGE = 2.5;  // across: a melee hit lands from here
@@ -407,6 +419,8 @@ final class BodyEntity {
         private Keys air;
         /** Whether there was level room behind the body when it last stood in a crit melee. */
         private boolean roomBehind;
+        /** The target closes faster than this body backs off while its weapon charges: run, shield down. */
+        private boolean outrun;
         /** The tracked target's feet {x, z} a tick ago (null: new target), and its step since ({dx, dz}). */
         private double[] targetAt, targetStep;
         /** Health the tracked target lost since the last tick (a charge hit lands in the player's own tick). */
@@ -511,7 +525,10 @@ final class BodyEntity {
         @Override public String name() { return "fight"; }
         @Override public long requestSequence() { return sequence; }
 
-        /** Hold the requested weapon while carried, else the best one; re-picks after a break. */
+        /**
+         * Hold the requested weapon while carried, else the best one; re-picks after a break. A fresh draw has no
+         * charge: the game empties it on its next tick, and a plan made on the old weapon's starts a worthless hop.
+         */
         private void holdWeapon(ServerPlayer player, String weapon) {
             boolean carried = false;
             if (weapon != null) {
@@ -524,6 +541,7 @@ final class BodyEntity {
             if (!FightLogic.needsReselect(heldId(player), desired)) return;
             if (desired != null) BodyBuild.selectItem(player, desired);
             else player.getInventory().setSelectedSlot(emptyHotbar(player));
+            player.resetAttackStrengthTicker();
         }
 
         private void addMob(ServerPlayer player, LivingEntity living, String type,
@@ -566,6 +584,7 @@ final class BodyEntity {
             if (smashing != Smash.LAUNCH && smashing != Smash.AIR && smashing != Smash.FLY && flying == null
                     && leaveCloud(player)) return null;
             if (crystal != null) return shootCrystal(player);
+            if (pressed(candidates, entities)) { stopDraw(player); return "pressed"; }
             var pick = FightLogic.pick(requested == null ? null : requested.toString(), candidates, reach, params.neverEngage());
             if (pick == null && struck != null) pick = FightLogic.unfinished(struck.toString(), candidates, params.neverEngage());
             // a flight up is the fight's own: the foe is out of sight and range from there, and the flight holds it
@@ -603,6 +622,17 @@ final class BodyEntity {
             return null;
         }
 
+        /** Whether a melee foe has closed in since this ranged fight began (FightLogic.pressing); never in a hunt or a flight. */
+        private boolean pressed(java.util.List<FightLogic.Mob> candidates, Map<String, LivingEntity> entities) {
+            if (requested == null || flying != null || !("snipe".equals(tactic.style()) || "throw".equals(tactic.style())))
+                return false;
+            LivingEntity aim = entities.get(requested.toString());
+            if (aim == null || !(aim instanceof net.minecraft.world.entity.player.Player || Hostiles.isHostile(typeId(aim)))) return false;
+            var now = FightLogic.pressing(requested.toString(), candidates, params.neverEngage());
+            if (pressers == null) { pressers = now; return false; }
+            return !pressers.containsAll(now);
+        }
+
         /** Whether a foe may be knocked into the void, lava or a drop: not in a hunt, which wants what it leaves. */
         private boolean pushable(LivingEntity foe) {
             return !"hunt".equals(tactic.style()) && !params.neverEngage().contains(typeId(foe));
@@ -624,7 +654,7 @@ final class BodyEntity {
             boolean blocking = shielded(player);
             if (blocking) blockTicks++;
             boolean strike = ShieldLogic.strikes(reach && player.getAttackStrengthScale(0.5f) > CombatLogic.STRONG, biteDue);
-            switch (ShieldLogic.act(shield, blocking, strike, biteDue || shield && meleeThreat(player))) {
+            switch (ShieldLogic.act(shield, blocking, strike, biteDue || shield && !outrun && meleeThreat(player))) {
                 case RAISE -> { player.gameMode.useItem(player, player.level(), off, InteractionHand.OFF_HAND); raises++; }
                 case LOWER -> player.stopUsingItem();
                 case HOLD, NONE -> { }
@@ -707,6 +737,9 @@ final class BodyEntity {
             var biter = biting(player);
             aim(player, biter != null ? biter : target);
             boolean reach = inReach(player, target);
+            outrun = biter == null && tactic.crit() && CombatLogic.kind(heldId(player)).crits()
+                    && player.getFoodData().getFoodLevel() > EscapeLogic.SPRINT_FOOD
+                    && CritForecast.outpaced(critScene(player, target, targetStep));
             guard(player, reach, biter != null);
             if (biter != null) {  // stand behind the shield, facing the bite; the strike comes in the opening after
                 air = null;
@@ -779,7 +812,7 @@ final class BodyEntity {
             switch (plan.step()) {
                 case APPROACH -> { approach(player, target); sprint = true; }
                 case RETREAT -> {  // backward while that is level, else turn and run round the step or the wall
-                    if (!roomBehind) { flee(player, target, "cooldown"); return; }
+                    if (!roomBehind || outrun) { flee(player, target, "cooldown"); return; }
                     walk(player, target, -1);
                     air = new Keys(-1, false);  // off a ledge, or knocked up
                 }
