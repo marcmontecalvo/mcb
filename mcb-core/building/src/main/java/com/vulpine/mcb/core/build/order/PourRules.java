@@ -113,16 +113,17 @@ final class PourRules {
 
         boolean sourceFirst = spot != null && stock.count(WATER_BUCKET) < water;
         List<PourCell> pours = new ArrayList<>();
-        for (int b = 0; b < walls.length; b++) pour(b, sealed[b], stock, deferred, anyway, sourceFirst ? spot : null, pours);
+        for (int b = 0; b < walls.length; b++) pour(b, sealed[b], stock, deferred, givenUp, anyway, sourceFirst ? spot : null, pours);
         long dry = pours.stream().filter(p -> p.item().equals(WATER_BUCKET)
             && (p.status() == Status.READY || p.status() == Status.NO_BUCKET)).count();
         long scoops = Math.min(stock.count(BUCKET), Math.max(0, dry - stock.count(WATER_BUCKET)));
         return new Pours(pours, wells.stream().limit(scoops).toList(), bill);
     }
 
-    private void pour(int b, boolean sealed, Stock stock, Set<Cell> deferred, Set<Cell> anyway, Spot first, List<PourCell> out) {
+    private void pour(int b, boolean sealed, Stock stock, Set<Cell> deferred, Set<Cell> givenUp, Set<Cell> anyway, Spot first, List<PourCell> out) {
         boolean bucket = stock.count(lava[b] ? LAVA_BUCKET : WATER_BUCKET) > 0;
-        int layer = Integer.MAX_VALUE;
+        // what grows on the bottom goes in while the water is shallow: from the rim of a full pool it is out of reach
+        int layer = lowestToPlant(b, stock, deferred, givenUp);
         for (int k = start[b]; k < start[b + 1]; k++) {
             int i = wet[k];
             if (board.verdictAt(i) != Verdict.POUR) continue;
@@ -141,6 +142,17 @@ final class PourRules {
         }
     }
 
+    /** The lowest layer with a plant that can go into its water now. */
+    private int lowestToPlant(int b, Stock stock, Set<Cell> deferred, Set<Cell> givenUp) {
+        for (int k = start[b]; k < start[b + 1]; k++) {
+            int i = wet[k];
+            Cell c = board.cell(i);
+            if (board.verdictAt(i) == Verdict.PLACE && isPlant(i) && facts.item(i) != null && stock.count(facts.item(i).item()) > 0
+                && !deferred.contains(c) && !givenUp.contains(c)) return c.y();
+        }
+        return Integer.MAX_VALUE;
+    }
+
     private static boolean leadsTo(Spot spot, int basin, int i, int y) {
         return basin == spot.basin && (y < spot.y || i == spot.pair[0] || i == spot.pair[1]);
     }
@@ -148,7 +160,7 @@ final class PourRules {
     private boolean sealed(int b, Set<Cell> givenUp) {
         for (int i : walls[b]) {
             switch (board.verdictAt(i)) {
-                case OK, POUR, USE -> { }
+                case OK, POUR, USE, TEND -> { }
                 default -> {
                     if (!givenUp.contains(board.cell(i))) return false;
                 }
@@ -187,21 +199,26 @@ final class PourRules {
         return best;
     }
 
+    /** The cheapest in this basin, the lowest of those: with one source of a pair poured, the last bucket makes the other. */
     private Spot spotIn(int b, boolean sealed, Set<Cell> deferred, Set<Cell> anyway) {
+        Spot best = null;
+        int k = start[b], under = 0; // buckets that go into the layers below
         for (int i : spots[b]) {
+            int y = board.cell(i).y();
+            for (; k < start[b + 1] && board.cell(wet[k]).y() < y; k++) {
+                if (board.verdictAt(wet[k]) == Verdict.POUR && !deferred.contains(board.cell(wet[k])) && !fills(wet[k])) under++;
+            }
+            if (best != null && under >= best.cost) return best;
             if (deferred.contains(board.cell(i)) || anyway.contains(board.cell(i)) || !waits(i) && !isLiveSource(i)) continue;
             // the neighbours that are sources already first
             int[] pair = sourceTargetsBeside(i).filter(n -> isLiveSource(n) || waits(n) && !deferred.contains(board.cell(n)))
                 .boxed().sorted(Comparator.comparing((Integer n) -> !isLiveSource(n))).limit(PAIR).mapToInt(n -> n).toArray();
             if (pair.length < PAIR) continue;
-            int y = board.cell(i).y(), cost = 0;
+            int cost = under;
             for (int n : pair) if (!isLiveSource(n)) cost++;
-            for (int k = start[b]; k < start[b + 1] && board.cell(wet[k]).y() < y; k++) {
-                if (board.verdictAt(wet[k]) == Verdict.POUR && !deferred.contains(board.cell(wet[k])) && !fills(wet[k])) cost++;
-            }
-            return new Spot(b, y, pair, sealed, cost);
+            if (best == null || cost < best.cost) best = new Spot(b, y, pair, sealed, cost);
         }
-        return null;
+        return best;
     }
 
     /** A water cell still to fill, whether its place is open yet or not. */

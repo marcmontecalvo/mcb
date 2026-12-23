@@ -92,13 +92,13 @@ public final class ReachWork implements WorkReach {
 
     /**
      * A scaffold is a place of its item; a place carries its state. The state of a scaffold task is its
-     * item id, which is a block id too (scaffolding, dirt). A bucket used on air or on a fluid has no
+     * item id, which is a block id too (scaffolding, dirt). A light struck in an open cell, or a bucket used on air or on a fluid, has no
      * face there to click: it is reached as a place is, against what stands beside the cell, or by the surface of the source.
      */
     static Work workOf(ReachWorld world, BuildTask t) {
         return switch (t.kind()) {
             case BREAK -> Work.breakAt(t.cell());
-            case USE -> t.bucket() && world.blocks().replaceable(world.state(t.cell()))
+            case USE -> t.strikes() ? Work.place(t.cell(), "minecraft:fire[age=0]") : t.bucket() && world.blocks().replaceable(world.state(t.cell()))
                 ? Work.place(t.cell(), t.leaves()) : Work.use(t.cell());
             case PLACE, SCAFFOLD -> Work.place(t.cell(), t.state());
             // words go on the side they are for; what a sign says is read from either

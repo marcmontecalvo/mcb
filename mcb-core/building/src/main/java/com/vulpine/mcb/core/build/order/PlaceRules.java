@@ -48,6 +48,8 @@ public final class PlaceRules {
     private final int[] belowTodo, shortBelow, zoneLow;
     private Set<Cell> sealedCells = Set.of();
     private Set<Cell> pourAnyway = Set.of();
+    private Set<Cell> barren = Set.of();
+    private final TendRules tending;
     /** What takes an exact item the stock lacks is left to the owner ({@link #leaveSpecials}). */
     private boolean specialsLeft;
     private Set<Cell> leftOut = Set.of();
@@ -66,6 +68,7 @@ public final class PlaceRules {
     private PlaceRules(BuildBoard board, PlaceTable table) {
         this.board = board;
         this.table = table;
+        tending = new TendRules(board, table.facts);
         rows = new LiveRows(board, table);
         hold = new GivenUpRows(board, table, rows);
         ready = new boolean[table.size];
@@ -94,6 +97,11 @@ public final class PlaceRules {
     /** Cells between two sources that did not fill in the time water takes: from now on they are poured like any other. */
     public void pourAnyway(Set<Cell> cells) {
         pourAnyway = Set.copyOf(cells);
+    }
+
+    /** Plants that bone meal does nothing for: none is spent on them any more. */
+    public void barren(Set<Cell> cells) {
+        barren = Set.copyOf(cells);
     }
 
     /**
@@ -145,8 +153,12 @@ public final class PlaceRules {
         boolean placesShort = remaining.entrySet().stream().anyMatch(e -> stock.count(e.getKey()) < e.getValue());
         boolean busy = list.openCount() > 0 || !br.breaks().isEmpty() || uses.stream().anyMatch(u -> !u.toggle())
             || pours.pours().stream().anyMatch(p -> p.status() == PourCell.Status.READY);
+        TendRules.Tends tends = tending.plan(stock, deferred, hold.cells, barren, structureLeft);
+        tends.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
+        busy |= tends.ready();
         FillRules.Fills fills = FillRules.plan(board, table.facts, stock, deferred, hold.cells, structureLeft, busy,
             specialsLeft, leftOut);
+        if (!structureLeft && !busy && !comes() && fills.fills().stream().noneMatch(f -> f.status() == FillCell.Status.READY)) tends = tending.lit(tends);
         fills.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         Map<String, Integer> unbuilt = new HashMap<>(remaining);
         fills.held().forEach((item, n) -> unbuilt.merge(item, n, Integer::sum));
@@ -169,10 +181,16 @@ public final class PlaceRules {
             Fallback f = fallback(waiting, stock, unbuilt);
             if (f != null) zoneFallbacks.put(table.zones[zone], f);
         });
-        return new Plan(board.version(), br.breaks(), uses, list, pours.pours(), pours.scoops(), fills.fills(), placesShort,
+        return new Plan(board.version(), br.breaks(), uses, list, pours.pours(), pours.scoops(), tends.tends(), fills.fills(), placesShort,
             zoneLowest.isEmpty() ? null : Collections.min(zoneLowest.values()), zoneLowest, hold.cells,
             br.sealedBlockers(), othersLeft, structureLeft, structureZones, remaining, unbuilt, shortfall, fallback,
             zoneFallbacks);
+    }
+
+    /** A block is still to be placed that the stock has the items for, if not at once. */
+    private boolean comes() {
+        for (int k = 0; k < rows.count; k++) if (!hold.givenUp[rows.order[k]] && !shortCost[table.cost[rows.order[k]]]) return true;
+        return false;
     }
 
     private Set<Cell> lackingSpecials(Stock stock) {

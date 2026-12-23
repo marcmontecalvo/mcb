@@ -4,11 +4,13 @@ import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.order.PlaceList;
 import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.order.Pool;
+import com.vulpine.mcb.core.build.order.TendCell;
 import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -36,7 +38,7 @@ final class WantKeeper {
     Profile of(Plan plan, Pool pool, Phase phase) {
         PlaceList places = plan.placeList();
         grow(places.rowCount());
-        Making m = new Making(places, pool.tasks().size() + places.size() + plan.uses().size());
+        Making m = new Making(places, pool.tasks().size() + places.size() + plan.uses().size() + plan.tends().size());
         for (BuildTask task : pool.tasks()) {
             int r = task.kind() == BuildTask.Kind.PLACE ? places.row(task.cell()) : -1;
             if (r >= 0 && m.byRow[r] < 0 && !task.cost().isEmpty()) {
@@ -45,20 +47,36 @@ final class WantKeeper {
                 continue;
             }
             m.count(number(task.cell()));
-            if (task.kind() != BuildTask.Kind.SCAFFOLD && !task.cost().isEmpty()) {
+            if (task.kind() != BuildTask.Kind.SCAFFOLD && !task.tend() && !(task.kind() == BuildTask.Kind.USE && tool(task.item())) && !task.cost().isEmpty()) {
                 m.put(new Assignment.Want(task.cell(), bill(task.cost()), false));
             }
         }
         if (phase != Phase.SITE) {
             places(plan, phase, m);
+            Set<String> tools = new HashSet<>();
             for (var use : plan.uses()) {
                 String item = use.item();
-                if (item != null && m.position(use.cell()) < 0 && !item.endsWith("_hoe") && !item.endsWith("_shovel")) {
+                if (item != null && m.position(use.cell()) < 0 && (!tool(item) || tools.add(item))) {
                     m.put(new Assignment.Want(use.cell(), bill(Map.of(item, 1)), false));
                 }
             }
+            tends(plan, tools, m);
         }
         return m.done();
+    }
+
+    /** Kept after use: one of it is fetched, and the body that has it does all that takes it. */
+    private static boolean tool(String item) {
+        return item != null && (item.endsWith("_hoe") || item.endsWith("_shovel"));
+    }
+
+    /** All a plant or a stack still takes, so that one load does for it; a tool once. */
+    private void tends(Plan plan, Set<String> tools, Making m) {
+        for (TendCell t : plan.tends()) {
+            if (t.status() != TendCell.Status.READY || m.position(t.cell()) >= 0) continue;
+            boolean usedUp = t.left().containsKey(t.item());
+            if (usedUp || tools.add(t.item())) m.put(new Assignment.Want(t.cell(), bill(usedUp ? t.left() : Map.of(t.item(), 1)), false));
+        }
     }
 
     private void places(Plan plan, Phase phase, Making m) {

@@ -17,8 +17,8 @@ import java.util.Map;
 /**
  * How far a build is, as plain data, for a later job of the same request to go on from ({@link BuildJob#saved}). What is
  * built is not in it: the world shows that. It holds what the world does not show: whose the temporary blocks are, the
- * ground the crew dug out, which chests were filled once (a hopper may have emptied them since), what cooks in the
- * furnaces, and that the site was ready. Ticks are saved as ages: a server counts them from its start.
+ * ground the crew dug out, which chests were filled once (a hopper may have emptied them since), which fires were lit (they
+ * may have gone out) and which plants bone meal does not help, what cooks in the furnaces, and that the site was ready. Ticks are saved as ages: a server counts them from its start.
  */
 final class SavedBuild {
     private static final int VERSION = 1;
@@ -40,7 +40,9 @@ final class SavedBuild {
         out.put("scaffolds", CellLists.byState(scaffolds));
         out.put("site_scaffolds", CellLists.flat(crew.siteScaffolds()));
         out.put("holes", CellLists.byState(crew.restores.save()));
-        out.put("laid", Base64.getEncoder().encodeToString(board.laid().toByteArray()));
+        out.put("laid", bits(board.laid()));
+        out.put("lit", bits(board.litFires()));
+        out.put("barren", CellLists.flat(crew.barren()));
         out.put("contents", board.contents().save());
         Furnaces furnaces = crew.ledger().furnaces();
         out.put("furnaces", CellLists.flat(furnaces.cells()));
@@ -71,18 +73,28 @@ final class SavedBuild {
             if (board.scaffolds().containsKey(c)) crew.siteScaffold(c);
         }
         crew.restores.restore(CellLists.states(saved.get("holes"), "holes"));
-        if (saved.get("laid") != null) {
-            try {
-                board.restoreLaid(BitSet.valueOf(Base64.getDecoder().decode(CellLists.text(saved.get("laid"), "laid"))));
-            } catch (IllegalArgumentException e) {
-                throw CellLists.bad("laid");
-            }
-        }
+        board.restoreLaid(bits(saved, "laid"));
+        board.restoreLit(bits(saved, "lit"));
+        crew.restoreBarren(CellLists.cells(saved.get("barren"), "barren"));
         board.contents().restore(CellLists.map(saved.get("contents"), "contents"),
             c -> board.verdict(c) == Verdict.OK || board.verdict(c) == Verdict.UNKNOWN);
         CellLists.cells(saved.get("furnaces"), "furnaces").forEach(crew.ledger().furnaces()::note);
         CellLists.cells(saved.get("crafting_table"), "crafting_table")
             .forEach(c -> crew.ledger().noteStation(Recipe.Station.CRAFTING_TABLE, c));
+    }
+
+    private static String bits(BitSet set) {
+        return Base64.getEncoder().encodeToString(set.toByteArray());
+    }
+
+    /** None for an absent entry. */
+    private static BitSet bits(Map<String, Object> saved, String what) {
+        if (saved.get(what) == null) return new BitSet();
+        try {
+            return BitSet.valueOf(Base64.getDecoder().decode(CellLists.text(saved.get(what), what)));
+        } catch (IllegalArgumentException e) {
+            throw CellLists.bad(what);
+        }
     }
 
     /** What cooks in the furnaces, from the job's first tick on. A recipe the game has no more is left in its furnace. */

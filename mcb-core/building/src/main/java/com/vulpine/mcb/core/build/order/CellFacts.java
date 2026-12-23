@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.ItemKey;
+import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.BitSet;
 import java.util.Collections;
@@ -124,11 +125,13 @@ final class CellFacts {
             String ident = States.parse(target).name();
             // Python's todo carries the placed state: every class test reads it, not the target
             String place = States.placeState(target);
+            // the first piece of a plant or a light is as little of the structure as all of it
+            boolean tended = Tend.tended(States.parse(target));
             String use = Materials.TOOL_USES.get(ident);
             return new Kind(place, Collections.unmodifiableMap(Materials.cost(target, facts)),
                 Materials.itemForState(target, facts), States.AIR.contains(ident),
-                States.FLUIDS.contains(States.parse(place).name()), States.isDetail(place), States.isDoor(place),
-                States.isGlazing(place), States.isStructure(place), use == null ? null : use.substring(1));
+                States.FLUIDS.contains(States.parse(place).name()), States.isDetail(place) || tended, States.isDoor(place),
+                States.isGlazing(place), States.isStructure(place) && !tended, use == null ? null : use.substring(1));
         }
     }
 

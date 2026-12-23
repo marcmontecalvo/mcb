@@ -43,6 +43,28 @@ public abstract sealed class TemplateCells extends AbstractMap<Cell, String> per
     /** The number of the cell's state among {@link #kinds}. */
     public abstract int kind(int index);
 
+    /** The same cells with other states for the few in {@code changed}, all of them the template's. */
+    abstract TemplateCells with(Map<Cell, String> changed);
+
+    /** The states of this template and those of {@code changed}; {@code set} is told each changed cell's number and kind. */
+    final String[] withStates(Map<Cell, String> changed, IntBinaryConsumer set) {
+        List<String> all = new java.util.ArrayList<>(kinds());
+        Map<String, Integer> more = new HashMap<>();
+        changed.forEach((c, state) -> {
+            int i = index(c);
+            if (i < 0) throw new IllegalArgumentException(c + " is no cell of the template");
+            set.accept(i, more.computeIfAbsent(state, s -> {
+                all.add(s);
+                return all.size() - 1;
+            }));
+        });
+        return all.toArray(new String[0]);
+    }
+
+    interface IntBinaryConsumer {
+        void accept(int index, int kind);
+    }
+
     /**
      * The template leaves what is there as it is: ground its schematic was cut out with. True for a place beside, over or
      * under the template's box when the nearest place in the box is such.

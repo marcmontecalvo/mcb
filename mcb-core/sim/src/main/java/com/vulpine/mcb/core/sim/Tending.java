@@ -73,12 +73,22 @@ final class Tending {
     static Optional<ActionHandle> use(SimBody b, Cell c, String state, String item) {
         SimWorld world = b.sim().world();
         BlockState now = BlockState.parse(state);
-        String after = item.equals(Tend.BONE_MEAL) ? grown(world, c, now, world.growth()) : used(now, item);
-        if (after == null) return Optional.empty();
+        String after = item.equals(Tend.BONE_MEAL) ? grown(world, c, now, world.growth()) : turned(world, c, now, item);
+        if (after == null) return item.equals(Tend.BONE_MEAL) ? Optional.of(b.refuse(SimReasons.NO_EFFECT, "bone meal on " + state)) : Optional.empty();
         world.set(c, after);
-        boolean tool = item.equals(Tend.FLINT) || item.endsWith("_shovel");
+        boolean tool = item.equals(Tend.FLINT) || item.endsWith("_shovel") || item.endsWith("_hoe");
         if (!tool && !b.creative()) b.items().remove(item, 1);
         return Optional.of(b.completed("used " + item + " on " + c.text() + ": " + after));
+    }
+
+    /** Earth under open air becomes farmland or a path; the rest is {@link #used}. */
+    private static String turned(SimWorld world, Cell c, BlockState now, String item) {
+        boolean earth = now.name().equals("minecraft:dirt") || now.name().equals("minecraft:grass_block");
+        if (earth && BlockState.isAir(world.state(c.offset(0, 1, 0)))) {
+            if (item.endsWith("_hoe")) return "minecraft:farmland[moisture=0]";
+            if (item.endsWith("_shovel")) return "minecraft:dirt_path";
+        }
+        return used(now, item);
     }
 
     private static String used(BlockState now, String item) {
@@ -101,9 +111,30 @@ final class Tending {
         return null;
     }
 
+    /** 45 in 100 bring it a stage on, the second one makes the tree: a trunk of five in a crown, if there is room for them. */
+    private static String sapling(SimWorld world, Cell c, BlockState now, Random random) {
+        if (random.nextDouble() >= .45) return now.toString();
+        if (!"1".equals(now.property("stage"))) return now.with("stage", "1").toString();
+        String kind = now.name().substring(0, now.name().length() - "_sapling".length());
+        for (int y = 1; y <= 6; y++) for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+            String there = world.state(c.offset(x, y, z));
+            if (!BlockState.isAir(there) && !there.contains("_leaves") && !there.contains("_log")) return now.toString();
+        }
+        for (int y = 2; y <= 5; y++) {
+            int r = y < 4 ? 2 : 1;
+            for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) {
+                Cell leaf = c.offset(x, y, z);
+                if (BlockState.isAir(world.state(leaf))) world.set(leaf, kind + "_leaves[distance=1,persistent=false,waterlogged=false]");
+            }
+        }
+        for (int y = 1; y < 5; y++) world.set(c.offset(0, y, 0), kind + "_log[axis=y]");
+        return kind + "_log[axis=y]";
+    }
+
     private static String grown(SimWorld world, Cell c, BlockState now, Random random) {
         String id = Blocks.bare(now.name());
         if ("false".equals(now.property("berries"))) return now.with("berries", "true").toString();
+        if (id.endsWith("_sapling")) return sapling(world, c, now, random);
         String tall = TALL.get(id);
         if (tall != null) {
             Cell above = c.offset(0, 1, 0);

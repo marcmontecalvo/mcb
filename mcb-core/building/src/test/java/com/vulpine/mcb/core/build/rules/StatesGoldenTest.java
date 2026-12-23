@@ -9,6 +9,7 @@ import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.Golden;
 import com.vulpine.mcb.core.build.testing.Facts;
 import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
@@ -109,12 +110,12 @@ class StatesGoldenTest {
         assertEquals(f.has("needs_support") ? str(f.get("needs_support")) : null, fact.needsSupport(), at);
         assertEquals(!f.has("full_cube") || f.get("full_cube").getAsBoolean(), fact.fullCube(), at);
 
+        // Python put these down as they are drawn and never lit or fed one. StatesTest and MaterialsTest cover them.
+        boolean tended = Tend.tended(bs);
         assertEquals(r.get("is_air").getAsBoolean(), States.AIR.contains(ident), at + " is_air");
         assertEquals(r.get("is_fluid").getAsBoolean(), States.FLUIDS.contains(ident), at + " is_fluid");
         assertEquals(r.get("is_replaceable").getAsBoolean(), States.REPLACEABLE.contains(ident), at + " replaceable");
         assertEquals(r.get("is_wet").getAsBoolean(), States.isWet(state), at + " is_wet");
-        assertEquals(r.get("is_structure").getAsBoolean(), States.isStructure(state), at + " is_structure");
-        assertEquals(r.get("is_detail").getAsBoolean(), States.isDetail(state), at + " is_detail");
         assertEquals(r.get("is_door").getAsBoolean(), States.isDoor(state), at + " is_door");
         assertEquals(r.get("is_glazing").getAsBoolean(), States.isGlazing(state), at + " is_glazing");
         assertEquals(r.get("is_scaffolding").getAsBoolean(), States.isScaffolding(state), at + " is_scaffolding");
@@ -133,27 +134,31 @@ class StatesGoldenTest {
         assertEquals(r.get("gravity").getAsBoolean(), fact.gravity(), at);
         assertEquals(str(r.get("needs_support_fact")), fact.needsSupport(), at);
 
-        ItemCount item = Materials.itemForState(state, FACTS);
-        JsonElement want = r.get("item_for_state");
-        if (want.isJsonNull()) {
-            assertEquals(null, item, at + " item_for_state");
-        } else {
-            assertEquals(want.getAsJsonArray().get(0).getAsString(), item.item(), at);
-            assertEquals(want.getAsJsonArray().get(1).getAsInt(), item.count(), at);
-        }
-        assertEquals(ordered(r.getAsJsonObject("cost")), ordered(Materials.cost(state, FACTS)), at + " cost");
-        StateMaterials sm = Materials.stateMaterials(state, FACTS);
-        JsonObject wantSm = r.getAsJsonObject("state_materials");
-        assertEquals(ordered(wantSm.getAsJsonObject("items")), ordered(sm.items()), at + " state_materials");
-        JsonElement flag = wantSm.get("flag");
-        if (flag.isJsonNull()) {
-            assertEquals(null, sm.flag(), at + " flag");
-        } else {
-            assertEquals(flag.getAsJsonObject().get("reason").getAsString(), sm.flag().reason(), at);
-            assertEquals(flag.getAsJsonObject().get("how").getAsString(), sm.flag().how(), at);
-        }
+        if (!tended) {
+            ItemCount item = Materials.itemForState(state, FACTS);
+            JsonElement want = r.get("item_for_state");
+            if (want.isJsonNull()) {
+                assertEquals(null, item, at + " item_for_state");
+            } else {
+                assertEquals(want.getAsJsonArray().get(0).getAsString(), item.item(), at);
+                assertEquals(want.getAsJsonArray().get(1).getAsInt(), item.count(), at);
+            }
+            assertEquals(ordered(r.getAsJsonObject("cost")), ordered(Materials.cost(state, FACTS)), at + " cost");
+            StateMaterials sm = Materials.stateMaterials(state, FACTS);
+            JsonObject wantSm = r.getAsJsonObject("state_materials");
+            assertEquals(ordered(wantSm.getAsJsonObject("items")), ordered(sm.items()), at + " state_materials");
+            JsonElement flag = wantSm.get("flag");
+            if (flag.isJsonNull()) {
+                assertEquals(null, sm.flag(), at + " flag");
+            } else {
+                assertEquals(flag.getAsJsonObject().get("reason").getAsString(), sm.flag().reason(), at);
+                assertEquals(flag.getAsJsonObject().get("how").getAsString(), sm.flag().how(), at);
+            }
 
-        assertEquals(r.get("place_state").getAsString(), States.placeState(state), at + " place_state");
+            assertEquals(r.get("is_structure").getAsBoolean(), States.isStructure(state), at + " is_structure");
+            assertEquals(r.get("is_detail").getAsBoolean(), States.isDetail(state), at + " is_detail");
+            assertEquals(r.get("place_state").getAsString(), States.placeState(state), at + " place_state");
+        }
         var ignored = new TreeSet<>(strings(r.getAsJsonArray("ignored_properties")));
         // Python filled nothing: what use changes (#106) came later. StatesTest covers it.
         ignored.addAll(inUse(ident));
@@ -163,11 +168,13 @@ class StatesGoldenTest {
         // Python never poured: it left water, lava and waterlogging alone. StatesTest covers those targets.
         boolean poured = States.isWet(state);
         for (JsonElement c : r.getAsJsonArray("classify_vs_current")) {
-            if (poured) {
+            if (poured || tended) {
                 break;
             }
             JsonArray row = c.getAsJsonArray();
             String current = str(row.get(0));
+            // Python dug out the grass that spreads over dirt by itself (#108). StatesTest covers it.
+            if (ident.equals("minecraft:dirt") && current != null && current.startsWith("minecraft:grass_block")) continue;
             assertEquals(Verdict.valueOf(row.get(1).getAsString().toUpperCase()),
                 States.classify(state, current, false), at + " vs " + current);
             assertEquals(Verdict.valueOf(row.get(2).getAsString().toUpperCase()),
@@ -184,7 +191,7 @@ class StatesGoldenTest {
                 continue;
             }
             assertEquals(row.get(3).getAsBoolean(), States.same(state, current), at + " same " + current);
-            if (!poured) {
+            if (!poured && !tended) {
                 assertEquals(Verdict.valueOf(row.get(4).getAsString().toUpperCase()),
                     States.classify(state, current, false), at + " classify " + current);
             }

@@ -8,6 +8,9 @@ import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.tend.AmendedCells;
+import com.vulpine.mcb.core.tend.HangingVines;
+import com.vulpine.mcb.core.tend.Halves;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.FixedCells;
@@ -27,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
 import java.util.zip.GZIPInputStream;
 
@@ -47,15 +51,20 @@ public final class Template {
     private final String name;
     private final Map<String, Integer> materials;
     private final Map<Cell, CellData> data;
+    private final List<Tree> trees;
+
+    /** A tree a survival build grows: its lowest log, its wood ("oak") and the cells of its other logs and its leaves. */
+    public record Tree(Cell base, String kind, List<Cell> cells) {}
 
     private Template(TemplateCells cells, Cell size, Cell origin, String name, Map<String, Integer> materials,
-                     Map<Cell, CellData> data) {
+                     Map<Cell, CellData> data, List<Tree> trees) {
         this.cells = cells;
         this.size = size;
         this.origin = origin;
         this.name = name;
         this.materials = Collections.unmodifiableMap(materials);
         this.data = Collections.unmodifiableMap(data);
+        this.trees = List.copyOf(trees);
     }
 
     /** A template made by hand (tests): {@code cells} are world positions, {@code size} the footprint after rotation. */
@@ -65,7 +74,7 @@ public final class Template {
 
     /** The same with what some of its cells hold, say or show. */
     public static Template of(String name, Cell origin, Cell size, LinkedHashMap<Cell, String> cells, Map<Cell, CellData> data) {
-        return new Template(TemplateCells.of(cells), size, origin, name, new LinkedHashMap<>(), new LinkedHashMap<>(data));
+        return new Template(TemplateCells.of(cells), size, origin, name, new LinkedHashMap<>(), new LinkedHashMap<>(data), List.of());
     }
 
     /**
@@ -75,7 +84,24 @@ public final class Template {
     public Template named(UnaryOperator<String> name) {
         Map<Cell, CellData> out = new LinkedHashMap<>();
         data.forEach((c, d) -> out.put(c, d.named(name)));
-        return new Template(cells, size, origin, this.name, materials, out);
+        return new Template(cells, size, origin, this.name, materials, out, trees);
+    }
+
+    /**
+     * The same as a crew of players builds it: the trees grown from saplings, half plants mended, and no vines that
+     * hang free. Itself when there is nothing of that in it.
+     */
+    public Template buildable() {
+        Set<Cell> plants = having(Halves::mayBe), vines = having(HangingVines::mayBe);
+        Map<Cell, String> changed = AmendedCells.changes(HangingVines.leaveOut(Halves.mend(Grove.of(cells, trees), plants), vines));
+        return changed.isEmpty() ? this : new Template(cells.with(changed), size, origin, name, materials, data, List.of());
+    }
+
+    /** The cells whose state passes: asked once per state there is. */
+    private FixedCells having(Predicate<String> wanted) {
+        boolean[] has = new boolean[cells.kinds().size()];
+        for (int k = 0; k < has.length; k++) has[k] = wanted.test(cells.kinds().get(k));
+        return cells.where(i -> has[cells.kind(i)]);
     }
 
     /** Reads and places a build file; see {@link #parse(byte[], Cell, int, boolean)}. */
@@ -158,8 +184,24 @@ public final class Template {
                 data.put(f.cell(), CellData.with(data.get(f.cell()), f));
             }
         }
+        List<Tree> trees = new ArrayList<>();
+        if (build.has("trees")) {
+            for (JsonElement e : build.getAsJsonArray("trees")) {
+                JsonObject row = e.getAsJsonObject();
+                List<Cell> rest = new ArrayList<>();
+                row.getAsJsonArray("cells").forEach(c -> rest.add(ofTree(place, c.getAsInt())));
+                trees.add(new Tree(ofTree(place, row.get("cell").getAsInt()), row.get("kind").getAsString(), rest));
+            }
+        }
         String name = build.has("name") ? build.get("name").getAsString() : "";
-        return new Template(new BoxCells(place, kind, states), place.size(), origin, name, bill(build), data);
+        return new Template(new BoxCells(place, kind, states), place.size(), origin, name, bill(build), data, trees);
+    }
+
+    /** Where the file's cell number goes in the world. */
+    private static Cell ofTree(Placement place, int cell) {
+        int layer = place.sx() * place.sz();
+        if (cell < 0 || cell >= layer * place.sy()) throw new IllegalArgumentException("build file tree in a cell outside its size");
+        return place.world(cell % place.sx(), cell / layer, cell / place.sx() % place.sz());
     }
 
     /** The two bytes of every cell; {@code packed}: with gzip, and never unpacked further than they should go. */
@@ -193,9 +235,7 @@ public final class Template {
     /** The cells that are to have a block, not air. */
     public FixedCells blocks() {
         if (blocks == null) {
-            boolean[] block = new boolean[cells.kinds().size()];
-            for (int k = 0; k < block.length; k++) block[k] = !States.AIR.contains(States.parse(cells.kinds().get(k)).name());
-            blocks = cells.where(i -> block[cells.kind(i)]);
+            blocks = having(state -> !States.AIR.contains(States.parse(state).name()));
         }
         return blocks;
     }

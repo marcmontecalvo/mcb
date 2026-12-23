@@ -8,6 +8,7 @@ import static com.vulpine.mcb.core.build.site.SiteRules.UNBREAKABLE;
 import static com.vulpine.mcb.core.build.site.SiteRules.ident;
 import static com.vulpine.mcb.core.build.site.SiteRules.mentions;
 
+import com.vulpine.mcb.core.build.rules.Grove;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.world.Cell;
@@ -86,7 +87,7 @@ public record SitePlan(List<Cell> breaks, List<Cell> fills, List<Cell> unknown, 
             }
             String want = target.get(pos);
             String wanted = want == null || want.isEmpty() ? null : ident(want);
-            if (States.AIR.contains(ident) || ident.equals(wanted) || keep.contains(pos)) continue;
+            if (States.AIR.contains(ident) || ident.equals(wanted) || keep.contains(pos) || Grove.stands(want, world.state(pos))) continue;
             if (wanted != null && !States.AIR.contains(wanted)) {
                 // A house block goes here, so whatever stands in it comes out anyway. Cut ground and vegetation
                 // now: its dirt is the fill. Leaving it to the builder kept a mound under the ground floor
@@ -156,7 +157,7 @@ public record SitePlan(List<Cell> breaks, List<Cell> fills, List<Cell> unknown, 
         if (pos.y() <= site.groundY() || pos.y() > site.topY()) return false;
         String want = template.cells().get(pos);
         String wanted = want == null || want.isEmpty() ? null : ident(want);
-        if (States.AIR.contains(ident) || ident.equals(wanted)) return false;
+        if (States.AIR.contains(ident) || ident.equals(wanted) || Grove.stands(want, world.state(pos))) return false;
         if (wanted != null && !States.AIR.contains(wanted)) {
             return !(States.FLUIDS.contains(ident) || mentions(ident, CONTAINERS) || mentions(ident, UNBREAKABLE));
         }

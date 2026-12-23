@@ -256,4 +256,28 @@ class CreativeResumeTest {
             assertTrue(assertThrows(IllegalArgumentException.class, () -> job.goOn(wrong)).getMessage().startsWith("bad_saved: "));
         }
     }
+
+    /** Both fires stand on stone and go out by themselves: the one that was lit before the restart is not lit again after it. */
+    @Test
+    void aFireThatWasLitAndWentOutIsNotLitAgain() {
+        List<Cell> fires = List.of(new Cell(0, 2, 0), new Cell(4, 2, 0));
+        for (Cell cell : fires) {
+            targets.put(cell.offset(0, -1, 0), STONE);
+            targets.put(cell, "minecraft:fire[age=0]");
+        }
+        Map<Cell, Integer> lit = new LinkedHashMap<>();
+        world.listen((cell, was, now) -> {
+            if (now.startsWith("minecraft:fire")) lit.merge(cell, 1, Integer::sum);
+        });
+        begin();
+        for (int i = 0; i < 2; i++) {
+            until(() -> fires.stream().anyMatch(cell -> world.state(cell).startsWith("minecraft:fire")), 400);
+            for (Cell cell : fires) if (world.state(cell).startsWith("minecraft:fire")) world.set(cell, AIR);
+            until(() -> false, 3);
+            restart();
+        }
+        until(() -> false, 400);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(Map.of(fires.get(0), 1, fires.get(1), 1), lit);
+    }
 }

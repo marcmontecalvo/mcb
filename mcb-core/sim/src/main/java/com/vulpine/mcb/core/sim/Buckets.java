@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.sim;
 
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
@@ -106,6 +107,7 @@ final class Buckets {
         private void stir(Cell changed, long now) {
             due.putIfAbsent(changed, now + DELAY);
             for (int[] s : SIDES) due.putIfAbsent(changed.offset(s[0], 0, s[1]), now + DELAY);
+            due.putIfAbsent(changed.offset(0, 1, 0), now + DELAY); // what flows there rests on this one
         }
 
         void tick(Simulation sim) {
@@ -127,10 +129,16 @@ final class Buckets {
         String name = BlockState.name(now);
         if (!name.equals(WATER) && !name.endsWith("air")) return false;
         int beside = 0;
-        for (int[] s : SIDES) if (waterSource(sim.world().state(c.offset(s[0], 0, s[1])))) beside++;
+        for (int[] s : SIDES) if (wet(sim, c.offset(s[0], 0, s[1]))) beside++;
         if (beside < 2) return false;
         String below = sim.world().state(c.offset(0, -1, 0));
-        return below != null && (source(below, WATER) || sim.terrain().blocks().fullCube(below));
+        return below != null && (wet(sim, c.offset(0, -1, 0)) || sim.terrain().blocks().fullCube(below));
+    }
+
+    /** A source is there: water, a waterlogged block, or a plant that only lives in water. */
+    private static boolean wet(Simulation sim, Cell c) {
+        String state = sim.world().state(c);
+        return state != null && sim.terrain().blocks().fluid(state) == BlockTable.Fluid.WATER;
     }
 
     private static boolean source(String state, String fluid) {

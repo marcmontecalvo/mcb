@@ -140,6 +140,13 @@ def main() -> int:
     convert.add_argument("-o", "--output", type=Path)
     convert.add_argument("--knowledge", type=Path, help="knowledge/<pack_id>")
     convert.add_argument(
+        "--trees",
+        choices=("grown", "drawn"),
+        default="grown",
+        help="grown: a survival build grows natural trees from saplings (default); "
+        "drawn: it copies every log and leaf",
+    )
+    convert.add_argument(
         "--ground",
         choices=("auto", "keep", "leave"),
         default="auto",
@@ -172,7 +179,7 @@ def main() -> int:
 
                 output = args.output or args.input.with_suffix(".build.json")
                 built = schematic.convert(
-                    args.input, output, args.knowledge, args.ground
+                    args.input, output, args.knowledge, args.ground, args.trees
                 )
                 for item, count in built["materials"].items():
                     print(f"{count:>7}  {item}")
@@ -183,6 +190,7 @@ def main() -> int:
                 result = {
                     "output": str(output),
                     "size": built["size"],
+                    "grown_trees": len(built.get("trees", ())),
                     "palette_entries": len(built["palette"]),
                 }
                 if "ground" in built:

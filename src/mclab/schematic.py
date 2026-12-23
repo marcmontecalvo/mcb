@@ -13,11 +13,12 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from mclab import block_data, entity_data, nbt, terrain
+from mclab import block_data, entity_data, nbt, tend, terrain, tree_shapes
 
 AIR = "minecraft:air"
 _AIR_IDS = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
 PLAIN_CELLS = 32_768  # a build file with more has its blocks packed (schema 2)
+TREES = ("grown", "drawn")  # how close the trees of a build are to the schematic's
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,8 @@ class Schematic:
     # frames, paintings, stands and carts (mclab.entity_data)
     entities: tuple[dict, ...] = ()
     lost: tuple[dict, ...] = ()  # flags for what cannot be carried over
+    # what a survival build grows instead of copying (mclab.tree_shapes)
+    trees: tuple[dict, ...] = ()
 
     def state_at(self, x: int, y: int, z: int) -> str:
         sx, sy, sz = self.size
@@ -179,14 +182,9 @@ def load_schematic(path) -> Schematic:
 _NO_ITEM = {
     "minecraft:piston_head": "pistons are placed, not built",
     "minecraft:moving_piston": "transient block",
-    "minecraft:fire": "use flint and steel",
-    "minecraft:soul_fire": "use flint and steel on soul sand/soil",
-    "minecraft:nether_portal": "light an obsidian frame",
     "minecraft:end_portal": "no item; unbuildable",
     "minecraft:end_gateway": "no item; unbuildable",
     "minecraft:bubble_column": "created by soul sand/magma under water",
-    "minecraft:attached_melon_stem": "plant melon seeds and let it grow",
-    "minecraft:attached_pumpkin_stem": "plant pumpkin seeds and let it grow",
 }
 # Built-in fallback when no blocks.json: block id -> item id (when they differ).
 _ITEM_OF = {
@@ -224,7 +222,6 @@ _LOWER_HALF = re.compile(
     r"_door$|^(tall_grass|large_fern|sunflower|lilac|rose_bush|peony|tall_seagrass|pitcher_plant)$"
 )
 _POTTED_PLANT = {"azalea_bush": "azalea", "flowering_azalea_bush": "flowering_azalea"}
-_COUNT_PROP = {"sea_pickle": "pickles", "turtle_egg": "eggs", "snow": "layers"}
 _HOW = {
     "farmland": "use hoe on dirt",
     "dirt_path": "use shovel on grass_block or dirt",
@@ -289,6 +286,18 @@ def state_materials(state: str, blocks: dict | None = None):
         return items, {"reason": "unknown_block", "how": _UNKNOWN}
     if name in _NO_ITEM:
         return items, {"reason": "no_item", "how": _NO_ITEM[name]}
+    tended = tend.cost(short, props)
+    if tended is not None:  # planted, stacked, lit or struck: what all of that takes
+        first, more = tended
+        if first is None:
+            return items, None
+        item = _item_for("minecraft:" + first, blocks)
+        if item is None:
+            return items, {"reason": "no_item", "how": "no item for this block"}
+        items[item] += 1
+        for other, n in more.items():
+            items[item if other == first else "minecraft:" + other] += n
+        return items, None
     if short in ("water", "lava"):  # only source blocks hold a bucket
         if props.get("level", "0") == "0":
             items["minecraft:" + _ITEM_OF[short]] += 1
@@ -312,18 +321,23 @@ def state_materials(state: str, blocks: dict | None = None):
     count = 1
     if props.get("type") == "double" and short.endswith("_slab"):
         count = 2
-    elif short.endswith("candle"):
-        count = int(props.get("candles", 1))
-    elif short in _COUNT_PROP:
-        count = int(props.get(_COUNT_PROP[short], 1))
     items[item] += count
     return items, flag
+
+
+def _short(state: str) -> tuple[str, dict[str, str]]:
+    name, props = parse_state(state)
+    return name.removeprefix("minecraft:"), props
 
 
 def material_list(schem: Schematic, blocks_json: dict | None = None):
     """Return (materials Counter, flags list) for the whole schematic."""
     blocks = blocks_json.get("blocks") if blocks_json else None
     uses = Counter(schem.cells)
+    grown: Counter = Counter()
+    for tree in schem.trees:  # a sapling and bone meal instead of its logs and leaves
+        uses.subtract(schem.cells[c] for c in (tree["cell"], *tree["cells"]))
+        grown[f"minecraft:{tree['kind']}_sapling[grown=true]"] += 1
     materials: Counter = Counter()
     flags = []
     for index, cells in sorted(uses.items()):
@@ -332,6 +346,16 @@ def material_list(schem: Schematic, blocks_json: dict | None = None):
             materials[item] += per_cell * cells
         if flag:
             flags.append({"state": schem.palette[index], "count": cells, **flag})
+    struck = sum(
+        n
+        for index, n in uses.items()
+        if n and tend.strikes(*_short(schem.palette[index]))
+    )
+    if struck:
+        materials[tend.FLINT] += math.ceil(struck / tend.FLINT_USES)
+    for sapling, n in grown.items():
+        for item, each in state_materials(sapling, blocks)[0].items():
+            materials[item] += each * n
     for data in schem.data.values():
         materials.update(block_data.data_materials(data))
         if "item" in data:  # placed from this one instead of a plain one
@@ -362,6 +386,8 @@ def to_build_json(
         extra["data"] = data
     if entities:
         extra["entities"] = entities
+    if schem.trees:
+        extra["trees"] = [dict(t) for t in schem.trees]
     if renamed:
         extra["renamed"] = renamed
     return {
@@ -404,6 +430,7 @@ def from_build_json(data: dict) -> Schematic:
         cells=cells,
         data=block_data.unpack(data, len(cells)),
         entities=entity_data.unpack(data, len(cells)),
+        trees=tuple(data.get("trees", ())),
     )
 
 
@@ -416,10 +443,32 @@ def materials_of(build: dict, knowledge) -> dict[str, int]:
     return dict(counts)
 
 
+def with_trees(schem: Schematic) -> Schematic:
+    """The same with the trees listed that a survival build grows from a sapling."""
+    sx, sy, sz = schem.size
+    ids = [parse_state(s)[0] for s in schem.palette]
+    logs = {i for i, name in enumerate(ids) if name.endswith("_log")}
+
+    def at(x, y, z):
+        if not (0 <= x < sx and 0 <= y < sy and 0 <= z < sz):
+            return None
+        return ids[schem.cells[(y * sz + z) * sx + x]]
+
+    starts = (
+        (i % sx, i // (sx * sz), i // sx % sz)
+        for i, state in enumerate(schem.cells)
+        if state in logs
+    )
+    return replace(schem, trees=tuple(tree_shapes.find_trees(schem.size, at, starts)))
+
+
 def leave_ground(schem: Schematic, flags: str) -> Schematic:
     """The schematic with the cells ``flags`` marks (``terrain.left_out``) left as they
-    are in the world, but for those that hold or carry something."""
+    are in the world, but for those that hold or carry something, and the soil a tree is
+    to grow on."""
+    layer = schem.size[0] * schem.size[2]
     held = {*schem.data, *(e["cell"] for e in schem.entities)}
+    held |= {t["cell"] - layer for t in schem.trees}
     void = len(schem.palette)
     cells = tuple(
         void if f == "1" and i not in held else c
@@ -428,15 +477,23 @@ def leave_ground(schem: Schematic, flags: str) -> Schematic:
     return replace(schem, palette=(*schem.palette, terrain.VOID), cells=cells)
 
 
-def convert(path, output=None, knowledge=None, ground="auto") -> dict:
+def convert(
+    path, output=None, knowledge=None, ground="auto", trees: str = "grown"
+) -> dict:
     """Convert a schematic file; write the build file when output is given.
 
     ``ground``: "keep" builds the ground the schematic was cut out with too, "leave"
-    leaves it out, "auto" leaves it out when it is a whole hill."""
+    leaves it out, "auto" leaves it out when it is a whole hill.
+    ``trees``: "grown" lists the trees a survival build grows from a sapling, about as
+    they are drawn; "drawn" has every one of them built block by block."""
+    if trees not in TREES:
+        raise ValueError(f"trees must be one of {', '.join(TREES)}")
     schem, blocks_json, renamed = load_schematic(path), None, {}
     if knowledge:
         blocks_json = json.loads((Path(knowledge) / "blocks.json").read_text("utf-8"))
         schem, renamed = upgrade_ids(schem, blocks_json["blocks"])
+    if trees == "grown":
+        schem = with_trees(schem)
     found = None if ground == "keep" else terrain.left_out(schem)
     if found and (ground == "leave" or terrain.is_hill(schem, *found)):
         schem = leave_ground(schem, found[0])

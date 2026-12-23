@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build.rules;
 
 import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
@@ -25,7 +26,7 @@ public final class Gate {
             if (around[i] == null) return GateReason.UNKNOWN;
         }
         boolean touchesSolid = false;
-        for (String s : around) touchesSolid |= States.isSolid(s, facts);
+        for (String s : around) touchesSolid |= holds(state, s, facts);
         if (!touchesSolid) return GateReason.FLOATING;
 
         BlockState target = States.parse(state);
@@ -44,10 +45,15 @@ public final class Gate {
 
         String kind = States.supportKind(target, facts);
         Cell sup = kind == null ? null : States.supportCell(kind, target, pos);
-        if (sup != null && !States.isSolid(world.state(sup), facts)) {
+        if (sup != null && !holds(state, world.state(sup), facts)) {
             return sup.equals(below) ? GateReason.BELOW : GateReason.SUPPORT;
         }
         return null;
+    }
+
+    /** Something to click and to stand on: a solid block, or the piece of the same plant that this one goes on from. */
+    private static boolean holds(String state, String there, BlockFacts facts) {
+        return States.isSolid(there, facts) || there != null && Tend.column(state, there);
     }
 
     private static boolean solidAt(WorldView world, BlockFacts facts, Cell pos, int ax, int ay, int az, int bx, int by, int bz) {

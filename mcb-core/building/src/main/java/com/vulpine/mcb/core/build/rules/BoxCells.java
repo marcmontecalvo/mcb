@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build.rules;
 
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Arrays;
+import java.util.Map;
 
 /**
  * The box of a build file, whose cells are in the file's order (layer by layer from the bottom, then z, then x of the
@@ -43,6 +44,22 @@ final class BoxCells extends TemplateCells {
             here[at / 64] |= 1L << at % 64;
             kind[n++] = box[at];
         }
+    }
+
+    private BoxCells(BoxCells of, char[] kind, String[] states) {
+        super(states);
+        placement = of.placement;
+        sx = of.sx;
+        sz = of.sz;
+        here = of.here;
+        before = of.before;
+        this.kind = kind;
+    }
+
+    @Override
+    TemplateCells with(Map<Cell, String> changed) {
+        char[] now = kind.clone();
+        return new BoxCells(this, now, withStates(changed, (i, k) -> now[i] = (char) k));
     }
 
     /** No cell has {@link Template#AS_IS}: nobody who goes through the states has to know it. */

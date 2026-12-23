@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build.rules;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.ItemKey;
+import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import java.util.Map;
 import java.util.Set;
@@ -23,14 +24,9 @@ public final class Materials {
     private static final Map<String, String> NO_ITEM = Map.of(
         "minecraft:piston_head", "pistons are placed, not built",
         "minecraft:moving_piston", "transient block",
-        "minecraft:fire", "use flint and steel",
-        "minecraft:soul_fire", "use flint and steel on soul sand/soil",
-        "minecraft:nether_portal", "light an obsidian frame",
         "minecraft:end_portal", "no item; unbuildable",
         "minecraft:end_gateway", "no item; unbuildable",
-        "minecraft:bubble_column", "created by soul sand/magma under water",
-        "minecraft:attached_melon_stem", "plant melon seeds and let it grow",
-        "minecraft:attached_pumpkin_stem", "plant pumpkin seeds and let it grow");
+        "minecraft:bubble_column", "created by soul sand/magma under water");
     /** Block id to item id where they differ (used when the pack does not list the block). */
     private static final Map<String, String> ITEM_OF = Map.ofEntries(
         Map.entry("redstone_wire", "redstone"), Map.entry("tripwire", "string"),
@@ -52,7 +48,6 @@ public final class Materials {
         "_door$|^(tall_grass|large_fern|sunflower|lilac|rose_bush|peony|tall_seagrass|pitcher_plant)$");
     private static final Map<String, String> POTTED_PLANT =
         Map.of("azalea_bush", "azalea", "flowering_azalea_bush", "flowering_azalea");
-    private static final Map<String, String> COUNT_PROP = Map.of("sea_pickle", "pickles", "turtle_egg", "eggs", "snow", "layers");
     private static final Map<String, String> HOW = Map.of(
         "farmland", "use hoe on dirt", "dirt_path", "use shovel on grass_block or dirt");
 
@@ -73,6 +68,17 @@ public final class Materials {
         LinkedHashMap<String, Integer> items = new LinkedHashMap<>();
         if (States.AIR.contains(name)) return new StateMaterials(items, null);
         if (NO_ITEM.containsKey(name)) return flagged(items, NO_ITEM.get(name));
+        Tend.Next first = Tend.next(s, States.parse(BlockState.AIR), true);
+        if (first != null) {
+            if (first.act() != Tend.Act.PUT) return new StateMaterials(items, null); // struck, or the upper half of a plant
+            String put = States.parse(first.what()).name();
+            String item = itemFor(put, put.substring(put.indexOf(':') + 1), facts);
+            if (item == null) return flagged(items, "no item for this block");
+            items.put(item, 1);
+            // more of the same is that item, whatever the block is called
+            Tend.extra(state).forEach((more, n) -> items.merge(more.equals(put) ? item : more, n, Integer::sum));
+            return new StateMaterials(items, null);
+        }
         if (shortName.equals("water") || shortName.equals("lava")) { // only source blocks hold a bucket
             if (s.properties().getOrDefault("level", "0").equals("0")) items.put("minecraft:" + ITEM_OF.get(shortName), 1);
             return new StateMaterials(items, null);
@@ -95,10 +101,6 @@ public final class Materials {
         int count = 1;
         if ("double".equals(s.property("type")) && shortName.endsWith("_slab")) {
             count = 2;
-        } else if (shortName.endsWith("candle")) {
-            count = Integer.parseInt(s.properties().getOrDefault("candles", "1"));
-        } else if (COUNT_PROP.containsKey(shortName)) {
-            count = Integer.parseInt(s.properties().getOrDefault(COUNT_PROP.get(shortName), "1"));
         }
         items.merge(item, count, Integer::sum);
         return new StateMaterials(items, flag);
@@ -139,6 +141,8 @@ public final class Materials {
     /** What a build uses on this cell: its {@link #cost}, and for a wet one the buckets, the empty one that fetches more water too. */
     public static Set<String> uses(String state, BlockFacts facts) {
         Set<String> out = new TreeSet<>(cost(state, facts).keySet());
+        String tool = Tend.tool(state);
+        if (tool != null && !tool.startsWith("#")) out.add(tool);
         if (States.isWet(state)) {
             String full = States.bucketFor(state);
             out.add(full);

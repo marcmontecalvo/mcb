@@ -76,7 +76,9 @@ The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the surv
   grew further than drawn, and nether wart of any age all count as done. So does a vine with one of its drawn sides.
 - **Grass under a floor may be dirt**, and dirt in the open may be grass: the game makes it so (`Turf`).
 - The upper half of a door goes by its lower half. Old schematics name it wrongly.
-- Half a tall plant in the plan becomes the short plant or nothing (`Halves`).
+- Half a tall plant in the plan becomes the short plant or nothing (`Halves`), and a vine that nothing holds is left out: it
+  grows down from the one above (`HangingVines`).
+- Trees are built as drawn, block by block. The survival builder grows them ([BUILDING.md](BUILDING.md#fire-portals-candles-and-plants)).
 - Water plants and live coral go into water that is poured first ([below](#water-and-lava)).
 
 ## Water and lava
@@ -112,8 +114,8 @@ A build file carries these ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)
 ## After a restart
 
 As the survival build ([BUILDING.md](BUILDING.md#after-a-restart)), with `survives_restart: true` in the request. The record holds
-the cells outside the build to put back, what was filled, written and put up once (`Contents.save`), where the bodies started from and
-the counts. It names no body, so another crew can go on with it. A bot that comes back with `keep_state` is in creative again if it left in creative. A fire that had burnt out may be lit once more.
+the cells outside the build to put back, what was filled, written and put up once (`Contents.save`), the fires that were lit, where the bodies started from and
+the counts. It names no body, so another crew can go on with it. A bot that comes back with `keep_state` is in creative again if it left in creative. A fire that was lit and has burnt out is not lit again.
 
 ## Running one
 

@@ -23,7 +23,7 @@ final class Lights {
     private final Map<Cell, String> targets;
     private final WorldView view;
     private final Map<Cell, Optional<PortalFrame>> frames = new HashMap<>();
-    private final Set<Cell> struck = new HashSet<>();
+    private final Set<Cell> lit = new HashSet<>();
 
     Lights(Map<Cell, String> targets, WorldView view) {
         this.targets = targets;
@@ -41,13 +41,24 @@ final class Lights {
         return want != null && (Tend.struck(BlockState.parse(want)) || away(want));
     }
 
-    void struck(Cell cell) {
-        struck.add(cell);
+    /** The cell changed: a fire that burns where one is asked for has been lit, whatever becomes of it. */
+    void saw(Cell cell, String now) {
+        String want = targets.get(cell);
+        if (want != null && fire(want) && now != null && BlockState.name(now).equals(BlockState.name(want))) lit.add(cell);
+    }
+
+    void lit(Cell cell) {
+        lit.add(cell);
+    }
+
+    /** The fires that were lit: for the saved job. */
+    Set<Cell> lit() {
+        return lit;
     }
 
     /** A fire that was lit and has gone out. */
     boolean burnt(Cell cell, String want, String have) {
-        return struck.contains(cell) && BlockState.isAir(have) && fire(want);
+        return lit.contains(cell) && BlockState.isAir(have) && fire(want);
     }
 
     private static boolean fire(String want) {
@@ -57,7 +68,7 @@ final class Lights {
     /** Why the cell is not lit now; null when it can be. */
     String waitsFor(Cell cell, Collection<Cell> pending) {
         if (pending.stream().anyMatch(c -> !last(c))) return "lit_last";
-        if (fire(targets.get(cell))) return BlockState.isAir(view.state(cell.offset(0, -1, 0))) ? "no_support" : null;
+        if (fire(targets.get(cell))) return Tend.burns(targets.get(cell), view.state(cell.offset(0, -1, 0))) ? null : "no_support";
         Optional<PortalFrame> frame = frame(cell);
         if (frame.isEmpty() || !frame.get().border().stream().allMatch(c -> PortalFrame.obsidian(view.state(c)))) return "no_portal_frame";
         return frame.get().strike().equals(cell) ? null : "portal_not_open";

@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.job.CellLists;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.sim.ReachRules;
 import com.vulpine.mcb.core.sim.SimBody;
@@ -302,5 +303,57 @@ class ResumeSimTest {
             String why = org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class, () -> b.job.goOn(wrong)).getMessage();
             assertTrue(why.startsWith("bad_saved: "), why);
         }
+    }
+
+    // ---- fires and plants ----
+
+    /** Both fires stand on stone and go out by themselves: the one that was lit before the restart is not lit again after it. */
+    @Test
+    void aFireThatWasLitAndWentOutIsNotLitAgain() {
+        List<Cell> fires = List.of(new Cell(0, 66, 0), new Cell(4, 66, 0));
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (Cell c : fires) {
+            cells.put(c.offset(0, -1, 0), STONE);
+            cells.put(c, "minecraft:fire[age=0]");
+        }
+        world.putContainer(CHEST, "minecraft:chest", Map.of(STONE, 2, "minecraft:flint_and_steel", 1));
+        Map<Cell, Integer> lit = new HashMap<>();
+        world.listen((c, before, after) -> {
+            if (after.startsWith("minecraft:fire")) lit.merge(c, 1, Integer::sum);
+        });
+        SimBuild b = start(BuildRig.template(cells), List.of(CHEST), 1);
+        for (int left = fires.size(); left > 0; left--) {
+            b.run(job -> fires.stream().anyMatch(c -> world.state(c).startsWith("minecraft:fire")) || job.status().terminal(), 4000);
+            for (Cell c : fires) if (world.state(c).startsWith("minecraft:fire")) world.set(c, "minecraft:air");
+            b.run(3);
+            b = restart(b, BuildRig.template(cells), List.of(CHEST));
+        }
+        b.run(4000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(Map.of(fires.get(0), 1, fires.get(1), 1), lit);
+    }
+
+    /** A sapling with stone over it: once forty bone meal did nothing, a resumed job spends no more on it. */
+    @Test
+    void aPlantThatNothingHelpedGetsNoMoreBoneMeal() {
+        String meal = "minecraft:bone_meal";
+        Map<Cell, String> cells = new LinkedHashMap<>(Map.of(new Cell(0, 65, 0), "minecraft:oak_sapling[grown=true]", new Cell(0, 67, 0), STONE,
+            new Cell(1, 65, 0), STONE, new Cell(1, 66, 0), STONE, new Cell(1, 67, 0), STONE));
+        world.set(new Cell(0, 64, 0), DIRT);
+        world.putContainer(CHEST, "minecraft:chest", Map.of(STONE, 4, "minecraft:oak_sapling", 1, meal, 128));
+        Template t = BuildRig.template(cells);
+        SimBuild b = start(t, List.of(CHEST), 1);
+        SimBuild first = b;
+        b.run(job -> CellLists.list(first.job.saved().orElseThrow().progress().get("barren"), "barren").size() > 0, 8000);
+        int held = all(b, meal);
+        b = restart(b, t, List.of(CHEST));
+        b.run(8000);
+        assertEquals(JobStatus.FAILED, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("barren", ((Map<?, ?>) ((List<?>) b.job.snapshot().get("not_tended")).getFirst()).get("reason"));
+        assertEquals(held, all(b, meal));
+    }
+
+    private int all(SimBuild b, String item) {
+        return world.container(CHEST).orElseThrow().count(item) + b.sim.bodies().stream().mapToInt(x -> x.inventory().counts().getOrDefault(item, 0)).sum();
     }
 }

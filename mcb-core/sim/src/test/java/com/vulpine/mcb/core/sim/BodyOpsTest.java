@@ -381,9 +381,7 @@ class BodyOpsTest {
         assertEquals("false", com.vulpine.mcb.core.world.BlockState.property(sim.world().state(c(2, 1, 1)), "open"));
         sim.world().set(c(2, 1, 2), DIRT);
         failed(b.useBlock(c(2, 1, 2), null), "not_usable");
-        Action bone = b.useBlock(c(2, 1, 2), "minecraft:bone_meal");
-        done(bone);
-        assertTrue(bone.detail().contains("not modelled"), bone.detail());
+        failed(b.useBlock(c(2, 1, 2), "minecraft:bone_meal"), "no_effect");
         assertEquals(DIRT, sim.world().state(c(2, 1, 2)));
         failed(b.useBlock(c(2, 1, 2), "minecraft:flint_and_steel"), "missing_item");
         sim.world().set(c(30, 1, 2), DIRT);

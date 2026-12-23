@@ -1890,6 +1890,14 @@ work ([#109](https://github.com/marcmontecalvo/mcb/issues/109)). It goes up last
 recorded and left: the game draws it at random, and knocking it down until it fits is a loop. A cart seen on its rail
 is done, since it may roll away. A lid, a lit furnace or a hopper's redstone beside a cell is no reason to try again what failed there.
 
+### Trees are grown, about as they are drawn (December 23)
+
+Marc: a tree in a schematic need not match, broad strokes do, and it may depend on the build. So the choice is made per build, when
+its schematic is imported: by default (`--trees grown`) the converter lists the trees that look like the game's own and the survival
+crew grows each from a sapling with bone meal ([#108](https://github.com/marcmontecalvo/mcb/issues/108)); `--trees drawn` has every log and leaf copied.
+The blocks in the file stay as drawn either way. The creative builder always copies: for it that is quicker than growing. A
+tree somebody shaped by hand is always copied. What nobody sees of a plant (its age, which piece is the tip) never makes it wrong.
+
 ### A team's rules run in the Java fight, spread out by default (December 23)
 
 The squad's rules are back, in `Squad` ([#88](https://github.com/marcmontecalvo/mcb/issues/88)). Three things differ from the Python version because its own raids

@@ -118,7 +118,11 @@ final class LocalOrder {
             case BREAK -> {
                 if (c.equals(stand.offset(0, -1, 0))) return false; // the body would drop into the hole
             }
-            case USE, FILL -> { }
+            case USE -> {
+                // nobody lights the fire it stands in, or the portal
+                if (t.strikes() && (crew.burns(stand) || crew.burns(stand.offset(0, 1, 0)))) return false;
+            }
+            case FILL -> { }
         }
         return layerOk(work, t);
     }

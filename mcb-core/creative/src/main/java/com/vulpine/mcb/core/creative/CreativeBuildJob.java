@@ -14,6 +14,7 @@ import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.tend.Halves;
+import com.vulpine.mcb.core.tend.HangingVines;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -234,7 +235,7 @@ public final class CreativeBuildJob implements Job {
         this.shapes = shapes;
         this.table = table;
         this.world = new ReachWorld(view, shapes, table);
-        this.targets = Halves.mend(targets); // as they are: a large template's cells are not copied
+        this.targets = HangingVines.leaveOut(Halves.mend(targets)); // as they are: a large template's cells are not copied
         this.lights = new Lights(this.targets, view);
         this.basins = new Basins(this.targets, view, table);
         this.fittings = new Fittings(data, this.targets, view, table, entities);
@@ -248,7 +249,7 @@ public final class CreativeBuildJob implements Job {
 
     /**
      * How far the build is, but for what the world shows: the cells outside it to put back, what was filled and
-     * put up once ({@link Fittings}), where the bodies started from and the counts. It is about the build and names no body:
+     * put up once ({@link Fittings}), the fires that were lit (they may have gone out), where the bodies started from and the counts. It is about the build and names no body:
      * another crew can go on with it ({@link #goOn}).
      */
     @Override
@@ -263,6 +264,7 @@ public final class CreativeBuildJob implements Job {
         starts.addAll(homes);
         out.put("homes", CellLists.flat(starts));
         out.put("contents", fittings.save());
+        out.put("lit", CellLists.flat(lights.lit()));
         out.put("placed", placed);
         out.put("elapsed", ticks);
         return Optional.of(new Saved(box, out));
@@ -279,6 +281,7 @@ public final class CreativeBuildJob implements Job {
         if (progress.get("contents") != null) {
             fittings.restore(CellLists.map(progress.get("contents"), "contents"));
         }
+        CellLists.cells(progress.get("lit"), "lit").forEach(lights::lit);
         placed = CellLists.whole(progress.get("placed"), "placed");
         ticks = CellLists.number(progress.get("elapsed"), "elapsed");
     }
@@ -372,6 +375,7 @@ public final class CreativeBuildJob implements Job {
             dirty.add(cell);
             progress.changed(cell);
             version++;
+            lights.saw(cell, after);
             forgive(cell);
             for (Face face : Face.values()) {
                 forgive(face.step(cell));
@@ -549,9 +553,7 @@ public final class CreativeBuildJob implements Job {
             blocked.clear();
             closing = false;
             clearOut = false;
-            if (Step.strikes(done.step, done.before)) {
-                lights.struck(done.cell);
-            } else if (done.step.kind() == Step.Kind.USE && !done.before.equals(view.state(done.cell))) {
+            if (done.step.kind() == Step.Kind.USE && !Step.strikes(done.step, done.before) && !done.before.equals(view.state(done.cell))) {
                 tries.merge(done.cell, -1, Integer::sum); // a plant that grew, one more candle: getting there
             }
             if (done.step.kind() == Step.Kind.PLACE && targets.containsKey(done.cell)) {

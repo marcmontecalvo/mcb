@@ -111,6 +111,7 @@ class MansionTemplateTest {
         b.add("b0", new Cell(-4, 63, -4), Map.of());
         b.start();
         assertEquals(JobStatus.RUNNING, b.job.status());
-        assertEquals(81_985, b.job.snapshot().get("total"));
+        // less 196 logs and leaves of the four trees that are grown, and four upper halves of plants cut in two
+        assertEquals(81_985 - 196 - 4, b.job.snapshot().get("total"));
     }
 }
