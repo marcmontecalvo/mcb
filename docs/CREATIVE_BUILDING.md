@@ -20,6 +20,7 @@ One body builds; another that joined takes over when it leaves. Each tick the bo
 | `Hands` | can this step be done from this spot |
 | `Exits` | is a spot open to the outside |
 | `Detour` | temporary filler to place against, and digging in and repairing |
+| `Lights` | fires and portals: when they are lit, and keeping the body out of them |
 | `CreativeBuildJob` | the job itself |
 
 ## When a cell cannot be worked yet
@@ -32,6 +33,20 @@ One body builds; another that joined takes over when it leaves. Each tick the bo
 - **A door's hinge** is decided by the full blocks beside it, and by the click only when both sides are even
   (`DoorHinge`). A door waits until the walls allow the side it names.
 - A cell that still cannot be done is reported in `failed` with its reason, and the rest is finished.
+
+## Blocks that no click makes
+
+The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the survival builder uses too:
+
+- **Stacked:** candles, sea pickles, turtle eggs, snow layers and petals go in one, then more is used on them.
+- **Lit:** candles with flint and steel. A campfire that should be out gets a shovel.
+- **Grown:** crops, stems, berries and tall seagrass with bone meal. Tall grass is placed whole.
+- **Fires and portals** are lit when everything else is done. A portal needs its whole obsidian frame, or the cell is
+  reported as `no_portal_frame`. A fire is lit once, whether it keeps burning or not.
+- **Roughly right is right.** An age nobody can see (cactus, cane, vines, kelp), which piece of a vine is its tip, a crop that
+  grew further than drawn, and nether wart of any age all count as done. So does a vine with one of its drawn sides.
+- Half a tall plant in the plan becomes the short plant or nothing (`Halves`).
+- Water plants need water that is there already: this builder pours none (`needs_water`).
 
 ## Running one
 

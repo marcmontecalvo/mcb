@@ -88,6 +88,12 @@ public final class PlacementLogicTest {
         check(PlacementLogic.scaffoldRun(k -> k <= 3) == 3, "run of three");
         check(PlacementLogic.scaffoldRun(k -> true) == 7, "the item walks 7 cells at most");
         check(PlacementLogic.scaffoldRun(k -> k != 2) == 1, "a gap ends the run");
+        // Plants and candles: what nobody sees of them does not make a placement wrong.
+        check(PlacementLogic.matches(PlacementLogic.parse("minecraft:kelp"), PlacementLogic.parse("minecraft:kelp[age=17]")), "a random age is right");
+        check(PlacementLogic.matches(PlacementLogic.parse("minecraft:vine[north=true]"),
+                PlacementLogic.parse("minecraft:vine[east=false,north=true,south=false,up=true,west=false]")), "one side of a vine");
+        check(!PlacementLogic.matches(PlacementLogic.parse("minecraft:red_candle[candles=2,lit=false]"),
+                PlacementLogic.parse("minecraft:red_candle[candles=1,lit=false,waterlogged=false]")), "one candle is not two");
         System.out.println("PlacementLogicTest ok");
     }
 }

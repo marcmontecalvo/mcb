@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Predicate;
 
 /** The cells still to be worked with the step each needs, by layer: what is to go from the top down, then the blocks from the bottom up. */
 final class Layers {
@@ -29,9 +30,15 @@ final class Layers {
         }
     }
 
+    private final Predicate<Cell> last;
     private final Map<Cell, Step> steps = new HashMap<>();
     private final TreeMap<Integer, Set<Cell>> layers = new TreeMap<>();
     private final Map<Plot, TreeMap<Integer, Set<Cell>>> plots = new HashMap<>();
+
+    /** {@code last}: the cells that come after everything else, whatever their layer. */
+    Layers(Predicate<Cell> last) {
+        this.last = last;
+    }
 
     void put(Cell cell, Step step) {
         remove(cell);
@@ -52,11 +59,11 @@ final class Layers {
         }
     }
 
-    private static void add(TreeMap<Integer, Set<Cell>> to, Cell cell, Step step) {
+    private void add(TreeMap<Integer, Set<Cell>> to, Cell cell, Step step) {
         to.computeIfAbsent(layer(cell, step), y -> new LinkedHashSet<>()).add(cell);
     }
 
-    private static void take(TreeMap<Integer, Set<Cell>> from, Cell cell, Step step) {
+    private void take(TreeMap<Integer, Set<Cell>> from, Cell cell, Step step) {
         Set<Cell> layer = from.get(layer(cell, step));
         layer.remove(cell);
         if (layer.isEmpty()) {
@@ -64,8 +71,8 @@ final class Layers {
         }
     }
 
-    private static int layer(Cell cell, Step step) {
-        return step.kind() == Step.Kind.BREAK ? BREAKS - cell.y() : cell.y();
+    private int layer(Cell cell, Step step) {
+        return step.kind() == Step.Kind.BREAK ? BREAKS - cell.y() : last.test(cell) ? Integer.MAX_VALUE : cell.y();
     }
 
     Step get(Cell cell) {

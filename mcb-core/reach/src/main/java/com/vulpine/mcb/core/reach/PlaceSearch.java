@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.reach;
 
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
@@ -49,13 +50,14 @@ final class PlaceSearch {
         if (isDoubleSlab(wanted)) return doubleSlab(eye, target, wanted, occupant, allowed);
         if (!world.blocks().replaceable(occupant)) return Verdict.no("occupied");
         if (BlockState.isAir(state)) return scoop(eye, target);
-        if (world.blocks().liquid(state)) return pour(eye, target, occupant, allowed);
+        // a light is struck as a bucket is poured: on any face toward the cell
+        if (world.blocks().liquid(state) || Tend.struck(wanted)) return pour(eye, target, state, occupant, allowed);
         if (world.blocks().item(state) == null) return Verdict.no("unplaceable");
         boolean scaffolding = wanted.name().equals(ItemIds.SCAFFOLDING);
         // BodyBuild punches out a dry, instantly broken occupant (grass, flowers) first: it hides nothing.
         ReachWorld sight = world.blocks().sweptOnPlace(occupant) ? world.with(Map.of(target, AIR)) : world;
         boolean[] unknown = {false};
-        List<Source> sources = sources(sight, target, scaffolding, allowed, unknown);
+        List<Source> sources = sources(sight, target, state, allowed, unknown);
         if (takesClicks(sight, target, state) && (allowed.isEmpty() || allowed.contains(target))) sources.add(new Source(target, List.of(Face.values())));
         if (sources.isEmpty()) return Verdict.no(unknown[0] ? "unknown" : "no_support_face");
         switch (Attach.fits(sight, target, state)) {
@@ -75,10 +77,10 @@ final class PlaceSearch {
      * A full bucket emptied into the cell: any face toward it will do. It is used sneaking, which pours past a dry
      * stair or slab instead of into it (BucketItem.emptyContents).
      */
-    private Verdict pour(Vec eye, Cell target, String occupant, Set<Cell> allowed) {
+    private Verdict pour(Vec eye, Cell target, String state, String occupant, Set<Cell> allowed) {
         boolean[] unknown = {false};
         ReachWorld sight = world.blocks().sweptOnPlace(occupant) ? world.with(Map.of(target, AIR)) : world;
-        List<Source> sources = sources(sight, target, false, allowed, unknown);
+        List<Source> sources = sources(sight, target, state, allowed, unknown);
         if (sources.isEmpty()) return Verdict.no(unknown[0] ? "unknown" : "no_support_face");
         Scan scan = scan(sight, eye, false, sources, new boolean[] {true}, (source, face, hit, sneak) -> true);
         return outcome(scan, unknown[0]);
@@ -91,7 +93,7 @@ final class PlaceSearch {
         BlockState wanted = BlockState.parse(state);
         boolean scaffolding = wanted.name().equals(ItemIds.SCAFFOLDING);
         ReachWorld sight = world.blocks().sweptOnPlace(occupant) ? world.with(Map.of(target, AIR)) : world;
-        List<Source> sources = sources(sight, target, scaffolding, Set.of(), new boolean[1]);
+        List<Source> sources = sources(sight, target, state, Set.of(), new boolean[1]);
         if (takesClicks(sight, target, state)) sources.add(new Source(target, List.of(Face.values())));
         boolean[] sneaks = scaffolding || ClickRules.freeHanging(wanted) ? new boolean[] {true, false} : new boolean[] {true};
         Accept accepts = (source, face, hit, sneak) -> lands(sight, source, face, sneak, scaffolding, target)
@@ -161,10 +163,12 @@ final class PlaceSearch {
 
     /**
      * A neighbour is clickable when it is not replaceable and has collision; scaffolding has none
-     * from the side yet is clicked like any block. For scaffolding the column below and the runs
-     * beside the cell are sources too (a body on a tower sees only their top or side).
+     * from the side yet is clicked like any block, and so has a plant that {@code state} goes on from.
+     * For scaffolding the column below and the runs beside the cell are sources too (a body on a tower
+     * sees only their top or side).
      */
-    private List<Source> sources(ReachWorld sight, Cell target, boolean scaffolding, Set<Cell> allowed, boolean[] unknown) {
+    private List<Source> sources(ReachWorld sight, Cell target, String state, Set<Cell> allowed, boolean[] unknown) {
+        boolean scaffolding = isScaffolding(state);
         var out = new ArrayList<Source>();
         for (Face d : PLACE_ORDER) {
             Cell n = d.step(target);
@@ -172,7 +176,7 @@ final class PlaceSearch {
             String s = sight.state(n);
             if (s == null) { unknown[0] = true; continue; }
             if (world.blocks().replaceable(s)) continue;
-            if (sight.shapes().collision(s).isEmpty() && !isScaffolding(s)) continue;
+            if (sight.shapes().collision(s).isEmpty() && !isScaffolding(s) && !Tend.column(state, s)) continue;
             out.add(new Source(n, List.of(d.opposite())));
         }
         if (!scaffolding) return out;

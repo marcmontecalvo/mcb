@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;
+import com.vulpine.mcb.core.tend.Halves;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -137,7 +138,7 @@ public final class CreativeBuildJob implements Job {
     private record Split(long tick, Map<String, List<Cell>> pieces) {
     }
 
-    private record Act(Cell cell, Step step, Cell stand, Action action) {
+    private record Act(Cell cell, Step step, Cell stand, Action action, String before) {
     }
 
     /** One stuck cell with the blocks changed for it until it is done. */
@@ -174,7 +175,7 @@ public final class CreativeBuildJob implements Job {
     private Worker first;
     private Look look;
 
-    private final Layers pending = new Layers();
+    private final Layers pending;
     private final Set<Cell> dirty = new LinkedHashSet<>();
     private final Set<Cell> unloaded = new HashSet<>();
     private final Map<Cell, String> failed = new LinkedHashMap<>();
@@ -193,6 +194,7 @@ public final class CreativeBuildJob implements Job {
     /** When a cell no way could be dug to may be looked at again. */
     private final Map<Cell, Long> digAgain = new HashMap<>();
     private final Map<Cell, Integer> blocked = new HashMap<>();
+    private final Lights lights;
     private int placed;
     private final Progress progress;
     /** Someone waits for the others to be out of the building. */
@@ -213,7 +215,9 @@ public final class CreativeBuildJob implements Job {
         this.shapes = shapes;
         this.table = table;
         this.world = new ReachWorld(view, shapes, table);
-        this.targets = new LinkedHashMap<>(targets);
+        this.targets = new LinkedHashMap<>(Halves.mend(targets));
+        this.lights = new Lights(this.targets, view);
+        this.pending = new Layers(lights::last);
         this.box = Box.around(this.targets.keySet());
         this.near = box.grow(AROUND);
         this.wide = Math.max(box.max().x() - box.min().x(), box.max().z() - box.min().z()) >= WIDE;
@@ -470,6 +474,11 @@ public final class CreativeBuildJob implements Job {
             blocked.clear();
             closing = false;
             clearOut = false;
+            if (Step.strikes(done.step, done.before)) {
+                lights.struck(done.cell);
+            } else if (done.step.kind() == Step.Kind.USE && !done.before.equals(view.state(done.cell))) {
+                tries.merge(done.cell, -1, Integer::sum); // a plant that grew, one more candle: getting there
+            }
             if (done.step.kind() == Step.Kind.PLACE && targets.containsKey(done.cell)) {
                 placed++;
             }
@@ -529,7 +538,7 @@ public final class CreativeBuildJob implements Job {
                 progress.mark(cell, Progress.Mark.UNKNOWN);
                 continue;
             }
-            Step step = Step.next(want, have, table);
+            Step step = lights.burnt(cell, want, have) ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
             progress.mark(cell, step.kind() == Step.Kind.DONE ? null
                     : step.kind() == Step.Kind.BREAK && !failed.containsKey(cell) ? Progress.Mark.WRONG
                     : Progress.Mark.MISSING);
@@ -914,13 +923,19 @@ public final class CreativeBuildJob implements Job {
                     return false;
                 }
             }
-            return !traffic.hides(worker.body.id(), eye, cell) && hands.can(step, cell, eye)
-                    && leavesOut(step, cell, stand);
+            return !lights.reaches(cell, stand) && nobodyIn(cell) && !traffic.hides(worker.body.id(), eye, cell)
+                    && hands.can(step, cell, eye) && leavesOut(step, cell, stand);
         }
 
         boolean at(Cell cell, Cell stand) {
             Step step = todo(cell);
-            return !refusedAt(cell, stand) && hands.can(step, cell, stand) && leavesOut(step, cell, stand);
+            return !refusedAt(cell, stand) && !lights.reaches(cell, stand) && nobodyIn(cell) && hands.can(step, cell, stand)
+                    && leavesOut(step, cell, stand);
+        }
+
+        /** Whether nobody else would be in the fire or the portal that is lit there. */
+        private boolean nobodyIn(Cell cell) {
+            return crew.stream().noneMatch(o -> o != worker && lights.reaches(cell, o.body.pose().cell()));
         }
 
         private boolean leavesOut(Step step, Cell cell, Cell stand) {
@@ -1040,13 +1055,14 @@ public final class CreativeBuildJob implements Job {
             return;
         }
         Step step = todo(cell);
+        String before = view.state(cell);
         Body body = worker.body;
         Action action = switch (step.kind()) {
             case BREAK -> body.breakBlock(cell);
             case USE -> body.useBlock(cell, step.what());
             default -> body.placeBlock(cell, step.what());
         };
-        worker.act = new Act(cell, step, stand, action);
+        worker.act = new Act(cell, step, stand, action, before);
         see();
     }
 
@@ -1070,7 +1086,10 @@ public final class CreativeBuildJob implements Job {
     private String waitsFor(Cell cell) {
         Step step = todo(cell);
         if (step.kind() == Step.Kind.WAIT) {
-            return "other_half";
+            return lights.last(cell) ? "portal_not_open" : "other_half";
+        }
+        if (Step.strikes(step, view.state(cell))) {
+            return lights.waitsFor(cell, pending.cells());
         }
         if (step.kind() != Step.Kind.PLACE) {
             return null;
@@ -1265,7 +1284,12 @@ public final class CreativeBuildJob implements Job {
         } else if (closed != null) {
             giveUp(closed, waitsFor(closed) == null ? "unreachable" : "nothing_beside");
         } else {
+            // What is lit last waits for all these, so it still has its turn after them.
+            boolean others = pending.cells().stream().anyMatch(cell -> !lights.last(cell));
             for (Cell cell : List.copyOf(pending.cells())) {
+                if (others && lights.last(cell)) {
+                    continue;
+                }
                 giveUp(cell, waitsFor(cell));
             }
         }

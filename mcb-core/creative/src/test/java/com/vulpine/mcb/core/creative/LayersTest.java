@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 class LayersTest {
     private static final Step PLACE = new Step(Step.Kind.PLACE, "minecraft:stone");
     private static final Step BREAK = new Step(Step.Kind.BREAK, null);
-    private final Layers layers = new Layers();
+    private final Layers layers = new Layers(cell -> cell.y() == 100);
 
     @Test
     void breaksFromTheTopThenBlocksFromTheBottom() {
@@ -24,6 +24,14 @@ class LayersTest {
         layers.put(new Cell(0, 9, 0), BREAK);
         assertEquals(List.of(Set.of(new Cell(0, 9, 0)), Set.of(new Cell(0, 5, 0)), Set.of(new Cell(0, 1, 0)),
                 Set.of(new Cell(0, 2, 0))), List.copyOf(layers.inOrder().values()));
+    }
+
+    @Test
+    void whatComesLastIsAfterTheHighestLayer() {
+        Cell last = new Cell(0, 100, 0);
+        layers.put(last, PLACE);
+        layers.put(new Cell(0, 200, 0), PLACE);
+        assertEquals(Set.of(last), layers.inOrder().lastEntry().getValue());
     }
 
     @Test
