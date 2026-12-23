@@ -137,11 +137,16 @@ blocks are not used for cover (they are 1.5 high and cannot be jumped).
 ## Designing an arena from the dashboard
 
 History tab → **Design an arena**: name, width, depth, height, players per team, mobs, cover
-(`open`, `pillars`, `walls`, `mixed`), floor and wall blocks. `mclab.arena_designer` writes
-`arenas/<name>.json` (`POST /api/arenas`, refuses built-in names and existing files): two teams on
-opposite ends, mob spawn pads down the middle (12+ blocks from every pad), flush lamps lighting
-every floor cell, a north spectator gallery behind glass. The mod's validator still has the last
-word: `mcplay arena plan <name>` lists anything it rejects.
+(`open`, `pillars`, `walls`, `mixed`), floor and wall blocks. The arena server's mod lays it out
+(`arena_plan` of the design `custom`: `CustomSpec` checks the form, `CustomArena` makes the plan): two
+teams on opposite ends, mob spawn pads down the middle (12+ blocks from every pad), flush lamps lighting
+every floor cell, a north spectator gallery behind glass. The same form always gives the same arena.
+The lab (`mclab.arena_design_api`, `POST /api/arenas`) saves the plan as `arenas/<name>.json`; built-in
+names, existing files and a plan the validator refuses are turned down with the reason.
+
+The arena server must be running to design (503 otherwise); the form itself opens without it, since its
+choices and limits are in `arenas/designer/options.json`, written by `:arena:generateArenaPlans`.
+`arena_build {design: "custom", params: {"name": ..., ...}}` builds one without a file.
 
 ## Adding an arena
 

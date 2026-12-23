@@ -15,6 +15,12 @@ import java.util.Set;
 public final class Designs {
     public static final List<String> NAMES = List.of("vault", "duel", "hall", "crossroads", "crash_site", "lagoon");
 
+    /**
+     * The design laid out from the dashboard form's numbers ({@link CustomSpec}). Its parameters name the arena, so it has
+     * no plan of its own and is not in {@link #NAMES}.
+     */
+    public static final String CUSTOM = "custom";
+
     /** Raise it whenever the lobby design changes: a stale lobby is rebuilt on server start. */
     public static final int LOBBY_VERSION = LobbyRoom.VERSION;
 
@@ -24,7 +30,8 @@ public final class Designs {
             "hall", Set.of("pillars_per_row"),
             "crossroads", Set.of(),
             "crash_site", Set.of(),
-            "lagoon", Set.of());
+            "lagoon", Set.of(),
+            CUSTOM, CustomSpec.FIELDS);
 
     private static final Map<String, String> DESCRIPTIONS = Map.of(
             "vault", Vault.DESCRIPTION,
@@ -33,6 +40,7 @@ public final class Designs {
             "crossroads", Crossroads.DESCRIPTION,
             "crash_site", CrashSite.DESCRIPTION,
             "lagoon", Lagoon.DESCRIPTION,
+            CUSTOM, CustomArena.DESCRIPTION,
             "lobby", LobbyRoom.DESCRIPTION);
 
     private Designs() {}
@@ -43,7 +51,7 @@ public final class Designs {
 
     /** The plan of design {@code name} with {@code params} (an empty object for the defaults). */
     public static Plan build(String name, JsonObject params) {
-        if (!NAMES.contains(name)) throw new DesignException("unknown_design", "no arena design named " + name + "; known: " + NAMES);
+        if (!PARAMETERS.containsKey(name)) throw new DesignException("unknown_design", "no arena design named " + name + "; known: " + NAMES);
         JsonObject given = params == null ? new JsonObject() : params;
         for (String key : given.keySet()) {
             if (!PARAMETERS.get(name).contains(key)) throw new DesignException("bad_params", name + " has no parameter " + key);
@@ -59,6 +67,7 @@ public final class Designs {
                 }
                 case "crossroads" -> Crossroads.plan();
                 case "crash_site" -> CrashSite.plan();
+                case CUSTOM -> CustomArena.plan(CustomSpec.of(given));
                 default -> Lagoon.plan();
             };
         } catch (IllegalArgumentException e) {
@@ -77,7 +86,7 @@ public final class Designs {
         }
     }
 
-    /** One line saying what the design is; {@code lobby} is accepted too. */
+    /** One line saying what the design is; {@code lobby} and {@link #CUSTOM} are accepted too. */
     public static String description(String name) {
         String text = DESCRIPTIONS.get(name);
         if (text == null) throw new DesignException("unknown_design", "no arena design named " + name + "; known: " + NAMES);

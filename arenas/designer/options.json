@@ -1,0 +1,68 @@
+{
+  "floors": [
+    "stone_bricks",
+    "polished_andesite",
+    "smooth_stone",
+    "deepslate_bricks",
+    "polished_blackstone_bricks",
+    "quartz_bricks",
+    "cut_sandstone",
+    "nether_bricks",
+    "oak_planks",
+    "spruce_planks",
+    "terracotta"
+  ],
+  "walls": [
+    "stone_bricks",
+    "polished_andesite",
+    "smooth_stone",
+    "deepslate_bricks",
+    "polished_blackstone_bricks",
+    "quartz_bricks",
+    "cut_sandstone",
+    "nether_bricks",
+    "oak_planks",
+    "spruce_planks",
+    "terracotta"
+  ],
+  "covers": [
+    "open",
+    "pillars",
+    "walls",
+    "mixed"
+  ],
+  "limits": {
+    "width": [
+      20,
+      60
+    ],
+    "depth": [
+      16,
+      40
+    ],
+    "height": [
+      11,
+      24
+    ],
+    "per_team": [
+      1,
+      12
+    ],
+    "mobs": [
+      0,
+      60
+    ]
+  },
+  "defaults": {
+    "name": "",
+    "description": "",
+    "width": 36,
+    "depth": 24,
+    "height": 12,
+    "floor": "stone_bricks",
+    "wall": "deepslate_bricks",
+    "cover": "mixed",
+    "per_team": 2,
+    "mobs": 6
+  }
+}
