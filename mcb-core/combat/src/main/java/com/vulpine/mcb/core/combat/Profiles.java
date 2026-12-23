@@ -73,6 +73,21 @@ public final class Profiles {
     /** Melee mobs that hit for about a quarter of a full health bar through iron armour. */
     private static final Set<String> HARD = names("vex wither_skeleton enderman piglin zombified_piglin zoglin");
 
+    /** Movement speed attributes read from the game (an angry enderman's and zombified piglin's include the boost). */
+    private static final Map<String, Double> SPEED = Map.ofEntries(
+            Map.entry(M + "zombie", 0.23), Map.entry(M + "husk", 0.23), Map.entry(M + "drowned", 0.23),
+            Map.entry(M + "zombie_villager", 0.23), Map.entry(M + "zombified_piglin", 0.28), Map.entry(M + "vindicator", 0.35),
+            Map.entry(M + "piglin_brute", 0.35), Map.entry(M + "piglin", 0.35), Map.entry(M + "ravager", 0.3),
+            Map.entry(M + "spider", 0.3), Map.entry(M + "cave_spider", 0.3), Map.entry(M + "hoglin", 0.3),
+            Map.entry(M + "zoglin", 0.3), Map.entry(M + "enderman", 0.45));
+    private static final double DEFAULT_SPEED = 0.25;
+
+    /** How fast a mob closes on foot over flat ground, in blocks per tick. */
+    public static double pace(String type) {
+        double speed = SPEED.getOrDefault(type, DEFAULT_SPEED);
+        return speed * speed / 0.454;
+    }
+
     /** About what one melee hit of this mob costs a body in iron armour on hard; 0 for anything that is not {@link #MELEE}. */
     public static double blow(String type) {
         if (!MELEE.contains(type)) return 0;

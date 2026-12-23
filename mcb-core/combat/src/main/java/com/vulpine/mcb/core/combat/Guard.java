@@ -175,6 +175,8 @@ public final class Guard {
 
     /** Blocks per tick a zombie-speed chaser (vanilla 0.23 attribute, about 4.3 blocks a second) covers. */
     static final double CHASE_PACE = 4.317 / 20.0;
+    /** Ticks to dig a hole three deep and lid it, measured live. */
+    static final double DIG_TICKS = 55.0;
 
     /**
      * A run away: a held ender pearl is thrown when the nearest threat keeps up and the throw gains ground
@@ -207,7 +209,11 @@ public final class Guard {
             String hurt = "hurt, " + near;
             if (ally != null) return GuardAction.of(Kind.REGROUP, hurt + ": staying with " + ally.name(), ally.position(), seen);
             if (base != null) return GuardAction.of(Kind.SHELTER, hurt + ": going home", base, seen);
-            if (s.canBurrow() && (s.night() || s.canHeal())) return GuardAction.of(Kind.BURROW, hurt + ": hiding in a hole", null, seen);
+            if (s.canBurrow() && (s.night() || s.canHeal())) {
+                Threat spoiler = seen.stream().filter(Guard::spoilsDigging).findFirst().orElse(null);
+                if (spoiler == null) return GuardAction.of(Kind.BURROW, hurt + ": hiding in a hole", null, seen);
+                return escape(s, policy, seen, "hurt, " + a(spoiler) + " too close to dig in: running");
+            }
             return escape(s, policy, seen, hurt + " and nowhere to hide: running");
         }
 
@@ -288,6 +294,22 @@ public final class Guard {
     private static String a(Threat t) {
         String n = name(t.type());
         return ("aeiou".indexOf(n.charAt(0)) >= 0 ? "an " : "a ") + n;
+    }
+
+    /**
+     * Whether the foe reaches the body before its hole is dug and lidded, and running helps: a vex flies through the
+     * blocks, so no hole keeps it out, and a walker the body cannot outrun is no worse at the hole than on the run.
+     */
+    static boolean spoilsDigging(Threat t) {
+        if (t.type().equals(M + "vex")) return true;
+        if (!Profiles.MELEE.contains(t.type()) && !t.type().equals(CREEPER)) return false;
+        double pace = Profiles.pace(t.type());
+        return pace < Pursuit.SPRINT_SPEED / 20.0 && t.distance() < digRoom(t.type());
+    }
+
+    /** How far off a walker must be for the body to finish a hole before it arrives. */
+    static double digRoom(String type) {
+        return Profiles.pace(type) * DIG_TICKS + 1.0;
     }
 
     /** Whether the foe is on the body hand to hand, near enough to land its blows while the body aims elsewhere. */

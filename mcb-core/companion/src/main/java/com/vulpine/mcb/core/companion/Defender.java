@@ -548,6 +548,12 @@ public final class Defender {
             turn++;
         }
         pending = null;
+        // cornered and hurt: a hole started late still beats standing in the open
+        if (action.kind() == GuardAction.Kind.ESCAPE && canBurrow()
+                && body.vitals().health() <= around.policy().floorHealth()) {
+            burrow();
+            return;
+        }
         pause(now, DEFEND_WAIT_TICKS);
     }
 

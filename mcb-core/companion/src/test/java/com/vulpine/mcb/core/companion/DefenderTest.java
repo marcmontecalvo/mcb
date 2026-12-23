@@ -343,6 +343,21 @@ class DefenderTest {
     }
 
     @Test
+    void aHurtBodyCorneredWithNoWayOutDigsIn() {
+        Map<Cell, String> cells = new HashMap<>();
+        for (int x = -2; x <= 2; x++) {
+            for (int z = -2; z <= 2; z++) {
+                for (int y = 56; y < 70; y++) cells.put(new Cell(x, y, z), y <= 63 ? M + "dirt" : M + "air");
+            }
+        }
+        world = cells::get;
+        body.vitals(new Vitals(4, 20, 10, 0));
+        body.onCall(call -> call.handle().fail(call.op().equals("escape") ? "cornered" : "blocked", ""));
+        step(action(Kind.ESCAPE, null, null), 50);
+        assertEquals(new Cell(0, 64, 0), defender.burrowFailed(), "it tried to dig: " + ops());
+    }
+
+    @Test
     void aUseThatSucceedsIsTheStep() {
         body.vitals(new Vitals(4, 20, 10, 0)).inventory(new Inventory(Map.of(M + "bread", 3), 30, Map.of(), List.of(new Inventory.Stack(0, M + "bread", 3))));
         body.onCall(settle("eat", h -> h.done("")));
