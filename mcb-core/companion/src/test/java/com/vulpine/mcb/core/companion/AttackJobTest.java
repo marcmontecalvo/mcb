@@ -1059,6 +1059,74 @@ class AttackJobTest {
     }
 
     @Test
+    void aBodyThatWouldNotSurviveTheFallFromTheCageShootsTheDragonInsteadOfClimbing() {
+        bot.vitals(new Vitals(8, 20, 20, 0));
+        assertEquals(List.of("shoot d1"), openTheCage(cagedCrystal(climber()), true));
+    }
+
+    @Test
+    void aHurtClimberEatsFirstAndThenClimbs() {
+        Map<String, Object> payload = cagedCrystal(new Inventory(Map.of(SWORD, 1, BOW, 1, ARROW, 64, PICK, 1, COBBLE, 64,
+            M + "cooked_beef", 8), 20, Map.of(), List.of(new Inventory.Stack(0, SWORD, 1), new Inventory.Stack(1, BOW, 1),
+            new Inventory.Stack(2, ARROW, 64), new Inventory.Stack(3, PICK, 1), new Inventory.Stack(4, COBBLE, 64),
+            new Inventory.Stack(5, M + "cooked_beef", 8))));
+        bot.vitals(new Vitals(8, 20, 10, 0));
+        List<String> ops = new ArrayList<>();
+        bot.onCall(call -> {
+            ops.add(call.op());
+            if (call.op().equals("eat")) bot.vitals(new Vitals(20, 20, 20, 5));
+            if (!call.op().equals("goTo")) call.handle().done("");
+        });
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 200 && !ops.contains("goTo"); i++) rig.tick();
+        assertEquals(List.of("eat", "goTo"), ops);
+    }
+
+    @Test
+    void aClimbTheBodyWasNotReadyForDoesNotCountAgainstTheCage() {
+        Map<String, Object> payload = cagedCrystal(climber());
+        int[] climbs = {0};
+        bot.onCall(call -> {
+            if (call.op().equals("goTo") && ++climbs[0] <= 3) call.handle().fail("cancelled", "settling");
+        });
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 200; i++) rig.tick();
+        assertEquals(4, climbs[0]);
+        assertTrue(orders().isEmpty(), "the cage is still being climbed to");
+    }
+
+    @Test
+    void aDragonThatPerchesWhileTheBodyIsAtACageWaitsUntilItsCrystalIsShot() {
+        Map<String, Object> payload = cagedCrystal(climber());
+        List<String> ops = new ArrayList<>();
+        bot.onCall(call -> {
+            ActionHandle h = call.handle();
+            if (call.op().equals("goTo") && call.args().getFirst() instanceof Goal.StandOn up) {
+                ops.add("climb");
+                Cell to = up.cells().first();
+                bot.pose(new Pose(to.x() + 0.5, to.y(), to.z() + 0.5, 0, 0, true));
+                rig.seen.removeIf(e -> e.uuid().equals("d1"));
+                rig.seen.add(perched(3));
+                h.done("arrived");
+            } else if (call.op().equals("breakBlock")) {
+                ops.add("break");
+                rig.world.set((Cell) call.args().getFirst(), M + "air");
+                h.done("");
+            } else {
+                ops.add(call.op());
+                if (!call.op().equals("goTo")) return;
+                Cell to = ((Goal.Near) call.args().getFirst()).centre();
+                bot.pose(new Pose(to.x() + 0.5, 64, to.z() + 0.5, 0, 0, true));
+                h.done("arrived");
+            }
+        });
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals(List.of("climb", "break", "break", "break", "goTo", "fight"), ops);
+        assertEquals("caged", orders().getFirst().entity());
+    }
+
+    @Test
     void withoutAPickaxeOrBlocksTheCrystalBehindBarsIsLeftAloneAndNoArrowIsWasted() {
         assertEquals(List.of("shoot d1"), openTheCage(cagedCrystal(bowAndSword()), true));
     }
@@ -1102,6 +1170,67 @@ class AttackJobTest {
         run(payload);
         assertEquals(SWORD, orders().getFirst().weapon());
         assertEquals(Style.MELEE, orders().getFirst().tactic().style());
+    }
+
+    private static Entity perched(double x) {
+        return new Entity("d1", M + "ender_dragon", x, 64, 0.5, 0.6, 1.8, null, false, false, Set.of(Entity.PERCHED), null,
+            Armor.NONE, 1.0);
+    }
+
+    @Test
+    void aPerchedDragonFarOffIsWalkedToTheReachOfItsHeadAndNoPearlIsThrownAtIt() {
+        Map<String, Object> payload = dragonOrder(45);
+        bot.inventory(new Inventory(Map.of(SWORD, 1, BOW, 1, ARROW, 64, PEARL, 8), 20, Map.of(), List.of(
+            new Inventory.Stack(0, SWORD, 1), new Inventory.Stack(1, BOW, 1), new Inventory.Stack(2, ARROW, 64),
+            new Inventory.Stack(3, PEARL, 8))));
+        rig.seen.clear();
+        rig.seen.add(perched(45));
+        bot.onCall(call -> { });
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 5; i++) rig.tick();
+        assertTrue(pearlHops().isEmpty(), "a pearl lands inside it");
+        assertEquals(BossPlan.PERCH_REACH, walked().getFirst().radius(), "its head and wings throw back whoever walks into it");
+    }
+
+    @Test
+    void thePerchedDragonTheSwordCannotReachIsNotWalkedInto() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.clear();
+        rig.seen.add(perched(14));
+        fights.clear();
+        fights.add(fail("unreachable", 0, 47));
+        fights.add(kill());
+        run(payload);
+        assertEquals(BossPlan.PERCH_REACH, walked().getFirst().radius());
+    }
+
+    @Test
+    void theWalkToAPerchedDragonStopsWhenItTakesOff() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.clear();
+        rig.seen.add(perched(45));
+        bot.onCall(call -> { });
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 20; i++) rig.tick();
+        assertEquals(1, walked().size());
+        assertTrue(orders().isEmpty());
+        rig.seen.clear();
+        rig.seen.add(hurt("d1", M + "ender_dragon", 45, 1.0));
+        for (int i = 0; i < 20; i++) rig.tick();
+        assertEquals(Style.SNIPE, orders().getFirst().tactic().style(), "it is shot again, not walked after");
+    }
+
+    @Test
+    void theWalkToAPerchedDragonStopsWhenTheBodyIsHurtOnTheWay() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.clear();
+        rig.seen.add(perched(45));
+        bot.onCall(call -> { });
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 20; i++) rig.tick();
+        bot.vitals(new Vitals(6, 20, 20, 0));
+        for (int i = 0; i < 20; i++) rig.tick();
+        assertEquals("recovering", rig.state().get("stage"));
     }
 
     @Test

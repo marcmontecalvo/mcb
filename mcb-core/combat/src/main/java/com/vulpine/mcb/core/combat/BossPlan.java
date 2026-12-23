@@ -38,6 +38,11 @@ public final class BossPlan {
     /** The least and the most a stand lies back from the crystal along the ground. */
     private static final double CRYSTAL_BACK_MIN = 20.0;
     private static final double CRYSTAL_BACK_MAX = 50.0;
+    /**
+     * How near a perched dragon's middle the body walks: the head reaches out some 7 blocks and hurts whoever touches it,
+     * and the wings throw back whoever comes closer. From here the sword meets the head.
+     */
+    public static final int PERCH_REACH = 10;
     /** An end crystal explodes with power 6 when it is shot: it hurts out to 12 blocks, and a margin for the body's step. */
     private static final double CRYSTAL_BLAST = 14.0;
     /** How far from a crystal beside it the body walks before shooting: the walk may stop short and still be clear. */
