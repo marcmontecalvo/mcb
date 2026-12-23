@@ -6,12 +6,9 @@ import java.util.Arrays;
 /**
  * The box of a build file, whose cells are in the file's order (layer by layer from the bottom, then z, then x of the
  * source), so where a cell goes in the world and which number a place in the world has are both worked out. The cells
- * the file leaves as they are ({@link #AS_IS}) are not the template's and have no number.
+ * the file leaves as they are ({@link Template#AS_IS}) are not the template's and have no number.
  */
 final class BoxCells extends TemplateCells {
-    /** The game's own block for "whatever is there stays". */
-    static final String AS_IS = "minecraft:structure_void";
-
     private final Placement placement;
     private final int sx, sz;
     /** Per cell, two bytes: its place in the file's palette. */
@@ -27,7 +24,7 @@ final class BoxCells extends TemplateCells {
         this.sx = placement.sx();
         this.sz = placement.sz();
         boolean[] asIs = new boolean[states.length];
-        for (int k = 0; k < asIs.length; k++) asIs[k] = states[k].equals(AS_IS);
+        for (int k = 0; k < asIs.length; k++) asIs[k] = states[k].equals(Template.AS_IS);
         int left = 0;
         for (char k : box) if (asIs[k]) left++;
         if (left == 0) {
@@ -48,9 +45,9 @@ final class BoxCells extends TemplateCells {
         }
     }
 
-    /** No cell has {@link #AS_IS}: nobody who goes through the states has to know it. */
+    /** No cell has {@link Template#AS_IS}: nobody who goes through the states has to know it. */
     private static String[] known(String[] states) {
-        return Arrays.stream(states).map(s -> s.equals(AS_IS) ? "minecraft:air" : s).toArray(String[]::new);
+        return Arrays.stream(states).map(s -> s.equals(Template.AS_IS) ? "minecraft:air" : s).toArray(String[]::new);
     }
 
     @Override

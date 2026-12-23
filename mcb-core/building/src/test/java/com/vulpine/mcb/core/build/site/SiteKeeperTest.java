@@ -42,12 +42,13 @@ class SiteKeeperTest {
                 log.add(c);
             }
             if (round % 7 == 0 && !keep.remove(cell(random))) keep.add(cell(random));
-            if (round % 11 == 0) { // nobody hears of a chunk that loads; one that unloads is told
+            if (round % 11 == 0) {
                 Cell c = cell(random);
                 if (unloaded.isEmpty()) {
                     unloaded.add(c);
                     log.add(c);
                 } else {
+                    log.addAll(unloaded);
                     unloaded.clear();
                 }
             }

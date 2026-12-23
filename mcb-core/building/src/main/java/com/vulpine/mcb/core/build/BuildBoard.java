@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,6 +32,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * The single live truth of a build job for every worker: the verdict of each template cell against the
@@ -74,6 +76,8 @@ public final class BuildBoard implements WorldChanges {
     /** The template cells whose block is one a worker of the job placed and nobody has changed for another since. */
     private final Set<Cell> laid = new HashSet<>();
     private final Contents contents;
+    /** One cell that did not read, for each chunk (16 x 16 columns) that has any. */
+    private final Map<Long, Cell> dark = new HashMap<>();
     private FixedCells sealedAir;
 
     /** Reads every template cell once from {@code world}; later changes arrive through {@link #onChange}. */
@@ -136,8 +140,13 @@ public final class BuildBoard implements WorldChanges {
 
     /** The cells a build job watches: the template's bounds grown by the site margin plus one. */
     public static Box watchBox(Template template, int margin) {
+        return box(template).grow(margin + 1);
+    }
+
+    /** The template's cells, as a box. */
+    static Box box(Template template) {
         Box box = template.bounds();
-        return (box == null ? Box.of(template.origin(), template.origin()) : box).grow(margin + 1);
+        return box == null ? Box.of(template.origin(), template.origin()) : box;
     }
 
     private void set(int i, Verdict v) {
@@ -149,6 +158,7 @@ public final class BuildBoard implements WorldChanges {
             if (was == Verdict.OK && !air) correct--;
         }
         verdicts[i] = (byte) v.ordinal();
+        if (v == Verdict.UNKNOWN) dark(cells.cell(i));
         byVerdict.get(v).set(i);
         if (v == Verdict.OK && !air) correct++;
     }
@@ -294,16 +304,17 @@ public final class BuildBoard implements WorldChanges {
 
     /** The cells {@link #placedByJob} is true of, by their place in the template: for the saved job. */
     BitSet laid() {
-        BitSet out = new BitSet(cells.length);
-        for (Cell c : laid) out.set(index.of(c));
+        BitSet out = new BitSet(cells.size());
+        for (Cell c : laid) out.set(cells.index(c));
         return out;
     }
 
     /** An earlier run of the job placed these. One whose block is gone since, or another, is not taken over. */
     void restoreLaid(BitSet saved) {
-        for (int i = saved.nextSetBit(0); i >= 0 && i < cells.length; i = saved.nextSetBit(i + 1)) {
-            String now = world.state(cells[i]);
-            if (now == null || States.parse(now).name().equals(States.parse(targets[i]).name())) laid.add(cells[i]);
+        for (int i = saved.nextSetBit(0); i >= 0 && i < cells.size(); i = saved.nextSetBit(i + 1)) {
+            Cell c = cells.cell(i);
+            String now = world.state(c);
+            if (now == null || States.parse(now).name().equals(States.parse(cells.state(i)).name())) laid.add(c);
         }
     }
 
@@ -333,6 +344,29 @@ public final class BuildBoard implements WorldChanges {
         }
     }
 
+    private static long chunk(Cell c) {
+        return (long) (c.x() >> 4) << 32 | c.z() >> 4 & 0xFFFFFFFFL;
+    }
+
+    /** The cell was not loaded: its chunk is looked at every tick ({@link #lit}). */
+    void dark(Cell c) {
+        dark.putIfAbsent(chunk(c), c);
+    }
+
+    /**
+     * Whether a cell is in a chunk that has loaded since it did not read; null when none has. Chunks load whole, so one
+     * cell of each is asked: of a base wider than the server's view a million cells may be waiting.
+     */
+    Predicate<Cell> lit() {
+        Set<Long> loaded = new HashSet<>();
+        dark.forEach((chunk, c) -> {
+            if (world.state(c) != null) loaded.add(chunk);
+        });
+        if (loaded.isEmpty()) return null;
+        dark.keySet().removeAll(loaded);
+        return c -> loaded.contains(chunk(c));
+    }
+
     /**
      * Reads again cells that were unknown: the server tells block changes, not chunks loading, so a cell that loaded
      * since reads now without any change heard. A template cell takes its verdict; any cell that reads bumps the
@@ -344,7 +378,10 @@ public final class BuildBoard implements WorldChanges {
         for (Cell c : unknown) {
             if (!watch.contains(c)) continue;
             String state = world.state(c);
-            if (state == null) continue;
+            if (state == null) {
+                dark(c);
+                continue;
+            }
             int i = cells.index(c);
             if (i >= 0) {
                 if (verdictAt(i) != Verdict.UNKNOWN) continue;

@@ -12,7 +12,7 @@ import java.util.function.Consumer;
  * hill digs sixty thousand cells, and each used to read all three million of its box again.
  */
 public final class SiteKeeper {
-    /** Hands over the cells changed after a version; false when it no longer knows them all. */
+    /** Hands over the cells changed after a version, those that have loaded too; false when it no longer knows them all. */
     @FunctionalInterface
     public interface Changes {
         boolean since(long version, Consumer<Cell> out);
@@ -23,8 +23,6 @@ public final class SiteKeeper {
     private final int width;
     /** Per column, in the order of {@link Site#columns}; null where nothing is wrong. */
     private final SitePlan.Parts[] columns;
-    /** The columns with a cell that is not loaded: the board hears of no chunk that loads. */
-    private final Set<Column> unsure = new HashSet<>();
     private long seen = -1;
     private Set<Cell> kept = Set.of();
 
@@ -46,7 +44,6 @@ public final class SiteKeeper {
         if (seen >= 0 && changes.since(seen, c -> dirty.add(Column.of(c)))) {
             for (Cell c : kept) if (!keep.contains(c)) dirty.add(Column.of(c));
             for (Cell c : keep) if (!kept.contains(c)) dirty.add(Column.of(c));
-            dirty.addAll(unsure);
             for (Column col : dirty) read(world, protectedCells, keep, col);
         } else {
             for (Column col : site.columns()) read(world, protectedCells, keep, col);
@@ -63,7 +60,5 @@ public final class SiteKeeper {
         SitePlan.Parts parts = new SitePlan.Parts();
         SitePlan.column(site, template, world, protectedCells, null, keep, col, parts);
         columns[(col.z() - site.z0()) * width + col.x() - site.x0()] = parts.isEmpty() ? null : parts;
-        if (parts.unknown.isEmpty()) unsure.remove(col);
-        else unsure.add(col);
     }
 }

@@ -86,9 +86,19 @@ class BigTemplateBenchTest {
             b.sim.step();
             ticks[i] = ms(t);
         }
-        System.out.printf("[big] %s: job start %.0f ms, first ten ticks %.0f ms, ticks %s, job held %.1f MB, %s%n", name, start,
-            Arrays.stream(ticks, 0, 10).sum(), spread(Arrays.copyOfRange(ticks, 10, TICKS)), (used() - before) / 1e6,
+        t = System.nanoTime();
+        double kb = saved(b.job), saving = ms(t);
+        System.out.printf("[big] %s: job start %.0f ms, first ten ticks %.0f ms, ticks %s, job held %.1f MB, saved with the world %.1f kB in %.0f ms, %s%n", name, start,
+            Arrays.stream(ticks, 0, 10).sum(), spread(Arrays.copyOfRange(ticks, 10, TICKS)), (used() - before) / 1e6, kb, saving,
             b.job.snapshot().get("phase") + " " + b.job.snapshot().get("counts"));
+    }
+
+    private static double saved(BuildJob job) throws java.io.IOException {
+        var out = new java.io.ByteArrayOutputStream();
+        try (var zip = new java.util.zip.GZIPOutputStream(out)) {
+            zip.write(new com.google.gson.Gson().toJson(job.saved().orElseThrow().progress()).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        return out.size() / 1e3;
     }
 
     /** One build alone, to look into it: name, origin height and the height one stands at. */

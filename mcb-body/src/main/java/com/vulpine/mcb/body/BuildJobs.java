@@ -41,7 +41,10 @@ import java.util.function.Supplier;
  */
 final class BuildJobs implements JobFactory {
     private static final Gson GSON = new Gson();
-    private static final int MAX_TEMPLATE_CELLS = 32_768;
+    /** The survival base dome's box is 3.7 million; a template takes some four bytes a cell once its job runs. */
+    private static final int MAX_TEMPLATE_CELLS = 16_777_216;
+    /** The world is 384 high. */
+    private static final int MAX_TEMPLATE_SIDE = 512;
     private static final int MAX_PALETTE = 4_096;
     private static final int MAX_CHESTS = 64;
     private static final int MAX_PROTECTED = 1_024;
@@ -129,16 +132,16 @@ final class BuildJobs implements JobFactory {
 
     static Template template(Map<String, Object> payload, Cell origin, BlockFacts facts, WorldView world) {
         Map<String, Object> template = JobPayload.object(payload.get("template"), "template");
-        JobPayload.whole(template.get("schema"), "template.schema", 1, 1);
+        JobPayload.whole(template.get("schema"), "template.schema", 1, 2);
         List<?> dims = JobPayload.list(template.get("size"), "template.size", 3);
         if (dims.size() != 3) throw JobPayload.bad("template.size: three whole numbers");
         long volume = 1;
-        for (Object size : dims) volume *= JobPayload.whole(size, "template.size", 1, 256);
+        for (Object size : dims) volume *= JobPayload.whole(size, "template.size", 1, MAX_TEMPLATE_SIDE);
         if (volume > MAX_TEMPLATE_CELLS) throw JobPayload.bad("template.size: " + volume + " cells, at most " + MAX_TEMPLATE_CELLS);
         for (Object entry : JobPayload.list(template.get("palette"), "template.palette", MAX_PALETTE)) {
             if (!(entry instanceof String state) || state.isEmpty()) throw JobPayload.bad("template.palette: block state names");
             String name = block(state);
-            if (!facts.has(name) && !States.AIR.contains(name)) throw JobPayload.bad("template.palette: unknown block " + state);
+            if (!facts.has(name) && !States.AIR.contains(name) && !Template.AS_IS.equals(name)) throw JobPayload.bad("template.palette: unknown block " + state);
         }
         if (!(template.get("blocks") instanceof String)) throw JobPayload.bad("template.blocks");
         int rotation = JobPayload.whole(payload.getOrDefault("rotation", 0), "rotation", 0, 270);
@@ -168,7 +171,8 @@ final class BuildJobs implements JobFactory {
 
     /** Every cell is between the world's floor and ceiling: outside them the live world answers void air, which no block replaces. */
     static void inWorld(Template template, WorldView world) {
-        for (Cell c : template.cells().keySet()) {
+        // height alone decides it
+        for (Cell c : List.of(template.bounds().min(), template.bounds().max())) {
             if ("minecraft:void_air".equals(world.state(c))) throw JobPayload.bad("origin: " + c.text() + " is outside the world");
         }
     }

@@ -22,6 +22,7 @@ import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.build.site.Fill;
 import com.vulpine.mcb.core.build.site.Site;
+import com.vulpine.mcb.core.build.site.SitePlan;
 import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.consume.TeammateFood;
 import com.vulpine.mcb.core.crew.CrewStock;
@@ -204,6 +205,8 @@ final class Crew {
     private final Map<String, Walking> walking = new HashMap<>();
     private Map<String, Integer> workStock = Map.of();
     private int plans;
+    /** The site plan whose cells that did not read are among those looked at every tick. */
+    private SitePlan siteLooked;
     private final Set<Cell> pourAnyway = new HashSet<>();
     private Plan whole;
     private long wholeVersion;
@@ -285,6 +288,19 @@ final class Crew {
         List<Cell> out = new ArrayList<>(board.cells(Verdict.UNKNOWN));
         if (phase == Phase.SITE && siteResult != null) out.addAll(siteResult.plan().unknown());
         return out;
+    }
+
+    /** Reads the {@link #unseen} cells of the chunks that have loaded. */
+    void lookForLoaded() {
+        if (phase == Phase.SITE && siteResult != null && siteResult.plan() != siteLooked) {
+            siteLooked = siteResult.plan();
+            siteLooked.unknown().forEach(board::dark);
+        }
+        Predicate<Cell> lit = board.lit();
+        if (lit == null) return;
+        List<Cell> loaded = unseen();
+        loaded.removeIf(lit.negate());
+        board.recheck(loaded);
     }
 
     boolean siteHasFills() {

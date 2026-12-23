@@ -362,10 +362,10 @@ public final class ServerJobsTest {
         refused(s, template, "crafting_table", "crafting_table", "here");
         refused(s, template, "scaffolds", "scaffolds", java.util.Collections.nCopies(4097, List.of(0, 0, 0)));
         refused(s, template, "template", "template", "house");
-        badTemplate(s, template, "template.schema", "schema", 2);
+        badTemplate(s, template, "template.schema", "schema", 3);
         badTemplate(s, template, "template.size", "size", List.of(1, 1, 0));
         badTemplate(s, template, "template.size: three whole numbers", "size", List.of(1, 1));
-        badTemplate(s, template, "template.size: 65536 cells, at most 32768", "size", List.of(256, 256, 1));
+        badTemplate(s, template, "template.size: 17039360 cells, at most 16777216", "size", List.of(512, 512, 65));
         badTemplate(s, template, "template.palette", "palette", "air");
         badTemplate(s, template, "template.palette: unknown block minecraft:no_such", "palette", List.of("minecraft:air", "minecraft:no_such"));
         badTemplate(s, template, "template.palette: block state names", "palette", List.of("minecraft:air", 4));

@@ -118,7 +118,7 @@ public final class BuildJob implements Job {
     private BuildJob(String id, Template template, BuildOptions options, BuildContext ctx, Phase first) {
         this.id = id;
         this.ctx = ctx;
-        this.site = template.cells().isEmpty() ? Box.of(template.origin(), template.origin()) : Box.around(template.cells().keySet());
+        this.site = BuildBoard.box(template);
         // the box reaches the hill dirt the site may cut (a block there that nobody reports would leave the plan stale)
         int room = Math.max(options.margin() + SiteRules.BORROW_RADIUS, SCAFFOLD_ROOM);
         BuildBoard board = new BuildBoard(template, ctx.facts(), ctx.world(), BuildBoard.watchBox(template, room));
@@ -417,8 +417,7 @@ public final class BuildJob implements Job {
             crew.board.lookForRestored();
         }
         if (crew.phase() == Phase.SITE) crew.siteDrops.look(tick);
-        List<Cell> unseen = crew.unseen();
-        if (!unseen.isEmpty()) crew.board.recheck(unseen);
+        crew.lookForLoaded();
         if (!siteReady && !leaveSite(tick)) return;
         if (phase == null || phase != crew.phase()) enter(crew.phase());
         // a tick that set cells aside learned something: the plan behind them is new, so it is not idle

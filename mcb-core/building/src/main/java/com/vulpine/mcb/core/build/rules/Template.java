@@ -35,6 +35,9 @@ import java.util.zip.GZIPInputStream;
  * then x of the source (the order a build goes up in); the rules and the goldens depend on it.
  */
 public final class Template {
+    /** In a build file: what is there stays as it is. The game's own block for that. */
+    public static final String AS_IS = "minecraft:structure_void";
+
     private final TemplateCells cells;
     private FixedCells blocks;
     private Box bounds;
@@ -133,7 +136,7 @@ public final class Template {
                 if (cell < 0 || cell >= kind.length) {
                     throw new IllegalArgumentException("build file data for a cell outside its size");
                 }
-                if (states[kind[cell]].equals(BoxCells.AS_IS)) {
+                if (states[kind[cell]].equals(AS_IS)) {
                     throw new IllegalArgumentException("build file data for a cell it leaves as it is");
                 }
                 data.put(place.world(cell % sx, cell / (sx * sz), cell / sx % sz), CellData.parse(row, items));
@@ -146,7 +149,7 @@ public final class Template {
                 if (cell < 0 || cell >= kind.length) {
                     throw new IllegalArgumentException("build file entity in a cell outside its size");
                 }
-                if (states[kind[cell]].equals(BoxCells.AS_IS)) {
+                if (states[kind[cell]].equals(AS_IS)) {
                     throw new IllegalArgumentException("build file entity in a cell it leaves as it is");
                 }
                 Cell at = place.world(cell % sx, cell / (sx * sz), cell / sx % sz);

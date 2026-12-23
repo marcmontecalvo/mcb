@@ -352,7 +352,7 @@ def test_real_house_matches_file_metadata_and_counts():
 
 
 def unpacked(build):
-    """The build with its cells unpacked: another zlib packs the same cells otherwise."""
+    """The build with its cells unpacked: another zlib packs them otherwise."""
     assert build["schema"] == 2
     cells = gzip.decompress(base64.b64decode(build["blocks"]))
     return {**build, "blocks": cells}
