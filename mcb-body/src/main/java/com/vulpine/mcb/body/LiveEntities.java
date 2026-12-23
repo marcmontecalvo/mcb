@@ -13,6 +13,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.entity.Shearable;
 import net.minecraft.world.entity.TamableAnimal;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.AABB;
@@ -34,7 +36,10 @@ final class LiveEntities {
         this.bodyIdOf = bodyIdOf;
     }
 
-    /** Everything alive within radius, sorted by uuid; {@code self} (may be null) left out. */
+    /**
+     * Everything alive within radius, sorted by uuid; {@code self} (may be null) left out. End crystals count: they
+     * are not living to the game, but they heal the dragon and are shot like a target.
+     */
     List<Entity> near(double x, double y, double z, double radius, LivingEntity self) {
         var out = new ArrayList<Entity>();
         for (var e : level.getEntitiesOfClass(LivingEntity.class, box(x, y, z, radius),
@@ -44,6 +49,11 @@ final class LiveEntities {
                     e.getX(), e.getY(), e.getZ(), e.getBbWidth(), e.getBbHeight(), bodyId,
                     e instanceof Player && bodyId == null, e.hasCustomName(), traits(e), velocity(e), armor(e, self),
                     e.getMaxHealth() > 0 ? e.getHealth() / e.getMaxHealth() : Entity.HEALTH_UNKNOWN));
+        }
+        for (var e : level.getEntitiesOfClass(EndCrystal.class, box(x, y, z, radius),
+                e -> e.isAlive() && e.distanceToSqr(x, y, z) <= radius * radius)) {
+            out.add(new Entity(e.getUUID().toString(), BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString(),
+                    e.getX(), e.getY(), e.getZ(), e.getBbWidth(), e.getBbHeight(), null, false, e.hasCustomName()));
         }
         out.sort(Comparator.comparing(Entity::uuid));
         return out;
@@ -78,6 +88,9 @@ final class LiveEntities {
         if (e.isBaby()) traits.add(Entity.BABY);
         if (e instanceof TamableAnimal animal && animal.isTame()) traits.add(Entity.TAMED);
         if (e instanceof Shearable animal && animal.readyForShearing()) traits.add(Entity.SHEARABLE);
+        if (e instanceof EnderDragon dragon && dragon.getPhaseManager().getCurrentPhase().isSitting()) {
+            traits.add(Entity.PERCHED);
+        }
         return traits;
     }
 

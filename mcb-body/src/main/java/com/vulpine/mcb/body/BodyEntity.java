@@ -15,6 +15,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.animal.sheep.Sheep;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.KineticWeapon;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
@@ -95,7 +96,8 @@ final class BodyEntity {
         boolean tamed = ActionLogic.pet(target instanceof OwnableEntity owned && owned.getOwnerReference() != null,
                 target instanceof net.minecraft.world.entity.monster.Enemy);
         var other = target instanceof net.minecraft.world.entity.player.Player p ? p : null;
-        return ActionLogic.refusal(target instanceof Animal, target instanceof net.minecraft.world.entity.monster.Enemy, tamed,
+        return ActionLogic.refusal(target instanceof Animal,
+                target instanceof net.minecraft.world.entity.monster.Enemy || target instanceof EndCrystal, tamed,
                 other != null, target instanceof net.minecraft.world.entity.npc.villager.AbstractVillager, allowPlayer,
                 target == body, other == null || ActionLogic.hurtable(other.isCreative(), other.isSpectator(), other.isInvulnerable()));
     }
@@ -354,6 +356,8 @@ final class BodyEntity {
         private FightLogic.Hurt hurt;
         /** Where the requested target died (its drops lie there, a hunt collects them), or null. */
         private java.util.List<Double> diedAt;
+        /** The end crystal the fight was sent to shoot, or null: not a living thing, so it is never in the candidates. */
+        private EndCrystal crystal;
         /** The radius the fight looks in: params.radius widened to the tactic's stand-off band (FightLogic.reach). */
         final int reach;
         /** Health the targets lost while targeted (arrows land ticks after the shot, so it is read per tick). */
@@ -483,16 +487,19 @@ final class BodyEntity {
             var tactic = CombatLogic.parseTactic(request);
             UUID requested = null;
             boolean commandedPlayer = false;
+            EndCrystal crystal = null;
             if (params.entity() != null) {
                 Entity target = find(player, request);
                 boolean commanded = FightLogic.allowPlayer(request);
                 String refused = refusal(player, target, commanded);
                 if (refused != null) throw new BodyActions.Fail(refused);
                 requested = target.getUUID();
+                if (target instanceof EndCrystal shot) crystal = shot;
                 commandedPlayer = commanded && target instanceof net.minecraft.world.entity.player.Player;
             }
             var task = new FightTask(sequence, params, tactic, requested, reader);
             task.commandedPlayer = commandedPlayer;
+            task.crystal = crystal;
             task.holdWeapon(player, params.weapon());
             return task;
         }
@@ -552,6 +559,7 @@ final class BodyEntity {
             if (smashing != Smash.LAUNCH && smashing != Smash.AIR && smashing != Smash.FLY
                     && pusher.push(player, ticks, java.util.List.copyOf(entities.values()), this::pushable)) return null;
             if (FightLogic.avoid(candidates, CombatLogic.fightsCreepers(tactic), params.neverEngage())) return "avoid";
+            if (crystal != null) return shootCrystal(player);
             var pick = FightLogic.pick(requested == null ? null : requested.toString(), candidates, reach, params.neverEngage());
             if (pick == null && struck != null) pick = FightLogic.unfinished(struck.toString(), candidates, params.neverEngage());
             // a flight up is the fight's own: the foe is out of sight and range from there, and the flight holds it
@@ -1040,13 +1048,28 @@ final class BodyEntity {
             if (shoot(player, target, distance, CombatLogic.TRIDENT_DRAW, CombatLogic.TRIDENT_SPEED)) { tridentThrows++; tridentOut = true; }
         }
 
+        /** One tick at an end crystal: bow only, since it blows up when it breaks. Its end is the fight's end. */
+        private String shootCrystal(ServerPlayer player) {
+            if (!crystal.isAlive()) {
+                kills.died(crystal.getUUID().toString(), typeId(crystal));
+                diedAt = java.util.List.of(crystal.getX(), crystal.getY(), crystal.getZ());
+                stopDraw(player);
+                return "done";
+            }
+            double distance = Math.sqrt(player.distanceToSqr(crystal));
+            closest = Math.min(closest, distance);
+            lowerShield(player);
+            snipe(player, crystal, distance);
+            return null;
+        }
+
         /** Bow: keep the band, draw 20 ticks, aim with drop and lead, release. */
-        private void snipe(ServerPlayer player, LivingEntity target, double distance) {
+        private void snipe(ServerPlayer player, Entity target, double distance) {
             shoot(player, target, distance, CombatLogic.FULL_DRAW, CombatLogic.ARROW_SPEED);
         }
 
         /** The held projectile weapon (a bow, a trident): keep the band, draw `fullDraw`, aim at `speed`, release. */
-        private boolean shoot(ServerPlayer player, LivingEntity target, double distance, int fullDraw, double speed) {
+        private boolean shoot(ServerPlayer player, Entity target, double distance, int fullDraw, double speed) {
             boolean released = false;
             holdWeapon(player, params.weapon());
             var move = CombatLogic.keep(distance, tactic.keepMin(), tactic.keepMax());
@@ -1383,7 +1406,7 @@ final class BodyEntity {
         }
 
         /** Aim at the target; an enderman's legs, never its eyes (looking at them provokes it). */
-        private void aim(ServerPlayer player, LivingEntity target) {
+        private void aim(ServerPlayer player, Entity target) {
             if (!tactic.noGaze()) { aimAt(player, target); return; }
             Vec3 eye = player.getEyePosition(), at = target.position().add(0, .5, 0);
             BodyBuild.aim(player, (float) Math.toDegrees(Math.atan2(-(at.x - eye.x), at.z - eye.z)),
@@ -1453,7 +1476,7 @@ final class BodyEntity {
          * ledge, a wall). With no path the body holds still and lets the target come (FightLogic.noPath); one
          * that keeps off ends the fight "unreachable".
          */
-        private void approach(ServerPlayer player, LivingEntity target) {
+        private void approach(ServerPlayer player, Entity target) {
             if (chase == null) {
                 walk(player, target, 1);
                 if (forward != 0) return;  // the straight step is open
@@ -1474,7 +1497,7 @@ final class BodyEntity {
             jump = jump || next[1] > player.getY() + .25;
         }
 
-        private void planChase(ServerPlayer player, LivingEntity target) {
+        private void planChase(ServerPlayer player, Entity target) {
             var steps = FightLogic.steps(geometry(player), player.getFoodData().getFoodLevel(),
                     params.anchor(), params.leash());
             double[] start = {Math.floor(player.getX()), Math.rint(player.getY() * 2) / 2, Math.floor(player.getZ())};
