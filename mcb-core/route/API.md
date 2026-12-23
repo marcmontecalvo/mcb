@@ -92,6 +92,11 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
   Map<Long,Double> extraCosts, scaffoldSupply, Kept others)`; without `others` nothing is kept but `protectedCells`. `others` is asked when the search
   gets to a cell: no edit cuts it, builds in it, or loosens a falling block that rests in it.
 
+## FightSwim
+- `static boolean floats(RouteGeometry, RouteMotor.Pose)`: in water over its head, where a fighting body holds jump.
+- `static RouteMotor.Point next(RouteGeometry, Pose, int dx, int dz)`: the stance one cell on for a floating body (open
+  water, or a bank level with the water's top cell), else null. Shared by the live fight and `SimFight`.
+
 ## RouteReflex
 - `public final class RouteReflex`; `public static boolean close(String type, double distance)`: a hostile of this type
   (base `Hostiles`) is near enough to retreat from (a creeper from farther away);

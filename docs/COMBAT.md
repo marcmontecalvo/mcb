@@ -118,6 +118,11 @@ The bot walks away calmly from a single mob by day that is not pressing it. Othe
 ones that appear on the way. It ends `clear` after 20 ticks with nothing within 16 blocks, or `cornered`, or
 `timeout`.
 
+**Water over its head.** A fight steers the body itself, so the runtime's own tread-water hold stands down while it runs.
+The fight therefore keeps the body afloat (`FightSwim`): in water it cannot stand in with its head out it holds jump through
+everything it does, shooting included, and where it would step at its target it swims there, or out onto a bank no higher
+than the water's top cell. Not covered: a roof over the water, where rising does not reach air.
+
 ## Ordered fights
 
 An `attack` job names exactly one of a player, a kind of mob, or the nearest hostile. It can also name a

@@ -1576,6 +1576,11 @@ final class BodyEntity {
 
         /** One step toward (sign 1) or away from (-1) the target when that cell is standable, safe, in the leash. */
         private void walk(ServerPlayer player, Entity target, int sign) {
+            if (FightSwim.floats(geometry(player), pose(player))) {
+                climb = null;
+                if (swims(player, sign * (target.getX() - player.getX()), sign * (target.getZ() - player.getZ()))) forward = sign;
+                return;
+            }
             if (!player.onGround()) {
                 if (climb != null && climb.forward() == sign && climb.pushing(player.getX(), player.getZ())) forward = sign;
                 return;
@@ -1589,6 +1594,13 @@ final class BodyEntity {
                 jump = true;
                 climb = FightLogic.Climb.of(player.getX(), player.getZ(), FightLogic.direction(dx, dz), sign);
             }
+        }
+
+        /** Whether a floating body may swim one cell that way, on over the water or out onto the bank (FightSwim), in the leash. */
+        private boolean swims(ServerPlayer player, double dx, double dz) {
+            int[] dir = FightLogic.direction(dx, dz);
+            var on = FightSwim.next(geometry(player), pose(player), dir[0], dir[1]);
+            return on != null && FightLogic.withinLeash(params.anchor(), params.leash(), (int) on.x(), on.y(), (int) on.z());
         }
 
         /** Whether the next step toward the target, straight or along the chase path, is a hop up. */
@@ -1687,6 +1699,8 @@ final class BodyEntity {
         @Override public BodyRuntime.Controls controls(ServerPlayer player, int tick) {
             if (flying != null) return flying.controls(player, tick);  // the flight steers, not the fight
             keepFooting(player);
+            // over its head in water it treads water through everything it does, or it fights on the bed until it drowns
+            if (FightSwim.floats(geometry(player), pose(player))) jump = true;
             // an item in use (a draw) keeps the body held, so a release of the controls cannot end it
             if (forward == 0 && !jump && !player.isUsingItem()) return null;
             boolean run = sprint && forward > 0 && player.getFoodData().getFoodLevel() > EscapeLogic.SPRINT_FOOD;
