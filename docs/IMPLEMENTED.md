@@ -1558,7 +1558,7 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Live op.** `scripts/check-furnish.py` 19 of 19 (`results/companion/20261223T074326969554Z`).
 - **Live build.** `tests/fixtures/schematics/gallery.build.json` (four frames, a glow frame, a painting, two armor stands, a chest
   minecart, a minecart) by two bots: ten of ten in 26 s, each at the first try (`results/companion/20261223T074333724152Z`).
-- **Known limits.** The dome's fifth hopper minecart stands off its rail and is left out (flag `no_rail`). The picture of a painting is chance. A stand has no arms, pose or held items: a player cannot give them.
+- **Known limits.** The dome's fifth hopper minecart stands off its rail and is left out (flag `no_rail`). The picture of a painting is chance in survival. A stand has no arms, pose or held items: a player cannot give them.
 - **Not run live.** The dome's and the tower's own.
 
 ## A build stops in the wrong place and lists its special items (December 23)
@@ -1610,6 +1610,18 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Found live.** A bot always came back in survival mode, which ended its creative build. With `keep_state` it now keeps creative.
 - **Not run live.** A crew of several bots over a restart, a build with chests to fetch from, and
   anything the size of the mansion.
+
+## Creative crews (December 23)
+
+- **What it does.** Any number of creative bodies build one plan together, with no roles, and never touch. How:
+  [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#crews). `scripts/run-build.py --creative --bots N`.
+- **Tests.** `CrewTest`, `LayersTest`, `HouseTest` (the large house with 1, 2, 3, 5 and 10 bodies, failing when two touch) and
+  `CreativeResumeTest` (a crew over restarts). The mansion offline: `:creative:crewBench`.
+- **Live.** The large house in 67 s with ten bodies against 277 s with one. Times, tick times and what was left out:
+  [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#proven-live).
+- **Found live.** A look along the exact edge of a block counted as clear, and a flower was aimed at in the middle of its block
+  though the game shifts it. Two lab servers with natural worlds at once swapped their settings files.
+- **Not run live.** The mansion, and a crew over a restart.
 
 ## The creative builder does what the survival builder does (December 23)
 

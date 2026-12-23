@@ -118,15 +118,20 @@ books go into chiseled bookshelves, the finished house matches its build file in
 Every facing of a hopper comes out as drawn, in creative and in survival (`hoppers.build.json`, 676 of 676 cells each).
 Survival with three bodies takes about 11 minutes.
 
-With more bodies, on the same seed (December 23), the item frame and the four paintings included, every cell right:
+Crews on the same house and seed, on the MacBook on December 23, one or two runs each. No body touched another and no placement
+failed because of one:
 
-| Bodies | Time | Run |
-|---|---|---|
-| 2 | 2:52 | `20261223T172215235837Z` |
-| 10 | 1:09 | `20261223T172623349821Z` |
+| Bodies | Time | Blocks placed of 1,227 | Tick time, p95 / most |
+|---|---|---|---|
+| 1 | 277 s | all | |
+| 2 | 160 s, 158 s | 1,226, 1,224 | 5.6 / 45 ms |
+| 5 | 83 s, 95 s | 1,225, all | 11.4 / 82 ms |
+| 10 | 67 s | all, and all 4,410 cells right | 7.7 / 103 ms |
 
-Five bodies took 1:35 before the frames were in the file (`20261223T171729477387Z`). The server's average tick stayed under 8 ms
-in 95 of 100 samples.
+The blocks left out came from three faults in aiming: a look along the exact edge of a block, a flower that stands off the
+middle of its block, and blocks that face the body. All three are fixed. With them, and with the item frame and the four
+paintings in the file, two bodies took 172 s (`20261223T172215235837Z`) and ten 69 s (`20261223T172623349821Z`), every cell right.
+The mansion has not been built live.
 
 ## Measured offline
 
@@ -135,11 +140,11 @@ and fails when two bodies touch. `mcb-core/gradlew -p mcb-core :creative:crewBen
 
 | Bodies | `house-large` |
 |---|---|
-| 1 | 2,950 |
-| 2 | 1,732 |
-| 3 | 1,427 |
-| 5 | 1,121 |
-| 10 | 889 |
+| 1 | 2,977 |
+| 2 | 1,839 |
+| 3 | 1,301 |
+| 5 | 1,020 |
+| 10 | 859 |
 
 The mansion (82,000 blocks on 140 by 120) takes ten bodies about 27,500 ticks, 3 to 4 ms each. The last 3,000 blocks take
 8,000 of those: single blocks far apart, and trees and stairs that hang free.
