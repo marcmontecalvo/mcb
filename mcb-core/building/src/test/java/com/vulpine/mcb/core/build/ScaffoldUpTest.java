@@ -56,6 +56,21 @@ class ScaffoldUpTest {
         assertTrue(plan.stream().noneMatch(cells::containsKey), plan.toString());
     }
 
+    /** A flying crew stands in the air: the tower the walkers need for this cell is no work of theirs. */
+    @Test
+    void aFlyingCrewPlansNoTower() {
+        Map<Cell, String> cells = annex();
+        SimWorld w = built(cells);
+        cells.put(TARGET, STONE);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-4, 65, 4), Map.of()).creative(true);
+        b.start();
+        Crew crew = b.job.crew();
+        assertTrue(crew.flies());
+        BuildTask task = new BuildTask(BuildTask.Kind.PLACE, TARGET, STONE, STONE, Map.of(STONE, 1), null, false, 0, false, true, false, false);
+        assertEquals(List.of(), Scaffolder.cells(crew, task, crew.reach(), w, new Cell(-4, 65, 4), c -> true, 0));
+    }
+
     @Test
     void theBodyPutsTheCellInAndTakesTheScaffoldingDown() {
         Map<Cell, String> cells = annex();

@@ -97,6 +97,7 @@ final class Scaffolder {
      * there is none.
      */
     static List<Cell> cells(Crew crew, BuildTask target, WorkReach reach, WorldView world, Cell feet, Predicate<Cell> also, long tick) {
+        if (crew.flies()) return List.of(); // it stands in the air: a tower gives it no stand it lacks
         return new Scaffolder(crew, target, reach, world, feet, also, tick).cells();
     }
 
