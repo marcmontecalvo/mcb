@@ -500,6 +500,7 @@ public final class CreativeBuildJob implements Job {
             switch (step.kind()) {
                 case DONE -> {
                     failed.remove(cell);
+                    aided.remove(cell); // another's dig may take it out again
                     if (workers.values().stream().allMatch(w -> w.focus == null)) {
                         restore.remove(cell);
                     }
@@ -534,16 +535,18 @@ public final class CreativeBuildJob implements Job {
             w.refill.clear();
             return;
         }
-        if (version > w.seen && !w.shelved.isEmpty()) {
-            w.seen = version;
-            w.shelved.clear();
-            w.rest = crew.size() > 1 ? ticks + REST : 0;
-            return;
-        }
         if (w.stuck < 0) {
             w.stuck = ticks;
         }
-        if (crew.stream().anyMatch(o -> o != w && o.stuck < 0)) {
+        if (version > w.seen) {
+            w.seen = version;
+            if (!w.shelved.isEmpty()) {
+                w.shelved.clear();
+                w.rest = crew.size() > 1 ? ticks + REST : 0;
+                return;
+            }
+        }
+        if (crew.stream().anyMatch(o -> o != w && (o.stuck < 0 || o.seen < version))) {
             aside();
         } else if (!pending.isEmpty()) {
             unstick();
@@ -668,11 +671,55 @@ public final class CreativeBuildJob implements Job {
                 ready.add(open.get(at));
             }
         }
-        if (fly(ready, air, FlyPath.MAX_CELLS)) {
-            return true;
+        if (!look.before.open(here)) {
+            // Shut in: there is little to look through.
+            if (fly(ready, air, FlyPath.MAX_CELLS)) {
+                return true;
+            }
+            w.shelved.addAll(ready);
+            return false;
         }
-        w.shelved.addAll(ready);
+        for (Cell cell : ready) {
+            if (budget <= 0) {
+                return true; // the rest of them next tick
+            }
+            Optional<List<Cell>> path = wayTo(cell, air);
+            if (path.isPresent()) {
+                w.aim = cell;
+                toWork(path.get());
+                return true;
+            }
+            w.shelved.add(cell);
+        }
         return false;
+    }
+
+    /** To a stand in the open from which the cell can be worked, the nearest first. */
+    private Optional<List<Cell>> wayTo(Cell cell, Air air) {
+        Cell here = worker.body.pose().cell();
+        int far = (int) Math.ceil(Hands.FAR);
+        List<Cell> stands = new ArrayList<>();
+        for (Cell stand : Box.of(cell.offset(-far, -far - 1, -far), cell.offset(far, far - 1, far))) {
+            if (blocked.getOrDefault(stand, 0) < 2 && Hands.distance(ReachCheck.eyeAt(stand), cell) <= Hands.FAR) {
+                stands.add(stand);
+            }
+        }
+        stands.sort(Comparator.<Cell>comparingInt(s -> Math.abs(s.x() - here.x()) + Math.abs(s.y() - here.y())
+                + Math.abs(s.z() - here.z())).thenComparingInt(Cell::y).thenComparingInt(Cell::x)
+                .thenComparingInt(Cell::z));
+        budget -= stands.size();
+        for (Cell stand : stands) {
+            if (air.fits(stand) && look.at(cell, stand) && look.before.open(stand)) {
+                Optional<List<Cell>> path = FlyPath.to(air, Flyer.feet(worker.body), stand);
+                path.ifPresent(way -> budget -= 8 * way.size());
+                if (path.isPresent()) {
+                    return path;
+                }
+                budget -= FlyPath.MAX_CELLS / 10;
+                return Optional.empty();
+            }
+        }
+        return Optional.empty();
     }
 
     /** From far away the body first comes near the cell; which stand to work it from is looked for there. */
