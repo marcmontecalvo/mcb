@@ -156,7 +156,7 @@ def test_a_restarted_bot_comes_back_in_its_place_under_its_new_name(fleet):
     assert fleet.restart("default") == {"id": "default", "name": "Rex"}
     assert fleet.closed == ["default"]
     # Still first: a request naming no bot reaches it, as before the restart.
-    assert fleet.ids() == ["default", "mcbot2"] and fleet.default_id() == "default"
+    assert fleet.ids() == ["default", "mcbot2"] and fleet.member().id == "default"
     assert [row["name"] for row in fleet.bots()] == ["Rex", "MCBot2"]
     assert fleet.call("status", {}, OPERATOR)["ok"]
 
@@ -219,9 +219,9 @@ def test_a_factory_that_refuses_a_bot_leaves_the_fleet_as_it_was():
 def test_the_default_bot_is_the_first_one_present(fleet):
     fleet.add("mcbot3")
     fleet.add("mcbot2")
-    assert fleet.default_id() == "mcbot3"
+    assert fleet.member().id == "mcbot3"
     fleet.remove("mcbot3")
-    assert fleet.default_id() == "mcbot2"
+    assert fleet.member().id == "mcbot2"
 
 
 def test_a_fleet_that_is_shut_down_adds_no_more(fleet):

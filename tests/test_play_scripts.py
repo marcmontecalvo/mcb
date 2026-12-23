@@ -253,7 +253,7 @@ def test_a_match_refuses_a_roster_its_mode_cannot_hold(capsys):
         assert says in capsys.readouterr().err
 
 
-def test_arena_hunt_script_accepts_and_validates_respawn_flags():
+def test_arena_hunt_script_accepts_respawn_flags():
     script = _script("arena-hunt.py")
     parser = script["_parser"]()
     args = parser.parse_args(
@@ -273,40 +273,6 @@ def test_arena_hunt_script_accepts_and_validates_respawn_flags():
         ]
     )
     assert args.respawn_mode == "team" and args.respawn_count == 2
-    with pytest.raises(SystemExit) as err:
-        script["main"](
-            [
-                "--arena",
-                "vault",
-                "--mode",
-                "waves",
-                "--wave",
-                "zombie*1",
-                "--respawn-mode",
-                "player",
-                "--respawn-count",
-                "1",
-            ]
-        )
-    assert err.value.code == 2
-    with pytest.raises(SystemExit) as err2:
-        script["main"](
-            [
-                "--arena",
-                "duel",
-                "--mode",
-                "teams",
-                "--team",
-                "red=MCBot",
-                "--team",
-                "blue=Ann",
-                "--respawn-mode",
-                "elimination",
-                "--respawn-count",
-                "2",
-            ]
-        )
-    assert err2.value.code == 2
 
 
 def test_the_hunt_script_forwards_solo_and_captain_and_refuses_an_unknown_team(

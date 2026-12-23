@@ -127,10 +127,6 @@ class Fleet:
         with self._lock:
             return list(self._members)
 
-    def default_id(self) -> str | None:
-        with self._lock:
-            return next(iter(self._members), None)
-
     def member(self, bot_id: str | None = None) -> Member:
         """The named bot, or the first one. Raises ``HostError`` saying who is here."""
         with self._lock:

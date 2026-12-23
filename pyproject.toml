@@ -35,5 +35,3 @@ select = ["E", "F", "I", "B", "UP"]
 "scripts/record-scenarios.py" = ["E501"]
 "src/mclab/arena/*" = ["E501"]
 "tests/test_arena_*" = ["E501"]
-# Golden-fixture generators: dense table-like lines are deliberate.
-"mcb-core/golden/generators/*" = ["E501", "E702", "E731"]

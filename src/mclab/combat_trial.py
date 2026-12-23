@@ -148,7 +148,6 @@ ALL_PARTS = ("sword", "axe", "spear", "bow")
 # The mob ladder's two kits (docs/design/MOB_LADDER_2026-12-18.md section 2): ``I`` is
 # iron (sword, axe, bow and 64 arrows, shield, armor, food), ``E`` the endgame one.
 KIT_I = "sword+axe+bow+shield+armor+food"
-KIT_PRESETS = ("I", "E")
 GIVE_CAP = 36  # the trial op's give entries (TrialLogic.MAX_GIVE)
 _E_SWORD = {"sharpness": 5, "fire_aspect": 2, "looting": 3, "unbreaking": 3}
 _E_AXE = {"sharpness": 5, "efficiency": 5, "unbreaking": 3}

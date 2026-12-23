@@ -115,7 +115,6 @@ Later: a kite for a lone spear against a group, and the bow after a spear charge
 | Next | Issue |
 |---|---|
 | Live checks with a player in the world (follow, "come here", recovery after `/kill`, stop with the model unreachable), and the longer follow course on a real server | [#81](https://github.com/marcmontecalvo/mcb/issues/81) |
-| Delete what is left of the Python once each Java unit is qualified live | [#77](https://github.com/marcmontecalvo/mcb/issues/77) |
 | Voice from the web page | [#85](https://github.com/marcmontecalvo/mcb/issues/85), later |
 
 Later: long projects over several sessions, picking up dropped items after a death, and a table of

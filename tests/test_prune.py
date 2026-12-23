@@ -1,5 +1,6 @@
 import json
 import os
+import sqlite3
 import time
 from datetime import UTC, datetime
 
@@ -284,25 +285,33 @@ def big_payload():
 
 
 def ledger(path, runs):
-    from mclab.recorder import EpisodeRecorder
-
-    db = EpisodeRecorder(path)
+    """An episode ledger as the runners wrote it before the event log."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(path)
+    db.executescript("""
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE runs (run_id TEXT PRIMARY KEY, started_at TEXT NOT NULL,
+            configuration TEXT NOT NULL, status TEXT NOT NULL);
+        CREATE TABLE episodes (episode_id TEXT PRIMARY KEY, run_id TEXT NOT NULL);
+        CREATE TABLE events (run_id TEXT NOT NULL, sequence INTEGER NOT NULL,
+            episode_id TEXT NOT NULL, kind TEXT NOT NULL,
+            monotonic_ns INTEGER NOT NULL, payload TEXT NOT NULL,
+            PRIMARY KEY(run_id, sequence));
+    """)
     for run_id, started in runs:
-        db.begin_run(run_id, {})
-        db.db.execute("UPDATE runs SET started_at=? WHERE run_id=?", (started, run_id))
-        db.begin(run_id, 1, f"{run_id}-e", "body", "x")
-        for seq in range(1, 51):  # raw: as written before the ledger elided payloads
-            db.db.execute(
-                "INSERT INTO events VALUES (?, ?, ?, ?, ?, ?)",
-                (run_id, seq, f"{run_id}-e", "server_event", seq, big_payload()),
-            )
-        db.finish_run(run_id, "finished")
+        db.execute(
+            "INSERT INTO runs VALUES (?, ?, '{}', 'finished')", (run_id, started)
+        )
+        db.execute("INSERT INTO episodes VALUES (?, ?)", (f"{run_id}-e", run_id))
+        db.executemany(
+            "INSERT INTO events VALUES (?, ?, ?, 'server_event', ?, ?)",
+            [(run_id, seq, f"{run_id}-e", seq, big_payload()) for seq in range(1, 51)],
+        )
+    db.commit()
     db.close()
 
 
 def big_rows(path):
-    import sqlite3
-
     with sqlite3.connect(path) as db:
         rows = dict(
             db.execute(

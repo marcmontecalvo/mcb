@@ -236,7 +236,7 @@ def run_series(
     kit: list[dict] | None = None,
     wait_first: bool = False,
     ready_timeout: float = READY_S,
-    respawn_mode: str = "elimination",
+    respawn_mode: str | None = None,
     respawn_count: int | None = None,
     respawn_delay_ticks: int | None = None,
     team_mobs: dict[str, list[dict]] | None = None,

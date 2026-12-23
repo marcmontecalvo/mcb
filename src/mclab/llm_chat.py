@@ -1,6 +1,6 @@
 """A small OpenAI-compatible ``/chat/completions`` client with tool calling.
 
-HTTP hygiene follows ``backends.HttpBackend``: no redirects, a response byte limit,
+HTTP hygiene: no redirects, a response byte limit,
 the key from the environment, and errors that never echo a provider body. One
 request at a time per call, no retries; the deadline is a hard wall-clock limit.
 Docs: COMPANION.md, "Chat".
@@ -168,7 +168,6 @@ class ChatBackend:
         if tools:
             payload["tools"] = tools
             payload["tool_choice"] = "auto"
-        # Same switches as backends.HttpBackend so the Atom gateway behaves alike.
         if self.enable_thinking is not None:
             payload["chat_template_kwargs"] = {"enable_thinking": self.enable_thinking}
         if self.reasoning_effort is not None:

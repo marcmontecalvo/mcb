@@ -3,8 +3,7 @@
 The build itself (order, scaffolding, site preparation, supply) is planned and
 driven in Java (mcb-core/building, scripts/run-build.py). What stays here is what
 the drivers, checkpoints, views and gather code read: a schematic placed in the
-world (`Template`), the site around it (`site_area`), and the block classes
-(air, fluids, replaceables, flowers).
+world (`Template`), the site around it (`site_area`) and which blocks are air.
 
 Contract: docs/KNOWLEDGE_PACK_FORMAT.md, "Build file".
 """
@@ -19,14 +18,9 @@ from mclab.terrain import VOID
 
 __all__ = [
     "AIR",
-    "FLOWERS",
-    "FLUIDS",
-    "REPLACEABLE",
-    "WATER_PLANTS",
     "Site",
     "Template",
     "format_state",
-    "is_wet",
     "parse_state",
     "site_area",
     "transform_state",
@@ -35,70 +29,6 @@ __all__ = [
 Pos = tuple[int, int, int]
 
 AIR = frozenset({"minecraft:air", "minecraft:cave_air", "minecraft:void_air"})
-FLUIDS = frozenset({"minecraft:water", "minecraft:lava"})
-# Always water, yet carry no ``waterlogged`` property.
-WATER_PLANTS = frozenset(
-    "minecraft:" + n
-    for n in ("seagrass", "tall_seagrass", "kelp", "kelp_plant", "bubble_column")
-)
-
-
-def is_wet(state: str | None) -> bool:
-    """A fluid, water plant or waterlogged state: breaking beside it floods."""
-    if not state:
-        return False
-    ident, props = parse_state(state)
-    return (
-        ident in FLUIDS or ident in WATER_PLANTS or props.get("waterlogged") == "true"
-    )
-
-
-REPLACEABLE = (
-    AIR
-    | FLUIDS
-    | frozenset(
-        "minecraft:" + n
-        for n in (
-            "short_grass",
-            "grass",
-            "tall_grass",
-            "snow",
-            "fern",
-            "large_fern",
-            "dead_bush",
-            "vine",
-        )
-    )
-)
-# Small plants a body walks through and a block is never placed on. A named list, not
-# a block tag: add a plant here when a run trips over one.
-FLOWERS = frozenset(
-    "minecraft:" + n
-    for n in (
-        "dandelion",
-        "poppy",
-        "blue_orchid",
-        "allium",
-        "azure_bluet",
-        "red_tulip",
-        "orange_tulip",
-        "white_tulip",
-        "pink_tulip",
-        "oxeye_daisy",
-        "cornflower",
-        "lily_of_the_valley",
-        "sunflower",
-        "lilac",
-        "rose_bush",
-        "peony",
-        "fern",
-        "large_fern",
-        "dead_bush",
-        "brown_mushroom",
-        "red_mushroom",
-        "sugar_cane",
-    )
-)
 
 
 @dataclass(frozen=True)
