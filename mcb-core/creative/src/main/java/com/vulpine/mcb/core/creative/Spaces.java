@@ -486,6 +486,12 @@ final class Spaces {
         return out;
     }
 
+    /** Whether all of the section a room is in lies in a box. */
+    static boolean inside(Room room, Box box) {
+        Cell from = new Cell(room.section.x() * SIZE, room.section.y() * SIZE, room.section.z() * SIZE);
+        return box.contains(from) && box.contains(from.offset(SIZE - 1, SIZE - 1, SIZE - 1));
+    }
+
     /** The section of a room and the six beside it. */
     static List<Cell> round(Room room) {
         List<Cell> out = new ArrayList<>(List.of(room.section));

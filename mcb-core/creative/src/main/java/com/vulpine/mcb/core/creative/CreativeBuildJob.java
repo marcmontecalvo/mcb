@@ -98,6 +98,7 @@ public final class CreativeBuildJob implements Job {
     private static final int LET_GO = 40;
     private static final int LET_GO_REST = 400;
     private static final int MAX_RESTS = 5;
+    private static final int MAX_DIGS = 40;
     /** How far from a cell dug to the buried ones are done in the same visit. */
     private static final int ROOM = 8;
     /** How far from a buried cell a dig to it starts at most. */
@@ -137,6 +138,8 @@ public final class CreativeBuildJob implements Job {
         long stuck = -1;
         /** It looks for work again from this tick. */
         long rest;
+        /** Another would work where it hovers with nothing to do, or close the room it is in. */
+        boolean leave;
 
         Patch patch;
         /** The part of a wide site it builds from the ground up, and those it found nothing to do in, until when. */
@@ -155,6 +158,10 @@ public final class CreativeBuildJob implements Job {
             this.body = body;
             this.home = home;
             this.flyer = new Flyer(body, traffic);
+        }
+
+        boolean idle() {
+            return stuck >= 0 && !flying;
         }
 
         /** Whether another body has to leave this cell alone. */
@@ -756,9 +763,9 @@ public final class CreativeBuildJob implements Job {
         if (w.focus != null && ticks - w.stuck >= LET_GO && crew.stream().anyMatch(o -> o != w && o.stuck < 0)
                 && ahead.getOrDefault(w.focus.cell, 0) > 0) {
             // What it opened has been built over, or somebody is in the way: others are still at work, so it is, too.
-            long again = ticks + LET_GO_REST * (long) Math.min(MAX_RESTS, ahead.get(w.focus.cell));
-            digAgain.put(w.focus.cell, again);
-            chainAgain.put(w.focus.cell, again);
+            long rest = LET_GO_REST * (long) (pending.size() <= FEW ? 1 : Math.min(MAX_RESTS, ahead.get(w.focus.cell)));
+            digAgain.put(w.focus.cell, ticks + rest);
+            chainAgain.put(w.focus.cell, ticks + rest);
             endFocus(w);
             refresh();
             return;
@@ -1008,6 +1015,12 @@ public final class CreativeBuildJob implements Job {
     /** Nothing to do while others still have: out of their way after a while. */
     private void aside() {
         worker.rest = ticks + REST;
+        if (worker.leave) {
+            worker.leave = false;
+            if (wide && getOut()) {
+                return;
+            }
+        }
         if (!worker.homeward && (clearOut && inTheWay(worker) || !wide && ticks - worker.stuck >= ASIDE)) {
             flyHome();
         }
@@ -1043,6 +1056,21 @@ public final class CreativeBuildJob implements Job {
                 }
             }
         }
+    }
+
+    /** Out of the building the shortest way; false when it is there, or shut in. */
+    private boolean getOut() {
+        Cell here = worker.body.pose().cell();
+        if (!box.contains(here)) {
+            return false;
+        }
+        Optional<Cell> out = spaces.nearest(here, room -> Spaces.inside(room, box) ? Optional.empty()
+                : spaces.cells(room).stream().filter(cell -> !box.contains(cell))
+                        .min(Comparator.<Cell>comparingInt(cell -> Spaces.steps(cell, here)).thenComparing(Comparator.naturalOrder())));
+        String id = worker.body.id();
+        Optional<List<Cell>> way = out.flatMap(to -> longWay(new Air(world, (a, b) -> traffic.free(id, a, b)), to));
+        way.ifPresent(this::follow);
+        return way.isPresent();
     }
 
     private void endFocus(Worker w) {
@@ -1263,7 +1291,11 @@ public final class CreativeBuildJob implements Job {
     private boolean inView(Cell cell, Cell stand) {
         return workers.size() == 1 || !traffic.hides(worker.body.id(), ReachCheck.eyeAt(stand), cell, other -> {
             Worker o = workers.get(other);
-            return o == null || !crew.contains(o) || o.stuck >= 0 && !o.flying;
+            boolean stays = o == null || !crew.contains(o) || o.idle();
+            if (stays && o != null) {
+                o.leave = true;
+            }
+            return stays;
         });
     }
 
@@ -1338,10 +1370,11 @@ public final class CreativeBuildJob implements Job {
             for (Worker o : workers.values()) {
                 Cell there = o.body.pose().cell();
                 if (o != worker && !then.open(there) && before.open(there)) {
+                    o.leave |= o.idle();
                     return true;
                 }
             }
-            return !closing && worker.focus == null && shuts.computeIfAbsent(cell, c -> closesOnWork(then, c));
+            return !closing && worker.focus == null && worker.refill.isEmpty() && shuts.computeIfAbsent(cell, c -> closesOnWork(then, c));
         }
 
         /** Whether the block would close a space round it in which there is still something to do. */
@@ -1459,9 +1492,16 @@ public final class CreativeBuildJob implements Job {
         return Detour.held(world, cell, top) ? new Step(Step.Kind.PLACE, top) : step;
     }
 
-    /** How long a cell a body goes to now is left alone when that comes to nothing: longer each time. */
+    /**
+     * How long a cell a body goes to now is left alone when that comes to nothing: longer each time while much is built
+     * round it. One that is dug to over and over is undone by what is done for another, and would keep the crew for good.
+     */
     private long rest(Cell cell) {
-        return LET_GO_REST * (long) Math.min(MAX_RESTS, ahead.merge(cell, 1, Integer::sum));
+        int times = ahead.merge(cell, 1, Integer::sum);
+        if (times > MAX_DIGS) {
+            giveUp(cell, "undone_again");
+        }
+        return LET_GO_REST * (long) (pending.size() <= FEW ? 1 : Math.min(MAX_RESTS, times));
     }
 
     /** Why a cell cannot be worked yet wherever the body is; null when it can. */

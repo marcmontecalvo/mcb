@@ -35,8 +35,8 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
     private static final int STRAIGHT = 384;
     private static final double SOLID = 8;
     private static final double HOLDS = 30;
-    /** A block that could only be put back with filler beside it. */
-    private static final double FILLED = 60;
+    /** A block that could only be put back with filler beside it, for which this very way may be dug. */
+    private static final double FILLED = 400;
     /** Cells past the body and the target that a dig may go round by. */
     private static final int ROUND = 4;
 
@@ -162,7 +162,7 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
                     continue;
                 }
                 List<Cell> cleared = inTheWay(world, air, node, next);
-                double cost = cleared == null ? -1 : cost(world, cleared, keep, fittings);
+                double cost = cleared == null ? -1 : cost(world, cleared, keep, node, step.kind() == Step.Kind.BREAK ? cell : null, fittings);
                 if (cost >= 0) {
                     open.add(new Node(next, node.cost + 1 + cost, node, cleared));
                 }
@@ -223,8 +223,16 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
         return null;
     }
 
-    private static double cost(ReachWorld world, List<Cell> cleared, Set<Cell> keep, Fittings fittings) {
+    private static double cost(ReachWorld world, List<Cell> cleared, Set<Cell> keep, Node node, Cell gone,
+                               Fittings fittings) {
         double cost = 0;
+        // Nothing can be put back against what is out as well, or is taken out for good.
+        Map<Cell, String> out = cleared.isEmpty() ? Map.of() : node.open();
+        cleared.forEach(c -> out.put(c, BlockState.AIR));
+        if (gone != null && !cleared.isEmpty()) {
+            out.put(gone, BlockState.AIR);
+        }
+        ReachWorld open = world.with(out);
         for (Cell c : cleared) {
             String state = world.state(c);
             String above = world.state(c.offset(0, 1, 0));
@@ -237,7 +245,7 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
                 return -1;
             }
             cost += SOLID + HOLDS * (lost.size() + fittings.on(c))
-                    + (held(world.with(Map.of(c, BlockState.AIR)), c, state) ? 0 : FILLED);
+                    + (held(open, c, state) ? 0 : FILLED);
         }
         return cost;
     }
