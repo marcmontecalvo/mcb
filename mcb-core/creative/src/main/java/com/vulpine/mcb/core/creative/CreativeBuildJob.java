@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.creative;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.job.CellLists;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.BlockShapes;
@@ -16,8 +17,10 @@ import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -25,6 +28,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
@@ -47,6 +51,8 @@ public final class CreativeBuildJob implements Job {
     private static final int MAX_TRIES = 8;
     /** Changes this far outside the build can open a way to it. */
     private static final int AROUND = 6;
+    /** The shape of what {@link #saved} gives. */
+    private static final int SAVED = 1;
 
     private enum Aid { CHAIN, DIG }
 
@@ -57,9 +63,9 @@ public final class CreativeBuildJob implements Job {
         int placed;
         int broken;
 
-        Worker(Body body) {
+        Worker(Body body, Cell home) {
             this.body = body;
-            this.home = body.pose().cell();
+            this.home = home;
         }
     }
 
@@ -87,6 +93,8 @@ public final class CreativeBuildJob implements Job {
     private final Box near;
 
     private final Map<String, Worker> workers = new LinkedHashMap<>();
+    /** Where bodies of an earlier run of the build started from, for those that join now. */
+    private final Deque<Cell> homes = new ArrayDeque<>();
     private Worker worker;
     private Flyer flyer;
 
@@ -132,6 +140,38 @@ public final class CreativeBuildJob implements Job {
         this.near = box.grow(AROUND);
         dirty.addAll(this.targets.keySet());
         this.blocks = (int) this.targets.values().stream().filter(state -> !BlockState.isAir(state)).count();
+    }
+
+    /**
+     * How far the build is, but for what the world shows: the cells outside it to put back, where the bodies started from
+     * and the counts. It is about the build and names no body: another crew can go on with it ({@link #goOn}).
+     */
+    @Override
+    public Optional<Saved> saved() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("version", SAVED);
+        Map<Cell, String> back = new LinkedHashMap<>(restore);
+        back.values().removeIf(Objects::isNull);
+        out.put("restore", CellLists.byState(back));
+        List<Cell> starts = new ArrayList<>();
+        workers.values().forEach(w -> starts.add(w.home));
+        starts.addAll(homes);
+        out.put("homes", CellLists.flat(starts));
+        out.put("placed", placed);
+        out.put("elapsed", ticks);
+        return Optional.of(new Saved(box, out));
+    }
+
+    /** Before anybody joins: the job goes on from where an earlier one of the same build was ({@link #saved}). */
+    public void goOn(Map<String, Object> progress) {
+        if (CellLists.whole(progress.get("version"), "version") != SAVED) {
+            throw CellLists.bad("version");
+        }
+        restore.putAll(CellLists.states(progress.get("restore"), "restore"));
+        dirty.addAll(restore.keySet());
+        homes.addAll(CellLists.cells(progress.get("homes"), "homes"));
+        placed = CellLists.whole(progress.get("placed"), "placed");
+        ticks = CellLists.number(progress.get("elapsed"), "elapsed");
     }
 
     @Override
@@ -263,7 +303,9 @@ public final class CreativeBuildJob implements Job {
 
     @Override
     public void join(Body body) {
-        workers.putIfAbsent(body.id(), new Worker(body));
+        if (!workers.containsKey(body.id())) {
+            workers.put(body.id(), new Worker(body, homes.isEmpty() ? body.pose().cell() : homes.poll()));
+        }
     }
 
     @Override
