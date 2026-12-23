@@ -28,6 +28,8 @@ import java.util.TreeSet;
 final class Following {
     /** A body at the end of its route has stopped sliding well before this many ticks. */
     private static final int REST_TICKS = 10;
+    /** How many steps ahead a harmful cloud stops the walk for a new plan. */
+    private static final int CLOUD_STEPS = 8;
     /** The centring motor lets go inside its radius, still sliding, and can end outside it: a stand is worth another go. */
     private static final int CENTRINGS = 3;
     /** The motors' refusal when the body's health no longer allows a planned drop. */
@@ -340,6 +342,9 @@ final class Following {
                 if (changedAhead(w, s)) {
                     env.ports.motor().cancel("world_changed");
                     w.replan();
+                } else if (cloudAhead(w, f, s)) {
+                    env.ports.motor().cancel("harmful_cloud");
+                    w.replan();
                 } else if (refillBeforeDive(w, f, Math.min(w.feed.nodes().size() - 1, w.from + Math.max(0, s.nextIndex() - 1)))) {
                     return;
                 } else if (settledToStop(w, f)) {
@@ -371,6 +376,22 @@ final class Following {
         for (int p = Math.max(fromPoint, 1); p < toPoint && p <= w.to - w.from; p++) {
             w.edges.walked(w.feed.node(w.from + p - 1), w.feed.node(w.from + p));
         }
+    }
+
+    /**
+     * A harmful cloud the plan did not know of lies on the next steps: the dragon breathed on the way, or a cloud grew.
+     * One the plan did know of is walked through, for the planner found nothing shorter round it.
+     */
+    private boolean cloudAhead(Walk w, Frame f, MotorStatus s) {
+        List<Node> nodes = w.feed.nodes();
+        int next = w.from + Math.max(0, s.nextIndex() - 1);
+        for (int i = next; i < Math.min(nodes.size(), next + CLOUD_STEPS); i++) {
+            Node n = nodes.get(i);
+            if (!f.crowd().inCloud(n)) continue;
+            long key = RoutePlanner.key(n.x(), (int) Math.floor(n.y() + 1e-6), n.z());
+            if (w.input == null || w.input.stanceCosts().getOrDefault(key, 0.0) < Crowd.CLOUD_COST) return true;
+        }
+        return false;
     }
 
     /**

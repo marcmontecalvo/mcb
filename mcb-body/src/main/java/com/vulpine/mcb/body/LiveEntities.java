@@ -14,6 +14,7 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.entity.Shearable;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.AreaEffectCloud;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
@@ -38,7 +39,7 @@ final class LiveEntities {
 
     /**
      * Everything alive within radius, sorted by uuid; {@code self} (may be null) left out. End crystals count: they
-     * are not living to the game, but they heal the dragon and are shot like a target.
+     * are not living to the game, but they heal the dragon and are shot like a target. So do clouds that hurt who stands in them.
      */
     List<Entity> near(double x, double y, double z, double radius, LivingEntity self) {
         var out = new ArrayList<Entity>();
@@ -54,6 +55,11 @@ final class LiveEntities {
                 e -> e.isAlive() && e.distanceToSqr(x, y, z) <= radius * radius)) {
             out.add(new Entity(e.getUUID().toString(), BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString(),
                     e.getX(), e.getY(), e.getZ(), e.getBbWidth(), e.getBbHeight(), null, false, e.hasCustomName()));
+        }
+        for (var e : level.getEntitiesOfClass(AreaEffectCloud.class, box(x, y, z, radius),
+                e -> e.isAlive() && BodyClouds.harms(e) && e.distanceToSqr(x, y, z) <= radius * radius)) {
+            out.add(new Entity(e.getUUID().toString(), Entity.HARMFUL_CLOUD, e.getX(), e.getY(), e.getZ(), 2 * e.getRadius(),
+                    e.getBbHeight(), null, false, e.hasCustomName()));
         }
         out.sort(Comparator.comparing(Entity::uuid));
         return out;

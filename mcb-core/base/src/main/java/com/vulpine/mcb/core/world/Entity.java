@@ -34,6 +34,12 @@ public record Entity(String uuid, String type, double x, double y, double z, dou
     /** An ender dragon sitting on its portal: arrows do nothing to it. */
     public static final String PERCHED = "perched";
 
+    /**
+     * The type of a cloud lying on the ground that hurts who stands in it (dragon's breath, a harming potion's); its width
+     * is the cloud's across. Clouds that do no harm are not listed.
+     */
+    public static final String HARMFUL_CLOUD = "minecraft:area_effect_cloud";
+
     public Entity {
         SortedSet<String> sorted = new TreeSet<>(traits);
         traits = Collections.unmodifiableSortedSet(sorted);

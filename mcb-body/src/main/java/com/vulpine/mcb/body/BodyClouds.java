@@ -23,7 +23,7 @@ final class BodyClouds {
         return clouds;
     }
 
-    private static boolean harms(AreaEffectCloud cloud) {
+    static boolean harms(AreaEffectCloud cloud) {
         var contents = cloud.get(DataComponents.POTION_CONTENTS);
         if (contents == null) return false;
         for (var effect : contents.getAllEffects())

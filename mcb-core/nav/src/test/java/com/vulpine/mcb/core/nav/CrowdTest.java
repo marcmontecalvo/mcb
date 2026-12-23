@@ -52,6 +52,20 @@ class CrowdTest {
     }
 
     @Test
+    void aHarmfulCloudCostsWhereItLiesAndStandsInNobodysWay() {
+        Crowd c = crowd(new Entity("c", Entity.HARMFUL_CLOUD, 3.5, 64, 2.5, 4, 0.5, null, false, false));
+        assertTrue(c.occupied().isEmpty(), "a body can stand in it");
+        assertFalse(c.blocks(new Node(2, 64, 2), new Node(4, 64, 2)));
+        assertEquals(Crowd.CLOUD_COST, c.stanceCosts().get(key(3, 64, 2)));
+        assertEquals(Crowd.CLOUD_COST, c.stanceCosts().get(key(5, 64, 2)), "its edge");
+        assertEquals(Crowd.CLOUD_COST, c.stanceCosts().get(key(3, 63, 2)), "at chest height");
+        assertFalse(c.stanceCosts().containsKey(key(7, 64, 2)), "past it");
+        assertFalse(c.stanceCosts().containsKey(key(3, 65, 2)), "above it");
+        assertTrue(c.inCloud(new Node(4, 64, 2)));
+        assertFalse(c.inCloud(new Node(7, 64, 2)));
+    }
+
+    @Test
     void everyStanceWhoseFeetOrHeadWouldBeInsideTheBodyCostsForty() {
         Crowd c = crowd(entity("minecraft:player", 3.5, 64, 2.5));
         assertEquals(Map.of(key(3, 63, 2), 40.0, key(3, 64, 2), 40.0, key(3, 65, 2), 40.0), c.stanceCosts());
