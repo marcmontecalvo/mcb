@@ -27,9 +27,6 @@ class TeamsView:
     def team_names(self) -> list[str]:
         return list(self._teams)
 
-    def members_of(self, team: str) -> list[str]:
-        return list(self._teams.get(team, ()))
-
     def team_of(self, name: str | None) -> str | None:
         return self._of.get(str(name).lower()) if name else None
 

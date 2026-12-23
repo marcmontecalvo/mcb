@@ -8,7 +8,6 @@ from mclab.companion_names import (
     bot_id_for,
     bot_id_for_name,
     bot_name_for,
-    is_bot_name,
 )
 
 
@@ -30,11 +29,6 @@ def test_a_player_name_maps_back_to_its_derived_bot_id():
     assert bot_id_for_name("MCBOT12") == "mcbot12"
     for other in ("Ann", "MCBot1", "MCBot0", "MCBotX", "MCBot2b", "xMCBot2", ""):
         assert bot_id_for_name(other) is None
-
-
-def test_a_derived_bot_name_is_told_from_a_human_one():
-    assert is_bot_name("MCBot") and is_bot_name("MCBot16")
-    assert not is_bot_name("Ann") and not is_bot_name("MCBot1")
 
 
 # --- the name book: bots the operator renamed --------------------------------------

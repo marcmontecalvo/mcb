@@ -26,7 +26,7 @@ server still loads one mod jar. Architecture and rules: `docs/ARCHITECTURE.md`.
 `reach` is the one implementation of standing spots, reach and placement line of sight.
 Every project except `base` and `sim` also has `sim` on its test classpath.
 
-Golden data is under `golden/` and its generators under `golden/generators/`; see `golden/README.md`.
+Golden data is under `golden/`, frozen; see `golden/README.md`.
 What is still to port from Python is in `docs/migration/`.
 
 Dependency rule: only the edges above. A unit never depends on a sibling it is not listed

@@ -30,7 +30,6 @@ from typing import NamedTuple
 
 from mclab.awareness import Awareness
 from mclab.bridge import REJECTIONS
-from mclab.paths import SERVER
 from mclab.recorded_bridge import RecordedBridge, new_identity, policy_state
 
 Pos = tuple[int, int, int]
@@ -270,13 +269,6 @@ def companion_world(seed: int | None):
         finally:
             for number, handler in saved.items():
                 signal.signal(number, handler)
-
-
-def _level_dir():
-    for line in (SERVER / "server.properties").read_text().splitlines():
-        if line.startswith("level-name="):
-            return SERVER / line.split("=", 1)[1].strip()
-    return SERVER / "world"
 
 
 def await_sampled_stream(bridge, timeout: float = 60.0) -> dict:

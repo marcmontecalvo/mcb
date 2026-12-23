@@ -4,7 +4,6 @@ import pytest
 
 from mclab import event_log, recorded_bridge
 from mclab.recorded_bridge import terminal_event
-from mclab.recorder import EpisodeRecorder
 
 
 def observation(position=(0.5, 80, 0.5), yaw=0, pitch=0, ray=None):
@@ -117,9 +116,6 @@ def test_async_recording_flush_preserves_sequence_identity_and_durable_events(
     write_json(state, {"launch_id": "launch", "token": "secret-token-not-recorded"})
     monkeypatch.setattr(bridge, "STATE", state)
     client = recorded_bridge.RecordedBridge(tmp_path / "events.jsonl")
-    ledger = EpisodeRecorder(tmp_path / "episodes.sqlite3")
-    ledger.begin_run(client.run_id, {})
-    client.recorder = ledger
     first = client.episode_id
     for n in range(20):
         client.record("sample", {"tick": n})
@@ -127,15 +123,11 @@ def test_async_recording_flush_preserves_sequence_identity_and_durable_events(
     client.record("boundary", {})
     client.flush_recording()
     client.close()
-    rows = ledger.db.execute(
-        "SELECT sequence,episode_id FROM events ORDER BY sequence"
-    ).fetchall()
-    assert rows == [(n + 1, first) for n in range(20)] + [(21, "next-episode")]
     stored = list(event_log.records(tmp_path))
-    assert len(stored) == 21
+    rows = [(r["sequence"], r["episode_id"]) for r in stored]
+    assert rows == [(n + 1, first) for n in range(20)] + [(21, "next-episode")]
     assert "secret-token-not-recorded" not in json.dumps(stored)
     assert not client.writer.is_alive()
-    ledger.close()
 
 
 def test_a_policy_observation_records_no_cell_map(monkeypatch):
