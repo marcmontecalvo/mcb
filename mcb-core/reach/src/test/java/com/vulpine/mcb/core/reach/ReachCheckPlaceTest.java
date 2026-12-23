@@ -66,6 +66,18 @@ class ReachCheckPlaceTest {
         assertEquals(List.of(), holders(flat(), new Cell(0, 70, 2), "minecraft:stone"));
     }
 
+    /** The ray goes exactly through the edge of the block beside the cell, where the game stops it (run 20261223T170227839374Z). */
+    @Test
+    void aRayAlongTheEdgeOfABlockIsNotSight() {
+        String planks = "minecraft:oak_planks";
+        var w = new MemoryWorld().fill(new Box(new Cell(-9, 66, 57), new Cell(-3, 72, 63)), "minecraft:air")
+            .set(new Cell(-6, 66, 60), planks).set(new Cell(-6, 68, 60), planks)
+            .set(new Cell(-6, 68, 59), planks).set(new Cell(-7, 67, 60), planks).set(new Cell(-5, 67, 60), planks).set(new Cell(-5, 68, 60), planks);
+        for (int y : new int[] {68, 69}) {
+            assertEquals("no_line_of_sight", place(w, new Vec(-4.5, y + 1.62, 59.5), new Cell(-6, 67, 60), "minecraft:oak_log[axis=y]").reason());
+        }
+    }
+
     @Test
     void placesOnTheFloorWithTheFloorClickedSneaking() {
         var verdict = place(flat(), AHEAD, "minecraft:stone");
