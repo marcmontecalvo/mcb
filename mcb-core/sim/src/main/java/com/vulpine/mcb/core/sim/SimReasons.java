@@ -24,6 +24,7 @@ public final class SimReasons {
     public static final String OUT_OF_REACH = "out_of_reach";
     public static final String NO_LINE_OF_SIGHT = "no_line_of_sight";
     public static final String NO_SUPPORT_FACE = "no_support_face";
+    public static final String STATE_UNREACHABLE = "state_unreachable";
     public static final String ENTITY_IN_WAY = "entity_in_way";
     public static final String NOT_A_CONTAINER = "not_a_container";
     public static final String CANNOT_OPEN = "cannot_open";

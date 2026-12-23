@@ -1,0 +1,79 @@
+package com.vulpine.mcb.core.creative;
+
+import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.Face;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.Optional;
+
+/**
+ * The one thing to do next to a cell. {@code what} is the state to place, the item to use (null for
+ * a bare hand) or why it is impossible.
+ */
+public record Step(Kind kind, String what) {
+    public enum Kind { DONE, PLACE, BREAK, USE, WAIT, IMPOSSIBLE }
+
+    private static final String DIRT = "minecraft:dirt";
+    private static final String POT = "minecraft:flower_pot";
+    private static final String POTTED = "minecraft:potted_";
+
+    public static Step next(String want, String have, BlockTable blocks) {
+        if (BlockMatch.matches(want, have)) return new Step(Kind.DONE, null);
+        if (blocks.liquid(want)) return new Step(Kind.IMPOSSIBLE, "cannot_place_liquid");
+        boolean free = blocks.replaceable(have);
+        if (BlockState.isAir(want)) {
+            // Lava cannot be broken: a block takes its place, and that is broken next.
+            return blocks.liquid(have) ? new Step(Kind.PLACE, DIRT) : new Step(Kind.BREAK, null);
+        }
+        BlockState wanted = BlockState.parse(want);
+        BlockState there = BlockState.parse(have);
+        String name = wanted.name();
+        if (name.startsWith(POTTED)) return onto(free, POT, there, "minecraft:" + plant(name.substring(POTTED.length())));
+        if (name.equals("minecraft:dirt_path")) return onto(free, DIRT, there, "minecraft:diamond_shovel");
+        if (name.equals("minecraft:farmland")) return onto(free, DIRT, there, "minecraft:diamond_hoe");
+        if (main(new Cell(0, 0, 0), want).isPresent()) return new Step(free ? Kind.WAIT : Kind.BREAK, null);
+        String open = wanted.property("open");
+        if (open != null) {
+            if (free) return new Step(Kind.PLACE, wanted.with("open", "false").toString());
+            String now = there.property("open");
+            if (now != null && !now.equals(open) && BlockMatch.matches(wanted.with("open", now).toString(), have)) {
+                return name.startsWith("minecraft:iron_") ? new Step(Kind.IMPOSSIBLE, "cannot_open_by_hand")
+                        : new Step(Kind.USE, null);
+            }
+        }
+        if (name.endsWith("_slab") && "double".equals(wanted.property("type"))) {
+            if (free) return new Step(Kind.PLACE, wanted.with("type", "bottom").toString());
+            if (there.name().equals(name)) return new Step(Kind.PLACE, want);
+        }
+        return free ? new Step(Kind.PLACE, want) : new Step(Kind.BREAK, null);
+    }
+
+    /** A block made by using an item on a plainer one. */
+    private static Step onto(boolean free, String base, BlockState there, String item) {
+        if (free) return new Step(Kind.PLACE, base);
+        boolean ready = there.name().equals(base) || base.equals(DIRT) && there.name().equals("minecraft:grass_block");
+        return ready ? new Step(Kind.USE, item) : new Step(Kind.BREAK, null);
+    }
+
+    private static String plant(String potted) {
+        return potted.endsWith("azalea_bush") ? potted.substring(0, potted.length() - "_bush".length()) : potted;
+    }
+
+    /** For the half of a door, bed or tall plant that comes by itself: the cell of the half that is placed. */
+    public static Optional<Cell> main(Cell at, String want) {
+        BlockState wanted = BlockState.parse(want);
+        if ("upper".equals(wanted.property("half"))) return Optional.of(Face.DOWN.step(at));
+        if (wanted.name().endsWith("_bed") && "head".equals(wanted.property("part")))
+            return Optional.of(Face.of(wanted.property("facing")).opposite().step(at));
+        return Optional.empty();
+    }
+
+    /** The cell the other half of {@code want} takes up when it is placed at {@code at}. */
+    static Optional<Cell> other(Cell at, String want) {
+        BlockState wanted = BlockState.parse(want);
+        if ("lower".equals(wanted.property("half"))) return Optional.of(Face.UP.step(at));
+        if (wanted.name().endsWith("_bed") && "foot".equals(wanted.property("part")))
+            return Optional.of(Face.of(wanted.property("facing")).step(at));
+        return Optional.empty();
+    }
+}

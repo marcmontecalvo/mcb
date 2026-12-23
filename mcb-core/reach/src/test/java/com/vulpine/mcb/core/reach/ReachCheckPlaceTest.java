@@ -34,6 +34,38 @@ class ReachCheckPlaceTest {
         return place(w, EYE, target, state);
     }
 
+    private static List<Cell> holders(MemoryWorld w, Cell target, String state) {
+        return new ReachCheck(ReachFixtures.world(w)).holders(target, state);
+    }
+
+    @Test
+    void onlyABlockWhoseClickMakesTheStateHoldsIt() {
+        Cell east = new Cell(5, 70, 4);
+        Cell above = new Cell(4, 71, 4);
+        Cell at = new Cell(4, 70, 4);
+        var w = flat().set(above, "minecraft:stone");
+        String hopper = "minecraft:hopper[enabled=true,facing=east]";
+        assertEquals(List.of(above), holders(w, at, "minecraft:stone"));
+        assertEquals(List.of(), holders(w, at, hopper));
+        assertEquals(List.of(east), holders(w.set(east, "minecraft:stone"), at, hopper));
+    }
+
+    @Test
+    void aTopSlabHoldsOnlyATopSlabBesideIt() {
+        Cell at = new Cell(4, 70, 4);
+        Cell beside = new Cell(3, 70, 4);
+        var w = flat().set(beside, SLAB_TOP);
+        assertEquals(List.of(), holders(w, at, SLAB_BOTTOM));
+        assertEquals(List.of(beside), holders(w, at, SLAB_TOP));
+    }
+
+    @Test
+    void grassIsPunchedOutAndNothingHoldsABlockWhereOneIs() {
+        assertEquals(List.of(new Cell(0, 63, 2)), holders(flat().set(AHEAD, GRASS), AHEAD, "minecraft:stone"));
+        assertEquals(List.of(), holders(flat(), new Cell(0, 63, 2), "minecraft:stone"));
+        assertEquals(List.of(), holders(flat(), new Cell(0, 70, 2), "minecraft:stone"));
+    }
+
     @Test
     void placesOnTheFloorWithTheFloorClickedSneaking() {
         var verdict = place(flat(), AHEAD, "minecraft:stone");

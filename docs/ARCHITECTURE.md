@@ -41,6 +41,7 @@ Each unit with an `API.md` documents its public classes there.
 | `trees` | base | Finding and describing trees |
 | `supply` | base, reach | `SupplyLedger`, fetching, crafting, stations and stowing |
 | `building` | base, reach, supply, trees | Build order and site rules, `BuildBoard`, the build job |
+| `creative` | base, reach | A creative body's own builder: flying, placing, filler and digging ([CREATIVE_BUILDING.md](CREATIVE_BUILDING.md)) |
 | `gather` | base, reach, supply, trees | The shared work pool and the gather job |
 | `combat` | base, route, reach | `TeamBook`, `TargetPicker` and the fight deciders |
 | `companion` | base, combat, reach | Attack, follow and other companion jobs |

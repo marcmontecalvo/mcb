@@ -110,6 +110,7 @@ public final class BodyHub implements AutoCloseable {
         var gather = GatherJob.factory(GamePack.vanilla(),
                 world -> new ReachWorld(world, LiveShapes.INSTANCE, walks.table()), stocks);
         jobHub.register(com.vulpine.mcb.core.build.BuildJob.KIND, new BuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE, stocks, gather, this::bodyIdOf));
+        jobHub.register(com.vulpine.mcb.core.creative.CreativeBuildJob.KIND, new CreativeBuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE));
         jobHub.register(GatherJob.KIND, gather);
         var players = new LivePlayers(server, this::bodyPlayer);
         jobHub.register(GotoJob.KIND, GotoJob.factory(players, places));
