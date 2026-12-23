@@ -384,6 +384,8 @@ final class BodyEntity {
         private boolean retreating;
         /** Flee: the escape's heading kept between ticks, the tick of the last flee step, flees begun. */
         private int fleeHeading = -1, fleeTick = -2, flees;
+        /** Leaving a damaging cloud: the heading kept between ticks, and the tick of the last step out. */
+        private int cloudHeading = -1, cloudTick = -2;
         /** The first FLEE_LOG flee starts (fleeStart), reported as the result's flee_log. */
         static final int FLEE_LOG = 8;
         private final java.util.List<Map<String, Object>> fleeLog = new java.util.ArrayList<>();
@@ -561,6 +563,8 @@ final class BodyEntity {
             if (smashing != Smash.LAUNCH && smashing != Smash.AIR && smashing != Smash.FLY
                     && pusher.push(player, ticks, java.util.List.copyOf(entities.values()), this::pushable)) return null;
             if (FightLogic.avoid(candidates, CombatLogic.fightsCreepers(tactic), params.neverEngage())) return "avoid";
+            if (smashing != Smash.LAUNCH && smashing != Smash.AIR && smashing != Smash.FLY && flying == null
+                    && leaveCloud(player)) return null;
             if (crystal != null) return shootCrystal(player);
             var pick = FightLogic.pick(requested == null ? null : requested.toString(), candidates, reach, params.neverEngage());
             if (pick == null && struck != null) pick = FightLogic.unfinished(struck.toString(), candidates, params.neverEngage());
@@ -840,6 +844,32 @@ final class BodyEntity {
             forward = 1;
             sprint = steer.sprint();
             jump = steer.jump();
+        }
+
+        /**
+         * Runs out of a damaging cloud (dragon's breath) before anything else is done in the fight. With no
+         * safe way out it fights on: standing idle in the cloud only costs health.
+         */
+        private boolean leaveCloud(ServerPlayer player) {
+            boolean leaving = ticks - cloudTick <= 1;
+            if (!leaving) cloudHeading = -1;
+            var centres = CloudLogic.leaving(player.getX(), player.getY(), player.getZ(), BodyClouds.harmful(player), leaving);
+            if (centres.isEmpty()) return false;
+            if (!player.onGround()) {  // mid-jump: hold the heading taken off on
+                if (cloudHeading < 0) return false;
+                BodyBuild.aim(player, FightLogic.yaw(EscapeLogic.DX[cloudHeading], EscapeLogic.DZ[cloudHeading]), 0);
+                sprint = true;
+            } else {
+                var steer = EscapeTask.steer(player, geometry(player), centres, cloudHeading);
+                cloudHeading = steer.heading();
+                if (cloudHeading < 0) return false;
+                sprint = steer.sprint();
+                jump = steer.jump();
+            }
+            cloudTick = ticks;
+            stopDraw(player);
+            forward = 1;
+            return true;
         }
 
         /**

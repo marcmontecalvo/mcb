@@ -596,8 +596,44 @@ public final class BodyRuntime implements AutoCloseable {
         return true;
     }
 
+    private int cloudExpiry = -1, cloudHeading = -1;
+
+    /** With no motor and no job but eating: a body standing in a damaging cloud (dragon's breath) walks out of it. */
+    private void leaveCloud() {
+        boolean ours = expiryTick >= 0 && expiryTick == cloudExpiry;
+        boolean hold = false;
+        if (body != null && body.player() != null && body.player().isAlive() && readyState.equals("ready")
+                && scheduled.isEmpty() && (ours || expiryTick < 0)
+                && breakTask == null && (actionTask == null || actionTask instanceof ConsumeTask)
+                && (recorder == null || !recorder.playing())
+                && (stepMotor == null || !stepMotor.active()) && (gapMotor == null || !gapMotor.active())) {
+            var p = body.player();
+            var centres = CloudLogic.leaving(p.getX(), p.getY(), p.getZ(), BodyClouds.harmful(p), ours);
+            boolean jump = false, sprint = true;
+            if (centres.isEmpty()) {
+                cloudHeading = -1;
+            } else if (p.onGround()) {  // mid-jump it holds the heading taken off on
+                var steer = EscapeTask.look(p, new RouteGeometry(localReader(p)), centres, cloudHeading);
+                cloudHeading = steer.heading();
+                jump = steer.jump();
+                sprint = steer.sprint();
+            }
+            if (cloudHeading >= 0) {
+                int tick = server.getTickCount();
+                body.controls(new Controls("native-route", tick, tick, tick + 2, 2, 1, 0,
+                        FightLogic.yaw(EscapeLogic.DX[cloudHeading], EscapeLogic.DZ[cloudHeading]),
+                        RouteMotor.levelPitch(p.getXRot()), jump, false, sprint && !p.isUsingItem(),
+                        false, false, false, false, p.getInventory().getSelectedSlot()));
+                expiryTick = cloudExpiry = tick + 2;
+                hold = true;
+            }
+        }
+        if (!hold && ours) { body.release(); expiryTick = -1; }
+        if (!hold) cloudHeading = -1;
+    }
+
     private void tickRoute() {
-        if (routeMotor == null || !routeMotor.active()) { treadWater(); escapeSolid(); return; }
+        if (routeMotor == null || !routeMotor.active()) { treadWater(); escapeSolid(); leaveCloud(); return; }
         if (body == null || !readyState.equals("ready") || body.player() == null || !body.player().isAlive()) {
             cancelRoute("body_not_ready");
             if (body != null) body.release();
