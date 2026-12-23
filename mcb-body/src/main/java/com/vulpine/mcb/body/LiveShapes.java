@@ -3,6 +3,7 @@ package com.vulpine.mcb.body;
 import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.Box3;
 import com.vulpine.mcb.core.reach.Face;
+import com.vulpine.mcb.core.world.Cell;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
@@ -35,6 +36,13 @@ public final class LiveShapes implements BlockShapes {
     @Override public List<Box3> collision(String state) { return shapes(state).collision(); }
 
     @Override public List<Box3> outline(String state) { return shapes(state).outline(); }
+
+    /** Flowers and the like: a ray to where one is not hits what is behind it. */
+    @Override public List<Box3> outline(String state, Cell cell) {
+        Shapes known = shapes(state);
+        if (!known.state().hasOffsetFunction()) return known.outline();
+        return boxes(known.state().getShape(EmptyBlockGetter.INSTANCE, new BlockPos(cell.x(), cell.y(), cell.z()), CollisionContext.empty()));
+    }
 
     @Override
     public boolean sturdy(String state, Face face, Support support) {
