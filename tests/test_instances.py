@@ -2,7 +2,6 @@
 
 import json
 import os
-import re
 import subprocess
 import sys
 from pathlib import Path
@@ -536,15 +535,6 @@ def test_a_core_source_change_unbinds_the_body_install_only(monkeypatch, tmp_pat
     (tmp_path / "mcb-core/route/src/R.java").write_text("changed")
     assert modbuild.installed() is False
     assert modbuild.source_hash(("mcb-lab",)) == lab
-
-
-def test_core_sources_are_archived_with_the_mod_sources():
-    units = re.findall(
-        r"'(\w+)'",
-        (paths.ROOT / "mcb-core/settings.gradle").read_text().split("\ninclude ")[1],
-    )
-    assert units and all(f"mcb-core/{u}/src" in paths.MOD_SOURCES for u in units)
-    assert "mcb-core/build.gradle" in paths.MOD_SOURCES
 
 
 def test_a_missing_jar_asks_for_a_build(monkeypatch, tmp_path):

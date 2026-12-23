@@ -10,7 +10,7 @@ holds what is still in use:
 | [ARENA_PORT_2026-12-20.md](ARENA_PORT_2026-12-20.md) | The six arena slices: the `mcb-core/arena` unit, the wire ops, what each slice deletes and its live check |
 | [FIX_PARITY_MATRIX_2026-12-07.md](FIX_PARITY_MATRIX_2026-12-07.md) | Every Java fault compared with how the old Python handled it; a new fix adds a row |
 
-The generators of the golden test data are in `mcb-core/golden/generators/`; see
+The golden test data and where it came from:
 [mcb-core/golden/README.md](../../mcb-core/golden/README.md).
 
 The port specs, inventories, handoffs and the Python-to-Java test audit were removed once their work was

@@ -14,8 +14,7 @@ Depends on base (api), reach, supply and trees (implementation).
   else a chest is added to its wants).
 - A worn tool is replaced by the rule in `docs/DECISIONS.md` "Replacing a worn tool", and a tool also asked for
   gets its new copies on top of the held ones. The `golden/gather/plan.json` cases that differ (`cobble_300_worn`,
-  `house_mid_job`, `diamond_worn`, `seeded_5`) hold the Java planner's output
-  (`golden/generators/gather_java_plans.json`).
+  `house_mid_job`, `diamond_worn`, `seeded_5`) hold the Java planner's output.
 
 ## Public surface
 

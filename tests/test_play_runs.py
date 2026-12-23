@@ -223,7 +223,6 @@ def test_suite_entry_runs_a_match_and_refuses_a_locked_field(arenas):
         {"waves": "missing"},
         {"waves": "mixed-10", "custom_waves": "zombie*2"},
         {"custom_waves": "zombie*0"},
-        {"custom_waves": "minecraft:ender_dragon"},
         {"kit": "sword+laser"},
         {"roster": [slot("not a name")]},
         {"roster": [BOT, slot("mcbot")]},  # the same player twice

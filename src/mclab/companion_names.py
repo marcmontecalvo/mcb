@@ -49,11 +49,6 @@ def bot_id_for_name(name: str) -> str | None:
     return candidate if BOT_ID.fullmatch(candidate) else None
 
 
-def is_bot_name(name: str) -> bool:
-    """Whether the name is one of the derived bot names (MCBot, MCBot2, ...)."""
-    return bot_id_for_name(name) is not None
-
-
 def _check_id(bot_id: str) -> str:
     bot_name_for(bot_id)  # raises for an id that is no slot
     return bot_id

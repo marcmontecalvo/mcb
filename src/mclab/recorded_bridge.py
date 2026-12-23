@@ -1,6 +1,6 @@
 """A bridge that records every event and observation of a live attempt.
 
-The writer thread owns its own SQLite connection, so a recording never delays the
+The event log is written on a thread of its own, so a recording never delays the
 controls. ``new_identity`` moves a bridge to a fresh episode and body between attempts.
 """
 
@@ -9,15 +9,12 @@ import json
 import queue
 import threading
 import time
-from contextlib import nullcontext
 from uuid import uuid4
 
 from mclab.bridge import Bridge
-from mclab.recorder import EpisodeRecorder
 
 
 class RecordedBridge(Bridge):
-    recorder: EpisodeRecorder | None = None
     last_resource_tick = -20
 
     def __init__(self, output, log_level=None):
@@ -32,7 +29,6 @@ class RecordedBridge(Bridge):
         self.writer.start()
 
     def _write_records(self):
-        database = None
         try:
             while True:
                 value = self.record_queue.get()
@@ -40,10 +36,6 @@ class RecordedBridge(Bridge):
                 try:
                     if value is None:
                         return
-                    if self.recorder is not None:
-                        if database is None:
-                            self.writer_stage = "opening_database"
-                            database = EpisodeRecorder(self.recorder.path)
                     # Drain only already queued work; never delay controls to
                     # fill a batch. Shutdown is submitted after a flush.
                     while len(batch) < 128:
@@ -52,27 +44,14 @@ class RecordedBridge(Bridge):
                         except queue.Empty:
                             break
                     self.writer_stage = "writing_batch"
-                    with database.batch() if database is not None else nullcontext():
-                        for record in batch:
-                            if record is None:
-                                raise RuntimeError("Recorder stopped before flush")
-                            payload_json = json.dumps(
-                                record["payload"],
-                                allow_nan=False,
-                                separators=(",", ":"),
-                            )
-                            self.stream.add(record, payload_json)
-                            if database is not None:
-                                database._insert_event(
-                                    record["run_id"],
-                                    record["sequence"],
-                                    record["episode_id"],
-                                    record["type"],
-                                    record["monotonic_ns"],
-                                    payload_json,
-                                )
-                        self.stream.flush()
-                        self.writer_stage = "committing_batch"
+                    for record in batch:
+                        if record is None:
+                            raise RuntimeError("Recorder stopped before flush")
+                        payload_json = json.dumps(
+                            record["payload"], allow_nan=False, separators=(",", ":")
+                        )
+                        self.stream.add(record, payload_json)
+                    self.stream.flush()
                     self.writer_progress = time.monotonic()
                     self.writer_stage = "waiting"
                 except Exception as error:
@@ -85,8 +64,6 @@ class RecordedBridge(Bridge):
         except Exception as error:
             self.writer_error = error
         finally:
-            if database is not None:
-                database.close()
             try:
                 self.stream.close()
             except Exception as error:
@@ -101,7 +78,7 @@ class RecordedBridge(Bridge):
             self.record_sequence += 1
             sequence = self.record_sequence
         # Transport payloads are immutable after enqueue. Assign identities and
-        # capture time here; the writer owns its own SQLite connection.
+        # capture time here; the writer encodes and stores them.
         value = {
             "schema_version": 1,
             "run_id": self.run_id,
@@ -172,7 +149,7 @@ def terminal_event(client: Bridge) -> dict | None:
 
 def new_identity(client: Bridge, prefix: str) -> None:
     """Move a bridge to a fresh episode and body, releasing the last one's history."""
-    # Historical payloads already live in JSONL/SQLite. Retaining their objects
+    # Historical payloads already live in the event log. Retaining their objects
     # across episodes grows the heap and makes event searches/GC progressively
     # slower. Flush before releasing them, while policy admission is closed.
     client.flush_recording()

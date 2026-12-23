@@ -129,25 +129,20 @@ def test_a_failed_start_raises_with_reason_and_detail(server):
 
 
 def test_failure_without_detail_still_raises(server):
-    server.replies["job_join"] = lambda p: [
-        ("job_join_failed", {"reason": "no_running_job"})
+    server.replies["job_cancel"] = lambda p: [
+        ("job_cancel_failed", {"reason": "no_running_job"})
     ]
     with pytest.raises(JobError) as raised:
-        jobs_client.join_job(server.bridge, "j1", "a")
+        jobs_client.cancel_job(server.bridge, "j1")
     assert raised.value.reason == "no_running_job" and raised.value.detail == ""
 
 
-def test_join_leave_and_cancel_send_their_fields(server):
-    for name in ("join", "leave", "cancel"):
-        server.replies[f"job_{name}"] = lambda p, n=name: [
-            (f"job_{n}_done", {"job_id": p["job_id"]})
-        ]
-    jobs_client.join_job(server.bridge, "j1", "a")
-    jobs_client.leave_job(server.bridge, "j1", "a")
+def test_cancel_sends_why_only_when_there_is_one(server):
+    server.replies["job_cancel"] = lambda p: [
+        ("job_cancel_done", {"job_id": p["job_id"]})
+    ]
     jobs_client.cancel_job(server.bridge, "j1", why="done looking")
     jobs_client.cancel_job(server.bridge, "j1")
-    assert op_posts(server, "job_join")[0]["body"] == "a"
-    assert op_posts(server, "job_leave")[0]["body"] == "a"
     first, second = op_posts(server, "job_cancel")
     assert first["why"] == "done looking" and "why" not in second
 

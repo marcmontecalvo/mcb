@@ -26,7 +26,6 @@ TACTIC_MODES = (
     "hold",
     "flank",
 )
-STRATEGY_MODES = ("stack", "spread", "kite")
 MAX_TTL_S = 300.0
 
 PLAYER = re.compile(r"[A-Za-z0-9_]{1,16}")
