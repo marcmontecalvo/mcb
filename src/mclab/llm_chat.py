@@ -94,6 +94,30 @@ def _tool_calls(raw) -> list[dict]:
     return calls
 
 
+def chat_url(spec: dict) -> str:
+    return spec["root"].rstrip("/") + "/chat/completions"
+
+
+def backend_spec(name, *, config_path=None) -> dict:
+    """The chat backend ``name`` of config/backends.json (the credential is only named
+    there, by ``key_env``), or ``ChatError`` saying why it cannot be used."""
+    try:
+        specs = read_json(config_path or CONFIG)["backends"]
+    except (OSError, ValueError, KeyError):
+        raise ChatError("backend config unreadable") from None
+    spec = next((s for s in specs if s.get("name") == name), None)
+    if spec is None:
+        raise ChatError(f"unknown backend {name!r}")
+    if not spec.get("enabled", True):
+        raise ChatError(f"backend {name!r} is disabled")
+    if spec.get("kind") != "chat":
+        raise ChatError(f"backend {name!r} is not a chat backend")
+    effort = spec.get("reasoning_effort")
+    if effort is not None and effort not in EFFORTS:
+        raise ChatError("unsupported reasoning_effort")
+    return spec
+
+
 class ChatBackend:
     def __init__(
         self,
@@ -118,20 +142,7 @@ class ChatBackend:
     @classmethod
     def from_config(cls, name, *, deadline_s=20.0, config_path=None, env=None):
         env = os.environ if env is None else env
-        try:
-            specs = read_json(config_path or CONFIG)["backends"]
-        except (OSError, ValueError, KeyError):
-            raise ChatError("backend config unreadable") from None
-        spec = next((s for s in specs if s.get("name") == name), None)
-        if spec is None:
-            raise ChatError(f"unknown backend {name!r}")
-        if not spec.get("enabled", True):
-            raise ChatError(f"backend {name!r} is disabled")
-        if spec.get("kind") != "chat":
-            raise ChatError(f"backend {name!r} is not a chat backend")
-        effort = spec.get("reasoning_effort")
-        if effort is not None and effort not in EFFORTS:
-            raise ChatError("unsupported reasoning_effort")
+        spec = backend_spec(name, config_path=config_path)
         key = None
         if spec.get("key_env"):
             key = env.get(spec["key_env"])
@@ -139,11 +150,11 @@ class ChatBackend:
                 raise ChatError("configured credential is unavailable")
         return cls(
             name=name,
-            url=spec["root"].rstrip("/") + "/chat/completions",
+            url=chat_url(spec),
             model=spec["model"],
             key=key,
             enable_thinking=spec.get("enable_thinking"),
-            reasoning_effort=effort,
+            reasoning_effort=spec.get("reasoning_effort"),
             deadline_s=deadline_s,
         )
 
