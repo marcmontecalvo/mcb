@@ -262,6 +262,28 @@ class ResumeSimTest {
         built(b, t);
     }
 
+    /** The check for what is in the way runs again after a restart: a furnace the crew put up is no reason to stop. */
+    @Test
+    void theCrewsOwnFurnaceBesideTheHouseDoesNotStopTheBuildThatGoesOn() {
+        stockTower();
+        Cell furnace = new Cell(Box.around(tower().cells().keySet()).max().x() + 1, 65, 3);
+        SimBuild old = start(tower(), List.of(CHEST), 1);
+        old.run(1);
+        world.set(furnace, "minecraft:furnace");
+        old.rig.ledger.furnaces().note(furnace);
+        Map<String, Object> progress = new HashMap<>(old.job.saved().orElseThrow().progress());
+        progress.put("site_ready", false); // the server went down while the ground was prepared
+        world.removeListener(old.changes);
+        SimBuild b = new SimBuild(world, tower(), BuildOptions.defaults(), List.of(CHEST));
+        b.job.goOn(throughAFile(progress));
+        b.add("again", new Cell(-6, 65, -2), Map.of());
+        b.start();
+        b.run(5);
+        assertEquals(Map.of(), b.job.siteBlocked(), String.valueOf(b.job.snapshot()));
+        assertFalse(b.job.status().terminal(), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:furnace", States.parse(world.state(furnace)).name());
+    }
+
     @Test
     void theRecordIsSmallAndPlain() {
         stockTower();

@@ -83,7 +83,8 @@ site audit passes: that tick emits `site_ready` once (`until` = "site" ends DONE
 the site is not entered again, so a block that turns up later is foreign, not site work. A job that ends there with a
 body nothing gets out ends FAILED `shut_in`. The watch box
 reaches the dirt site prep may borrow (`margin` + 10); `WayOut` (never wall a body in) uses the house
-plus 8 round it. Site ends: FAILED `site_blocked` (idle 60 ticks, cells that stay wrong) or `site_unknown`
+plus 8 round it. A protected cell or somebody's container in the site ends the job FAILED `site_blocked` before any body
+works. Site ends: FAILED `site_blocked` (idle 60 ticks, cells that stay wrong) or `site_unknown`
 (cells never loaded). The phase in the snapshot is the earliest with work left. Milestones are emitted
 once, when the board first satisfies them: `site_ready`, `structure_done`, `built` (event `job_milestone {name, tick}`).
 `structure_done` = every structure cell is in. Details are not held back by the layer rule, only by the structure
@@ -110,6 +111,9 @@ shortfall {item: n}, unreachable_chests ["x,y,z"], waits [{for, on (job id), cel
 deferred [{cell, reason, until, refusals?}], no_stance_refusals {reason: n}, stall_reason, long_stops [{body, kind, op, target, ticks, ok}], plans,
 furnaces [[x, y, z]]
 (structure_done: every structure cell is in; shortfall: materials, and the scaffolding or temporary block set-aside cells lack;
+site_blocked: rows {cell, block, reason}; special_items: item -> count the template needs of items with data of their own;
+special_left: rows {cell, item, count} nobody has brought, special_left_count, special_held: cells left out because they hang
+on one; counts.left_out: how many of counts.missing are left out for that;
 furnaces: the crew furnaces in scope, which the lab checkpoint keeps and the next phase's `build` payload passes back
 as `furnaces` so `details` adopts what `until_structure` left cooking)
 ```
@@ -120,7 +124,7 @@ place against; also `no_line_of_sight`, `occupied`, `crowded`, `avoided`, `nothi
 gone). `no_stance_refusals` adds them over the live `no_stance` cells. The reasons are taken once, when the cell is
 first set aside, and kept while it stays set aside.
 Events (`job_` prefix, in the hub list): `job_phase {phase}`, `job_milestone {name}`,
-`job_worker_stalled {body, reason}`, `job_shortfall {items}`, `job_foreign {cell, state}`,
+`job_worker_stalled {body, reason}`, `job_shortfall {items}`, `job_special_items {items}` (once, at the start: the items with data of their own the template needs), `job_site_blocked {cells, count}` (before any work: what must not be touched in the site), `job_foreign {cell, state}`,
 `job_chest_unreachable {chests}` (a blocked build could not reach these chests and has not read them since; reported alongside `job_shortfall` for missing materials),
 `job_waiting {on, stamp, cells}` (once per new wait or changed stamp: the build waits on job `on` for those cells),
 `job_no_stance {cell, refusals}` (a cell is first set aside because no stand reaches it; `refusals` as above),

@@ -44,6 +44,7 @@ class ItemKeyTest {
         assertFalse(ItemKey.serves(OTHER, FILTER));
         assertEquals(Map.of(STONE, 7), ItemKey.byId(Map.of(STONE, 2, FILTER, 5)));
         assertEquals(Map.of(FILTER, 5), ItemKey.exactOnly(Map.of(STONE, 2, FILTER, 5)));
+        assertEquals(Map.of(STONE, 2), ItemKey.plainOnly(Map.of(STONE, 2, FILTER, 5)));
     }
 
     @Test
