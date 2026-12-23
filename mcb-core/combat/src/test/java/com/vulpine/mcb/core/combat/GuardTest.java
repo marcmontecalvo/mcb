@@ -152,7 +152,7 @@ class GuardTest {
     void aMobNearTheWardIsLeftToItByABotThatCannotFightIt() {
         // it reaches only the ward: a hurt or unarmed bot, or one that must not engage it, goes on with its job
         assertEquals(Kind.NONE, sit().ward(15.5).seen(mobAt(20.5, "z")).decide().kind());
-        assertEquals(Kind.NONE, sit().inventory(kit("iron_sword")).health(4).ward(15.5).seen(mobAt(20.5, "z")).decide().kind());
+        assertEquals(Kind.NONE, sit().night(false).inventory(kit("iron_sword")).health(4).ward(15.5).seen(mobAt(20.5, "z")).decide().kind());
         assertEquals(Kind.NONE, sit().inventory(kit("iron_sword")).ward(15.5).seen(mob("warden", 20.5, "w")).decide().kind());
         // one it found no way to is not fought again until its time is up
         Sit ledge = sit().inventory(kit("iron_sword")).ward(15.5).seen(mobAt(20.5, "z"));
@@ -250,7 +250,7 @@ class GuardTest {
     @Test
     void aHurtBodyDoesNotRunFromASummonerItAlreadyGotAwayFrom() {
         Sighting evoker = mob("evoker", 24.5, "e");
-        assertEquals(Kind.NONE, sit().health(5).seen(evoker).inventory(bow()).fought("e").decide().kind());
+        assertEquals(Kind.NONE, sit().night(false).health(5).seen(evoker).inventory(bow()).fought("e").decide().kind());
         assertEquals(Kind.BURROW, sit().health(5).seen(mob("evoker", 10.5, "e")).inventory(bow()).fought("e").decide().kind());
     }
 
@@ -450,6 +450,27 @@ class GuardTest {
         assertEquals(Kind.REGROUP, sit().health(health).inventory(armed).seen(mob(), player()).decide().kind());
         // the owner: "if there's another player or bot, stay with them during combat"
         assertEquals(Kind.REGROUP, sit().health(health).inventory(armed).seen(mob(), player()).base(BASE).decide().kind());
+    }
+
+    /** Live: two bots at 5 health dug in before a skeleton and were shot dead in the three seconds it takes. */
+    @Test
+    void aHurtBotRunsOutOfAnArchersSightBeforeItDigs() {
+        Inventory armed = kit("iron_sword");
+        assertEquals(Kind.ESCAPE, sit().health(5).inventory(armed).seen(mob("skeleton", 11.5, null)).decide().kind());
+        assertEquals(Kind.ESCAPE, sit().health(5).inventory(armed).seen(mobAt(12.4, null), mob("pillager", 9.5, null)).decide().kind());
+    }
+
+    /** Live: at 0.7 health, just away from a zombie, it took up its walk through the night again. */
+    @Test
+    void aHurtBotWithNothingNearHealsInAHoleAtNight() {
+        GuardAction action = sit().health(5).inventory(kit("iron_sword")).seen().decide();
+        assertEquals(Kind.BURROW, action.kind());
+        assertEquals("hurt at night: healing in a hole", action.reason());
+        assertEquals(Kind.NONE, sit().health(5).seen().night(false).decide().kind(), "by day it goes on");
+        assertEquals(Kind.NONE, sit().health(5).seen().canHeal(false).decide().kind(), "waiting gets it nothing");
+        assertEquals(Kind.NONE, sit().health(5).seen().canBurrow(false).decide().kind());
+        assertEquals(Kind.NONE, sit().health(7).seen().decide().kind());
+        assertEquals(Kind.NONE, sit().health(5).seen(player()).decide().kind(), "with somebody to stay with it stays");
     }
 
     @Test

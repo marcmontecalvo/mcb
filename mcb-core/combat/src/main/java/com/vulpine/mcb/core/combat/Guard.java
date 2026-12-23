@@ -45,6 +45,8 @@ public final class Guard {
     /** Bow-wielding mobs shoot from 15 blocks: a threat that far, whatever the threat radius. */
     public static final Set<String> ARCHERS = Set.of(M + "skeleton", M + "stray", M + "bogged");
     public static final double ARCHER_RANGE = 16.0;
+    /** Mobs with a bow or a crossbow: a body that stands digging in their sight is shot. */
+    private static final Set<String> SHOOTERS = Set.of(M + "skeleton", M + "stray", M + "bogged", M + "pillager", M + "illusioner");
     /** The fight op's radius bound. */
     public static final int FIGHT_RADIUS_MAX = 32;
 
@@ -233,12 +235,18 @@ public final class Guard {
         List<Threat> seen = threats(s.seen(), s.position(), policy, s.inventory(), s.loyal(), low ? Set.of() : s.fought());
         // a hurt guard looks after itself first: what is near its ward alone is no reason to act
         List<Threat> foes = low || s.ward() == null ? seen : withWard(seen, s, policy);
-        if (foes.isEmpty()) return GuardAction.of(Kind.NONE, "no threat near", null, List.of());
         List<Ally> friends = allies(s.seen(), s.name(), s.position(), policy);
         List<Sighting> able = s.helpless().isEmpty() ? s.seen()
                 : s.seen().stream().filter(e -> !s.helpless().contains(String.valueOf(e.uuid()))).toList();
         List<Ally> fighters = allies(able, s.name(), s.position(), policy);
         Ally ally = fighters.isEmpty() ? null : fighters.get(0);
+        if (foes.isEmpty()) {
+            // the next mob of the night would find it as hurt as the last one left it
+            if (low && ally == null && s.night() && s.canHeal() && s.canBurrow()) {
+                return GuardAction.of(Kind.BURROW, "hurt at night: healing in a hole", null, List.of());
+            }
+            return GuardAction.of(Kind.NONE, "no threat near", null, List.of());
+        }
         Point base = s.base() != null && s.base().dist(s.position()) <= policy.baseRadius() ? s.base() : null;
         String near = a(foes.get(0)) + " near";  // every reason says what the bot reacts to
         List<Point> mates = friends.stream().map(Ally::position).toList();  // the smash's splash would hurt them
@@ -348,10 +356,12 @@ public final class Guard {
 
     /**
      * Whether the foe reaches the body before its hole is dug and lidded, and running helps: a vex flies through the
-     * blocks, so no hole keeps it out, and a walker the body cannot outrun is no worse at the hole than on the run.
+     * blocks, so no hole keeps it out, a shooter hits the body all the while it digs, and a walker the body cannot outrun
+     * is no worse at the hole than on the run.
      */
     static boolean spoilsDigging(Threat t) {
         if (t.type().equals(M + "vex")) return true;
+        if (SHOOTERS.contains(t.type())) return t.distance() <= ARCHER_RANGE;
         if (!Profiles.MELEE.contains(t.type()) && !t.type().equals(CREEPER)) return false;
         double pace = Profiles.pace(t.type());
         return pace < Pursuit.SPRINT_SPEED / 20.0 && t.distance() < digRoom(t.type());
