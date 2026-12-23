@@ -3214,3 +3214,14 @@ def test_a_staged_run_leaves_no_boss_or_mob_behind(tmp_path):
 
     specs = [s for _, s in fleet.scenes]
     assert specs[-1] == {"clear": ct.CLEANUP}
+
+
+def test_a_run_without_a_scene_puts_back_the_ground_its_fights_dug(tmp_path):
+    fleet = FakeFleet(FakeClock(), present=[])
+    one = _stub({"end": "killed", "killed": True, "seconds": 2.0})
+
+    ct.run_matrix(
+        fleet, ["sword"], ["zombie"], out_dir=tmp_path, timeout=5, run_one=one
+    )
+
+    assert [s for _, s in fleet.scenes][-1] == {"scene": "none"}

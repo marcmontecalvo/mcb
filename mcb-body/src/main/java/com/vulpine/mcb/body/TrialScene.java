@@ -109,6 +109,25 @@ final class TrialScene {
         return List.copyOf(cells.values());
     }
 
+    /** How far from the feet, and how far under them, a fight changes the ground: burrows, shelters, scaffolds. */
+    static final int GROUND = 24, GROUND_DOWN = 6;
+
+    /** A cell relative to the body's feet. */
+    record Offset(int dx, int dy, int dz) {}
+
+    /**
+     * The cells a trial puts back whatever its scene builds. Before this, a burrow dug in one trial stayed open and
+     * the next fight at the same spot was fought from the bottom of it.
+     */
+    static List<Offset> ground() {
+        int side = 2 * GROUND + 1;
+        var out = new ArrayList<Offset>(side * side * (GROUND_DOWN + HEIGHT));
+        for (int dy = -GROUND_DOWN; dy < HEIGHT; dy++)
+            for (int dx = -GROUND; dx <= GROUND; dx++)
+                for (int dz = -GROUND; dz <= GROUND; dz++) out.add(new Offset(dx, dy, dz));
+        return List.copyOf(out);
+    }
+
     private static void put(Map<Long, Edit> cells, int dx, int dy, int dz, String block) {
         cells.put(pack(dx, dy, dz), new Edit(dx, dy, dz, block));
     }
