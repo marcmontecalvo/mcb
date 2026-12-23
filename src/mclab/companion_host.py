@@ -70,6 +70,11 @@ def _new_id() -> str:
     return "j-" + secrets.token_hex(4)
 
 
+def _spent(spec, snapshot: dict) -> dict | None:
+    """What a job cut short had done by then, for the kinds that count it."""
+    return spec.spent(snapshot.get("state") or {}) if spec.spent is not None else None
+
+
 class Host:
     def __init__(
         self,
@@ -459,13 +464,15 @@ class Host:
             cancelled = [i for i in targets if i != running]
         if targets:
             try:
-                self._on_worker(self._halt_session)
+                done = self._on_worker(
+                    lambda session: self._halt_jobs(session, targets)
+                )
             except HostError:
                 raise
             except Exception as error:  # noqa: BLE001 - nothing was stopped
                 raise HostError(f"Could not stop: {error}") from error
-        with self._cond:
-            self._cancel_all_locked("stopped", only=targets)
+            with self._cond:
+                self._cancel_all_locked("stopped", only=targets, results=done)
         if defending:
             # "stop" in a fight means stand still: the mod's guard rests a while.
             # A stop of a job alone sends nothing.
@@ -489,15 +496,26 @@ class Host:
         """The jobs not yet ended, oldest first."""
         return [i for i, j in self._jobs.items() if j["state"] not in TERMINAL_STATES]
 
-    @staticmethod
-    def _halt_session(session) -> None:
+    def _halt_jobs(self, session, job_ids) -> dict[str, dict | None]:
+        """Stop the body, then read what each of these jobs had done by then. The stop
+        stands even when that cannot be read."""
         session.halt()
         session.restore_log_level()
+        with self._cond:
+            sent = {i: self._sent[i] for i in job_ids if i in self._sent}
+        done = {}
+        for job_id, (java_id, spec) in sent.items():
+            try:
+                done[job_id] = _spent(spec, session.job_snapshot(java_id))
+            except Exception as error:  # noqa: BLE001 - the stop itself went through
+                log.warning("could not read what job %s had done: %s", job_id, error)
+        return done
 
-    def _cancel_all_locked(self, reason: str, only=None):
-        """Cancel the jobs not yet ended (of ``only``, if given). Returns (the running
-        job's id or None, the ids of the others). The mod is told separately (a stop)
-        or by the job that replaces them (``replace``)."""
+    def _cancel_all_locked(self, reason: str, only=None, results=None):
+        """Cancel the jobs not yet ended (of ``only``, if given), each with what it had
+        done (``results``, by job id). Returns (the running job's id or None, the ids of
+        the others). The mod is told separately (a stop) or by the job that replaces
+        them (``replace``)."""
         running, cancelled = None, []
         for job_id in self._open_locked():
             if only is not None and job_id not in only:
@@ -506,7 +524,10 @@ class Host:
                 running = job_id
             else:
                 cancelled.append(job_id)
-            self._finish_locked(self._jobs[job_id], "cancelled", error=reason)
+            result = (results or {}).get(job_id)
+            self._finish_locked(
+                self._jobs[job_id], "cancelled", result=result, error=reason
+            )
         return running, cancelled
 
     def _on_worker(self, fn):
@@ -1018,6 +1039,7 @@ class Host:
         state = "succeeded"
         if status == "CANCELLED":  # a player's /mcb stop reached the mod directly
             state, error = "cancelled", "stopped"
+            result = _spent(spec, snapshot)
         else:
             try:
                 result = session.finish(spec, snapshot)

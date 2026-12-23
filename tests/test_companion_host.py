@@ -318,6 +318,48 @@ def test_a_job_stopped_in_the_mod_is_cancelled_here(host, made):
     done = host.wait_job(job["id"], 5)
     assert done["state"] == "cancelled" and done["error"] == "stopped"
     assert made[0].halts == 0 and made[0].job_levels[-1] == "restore"
+    assert done["result"] is None  # its kind does not say what it had done
+
+
+def _shooting(host, made):
+    """An attack that has shot 13 arrows so far: (the host's job, the mod's)."""
+    assert wait_until(lambda: made)
+    made[0].spent["attack"] = lambda state: {"shots": state["shots"]}
+    job = submit(host, "attack", mob="ender_dragon")
+    mod = made[0].running()
+    wait_state(host, job["id"], "running")
+    mod.state = {"stage": "fight", "shots": 13}
+    return job, mod
+
+
+def test_a_stopped_attack_keeps_what_it_had_done(host, made):
+    job, _ = _shooting(host, made)
+    assert host.call("stop", {}, OPERATOR)["ok"]
+    done = host.wait_job(job["id"], 5)
+    assert (done["state"], done["error"]) == ("cancelled", "stopped")
+    assert done["result"] == {"shots": 13}
+
+
+def test_an_attack_stopped_in_the_mod_keeps_what_it_had_done(host, made):
+    job, mod = _shooting(host, made)
+    made[0].end(mod, "CANCELLED")
+    done = host.wait_job(job["id"], 5)
+    assert (done["state"], done["error"]) == ("cancelled", "stopped")
+    assert done["result"] == {"shots": 13}
+
+
+def test_a_stop_stands_when_the_counts_cannot_be_read(host, made):
+    job, _ = _shooting(host, made)
+    halt = made[0].halt
+
+    def halt_then_lose_the_mod():
+        halt()
+        made[0].snapshot_error = ConnectionError("bridge gone")
+
+    made[0].halt = halt_then_lose_the_mod
+    assert host.call("stop", {}, OPERATOR)["ok"]
+    done = host.wait_job(job["id"], 5)
+    assert done["state"] == "cancelled" and done["result"] is None
 
 
 # --- jobs the mod starts itself: an arena series sends its bots in ----------------
