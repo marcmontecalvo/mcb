@@ -1492,10 +1492,10 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 
 ## The Ender Dragon on the real End island (December 23, 2026)
 
-- **Result.** One bot, kit E, Hard, the game's own island (`end-island` scene), four fights on one build (trial `20261223T081602Z`, commit `89cbf0d7`): **4 of 4 killed the dragon**, no deaths, 217.9 to 297.8 s (median 271 s), 1.1 to 7.3 damage taken in a whole fight, 20 health at the end of each. It shot 10 of 10 crystals in three fights and 9 in the fourth.
+- **Result.** One bot, kit E, Hard, the game's own island (`end-island` scene), four fights on one build (trial `20261223T081602Z`, commit `89cbf0d7`): **4 of 4 killed the dragon**, no deaths, 217.9 to 297.8 s (median 271 s), 1.1 to 7.3 damage taken in a whole fight, 20 health at the end of each. It shot 10 of 10 crystals in three fights and 9 in the fourth. One more fight after merging main won in 194.0 s on 20 health (trial `20261223T085322Z`, commit `f59e9530`).
 - **How it got there.** Earlier builds the same day won 1 of 3 (`20261223T064208Z`), 1 of 2 (`20261223T071209Z`), 2 of 3 (`20261223T072103Z`) and 2 of 4 (`20261223T074332Z`), and one timed out (`20261223T065835Z`). Each loss had a cause that was fixed before the next run: rows 121 to 136 of the [fix parity matrix](migration/FIX_PARITY_MATRIX_2026-12-07.md). How the fight is played is in [COMBAT.md](COMBAT.md).
 - **Not covered.** The fight starts on the island, so the obsidian platform and the bridge across are not played. One bot only, and four fights are a small sample. A bot knocked into the void is not rescued, although it carries pearls. Seen once and not explained: a bot stood boxed in on a caged pillar for about 700 ticks (it won that fight).
-- After those fights one reporting fault was fixed and is tested offline only: a dragon that died as an attack ran out of time was reported as `lost` by the job (three of the four). The trial counted it as killed from `kill_types`.
+- One reporting fault was fixed after those four fights, tested offline: a dragon that died as an attack ran out of time was reported as `lost` by the job (three of the four). The trial counted it as killed from `kill_types`.
 - Tests: `BossPlanTest`, `AttackJobTest`, `CrystalCageTest`, `AttackSimTest`, `CloudLogicTest`, `CombatLogicTest`, `TrialLogicTest`, `RouteGeometryTest`, `CrowdTest`, `NavigatorReplanTest`, `tests/test_combat_trial.py`.
 
 ## Arena abilities live pass (December 22, 2026)
