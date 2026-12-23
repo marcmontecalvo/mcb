@@ -2,10 +2,11 @@
 
 ``Ingress`` polls the body bridge's ``/events`` with its own cursor (never
 replaying commands from before it started) and turns each ``player_command`` into
-a host call, replying to the commanding player with a short tell, and each
-``player_chat`` into ``talker.hear``. ``/mcb ask`` also goes to the talker.
-Replies and the talker's speech go out as the operator-level ``api`` actor; the
-command itself runs as the player (``command`` actor) so the host applies
+a host call, replying to the commanding player with a short tell. Each
+``player_chat`` and ``/mcb ask`` goes to ``host.hear`` with what the mod made of it:
+the bots' chat itself is in the mod, and its own events go to the ``ChatLink``.
+Replies go out as the operator-level ``api`` actor; the command itself runs as the
+player (``command`` actor) so the host applies
 authority. Docs: COMPANION.md, "Intents" and "Chat".
 """
 
@@ -14,11 +15,14 @@ import threading
 import urllib.error
 import urllib.request
 
+from mclab.companion_chat import CHAT_EVENTS
 from mclab.companion_intents import SAY_MAX, Actor
 
 HEAD = 2**62  # past any sequence: the bridge answers with its latest
 MAX_BATCH_BYTES = 8_388_608
 TELL_ACTOR = Actor("api")
+
+FLUSH_S = 2.0
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -140,19 +144,20 @@ class Ingress:
     def __init__(
         self,
         host,
-        talker,
         events_source,
         *,
         bot=None,
-        poll_s=1.0,
+        chat=None,
+        poll_s=0.25,
         players=None,
         on_lobby_wanted=None,
         on_match=None,
     ):
-        """``host`` and ``talker`` may be a ``Fleet`` (several bots): then ``/mcb stop``
-        reaches the companions it names, and the other commands reach the first bot,
-        which is also the one that tells the player the outcome."""
-        self.host, self.talker, self.source = host, talker, events_source
+        """``host`` may be a ``Fleet`` (several bots): then ``/mcb stop`` reaches the
+        companions it names, and the other commands reach the first bot, which is also
+        the one that tells the player the outcome. ``chat`` is the ``ChatLink``. A bot
+        asked for work in chat waits for this poll, so it is a short one."""
+        self.host, self.source, self.chat = host, events_source, chat
         self.bot, self.poll_s = bot, poll_s
         self.players = players  # () -> online player names, or None when unknown
         # called when the mod's lobby has work for this host (LobbyLink.wake)
@@ -183,6 +188,8 @@ class Ingress:
         while not self._stop.is_set():
             try:
                 self.poll_once()
+                if self.chat is not None:
+                    self.chat.sync(self.launch_id)
                 last_error = None
             except (OSError, ValueError, KeyError) as error:
                 text = f"companion-ingress: {type(error).__name__}: {error}"
@@ -268,6 +275,8 @@ class Ingress:
             return self.on_lobby_wanted()
         if kind == "arena_series_match" and self.on_match is not None:
             return self.on_match()
+        if kind in CHAT_EVENTS and self.chat is not None:
+            return self.chat.handle(kind, data)
         if kind not in ("player_command", "player_chat"):
             return
         name = data.get("player_name")
@@ -278,9 +287,15 @@ class Ingress:
         if kind == "player_chat":
             text = data.get("text")
             if isinstance(text, str) and text:
-                self.talker.hear(actor, text)
+                self._heard(actor, text, data, "public")
             return
         self._command(actor, data)
+
+    def _heard(self, actor, text, data, channel):
+        if data.get("stopped") and self.chat is not None:
+            # An order asked for before the stop is given first, so the stop ends it.
+            self.chat.flush(FLUSH_S)
+        self.host.hear(actor, text, data, channel=channel)
 
     def _tell(self, actor, text):
         try:
@@ -297,7 +312,7 @@ class Ingress:
         if sub == "ask":
             text = data.get("text")
             if isinstance(text, str) and text:
-                self.talker.hear(actor, text)
+                self._heard(actor, text, data, "ask")
             return
         if sub == "status":
             return self._run_intent(actor, "status", {}, self._explain)

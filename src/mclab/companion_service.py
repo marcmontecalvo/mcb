@@ -30,8 +30,17 @@ def allowed(uuid, name="", *, listed=False):
     the game. Otherwise only the listed owners and allowlist, each a player UUID or
     a name (case-insensitive). A config that cannot be read refuses everyone.
     ``listed``: only someone the config names (an empty list lets nobody in)."""
-    if not CONFIG.is_file():
+    anyone, people = commanders()
+    if anyone:
         return not listed
+    return bool({str(uuid).lower(), str(name).lower()} & people)
+
+
+def commanders():
+    """``(anyone, people)`` behind ``allowed``: whether every player may command, else
+    the listed uuids and names in lower case (none when the config is unreadable)."""
+    if not CONFIG.is_file():
+        return True, frozenset()
     try:
         value = read_json(CONFIG)
         people = {
@@ -40,10 +49,8 @@ def allowed(uuid, name="", *, listed=False):
             for u in value.get(key) or []
         }
     except (OSError, ValueError, AttributeError, TypeError):
-        return False
-    if not people:
-        return not listed
-    return bool({str(uuid).lower(), str(name).lower()} & people - {""})
+        return False, frozenset()
+    return not people, frozenset(people - {""})
 
 
 def parse(data):

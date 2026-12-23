@@ -15,7 +15,6 @@ also sets ``budget = None`` (no request budget) and calls ``trim`` from its idle
 import http.client
 import io
 import json
-import threading
 import time
 import urllib.error
 import urllib.parse
@@ -27,7 +26,6 @@ from mclab import log_level as levels
 from mclab.event_log import EventWriter
 from mclab.paths import config, read_json
 from mclab.server import STATE
-from mclab.silence_watch import SilenceWatchdog
 
 # Requests one short-lived client may send before it fails loudly: a check stuck
 # in a loop stops with a reason instead of flooding the server. The long-lived
@@ -169,8 +167,6 @@ class Bridge:
         # leaves out per-tick detail. Explicit argument, else MCB_LOG_LEVEL, else lab.
         self.log_level = levels.resolve(log_level, levels.LAB)
         self._observations = levels.Thinner()
-        self._record_lock = threading.Lock()  # the silence watchdog writes too
-        self.silence = SilenceWatchdog(self.record)
 
     def writes(self, kind: str, payload: dict) -> bool:
         """False when this level leaves the record out of the log."""
@@ -185,10 +181,6 @@ class Bridge:
     def record(self, kind: str, payload: dict):
         if not self.writes(kind, payload):
             return
-        with self._record_lock:
-            self._write_record(kind, payload)
-
-    def _write_record(self, kind: str, payload: dict):
         self.record_sequence += 1
         value = {
             "schema_version": 1,
@@ -410,7 +402,6 @@ class Bridge:
         if self.budget is not None and self.submitted >= self.budget:
             raise RuntimeError("Qualification request budget exhausted")
         self.submitted += 1
-        self.silence.touch()
         self.record("request", payload)
         if lab is None:
             lab = not motor and payload["op"] not in BODY_OPS
@@ -530,7 +521,6 @@ class Bridge:
 
     def close(self):
         self.closed = True
-        self.silence.close()
         self._connection.close()
         if self._lab_connection is not None:
             self._lab_connection.close()

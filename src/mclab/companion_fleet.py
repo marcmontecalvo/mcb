@@ -1,7 +1,7 @@
 """Several companions on one server: a ``Fleet`` of per-bot ``Member`` units.
 
-Each member is one bot: its own ``Host`` (worker thread, jobs, session), its own talker
-and the adapters bound to it. The fleet adds and removes members on demand (a match
+Each member is one bot: its own ``Host`` (worker thread, jobs, session), the
+adapters bound to it. The fleet adds and removes members on demand (a match
 puts in the bots its roster names; nothing keeps a whole team standing by) and routes
 every request by bot id. It answers the same protocol as one ``Host``, plus a ``bot``
 argument: without it a request reaches the first bot, so a server with one bot behaves
@@ -16,7 +16,6 @@ from __future__ import annotations
 
 import copy
 import logging
-import re
 import threading
 import time
 from collections import deque
@@ -26,7 +25,7 @@ from dataclasses import dataclass, field
 
 from mclab import jobs_client
 from mclab.companion_host import DEFAULT_BOT, EVENT_LIMIT, MAX_WAIT_S, Host, HostError
-from mclab.companion_intents import Actor, authorized
+from mclab.companion_intents import Actor
 from mclab.companion_names import bot_id_for
 from mclab.companion_protocol import CHAT_MODES, EVENT_TYPES
 from mclab.jobs_client import JobError
@@ -36,16 +35,6 @@ log = logging.getLogger(__name__)
 
 ALL = "all"
 MAX_BOTS = 16  # what the mod's body hub holds
-MULTI_HANDOFF_WAIT_S = 8.0  # sequential multi-bot talker handoff budget per bot
-GROUP_ADDRESS = re.compile(
-    r"(?<![A-Za-z0-9_])(?:everyone|all\s+bots|both\s+of\s+you|all\s+of\s+you|team|squad|bots|guys)(?![A-Za-z0-9_])",
-    re.IGNORECASE,
-)
-
-
-def is_group_address(text: str) -> bool:
-    """Whether ``text`` addresses the whole group/team rather than one bot."""
-    return bool(GROUP_ADDRESS.search(str(text)))
 
 
 def _matching_events(events, after: int, type_set):
@@ -59,12 +48,11 @@ def _matching_events(events, after: int, type_set):
 @dataclass
 class Member:
     """One bot of the fleet. ``stop`` are the callables that wind its adapters down
-    (talker, ...), run before its host is shut down."""
+    run before its host is shut down."""
 
     id: str
     bot: dict
     host: Host
-    talker: object | None = None
     stop: list[Callable[[], None]] = field(default_factory=list)
     chat_mode: str = "talker"
 
@@ -116,7 +104,7 @@ class Fleet:
         # The teams live in the body hub (its TeamBook); the fleet asks for them there.
         self._coordinator = None
         self._followed: str | None = None  # the arena match follow_match is in
-        self._handoff_lock = threading.Lock()
+        self._chat = None
         # Cross-host delivery (one bot's speech into its siblings) runs on one relay
         # thread, in order. Host listeners fire while the emitting host holds its own
         # lock, so delivering into a sibling from there would take two host locks in
@@ -128,6 +116,11 @@ class Fleet:
 
     def attach_coordinator(self, coordinator) -> None:
         self._coordinator = coordinator
+
+    def attach_chat(self, chat) -> None:
+        """``chat`` (a ``ChatLink``) hears of every bot's jobs: the mod's chat says how
+        a job given in chat ended. Called under a host's lock, so it must not wait."""
+        self._chat = chat
 
     # --- who is here ----------------------------------------------------------------
     def ids(self) -> list[str]:
@@ -190,12 +183,6 @@ class Fleet:
                 team_say=lambda text, bid=member.id: self.team_say(bid, text),
                 team_status=lambda bid=member.id: self.team_status(bid),
             )
-        if member.talker is not None and hasattr(member.talker, "_fleet_summary"):
-            if member.talker._fleet_summary is None:
-                member.talker._fleet_summary = self.bots
-        if member.talker is not None and hasattr(member.talker, "_team_status"):
-            if member.talker._team_status is None:
-                member.talker._team_status = lambda bid=member.id: self.team_status(bid)
         if hasattr(member.host, "subscribe"):
             self._unsub[member.id] = member.host.subscribe(
                 lambda event, m=member: self._on_member_event(m, event)
@@ -239,15 +226,11 @@ class Fleet:
         if kind == "chat_out":
             # Never touch a sibling host from here: this runs under member's host lock.
             self._enqueue_relay(lambda: self._mirror_bot_speech(member, data))
-        if (
-            member.chat_mode == "talker"
-            and member.talker is not None
-            and hasattr(member.talker, "on_event")
-        ):
+        if self._chat is not None:
             try:
-                member.talker.on_event(event)
-            except Exception:  # noqa: BLE001
-                log.exception("talker event handler failed for %s", member.id)
+                self._chat.on_member_event(member.id, event)
+            except Exception:  # noqa: BLE001 - chat is a convenience
+                log.exception("telling the chat of %s's job failed", member.id)
 
     def _enqueue_relay(self, deliver: Callable[[], None]) -> None:
         """Queue a cross-host delivery for the relay thread (started on first use)."""
@@ -291,7 +274,7 @@ class Fleet:
 
     def _mirror_bot_speech(self, speaker: Member, data: dict) -> None:
         """Deliver one bot's speech to sibling bots' event streams (never back to
-        itself, and never auto-triggering another bot's LLM talker). Team-channel
+        itself). Team-channel
         messages are delivered directly by ``team_say`` and skipped here. Runs on the
         relay thread, never under a host lock."""
         if data.get("channel") == "team":
@@ -326,12 +309,6 @@ class Fleet:
                 )
             except Exception:  # noqa: BLE001 - one sibling never breaks another
                 log.exception("mirroring %s speech to %s failed", speaker.id, other.id)
-            talker = other.talker
-            if talker is not None and hasattr(talker, "observe_room"):
-                try:
-                    talker.observe_room(speaker.name, text, channel=channel)
-                except Exception:  # noqa: BLE001
-                    log.exception("room observe for %s failed", other.id)
 
     # --- add and remove -----------------------------------------------------------
     def next_id(self) -> str:
@@ -735,7 +712,8 @@ class Fleet:
     def team_record(
         self, team: str, sender: str, text: str, *, channel: str = "team"
     ) -> None:
-        """Write a line to the team's blackboard; a refusal is logged, not raised."""
+        """Write a line to the team's blackboard, where its bots' chat hears it too; a
+        refusal is logged, not raised."""
         try:
             self._hub(
                 lambda bridge: jobs_client.team_note(
@@ -787,11 +765,6 @@ class Fleet:
             "chat_out",
             {"text": text, "to": None, "channel": "team", "team": team},
         )
-        if speaker.talker is not None and hasattr(speaker.talker, "observe_room"):
-            try:
-                speaker.talker.observe_room(speaker.name, text, channel="team")
-            except Exception:  # noqa: BLE001
-                log.exception("team room observe for %s failed", speaker.id)
 
         delivered: list[str] = []
         actor = Actor("bot", name=speaker.name).to_dict()
@@ -818,11 +791,6 @@ class Fleet:
                 log.exception(
                     "delivering team chat from %s to %s failed", speaker.id, other.id
                 )
-            if other.talker is not None and hasattr(other.talker, "observe_room"):
-                try:
-                    other.talker.observe_room(speaker.name, text, channel="team")
-                except Exception:  # noqa: BLE001
-                    log.exception("team room observe for %s failed", other.id)
 
         human_teammates = [
             m
@@ -850,155 +818,44 @@ class Fleet:
         return {"said": text, "team": team, "delivered_to": delivered}
 
     # --- chat ----------------------------------------------------------------------
-    def _dispatch_talker(
-        self, member: Member, actor, text: str, *, engaged: bool
-    ) -> None:
-        from mclab.companion_talker import Talker
+    def members(self) -> list[Member]:
+        return self._snapshot()
 
-        talker = member.talker
-        if talker is None:
-            return
-        try:
-            if isinstance(talker, Talker):
-                talker.hear(actor, text, engaged=engaged, record=False)
-            else:
-                talker.hear(actor, text, engaged=engaged)
-        except Exception:  # noqa: BLE001 - one bot's failure is not the others'
-            log.exception("%s could not hear a line", member.id)
-
-    def _handoff_multi_talkers(self, targets: list[Member], actor, text: str) -> None:
-        """Run multiple engaged Talkers sequentially so bot 2 sees bot 1's started job
-        and spoken reply before picking its own work."""
-        with self._handoff_lock:
-            for member in targets:
-                if self._stopping:
-                    return
-                self._dispatch_talker(member, actor, text, engaged=True)
-                wait = getattr(member.talker, "wait_idle", None)
-                if callable(wait):
-                    try:
-                        wait(timeout=MULTI_HANDOFF_WAIT_S)
-                    except Exception:  # noqa: BLE001
-                        pass
-
-    def hear(self, actor, text, *, channel: str | None = None) -> None:
-        """A line of chat: recorded unconditionally on the fleet and every bot, then
-        dispatched to talkers in ``talker`` mode (or the active team coordinator for
-        in-match teammate callouts). A stop line always cancels authorized bots even
-        when chat is handled externally or without a talker."""
-        from mclab.companion_talker import is_stop_phrase, mentions
-
+    def hear(self, actor, text, route=None, *, channel: str = "public") -> None:
+        """A line of chat, with what the mod made of it (``route``, the event's data:
+        ``named`` and ``engaged`` bots, the speaker's ``team``, ``captain``,
+        ``stopped``). It is recorded on the fleet and on every bot. The mod has answered
+        it or stopped the bots already; here the stopped ones' own records end too, and
+        a ``captain`` line goes to the team's coordinator."""
+        route = route or {}
         text = str(text)
-        channel = channel or ("ask" if actor.source == "command" else "public")
+        team = route.get("team")
+        named = list(route.get("named") or ())
+        meant = {*named, *(route.get("engaged") or ())}
+        line = {"actor": actor.to_dict(), "text": text, "channel": channel}
+        side = {"team": team} if team else {}
+        self._emit_fleet("chat_in", {**line, "addressed": named, **side})
         members = self._snapshot()
-        view = self.team_view()
-        speaker_team = view.team_of(actor.name)
-        mentioned = [m.id for m in members if mentions(text, m.name)]
-        named = list(mentioned)
-        group_call = not named and len(members) > 1 and is_group_address(text)
-        if group_call:
-            # A teamed speaker's "team"/"everyone" is for their own side only.
-            named = [
-                m.id
-                for m in members
-                if speaker_team is None or view.same_team(actor.name, m.name)
-            ]
-        named_set = set(named)
-        # A teamed group call with no bot on the speaker's side engages nobody, not
-        # the fleet's first bot (which may be an enemy).
-        first = members[0].id if members and not group_call else None
-        if speaker_team is not None:
-            self.team_record(
-                speaker_team, actor.name or actor.source, text, channel=channel
-            )
-        self._emit_fleet(
-            "chat_in",
-            {
-                "actor": actor.to_dict(),
-                "text": text,
-                "channel": channel,
-                "addressed": named,
-                **({"team": speaker_team} if speaker_team else {}),
-            },
-        )
-        coordinator_handled = False
-        # The coordinator takes group calls and un-addressed teammate callouts; a line
-        # naming bots goes to those bots' talkers.
-        if (
-            speaker_team is not None
-            and not mentioned
-            and self._coordinator is not None
-            and hasattr(self._coordinator, "on_team_chat")
-            and not any(is_stop_phrase(text, m.name) for m in members)
-        ):
-            try:
-                coordinator_handled = bool(
-                    self._coordinator.on_team_chat(speaker_team, actor, text)
-                )
-            except Exception:  # noqa: BLE001
-                log.exception("coordinator on_team_chat failed")
-
-        multi_engaged: list[Member] = []
         for member in members:
-            engaged = member.id in named_set if named_set else member.id == first
             try:
                 member.host.note(
-                    "chat_in",
-                    {
-                        "actor": actor.to_dict(),
-                        "text": text,
-                        "channel": channel,
-                        "addressed": engaged,
-                        **({"team": speaker_team} if speaker_team else {}),
-                    },
+                    "chat_in", {**line, "addressed": member.id in meant, **side}
                 )
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001 - one bot's failure is not the others'
                 log.exception("recording chat_in on %s failed", member.id)
-            talker = member.talker
-            if (
-                coordinator_handled
-                and speaker_team is not None
-                and view.same_team(actor.name, member.name)
-            ):
-                if talker is not None and hasattr(talker, "observe_room"):
-                    try:
-                        talker.observe_room(
-                            actor.name or actor.source, text, channel="team"
-                        )
-                    except Exception:  # noqa: BLE001
-                        pass
+        stopped = set(route.get("stopped") or ())
+        for member in members:
+            if member.id not in stopped:
                 continue
-            if member.chat_mode == "talker" and talker is not None:
-                if (
-                    engaged
-                    and len(named_set) > 1
-                    and not is_stop_phrase(text, member.name)
-                ):
-                    multi_engaged.append(member)
-                else:
-                    self._dispatch_talker(member, actor, text, engaged=engaged)
-                continue
-            # External or silent mode: deterministic stop still protects the bot.
-            if is_stop_phrase(text, member.name) and authorized(actor):
-                try:
-                    member.host.call("stop", {}, actor)
-                except Exception:  # noqa: BLE001
-                    log.exception("deterministic stop for %s failed", member.id)
-
-        if multi_engaged:
-            has_async_talker = any(
-                callable(getattr(m.talker, "wait_idle", None)) for m in multi_engaged
-            )
-            if has_async_talker:
-                threading.Thread(
-                    target=self._handoff_multi_talkers,
-                    args=(multi_engaged, actor, text),
-                    name="fleet-multi-talker",
-                    daemon=True,
-                ).start()
-            else:
-                for member in multi_engaged:
-                    self._dispatch_talker(member, actor, text, engaged=True)
+            try:
+                member.host.call("stop", {}, actor)
+            except Exception:  # noqa: BLE001
+                log.exception("ending the stopped work of %s failed", member.id)
+        if route.get("captain") and team and self._coordinator is not None:
+            try:
+                self._coordinator.on_team_chat(team, actor, text)
+            except Exception:  # noqa: BLE001
+                log.exception("coordinator on_team_chat failed")
 
 
 __all__ = [

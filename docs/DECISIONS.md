@@ -1578,7 +1578,7 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
 - **Decision.** Safe spot, spawn spot, respawn and the death line, dressing, the job queue and the defence settings live
   in the mod, saved in `mcb-companions.json` in the world (written atomically, a bad file moved aside). The host
   submits a job and watches `/jobs`; "next" is `when:"queue"` and "now" is `replace:true`, so one queue owns the order.
-- **Kept in Python on purpose.** `silence_watch.py` (a diagnostic of the Python process) and the MCP and control layer
+- **Kept in Python on purpose.** `silence_watch.py` (a diagnostic of the Python process; removed December 23) and the MCP and control layer
   (`mcb_mcp`, `companion_api`, `companion_fleet`, `companion_intents`, `companion_ingress`, `companion_service`).
 - **Consequences.** The spawn lookup `spawn_point` (the lobby's world spawn) is asked on every start, so a lobby failure
   now blocks a start that has a saved position too. The old state and defence files are not migrated: the first start
@@ -1954,3 +1954,12 @@ A creative crew asks all the time whether a spot is open, whether a block would 
 Each question was a search of its own, cut off after some thousand cells, and an answer cut off was taken for "open": right on a house, wrong
 in the dome's cellars, where bodies flew to cells nobody could get at. `Spaces` keeps which air hangs together, in sections of 8 blocks, and reads
 only the sections that changed. A cell without a stand is remembered (`Hopeless`) until something near it changes.
+
+### The bots chat in the mod, and their tools stay behind the host's gate (December 23, #141)
+
+Everything that decides moved to Java: who a line is for, stop words, turns, wording, the model call. What a tool may do is decided by
+`Host.call`, which MCP, the HTTP API and `/mcb` share, so the mod asks for a tool with an event and gets its answer back over `/chat`. A
+second copy of the intents and their permission check in Java would be two places to keep the same. The cost is up to a quarter second per
+tool call (the host's poll), small beside the model. A stop word needs no host: the mod stops the body's jobs itself. The profiles, prompt and allowlist
+stay the host's files and are sent whole when they change, so the mod reads no config of its own and holds no key: it is told the name of
+an environment variable. A bot chats only after the host has set it up, and there is no fallback in Python.

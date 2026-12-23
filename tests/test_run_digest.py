@@ -43,7 +43,6 @@ def test_a_failed_build_digest_has_phases_stalls_progress_reason_and_commit(tmp_
     assert stalls["watchdog"] == {"count": 2, "total_s": 14.5, "max_s": 8.5}
     assert stalls["standstills"]["count"] == 1
     assert 9.5 <= stalls["standstills"]["total_s"] <= 10.5
-    assert stalls["silences"]["count"] == 1 and stalls["silences"]["max_s"] == 2.0
     assert stalls["motion"]["stopped"] == 0.5 and stalls["motion"]["walk"] == 0.5
     assert d["progress"]["placed"] == 40 and d["progress"]["total"] == 50
     assert d["progress"]["fraction"] == 0.8 and d["progress"]["stop"] == "stalled"

@@ -15,7 +15,7 @@ Measured on run `20261218T074000556359Z` (3 bots, one build; 22,377 rows, 217 MB
 | `observation` (Python, the `/state` poll, each new tick) | 2,257 | 11.3 | 4.5 | 7.6% |
 | `server_event` / `route_progress` | 1,636 | 0.6 | 0.4 | 0.7% |
 | `server_event` / `place_block_done` | 608 | 1.1 | 0.4 | 0.7% |
-| `python_silence` | 1,179 | 0.2 | 0.1 | 0.2% |
+| `python_silence` (removed Dec 23) | 1,179 | 0.2 | 0.1 | 0.2% |
 | every other kind (about 40) | 3,922 | 2.6 | 0.6 | 1.7% |
 
 Two sources are 97% of the bytes: the Java per-tick `policy_sample` (`BodyRuntime.
@@ -33,7 +33,7 @@ Two levels, one name each, in `mclab.log_level` (Python) and
 | `policy_sample` (Java emits, Python writes) | every tick | **not built, not emitted** |
 | `observation` | every new tick | at most one per `OBSERVATION_EVERY_S` (10 s) per bot |
 | progress detail events: `route_progress`, `step_progress`, `dig_packet`, `native_step_confirmed`, `job_foreign`, `job_idle` | written | not written |
-| job lifecycle, `*_done`, `*_failed`, `rejected`, `walk_finished`, plan and route results, chat, `body_died`, `defense*`, `event_gap`, errors, `python_silence`, requests, receipts, `region_dump_*` | written | written |
+| job lifecycle, `*_done`, `*_failed`, `rejected`, `walk_finished`, plan and route results, chat, `body_died`, `defense*`, `event_gap`, errors, requests, receipts, `region_dump_*` | written | written |
 
 **Filtering at the source.** Java's `BodyRuntime` skips building and emitting the
 `policy_sample` (the biggest object per tick, and it also fills the 2048-event ring, so

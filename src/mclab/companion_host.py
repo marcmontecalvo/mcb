@@ -1225,8 +1225,7 @@ def session_factory(bot: dict, *, results=None, world_spawn=None, slot=None):
 
 def member_factory(settings, runtime, world_spawn, *, root=None):
     """The fleet's factory: ``make(fleet_id)`` loads the bot's profile, starts its
-    host (worker, session) and its talker. A talker that will not start is logged:
-    the bot still plays, it just cannot chat. The name book (``bot-names.json`` in
+    host (worker, session). The name book (``bot-names.json`` in
     ``runtime``) is read at every build, so a restarted bot comes back renamed."""
     from mclab.companion_fleet import Member
     from mclab.companion_names import BotNames
@@ -1241,28 +1240,9 @@ def member_factory(settings, runtime, world_spawn, *, root=None):
         mode = bot.get("chat_mode") or "talker"
         member = Member(fleet_id, bot, host, chat_mode=mode)
         host.start()
-        try:
-            from mclab import companion_talker, paths
-
-            talker = companion_talker.start(
-                host, bot=bot, instance=paths.INSTANCE.name, **_talker_kwargs(fleet_id)
-            )
-            member.talker = talker
-            member.stop.append(talker.stop)
-        except Exception:  # noqa: BLE001
-            log.exception("talker for %s not started", fleet_id)
         return member
 
     return make
-
-
-def _talker_kwargs(fleet_id) -> dict:
-    """Every bot but the first logs its chats under its own results folder."""
-    if fleet_id in (None, "default"):
-        return {}
-    from mclab.paths import ROOT
-
-    return {"results_dir": ROOT / "results" / "companion-host" / fleet_id}
 
 
 def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
@@ -1271,7 +1251,7 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
     supervisor's stop)."""
     from mclab.companion_session import write_atomic
 
-    stops = []
+    stops, coord = [], None
     try:
         from mclab import companion_coordinator
 
@@ -1297,27 +1277,25 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
     except Exception:  # noqa: BLE001 - the host still plays without it
         log.exception("control API not started")
     try:
-        from mclab import companion_ingress, paths
+        from mclab import companion_chat, companion_ingress, paths
 
         on_match = _start_match_follower(fleet, stops)
+        chat = companion_chat.ChatLink(
+            fleet, companion_chat.bridge_chat_post(), coordinator=coord
+        )
+        fleet.attach_chat(chat)
+        stops.append(chat.stop)
+        lobby = None
         if paths.is_arena_instance(paths.INSTANCE.name):
-            ingress = companion_ingress.Ingress(
-                fleet,
-                fleet,
-                companion_ingress.bridge_events_source(),
-                players=companion_ingress.bridge_players_source(),
-                poll_s=0.25,
-                on_lobby_wanted=_start_lobby_link(fleet, runtime, stops),
-                on_match=on_match,
-            )
-        else:
-            ingress = companion_ingress.Ingress(
-                fleet,
-                fleet,
-                companion_ingress.bridge_events_source(),
-                players=companion_ingress.bridge_players_source(),
-                on_match=on_match,
-            )
+            lobby = _start_lobby_link(fleet, runtime, stops)
+        ingress = companion_ingress.Ingress(
+            fleet,
+            companion_ingress.bridge_events_source(),
+            chat=chat,
+            players=companion_ingress.bridge_players_source(),
+            on_lobby_wanted=lobby,
+            on_match=on_match,
+        )
         ingress.start()
         stops.append(ingress.stop)
     except Exception:  # noqa: BLE001

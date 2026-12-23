@@ -415,9 +415,9 @@ def test_close_releases_every_connection():
 
     bridge = Bridge.__new__(Bridge)
     bridge._connection, bridge._lab_connection = part("body"), part("lab")
-    bridge.stream, bridge.silence = part("stream"), part("silence")
+    bridge.stream = part("stream")
     bridge.close()
-    assert closed == ["silence", "body", "lab", "stream"]
+    assert closed == ["body", "lab", "stream"]
 
 
 def test_every_policy_sample_is_recorded(client, monkeypatch):
