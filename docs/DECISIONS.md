@@ -1604,9 +1604,8 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
   rather than replaced, to be added on a later pass; the converter flags it `unknown_block` and counts no item for
   it. A rename the game itself made (`chain` to `iron_chain` in 1.21.9) is not a swap: the game upgrades the id when
   it loads the file, and the converter does the same against the pack and records it under `renamed`.
-- **Water is built.** The bots fill a pool with sources as a player does: ice placed and broken, or kelp placed and
-  broken, or a bucket, and in creative a source placed outright. Until the build job can do that, a template with
-  water does not finish (ROADMAP "Big builds").
+- **Water is built.** The bots fill a pool with sources as a player does. Since December 23 that is by bucket only
+  (#102): two buckets make an endless source in the template's own basin, so ice and kelp would save nothing.
 - **The converter stays in Python lab tooling** (`mclab schematic convert`). It reads the 82k-block mansion in about
   a second and the 3.7-million-cell dome in about 2 s, so speed is no reason to move it. Nothing new is added to it: a change it needs goes into a standalone
   tool (Java, or Rust if that measures faster) when one is wanted.

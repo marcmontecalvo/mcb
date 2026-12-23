@@ -147,11 +147,11 @@ Stable IDs identify individual tracking items; the category tables above retain 
 | PROD-10 | Scaffold, recover support | yes | limited | Small floating-bridge live fixture 5/5; expand scale and materials. |
 | PROD-11 | Checkpoint and resume build | yes | limited | `--resume`; tested build-only restore, not arbitrary full-job recovery. |
 | PROD-12 | Build/operate redstone circuit | limited | no | Generic placement/use; requires signal and timing reasoning. #111, #115, #116. |
-| FLD-01 | Collect water source in bucket | limited | no | Generic use is not verified bucket handling; no dedicated operation. #102. |
-| FLD-02 | Place water with bucket | limited | no | `place_block` requires a block item; test item-use semantics and fluid behavior separately. #102. |
-| FLD-03 | Collect/place lava in bucket | limited | no | Same boundary; hazard and dimension tests required. |
+| FLD-01 | Collect water source in bucket | yes | limited | `use_block` with `minecraft:bucket`; the build job refills from its own endless source. Live `check-buckets.py` 17/17 and a pool build (December 23). Finding water in the world is not a task yet. |
+| FLD-02 | Place water with bucket | yes | limited | `use_block` with a water bucket on the cell to fill; the build job pours a basin once its floor and walls stand. Same live checks. |
+| FLD-03 | Collect/place lava in bucket | yes | limited | The same ops; the build job needs one lava bucket per cell. Lava far from a wall and other dimensions are untested. |
 | FLD-04 | Plan around flowing water and bubble columns | limited | no | Flow priced but push not modeled; native routes cut before current. |
-| FLD-05 | Place/verify waterlogged target | limited | no | `place_block` matching ignores `waterlogged`; final fluid-state verification needed. #102. |
+| FLD-05 | Place/verify waterlogged target | yes | limited | The build job places the block and then pours into it, and a cell is done only when its water is in. `place_block` alone still ignores `waterlogged`. Live pool build with two waterlogged stairs (December 23). |
 | ENV-01 | Ice and slippery momentum | limited | no | Generic geometry/control exists; no dedicated traction model or qualified task found. |
 | ENV-02 | Honey and slime surfaces | limited | no | No dedicated sticky/bounce behavior or qualification identified. |
 | ENV-03 | Powder snow | limited | no | No qualified sink/freezing/escape reasoning found. |

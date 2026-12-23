@@ -4,7 +4,16 @@
 import sys
 import time
 
-from live_common import at, call, feet_cell, finish, kit, open_bridge, results_folder, spawn_ready  # fmt: skip
+from live_common import (  # fmt: skip
+    at,
+    call,
+    feet_cell,
+    finish,
+    kit,
+    open_bridge,
+    results_folder,
+    spawn_ready,
+)
 
 from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
@@ -34,9 +43,7 @@ def main() -> int:
                     bridge,
                     clear=[7, 4, 7],
                     inventory=[{"item": i, "count": n} for i, n in items],
-                    place=[
-                        {"state": s, "offset": list(o)} for o, s in blocks.items()
-                    ],
+                    place=[{"state": s, "offset": list(o)} for o, s in blocks.items()],
                 )
 
             def bag(result):

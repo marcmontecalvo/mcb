@@ -68,6 +68,18 @@ Each job has one ledger over everything the crew holds, in packs and in chests
 job still needs, and craft or smelt on the way when the parts are there. A shortfall is reported once
 per item.
 
+## Water and lava
+
+Cells that hold a fluid and touch each other are one basin. It is poured once its floor and walls stand,
+bottom layer first. A waterlogged block is placed dry and then poured into, and counts as done only when
+its water is in.
+
+Two water buckets are enough for any amount of water when the template has a cell with two water
+neighbours: those two are poured first, the cell between them becomes a source by itself, and the empty
+buckets are filled there from then on. A template whose wet cells never touch needs one bucket per cell,
+and lava always does. The bodies keep their empty buckets while there is water left to pour. A cell that
+should have filled by itself and has not is poured before the job calls itself blocked.
+
 ## How a build ends
 
 | End | Meaning |
@@ -91,8 +103,7 @@ names the phase, the current stop, the shortfall, the waits, and each deferred c
 ## Not supported yet
 
 - **Contents and entities.** Chest contents, sign text, banner patterns, item frames and animals are
-  not built. Water sources and waterlogged blocks are the first step of the big builds
-  ([ROADMAP.md](ROADMAP.md#big-builds)).
+  not built ([ROADMAP.md](ROADMAP.md#big-builds)).
 - **Redstone timing** ([ROADMAP.md](ROADMAP.md#redstone)).
 - **Other schematic formats**, `.schem` and `.nbt`.
 - **Mod packs such as Create.** The plan is to treat a machine as a small structure the builder places,

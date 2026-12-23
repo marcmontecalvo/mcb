@@ -46,7 +46,8 @@ The mansion (81,985 blocks), the survival base dome (844,297) and the tower (337
 fixtures. No bot can finish them yet. The tower is 273 tall, so its origin goes at y 47 or lower.
 In order:
 
-1. Water and lava sources, and waterlogged blocks: [#102](https://github.com/marcmontecalvo/mcb/issues/102).
+1. ~~Water and lava sources, and waterlogged blocks~~: done December 23
+   ([#102](https://github.com/marcmontecalvo/mcb/issues/102)), by bucket.
 2. ~~Update the plan per changed cell instead of replanning on every placement~~: done December 22
    ([#103](https://github.com/marcmontecalvo/mcb/issues/103)), p95 tick on the mansion 44 ms.
 3. A compact template for multi-million-cell boxes: [#104](https://github.com/marcmontecalvo/mcb/issues/104).

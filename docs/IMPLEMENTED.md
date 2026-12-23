@@ -1141,8 +1141,8 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
   sources, 499 `water_bucket` in the materials), and so do its 3 infested stone bricks. Largest materials:
   grass_block 20,395, sandstone 20,120, spruce_planks 10,196.
 - **Java takes it whole.** `Template.load` gives 959,920 cells (195 ms, about 67 MB), and a build job on flat ground
-  starts with 81,985 targets (1.2 s, about 250 MB). The job cannot finish it yet: fluid cells are not placed (ROADMAP
-  "Big builds").
+  starts with 81,985 targets (1.2 s, about 250 MB). Its water is poured since December 23 (below); the whole build has
+  not been run yet (ROADMAP "Big builds").
 - **Column hash.** `site.Column`'s record hash (31x + z) put (x, z) and (x + 1, z - 31) in one bucket, and
   `PlaceRules` keyed its columns by `(x << 32) ^ z`, whose `Long.hashCode` is x ^ z: on the mansion's 24k columns,
   `Map.copyOf` probing and treeified `HashMap` buckets were the hottest frames. `Column` now mixes like `Cell`, and
@@ -1499,3 +1499,18 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Arena `lagoon`:** sealed pool deck for the Riptide diver; water bucket in kits; rain counts as wet.
 
 - **Dive strike over water (2026-12-22):** the dive's landing forecast (`SmashLogic.clearance`) now stops at the first water the body will enter, because entering water resets the fall and the one-tick strike window used to pass unused above a pool (lagoon: 8 launches, 0 strikes). Live lagoon diver vs archer: 3 of 3 launches struck and won (kill-ending strikes show as `interrupted`, `dealt 0` in the fly log because the fight ends before the flight settles).
+
+## The build job pours water and lava (December 23, #102)
+
+- **What it does.** Water and lava sources are poured, and a waterlogged block is placed and then filled. A cell whose target
+  is waterlogged is done only when it is. How it goes about it: [BUILDING.md](BUILDING.md#water-and-lava).
+- **Offline.** `BucketsTest`, `PourRulesTest`, `PourSimTest`, `ReachCheckPlaceTest`. `MansionTemplateTest` plans all 499 of the
+  mansion's sources and fills them from two buckets.
+- **Live ops.** `scripts/check-buckets.py`: 17 of 17 (`results/companion/20261223T050026770493Z`): pour, waterlog, scoop, and
+  each refusal.
+- **Live build.** `tests/fixtures/schematics/pool.build.json` (15 water cells, two waterlogged stairs, one lava cell) with two
+  water buckets and one lava bucket in the chests: 120 of 120 blocks right in 33 s, none wrong
+  (`results/companion/20261223T050244425784Z`).
+- **Known limit.** When a template's wet cells never touch (the tower's 43 waterlogged stairs), the job asks for one water
+  bucket per cell: it does not look for water in the world.
+- **Not run live.** The mansion and the dome, and bubble columns over soul sand or magma.
