@@ -121,7 +121,8 @@ final class LiveBody implements Body {
         if (row.get("enchantments") != null) {
             ((Map<String, ? extends Number>) row.get("enchantments")).forEach((id, level) -> enchantments.put(id, level.intValue()));
         }
-        return new Inventory.Stack(slot, item, count, (String) row.get("potion"), effects, enchantments);
+        return new Inventory.Stack(slot, item, count, (String) row.get("potion"), effects, enchantments,
+                (String) row.getOrDefault("data", ""), ((Number) row.getOrDefault("uses_left", 0)).intValue());
     }
 
     @Override
@@ -141,21 +142,24 @@ final class LiveBody implements Body {
             if (stack.isEmpty()) { free++; continue; }
             String item = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
             counts.merge(item, stack.getCount(), Integer::sum);
-            slots.add(described(i, item, stack));
+            slots.add(described(p, i, item, stack));
             if (stack.isDamageableItem()) {
                 uses.computeIfAbsent(item, k -> new ArrayList<>()).add(Math.max(1, stack.getMaxDamage() - stack.getDamageValue()));
             }
         }
         var arm = p.getOffhandItem();
         var offhand = arm.isEmpty() ? null
-            : described(Inventory.OFFHAND_SLOT, BuiltInRegistries.ITEM.getKey(arm.getItem()).toString(), arm);
+            : described(p, Inventory.OFFHAND_SLOT, BuiltInRegistries.ITEM.getKey(arm.getItem()).toString(), arm);
         return new Inventory(counts, free, uses, slots, offhand);
     }
 
-    private static Inventory.Stack described(int slot, String item, ItemStack stack) {
+    private static Inventory.Stack described(ServerPlayer p, int slot, String item, ItemStack stack) {
         var row = new LinkedHashMap<String, Object>();
         BodyPotion.describe(stack, row); // the same "potion" and "effects" the observation's inventory rows carry
         BodyEnchantments.describe(stack, row); // and its "enchantments": a trident is thrown only with Loyalty
+        String data = ItemKeys.data(stack, p.registryAccess());
+        if (!data.isEmpty()) row.put("data", data);
+        if (stack.isDamageableItem()) row.put("uses_left", Math.max(1, stack.getMaxDamage() - stack.getDamageValue()));
         return stack(slot, item, stack.getCount(), row);
     }
 
@@ -199,6 +203,11 @@ final class LiveBody implements Body {
     @Override
     public Action placeBlock(Cell c, String state) {
         return op("place_block", OpRequest.placeBlock(c, state));
+    }
+
+    @Override
+    public Action placeBlock(Cell c, String state, String item) {
+        return op("place_block", OpRequest.placeBlock(c, state, item));
     }
 
     @Override

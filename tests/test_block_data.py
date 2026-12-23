@@ -141,8 +141,23 @@ def test_a_pot_is_the_pot_item_with_its_sherds():
     data, _ = read_tile("minecraft:decorated_pot", tile("decorated_pot", sherds=sherds))
     assert split_key(data["item"]) == (
         "minecraft:decorated_pot",
-        {"minecraft:pot_decorations": sherds},
+        {
+            "minecraft:pot_decorations": {
+                "back": "minecraft:heartbreak_pottery_sherd",
+                "left": "minecraft:brick",
+                "right": "minecraft:brick",
+                "front": "minecraft:brick",
+            }
+        },
     )
+
+
+def test_a_pot_already_naming_its_sides_keeps_them():
+    sherds = {"front": {"id": "minecraft:howl_pottery_sherd"}}
+    data, _ = read_tile("minecraft:decorated_pot", tile("decorated_pot", sherds=sherds))
+    assert split_key(data["item"])[1] == {"minecraft:pot_decorations": sherds}
+    plain = tile("decorated_pot", sherds={"back": {"id": "minecraft:brick"}})
+    assert read_tile("minecraft:decorated_pot", plain) == (None, [])
 
 
 def test_a_pot_of_plain_bricks_is_a_plain_pot():

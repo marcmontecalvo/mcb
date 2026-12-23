@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.sim;
 
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.item.ItemKey;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -24,6 +25,9 @@ import java.util.stream.IntStream;
  * but from the last hotbar slot back, then the main rows from their end. A part of a stack moved by hand goes
  * item by item in the menu's order: the main rows, then the hotbar. Anything taken out comes from the lowest
  * slot, a worn piece before a new one.
+ *
+ * <p>An item is named by its {@link ItemKey}: a request for a plain id is served by plain stacks first, then by any
+ * stack of that id; a request for an exact item only by that item.
  */
 public final class SimInventory {
     public static final int BODY_SLOTS = 36;
@@ -80,12 +84,13 @@ public final class SimInventory {
     /**
      * Takes an item into the hand as the live equip does: the lowest slot holding it (worn or not), kept where it is
      * on the hotbar, else swapped into the first empty hotbar slot, else the selected one. Returns the selected slot,
-     * or -1 (nothing changes) when none holds it or there is no hotbar.
+     * or -1 (nothing changes) when none holds it, there is no hotbar, or {@code item} is null (the empty hand).
      */
     public int select(String item) {
-        if (hotbar == 0) return -1;
+        if (hotbar == 0 || item == null) return -1;
         int found = -1;
         for (int i = 0; i < cells.length && found < 0; i++) if (cells[i] != null && cells[i].item().equals(item)) found = i;
+        for (int i = 0; i < cells.length && found < 0; i++) if (serves(cells[i], item)) found = i;
         if (found < 0) return -1;
         if (found >= hotbar) {
             int into = -1;
@@ -128,7 +133,7 @@ public final class SimInventory {
 
     public int count(String item) {
         int n = 0;
-        for (Stack s : cells) if (s != null && s.item().equals(item)) n += s.count();
+        for (Stack s : cells) if (serves(s, item)) n += s.count();
         return n;
     }
 
@@ -196,7 +201,7 @@ public final class SimInventory {
             if (left == 0) break;
             Stack s = cells[i];
             int piece = Math.min(left, s.count());
-            out.add(new Stack(item, piece, s.wear()));
+            out.add(new Stack(s.item(), piece, s.wear()));
             cells[i] = piece == s.count() ? null : s.withCount(s.count() - piece);
             left -= piece;
         }
@@ -228,11 +233,11 @@ public final class SimInventory {
         if (left == 0) return;
         int slot = activeSlot(item);
         Stack s = cells[slot];
-        cells[slot] = left == 1 ? null : new Stack(item, s.count(), s.wear() + 1);
+        cells[slot] = left == 1 ? null : new Stack(s.item(), s.count(), s.wear() + 1);
     }
 
     private int activeSlot(String item) {
-        if (hotbar > 0 && cells[selected] != null && cells[selected].item().equals(item)) return selected;
+        if (hotbar > 0 && serves(cells[selected], item)) return selected;
         int[] used = usedFirst(item);
         return used.length == 0 ? -1 : used[0];
     }
@@ -245,12 +250,11 @@ public final class SimInventory {
     int transferTo(SimInventory target, String item, int requested) {
         int left = Math.min(count(item), requested);
         int moved = 0;
-        for (int i : menuOrder()) {
+        for (int i : plainFirst(menuOrder(), item)) {
             if (left == 0) break;
             Stack s = cells[i];
-            if (s == null || !s.item().equals(item)) continue;
             int piece = Math.min(left, s.count());
-            int arrived = target.place(item, piece, s.wear(), piece == s.count() ? target.shiftOrder() : target.menuOrder());
+            int arrived = target.place(s.item(), piece, s.wear(), piece == s.count() ? target.shiftOrder() : target.menuOrder());
             if (arrived > 0) cells[i] = arrived == s.count() ? null : s.withCount(s.count() - arrived);
             moved += arrived;
             left -= arrived;
@@ -259,7 +263,7 @@ public final class SimInventory {
         return moved;
     }
 
-    /** Sorted item -> count, no zero entries. */
+    /** Sorted item key -> count, no zero entries. */
     public SortedMap<String, Integer> contents() {
         TreeMap<String, Integer> counts = new TreeMap<>();
         for (Stack s : cells) if (s != null) counts.merge(s.item(), s.count(), Integer::sum);
@@ -270,12 +274,30 @@ public final class SimInventory {
         Map<String, List<Integer>> uses = new TreeMap<>();
         for (Stack s : stacks()) {
             int durability = ItemFacts.vanilla().durability(s.item());
-            if (durability > 0) uses.computeIfAbsent(s.item(), key -> new ArrayList<>()).add(durability - s.wear());
+            if (durability > 0) uses.computeIfAbsent(ItemKey.id(s.item()), key -> new ArrayList<>()).add(durability - s.wear());
         }
         List<Inventory.Stack> slots = new ArrayList<>();
-        for (int i = 0; i < cells.length; i++) if (cells[i] != null) slots.add(new Inventory.Stack(i, cells[i].item(), cells[i].count()));
-        Inventory.Stack arm = offhand == null ? null : new Inventory.Stack(Inventory.OFFHAND_SLOT, offhand.item(), offhand.count());
-        return new Inventory(contents(), freeSlots(), uses, slots, arm); // the sim holds no potions: no potion or effects
+        for (int i = 0; i < cells.length; i++) if (cells[i] != null) slots.add(seen(i, cells[i]));
+        Inventory.Stack arm = offhand == null ? null : seen(Inventory.OFFHAND_SLOT, offhand);
+        return new Inventory(ItemKey.byId(contents()), freeSlots(), uses, slots, arm); // the sim holds no potions: no potion or effects
+    }
+
+    private static Inventory.Stack seen(int slot, Stack s) {
+        int durability = ItemFacts.vanilla().durability(s.item());
+        return new Inventory.Stack(slot, ItemKey.id(s.item()), s.count(), null, List.of(), Map.of(), ItemKey.data(s.item()),
+            durability > 0 ? durability - s.wear() : 0);
+    }
+
+    private static boolean serves(Stack s, String item) {
+        return s != null && ItemKey.serves(s.item(), item);
+    }
+
+    /** Of the slots in {@code order}, those that serve {@code item}, the ones that hold exactly it first. */
+    private int[] plainFirst(int[] order, String item) {
+        return IntStream.concat(
+                IntStream.of(order).filter(i -> cells[i] != null && cells[i].item().equals(item)),
+                IntStream.of(order).filter(i -> serves(cells[i], item) && !cells[i].item().equals(item)))
+            .toArray();
     }
 
     /** Fills the partial stacks of the item in {@code order}, then the empty slots in it; returns how many fit. */
@@ -307,7 +329,7 @@ public final class SimInventory {
 
     /** The slots holding {@code item}: a worn piece before a new one, each in slot order. */
     private int[] usedFirst(String item) {
-        int[] held = IntStream.range(0, cells.length).filter(i -> cells[i] != null && cells[i].item().equals(item)).toArray();
+        int[] held = plainFirst(forward(), item);
         return IntStream.concat(
                 IntStream.of(held).filter(i -> cells[i].wear() > 0),
                 IntStream.of(held).filter(i -> cells[i].wear() == 0))

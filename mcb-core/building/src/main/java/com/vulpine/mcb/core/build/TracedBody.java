@@ -26,16 +26,22 @@ final class TracedBody implements Body {
     static final int CREATIVE_STACK = 1_000_000;
 
     private final Set<String> free;
+    /** The exact items the job has a place for, counted apart from their ids. */
+    private final Set<String> exact;
 
     TracedBody(Body inner, Consumer<Action> walks) {
-        this(inner, walks, Set.of());
+        this(inner, walks, Set.of(), Set.of());
     }
 
-    /** {@code free}: the items a creative body places without carrying them (a survival body ignores it). */
-    TracedBody(Body inner, Consumer<Action> walks, Set<String> free) {
+    /**
+     * {@code free}: the items a creative body places without carrying them (a survival body ignores it).
+     * {@code exact}: the {@link com.vulpine.mcb.core.item.ItemKey}s the job places or puts away as they are.
+     */
+    TracedBody(Body inner, Consumer<Action> walks, Set<String> free, Set<String> exact) {
         this.inner = Objects.requireNonNull(inner);
         this.walks = Objects.requireNonNull(walks);
         this.free = Set.copyOf(free);
+        this.exact = Set.copyOf(exact);
     }
 
     @Override public String id() { return inner.id(); }
@@ -46,7 +52,7 @@ final class TracedBody implements Body {
     @Override public int fallProtection() { return inner.fallProtection(); }
     @Override
     public Inventory inventory() {
-        Inventory real = inner.inventory();
+        Inventory real = inner.inventory().keyed(exact);
         if (!inner.creative()) return real;
         // a creative player's block palette: every item the build places, and nothing taking a slot
         Map<String, Integer> counts = new java.util.HashMap<>(real.counts());
@@ -66,6 +72,7 @@ final class TracedBody implements Body {
     @Override public boolean redirect(Goal.Near goal) { return inner.redirect(goal); }
     @Override public Action breakBlock(Cell c, String tool) { return inner.breakBlock(c, tool); }
     @Override public Action placeBlock(Cell c, String state) { return inner.placeBlock(c, state); }
+    @Override public Action placeBlock(Cell c, String state, String item) { return inner.placeBlock(c, state, item); }
     @Override public Action useBlock(Cell c, String item) { return inner.useBlock(c, item); }
     @Override public Action container(Cell c, ContainerOp op, Map<String, Integer> items) { return inner.container(c, op, items); }
     @Override public Action furnace(Cell c, FurnaceOrder order) { return inner.furnace(c, order); }

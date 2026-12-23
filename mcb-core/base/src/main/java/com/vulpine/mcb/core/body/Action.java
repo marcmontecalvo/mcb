@@ -85,8 +85,8 @@ public interface Action {
     }
 
     /**
-     * For a container action, the container's contents once it settled (what the supply ledger
-     * learns); empty for every other action.
+     * For a container action, the container's contents by {@link com.vulpine.mcb.core.item.ItemKey} once it settled
+     * (what the supply ledger learns); empty for every other action.
      */
     default Map<String, Integer> items() {
         return Map.of();

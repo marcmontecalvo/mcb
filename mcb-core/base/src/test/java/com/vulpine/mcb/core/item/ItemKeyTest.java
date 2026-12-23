@@ -37,6 +37,23 @@ class ItemKeyTest {
     }
 
     @Test
+    void aPlainRequestTakesAnyStackAnExactOneOnlyItsOwn() {
+        assertTrue(ItemKey.serves(FILTER, STONE));
+        assertTrue(ItemKey.serves(FILTER, FILTER));
+        assertFalse(ItemKey.serves(STONE, FILTER));
+        assertFalse(ItemKey.serves(OTHER, FILTER));
+        assertEquals(Map.of(STONE, 7), ItemKey.byId(Map.of(STONE, 2, FILTER, 5)));
+        assertEquals(Map.of(FILTER, 5), ItemKey.exactOnly(Map.of(STONE, 2, FILTER, 5)));
+    }
+
+    @Test
+    void theFactsOfAnItemAreThoseOfItsId() {
+        assertEquals(16, ItemFacts.vanilla().stackSize("minecraft:blue_banner{\"minecraft:banner_patterns\":[]}"));
+        assertEquals(ItemFacts.vanilla().nutrition("minecraft:bread"),
+            ItemFacts.vanilla().nutrition("minecraft:bread{\"minecraft:custom_name\":\"Loaf\"}"));
+    }
+
+    @Test
     void anIdWithNothingPlainLeftIsGone() {
         assertEquals(Map.of(FILTER, 4), ItemKey.split(Map.of(STONE, 4), Map.of(FILTER, 4), Set.of(FILTER)));
     }

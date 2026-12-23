@@ -37,14 +37,14 @@ final class BodyOps {
     private static final Set<Recipe.Station> HAND_CRAFTED = Set.of(Recipe.Station.INVENTORY, Recipe.Station.CRAFTING_TABLE);
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
-    static ActionHandle place(SimBody b, Cell c, String requested) {
+    static ActionHandle place(SimBody b, Cell c, String requested, String from) {
         String state;
         try {
             state = BlockState.canonical(requested);
         } catch (IllegalArgumentException e) {
             return b.refuse(SimReasons.INVALID_STATE, e.getMessage());
         }
-        String item = SimItems.itemFor(state);
+        String item = from == null ? SimItems.itemFor(state) : from;
         Simulation sim = b.sim();
         String now = sim.world().state(c);
         boolean slabMerge = now != null && isSlabHalfBecomingDouble(now, state);

@@ -189,7 +189,7 @@ final class Openings {
     /** A plain block of the template, as it should be, that comes out whole and can be put back. */
     private boolean removable(Cell n) {
         String state = crew.board.template().cells().get(n);
-        if (state == null || !standing(n) || crew.options.protectedCells().contains(n)) return false;
+        if (state == null || crew.board.template().data().containsKey(n) || !standing(n) || crew.options.protectedCells().contains(n)) return false;
         BlockState s = States.parse(state);
         BlockFacts facts = crew.board.facts();
         if (!States.isStructure(state) || States.isGlazing(state) || States.FLUIDS.contains(s.name())

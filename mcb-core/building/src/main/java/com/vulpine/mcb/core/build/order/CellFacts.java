@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build.order;
 
 import com.vulpine.mcb.core.build.BuildBoard;
+import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.build.rules.GivenUp;
 import com.vulpine.mcb.core.build.rules.ItemCount;
 import com.vulpine.mcb.core.build.rules.Materials;
@@ -10,6 +11,7 @@ import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.build.scaffold.SealedAir;
 import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
 import java.util.HashMap;
@@ -60,6 +62,8 @@ final class CellFacts {
         for (int i = 0; i < size; i++) {
             Cell c = board.cell(i);
             Kind k = kinds.computeIfAbsent(board.target(i), target -> Kind.of(target, facts));
+            CellData data = template.data().get(c);
+            if (data != null && data.item() != null) k = k.from(Materials.cost(board.target(i), data, facts));
             airTarget[i] = k.air;
             if (!k.air) res.add(c);
             placeState[i] = k.place;
@@ -80,6 +84,14 @@ final class CellFacts {
     /** What every cell with the same target shares: the mansion's box has 960,000 cells and a few hundred targets. */
     private record Kind(String place, Map<String, Integer> cost, ItemCount item, boolean air, boolean fluid, boolean detail,
                         boolean door, boolean glazing, boolean structure, String tool) {
+        /** The same block placed from the items of {@code exact}. */
+        Kind from(Map<String, Integer> exact) {
+            if (item == null || exact.equals(cost)) return this;
+            String key = exact.keySet().stream().filter(i -> ItemKey.id(i).equals(item.item())).findFirst().orElse(item.item());
+            return new Kind(place, Collections.unmodifiableMap(exact), new ItemCount(key, item.count()), air, fluid, detail,
+                door, glazing, structure, tool);
+        }
+
         static Kind of(String target, BlockFacts facts) {
             String ident = States.parse(target).name();
             // Python's todo carries the placed state: every class test reads it, not the target

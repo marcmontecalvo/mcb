@@ -4,6 +4,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -17,6 +18,8 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.UnaryOperator;
 
 /**
@@ -168,6 +171,16 @@ public final class Template {
     /** What cells hold, say or show beyond their state; only the cells that have any. */
     public Map<Cell, CellData> data() {
         return data;
+    }
+
+    /** The keys of the items its {@link #data()} asks for exactly: those that carry data of their own. */
+    public Set<String> exactItems() {
+        Set<String> out = new TreeSet<>();
+        for (CellData d : data.values()) {
+            if (d.item() != null && ItemKey.exact(d.item())) out.add(d.item());
+            for (CellData.Slot s : d.slots()) if (ItemKey.exact(s.key())) out.add(s.key());
+        }
+        return out;
     }
 
     /** Footprint after rotation: (x, y, z) extents in cells. */

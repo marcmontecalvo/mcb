@@ -77,14 +77,24 @@ def _sign(tile: dict) -> dict | None:
     return sign or None
 
 
+def _pot_sides(sherds: list | dict) -> dict | None:
+    """A pot's sides by name, as the current version stores them (older ones list them
+    in this order); None for a pot of plain bricks."""
+    if isinstance(sherds, list):
+        sherds = dict(zip(("back", "left", "right", "front"), sherds, strict=False))
+    ids = [s["id"] if isinstance(s, dict) else s for s in sherds.values()]
+    return sherds if any(i != _BRICK for i in ids) else None
+
+
 def _block_item(short: str, tile: dict) -> str | None:
     """The key of the item that places this block, None when a plain one does."""
     components = {}
     if tile.get("patterns"):
         components["minecraft:banner_patterns"] = tile["patterns"]
         short = short.replace("_wall_banner", "_banner")
-    if any(sherd != _BRICK for sherd in tile.get("sherds") or []):
-        components["minecraft:pot_decorations"] = tile["sherds"]
+    sides = _pot_sides(tile.get("sherds") or {})
+    if sides:
+        components["minecraft:pot_decorations"] = sides
     if tile.get("CustomName"):
         components["minecraft:custom_name"] = tile["CustomName"]
     return make_key(f"minecraft:{short}", components) if components else None

@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.order.Pool;
 import com.vulpine.mcb.core.build.order.PourCell;
 import com.vulpine.mcb.core.build.order.Stock;
+import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
@@ -200,6 +201,8 @@ final class Crew {
         Set<String> uses = new HashSet<>();
         board.template().cells().values().stream().distinct()
             .forEach(state -> uses.addAll(Materials.uses(state, board.facts())));
+        board.template().data().forEach((c, d) -> uses.addAll(Materials.cost(board.template().cells().get(c), d, board.facts()).keySet()));
+        ctx.ledger().exact(board.template().exactItems());
         this.templateItems = Set.copyOf(uses);
         this.fallen = new Fallen(ctx.drops(), ctx.reach()::world, gone -> Materials.cost(gone, board.facts()).keySet()
             .stream().filter(uses::contains).toList());
@@ -970,7 +973,10 @@ final class Crew {
     Set<String> unbuilt() {
         Set<String> out = new HashSet<>();
         board.template().cells().forEach((c, state) -> {
-            if (board.verdict(c) != Verdict.OK) out.addAll(Materials.uses(state, board.facts()));
+            if (board.verdict(c) == Verdict.OK) return;
+            out.addAll(Materials.uses(state, board.facts()));
+            CellData data = board.template().data().get(c);
+            if (data != null) out.addAll(Materials.cost(state, data, board.facts()).keySet());
         });
         return out;
     }

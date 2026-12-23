@@ -78,6 +78,12 @@ final class GuardedBody implements Body {
     }
 
     @Override
+    public Action placeBlock(Cell c, String state, String item) {
+        Action no = refused("placeBlock");
+        return no != null ? no : plain.get().placeBlock(c, state, item);
+    }
+
+    @Override
     public Action useBlock(Cell c, String item) {
         Action no = refused("useBlock");
         return no != null ? no : plain.get().useBlock(c, item);

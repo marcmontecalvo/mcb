@@ -108,7 +108,7 @@ final class BreakOut {
     static boolean breakable(Crew crew, Body body, Cell c, long tick) {
         BuildBoard board = crew.board;
         String target = board.template().cells().get(c);
-        if (target == null || board.verdict(c) != Verdict.OK || !board.placedByJob(c)) return false;
+        if (target == null || board.template().data().containsKey(c) || board.verdict(c) != Verdict.OK || !board.placedByJob(c)) return false;
         if (crew.guarded().contains(c) || crew.ownedByOther(c) || crew.openings.held().contains(c)) return false;
         if (crew.deferrals.deferred(c, tick) || crew.claims().heldByOther(ClaimKey.cell(c), body.id(), tick)) return false;
         WorldView world = board.world();

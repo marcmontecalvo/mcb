@@ -169,14 +169,14 @@ final class OpOutcome {
         return count == 0 ? FurnaceState.Slot.EMPTY : FurnaceState.Slot.of((String) slot.get("item"), count);
     }
 
-    /** A container's {@code contents} ({@code [{slot, item, count}]}) as item totals; empty for any other reply. */
+    /** A container's {@code contents} ({@code [{slot, item, count, data?}]}) as totals by item key; empty for any other reply. */
     static Map<String, Integer> contents(Object contents) {
         var out = new TreeMap<String, Integer>();
         if (!(contents instanceof List<?> rows)) return out;
         for (var row : rows) {
             if (!(row instanceof Map<?, ?> entry)) continue;
             if (!(entry.get("item") instanceof String item) || !(entry.get("count") instanceof Number count)) continue;
-            out.merge(item, count.intValue(), Integer::sum);
+            out.merge(entry.get("data") instanceof String data ? item + data : item, count.intValue(), Integer::sum);
         }
         return out;
     }

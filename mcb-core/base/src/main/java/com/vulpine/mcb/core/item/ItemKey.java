@@ -29,6 +29,27 @@ public final class ItemKey {
         return key.indexOf('{') >= 0;
     }
 
+    /** Whether a stack named {@code key} will do where {@code asked} is wanted: any stack of a plain id, or the exact item. */
+    public static boolean serves(String key, String asked) {
+        return key.equals(asked) || !exact(asked) && id(key).equals(asked);
+    }
+
+    /** Counts by full key as counts by id. */
+    public static Map<String, Integer> byId(Map<String, Integer> keyed) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        keyed.forEach((key, n) -> out.merge(id(key), n, Integer::sum));
+        return out;
+    }
+
+    /** Of counts by full key, those that carry data. */
+    public static Map<String, Integer> exactOnly(Map<String, Integer> keyed) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        keyed.forEach((key, n) -> {
+            if (exact(key)) out.put(key, n);
+        });
+        return out;
+    }
+
     /**
      * Counts by id, with the stacks of {@code wanted} keys counted under those keys instead of their id: nobody spends
      * a named stone as a stone while a job has a place for it.

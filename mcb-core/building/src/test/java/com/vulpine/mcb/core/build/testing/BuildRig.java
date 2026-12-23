@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.build.BuildJob;
 import com.vulpine.mcb.core.build.Restock;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.build.BuildOptions;
+import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.ItemFacts;
@@ -108,6 +109,10 @@ public final class BuildRig {
 
     /** A hand-made template over world cells (air entries are cells that must be cleared). */
     public static Template template(Map<Cell, String> cells) {
+        return template(cells, Map.of());
+    }
+
+    public static Template template(Map<Cell, String> cells, Map<Cell, CellData> data) {
         int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE;
         int x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
         for (Cell c : cells.keySet()) {
@@ -119,6 +124,6 @@ public final class BuildRig {
             z1 = Math.max(z1, c.z());
         }
         return Template.of("test", new Cell(x0, y0, z0), new Cell(x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1),
-            new LinkedHashMap<>(cells));
+            new LinkedHashMap<>(cells), data);
     }
 }

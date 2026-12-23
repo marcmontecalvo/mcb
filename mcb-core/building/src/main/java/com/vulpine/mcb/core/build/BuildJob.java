@@ -290,7 +290,7 @@ public final class BuildJob implements Job {
         // every walk the job sends the body on is watched: the ground it digs out is put back in cleanup
         Set<String> free = new java.util.HashSet<>(crew.templateItems);
         free.add("scaffolding"); // a creative player has scaffolding too
-        Body traced = new TracedBody(body, crew.restores::watch, free);
+        Body traced = new TracedBody(body, crew.restores::watch, free, crew.board.template().exactItems());
         workers.put(body.id(), new Worker(crew, traced, s));
         crew.add(traced);
         ctx.ledger().track(body);

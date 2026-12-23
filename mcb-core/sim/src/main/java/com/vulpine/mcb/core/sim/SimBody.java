@@ -257,7 +257,8 @@ public final class SimBody implements Body {
         return begin(Op.BREAK);
     }
 
-    @Override public Action placeBlock(Cell c, String state) { return instant(() -> BodyOps.place(this, c, state)); }
+    @Override public Action placeBlock(Cell c, String state) { return instant(() -> BodyOps.place(this, c, state, null)); }
+    @Override public Action placeBlock(Cell c, String state, String item) { return instant(() -> BodyOps.place(this, c, state, item)); }
 
     @Override public Action useBlock(Cell c, String item) { return instant(() -> BodyOps.use(this, c, item)); }
 

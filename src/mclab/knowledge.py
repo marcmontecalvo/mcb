@@ -21,8 +21,8 @@ DEFAULT_STACK = 64
 
 
 def item_stack(items: Mapping[str, Mapping[str, Any]], item: str) -> int:
-    """How many of ``item`` fit in one inventory slot."""
-    return int(items.get(item, {}).get("stack", DEFAULT_STACK))
+    """How many of ``item`` (an id, or an item key with data) fit in one inventory slot."""
+    return int(items.get(item.partition("{")[0], {}).get("stack", DEFAULT_STACK))
 
 
 class KnowledgePackError(ValueError):

@@ -91,9 +91,14 @@ public interface Body {
 
     Action placeBlock(Cell c, String state);
 
+    /** The same from one exact item (an {@link com.vulpine.mcb.core.item.ItemKey}: a patterned banner); null for the block's own. */
+    default Action placeBlock(Cell c, String state, String item) {
+        return placeBlock(c, state);
+    }
+
     Action useBlock(Cell c, String item);
 
-    /** {@code items} is what to move (empty for PEEK); the settled action's items() is the contents after. */
+    /** {@code items} is what to move (empty for PEEK); the settled action's items() is the contents after, by item key. */
     Action container(Cell c, ContainerOp op, Map<String, Integer> items);
 
     /** One visit to a furnace-like block; the settled action's furnace() is what it holds after. */

@@ -44,6 +44,13 @@ class HandoffsTest {
     }
 
     @Test
+    void anItemWithDataLiesAboutUnderItsId() {
+        var r = registry.reserve("t", "r", Set.of(BREAD + "{\"minecraft:custom_name\":\"Loaf\"}"), 0.5, 64, 0.5, raw, 100);
+        ground.add(at("new", BREAD, 3.5));
+        assertEquals(List.of("new"), registry.lying(r, raw).stream().map(Drop::uuid).toList());
+    }
+
+    @Test
     void hidesWhatIsReservedFromWhoeverLooksAndHandsItBackToTheHandoff() {
         ground.add(at("a", BREAD, 3.5));
         var hidden = registry.hide(raw);

@@ -36,6 +36,11 @@ final class OpRequest {
         return request;
     }
 
+    /** From one exact item, by its key; null for the block's own. */
+    static JsonObject placeBlock(Cell c, String state, String item) {
+        return with(placeBlock(c, state), "item", item);
+    }
+
     static JsonObject useBlock(Cell c, String item) {
         return with(at(c), "item", item);
     }

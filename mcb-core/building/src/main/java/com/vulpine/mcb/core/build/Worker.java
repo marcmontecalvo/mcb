@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.trees.Fell;
 import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.job.ClaimKey;
@@ -964,7 +965,8 @@ final class Worker implements Route {
             case PLACE -> {
                 op = "placeBlock";
                 crew.board.expect(t.cell(), t.state(), id, tick);
-                action = body.placeBlock(t.cell(), t.state());
+                action = t.item() != null && ItemKey.exact(t.item()) ? body.placeBlock(t.cell(), t.state(), t.item())
+                    : body.placeBlock(t.cell(), t.state());
             }
             case SCAFFOLD -> {
                 op = "placeBlock";

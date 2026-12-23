@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.job;
 
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.world.Drop;
 import com.vulpine.mcb.core.world.DropView;
 import java.util.ArrayList;
@@ -37,7 +38,9 @@ public final class Handoffs {
         public Reservation {
             Objects.requireNonNull(thrower, "thrower");
             Objects.requireNonNull(receiver, "receiver");
-            items = Collections.unmodifiableSet(new TreeSet<>(items));
+            Set<String> ids = new TreeSet<>(); // what lies about shows its id, not its data
+            for (String item : items) ids.add(ItemKey.id(item));
+            items = Collections.unmodifiableSet(ids);
             before = Set.copyOf(before);
         }
 

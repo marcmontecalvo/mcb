@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.item.ItemKey;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -207,11 +208,11 @@ final class BodyActions {
     // ---- equip
     static Map<String, Object> equip(ServerPlayer player, JsonObject request) {
         String item = request.get("item").getAsString();
-        if (Identifier.tryParse(item) == null || !BuiltInRegistries.ITEM.containsKey(Identifier.parse(item))) throw new Fail("unknown_item");
+        if (!known(item)) throw new Fail("unknown_item");
         var inventory = player.getInventory();
         // The smallest stack: what is placed from it frees its slot soonest (ActionLogic.spendSlot).
         int found = ActionLogic.spendSlot(java.util.stream.IntStream.range(0, 36).mapToObj(inventory::getItem)
-                .map(s -> new ActionLogic.Stack(itemId(s), s.getCount())).toList(), item);
+                .map(s -> new ActionLogic.Stack(ItemKeys.key(s, player.registryAccess()), s.getCount())).toList(), item);
         if (found < 0) throw new Fail("missing_item");
         int into = -1;
         // "slot": the hotbar slot to swap into (the caller keeps its tools and fill there).
@@ -220,7 +221,7 @@ final class BodyActions {
             if (into < 0 || into > 8) throw new Fail("bad_slot");
         }
         int hotbar = toHotbar(player, found, into);
-        if (!itemId(inventory.getItem(hotbar)).equals(item)) throw new Fail("swap_failed");
+        if (!ItemKey.serves(ItemKeys.key(inventory.getItem(hotbar), player.registryAccess()), item)) throw new Fail("swap_failed");
         inventory.setSelectedSlot(hotbar);
         var out = new LinkedHashMap<String, Object>();
         out.put("item", item);
@@ -235,7 +236,7 @@ final class BodyActions {
         if (requested == null || requested.isEmpty()) throw new Fail("missing_item");
         var inventory = player.getInventory();
         var wanted = ActionLogic.totals(requested);
-        var held = java.util.stream.IntStream.range(0, 36).mapToObj(inventory::getItem).map(s -> new ActionLogic.Stack(itemId(s), s.getCount())).toList();
+        var held = java.util.stream.IntStream.range(0, 36).mapToObj(inventory::getItem).map(s -> new ActionLogic.Stack(ItemKeys.key(s, player.registryAccess()), s.getCount())).toList();
         if (ActionLogic.firstMissing(requested, held) != null) throw new Fail("missing_item");
         Vec3 eye = player.getEyePosition(), at = Vec3.atCenterOf(pos);
         BodyBuild.aim(player, (float) Math.toDegrees(Math.atan2(-(at.x - eye.x), at.z - eye.z)),
@@ -278,6 +279,12 @@ final class BodyActions {
     private static BlockPos pos(com.google.gson.JsonArray a) {
         if (a == null || a.size() != 3) throw new Fail("invalid_pos");
         return new BlockPos(a.get(0).getAsInt(), a.get(1).getAsInt(), a.get(2).getAsInt());
+    }
+
+    /** The game has the item an {@link ItemKey} names. */
+    static boolean known(String key) {
+        var id = Identifier.tryParse(ItemKey.id(key));
+        return id != null && BuiltInRegistries.ITEM.containsKey(id);
     }
 
     private static String itemId(ItemStack stack) { return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(); }
