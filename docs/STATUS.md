@@ -40,6 +40,7 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 
 | What | Proven |
 |---|---|
+| Guarding a player or place, sleeping at night, fighting through a night | Live, single runs ([IMPLEMENTED](IMPLEMENTED.md)) |
 | Attack, guard and squad jobs in the mod | Live. `scripts/combat-trial.py` 12 of 12 |
 | Mace opener on a wind charge, Wind Burst, elytra dive, Riptide strike, spear Lunge, glide escape, pearl close | Live, `scripts/check-combat-lifts.py` |
 | Enchantments counted in gear and attack choice: Sharpness, Smite, Bane of Arthropods, Breach, Density, Wind Burst, Fire Aspect, Power, Flame, Impaling, the protections, Feather Falling | Tests, and used in live fights |

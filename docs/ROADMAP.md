@@ -108,7 +108,7 @@ edges after wading became a walk.
 | Bosses: Warden and Elder Guardian (the Wither and the Ender Dragon are done with one bot). Then every fight with two, four and eight bodies ([mob ladder](design/MOB_LADDER_2026-12-18.md)) | |
 | Remaining combat abilities ([design](design/COMBAT_ABILITIES_2026-12-18.md)): the glide boost while chasing, wind jumps in routes | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
 | Enchantments not priced yet: Quick Charge and the other crossbow ones, Punch, Knockback, Infinity, Channeling, Thorns, Respiration, Aqua Affinity | |
-| Night and shelter: the ordered attack check, the raid ladder up to a full wave, a guard job, beds | [#82](https://github.com/marcmontecalvo/mcb/issues/82) |
+| Night and shelter: the ordered attack check, the raid ladder up to a full wave | [#82](https://github.com/marcmontecalvo/mcb/issues/82) |
 | Arena: red and blue team skins, and a 2v2 with a person on each side | [#86](https://github.com/marcmontecalvo/mcb/issues/86) |
 | Several bodies live, and signed skins | [#87](https://github.com/marcmontecalvo/mcb/issues/87) |
 

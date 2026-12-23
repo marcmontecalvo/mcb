@@ -37,7 +37,9 @@ The mod keeps a companion's position, its `death` place and its guard settings i
 | Kind | Intents |
 |---|---|
 | Instant | `status`, `job_status`, `list_places`, `remember_place`, `say`, `team_say`, `team_status`, `tactic`, `defense`, `log_level`, `stop` |
-| Jobs | `goto`, `follow`, `gather`, `build`, `attack` |
+| Jobs | `goto`, `follow`, `guard`, `gather`, `build`, `attack` |
+
+`guard` keeps the bot beside a player, a named place or a position. It goes for hostile mobs that come near its post, then returns to it; `follow` fights only what threatens the bot itself. Neither ends by itself.
 
 A job takes `when`. `now` replaces the running and queued jobs, and `next` queues behind them. `stop` ends the job, drops the queue and releases the body, but keeps the session.
 
@@ -75,11 +77,17 @@ Any other line goes to the model with the intents as tools. The backend is the b
 
 A threat is a hostile mob in sight, within the threat radius and within 6 blocks of the body's height. Archers count from 16 blocks. `Guard.decide` then picks the first line that fits:
 
+0. **A creeper within 4 blocks:** it is the target before anything else, hit and backed off from. Nobody digs in beside one.
 1. **Health at or below the floor:** go to an ally, else go home, else burrow (at night, or when health can come back), else escape. It never fights here.
 2. **A mob that is never engaged is near**, such as a warden or a boss: escape.
 3. **A held weapon suits a threat:** fight it, staying within 6 blocks of an ally if one is near.
 4. **A weapon is stored at the base:** fetch it.
 5. **No weapon for it:** go to an ally, else go home. With neither, by day walk away, or escape at a sprint if the mob is pressing. By night burrow, else escape.
+6. **Hurt at night with nothing near:** heal in a hole before going on.
+
+People and armed bots count as allies. A bot with nothing to fight with, or at its own health floor, does not. Nobody digs in within sight of an archer: it gets out of sight first.
+
+With nothing near, an idle body and one that walks, follows or guards eats what it carries: when hungry, and when hurt with a food bar too low to heal. Building and gathering feed their own bodies.
 
 An escape glides off on wind charges or throws an ender pearl when the body holds what it needs and that gains ground. Otherwise it sprints. Before each step the body puts on armor it carries, and eats, drinks or throws a potion if the moment calls for it. A burrow is left when health is 4 above the floor, or cannot return, and the bot is armed or it is day.
 
@@ -91,3 +99,7 @@ An escape glides off on wind charges or throws an ender pearl when the body hold
 | `base_radius` | 64 | 0 to 256 |
 
 The base is the place named `base`, saved with `remember_place`. Each defence writes `defense`, `defense_step` and `defense_end` events with the reason in words.
+
+## Nights
+
+An idle bot goes to bed at night. One with a job does so only when a person in its world sleeps too, so the night can be skipped. It takes the nearest free bed, else puts down one it carries (a real bed before a straw one) and packs it up in the morning. It does not lie down with a monster near the bed, or outside the overworld. A threat gets it up: it fights, then walks back for the bed it left. `stop` gets it up for the rest of the night. The status reads `sleeping`, and `sleep` and `sleep_end` events give the reason.

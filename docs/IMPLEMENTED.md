@@ -1522,6 +1522,18 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 
 - **Dive strike over water (2026-12-22):** the dive's landing forecast (`SmashLogic.clearance`) now stops at the first water the body will enter, because entering water resets the fall and the one-tick strike window used to pass unused above a pool (lagoon: 8 launches, 0 strikes). Live lagoon diver vs archer: 3 of 3 launches struck and won (kill-ending strikes show as `interrupted`, `dealt 0` in the fly log because the fight ends before the flight settles).
 
+## Guard job, beds and night fights (December 23, #82)
+
+- **Guard:** live, from 16 blocks off the bot went for a husk near the guarded player and returned to its post.
+- **Creepers:** two at once won 8 of 8 and three at once 3 of 3, all at full health (before: 2 deaths in 4 fights).
+- **Nights on hard, about 70 to 90 monsters counted:** two armed bots stood in the open for 240 s and ended at 18.6 and 20 health. Walking
+  between two points for 200 s they killed 47 and died once (21 kills and 7 deaths before the fixes, 35 and 2 without the eating fix).
+  A bot that died came back empty-handed and hid, so the counts after a death are not like for like. Unarmed, both lived by digging in.
+  These are single runs, not a qualification.
+- **Beds:** two bots slept side by side and the night was skipped. A husk woke a sleeper, which killed it at full health, walked back and
+  picked its bed up. A gathering bot turned to a husk and then finished 40 of 40.
+- **Not covered:** beds with a real person asleep in the same world.
+
 ## The build job pours water and lava (December 23, #102)
 
 - **What it does.** Water and lava sources are poured, and a waterlogged block is placed and then filled. A cell whose target
