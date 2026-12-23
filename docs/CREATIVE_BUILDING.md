@@ -56,8 +56,10 @@ Add `--creative` to `scripts/run-build.py`. `scripts/analysis/watch_build.py` pr
 ## Proven live
 
 `house-large` on seed 31415926 with one body (run `20261223T123632738579Z`): 4:37 and passed, all 1,227 blocks
-placed and nothing wrong. About 2:12 of that cleared 340 blocks of hillside; the house itself took about 2:20. The only
-differences from the drawing are the books in four chiseled bookshelves. Survival with three bodies takes about 11 minutes.
+placed and nothing wrong. About 2:12 of that cleared 340 blocks of hillside; the house itself took about 2:20. Since
+books go into chiseled bookshelves, the finished house matches its build file in all 4,410 cells (run `20261223T163204104752Z`).
+Every facing of a hopper comes out as drawn, in creative and in survival (`hoppers.build.json`, 676 of 676 cells each).
+Survival with three bodies takes about 11 minutes.
 
 ## Not supported
 
