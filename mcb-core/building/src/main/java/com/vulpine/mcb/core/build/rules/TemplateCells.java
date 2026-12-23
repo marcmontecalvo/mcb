@@ -43,6 +43,14 @@ public abstract sealed class TemplateCells extends AbstractMap<Cell, String> per
     /** The number of the cell's state among {@link #kinds}. */
     public abstract int kind(int index);
 
+    /**
+     * The template leaves what is there as it is: ground its schematic was cut out with. True for a place beside, over or
+     * under the template's box when the nearest place in the box is such.
+     */
+    public boolean asIs(Cell c) {
+        return false;
+    }
+
     @Override
     public abstract int size();
 

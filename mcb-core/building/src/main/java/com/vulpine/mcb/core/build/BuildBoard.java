@@ -24,7 +24,6 @@ import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -135,19 +134,8 @@ public final class BuildBoard implements WorldChanges {
 
     /** The cells a build job watches: the template's bounds grown by the site margin plus one. */
     public static Box watchBox(Template template, int margin) {
-        Iterator<Cell> it = template.cells().keySet().iterator();
-        Cell first = it.hasNext() ? it.next() : template.origin();
-        int x0 = first.x(), y0 = first.y(), z0 = first.z(), x1 = x0, y1 = y0, z1 = z0;
-        while (it.hasNext()) {
-            Cell c = it.next();
-            x0 = Math.min(x0, c.x());
-            y0 = Math.min(y0, c.y());
-            z0 = Math.min(z0, c.z());
-            x1 = Math.max(x1, c.x());
-            y1 = Math.max(y1, c.y());
-            z1 = Math.max(z1, c.z());
-        }
-        return new Box(new Cell(x0, y0, z0), new Cell(x1, y1, z1)).grow(margin + 1);
+        Box box = template.bounds();
+        return (box == null ? Box.of(template.origin(), template.origin()) : box).grow(margin + 1);
     }
 
     private void set(int i, Verdict v) {

@@ -104,6 +104,7 @@ class SitePlanTest {
 
     @Test
     void theAreaIsEveryColumnFromJustAboveTheGroundToTheTop() {
-        assertEquals(Set.of(c(0, 64, 0), c(0, 65, 0), c(1, 64, 0), c(1, 65, 0)), new Site(0, 1, 0, 0, 63, 65, 0).area());
+        assertEquals(Set.of(c(0, 64, 0), c(0, 65, 0), c(1, 64, 0), c(1, 65, 0)), new Site(0, 1, 0, 0, 63, 65, 0).around(Set.of(c(0, 70, 0)), 1));
+        assertEquals(Set.of(c(1, 64, 0), c(1, 65, 0)), new Site(0, 1, 0, 0, 63, 65, 0).around(Set.of(c(3, 70, 1)), 2));
     }
 }

@@ -31,8 +31,8 @@ class BigTemplateBenchTest {
     private static final int TICKS = 400, PLANS = 200, STRIDE = 20;
 
     @ParameterizedTest
-    @CsvSource({"mansion-large, 63", "tower-large, 47", "dome-base, 63"})
-    void measures(String name, int y) throws Exception {
+    @CsvSource({"mansion-large, 63, 63", "tower-large, 47, 47", "dome-base, 63, 63", "dome-base-only, 49, 63"})
+    void measures(String name, int y, int floor) throws Exception {
         Path file = Golden.dir().toAbsolutePath().getParent().getParent().resolve("tests/fixtures/schematics/" + name + ".build.json");
         long before = used();
         long t = System.nanoTime();
@@ -42,7 +42,7 @@ class BigTemplateBenchTest {
         System.out.printf("[big] %s: file %.1f MB, %d cells, load %.0f ms, template %.1f MB%n", name, Files.size(file) / 1e6,
             template.cells().size(), load, loaded / 1e6);
 
-        SimWorld world = world(y);
+        SimWorld world = world(floor);
         t = System.nanoTime();
         BuildBoard board = new BuildBoard(template, Facts.vanilla(), world, BuildBoard.watchBox(template, 1));
         world.watch(board.watch(), board);
@@ -72,11 +72,11 @@ class BigTemplateBenchTest {
         world = null;
 
         before = used() - loaded;
-        SimWorld site = world(y);
-        Cell chest = new Cell(-6, y, -6);
+        SimWorld site = world(floor);
+        Cell chest = new Cell(-6, floor, -6);
         site.putContainer(chest, "minecraft:chest", Map.of("minecraft:dirt", 1000));
         SimBuild b = new SimBuild(site, template, BuildOptions.defaults(), List.of(chest));
-        b.add("b0", new Cell(-4, y, -4), Map.of());
+        b.add("b0", new Cell(-4, floor, -4), Map.of());
         t = System.nanoTime();
         b.start();
         double start = ms(t);
@@ -88,12 +88,12 @@ class BigTemplateBenchTest {
         }
         System.out.printf("[big] %s: job start %.0f ms, first ten ticks %.0f ms, ticks %s, job held %.1f MB, %s%n", name, start,
             Arrays.stream(ticks, 0, 10).sum(), spread(Arrays.copyOfRange(ticks, 10, TICKS)), (used() - before) / 1e6,
-            b.job.snapshot().get("phase"));
+            b.job.snapshot().get("phase") + " " + b.job.snapshot().get("counts"));
     }
 
-    /** One build alone, to look into it: name and origin height. */
+    /** One build alone, to look into it: name, origin height and the height one stands at. */
     public static void main(String[] args) throws Exception {
-        new BigTemplateBenchTest().measures(args[0], Integer.parseInt(args[1]));
+        new BigTemplateBenchTest().measures(args[0], Integer.parseInt(args[1]), Integer.parseInt(args[2]));
     }
 
     private static SimWorld world(int y) {

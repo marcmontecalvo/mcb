@@ -1,3 +1,5 @@
+import base64
+import gzip
 import json
 import math
 import sys
@@ -5,7 +7,7 @@ from collections import Counter
 
 import pytest
 
-from mclab import cli, nbt, schematic
+from mclab import cli, nbt, schematic, terrain
 from mclab.block_data import data_materials
 from mclab.entity_data import entity_materials
 from mclab.schematic import AIR, load_litematic, state_materials
@@ -349,6 +351,34 @@ def test_real_house_matches_file_metadata_and_counts():
     assert flags == []
 
 
+def unpacked(build):
+    """The build with its cells unpacked: another zlib packs the same cells otherwise."""
+    assert build["schema"] == 2
+    cells = gzip.decompress(base64.b64decode(build["blocks"]))
+    return {**build, "blocks": cells}
+
+
+def test_the_dome_without_its_hill_is_a_quarter_of_the_blocks():
+    """The survival base dome stands on a hill saved with it. Left out by itself, only
+    the base is built; what touches it or it stands on stays."""
+    with open(f"{FIXTURES}/dome-base-only.build.json", encoding="utf-8") as f:
+        build = json.load(f)
+    fresh = schematic.convert(
+        f"{FIXTURES}/survival-base-dome-26fd94ff.litematic", knowledge=PACK
+    )
+    assert unpacked({**fresh, "name": "Survival base dome"}) == unpacked(build)
+    assert build["ground"] == 14
+    schem = schematic.from_build_json(build)
+    with open(f"{FIXTURES}/dome-base.build.json", encoding="utf-8") as f:
+        whole = schematic.from_build_json(json.load(f))
+    used = Counter(schem.palette[i] for i in schem.cells)
+    assert sum(n for s, n in used.items() if s not in (AIR, terrain.VOID)) == 213389
+    assert schem.data == whole.data and schem.entities == whole.entities
+    for left, was in zip(schem.cells, whole.cells, strict=True):
+        assert left == was or schem.palette[left] == terrain.VOID
+
+
+FIXTURES = "tests/fixtures/schematics"
 MANSION = "tests/fixtures/schematics/large-mansion-estate-3d0eda02.litematic"
 MANSION_BUILD = "tests/fixtures/schematics/mansion-large.build.json"
 PACK = "knowledge/26.3-446ec6bbd497"
@@ -361,7 +391,7 @@ def test_real_mansion_is_its_litematic_as_is():
         build = json.load(f)
     fresh = schematic.convert(MANSION, knowledge=PACK)
     assert build["name"] == "Large mansion estate"
-    assert {**fresh, "name": build["name"]} == build
+    assert unpacked({**fresh, "name": build["name"]}) == unpacked(build)
 
     schem = schematic.from_build_json(build)
     total = nbt.load(MANSION)["Metadata"]["TotalBlocks"]
@@ -410,9 +440,9 @@ def test_real_big_builds_are_their_litematics_with_ids_upgraded(
         f"tests/fixtures/schematics/{build_file}.build.json", encoding="utf-8"
     ) as f:
         build = json.load(f)
-    fresh = schematic.convert(litematic, knowledge=PACK)
+    fresh = schematic.convert(litematic, knowledge=PACK, ground="keep")
     assert build["name"] == name
-    assert {**fresh, "name": name} == build
+    assert unpacked({**fresh, "name": name}) == unpacked(build)
 
     schem = schematic.from_build_json(build)
     assert list(schem.size) == size

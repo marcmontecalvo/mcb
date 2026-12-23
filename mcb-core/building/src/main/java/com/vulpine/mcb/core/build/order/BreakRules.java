@@ -6,10 +6,14 @@ import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /** The breaks and Uses of next_actions over the board (build_plan.py 1187-1249), without the body terms. */
@@ -30,7 +34,7 @@ final class BreakRules {
         WorldView world = board.world();
         BitSet bits = board.indices(Verdict.BREAK);
         boolean scaffoldInTemplate = false;
-        for (int i = bits.nextSetBit(0); i >= 0 && !scaffoldInTemplate; i = bits.nextSetBit(i + 1)) {
+        for (int i = scaffolds.isEmpty() ? -1 : bits.nextSetBit(0); i >= 0 && !scaffoldInTemplate; i = bits.nextSetBit(i + 1)) {
             scaffoldInTemplate = scaffolds.contains(board.cell(i));
         }
         Set<Cell> cavities = scaffoldInTemplate ? facts.sealedAir() : Set.of();
@@ -50,17 +54,33 @@ final class BreakRules {
                 if (cavities.contains(p)) for (int[] v : NEIGHBOURS) blockers.add(p.offset(v[0], v[1], v[2]));
             }
         }
-        List<BreakCell> out = new ArrayList<>();
+        Cell[] open = new Cell[bits.cardinality()];
+        int n = 0, x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE;
+        long[] keys = new long[open.length];
         for (int i = bits.nextSetBit(0); i >= 0; i = bits.nextSetBit(i + 1)) {
             Cell p = board.cell(i);
-            boolean foothold = footholds.contains(p);
-            if ((scaffolds.contains(p) && !foothold) || deferred.contains(p)) continue;
+            if (!scaffolds.isEmpty() && scaffolds.contains(p) && !footholds.contains(p) || deferred.contains(p)) continue;
             String s = world.state(p);
             // A leaf where the template wants air goes last: the tree's trunk comes down first.
-            out.add(new BreakCell(p, s != null && s.contains("_leaves") && facts.airTarget(i), foothold));
+            keys[n] = s != null && s.contains("_leaves") && facts.airTarget(i) ? 1 : 0;
+            open[n++] = p;
+            x0 = Math.min(x0, p.x());
+            y0 = Math.min(y0, p.y());
+            z0 = Math.min(z0, p.z());
         }
-        out.sort(Comparator.comparing(BreakCell::canopyLeaf).thenComparingInt(b -> b.cell().y())
-            .thenComparingInt(b -> b.cell().x()).thenComparingInt(b -> b.cell().z()));
+        // Canopy leaves last (1 bit), then y (12), x and z (25 each): a cellar dug in a hill is sixty thousand cells, and
+        // numbers sort many times faster than those.
+        for (int k = 0; k < n; k++) {
+            Cell p = open[k];
+            keys[k] = keys[k] << 62 | (long) (p.y() - y0) << 50 | (long) (p.x() - x0) << 25 | p.z() - z0;
+        }
+        Arrays.sort(keys, 0, n);
+        List<BreakCell> out = new ArrayList<>(n);
+        int low = (1 << 25) - 1;
+        for (int k = 0; k < n; k++) {
+            Cell p = new Cell(x0 + ((int) (keys[k] >> 25) & low), y0 + ((int) (keys[k] >> 50) & 0xFFF), z0 + ((int) keys[k] & low));
+            out.add(new BreakCell(p, keys[k] >> 62 != 0, footholds.contains(p)));
+        }
         return new Breaks(out, blockers);
     }
 
@@ -73,6 +93,7 @@ final class BreakRules {
     static List<UseCell> uses(BuildBoard board, Set<Cell> deferred, Stock stock) {
         BitSet bits = board.indices(Verdict.USE);
         List<UseCell> out = new ArrayList<>();
+        Map<String, Optional<String>> tools = new HashMap<>();
         for (int i = bits.nextSetBit(0); i >= 0; i = bits.nextSetBit(i + 1)) {
             Cell p = board.cell(i);
             String now = board.world().state(p);
@@ -80,7 +101,7 @@ final class BreakRules {
             String item = States.useItem(board.target(i), now).item();
             if (item != null && item.startsWith("#")) {
                 String kind = item.substring(1);
-                String held = stock.tool(kind);
+                String held = tools.computeIfAbsent(kind, k -> Optional.ofNullable(stock.tool(k))).orElse(null);
                 out.add(held == null ? new UseCell(p, null, "minecraft:wooden_" + kind) : new UseCell(p, held, null));
             } else {
                 out.add(new UseCell(p, item, null));

@@ -221,7 +221,7 @@ final class Crew {
         this.wholeRules = rules.sibling();
         this.others = cell -> ctx.hub().ownedByOther(jobId, ctx.dimension(), cell);
         // the site is not a TaskSource: its tasks depend on the job's stock and deferrals, which a source is not given
-        this.site = new SiteTasks(board.template(), options.margin(), reservedNow);
+        this.site = new SiteTasks(board.template(), options.margin(), reservedNow, board::changedSince);
         this.restores = new Restores(board, Site.of(board.template(), options.margin()));
         Set<String> uses = new HashSet<>();
         board.template().cells().counts().keySet()
@@ -517,6 +517,7 @@ final class Crew {
         guarded = new TreeSet<>(options.protectedCells());
         guarded.addAll(boxes);
         reserved = board.template().blocks().but(Set.of(), guarded);
+        if (site != null) site.protectedChanged();
     }
 
     /**
