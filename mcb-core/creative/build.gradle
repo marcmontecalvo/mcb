@@ -17,5 +17,6 @@ tasks.register('crewBench', JavaExec) {
     maxHeapSize = '4g'
     args providers.gradleProperty('plan').orElse(rootDir.toPath().resolve('../tests/fixtures/schematics/mansion-large.build.json').normalize().toString()).get(),
         providers.gradleProperty('crews').orElse('1,2,5,10').get(), providers.gradleProperty('ticks').orElse('3000').get()
+    systemProperty 'bench.bodies', providers.gradleProperty('bodies').isPresent()
     if (providers.gradleProperty('left').isPresent()) args providers.gradleProperty('left').get()
 }

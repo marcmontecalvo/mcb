@@ -13,6 +13,7 @@ import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldChanges;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,6 +34,7 @@ class CreativeBuildJobTest {
     private final Map<Cell, String> targets = new LinkedHashMap<>();
     private final Map<Cell, CellData> data = new LinkedHashMap<>();
     private CreativeBuildJob job;
+    private WorldChanges changes;
 
     @BeforeEach
     void ground() {
@@ -56,7 +58,8 @@ class CreativeBuildJobTest {
 
     private void start() {
         job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, data, world.entities());
-        world.listen(job.changes());
+        changes = job.changes();
+        world.listen(changes);
         sim.start(job);
     }
 
@@ -376,8 +379,47 @@ class CreativeBuildJobTest {
         world.unload(new Cell(3, 1, 0));
         body("Ada", HOME);
         start();
-        run(400);
+        run(1000);
         assertEquals(JobStatus.FAILED, job.status());
         assertEquals(Map.of("3,1,0", "unloaded"), job.snapshot().get("failed"));
+    }
+
+    /** The game turns covered grass to dirt, whatever is done about it. */
+    @Test
+    void grassThatDiesUnderAFloorIsLeftAlone() {
+        String grass = "minecraft:grass_block[snowy=false]";
+        Box ground = Box.of(new Cell(0, 1, 0), new Cell(3, 1, 3));
+        want(ground, grass);
+        want(Box.of(new Cell(0, 2, 0), new Cell(3, 2, 3)), STONE);
+        body("Ada", HOME);
+        start();
+        run(20);
+        for (int i = 0; i < 40 && !job.status().terminal(); i++) {
+            for (Cell cell : ground) {
+                if (grass.equals(world.state(cell)) && STONE.equals(world.state(cell.offset(0, 1, 0)))) world.set(cell, "minecraft:dirt");
+            }
+            run(20);
+        }
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(32, job.snapshot().get("placed"), "nothing was done twice");
+    }
+
+    /** A wide site is not all there when the job starts, and no block change tells of a chunk that comes in. */
+    @Test
+    void whatLoadsLaterIsBuiltToo() {
+        want(0, 1, 0, STONE);
+        want(3, 1, 0, STONE);
+        want(20, 1, 0, STONE);
+        List<Cell> away = List.of(new Cell(3, 1, 0), new Cell(20, 1, 0));
+        away.forEach(world::unload);
+        body("Ada", HOME);
+        start();
+        run(200);
+        assertEquals(JobStatus.RUNNING, job.status());
+        world.removeListener(changes);
+        away.forEach(cell -> world.set(cell, AIR));
+        world.listen(changes);
+        run(400);
+        assertBuilt();
     }
 }

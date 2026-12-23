@@ -10,6 +10,8 @@ import com.vulpine.mcb.core.world.MemoryWorld;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** BodyBuild.place's search: which click, and why not. */
 class ReachCheckPlaceTest {
@@ -283,6 +285,55 @@ class ReachCheckPlaceTest {
         assertTrue(viaWall.ok(), viaWall.reason());
         assertEquals(Face.NORTH, viaWall.click().face());
         assertTrue(viaWall.click().hit().y() - AHEAD.y() > 0.5);
+    }
+
+    /** The mansion's eaves: the upper half of a stair's low side lies half a block back, out of every click's aim. */
+    @Test
+    void theStepBehindTheLowSideOfAStairHoldsNothing() {
+        String top = "minecraft:quartz_stairs[facing=east,half=top,shape=straight,waterlogged=false]";
+        Cell at = new Cell(0, 70, 0), beside = new Cell(0, 70, 1);
+        String away = "minecraft:sandstone_stairs[facing=south,half=bottom,shape=straight,waterlogged=false]";
+        String toward = "minecraft:sandstone_stairs[facing=north,half=bottom,shape=straight,waterlogged=false]";
+        assertEquals(List.of(), holders(new MemoryWorld().set(at, "minecraft:air").set(beside, away), at, top));
+        assertEquals(List.of(beside), holders(new MemoryWorld().set(at, "minecraft:air").set(beside, toward), at, top));
+    }
+
+    /** The game tries the clicked block before it looks at the yaw, so what hangs on a wall hangs on the one that is clicked. */
+    @ParameterizedTest
+    @ValueSource(strings = {"minecraft:stone_button[face=wall,facing=%s,powered=false]", "minecraft:lever[face=wall,facing=%s,powered=false]",
+        "minecraft:wall_torch[facing=%s]", "minecraft:ladder[facing=%s,waterlogged=false]"})
+    void whatHangsOnAWallHangsOnTheClickedOne(String state) {
+        // walls behind the cell and to its west, both in sight: each only makes its own facing
+        var behind = flat().fill(new Box(new Cell(0, 64, 3), new Cell(0, 66, 3)), "minecraft:stone");
+        behind.fill(new Box(new Cell(-1, 64, 2), new Cell(-1, 66, 2)), "minecraft:stone");
+        var north = place(behind, AHEAD, state.formatted("north"));
+        assertTrue(north.ok(), north.reason());
+        assertTrue(north.click().face() == Face.NORTH || state.contains("ladder") && north.click().face() == Face.UP);
+        var other = new ReachCheck(ReachFixtures.world(behind)).placeFrom(EYE, AHEAD, state.formatted("east"), Set.of(new Cell(0, 64, 3)));
+        assertEquals("state_unreachable", other.reason());
+    }
+
+    @Test
+    void aStandingTorchTakesOnlyAClickOnTheFloor() {
+        var wall = flat().fill(new Box(new Cell(0, 64, 3), new Cell(0, 66, 3)), "minecraft:stone");
+        assertEquals("state_unreachable", new ReachCheck(ReachFixtures.world(wall)).placeFrom(EYE, AHEAD, "minecraft:torch", Set.of(new Cell(0, 64, 3))).reason());
+        assertEquals(Face.UP, place(wall, AHEAD, "minecraft:torch").click().face());
+    }
+
+    @Test
+    void aDoorBetweenEvenSidesIsClickedOnTheSideOfItsHinge() {
+        for (String facing : new String[] {"north", "south", "east", "west"}) {
+            var left = place(flat(), AHEAD, "minecraft:oak_door[facing=" + facing + ",half=lower,hinge=left,open=false,powered=false]");
+            var right = place(flat(), AHEAD, "minecraft:oak_door[facing=" + facing + ",half=lower,hinge=right,open=false,powered=false]");
+            assertTrue(left.ok() && right.ok(), facing);
+            double along = switch (facing) {
+                case "south" -> left.click().hit().x() - right.click().hit().x();
+                case "north" -> right.click().hit().x() - left.click().hit().x();
+                case "west" -> left.click().hit().z() - right.click().hit().z();
+                default -> right.click().hit().z() - left.click().hit().z();
+            };
+            assertTrue(along > 0, facing);
+        }
     }
 
     @Test

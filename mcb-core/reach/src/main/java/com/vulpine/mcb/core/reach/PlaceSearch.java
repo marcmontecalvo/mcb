@@ -70,7 +70,7 @@ final class PlaceSearch {
         boolean[] sneaks = scaffolding || ClickRules.freeHanging(wanted) ? new boolean[] {true, false} : new boolean[] {true};
         Scan scan = scan(sight, eye, scaffolding, sources, sneaks, (source, face, hit, sneak) ->
             lands(sight, source, face, sneak, scaffolding, target) && ClickRules.makes(state, face, hit.y() - target.y(), sneak)
-                && ClickRules.looks(state, eye, hit));
+                && ClickRules.looks(state, eye, hit) && DoorHinge.made(sight, target, wanted, hit));
         return outcome(scan, unknown[0]);
     }
 
@@ -105,11 +105,15 @@ final class PlaceSearch {
 
     private static boolean holds(ReachWorld sight, Source source, boolean holding, boolean[] sneaks, Accept accepts) {
         Cell at = source.cell();
-        for (Box3 box : sight.outline(at, holding)) {
+        List<Box3> outline = sight.outline(at, holding);
+        for (Box3 box : outline) {
             // On a side only how high the click lands matters, so both ends of the block's own face stand for all of it.
             for (double y : new double[] {box.minY() + EDGE, box.maxY() - EDGE}) {
                 Vec point = new Vec(at.x() + 0.5, at.y() + y, at.z() + 0.5);
                 for (Face face : source.faces()) {
+                    // clicks are aimed at the outermost plane: the step of a stair that lies behind it is never hit
+                    double own = face.sign() > 0 ? box.max(face.axis()) : box.min(face.axis());
+                    if (Math.abs(own - Sight.plane(face, outline)) > EDGE) continue;
                     for (boolean sneak : sneaks) {
                         if (accepts.test(source, face, point, sneak)) return true;
                     }

@@ -6,7 +6,7 @@ import java.util.Set;
 /**
  * Which blockstates one click can make. The executor (BodyBuild.place) runs the block's own
  * {@code getStateForPlacement} for every visible hit point and four cardinal yaws, so a property
- * the player's facing decides (stairs, furnaces, doors, wall torches) takes any click, as does the
+ * the player's facing decides (stairs, furnaces) takes any click, as does the
  * {@code rotation} of a sign, banner or head, for which it turns to that very sixteenth. Only what
  * the yaw cannot change is checked here:
  * <ul>
@@ -17,6 +17,8 @@ import java.util.Set;
  * <li>a hopper faces away from the clicked face, down from a floor or a ceiling;</li>
  * <li>a barrel, a dispenser, a piston and the like face up or down only for an eye that looks more down or up
  * than across, and sideways only for one that does not ({@link #looks}).</li>
+ * <li>what hangs on a wall (torch, button, lever, ladder) hangs on the clicked one, and what stands (a torch, a sign)
+ * needs a click on the floor: the game tries the clicked block before it looks at the yaw;</li>
  * </ul>
  * {@link #gives} is the old Python {@code place_state.click_gives} exactly; {@link #makes} adds
  * the rules the executor's cardinal yaws impose and Python never modelled.
@@ -100,6 +102,10 @@ final class ClickRules {
             return !sneak && (rotation == null || Integer.parseInt(rotation) % 4 == 0);
         }
         if (isSheet(name)) return "true".equals(parsed.property(face.opposite().id()));
+        Face held = held(parsed, name);
+        if (held != null && held != face) return false;
+        // the game goes by the yaw only where the clicked side is no wall
+        if ((name.equals("ladder") || name.equals("tripwire_hook")) && face.horizontal()) return face.id().equals(parsed.property("facing"));
         if (facesClickedSide(name)) {
             Face facing = Face.of(parsed.property("facing"));
             if (facing != null && facing != face) return false;
@@ -110,6 +116,19 @@ final class ClickRules {
     /** A hanging sign on two chains, straight under a full block: sneaking hangs it on one point instead. */
     static boolean freeHanging(BlockState state) {
         return state.name().endsWith("_hanging_sign") && "false".equals(state.property("attached"));
+    }
+
+    /** The one face a click has to land on for a block that hangs or stands on what is clicked; null for any other block. */
+    private static Face held(BlockState state, String name) {
+        if (name.endsWith("wall_torch")) return Face.of(state.property("facing"));
+        if (name.equals("torch") || name.endsWith("_torch")) return Face.UP;
+        if (!name.endsWith("_button") && !name.equals("lever") && !name.equals("grindstone")) return null;
+        String on = state.property("face");
+        return on == null ? null : switch (on) {
+            case "floor" -> Face.UP;
+            case "ceiling" -> Face.DOWN;
+            default -> Face.of(state.property("facing"));
+        };
     }
 
     private static boolean facesClickedSide(String name) {

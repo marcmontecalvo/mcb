@@ -106,12 +106,15 @@ def kit_stock(bridge, args, build, knowledge, *, clear: list[int] | None = None)
     stands east and south of it). Returns the chest cells and the kitted tools.
 
     --empty: empty hands; one chest holds the scaffolding and the shulker boxes and
-    the job gathers every material. --supply: tools in hand and the chests hold what
-    the mod's planner says the build takes (the coal consumers are crafted from the
-    --coal form). Otherwise the bill of materials is stocked. ``clear`` (the flat
-    world's ``arena_clear``) is wiped first, in the same kit, round the start: the
-    kit sends the body home to it first, as it may have fallen into what the last
-    run left there."""
+    the job gathers every material. --creative: empty hands and no chests at all.
+    --supply: tools in hand and the chests hold what the mod's planner says the
+    build takes (the coal consumers are crafted from the --coal form). Otherwise the
+    bill of materials is stocked. ``clear`` (the flat world's ``arena_clear``) is
+    wiped first, in the same kit, round the start: the kit sends the body home to it
+    first, as it may have fallen into what the last run left there."""
+    if args.creative:  # it takes nothing from chests and clears its own site
+        kit(bridge, inventory=[])
+        return [], []
     fields = {}
     if clear is not None:
         fields = {"clear": clear, "at": list(args.start), "home": True}
@@ -389,7 +392,7 @@ def run(args, config, parser):
     schematic = json.loads(args.build.read_text(encoding="utf-8"))
     template = build_plan.Template.from_build(schematic, origin, args.rotation)
     ground = None
-    if args.seed is None and not resumed:
+    if args.seed is None and not resumed and not args.creative:
         try:  # refused before the arena is touched
             ground = arena_clear(template, args.margin, args.start)
         except ValueError as error:

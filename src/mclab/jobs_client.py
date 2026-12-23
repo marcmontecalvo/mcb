@@ -315,6 +315,22 @@ def defense_stop(bridge: Bridge, *, timeout: float = OP_TIMEOUT_S) -> dict:
     return _call(bridge, "defense_stop", timeout)[0]["defense"]
 
 
+DUMP_CELLS = 131_072  # what the server reads in one request (RegionDump.MAX_CELLS)
+
+
+def dump_boxes(box: list[list[int]], limit: int = DUMP_CELLS) -> list[list[list[int]]]:
+    """``box`` cut into boxes of at most ``limit`` cells, in x order."""
+    low, high = (list(corner) for corner in box)
+    size = [b - a + 1 for a, b in zip(low, high, strict=True)]
+    if size[0] * size[1] * size[2] <= limit:
+        return [[low, high]]
+    axis = next(i for i in (0, 2, 1) if size[i] > 1)
+    middle = low[axis] + size[axis] // 2
+    left, right = list(high), list(low)
+    left[axis], right[axis] = middle - 1, middle
+    return [*dump_boxes([low, left], limit), *dump_boxes([right, high], limit)]
+
+
 def region_dump(
     bridge: Bridge,
     box: list[list[int]],
@@ -323,11 +339,35 @@ def region_dump(
     dimension: str | None = None,
     timeout: float = OP_TIMEOUT_S,
 ) -> dict:
-    """Dump ``box`` as one stage-shaped dict ``{cells, containers, unloaded, box,
-    dimension}``, with the cells of every ``region_dump_part`` in part order.
+    """Dump ``box``, whatever its size, as one stage-shaped dict ``{cells,
+    containers, unloaded, box, dimension}``, with the cells of every
+    ``region_dump_part`` in part order.
 
     A part the server announced but the stream lacks raises ``JobError``, since a
     silently short dump would read as air."""
+    boxes = dump_boxes(box)
+    if len(boxes) > 1:
+        dumps = [
+            region_dump(
+                bridge,
+                part,
+                containers=containers if i == 0 else None,
+                dimension=dimension,
+                timeout=timeout,
+            )
+            for i, part in enumerate(boxes)
+        ]
+        cells = {tuple(cell[:3]): cell for dump in dumps for cell in dump["cells"]}
+        stores = {
+            tuple(row["pos"]): row for dump in dumps for row in dump["containers"]
+        }
+        return {
+            "cells": list(cells.values()),
+            "containers": list(stores.values()),
+            "unloaded": sum(dump["unloaded"] for dump in dumps),
+            "box": box,
+            "dimension": dumps[0]["dimension"],
+        }
     fields: dict = {"box": box}
     if containers is not None:
         fields["containers"] = containers

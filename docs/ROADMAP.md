@@ -36,7 +36,7 @@ within 12 blocks of the landing cell, a gather drop included.
 ### Big builds
 
 The mansion (81,985 blocks), the survival base dome (844,297) and the tower (337,464) are converted
-fixtures. No bot can finish them yet. The tower is 273 tall, so its origin goes at y 47 or lower.
+fixtures. The mansion is built live in creative (December 23); the others are still to come. The tower is 273 tall, so its origin goes at y 47 or lower.
 In order:
 
 1. ~~Water and lava sources, and waterlogged blocks~~: done December 23
@@ -45,7 +45,7 @@ In order:
    ([#103](https://github.com/marcmontecalvo/mcb/issues/103)), p95 tick on the mansion 44 ms.
 3. ~~A compact template for multi-million-cell boxes~~: done December 23
    ([#104](https://github.com/marcmontecalvo/mcb/issues/104)). All three start a job in 512 MB.
-4. The runs, creative with up to ten bodies (crews are proven live on the large house and offline on the mansion) and survival with the materials carried in: [#105](https://github.com/marcmontecalvo/mcb/issues/105).
+4. The runs, creative with up to ten bodies (the mansion is done: ten bodies, 19:13, every block right) and survival with the materials carried in: [#105](https://github.com/marcmontecalvo/mcb/issues/105).
    The dome is built without its hill (Marc, December 23: the base is the goal, plain terrain is not worth the time):
    `dome-base-only.build.json`, 213,389 blocks, origin 14 below the top ground block, on ground at least 15 deep.
    `dome-base.build.json` still has the hill, for matching or for building it too.

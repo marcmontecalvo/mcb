@@ -19,7 +19,8 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 | `house-large`, one, two and three bodies: 1,227 of 1,227 details, nothing wrong | Live. One body about 1,757 s, two 748-849 s, three 666-790 s |
 | Footholds, picking up fallen scaffolding, filling yard holes, removing dirt left by tree felling | Live |
 | Shares, peer hand-offs and the body agenda | Live |
-| Mansion (81,985 blocks), tower (337,464) and dome (844,297) | They convert to plans. None can be built yet |
+| Mansion (81,981 blocks) in creative, ten bodies: every block right | Live, 19:13 |
+| Mansion in survival, tower (337,464) and dome (844,297) | They convert to plans. Not built yet |
 
 ## Gathering
 

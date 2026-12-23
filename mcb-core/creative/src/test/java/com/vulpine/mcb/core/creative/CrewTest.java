@@ -110,7 +110,8 @@ class CrewTest {
 
     @Test
     void tenBodiesShareTheWork() {
-        assertTrue(solidBlock(10) < 500);
+        int took = solidBlock(10);
+        assertTrue(took < 500, "took " + took);
         for (int i = 0; i < 10; i++) assertTrue(placedBy("bot" + i) > 60, () -> job.snapshot().toString());
     }
 
@@ -133,6 +134,19 @@ class CrewTest {
         start();
         run(2_000);
         assertBuilt();
+    }
+
+    /** The mansion's last blocks were never placed: one flew to a stand whose view another hovered in, over and over. */
+    @Test
+    void aStandBehindSomebodyWhoHoversIsNoStand() {
+        world.fill(Box.of(new Cell(5, 1, 5), new Cell(5, 3, 5)), STONE);
+        targets.put(new Cell(5, 2, 6), "minecraft:stone_button[face=wall,facing=south,powered=false]");
+        crew.add(sim.addBody("bot0", new Cell(5, 1, 12), Map.of()).creative(true));
+        crew.add(sim.addBody("bot1", new Cell(5, 1, 8), Map.of()).creative(true));
+        start();
+        job.suspend("bot1", "test");
+        run(200);
+        assertTrue(BlockMatch.matches(targets.get(new Cell(5, 2, 6)), world.state(new Cell(5, 2, 6))), () -> job.snapshot().toString());
     }
 
     /** One doorway is the only way in and out, and nobody is shut in. */

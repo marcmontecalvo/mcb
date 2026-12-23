@@ -16,6 +16,7 @@ public final class BodyMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        SiteChunks.register();
         CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) -> McbCommand.register(dispatcher));
         ServerMessageEvents.CHAT_MESSAGE.register((message, sender, params) ->
                 BodyHub.playerChat(sender, message.signedContent()));

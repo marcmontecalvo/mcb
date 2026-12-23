@@ -8,6 +8,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import sqlite3
 import subprocess
 import sys
@@ -278,6 +279,10 @@ def start_line(job) -> str:
 
 def worker(path):
     session = read_json(path)
+    # Started from a shell's background job, the process ignores SIGINT, and
+    # watch_kill's interrupt_main would then do nothing.
+    if signal.getsignal(signal.SIGINT) == signal.SIG_IGN:
+        signal.signal(signal.SIGINT, signal.default_int_handler)
     done = threading.Event()
     threading.Thread(target=watch_kill, args=(path, done), daemon=True).start()
     try:

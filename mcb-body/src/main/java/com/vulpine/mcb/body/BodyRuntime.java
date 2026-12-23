@@ -1037,7 +1037,7 @@ public final class BodyRuntime implements AutoCloseable {
             expiryTick = tick + 2;
             return;
         }
-        if (outcome.equals("done") && LeakPlug.shouldWatch(task.original)) {
+        if (outcome.equals("done") && LeakPlug.shouldWatch(player.isCreative(), task.original)) {
             // A fluid beside the cell may arrive within a few ticks (water: 5): hold the report for it.
             if (LeakPlug.fluidAt(player, task.pos)) outcome = plugBreak(player, task);
             else if (task.settle < LeakPlug.SETTLE && LeakPlug.fluidBeside(player, task.pos)) {

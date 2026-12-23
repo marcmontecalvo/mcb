@@ -79,12 +79,13 @@ public final class BreakTaskTest {
         // nothing flowed in, so there is no leak to plug or watch.
         net.minecraft.SharedConstants.tryDetectVersion();
         net.minecraft.server.Bootstrap.bootStrap();
-        check(!LeakPlug.shouldWatch(net.minecraft.world.level.block.Blocks.SEAGRASS.defaultBlockState()), "seagrass");
-        check(!LeakPlug.shouldWatch(net.minecraft.world.level.block.Blocks.KELP_PLANT.defaultBlockState()), "kelp");
-        check(!LeakPlug.shouldWatch(net.minecraft.world.level.block.Blocks.OAK_STAIRS.defaultBlockState().setValue(
+        check(!LeakPlug.shouldWatch(true, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()), "a creative body plugs nothing");
+        check(!LeakPlug.shouldWatch(false, net.minecraft.world.level.block.Blocks.SEAGRASS.defaultBlockState()), "seagrass");
+        check(!LeakPlug.shouldWatch(false, net.minecraft.world.level.block.Blocks.KELP_PLANT.defaultBlockState()), "kelp");
+        check(!LeakPlug.shouldWatch(false, net.minecraft.world.level.block.Blocks.OAK_STAIRS.defaultBlockState().setValue(
                 net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED, true)), "waterlogged");
-        check(LeakPlug.shouldWatch(net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()), "dry stone");
-        check(LeakPlug.shouldWatch(net.minecraft.world.level.block.Blocks.OAK_STAIRS.defaultBlockState()), "dry stair");
+        check(LeakPlug.shouldWatch(false, net.minecraft.world.level.block.Blocks.STONE.defaultBlockState()), "dry stone");
+        check(LeakPlug.shouldWatch(false, net.minecraft.world.level.block.Blocks.OAK_STAIRS.defaultBlockState()), "dry stair");
         // Run 20261121T180806599463Z plugged site-prep water with 21 of the house's cobblestone and ran short.
         var cobble = new java.util.LinkedHashMap<String, Integer>();
         cobble.put("minecraft:cobblestone", 39);

@@ -1687,3 +1687,18 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Known limits.** In survival, plants on the floor of a straight-walled pool three or more deep end as `no_stance`. A tree
   somebody shaped by hand, and every spruce, acacia, dark oak, cherry and mangrove, is copied block by block.
 - **Not run live.** The dome with its 117 trees to grow, and an end portal (the eyes have a rule; no test builds a whole one).
+
+## The mansion, live in creative (December 23)
+
+- **Result.** Ten bodies, 81,981 of 81,981 blocks, 19:13 (`20261223T190332544345Z`). Numbers: [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#proven-live).
+- **Wide sites.** A job holds its site's chunks (`JobContext.hold`, `SiteChunks`: tickets that run out by themselves), and reads a chunk
+  that loads late (`Away`). Before, what was not loaded at the start failed the build at its end. `region_dump` is asked for in parts, so
+  the final snapshot has the whole site. A creative run lays no chests and is not bound to the lab kit's clear.
+- **Found by the first run** (`20261223T181517586604Z`, 80,650 blocks): covered grass was put back again and again (`Turf`), buttons and
+  torches were clicked on the wrong wall (`ClickRules.held`), a door's hinge was left to chance (`DoorHinge.made`), wrong door halves in the
+  file (`Halves`), and creative bodies plugged their own pools with dirt (`LeakPlug`). A block refused because a body was in it is
+  now `entity_in_way`, which is waited for.
+- **Found by the simulator.** A body flew to one stand over and over because another hovered in its view, and all waited for it. The
+  recessed step of a stair counted as something to place against. What failed is now tried once more at the end: the live run's last block needed it.
+- **Tests.** `CrewTest`, `CreativeBuildJobTest`, `TurfTest`, `HalvesTest`, `ReachCheckPlaceTest`, `JobHubKindsTest`, `test_jobs_client.py`; `:creative:crewBench`.
+- **Not done.** The survival builder does not hold its site's chunks, accept covered grass or mend door halves.

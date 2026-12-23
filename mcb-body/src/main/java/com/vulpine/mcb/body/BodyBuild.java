@@ -206,6 +206,8 @@ final class BodyBuild {
             aim(player, yaw0, pitch0);
             if (!anySolid) throw new BodyActions.Fail("no_support_face");
             if (stats[0] == 0) throw new BodyActions.Fail("out_of_reach");
+            if (diagnosis.stream().anyMatch(why -> !Integer.valueOf(0).equals(why.get("no_state"))) && occupied(level, pos))
+                throw new BodyActions.Fail("entity_in_way");
             var eyeAt = List.of(eye.x, eye.y, eye.z);
             throw new Unplaceable(Map.of("eye", eyeAt, "body", List.of(player.getX(), player.getY(), player.getZ()),
                     "sources", diagnosis));
@@ -232,6 +234,12 @@ final class BodyBuild {
     }
 
     private record Source(BlockPos block, List<Direction> faces) {}
+
+    /** Somebody or something that no block goes into is in the cell now; it may be gone the next moment. */
+    private static boolean occupied(net.minecraft.world.level.Level level, BlockPos pos) {
+        return level.getEntities((net.minecraft.world.entity.Entity) null, new net.minecraft.world.phys.AABB(pos))
+                .stream().anyMatch(e -> e.blocksBuilding && !e.isRemoved());
+    }
 
     /** The first half of a double slab: bottom if it can go in, else top. */
     private static void placeHalfSlab(ServerPlayer player, JsonObject request, PlacementLogic.ParsedState target) {

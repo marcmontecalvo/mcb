@@ -82,6 +82,11 @@ final class LiveWorlds implements ServerJobs.Worlds {
             public Watch watch(Box box, WorldChanges changes) {
                 return WorldWatch.watch(level, box, changes);
             }
+
+            @Override
+            public Watch hold(Box box) {
+                return SiteChunks.hold(level, box);
+            }
         };
     }
 }
