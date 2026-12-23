@@ -112,7 +112,8 @@ edges after wading became a walk.
 | Team coordination measured again now that the squad runs in the mod: raid ladder and 2v2 against `--solo` | [#88](https://github.com/marcmontecalvo/mcb/issues/88) |
 
 Raid work beyond that (fight preemption, the medic, `spread` as the swarm default) is parked until a
-fight needs it.
+fight needs it. Later: a kite for a lone spear against a group, the bow after a spear charge, and
+reading the dragon's perch so it can be hit in melee.
 
 ## Companion and chat
 
@@ -121,6 +122,9 @@ fight needs it.
 | Live checks with a player in the world (follow, "come here", recovery after `/kill`, stop with the model unreachable); wire `/mcb goto` | [#81](https://github.com/marcmontecalvo/mcb/issues/81) |
 | Delete what is left of the Python once each Java unit is qualified live | [#77](https://github.com/marcmontecalvo/mcb/issues/77), [#75](https://github.com/marcmontecalvo/mcb/issues/75) |
 | Voice from the web page | [#85](https://github.com/marcmontecalvo/mcb/issues/85), later |
+
+Later: long projects over several sessions, picking up dropped items after a death, and a table of
+facts about the world that every bot can read.
 
 ## Lab
 

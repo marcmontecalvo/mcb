@@ -394,6 +394,12 @@ Oct 31 (late): fixes after cohort 20, not yet run live:
 - `natural/20261101T003648618347Z`
 - `natural/20261101T013038711889Z`
 
+## docs/WORLD_KNOWLEDGE_DESIGN_2026-11-16.md
+
+The problem:
+
+- `companion/20261116T234547601261Z`
+
 ## docs/migration/HANDOFF_2026-12-02.md
 
 Ran: December 3 (Q1 green, then the round; mod source `5bd07b9a`, tree `c1b93d06`):

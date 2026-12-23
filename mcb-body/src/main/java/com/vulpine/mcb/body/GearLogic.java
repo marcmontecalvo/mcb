@@ -10,7 +10,7 @@ import java.util.Set;
  * What the body wears (pure; BodyGear reads the game's items into Pieces): the best armor it
  * carries in each armor slot, and a shield in the off hand. A worn piece at least as good stays
  * on, and an off hand holding something that is not gear (a totem, a torch) is left alone.
- * Docs: COMPANION_COMBAT_PLAN_2026-11-23.md section 15.
+ * Docs: docs/COMBAT.md, "Shields and armor".
  */
 final class GearLogic {
     private GearLogic() {}

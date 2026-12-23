@@ -467,8 +467,8 @@ current design is [COMPANION.md](COMPANION.md).
   preset and the awareness payload (and so the world-memory namespace) are
   unchanged. A creeper is fought by each weapon's own way of staying out of its
   fuse: an arrow from range, a sword or axe hit then a sprint away, a spear's
-  jab from past its 3-block fuse (`outreach`); only bare hands walk away. Plan:
-  [COMPANION_COMBAT_PLAN_2026-11-23.md](COMPANION_COMBAT_PLAN_2026-11-23.md).
+  jab from past its 3-block fuse (`outreach`); only bare hands walk away. Design:
+  [COMBAT.md](COMBAT.md).
 - **Weapon swaps are measured, not assumed (Nov 23).**
   - **Swaps:** a spear's charge opens a fight before a swing weapon only when it kills sooner (`companion_combat.charge_first`). Alone, a swing weapon's first crit lands on arrival; after a charge the swap resets its cooldown. A 10x matrix measured the charge-then-sword slower than the sword alone (zombie 3.5 s against 2.7). A lone spear still charges, and jabs up close rather than backing off for a run-up.
   - **Archers:** a skeleton, stray or bogged is a threat out to 16 blocks, its bow's reach, whatever the threat radius. A group fight was called clear with the third skeleton shooting from past 12.
@@ -486,8 +486,8 @@ current design is [COMPANION.md](COMPANION.md).
   name themselves (the target is whoever is named; the order is theirs); to forbid
   it, refuse `actor.name == target` in `Host._check_player_target`. A target in
   creative, spectator or invulnerable ends the job `invulnerable`: it is not a
-  failure. The operator-only `trial` op stays off `/mcb`, MCP and the chat model. Plan:
-  [COMPANION_COMBAT_PLAN_2026-11-23.md](COMPANION_COMBAT_PLAN_2026-11-23.md) section 14.
+  failure. The operator-only `trial` op stays off `/mcb`, MCP and the chat model. Design:
+  [COMBAT.md](COMBAT.md#ordered-fights).
 - **In an arena the bot hunts every wave mob and fights to the end (Nov 24).** Marc wanted no
   12-block defensive radius in the arena: all five ravagers of a wave must die wherever they are.
   `attack {arena}` reads the match's wave mobs from `arena_status` and takes the nearest, walking to

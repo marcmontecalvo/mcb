@@ -415,8 +415,8 @@ From the code and the docs, in order:
   and armored targets (players, armored zombies) the ranking is wrong. `Weapons.hit(weapon, enchantments,
   targetArmor)`.
 - **G4. Live checks never run or not re-measured.** The bow cells after the archer-threat fix (6/10 vs three
-  skeletons, 7/10 vs three zombies, 5/10 vs two zombies and a skeleton: COMPANION_COMBAT_PLAN §13, "not yet
-  re-measured"); the ravager behind a shield; the trident throw (after G1); the raid ladder; the lone spear against
+  skeletons, 7/10 vs three zombies, 5/10 vs two zombies and a skeleton: measured Nov 23, not
+  re-measured since); the ravager behind a shield; the trident throw (after G1); the raid ladder; the lone spear against
   a group (11/40; kite tactic open). Each failure is diagnosed from its fight report before any change.
 - **G5. Fight-op geometry caps.** `FightLogic.MAX_DROP = 3`, `MAX_DY = 6` and `STEP_OFFSETS` are fixed. A smash
   needs drops priced by `FallDamage`; a target 7 blocks below a smash perch is the point, not out of range.
