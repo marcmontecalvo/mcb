@@ -123,6 +123,26 @@ class BossPlanTest {
     }
 
     @Test
+    void aCrystalsStandIsInBowRangeWellBackFromThePillarAndOverTheIsland() {
+        for (int height : new int[] {76, 85, 94, 103}) {
+            for (double[] at : new double[][] {{42, 0}, {-34, 24}, {13, -40}}) {
+                double[] stand = BossPlan.crystalStand(at[0], height, at[1], 62);
+                double back = Math.hypot(stand[0] - at[0], stand[1] - at[1]);
+                assertTrue(Math.hypot(back, height - 62) <= BossPlan.DRAGON_BOW_RANGE - 2, "in range with a step to spare");
+                assertTrue(back >= 38, "far enough back for the arrow to clear the pillar's edge: " + back);
+                assertTrue(Math.hypot(stand[0], stand[1]) <= 12, "near the island's middle");
+            }
+        }
+    }
+
+    @Test
+    void aCrystalOverTheMiddleStillHasAStand() {
+        double[] stand = BossPlan.crystalStand(0, 200, 0, 62);
+        assertEquals(20, stand[0]);
+        assertEquals(0, stand[1]);
+    }
+
+    @Test
     void anEndCrystalIsShotFromWhereTheBodyStandsAndIsNoBoss() {
         assertTrue(BossPlan.standsGround(BossPlan.END_CRYSTAL));
         assertFalse(BossPlan.has(BossPlan.END_CRYSTAL));

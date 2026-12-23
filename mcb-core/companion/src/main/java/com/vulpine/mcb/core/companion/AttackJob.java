@@ -49,6 +49,7 @@ import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.world.Players;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -149,6 +150,9 @@ public final class AttackJob implements Job {
     /** Failed fights per end crystal: one at CRYSTAL_TRIES (killed, or behind bars no arrow passes) is left alone. */
     private final Map<String, Integer> crystalTries = new HashMap<>();
     private static final int CRYSTAL_TRIES = 2;
+    /** End crystals no arrow had a clear way to, and those whose stand was walked to (once each). */
+    private final Set<String> crystalsHidden = new HashSet<>();
+    private final Set<String> crystalStands = new HashSet<>();
     /** A recovering body rejoins a boss fight once it is back to this fraction of its health. */
     private static final double BOSS_REJOIN = 0.75;
 
@@ -613,21 +617,30 @@ public final class AttackJob implements Job {
         hold(body.fight(order), Pending.FIGHT);
     }
 
-    /** Shoots the nearest end crystal in bow range that is still worth an arrow: they heal the dragon. False with none. */
+    /**
+     * Shoots the nearest end crystal still worth an arrow, for they heal the dragon; one out of bow range, or that no
+     * arrow reached, is first walked to its stand, once. False with none to deal with.
+     */
     private boolean snipeCrystal(List<Entity> seen, Point here, Inventory inventory, int floor, int base, Directive directive,
                                  Cell anchor, Integer leash) {
         Entity nearest = null;
-        double distance = BossPlan.DRAGON_BOW_RANGE;
+        double distance = Double.MAX_VALUE;
         for (Entity e : seen) {
             if (!BossPlan.END_CRYSTAL.equals(e.type()) || crystalTries.getOrDefault(e.uuid(), 0) >= CRYSTAL_TRIES) continue;
             double away = here.dist(new Point(e.x(), e.y(), e.z()));
-            if (away > distance) continue;
+            if (away >= distance || (away > BossPlan.DRAGON_BOW_RANGE && crystalStands.contains(e.uuid()))) continue;
             nearest = e;
             distance = away;
         }
         if (nearest == null) return false;
         Tactics.Plan shot = Tactics.rangedTactic(nearest.type(), inventory, Tactics.loyal(inventory)).orElse(null);
         if (shot == null) return false;
+        if ((distance > BossPlan.DRAGON_BOW_RANGE || crystalsHidden.contains(nearest.uuid())) && crystalStands.add(nearest.uuid())) {
+            double[] stand = BossPlan.crystalStand(nearest.x(), nearest.y(), nearest.z(), here.y());
+            detail = String.format(Locale.ROOT, "walking to where an end crystal can be shot, %.0f blocks away", distance);
+            approach(feet(new Point(stand[0], here.y(), stand[1])), RETRY_WALK_RADIUS, false);
+            return true;
+        }
         Victim crystal = new Victim(nearest.uuid(), nearest.type(), new Point(nearest.x(), nearest.y(), nearest.z()), null, true);
         int maxTicks = directive.mode() == Directive.Mode.AUTO ? FIGHT_TICKS : TEAM_LOOK_TICKS;
         FightOrder order = new FightOrder(crystal.uuid(), shot.weapon(), shot.tactic(), (int) Math.ceil(BossPlan.DRAGON_BOW_RANGE) + 2,
@@ -785,6 +798,7 @@ public final class AttackJob implements Job {
         String why = done.reason() == null ? "" : done.reason();
         if (BossPlan.END_CRYSTAL.equals(was.found().type()) && !why.startsWith("cancelled") && !TargetPicker.LOW_HEALTH.equals(why)) {
             crystalTries.merge(was.found().uuid(), ok && report.killed() ? CRYSTAL_TRIES : 1, Integer::sum);
+            if (why.startsWith("unreachable")) crystalsHidden.add(was.found().uuid());
             return;
         }
         int spent;

@@ -32,6 +32,11 @@ public final class BossPlan {
     public static final double DRAGON_SIGHT = 192.0;
     /** How far off a flying dragon is worth an arrow. */
     public static final double DRAGON_BOW_RANGE = 60.0;
+    /** How far from an end crystal its stand is, in a straight line: in bow range with a few blocks to spare. */
+    private static final double CRYSTAL_SHOT = 57.0;
+    /** The least and the most a stand lies back from the crystal along the ground. */
+    private static final double CRYSTAL_BACK_MIN = 20.0;
+    private static final double CRYSTAL_BACK_MAX = 50.0;
 
     private BossPlan() {
     }
@@ -88,5 +93,19 @@ public final class BossPlan {
     /** Whether a boss the body does not walk after is near enough to shoot. */
     public static boolean inRange(String type, double distance) {
         return !standsGround(type) || distance <= DRAGON_BOW_RANGE;
+    }
+
+    /**
+     * Where to stand, as {x, z}, to shoot an end crystal its own pillar hides or that is out of range: as far back as
+     * the bow still carries, so the arrow comes in over the pillar's edge, on the side of the island's middle (0, 0),
+     * where there is ground underfoot and not the void.
+     */
+    public static double[] crystalStand(double x, double y, double z, double bodyY) {
+        double up = y - bodyY;
+        double back = Math.sqrt(Math.max(0, CRYSTAL_SHOT * CRYSTAL_SHOT - up * up));
+        back = Math.max(CRYSTAL_BACK_MIN, Math.min(CRYSTAL_BACK_MAX, back));
+        double out = Math.hypot(x, z);
+        if (out < 1) return new double[] {x + back, z};
+        return new double[] {x - x / out * back, z - z / out * back};
     }
 }

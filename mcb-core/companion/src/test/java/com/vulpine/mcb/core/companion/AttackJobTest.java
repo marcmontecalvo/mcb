@@ -17,6 +17,7 @@ import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ScriptedBody;
 import com.vulpine.mcb.core.body.Vitals;
+import com.vulpine.mcb.core.combat.BossPlan;
 import com.vulpine.mcb.core.combat.DefensePolicy;
 import com.vulpine.mcb.core.combat.Directive;
 import com.vulpine.mcb.core.combat.Directive.Mode;
@@ -858,6 +859,43 @@ class AttackJobTest {
         fights.add(kill());
         run(payload);
         assertEquals(List.of("caged", "caged", "d1"), orders().stream().map(FightOrder::entity).toList());
+        assertEquals(1, walked().size(), "one other stand is tried before the crystal is left alone");
+    }
+
+    @Test
+    void aCrystalHiddenByItsPillarIsShotFromAStandTowardTheIslandsMiddle() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.add(crystal("hidden", 42));
+        fights.clear();
+        fights.add(fail("unreachable", 0, 20));
+        fights.add(kill());
+        fights.add(kill());
+        run(payload);
+        assertEquals(List.of("goTo", "fight"), bot.calls().stream().map(c -> c.op())
+            .filter(op -> op.equals("goTo") || op.equals("fight")).skip(1).limit(2).toList());
+        double[] stand = BossPlan.crystalStand(42, 90, 0.5, 64);
+        assertEquals((int) Math.floor(stand[0]), walked().getFirst().centre().x());
+        assertEquals((int) Math.floor(stand[1]), walked().getFirst().centre().z());
+    }
+
+    @Test
+    void aCrystalBeyondBowRangeIsWalkedTowardOnceAndNotForEver() {
+        Map<String, Object> payload = dragonOrder(80);
+        rig.seen.add(crystal("far", 90));
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 60; i++) rig.tick();
+        assertEquals("RUNNING", String.valueOf(rig.status()));
+        assertEquals(1, walked().size(), "the stand did not bring it in range: it is not walked to again");
+        assertTrue(orders().isEmpty());
+    }
+
+    @Test
+    void withNoBowNoCrystalIsWalkedToward() {
+        Map<String, Object> payload = dragonOrder(80);
+        rig.seen.add(crystal("far", 90));
+        bot.inventory(new Inventory(Map.of(SWORD, 1), 20, Map.of(), List.of(new Inventory.Stack(0, SWORD, 1))));
+        rig.start(AttackJob.KIND, payload);
+        for (int i = 0; i < 60; i++) rig.tick();
         assertTrue(walked().isEmpty());
     }
 
