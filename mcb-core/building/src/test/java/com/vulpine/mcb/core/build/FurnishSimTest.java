@@ -4,9 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
+import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.job.JobStatus;

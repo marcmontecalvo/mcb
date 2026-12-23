@@ -17,7 +17,8 @@ import java.util.function.Supplier;
 /**
  * Hosts a creative body's build ({@link CreativeBuildJob}) on the live world: the template, origin, rotation and mirror
  * of a {@code build} request ({@link BuildJobs}), which it refuses for the same reasons. It takes nothing from chests
- * and leaves nothing behind, so it reads no other field.
+ * and leaves nothing behind, so it reads no other field. Of what the blocks hold it puts in only the books of chiseled
+ * bookshelves.
  */
 final class CreativeBuildJobs implements JobFactory {
     private final Supplier<BlockTable> blockTable;
@@ -37,7 +38,7 @@ final class CreativeBuildJobs implements JobFactory {
         Template template = BuildJobs.template(payload, origin, GamePack.vanilla().blocks(), job.world());
         BuildJobs.inWorld(template, job.world());
         if (blocks == null) blocks = blockTable.get();
-        var build = new CreativeBuildJob(request.id(), job.world(), shapes, blocks, template.cells());
+        var build = new CreativeBuildJob(request.id(), job.world(), shapes, blocks, template.cells(), template.data(), job.entities());
         job.watch(build.watchBox(), build.changes());
         return build;
     }

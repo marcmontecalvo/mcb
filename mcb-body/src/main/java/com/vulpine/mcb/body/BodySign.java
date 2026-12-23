@@ -1,7 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
-import com.vulpine.mcb.core.build.rules.CellData;
+import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.SignText;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;

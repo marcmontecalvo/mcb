@@ -1,9 +1,5 @@
-package com.vulpine.mcb.core.build;
+package com.vulpine.mcb.core.item;
 
-import com.vulpine.mcb.core.build.rules.CellData;
-import com.vulpine.mcb.core.item.Fixture;
-import com.vulpine.mcb.core.item.SignText;
-import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.EntityView;
 import java.util.ArrayList;
@@ -57,7 +53,7 @@ public final class Contents {
     /** The containers and signs with something still to do, in cell order. */
     private final Map<Cell, Box> open = new TreeMap<>();
 
-    Contents(Map<Cell, CellData> data) {
+    public Contents(Map<Cell, CellData> data) {
         this.data = data;
         data.forEach((c, d) -> {
             if (asks(d)) open.put(c, new Box(d.slots()));
@@ -113,6 +109,12 @@ public final class Contents {
         return hung.values().stream().flatMap(List::stream).filter(h -> !h.done()).map(h -> h.want).toList();
     }
 
+    /** The first thing in this cell that still has to go up or lacks something; null for none. */
+    public Fixture lacking(Cell c) {
+        for (Hung h : hung.getOrDefault(c, List.of())) if (!h.done()) return h.want;
+        return null;
+    }
+
     /** Somebody has seen whether it is up. */
     public boolean seen(Fixture want) {
         Hung h = of(want);
@@ -146,7 +148,7 @@ public final class Contents {
     }
 
     /** What is in each cell with something to hang or stand, read again. The cells where that changed anything. */
-    List<Cell> look(EntityView view) {
+    public List<Cell> look(EntityView view) {
         List<Cell> changed = new ArrayList<>();
         hung.forEach((c, all) -> {
             List<Fixture> there = view.fixtures(c);
@@ -163,7 +165,7 @@ public final class Contents {
     }
 
     /** A body put it up or worked on it: this is there now, its load too. True when that changes what is to do. */
-    boolean worked(Fixture want, Fixture now) {
+    public boolean worked(Fixture want, Fixture now) {
         Hung h = of(want);
         return h != null && see(h, now, true);
     }
@@ -186,7 +188,7 @@ public final class Contents {
     }
 
     /** The block was put there just now, or is gone: whatever was in it or on it is not any more. */
-    void emptied(Cell c) {
+    public void emptied(Cell c) {
         CellData d = data.get(c);
         if (d == null || !asks(d)) return;
         Box box = new Box(d.slots());
@@ -195,7 +197,7 @@ public final class Contents {
     }
 
     /** A body saw this in its slots. True when that changes what is to do. */
-    boolean saw(Cell c, Collection<SlotItem> inside) {
+    public boolean saw(Cell c, Collection<SlotItem> inside) {
         Box box = open.get(c);
         if (box == null || sign(c) != null) return false;
         boolean changed = !box.known | box.left.removeIf(s -> s.in(inside));
@@ -205,7 +207,7 @@ public final class Contents {
     }
 
     /** A body read this on the sign. True when that changes what is to do. */
-    boolean read(Cell c, SignText now) {
+    public boolean read(Cell c, SignText now) {
         SignText wanted = sign(c);
         if (wanted == null) return false;
         Box box = open.get(c);

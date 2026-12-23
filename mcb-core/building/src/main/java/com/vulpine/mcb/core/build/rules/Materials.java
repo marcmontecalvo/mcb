@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build.rules;
 
 import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.world.BlockState;
 import java.util.Map;

@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.creative;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.BlockShapes;
@@ -15,6 +16,7 @@ import com.vulpine.mcb.core.tend.Halves;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayDeque;
@@ -196,6 +198,7 @@ public final class CreativeBuildJob implements Job {
     private final Map<Cell, Integer> blocked = new HashMap<>();
     private final Lights lights;
     private final Basins basins;
+    private final Fittings fittings;
     private int placed;
     private final Progress progress;
     /** Someone waits for the others to be out of the building. */
@@ -210,7 +213,7 @@ public final class CreativeBuildJob implements Job {
     private String reason;
 
     public CreativeBuildJob(String id, WorldView view, BlockShapes shapes, BlockTable table,
-            Map<Cell, String> targets) {
+            Map<Cell, String> targets, Map<Cell, CellData> data, EntityView entities) {
         this.id = id;
         this.view = view;
         this.shapes = shapes;
@@ -219,7 +222,8 @@ public final class CreativeBuildJob implements Job {
         this.targets = new LinkedHashMap<>(Halves.mend(targets));
         this.lights = new Lights(this.targets, view);
         this.basins = new Basins(this.targets, view, table);
-        this.pending = new Layers(lights::last);
+        this.fittings = new Fittings(data, this.targets, view, table, entities);
+        this.pending = new Layers(cell -> lights.last(cell));
         this.box = Box.around(this.targets.keySet());
         this.near = box.grow(AROUND);
         this.wide = Math.max(box.max().x() - box.min().x(), box.max().z() - box.min().z()) >= WIDE;
@@ -259,6 +263,7 @@ public final class CreativeBuildJob implements Job {
         out.put("stop", status == JobStatus.DONE ? "done" : reason);
         out.put("phase", status.terminal() ? "done" : "building");
         out.put("elapsed_ticks", ticks);
+        out.put("other_pictures", fittings.otherPictures());
         out.putAll(progress.report());
         Map<String, Object> bodies = new LinkedHashMap<>();
         workers.forEach((bodyId, w) -> bodies.put(bodyId, Map.of("state", doing(w), "placed", w.placed,
@@ -421,6 +426,10 @@ public final class CreativeBuildJob implements Job {
             return;
         }
         see();
+        for (Cell cell : fittings.look(ticks)) {
+            dirty.add(cell);
+            version++;
+        }
         for (Worker w : crew) {
             if (w.act != null && w.act.action.status() != Action.Status.RUNNING) {
                 settle(w);
@@ -472,6 +481,9 @@ public final class CreativeBuildJob implements Job {
         Act done = w.act;
         w.act = null;
         dirty.add(done.cell);
+        if (done.step.kind() == Step.Kind.FILL) {
+            fittings.worked(done.cell, done.step, done.action);
+        }
         if (done.action.status() == Action.Status.DONE) {
             blocked.clear();
             closing = false;
@@ -542,6 +554,11 @@ public final class CreativeBuildJob implements Job {
                 continue;
             }
             Step step = lights.burnt(cell, want, have) ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
+            if (step.kind() == Step.Kind.DONE) {
+                step = fittings.next(cell, have);
+            } else {
+                fittings.wrong(cell, want, have);
+            }
             progress.mark(cell, step.kind() == Step.Kind.DONE ? null
                     : step.kind() == Step.Kind.BREAK && !failed.containsKey(cell) ? Progress.Mark.WRONG
                     : Progress.Mark.MISSING);
@@ -911,7 +928,7 @@ public final class CreativeBuildJob implements Job {
 
     /** Looks at one moment of the world: what can be worked from where, without shutting anybody in. */
     private final class Look {
-        final Hands hands = new Hands(world);
+        final Hands hands = new Hands(world, fittings);
         final Exits before = new Exits(new Air(world), box);
         final Map<Cell, Exits> after = new HashMap<>();
 
@@ -929,6 +946,7 @@ public final class CreativeBuildJob implements Job {
                 }
             }
             return !lights.reaches(cell, stand) && nobodyIn(cell) && !traffic.hides(worker.body.id(), eye, cell)
+                    && !(fittings.stands(cell, step) && taken(cell))
                     && hands.can(step, cell, eye) && leavesOut(step, cell, stand);
         }
 
@@ -936,6 +954,12 @@ public final class CreativeBuildJob implements Job {
             Step step = todo(cell);
             return !refusedAt(cell, stand) && !lights.reaches(cell, stand) && nobodyIn(cell) && hands.can(step, cell, stand)
                     && leavesOut(step, cell, stand);
+        }
+
+        /** Whether a body is where a stand would be, which is two blocks high. */
+        private boolean taken(Cell cell) {
+            return List.of(cell, cell.offset(0, 1, 0)).stream().anyMatch(c -> ReachCheck.crowded(worker.body.pose(), c)
+                    || traffic.fills(worker.body.id(), c));
         }
 
         /** Whether nobody else would be in the fire or the portal that is lit there. */
@@ -1065,7 +1089,8 @@ public final class CreativeBuildJob implements Job {
         Action action = switch (step.kind()) {
             case BREAK -> body.breakBlock(cell);
             case USE -> body.useBlock(cell, step.what());
-            default -> body.placeBlock(cell, step.what());
+            case FILL -> fittings.work(body, cell, step);
+            default -> body.placeBlock(cell, step.what(), fittings.item(cell, step));
         };
         worker.act = new Act(cell, step, stand, action, before);
         see();
@@ -1095,6 +1120,10 @@ public final class CreativeBuildJob implements Job {
         }
         if (Step.strikes(step, view.state(cell))) {
             return lights.waitsFor(cell, pending.cells());
+        }
+        String fitting = fittings.waitsFor(cell, step, pending, this::quiet);
+        if (fitting != null) {
+            return fitting;
         }
         String water = basins.waitsFor(cell, step, pending);
         if (water != null) {
@@ -1126,6 +1155,11 @@ public final class CreativeBuildJob implements Job {
         return second || Detour.held(world, cell, step.what()) ? null : "nothing_beside";
     }
 
+    /** Nothing is left to do but what comes last. */
+    private boolean quiet() {
+        return pending.cells().stream().allMatch(cell -> lights.last(cell) || fittings.last(cell, pending.get(cell)));
+    }
+
     private boolean stands(Cell cell) {
         String state = view.state(cell);
         Step step = pending.get(cell);
@@ -1134,7 +1168,7 @@ public final class CreativeBuildJob implements Job {
                 && workers.values().stream().anyMatch(w -> w != worker && w.has(cell))) {
             return false;
         }
-        return state != null && !table.replaceable(state) && (step == null || step.kind() == Step.Kind.USE);
+        return state != null && !table.replaceable(state) && (step == null || step.kind() == Step.Kind.USE || step.kind() == Step.Kind.FILL);
     }
 
     private boolean workAhead() {
@@ -1158,7 +1192,7 @@ public final class CreativeBuildJob implements Job {
         }
         Cell cell = nearest.get();
         budget -= DIG_CELLS;
-        Optional<Detour> way = Detour.dig(finished(cell), worker.body.pose().cell(), cell, todo(cell))
+        Optional<Detour> way = Detour.dig(finished(cell), worker.body.pose().cell(), cell, todo(cell), fittings)
                 .filter(dig -> !dig.cells().isEmpty() && crew.stream().noneMatch(o -> o != worker
                         && (dig.cells().keySet().stream().anyMatch(o::has) || dig.lost().stream().anyMatch(o::has))));
         if (way.isEmpty()) {
@@ -1283,7 +1317,7 @@ public final class CreativeBuildJob implements Job {
                 Optional<Detour> way = aid == Aid.CHAIN
                         ? Detour.chain(world, cell, todo(cell).puts())
                         : Detour.dig(world.with(putBack()), worker.body.pose().cell(), cell,
-                                todo(cell));
+                                todo(cell), fittings);
                 if (way.isPresent()) {
                     take(cell, way.get());
                     return;

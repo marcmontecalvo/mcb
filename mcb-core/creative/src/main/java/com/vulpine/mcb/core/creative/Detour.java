@@ -85,7 +85,7 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
     }
 
     /** The cheapest way through blocks from a body to where the step can be done. */
-    static Optional<Detour> dig(ReachWorld world, Cell body, Cell cell, Step step) {
+    static Optional<Detour> dig(ReachWorld world, Cell body, Cell cell, Step step, Fittings fittings) {
         Set<Cell> keep = new HashSet<>(Set.of(cell));
         if (step.kind() == Step.Kind.PLACE) {
             BlockTable.Support support = world.blocks().support(step.what());
@@ -111,7 +111,7 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
                 continue;
             }
             if (left(node.at, cell, Hands.FAR) == 0
-                    && new Hands(world.with(node.open())).can(step, cell, node.at)) {
+                    && new Hands(world.with(node.open()), fittings).can(step, cell, node.at)) {
                 return Optional.of(of(world, node));
             }
             for (Face face : Face.values()) {
@@ -120,7 +120,7 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
                     continue;
                 }
                 List<Cell> cleared = inTheWay(world, air, node, next);
-                double cost = cleared == null ? -1 : cost(world, cleared, keep);
+                double cost = cleared == null ? -1 : cost(world, cleared, keep, fittings);
                 if (cost >= 0) {
                     open.add(new Node(next, node.cost + 1 + cost, node, cleared));
                 }
@@ -181,7 +181,7 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
         return null;
     }
 
-    private static double cost(ReachWorld world, List<Cell> cleared, Set<Cell> keep) {
+    private static double cost(ReachWorld world, List<Cell> cleared, Set<Cell> keep, Fittings fittings) {
         double cost = 0;
         for (Cell c : cleared) {
             String state = world.state(c);
@@ -194,7 +194,7 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
             if (!Collections.disjoint(lost, keep)) {
                 return -1;
             }
-            cost += SOLID + HOLDS * lost.size();
+            cost += SOLID + HOLDS * (lost.size() + fittings.on(c));
         }
         return cost;
     }

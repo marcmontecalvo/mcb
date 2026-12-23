@@ -1,6 +1,6 @@
 package com.vulpine.mcb.core.build;
 
-import com.vulpine.mcb.core.Golden;
+import com.vulpine.mcb.core.build.testing.GoldenWorlds;
 import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
@@ -47,8 +47,7 @@ final class StageBench {
     }
 
     static Template template(Stage s) {
-        Path repo = Golden.dir().toAbsolutePath().getParent().getParent();
-        return Template.load(repo.resolve("tests/fixtures/schematics/house-large.build.json"), s.origin(), s.rotation(), false);
+        return Template.load(GoldenWorlds.buildFile("house-large.build.json"), s.origin(), s.rotation(), false);
     }
 
     static Run run(String resource, int bodies, String until, long maxTicks) {

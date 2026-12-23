@@ -40,7 +40,8 @@ class HouseTest {
     }
 
     private static void build(String house, int bodies, int maxTicks) {
-        Map<Cell, String> targets = Template.load(schematics().resolve(house + ".build.json"), ORIGIN).cells();
+        Template template = Template.load(schematics().resolve(house + ".build.json"), ORIGIN);
+        Map<Cell, String> targets = template.cells();
         SimWorld world = SimWorld.sparse().rest(c -> c.y() < 63 ? "minecraft:dirt"
                 : c.y() == 63 ? "minecraft:grass_block[snowy=false]" : "minecraft:air");
         Simulation sim = new Simulation(world);
@@ -51,7 +52,7 @@ class HouseTest {
         for (int i = 0; i < bodies; i++) {
             crew.add(sim.addBody("bot" + i, HOME.offset(0, 0, 2 * i), Map.of()).creative(true));
         }
-        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets);
+        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, template.data(), world.entities());
         world.listen(job.changes());
         sim.start(job);
 
@@ -80,6 +81,7 @@ class HouseTest {
                 bodies, job.status(), ticks[0], Arrays.stream(sorted).average().orElse(0) / 1e6,
                 sorted[sorted.length * 99 / 100] / 1e6, sorted[sorted.length - 1] / 1e6, wrong.size(), doing);
         assertEquals(Map.of(), wrong, () -> job.snapshot().toString());
+        template.data().forEach((cell, data) -> assertEquals(data.slots(), world.inside(cell), () -> "in " + cell));
         assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
         assertTrue(ticks[0] < maxTicks);
     }

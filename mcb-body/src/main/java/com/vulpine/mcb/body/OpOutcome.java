@@ -1,11 +1,11 @@
 package com.vulpine.mcb.body;
 
 import com.google.gson.Gson;
-import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.EscapeReport;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceState;
+import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;

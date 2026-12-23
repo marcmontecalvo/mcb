@@ -356,7 +356,7 @@ public final class SimWorld implements WorldView, WorldFeed {
         return signs.getOrDefault(c, SignText.BLANK);
     }
 
-    void sign(Cell c, SignText says) {
+    public void sign(Cell c, SignText says) {
         signs.put(c, says);
     }
 
@@ -372,6 +372,15 @@ public final class SimWorld implements WorldView, WorldFeed {
         if (furnace != null) return furnace.box();
         SimInventory chest = containers.get(c);
         return chest != null ? chest : fixtures.get(c);
+    }
+
+    /** A chiseled bookshelf shows which of its slots hold a book. */
+    void showBooks(Cell c) {
+        BlockState shelf = BlockState.parse(state(c));
+        if (!shelf.name().equals("minecraft:chiseled_bookshelf")) return;
+        List<Integer> full = inside(c).stream().map(SlotItem::slot).toList();
+        for (int i = 0; i < BoxSlots.inside(shelf.name()); i++) shelf = shelf.with("slot_" + i + "_occupied", String.valueOf(full.contains(i)));
+        set(c, shelf.toString());
     }
 
     /** One tick of every furnace; a block that shows whether it burns follows. */

@@ -60,10 +60,13 @@ public final class BlockMatch {
         if (EVERYWHERE.contains(property)) return true;
         String name = block.name();
         return switch (property) {
+            // what a block shows of being filled or used
+            case "lit" -> name.endsWith("furnace") || name.equals("minecraft:smoker");
+            case "has_record", "has_book", "has_bottle_0", "has_bottle_1", "has_bottle_2", "crafting" -> true;
             case "moisture" -> name.equals("minecraft:farmland");
             case "shape" -> name.endsWith("_stairs");
             case "type" -> name.endsWith("chest");
-            case "open" -> name.endsWith("_door") && "upper".equals(block.property("half"));
+            case "open" -> name.equals("minecraft:barrel") || name.endsWith("_door") && "upper".equals(block.property("half"));
             default -> SIDES.contains(property) && (name.endsWith("_fence") || name.endsWith("_wall")
                     || name.endsWith("_pane") || name.endsWith("_bars"));
         };

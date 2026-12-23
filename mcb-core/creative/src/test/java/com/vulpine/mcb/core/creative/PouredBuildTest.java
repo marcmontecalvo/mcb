@@ -55,7 +55,7 @@ class PouredBuildTest {
 
     private void build(int bodies, int ticks) {
         for (int i = 0; i < bodies; i++) sim.addBody("b" + i, new Cell(-4, 1, 2 * i), Map.of()).creative(true);
-        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets);
+        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, Map.of(), world.entities());
         world.listen(job.changes());
         world.listen((cell, before, after) -> {
             order.add(after);

@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.Map;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 
@@ -30,7 +31,8 @@ class DetourTest {
     }
 
     private Optional<Detour> dig(Cell body) {
-        return Detour.dig(look(), body, HOLE, new Step(Step.Kind.PLACE, STONE));
+        return Detour.dig(look(), body, HOLE, new Step(Step.Kind.PLACE, STONE),
+            new Fittings(Map.of(), Map.of(), world, BlockTable.vanilla(), world.entities()));
     }
 
     @Test

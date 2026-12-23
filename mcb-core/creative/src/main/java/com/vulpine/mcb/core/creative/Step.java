@@ -10,10 +10,11 @@ import java.util.Set;
 
 /**
  * The one thing to do next to a cell. {@code what} is the state to place, the item to use (null for
- * a bare hand) or why it is impossible.
+ * a bare hand) or why it is impossible. A {@code FILL} is for {@link Fittings}, which
+ * puts something into, onto or beside the block that stands.
  */
 public record Step(Kind kind, String what) {
-    public enum Kind { DONE, PLACE, BREAK, USE, WAIT, IMPOSSIBLE }
+    public enum Kind { DONE, PLACE, BREAK, USE, FILL, WAIT, IMPOSSIBLE }
 
     static final String WATER = "minecraft:water", LAVA = "minecraft:lava";
     private static final String WATER_BUCKET = "minecraft:water_bucket", LAVA_BUCKET = "minecraft:lava_bucket";
