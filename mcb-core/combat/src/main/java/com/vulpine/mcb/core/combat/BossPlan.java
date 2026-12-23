@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.combat;
 
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -101,11 +102,48 @@ public final class BossPlan {
      * where there is ground underfoot and not the void.
      */
     public static double[] crystalStand(double x, double y, double z, double bodyY) {
+        return crystalStand(x, y, z, bodyY, List.of());
+    }
+
+    /** The same stand, turned about the pillar until it is off the exit portal and out of every crystal's blast. */
+    public static double[] crystalStand(double x, double y, double z, double bodyY, List<double[]> crystals) {
         double up = y - bodyY;
         double back = Math.sqrt(Math.max(0, CRYSTAL_SHOT * CRYSTAL_SHOT - up * up));
         back = Math.max(CRYSTAL_BACK_MIN, Math.min(CRYSTAL_BACK_MAX, back));
         double out = Math.hypot(x, z);
         if (out < 1) return new double[] {x + back, z};
-        return new double[] {x - x / out * back, z - z / out * back};
+        return around(x, z, -x / out, -z / out, back, bodyY, crystals);
+    }
+
+    /** Whether an end crystal going off this far away hurts the body. */
+    public static boolean inBlast(double distance) {
+        return distance < CRYSTAL_BLAST;
+    }
+
+    /** Where a body beside a crystal walks before shooting it: straight away from it, clear of the others too. */
+    public static double[] clearOf(double[] crystal, double bodyX, double bodyY, double bodyZ, List<double[]> crystals) {
+        double dx = bodyX - crystal[0];
+        double dz = bodyZ - crystal[2];
+        double away = Math.hypot(dx, dz);
+        if (away < 0.01) {
+            dx = 1;
+            dz = 0;
+            away = 1;
+        }
+        return around(crystal[0], crystal[2], dx / away, dz / away, CRYSTAL_CLEAR, bodyY, crystals);
+    }
+
+    /** The point {@code back} from (x, z), turned as little as it takes to be a safe place to stand. */
+    private static double[] around(double x, double z, double ux, double uz, double back, double bodyY,
+                                   List<double[]> crystals) {
+        for (int i = 0; i <= 24; i++) {
+            double turn = Math.toRadians(15.0 * ((i + 1) / 2) * (i % 2 == 0 ? -1 : 1));
+            double px = x + (ux * Math.cos(turn) - uz * Math.sin(turn)) * back;
+            double pz = z + (ux * Math.sin(turn) + uz * Math.cos(turn)) * back;
+            boolean safe = Math.hypot(px, pz) >= PORTAL_CLEAR && crystals.stream().noneMatch(c ->
+                inBlast(Math.sqrt(Math.pow(px - c[0], 2) + Math.pow(bodyY - c[1], 2) + Math.pow(pz - c[2], 2))));
+            if (safe) return new double[] {px, pz};
+        }
+        return new double[] {x + ux * back, z + uz * back};
     }
 }

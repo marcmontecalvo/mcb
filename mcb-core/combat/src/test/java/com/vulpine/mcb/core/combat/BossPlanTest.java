@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.combat.BossPlan.Phase;
 import com.vulpine.mcb.core.combat.Tactics.Plan;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -140,6 +141,44 @@ class BossPlanTest {
         double[] stand = BossPlan.crystalStand(0, 200, 0, 62);
         assertEquals(20, stand[0]);
         assertEquals(0, stand[1]);
+    }
+
+    @Test
+    void aCrystalsStandKeepsOffTheExitPortalAndOutOfEveryOtherCrystalsBlast() {
+        List<double[]> crystals = List.of(new double[] {42, 103, 0}, new double[] {3.5, 65, 0.5}, new double[] {-2.5, 65, 0.5});
+        double[] stand = BossPlan.crystalStand(42, 103, 0, 65, crystals);
+        assertTrue(Math.hypot(stand[0], stand[1]) >= 6, "off the exit portal");
+        for (double[] c : crystals) {
+            double away = Math.sqrt(Math.pow(stand[0] - c[0], 2) + Math.pow(65 - c[1], 2) + Math.pow(stand[1] - c[2], 2));
+            assertFalse(BossPlan.inBlast(away), "outside the blast of every crystal: " + away);
+        }
+        double back = Math.hypot(stand[0] - 42, stand[1]);
+        assertTrue(Math.hypot(back, 103 - 65) <= BossPlan.DRAGON_BOW_RANGE - 2, "still in bow range");
+    }
+
+    @Test
+    void aBodyBesideACrystalWalksStraightAwayUntilItsBlastCannotReach() {
+        double[] clear = BossPlan.clearOf(new double[] {20, 65, 0}, 22, 65, 0, List.of(new double[] {20, 65, 0}));
+        assertEquals(20 + BossPlan.CRYSTAL_CLEAR, clear[0], 1e-9);
+        assertEquals(0, clear[1], 1e-9);
+        assertFalse(BossPlan.inBlast(BossPlan.CRYSTAL_CLEAR - 2), "a walk that stops two blocks short is still clear");
+        assertTrue(BossPlan.inBlast(2.1), "the shot that killed the bot");
+    }
+
+    @Test
+    void theWayClearOfOneCrystalDoesNotLeadIntoAnother() {
+        double[] near = {20, 65, 0};
+        double[] other = {42, 65, 0};
+        double[] clear = BossPlan.clearOf(near, 22, 65, 0, List.of(near, other));
+        assertFalse(BossPlan.inBlast(Math.hypot(clear[0] - 42, clear[1])));
+        assertFalse(BossPlan.inBlast(Math.hypot(clear[0] - 20, clear[1])));
+    }
+
+    @Test
+    void aBodyRightUnderACrystalStillHasAWayClear() {
+        double[] at = {20, 65, 0};
+        double[] clear = BossPlan.clearOf(at, 20, 65, 0, List.of(at));
+        assertEquals(BossPlan.CRYSTAL_CLEAR, Math.hypot(clear[0] - 20, clear[1]), 1e-9);
     }
 
     @Test

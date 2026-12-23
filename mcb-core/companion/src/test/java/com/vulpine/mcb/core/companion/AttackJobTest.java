@@ -906,6 +906,73 @@ class AttackJobTest {
         assertEquals(new Cell(x, 68, z), walked().getFirst().centre());
     }
 
+    /** Has a walk really move the body to where it was sent, or leave it where it is; fights answer from the queue. */
+    private void walksMoveTheBody(boolean arrives) {
+        bot.onCall(call -> {
+            ActionHandle h = call.handle();
+            if (call.op().equals("goTo")) {
+                Cell to = ((Goal.Near) call.args().getFirst()).centre();
+                if (arrives) bot.pose(new Pose(to.x() + 0.5, 64, to.z() + 0.5, 0, 0, true));
+                h.done("arrived");
+            } else if (call.op().equals("fight")) {
+                Fight f = fights.poll();
+                if (f == null) return;
+                if (f.ok()) h.done("", f.report());
+                else h.fail(f.reason(), "", f.report());
+            }
+        });
+    }
+
+    private static Entity crystal(String uuid, double x, double y) {
+        return new Entity(uuid, M + "end_crystal", x, y, 0.5, 2, 2, null, false, false, Set.of(), null, Armor.NONE,
+            Entity.HEALTH_UNKNOWN);
+    }
+
+    @Test
+    void aCrystalBesideTheBodyIsWalkedClearOfBeforeItIsShot() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.add(crystal("beside", 3, 64));
+        fights.clear();
+        fights.add(kill());
+        fights.add(kill());
+        walksMoveTheBody(true);
+        run(payload);
+        assertEquals(1, walked().size());
+        Cell to = walked().getFirst().centre();
+        assertFalse(BossPlan.inBlast(Math.hypot(to.x() + 0.5 - 3, to.z())), "the walk ends out of the blast: " + to);
+        assertEquals(List.of("goTo", "fight", "fight"), bot.calls().stream().map(c -> c.op())
+            .filter(op -> op.equals("goTo") || op.equals("fight")).toList());
+        assertEquals("beside", orders().getFirst().entity());
+    }
+
+    @Test
+    void aCrystalAtASafeDistanceIsShotBeforeOneWhoseBlastWouldReachTheBody() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.add(crystal("beside", 3, 64));
+        rig.seen.add(crystal("safe", 30, 64));
+        fights.clear();
+        fights.add(kill());
+        fights.add(kill());
+        fights.add(kill());
+        walksMoveTheBody(true);
+        run(payload);
+        assertEquals("safe", orders().getFirst().entity());
+        assertEquals("fight", bot.calls().stream().map(c -> c.op())
+            .filter(op -> op.equals("goTo") || op.equals("fight")).findFirst().orElseThrow());
+    }
+
+    @Test
+    void aCrystalTheBodyCannotGetClearOfIsLeftAloneAndTheDragonIsFought() {
+        Map<String, Object> payload = dragonOrder(45);
+        rig.seen.add(crystal("beside", 3, 64));
+        fights.clear();
+        fights.add(kill());
+        walksMoveTheBody(false);
+        run(payload);
+        assertEquals(1, walked().size(), "one walk, not one after another");
+        assertEquals(List.of("d1"), orders().stream().map(FightOrder::entity).toList());
+    }
+
     @Test
     void aCrystalBeyondBowRangeIsWalkedTowardOnceAndNotForEver() {
         Map<String, Object> payload = dragonOrder(80);
