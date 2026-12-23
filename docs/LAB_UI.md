@@ -297,7 +297,7 @@ The original files are authoritative:
 
 - `config/lab.json`: server settings.
 - `courses/profiles.json`: course definitions.
-- `config/backends.json`: models, endpoint selection and budgets.
+- `config/backends.json`: the chat models a bot can use.
 - `config/initial_body_profile.json`, `config/navigation_body_profile.json`:
   existing body admission profiles.
 
