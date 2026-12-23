@@ -22,6 +22,8 @@ HEAD = 2**62  # past any sequence: the bridge answers with its latest
 MAX_BATCH_BYTES = 8_388_608
 TELL_ACTOR = Actor("api")
 
+FLUSH_S = 2.0
+
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -285,9 +287,15 @@ class Ingress:
         if kind == "player_chat":
             text = data.get("text")
             if isinstance(text, str) and text:
-                self.host.hear(actor, text, data)
+                self._heard(actor, text, data, "public")
             return
         self._command(actor, data)
+
+    def _heard(self, actor, text, data, channel):
+        if data.get("stopped") and self.chat is not None:
+            # An order asked for before the stop is given first, so the stop ends it.
+            self.chat.flush(FLUSH_S)
+        self.host.hear(actor, text, data, channel=channel)
 
     def _tell(self, actor, text):
         try:
@@ -304,7 +312,7 @@ class Ingress:
         if sub == "ask":
             text = data.get("text")
             if isinstance(text, str) and text:
-                self.host.hear(actor, text, data, channel="ask")
+                self._heard(actor, text, data, "ask")
             return
         if sub == "status":
             return self._run_intent(actor, "status", {}, self._explain)

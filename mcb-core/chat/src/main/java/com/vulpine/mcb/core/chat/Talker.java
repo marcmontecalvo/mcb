@@ -96,6 +96,7 @@ final class Talker {
     }
 
     void stop(Speaker who, String text, boolean aloud) {
+        dropOrders();
         String error = null;
         try {
             desk.world().stop(name());
@@ -113,15 +114,34 @@ final class Talker {
         desk.world().emit("chat_turn", entry);
     }
 
+    /** What it was still thinking about, or had yet to, may be an order: given after the stop it would start again. */
+    private void dropOrders() {
+        if (turn != null && turn.trusted) {
+            turn.abandon();
+            dropped(turn.question);
+            turn = null;
+        }
+        for (var item : List.copyOf(queue)) {
+            if (item instanceof Question question && desk.commands(question.who)) {
+                queue.remove(question);
+                dropped(question);
+            }
+        }
+    }
+
+    private void dropped(Question question) {
+        question.done = true;
+        var entry = entry(question.who, question.text);
+        entry.put("dropped", true);
+        desk.world().emit("chat_turn", entry);
+    }
+
     Question ask(Speaker who, String text, Question before) {
         var questions = queue.stream().filter(Question.class::isInstance).map(Question.class::cast).toList();
         if (questions.size() >= MAX_QUESTIONS) {
             var oldest = questions.getFirst();
-            oldest.done = true;
             queue.remove(oldest);
-            var entry = entry(oldest.who, oldest.text);
-            entry.put("dropped", true);
-            desk.world().emit("chat_turn", entry);
+            dropped(oldest);
         }
         long from = before == null ? desk.now() : Math.max(before.from, desk.now()) + ChatDesk.HANDOFF_MS;
         var question = new Question(who, text, before, from);

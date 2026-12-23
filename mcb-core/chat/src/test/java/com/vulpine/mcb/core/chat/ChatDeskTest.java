@@ -281,6 +281,46 @@ class ChatDeskTest {
     }
 
     @Test
+    void aStopDropsTheOrderItWasStillThinkingAbout() {
+        var thinking = new CompletableFuture<ModelReply>();
+        f.script.add(thinking);
+        hear(OWNER, "mcbot come here and follow me");
+        hear(OWNER, "mcbot then get wood"); // still waiting its turn
+        ticks(1);
+        hear(OWNER, "mcbot stop");
+        assertTrue(thinking.isCancelled());
+        ticks(3);
+        assertEquals(1, f.asked.size(), "neither order is taken up again");
+        assertEquals(List.of(), f.tools);
+        assertEquals(2, f.turns.stream().filter(t -> t.containsKey("dropped")).count());
+        f.text("hi");
+        hear(OWNER, "mcbot hello");
+        ticks(2);
+        assertEquals(2, f.asked.size(), "and it listens again");
+    }
+
+    @Test
+    void aStopDropsAnOrderBetweenItsTools() {
+        f.calls("gather", "{}", "gather", "{}");
+        hear(OWNER, "mcbot get wood, then stone");
+        ticks(1);
+        assertEquals(1, f.tools.size());
+        hear(OWNER, "mcbot stop");
+        assertFalse(desk.toolDone(f.tools.getFirst().get("call_id").getAsString(), json("{'ok':true}")));
+        ticks(2);
+        assertEquals(1, f.tools.size(), "the second order is never given");
+    }
+
+    @Test
+    void aStopLeavesAStrangersQuestionAlone() {
+        f.text("fine");
+        hear(KID, "mcbot how are you");
+        hear(OWNER, "mcbot stop");
+        ticks(2);
+        assertEquals(1, f.asked.size());
+    }
+
+    @Test
     void whoMayCommand() {
         assertTrue(desk.commands(new Speaker("chat", "x", "U-1", null)));
         assertFalse(desk.commands(KID));

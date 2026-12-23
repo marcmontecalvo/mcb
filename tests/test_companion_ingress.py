@@ -43,6 +43,10 @@ class FakeChat:
     def sync(self, launch_id):
         self.launches.append(launch_id)
 
+    def flush(self, timeout):
+        self.events.append(("flush", None))
+        return True
+
 
 class Source:
     """events_source(after) -> batch; scripted batches, records the cursors asked."""
@@ -497,6 +501,21 @@ def test_the_mods_chat_events_go_to_the_chat_link():
     assert [kind for kind, _ in chat.events] == ["chat_tool", "chat_turn", "bot_said"]
     assert chat.events[0][1] == {"n": 11}
     assert host.calls == [] and host.heard == []
+
+
+def test_a_stop_comes_after_the_orders_asked_for_before_it():
+    said = {"player_name": "Ann", "text": "stop", "stopped": ["default"]}
+    events = [
+        {"sequence": 11, "type": "chat_tool", "data": {}},
+        {"sequence": 12, "type": "player_chat", "data": said},
+        {"sequence": 13, "type": "player_chat", "data": {**said, "stopped": []}},
+    ]
+    ingress, host, chat, _ = make(batch(events))
+    order = []
+    host.hear = lambda *a, **k: order.append(len(chat.events))
+    ingress.poll_once()
+    assert [kind for kind, _ in chat.events] == ["chat_tool", "flush"]
+    assert order == [2, 2]  # the order was handed in before the stop was
 
 
 def test_the_loop_keeps_the_mods_chat_set_up():
