@@ -3,12 +3,14 @@ package com.vulpine.mcb.core.build.order;
 import com.vulpine.mcb.core.build.BuildBoard;
 import com.vulpine.mcb.core.build.rules.GateReason;
 import com.vulpine.mcb.core.build.rules.GivenUp;
+import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -16,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * The rules of build_plan.next_actions (zones order, build_plan.py 1131-1566) evaluated over the whole
@@ -180,14 +183,52 @@ public final class PlaceRules {
             any |= lacks[c];
         }
         if (!any) return Set.of();
-        Set<Cell> lacking = new HashSet<>();
-        List<GivenUp.Todo> todo = new ArrayList<>();
+        // what waits, over any number of others, on a block that is not coming: only those can be left out with it
+        BitSet lacking = new BitSet(table.size), waits = new BitSet(table.size);
+        int[] todo = new int[table.size];
+        int n = 0;
         for (int r = 0; r < table.size; r++) {
-            if (board.verdictAt(table.index[r]) != Verdict.PLACE) continue;
-            todo.add(new GivenUp.Todo(table.cell[r], board.target(table.index[r])));
-            if (lacks[table.cost[r]]) lacking.add(table.cell[r]);
+            if (!lacks[table.cost[r]] || !toPlace(r)) continue;
+            lacking.set(r);
+            todo[n++] = r;
         }
-        return lacking.isEmpty() ? Set.of() : GivenUp.of(todo, lacking, board.facts(), board.world());
+        if (n == 0) return Set.of();
+        while (n > 0) {
+            for (int r : table.waiting[todo[--n]]) {
+                if (lacking.get(r) || waits.get(r) || !toPlace(r)) continue;
+                waits.set(r);
+                todo[n++] = r;
+            }
+        }
+        // of those, what still has something else to hold on to stays, and what holds on to that
+        BitSet out = (BitSet) waits.clone();
+        out.or(lacking);
+        for (boolean more = true; more; ) {
+            more = false;
+            for (int r = waits.nextSetBit(0); r >= 0; r = waits.nextSetBit(r + 1)) {
+                if (!out.get(r) || !holdsOn(r, out)) continue;
+                out.clear(r);
+                more = true;
+            }
+        }
+        Set<Cell> cells = new TreeSet<>();
+        for (int r = out.nextSetBit(0); r >= 0; r = out.nextSetBit(r + 1)) cells.add(table.cell[r]);
+        return cells;
+    }
+
+    private boolean toPlace(int r) {
+        return board.verdictAt(table.index[r]) == Verdict.PLACE;
+    }
+
+    /** The row's support stands, or will without anything in {@code out}. */
+    private boolean holdsOn(int r, BitSet out) {
+        GivenUp.Support s = table.support[r];
+        return stays(table.first[r], s.first(), s.hangs(), out) || !s.hangs() && stays(table.second[r], s.second(), false, out);
+    }
+
+    private boolean stays(int row, Cell c, boolean assumed, BitSet out) {
+        if (row >= 0 && toPlace(row)) return !out.get(row);
+        return assumed || States.isSolid(board.world().state(c), board.facts());
     }
 
     private void seal(Set<Cell> now) {
@@ -325,8 +366,8 @@ public final class PlaceRules {
         }
         if (!changed) return;
 
-        Map<Integer, List<PlaceCell>> dirty = new HashMap<>();
-        for (int z = 0; z < zoneDirty.length; z++) if (zoneDirty[z]) dirty.put(z, new ArrayList<>());
+        List<List<PlaceCell>> dirty = new ArrayList<>(zoneDirty.length);
+        for (boolean is : zoneDirty) dirty.add(is ? new ArrayList<>() : null);
         PlaceCell[] ranked = new PlaceCell[rows.count];
         int[] open = new int[rows.count];
         int opened = 0, structure = 0;
@@ -337,10 +378,12 @@ public final class PlaceRules {
             if (table.is(r, PlaceTable.STRUCTURE)) structure++;
             if (zoneDirty[table.zone[r]]) dirty.get(table.zone[r]).add(cells[r]);
         }
-        dirty.forEach((z, in) -> {
+        for (int z = 0; z < zoneDirty.length; z++) {
+            List<PlaceCell> in = dirty.get(z);
+            if (in == null) continue;
             if (in.isEmpty()) groups.remove(table.zones[z]);
             else groups.put(table.zones[z], new PlaceList.Group(table.zones[z], in));
-        });
+        }
         list = new PlaceList(ranked, Arrays.copyOf(rows.order, rows.count), cells.clone(), c -> {
             int i = board.index(c);
             return i < 0 ? -1 : table.rowOf[i];
@@ -350,8 +393,8 @@ public final class PlaceRules {
     private PlaceCell make(int r, PlaceStatus status) {
         CellFacts f = table.facts;
         int i = table.index[r];
-        return new PlaceCell(table.cell[r], f.placeState[i], board.target(i), f.cost[i], f.item[i], f.zone[i], rows.gate[r],
-            status, f.structure[i], f.detail[i], f.door[i], f.glazing[i], rows.ground[r], f.insideCorner[i],
+        return new PlaceCell(table.cell[r], f.placeState(i), board.target(i), f.cost(i), f.item(i), f.zone(i), rows.gate[r],
+            status, f.structure(i), f.detail(i), f.door(i), f.glazing(i), rows.ground[r], table.is(r, PlaceTable.CORNER),
             shortCost[table.cost[r]], hold.deferred[r], glazingHeld[r], sealed[r],
             belowTodo[table.column[r]] < table.y[r]);
     }
@@ -370,9 +413,10 @@ public final class PlaceRules {
             int count = times[met[m]];
             table.costs.get(met[m]).forEach((item, each) -> out.merge(item, each * count, Integer::sum));
         }
+        Map<String, Boolean> lacks = new HashMap<>();
         for (int i : table.toolCells) {
-            String kind = table.facts.toolKind[i];
-            if (board.verdictAt(i) == Verdict.PLACE && stock.tool(kind) == null && !hold.cells.contains(board.cell(i))) {
+            String kind = table.facts.toolKind(i);
+            if (board.verdictAt(i) == Verdict.PLACE && lacks.computeIfAbsent(kind, k -> stock.tool(k) == null) && !hold.cells.contains(board.cell(i))) {
                 out.put("minecraft:wooden_" + kind, 1);
             }
         }

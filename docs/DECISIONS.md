@@ -1925,3 +1925,15 @@ A build that outlives the server could save its whole state or look at the world
 would go stale the moment a person or a creeper changed one, and would grow with the build. The record is written with the world save, so a
 crash takes both back to the same moment. Bodies are kept by name, since a body's id lasts one session, and the wait has no deadline: a
 bot that is away for a week is no failure. It is asked for in the request (`survives_restart`), since a lab run's arena is wiped under it.
+
+### A template keeps numbers, and air is not left out of it (December 23, #104)
+
+The issue asked for job state only for cells that are not air. Air cells stay numbered instead: a wrong block in one has to be found, and
+a byte for its verdict costs less than a second way to look cells up. Everything worked out from a state is kept per state, of which a
+template has some hundred, and sets of cells are bits over their box (`FixedCells`), shared by walks, gathers and finished builds.
+
+### A plain hill is left out of a schematic (December 23)
+
+Marc: the base is the goal, and plain terrain is not worth the time unless it is part of the design. So the converter leaves a whole hill
+out by itself and says so, and `--ground keep` builds it. Ground is told by thickness, not by block alone, or stone walls would go with
+the hill. The cells are left as they are, not turned to air: air would dig the ground away that the base is set into.

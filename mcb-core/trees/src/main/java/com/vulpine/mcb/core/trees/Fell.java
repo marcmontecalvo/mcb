@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.job.StallWatch;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
 import com.vulpine.mcb.core.world.WorldView;
 import com.vulpine.mcb.core.world.Box;
 import java.util.ArrayList;
@@ -179,9 +180,7 @@ public final class Fell implements Task {
      * the very log it was sent to reach.
      */
     private WalkRules walkRules(List<Cell> left) {
-        Set<Cell> keep = new HashSet<>(rules.protectedCells());
-        keep.addAll(left);
-        return rules.withProtected(keep);
+        return rules.withProtected(FixedCells.with(rules.protectedCells(), Set.copyOf(left)));
     }
 
     /** No log is left and nothing in reach is to come down: walk up to the next foothold, else the tree is done. */

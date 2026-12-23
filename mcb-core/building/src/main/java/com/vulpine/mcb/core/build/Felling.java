@@ -47,9 +47,7 @@ final class Felling {
 
     /** Cells no feller may break: the owner's, and what already stands as the template wants it. */
     Set<Cell> kept() {
-        Set<Cell> out = new HashSet<>(crew.guarded());
-        for (Cell c : crew.board.template().cells().keySet()) if (crew.board.verdict(c) == Verdict.OK) out.add(c);
-        return out;
+        return crew.board.right().but(Set.of(), crew.guarded());
     }
 
     void giveUp(Tree t, String self) {

@@ -58,7 +58,7 @@ public final class GatherErrandTest {
         var payload = job.request.payload();
         check(payload.get("want").equals(Map.of("minecraft:oak_planks", 12)), "wants " + payload.get("want"));
         check(payload.get("keep").equals(List.of("minecraft:oak_door")), "keeps " + payload.get("keep"));
-        check(payload.get("protected_cells").equals(List.of(List.of(1, 64, 2), List.of(3, 65, 4))), "protects " + payload.get("protected_cells"));
+        check(payload.get("protected_cells").equals(java.util.Set.of(new Cell(1, 64, 2), new Cell(3, 65, 4))), "protects " + payload.get("protected_cells"));
         check(!payload.containsKey("deliver"), "what it gets stays with the body");
         check(Integer.valueOf(0).equals(payload.get("carry_logs")) && Integer.valueOf(0).equals(payload.get("spare_pickaxes")),
             "the errand gets what the build lacks, no spare logs or pickaxes: " + payload);

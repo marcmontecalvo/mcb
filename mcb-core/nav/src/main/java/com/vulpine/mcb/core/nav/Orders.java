@@ -39,8 +39,12 @@ final class Orders {
     }
 
     static StepOrder step(String id, RoutePlanner.Edit e, WalkRules rules, Abilities abilities, Set<Cell> kept) {
-        Set<Cell> protectedCells = new HashSet<>(rules.protectedCells());
-        protectedCells.addAll(kept);
+        List<Cell> breaks = cells(e.breaks()), places = cells(e.places());
+        // of what the walk protects the motor needs only what this step would touch: a build protects its whole template
+        Set<Cell> protectedCells = new HashSet<>();
+        for (List<Cell> edits : List.of(breaks, places)) {
+            for (Cell c : edits) if (rules.protectedCells().contains(c) || kept.contains(c)) protectedCells.add(c);
+        }
         boolean place = abilities.mayPlace();
         List<String> materials = new ArrayList<>(abilities.materials());
         if (abilities.scaffolding() > 0) materials.add(ItemIds.SCAFFOLDING);
@@ -48,7 +52,7 @@ final class Orders {
             abilities.reserve(), MAX_STACK, STEP_TICKS, materials, Set.of(), protectedCells);
         // A pillar ends standing on the block it placed: that is its exit.
         Spot exit = e.kind().equals("pillar") ? spot(e.target()) : null;
-        return new StepOrder(id, spot(e.source()), spot(e.target()), e.kind(), cells(e.breaks()), cells(e.places()),
+        return new StepOrder(id, spot(e.source()), spot(e.target()), e.kind(), breaks, places,
             cells(e.scaffold()), exit, step, abilities.tools());
     }
 

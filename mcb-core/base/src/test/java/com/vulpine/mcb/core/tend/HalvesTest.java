@@ -1,10 +1,14 @@
 package com.vulpine.mcb.core.tend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
@@ -33,6 +37,19 @@ class HalvesTest {
     void anUpperHalfAloneIsNothing() {
         mended("minecraft:stone", "minecraft:tall_grass[half=upper]", "minecraft:stone", "minecraft:air");
         mended("minecraft:sand", "minecraft:tall_seagrass[half=upper]", "minecraft:sand", "minecraft:water[level=0]");
+    }
+
+    @Test
+    void theMendedCellsAreAViewOfTheOthersInTheirOrder() {
+        Cell below = new Cell(0, 0, 0), above = new Cell(0, 1, 0);
+        var now = Halves.mend(of("minecraft:stone", "minecraft:tall_grass[half=upper]"));
+        assertEquals("minecraft:stone", now.get(below));
+        assertEquals("minecraft:air", now.get(above));
+        assertNull(now.get(new Cell(0, 2, 0)));
+        assertTrue(now.containsKey(above) && !now.containsKey(new Cell(0, 2, 0)));
+        assertEquals(List.of(below, above), List.copyOf(now.keySet()));
+        assertEquals(List.of("minecraft:stone", "minecraft:air"), List.copyOf(now.values()));
+        assertThrows(UnsupportedOperationException.class, () -> now.put(below, "minecraft:dirt"));
     }
 
     @Test

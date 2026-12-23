@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.build.site.Fill;
 import com.vulpine.mcb.core.build.site.RoundPlan;
 import com.vulpine.mcb.core.build.site.Site;
+import com.vulpine.mcb.core.build.site.SiteKeeper;
 import com.vulpine.mcb.core.build.site.SitePlan;
 import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.trees.Tree;
@@ -19,16 +20,19 @@ import com.vulpine.mcb.core.trees.Trees;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.AbstractSet;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Stream;
 
 /**
  * The site phase as ready work (site_prep.prepare_site, reshaped for any number of bodies): which cells of
@@ -76,9 +80,13 @@ final class SiteTasks {
     private final Site site;
     private final Template template;
     private final Set<Cell> protectedCells;
+    private final SiteKeeper keeper;
+    private final SiteKeeper.Changes changes;
     private final Cell center;
     /** A body felling a tree stands this close to a log of it: nobody cuts the ground there meanwhile. */
     private static final int ROOM = 3;
+    /** No tree reaches further than this from any log of it: trees are looked for this far round the logs in the site. */
+    private static final int TREE_ROOM = 24;
     /** The trees being felled, by base: half of one may no longer look like a tree. */
     private final Map<Cell, Tree> felling = new LinkedHashMap<>();
     /** The fill columns whose hole has had its inside offered: the rim does not hold those back again ({@link #fills}). */
@@ -86,11 +94,24 @@ final class SiteTasks {
     /** Hysteresis: keep cutting the current hill-dirt batch even if a body picks up a few drops mid-dig. */
     private boolean borrowing;
 
+    /** Without {@code changes} every plan reads the whole site again. */
     SiteTasks(Template template, int margin, Set<Cell> protectedCells) {
+        this(template, margin, protectedCells, (version, out) -> false);
+    }
+
+    /** @param changes the board's, whose version {@link #evaluate} is given */
+    SiteTasks(Template template, int margin, Set<Cell> protectedCells, SiteKeeper.Changes changes) {
         this.template = template;
         this.site = Site.of(template, margin);
         this.protectedCells = protectedCells;
+        this.changes = changes;
+        this.keeper = new SiteKeeper(site, template);
         this.center = new Cell((site.x0() + site.x1()) / 2, site.groundY() + 1, (site.z0() + site.z1()) / 2);
+    }
+
+    /** The protected cells are others now. */
+    void protectedChanged() {
+        keeper.forget();
     }
 
     Site site() {
@@ -128,7 +149,7 @@ final class SiteTasks {
     Result evaluate(WorldView world, Set<Cell> deferred, Set<Cell> keep, Map<String, Integer> carried,
                     Map<String, Integer> stock, Map<String, Integer> lying, int members, boolean anyEmpty,
                     Map<String, Integer> craftingReserve, Predicate<Tree> givenUp, long version) {
-        SitePlan plan = RoundPlan.of(site, template, world, protectedCells, null, deferred, keep);
+        SitePlan plan = RoundPlan.of(site, keeper.plan(world, protectedCells, keep, version, changes), deferred);
         Map<String, Integer> filler = Fill.stock(minus(stock, craftingReserve), template);
         List<Cell> order = new ArrayList<>();
         List<BuildTask> tasks = new ArrayList<>();
@@ -222,7 +243,7 @@ final class SiteTasks {
         for (Tree t : felling.values()) open.removeAll(t.allLogs());
         if (open.isEmpty()) return;
         Map<Cell, Tree> found = new LinkedHashMap<>();
-        Trees.inTheWay(world, site.area(), c -> standsAsWanted(world, c), true).forEach((base, t) -> {
+        Trees.inTheWay(world, site.around(open, TREE_ROOM), c -> standsAsWanted(world, c), true).forEach((base, t) -> {
             if (t.allLogs().stream().anyMatch(open::contains)) found.put(base, t);
         });
         for (Tree t : Trees.fellingOrder(found, center)) felling.putIfAbsent(t.base(), t);
@@ -311,9 +332,22 @@ final class SiteTasks {
     }
 
     private static Set<Cell> union(Set<Cell> a, Set<Cell> b) {
-        Set<Cell> out = new HashSet<>(a);
-        out.addAll(b);
-        return out;
+        return new AbstractSet<>() { // a view: one of them is every block of the template
+            @Override
+            public boolean contains(Object o) {
+                return a.contains(o) || b.contains(o);
+            }
+
+            @Override
+            public Iterator<Cell> iterator() {
+                return Stream.concat(a.stream(), b.stream().filter(c -> !a.contains(c))).iterator();
+            }
+
+            @Override
+            public int size() {
+                return a.size() + (int) b.stream().filter(c -> !a.contains(c)).count();
+            }
+        };
     }
 
     /**

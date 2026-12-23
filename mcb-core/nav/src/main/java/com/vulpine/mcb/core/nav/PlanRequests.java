@@ -147,7 +147,6 @@ final class PlanRequests {
         boolean place = supply > 0;
         List<String> materials = a.materials();
         Set<Long> protectedCells = new HashSet<>();
-        for (Cell c : rules.protectedCells()) protectedCells.add(key(c));
         for (Cell c : kept) protectedCells.add(key(c));
         Map<Long, Double> costly = new HashMap<>();
         rules.costlyCells().forEach((c, cost) -> costly.put(key(c), cost));
@@ -156,6 +155,8 @@ final class PlanRequests {
             BREAK_BUDGET, PLACE_BUDGET, supply, protectedCells, Set.of(),
             materials.isEmpty() ? COBBLESTONE : materials.get(0), materials, costly, Math.min(MAX_SUPPLY, a.scaffolding()),
             (x, y, z) -> {
+                // a build protects its whole template: asked, never copied for a plan
+                if (rules.fixed().contains(x, y, z)) return true;
                 boolean hit = rules.others().test(new Cell(x, y, z));
                 if (hit && touchedOthers != null) touchedOthers[0] = true;
                 return hit;

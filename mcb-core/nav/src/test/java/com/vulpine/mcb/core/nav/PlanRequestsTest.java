@@ -105,7 +105,9 @@ class PlanRequestsTest {
         PlanRequests.PlanInput in = new PlanRequests.PlanInput(TestFacts.of(world), ORIGIN, Goal.near(new Cell(5, 64, 0), 0), p, a,
             Condition.STILL, Set.of(), List.of(), Map.of(), Set.of(foothold));
         RoutePlanner.EditPolicy e = PlanRequests.editPolicy(in);
-        assertEquals(Set.of(RoutePlanner.key(1, 2, 3), RoutePlanner.key(4, 5, 6)), e.protectedCells());
+        assertEquals(Set.of(RoutePlanner.key(4, 5, 6)), e.protectedCells());
+        assertTrue(e.others().at(1, 2, 3), "the caller's cells are asked for, not copied");
+        assertFalse(e.others().at(1, 2, 4));
         assertEquals(Map.of(RoutePlanner.key(7, 8, 9), 12.5), e.extraCosts());
         assertTrue(e.allowPlace() && e.allowBridge() && e.allowPillar());
         assertEquals(List.of(DIRT), e.materials());

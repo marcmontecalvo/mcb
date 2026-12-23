@@ -2,6 +2,10 @@ package com.vulpine.mcb.core.tend;
 
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.AbstractMap;
+import java.util.AbstractSet;
+import java.util.Collections;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -18,17 +22,73 @@ public final class Halves {
 
     private Halves() {}
 
-    /** The same cells in the same order with every half plant mended; the map itself when there is none. */
+    /** The same cells in the same order with every half plant mended, on top of the map; the map itself when there is none. */
     public static Map<Cell, String> mend(Map<Cell, String> cells) {
         Map<Cell, String> changed = new LinkedHashMap<>();
         cells.forEach((cell, state) -> {
             String now = mended(cells, cell, state);
             if (now != null) changed.put(cell, now);
         });
-        if (changed.isEmpty()) return cells;
-        Map<Cell, String> out = new LinkedHashMap<>(cells);
-        out.putAll(changed);
-        return out;
+        return changed.isEmpty() ? cells : new Mended(cells, changed);
+    }
+
+    /** The cells with a few of their states changed: a view, for they may be millions. */
+    private static final class Mended extends AbstractMap<Cell, String> {
+        private final Map<Cell, String> cells, changed;
+
+        Mended(Map<Cell, String> cells, Map<Cell, String> changed) {
+            this.cells = cells;
+            this.changed = changed;
+        }
+
+        @Override
+        public int size() {
+            return cells.size();
+        }
+
+        @Override
+        public boolean containsKey(Object cell) {
+            return cells.containsKey(cell);
+        }
+
+        @Override
+        public String get(Object cell) {
+            String now = changed.get(cell);
+            return now != null ? now : cells.get(cell);
+        }
+
+        @Override
+        public Set<Cell> keySet() {
+            return Collections.unmodifiableSet(cells.keySet());
+        }
+
+        @Override
+        public Set<Entry<Cell, String>> entrySet() {
+            return new AbstractSet<>() {
+                @Override
+                public int size() {
+                    return cells.size();
+                }
+
+                @Override
+                public Iterator<Entry<Cell, String>> iterator() {
+                    Iterator<Entry<Cell, String>> each = cells.entrySet().iterator();
+                    return new Iterator<>() {
+                        @Override
+                        public boolean hasNext() {
+                            return each.hasNext();
+                        }
+
+                        @Override
+                        public Entry<Cell, String> next() {
+                            Entry<Cell, String> e = each.next();
+                            String now = changed.get(e.getKey());
+                            return Map.entry(e.getKey(), now != null ? now : e.getValue());
+                        }
+                    };
+                }
+            };
+        }
     }
 
     private static String mended(Map<Cell, String> cells, Cell cell, String state) {
