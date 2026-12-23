@@ -1,37 +1,44 @@
 import json
 import threading
 import time
-from contextlib import contextmanager
 
 import pytest
 
 from mclab import bridge, event_log, recorded_bridge
 from mclab.paths import write_json
-from mclab.recorder import EpisodeRecorder
 
 
 @pytest.fixture
-def recorded(tmp_path, monkeypatch):
+def client(tmp_path, monkeypatch):
     state = tmp_path / "state.json"
     write_json(state, {"launch_id": "launch", "token": "secret"})
     monkeypatch.setattr(bridge, "STATE", state)
     client = recorded_bridge.RecordedBridge(tmp_path / "events.jsonl")
-    ledger = EpisodeRecorder(tmp_path / "episodes.sqlite3")
-    ledger.begin_run(client.run_id, {})
-    client.recorder = ledger
-    yield client, ledger
+    yield client
     if client.writer.is_alive():
         client.close()
-    ledger.close()
 
 
-def test_last_record_failure_is_published_before_flush_can_pass(recorded, monkeypatch):
-    client, _ledger = recorded
+@pytest.fixture
+def slow_disk(client, monkeypatch):
+    """The writer waits at its first record until ``release`` is set."""
+    entered, release = threading.Event(), threading.Event()
+    original = client.stream.add
 
-    def fail_append(*_args):
+    def add(*args):
+        entered.set()
+        assert release.wait(2)
+        original(*args)
+
+    monkeypatch.setattr(client.stream, "add", add)
+    return entered, release
+
+
+def test_last_record_failure_is_published_before_flush_can_pass(client, monkeypatch):
+    def fail(*_args):
         raise OSError("simulated disk failure")
 
-    monkeypatch.setattr(EpisodeRecorder, "_insert_event", fail_append)
+    monkeypatch.setattr(client.stream, "add", fail)
     client.record("critical_terminal", {"status": "success"})
     with pytest.raises(RuntimeError, match="recording failed"):
         client.flush_recording()
@@ -41,17 +48,8 @@ def test_last_record_failure_is_published_before_flush_can_pass(recorded, monkey
     assert not client.writer.is_alive()
 
 
-def test_blocked_disk_writer_does_not_block_motor_submission(recorded, monkeypatch):
-    client, ledger = recorded
-    entered, release = threading.Event(), threading.Event()
-    original = EpisodeRecorder._insert_event
-
-    def append(self, *args):
-        entered.set()
-        assert release.wait(2)
-        original(self, *args)
-
-    monkeypatch.setattr(EpisodeRecorder, "_insert_event", append)
+def test_blocked_disk_writer_does_not_block_motor_submission(client, slow_disk):
+    entered, release = slow_disk
     client.record("sample", {})
     assert entered.wait(1)
     start = time.monotonic()
@@ -59,25 +57,26 @@ def test_blocked_disk_writer_does_not_block_motor_submission(recorded, monkeypat
     assert time.monotonic() - start < 0.05
     release.set()
     client.close()
-    assert ledger.db.execute("SELECT count(*) FROM events").fetchone()[0] == 2
+    assert len(list(event_log.records(client.stream.name))) == 2
 
 
-def test_queued_burst_uses_bounded_durable_batches(recorded, monkeypatch):
-    client, ledger = recorded
-    entered, release = threading.Event(), threading.Event()
-    original = EpisodeRecorder.batch
-    sizes = []
+def test_queued_burst_is_written_in_bounded_batches(client, slow_disk, monkeypatch):
+    entered, release = slow_disk
+    add, flush = client.stream.add, client.stream.flush
+    added, sizes = [], []
 
-    @contextmanager
-    def batch(self):
-        entered.set()
-        assert release.wait(2)
-        before = self.db.total_changes
-        with original(self):
-            yield
-        sizes.append(self.db.total_changes - before)
+    def counted_add(*args):
+        added.append(args)
+        add(*args)
 
-    monkeypatch.setattr(EpisodeRecorder, "batch", batch)
+    def counted_flush():
+        if threading.current_thread() is client.writer:
+            sizes.append(len(added))
+            added.clear()
+        flush()
+
+    monkeypatch.setattr(client.stream, "add", counted_add)
+    monkeypatch.setattr(client.stream, "flush", counted_flush)
     client.record("first", {})
     assert entered.wait(1)
     for index in range(200):
@@ -85,41 +84,25 @@ def test_queued_burst_uses_bounded_durable_batches(recorded, monkeypatch):
     assert client.record_queue.unfinished_tasks == 201
     release.set()
     client.flush_recording()
-    assert ledger.db.execute("SELECT count(*) FROM events").fetchone()[0] == 201
+    assert len(list(event_log.records(client.stream.name))) == 201
+    assert sum(sizes) == 201 and len(sizes) == 3
     assert all(1 <= size <= 128 for size in sizes)
-    assert len(sizes) == 3
 
 
-def test_batch_failure_rolls_back_partial_events(recorded, monkeypatch):
-    client, ledger = recorded
-    original = EpisodeRecorder.batch
+def test_a_failed_commit_fails_the_recording(client, monkeypatch):
+    def fail():
+        raise OSError("simulated commit failure")
 
-    @contextmanager
-    def batch(self):
-        with original(self):
-            yield
-            raise OSError("simulated commit failure")
-
-    monkeypatch.setattr(EpisodeRecorder, "batch", batch)
+    monkeypatch.setattr(client.stream, "flush", fail)
     client.record("critical_terminal", {"status": "success"})
     with pytest.raises(RuntimeError, match="recording failed"):
         client.flush_recording()
-    assert ledger.db.execute("SELECT count(*) FROM events").fetchone()[0] == 0
     with pytest.raises(RuntimeError, match="recording failed"):
         client.close()
 
 
-def test_burst_capacity_remains_bounded_and_overflow_invalidates(recorded, monkeypatch):
-    client, _ledger = recorded
-    entered, release = threading.Event(), threading.Event()
-    original = EpisodeRecorder._insert_event
-
-    def append(self, *args):
-        entered.set()
-        assert release.wait(2)
-        original(self, *args)
-
-    monkeypatch.setattr(EpisodeRecorder, "_insert_event", append)
+def test_burst_capacity_remains_bounded_and_overflow_invalidates(client, slow_disk):
+    entered, release = slow_disk
     client.record("first", {})
     assert entered.wait(1)
     try:
@@ -134,10 +117,7 @@ def test_burst_capacity_remains_bounded_and_overflow_invalidates(recorded, monke
             client.close()
 
 
-def test_large_payload_is_encoded_once_and_roundtrips_in_both_artifacts(
-    recorded, monkeypatch
-):
-    client, ledger = recorded
+def test_large_payload_is_encoded_once_and_roundtrips(client, monkeypatch):
     payload = {
         "text": 'quoted "value"\nwith Unicode: café',
         "nested": [None, True, 1.5],
@@ -153,9 +133,6 @@ def test_large_payload_is_encoded_once_and_roundtrips_in_both_artifacts(
     monkeypatch.setattr(recorded_bridge.json, "dumps", dumps)
     client.record("roundtrip", payload)
     client.flush_recording()
-    stored = ledger.db.execute(
-        "SELECT payload FROM events WHERE kind='roundtrip'"
-    ).fetchone()[0]
     records = list(event_log.records(client.stream.name))
-    assert records[-1]["payload"] == json.loads(stored) == payload
+    assert records[-1]["payload"] == payload
     assert encoded == [True]

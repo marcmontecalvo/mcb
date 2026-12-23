@@ -131,8 +131,8 @@ of rolls has `"chance": p`. Only blocks with an item or a non-empty drop appear.
 
 ### `foods-26.3.json` (hand-written, `knowledge/sources/`)
 `{"schema": 1, "foods": {"minecraft:cooked_beef": {"nutrition": 8, "saturation": 12.8}, ...}}`,
-covering 16 vanilla foods. Loaded with `load_pack(..., foods=path)`; `mobs.json`
-is read from the pack root when present, and `mobs=` overrides it.
+covering 16 vanilla foods. Read by the mod's `GamePack`; `mobs.json`
+is read from the pack root when present.
 
 ### `sources.json` (hand-written for vanilla; not produced by the dump)
 Mobs are listed here too, with `"where": "mob"`, e.g.
