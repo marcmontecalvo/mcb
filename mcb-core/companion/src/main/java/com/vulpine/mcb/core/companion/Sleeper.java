@@ -174,11 +174,12 @@ public final class Sleeper {
             pickUp(body, s);
             return;
         }
-        if (tick < s.lookAt) return;
         if (!nights.bedtime(body)) {
             s.up = false;
+            s.lookAt = 0;
             return;
         }
+        if (tick < s.lookAt) return;
         if (s.up || (job.isPresent() ? !nights.personSleeps(body) : s.idleSince < 0 || tick - s.idleSince < IDLE_TICKS)) return;
         s.lookAt = tick + LOOK_TICKS;
         WorldFeed feed = feeds.apply(body);
@@ -230,12 +231,22 @@ public final class Sleeper {
         String item = BEDS.stream().filter(b -> body.inventory().count(b) > 0)
             .min(Comparator.comparing((String b) -> b.equals(STRAW)).thenComparing(Comparator.naturalOrder())).orElse(null);
         if (item == null || !body.pose().onGround()) return null;
+        Pose at = body.pose();
+        List<Entity> near = feed.entities().near(at.x(), at.y(), at.z(), 4);
         for (Map.Entry<String, int[]> f : FACINGS.entrySet()) {
             int[] d = f.getValue();
             Cell foot = feet(body).offset(d[0], 0, d[1]), head = foot.offset(d[0], 0, d[1]);
+            if (touches(at.x(), at.z(), 0.6, foot) || near.stream().anyMatch(e -> Math.abs(e.y() - foot.y()) < 1
+                && (touches(e.x(), e.z(), e.width(), foot) || touches(e.x(), e.z(), e.width(), head)))) continue;
             if (free(feed, foot) && free(feed, head)) return new Bed(foot, head, f.getKey(), item);
         }
         return null;
+    }
+
+    /** Something this wide standing there reaches into the cell: the game puts no bed on it. */
+    private static boolean touches(double x, double z, double width, Cell c) {
+        double reach = 0.5 + width / 2;
+        return Math.abs(x - c.x() - 0.5) < reach && Math.abs(z - c.z() - 0.5) < reach;
     }
 
     private boolean free(WorldFeed feed, Cell c) {

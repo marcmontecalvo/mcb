@@ -253,6 +253,35 @@ class SleeperTest {
         assertFalse(layer.sleeping("bot"));
     }
 
+    /** Live: at x 1.71 its shoulder is in the cell east of it, where the game then puts no bed. */
+    @Test
+    void aBedIsNotPutWhereTheBodyStandsInTheWay() {
+        bot.inventory(new Inventory(Map.of(M + "red_bed", 1), 30));
+        rig.at(bot, 1.71);
+        tick(200);
+        assertEquals(List.of(new Cell(0, 64, 0), M + "red_bed[facing=west,part=foot]"), last().args().subList(0, 2));
+    }
+
+    /** Live: with the other bot in the cell east of it the game put no bed there. */
+    @Test
+    void aBedIsNotPutOnSomebody() {
+        bot.inventory(new Inventory(Map.of(M + "red_bed", 1), 30));
+        rig.seen.add(new Entity("p", M + "player", 2.51, 64, 0.5, 0.6, 1.8, "other", true, false));
+        tick(200);
+        assertEquals(new Cell(-1, 64, 0), last().args().getFirst());
+    }
+
+    @Test
+    void aNewNightIsNotHeldUpByTheLastOne() {
+        asleep();
+        dark = false;
+        last().handle().done("");
+        tick(110);
+        dark = true;
+        tick(40);
+        assertEquals(3, ops().size());
+    }
+
     @Test
     void aBedNobodyCanFindAgainIsGivenUp() {
         bot.inventory(new Inventory(Map.of(M + "red_bed", 1), 30));
