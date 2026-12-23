@@ -69,10 +69,15 @@ final class BodyFixture {
 
     // ---- putting it up
 
+    /** How far an armor stand keeps from the sides of its cell. */
+    private static final double BESIDE_STAND = 0.25;
+
     /** The point to click: on the side of the block behind the cell it is put up in, close enough to reach the thing too. */
     private static BlockHitResult hit(ServerPlayer player, Fixture want, BlockPos pos) {
         var state = player.level().getBlockState(pos);
-        Cell at = want.mount(state.isAir() || !state.getFluidState().isEmpty() && state.getShape(player.level(), pos).isEmpty());
+        // as ReachWorld.opensToFloor has it
+        Cell at = want.mount(state.getShape(player.level(), pos).toAabbs().stream()
+                .allMatch(b -> b.maxX <= BESIDE_STAND || b.minX >= 1 - BESIDE_STAND || b.maxZ <= BESIDE_STAND || b.minZ >= 1 - BESIDE_STAND));
         Direction side = Direction.byName(want.side());
         BlockPos behind = new BlockPos(at.x(), at.y(), at.z()).relative(side.getOpposite());
         if (player.level().getBlockState(behind).isAir()) throw new BodyActions.Fail("no_support_face");

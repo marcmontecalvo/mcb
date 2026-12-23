@@ -1,6 +1,7 @@
 """Telling the ground a schematic was cut out with from what was built on it."""
 
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -147,3 +148,90 @@ def test_a_build_file_says_what_is_left_and_costs_nothing_for_it():
     template = build_plan.Template.from_build(build, (100, 60, 100))
     assert (100, 60, 100) not in template.cells
     assert template.cells[(108, 62, 108)] == PLANKS
+
+
+LOG, LEAVES = "minecraft:oak_log[axis=y]", "minecraft:oak_leaves[persistent=false]"
+
+
+def grown(at, extra=None):
+    """The hill with a small tree standing at a cell."""
+    ax, ay, az = at
+
+    def state(x, y, z):
+        if extra and (x, y, z) in extra:
+            return extra[x, y, z]
+        if (x, z) == (ax, az) and ay <= y < ay + 2:
+            return LOG
+        if y == ay + 2 and abs(x - ax) + abs(z - az) <= 1:
+            return LEAVES
+        return hill(x, y, z)
+
+    return made((22, 13, 22), state)
+
+
+def test_a_tree_on_a_knoll_goes_with_it():
+    """It would hang in the air over the flat ground."""
+    gone = left(grown((19, 9, 2)))
+    assert {(19, 8, 2), (19, 9, 2), (19, 10, 2), (19, 11, 2), (18, 11, 2)} <= gone
+
+
+def test_the_leaves_of_a_tree_past_the_edge_go():
+    crown = made(
+        (22, 13, 22),
+        lambda x, y, z: LEAVES
+        if x <= 1 and y == 10 and 16 <= z <= 18
+        else hill(x, y, z),
+    )
+    assert {(0, 10, 17), (1, 10, 16)} <= left(crown)
+
+
+def test_a_tree_on_the_flat_or_with_something_built_on_it_stays():
+    assert not {(3, 6, 18), (3, 8, 18), (2, 8, 18)} & left(grown((3, 6, 18)))
+    tended = grown((19, 9, 2), {(20, 10, 2): PLANKS})
+    assert not {(19, 8, 2), (19, 9, 2), (19, 11, 2)} & left(tended)
+
+
+def test_the_list_of_trees_to_grow_is_without_those_that_went():
+    sx, _, sz = HILL.size
+    trees = [
+        {"cell": (y * sz + z) * sx + x, "kind": "oak", "cells": []}
+        for x, y, z in ((19, 9, 2), (3, 6, 18))
+    ]
+    schem = replace(grown((19, 9, 2), {(3, 6, 18): LOG}), trees=tuple(trees))
+    out = schematic.leave_ground(schem, terrain.left_out(schem)[0])
+    assert out.trees == (trees[1],)
+
+
+def test_a_slope_under_the_surface_is_not_dug_for_its_grass():
+    """The flat ground covers it: what lies below is as good as any other soil."""
+
+    def slope(x, y, z):
+        if z >= 17 and x <= 6:
+            top = 1 + x // 2
+            return GRASS if y == top else STONE if y < top else None
+        return hill(x, y, z)
+
+    gone = left(made(HILL.size, slope))
+    assert {(x, 1 + x // 2, z) for x in range(5) for z in range(19, 22)} <= gone
+
+
+def test_a_hollow_shell_of_a_slope_is_ground_too():
+    """Some hills are saved as their skin alone, one block thick."""
+
+    def shell(x, y, z):
+        if z >= 17 and x <= 6:
+            return GRASS if y == 1 + x // 2 else None
+        if z >= 17 and x >= 17 and y == 8:
+            return GRASS  # and a scrap of it above the surface
+        return hill(x, y, z)
+
+    gone = left(made(HILL.size, shell))
+    assert {(x, 1 + x // 2, z) for x in range(5) for z in range(19, 22)} <= gone
+    assert {(x, 8, z) for x in range(17, 22) for z in range(17, 22)} <= gone
+
+
+def test_a_lawn_somebody_laid_stays():
+    def roof(x, y, z):
+        return GRASS if y == 10 and 8 <= x <= 14 and 8 <= z <= 14 else hill(x, y, z)
+
+    assert not {(x, 10, 11) for x in range(8, 15)} & left(made(HILL.size, roof))

@@ -26,7 +26,7 @@ import java.util.TreeMap;
  * How fast crews of different sizes build a large plan, and what each tick costs. Not a test: run it with
  * {@code :creative:crewBench -Pplan=<file> -Pcrews=1,2,5,10 -Pticks=3000}. {@code -Pleft=<file>} starts with all built
  * but the cells listed there, and is written with what is left when the file is not there yet: so the end of a long
- * build can be looked at by itself.
+ * build can be looked at by itself. {@code -Dbench.out=<file>} writes what is left at the end to another file.
  */
 final class CrewBench {
     private CrewBench() {
@@ -156,16 +156,20 @@ final class CrewBench {
                         .forEach(b -> doing.merge(b.get("state").toString().split(" ")[0], 1, Integer::sum));
             }
         }
-        if (left != null && !Files.exists(left)) {
-            write(left, Halves.mend(targets).entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey())))
+        Path out = System.getProperty("bench.out") != null ? Path.of(System.getProperty("bench.out")) : left;
+        if (out != null && !(out.equals(left) && Files.exists(left))) {
+            write(out, Halves.mend(targets).entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey())))
                     .map(e -> name(e.getKey()) + " " + world.state(e.getKey())).toList());
-            save(Path.of(left + ".done"), job.saved().orElseThrow().progress());
+            job.saved().ifPresent(saved -> save(Path.of(out + ".done"), saved.progress()));
         }
         Halves.mend(targets).entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey()))).limit(40)
                 .forEach(e -> System.out.println("LEFT " + name(e.getKey()) + " " + e.getValue() + " has " + world.state(e.getKey())
                         + " " + ((Map<?, ?>) job.snapshot().get("failed")).get(name(e.getKey()))));
         System.out.println("WAITS " + job.waits());
-        int at = 0; for (int i = 0; i < ticks; i++) if (took[i] > took[at]) at = i; System.out.println("WORST tick " + at); long[] sorted = Arrays.copyOfRange(took, Math.min(20, ticks), ticks);
+        System.out.println("GIVEN UP " + job.snapshot().get("failed"));
+        System.out.println("WORST ticks " + java.util.stream.IntStream.range(0, ticks).boxed()
+                .sorted(java.util.Comparator.comparingLong(i -> -took[i])).limit(8).toList());
+        long[] sorted = Arrays.copyOfRange(took, Math.min(20, ticks), ticks);
         Arrays.sort(sorted);
         Map<String, Object> end = job.snapshot();
         return String.format("BENCH x%d %s: %d ticks, %s of %s done; ms per tick: first %.0f mean %.1f p95 %.1f p99 %.1f most %.1f; %s; failed %d",

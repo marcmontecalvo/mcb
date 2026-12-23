@@ -369,8 +369,8 @@ def test_the_dome_without_its_hill_is_a_quarter_of_the_blocks():
     with open(f"{FIXTURES}/dome-base.build.json", encoding="utf-8") as f:
         whole = schematic.from_build_json(json.load(f))
     used = Counter(schem.palette[i] for i in schem.cells)
-    # 49 of them are soil that a tree is to grow on
-    assert sum(n for s, n in used.items() if s not in (AIR, terrain.VOID)) == 213438
+    # some of them are soil that a tree is to grow on
+    assert sum(n for s, n in used.items() if s not in (AIR, terrain.VOID)) == 206278
     assert schem.data == whole.data and schem.entities == whole.entities
     for left, was in zip(schem.cells, whole.cells, strict=True):
         assert left == was or schem.palette[left] == terrain.VOID

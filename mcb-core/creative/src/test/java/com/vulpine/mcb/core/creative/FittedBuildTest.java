@@ -162,6 +162,20 @@ class FittedBuildTest {
         built();
     }
 
+    /** It comes down onto a closed trapdoor over nothing, and stands on the floor beside the leaf of an open one. */
+    @Test
+    void standsAreTrapdoorsCompany() {
+        String shut = "minecraft:spruce_trapdoor[facing=west,half=bottom,open=false,powered=false,waterlogged=false]";
+        String open = "minecraft:bamboo_trapdoor[facing=east,half=bottom,open=true,powered=false,waterlogged=false]";
+        for (int y = 1; y <= 4; y++) targets.put(new Cell(3, y, 2), STONE);
+        targets.put(new Cell(2, 4, 2), shut);
+        put(new Fixture(Fixture.STAND, new Cell(2, 4, 2), null, null, 0, null, 180, Map.of(), List.of()));
+        targets.put(new Cell(7, 1, 2), open);
+        targets.put(new Cell(7, 2, 2), open);
+        put(new Fixture(Fixture.STAND, new Cell(7, 1, 2), null, null, 0, null, 270, Map.of(), List.of()));
+        build(1, 2000);
+    }
+
     @Test
     void whatIsKnockedDownGoesUpAgain() {
         Fixture stand = new Fixture(Fixture.STAND, new Cell(0, 1, 0), null, null, 0, null, 0, Map.of(), List.of());
