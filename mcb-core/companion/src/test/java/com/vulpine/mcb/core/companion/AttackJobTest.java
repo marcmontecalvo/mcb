@@ -1585,6 +1585,90 @@ class AttackJobTest {
         assertTrue(orders().getFirst().allowPlayer());
     }
 
+    private String firstTarget(boolean solo) {
+        views.add(new Match("running", 0, mob("near", "minecraft:zombie", 8.5), mob("taken", "minecraft:husk", 7.5)).with(
+            new MatchView.Participant("u-Bob", "Bob", null, true, new Point(1.5, 64, 0.5)),
+            new MatchView.Participant("u-bot", "bot", null, true, new Point(0.5, 64, 0.5))));
+        team.set(Map.of("coop", List.of("Bob", "bot")), "duel", "waves", "m1", solo ? List.of("coop") : List.of(), Map.of());
+        team.claim("Bob", "taken", "husk", "duel", rig.now);
+        bot.onCall(call -> {
+            call.handle().done("", kill().report());
+            views.clear();
+            views.add(new Match("won", 0));
+        });
+        run(target("arena", "duel"));
+        return orders().getFirst().entity();
+    }
+
+    @Test
+    void aSquadLeavesAMateTheFoeItHasTaken() {
+        assertEquals("near", firstTarget(false));
+    }
+
+    @Test
+    void aSoloTeamsBotTakesTheNearestWhoeverHasClaimedIt() {
+        assertEquals("taken", firstTarget(true));
+    }
+
+    /** The bot fights "a"; then Bob, with "b" on him, is near death. */
+    private void mateFallsDuringAFight(boolean solo) {
+        MatchView.Participant me = new MatchView.Participant("u-bot", "bot", null, true, new Point(0.5, 64, 0.5));
+        Match.Mob[] mobs = {mob("a", "minecraft:zombie", 5.5), mob("b", "minecraft:husk", 13.5)};
+        views.add(new Match("running", 0, mobs).with(me, new MatchView.Participant("u-Bob", "Bob", null, true, new Point(12.5, 64, 0.5))));
+        team.set(Map.of("coop", List.of("Bob", "bot")), "duel", "waves", "m1", solo ? List.of("coop") : List.of(), Map.of());
+        bot.onCall(call -> { });
+        rig.start(AttackJob.KIND, target("arena", "duel"));
+        rig.ticks(25);
+        assertEquals(List.of("a"), orders().stream().map(FightOrder::entity).toList(), "an unhurt mate breaks off nothing");
+        views.clear();
+        views.add(new Match("running", 0, mobs).with(me, new MatchView.Participant("u-Bob", "Bob", null, true, new Point(12.5, 64, 0.5), 6)));
+        rig.ticks(60);
+    }
+
+    @Test
+    void aFightIsBrokenOffOnceForAMateNearDeath() {
+        mateFallsDuringAFight(false);
+        assertEquals(List.of("a", "b"), orders().stream().map(FightOrder::entity).toList());
+        assertEquals(AttackJob.FIGHT_TICKS, orders().getLast().maxTicks());
+        assertEquals("RUNNING", rig.status());
+    }
+
+    /** A medic with splashes to spare fights a zombie; its mate Bob stands at {@code x} with {@code health}. */
+    private List<String> medicsOps(double x, double health) {
+        Inventory.Stack splash = new Inventory.Stack(3, "minecraft:splash_potion", 5, "minecraft:healing",
+            List.of(new Vitals.Effect("minecraft:instant_health", 0, 1)));
+        bot.inventory(new Inventory(Map.of(SWORD, 1, "minecraft:splash_potion", 5), 20, Map.of(), List.of(splash)));
+        MatchView.Participant me = new MatchView.Participant("u-bot", "bot", null, true, new Point(0.5, 64, 0.5));
+        Match.Mob zombie = mob("a", "minecraft:zombie", -9.5);
+        views.add(new Match("running", 0, zombie).with(me, new MatchView.Participant("u-Bob", "Bob", null, true, new Point(x, 64, 0.5))));
+        team.set(Map.of("coop", List.of("Bob", "bot")), "duel", "waves", "m1", List.of(), Map.of("bot", "medic"));
+        bot.onCall(call -> {
+            if (!"fight".equals(call.op())) call.handle().done("");
+        });
+        rig.start(AttackJob.KIND, target("arena", "duel"));
+        rig.ticks(15);
+        views.clear();
+        views.add(new Match("running", 0, zombie).with(me, new MatchView.Participant("u-Bob", "Bob", null, true, new Point(x, 64, 0.5), health)));
+        rig.ticks(40);
+        return bot.calls().stream().map(c -> c.op()).toList();
+    }
+
+    @Test
+    void theMedicBreaksOffToHealAMateInReachOnceTillThatShows() {
+        assertEquals(List.of("fight", "throwPotion", "fight"), medicsOps(4.5, 9));
+    }
+
+    @Test
+    void theMedicDoesNotBreakOffForASoreMate() {
+        assertEquals(List.of("fight"), medicsOps(4.5, 15));
+    }
+
+    @Test
+    void aSoloTeamsBotFightsOnWhateverHappensToItsMate() {
+        mateFallsDuringAFight(true);
+        assertEquals(List.of("a"), orders().stream().map(FightOrder::entity).toList());
+    }
+
     /** The match lists players by name; the fleet's "default" body plays as MCBot, so the job asks for its name. */
     @Test
     void aTeamMatchFindsTheBotsSideByItsPlayerNameNotItsBodyId() {

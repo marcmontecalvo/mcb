@@ -52,8 +52,10 @@ public final class ArenaMatchViewTest {
         mob.put("position", List.of(1.5, 64.0, -2.25));
         mob.put("health", 20.0);
         status.put("wave_mobs", List.of(mob));
+        var hurt = person("p3", "Kim", true, null, List.of(1.0, 64.0, 0.0));
+        hurt.put("health", 7.5);
         status.put("participants", List.of(person("p1", "Alex", true, null, List.of(0.0, 64.0, 0.0)),
-                person("p2", "Sam", false, null, null)));
+                person("p2", "Sam", false, null, null), hurt));
         var view = ArenaMatchView.of(status);
         check(view.mode().equals("waves") && view.state().equals("running"), "mode and state");
         check(view.waveIndex() == 2 && view.waves() == 5, "wave clock");
@@ -61,7 +63,9 @@ public final class ArenaMatchViewTest {
         var m = view.waveMobs().get(0);
         check(m.uuid().equals("m1") && m.type().equals("minecraft:zombie") && m.name() == null, "mob row");
         check(m.at().equals(new Point(1.5, 64.0, -2.25)) && m.health() == 20.0, "mob position and health");
-        check(view.participants().size() == 2, "both participants");
+        check(view.participants().size() == 3, "every participant");
+        check(view.participants().get(2).health() == 7.5, "a participant's health");
+        check(view.participants().get(0).health() == 20.0, "a participant whose health is not reported is unhurt");
         var alex = view.participants().get(0);
         check(alex.name().equals("Alex") && alex.alive() && alex.team() == null && alex.at().equals(new Point(0, 64, 0)),
                 "a live participant");

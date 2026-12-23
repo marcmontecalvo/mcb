@@ -207,6 +207,24 @@ class UsePickerTest {
     }
 
     @Test
+    void aMateGetsAHealingSplashAtItsChestWhileTheBotsOwnAreLeft() {
+        Held three = new Held(11, M + "splash_potion", 3, SPLASH_HEAL.potion(), SPLASH_HEAL.effects(), 0);
+        Point feet = new Point(4, 64, 0);
+        Use use = UsePicker.mateHeal(List.of(three), true, "mate", feet, Map.of());
+        assertEquals("support", use.reason());
+        assertEquals(com.vulpine.mcb.core.body.ThrowAt.point(4, 65, 0), use.at());
+        assertEquals(List.of("mate"), use.targets());
+        assertNull(UsePicker.mateHeal(List.of(SPLASH_HEAL), true, "mate", feet, Map.of()), "the last ones are its own");
+        assertNull(UsePicker.mateHeal(List.of(three), true, "mate", feet, Map.of("mate", Set.of(Marks.SUPPORTED))));
+        assertNull(UsePicker.mateHeal(List.of(three), true, "mate", feet, Map.of("mate", Set.of(Marks.IN_FLIGHT))));
+        assertNull(UsePicker.mateHeal(List.of(three), false, "mate", feet, Map.of()), "no regeneration held");
+        Held regen = potion(12, "regeneration", "regeneration", 0, "splash_potion", 900);
+        Use sore = UsePicker.mateHeal(List.of(regen), false, "mate", feet, Map.of());
+        assertEquals(900, sore.duration());
+        assertNull(UsePicker.mateHeal(List.of(regen), false, "mate", feet, Map.of("mate", Set.of(sore.effect()))), "still working");
+    }
+
+    @Test
     void hurtInMeleeWithoutASplashEatsAGoldenApple() {
         Use use = decide(body(8), List.of(HEAL, GAPPLE), List.of(foe("zombie", 2)));
         assertEquals(Kind.EAT, use.kind());
