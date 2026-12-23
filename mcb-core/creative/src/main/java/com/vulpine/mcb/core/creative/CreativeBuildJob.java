@@ -100,6 +100,8 @@ public final class CreativeBuildJob implements Job {
     private static final int LET_GO_REST = 400;
     private static final int MAX_RESTS = 5;
     private static final int MAX_DIGS = 40;
+    /** How often a way is opened to a cell that is left at the very end: what another puts back can shut the first. */
+    private static final int MAX_AIDS = 3;
     /** How often a body comes to a cell and finds another in the way before it leaves it for now. */
     private static final int HINDERED = 4;
     /** How far from a cell dug to the buried ones are done in the same visit. */
@@ -249,7 +251,7 @@ public final class CreativeBuildJob implements Job {
 
     private final Map<Cell, Set<Cell>> refused = new HashMap<>();
     private final Map<Cell, Set<String>> reasons = new HashMap<>();
-    private final Map<Cell, Set<Aid>> aided = new HashMap<>();
+    private final Map<Cell, Map<Aid, Integer>> aided = new HashMap<>();
     private final Map<Cell, Integer> tries = new HashMap<>();
     private final Hopeless hopeless = new Hopeless();
     /** When a cell no way could be dug to may be looked at again. */
@@ -1089,8 +1091,9 @@ public final class CreativeBuildJob implements Job {
     private List<Cell> focusCells() {
         Focus focus = worker.focus;
         List<Cell> out = new ArrayList<>(focus.overlay.keySet());
-        out.removeIf(cell -> !pending.containsKey(cell) || cell.equals(focus.cell));
+        out.remove(focus.cell);
         out.add(focus.cell);
+        out.removeIf(cell -> !pending.containsKey(cell));
         return out;
     }
 
@@ -1820,7 +1823,7 @@ public final class CreativeBuildJob implements Job {
                 continue;
             }
             Aid aid = waits == null ? Aid.DIG : Aid.CHAIN;
-            if (aided.computeIfAbsent(cell, c -> new HashSet<>()).add(aid)) {
+            if (aided.computeIfAbsent(cell, c -> new EnumMap<>(Aid.class)).merge(aid, 1, Integer::sum) <= MAX_AIDS) {
                 Optional<Detour> way = aid == Aid.CHAIN
                         ? Detour.chain(world.with(putBack()), cell, todo(cell).puts())
                         : dig(world.with(putBack()), cell);

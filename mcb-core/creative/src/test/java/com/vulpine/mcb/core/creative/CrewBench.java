@@ -121,6 +121,10 @@ final class CrewBench {
         for (int i = 0; i < bodies; i++) {
             crew.add(sim.addBody("bot" + i, new Cell(-4, 64, 2 * i), Map.of()).creative(true));
         }
+        sim.hub().onError((failed, where, error) -> {
+            System.out.println("ERROR in " + where);
+            error.printStackTrace(System.out);
+        });
         Map<String, Object> done = null;
         if (left != null && Files.exists(left)) {
             Map<Cell, String> other = new HashMap<>();
