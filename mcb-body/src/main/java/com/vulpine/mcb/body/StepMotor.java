@@ -285,8 +285,11 @@ final class StepMotor {
                 && ((Number)b.get(3)).doubleValue()==1 && ((Number)b.get(4)).doubleValue()==1 && ((Number)b.get(5)).doubleValue()==1;
     }
     private Map<String,Object> read(RouteGeometry.Reader reader,BlockPos p) { return reader.cell(p.getX(),p.getY(),p.getZ()); }
-    /** Tiers tried, best first, when the table names an iron tool (terrain_steps.hotbar). */
-    private static final List<String> TOOL_TIERS = List.of("netherite","diamond","iron","stone","golden","wooden");
+    /**
+     * Tiers tried when the tool the walk chose broke in the middle of a step, the cheapest first: it is a cut or two until
+     * the walk plans anew, and the better tool may be one the walk was told to leave alone.
+     */
+    private static final List<String> TOOL_TIERS = List.of("wooden","golden","stone","iron","diamond","netherite");
 
     /** Hotbar slot of item; for an iron tool, any tier of that tool (a survival body digs with wood). */
     private static int slot(ServerPlayer p,String item) {

@@ -13,6 +13,7 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -60,6 +61,8 @@ final class GatherOps {
     ItemFacts items = ItemFacts.vanilla();
     /** The worn tools the body's plan spares: they are not worn digging a spot for a station. */
     Set<String> spared = Set.of();
+    /** The worn tools the plan makes a new one of before their work goes on: what they have left is for that work. */
+    Set<String> replaced = Set.of();
     /**
      * Whether a body can dig itself room to stand at a cell: what is mined out of a seam one block high lies in a hole
      * nobody fits in, and a player widens it.
@@ -87,6 +90,13 @@ final class GatherOps {
         kept = rules.reserved().isEmpty() ? keep.get() : rules.reserved().keySet();
         var mine = kept.isEmpty() ? rules : rules.withReserved(all(kept));
         start(tick, StallWatch.WALK, target, () -> body.goTo(goal, mine));
+    }
+
+    /** The tools whose last uses the plan has for its own work. */
+    Set<String> needed() {
+        var needed = new TreeSet<>(spared);
+        needed.addAll(replaced);
+        return needed;
     }
 
     /** These items with none of them to spend. */

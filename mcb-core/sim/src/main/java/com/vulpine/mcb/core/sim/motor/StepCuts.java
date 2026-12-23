@@ -14,7 +14,7 @@ import java.util.Set;
 
 /** The cutting half of a step: which cells may be cut now, with what, and what the body's ray really meets. */
 final class StepCuts {
-    private static final List<String> TIERS = List.of("netherite", "diamond", "iron", "stone", "golden", "wooden");
+    private static final List<String> TIERS = List.of("wooden", "golden", "stone", "iron", "diamond", "netherite");
     private static final Set<String> BREAKABLE = Set.copyOf(TerrainBlocks.BREAKABLE);
     private static final Face[] AROUND = {Face.UP, Face.NORTH, Face.SOUTH, Face.EAST, Face.WEST};
 
@@ -74,7 +74,7 @@ final class StepCuts {
         return !CellFacts.falling(s.facts(Face.UP.step(cell)));
     }
 
-    /** The exact tool the walk chose, else the best tier of the block's usual tool, else the bare hand (null). */
+    /** The exact tool the walk chose, else the cheapest of the block's usual kind (as StepMotor), else the bare hand (null). */
     String tool(StepScene s, Cell cell) {
         String block = CellFacts.block(s.facts(cell));
         Inventory has = s.body.inventory();

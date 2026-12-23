@@ -187,16 +187,17 @@ class GatherStationNicheTest {
         assertEquals(1, bot.count(FURNACE));
     }
 
+    /** Its last pickaxe broke at the bottom of the shaft: a player opens the stone by hand, slowly, to set the table down. */
     @Test
-    void aToolThatCannotBreakTheWallDigsNothing() {
+    void withNoToolLeftAStoneWallIsOpenedByHand() {
         shaft("minecraft:stone");
         noSpot();
         bot.give(FURNACE, 1);
         var task = station(FURNACE);
         run(task, 1);
-        assertEquals(Task.Status.FAILED, task.tick(999));
-        assertEquals("no_free_spot", task.reason());
-        assertEquals(0, bot.asked("break"));
+        assertEquals(Task.Status.DONE, task.tick(999), task.reason());
+        assertEquals(1, bot.asked("break"));
+        assertEquals(0, bot.count(FURNACE));
     }
 
     @Test

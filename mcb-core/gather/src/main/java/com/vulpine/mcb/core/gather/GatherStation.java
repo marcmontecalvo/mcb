@@ -117,11 +117,12 @@ final class GatherStation extends WorkTask {
         }
         placed = claimSpot(ops, supply, tried, tick).orElse(null);
         // In a shaft or a tunnel the wall is nearer than any open place on another level.
-        if ((placed == null || placed.y() != ops.body.pose().cell().y()) && dig(tick, () -> Niche.beside(ops, supply, pack, item, tried, ops.spared))) return;
+        if ((placed == null || placed.y() != ops.body.pose().cell().y()) && dig(tick, () -> Niche.beside(ops, supply, pack, item, tried, ops.needed()))) return;
         if (placed != null) ops.walk(tick, Goal.reachToPlace(placed, item), placed, rules.withPurpose(WalkPurpose.STATION));
         // With no open place and no wall that spares them, a spared tool is worn: the station cannot be done without.
-        // With no tool left at all the wall is dug by hand.
-        else if (!dig(tick, () -> Niche.beside(ops, supply, pack, item, tried, Set.of()))
+        // The last uses of a tool the plan makes anew are worth more than the seconds a hand takes, and with no tool left
+        // at all the wall is dug by hand too.
+        else if (!dig(tick, () -> Niche.beside(ops, supply, pack, item, tried, ops.replaced))
             && !dig(tick, () -> Niche.byHand(ops, supply, pack, item, tried))) fail("no_free_spot");
     }
 
