@@ -40,7 +40,7 @@ class TendedBuildTest {
 
     private void start() {
         sim.addBody("Ada", new Cell(-4, 1, 0), Map.of()).creative(true);
-        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets);
+        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, Map.of());
         world.listen(job.changes());
         sim.start(job);
     }

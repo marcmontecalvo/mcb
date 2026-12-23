@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.Collection;
 import java.util.List;
 import java.util.Set;
 
@@ -70,6 +71,34 @@ public final class ReachCheck {
         if (state == null) return Verdict.no("unknown");
         if (BlockState.isAir(state) || world.blocks().liquid(state)) return Verdict.no("nothing_to_use");
         return nearestHit(eye, target, front(state));
+    }
+
+    /**
+     * BodyFill: like {@link #useFrom}, and for a chiseled bookshelf each of the slots has to be seen, since a click
+     * fills the one it lands on.
+     */
+    public Verdict fillFrom(Vec eye, Cell target, Collection<Integer> slots) {
+        String state = world.state(target);
+        Face face = state == null || !BlockState.name(state).equals("minecraft:chiseled_bookshelf") ? null : front(state);
+        Verdict any = useFrom(eye, target);
+        if (face == null || !any.ok()) return any;
+        for (int slot : slots) if (!seesSlot(eye, target, face, slot)) return Verdict.no("no_line_of_sight");
+        return any;
+    }
+
+    /** Slots count from the top left as one looks at the front, three to a row. The points are among those BodyFill tries. */
+    private boolean seesSlot(Vec eye, Cell shelf, Face face, int slot) {
+        boolean turned = face == Face.NORTH || face == Face.EAST;
+        for (int u = 1; u <= 2; u++) for (int v = 1; v <= 4; v += 3) {
+            double right = (slot % 3 * 4 + u + 0.5) / 12, up = (slot < 3 ? 6 + v + 0.5 : v + 0.5) / 12;
+            double along = turned ? 1 - right : right, out = face.sign() > 0 ? 1 : 0;
+            Vec point = face.axis() == 0 ? new Vec(shelf.x() + out, shelf.y() + up, shelf.z() + along)
+                : new Vec(shelf.x() + along, shelf.y() + up, shelf.z() + out);
+            if (eye.distance(point) > reach) continue;
+            Sight.Hit hit = Sight.clip(world, false, eye, Sight.beyond(eye, point)).hit();
+            if (hit != null && hit.cell().equals(shelf)) return true;
+        }
+        return false;
     }
 
     /** The same for one side of a sign: only from that side of it. */

@@ -10,10 +10,10 @@ import java.util.Set;
 
 /**
  * The one thing to do next to a cell. {@code what} is the state to place, the item to use (null for
- * a bare hand) or why it is impossible.
+ * a bare hand) or why it is impossible. A {@code FILL} puts its books into a bookshelf that stands.
  */
 public record Step(Kind kind, String what) {
-    public enum Kind { DONE, PLACE, BREAK, USE, WAIT, IMPOSSIBLE }
+    public enum Kind { DONE, PLACE, BREAK, USE, FILL, WAIT, IMPOSSIBLE }
 
     private static final String DIRT = "minecraft:dirt";
     private static final String POT = "minecraft:flower_pot";
