@@ -12,6 +12,7 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 |---|---|
 | The Java build driver, started by `scripts/run-build.py`, builds in survival | Live |
 | `house-large` in creative, one body, by the creative builder ([CREATIVE_BUILDING.md](CREATIVE_BUILDING.md)): 1,227 of 1,227, nothing wrong | Live, 277 s |
+| The same with a crew ([times](CREATIVE_BUILDING.md#proven-live)) | Live: ten bodies 67 s and five 95 s, every block placed. Two bodies about 160 s, one to three blocks left out before the last aiming fix |
 | `small-house`, one body | Live |
 | A build goes on after a server stop or crash, survival and creative ([BUILDING.md](BUILDING.md#after-a-restart)) | Live on `small-house`; larger builds in tests only |
 | `house-large`, one, two and three bodies: 1,227 of 1,227 details, nothing wrong | Live. One body about 1,757 s, two 748-849 s, three 666-790 s |

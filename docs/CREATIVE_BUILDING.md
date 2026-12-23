@@ -86,6 +86,20 @@ books go into chiseled bookshelves, the finished house matches its build file in
 Every facing of a hopper comes out as drawn, in creative and in survival (`hoppers.build.json`, 676 of 676 cells each).
 Survival with three bodies takes about 11 minutes.
 
+Crews on the same house and seed, on the MacBook on December 23, one or two runs each. No body touched another and no placement
+failed because of one:
+
+| Bodies | Time | Blocks placed of 1,227 | Tick time, p95 / most |
+|---|---|---|---|
+| 1 | 277 s | all | |
+| 2 | 160 s, 158 s | 1,226, 1,224 | 5.6 / 45 ms |
+| 5 | 83 s, 95 s | 1,225, all | 11.4 / 82 ms |
+| 10 | 67 s | all, and all 4,410 cells right | 7.7 / 103 ms |
+
+The blocks left out came from three faults in aiming: a look along the exact edge of a block, a flower that stands off the
+middle of its block, and blocks that face the body. All three are fixed; two bodies have not been run live since the flower's fix.
+The mansion has not been built live.
+
 ## Measured offline
 
 Ticks until done, in the simulator, where breaking is quicker than live. `HouseTest` builds the house with each crew
