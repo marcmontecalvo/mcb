@@ -79,14 +79,15 @@ class Member:
     def name(self) -> str:
         return str(self.bot.get("name") or DEFAULT_BOT["name"])
 
-    def close(self) -> None:
-        """Adapters first, then the host (it halts and despawns the body)."""
+    def close(self, *, stopping: bool = False) -> None:
+        """Adapters first, then the host (it halts and despawns the body). ``stopping``:
+        everything stops, this bot is not taken out, so its build waits for it."""
         for halt in reversed(self.stop):
             try:
                 halt()
             except Exception:  # noqa: BLE001 - stop the rest anyway
                 log.exception("stopping %s failed", self.id)
-        self.host.shutdown()
+        self.host.shutdown(keep_builds=stopping)
 
 
 class Fleet:
@@ -456,7 +457,7 @@ class Fleet:
         if not members:
             return
         with ThreadPoolExecutor(max_workers=len(members)) as pool:
-            list(pool.map(Member.close, members))
+            list(pool.map(lambda member: member.close(stopping=True), members))
 
     # --- the protocol, routed ------------------------------------------------------
     def call(self, intent, args, actor, *, key=None, bot=None) -> dict:

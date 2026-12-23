@@ -982,6 +982,57 @@ def test_shutdown_cancels_the_job_and_despawns_the_body(made):
     )  # the mod was told before it logged out
 
 
+def _shut_down(made, intent, keep_builds, **args):
+    value = Host(made_factory(made), bot={"name": "MCBot"}, idle_s=0.01)
+    value.start()
+    assert value.wait_ready(5)
+    job = submit(value, intent, **args)
+    wait_state(value, job["id"], "running")
+    value.shutdown(timeout=5, keep_builds=keep_builds)
+    assert made[0].closed == {"despawn": True}
+    return value.wait_job(job["id"], 0), made[0].jobs[0].status
+
+
+def test_a_build_is_left_to_go_on_when_everything_stops(made):
+    job, in_the_mod = _shut_down(made, "build", True, template="hut")
+    assert in_the_mod == "RUNNING"  # the mod sets it aside as the body leaves
+    assert job["state"] == "cancelled" and "goes on" in job["error"]
+
+
+def test_a_build_ends_with_a_bot_that_is_taken_out(made):
+    job, in_the_mod = _shut_down(made, "build", False, template="hut")
+    assert in_the_mod == "CANCELLED" and "goes on" not in job["error"]
+
+
+def test_other_jobs_end_when_everything_stops(made):
+    _, in_the_mod = _shut_down(made, "follow", True, player="Steve")
+    assert in_the_mod == "CANCELLED"
+
+
+def test_a_build_the_server_goes_on_with_is_taken_up_by_the_next_session(host, made):
+    job = submit(host, "build", template="hut")
+    java_id = made[0].running().java_id
+    wait_state(host, job["id"], "running")
+    made[0].health_value = "lost"
+    made[0].idle_error = ConnectionError("server went away")
+    assert host.wait_job(job["id"], 5)["state"] == "failed"
+    assert wait_until(lambda: len(made) == 2)
+    mod = made[1].begin(java_id, "build")
+    mod.state.update(phase="structure", done=3, total=9)
+    assert wait_until(lambda: (_job(host) or {}).get("intent") == "build")
+    assert wait_until(lambda: _job(host)["progress"]["done"] == 3)
+    assert _job(host)["id"] != job["id"]
+
+
+def test_a_build_set_aside_is_not_over(host, made):
+    job = submit(host, "build", template="hut")
+    mod = made[0].running()
+    wait_state(host, job["id"], "running")
+    mod.status = "PARKED"
+    time.sleep(0.1)
+    assert _job(host)["state"] == "running"
+
+
 def test_the_host_knows_its_own_jobs_and_names_its_bot_id(made):
     value = Host(
         made_factory(made), bot={"id": "mcbot2", "name": "MCBot2"}, idle_s=0.01

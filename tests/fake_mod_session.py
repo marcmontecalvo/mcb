@@ -104,7 +104,8 @@ class FakeSession:
     # --- the mod's job queue ---------------------------------------------------------
     def prepare(self, intent, args, actor):
         spent = self.spent.get(intent)
-        return JobSpec(intent, {"args": args}, _telling, lambda *_: {}, spent)
+        payload = {"args": args, "survives_restart": intent == "build"}
+        return JobSpec(intent, payload, _telling, lambda *_: {}, spent)
 
     def start_job(self, java_id, spec, when):
         with self.lock:
