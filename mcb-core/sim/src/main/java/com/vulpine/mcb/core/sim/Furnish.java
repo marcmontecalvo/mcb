@@ -30,7 +30,7 @@ final class Furnish {
             if (no != null) return b.refuse(no, want.type() + " at " + c.text());
         }
         Fixture bare = was != null ? was : want.bare();
-        if (was == null && want.variant() != null) bare = new Fixture(want.type(), c, want.facing(), null, 0, world.picture(), 0, Map.of(), List.of());
+        if (was == null && want.variant() != null) bare = new Fixture(want.type(), c, want.facing(), null, 0, b.creative() ? want.variant() : world.picture(), 0, Map.of(), List.of());
         List<String> failures = new ArrayList<>();
         Fixture now = dress(b, want, bare, failures);
         world.hung(was, now);

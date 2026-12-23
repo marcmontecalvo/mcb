@@ -31,7 +31,7 @@ class BigCreativeBenchTest {
         Simulation sim = new Simulation(world);
         for (int i = 0; i < bots; i++) sim.addBody("bot" + i, new Cell(-4, floor, 2 * i), Map.of()).creative(true);
         long t = System.nanoTime();
-        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), template.cells(), Map.of());
+        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), template.cells(), template.data(), world.entities());
         world.listen(job.changes());
         sim.start(job);
         double start = ms(t);

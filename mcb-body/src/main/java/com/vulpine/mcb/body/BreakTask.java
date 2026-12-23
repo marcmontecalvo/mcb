@@ -55,7 +55,9 @@ final class BreakTask {
         if (state.isAir()) throw new BodyActions.Fail("nothing_to_break");
         if (state.getDestroySpeed(level, pos) < 0) throw new BodyActions.Fail("unbreakable");
         int prevSlot = player.getInventory().getSelectedSlot();
-        String tool = toolFor(request, () -> bestTool(player, state));
+        // A creative body breaks anything at once with whatever it holds but a sword, and gets no drops for the right tool.
+        boolean free = player.isCreative();
+        String tool = free ? null : toolFor(request, () -> bestTool(player, state));
         if (tool != null) BodyBuild.selectItem(player, tool);
         else player.getInventory().setSelectedSlot(StrikeSlot.wearFreeSlot(player)); // no tool wears on a hand dig, nor holds scaffolding
         try {
@@ -63,7 +65,7 @@ final class BreakTask {
             var held = player.getItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND);
             // drops_optional: an escape dig by hand (all tools broken) breaks stone for the way out, not the drop.
             boolean dropsOptional = request.has("drops_optional") && request.get("drops_optional").getAsBoolean();
-            if (!dropsOptional && state.requiresCorrectToolForDrops() && !held.isCorrectToolForDrops(state))
+            if (!free && !dropsOptional && state.requiresCorrectToolForDrops() && !held.isCorrectToolForDrops(state))
                 throw new BodyActions.Fail("wrong_tool");
         } catch (RuntimeException e) {
             player.getInventory().setSelectedSlot(prevSlot);

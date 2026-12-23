@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.build.rules.TemplateCells;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.scaffold.SealedAir;
 import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.Contents;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;

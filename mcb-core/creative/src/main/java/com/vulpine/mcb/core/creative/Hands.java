@@ -1,13 +1,10 @@
 package com.vulpine.mcb.core.creative;
 
-import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Arrays;
-import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /** Whether a step on a cell can be done from where a body is, as the blocks are in one world. */
@@ -18,12 +15,12 @@ final class Hands {
 
     private final ReachWorld world;
     private final ReachCheck check;
-    private final Map<Cell, List<SlotItem>> books;
+    private final Fittings fittings;
 
-    /** @param books what goes into the bookshelves, for {@code FILL} */
-    Hands(ReachWorld world, Map<Cell, List<SlotItem>> books) {
+    /** @param fittings what goes into, onto and beside the blocks, for {@code FILL} */
+    Hands(ReachWorld world, Fittings fittings) {
         this.world = world;
-        this.books = books;
+        this.fittings = fittings;
         this.check = new ReachCheck(world);
     }
 
@@ -69,14 +66,18 @@ final class Hands {
         return switch (step.kind()) {
             case BREAK -> check.breakFrom(eye, cell).ok();
             case USE -> Step.strikes(step, world.state(cell)) ? check.placeFrom(eye, cell, FIRE, Set.of()).ok()
+                    : step.pours() && world.blocks().replaceable(world.state(cell)) ? check.placeFrom(eye, cell, step.puts(), Set.of()).ok()
                     : check.useFrom(eye, cell).ok();
-            case FILL -> check.fillFrom(eye, cell, books.get(cell).stream().map(SlotItem::slot).toList()).ok();
+            case FILL -> fittings.reached(world, check, eye, cell, step).ok();
             case PLACE -> check.placeFrom(eye, cell, step.what(), Set.of()).ok();
             default -> false;
         };
     }
 
-    private static boolean fills(Step step, Cell cell, Cell stand) {
+    private boolean fills(Step step, Cell cell, Cell stand) {
+        if (fittings.stands(cell, step)) {
+            return cell.equals(stand) || cell.equals(stand.offset(0, 1, 0)) || cell.equals(stand.offset(0, -1, 0));
+        }
         if (step.kind() != Step.Kind.PLACE) {
             return false;
         }

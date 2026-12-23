@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.creative;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.BlockTable;
@@ -30,7 +31,7 @@ class CreativeBuildJobTest {
     private final SimWorld world = SimWorld.sparse().rest(cell -> AIR);
     private final Simulation sim = new Simulation(world);
     private final Map<Cell, String> targets = new LinkedHashMap<>();
-    private final Map<Cell, List<SlotItem>> books = new LinkedHashMap<>();
+    private final Map<Cell, CellData> data = new LinkedHashMap<>();
     private CreativeBuildJob job;
 
     @BeforeEach
@@ -54,7 +55,7 @@ class CreativeBuildJobTest {
     }
 
     private void start() {
-        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, books);
+        job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, data, world.entities());
         world.listen(job.changes());
         sim.start(job);
     }
@@ -74,7 +75,7 @@ class CreativeBuildJobTest {
         assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
         targets.forEach((cell, state) -> assertTrue(BlockMatch.matches(state, world.state(cell)),
                 () -> cell + " wants " + state + " has " + world.state(cell)));
-        books.forEach((cell, slots) -> assertEquals(slots, world.inside(cell), () -> "in " + cell));
+        data.forEach((cell, all) -> assertEquals(all.slots(), world.inside(cell), () -> "in " + cell));
     }
 
     private static final String BOOK = "minecraft:book";
@@ -86,7 +87,7 @@ class CreativeBuildJobTest {
         List<Integer> full = Arrays.stream(slots).boxed().toList();
         for (int i = 0; i < 6; i++) state.append(",slot_").append(i).append("_occupied=").append(full.contains(i));
         targets.put(at, state + "]");
-        books.put(at, full.stream().map(i -> new SlotItem(i, BOOK, 1)).toList());
+        data.put(at, new CellData(full.stream().map(i -> new SlotItem(i, BOOK, 1)).toList(), null, null));
     }
 
     @ParameterizedTest
@@ -269,13 +270,14 @@ class CreativeBuildJobTest {
     @Test
     void whatCannotBeBuiltIsNamedAndTheRestIsFinished() {
         want(0, 1, 0, STONE);
-        want(2, 1, 0, "minecraft:water[level=0]");
+        want(2, 1, 0, "minecraft:air");
+        want(2, 2, 0, "minecraft:lily_pad");
         body("Ada", HOME);
         start();
         run(400);
         assertEquals(JobStatus.FAILED, job.status());
         assertEquals(STONE, world.state(new Cell(0, 1, 0)));
-        assertEquals(Map.of("2,1,0", "cannot_place_liquid"), job.snapshot().get("failed"));
+        assertEquals(Map.of("2,2,0", "no_support"), job.snapshot().get("failed"));
     }
 
     @Test

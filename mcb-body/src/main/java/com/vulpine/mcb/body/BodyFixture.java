@@ -33,7 +33,7 @@ import java.util.TreeMap;
  * furnish op: an item frame, painting, armor stand or minecart goes up where it is asked for, when it is not there yet,
  * and gets what belongs in it or on it, as a player does it: the item is used on the block behind, the next one on the
  * frame, stand or cart itself. What cannot go in does not keep the rest from it: the reply always says what is there now.
- * Which picture a painting shows is the game's choice among those that fit.
+ * Which picture a painting shows is the game's choice among those that fit; a creative body hangs the very one, if it fits.
  */
 final class BodyFixture {
     /** How far a survival player reaches what is no block. */
@@ -55,7 +55,8 @@ final class BodyFixture {
         try {
             Entity there = find(player.level(), want);
             var hit = hit(player, want, pos); // out_of_reach / no_line_of_sight
-            if (there == null) there = putUp(player, want, hit);
+            if (there == null && player.isCreative() && want.variant() != null) there = putUp(player, want, exact(want), hit);
+            if (there == null) there = putUp(player, want, want.type(), hit);
             String why = there == null ? "no_room" : dress(player, there, want);
             var now = there == null || !there.isAlive() ? null : row(seen(there, c, true));
             if (why != null) throw now == null ? new BodyActions.Fail(why) : new BodyFill.Partly(why, Map.of("fixture", now));
@@ -84,8 +85,10 @@ final class BodyFixture {
     }
 
     /** The thing just put up; null when the game refused it: no room, or somebody stands in the way. */
-    private static Entity putUp(ServerPlayer player, Fixture want, BlockHitResult hit) {
-        BodyFill.hand(player, want.type(), 0); // missing_item
+    private static Entity putUp(ServerPlayer player, Fixture want, String item, BlockHitResult hit) {
+        try {
+            BodyFill.hand(player, item, 0); // missing_item
+        } catch (IllegalArgumentException unknown) { return null; } // a picture this game does not have
         var eye = player.getEyePosition();
         var at = hit.getLocation();
         // a stand looks back at whoever puts it down
@@ -97,6 +100,13 @@ final class BodyFixture {
             player.gameMode.useItemOn(player, player.level(), player.getItemInHand(InteractionHand.MAIN_HAND), InteractionHand.MAIN_HAND, hit);
         } finally { player.setShiftKeyDown(false); }
         return find(player.level(), want);
+    }
+
+    /** The creative menu has a painting of every picture; one that has no room here is not put up. */
+    private static String exact(Fixture want) {
+        var data = new JsonObject();
+        data.addProperty("minecraft:painting/variant", want.variant());
+        return want.type() + data;
     }
 
     // ---- what goes in it or on it
