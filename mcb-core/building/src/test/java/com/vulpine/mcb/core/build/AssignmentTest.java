@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.Assignment.Due;
@@ -144,6 +145,16 @@ class AssignmentTest {
         assertEquals(new Due("b", Assignment.How.HANDOVER), a.due(cell(9)));
         assertEquals(Map.of(LILY, 1), a.gives("b"));
         assertEquals(Map.of(POT, 1), a.gives("a"));
+    }
+
+    @Test
+    void aCellOfManyItemsIsCollectedUntilOneBodyHasThemAll() {
+        List<Want> box = List.of(new Want(cell(0), Map.of(POT, 10, LILY, 1)));
+        assertTrue(of(box, purses("a", Map.of(POT, 8, LILY, 1), "b", Map.of(POT, 2)), owner(5), Map.of()).collected(POT));
+        Assignment fetching = of(box, purses("a", Map.of(POT, 8)), owner(5), Map.of(POT, 2, LILY, 1));
+        assertTrue(fetching.collected(POT));
+        assertFalse(fetching.collected(LILY), "one by one nobody is held up");
+        assertFalse(of(box, purses("a", Map.of(POT, 10, LILY, 1)), owner(5), Map.of(POT, 2)).collected(POT));
     }
 
     @Test

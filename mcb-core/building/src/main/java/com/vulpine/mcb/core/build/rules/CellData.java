@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build.rules;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.item.SlotItem;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -16,10 +17,7 @@ import java.util.function.UnaryOperator;
  * @param item  the exact item the block is placed from (a patterned banner, a pot with sherds), or null for a plain one
  * @param sign  what is written on it, or null
  */
-public record CellData(List<Slot> slots, String item, Sign sign) {
-    /** {@code count} of the item {@code key} (see {@link com.vulpine.mcb.core.item.ItemKey}) in one slot. */
-    public record Slot(int slot, String key, int count) {}
-
+public record CellData(List<SlotItem> slots, String item, Sign sign) {
     /** One side of a sign: four lines, a dye color, and whether it glows. */
     public record Side(List<String> lines, String color, boolean glow) {
         public Side {
@@ -49,17 +47,17 @@ public record CellData(List<Slot> slots, String item, Sign sign) {
 
     /** The same with every item key passed through {@code name}. */
     CellData named(UnaryOperator<String> name) {
-        return new CellData(slots.stream().map(s -> new Slot(s.slot(), name.apply(s.key()), s.count())).toList(),
+        return new CellData(slots.stream().map(s -> new SlotItem(s.slot(), name.apply(s.key()), s.count())).toList(),
             item == null ? null : name.apply(item), sign);
     }
 
     /** One row of the build file's {@code data}; {@code items} is its list of item keys. */
     static CellData parse(JsonObject row, List<String> items) {
-        List<Slot> slots = new ArrayList<>();
+        List<SlotItem> slots = new ArrayList<>();
         if (row.has("slots")) {
             for (JsonElement e : row.getAsJsonArray("slots")) {
                 JsonArray s = e.getAsJsonArray();
-                slots.add(new Slot(s.get(0).getAsInt(), items.get(s.get(1).getAsInt()), s.get(2).getAsInt()));
+                slots.add(new SlotItem(s.get(0).getAsInt(), items.get(s.get(1).getAsInt()), s.get(2).getAsInt()));
             }
         }
         String item = row.has("item") ? items.get(row.get("item").getAsInt()) : null;

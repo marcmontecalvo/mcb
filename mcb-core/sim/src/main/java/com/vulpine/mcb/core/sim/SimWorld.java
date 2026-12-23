@@ -1,5 +1,7 @@
 package com.vulpine.mcb.core.sim;
 
+import com.vulpine.mcb.core.item.BoxSlots;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -54,6 +56,8 @@ public final class SimWorld implements WorldView, WorldFeed {
     private final Random lootRandom = new Random(0);
     private final Map<Cell, SimInventory> containers = new HashMap<>();
     private final Map<Cell, SimFurnace> furnaces = new TreeMap<>();
+    /** The slots of the other blocks a hand fills (hoppers, bookshelves...): nobody stores or takes anything there. */
+    private final Map<Cell, SimInventory> fixtures = new HashMap<>();
     private final List<WorldChanges> listeners = new ArrayList<>();
     private final TreeSet<Cell> unsettled = new TreeSet<>(BOTTOM_UP);
     private final Box loaded;
@@ -209,6 +213,7 @@ public final class SimWorld implements WorldView, WorldFeed {
         if (!sameBlock(was, now)) {
             SimFurnace furnace = SimFurnace.of(now);
             if (furnace != null) furnaces.put(c, furnace);
+            else if (!isContainerBlock(now) && BoxSlots.inside(now) > 0) fixtures.put(c, new SimInventory(BoxSlots.inside(now)));
         }
         // Only a falling block can move, and only if it was just placed or its support just changed.
         if (blocks().gravity(now)) unsettled.add(c);
@@ -220,12 +225,13 @@ public final class SimWorld implements WorldView, WorldFeed {
         return this;
     }
 
-    /** A chest or furnace taken out of the world drops what it holds (a shulker box takes it along). */
+    /** A block that holds items and is taken out of the world drops them (a shulker box takes them along). */
     private void spill(Cell c, String was) {
-        SimInventory chest = containers.remove(c);
+        SimInventory chest = containers.remove(c), fixture = fixtures.remove(c);
         SimFurnace furnace = furnaces.remove(c);
         if (dropMode != DropMode.ENTITIES) return;
         if (chest != null && !BlockState.name(was).endsWith("shulker_box")) drops.spill(physics(), c, chest);
+        if (fixture != null) drops.spill(physics(), c, fixture);
         if (furnace == null) return;
         var held = furnace.state();
         for (var slot : List.of(held.input(), held.fuel(), held.output())) {
@@ -244,6 +250,7 @@ public final class SimWorld implements WorldView, WorldFeed {
         if (defaults.apply(c) == null) cells.remove(c);
         else cells.put(c, null);
         containers.remove(c);
+        fixtures.remove(c);
         furnaces.remove(c);
         return this;
     }
@@ -296,6 +303,20 @@ public final class SimWorld implements WorldView, WorldFeed {
     /** The furnace, smoker or blast furnace at {@code c}, if the block there is one. */
     public Optional<SimFurnace> furnace(Cell c) {
         return Optional.ofNullable(furnaces.get(c));
+    }
+
+    /** What each slot of the block holds, by slot; empty for one that has none. */
+    public List<SlotItem> inside(Cell c) {
+        SimInventory box = box(c);
+        return box == null ? List.of() : box.bySlot();
+    }
+
+    /** The slots of any block a hand fills (a furnace's as a copy: {@link SimFurnace#hold} puts it back); null for none. */
+    SimInventory box(Cell c) {
+        SimFurnace furnace = furnaces.get(c);
+        if (furnace != null) return furnace.box();
+        SimInventory chest = containers.get(c);
+        return chest != null ? chest : fixtures.get(c);
     }
 
     /** One tick of every furnace; a block that shows whether it burns follows. */

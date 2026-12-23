@@ -13,6 +13,7 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
@@ -218,6 +219,11 @@ final class LiveBody implements Body {
     @Override
     public Action container(Cell c, ContainerOp kind, Map<String, Integer> items) {
         return op("container", OpRequest.container(c, kind, items));
+    }
+
+    @Override
+    public Action fill(Cell c, List<SlotItem> slots) {
+        return op("fill", OpRequest.fill(c, slots));
     }
 
     @Override

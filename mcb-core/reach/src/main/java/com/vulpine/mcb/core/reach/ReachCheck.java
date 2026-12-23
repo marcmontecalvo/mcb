@@ -58,15 +58,24 @@ public final class ReachCheck {
         if (state == null) return Verdict.no("unknown");
         if (BlockState.isAir(state) || world.blocks().liquid(state)) return Verdict.no("nothing_to_break");
         if (world.blocks().hardness(state) < 0) return Verdict.no("unbreakable");
-        return nearestHit(eye, target);
+        return nearestHit(eye, target, null);
     }
 
-    /** BodyBuild.use: a block to click, then the nearest visible point of it. */
+    /** BodyBuild.use: a block to click, then the nearest visible point of it; of a shelf's front, where its slots are. */
     public Verdict useFrom(Vec eye, Cell target) {
         String state = world.state(target);
         if (state == null) return Verdict.no("unknown");
         if (BlockState.isAir(state) || world.blocks().liquid(state)) return Verdict.no("nothing_to_use");
-        return nearestHit(eye, target);
+        return nearestHit(eye, target, front(state));
+    }
+
+    /** The only face a click on this block does anything on; null when any will do. */
+    private static Face front(String state) {
+        String name = BlockState.name(state);
+        if (!name.equals("minecraft:chiseled_bookshelf") && !name.endsWith("_shelf")) return null;
+        String facing = BlockState.property(state, "facing");
+        if (facing != null) for (Face f : FACES) if (f.name().equalsIgnoreCase(facing)) return f;
+        return null;
     }
 
     /** {@code sources}: the only neighbours to click (empty: any). */
@@ -78,8 +87,10 @@ public final class ReachCheck {
      * BodyBuild.nearestHit: of the sample points on all six faces of the block's outline that are
      * in reach and whose ray meets this block first, the one nearest the eye. A ray that has to
      * cross a cell nobody has loaded cannot be judged: that is {@code unknown}, not a refusal.
+     *
+     * @param only the one face to look for points on; null: all six
      */
-    private Verdict nearestHit(Vec eye, Cell target) {
+    private Verdict nearestHit(Vec eye, Cell target, Face only) {
         var outline = world.outline(target, false);
         int inReach = 0;
         boolean unknown = false;
@@ -87,10 +98,12 @@ public final class ReachCheck {
         double bestDistance = Double.MAX_VALUE;
         if (anyPoint && beyondReach(eye, target, outline)) return Verdict.no("out_of_reach");
         if (anyPoint && walledOff(eye, target)) return Verdict.no("no_line_of_sight");
+        if (only != null && !toward(only, eye, target)) return Verdict.no("no_line_of_sight");
         // The faces toward the eye first: whoever asks for any point mostly finds it on one of them.
         for (int turned = 0; turned < 12; turned++) {
             Face face = FACES[turned % 6];
             if (anyPoint ? toward(face, eye, target) == turned >= 6 : turned >= 6) continue;
+            if (only != null && face != only) continue;
             double plane = Sight.plane(face, outline);
             for (double[] offset : Sight.HIT_OFFSETS) {
                 Vec point = Sight.facePoint(target, face, plane, offset);

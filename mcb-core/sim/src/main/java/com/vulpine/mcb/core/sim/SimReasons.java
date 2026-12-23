@@ -26,6 +26,7 @@ public final class SimReasons {
     public static final String NO_SUPPORT_FACE = "no_support_face";
     public static final String ENTITY_IN_WAY = "entity_in_way";
     public static final String NOT_A_CONTAINER = "not_a_container";
+    public static final String CANNOT_OPEN = "cannot_open";
     public static final String CONTAINER_FULL = "container_full";
     public static final String INVENTORY_FULL = "inventory_full";
     public static final String UNKNOWN_RECIPE = "unknown_recipe";

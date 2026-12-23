@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.vulpine.mcb.core.item.ItemKey;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -178,7 +179,7 @@ public final class Template {
         Set<String> out = new TreeSet<>();
         for (CellData d : data.values()) {
             if (d.item() != null && ItemKey.exact(d.item())) out.add(d.item());
-            for (CellData.Slot s : d.slots()) if (ItemKey.exact(s.key())) out.add(s.key());
+            for (SlotItem s : d.slots()) if (ItemKey.exact(s.key())) out.add(s.key());
         }
         return out;
     }

@@ -12,6 +12,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+import net.minecraft.world.phys.BlockHitResult;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -43,13 +44,8 @@ final class BodyContainer {
         BodyBuild.checkPermission(player, pos);
         StrikeSlot.unholdScaffold(player);
         var hit = BodyBuild.nearestHit(player, pos); // out_of_reach / no_line_of_sight
-        boolean sneaking = player.isShiftKeyDown();
-        player.setShiftKeyDown(false);
-        try {
-            level.getBlockState(pos).useWithoutItem(level, player, hit);
-        } finally { player.setShiftKeyDown(sneaking); }
+        open(player, pos, hit);
         var menu = player.containerMenu;
-        if (menu == player.inventoryMenu) throw new BodyActions.Fail("cannot_open");
         var moved = new ArrayList<Map<String, Object>>();
         int boxSlots = menu.slots.size() - PLAYER_SLOTS;
         try {
@@ -69,6 +65,16 @@ final class BodyContainer {
             try { eyes.saw(cell, ServerCrews.totals(contents(player, menu, boxSlots))); }
             finally { player.closeContainer(); }
         }
+    }
+
+    /** Opens the block's menu as a use of it with nothing in mind does; cannot_open when it shows none. */
+    static void open(ServerPlayer player, BlockPos pos, BlockHitResult hit) {
+        boolean sneaking = player.isShiftKeyDown();
+        player.setShiftKeyDown(false);
+        try {
+            player.level().getBlockState(pos).useWithoutItem(player.level(), player, hit);
+        } finally { player.setShiftKeyDown(sneaking); }
+        if (player.containerMenu == player.inventoryMenu) throw new BodyActions.Fail("cannot_open");
     }
 
     static List<ActionLogic.Stack> requested(JsonObject request) {

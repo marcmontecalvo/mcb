@@ -235,6 +235,9 @@ final class Supplies {
         String best = null;
         int surplus = 0;
         for (String item : FOOTHOLD_ITEMS) {
+            // on its way to one body for a chest it fills: another would take what is over again and again, and what
+            // that one holds counts for the job, so the first never got its own together
+            if (assignment != null && assignment.collected(item)) continue;
             int carried = 0;
             for (Body m : crew.members().values()) carried += m.inventory().count(item);
             int required = need.getOrDefault(item, 0) + reserve.getOrDefault(item, 0);

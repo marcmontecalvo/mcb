@@ -59,10 +59,10 @@ public final class BuildOrder {
             tasks.add(new BuildTask(Kind.PLACE, c.cell(), c.state(), c.item().item(), c.cost(), c.zone(),
                 c.status() == PlaceStatus.ABOVE_LAYER, r, c.structure(), c.detail(), c.door(), false));
         }
-        boolean pouring = pours(plan, tasks);
+        boolean pouring = pours(plan, tasks), filling = fills(plan, tasks);
         boolean needScaffoldItem = false;
         if (places.openCount() == 0 && !places.isEmpty()) {
-            if (!plan.shortfall().isEmpty()) {
+            if (plan.placesShort()) {
                 needs.putAll(plan.remaining()); // the whole remaining bill, so one refill fetches everything
             } else if (plan.fallback() != null) {
                 Fallback f = plan.fallback();
@@ -77,7 +77,9 @@ public final class BuildOrder {
                 }
             }
         }
-        if (places.isEmpty() && !pouring && !plan.pours().isEmpty()) needs.putAll(plan.shortfall());
+        if (places.isEmpty() && !pouring && !filling && !(plan.pours().isEmpty() && plan.fills().isEmpty())) {
+            needs.putAll(plan.shortfall());
+        }
         zoneScaffolds(plan, tasks);
         return new Pool(plan.version(), tasks, needs, needScaffoldItem);
     }
@@ -92,6 +94,15 @@ public final class BuildOrder {
             if (p.status() == PourCell.Status.READY) tasks.add(use(p.cell(), p.item(), p.zone(), rank++));
         }
         for (Cell well : plan.scoops()) tasks.add(use(well, PourRules.BUCKET, null, rank++));
+        return tasks.size() > before;
+    }
+
+    /** The containers to fill, or look into, now; last of all. True when there is any. */
+    private static boolean fills(Plan plan, List<BuildTask> tasks) {
+        int rank = plan.places().size() + plan.uses().size() + plan.pours().size() + plan.scoops().size(), before = tasks.size();
+        for (FillCell f : plan.fills()) {
+            if (f.status() == FillCell.Status.READY) tasks.add(BuildTask.fill(f.cell(), f.slots(), f.zone(), rank++));
+        }
         return tasks.size() > before;
     }
 

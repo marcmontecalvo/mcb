@@ -116,7 +116,14 @@ public final class PlaceRules {
         LinkedHashMap<String, Integer> remaining = remaining(stock);
         PourRules.Pours pours = table.pours.plan(stock, deferred, hold.cells, pourAnyway);
         pours.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
+        // an item only a chest lacks holds up no block: the scaffold step still runs
+        boolean placesShort = remaining.entrySet().stream().anyMatch(e -> stock.count(e.getKey()) < e.getValue());
+        boolean busy = list.openCount() > 0 || !br.breaks().isEmpty() || uses.stream().anyMatch(u -> !u.toggle())
+            || pours.pours().stream().anyMatch(p -> p.status() == PourCell.Status.READY);
+        FillRules.Fills fills = FillRules.plan(board, table.facts, stock, deferred, hold.cells, structureLeft, busy);
+        fills.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         Map<String, Integer> unbuilt = new HashMap<>(remaining);
+        fills.held().forEach((item, n) -> unbuilt.merge(item, n, Integer::sum));
         for (int k = 0; k < rows.count; k++) {
             int r = rows.order[k];
             if (hold.givenUp[r]) table.costs.get(table.cost[r]).forEach((item, n) -> unbuilt.merge(item, n, Integer::sum));
@@ -136,7 +143,7 @@ public final class PlaceRules {
             Fallback f = fallback(waiting, stock, unbuilt);
             if (f != null) zoneFallbacks.put(table.zones[zone], f);
         });
-        return new Plan(board.version(), br.breaks(), uses, list, pours.pours(), pours.scoops(),
+        return new Plan(board.version(), br.breaks(), uses, list, pours.pours(), pours.scoops(), fills.fills(), placesShort,
             zoneLowest.isEmpty() ? null : Collections.min(zoneLowest.values()), zoneLowest, hold.cells,
             br.sealedBlockers(), othersLeft, structureLeft, structureZones, remaining, unbuilt, shortfall, fallback,
             zoneFallbacks);

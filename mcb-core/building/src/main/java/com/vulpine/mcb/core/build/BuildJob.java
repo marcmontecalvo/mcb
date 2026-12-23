@@ -256,7 +256,10 @@ public final class BuildJob implements Job {
         } else {
             crew.fallen.changed(c, oldState, newState, tick);
         }
-        if (board.verdict(c) == Verdict.OK) crew.deferrals.done(c);
+        // a container nobody could fill stays set aside when it only flickers (a hopper's redstone, a barrel's lid)
+        boolean flickers = !board.contents().done(c) && oldState != null && newState != null
+            && States.parse(oldState).name().equals(States.parse(newState).name());
+        if (board.verdict(c) == Verdict.OK && !flickers) crew.deferrals.done(c);
         if (!wasForeign && board.foreign().containsKey(c)) {
             ctx.hub().emit(id, "job_foreign", Map.of("cell", c.text(), "state", newState));
         }
@@ -761,7 +764,8 @@ public final class BuildJob implements Job {
 
     /** All that is left of the plan is to shut doors or gates by hand (a body that walked through opened them). */
     boolean onlyHandDoors(Plan plan) {
-        if (!plan.places().isEmpty() || !plan.pours().isEmpty() || !plan.breaks().isEmpty() || plan.uses().isEmpty()) return false;
+        if (!plan.places().isEmpty() || !plan.pours().isEmpty() || !plan.fills().isEmpty() || !plan.breaks().isEmpty()
+            || plan.uses().isEmpty()) return false;
         for (UseCell u : plan.uses()) {
             int index = crew.board.index(u.cell());
             if (index < 0 || !Crew.handDoor(crew.board.target(index))) return false;

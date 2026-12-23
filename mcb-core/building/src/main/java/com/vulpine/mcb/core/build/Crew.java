@@ -902,7 +902,8 @@ final class Crew {
         if (source == null) return new ArrayList<>();
         List<BuildTask> out = new ArrayList<>();
         for (BuildTask t : source.tasks(whole(), board, c -> false, false, this::towered).tasks()) {
-            boolean placing = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE; // a scaffold to put up is no reason for one
+            // a scaffold to put up is no reason for one
+            boolean placing = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE || t.kind() == BuildTask.Kind.FILL;
             if ((placing || board.scaffolds().containsKey(t.cell())) && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)) out.add(t);
         }
         return out;
@@ -969,9 +970,13 @@ final class Crew {
         return out;
     }
 
-    /** The items of every cell not built yet, those set aside and those the plan has given up for now among them. */
+    /**
+     * The items of every cell not built yet, those set aside and those the plan has given up for now among them, and
+     * what its containers still take.
+     */
     Set<String> unbuilt() {
         Set<String> out = new HashSet<>();
+        for (Cell c : board.contents().open()) board.contents().left(c).forEach(s -> out.add(s.key()));
         board.template().cells().forEach((c, state) -> {
             if (board.verdict(c) == Verdict.OK) return;
             out.addAll(Materials.uses(state, board.facts()));

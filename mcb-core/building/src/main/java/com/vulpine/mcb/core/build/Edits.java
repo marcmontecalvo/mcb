@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
 
 /**
  * What a settled edit means for the job: the counts, the claims, and what the cell is set aside for
@@ -35,22 +36,28 @@ final class Edits {
         // flower pot takes no plant) would otherwise be offered again every tick, forever.
         // the board may not have heard of what the use did, or of what another body did to the door meanwhile
         if (task.kind() == BuildTask.Kind.USE) crew.board.reread(c);
+        boolean fill = task.kind() == BuildTask.Kind.FILL;
+        // what went in before it failed is in
+        if (fill) a.inside().ifPresent(slots -> crew.board.inside(c, slots));
         int index = crew.board.index(c);
         boolean noEffect = ok && task.kind() == BuildTask.Kind.USE && index >= 0 && !took(task,
-            States.classify(crew.board.target(index), crew.board.world().state(c), false));
+            States.classify(crew.board.target(index), crew.board.world().state(c), false))
+            || ok && fill && !task.slots().stream().allMatch(s -> s.in(a.inside().orElse(List.of())));
         if (ok && !noEffect) {
             switch (task.kind()) {
                 case PLACE, SCAFFOLD -> stats.placed();
                 case BREAK -> stats.broken();
                 case USE -> stats.used++;
+                case FILL -> stats.filled++;
             }
-            if (task.kind() != BuildTask.Kind.BREAK) wayOut.placed(c);
+            if (task.kind() != BuildTask.Kind.BREAK && !fill) wayOut.placed(c);
             if (crew.board.verdict(c) == Verdict.OK) crew.deferrals.done(c);
             return new Outcome(true, true, false);
         }
         // a block that was to come out and is still there has not been done by anyone
         boolean takingOut = crew.openings.opens(c) || crew.breakOuts.holds(c);
-        if (!noEffect && task.kind() != BuildTask.Kind.SCAFFOLD && !takingOut && !task.scoop() && crew.board.verdict(c) == Verdict.OK) {
+        if (!noEffect && task.kind() != BuildTask.Kind.SCAFFOLD && !takingOut && !task.scoop()
+            && (fill ? crew.board.done(c) : crew.board.verdict(c) == Verdict.OK)) {
             stats.already++; // a person or another body did it: done, not a failure
             crew.deferrals.done(c);
             return new Outcome(true, false, false);

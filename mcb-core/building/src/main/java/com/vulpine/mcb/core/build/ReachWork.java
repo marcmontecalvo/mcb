@@ -99,6 +99,7 @@ public final class ReachWork implements WorkReach {
             case USE -> t.bucket() && world.blocks().replaceable(world.state(t.cell()))
                 ? Work.place(t.cell(), t.leaves()) : Work.use(t.cell());
             case PLACE, SCAFFOLD -> Work.place(t.cell(), t.state());
+            case FILL -> Work.use(t.cell());
         };
     }
 

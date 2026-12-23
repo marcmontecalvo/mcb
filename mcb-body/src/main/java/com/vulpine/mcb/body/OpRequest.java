@@ -9,8 +9,10 @@ import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.combat.Profiles;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
@@ -50,6 +52,21 @@ final class OpRequest {
         var request = at(c);
         request.addProperty("action", kind.name().toLowerCase(Locale.ROOT));
         if (kind != Body.ContainerOp.PEEK && !items.isEmpty()) request.add("items", rows(items));
+        return request;
+    }
+
+    /** No {@code slots}: only a look. */
+    static JsonObject fill(Cell c, List<SlotItem> slots) {
+        var request = at(c);
+        var rows = new JsonArray();
+        for (var s : slots) {
+            var row = new JsonObject();
+            row.addProperty("slot", s.slot());
+            row.addProperty("item", s.key());
+            row.addProperty("count", s.count());
+            rows.add(row);
+        }
+        request.add("slots", rows);
         return request;
     }
 
@@ -208,7 +225,7 @@ final class OpRequest {
      */
     static java.util.Optional<Cell> workBlock(String op, JsonObject request) {
         String key = switch (op) {
-            case "break_block", "place_block", "use_block", "container", "furnace" -> "pos";
+            case "break_block", "place_block", "use_block", "container", "fill", "furnace" -> "pos";
             case "craft" -> "table";
             default -> null;
         };

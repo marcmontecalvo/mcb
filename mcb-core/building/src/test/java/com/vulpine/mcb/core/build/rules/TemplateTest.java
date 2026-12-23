@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -65,7 +66,7 @@ class TemplateTest {
         Cell o = new Cell(5, 64, 5);
         Template t = Template.parse(withData(DATA), o, 0, false);
         CellData chest = t.data().get(o), sign = t.data().get(o.offset(1, 0, 0));
-        assertEquals(List.of(new CellData.Slot(0, NAMED, 1), new CellData.Slot(3, "minecraft:dirt", 64)), chest.slots());
+        assertEquals(List.of(new SlotItem(0, NAMED, 1), new SlotItem(3, "minecraft:dirt", 64)), chest.slots());
         assertEquals(NAMED, chest.item());
         assertTrue(chest.signCost().isEmpty());
         assertEquals(List.of("A", "", "", ""), sign.sign().front().lines());
@@ -80,7 +81,7 @@ class TemplateTest {
         Cell o = new Cell(0, 0, 0);
         Template t = Template.parse(withData(DATA), o, 0, false).named(key -> key.equals(NAMED) ? "named" : key);
         assertEquals("named", t.data().get(o).item());
-        assertEquals(List.of("named", "minecraft:dirt"), t.data().get(o).slots().stream().map(CellData.Slot::key).toList());
+        assertEquals(List.of("named", "minecraft:dirt"), t.data().get(o).slots().stream().map(SlotItem::key).toList());
         assertEquals("minecraft:stone", t.cells().get(o));
     }
 

@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldChanges;
@@ -61,6 +62,7 @@ public final class BuildBoard implements WorldChanges {
     private final Map<Cell, Expected> expected = new HashMap<>();
     /** The template cells whose block is one a worker of the job placed and nobody has changed for another since. */
     private final Set<Cell> laid = new HashSet<>();
+    private final Contents contents;
 
     /** Reads every template cell once from {@code world}; later changes arrive through {@link #onChange}. */
     public BuildBoard(Template template, BlockFacts facts, WorldView world, Box watch) {
@@ -83,6 +85,22 @@ public final class BuildBoard implements WorldChanges {
             i++;
         }
         index = new CellIndex(cells);
+        contents = new Contents(template.data());
+    }
+
+    /** What is still to go into the template's containers. */
+    public Contents contents() {
+        return contents;
+    }
+
+    /** A body looked into the container there, or put items in: this is what its slots hold now. */
+    public void inside(Cell c, Collection<SlotItem> slots) {
+        if (contents.saw(c, slots)) changes.add(++version, c);
+    }
+
+    /** The cell is as the template has it, what goes into its slots too. */
+    public boolean done(Cell c) {
+        return verdict(c) == Verdict.OK && contents.done(c);
     }
 
     /** The cells a build job watches: the template's bounds grown by the site margin plus one. */
@@ -294,6 +312,7 @@ public final class BuildBoard implements WorldChanges {
         int i = index.of(c);
         if (i >= 0) set(i, States.classify(targets[i], newState, false));
         if (newState == null) return; // unloaded: what was known about the cell stays until it loads again
+        if (oldState != null && !States.parse(oldState).name().equals(States.parse(newState).name())) contents.emptied(c);
         Expected e = expected.get(c);
         boolean own = e != null && States.same(e.state(), newState);
         if (own) expected.remove(c);

@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.sim;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.item.ItemKey;
+import com.vulpine.mcb.core.item.SlotItem;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -261,6 +262,36 @@ public final class SimInventory {
             if (arrived < piece) break;
         }
         return moved;
+    }
+
+    /**
+     * Brings one slot of {@code box} to what is asked, as a player does through its menu: what does not belong in it
+     * comes out into these slots, and what it lacks goes in from them ({@code free}: from nowhere, as a creative
+     * player's does). Returns null, or why not.
+     */
+    String bring(SlotItem asked, SimInventory box, boolean free) {
+        Stack there = box.at(asked.slot());
+        boolean belongs = there != null && serves(there, asked.key());
+        int lacks = asked.count() - (belongs ? there.count() : 0);
+        if (lacks <= 0) return null;
+        if (!free && count(asked.key()) < lacks) return SimReasons.MISSING_ITEM;
+        if (there != null && !belongs) {
+            int out = free ? there.count() : place(there.item(), there.count(), there.wear(), shiftOrder());
+            there = out == there.count() ? null : there.withCount(there.count() - out);
+            box.cells[asked.slot()] = there;
+            if (there != null) return SimReasons.INVENTORY_FULL;
+        }
+        String item = asked.key();
+        if (!free) for (Stack s : take(asked.key(), lacks)) item = s.item();
+        box.cells[asked.slot()] = there == null ? new Stack(item, lacks, 0) : there.withCount(asked.count());
+        return null;
+    }
+
+    /** What each slot holds, by slot. */
+    List<SlotItem> bySlot() {
+        List<SlotItem> out = new ArrayList<>();
+        for (int i = 0; i < cells.length; i++) if (cells[i] != null) out.add(new SlotItem(i, cells[i].item(), cells[i].count()));
+        return out;
     }
 
     /** Sorted item key -> count, no zero entries. */

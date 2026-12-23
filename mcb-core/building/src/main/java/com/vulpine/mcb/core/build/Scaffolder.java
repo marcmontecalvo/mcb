@@ -81,7 +81,7 @@ final class Scaffolder {
         if (!cells.isEmpty() && mine.test(cells.getFirst())) {
             boolean down = target.kind() == BuildTask.Kind.BREAK;
             if (obtainable(crew, inv, cells.size())) {
-                ScaffoldPlans.Plan plan = !down ? ScaffoldPlans.Plan.reach(self, target.cell(), cells)
+                ScaffoldPlans.Plan plan = !down ? ScaffoldPlans.Plan.reach(self, target, cells)
                     : crew.board.scaffolds().containsKey(target.cell())
                         ? ScaffoldPlans.Plan.down(self, target.cell(), cells)
                         : ScaffoldPlans.Plan.clear(self, target.cell(), cells);

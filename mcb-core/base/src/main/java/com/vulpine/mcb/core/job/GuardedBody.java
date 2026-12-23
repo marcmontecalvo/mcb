@@ -12,7 +12,9 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiConsumer;
@@ -93,6 +95,12 @@ final class GuardedBody implements Body {
     public Action container(Cell c, ContainerOp op, Map<String, Integer> items) {
         Action no = refused("container");
         return no != null ? no : plain.get().container(c, op, items);
+    }
+
+    @Override
+    public Action fill(Cell c, List<SlotItem> slots) {
+        Action no = refused("fill");
+        return no != null ? no : plain.get().fill(c, slots);
     }
 
     @Override

@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.item.RecipeTable;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.sim.physics.Aabb;
@@ -140,19 +141,7 @@ final class BodyOps {
         String why = reach(b, c, Goal.Purpose.USE);
         if (why != null) return b.refuse(why, "cannot reach the container at " + c.text());
         SimInventory chest = found.get();
-        String state = b.sim().world().state(c);
-        if (BlockState.name(state).endsWith("chest")) {
-            var blocks = b.sim().terrain().blocks();
-            String above = b.sim().world().state(c.offset(0, 1, 0));
-            boolean blocked = above != null && blocks.fullCube(above);
-            if (!blocked) {
-                blocked = BoxSlots.otherHalf(c, b.sim().world()::state)
-                    .map(other -> b.sim().world().state(other.offset(0, 1, 0)))
-                    .filter(blocks::fullCube)
-                    .isPresent();
-            }
-            if (blocked) return b.refuse("cannot_open", "the chest is blocked at " + c.text());
-        }
+        if (blocked(b.sim(), c)) return b.refuse(SimReasons.CANNOT_OPEN, "the chest is blocked at " + c.text());
         boolean deposit = op == ContainerOp.DEPOSIT;
         SimInventory source = deposit ? b.items() : chest, target = deposit ? chest : b.items();
         Map<String, Integer> moved = new LinkedHashMap<>();
@@ -174,6 +163,37 @@ final class BodyOps {
         ActionHandle action = new ActionHandle();
         if (failure != null) b.sim().metrics().failed(b.id(), failure);
         action.transfer(failure, op.name().toLowerCase() + " moved " + moved + " at " + c.text(), chest.contents(), moved);
+        return action;
+    }
+
+    /** A chest whose lid, or its other half's, has a full block on it. */
+    private static boolean blocked(Simulation sim, Cell c) {
+        if (!BlockState.name(sim.world().state(c)).endsWith("chest")) return false;
+        var blocks = sim.terrain().blocks();
+        String above = sim.world().state(c.offset(0, 1, 0));
+        return above != null && blocks.fullCube(above) || BoxSlots.otherHalf(c, sim.world()::state)
+            .map(other -> sim.world().state(other.offset(0, 1, 0)))
+            .filter(blocks::fullCube)
+            .isPresent();
+    }
+
+    static ActionHandle fill(SimBody b, Cell c, List<SlotItem> slots) {
+        SimInventory box = b.sim().world().box(c);
+        if (box == null || slots.stream().anyMatch(s -> s.slot() >= box.slots())) {
+            return b.refuse(SimReasons.NOT_A_CONTAINER, "no such slot at " + c.text());
+        }
+        String why = reach(b, c, Goal.Purpose.USE);
+        if (why != null) return b.refuse(why, "cannot reach the slots at " + c.text());
+        if (blocked(b.sim(), c)) return b.refuse(SimReasons.CANNOT_OPEN, "the chest is blocked at " + c.text());
+        String failure = null;
+        for (SlotItem s : slots) {
+            String no = b.items().bring(s, box, b.creative());
+            if (failure == null) failure = no;
+        }
+        b.sim().world().furnace(c).ifPresent(f -> f.hold(box));
+        ActionHandle action = new ActionHandle();
+        if (failure != null) b.sim().metrics().failed(b.id(), failure);
+        action.filled(failure, "filled " + slots.size() + " slots at " + c.text(), box.bySlot());
         return action;
     }
 

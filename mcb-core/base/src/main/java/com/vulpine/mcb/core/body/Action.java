@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.body;
 
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
 import java.util.Map;
@@ -95,6 +96,11 @@ public interface Action {
     /** Actual container transfers, when the body reports them. A failed action can have moved some items. */
     default Map<String, Integer> moved() {
         return Map.of();
+    }
+
+    /** For a fill that got to see into the block, what each slot holds after it, done or failed; empty otherwise. */
+    default Optional<List<SlotItem>> inside() {
+        return Optional.empty();
     }
 
     /** For a furnace action that is DONE, what the furnace held after it; empty otherwise. */

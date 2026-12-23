@@ -22,6 +22,20 @@ class BoxSlotsTest {
     }
 
     @Test
+    void anyBlockAHandFillsHasItsOwnSlots() {
+        assertEquals(27, BoxSlots.inside("minecraft:chest[facing=north,type=left]")); // its half of the two
+        assertEquals(27, BoxSlots.inside("minecraft:barrel[facing=up]"));
+        assertEquals(9, BoxSlots.inside("minecraft:dropper[facing=up,triggered=false]"));
+        assertEquals(6, BoxSlots.inside("minecraft:chiseled_bookshelf[facing=north]"));
+        assertEquals(5, BoxSlots.inside("minecraft:hopper"));
+        assertEquals(3, BoxSlots.inside("minecraft:smoker"));
+        assertEquals(3, BoxSlots.inside("minecraft:oak_shelf[facing=north]"));
+        assertEquals(1, BoxSlots.inside("minecraft:lectern"));
+        assertEquals(0, BoxSlots.inside("minecraft:bookshelf"));
+        assertEquals(0, BoxSlots.inside(null));
+    }
+
+    @Test
     void otherHalfIsWhereTheChestJoinsAndOnlyWhenThatHalfAnswers() {
         Cell at = new Cell(0, 64, 0);
         Map<Cell, String> world = new HashMap<>();

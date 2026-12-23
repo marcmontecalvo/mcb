@@ -8,8 +8,10 @@ import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.combat.Profiles;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 
+import java.util.List;
 import java.util.Map;
 
 /** The bridge op each body call becomes. */
@@ -25,6 +27,17 @@ public final class OpRequestTest {
         if (!made.equals(JsonParser.parseString(expected))) throw new AssertionError("expected " + expected + " got " + made);
     }
 
+    private static void refused(String fill, String reason) {
+        checks++;
+        try {
+            BodyFill.slots(JsonParser.parseString(fill).getAsJsonObject());
+        } catch (BodyActions.Fail fail) {
+            if (fail.getMessage().equals(reason)) return;
+            throw new AssertionError("expected " + reason + " got " + fail.getMessage());
+        }
+        throw new AssertionError("not refused: " + fill);
+    }
+
     public static void main(String[] args) {
         is(OpRequest.breakBlock(AT, null), "{\"pos\":[1,64,-2]}");
         is(OpRequest.breakBlock(AT, "iron_pickaxe"), "{\"pos\":[1,64,-2],\"tool\":\"minecraft:iron_pickaxe\"}");
@@ -37,6 +50,16 @@ public final class OpRequestTest {
         is(OpRequest.container(AT, Body.ContainerOp.DEPOSIT, Map.of()), "{\"pos\":[1,64,-2],\"action\":\"deposit\"}");
         is(OpRequest.container(AT, Body.ContainerOp.WITHDRAW, Map.of("minecraft:stone", 2, "minecraft:dirt", 5)),
                 "{\"pos\":[1,64,-2],\"action\":\"withdraw\",\"items\":[{\"item\":\"minecraft:dirt\",\"count\":5},{\"item\":\"minecraft:stone\",\"count\":2}]}");
+
+        var slots = List.of(new SlotItem(4, "minecraft:dirt", 64), new SlotItem(0, "minecraft:potion{\"minecraft:potion_contents\":{}}", 1));
+        var fill = OpRequest.fill(AT, slots);
+        is(fill, "{\"pos\":[1,64,-2],\"slots\":[{\"slot\":4,\"item\":\"minecraft:dirt\",\"count\":64},"
+                + "{\"slot\":0,\"item\":\"minecraft:potion{\\\"minecraft:potion_contents\\\":{}}\",\"count\":1}]}");
+        checks++;
+        if (!BodyFill.slots(fill).equals(slots)) throw new AssertionError("the fill op reads " + BodyFill.slots(fill));
+        is(OpRequest.fill(AT, List.of()), "{\"pos\":[1,64,-2],\"slots\":[]}"); // only a look
+        refused("{\"slots\":[{\"slot\":-1,\"item\":\"minecraft:dirt\",\"count\":1}]}", "bad_slot");
+        refused("{\"slots\":[{\"slot\":0,\"item\":\"minecraft:dirt\",\"count\":0}]}", "invalid_count");
 
         is(OpRequest.craft("minecraft:stick", 2, null), "{\"recipe\":\"minecraft:stick\",\"times\":2}");
         is(OpRequest.craft("minecraft:chest", 1, AT), "{\"recipe\":\"minecraft:chest\",\"times\":1,\"table\":[1,64,-2]}");

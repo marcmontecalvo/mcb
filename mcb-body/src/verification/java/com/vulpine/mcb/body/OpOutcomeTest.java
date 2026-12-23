@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.EscapeReport;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceState;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 
 import java.util.ArrayList;
@@ -63,6 +64,17 @@ public final class OpOutcomeTest {
         check(settle("break_failed", Map.of("reason", "no_line_of_sight")).blocker().isEmpty(), "none named: no blocker");
         check(settle("break_failed", Map.of("reason", "no_line_of_sight", "blocker", List.of(1, 2))).blocker().isEmpty(),
                 "a malformed blocker is none");
+
+        // A fill says slot by slot what the block holds, also when one slot could not be filled.
+        var inside = List.of(Map.of("slot", 3, "item", "minecraft:dirt", "count", 5),
+                Map.of("slot", 0, "item", "minecraft:potion", "count", 1, "data", "{\"a\":1}"), Map.of("item", "minecraft:junk", "count", 1));
+        var held = List.of(new SlotItem(3, "minecraft:dirt", 5), new SlotItem(0, "minecraft:potion{\"a\":1}", 1));
+        var filled = settle("fill_done", Map.of("inside", inside));
+        check(filled.status() == Action.Status.DONE && filled.inside().equals(Optional.of(held)), "a fill's slots: " + filled.inside());
+        var partly = settle("fill_failed", Map.of("reason", "missing_item", "inside", inside));
+        check(partly.reason().equals("missing_item") && partly.inside().equals(Optional.of(held)), "a failed fill still says what is in");
+        check(settle("fill_done", Map.of("inside", List.of())).inside().equals(Optional.of(List.of())), "an empty block was seen to be empty");
+        check(settle("fill_failed", Map.of("reason", "cannot_open")).inside().isEmpty(), "a block that did not open was not seen into");
 
         var wrong = new LinkedHashMap<String, Object>();
         wrong.put("reason", "placed_wrong");

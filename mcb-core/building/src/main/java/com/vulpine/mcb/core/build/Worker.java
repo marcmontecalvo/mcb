@@ -986,6 +986,10 @@ final class Worker implements Route {
                 op = "useBlock";
                 action = body.useBlock(t.cell(), t.item());
             }
+            case FILL -> {
+                op = "fill";
+                action = body.fill(t.cell(), t.slots());
+            }
         }
         stats.state = "working";
         if (action.status().terminal()) settle(tick); // place, use: settled on the tick they are made

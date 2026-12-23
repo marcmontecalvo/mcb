@@ -1,8 +1,10 @@
 package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -17,17 +19,30 @@ import java.util.Map;
  * @param reachOnly Python's layer rule: allowed only to a worker that reaches the cell from where it
  *                  stands, with nothing pending below it in its column
  * @param permanent a SCAFFOLD that stays (dirt filling water under a block), never taken back in cleanup
+ * @param slots     what goes into the slots of the container in the cell (FILL); empty when a body is only to look
  */
 public record BuildTask(Kind kind, Cell cell, String state, String item, Map<String, Integer> cost, Zone zone,
                         boolean reachOnly, int baseRank, boolean structure, boolean detail, boolean door,
-                        boolean permanent) {
-    public enum Kind { BREAK, PLACE, USE, SCAFFOLD }
+                        boolean permanent, List<SlotItem> slots) {
+    public enum Kind { BREAK, PLACE, USE, SCAFFOLD, FILL }
+
+    /** Any task but a FILL. */
+    public BuildTask(Kind kind, Cell cell, String state, String item, Map<String, Integer> cost, Zone zone,
+                     boolean reachOnly, int baseRank, boolean structure, boolean detail, boolean door, boolean permanent) {
+        this(kind, cell, state, item, cost, zone, reachOnly, baseRank, structure, detail, door, permanent, List.of());
+    }
+
+    /** Items go into the container in the cell: a detail, done when the structure stands. */
+    public static BuildTask fill(Cell cell, List<SlotItem> slots, Zone zone, int baseRank) {
+        return new BuildTask(Kind.FILL, cell, null, null, SlotItem.cost(slots), zone, false, baseRank, false, true, false, false, slots);
+    }
 
     /** The empty bucket: what a pour leaves in hand, and what fetches the next one from a source. */
     public static final String BUCKET = "minecraft:bucket";
 
     public BuildTask {
         cost = Map.copyOf(cost);
+        slots = List.copyOf(slots);
     }
 
     /** A bucket is used: a full one is poured into the cell, an empty one is filled from it. */

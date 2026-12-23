@@ -1,6 +1,8 @@
 package com.vulpine.mcb.core.body;
 
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -100,6 +102,16 @@ public interface Body {
 
     /** {@code items} is what to move (empty for PEEK); the settled action's items() is the contents after, by item key. */
     Action container(Cell c, ContainerOp op, Map<String, Integer> items);
+
+    /**
+     * Puts each of these into its own slot of the block, topping up what is there already and taking out what does not
+     * belong in one of them. Any block a hand puts items into: a chest, hopper or furnace by its menu, a chiseled
+     * bookshelf, lectern or jukebox by a click. With no slots it only looks. The settled action's
+     * {@link Action#inside()} is what the block holds after, also when it failed part way.
+     */
+    default Action fill(Cell c, List<SlotItem> slots) {
+        return ActionHandle.failed("not_supported", "this body fills no slots");
+    }
 
     /** One visit to a furnace-like block; the settled action's furnace() is what it holds after. */
     Action furnace(Cell c, FurnaceOrder order);
