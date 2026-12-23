@@ -141,6 +141,7 @@ final class NaturalRun {
         try {
             dispatcher.execute("gamerule minecraft:spawn_mobs " + mobs, server.createCommandSourceStack());
         } catch (Exception error) { throw new IllegalStateException("spawn_mobs_rule:" + error.getMessage(), error); }
+        server.updateMobSpawningFlags();  // the game does so for spawn_monsters only: else monsters wait for a restart
         var area = routeArea();
         server.overworld().getEntitiesOfClass(Mob.class, area, m -> m instanceof Enemy).forEach(Mob::discard);
         server.overworld().getEntitiesOfClass(ItemEntity.class, area).forEach(ItemEntity::discard);

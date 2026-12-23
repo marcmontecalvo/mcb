@@ -240,6 +240,7 @@ final class BodyTrial {
         operate(server, "natural_spawns", name);
         String now = server.getGameRules().get(net.minecraft.world.level.gamerules.GameRules.SPAWN_MOBS) ? "on" : "off";
         if (!now.equals(name)) throw new BodyActions.Fail("natural_spawns_not_set");
+        server.updateMobSpawningFlags();  // the game does so for spawn_monsters only: else monsters wait for a restart
         return now;
     }
 
