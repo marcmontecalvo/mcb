@@ -87,6 +87,13 @@ final class Supplies {
     private List<Object> key;
     /** How long after the chests were last read they are looked into again: doubles with each look that found nothing new. */
     private long lookInterval = LOOK_AGAIN;
+    /** The job's first tick: what a chest held before that is hearsay. */
+    private long began;
+
+    /** The job starts at {@code tick}. */
+    void begins(long tick) {
+        began = tick;
+    }
     /** What the chests held when the interval was last set (with every chest read), or null. */
     private Map<String, Integer> lookStored;
 
@@ -443,15 +450,18 @@ final class Supplies {
     }
 
     /**
-     * The chests a waiting body may look into again: every read one it can get to, once the last of them was read
-     * {@link #lookInterval} ago, and none before. Looked into together: one after another every 200 ticks kept the crew
-     * walking to empty chests.
+     * The chests a waiting body may look into again: at once those last read before the job began (the crew remembers
+     * them from another day, and who has filled them since is not known), else every read one it can get to, once the
+     * last of them was read {@link #lookInterval} ago, and none before. Looked into together: one after another every
+     * 200 ticks kept the crew walking to empty chests.
      */
     List<Cell> old(long tick) {
         restartLooks();
         List<Cell> unreachable = unreachableChests();
         List<CrewStock.Container> read = crew.ledger().containers().stream()
             .filter(c -> c.known() && !unreachable.contains(c.cell())).toList();
+        List<Cell> remembered = read.stream().filter(c -> c.seenTick() < began).map(CrewStock.Container::cell).toList();
+        if (!remembered.isEmpty()) return remembered;
         long last = read.stream().mapToLong(CrewStock.Container::seenTick).max().orElse(Long.MAX_VALUE);
         if (read.isEmpty() || tick - last < lookInterval) return List.of();
         return read.stream().map(CrewStock.Container::cell).toList();

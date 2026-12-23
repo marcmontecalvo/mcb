@@ -365,6 +365,7 @@ public final class BuildJob implements Job {
         crew.waits.lift();
         if (firstTick < 0) {
             firstTick = tick;
+            crew.supplies.begins(tick);
             // what an earlier phase of the build left cooking is this job's to collect
             ctx.ledger().furnaces().inherit(tick);
         }

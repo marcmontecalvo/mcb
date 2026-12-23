@@ -54,8 +54,8 @@ In order:
 4. The runs, creative with one to five bodies and survival with the materials carried in: [#105](https://github.com/marcmontecalvo/mcb/issues/105).
    Open question for Marc: is the dome's terrain built block by block, or is the dome set on
    matching ground?
-5. Then what makes them come out as drawn: container contents, signs, banners, books and pots
-   [#106](https://github.com/marcmontecalvo/mcb/issues/106); portals, fire and candles
+5. Then what makes them come out as drawn: ~~container contents, signs, banners, books and pots~~, done December 23
+   ([#106](https://github.com/marcmontecalvo/mcb/issues/106)); portals, fire and candles
    [#107](https://github.com/marcmontecalvo/mcb/issues/107); grown blocks
    [#108](https://github.com/marcmontecalvo/mcb/issues/108); frames, stands, paintings and carts
    [#109](https://github.com/marcmontecalvo/mcb/issues/109); animals and golems
