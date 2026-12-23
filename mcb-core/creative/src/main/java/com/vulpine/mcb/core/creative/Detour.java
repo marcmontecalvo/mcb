@@ -35,14 +35,17 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
     /** Cells past the body and the target that a dig may go round by. */
     private static final int ROUND = 4;
 
-    /** Filler from a cell in the open to the nearest block something can be placed against, straight down first. */
-    static Optional<Detour> chain(ReachWorld world, Cell cell) {
+    /**
+     * Filler from the nearest block something can be placed against to a side of the cell where {@code state} can be
+     * placed against it, straight down first.
+     */
+    static Optional<Detour> chain(ReachWorld world, Cell cell, String state) {
         Map<Cell, Cell> from = new HashMap<>();
         Deque<Cell> open = new ArrayDeque<>(List.of(cell));
         from.put(cell, cell);
         while (!open.isEmpty() && from.size() < MAX_CELLS) {
             Cell at = open.poll();
-            if (!at.equals(cell) && held(world, at)) {
+            if (!at.equals(cell) && held(world, at, FILLER)) {
                 LinkedHashMap<Cell, String> cells = new LinkedHashMap<>();
                 List<Cell> way = new ArrayList<>();
                 for (Cell c = at; !c.equals(cell); c = from.get(c)) {
@@ -54,25 +57,21 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
             }
             for (Face face : List.of(Face.DOWN, Face.NORTH, Face.SOUTH, Face.WEST, Face.EAST, Face.UP)) {
                 Cell next = face.step(at);
-                String state = world.state(next);
-                if (state != null && world.blocks().replaceable(state) && from.putIfAbsent(next, at) == null) {
-                    open.add(next);
+                String there = world.state(next);
+                if (there == null || !world.blocks().replaceable(there) || from.containsKey(next)
+                        || at.equals(cell) && !held(world.with(Map.of(next, FILLER)), cell, state)) {
+                    continue;
                 }
+                from.put(next, at);
+                open.add(next);
             }
         }
         return Optional.empty();
     }
 
-    /** Whether a block beside the cell can be clicked to place one in it. */
-    static boolean held(ReachWorld world, Cell cell) {
-        for (Face face : Face.values()) {
-            Cell next = face.step(cell);
-            String state = world.state(next);
-            if (state != null && !world.blocks().replaceable(state) && !world.collision(next).isEmpty()) {
-                return true;
-            }
-        }
-        return false;
+    /** Whether a block beside the cell can be clicked to place this state in it. */
+    static boolean held(ReachWorld world, Cell cell, String state) {
+        return !new ReachCheck(world).holders(cell, state).isEmpty();
     }
 
     private record Node(Cell at, double cost, Node from, List<Cell> cleared) {

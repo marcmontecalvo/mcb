@@ -84,6 +84,41 @@ final class PlaceSearch {
         return outcome(scan, unknown[0]);
     }
 
+    /** See {@link ReachCheck#holders}. */
+    List<Cell> holders(Cell target, String state) {
+        String occupant = world.state(target);
+        if (occupant == null || !world.blocks().replaceable(occupant)) return List.of();
+        BlockState wanted = BlockState.parse(state);
+        boolean scaffolding = wanted.name().equals(ItemIds.SCAFFOLDING);
+        ReachWorld sight = world.blocks().sweptOnPlace(occupant) ? world.with(Map.of(target, AIR)) : world;
+        List<Source> sources = sources(sight, target, scaffolding, Set.of(), new boolean[1]);
+        if (takesClicks(sight, target, state)) sources.add(new Source(target, List.of(Face.values())));
+        boolean[] sneaks = scaffolding || ClickRules.freeHanging(wanted) ? new boolean[] {true, false} : new boolean[] {true};
+        Accept accepts = (source, face, hit, sneak) -> lands(sight, source, face, sneak, scaffolding, target)
+            && ClickRules.makes(state, face, hit.y() - target.y(), sneak);
+        return sources.stream().filter(source -> holds(sight, source, scaffolding, sneaks, accepts))
+            .map(Source::cell).distinct().toList();
+    }
+
+    private static boolean holds(ReachWorld sight, Source source, boolean holding, boolean[] sneaks, Accept accepts) {
+        Cell at = source.cell();
+        for (Box3 box : sight.outline(at, holding)) {
+            // On a side only how high the click lands matters, so both ends of the block's own face stand for all of it.
+            for (double y : new double[] {box.minY() + EDGE, box.maxY() - EDGE}) {
+                Vec point = new Vec(at.x() + 0.5, at.y() + y, at.z() + 0.5);
+                for (Face face : source.faces()) {
+                    for (boolean sneak : sneaks) {
+                        if (accepts.test(source, face, point, sneak)) return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    /** Just inside the end of a face. */
+    private static final double EDGE = 0.01;
+
     /** A source fills 8/9 of its cell. */
     private static final double SURFACE = 8 / 9.0;
 

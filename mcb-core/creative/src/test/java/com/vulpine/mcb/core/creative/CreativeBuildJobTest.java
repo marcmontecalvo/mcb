@@ -128,6 +128,25 @@ class CreativeBuildJobTest {
         assertEquals(AIR, world.state(new Cell(3, 1, 3)));
     }
 
+    /** Each is only made by a click on the other, so one goes in against filler. */
+    @Test
+    void twoHoppersThatFaceEachOther() {
+        want(Box.of(new Cell(3, 4, 3), new Cell(4, 4, 3)), STONE);
+        want(3, 3, 3, "minecraft:hopper[enabled=true,facing=east]");
+        want(4, 3, 3, "minecraft:hopper[enabled=true,facing=west]");
+        build(600);
+    }
+
+    /** Beside a top slab only the top half goes in first; the lantern waits for the whole slab. */
+    @Test
+    void aDoubleSlabBesideTopSlabsWithALanternUnderIt() {
+        world.fill(Box.of(new Cell(3, 1, 3), new Cell(3, 4, 3)), STONE);
+        want(4, 4, 3, "minecraft:birch_slab[type=top,waterlogged=false]");
+        want(5, 4, 3, "minecraft:birch_slab[type=double,waterlogged=false]");
+        want(5, 3, 3, "minecraft:lantern[hanging=true,waterlogged=false]");
+        build(600);
+    }
+
     @Test
     void aMissingBlockSealedInsideFinishedWallsIsReached() {
         world.fill(Box.of(new Cell(0, 1, 0), new Cell(6, 7, 6)), STONE);

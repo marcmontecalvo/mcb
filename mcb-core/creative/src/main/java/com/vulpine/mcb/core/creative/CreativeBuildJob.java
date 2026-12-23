@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldChanges;
@@ -462,7 +463,7 @@ public final class CreativeBuildJob implements Job {
         final Map<Cell, Exits> after = new HashMap<>();
 
         boolean from(Cell cell, Vec eye, Cell stand) {
-            Step step = pending.get(cell);
+            Step step = todo(cell);
             if (step.kind() == Step.Kind.PLACE) {
                 if (ReachCheck.crowded(worker.body.pose(), cell)
                         || Step.other(cell, step.what())
@@ -474,7 +475,7 @@ public final class CreativeBuildJob implements Job {
         }
 
         boolean at(Cell cell, Cell stand) {
-            Step step = pending.get(cell);
+            Step step = todo(cell);
             return !refusedAt(cell, stand) && hands.can(step, cell, stand) && leavesOut(step, cell, stand);
         }
 
@@ -544,7 +545,7 @@ public final class CreativeBuildJob implements Job {
             giveUp(cell, "will_not_stay");
             return;
         }
-        Step step = pending.get(cell);
+        Step step = todo(cell);
         Body body = worker.body;
         Action action = switch (step.kind()) {
             case BREAK -> body.breakBlock(cell);
@@ -554,9 +555,25 @@ public final class CreativeBuildJob implements Job {
         act = new Act(cell, step, stand, action);
     }
 
+    /** The step for a cell with the blocks round it: a double slab with only top slabs beside it starts with its top half. */
+    private Step todo(Cell cell) {
+        Step step = pending.get(cell);
+        if (step.kind() != Step.Kind.PLACE) {
+            return step;
+        }
+        BlockState half = BlockState.parse(step.what());
+        if (!half.name().endsWith("_slab") || !"bottom".equals(half.property("type"))
+                || !"double".equals(BlockState.parse(wanted(cell)).property("type"))
+                || Detour.held(world, cell, step.what())) {
+            return step;
+        }
+        String top = half.with("type", "top").toString();
+        return Detour.held(world, cell, top) ? new Step(Step.Kind.PLACE, top) : step;
+    }
+
     /** Why a cell cannot be worked yet wherever the body is; null when it can. */
     private String waitsFor(Cell cell) {
-        Step step = pending.get(cell);
+        Step step = todo(cell);
         if (step.kind() == Step.Kind.WAIT) {
             return "other_half";
         }
@@ -577,7 +594,7 @@ public final class CreativeBuildJob implements Job {
         }
         String have = view.state(cell);
         boolean second = have != null && !table.replaceable(have);
-        return second || Detour.held(world, cell) ? null : "nothing_beside";
+        return second || Detour.held(world, cell, step.what()) ? null : "nothing_beside";
     }
 
     private boolean stands(Cell cell) {
@@ -600,8 +617,8 @@ public final class CreativeBuildJob implements Job {
             Aid aid = waits == null ? Aid.DIG : Aid.CHAIN;
             if (aided.computeIfAbsent(cell, c -> new HashSet<>()).add(aid)) {
                 Optional<Detour> way = aid == Aid.CHAIN
-                        ? Detour.chain(world, cell)
-                        : Detour.dig(world, worker.body.pose().cell(), cell, pending.get(cell));
+                        ? Detour.chain(world, cell, todo(cell).what())
+                        : Detour.dig(world, worker.body.pose().cell(), cell, todo(cell));
                 if (way.isPresent()) {
                     take(cell, way.get());
                     return;
