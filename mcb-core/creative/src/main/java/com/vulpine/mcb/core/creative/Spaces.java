@@ -445,6 +445,39 @@ final class Spaces {
         return Optional.empty();
     }
 
+    /** The nearest place in the open round a cell, at most {@code far} sections away; null when all is shut there. */
+    Cell nearestOpen(Cell cell, int far) {
+        Cell section = sectionOf(cell);
+        Cell best = null;
+        for (int ring = 0; ring <= far; ring++) {
+            boolean last = best != null; // a cell of the next ring can still be nearer than one in the corner of this
+            for (Cell at : Box.of(section, section).grow(ring)) {
+                int off = Math.max(Math.abs(at.x() - section.x()), Math.max(Math.abs(at.y() - section.y()), Math.abs(at.z() - section.z())));
+                if (off != ring) {
+                    continue;
+                }
+                byte[] parts = section(at).parts;
+                for (int i = 0; i < CELLS; i++) {
+                    if (parts[i] == 0) {
+                        continue;
+                    }
+                    Cell c = new Cell(at.x() * SIZE + (i & 7), at.y() * SIZE + (i >> 6), at.z() * SIZE + (i >> 3 & 7));
+                    if ((best == null || steps(c, cell) < steps(best, cell)) && open(c)) {
+                        best = c;
+                    }
+                }
+            }
+            if (last) {
+                break;
+            }
+        }
+        return best;
+    }
+
+    static int steps(Cell a, Cell b) {
+        return Math.abs(a.x() - b.x()) + Math.abs(a.y() - b.y()) + Math.abs(a.z() - b.z());
+    }
+
     /** The section a cell is in and all that touch it. */
     static List<Cell> around(Cell cell) {
         Cell section = sectionOf(cell);

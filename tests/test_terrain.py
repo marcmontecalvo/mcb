@@ -175,6 +175,20 @@ def test_a_tree_on_a_knoll_goes_with_it():
     assert {(19, 8, 2), (19, 9, 2), (19, 10, 2), (19, 11, 2), (18, 11, 2)} <= gone
 
 
+def test_sand_that_something_stands_on_keeps_what_it_lies_on():
+    """It would fall over the ground that was left out."""
+    sand = "minecraft:sand"
+
+    def beach(x, y, z):
+        if (x, y, z) == (19, 9, 2):
+            return CHEST
+        return sand if 17 <= x and z <= 5 and 7 <= y <= 8 else hill(x, y, z)
+
+    gone = left(made(HILL.size, beach))
+    assert not {(19, 9, 2), (19, 8, 2), (19, 7, 2), (19, 6, 2)} & gone
+    assert {(18, 8, 2), (18, 7, 2), (19, 5, 2)} <= gone
+
+
 def test_the_leaves_of_a_tree_past_the_edge_go():
     crown = made(
         (22, 13, 22),

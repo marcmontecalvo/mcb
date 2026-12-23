@@ -47,7 +47,7 @@ In order:
    ([#104](https://github.com/marcmontecalvo/mcb/issues/104)). All three start a job in 512 MB.
 4. The runs, creative with up to ten bodies (the mansion is done: ten bodies, 19:13, every block right) and survival with the materials carried in: [#105](https://github.com/marcmontecalvo/mcb/issues/105).
    The dome is built without its hill (Marc, December 23: the base is the goal, plain terrain is not worth the time):
-   `dome-base-only.build.json`, 206,278 blocks, origin 14 below the top ground block, on ground at least 15 deep.
+   `dome-base-only.build.json`, 206,317 blocks, origin 14 below the top ground block, on ground at least 15 deep.
    `dome-base.build.json` still has the hill, for matching or for building it too.
 5. Then what makes them come out as drawn: ~~container contents, signs, banners, books and pots~~, done December 23
    ([#106](https://github.com/marcmontecalvo/mcb/issues/106)); ~~portals, fire and candles

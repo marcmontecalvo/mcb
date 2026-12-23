@@ -25,6 +25,7 @@ _ROCK = {
 _SOIL = {
     *("dirt", "grass_block", "coarse_dirt", "rooted_dirt", "podzol", "mycelium", "mud"),
 }
+_FALLS = {"sand", "red_sand", "gravel"}
 _COVER = {
     *("short_grass", "tall_grass", "fern", "large_fern", "dead_bush", "bush", "snow"),
     *("dandelion", "poppy", "blue_orchid", "allium", "azure_bluet", "oxeye_daisy"),
@@ -51,6 +52,8 @@ def _kind(state: str) -> str:
         return "w"
     if name in _SOIL:
         return "s"
+    if name in _FALLS:
+        return "f"
     if name in _ROCK or name.endswith("_ore"):
         return "g"
     if name.endswith(("_log", "_leaves")) and not name.startswith("stripped_"):
@@ -77,7 +80,7 @@ class _Box:
         self.steps = (1, self.row, self.layer)
 
     def where(self, *kinds) -> int:
-        table = str.maketrans({k: "1" if k in kinds else "0" for k in "awgsclbot"})
+        table = str.maketrans({k: "1" if k in kinds else "0" for k in "awgfsclbot"})
         return int(self.text.translate(table), 2)
 
     def grow(self, cells: int) -> int:
@@ -158,7 +161,7 @@ def left_out(schem) -> tuple[str, int] | None:
     that something built stands on stays, so nothing is left hanging.
     """
     box = _Box(schem.size, schem.cells, [_kind(s) for s in schem.palette])
-    rock, rim = box.where("g", "s"), box.where("o")
+    rock, rim = box.where("g", "f", "s"), box.where("o")
     built, wood = box.where("b"), box.where("l")
     # cells with something of their own in them (a named chest) are never ground
     core = box.shrink(rock | rim)
@@ -201,6 +204,13 @@ def left_out(schem) -> tuple[str, int] | None:
     out |= rock & box.below(surface) & ~box.grow(box.grow(built) | kept)
     soil = box.where("s") & ~out
     out |= soil & over & ~box.flood(box.grow(built) & soil, soil)
+    # sand that stays needs what it lies on, down to something that does not fall
+    falls = box.where("f")
+    held = falls & over & ~out
+    while held:
+        held = box.down(held) & over & out
+        out &= ~held
+        held &= falls
     cover = box.where("c")
     for _ in range(2):  # tall grass is two high
         out |= cover & box.up(out)

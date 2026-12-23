@@ -38,7 +38,7 @@ There are no roles, and nothing about the split is saved: it is worked out from 
 - **Sharing the work.** Each layer is cut into compact pieces of equal size, one for each body, and cut again as the work
   goes on. A body works its piece of the next three layers, then helps with what is left of the others' pieces.
 - **A wide site** (over 40 blocks long) is built in plots of 16 by 16 instead. A body takes the nearest free plot and builds it
-  from the ground up, so it does not cross the site for every layer.
+  from the ground up, so it does not cross the site for every layer. When none is free, it helps in the one with the most left.
 - **The whole site stays loaded** (`JobContext.hold`, `SiteChunks`), however far the bodies are from it. A chunk that comes in late is
   read then. The site is let go a minute after the job ends.
 - **Not touching.** A body owns the air it is in and the next blocks of its flight. No other body gets a stretch that
