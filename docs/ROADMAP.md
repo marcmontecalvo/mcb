@@ -13,8 +13,8 @@ Issues live at `https://github.com/marcmontecalvo/mcb/issues/<number>`.
    lab comparison features.
 2. **Java port.** Logic moves into the mod when it is touched, and the Python copy goes in the
    same change. What is left, in order, is in
-   [migration/PLAN_2026-12-19.md](migration/PLAN_2026-12-19.md): one Java LLM client, then the
-   talker, `llm_chat` and the coordinator.
+   [migration/PLAN_2026-12-19.md](migration/PLAN_2026-12-19.md): the team
+   coordinator and its `llm_chat` ([#126](https://github.com/marcmontecalvo/mcb/issues/126)), on the Java model client chat has.
 3. **Combat.** The mob ladder up to the bosses, one body and then several.
 
 ## Building

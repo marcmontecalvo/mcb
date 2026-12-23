@@ -1059,7 +1059,7 @@ Bench ticks / cancelled walks: site_3 793/8 → 803/5, structure_3 4360/10 → 4
 - **Python is a forwarder.** `companion_session.py` and `companion_host.py` shrank to forwarding intents, relaying the
   job's progress and reading the mod's respawn events. `companion_jobs.py` builds each intent's `job_start` payload.
   `companion_gear.py`, `companion_java.py`, the state and defence files and `bridge.cancel_check` are deleted.
-  `silence_watch.py` stays: it is a diagnostic of the Python process and decides nothing about a body.
+  `silence_watch.py` stayed until December 23 (#141): a diagnostic of the Python process that decided nothing about a body.
 - **Wire.** `spawn` carries `spawn_point` (cell, optional) and `defense` and no `position`. `job_start` takes
   `when:"queue"` (an intent's `when:"next"`) or `replace:true` (`now`). New bridge events: `body_respawned {position,
   death?, text}`, `companion_respawn_failed {reason}`, `body_dressed {put_on, worn, armor}`, `body_dress_failed
@@ -1702,3 +1702,15 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   recessed step of a stair counted as something to place against. What failed is now tried once more at the end: the live run's last block needed it.
 - **Tests.** `CrewTest`, `CreativeBuildJobTest`, `TurfTest`, `HalvesTest`, `ReachCheckPlaceTest`, `JobHubKindsTest`, `test_jobs_client.py`; `:creative:crewBench`.
 - **Not done.** The survival builder does not hold its site's chunks, accept covered grass or mend door halves.
+
+## The bots chat from the mod (December 23, #141)
+
+- **What it does.** What the Python talker did: a named or engaged bot answers, a stop word stops at once, the model works through the
+  intents as tools with the speaker's permissions, group calls are answered in turn, a job from chat is reported when it ends. How:
+  [COMPANION.md](COMPANION.md#chat).
+- **Where.** `mcb-core/chat` (`ChatDesk`, `Talker`, `OpenAiChat`, no Minecraft types, no threads), mcb-body `ServerChat` and
+  `HttpChatModel`, and the host's half `companion_chat.py`. Wire: `POST /chat` and the events `chat_tool`, `chat_turn`, `bot_said`.
+- **Deleted.** `companion_talker.py`, the fleet's routing and hand-off between talkers, and the log of when the Python process sent the
+  body nothing (`silence_watch.py`, `silence_gaps.py`, the digest's `silences`). `llm_chat.py` stays for the coordinator (#126).
+- **Tests.** `ChatDeskTest`, `ChatWordsTest`, `OpenAiChatTest`, `JobNewsTest`, `ServerChatTest`, `HttpChatModelTest`, `tests/test_companion_chat.py`.
+- **Live.** CHATLIVE
