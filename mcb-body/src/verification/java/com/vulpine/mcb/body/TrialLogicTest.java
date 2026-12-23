@@ -201,6 +201,12 @@ public final class TrialLogicTest {
         check(TrialLogic.dragonStep(false, true, TrialLogic.DRAGON_LOAD_TICKS - 1, false).equals("wait"), "it may still be loading");
         check(TrialLogic.dragonStep(false, true, TrialLogic.DRAGON_LOAD_TICKS, false).equals("respawn"), "a killed dragon is called back");
         check(TrialLogic.dragonStep(false, true, 9999, true).equals("wait"), "the call is made once");
+        // the call takes one crystal on each side of the exit portal: a second one on a side outlives the call
+        check(TrialLogic.emptyRims(java.util.List.of()).size() == 4, "an empty portal takes four crystals");
+        var left = TrialLogic.emptyRims(java.util.List.of(new double[]{3.5, .5}, new double[]{12.5, -39.5}));
+        check(left.size() == 3 && left.stream().noneMatch(side -> side[0] == 3), "a side that has its crystal gets no second one");
+        check(TrialLogic.onRim(3.5, .5) && TrialLogic.onRim(.5, -2.5), "the portal's own crystals");
+        check(!TrialLogic.onRim(12.5, -39.5) && !TrialLogic.onRim(.5, .5), "a pillar's crystal is not the portal's");
         // the pillars stand every 36 degrees at 42 blocks: the body arrives between two of them, on the outermost ground
         var spot = TrialLogic.islandSpot((x, z) -> Math.hypot(x, z) < 50 ? 60 : -64);
         check(spot != null && spot[1] == 60 && Math.hypot(spot[0], spot[2]) > 47 && Math.hypot(spot[0], spot[2]) < 50, "the island's edge");

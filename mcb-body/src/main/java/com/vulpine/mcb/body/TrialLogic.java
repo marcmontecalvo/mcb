@@ -82,6 +82,27 @@ final class TrialLogic {
         return killedBefore && !called ? "respawn" : "wait";
     }
 
+    /** The blocks from the middle of the exit portal to the four crystals that call the dragon back. */
+    private static final int[][] RIMS = {{3, 0}, {-3, 0}, {0, 3}, {0, -3}};
+
+    /**
+     * The sides of the exit portal still without a crystal, given where the End's crystals stand (x, z): the call uses
+     * up one a side, so a second one there would outlive it and stand beside the fight.
+     */
+    static List<int[]> emptyRims(List<double[]> crystals) {
+        return java.util.Arrays.stream(RIMS)
+                .filter(side -> crystals.stream().noneMatch(at -> onSide(side, at[0], at[1]))).toList();
+    }
+
+    /** Whether a crystal at (x, z) is one of the exit portal's, not a pillar's. */
+    static boolean onRim(double x, double z) {
+        return java.util.Arrays.stream(RIMS).anyMatch(side -> onSide(side, x, z));
+    }
+
+    private static boolean onSide(int[] side, double x, double z) {
+        return Math.abs(x - side[0] - .5) < 1 && Math.abs(z - side[1] - .5) < 1;
+    }
+
     private static final int ISLAND_FAR = 64, ISLAND_NEAR = 44, ISLAND_LOW = 30;
 
     /**

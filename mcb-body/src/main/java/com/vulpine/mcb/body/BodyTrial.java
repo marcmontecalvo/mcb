@@ -347,7 +347,7 @@ final class BodyTrial {
      * The dragon's fight: the End's own island, pillars, crystals, endermen and dragon; nothing is built. Asked again
      * until {@code ready}: the first call takes the body there, later ones wait for the dragon, calling a killed one
      * back the game's way (four crystals on the portal). A ready island is made whole once per visit (dragon at full
-     * health, a crystal on every pillar), unless another player is already fighting there.
+     * health, a crystal on every pillar and none on the portal), unless another player is already fighting there.
      */
     private static Map<String, Object> dragonScene(MinecraftServer server, ServerPlayer player) {
         var end = server.getLevel(Level.END);
@@ -369,6 +369,7 @@ final class BodyTrial {
             boolean shared = end.players().stream().anyMatch(other -> other != player && other.isAlive() && !other.isSpectator());
             if (!shared) {
                 dragon.setHealth(dragon.getMaxHealth());
+                clearPortal(end);
                 restockPillars(end);
             }
             heal(player);
@@ -379,7 +380,7 @@ final class BodyTrial {
         out.put("ready", ready);
         out.put("step", step);
         out.put("difficulty", server.getWorldData().getDifficulty().getSerializedName());
-        out.put("crystals", end.getEntities(net.minecraft.world.entity.EntityTypes.END_CRYSTAL, Entity::isAlive).size());
+        out.put("crystals", crystals(end).size());
         if (dragon != null) out.put("summoned", List.of(Map.of("type", "minecraft:ender_dragon",
                 "uuid", dragon.getUUID().toString(), "health", dragon.getHealth(),
                 "at", List.of(dragon.getBlockX(), dragon.getBlockY(), dragon.getBlockZ()))));
@@ -410,11 +411,21 @@ final class BodyTrial {
     private static void callDragon(net.minecraft.server.level.ServerLevel end) {
         end.getChunk(0, 0);
         int y = end.getHeight(Heightmap.Types.MOTION_BLOCKING, 3, 0);
-        for (int[] side : new int[][]{{3, 0}, {-3, 0}, {0, 3}, {0, -3}}) {
+        for (int[] side : TrialLogic.emptyRims(crystals(end).stream().map(old -> new double[]{old.getX(), old.getZ()}).toList())) {
             var crystal = new net.minecraft.world.entity.boss.enderdragon.EndCrystal(end, side[0] + .5, y, side[1] + .5);
             crystal.setShowBottom(false);
             end.addFreshEntity(crystal);
         }
+    }
+
+    private static List<? extends net.minecraft.world.entity.boss.enderdragon.EndCrystal> crystals(net.minecraft.server.level.ServerLevel end) {
+        return end.getEntities(net.minecraft.world.entity.EntityTypes.END_CRYSTAL, Entity::isAlive);
+    }
+
+    /** Takes away portal crystals an earlier call left over: a player's call uses all four up. */
+    private static void clearPortal(net.minecraft.server.level.ServerLevel end) {
+        end.getChunk(0, 0);
+        for (var crystal : crystals(end)) if (TrialLogic.onRim(crystal.getX(), crystal.getZ())) crystal.discard();
     }
 
     private static void restockPillars(net.minecraft.server.level.ServerLevel end) {
