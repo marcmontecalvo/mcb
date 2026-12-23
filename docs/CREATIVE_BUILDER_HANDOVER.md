@@ -47,6 +47,31 @@ Status: all written. `:creative:test` has 78 tests and 1 is red: `HouseTest.theL
 - Search time on the server's main thread.
 - Hanging lanterns in houses each needing a dig.
 
+## Moving to Caine (2026-12-23)
+
+- The branch is on GitHub. Nothing is merged and there is no pull request.
+- No code has changed since 1624184b, only this note and two helper scripts. The next step is
+  still number 1 above; nothing about the 6 cells has been diagnosed.
+- Ideas for them, not checked: each hopper may need the other one there to click on, so one of them
+  may need temporary filler; the double slab may have no neighbour to be placed against.
+- The `creative` server instance (game 25582, bridge 8802, lab 8901, supervisor 9002) is on the
+  MacBook only and holds old mods from 77c2ff02. Caine needs its own: set `MCLAB_INSTANCE=creative`
+  for every mclab command and script, and see "Several servers at once" in `LAB_OPERATIONS.md`.
+  Never touch the default `lab` server. The instance's java command line and `supervisor.json`
+  contain tokens: don't print them.
+- Offline tests: in `mcb-core`, `gradlew :creative:test --continue --dependency-verification lenient`,
+  then `scripts/analysis/failed_java_tests.py creative`. `HouseTest` prints a `HOUSE` line per house.
+- Live run (step 4), from the repo root:
+  `uv run --locked python scripts/run-build.py --start -24 64 56 --seed 31415926 --build
+  tests/fixtures/schematics/house-large.build.json --dx 3 --dz 2 --rotation 0 --margin 1 --bots 1
+  --creative`, watched with `scripts/analysis/watch_build.py <newest run folder> 60 3`.
+- Creative patches to remove (step 5) are in `building` (`Crew`, `Smelting`, `Supplies`,
+  `TracedBody`) and `reach` (`ScaffoldSpots`, `Batch`, `ReachWorld`, `ReachCheck`, `Spots`,
+  `HoverPlan`, `SpotSearch`), from commits 040fed66, 77c2ff02, 8bf5a0e4, 14987a0c, 8f57279e,
+  f431a48c, 0b795fc8 and probably b2ef3057, plus `CreativeLargeHouseTest` and its stage file. Check
+  first which creative uses are older than this work. Keep f1b72d3a (`run-build --creative`).
+- Not run on the current code: pytest, ruff on the whole repo, the full module tests, coverage.
+
 ## Working notes
 
 - `Face` is in `core.reach`, not `core.world`.
