@@ -1954,3 +1954,9 @@ second copy of the intents and their permission check in Java would be two place
 tool call (the host's poll), small beside the model. A stop word needs no host: the mod stops the body's jobs itself. The profiles, prompt and allowlist
 stay the host's files and are sent whole when they change, so the mod reads no config of its own and holds no key: it is told the name of
 an environment variable. A bot chats only after the host has set it up, and there is no fallback in Python.
+
+### The Atom chat model thinks a little (December 23)
+
+`atom-qwen-chat` is Qwen4-35B-A3B on vLLM at port 8000 and needs no key. It answers 400 to `enable_thinking: false`, so the
+setting is `reasoning_effort`. With `none` it claimed an action without calling the tool in 9 of 60 orders that had no tool
+calls in their history; with `low` in 0 of 60, at about the same speed. The team captain uses the same entry (12 of 12 valid plans).

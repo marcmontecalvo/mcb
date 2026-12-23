@@ -1,13 +1,13 @@
 {
   "backends": [
     {
-      "enable_thinking": false,
       "enabled": true,
-      "key_env": "ATOM_API_KEY",
       "kind": "chat",
-      "model": "qwen3.8-flash-next",
+      "model": "Qwen4-35B-A3B-OrcaRouter-NVFP4-FP8-Attn",
       "name": "atom-qwen-chat",
-      "root": "http://10.10.70.3:4000/v1"
+      "notes": "vLLM, no credential. It answers 400 to enable_thinking=false. With effort none it said it was following without calling the tool in about 1 of 6 orders; with low it never did (60 tries), just as fast.",
+      "reasoning_effort": "low",
+      "root": "http://10.10.70.3:8000/v1"
     },
     {
       "enabled": true,
@@ -19,6 +19,6 @@
       "root": "http://10.10.40.20:11434/v1"
     }
   ],
-  "notes": "Chat models for the companion's talker and the team coordinator (docs/COMPANION.md, Chat). The Atom gateway is given by its private address, 10.10.70.3, because looking up its name took 2.7 seconds. Load the ignored .env explicitly with uv run --env-file .env.",
+  "notes": "Chat models for the companion's talker and the team coordinator (docs/COMPANION.md, Chat). The Atom server is given by its private address, 10.10.70.3, because looking up its name took 2.7 seconds. Load the ignored .env explicitly with uv run --env-file .env.",
   "schema_version": 1
 }

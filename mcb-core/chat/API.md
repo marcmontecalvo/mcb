@@ -26,4 +26,5 @@ desk.tick();                                        // once a server tick
   8 s no longer holds up the next.
 - A tool that is not answered in 15 s has failed, and the model is told so. A turn has at most `rounds` rounds of tools.
 - A speaker who may not command gets the `untrusted` tools only. The host checks again when it runs one.
+- Past exchanges go back to the model whole: the question, the tools it called, their results and the reply.
 - `ChatModel.ask` returns at once with a future; a failure is a `ModelError` whose text holds neither the answer nor the key.

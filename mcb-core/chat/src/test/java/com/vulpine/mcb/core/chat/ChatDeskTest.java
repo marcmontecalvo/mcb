@@ -510,6 +510,27 @@ class ChatDeskTest {
 
     // ---- memory, queue, modes
 
+    /** A model shown only "On my way." for an old order copies it: it says so again and calls nothing. */
+    @Test
+    void anOldOrderIsRememberedWithTheToolsItCalled() {
+        f.calls("gather", "{'item':'oak_log'}");
+        f.text("Gathering.", "Sure.");
+        hear(OWNER, "MCBot get wood");
+        ticks(2);
+        answer(0, "{'ok':true,'job':'j1'}");
+        ticks(2);
+        hear(OWNER, "MCBot more wood");
+        ticks(2);
+        var sent = f.asked.get(2).asList().stream().map(m -> m.getAsJsonObject()).toList();
+        assertEquals(List.of("system", "user", "assistant", "tool", "assistant", "user"),
+                sent.stream().map(m -> m.get("role").getAsString()).toList());
+        var call = sent.get(2).getAsJsonArray("tool_calls").get(0).getAsJsonObject();
+        assertEquals("gather", call.getAsJsonObject("function").get("name").getAsString());
+        assertEquals(call.get("id"), sent.get(3).get("tool_call_id"));
+        assertTrue(sent.get(3).get("content").getAsString().contains("j1"));
+        assertEquals("Gathering.", sent.get(4).get("content").getAsString());
+    }
+
     @Test
     void sixExchangesPerPlayerAreRemembered() {
         for (int i = 0; i < 8; i++) {
