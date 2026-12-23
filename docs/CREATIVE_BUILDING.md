@@ -46,4 +46,5 @@ differences from the drawing are the books in four chiseled bookshelves. Surviva
 
 ## Not supported
 
-Liquids, container contents, sign text, books in chiseled bookshelves, frames, paintings, armor stands and carts. The survival builder has these.
+Liquids, container contents, sign text, frames, paintings, armor stands and carts. The survival builder has these.
+Books in chiseled bookshelves are put in (`Step` kind `FILL`), because they are part of the block's state and show from outside.
