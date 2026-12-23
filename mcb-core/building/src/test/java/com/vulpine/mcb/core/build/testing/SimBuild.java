@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.sim.SimResult;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.Collection;
 import java.util.Map;
@@ -22,6 +23,8 @@ public final class SimBuild {
     public final Simulation sim;
     public final BuildRig rig;
     public final BuildJob job;
+    /** What the world tells the job, for a test that takes the job away again. */
+    public final WorldChanges changes;
 
     public SimBuild(SimWorld world, Template template, BuildOptions options, Collection<Cell> chests) {
         this(world, template, options, chests, BuildRig.NOWHERE);
@@ -48,7 +51,8 @@ public final class SimBuild {
         WorldView view = chunks < 0 ? world : c -> seen(c, chunks) ? world.state(c) : null;
         this.rig = new BuildRig(view, sim.hub(), (c, except) -> sim.occupant(c).filter(id -> !id.equals(except)).isPresent(), restock);
         this.job = rig.job(template, options);
-        world.listen(job.changes());
+        this.changes = job.changes();
+        world.listen(changes);
         for (Cell c : chests) rig.ledger.addContainer(c);
     }
 

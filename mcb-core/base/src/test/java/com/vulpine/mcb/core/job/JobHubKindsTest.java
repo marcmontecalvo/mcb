@@ -52,6 +52,8 @@ class JobHubKindsTest {
         }
     }
 
+    static WorldFeed feed(String dimension) { return new Feed(dimension); }
+
     private final JobHub hub = new JobHub();
     private static final String OVERWORLD = "minecraft:overworld", NETHER = "minecraft:the_nether";
     private final Feed feed = new Feed(OVERWORLD);

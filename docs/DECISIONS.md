@@ -1914,3 +1914,10 @@ are, again and again. So a body can join or leave at any tick, and a restart nee
 measured on the mansion with ten bodies. Layer by layer over the whole site they spent nine tenths of their time flying, so a wide site is
 built plot by plot, and twice as fast. Buried and free-hanging cells used to wait until everybody was idle and then went one by one;
 now idle bodies do them while the others build. Bodies are kept apart by owning the air ahead of them, not by lanes or heights.
+
+### A saved build holds only what the world does not show (December 23)
+
+A build that outlives the server could save its whole state or look at the world again. It looks again: a saved copy of the built cells
+would go stale the moment a person or a creeper changed one, and would grow with the build. The record is written with the world save, so a
+crash takes both back to the same moment. Bodies are kept by name, since a body's id lasts one session, and the wait has no deadline: a
+bot that is away for a week is no failure. It is asked for in the request (`survives_restart`), since a lab run's arena is wiped under it.

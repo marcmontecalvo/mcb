@@ -1,8 +1,12 @@
 package com.vulpine.mcb.core.job;
 
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -84,4 +88,23 @@ public interface Job {
      * glass; empty for a job that leaves nothing behind.
      */
     default Set<Cell> keeps() { return Set.of(); }
+
+    /**
+     * What a job needs besides its request to go on after a restart of the server.
+     *
+     * @param site     where it works: these cells stay its own while it waits to go on
+     * @param progress what the world does not show, as plain data a file can hold (see {@link CellLists})
+     */
+    record Saved(Box site, Map<String, Object> progress) {
+        public Saved {
+            Objects.requireNonNull(site, "site");
+            progress = Collections.unmodifiableMap(new LinkedHashMap<>(progress));
+        }
+    }
+
+    /**
+     * How far the job is, asked while it runs; its factory gets the progress back in {@link JobRequest#progress}. It is of
+     * the work, never of the bodies: others may go on with it. Empty for a kind that cannot go on after a restart.
+     */
+    default Optional<Saved> saved() { return Optional.empty(); }
 }
