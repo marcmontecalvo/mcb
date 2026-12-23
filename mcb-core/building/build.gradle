@@ -10,7 +10,7 @@ dependencies {
 }
 
 // The benches (tests tagged `bench`): minutes-long measurements that write CSV, not gates. `test` leaves them out.
-//   mcb-core\gradlew.bat -p mcb-core :building:bench [-PbenchDir=<folder>] [--tests "*PhaseAccountTest.orderOnly"]
+//   mcb-core\gradlew.bat -p mcb-core :building:bench [-PbenchDir=<folder>] [-PbenchHeap=4g] [--tests "*PhaseAccountTest.orderOnly"]
 // The tables go to benchDir (default mcb-core/building/build/bench).
 tasks.register('bench', Test) {
     description = 'Runs the tests tagged bench (measurements, not gates).'
@@ -20,6 +20,9 @@ tasks.register('bench', Test) {
     classpath = base.classpath
     useJUnitPlatform { includeTags 'bench' }
     maxParallelForks = 1
+    // -PbenchHeap=<size>: the default is what the unit's own tests get.
+    maxHeapSize = providers.gradleProperty('benchHeap').orElse('512m').get()
+    testLogging.showStandardStreams = true
     systemProperties base.systemProperties
     systemProperty 'mcb.bench.dir', providers.gradleProperty('benchDir')
         .orElse(layout.buildDirectory.dir('bench').map { it.asFile.absolutePath }).get()
