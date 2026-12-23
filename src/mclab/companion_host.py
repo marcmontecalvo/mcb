@@ -1005,7 +1005,7 @@ class Host:
             status = snapshot["status"]
             if status == "QUEUED":
                 continue
-            self._begin(session, job_id)
+            self._begin(session, job_id, spec)
             for step in steps.get(java_id, ()):
                 self._progress(job_id, step=step)
             state = snapshot.get("state") or {}
@@ -1037,7 +1037,7 @@ class Host:
                 self._java_ids[job["id"]] = java_id
                 self._sent[job["id"]] = (java_id, spec)
 
-    def _begin(self, session, job_id) -> None:
+    def _begin(self, session, job_id, spec) -> None:
         """The mod started the job: it is the running one."""
         with self._cond:
             job = self._jobs[job_id]
@@ -1049,6 +1049,8 @@ class Host:
             self._emit_locked("job_started", copy.deepcopy(job))
             level = job["args"].get("log")
         session.job_log_level(level)
+        if spec.notice:
+            self._announce(spec.notice)
         self._record_progress(self._record(job_id))
 
     def _conclude(self, session, job_id, spec, snapshot) -> None:

@@ -21,9 +21,11 @@ import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.build.site.Fill;
 import com.vulpine.mcb.core.build.site.Site;
+import com.vulpine.mcb.core.build.site.SitePlan;
 import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.consume.TeammateFood;
 import com.vulpine.mcb.core.crew.CrewStock;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.item.DropTable;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.GamePack;
@@ -104,6 +106,8 @@ final class Crew {
     private final PlaceRules rules;
     /** The rules {@link #whole} asks: its own, because rules update the plan they last made. */
     private final PlaceRules wholeRules;
+    final SpecialItems specials;
+    private boolean specialsLeft;
     private final WantKeeper wantKeeper = new WantKeeper();
     private final ZoneKeeper zoneKeeper = new ZoneKeeper();
     /** What another running job owns in this job's dimension: the same answer for every walk of the job. */
@@ -195,6 +199,7 @@ final class Crew {
         this.sources = sources;
         this.rules = new PlaceRules(board);
         this.wholeRules = rules.sibling();
+        this.specials = new SpecialItems(board);
         this.others = cell -> ctx.hub().ownedByOther(jobId, ctx.dimension(), cell);
         // the site is not a TaskSource: its tasks depend on the job's stock and deferrals, which a source is not given
         this.site = new SiteTasks(board.template(), options.margin(), reserved());
@@ -237,6 +242,13 @@ final class Crew {
             for (Cell c : siteResult.plan().fills()) out.putIfAbsent(c, "no_filler");
         }
         return out;
+    }
+
+    /** What stands in the site and must not be touched ({@link SitePlan#inTheWay}). */
+    SitePlan.InTheWay inTheWay() {
+        Set<Cell> keep = new HashSet<>(options.keepCells());
+        keep.addAll(board.scaffolds().keySet());
+        return SitePlan.inTheWay(site.site(), board.template(), board.world(), guarded(), keep);
     }
 
     /** The fill cells the site pool offers, as of the last {@link #work}; none in any other phase. */
@@ -1006,6 +1018,35 @@ final class Crew {
         work = null;
         whole = null;
         return true;
+    }
+
+    /**
+     * Nobody can do anything more while exact items are missing (a named tool, a patterned banner): they are the owner's
+     * to bring, so what takes them is left out of the build from now on, and the rest of it goes on. True once, the first
+     * time there is such an item.
+     */
+    boolean leaveSpecials(Plan plan) {
+        if (specialsLeft) return false;
+        Map<String, Integer> stock = stock();
+        if (ItemKey.exactOnly(plan.unbuilt()).entrySet().stream().noneMatch(e -> stock.getOrDefault(e.getKey(), 0) < e.getValue())) return false;
+        specialsLeft = true;
+        rules.leaveSpecials();
+        wholeRules.leaveSpecials();
+        work = null;
+        whole = null;
+        return true;
+    }
+
+    /** The cells left out of the build for want of a special item, as of the last {@link #work}. */
+    Set<Cell> leftOut() {
+        return rules.leftOut();
+    }
+
+    /** The cells left out with a missing special block because they hang on it. */
+    List<Cell> heldBySpecials() {
+        Set<Cell> out = new TreeSet<>(rules.leftOut());
+        for (SpecialItems.Missing m : specials.missing()) out.remove(m.cell());
+        return List.copyOf(out);
     }
 
     private Map<String, Integer> carried() {

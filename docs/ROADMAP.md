@@ -30,10 +30,6 @@ Issues live at `https://github.com/marcmontecalvo/mcb/issues/<number>`.
 | Record the small house again without staging | [#93](https://github.com/marcmontecalvo/mcb/issues/93) |
 | A saved project record: site, materials left, progress, resume after a restart | [#80](https://github.com/marcmontecalvo/mcb/issues/80) |
 
-**A protected cell inside a build's site blocks the whole job.** Decided, not built: go round one
-in the margin, and stop before any work for one in the footprint (DECISIONS "Protected cells in a
-build's site").
-
 **Next body-agenda slices** ([design](design/BODY_AGENDA_2026-12-18.md)): meals, pickups, and the
 guard as stops on the agenda. Until the guard is a stop it holds the agenda
 (`JobHub.guardHolds`/`guardReleases`). Before the structure-tail hand-off of materials, a thrown
