@@ -930,7 +930,7 @@ class AttackJobTest {
 
     @Test
     void aCrystalBesideTheBodyIsWalkedClearOfBeforeItIsShot() {
-        Map<String, Object> payload = dragonOrder(45);
+        Map<String, Object> payload = dragonOrder(25);
         rig.seen.add(crystal("beside", 3, 64));
         fights.clear();
         fights.add(kill());
@@ -947,7 +947,7 @@ class AttackJobTest {
 
     @Test
     void aCrystalAtASafeDistanceIsShotBeforeOneWhoseBlastWouldReachTheBody() {
-        Map<String, Object> payload = dragonOrder(45);
+        Map<String, Object> payload = dragonOrder(25);
         rig.seen.add(crystal("beside", 3, 64));
         rig.seen.add(crystal("safe", 30, 64));
         fights.clear();

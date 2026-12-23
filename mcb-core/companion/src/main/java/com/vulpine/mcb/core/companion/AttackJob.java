@@ -154,6 +154,8 @@ public final class AttackJob implements Job {
     /** End crystals no arrow had a clear way to, and those whose stand was walked to (once each). */
     private final Set<String> crystalsHidden = new HashSet<>();
     private final Set<String> crystalStands = new HashSet<>();
+    /** End crystals the body stood in the blast of and walked away from (once each). */
+    private final Set<String> crystalsCleared = new HashSet<>();
     /** A recovering body rejoins a boss fight once it is back to this fraction of its health. */
     private static final double BOSS_REJOIN = 0.75;
 
@@ -619,30 +621,48 @@ public final class AttackJob implements Job {
     }
 
     /**
-     * Shoots the nearest end crystal still worth an arrow, for they heal the dragon; one out of bow range, or that no
-     * arrow reached, is first walked to its stand, once. False with none to deal with.
+     * Shoots the nearest end crystal still worth an arrow whose blast cannot reach the body, for they heal the dragon;
+     * one out of bow range, or that no arrow reached, is first walked to its stand, once. With only crystals beside the
+     * body left it walks clear of the nearest, once, and never shoots one from inside its blast. False with none to deal
+     * with.
      */
     private boolean snipeCrystal(List<Entity> seen, Point here, Inventory inventory, int floor, int base, Directive directive,
                                  Cell anchor, Integer leash) {
         Entity nearest = null;
+        Entity beside = null;
         double distance = Double.MAX_VALUE;
+        double besideDistance = Double.MAX_VALUE;
+        List<double[]> crystals = new ArrayList<>();
         for (Entity e : seen) {
-            if (!BossPlan.END_CRYSTAL.equals(e.type()) || crystalTries.getOrDefault(e.uuid(), 0) >= CRYSTAL_TRIES) continue;
+            if (!BossPlan.END_CRYSTAL.equals(e.type())) continue;
+            crystals.add(new double[] {e.x(), e.y(), e.z()});
+            if (crystalTries.getOrDefault(e.uuid(), 0) >= CRYSTAL_TRIES) continue;
             double away = here.dist(new Point(e.x(), e.y(), e.z()));
+            if (BossPlan.inBlast(away)) {
+                if (away < besideDistance && !crystalsCleared.contains(e.uuid())) {
+                    beside = e;
+                    besideDistance = away;
+                }
+                continue;
+            }
             if (away >= distance || (away > BossPlan.DRAGON_BOW_RANGE && crystalStands.contains(e.uuid()))) continue;
             nearest = e;
             distance = away;
         }
-        if (nearest == null) return false;
-        Tactics.Plan shot = Tactics.rangedTactic(nearest.type(), inventory, Tactics.loyal(inventory)).orElse(null);
+        if (nearest == null && beside == null) return false;
+        Tactics.Plan shot = Tactics.rangedTactic(BossPlan.END_CRYSTAL, inventory, Tactics.loyal(inventory)).orElse(null);
         if (shot == null) return false;
+        if (nearest == null) {
+            crystalsCleared.add(beside.uuid());
+            detail = String.format(Locale.ROOT, "walking clear of an end crystal, %.0f blocks away", besideDistance);
+            approach(crystalGround(BossPlan.clearOf(new double[] {beside.x(), beside.y(), beside.z()}, here.x(), here.y(), here.z(),
+                crystals), here), RETRY_WALK_RADIUS, false);
+            return true;
+        }
         if ((distance > BossPlan.DRAGON_BOW_RANGE || crystalsHidden.contains(nearest.uuid())) && crystalStands.add(nearest.uuid())) {
-            double[] stand = BossPlan.crystalStand(nearest.x(), nearest.y(), nearest.z(), here.y());
+            double[] stand = BossPlan.crystalStand(nearest.x(), nearest.y(), nearest.z(), here.y(), crystals);
             detail = String.format(Locale.ROOT, "walking to where an end crystal can be shot, %.0f blocks away", distance);
-            // The End's island is a hill: at the body's own height a stand nearer the middle is inside the stone.
-            Cell ground = new ReachWorld(context.world(), KNOWLEDGE.shapes(), KNOWLEDGE.blocks())
-                .surfaceNear(feet(new Point(stand[0], here.y(), stand[1])));
-            approach(ground, RETRY_WALK_RADIUS, false);
+            approach(crystalGround(stand, here), RETRY_WALK_RADIUS, false);
             return true;
         }
         Victim crystal = new Victim(nearest.uuid(), nearest.type(), new Point(nearest.x(), nearest.y(), nearest.z()), null, true);
@@ -654,6 +674,12 @@ public final class AttackJob implements Job {
         fight = new Plan(crystal, shot.weapon(), order, distance, floor, base, shot.tactic().style().name().toLowerCase(Locale.ROOT));
         hold(body.fight(order), Pending.FIGHT);
         return true;
+    }
+
+    /** The ground at {x, z}: the End's island is a hill, and at the body's own height a stand may be inside the stone. */
+    private Cell crystalGround(double[] stand, Point here) {
+        return new ReachWorld(context.world(), KNOWLEDGE.shapes(), KNOWLEDGE.blocks())
+            .surfaceNear(feet(new Point(stand[0], here.y(), stand[1])));
     }
 
     /**

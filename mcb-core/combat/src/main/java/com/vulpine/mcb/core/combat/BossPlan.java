@@ -38,6 +38,12 @@ public final class BossPlan {
     /** The least and the most a stand lies back from the crystal along the ground. */
     private static final double CRYSTAL_BACK_MIN = 20.0;
     private static final double CRYSTAL_BACK_MAX = 50.0;
+    /** An end crystal explodes with power 6 when it is shot: it hurts out to 12 blocks, and a margin for the body's step. */
+    private static final double CRYSTAL_BLAST = 14.0;
+    /** How far from a crystal beside it the body walks before shooting: the walk may stop short and still be clear. */
+    public static final double CRYSTAL_CLEAR = 20.0;
+    /** How far from the island's middle a stand stays: off the exit portal, whose pool takes the body out of the End. */
+    private static final double PORTAL_CLEAR = 6.0;
 
     private BossPlan() {
     }
@@ -136,8 +142,8 @@ public final class BossPlan {
     /** The point {@code back} from (x, z), turned as little as it takes to be a safe place to stand. */
     private static double[] around(double x, double z, double ux, double uz, double back, double bodyY,
                                    List<double[]> crystals) {
-        for (int i = 0; i <= 24; i++) {
-            double turn = Math.toRadians(15.0 * ((i + 1) / 2) * (i % 2 == 0 ? -1 : 1));
+        for (int i = 0; i <= 72; i++) {
+            double turn = Math.toRadians(5.0 * ((i + 1) / 2) * (i % 2 == 0 ? -1 : 1));
             double px = x + (ux * Math.cos(turn) - uz * Math.sin(turn)) * back;
             double pz = z + (ux * Math.sin(turn) + uz * Math.cos(turn)) * back;
             boolean safe = Math.hypot(px, pz) >= PORTAL_CLEAR && crystals.stream().noneMatch(c ->
