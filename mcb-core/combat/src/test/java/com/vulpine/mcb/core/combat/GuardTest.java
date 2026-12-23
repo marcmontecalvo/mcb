@@ -84,6 +84,7 @@ class GuardTest {
         boolean night = true;
         boolean canHeal = true;
         Set<String> outOfReach = Set.of();
+        Set<String> fought = Set.of();
         boolean loyal;
         Scene scene = Scene.NONE;
         Glides.Setup glide = Glides.Setup.NONE;
@@ -99,11 +100,12 @@ class GuardTest {
         Sit night(boolean v) { night = v; return this; }
         Sit canHeal(boolean v) { canHeal = v; return this; }
         Sit outOfReach(String... v) { outOfReach = Set.of(v); return this; }
+        Sit fought(String... v) { fought = Set.of(v); return this; }
         Sit loyal(boolean v) { loyal = v; return this; }
 
         Situation build() {
             return new Situation(new Vitals(health, 20, 20, 5), HERE, seen, inventory, "MCBot", base, weapons, canBurrow, night,
-                    canHeal, outOfReach, loyal, scene, glide);
+                    canHeal, outOfReach, loyal, scene, glide, fought);
         }
 
         GuardAction decide() {
@@ -176,6 +178,29 @@ class GuardTest {
         Inventory sword = bow("iron_sword");
         assertEquals(List.of(), Guard.threats(List.of(zombie), HERE, POLICY, sword, false));
         assertEquals(List.of(), Guard.threats(List.of(zombie), HERE, POLICY, Inventory.empty(10), false));  // nothing held: the radius
+    }
+
+    @Test
+    void aSummonerAlreadyFoughtIsHuntedPastTheThreatRadius() {
+        // live (evoker+vindicator 20261223T005632Z): the vindicator dead, the evoker stood 24 blocks off in plain view
+        // and the guard called it clear, leaving it to summon again
+        Sighting evoker = mob("evoker", 24.5, "e");
+        GuardAction action = sit().seen(evoker).inventory(bow("iron_sword")).fought("e").decide();
+        assertEquals(Kind.FIGHT, action.kind());
+        assertEquals("e", action.target());
+        assertEquals(24, Guard.fightRadius(action.threats(), POLICY));  // the fight looks as far as the guard did
+        assertEquals(Kind.FIGHT, sit().seen(evoker).inventory(kit("iron_sword")).fought("e").decide().kind());
+
+        assertEquals(Kind.NONE, sit().seen(evoker).inventory(bow()).decide().kind());  // never met: not our fight
+        assertEquals(Kind.NONE, sit().seen(mobAt(24.5, "z")).inventory(bow()).fought("z").decide().kind());  // a zombie lost is lost
+        assertEquals(Kind.NONE, sit().seen(mob("evoker", 33.5, "e")).inventory(bow()).fought("e").decide().kind());
+    }
+
+    @Test
+    void aHurtBodyDoesNotRunFromASummonerItAlreadyGotAwayFrom() {
+        Sighting evoker = mob("evoker", 24.5, "e");
+        assertEquals(Kind.NONE, sit().health(5).seen(evoker).inventory(bow()).fought("e").decide().kind());
+        assertEquals(Kind.BURROW, sit().health(5).seen(mob("evoker", 10.5, "e")).inventory(bow()).fought("e").decide().kind());
     }
 
     @Test

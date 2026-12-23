@@ -26,7 +26,8 @@ import java.util.function.Supplier;
  * <li><b>cure</b>: milk for a withering: ahead of healing with no foe near, in a fight only when no heal is left.
  * <li><b>heal</b> at {@link #HEAL_AT} or below. With a foe close ({@link #CLOSE}) there is no time to stand and
  *     drink for 1.6 s: a healing splash on itself (instant), a golden apple, then a drink. With foes farther off it
- *     drinks and keeps the splash. With no foe around ({@link #QUIET}) food heals: it eats while the bar is short of
+ *     drinks and keeps the splash. It never eats or drinks where the foes could kill it before that is down
+ *     ({@link #outlasts}): then only a splash heals, and without one it fights on or runs. With no foe around ({@link #QUIET}) food heals: it eats while the bar is short of
  *     full and spends a potion only when it cannot regenerate at all.
  * <li><b>hungry</b>: at {@link #SPRINT_FOOD} it cannot sprint: it eats once no foe is close.
  * <li><b>throw</b> where the splash takes foes but never the bot: it breaks 5 to 5.25 blocks off toward them (a
@@ -91,6 +92,10 @@ public final class UsePicker {
     public static final double SELF_CLEAR = SPLASH_RADIUS + 0.75;
     /** Blocks a second a melee foe of unknown course is taken to close at. */
     public static final double CHARGE_SPEED = 6.0;
+    /** Ticks a body stands still to eat or drink something. */
+    private static final int USE_TICKS = 32;
+    /** Ticks between one mob's melee hits. */
+    private static final int HIT_TICKS = 20;
     /** A charging foe stops this near the bot. */
     public static final double MELEE_REACH = 1.0;
     /** No harmful splash while a flyer is this near. */
@@ -322,8 +327,13 @@ public final class UsePicker {
         return null;
     }
 
-    private static Use heal(Self body, List<Held> items, double near) {
+    private static Use heal(Self body, List<Held> items, List<Foe> foes, double near) {
         if (body.health() > HEAL_AT) return null;
+        if (!outlasts(body.health() + body.absorption(), foes)) {
+            return first(
+                    () -> splashSelf(items, INSTANT_HEALTH, "heal"),
+                    () -> body.active(REGENERATION) ? null : splashSelf(items, REGENERATION, "heal"));
+        }
         if (near > QUIET) { // out of the fight: food heals, a potion only when it cannot
             if (!body.active(WITHER)) { // a withering outpaces what food gives back
                 if (body.food() < FULL_FOOD) {
@@ -512,13 +522,30 @@ public final class UsePicker {
         return first(
                 () -> fire(body, items),
                 () -> near > QUIET ? cure(body, items, near) : null,
-                () -> marks.getOrDefault(Marks.SELF, Set.of()).contains(Marks.IN_FLIGHT) ? null : heal(body, items, near),
+                () -> marks.getOrDefault(Marks.SELF, Set.of()).contains(Marks.IN_FLIGHT) ? null : heal(body, items, foes, near),
                 () -> cure(body, items, near),
                 () -> body.food() <= SPRINT_FOOD && near >= CLOSE ? eat(items, "hungry") : null,
                 () -> throwAt(items, foes, marks, friends, body.at()),
                 () -> buff(body, items, foes),
                 () -> near > QUIET && body.food() < FULL_FOOD && (body.health() < 20 || body.food() < EAT_BELOW)
                         ? eat(items, "feed") : null);
+    }
+
+    /**
+     * Whether a body with this much health (absorption included) is still alive once it has stood {@link #USE_TICKS}
+     * eating or drinking among these foes. Each foe hits once a second from when it is in reach. A hit shields the
+     * body from the next for half a second, so no more than two foes' hits land in full: the two that cost most.
+     */
+    static boolean outlasts(double health, List<Foe> foes) {
+        double lost = foes.stream().mapToDouble(UsePicker::hits).boxed()
+                .sorted(Comparator.reverseOrder()).limit(2).mapToDouble(d -> d).sum();
+        return lost < health;
+    }
+
+    /** What one foe's hits cost while the body stands {@link #USE_TICKS}. */
+    private static double hits(Foe foe) {
+        double arrival = Math.max(0, foe.distance() - MELEE_REACH) / CHARGE_SPEED * 20;
+        return arrival > USE_TICKS ? 0 : Profiles.blow(foe.type()) * (1 + Math.floor((USE_TICKS - arrival) / HIT_TICKS));
     }
 
     /** Something held heals: a healing potion of any kind, regeneration, or a golden apple. */
@@ -530,10 +557,15 @@ public final class UsePicker {
 
     /**
      * The health a fight breaks off at: {@link #HEAL_AT} while something held heals (kept under the health left, so
-     * the fight still runs), else {@code floor}.
+     * the fight still runs), else {@code floor}. A heal that takes standing still counts only if the body would
+     * {@link #outlasts outlast} these foes in reach at that health: otherwise breaking off gains nothing.
      */
-    public static int fightFloor(Self body, List<Held> items, int floor) {
+    public static int fightFloor(Self body, List<Held> items, List<Foe> foes, int floor) {
         if (!canHeal(items)) return floor;
+        boolean splash = items.stream().anyMatch(h -> SPLASH.equals(h.item())
+                && (h.effect(INSTANT_HEALTH) != null || h.effect(REGENERATION) != null));
+        List<Foe> inReach = foes.stream().map(f -> new Foe(f.uuid(), f.type(), f.at(), 0, f.velocity())).toList();
+        if (!splash && !outlasts(HEAL_AT, inReach)) return floor;
         return Math.max(Math.max(floor, Math.min(HEAL_AT, (int) Math.ceil(body.health()) - 2)), 0);
     }
 }

@@ -177,6 +177,15 @@ class DefenderTest {
     }
 
     @Test
+    void whatAFightWasPickedWithIsRememberedPastTheDefence() {
+        step(fight(), 1);
+        assertEquals(java.util.Set.of("z1"), defender.foughtFoes(now));
+        defender.forgetDefence();
+        assertEquals(java.util.Set.of("z1"), defender.foughtFoes(now));
+        assertEquals(java.util.Set.of(), defender.foughtFoes(now + Defender.FOUGHT_TICKS + 5));
+    }
+
+    @Test
     void aFightEndedByLowHealthEndsTheStepAtOnce() {
         body.onCall(settle("fight", h -> h.fail("low_health", "", new FightReport(0, false, null, 1, 0, 2, 0, 3, 1, "low_health"))));
         Map<String, Object> out = step(fight(), 1);
@@ -340,6 +349,16 @@ class DefenderTest {
         Map<String, Object> out = step(new GuardAction(Kind.WALK_AWAY, "why", null, null, null, null, null, List.of(), null), 5);
         assertEquals(List.of("eat"), ops());
         assertEquals(true, out.get("ok"));
+    }
+
+    @Test
+    void itDoesNotStopForAGoldenAppleWithAVindicatorOnIt() {
+        body.vitals(new Vitals(4, 20, 10, 0)).inventory(new Inventory(Map.of(M + "golden_apple", 2), 30, Map.of(),
+                List.of(new Inventory.Stack(0, M + "golden_apple", 2))));
+        body.onCall(call -> call.handle().done(""));
+        Guard.Threat vindicator = new Guard.Threat("v", M + "vindicator", new Point(2, 64, 0), 2.0);
+        step(new GuardAction(Kind.WALK_AWAY, "why", null, null, null, null, null, List.of(vindicator), null), 5);
+        assertEquals(List.of("goTo"), ops());
     }
 
     @Test

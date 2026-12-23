@@ -85,12 +85,14 @@ public final class Guard {
      * @param loyal a carried trident has Loyalty: it is thrown, and comes back
      * @param scene what a wind-charge smash needs that does not depend on the foe ({@link Scenes#base}); {@link Scene#NONE} for none
      * @param glide wings and sky for a glide-boost escape ({@link Glides}); {@link Glides.Setup#NONE} for none
+     * @param fought uuids lately fought: one that makes more foes while it lives (an evoker) is not let go at the threat radius
      */
     public record Situation(Vitals vitals, Point position, List<Sighting> seen, Inventory inventory, String name, Point base,
                             List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,
-                            boolean loyal, Scene scene, Glides.Setup glide) {
+                            boolean loyal, Scene scene, Glides.Setup glide, Set<String> fought) {
         public Situation {
             glide = glide == null ? Glides.Setup.NONE : glide;
+            fought = fought == null ? Set.of() : Set.copyOf(fought);
         }
 
         /** A situation whose body has no glide setup. */
@@ -98,7 +100,7 @@ public final class Guard {
                          List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,
                          boolean loyal, Scene scene) {
             this(vitals, position, seen, inventory, name, base, baseWeapons, canBurrow, night, canHeal, outOfReach, loyal, scene,
-                    Glides.Setup.NONE);
+                    Glides.Setup.NONE, Set.of());
         }
     }
 
@@ -108,6 +110,15 @@ public final class Guard {
      * backs off to while the mob still comes.
      */
     public static List<Threat> threats(List<Sighting> seen, Point position, DefensePolicy policy, Inventory inventory, boolean loyal) {
+        return threats(seen, position, policy, inventory, loyal, Set.of());
+    }
+
+    /**
+     * The threats, with a summoner already fought ({@link Profiles#first}) kept as far as a fight reaches: it backs off
+     * and sends the next vexes, so out of the threat radius is not over.
+     */
+    public static List<Threat> threats(List<Sighting> seen, Point position, DefensePolicy policy, Inventory inventory, boolean loyal,
+                                       Set<String> fought) {
         List<Threat> out = new ArrayList<>();
         Map<Foe, Boolean> shoots = new HashMap<>();
         for (Sighting e : seen) {
@@ -116,6 +127,7 @@ public final class Guard {
             double d = e.at().dist(position);
             double limit = policy.threatRadius();
             if (ARCHERS.contains(e.type())) limit = Math.max(limit, ARCHER_RANGE);
+            if (Profiles.first(e.type()) && fought.contains(String.valueOf(e.uuid()))) limit = Math.max(limit, FIGHT_RADIUS_MAX);
             if (d > limit && !inventory.counts().isEmpty()) {
                 boolean ranged = shoots.computeIfAbsent(e.foe(), f -> {
                     Tactic tactic = Tactics.tactic(f, inventory, loyal).tactic();
@@ -181,12 +193,13 @@ public final class Guard {
     }
 
     public static GuardAction decide(Situation s, DefensePolicy policy) {
-        List<Threat> seen = threats(s.seen(), s.position(), policy, s.inventory(), s.loyal());
+        boolean low = s.vitals().health() <= policy.floorHealth();
+        // a hurt body that got away from the summoner stays away
+        List<Threat> seen = threats(s.seen(), s.position(), policy, s.inventory(), s.loyal(), low ? Set.of() : s.fought());
         if (seen.isEmpty()) return GuardAction.of(Kind.NONE, "no threat near", null, List.of());
         List<Ally> friends = allies(s.seen(), s.name(), s.position(), policy);
         Ally ally = friends.isEmpty() ? null : friends.get(0);
         Point base = s.base() != null && s.base().dist(s.position()) <= policy.baseRadius() ? s.base() : null;
-        boolean low = s.vitals().health() <= policy.floorHealth();
         String near = a(seen.get(0)) + " near";  // every reason says what the bot reacts to
         List<Point> mates = friends.stream().map(Ally::position).toList();  // the smash'"'"'s splash would hurt them
 

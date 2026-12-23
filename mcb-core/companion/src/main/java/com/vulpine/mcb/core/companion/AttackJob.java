@@ -542,7 +542,7 @@ public final class AttackJob implements Job {
             }
             default -> { }
         }
-        int floor = medic.fightFloor(base);
+        int floor = medic.fightFloor(foes, base);
         Inventory inventory = body.inventory();
         boolean loyal = Tactics.loyal(inventory);
         Scene scene = scene(found, pose, match, inventory, floor);

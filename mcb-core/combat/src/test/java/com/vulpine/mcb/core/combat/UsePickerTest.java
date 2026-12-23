@@ -208,7 +208,7 @@ class UsePickerTest {
 
     @Test
     void hurtInMeleeWithoutASplashEatsAGoldenApple() {
-        Use use = decide(body(8), List.of(HEAL, GAPPLE), List.of(foe("vindicator", 2)));
+        Use use = decide(body(8), List.of(HEAL, GAPPLE), List.of(foe("zombie", 2)));
         assertEquals(Kind.EAT, use.kind());
         assertEquals(M + "golden_apple", use.item());
     }
@@ -216,7 +216,7 @@ class UsePickerTest {
     @Test
     void aGoldenAppleIsNotEatenAgainWhileItsRegenerationRuns() {
         Self b = body(8, running("regeneration", 1, 60));
-        Use use = decide(b, List.of(HEAL, GAPPLE), List.of(foe("vindicator", 2)));
+        Use use = decide(b, List.of(HEAL, GAPPLE), List.of(foe("zombie", 2)));
         assertEquals(Kind.DRINK, use.kind());
         assertEquals(M + "strong_healing", use.potion());
     }
@@ -480,25 +480,67 @@ class UsePickerTest {
         assertNull(decide(body(20, 6), List.of(BEEF), List.of(foe("vindicator", 3))));
     }
 
+    // --- a slow heal the foes would hit through ------------------------------------
+
+    @Test
+    void nothingIsEatenOrDrunkWhileAHardHitterCouldKillItMeanwhile() {
+        assertNull(decide(body(8), List.of(HEAL, GAPPLE), List.of(foe("vindicator", 2))));
+        assertNull(decide(body(3), List.of(GAPPLE), List.of(foe("vex", 1))));
+        assertNull(decide(body(8), List.of(HEAL, GAPPLE), List.of(foe("vindicator", 7))), "it is here before the drink is down");
+    }
+
+    @Test
+    void theHealIsTakenOnceTheHardHitterCannotGetThereInTime() {
+        assertEquals("heal", decide(body(8), List.of(HEAL, GAPPLE), List.of(foe("vindicator", 12))).reason());
+    }
+
+    @Test
+    void absorptionCountsAsHealthForASlowHeal() {
+        Foe zombie = foe("zombie", 1);
+        assertFalse(UsePicker.outlasts(4, List.of(zombie)));
+        assertTrue(UsePicker.outlasts(8, List.of(zombie)));
+    }
+
+    @Test
+    void onlyTheTwoHardestHittersCountSinceAHitShieldsFromTheNext() {
+        List<Foe> three = List.of(foe("zombie", 1), foe("zombie", 1), foe("zombie", 1));
+        assertTrue(UsePicker.outlasts(10.5, three));
+        assertFalse(UsePicker.outlasts(10, three));
+    }
+
+    @Test
+    void aFoeThatShootsDoesNotStopASlowHeal() {
+        assertTrue(UsePicker.outlasts(3, List.of(foe("pillager", 1), foe("player", 1))));
+    }
+
     // --- the fight floor ------------------------------------------------------------
 
     @Test
     void theFightBreaksOffToHealWhileAHealIsHeld() {
-        assertEquals(UsePicker.HEAL_AT, UsePicker.fightFloor(body(20), List.of(SPLASH_HEAL), 0));
-        assertEquals(UsePicker.HEAL_AT, UsePicker.fightFloor(body(20), List.of(GAPPLE), 0));
+        assertEquals(UsePicker.HEAL_AT, UsePicker.fightFloor(body(20), List.of(SPLASH_HEAL), List.of(), 0));
+        assertEquals(UsePicker.HEAL_AT, UsePicker.fightFloor(body(20), List.of(GAPPLE), List.of(), 0));
         assertTrue(UsePicker.canHeal(List.of(REGEN)));
         assertFalse(UsePicker.canHeal(List.of(HARM, BEEF)));
     }
 
     @Test
     void theFloorStaysUnderTheHealthLeftSoAFightStillRuns() {
-        assertEquals(5, UsePicker.fightFloor(body(7), List.of(GAPPLE), 0));
+        assertEquals(5, UsePicker.fightFloor(body(7), List.of(GAPPLE), List.of(), 0));
+    }
+
+    @Test
+    void aHealThatCouldNotBeUsedThereDoesNotBreakTheFightOff() {
+        List<Foe> vindicator = List.of(foe("vindicator", 12));
+        assertEquals(6, UsePicker.fightFloor(body(20), List.of(GAPPLE), vindicator, 6));
+        assertEquals(6, UsePicker.fightFloor(body(20), List.of(HEAL), vindicator, 6));
+        assertEquals(UsePicker.HEAL_AT, UsePicker.fightFloor(body(20), List.of(GAPPLE, SPLASH_HEAL), vindicator, 6));
+        assertEquals(UsePicker.HEAL_AT, UsePicker.fightFloor(body(20), List.of(GAPPLE), List.of(foe("zombie", 12)), 6));
     }
 
     @Test
     void withNoHealTheFightKeepsTheCallersFloor() {
-        assertEquals(0, UsePicker.fightFloor(body(20), List.of(BEEF), 0));
-        assertEquals(6, UsePicker.fightFloor(body(20), List.of(BEEF), 6));
+        assertEquals(0, UsePicker.fightFloor(body(20), List.of(BEEF), List.of(), 0));
+        assertEquals(6, UsePicker.fightFloor(body(20), List.of(BEEF), List.of(), 6));
     }
 
     // --- the wither effect --------------------------------------------------------------

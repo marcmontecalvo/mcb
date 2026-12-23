@@ -51,6 +51,8 @@ public final class Defender {
     public static final int FIGHT_TICKS = 200;
     /** A foe the body found no walk to is fought from range only for this long (30 s). */
     public static final long OUT_OF_REACH_TICKS = 600;
+    /** A foe is remembered as fought for this long after a fight it was part of began (30 s). */
+    public static final long FOUGHT_TICKS = 600;
     /** A step that did little lets this many ticks pass, so the mob comes. */
     public static final int DEFEND_WAIT_TICKS = 10;
     public static final int FLEE_DISTANCE = 12;
@@ -90,6 +92,7 @@ public final class Defender {
     private final Around around;
     private final Medic medic;
     private final Map<String, Long> outOfReach = new LinkedHashMap<>();
+    private final Map<String, Long> fought = new LinkedHashMap<>();
     private final Set<Cell> spentChests = new LinkedHashSet<>();
     private Cell burrowFailed;
     private String dressedFor;
@@ -125,6 +128,12 @@ public final class Defender {
     public Set<String> outOfReach(long now) {
         outOfReach.values().removeIf(expiry -> expiry <= now);
         return Set.copyOf(outOfReach.keySet());
+    }
+
+    /** The uuids fought lately at {@code now}. It outlasts the defence: a summoner that backed off is still the same fight. */
+    public Set<String> foughtFoes(long now) {
+        fought.values().removeIf(expiry -> expiry <= now);
+        return Set.copyOf(fought.keySet());
     }
 
     /** The chests found empty or out of reach in this defence. */
@@ -410,18 +419,23 @@ public final class Defender {
 
     /** Starts the use the moment calls for; false when nothing suits. */
     private boolean startUse(long now) {
+        List<Point> friends = Medic.friends(around.seen(), null, Set.of(), body.id());
+        pending = medic.consume(foes(), friends, now);
+        return pending != null;
+    }
+
+    /** The threats this defence answers. */
+    private List<Foe> foes() {
         List<Foe> foes = new ArrayList<>();
         for (Guard.Threat t : action.threats()) foes.add(new Foe(t.uuid(), t.type(), t.position(), t.distance(), null));
-        List<Point> friends = Medic.friends(around.seen(), null, Set.of(), body.id());
-        pending = medic.consume(foes, friends, now);
-        return pending != null;
+        return foes;
     }
 
     // --- the action's own work -----------------------------------------------------------
 
     private void act(long now) {
         switch (action.kind()) {
-            case FIGHT -> startFight();
+            case FIGHT -> startFight(now);
             case ESCAPE -> {
                 pending = body.escape(action.glide() ? EscapeOrder.GLIDED : action.pearl() ? EscapeOrder.PEARLED : EscapeOrder.DEFAULT);
                 stage = Stage.ESCAPE;
@@ -435,10 +449,10 @@ public final class Defender {
         }
     }
 
-    private void startFight() {
+    private void startFight(long now) {
         if (action.tactic() == null) throw new IllegalStateException("a fight needs a tactic: " + action);
         DefensePolicy policy = around.policy();
-        int floor = medic.fightFloor((int) policy.floorHealth());
+        int floor = medic.fightFloor(foes(), (int) policy.floorHealth());
         int radius = Guard.fightRadius(action.threats(), policy);
         Cell anchor = action.anchor() == null ? null : cell(action.anchor());
         int leash = action.leash() == null ? FightOrder.DEFAULT_LEASH : (int) action.leash().doubleValue();
@@ -447,6 +461,7 @@ public final class Defender {
         stage = Stage.FIGHT;
         outcome.put("weapon", action.item());
         for (Guard.Threat t : action.threats()) {
+            fought.put(t.uuid(), now + FOUGHT_TICKS);
             if (t.uuid().equals(action.target())) outcome.put("target_type", t.type());
         }
     }

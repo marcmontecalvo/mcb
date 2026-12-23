@@ -70,6 +70,15 @@ public final class Profiles {
     /** Melee mobs whose one hit costs so much that they are met before they are in reach (see {@link #pressRange}). */
     public static final Set<String> HEAVY = names("vindicator ravager piglin_brute hoglin");
 
+    /** Melee mobs that hit for about a quarter of a full health bar through iron armour. */
+    private static final Set<String> HARD = names("vex wither_skeleton enderman piglin zombified_piglin zoglin");
+
+    /** About what one melee hit of this mob costs a body in iron armour on hard; 0 for anything that is not {@link #MELEE}. */
+    public static double blow(String type) {
+        if (!MELEE.contains(type)) return 0;
+        return HEAVY.contains(type) ? 10 : HARD.contains(type) ? 5 : 2.5;
+    }
+
     /** Mobs that hurt from range and keep their distance. */
     public static final Set<String> ARCHERS = names("pillager skeleton stray bogged witch blaze ghast illusioner breeze");
     /** Mobs a fire resistance potion is drunk against. */
