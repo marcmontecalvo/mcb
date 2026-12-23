@@ -6,6 +6,7 @@ from collections import Counter
 import pytest
 
 from mclab import cli, nbt, schematic
+from mclab.block_data import data_materials
 from mclab.schematic import AIR, load_litematic, state_materials
 
 
@@ -419,9 +420,13 @@ def test_real_big_builds_are_their_litematics_with_ids_upgraded(
     assert sum(n for state, n in used.items() if state != AIR) == total == blocks
     assert build["data_version"] == 4325
     assert build["renamed"] == {"minecraft:chain": "minecraft:iron_chain"}
-    assert build["materials"]["minecraft:iron_chain"] == chains
+    stored = Counter()
+    for data in schem.data.values():
+        stored.update(data_materials(data))
+    placed = Counter(build["materials"]) - stored
+    assert placed["minecraft:iron_chain"] == chains
     assert used["minecraft:water[level=0]"] == sources
-    assert build["materials"].get("minecraft:water_bucket", 0) == sources
+    assert placed["minecraft:water_bucket"] == sources
     assert not any(f["reason"] == "unknown_block" for f in build["flags"])
 
 

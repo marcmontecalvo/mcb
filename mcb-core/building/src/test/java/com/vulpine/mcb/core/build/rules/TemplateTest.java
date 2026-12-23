@@ -11,6 +11,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -45,6 +46,48 @@ class TemplateTest {
         assertEquals(List.of(new Cell(2, 1, 0), new Cell(0, 1, 0)), List.copyOf(t.cells().keySet()));
         assertEquals("hand", t.name());
         assertThrows(UnsupportedOperationException.class, () -> t.cells().clear());
+    }
+
+    private static final String NAMED = "minecraft:stone{\"minecraft:custom_name\":\"Item filter\"}";
+    private static final String DATA = """
+        ,"items": ["minecraft:dirt", "minecraft:stone{\\"minecraft:custom_name\\":\\"Item filter\\"}"],
+        "data": [
+          {"cell": 0, "slots": [[0, 1, 1], [3, 0, 64]], "item": 1},
+          {"cell": 1, "sign": {"front": {"lines": ["A", "", "", ""], "color": "red", "glow": true},
+                               "back": {"lines": ["B", "", "", ""], "color": "black", "glow": false}, "waxed": true}}]}""";
+
+    private static byte[] withData(String data) {
+        return (BUILD.strip().substring(0, BUILD.strip().length() - 1) + data).getBytes(java.nio.charset.StandardCharsets.UTF_8);
+    }
+
+    @Test
+    void whatACellHoldsTurnsWithIt() {
+        Cell o = new Cell(5, 64, 5);
+        Template t = Template.parse(withData(DATA), o, 0, false);
+        CellData chest = t.data().get(o), sign = t.data().get(o.offset(1, 0, 0));
+        assertEquals(List.of(new CellData.Slot(0, NAMED, 1), new CellData.Slot(3, "minecraft:dirt", 64)), chest.slots());
+        assertEquals(NAMED, chest.item());
+        assertTrue(chest.signCost().isEmpty());
+        assertEquals(List.of("A", "", "", ""), sign.sign().front().lines());
+        assertEquals(Map.of("minecraft:red_dye", 1, "minecraft:glow_ink_sac", 1, "minecraft:honeycomb", 1), sign.signCost());
+        assertEquals(chest, Template.parse(withData(DATA), o, 180, false).data().get(o.offset(1, 0, 0)));
+        assertEquals(chest, Template.parse(withData(DATA), o, 0, true).data().get(o.offset(1, 0, 0)));
+        assertEquals(sign, Template.parse(withData(DATA), o, 90, false).data().get(o.offset(0, 0, 1)));
+    }
+
+    @Test
+    void itemsAreRenamedTheGamesWay() {
+        Cell o = new Cell(0, 0, 0);
+        Template t = Template.parse(withData(DATA), o, 0, false).named(key -> key.equals(NAMED) ? "named" : key);
+        assertEquals("named", t.data().get(o).item());
+        assertEquals(List.of("named", "minecraft:dirt"), t.data().get(o).slots().stream().map(CellData.Slot::key).toList());
+        assertEquals("minecraft:stone", t.cells().get(o));
+    }
+
+    @Test
+    void dataOutsideTheBoxIsRefused() {
+        byte[] bad = withData(DATA.replace("\"cell\": 1", "\"cell\": 2"));
+        assertThrows(IllegalArgumentException.class, () -> Template.parse(bad, new Cell(0, 0, 0)));
     }
 
     @Test

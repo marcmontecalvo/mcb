@@ -10,11 +10,14 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.function.UnaryOperator;
 
 /**
  * A build file (schema 1: palette plus base64 little-endian uint16 cells) placed in the world at an
@@ -27,18 +30,36 @@ public final class Template {
     private final Cell origin;
     private final String name;
     private final Map<String, Integer> materials;
+    private final Map<Cell, CellData> data;
 
-    private Template(Map<Cell, String> cells, Cell size, Cell origin, String name, Map<String, Integer> materials) {
+    private Template(Map<Cell, String> cells, Cell size, Cell origin, String name, Map<String, Integer> materials,
+                     Map<Cell, CellData> data) {
         this.cells = Collections.unmodifiableMap(cells);
         this.size = size;
         this.origin = origin;
         this.name = name;
         this.materials = Collections.unmodifiableMap(materials);
+        this.data = Collections.unmodifiableMap(data);
     }
 
     /** A template made by hand (tests): {@code cells} are world positions, {@code size} the footprint after rotation. */
     public static Template of(String name, Cell origin, Cell size, LinkedHashMap<Cell, String> cells) {
-        return new Template(new LinkedHashMap<>(cells), size, origin, name, new LinkedHashMap<>());
+        return of(name, origin, size, cells, Map.of());
+    }
+
+    /** The same with what some of its cells hold, say or show. */
+    public static Template of(String name, Cell origin, Cell size, LinkedHashMap<Cell, String> cells, Map<Cell, CellData> data) {
+        return new Template(new LinkedHashMap<>(cells), size, origin, name, new LinkedHashMap<>(), new LinkedHashMap<>(data));
+    }
+
+    /**
+     * The same template with every exact item of its {@link #data()} named by {@code name}: the game writes an item's
+     * data its own way, and keys only match when both sides are written alike.
+     */
+    public Template named(UnaryOperator<String> name) {
+        Map<Cell, CellData> out = new LinkedHashMap<>();
+        data.forEach((c, d) -> out.put(c, d.named(name)));
+        return new Template(cells, size, origin, this.name, materials, out);
     }
 
     /** Reads and places a build file; see {@link #parse(byte[], Cell, int, boolean)}. */
@@ -95,21 +116,39 @@ public final class Template {
                     int index = (raw[i] & 0xFF) | ((raw[i + 1] & 0xFF) << 8);
                     if (index >= palette.length) throw new IllegalArgumentException("build file block index outside the palette");
                     String state = turned.computeIfAbsent(palette[index], s -> Transform.state(s, turns, mirror));
-                    int px = mirror ? sx - 1 - x : x, pz = z, w = sx, d = sz;
-                    for (int t = 0; t < turns; t++) { // clockwise: (x, z) -> (d-1-z, x)
-                        int nx = d - 1 - pz, nz = px, nw = d, nd = w;
-                        px = nx;
-                        pz = nz;
-                        w = nw;
-                        d = nd;
-                    }
-                    cells.put(new Cell(origin.x() + px, origin.y() + y, origin.z() + pz), state);
+                    cells.put(placed(origin, x, y, z, sx, sz, turns, mirror), state);
                 }
+            }
+        }
+        Map<Cell, CellData> data = new LinkedHashMap<>();
+        if (build.has("data")) {
+            List<String> items = new ArrayList<>();
+            if (build.has("items")) build.getAsJsonArray("items").forEach(e -> items.add(e.getAsString()));
+            for (JsonElement e : build.getAsJsonArray("data")) {
+                JsonObject row = e.getAsJsonObject();
+                int cell = row.get("cell").getAsInt();
+                if (cell < 0 || cell >= sx * sy * sz) {
+                    throw new IllegalArgumentException("build file data for a cell outside its size");
+                }
+                data.put(placed(origin, cell % sx, cell / (sx * sz), cell / sx % sz, sx, sz, turns, mirror), CellData.parse(row, items));
             }
         }
         Cell size = turns % 2 == 1 ? new Cell(sz, sy, sx) : new Cell(sx, sy, sz);
         String name = build.has("name") ? build.get("name").getAsString() : "";
-        return new Template(cells, size, origin, name, bill(build));
+        return new Template(cells, size, origin, name, bill(build), data);
+    }
+
+    /** Where the file's (x, y, z) goes in the world. */
+    private static Cell placed(Cell origin, int x, int y, int z, int sx, int sz, int turns, boolean mirror) {
+        int px = mirror ? sx - 1 - x : x, pz = z, w = sx, d = sz;
+        for (int t = 0; t < turns; t++) { // clockwise: (x, z) -> (d-1-z, x)
+            int nx = d - 1 - pz, nz = px, nw = d, nd = w;
+            px = nx;
+            pz = nz;
+            w = nw;
+            d = nd;
+        }
+        return new Cell(origin.x() + px, origin.y() + y, origin.z() + pz);
     }
 
     /** The file's own materials bill, in file order (most used first). */
@@ -124,6 +163,11 @@ public final class Template {
     /** World position to target state (air included), in the file's order. */
     public Map<Cell, String> cells() {
         return cells;
+    }
+
+    /** What cells hold, say or show beyond their state; only the cells that have any. */
+    public Map<Cell, CellData> data() {
+        return data;
     }
 
     /** Footprint after rotation: (x, y, z) extents in cells. */
