@@ -1702,3 +1702,17 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   recessed step of a stair counted as something to place against. What failed is now tried once more at the end: the live run's last block needed it.
 - **Tests.** `CrewTest`, `CreativeBuildJobTest`, `TurfTest`, `HalvesTest`, `ReachCheckPlaceTest`, `JobHubKindsTest`, `test_jobs_client.py`; `:creative:crewBench`.
 - **Not done.** The survival builder does not hold its site's chunks, accept covered grass or mend door halves.
+
+## Python the mod already covers, deleted (December 23)
+
+Every Python item left was compared with the Java; what had a Java twin or no user is gone, with its tests:
+
+- **Arena requests.** Waves, respawns and team mobs are checked by the mod alone (`WaveSpec`, `ArenaRespawns.Config`,
+  `ArenaAlliedMobs`), covered by `WaveSpecTest`, `WavePresetsTest` and `ArenaLogicTest`. `arena-hunt.py`, `mcplay arena` and the
+  dashboard pass them on and print the mod's refusal. A wave with a mob that is not allowed is now refused when the match
+  starts, not when the dashboard form is checked.
+- **Game data.** `knowledge.py` keeps items, blocks and ore heights; recipes, drops, tags, mobs and foods are `GamePack`'s.
+- **Lab code nobody ran.** The last golden data generator, the episode ledger writer, the dashboard's migration batch panel, the
+  launch record cleanup, `build_plan`'s block lists, and helpers without a caller. `prune` still trims old ledgers.
+- **Kept, though only tests call them:** `scaffold_challenges.bridge_turns` / `bridge_length` (they prove a challenge can be
+  solved), and constants the tests check against the mod or the catalog (`GIVE_CAP`, `KIT_GROUPS`, `INSTANT_INTENTS`).
