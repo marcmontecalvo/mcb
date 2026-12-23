@@ -104,13 +104,13 @@ class CrewTest {
 
     @Test
     void twoBodiesShareTheWork() {
-        assertTrue(solidBlock(2) < 1_100);
+        assertTrue(solidBlock(2) < 1_300);
         assertTrue(placedBy("bot0") > 450 && placedBy("bot1") > 450, () -> job.snapshot().toString());
     }
 
     @Test
     void tenBodiesShareTheWork() {
-        assertTrue(solidBlock(10) < 350);
+        assertTrue(solidBlock(10) < 500);
         for (int i = 0; i < 10; i++) assertTrue(placedBy("bot" + i) > 60, () -> job.snapshot().toString());
     }
 

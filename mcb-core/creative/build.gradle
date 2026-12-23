@@ -9,3 +9,12 @@ dependencies {
 tasks.named('test', Test) {
     systemProperty 'mcb.doing', providers.gradleProperty('doing').isPresent()
 }
+
+// How fast crews build a large plan: -Pplan=<file> -Pcrews=1,2,5,10 -Pticks=3000 (CrewBench).
+tasks.register('crewBench', JavaExec) {
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.vulpine.mcb.core.creative.CrewBench'
+    maxHeapSize = '4g'
+    args providers.gradleProperty('plan').orElse(rootDir.toPath().resolve('../tests/fixtures/schematics/mansion-large.build.json').normalize().toString()).get(),
+        providers.gradleProperty('crews').orElse('1,2,5,10').get(), providers.gradleProperty('ticks').orElse('3000').get()
+}
