@@ -1208,6 +1208,9 @@ public final class CreativeBuildJob implements Job {
         if (Step.strikes(step, view.state(cell))) {
             return lights.waitsFor(cell, pending.cells());
         }
+        if (Step.throwsLever(step, wanted(cell)) && !quiet()) {
+            return "others_first";
+        }
         String fitting = fittings.waitsFor(cell, step, pending, this::quiet);
         if (fitting != null) {
             return fitting;
@@ -1244,7 +1247,8 @@ public final class CreativeBuildJob implements Job {
 
     /** Nothing is left to do but what comes last. */
     private boolean quiet() {
-        return pending.cells().stream().allMatch(cell -> lights.last(cell) || fittings.last(cell, pending.get(cell)));
+        return pending.cells().stream().allMatch(cell -> lights.last(cell) || fittings.last(cell, pending.get(cell))
+                || Step.throwsLever(pending.get(cell), wanted(cell)));
     }
 
     private boolean stands(Cell cell) {

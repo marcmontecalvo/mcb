@@ -384,6 +384,20 @@ class CreativeBuildJobTest {
         assertEquals(Map.of("3,1,0", "unloaded"), job.snapshot().get("failed"));
     }
 
+    @Test
+    void redstoneIsSetOnceItStands() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(6, 1, 0)), STONE);
+        want(0, 2, 0, "minecraft:repeater[delay=3,facing=north,locked=true,powered=true]");
+        want(1, 2, 0, "minecraft:comparator[facing=south,mode=subtract,powered=false]");
+        want(2, 2, 0, "minecraft:note_block[instrument=basedrum,note=20,powered=false]");
+        want(3, 2, 0, "minecraft:lever[face=floor,facing=north,powered=true]");
+        want(4, 2, 0, "minecraft:composter[level=8]");
+        want(5, 2, 0, "minecraft:sticky_piston[extended=true,facing=up]");
+        want(5, 3, 0, "minecraft:piston_head[facing=up,short=false,type=sticky]");
+        want(6, 2, 0, "minecraft:redstone_torch[lit=false]");
+        build(800);
+    }
+
     /** The game turns covered grass to dirt, whatever is done about it. */
     @Test
     void grassThatDiesUnderAFloorIsLeftAlone() {

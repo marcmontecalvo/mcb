@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.creative;
 
 import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ShapeTable;
 import com.vulpine.mcb.core.sim.SimBody;
@@ -31,12 +32,14 @@ final class CrewBench {
     }
 
     public static void main(String[] args) {
-        Map<Cell, String> targets = Template.load(Path.of(args[0]), new Cell(0, 64, 0)).cells();
+        int floor = 64;
+        Template template = Template.load(Path.of(args[0]), new Cell(0, floor - Integer.getInteger("bench.ground", 0), 0));
+        Map<Cell, String> targets = template.cells();
         System.out.println("BENCH cells " + targets.size());
         Thread bench = Thread.currentThread();
         Map<String, Integer> hot = new java.util.concurrent.ConcurrentHashMap<>();
         Thread sampler = Thread.ofPlatform().daemon().start(() -> sample(bench, hot));
-        Arrays.stream(args[1].split(",")).parallel().map(n -> run(targets, Integer.parseInt(n), Integer.parseInt(args[2]),
+        Arrays.stream(args[1].split(",")).parallel().map(n -> run(targets, template.data(), Integer.parseInt(n), Integer.parseInt(args[2]),
                 args.length > 3 ? Path.of(args[3]) : null))
                 .forEach(System.out::println);
         sampler.interrupt();
@@ -83,7 +86,7 @@ final class CrewBench {
     }
 
     @SuppressWarnings("unchecked")
-    private static String run(Map<Cell, String> targets, int bodies, int limit, Path left) {
+    private static String run(Map<Cell, String> targets, Map<Cell, CellData> data, int bodies, int limit, Path left) {
         SimWorld world = SimWorld.sparse().rest(c -> c.y() < 63 ? "minecraft:dirt"
                 : c.y() == 63 ? "minecraft:grass_block[snowy=false]" : "minecraft:air");
         Simulation sim = new Simulation(world);
@@ -99,7 +102,7 @@ final class CrewBench {
                 }
             });
         }
-        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, Map.of(), world.entities());
+        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, data, world.entities());
         world.listen(job.changes());
         sim.start(job);
         long[] took = new long[limit];

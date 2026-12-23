@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.creative;
 
 import com.vulpine.mcb.core.tend.HangingVines;
+import com.vulpine.mcb.core.tend.Dials;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import java.util.Map;
@@ -28,6 +29,7 @@ public final class BlockMatch {
         if (have == null) return false;
         BlockState wanted = BlockState.parse(want);
         BlockState there = BlockState.parse(have);
+        if (Dials.arm(want, have)) return true;
         if (BlockState.isAir(want)) {
             return BlockState.isAir(have) || there.name().equals("minecraft:water") || HangingVines.grewHere(wanted, there);
         }
@@ -60,8 +62,9 @@ public final class BlockMatch {
     }
 
     private static boolean derived(BlockState block, String property) {
-        if (EVERYWHERE.contains(property)) return true;
         String name = block.name();
+        if (Dials.dialled(name, property)) return false;
+        if (EVERYWHERE.contains(property) || Dials.driven(name, property)) return true;
         return switch (property) {
             // what a block shows of being filled or used
             case "lit" -> name.endsWith("furnace") || name.equals("minecraft:smoker");

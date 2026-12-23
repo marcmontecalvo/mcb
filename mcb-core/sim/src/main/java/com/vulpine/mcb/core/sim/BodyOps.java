@@ -18,6 +18,7 @@ import com.vulpine.mcb.core.reach.DoorHinge;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.sim.physics.Aabb;
+import com.vulpine.mcb.core.tend.Dials;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
@@ -70,6 +71,9 @@ final class BodyOps {
         if (sim.rules() instanceof ReachRules && !DoorHinge.possible(sim.reachWorld(), c, state)) {
             return b.refuse(SimReasons.STATE_UNREACHABLE, "the blocks beside " + c.text() + " put the hinge on the other side");
         }
+        if (b.creative() && sim.rules() instanceof ReachRules && !Dials.fresh(state).equals(state)) {
+            return b.refuse(SimReasons.STATE_UNREACHABLE, "it is set once it stands: " + state);
+        }
         if (Tending.unmade(state)) return b.refuse(SimReasons.STATE_UNREACHABLE, "no click makes " + state);
         BlockState parsed = BlockState.parse(state);
         Cell other = otherHalf(parsed, c);
@@ -120,6 +124,11 @@ final class BodyOps {
                 if (!b.creative()) b.items().remove(item, 1);
                 return b.completed("planted " + item + " at " + c.text());
             }
+        }
+        String turned = state == null ? null : Dials.turned(BlockState.parse(state), item);
+        if (turned != null) {
+            world.set(c, turned);
+            return b.completed("set " + turned + " at " + c.text());
         }
         if (state != null && isOpenable(BlockState.name(state))) {
             toggle(world, c, state);
