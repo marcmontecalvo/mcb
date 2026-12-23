@@ -2,6 +2,7 @@ package com.vulpine.mcb.arena;
 
 import com.vulpine.mcb.core.combat.MatchView;
 import com.vulpine.mcb.core.combat.Point;
+import com.vulpine.mcb.core.combat.Squad;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -43,7 +44,8 @@ public final class ArenaMatchView implements MatchView {
         var participants = new ArrayList<Participant>();
         for (var p : listRequired(status, "participants")) {
             participants.add(new Participant(text(p, "uuid"), text(p, "name"), (String) p.get("team"),
-                    (Boolean) required(p, "alive"), p.containsKey("position") ? point(p) : null));
+                    (Boolean) required(p, "alive"), p.containsKey("position") ? point(p) : null,
+                    p.containsKey("health") ? number(p, "health") : Squad.PLAYER_HEALTH));
         }
         var teamMobs = new ArrayList<TeamMob>();
         for (var m : list(status, "team_mobs")) {

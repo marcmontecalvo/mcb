@@ -100,6 +100,8 @@ public final class UsePicker {
     public static final double MELEE_REACH = 1.0;
     /** No harmful splash while a flyer is this near. */
     public static final double FLYER_CLEAR = 8.0;
+    /** A splash for a mate is aimed this far above its feet. */
+    static final double MATE_CHEST = 1.0;
     /** A harmful splash breaks no nearer an ally. */
     public static final double FRIEND_CLEAR = SPLASH_RADIUS + 0.5;
     /** A throw is worth it at this much splash, summed over the foes it takes. */
@@ -257,6 +259,23 @@ public final class UsePicker {
     }
 
     // --- choosing --------------------------------------------------------------------
+
+    /**
+     * A splash for a hurt mate, to break at its chest, or null. {@code hurt}: the strongest healing splash, while more than
+     * {@link #HEAL_RESERVE} are held (those are the bot's own); else a regeneration splash for a sore one. Null while the
+     * last one thrown at that mate has yet to show ({@link Marks#SUPPORTED}) or its regeneration still works.
+     */
+    public static Use mateHeal(List<Held> items, boolean hurt, String mate, Point feet, Map<String, Set<String>> marks) {
+        Set<String> seen = marks.getOrDefault(mate, Set.of());
+        String effect = hurt ? INSTANT_HEALTH : REGENERATION;
+        if (seen.contains(Marks.IN_FLIGHT) || seen.contains(Marks.SUPPORTED) || (!hurt && seen.contains(effect))) return null;
+        List<Held> found = with(items, effect, Set.of(SPLASH));
+        if (found.isEmpty() || (hurt && found.stream().mapToInt(Held::count).sum() <= HEAL_RESERVE)) return null;
+        Held h = found.get(0);
+        // at its feet a few blocks off the potion meets the floor inside the body's own refusal distance
+        return new Use(Kind.THROW, h.item(), "support", h.potion(), ThrowAt.point(feet.x(), feet.y() + MATE_CHEST, feet.z()), effect,
+                List.of(mate), h.effect(effect).ticksLeft());
+    }
 
     @SafeVarargs
     private static Use first(Supplier<Use>... options) {

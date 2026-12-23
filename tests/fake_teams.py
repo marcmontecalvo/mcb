@@ -12,7 +12,7 @@ from mclab import jobs_client
 from mclab.companion_intents import STRATEGY_MODES
 from mclab.jobs_client import JobError
 
-STACK = {"mode": "stack", "focus": None, "leader": None}
+DEFAULT_STRATEGY = {"mode": "spread", "focus": None, "leader": None}
 
 
 class FakeTeams:
@@ -47,7 +47,7 @@ class FakeTeams:
                 for m, r in self.roles.items()
                 if m.lower() in map(str.lower, members)
             },
-            "strategy": self.strategies.get(name, dict(STACK)),
+            "strategy": self.strategies.get(name, dict(DEFAULT_STRATEGY)),
             "bot_states": {},
             "recent_messages": list(self.messages.get(name, [])),
         }

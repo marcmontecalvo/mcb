@@ -43,7 +43,8 @@ decision out every tick, because a critical hit or a bow release cannot wait for
 | Food and potions | `UsePicker`, `Medic`, `Marks` |
 | Getting away: pearls, gliding, digging in | `Pearls`, `Glides`, `Burrow` |
 | Room for a mace smash | `Scene` |
-| Team orders and boss fights | `TeamBook`, `Directive`, `MatchView`, `BossPlan` |
+| What a team agrees on by itself | `Squad`, `TeamBook`, `MatchView` |
+| Team orders and boss fights | `Directive`, `BossPlan` |
 | Carrying it out in the mod | `CombatLogic`, `CritForecast`, `LanceLogic`, `ShieldLogic`, `GearLogic`, `EscapeLogic` |
 
 ## Styles by target
@@ -138,8 +139,25 @@ and critical hits.
 In an arena match the job hunts every mob in the bounds. See
 [the bot's hunt](ARENA_RUNTIME.md#the-bots-hunt).
 
-## Measuring a fight
+## Fighting as a team
 
+Bots of one team in an arena match agree on their foes without a word: `Squad` is a pure rule over the match
+status, so every bot that reads the same status gets the same answer. It names no target. It weighs foes, and
+the usual rules still apply, so an enemy in the bot's face always comes first. A team started with
+`--solo TEAM` skips all of this, and an order from the captain (other than `kite`) overrules it.
+
+- **Against players** the team calls one enemy: the one nearest the whole team, a hurt one before a healthy one.
+  The call moves only to an enemy that is clearly better.
+- **A mate at 10 health or less** with foes on it gets help from the nearest healthy mate. A bot checks this every
+  half second while it fights and breaks its fight off once for that mate.
+- **In a raid** a foe a mate is fighting counts as 1.8 times as far, so the team spreads out (`spread`, the default).
+  With roles, the vanguard prefers vindicators, ravagers and anything beside a mate; the strikers share one
+  evoker or witch; the medic throws healing at a mate at 12 or less within 5 blocks, regeneration at one at 16 or
+  less, and runs to a hurt one within 24. It keeps two healing splashes for itself.
+- `stack` and `kite` (the captain's to set) make foes far from the leader count as twice as far. They do not hold
+  the bots near the leader: that leash cost the old Python squad its tempo and was not ported.
+
+## Measuring a fight
 `scripts/combat-trial.py` runs one weapon against one target over and over on a test server and writes the
 result to `results/companion/trials/<stamp>.json`: win rate, time to kill, damage taken and critical hits.
 The operation under it is `trial`, in [BODY_ACTION_OPS.md](BODY_ACTION_OPS.md), and only an operator can

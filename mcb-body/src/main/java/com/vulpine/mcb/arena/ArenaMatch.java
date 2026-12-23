@@ -1256,7 +1256,10 @@ final class ArenaMatch {
             p.put("respawns_used", respawns.respawnsUsed(name));
             if (teamOf.containsKey(id)) p.put("team", teamOf.get(id));
             var player = resolvePlayer(id);
-            if (player != null) p.put("position", List.of(round(player.getX()), round(player.getY()), round(player.getZ())));
+            if (player != null) {
+                p.put("position", List.of(round(player.getX()), round(player.getY()), round(player.getZ())));
+                p.put("health", round(player.getHealth()));
+            }
             p.put("mob_kills", tally.mobs(name));
             p.put("player_kills", tally.players(name));
             p.put("deaths", tally.deaths(name));

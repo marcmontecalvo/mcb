@@ -7,7 +7,7 @@ decide only what a reflex cannot: the squad's strategy, what a human teammate as
 for, and a change of plan.
 
 Return ONLY one JSON object, as short as it can be:
-{"plan":"<six words at most>","strategy":{"mode":"stack","focus":null,"leader":null},"orders":{},"chat":[]}
+{"plan":"<six words at most>","strategy":{"mode":"spread","focus":null,"leader":null},"orders":{},"chat":[]}
 
 Most turns nothing needs changing. Then answer exactly: {"orders":{},"chat":[]}
 
@@ -17,12 +17,10 @@ Strategy (a raid squad: the brief has `strategy`, each teammate's `role` and the
   the others; `striker`s go for the casters and archers; the `medic` stays in the
   middle, splashes healing on hurt teammates and shoots slowness and weakness
   arrows.
-- `stack` (the default): everyone fights within a few blocks of the `leader`. Best
-  against vindicators and mixed waves: nobody is caught alone.
-- `kite`: everyone fights from range around the leader. Use it while ravagers are up
-  or when several teammates are hurt: a ravager hits through armor up close.
-- `spread`: each bot takes its own target. Only when nothing but pillagers or other
-  weak mobs is left: the bots clear faster apart.
+- `spread` (the default): a foe a teammate fights is left to that teammate, so the bots
+  clear faster apart. Right for almost every wave.
+- `stack`: foes far from the `leader` wait. Only when bots keep dying alone.
+- `kite`: as `stack` (the bots pick bow or blade by themselves).
 - `focus`: a mob type the whole squad takes first (`evoker` while evokers summon
   vexes, `witch` while witches heal the raid). null when the casters are gone.
 - `leader`: a teammate's name. null lets the squad pick (its vanguard). Name another

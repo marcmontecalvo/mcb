@@ -200,6 +200,16 @@ public final class TeamBook {
         return t == null ? Map.of() : Map.copyOf(t.roles);
     }
 
+    /** What the book says to {@code bot}'s squad; null for a bot on no team, or on one that plays solo. */
+    public synchronized Squad.Brief brief(String bot, long tick) {
+        String team = teamOf(bot);
+        Team t = team == null ? null : teams.get(team);
+        if (t == null || t.solo) return null;
+        Map<String, Object> plan = t.strategy == null ? Map.of() : t.strategy;
+        return new Squad.Brief(Map.copyOf(t.roles), (String) plan.get("mode"), (String) plan.get("focus"),
+                (String) plan.get("leader"), claimsFor(bot, tick));
+    }
+
     // -- claims ----------------------------------------------------------------------------------------------------
 
     /** Records what {@code bot} is going for; a null {@code targetUuid} releases it. Nothing for a bot on no team. */

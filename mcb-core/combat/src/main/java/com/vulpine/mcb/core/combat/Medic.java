@@ -81,6 +81,31 @@ public final class Medic {
     }
 
     /**
+     * The squad medic's splash for a mate ({@link UsePicker#mateHeal}). Returns the started action, held and settled as one
+     * from {@link #consume}, or null when there is none to throw.
+     */
+    public Action support(Squad.Heal heal, long now) {
+        idle();
+        Use next = supporting(heal, now);
+        if (next == null || body.busy()) return null;
+        pending = start(next);
+        use = next;
+        meal = false;
+        return pending;
+    }
+
+    /** Whether {@link #support} has a splash for this mate now, asked while the body fights. */
+    public boolean canSupport(Squad.Heal heal, long now) {
+        return supporting(heal, now) != null;
+    }
+
+    private Use supporting(Squad.Heal heal, long now) {
+        if (heal == null) return null;
+        Use next = UsePicker.mateHeal(Held.of(body.inventory(), facts), heal.hurt(), heal.mate(), heal.at(), marks.active(now));
+        return next == null || refused.getOrDefault(Key.of(next), Long.MIN_VALUE) > now ? null : next;
+    }
+
+    /**
      * No foe at hand: uses what the moment calls for ({@link #consume}), else eats as hunger does
      * ({@link Hunger#due}). Returns the started action, or null when nothing was started.
      */

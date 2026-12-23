@@ -969,7 +969,7 @@ def test_the_captain_sees_the_squads_roles_and_sets_its_strategy(env):
         brief = seen["brief"]
         roles = {m["name"]: m.get("role") for m in brief["teammates"]}
         assert roles == {"MCBot": "vanguard", "MCBot2": "striker", "MCBot3": "medic"}
-        assert brief["strategy"] == {"mode": "stack", "focus": None, "leader": None}
+        assert brief["strategy"] == {"mode": "spread", "focus": None, "leader": None}
         assert brief["mobs"] == {"ravager": 1, "evoker": 1, "pillager": 1}
         got = fleet.team_snapshot("red")["strategy"]
         assert (got["mode"], got["focus"], got["leader"]) == (
@@ -991,7 +991,7 @@ def test_a_strategy_the_board_refuses_is_logged_and_changes_nothing(env):
         assert coord.wait_idle(5.0)
         fleet.push_match_snapshot("vault", _raid_snapshot("vindicator", wave=3))
         assert coord.wait_idle(5.0)
-        assert fleet.team_snapshot("red")["strategy"]["mode"] == "stack"
+        assert fleet.team_snapshot("red")["strategy"]["mode"] == "spread"
         errors = [t.get("skipped_strategy") for t in _turns(env[2])]
         assert len(errors) == 2 and all(errors)
     finally:
@@ -1022,7 +1022,7 @@ def test_a_v1_strategy_string_is_still_the_teams_plan(env):
         fleet.push_match_snapshot("vault", _raid_snapshot("pillager"))
         assert coord.wait_idle(5.0)
         assert fleet.team_status("default")["plan"] == "hold the gate"
-        assert fleet.team_snapshot("red")["strategy"]["mode"] == "stack"
+        assert fleet.team_snapshot("red")["strategy"]["mode"] == "spread"
     finally:
         coord.stop()
 

@@ -15,7 +15,6 @@ import com.vulpine.mcb.core.combat.BossPlan;
 import com.vulpine.mcb.core.combat.Burrow;
 import com.vulpine.mcb.core.combat.DefensePolicy;
 import com.vulpine.mcb.core.combat.Directive;
-import com.vulpine.mcb.core.combat.FoeWeights;
 import com.vulpine.mcb.core.combat.Marks;
 import com.vulpine.mcb.core.combat.MatchView;
 import com.vulpine.mcb.core.combat.Medic;
@@ -25,6 +24,7 @@ import com.vulpine.mcb.core.combat.Profiles;
 import com.vulpine.mcb.core.combat.Pursuit;
 import com.vulpine.mcb.core.combat.Scene;
 import com.vulpine.mcb.core.combat.Scenes;
+import com.vulpine.mcb.core.combat.Squad;
 import com.vulpine.mcb.core.combat.Tactics;
 import com.vulpine.mcb.core.combat.TargetPicker;
 import com.vulpine.mcb.core.combat.TargetPicker.Found;
@@ -94,6 +94,8 @@ public final class AttackJob implements Job {
     static final int FIGHT_TICKS = 200;
     static final int PLAYER_LOOK_TICKS = 60;
     static final int TEAM_LOOK_TICKS = 60;
+    /** How often a fighting bot looks whether a mate needs it. */
+    static final int MATE_CHECK_TICKS = 10;
     static final int FIGHT_RADIUS_MAX = 32;
     static final int WALK_RADIUS = 6;
     static final int RETRY_WALK_RADIUS = 2;
@@ -102,6 +104,8 @@ public final class AttackJob implements Job {
     static final int ARENA_WALK_TICKS = 80;
     static final int DEFEND_WAIT_TICKS = 10;
     static final double REGROUP_RADIUS = 6;
+    /** The medic walks this near a hurt mate: inside its throw. */
+    static final int MEDIC_WALK_RADIUS = 3;
     static final double PROTECT_FOLLOW = 10;
     static final double PROTECT_ENGAGE = 12;
     static final int HOLD_LEASH = 12;
@@ -170,6 +174,12 @@ public final class AttackJob implements Job {
     private long tick;
 
     private String chosen, flanked;
+    /** What the squad's rules said at the last look; its call is held on to. */
+    private Squad.Plan squad = Squad.Plan.NONE;
+    /** The hurt mate this bot last went to (or was told of): it breaks off one fight for it, not every one. */
+    private String peeling;
+    /** The fight in flight was broken off for a mate: its end is not the job's. */
+    private boolean brokenOff;
     private Long pickedAt;
 
     private Action pending;
@@ -387,6 +397,10 @@ public final class AttackJob implements Job {
                     wallCancelled = true;
                     body.cancel();
                 }
+                if (kind == Pending.FIGHT && !brokenOff && mateInDanger()) {
+                    brokenOff = true;
+                    body.cancel();
+                }
                 return;
             }
             settle();
@@ -394,6 +408,28 @@ public final class AttackJob implements Job {
         }
         if (tick < waitUntil) return;
         look();
+    }
+
+    /** The squad's plan now; a captain's order other than kite overrules what the squad would do by itself. */
+    private Squad.Plan squadPlan(MatchView match, Directive directive) {
+        boolean reflex = directive.mode() == Directive.Mode.AUTO || directive.mode() == Directive.Mode.KITE;
+        return Squad.plan(match, me, reflex ? team.brief(me, tick) : null, squad.call(), chosen);
+    }
+
+    /**
+     * A mate is near death and this bot is the one to help it, but fights something else; or the medic has a splash for one. Asked while the fight goes on, so
+     * a squad fights its full slices and still helps at once; looking again every few seconds instead costs it a fifth of
+     * its damage.
+     */
+    private boolean mateInDanger() {
+        if (arena == null || (tick - pendingSince) % MATE_CHECK_TICKS != 0) return false;
+        Squad.Plan now = squadPlan(arenas.match(arena), team.directive(me));
+        if (now.heal() != null && now.heal().hurt() && medic.canSupport(now.heal(), tick)) return true;
+        if (now.peel() == null || now.peel().equals(peeling)) {
+            peeling = now.peel();
+            return false;
+        }
+        return now.of(chosen) < Squad.PEEL_WEIGHT;
     }
 
     /** Names the arena and the medic, once the body is here. */
@@ -453,7 +489,9 @@ public final class AttackJob implements Job {
             lastView = match;
             Integer held = pickedAt == null ? null : (int) (tick - pickedAt);
             Map<String, String> claims = directive.mode() == Directive.Mode.SPLIT ? team.claimsFor(me, tick) : null;
-            pick = TargetPicker.hunt(match, view, chosen, me, held, pursuit.blocked(tick), directive, claims, FoeWeights.NONE);
+            squad = squadPlan(match, directive);
+            peeling = squad.peel();
+            pick = TargetPicker.hunt(match, view, chosen, me, held, pursuit.blocked(tick), directive, claims, squad);
             if (pick instanceof TargetPicker.NoMatch) {
                 fail("no_match", "arena " + arena + " runs no match");
                 return;
@@ -494,6 +532,16 @@ public final class AttackJob implements Job {
         Action used = medic.consume(foes, Medic.friends(seen, found.uuid(), enemies, body.id()), tick);
         if (used != null) {
             hold(used, Pending.USE);
+            return;
+        }
+        Action support = medic.support(squad.heal(), tick);
+        if (support != null) {
+            hold(support, Pending.USE);
+            return;
+        }
+        if (squad.runTo() != null && here.dist(squad.runTo()) > REGROUP_RADIUS && here.dist(found.at()) > TargetPicker.PRESS_GAP
+                && medic.canSupport(new Squad.Heal("", squad.runTo(), true), tick)) {
+            approach(feet(squad.runTo()), MEDIC_WALK_RADIUS, false);
             return;
         }
         int base = arena != null ? 0 : (int) policy.apply(body.id()).floorHealth();
@@ -744,6 +792,7 @@ public final class AttackJob implements Job {
         fight = null;
         FightReport report = recordFightStep(was, done);
         boolean ok = done.status() == Action.Status.DONE;
+        if (ok) brokenOff = false;
         String why = done.reason() == null ? "" : done.reason();
         int spent;
         boolean walk = false;
@@ -762,6 +811,10 @@ public final class AttackJob implements Job {
             }
             spent = report.ticks();
         } else {
+            if (brokenOff) {
+                brokenOff = false;
+                return;
+            }
             if (why.startsWith("cancelled")) {
                 end(JobStatus.CANCELLED, why, "the fight was cancelled", false);
                 return;

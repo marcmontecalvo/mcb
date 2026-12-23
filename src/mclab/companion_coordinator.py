@@ -541,7 +541,7 @@ class TeamCoordinator:
         if roles or current:  # a raid squad: the strategy its rules follow
             current = current or {}
             brief["strategy"] = {
-                "mode": current.get("mode") or "stack",
+                "mode": current.get("mode") or "spread",  # Squad.java's default
                 "focus": str(current.get("focus") or "").removeprefix("minecraft:")
                 or None,
                 "leader": current.get("leader"),
