@@ -1897,3 +1897,9 @@ but never touched the spear. It now opens on a player with one Lunge jab and fig
 than the sword alone, and kept on purpose:** the swap leaves the sword uncharged beside the foe, but the kit exists to show the lunge.
 Against mobs the lunge opens only when it costs no extra swing (`Tactics.lungeFirst`). To fight for the best result instead, drop the
 player exception in that rule.
+
+### Creative has its own builder (December 23)
+
+A creative body flies, places for free and breaks at once, so most of the survival builder is in its way. Patches to that builder
+were tried first and dropped. `creative_build` is written from scratch in `mcb-core/creative` and the survival builder is as it was.
+One body builds. The first live run missed one door: with one side wall up the game picks the hinge, so a door now waits for its walls.

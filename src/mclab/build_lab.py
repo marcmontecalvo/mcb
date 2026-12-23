@@ -15,7 +15,7 @@ LABELS = {
     "cleanup": "cleanup",
     "done": "done",
 }
-# A creative build is one job from the first block to the last (job kind creative_build).
+# A creative build is one job from first block to last (job kind creative_build).
 CREATIVE = "creative"
 
 
