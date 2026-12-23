@@ -1635,6 +1635,17 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   loaded were all read every tick (now one a chunk); a request was limited to 256 KB and a template to 32,768 cells and 256 a side.
 - **After a restart.** The request with its template is written once per build. The progress written with each world save was 0.2 kB
   right after a start; it grows with a bit per template cell for the blocks placed, before gzip.
-- **The creative builder** no longer copies the template. Its ticks are not fixed: median 78 ms on the mansion, 173 on the dome alone and
-  274 on the tower (`BigCreativeBenchTest`), nearly all of it sorting every open cell into layers each time.
+- **The creative builder** no longer copies the template.
 - **Not run live.** All of this is the simulator and unit tests: no server has been given one of these files yet.
+
+## Creative crews (December 23)
+
+- **What it does.** Any number of creative bodies build one plan together, with no roles, and never touch. How:
+  [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#crews). `scripts/run-build.py --creative --bots N`.
+- **Tests.** `CrewTest`, `LayersTest`, `HouseTest` (the large house with 1, 2, 3, 5 and 10 bodies, failing when two touch) and
+  `CreativeResumeTest` (a crew over restarts). The mansion offline: `:creative:crewBench`.
+- **Live.** The large house in 67 s with ten bodies against 277 s with one. Times, tick times and what was left out:
+  [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#proven-live).
+- **Found live.** A look along the exact edge of a block counted as clear, and a flower was aimed at in the middle of its block
+  though the game shifts it. Two lab servers with natural worlds at once swapped their settings files.
+- **Not run live.** The mansion, a crew over a restart, and two bodies since the flower's fix.

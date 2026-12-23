@@ -1,0 +1,135 @@
+package com.vulpine.mcb.core.creative;
+
+import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.ShapeTable;
+import com.vulpine.mcb.core.sim.SimBody;
+import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.sim.Simulation;
+import com.vulpine.mcb.core.world.Cell;
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
+/**
+ * How fast crews of different sizes build a large plan, and what each tick costs. Not a test: run it with
+ * {@code :creative:crewBench -Pplan=<file> -Pcrews=1,2,5,10 -Pticks=3000}. {@code -Pleft=<file>} starts with all built
+ * but the cells listed there, and is written with what is left when the file is not there yet: so the end of a long
+ * build can be looked at by itself.
+ */
+final class CrewBench {
+    private CrewBench() {
+    }
+
+    public static void main(String[] args) {
+        Map<Cell, String> targets = Template.load(Path.of(args[0]), new Cell(0, 64, 0)).cells();
+        System.out.println("BENCH cells " + targets.size());
+        Thread bench = Thread.currentThread();
+        Map<String, Integer> hot = new java.util.concurrent.ConcurrentHashMap<>();
+        Thread sampler = Thread.ofPlatform().daemon().start(() -> sample(bench, hot));
+        Arrays.stream(args[1].split(",")).parallel().map(n -> run(targets, Integer.parseInt(n), Integer.parseInt(args[2]),
+                args.length > 3 ? Path.of(args[3]) : null))
+                .forEach(System.out::println);
+        sampler.interrupt();
+        hot.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(25)
+                .forEach(e -> System.out.println("HOT " + e.getValue() + " " + e.getKey()));
+    }
+
+    /** Which methods of the builder the ticks are spent in, each counted once for a stack it is on. */
+    private static void sample(Thread bench, Map<String, Integer> hot) {
+        while (!Thread.currentThread().isInterrupted()) {
+            java.util.Set<String> on = new java.util.HashSet<>();
+            for (StackTraceElement at : bench.getStackTrace()) {
+                if (at.getClassName().contains(".creative.") || at.getClassName().contains(".reach.")) {
+                    on.add(at.getClassName().replaceAll(".*\\.", "") + "." + at.getMethodName() + ":" + at.getLineNumber());
+                }
+            }
+            on.forEach(m -> hot.merge(m, 1, Integer::sum));
+            try {
+                Thread.sleep(5);
+            } catch (InterruptedException e) {
+                return;
+            }
+        }
+    }
+
+    private static String name(Cell cell) {
+        return cell.x() + "," + cell.y() + "," + cell.z();
+    }
+
+    private static List<String> read(Path file) {
+        try {
+            return Files.readAllLines(file);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    private static void write(Path file, List<String> lines) {
+        try {
+            Files.write(file, lines);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String run(Map<Cell, String> targets, int bodies, int limit, Path left) {
+        SimWorld world = SimWorld.sparse().rest(c -> c.y() < 63 ? "minecraft:dirt"
+                : c.y() == 63 ? "minecraft:grass_block[snowy=false]" : "minecraft:air");
+        Simulation sim = new Simulation(world);
+        List<SimBody> crew = new ArrayList<>();
+        for (int i = 0; i < bodies; i++) {
+            crew.add(sim.addBody("bot" + i, new Cell(-4, 64, 2 * i), Map.of()).creative(true));
+        }
+        if (left != null && Files.exists(left)) {
+            Set<String> missing = new HashSet<>(read(left));
+            targets.forEach((cell, state) -> {
+                if (!missing.contains(name(cell))) {
+                    world.set(cell, state);
+                }
+            });
+        }
+        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, Map.of());
+        world.listen(job.changes());
+        sim.start(job);
+        long[] took = new long[limit];
+        Map<String, Integer> doing = new TreeMap<>();
+        int ticks = 0;
+        for (; ticks < limit && !job.status().terminal(); ticks++) {
+            long began = System.nanoTime();
+            sim.step();
+            took[ticks] = System.nanoTime() - began;
+            CrewTest.apart(crew);
+            if (ticks % 1000 == 0) {
+                Map<String, Object> now = job.snapshot();
+                System.out.println("x" + bodies + " " + ticks + " done " + now.get("done") + " pending " + now.get("pending") + " " + doing);
+                doing.clear();
+            }
+            if (ticks % 20 == 0) {
+                ((Map<String, Map<String, Object>>) job.snapshot().get("bodies")).values()
+                        .forEach(b -> doing.merge(b.get("state").toString().split(" ")[0], 1, Integer::sum));
+            }
+        }
+        if (left != null && !Files.exists(left)) {
+            write(left, targets.entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey())))
+                    .map(e -> name(e.getKey())).toList());
+        }
+        long[] sorted = Arrays.copyOfRange(took, Math.min(20, ticks), ticks);
+        Arrays.sort(sorted);
+        Map<String, Object> end = job.snapshot();
+        return String.format("BENCH x%d %s: %d ticks, %s of %s done; ms per tick: first %.0f mean %.1f p95 %.1f p99 %.1f most %.1f; %s; failed %d",
+                bodies, job.status(), ticks, end.get("done"), end.get("total"), took[0] / 1e6,
+                Arrays.stream(sorted).average().orElse(0) / 1e6, sorted[sorted.length * 95 / 100] / 1e6,
+                sorted[sorted.length * 99 / 100] / 1e6, sorted[sorted.length - 1] / 1e6, doing,
+                ((Map<?, ?>) end.get("failed")).size());
+    }
+}

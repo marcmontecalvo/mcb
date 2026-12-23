@@ -6,6 +6,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.Comparator;
@@ -92,6 +94,13 @@ final class BreakTask {
     private void aim(ServerPlayer player) {
         var hit = BodyBuild.nearestHit(player, pos);
         var eye = player.getEyePosition();
+        if (!meets(player, hit)) {
+            // On the rim of something as thin as a flower the turn of the head, which is in steps, can miss by a hair: the
+            // attack then goes to the block behind, again and again (20261223T170627805083Z, 340 ticks on one tulip).
+            hit = BodyBuild.hits(player, pos, List.of(Direction.values()), false, new int[2]).stream()
+                    .sorted(Comparator.comparingDouble((BlockHitResult h) -> h.getLocation().distanceToSqr(eye)))
+                    .filter(h -> meets(player, h)).findFirst().orElse(hit);
+        }
         if (CarpetBodyAdapter.entityOnRay(player, hit.getLocation())) {
             // Carpet's attack would strike the mob or player instead of the block: aim past it or hold.
             hit = clearest(BodyBuild.hits(player, pos, List.of(Direction.values()), false, new int[2]),
@@ -100,9 +109,22 @@ final class BreakTask {
         clear = hit != null;
         blocked = blockedAfter(blocked, clear);
         if (hit == null) return;
+        turn(player, hit);
+    }
+
+    private static void turn(ServerPlayer player, BlockHitResult hit) {
+        var eye = player.getEyePosition();
         var at = hit.getLocation();
         BodyBuild.aim(player, (float) Math.toDegrees(Math.atan2(-(at.x - eye.x), at.z - eye.z)),
                 PlacementLogic.pitchTo(at.x - eye.x, at.y - eye.y, at.z - eye.z));
+    }
+
+    /** Turned to the point, the body's own look meets this block first: that is what the attack hits. */
+    private boolean meets(ServerPlayer player, BlockHitResult hit) {
+        turn(player, hit);
+        var eye = player.getEyePosition();
+        var end = eye.add(player.getLookAngle().scale(player.blockInteractionRange()));
+        return player.level().clip(new ClipContext(eye, end, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, player)).getBlockPos().equals(pos);
     }
 
     /** The nearest point whose ray no entity crosses; null when every ray is blocked. */

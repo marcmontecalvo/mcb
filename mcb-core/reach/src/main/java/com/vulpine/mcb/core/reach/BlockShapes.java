@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.reach;
 
+import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
 
 /**
@@ -20,6 +21,11 @@ public interface BlockShapes {
 
     /** The outline a click ray stops at (ClipContext.Block.OUTLINE): a plant has one, air and fluids none. */
     List<Box3> outline(String state);
+
+    /** The outline in one cell: the game shifts a flower within its block by where it stands. */
+    default List<Box3> outline(String state, Cell cell) {
+        return outline(state);
+    }
 
     /** How much of a face must be solid: vanilla {@code SupportType}. */
     enum Support { FULL, CENTER, RIGID }
