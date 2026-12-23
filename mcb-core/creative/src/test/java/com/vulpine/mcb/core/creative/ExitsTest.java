@@ -40,4 +40,16 @@ class ExitsTest {
         world.set(new Cell(0, 2, 3), "minecraft:air");
         assertTrue(new Exits(new Air(new Simulation(world).reachWorld()), ROOM).open(new Cell(3, 1, 3)));
     }
+
+    @Test
+    void aBlockInTheOpenOrAgainstAWallDividesNothingAndOneInADoorwayMay() {
+        exits();
+        world.set(new Cell(3, 2, 3), "minecraft:stone");
+        assertFalse(Exits.divides(new Air(new Simulation(world).reachWorld()), new Cell(3, 2, 3)));
+        world.set(new Cell(1, 1, 1), "minecraft:stone");
+        assertFalse(Exits.divides(new Air(new Simulation(world).reachWorld()), new Cell(1, 1, 1)));
+        world.fill(Box.of(new Cell(-3, 1, 0), new Cell(-1, 4, 6)), "minecraft:air");
+        world.set(new Cell(0, 2, 3), "minecraft:air");
+        assertTrue(Exits.divides(new Air(new Simulation(world).reachWorld()), new Cell(0, 1, 3)));
+    }
 }

@@ -9,11 +9,12 @@ import time
 from contextlib import contextmanager
 
 from mclab import server
-from mclab.paths import RUNTIME, SERVER
+from mclab.paths import INSTANCE_RUNTIME, RUNTIME, SERVER
 from mclab.recorded_bridge import terminal_event
 
 PROPERTIES = SERVER / "server.properties"
-BACKUP = RUNTIME / "lab-server.properties.bak"
+# Per instance: another server's backup would put its port and world into this one.
+BACKUP = INSTANCE_RUNTIME / "lab-server.properties.bak"
 SNAPSHOTS = RUNTIME / "natural"
 POLL_SECONDS = 0.25
 WAIT_POLL_SECONDS = 0.5

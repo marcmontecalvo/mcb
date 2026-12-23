@@ -144,3 +144,32 @@ def test_waiting_on_a_bodiless_attempt_sends_no_heartbeat(monkeypatch):
 def test_waiting_on_an_attempt_gives_up_at_its_deadline():
     with pytest.raises(TimeoutError):
         natural_world.wait_terminal(_BodilessClient(), 0)
+
+
+def test_the_settings_backup_belongs_to_one_server():
+    """Two servers with natural runs at once: one must not restore the other's port."""
+    import json
+    import os
+    import subprocess
+    import sys
+
+    def backup(instance):
+        env = {**os.environ, "MCLAB_INSTANCE": instance}
+        code = (
+            "import json; from mclab import natural_world as n;"
+            "from mclab.paths import INSTANCE_RUNTIME as r;"
+            "print(json.dumps([str(n.BACKUP), str(r)]))"
+        )
+        out = subprocess.run(
+            [sys.executable, "-c", code],
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return json.loads(out.stdout)
+
+    one, home = backup("backup-one")
+    other, _ = backup("backup-two")
+    assert one != other
+    assert one.startswith(home)

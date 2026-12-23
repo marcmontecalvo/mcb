@@ -47,7 +47,7 @@ In order:
 2. ~~Update the plan per changed cell instead of replanning on every placement~~: done December 22
    ([#103](https://github.com/marcmontecalvo/mcb/issues/103)), p95 tick on the mansion 44 ms.
 3. A compact template for multi-million-cell boxes: [#104](https://github.com/marcmontecalvo/mcb/issues/104).
-4. The runs, creative with one to five bodies and survival with the materials carried in: [#105](https://github.com/marcmontecalvo/mcb/issues/105).
+4. The runs, creative with up to ten bodies (crews are proven live on the large house and offline on the mansion) and survival with the materials carried in: [#105](https://github.com/marcmontecalvo/mcb/issues/105).
    Open question for Marc: is the dome's terrain built block by block, or is the dome set on
    matching ground?
 5. Then what makes them come out as drawn: ~~container contents, signs, banners, books and pots~~, done December 23
