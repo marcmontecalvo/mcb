@@ -102,8 +102,8 @@ A build file carries these ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)
 ## After a restart
 
 As the survival build ([BUILDING.md](BUILDING.md#after-a-restart)), with `survives_restart: true` in the request. The record holds
-the cells outside the build to put back, the bookshelves already filled, where the bodies started from and the counts. It names no body, so another crew can go on
-with it. A bot that comes back with `keep_state` is in creative again if it left in creative. A fire that had burnt out may be lit once more.
+the cells outside the build to put back, what was filled, written and put up once (`Contents.save`), where the bodies started from and
+the counts. It names no body, so another crew can go on with it. A bot that comes back with `keep_state` is in creative again if it left in creative. A fire that had burnt out may be lit once more.
 
 ## Running one
 
@@ -117,6 +117,16 @@ placed and nothing wrong. About 2:12 of that cleared 340 blocks of hillside; the
 books go into chiseled bookshelves, the finished house matches its build file in all 4,410 cells (run `20261223T163204104752Z`).
 Every facing of a hopper comes out as drawn, in creative and in survival (`hoppers.build.json`, 676 of 676 cells each).
 Survival with three bodies takes about 11 minutes.
+
+With more bodies, on the same seed (December 23), the item frame and the four paintings included, every cell right:
+
+| Bodies | Time | Run |
+|---|---|---|
+| 2 | 2:52 | `20261223T172215235837Z` |
+| 10 | 1:09 | `20261223T172623349821Z` |
+
+Five bodies took 1:35 before the frames were in the file (`20261223T171729477387Z`). The server's average tick stayed under 8 ms
+in 95 of 100 samples.
 
 ## Measured offline
 

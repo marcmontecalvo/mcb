@@ -1570,8 +1570,7 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   named stones listed (`results/companion/20261223T165655570071Z`).
 - **Blocks that face the player's look** (barrel, dispenser, dropper, piston, observer, crafter) are placed from where that look
   makes the drawn facing. A barrel facing up had held up the first live run until its time limit.
-- **The large house's file** now has the drawing's item frame and four paintings. The survival crew hangs them; the creative
-  builder does not yet.
+- **The large house's file** now has the drawing's item frame and four paintings. Both builders hang them.
 - **Known limits.** A finished build stays protected, so a second order for the same house is refused: a special item left out
   is added by hand.
 
@@ -1611,3 +1610,14 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Found live.** A bot always came back in survival mode, which ended its creative build. With `keep_state` it now keeps creative.
 - **Not run live.** A crew of several bots over a restart, a build with chests to fetch from, and
   anything the size of the mansion.
+
+## The creative builder does what the survival builder does (December 23)
+
+- **What it does.** Water, lava, waterlogged blocks and cauldrons, container contents, sign text, exact items (a patterned banner), item
+  frames, paintings, armor stands and minecarts. How: [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#water-and-lava).
+- **Shared.** `Contents` and `CellData` moved from the building unit to `mcb-core/base`; both builders keep what is done with them.
+- **Live.** `fitted-room` has all of it: one body in 62 s, two and three as well. The one-body run's contents, signs and entities were read
+  back from the saved world with `scripts/analysis/check_fittings.py`. `house-large` with its frame and paintings: 2 and 10 bodies.
+- **Found live with crews, and fixed for both builders.** A ray exactly along the edge of a block counted as sight (`Sight`). A dig on the
+  rim of a flower hit the block behind it, over and over (`BreakTask`).
+- **Not run live.** Contents and carts over a restart, and a pool deeper than three layers.
