@@ -323,6 +323,16 @@ class AttackJobTest {
     }
 
     @Test
+    void aTargetThatDiesAsTheFightRunsOutOfTimeIsKilledNotLost() {
+        seeAlex(3.5);
+        fights.add(new Fight(false, "timeout", new FightReport(1, true, null, 0, 0, 8.0, 8, 201, 14, "timeout")));
+        Map<String, Object> state = run(target("player", "Alex"));
+        assertEquals("DONE", rig.status());
+        assertEquals("killed", state.get("outcome"));
+        assertEquals(1, orders().size(), "nothing is shot at the dying body");
+    }
+
+    @Test
     void aPlayerWhoLoggedOutEndsTheJobLostAndACreativeOneInvulnerableWithoutAFight() {
         seeAlex(3.5);
         roster.clear();

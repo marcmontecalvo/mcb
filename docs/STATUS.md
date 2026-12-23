@@ -46,7 +46,8 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 | Not counted yet: crossbow enchantments, Punch, Knockback, Infinity, Channeling | Not built |
 | Lancer against skirmisher | Live, and the lancer loses: 0 of 8 |
 | Wither | Live. 8 of 9, then 4 of 4 after the fix |
-| Ender Dragon, Warden, Elder Guardian | Not started |
+| Ender Dragon | One bot won 4 of 4 on the real End island, Hard, kit E (December 23) |
+| Warden, Elder Guardian | Not started |
 
 ## Arena
 

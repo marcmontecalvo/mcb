@@ -1007,8 +1007,9 @@ public final class AttackJob implements Job {
         Plan was = fight;
         fight = null;
         FightReport report = recordFightStep(was, done);
-        boolean ok = done.status() == Action.Status.DONE;
         String why = done.reason() == null ? "" : done.reason();
+        // a target that died in the tick the fight ran out of time is dead all the same
+        boolean ok = done.status() == Action.Status.DONE || (report.killed() && !why.startsWith("cancelled"));
         if (BossPlan.END_CRYSTAL.equals(was.found().type()) && !why.startsWith("cancelled") && !TargetPicker.LOW_HEALTH.equals(why)) {
             crystalTries.merge(was.found().uuid(), ok && report.killed() ? CRYSTAL_TRIES : 1, Integer::sum);
             if (why.startsWith("unreachable")) crystalsHidden.add(was.found().uuid());
