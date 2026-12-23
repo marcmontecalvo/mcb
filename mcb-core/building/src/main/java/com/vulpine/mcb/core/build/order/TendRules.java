@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build.order;
 import com.vulpine.mcb.core.build.BuildBoard;
 import com.vulpine.mcb.core.build.order.TendCell.Status;
 import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.build.rules.TemplateCells;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.tend.PortalFrame;
 import com.vulpine.mcb.core.tend.Tend;
@@ -42,12 +43,15 @@ final class TendRules {
     TendRules(BuildBoard board, CellFacts facts) {
         this.board = board;
         this.facts = facts;
-        Map<String, Boolean> known = new LinkedHashMap<>();
-        tooled = IntStream.range(0, board.size()).filter(i -> !facts.airTarget[i] && known.computeIfAbsent(board.target(i), state -> {
-            String tool = Tend.tool(state);
-            if (tool != null) tools.put(state, tool);
-            return tool != null;
-        })).toArray();
+        TemplateCells cells = board.template().cells();
+        boolean[] takesTool = new boolean[cells.kinds().size()];
+        for (int k = 0; k < takesTool.length; k++) {
+            String state = cells.kinds().get(k), tool = BlockState.isAir(state) ? null : Tend.tool(state);
+            if (tool == null) continue;
+            tools.put(state, tool);
+            takesTool[k] = true;
+        }
+        tooled = IntStream.range(0, board.size()).filter(i -> takesTool[cells.kind(i)]).toArray();
     }
 
     /** @param barren cells that bone meal does nothing for */
@@ -72,7 +76,7 @@ final class TendRules {
             if (!aside) left.forEach((what, n) -> bill.merge(what, n, Integer::sum));
             Status status = aside ? Status.DEFERRED : barren.contains(c) ? Status.BARREN
                 : structure || Tend.struck(States.parse(target)) ? Status.WAITS : item == null ? Status.SHORT : Status.READY;
-            tends.add(new TendCell(c, seen, item, left, facts.zone[i], status));
+            tends.add(new TendCell(c, seen, item, left, facts.zone(i), status));
         }
         tends.sort(Comparator.comparingInt(t -> t.cell().y()));
         return new Tends(List.copyOf(tends), bill);

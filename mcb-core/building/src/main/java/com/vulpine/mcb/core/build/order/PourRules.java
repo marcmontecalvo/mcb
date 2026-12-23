@@ -60,7 +60,7 @@ final class PourRules {
         this.board = board;
         this.facts = facts;
         int[] cells = IntStream.range(0, board.size())
-            .filter(i -> !facts.airTarget[i] && States.isWet(board.target(i))).toArray();
+            .filter(i -> !facts.airTarget(i) && States.isWet(board.target(i))).toArray();
         Map<Integer, Integer> basinOf = new HashMap<>();
         List<int[]> basins = new ArrayList<>();
         for (int i : cells) if (!basinOf.containsKey(i)) basins.add(flood(i, basins.size(), basinOf));
@@ -88,7 +88,7 @@ final class PourRules {
             String target = board.target(i);
             boolean pour = v == Verdict.POUR;
             if (!pour && !(v == Verdict.PLACE && States.isWaterlogged(target))) continue;
-            if (pour && isPlant(i)) facts.cost[i].forEach((item, n) -> bill.merge(item, n, Integer::sum));
+            if (pour && isPlant(i)) facts.cost(i).forEach((item, n) -> bill.merge(item, n, Integer::sum));
             if (isLava(i)) lavaCells++;
             else water++;
         }
@@ -138,7 +138,7 @@ final class PourRules {
                 else if (first != null && !lava[b] && !leadsTo(first, b, i, c.y())) status = Status.SOURCE_FIRST;
                 else status = bucket ? Status.READY : Status.NO_BUCKET;
             }
-            out.add(new PourCell(c, States.bucketFor(board.target(i)), facts.zone[i], status));
+            out.add(new PourCell(c, States.bucketFor(board.target(i)), facts.zone(i), status));
         }
     }
 
@@ -147,7 +147,7 @@ final class PourRules {
         for (int k = start[b]; k < start[b + 1]; k++) {
             int i = wet[k];
             Cell c = board.cell(i);
-            if (board.verdictAt(i) == Verdict.PLACE && isPlant(i) && facts.item[i] != null && stock.count(facts.item[i].item()) > 0
+            if (board.verdictAt(i) == Verdict.PLACE && isPlant(i) && facts.item(i) != null && stock.count(facts.item(i).item()) > 0
                 && !deferred.contains(c) && !givenUp.contains(c)) return c.y();
         }
         return Integer.MAX_VALUE;
@@ -230,7 +230,7 @@ final class PourRules {
     private boolean canRefill(int i) {
         if (!isSourceTarget(i) || sourceTargetsBeside(i).count() < PAIR) return false;
         int below = board.index(board.cell(i).offset(0, -1, 0));
-        if (below < 0 || facts.airTarget[below]) return States.isSolid(below(i), board.facts());
+        if (below < 0 || facts.airTarget(below)) return States.isSolid(below(i), board.facts());
         return isSourceTarget(below) || !States.isWet(board.target(below)) && States.isSolid(board.target(below), board.facts());
     }
 
@@ -275,7 +275,7 @@ final class PourRules {
     }
 
     private boolean isPlant(int i) {
-        return !facts.fluid[i] && !States.isWaterlogged(board.target(i));
+        return !facts.fluid(i) && !States.isWaterlogged(board.target(i));
     }
 
     /** A cell that holds water and no block that must stand first. */
@@ -291,7 +291,7 @@ final class PourRules {
         while (!open.isEmpty()) {
             int i = open.poll();
             found.add(i);
-            around(i, true).filter(n -> !facts.airTarget[n] && States.isWet(board.target(n)) && isLava(n) == isLava)
+            around(i, true).filter(n -> !facts.airTarget(n) && States.isWet(board.target(n)) && isLava(n) == isLava)
                 .forEach(n -> {
                     if (basinOf.putIfAbsent(n, basin) == null) open.add(n);
                 });
@@ -309,7 +309,7 @@ final class PourRules {
     }
 
     private int[] wallsOf(int[] basin) {
-        IntStream sides = Arrays.stream(basin).flatMap(i -> around(i, false)).filter(n -> !facts.airTarget[n]
+        IntStream sides = Arrays.stream(basin).flatMap(i -> around(i, false)).filter(n -> !facts.airTarget(n)
             && !States.isWet(board.target(n)) && !AFTER_WATER.contains(States.parse(board.target(n)).name()));
         IntStream blocks = Arrays.stream(basin).filter(i -> States.isWaterlogged(board.target(i)));
         return IntStream.concat(sides, blocks).distinct().toArray();

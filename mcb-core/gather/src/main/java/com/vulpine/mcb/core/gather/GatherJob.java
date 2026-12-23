@@ -24,6 +24,7 @@ import com.vulpine.mcb.core.supply.RecipeBook;
 import com.vulpine.mcb.core.supply.StationSpots;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -158,8 +159,8 @@ public final class GatherJob implements Job {
 
     /**
      * What every walk of the job is made under: the told cells and its own stations are not edited, and nor is what
-     * another running job owns (asked live, so a job that starts or ends in between counts). The told cells (up to
-     * 32768) are copied when the chest, the table or a furnace changes, not at every walk.
+     * another running job owns (asked live, so a job that starts or ends in between counts). The told cells
+     * are layered over with them when the chest, the table or a furnace changes, not at every walk.
      */
     WalkRules rules() {
         var own = new TreeSet<Cell>();
@@ -167,9 +168,7 @@ public final class GatherJob implements Job {
         supply.station(Station.CRAFTING_TABLE).ifPresent(own::add);
         own.addAll(furnaces.cells());
         if (rules == null || !own.equals(ruled)) {
-            var protectedCells = new TreeSet<>(request.protectedCells());
-            protectedCells.addAll(own);
-            rules = WalkRules.OPEN.withProtected(protectedCells).withNoFallDamage()
+            rules = WalkRules.OPEN.withProtected(FixedCells.with(request.protectedCells(), own)).withNoFallDamage()
                 .withOthers(cell -> context.hub().ownedByOther(id, context.dimension(), cell));
             ruled = own;
         }

@@ -95,7 +95,7 @@ class HouseTest {
                 .map(body -> body.get("state").toString().split(" ")[0]).toList();
     }
 
-    private static Path schematics() {
+    static Path schematics() {
         for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
             Path found = dir.resolve("tests/fixtures/schematics");
             if (Files.isDirectory(found)) return found;

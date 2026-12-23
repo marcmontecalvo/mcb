@@ -18,17 +18,25 @@ public final class Halves {
 
     private Halves() {}
 
-    /** The same cells in the same order with every half plant mended; the map itself when there is none. */
+    /** The same cells in the same order with every half plant mended, on top of the map; the map itself when there is none. */
     public static Map<Cell, String> mend(Map<Cell, String> cells) {
+        return mend(cells, cells.keySet());
+    }
+
+    /** The same when only cells {@code among} these can have a half plant ({@link #mayBe}). */
+    public static Map<Cell, String> mend(Map<Cell, String> cells, Iterable<Cell> among) {
         Map<Cell, String> changed = new LinkedHashMap<>();
-        cells.forEach((cell, state) -> {
-            String now = mended(cells, cell, state);
+        for (Cell cell : among) {
+            String now = mended(cells, cell, cells.get(cell));
             if (now != null) changed.put(cell, now);
-        });
-        if (changed.isEmpty()) return cells;
-        Map<Cell, String> out = new LinkedHashMap<>(cells);
-        out.putAll(changed);
-        return out;
+        }
+        return AmendedCells.of(cells, changed);
+    }
+
+    /** A cell with this state may be half a plant. */
+    public static boolean mayBe(String state) {
+        BlockState plant = BlockState.parse(state);
+        return plant.property("half") != null && (SHORT.containsKey(plant.name()) || OTHERS.contains(plant.name()));
     }
 
     private static String mended(Map<Cell, String> cells, Cell cell, String state) {

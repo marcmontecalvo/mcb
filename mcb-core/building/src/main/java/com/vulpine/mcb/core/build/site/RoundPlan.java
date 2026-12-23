@@ -22,7 +22,12 @@ public final class RoundPlan {
     /** The site plan with deferred cells removed from breaks and fills, reported as blocked, and their fill columns held. */
     public static SitePlan of(Site site, Template template, WorldView world, Set<Cell> protectedCells, FaceTest face,
                               Set<Cell> deferred, Set<Cell> keep) {
-        SitePlan plan = SitePlan.plan(site, template, world, protectedCells, face, keep);
+        return of(site, SitePlan.plan(site, template, world, protectedCells, face, keep), deferred);
+    }
+
+    /** The same from a site plan that is there already. */
+    public static SitePlan of(Site site, SitePlan plan, Set<Cell> deferred) {
+        if (deferred.isEmpty()) return plan;
         List<Cell> breaks = new ArrayList<>();
         for (Cell p : plan.breaks()) if (!deferred.contains(p)) breaks.add(p);
         // A fill over a deferred fill would bury it: no face, no retry ever reaches it again (run

@@ -97,7 +97,7 @@ final class LiveRows {
         }
         WorldView world = board.world();
         Cell c = table.cell[r];
-        gate[r] = Gate.check(c, table.facts.placeState[table.index[r]], world, board.facts(), wetBelow(c));
+        gate[r] = Gate.check(c, table.facts.placeState(table.index[r]), world, board.facts(), wetBelow(c));
         boolean below = solid(c.offset(0, -1, 0));
         if (below != ground[r]) reorder = true;
         ground[r] = below;

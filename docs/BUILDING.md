@@ -24,6 +24,19 @@ in [STATUS.md](STATUS.md), and what is next is in [ROADMAP.md](ROADMAP.md#buildi
 `src/mclab/schematic.py` converts a Litematica `.litematic` file to the build file the mod reads. Sponge
 `.schem` and vanilla structure `.nbt` files are refused with a clear error.
 
+**The ground a schematic was cut out with.** A base is often saved with the hill it stands on. When natural ground is at least three
+layers deep and a quarter of the blocks, the converter leaves it out (`src/mclab/terrain.py`): those cells become
+`minecraft:structure_void`, "what is there stays", and both builders neither dig nor place there, nor does the site preparation
+level them. `--ground keep` builds the ground too, for a design whose terrain is part of it; `--ground leave` leaves out a thinner
+layer as well. What stays in the template: everything built, stone walls standing on the ground, ponds the build lines, the air in
+and close round the build (cellars are dug), and ground above the surface that something built stands on.
+
+The build file then says which layer the surface is in (`ground`). Set the origin so that this layer is level with the ground there:
+origin y = height of the top ground block - `ground`. The ground has to be as deep as the cellars; the dome's go 14 layers down.
+
+**Size.** A template may have 16.7 million cells, 512 to a side, and a request 8 MB. A job keeps some bytes per cell of the box and
+some hundred per block still to place ([IMPLEMENTED.md](IMPLEMENTED.md), "Templates of millions of cells").
+
 A build order names the template, its `origin`, a `rotation` (0, 90, 180 or 270; default 0), a `mirror`
 flag (default off), and a `margin` of ground round it to prepare (0 to 16; default 1). It can also carry
 `until`, `scaffolds`, `protected_cells` and `furnaces`.

@@ -5,6 +5,7 @@ can be added as further ``_read_*`` functions that return a ``Schematic``.
 """
 
 import base64
+import gzip
 import json
 import math
 import re
@@ -12,10 +13,11 @@ from collections import Counter
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 
-from mclab import block_data, entity_data, nbt, tend, tree_shapes
+from mclab import block_data, entity_data, nbt, tend, terrain, tree_shapes
 
 AIR = "minecraft:air"
 _AIR_IDS = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
+PLAIN_CELLS = 32_768  # a build file with more has its blocks packed (schema 2)
 TREES = ("grown", "drawn")  # how close the trees of a build are to the schematic's
 
 
@@ -278,7 +280,7 @@ def state_materials(state: str, blocks: dict | None = None):
     name, props = parse_state(state)
     short = name.removeprefix("minecraft:")
     items: Counter = Counter()
-    if name in _AIR_IDS:
+    if name in _AIR_IDS or name == terrain.VOID:
         return items, None
     if blocks is not None and name not in blocks:
         return items, {"reason": "unknown_block", "how": _UNKNOWN}
@@ -372,6 +374,10 @@ def to_build_json(
 ) -> dict:
     materials, flags = material_list(schem, blocks_json)
     raw = b"".join(c.to_bytes(2, "little") for c in schem.cells)
+    # small files stay plain, so that a diff of them says something
+    packed = len(schem.cells) > PLAIN_CELLS or terrain.VOID in schem.palette
+    if packed:
+        raw = gzip.compress(raw, 9, mtime=0)
     items: dict[str, int] = {}
     data = block_data.pack(schem.data, items)
     entities = entity_data.pack(schem.entities, items)
@@ -385,7 +391,7 @@ def to_build_json(
     if renamed:
         extra["renamed"] = renamed
     return {
-        "schema": 1,
+        "schema": 2 if packed else 1,
         "name": schem.name,
         "source": schem.source,
         "data_version": schem.data_version,
@@ -399,9 +405,11 @@ def to_build_json(
 
 
 def from_build_json(data: dict) -> Schematic:
-    if data.get("schema") != 1:
+    if data.get("schema") not in (1, 2):
         raise ValueError("unsupported build file schema")
     raw = base64.b64decode(data["blocks"])
+    if data["schema"] == 2:
+        raw = gzip.decompress(raw)
     sx, sy, sz = data["size"]
     if len(raw) != 2 * sx * sy * sz:
         raise ValueError("build file block data does not match its size")
@@ -454,10 +462,30 @@ def with_trees(schem: Schematic) -> Schematic:
     return replace(schem, trees=tuple(tree_shapes.find_trees(schem.size, at, starts)))
 
 
-def convert(path, output=None, knowledge=None, trees: str = "grown") -> dict:
-    """Convert a schematic file; write the build file when output is given. ``trees``:
-    "grown" lists the trees a survival build grows from a sapling, about as they are
-    drawn; "drawn" has every one of them built block by block."""
+def leave_ground(schem: Schematic, flags: str) -> Schematic:
+    """The schematic with the cells ``flags`` marks (``terrain.left_out``) left as they
+    are in the world, but for those that hold or carry something, and the soil a tree is
+    to grow on."""
+    layer = schem.size[0] * schem.size[2]
+    held = {*schem.data, *(e["cell"] for e in schem.entities)}
+    held |= {t["cell"] - layer for t in schem.trees}
+    void = len(schem.palette)
+    cells = tuple(
+        void if f == "1" and i not in held else c
+        for i, (c, f) in enumerate(zip(schem.cells, flags, strict=True))
+    )
+    return replace(schem, palette=(*schem.palette, terrain.VOID), cells=cells)
+
+
+def convert(
+    path, output=None, knowledge=None, ground="auto", trees: str = "grown"
+) -> dict:
+    """Convert a schematic file; write the build file when output is given.
+
+    ``ground``: "keep" builds the ground the schematic was cut out with too, "leave"
+    leaves it out, "auto" leaves it out when it is a whole hill.
+    ``trees``: "grown" lists the trees a survival build grows from a sapling, about as
+    they are drawn; "drawn" has every one of them built block by block."""
     if trees not in TREES:
         raise ValueError(f"trees must be one of {', '.join(TREES)}")
     schem, blocks_json, renamed = load_schematic(path), None, {}
@@ -466,7 +494,14 @@ def convert(path, output=None, knowledge=None, trees: str = "grown") -> dict:
         schem, renamed = upgrade_ids(schem, blocks_json["blocks"])
     if trees == "grown":
         schem = with_trees(schem)
+    found = None if ground == "keep" else terrain.left_out(schem)
+    if found and (ground == "leave" or terrain.is_hill(schem, *found)):
+        schem = leave_ground(schem, found[0])
+    else:
+        found = None
     result = to_build_json(schem, blocks_json, renamed)
+    if found:
+        result["ground"] = found[1]
     if output:
         Path(output).write_text(json.dumps(result), encoding="utf-8")
     return result

@@ -228,7 +228,7 @@ public final class CreativeBuildJob implements Job {
         this.shapes = shapes;
         this.table = table;
         this.world = new ReachWorld(view, shapes, table);
-        this.targets = new LinkedHashMap<>(HangingVines.leaveOut(Halves.mend(targets)));
+        this.targets = HangingVines.leaveOut(Halves.mend(targets)); // as they are: a large template's cells are not copied
         this.books = new HashMap<>(books);
         this.lights = new Lights(this.targets, view);
         this.pending = new Layers(lights::last);

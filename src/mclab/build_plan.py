@@ -15,6 +15,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 
 from mclab.schematic import format_state, from_build_json, parse_state
+from mclab.terrain import VOID
 
 __all__ = [
     "AIR",
@@ -217,6 +218,8 @@ class Template:
             for z in range(sz):
                 for x in range(sx):
                     state = schem.state_at(x, y, z)
+                    if state == VOID:  # left as it is: not the build's
+                        continue
                     if state not in cache:
                         cache[state] = transform_state(state, turns, mirror)
                     px, pz, w, d = (sx - 1 - x) if mirror else x, z, sx, sz  # noqa: E741

@@ -45,7 +45,8 @@ import java.util.function.Supplier;
 public final class BodyHub implements AutoCloseable {
     private static final Gson GSON = new Gson();
     /** An /admin or /controls body: 256 KB, room for an arena plan with thousands of fills. */
-    private static final int MAX_REQUEST_BYTES = 262_144;
+    /** The largest build file, packed, is 1.2 MB. */
+    private static final int MAX_REQUEST_BYTES = 8_388_608;
     /** Events kept per body (and for the shared ring): about 100 s of one body's policy stream. */
     static final int RING = 2048;
     /** A removed body's events stay readable this long: its last acknowledgement may not have been read yet. */

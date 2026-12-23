@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.creative;
 
+import com.vulpine.mcb.core.tend.HangingVines;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import java.util.Map;
@@ -20,7 +21,9 @@ public final class BlockMatch {
         if (have == null) return false;
         BlockState wanted = BlockState.parse(want);
         BlockState there = BlockState.parse(have);
-        if (BlockState.isAir(want)) return BlockState.isAir(have) || there.name().equals("minecraft:water");
+        if (BlockState.isAir(want)) {
+            return BlockState.isAir(have) || there.name().equals("minecraft:water") || HangingVines.grewHere(wanted, there);
+        }
         Tend.Next tended = Tend.next(want, have, false);
         if (tended != null) return tended.act() == Tend.Act.DONE;
         if (!wanted.name().equals(there.name())) return false;

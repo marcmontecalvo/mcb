@@ -312,7 +312,7 @@ public final class States {
         if (current == null) return Verdict.UNKNOWN;
         BlockState t = parse(target), c = parse(current);
         if (AIR.contains(t.name())) {
-            if (Grove.inCrown(t, c)) return Verdict.OK;
+            if (Grove.grewHere(t, c)) return Verdict.OK;
             // A fluid cannot be broken; leave it.
             return AIR.contains(c.name()) || FLUIDS.contains(c.name()) || keepExisting ? Verdict.OK : Verdict.BREAK;
         }

@@ -164,7 +164,7 @@ public final class Materials {
      */
     public static LinkedHashMap<String, Integer> toolNeeds(Template template, Map<String, Integer> inventory) {
         Set<String> kinds = new TreeSet<>();
-        for (String state : template.cells().values()) {
+        for (String state : template.cells().counts().keySet()) {
             String use = TOOL_USES.get(States.parse(state).name());
             if (use != null) kinds.add(use.substring(1));
         }

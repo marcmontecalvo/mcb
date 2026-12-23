@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -47,9 +48,7 @@ final class GatherErrand implements Restock {
         var payload = new LinkedHashMap<String, Object>();
         payload.put("want", new TreeMap<>(items));
         payload.put("keep", List.copyOf(new TreeSet<>(keep)));
-        var cells = new ArrayList<Object>();
-        for (Cell c : new TreeSet<>(protectedCells)) cells.add(List.of(c.x(), c.y(), c.z()));
-        payload.put("protected_cells", cells);
+        payload.put("protected_cells", FixedCells.copyOf(protectedCells));
         // What the build still places stays in the chests: the gather takes, burns and crafts only what is beyond it.
         var held = new TreeMap<String, Integer>();
         reserve.forEach((item, n) -> { if (n > 0) held.put(item, n); });

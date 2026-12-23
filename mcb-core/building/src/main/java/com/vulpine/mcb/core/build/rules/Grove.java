@@ -1,5 +1,7 @@
 package com.vulpine.mcb.core.build.rules;
 
+import com.vulpine.mcb.core.tend.AmendedCells;
+import com.vulpine.mcb.core.tend.HangingVines;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
@@ -21,34 +23,42 @@ public final class Grove {
 
     /** The cells with {@code trees} as saplings to grow; the map itself when there is none. */
     static Map<Cell, String> of(Map<Cell, String> cells, List<Template.Tree> trees) {
-        if (trees.isEmpty()) return cells;
-        Map<Cell, String> out = new LinkedHashMap<>(cells);
+        Map<Cell, String> changed = new LinkedHashMap<>();
         for (Template.Tree tree : trees) {
-            for (Cell c : tree.cells()) out.put(c, ROOM);
-            out.put(tree.base(), "minecraft:" + tree.kind() + "_sapling[" + Tend.GROWN + "=true]");
+            for (Cell c : tree.cells()) changed.put(c, ROOM);
+            changed.put(tree.base(), "minecraft:" + tree.kind() + "_sapling[" + Tend.GROWN + "=true]");
             // a tree that grows turns the grass under it to dirt
-            out.computeIfPresent(tree.base().offset(0, -1, 0), (c, state) -> States.parse(state).name().equals(States.GRASS) ? States.DIRT : state);
+            Cell under = tree.base().offset(0, -1, 0);
+            String soil = cells.get(under);
+            if (soil != null && States.parse(soil).name().equals(States.GRASS)) changed.put(under, States.DIRT);
         }
         for (Template.Tree tree : trees) {
             int height = tree.kind().equals("jungle") ? JUNGLE_HEIGHT : HEIGHT;
             for (int y = 1; y <= height; y++) {
                 for (int x = -REACH; x <= REACH; x++) for (int z = -REACH; z <= REACH; z++) {
-                    out.computeIfPresent(tree.base().offset(x, y, z), (c, state) -> BlockState.isAir(state) ? ROOM : state);
+                    Cell c = tree.base().offset(x, y, z);
+                    String state = cells.get(c);
+                    if (state != null && BlockState.isAir(state)) changed.putIfAbsent(c, ROOM);
                 }
             }
         }
-        return out;
+        return AmendedCells.of(cells, changed);
     }
 
     /** {@code have} is part of a tree, where one may grow. */
-    static boolean inCrown(BlockState want, BlockState have) {
+    private static boolean inCrown(BlockState want, BlockState have) {
         return "true".equals(want.property(TREE)) && (have.name().endsWith("_log") || have.name().endsWith("_leaves"));
     }
 
-    /** A tree that is asked for stands there already, or its crown: the site's clearing leaves it alone. */
+    /** {@code have} grew into air that is left for it: a tree's crown, or the free end of a vine. */
+    static boolean grewHere(BlockState want, BlockState have) {
+        return inCrown(want, have) || HangingVines.grewHere(want, have);
+    }
+
+    /** A tree that is asked for stands there already, or its crown, or a vine that may hang there: the site's clearing leaves it alone. */
     public static boolean stands(String want, String have) {
         if (want == null || have == null) return false;
         BlockState w = States.parse(want), h = States.parse(have);
-        return inCrown(w, h) || "true".equals(w.property(Tend.GROWN)) && Tend.next(w, h, false).act() == Tend.Act.DONE;
+        return grewHere(w, h) || "true".equals(w.property(Tend.GROWN)) && Tend.next(w, h, false).act() == Tend.Act.DONE;
     }
 }

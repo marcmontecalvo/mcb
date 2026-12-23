@@ -45,41 +45,70 @@ public record SitePlan(List<Cell> breaks, List<Cell> fills, List<Cell> unknown, 
      */
     public static SitePlan plan(Site site, Template template, WorldView world, Set<Cell> protectedCells,
                                 FaceTest face, Set<Cell> keep) {
-        List<Cell> breaks = new ArrayList<>(), fills = new ArrayList<>(), unknown = new ArrayList<>();
-        Map<Cell, String> blocked = new LinkedHashMap<>();
+        Parts all = new Parts();
+        for (Column col : site.columns()) column(site, template, world, protectedCells, face, keep, col, all);
+        return all.plan();
+    }
+
+    /** The lists of a plan in the making: of the whole site, or of one column of it. */
+    static final class Parts {
+        final List<Cell> breaks = new ArrayList<>(), fills = new ArrayList<>(), unknown = new ArrayList<>();
+        final Map<Cell, String> blocked = new LinkedHashMap<>();
+
+        boolean isEmpty() {
+            return breaks.isEmpty() && fills.isEmpty() && unknown.isEmpty() && blocked.isEmpty();
+        }
+
+        void add(Parts more) {
+            breaks.addAll(more.breaks);
+            fills.addAll(more.fills);
+            unknown.addAll(more.unknown);
+            blocked.putAll(more.blocked);
+        }
+
+        SitePlan plan() {
+            return new SitePlan(breaks, fills, unknown, blocked, Set.of());
+        }
+    }
+
+    /** What is wrong in one column: it depends on the blocks of that column and no other. */
+    static void column(Site site, Template template, WorldView world, Set<Cell> protectedCells, FaceTest face, Set<Cell> keep,
+                       Column col, Parts out) {
+        List<Cell> breaks = out.breaks, fills = out.fills, unknown = out.unknown;
+        Map<Cell, String> blocked = out.blocked;
         Map<Cell, String> target = template.cells();
-        for (Column col : site.columns()) {
-            for (int y = site.topY(); y > site.groundY(); y--) {
-                Cell pos = new Cell(col.x(), y, col.z());
-                String ident = ident(world.state(pos));
-                if (ident == null) {
-                    unknown.add(pos);
-                    continue;
-                }
-                String want = target.get(pos);
-                String wanted = want == null || want.isEmpty() ? null : ident(want);
-                if (States.AIR.contains(ident) || ident.equals(wanted) || keep.contains(pos) || Grove.stands(want, world.state(pos))) continue;
-                if (wanted != null && !States.AIR.contains(wanted)) {
-                    // A house block goes here, so whatever stands in it comes out anyway. Cut ground and vegetation
-                    // now: its dirt is the fill. Leaving it to the builder kept a mound under the ground floor
-                    // while the fill ran dry and the body carved the hillside for dirt instead (run
-                    // 20261117T130121185147Z). Fluids, containers and bedrock stay the builder's business.
-                    if (!(States.FLUIDS.contains(ident) || mentions(ident, CONTAINERS) || mentions(ident, UNBREAKABLE))) {
-                        breaks.add(pos);
-                    }
-                } else if (protectedCells.contains(pos) || mentions(ident, CONTAINERS)) {
-                    blocked.put(pos, "protected");
-                } else if (mentions(ident, UNBREAKABLE)) {
-                    blocked.put(pos, "unbreakable");
-                } else if (States.FLUIDS.contains(ident)) {
-                    blocked.put(pos, "fluid_above_ground");
-                } else {
+        for (int y = site.topY(); y > site.groundY(); y--) {
+            Cell pos = new Cell(col.x(), y, col.z());
+            if (template.cells().asIs(pos)) continue;
+            String ident = ident(world.state(pos));
+            if (ident == null) {
+                unknown.add(pos);
+                continue;
+            }
+            String want = target.get(pos);
+            String wanted = want == null || want.isEmpty() ? null : ident(want);
+            if (States.AIR.contains(ident) || ident.equals(wanted) || keep.contains(pos) || Grove.stands(want, world.state(pos))) continue;
+            if (wanted != null && !States.AIR.contains(wanted)) {
+                // A house block goes here, so whatever stands in it comes out anyway. Cut ground and vegetation
+                // now: its dirt is the fill. Leaving it to the builder kept a mound under the ground floor
+                // while the fill ran dry and the body carved the hillside for dirt instead (run
+                // 20261117T130121185147Z). Fluids, containers and bedrock stay the builder's business.
+                if (!(States.FLUIDS.contains(ident) || mentions(ident, CONTAINERS) || mentions(ident, UNBREAKABLE))) {
                     breaks.add(pos);
                 }
+            } else if (protectedCells.contains(pos) || mentions(ident, CONTAINERS)) {
+                blocked.put(pos, "protected");
+            } else if (mentions(ident, UNBREAKABLE)) {
+                blocked.put(pos, "unbreakable");
+            } else if (States.FLUIDS.contains(ident)) {
+                blocked.put(pos, "fluid_above_ground");
+            } else {
+                breaks.add(pos);
             }
-            fillColumn(site, target, world, face, keep, col, breaks, fills, unknown, blocked);
         }
-        return new SitePlan(breaks, fills, unknown, blocked, Set.of());
+        // nothing of the build stands down there: what the ground is like under it is all the same
+        if (template.cells().asIs(new Cell(col.x(), site.groundY(), col.z()))) return;
+        fillColumn(site, target, world, face, keep, col, breaks, fills, unknown, blocked);
     }
 
     /** What the site holds that no job may touch, with the reason, and how many of its cells are not loaded. */
@@ -105,6 +134,7 @@ public record SitePlan(List<Cell> breaks, List<Cell> fills, List<Cell> unknown, 
 
     private static void look(Cell c, Template template, WorldView world, Set<Cell> protectedCells, Set<Cell> keep,
                              Map<Cell, String> out, int[] unknown) {
+        if (template.cells().asIs(c)) return;
         String ident = ident(world.state(c));
         if (ident == null) {
             unknown[0]++;
@@ -118,7 +148,7 @@ public record SitePlan(List<Cell> breaks, List<Cell> fills, List<Cell> unknown, 
     /** True when {@code pos} is a site cell above ground (or a ground stump) that the site plan wants broken. */
     public static boolean needsBreak(Site site, Template template, WorldView world, Set<Cell> protectedCells,
                                      Set<Cell> keep, Cell pos) {
-        if (!site.contains(pos) || keep.contains(pos)) return false;
+        if (!site.contains(pos) || keep.contains(pos) || template.cells().asIs(pos)) return false;
         String ident = ident(world.state(pos));
         if (ident == null) return false;
         if (pos.y() == site.groundY()) {

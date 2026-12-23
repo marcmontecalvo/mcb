@@ -114,9 +114,10 @@ class TemplateGoldenTest {
     @Test
     void recordedBuildFileErrors() {
         Cell o = new Cell(0, 0, 0);
+        // the Python knew schema 1 only; 2 is the packed file, so 3 is the unknown one now
         String air = "\"minecraft:air\"";
         Map<String, byte[]> bad = Map.of(
-            "schema_2", build(2, 1, 1, 1, "[" + air + "]", 0),
+            "schema_2", build(3, 1, 1, 1, "[" + air + "]", 0),
             "size_mismatch", build(1, 2, 1, 1, "[" + air + "]", 0),
             "palette_0_not_air", build(1, 1, 1, 1, "[\"minecraft:stone\"]", 0),
             "empty_palette", build(1, 1, 1, 1, "[]", 0),

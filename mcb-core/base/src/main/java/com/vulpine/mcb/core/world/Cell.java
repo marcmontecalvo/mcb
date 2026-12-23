@@ -5,6 +5,11 @@ public record Cell(int x, int y, int z) implements Comparable<Cell> {
     /** Mixed: the record's own (31 * (31 * x + y) + z) gives neighbours one hash, and maps of cells are what a plan reads. */
     @Override
     public int hashCode() {
+        return hash(x, y, z);
+    }
+
+    /** The hash of the cell there, for a lookup that has no cell. */
+    public static int hash(int x, int y, int z) {
         int h = x * 0x9E3779B1 + y * 0x85EBCA77 + z * 0xC2B2AE3D;
         return h ^ h >>> 15;
     }

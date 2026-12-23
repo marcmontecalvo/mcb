@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.body;
 
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
@@ -13,7 +14,7 @@ import java.util.function.Predicate;
  * What a caller adds to one walk. Every ability (breaking, placing, pillars, bridges, drops, swimming,
  * gaps, ladders, doors) is always on; a caller only names what it owns:
  *
- * @param protectedCells cells the walk never edits
+ * @param protectedCells cells the walk never edits; {@link FixedCells} are kept as they are, any other set is copied
  * @param costlyCells cells the walk may break only at this extra cost (positive, finite)
  * @param keepShut doors, gates and trapdoors the walk leaves as they are
  * @param reserved item id to the count the walk must leave in the inventory
@@ -29,7 +30,7 @@ public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells,
     public static final WalkRules OPEN = new WalkRules(Set.of(), Map.of(), Set.of(), Map.of(), false);
 
     public WalkRules {
-        protectedCells = Collections.unmodifiableSortedSet(new TreeSet<>(protectedCells));
+        protectedCells = FixedCells.copyOf(protectedCells);
         costlyCells = Collections.unmodifiableSortedMap(new TreeMap<>(costlyCells));
         keepShut = Collections.unmodifiableSortedSet(new TreeSet<>(keepShut));
         reserved = Collections.unmodifiableSortedMap(new TreeMap<>(reserved));
@@ -47,6 +48,11 @@ public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells,
     public WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells, Set<Cell> keepShut,
             Map<String, Integer> reserved, boolean noFallDamage) {
         this(protectedCells, costlyCells, keepShut, reserved, noFallDamage, NOBODY, "");
+    }
+
+    /** The {@link #protectedCells}, to ask without making a cell. */
+    public FixedCells fixed() {
+        return (FixedCells) protectedCells;
     }
 
     public WalkRules withProtected(Set<Cell> cells) {

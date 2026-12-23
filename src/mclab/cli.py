@@ -146,6 +146,13 @@ def main() -> int:
         help="grown: a survival build grows natural trees from saplings (default); "
         "drawn: it copies every log and leaf",
     )
+    convert.add_argument(
+        "--ground",
+        choices=("auto", "keep", "leave"),
+        default="auto",
+        help="the ground it was cut out with: keep (built too), leave (what is there "
+        "stays) or auto (left out when it is a whole hill)",
+    )
     args = parser.parse_args()
     try:
         match args.command:
@@ -172,7 +179,7 @@ def main() -> int:
 
                 output = args.output or args.input.with_suffix(".build.json")
                 built = schematic.convert(
-                    args.input, output, args.knowledge, args.trees
+                    args.input, output, args.knowledge, args.ground, args.trees
                 )
                 for item, count in built["materials"].items():
                     print(f"{count:>7}  {item}")
@@ -186,6 +193,11 @@ def main() -> int:
                     "grown_trees": len(built.get("trees", ())),
                     "palette_entries": len(built["palette"]),
                 }
+                if "ground" in built:
+                    result["ground"] = (
+                        f"left out; set layer {built['ground']} (counted from 0) "
+                        "level with the ground, or convert with --ground keep"
+                    )
             case "bootstrap":
                 server.assert_stopped()
                 result = bootstrap.bootstrap()

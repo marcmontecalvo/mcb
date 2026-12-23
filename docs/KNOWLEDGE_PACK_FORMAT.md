@@ -147,7 +147,7 @@ Mobs are listed here too, with `"where": "mob"`, e.g.
 Blocks to look for in the world. The gathering planner treats any block listed
 here (or present in the bot's map memory) as gatherable.
 
-## Build file (`*.build.json`, schema 1)
+## Build file (`*.build.json`, schema 1 or 2)
 
 Produced by `mclab schematic convert`; consumed by the builder.
 
@@ -161,6 +161,11 @@ Produced by `mclab schematic convert`; consumed by the builder.
  "flags": [{"state": "minecraft:farmland[moisture=0]", "count": 6, "reason": "no_item", "how": "use hoe on dirt"}]}
 ```
 - Cell order: index = (y · size_z + z) · size_x + x, origin at the minimum corner.
+- Schema 2 is the same with `blocks` packed: base64 of gzip of those numbers. The converter writes it for more than 32,768
+  cells and whenever ground is left out; readers take both.
+- A palette entry `minecraft:structure_void` means "leave what is there": such cells are not the template's. No `data` or
+  `entities` row may name one. The optional `ground` is the layer, counted from 0, that the ground left out comes up to
+  ([BUILDING.md](BUILDING.md#the-template)).
 - Palette entry 0 is always `minecraft:air`. Air cells mean "must be air" unless
   the builder is told to keep existing blocks.
 - States are written as `id[prop=value,...]` with properties sorted by name.

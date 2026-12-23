@@ -41,7 +41,7 @@ final class SavedBuild {
         out.put("site_scaffolds", CellLists.flat(crew.siteScaffolds()));
         out.put("holes", CellLists.byState(crew.restores.save()));
         out.put("laid", bits(board.laid()));
-        out.put("lit", bits(board.lit()));
+        out.put("lit", bits(board.litFires()));
         out.put("barren", CellLists.flat(crew.barren()));
         out.put("contents", board.contents().save());
         Furnaces furnaces = crew.ledger().furnaces();

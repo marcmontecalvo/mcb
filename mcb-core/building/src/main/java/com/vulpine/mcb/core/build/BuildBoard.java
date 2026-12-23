@@ -3,7 +3,9 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.build.rules.Diff;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.build.rules.TemplateCells;
 import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.build.scaffold.SealedAir;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
@@ -12,9 +14,11 @@ import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.EntityView;
+import com.vulpine.mcb.core.world.FixedCells;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Collection;
 import java.util.Collections;
@@ -25,9 +29,11 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * The single live truth of a build job for every worker: the verdict of each template cell against the
@@ -44,6 +50,8 @@ import java.util.function.Consumer;
 public final class BuildBoard implements WorldChanges {
     /** How long an announced edit waits for its change: the claim length, the 5 s stall rule. */
     public static final long EXPECT_TICKS = 100;
+    private static final Verdict[] VERDICTS = Verdict.values();
+    private static final byte NONE = -1;
 
     private record Expected(String state, String owner, long tick, boolean scaffold) {}
 
@@ -51,11 +59,12 @@ public final class BuildBoard implements WorldChanges {
     private final BlockFacts facts;
     private final WorldView world;
     private final Box watch;
-    private final Cell[] cells;
-    private final String[] targets;
-    private final boolean[] airTarget;
-    private final CellIndex index;
-    private final Verdict[] verdicts;
+    private final TemplateCells cells;
+    /** By {@link TemplateCells#kind}. */
+    private final boolean[] airKind;
+    private final boolean[] fireKind;
+    /** Per cell the ordinal of its verdict: for the four million cells of a large box, a byte each. */
+    private final byte[] verdicts;
     private final EnumMap<Verdict, BitSet> byVerdict = new EnumMap<>(Verdict.class);
     private int correct; // OK cells whose target is not air (Diff.progress counts those)
     private long version;
@@ -71,6 +80,9 @@ public final class BuildBoard implements WorldChanges {
     private final Contents contents;
     /** The fires that were lit: one that has nothing to keep it burning goes out, and is not lit again. */
     private final BitSet lit = new BitSet();
+    /** One cell that did not read, for each chunk (16 x 16 columns) that has any. */
+    private final Map<Long, Cell> dark = new HashMap<>();
+    private FixedCells sealedAir;
 
     /** Reads every template cell once from {@code world}; later changes arrive through {@link #onChange}. */
     public BuildBoard(Template template, BlockFacts facts, WorldView world, Box watch) {
@@ -78,21 +90,30 @@ public final class BuildBoard implements WorldChanges {
         this.facts = facts;
         this.world = world;
         this.watch = watch;
-        int n = template.cells().size();
-        cells = new Cell[n];
-        targets = new String[n];
-        airTarget = new boolean[n];
-        verdicts = new Verdict[n];
-        for (Verdict v : Verdict.values()) byVerdict.put(v, new BitSet(n));
-        int i = 0;
-        for (Map.Entry<Cell, String> e : template.cells().entrySet()) {
-            cells[i] = e.getKey();
-            targets[i] = e.getValue();
-            airTarget[i] = States.AIR.contains(States.parse(e.getValue()).name());
-            set(i, judge(i, world.state(cells[i])));
-            i++;
+        cells = template.cells();
+        int n = cells.size(), kinds = cells.kinds().size();
+        airKind = new boolean[kinds];
+        fireKind = new boolean[kinds];
+        verdicts = new byte[n];
+        Arrays.fill(verdicts, NONE);
+        for (Verdict v : VERDICTS) byVerdict.put(v, new BitSet(n));
+        // most cells of a kind stand in the same block as the last one did (air, or the ground)
+        String[] last = new String[kinds];
+        Verdict[] lastVerdict = new Verdict[kinds];
+        for (int k = 0; k < kinds; k++) {
+            String name = States.parse(cells.kinds().get(k)).name();
+            airKind[k] = States.AIR.contains(name);
+            fireKind[k] = Tend.FIRES.contains(name);
         }
-        index = new CellIndex(cells);
+        for (int i = 0; i < n; i++) {
+            int k = cells.kind(i);
+            String now = world.state(cells.cell(i));
+            if (lastVerdict[k] == null || !Objects.equals(now, last[k])) {
+                last[k] = now;
+                lastVerdict[k] = States.classify(cells.state(i), now, false);
+            }
+            set(i, settled(i, lastVerdict[k]));
+        }
         contents = new Contents(template.data());
     }
 
@@ -128,37 +149,38 @@ public final class BuildBoard implements WorldChanges {
 
     /** The cells a build job watches: the template's bounds grown by the site margin plus one. */
     public static Box watchBox(Template template, int margin) {
-        Iterator<Cell> it = template.cells().keySet().iterator();
-        Cell first = it.hasNext() ? it.next() : template.origin();
-        int x0 = first.x(), y0 = first.y(), z0 = first.z(), x1 = x0, y1 = y0, z1 = z0;
-        while (it.hasNext()) {
-            Cell c = it.next();
-            x0 = Math.min(x0, c.x());
-            y0 = Math.min(y0, c.y());
-            z0 = Math.min(z0, c.z());
-            x1 = Math.max(x1, c.x());
-            y1 = Math.max(y1, c.y());
-            z1 = Math.max(z1, c.z());
-        }
-        return new Box(new Cell(x0, y0, z0), new Cell(x1, y1, z1)).grow(margin + 1);
+        return box(template).grow(margin + 1);
+    }
+
+    /** The template's cells, as a box. */
+    static Box box(Template template) {
+        Box box = template.bounds();
+        return box == null ? Box.of(template.origin(), template.origin()) : box;
     }
 
     private Verdict judge(int i, String state) {
-        Verdict v = States.classify(targets[i], state, false);
-        if (v == Verdict.OK && Tend.FIRES.contains(States.parse(targets[i]).name())) lit.set(i);
+        return settled(i, States.classify(cells.state(i), state, false));
+    }
+
+    /** A fire that burns has been lit, and one that was lit is done. */
+    private Verdict settled(int i, Verdict v) {
+        if (!fireKind[cells.kind(i)]) return v;
+        if (v == Verdict.OK) lit.set(i);
         return v == Verdict.TEND && lit.get(i) ? Verdict.OK : v;
     }
 
     private void set(int i, Verdict v) {
-        Verdict was = verdicts[i];
+        Verdict was = verdicts[i] == NONE ? null : VERDICTS[verdicts[i]];
         if (was == v) return;
+        boolean air = airKind[cells.kind(i)];
         if (was != null) {
             byVerdict.get(was).clear(i);
-            if (was == Verdict.OK && !airTarget[i]) correct--;
+            if (was == Verdict.OK && !air) correct--;
         }
-        verdicts[i] = v;
+        verdicts[i] = (byte) v.ordinal();
+        if (v == Verdict.UNKNOWN) dark(cells.cell(i));
         byVerdict.get(v).set(i);
-        if (v == Verdict.OK && !airTarget[i]) correct++;
+        if (v == Verdict.OK && !air) correct++;
     }
 
     public Template template() {
@@ -167,6 +189,17 @@ public final class BuildBoard implements WorldChanges {
 
     public BlockFacts facts() {
         return facts;
+    }
+
+    /** Template air the finished shell closes in ({@link SealedAir}), worked out once. */
+    public FixedCells sealedAir() {
+        if (sealedAir == null) sealedAir = SealedAir.of(template, facts);
+        return sealedAir;
+    }
+
+    /** The template cells that are right now, as they are now. */
+    FixedCells right() {
+        return cells.where(byVerdict.get(Verdict.OK)::get);
     }
 
     /** The live world every rule reads (never a copy). */
@@ -180,26 +213,26 @@ public final class BuildBoard implements WorldChanges {
 
     /** Number of template cells (air cells included). */
     public int size() {
-        return cells.length;
+        return cells.size();
     }
 
     /** The cell's position in template order, or -1 when it is not a template cell. */
     public int index(Cell c) {
-        return index.of(c);
+        return cells.index(c);
     }
 
     public Cell cell(int index) {
-        return cells[index];
+        return cells.cell(index);
     }
 
     public String target(int index) {
-        return targets[index];
+        return cells.state(index);
     }
 
     /** The live verdict of a template cell; null for any other cell. */
     public Verdict verdict(Cell c) {
-        int i = index.of(c);
-        return i < 0 ? null : verdicts[i];
+        int i = cells.index(c);
+        return i < 0 ? null : verdictAt(i);
     }
 
     /** Template indices with this verdict (a copy), iterated in template order. */
@@ -211,7 +244,7 @@ public final class BuildBoard implements WorldChanges {
     public List<Cell> cells(Verdict v) {
         BitSet bits = byVerdict.get(v);
         List<Cell> out = new ArrayList<>(bits.cardinality());
-        for (int i = bits.nextSetBit(0); i >= 0; i = bits.nextSetBit(i + 1)) out.add(cells[i]);
+        for (int i = bits.nextSetBit(0); i >= 0; i = bits.nextSetBit(i + 1)) out.add(cells.cell(i));
         return out;
     }
 
@@ -240,7 +273,7 @@ public final class BuildBoard implements WorldChanges {
 
     /** The live verdict of the template cell at this position. */
     public Verdict verdictAt(int index) {
-        return verdicts[index];
+        return VERDICTS[verdicts[index]];
     }
 
     /** The job's temporary blocks still standing (read-only view). */
@@ -291,33 +324,34 @@ public final class BuildBoard implements WorldChanges {
 
     /** The cells {@link #placedByJob} is true of, by their place in the template: for the saved job. */
     BitSet laid() {
-        BitSet out = new BitSet(cells.length);
-        for (Cell c : laid) out.set(index.of(c));
+        BitSet out = new BitSet(cells.size());
+        for (Cell c : laid) out.set(cells.index(c));
         return out;
     }
 
     /** An earlier run of the job placed these. One whose block is gone since, or another, is not taken over. */
     void restoreLaid(BitSet saved) {
-        for (int i = saved.nextSetBit(0); i >= 0 && i < cells.length; i = saved.nextSetBit(i + 1)) {
-            String now = world.state(cells[i]);
-            if (now == null || States.parse(now).name().equals(States.parse(targets[i]).name())) laid.add(cells[i]);
+        for (int i = saved.nextSetBit(0); i >= 0 && i < cells.size(); i = saved.nextSetBit(i + 1)) {
+            Cell c = cells.cell(i);
+            String now = world.state(c);
+            if (now == null || States.parse(now).name().equals(States.parse(cells.state(i)).name())) laid.add(c);
         }
     }
 
     /** The fires that were lit once, by their place in the template: for the saved job. */
-    BitSet lit() {
+    BitSet litFires() {
         return (BitSet) lit.clone();
     }
 
     /** An earlier run of the job lit these: one that has gone out since is not lit again. */
     void restoreLit(BitSet saved) {
-        for (int i = saved.nextSetBit(0); i >= 0 && i < cells.length; i = saved.nextSetBit(i + 1)) {
-            if (!Tend.FIRES.contains(States.parse(targets[i]).name())) continue;
+        for (int i = saved.nextSetBit(0); i >= 0 && i < cells.size(); i = saved.nextSetBit(i + 1)) {
+            if (!fireKind[cells.kind(i)]) continue;
             lit.set(i);
-            Verdict v = judge(i, world.state(cells[i]));
-            if (v == verdicts[i]) continue;
+            Verdict v = judge(i, world.state(cells.cell(i)));
+            if (v == verdictAt(i)) continue;
             set(i, v);
-            changes.add(++version, cells[i]);
+            changes.add(++version, cells.cell(i));
         }
     }
 
@@ -347,6 +381,29 @@ public final class BuildBoard implements WorldChanges {
         }
     }
 
+    private static long chunk(Cell c) {
+        return (long) (c.x() >> 4) << 32 | c.z() >> 4 & 0xFFFFFFFFL;
+    }
+
+    /** The cell was not loaded: its chunk is looked at every tick ({@link #lit}). */
+    void dark(Cell c) {
+        dark.putIfAbsent(chunk(c), c);
+    }
+
+    /**
+     * Whether a cell is in a chunk that has loaded since it did not read; null when none has. Chunks load whole, so one
+     * cell of each is asked: of a base wider than the server's view a million cells may be waiting.
+     */
+    Predicate<Cell> lit() {
+        Set<Long> loaded = new HashSet<>();
+        dark.forEach((chunk, c) -> {
+            if (world.state(c) != null) loaded.add(chunk);
+        });
+        if (loaded.isEmpty()) return null;
+        dark.keySet().removeAll(loaded);
+        return c -> loaded.contains(chunk(c));
+    }
+
     /**
      * Reads again cells that were unknown: the server tells block changes, not chunks loading, so a cell that loaded
      * since reads now without any change heard. A template cell takes its verdict; any cell that reads bumps the
@@ -358,12 +415,15 @@ public final class BuildBoard implements WorldChanges {
         for (Cell c : unknown) {
             if (!watch.contains(c)) continue;
             String state = world.state(c);
-            if (state == null) continue;
-            int i = index.of(c);
+            if (state == null) {
+                dark(c);
+                continue;
+            }
+            int i = cells.index(c);
             if (i >= 0) {
-                if (verdicts[i] != Verdict.UNKNOWN) continue;
+                if (verdictAt(i) != Verdict.UNKNOWN) continue;
                 set(i, judge(i, state));
-                if (verdicts[i] == Verdict.OK) scaffolds.remove(c);
+                if (verdictAt(i) == Verdict.OK) scaffolds.remove(c);
             }
             changes.add(version + 1, c);
             any = true;
@@ -377,12 +437,12 @@ public final class BuildBoard implements WorldChanges {
      * so a body must see what is there before it uses it, and after. True when the verdict changed.
      */
     public boolean reread(Cell c) {
-        int i = index.of(c);
+        int i = cells.index(c);
         if (i < 0 || !watch.contains(c)) return false;
         String state = world.state(c);
         if (state == null) return false;
         Verdict now = judge(i, state);
-        if (now == verdicts[i]) return false;
+        if (now == verdictAt(i)) return false;
         set(i, now);
         changes.add(++version, c);
         return true;
@@ -396,7 +456,7 @@ public final class BuildBoard implements WorldChanges {
     public void onChange(Cell c, String oldState, String newState) {
         if (!watch.contains(c)) return;
         changes.add(++version, c);
-        int i = index.of(c);
+        int i = cells.index(c);
         if (i >= 0) set(i, judge(i, newState));
         if (newState == null) return; // unloaded: what was known about the cell stays until it loads again
         unseen.remove(c);
@@ -411,7 +471,7 @@ public final class BuildBoard implements WorldChanges {
             return;
         }
         ScaffoldMark mark = scaffolds.get(c);
-        if (i >= 0 && verdicts[i] == Verdict.OK) {
+        if (i >= 0 && verdictAt(i) == Verdict.OK) {
             scaffolds.remove(c); // what the template wants there: never a temporary block
         } else if (own && e.scaffold()) {
             scaffolds.put(c, new ScaffoldMark(e.owner(), newState, e.tick()));
