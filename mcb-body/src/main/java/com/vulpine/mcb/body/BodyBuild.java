@@ -203,6 +203,7 @@ final class BodyBuild {
         checkPermission(player, chosen.getBlockPos());
         player.gameMode.useItemOn(player, level, player.getItemInHand(InteractionHand.MAIN_HAND), InteractionHand.MAIN_HAND, chosen);
         if (player.containerMenu != player.inventoryMenu) player.closeContainer();
+        BodySign.close(player, pos);
         String placed = render(level.getBlockState(pos));
         if (!PlacementLogic.matches(target, PlacementLogic.parse(placed))) {
             // The failure event carries the state found in the world.

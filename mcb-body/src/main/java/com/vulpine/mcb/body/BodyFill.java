@@ -42,13 +42,13 @@ final class BodyFill {
     /** Points tried across a shelf's front, each way: every slot of a 3 x 2 front has several. */
     private static final int GRID = 12;
 
-    /** Some slot could not be filled; what the block holds goes with the reason. */
+    /** Not all of it could be done; what the block holds or says now goes with the reason. */
     static final class Partly extends BodyActions.Fail {
-        final List<Map<String, Object>> inside;
+        final Map<String, Object> now;
 
-        Partly(String reason, List<Map<String, Object>> inside) {
+        Partly(String reason, Map<String, Object> now) {
             super(reason);
-            this.inside = inside;
+            this.now = now;
         }
     }
 
@@ -64,7 +64,7 @@ final class BodyFill {
         var hit = BodyBuild.nearestHit(player, pos); // out_of_reach / no_line_of_sight
         String why = byHand(player, pos, entity) ? use(player, pos, entity, slots, hit) : click(player, pos, entity, slots, hit);
         var inside = inside(player, entity);
-        if (why != null) throw new Partly(why, inside);
+        if (why != null) throw new Partly(why, Map.of("inside", inside));
         var out = new LinkedHashMap<String, Object>();
         out.put("pos", List.of(pos.getX(), pos.getY(), pos.getZ()));
         out.put("inside", inside);
@@ -238,7 +238,7 @@ final class BodyFill {
         return serves(player, now, asked.key()) && now.getCount() >= asked.count() ? null : "slot_refused";
     }
 
-    private static void click(ServerPlayer player, BlockHitResult hit) {
+    static void click(ServerPlayer player, BlockHitResult hit) {
         Vec3 eye = player.getEyePosition(), at = hit.getLocation();
         BodyBuild.aim(player, (float) Math.toDegrees(Math.atan2(-(at.x - eye.x), at.z - eye.z)),
                 PlacementLogic.pitchTo(at.x - eye.x, at.y - eye.y, at.z - eye.z));
@@ -256,7 +256,7 @@ final class BodyFill {
     }
 
     /** Holds the item; {@code exactly} that many of it in the hand when above 0, the rest elsewhere in the bag. */
-    private static void hand(ServerPlayer player, String key, int exactly) {
+    static void hand(ServerPlayer player, String key, int exactly) {
         var bag = player.getInventory();
         if (player.isCreative()) {
             int to = bag.getSelectedSlot();

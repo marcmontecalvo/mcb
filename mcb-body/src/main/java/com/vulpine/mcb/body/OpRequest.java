@@ -1,5 +1,6 @@
 package com.vulpine.mcb.body;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.Body;
@@ -9,6 +10,7 @@ import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.combat.Profiles;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 
@@ -67,6 +69,14 @@ final class OpRequest {
             rows.add(row);
         }
         request.add("slots", rows);
+        return request;
+    }
+
+    /** A null text only reads the sign. */
+    static JsonObject write(Cell c, boolean front, SignText text) {
+        var request = at(c);
+        request.addProperty("front", front);
+        if (text != null) request.add("text", new Gson().toJsonTree(BodySign.row(text)));
         return request;
     }
 
@@ -225,7 +235,7 @@ final class OpRequest {
      */
     static java.util.Optional<Cell> workBlock(String op, JsonObject request) {
         String key = switch (op) {
-            case "break_block", "place_block", "use_block", "container", "fill", "furnace" -> "pos";
+            case "break_block", "place_block", "use_block", "container", "fill", "write", "furnace" -> "pos";
             case "craft" -> "table";
             default -> null;
         };

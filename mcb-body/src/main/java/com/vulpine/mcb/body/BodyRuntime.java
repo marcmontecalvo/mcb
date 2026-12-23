@@ -748,6 +748,7 @@ public final class BodyRuntime implements AutoCloseable {
                     hub.crews().eyes(bodyId, LiveWorlds.name(player.level()), server.getTickCount())); });
             // what is put into a build's own containers is part of the build: no crew hears of it as stock
             case "fill" -> bodyAction("fill", sequence, player -> { requireFree(); return BodyFill.run(player, request); });
+            case "write" -> bodyAction("write", sequence, player -> { requireFree(); return BodySign.run(player, request); });
             case "goto" -> hub.walks().handle(this, request, sequence);
             case "cancel_route" -> {
                 hub.walks().stop(bodyId, "cancel_route");
@@ -871,7 +872,7 @@ public final class BodyRuntime implements AutoCloseable {
         data.put("reason", error instanceof BodyActions.Fail || error instanceof BodyBuild.PlacedWrong
                 ? error.getMessage() : "invalid_request:" + error.getClass().getSimpleName());
         if (error instanceof BodyBuild.PlacedWrong wrong) data.put("placed", wrong.placed);
-        if (error instanceof BodyFill.Partly partly) data.put("inside", partly.inside);
+        if (error instanceof BodyFill.Partly partly) data.putAll(partly.now);
         if (error instanceof BodyBuild.Unplaceable why) data.put("diagnosis", why.diagnosis);
         if (error instanceof BodyBuild.Occluded o) {
             data.put("blocker", List.of(o.blocker.getX(), o.blocker.getY(), o.blocker.getZ()));

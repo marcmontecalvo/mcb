@@ -71,6 +71,7 @@ BODY_OPS = frozenset(
         "throw_potion",
         "container",
         "fill",
+        "write",
         "places",
         "place_set",
         "place_remove",

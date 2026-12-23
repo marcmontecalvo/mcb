@@ -1,9 +1,12 @@
 package com.vulpine.mcb.body;
 
+import com.google.gson.Gson;
+import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.EscapeReport;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceState;
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 
@@ -37,6 +40,7 @@ final class OpOutcome {
             code = code.isEmpty() ? "failed" : code;
             var blocker = cell(data.get("blocker"));
             if (data.containsKey("inside")) handle.filled(code, detail, slots(data.get("inside")));
+            else if (data.containsKey("sign")) handle.wrote(code, detail, sign(data.get("sign")));
             else if (type.equals("fight_failed") && hasFightTelemetry(data)) {
                 handle.fail(code, detail, fight(data, code));
             } else if (type.equals("escape_failed") && (data.containsKey("ticks") || data.containsKey("jumps"))) {
@@ -48,6 +52,7 @@ final class OpOutcome {
         }
         if (data.get("furnace") instanceof Map<?, ?> furnace) handle.done(detail(data), furnace(furnace));
         else if (data.containsKey("inside")) handle.filled(null, detail(data), slots(data.get("inside")));
+        else if (data.containsKey("sign")) handle.wrote(null, detail(data), sign(data.get("sign")));
         else if (type.equals("fight_done")) handle.done(detail(data), fight(data));
         else if (type.equals("escape_done")) handle.done(detail(data), escape(data));
         else handle.done(detail(data), contents(data.get("contents")));
@@ -193,6 +198,10 @@ final class OpOutcome {
             out.add(new SlotItem(slot.intValue(), row.get("data") instanceof String data ? item + data : item, count.intValue()));
         }
         return out;
+    }
+
+    private static SignText sign(Object says) {
+        return CellData.sign(new Gson().toJsonTree(says).getAsJsonObject());
     }
 
     /** The fields a log reader wants first; the full reply is in the event log under the same request_sequence. */

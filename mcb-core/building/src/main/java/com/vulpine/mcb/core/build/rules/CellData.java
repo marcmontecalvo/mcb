@@ -37,12 +37,15 @@ public record CellData(List<SlotItem> slots, String item, SignText sign) {
             }
         }
         String item = row.has("item") ? items.get(row.get("item").getAsInt()) : null;
-        SignText sign = null;
-        if (row.has("sign")) {
-            JsonObject s = row.getAsJsonObject("sign");
-            sign = new SignText(side(s, "front"), side(s, "back"), s.has("waxed") && s.get("waxed").getAsBoolean());
-        }
-        return new CellData(slots, item, sign);
+        return new CellData(slots, item, row.has("sign") ? sign(row.getAsJsonObject("sign")) : null);
+    }
+
+    /**
+     * What a sign says: {@code front} and {@code back} with {@code lines}, {@code color} and {@code glow}, and
+     * {@code waxed}; a side left out is null. The body's {@code write} op reads and answers in the same form.
+     */
+    public static SignText sign(JsonObject s) {
+        return new SignText(side(s, "front"), side(s, "back"), s.has("waxed") && s.get("waxed").getAsBoolean());
     }
 
     private static SignText.Side side(JsonObject sign, String name) {

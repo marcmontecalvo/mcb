@@ -2,12 +2,14 @@ package com.vulpine.mcb.body;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.EscapeOrder;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.combat.Profiles;
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 
@@ -58,6 +60,12 @@ public final class OpRequestTest {
         checks++;
         if (!BodyFill.slots(fill).equals(slots)) throw new AssertionError("the fill op reads " + BodyFill.slots(fill));
         is(OpRequest.fill(AT, List.of()), "{\"pos\":[1,64,-2],\"slots\":[]}"); // only a look
+        var text = new SignText(null, new SignText.Side(List.of("Exit"), "red", false), true);
+        checks++;
+        if (!CellData.sign(OpRequest.write(AT, false, text).getAsJsonObject("text")).equals(text)) {
+            throw new AssertionError("the write op reads " + OpRequest.write(AT, false, text));
+        }
+        is(OpRequest.write(AT, true, null), "{\"pos\":[1,64,-2],\"front\":true}"); // only a look
         refused("{\"slots\":[{\"slot\":-1,\"item\":\"minecraft:dirt\",\"count\":1}]}", "bad_slot");
         refused("{\"slots\":[{\"slot\":0,\"item\":\"minecraft:dirt\",\"count\":0}]}", "invalid_count");
 

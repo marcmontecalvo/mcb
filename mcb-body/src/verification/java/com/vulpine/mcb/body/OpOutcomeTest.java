@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.EscapeReport;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.FurnaceState;
+import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 
@@ -75,6 +76,13 @@ public final class OpOutcomeTest {
         check(partly.reason().equals("missing_item") && partly.inside().equals(Optional.of(held)), "a failed fill still says what is in");
         check(settle("fill_done", Map.of("inside", List.of())).inside().equals(Optional.of(List.of())), "an empty block was seen to be empty");
         check(settle("fill_failed", Map.of("reason", "cannot_open")).inside().isEmpty(), "a block that did not open was not seen into");
+
+        // A write says what is on the sign, also when it stopped short.
+        var says = new SignText(new SignText.Side(List.of("", "Ores"), "orange", true), null, false);
+        check(settle("write_done", Map.of("sign", BodySign.row(says))).sign().equals(Optional.of(says)), "a write's sign");
+        var short_ = settle("write_failed", Map.of("reason", "missing_item", "sign", BodySign.row(says.wax())));
+        check(short_.reason().equals("missing_item") && short_.sign().equals(Optional.of(says.wax())), "a failed write still says what is on it");
+        check(settle("write_failed", Map.of("reason", "not_a_sign")).sign().isEmpty(), "no sign, nothing read");
 
         var wrong = new LinkedHashMap<String, Object>();
         wrong.put("reason", "placed_wrong");
