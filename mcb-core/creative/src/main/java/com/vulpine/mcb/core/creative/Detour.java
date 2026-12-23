@@ -2,12 +2,15 @@ package com.vulpine.mcb.core.creative;
 
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.Face;
+import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -29,6 +32,8 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
     private static final int MAX_CELLS = 20_000;
     private static final double SOLID = 8;
     private static final double HOLDS = 30;
+    /** Cells past the body and the target that a dig may go round by. */
+    private static final int ROUND = 4;
 
     /** Filler from a cell in the open to the nearest block something can be placed against, straight down first. */
     static Optional<Detour> chain(ReachWorld world, Cell cell) {
@@ -94,21 +99,25 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
             }
         }
         Air air = new Air(world);
-        PriorityQueue<Node> open = new PriorityQueue<>((a, b) -> Double.compare(a.cost, b.cost));
+        Cell start = near(air, body, cell);
+        // Only blocks between here and there matter: the open air all round would use up the search.
+        Box round = Box.of(start, cell).grow(ROUND);
+        PriorityQueue<Node> open = new PriorityQueue<>(
+                Comparator.comparingDouble(n -> n.cost + left(n.at, cell, Hands.FAR)));
         Set<Cell> done = new HashSet<>();
-        open.add(new Node(body, 0, null, List.of()));
+        open.add(new Node(start, 0, null, List.of()));
         while (!open.isEmpty() && done.size() < MAX_CELLS) {
             Node node = open.poll();
             if (!done.add(node.at)) {
                 continue;
             }
-            if (Hands.distance(com.vulpine.mcb.core.reach.ReachCheck.eyeAt(node.at), cell) <= Hands.FAR
+            if (left(node.at, cell, Hands.FAR) == 0
                     && new Hands(world.with(node.open())).can(step, cell, node.at)) {
                 return Optional.of(of(world, node));
             }
             for (Face face : Face.values()) {
                 Cell next = face.step(node.at);
-                if (done.contains(next)) {
+                if (done.contains(next) || !round.contains(next)) {
                     continue;
                 }
                 List<Cell> cleared = inTheWay(world, air, node, next);
@@ -119,6 +128,31 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
             }
         }
         return Optional.empty();
+    }
+
+    /** Where the body can fly to near the cell without breaking anything; its own cell when it is shut in. */
+    private static Cell near(Air air, Cell body, Cell cell) {
+        // A box, since the steps left to one are known exactly: with a rounder goal a long trip looks at
+        // every cell on the way that might be a step shorter.
+        Box close = Box.of(cell, cell).grow(2 * ROUND);
+        return FlyPath.find(air, Air.centre(body), close::contains, c -> steps(c, close))
+                .map(way -> way.get(way.size() - 1)).orElse(body);
+    }
+
+    /** How many cells there are from one to the box, with nothing in the way. */
+    private static int steps(Cell from, Box to) {
+        return outside(from.x(), to.min().x(), to.max().x())
+                + outside(from.y(), to.min().y(), to.max().y())
+                + outside(from.z(), to.min().z(), to.max().z());
+    }
+
+    private static int outside(int at, int min, int max) {
+        return Math.max(0, Math.max(min - at, at - max));
+    }
+
+    /** At least how many cells a body has to go until its eye is within {@code reach} of the cell. */
+    private static double left(Cell from, Cell cell, double reach) {
+        return Hands.left(ReachCheck.eyeAt(from), cell, reach);
     }
 
     private static Detour of(ReachWorld world, Node goal) {

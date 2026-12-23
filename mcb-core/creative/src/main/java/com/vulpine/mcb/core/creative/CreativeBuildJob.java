@@ -491,9 +491,9 @@ public final class CreativeBuildJob implements Job {
             Vec eye = ReachCheck.eyeAt(stand);
             double least = Double.MAX_VALUE;
             for (Cell cell : cells) {
-                least = Math.min(least, Hands.distance(eye, cell));
+                least = Math.min(least, Hands.left(eye, cell, Hands.FAR));
             }
-            return Math.max(0, least - Hands.FAR);
+            return least;
         }, limit);
         if (search.path().isEmpty()) {
             return false;

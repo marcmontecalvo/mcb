@@ -146,4 +146,14 @@ class FlyPathTest {
         Vec from = feet(new Cell(0, 1, 0));
         assertTrue(route(from, new Cell(4, 1, 0)).isPresent());
     }
+
+    @Test
+    void aLongTripThroughOpenAirLooksAtFewCells() {
+        Cell goal = new Cell(3, 4, 3);
+        FlyPath.Search search = FlyPath.search(air(), feet(new Cell(-60, 20, 40)), goal::equals,
+                c -> Math.abs(c.x() - goal.x()) + Math.abs(c.y() - goal.y()) + Math.abs(c.z() - goal.z()),
+                FlyPath.MAX_CELLS);
+        assertEquals(63 + 16 + 37 + 1, search.path().orElseThrow().size());
+        assertTrue(search.seen().size() < 300, "looked at " + search.seen().size());
+    }
 }

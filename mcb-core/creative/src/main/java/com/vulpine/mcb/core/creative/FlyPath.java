@@ -25,8 +25,10 @@ public final class FlyPath {
     private record Node(Cell cell, double cost, double total, long order) implements Comparable<Node> {
         @Override
         public int compareTo(Node other) {
-            int by = Double.compare(total, other.total);
-            return by != 0 ? by : Long.compare(order, other.order);
+            // Of ways that look equally long, carry on with the one furthest along: open air is full of them.
+            int by = Long.compare(Math.round(total * 1024), Math.round(other.total * 1024));
+            if (by == 0) by = Double.compare(other.cost, cost);
+            return by != 0 ? by : Long.compare(other.order, order);
         }
     }
 
