@@ -384,6 +384,26 @@ class CreativeBuildJobTest {
         assertEquals(Map.of("3,1,0", "unloaded"), job.snapshot().get("failed"));
     }
 
+    /** The game turns covered grass to dirt, whatever is done about it. */
+    @Test
+    void grassThatDiesUnderAFloorIsLeftAlone() {
+        String grass = "minecraft:grass_block[snowy=false]";
+        Box ground = Box.of(new Cell(0, 1, 0), new Cell(3, 1, 3));
+        want(ground, grass);
+        want(Box.of(new Cell(0, 2, 0), new Cell(3, 2, 3)), STONE);
+        body("Ada", HOME);
+        start();
+        run(20);
+        for (int i = 0; i < 40 && !job.status().terminal(); i++) {
+            for (Cell cell : ground) {
+                if (grass.equals(world.state(cell)) && STONE.equals(world.state(cell.offset(0, 1, 0)))) world.set(cell, "minecraft:dirt");
+            }
+            run(20);
+        }
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(32, job.snapshot().get("placed"), "nothing was done twice");
+    }
+
     /** A wide site is not all there when the job starts, and no block change tells of a chunk that comes in. */
     @Test
     void whatLoadsLaterIsBuiltToo() {

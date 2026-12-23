@@ -109,9 +109,9 @@ def kit_stock(bridge, args, build, knowledge, *, clear: list[int] | None = None)
     the job gathers every material. --creative: empty hands and no chests at all.
     --supply: tools in hand and the chests hold what the mod's planner says the
     build takes (the coal consumers are crafted from the --coal form). Otherwise the
-    bill of materials is stocked. ``clear`` (the flat world's ``arena_clear``) is wiped first, in the same kit, round the start: the
-    kit sends the body home to it first, as it may have fallen into what the last
-    run left there."""
+    bill of materials is stocked. ``clear`` (the flat world's ``arena_clear``) is
+    wiped first, in the same kit, round the start: the kit sends the body home to it
+    first, as it may have fallen into what the last run left there."""
     if args.creative:  # it takes nothing from chests and clears its own site
         kit(bridge, inventory=[])
         return [], []

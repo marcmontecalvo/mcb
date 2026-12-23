@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * Keeps the bodies of one crew from running into each other. Each has the stretch of air it is in and is about to fly
@@ -77,10 +78,15 @@ final class Traffic {
 
     /** Whether another body is between the eye and the middle of the cell: a click would meet it instead. */
     boolean hides(String body, Vec eye, Cell cell) {
+        return hides(body, eye, cell, other -> true);
+    }
+
+    /** The same for only some of the others. */
+    boolean hides(String body, Vec eye, Cell cell, Predicate<String> which) {
         Vec middle = new Vec(cell.x() + .5, cell.y() + .5, cell.z() + .5);
         for (Map.Entry<String, Stretch> other : taken.entrySet()) {
             Vec at = other.getValue().from;
-            if (!other.getKey().equals(body) && crosses(eye, middle,
+            if (!other.getKey().equals(body) && which.test(other.getKey()) && crosses(eye, middle,
                     new Vec(at.x() - Air.HALF_WIDTH - ROOM, at.y() - ROOM, at.z() - Air.HALF_WIDTH - ROOM),
                     new Vec(at.x() + Air.HALF_WIDTH + ROOM, at.y() + Air.HEIGHT + ROOM,
                             at.z() + Air.HALF_WIDTH + ROOM))) {

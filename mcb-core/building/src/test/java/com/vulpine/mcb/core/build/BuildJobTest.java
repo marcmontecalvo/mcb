@@ -328,8 +328,8 @@ class BuildJobTest {
 
     @Test
     void doorsGoInLast() {
-        String lower = "minecraft:oak_door[facing=south,half=lower,hinge=left,open=false,powered=false]";
-        String upper = "minecraft:oak_door[facing=south,half=upper,hinge=left,open=false,powered=false]";
+        String lower = "minecraft:oak_door[facing=south,half=lower,hinge=right,open=false,powered=false]";
+        String upper = "minecraft:oak_door[facing=south,half=upper,hinge=right,open=false,powered=false]";
         Map<Cell, String> cells = new LinkedHashMap<>(row(4));
         cells.put(new Cell(4, 65, 0), lower);
         cells.put(new Cell(4, 66, 0), upper);

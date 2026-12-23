@@ -220,6 +220,8 @@ public final class CreativeBuildJob implements Job {
     private boolean closing;
     /** Every cell has been read once more since the last one was worked. */
     private boolean checked;
+    /** What had failed has had its second try. */
+    private boolean retried;
     private long ticks;
     private long version;
     private JobStatus status = JobStatus.RUNNING;
@@ -593,6 +595,13 @@ public final class CreativeBuildJob implements Job {
         return want != null ? want : restore.get(cell);
     }
 
+    /** What is, or will be, on top of the cell. */
+    private String over(Cell cell) {
+        Cell above = Face.UP.step(cell);
+        String want = targets.get(above);
+        return want != null ? want : view.state(above);
+    }
+
     /** Works out again what is to be done with the cells that changed. */
     private void refresh() {
         int left = READ_CELLS;
@@ -612,7 +621,8 @@ public final class CreativeBuildJob implements Job {
                 progress.mark(cell, Progress.Mark.UNKNOWN);
                 continue;
             }
-            Step step = lights.burnt(cell, want, have) ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
+            Step step = lights.burnt(cell, want, have) || Turf.settled(want, have, over(cell), shapes)
+                    ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
             if (step.kind() == Step.Kind.DONE) {
                 step = fittings.next(cell, have);
             } else {
@@ -953,8 +963,8 @@ public final class CreativeBuildJob implements Job {
             if (!look.before.air().fits(stand) || !look.at(cell, stand) || !look.before.open(stand)) {
                 continue;
             }
-            if (!air.fits(stand)) {
-                taken = true; // somebody hovers there: it is a stand all the same
+            if (!air.fits(stand) || !inView(cell, stand)) {
+                taken = true; // somebody hovers there or in the view: it is a stand all the same
             } else {
                 FlyPath.Search search = FlyPath.search(air, Flyer.feet(worker.body), stand::equals,
                         c -> Math.abs(c.x() - stand.x()) + Math.abs(c.y() - stand.y()) + Math.abs(c.z() - stand.z()),
@@ -984,6 +994,17 @@ public final class CreativeBuildJob implements Job {
         worker.heading = cell;
         toWork(search.path().get());
         return true;
+    }
+
+    /**
+     * Whether no body that stays where it is hovers between a stand and the cell: the click would meet it, and the body
+     * would fly there for nothing, again and again. One at work or on its way is gone by then.
+     */
+    private boolean inView(Cell cell, Cell stand) {
+        return workers.size() == 1 || !traffic.hides(worker.body.id(), ReachCheck.eyeAt(stand), cell, other -> {
+            Worker o = workers.get(other);
+            return o == null || !crew.contains(o) || o.stuck >= 0 && !o.flying;
+        });
     }
 
     private boolean refusedAt(Cell cell, Cell stand) {
@@ -1083,7 +1104,7 @@ public final class CreativeBuildJob implements Job {
             }
             Vec eye = ReachCheck.eyeAt(stand);
             for (Cell cell : cells) {
-                if (Hands.distance(eye, cell) <= Hands.FAR && look.at(cell, stand)) {
+                if (Hands.distance(eye, cell) <= Hands.FAR && look.at(cell, stand) && inView(cell, stand)) {
                     found[0] = cell;
                     return true;
                 }
@@ -1457,6 +1478,10 @@ public final class CreativeBuildJob implements Job {
             dirty.addAll(restore.keySet());
             return;
         }
+        if (!failed.isEmpty() && !retried) {
+            retry();
+            return;
+        }
         if (!unloaded.isEmpty()) {
             awaiting = awaiting < 0 ? ticks : awaiting;
             if (ticks - awaiting < LOAD_TICKS) {
@@ -1469,6 +1494,24 @@ public final class CreativeBuildJob implements Job {
         } else {
             finish(JobStatus.FAILED, "cells_failed");
         }
+    }
+
+    /** What could not be done while the crew was at work, often because somebody was in the way, is tried once more by itself. */
+    private void retry() {
+        retried = true;
+        checked = false;
+        closing = false;
+        for (Cell cell : failed.keySet()) {
+            tries.remove(cell);
+            aided.remove(cell);
+            digAgain.remove(cell);
+            forgive(cell);
+        }
+        dirty.addAll(failed.keySet());
+        failed.clear();
+        blocked.clear();
+        hopeless.clear();
+        version++;
     }
 
     private void flyHome() {

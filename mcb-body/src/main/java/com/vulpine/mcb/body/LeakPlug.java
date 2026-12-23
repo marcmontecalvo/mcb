@@ -83,9 +83,11 @@ final class LeakPlug {
     /**
      * Whether a broken block's cell is watched for a leak. One that held fluid itself (a pond plant, a
      * waterlogged block) leaves that fluid behind: nothing flowed in, and there is nothing to plug.
+     * Nor does a creative body plug anything: nothing hurts it, and a pool it is building is no leak (the mansion's
+     * run 20261223T181517586604Z filled its own basins with dirt).
      */
-    static boolean shouldWatch(BlockState original) {
-        return original.getFluidState().isEmpty();
+    static boolean shouldWatch(boolean creative, BlockState original) {
+        return !creative && original.getFluidState().isEmpty();
     }
 
     static boolean fluidAt(ServerPlayer player, BlockPos pos) {

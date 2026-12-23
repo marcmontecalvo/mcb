@@ -12,7 +12,8 @@ import java.util.Set;
 
 /**
  * Half a tall plant stands nowhere in the game, but a schematic has them where its edge, a brush or an editor cut one:
- * the lower half alone becomes the short plant, the upper half alone nothing (water, for one under water).
+ * the lower half alone becomes the short plant, the upper half alone nothing (water, for one under water). An old one
+ * may also name the upper half of a door wrongly, even as a second lower half: it goes by the half it stands on.
  */
 public final class Halves {
     private static final Map<String, String> SHORT = Map.of("minecraft:tall_grass", "minecraft:short_grass",
@@ -93,6 +94,7 @@ public final class Halves {
 
     private static String mended(Map<Cell, String> cells, Cell cell, String state) {
         BlockState plant = BlockState.parse(state);
+        if (plant.name().endsWith("_door")) return door(cells, cell, plant);
         String half = plant.property("half");
         if (half == null || !SHORT.containsKey(plant.name()) && !OTHERS.contains(plant.name())) return null;
         boolean lower = half.equals("lower");
@@ -101,5 +103,20 @@ public final class Halves {
         if (other != null && other.name().equals(plant.name()) && !half.equals(other.property("half"))) return null;
         if (lower) return SHORT.getOrDefault(plant.name(), BlockState.AIR);
         return plant.name().equals("minecraft:tall_seagrass") ? "minecraft:water[level=0]" : BlockState.AIR;
+    }
+
+    /** Doors take two cells each, counted from the lowest of the column. */
+    private static String door(Map<Cell, String> cells, Cell cell, BlockState door) {
+        int under = 0;
+        while (isDoor(cells.get(cell.offset(0, -under - 1, 0)), door.name())) under++;
+        if (under % 2 == 0) return null;
+        BlockState lower = BlockState.parse(cells.get(cell.offset(0, -1, 0)));
+        if (!"lower".equals(lower.property("half"))) return null;
+        BlockState upper = lower.with("half", "upper");
+        return upper.equals(door) ? null : upper.toString();
+    }
+
+    private static boolean isDoor(String state, String name) {
+        return state != null && BlockState.name(state).equals(name);
     }
 }

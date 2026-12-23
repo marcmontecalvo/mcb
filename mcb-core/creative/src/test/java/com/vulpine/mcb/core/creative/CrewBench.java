@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.reach.ShapeTable;
 import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
+import com.vulpine.mcb.core.tend.Halves;
 import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -92,7 +93,7 @@ final class CrewBench {
         }
         if (left != null && Files.exists(left)) {
             Set<String> missing = new HashSet<>(read(left));
-            targets.forEach((cell, state) -> {
+            Halves.mend(targets).forEach((cell, state) -> {
                 if (!missing.contains(name(cell))) {
                     world.set(cell, state);
                 }
@@ -109,6 +110,9 @@ final class CrewBench {
             sim.step();
             took[ticks] = System.nanoTime() - began;
             CrewTest.apart(crew);
+            if (Boolean.getBoolean("bench.bodies") && ticks % 100 == 0) {
+                System.out.println("AT " + ticks + " " + job.snapshot());
+            }
             if (ticks % 1000 == 0) {
                 Map<String, Object> now = job.snapshot();
                 System.out.println("x" + bodies + " " + ticks + " done " + now.get("done") + " pending " + now.get("pending") + " " + doing);
@@ -120,9 +124,12 @@ final class CrewBench {
             }
         }
         if (left != null && !Files.exists(left)) {
-            write(left, targets.entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey())))
+            write(left, Halves.mend(targets).entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey())))
                     .map(e -> name(e.getKey())).toList());
         }
+        Halves.mend(targets).entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey()))).limit(40)
+                .forEach(e -> System.out.println("LEFT " + name(e.getKey()) + " " + e.getValue() + " has " + world.state(e.getKey())
+                        + " " + ((Map<?, ?>) job.snapshot().get("failed")).get(name(e.getKey()))));
         long[] sorted = Arrays.copyOfRange(took, Math.min(20, ticks), ticks);
         Arrays.sort(sorted);
         Map<String, Object> end = job.snapshot();

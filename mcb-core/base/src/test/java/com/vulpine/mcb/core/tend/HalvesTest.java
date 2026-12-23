@@ -52,6 +52,17 @@ class HalvesTest {
         assertThrows(UnsupportedOperationException.class, () -> now.put(below, "minecraft:dirt"));
     }
 
+    /** Old schematics name the upper half of a door wrongly: another way, another hinge, or a second lower half. */
+    @Test
+    void theUpperHalfOfADoorGoesByItsLowerHalf() {
+        String low = "minecraft:oak_door[facing=south,half=lower,hinge=right,open=true,powered=false]";
+        String high = "minecraft:oak_door[facing=south,half=upper,hinge=right,open=true,powered=false]";
+        mended(low, "minecraft:oak_door[facing=east,half=upper,hinge=left,open=false,powered=false]", low, high);
+        mended(low, "minecraft:oak_door[facing=east,half=lower,hinge=right,open=false,powered=false]", low, high);
+        mended(low, high, low, high);
+        mended("minecraft:stone", low, "minecraft:stone", low);
+    }
+
     @Test
     void wholePlantsAndDoorsStay() {
         var whole = of("minecraft:tall_grass[half=lower]", "minecraft:tall_grass[half=upper]");
