@@ -5,8 +5,11 @@ import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
 import java.util.Set;
 
 /** Whether a body can fly from a cell to outside the building. Remembers what it found: make a new one when the world changes. */
@@ -66,22 +69,41 @@ public final class Exits {
     public boolean open(Cell from) {
         if (!building.contains(from) || open.contains(from)) return true;
         if (sealed.contains(from)) return false;
-        FlyPath.Search search = FlyPath.search(air, Air.centre(from),
-                cell -> !building.contains(cell) || open.contains(cell), this::left, LARGE);
-        if (search.path().isEmpty() && !search.capped()) {
-            sealed.addAll(search.seen());
-            sealed.add(from);
-            return false;
+        // Highest first: a building grows upwards, so the way out is mostly straight up. Any way will do, not the shortest.
+        Map<Cell, Cell> previous = new HashMap<>();
+        PriorityQueue<Way> next = new PriorityQueue<>();
+        previous.put(from, from);
+        next.add(new Way(from, 0));
+        int looked = 0;
+        while (!next.isEmpty() && looked++ < LARGE) {
+            Cell at = next.poll().cell();
+            if (!building.contains(at) || open.contains(at)) {
+                for (Cell way = at; !way.equals(from); way = previous.get(way)) open.add(way);
+                open.add(from);
+                return true;
+            }
+            for (Face face : Face.values()) {
+                Cell step = face.step(at);
+                if (!previous.containsKey(step) && air.fits(step) && air.clear(Air.centre(at), Air.centre(step))) {
+                    previous.put(step, at);
+                    next.add(new Way(step, previous.size()));
+                }
+            }
         }
-        search.path().ifPresent(open::addAll);
-        open.add(from);
-        return true;
+        if (!next.isEmpty()) {
+            open.add(from);
+            return true;
+        }
+        sealed.addAll(previous.keySet());
+        return false;
     }
 
-    private double left(Cell cell) {
-        int x = Math.min(cell.x() - building.min().x(), building.max().x() - cell.x());
-        int y = Math.min(cell.y() - building.min().y(), building.max().y() - cell.y());
-        int z = Math.min(cell.z() - building.min().z(), building.max().z() - cell.z());
-        return Math.max(0, Math.min(x, Math.min(y, z)) + 1);
+    /** A cell to look on from: the highest first, of those the last found. */
+    private record Way(Cell cell, int order) implements Comparable<Way> {
+        @Override
+        public int compareTo(Way other) {
+            int by = Integer.compare(other.cell.y(), cell.y());
+            return by != 0 ? by : Integer.compare(other.order, order);
+        }
     }
 }
