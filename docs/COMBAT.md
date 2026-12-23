@@ -89,7 +89,12 @@ goes in the off hand unless something that is not gear, such as a totem, is alre
 A shield blocks five ticks after it is raised, and a raised one slows the body. So `ShieldLogic` raises it
 when a melee mob will be in reach before a later raise would work, and lowers it the tick a strike is
 ready. A ravager is the exception: its bite is met with the shield, and the strike comes in the opening
-after it.
+after it. A charging vex is met the same way, bow in hand or not, unless a vindicator or another walker is near
+enough to hit the bot while it stands there.
+
+An evoker's fangs go through armor and shields, so `FangLogic` steps the bot off their line before they
+bite. When the foe a fight was for is dead and an evoker is still out of reach, the fight ends, so the
+bot takes its bow to the evoker instead of chasing it by hand.
 
 ## Food and potions
 

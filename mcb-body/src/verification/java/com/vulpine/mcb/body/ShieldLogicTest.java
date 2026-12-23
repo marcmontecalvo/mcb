@@ -34,6 +34,12 @@ public final class ShieldLogicTest {
         check(ShieldLogic.act(true, true, ShieldLogic.strikes(true, true), true) == Act.HOLD, "charged, bite due: hold");
         check(ShieldLogic.act(true, false, ShieldLogic.strikes(true, true), true) == Act.RAISE, "charged, bite due: raise");
         check(ShieldLogic.act(true, true, ShieldLogic.strikes(true, false), true) == Act.LOWER, "charged, no bite due: strike");
+        // a vex on its charge strikes on contact: it is met while a raise still has time to block
+        check(ShieldLogic.chargeDue(0.2, 0), "a vex at the body");
+        check(ShieldLogic.chargeDue(1.0, 0), "setting off a block away: it gathers speed on the way");
+        check(ShieldLogic.chargeDue(3.0, 0.4), "at 0.4 a tick from 3 blocks: there before a late shield is up");
+        check(!ShieldLogic.chargeDue(6.0, 0.4), "far off: time for a strike yet");
+        check(!ShieldLogic.chargeDue(3.0, -0.3), "swinging round, heading away");
         System.out.println("ShieldLogicTest ok");
     }
 }

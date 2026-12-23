@@ -152,6 +152,16 @@ public final class FightLogicTest {
                 "a farther axe does not take the fight from a nearer one");
         check(FightLogic.pressing("gone", List.of(mob("v", "minecraft:vindicator", 4.0, 0, true)), NEVER).isEmpty(), "no target, nothing to leave");
 
+        // Live trial 20261223T081935Z: the vindicator dead, the body chased the evoker and its vexes with the axe it had
+        // drawn, landed next to nothing and was worn down. The planner takes the bow to an evoker, so it is asked again.
+        var after = List.of(caster, mob("x", "minecraft:vex", 2.0, 0, true));
+        check(FightLogic.casterLeft(after, 24, NEVER), "an evoker out of reach is the planner's to answer");
+        check(!FightLogic.casterLeft(List.of(mob("x", "minecraft:vex", 2.0, 0, true), mob("z", "minecraft:zombie", 6, 0, true)), 24, NEVER), "no caster: on to the next foe");
+        check(!FightLogic.casterLeft(List.of(mob("e", "minecraft:evoker", 2.5, 0, true)), 24, NEVER), "one in reach is struck where it stands");
+        check(!FightLogic.casterLeft(List.of(caster, mob("w", "minecraft:vindicator", 4, 0, true)), 24, NEVER), "a second axe on the body comes first");
+        check(!FightLogic.casterLeft(List.of(mob("e", "minecraft:evoker", 9, 0, false)), 24, NEVER), "nor one out of sight");
+        check(!FightLogic.casterLeft(after, 8, NEVER), "nor past the fight's radius");
+
         // Live trial 20261221T131042Z: a creeper hit on ice slid 13 blocks off while the body backed away from it, the fight
         // ended "clear" and the guard stood down beside a hurt creeper in plain view. A player goes back and finishes it.
         var knocked = List.of(mob("hurt", "minecraft:creeper", 13.5, 0, true), mob("other", "minecraft:zombie", 13, 0, true));

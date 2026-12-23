@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.combat.BossPlan;
+import com.vulpine.mcb.core.combat.Profiles;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FightOrder.Lift;
@@ -585,6 +586,7 @@ final class BodyEntity {
                     && leaveCloud(player)) return null;
             if (crystal != null) return shootCrystal(player);
             if (pressed(candidates, entities)) { stopDraw(player); return "pressed"; }
+            if (diedAt != null && flying == null && FightLogic.casterLeft(candidates, reach, params.neverEngage())) { stopDraw(player); return "done"; }
             var pick = FightLogic.pick(requested == null ? null : requested.toString(), candidates, reach, params.neverEngage());
             if (pick == null && struck != null) pick = FightLogic.unfinished(struck.toString(), candidates, params.neverEngage());
             // a flight up is the fight's own: the foe is out of sight and range from there, and the flight holds it
@@ -607,8 +609,10 @@ final class BodyEntity {
                 if ("closing".equals(call)) { noPathSince = ticks; noPathAt = distance; }
                 else if ("unreachable".equals(call)) { stopDraw(player); return "unreachable"; }
             }
+            if (dodgeFangs(player)) return null;
             switch (tactic.style()) {
                 case "snipe" -> {
+                    if (brace(player)) return null;
                     if (CombatLogic.snipeClose(distance, tactic.melee() != null)) { stopDraw(player); melee(player, target, tactic.melee()); }
                     else { lowerShield(player); snipe(player, target, distance); }
                 }
@@ -667,11 +671,72 @@ final class BodyEntity {
         }
 
         /**
-         * The ravager whose bite on this body is due and in reach, to meet behind the shield, or null. A hop under way
-         * is finished first (its strike lands well inside the recovery it was started in).
+         * The foe whose blow on this body is due, to meet behind the shield, or null: a ravager's bite in reach, else
+         * the nearest vex coming in on its charge. A hop under way is finished first (its strike lands well inside the
+         * recovery it was started in).
          */
-        private net.minecraft.world.entity.monster.Ravager biting(ServerPlayer player) {
+        private LivingEntity biting(ServerPlayer player) {
             if (!shieldReady(player) || !player.onGround() && !shielded(player)) return null;
+            LivingEntity ravager = ravagerBiting(player);
+            return ravager != null ? ravager : vexCharging(player);
+        }
+
+        private static LivingEntity nearer(ServerPlayer player, LivingEntity a, LivingEntity b) {
+            return a == null || player.distanceToSqr(b) < player.distanceToSqr(a) ? b : a;
+        }
+
+        /** While shooting: the draw is dropped and the shield met with a charging vex (biting); true while it is. */
+        private boolean brace(ServerPlayer player) {
+            var biter = biting(player);
+            if (biter == null) return false;
+            stopDraw(player);
+            aim(player, biter);
+            guard(player, false, true);
+            return true;
+        }
+
+        /** The heading out of the fangs under way, or -1. */
+        private int fangWay = -1;
+
+        /** Steps off a line of fangs about to bite (FangLogic); true while it does. Mid-hop there is no stepping: it lands first. */
+        private boolean dodgeFangs(ServerPlayer player) {
+            if (flying != null || !player.onGround()) return false;
+            var fangs = new java.util.ArrayList<double[]>();
+            for (var f : player.level().getEntitiesOfClass(net.minecraft.world.entity.projectile.EvokerFangs.class,
+                    player.getBoundingBox().inflate(3, 1, 3)))
+                fangs.add(new double[] {f.getX() - player.getX(), f.getZ() - player.getZ()});
+            if (!FangLogic.bites(fangs)) { fangWay = -1; return false; }
+            boolean[] open = new boolean[FangLogic.DX.length];
+            for (int i = 0; i < open.length; i++) open[i] = stepCode(player, FangLogic.DX[i], FangLogic.DZ[i]) == 1;
+            fangWay = FangLogic.way(fangs, open, fangWay);
+            if (fangWay < 0) return false;
+            stopDraw(player);
+            lowerShield(player);
+            BodyBuild.aim(player, FightLogic.yaw(FangLogic.DX[fangWay], FangLogic.DZ[fangWay]), 0);
+            forward = 1;
+            sprint = true;
+            return true;
+        }
+
+        /** The nearest vex on its charge at this body and due before a later raise blocks (ShieldLogic.chargeDue), or null. */
+        private LivingEntity vexCharging(ServerPlayer player) {
+            LivingEntity best = null;
+            for (var e : near) {
+                if (heavier(player, e)) return null;
+                if (!(e instanceof net.minecraft.world.entity.monster.Vex v) || !v.isCharging() || v.getTarget() != player) continue;
+                Vec3 to = player.getEyePosition().subtract(v.position());
+                double closing = to.lengthSqr() < 1e-6 ? 0 : v.getDeltaMovement().dot(to.normalize());
+                if (ShieldLogic.chargeDue(gap(player, v), closing)) best = nearer(player, best, v);
+            }
+            return best;
+        }
+
+        /** Whether a walker is near enough to land its blow on a body standing behind the shield for a vex: that one is moved off from. */
+        private static boolean heavier(ServerPlayer player, LivingEntity e) {
+            return Profiles.presses(typeId(e)) && swings(e) && player.distanceTo(e) <= Profiles.pressRange(typeId(e));
+        }
+
+        private LivingEntity ravagerBiting(ServerPlayer player) {
             boolean close = false;
             for (var e : near) {
                 if (!(e instanceof net.minecraft.world.entity.monster.Ravager r) || r.getTarget() != player
@@ -707,16 +772,21 @@ final class BodyEntity {
             return false;
         }
 
-        private static boolean bitesSoon(ServerPlayer player, LivingEntity e) {
+        /** The space between the two boxes; 0 when they touch. */
+        private static double gap(ServerPlayer player, LivingEntity e) {
             var body = player.getBoundingBox();
             var box = e.getBoundingBox();
             double gx = Math.max(0, Math.max(box.minX - body.maxX, body.minX - box.maxX));
             double gy = Math.max(0, Math.max(box.minY - body.maxY, body.minY - box.maxY));
             double gz = Math.max(0, Math.max(box.minZ - body.maxZ, body.minZ - box.maxZ));
+            return Math.sqrt(gx * gx + gy * gy + gz * gz);
+        }
+
+        private static boolean bitesSoon(ServerPlayer player, LivingEntity e) {
             double dx = player.getX() - e.getX(), dz = player.getZ() - e.getZ(), d = Math.hypot(dx, dz);
             Vec3 v = e.getDeltaMovement();
             double closing = d < 1e-6 ? 0 : (v.x * dx + v.z * dz) / d;
-            return ShieldLogic.threatened(Math.sqrt(gx * gx + gy * gy + gz * gz), closing);
+            return ShieldLogic.threatened(gap(player, e), closing);
         }
 
         /** Whether a mob hits with what it holds or its body: not one that shoots, casts or blows up, nor a stunned ravager. */
