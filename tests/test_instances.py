@@ -265,6 +265,7 @@ def _bootstrap(monkeypatch, tmp_path, name, settings):
     monkeypatch.setattr(bootstrap, "lock", lambda: {"artifacts": ARTIFACTS})
     monkeypatch.setattr(bootstrap, "download", fake_download)
     monkeypatch.setattr(bootstrap, "java", lambda: Path("java.exe"))
+    monkeypatch.setattr(bootstrap, "jdk_key", lambda: "jdk")
     result = bootstrap.bootstrap()
     props = dict(
         line.split("=", 1)

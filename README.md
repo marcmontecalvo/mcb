@@ -83,17 +83,12 @@ step-by-step procedures for live runs, qualification and log queries.
   hosts the `mcb-body` bridge and 8768 the `mcb-lab` bridge ([bridge protocol](docs/BRIDGE_PROTOCOL.md)).
   The game interface binds loopback only.
 
-## Model backends
+## Chat models
 
-`config/backends.json` lists explicitly configured endpoints; probe them with
-`uv run --locked mclab models probe`. Probes use one bounded request at a time, zero retries and a
-deadline. Remote calls need a configured cost ceiling and request-cost cap. Keys belong in the
-ignored `.env` (see `.env.example`) and are loaded explicitly with
-`uv run --env-file .env --locked ...`: `ATOM_API_KEY` for the private-LAN Atom route,
-`OPENROUTER_API_KEY` for OpenRouter (`mclab models probe --backend openrouter-jev`). Private HTTP
-needs an explicit LAN scope and a private IP literal, and the inference must be declared local.
-The tested SemIf container build sources are under
-[experiments/qwen35-direct](experiments/qwen35-direct/README.md).
+`config/backends.json` lists the models that in-game chat can use; a bot picks one by name with
+`roles.talker` in its `bot.json` ([docs/COMPANION.md](docs/COMPANION.md), Chat). `ATOM_API_KEY`, for the
+private-LAN Atom route, belongs in the ignored `.env` (see `.env.example`) and is loaded explicitly
+with `uv run --env-file .env --locked ...`.
 
 ## History
 
