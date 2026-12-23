@@ -130,6 +130,18 @@ public final class BodyHub implements AutoCloseable {
         this.jobs = new ServerJobs(launchId, jobHub, jobBodies, worlds, crews,
                 (type, data) -> emitJob(type, data));
         this.guard = buildGuard(jobHub, worlds, jobBodies);
+        this.guard.nights(new com.vulpine.mcb.core.companion.Sleeper.Nights() {
+            @Override public boolean bedtime(com.vulpine.mcb.core.body.Body body) {
+                var player = bodyPlayer(body.id());
+                return player != null && SleepTask.bedtime(player);
+            }
+
+            @Override public boolean personSleeps(com.vulpine.mcb.core.body.Body body) {
+                var player = bodyPlayer(body.id());
+                return player != null && player.level().players().stream()
+                        .anyMatch(p -> p.isSleeping() && bodyIdOf(p) == null);
+            }
+        });
         // After the guard: the attack job reads each body's policy from it.
         jobHub.register(com.vulpine.mcb.core.companion.AttackJob.KIND, com.vulpine.mcb.core.companion.AttackJob.factory(
                 players, teams, new LiveArenas(), this::onlinePeople, com.vulpine.mcb.core.item.ItemFacts.vanilla(), guard::policy));

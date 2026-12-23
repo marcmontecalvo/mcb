@@ -47,6 +47,11 @@ EVENT_TYPES = (
     # once a defence is over: {"end": "clear" | "stopped" | "died" | "error",
     # "steps": n, "job": id | None}
     "defense_end",
+    # the body goes to bed: {"at": the bed's head, "carried": it brought the bed, "job"}
+    "sleep",
+    # up again: {"end": "morning" | "person_up" | "threat" | "new_order" | "stopped" |
+    # "died" | the reason it could not sleep, "carried", "job"}
+    "sleep_end",
 )
 
 

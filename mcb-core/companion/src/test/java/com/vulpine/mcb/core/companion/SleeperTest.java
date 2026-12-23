@@ -237,10 +237,54 @@ class SleeperTest {
         tick(1);
         assertEquals("breakBlock", last().op());
         last().handle().done("");
+        tick(5);
+        assertEquals("breakBlock", last().op(), "the bed is not lying there yet");
+        rig.lying.add(new com.vulpine.mcb.core.world.Drop("d", M + "red_bed", 1, 2.5, 64, 0.5, true, 6000, false));
         tick(1);
-        assertEquals("goTo", last().op(), "the bed is not in the bag yet");
+        assertEquals("goTo", last().op());
+        assertTrue(last().args().getFirst().toString().contains("2"), "to where it lies");
+        last().handle().done("");
+        tick(5);
+        assertTrue(rig.hub.jobOf("bot").isEmpty() && layer.sleeping("bot"), "beside it, the pick-up takes a moment");
+        rig.lying.clear();
+        bot.inventory(new Inventory(Map.of(M + "red_bed", 1), 30));
+        tick(1);
+        assertEquals("morning", last("sleep_end").data().get("end"));
+        assertFalse(layer.sleeping("bot"));
+    }
+
+    @Test
+    void aBedNobodyCanFindAgainIsGivenUp() {
+        bot.inventory(new Inventory(Map.of(M + "red_bed", 1), 30));
+        tick(200);
+        last().handle().done("");
+        bot.inventory(new Inventory(Map.of(), 30));
+        tick(1);
+        dark = false;
         last().handle().done("");
         tick(1);
+        last().handle().done("");
+        tick(250);
+        assertEquals("bed_lost", last("sleep_end").data().get("end"));
+    }
+
+    /** The game takes a straw bed away as its sleeper gets up. */
+    @Test
+    void aStrawBedIsSleptInOnceAndARealOneIsPreferred() {
+        bot.inventory(new Inventory(Map.of(M + "straw_bed", 2, M + "white_bed", 1), 30));
+        tick(200);
+        assertTrue(last().args().get(1).toString().startsWith(M + "white_bed"));
+        rig.bodies.clear();
+        tick(1);
+        bot = rig.body("bot", 0.5).inventory(new Inventory(Map.of(M + "straw_bed", 2), 30));
+        tick(200);
+        assertTrue(last().args().get(1).toString().startsWith(M + "straw_bed"));
+        last().handle().done("");
+        tick(1);
+        dark = false;
+        last().handle().done("");
+        tick(1);
+        assertEquals(List.of("placeBlock", "sleep"), ops(), "nothing to pick up");
         assertEquals("morning", last("sleep_end").data().get("end"));
     }
 

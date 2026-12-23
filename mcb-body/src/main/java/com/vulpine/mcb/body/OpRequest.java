@@ -228,6 +228,10 @@ final class OpRequest {
         return request;
     }
 
+    static JsonObject sleep(Cell head) {
+        return at(head);
+    }
+
     static JsonObject pearlClose(double x, double z) {
         var request = new JsonObject();
         request.addProperty("x", x);
@@ -242,7 +246,7 @@ final class OpRequest {
      */
     static java.util.Optional<Cell> workBlock(String op, JsonObject request) {
         String key = switch (op) {
-            case "break_block", "place_block", "use_block", "container", "fill", "write", "furnish", "furnace" -> "pos";
+            case "break_block", "place_block", "use_block", "container", "fill", "write", "furnish", "furnace", "sleep" -> "pos";
             case "craft" -> "table";
             default -> null;
         };

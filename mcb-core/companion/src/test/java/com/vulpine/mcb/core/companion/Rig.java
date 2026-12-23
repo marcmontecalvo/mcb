@@ -41,6 +41,8 @@ final class Rig implements WorldFeed, Players {
     final Map<String, String> names = new LinkedHashMap<>();
     /** What the bodies see: the entities within the asked radius of the asked point. */
     final List<Entity> seen = new ArrayList<>();
+    /** What lies on the ground near any point asked for. */
+    final List<com.vulpine.mcb.core.world.Drop> lying = new ArrayList<>();
     /** The id of the job `start`, `status` and `state` speak of; set another to start a second job. */
     String job = "j";
     long now;
@@ -142,7 +144,7 @@ final class Rig implements WorldFeed, Players {
             .filter(e -> Math.sqrt(Math.pow(e.x() - x, 2) + Math.pow(e.y() - y, 2) + Math.pow(e.z() - z, 2)) <= radius)
             .toList();
     }
-    @Override public DropView drops() { return (x, y, z, radius) -> List.of(); }
+    @Override public DropView drops() { return (x, y, z, radius) -> List.copyOf(lying); }
     @Override public WorldScan scan() { return WorldScan.over(world); }
     @Override public Watch watch(Box box, WorldChanges changes) { return () -> { }; }
 }

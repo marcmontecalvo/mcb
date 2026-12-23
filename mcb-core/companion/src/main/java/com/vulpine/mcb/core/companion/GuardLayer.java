@@ -121,6 +121,11 @@ public final class GuardLayer {
         sleeper = new Sleeper(hub, feeds, knowledge, nights, events);
     }
 
+    /** The body sleeps, or is on its way to bed or packing one up. */
+    public boolean sleeping(String bodyId) {
+        return sleeper != null && sleeper.holds(bodyId);
+    }
+
     // --- settings ------------------------------------------------------------------------
 
     public DefensePolicy policy(String bodyId) {

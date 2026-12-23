@@ -478,6 +478,37 @@ def test_a_defence_during_a_job_is_tagged_with_it_and_shown_as_its_stage(host, m
     assert host.wait_job(job["id"], 5)["state"] == "succeeded"
 
 
+def test_a_night_in_bed_is_told_and_a_stop_gets_it_up(host, made):
+    session = made[0]
+    assert host.status()["sleeping"] is False
+    session.guard_event("sleep", at=[1, 64, 1], carried=False)
+    assert _until(lambda: host.status()["sleeping"])
+    assert host.status()["explanation"] == "Sleeping in a bed until morning."
+    assert [e["type"] for e in host.events()["events"]].count("sleep") == 1
+    host.call("stop", {}, OPERATOR)
+    assert len(session.defense_stops) == 1
+    session.guard_event("sleep_end", end="stopped", carried=False)
+    assert _until(lambda: not host.status()["sleeping"])
+
+
+def test_a_job_is_shown_as_sleeping_and_then_as_itself(host, made):
+    session = made[0]
+    job = submit(host)
+    mod = session.running()
+    wait_state(host, job["id"], "running")
+    session.tell(mod, stage="walking", detail="to 1 64 1")
+
+    def stage():
+        return host.status()["job"]["progress"]["stage"]
+
+    assert _until(lambda: stage() == "walking")
+    session.guard_event("sleep", at=[1, 64, 1], carried=False)
+    assert _until(lambda: stage() == "sleeping")
+    assert "goto paused" in host.status()["explanation"]
+    session.guard_event("sleep_end", end="morning", carried=False)
+    assert _until(lambda: stage() == "walking")
+
+
 def test_the_relay_starts_over_for_a_new_session(made):
     value = Host(
         made_factory(made), bot={"name": "MCBot"}, idle_s=0.01, retry_s=(0.01, 0.02)

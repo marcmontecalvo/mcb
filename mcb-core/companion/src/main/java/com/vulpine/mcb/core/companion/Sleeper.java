@@ -11,10 +11,12 @@ import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Drop;
 import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.world.WorldFeed;
 import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -42,9 +44,14 @@ public final class Sleeper {
     static final long RETRY_TICKS = 600;
     /** The game lets nobody sleep with a monster this near the bed, sideways and up or down. */
     static final double MONSTER_SIDE = 8, MONSTER_HEIGHT = 5;
+    /** A broken bed is looked for this far off and this long. */
+    static final double COLLECT_RADIUS = 8;
+    static final long COLLECT_TICKS = 200;
     private static final int SCAN_LIMIT = 16;
     private static final String M = "minecraft:";
-    private static final Set<String> BEDS = Stream.of("white", "orange", "magenta", "light_blue", "yellow", "lime", "pink",
+    /** Slept in once: it is gone when its sleeper gets up. */
+    private static final String STRAW = M + "straw_bed";
+    private static final Set<String> BEDS = Stream.of("straw", "white", "orange", "magenta", "light_blue", "yellow", "lime", "pink",
         "gray", "light_gray", "cyan", "purple", "blue", "brown", "green", "red", "black").map(c -> M + c + "_bed")
         .collect(Collectors.toUnmodifiableSet());
     private static final Map<String, int[]> FACINGS = new LinkedHashMap<>();
@@ -69,6 +76,8 @@ public final class Sleeper {
 
     /** A bed to sleep in: its two halves, and the item it was put down from (null: it stands there already). */
     private record Bed(Cell foot, Cell head, String facing, String item) {
+        /** To be picked up once slept in. */
+        boolean packed() { return item != null && !item.equals(STRAW); }
     }
 
     private static final class State {
@@ -84,6 +93,9 @@ public final class Sleeper {
         Bed left;
         long idleSince = -1;
         long lookAt;
+        long collectBy;
+        /** Beds like it already in the bag as it is broken. */
+        int had;
         /** Told to stop: up until the next night. */
         boolean up;
     }
@@ -124,7 +136,7 @@ public final class Sleeper {
         s.idleSince = -1;
         if (s.stage == null) return;
         if (!s.pending.status().terminal()) s.body.cancel();
-        if (s.bed.item() != null && s.stage != Stage.PLACE) s.left = s.bed;
+        if (s.bed.packed() && s.stage != Stage.PLACE) s.left = s.bed;
         release(bodyId, s, why);
     }
 
@@ -215,7 +227,8 @@ public final class Sleeper {
 
     /** Where a carried bed goes: from the cell beside the body away from it, on solid ground, with air over it. */
     private Bed carried(Body body, WorldFeed feed) {
-        String item = BEDS.stream().filter(b -> body.inventory().count(b) > 0).sorted().findFirst().orElse(null);
+        String item = BEDS.stream().filter(b -> body.inventory().count(b) > 0)
+            .min(Comparator.comparing((String b) -> b.equals(STRAW)).thenComparing(Comparator.naturalOrder())).orElse(null);
         if (item == null || !body.pose().onGround()) return null;
         for (Map.Entry<String, int[]> f : FACINGS.entrySet()) {
             int[] d = f.getValue();
@@ -255,6 +268,10 @@ public final class Sleeper {
             up(body, s, "person_up");
             return;
         }
+        if (s.stage == Stage.COLLECT) {
+            collect(body, s, tick);
+            return;
+        }
         if (!settled) return;
         boolean ok = s.pending.status() == Action.Status.DONE;
         switch (s.stage) {
@@ -268,25 +285,49 @@ public final class Sleeper {
             }
             case LIE -> up(body, s, ok ? "morning" : s.pending.reason());
             case PICK_UP -> {
-                if (!ok || body.inventory().count(s.bed.item()) > 0) {
-                    release(body.id(), s, s.end);
+                if (!ok) {
+                    release(body.id(), s, "bed_lost");
                     return;
                 }
-                s.pending = body.goTo(Goal.near(s.bed.foot(), 1), rules(feeds.apply(body)));
                 s.stage = Stage.COLLECT;
+                s.collectBy = tick + COLLECT_TICKS;
+                collect(body, s, tick);
             }
-            case COLLECT -> release(body.id(), s, s.end);
+            case COLLECT -> throw new IllegalStateException("collected above");
+        }
+    }
+
+    /** Onto the bed lying there, and staying until it is in the bag: the game hands an item over a moment after it fell. */
+    private void collect(Body body, State s, long tick) {
+        boolean walking = !s.pending.status().terminal();
+        if (body.inventory().count(s.bed.item()) > s.had) {
+            if (walking) body.cancel();
+            release(body.id(), s, s.end);
+            return;
+        }
+        if (walking) return;
+        if (tick >= s.collectBy) {
+            release(body.id(), s, "bed_lost");
+            return;
+        }
+        WorldFeed feed = feeds.apply(body);
+        for (Drop d : feed.drops().near(s.bed.foot(), COLLECT_RADIUS)) {
+            if (!d.item().equals(s.bed.item())) continue;
+            Goal.Near onto = Goal.near(new Cell((int) Math.floor(d.x()), (int) Math.floor(d.y() + 1e-6), (int) Math.floor(d.z())), 0);
+            if (!onto.contains(feet(body))) s.pending = body.goTo(onto, rules(feed));
+            return;
         }
     }
 
     /** Out of bed: one it put down is packed up first. */
     private void up(Body body, State s, String end) {
         s.end = end;
-        if (s.bed.item() == null || s.stage == Stage.PLACE) release(body.id(), s, end);
+        if (!s.bed.packed() || s.stage == Stage.PLACE) release(body.id(), s, end);
         else pickUp(body, s);
     }
 
     private static void pickUp(Body body, State s) {
+        s.had = body.inventory().count(s.bed.item());
         s.pending = body.breakBlock(s.bed.foot());
         s.stage = Stage.PICK_UP;
     }

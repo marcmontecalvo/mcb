@@ -284,6 +284,11 @@ final class LiveBody implements Body {
     }
 
     @Override
+    public Action sleep(Cell head) {
+        return op("sleep", OpRequest.sleep(head));
+    }
+
+    @Override
     public Action wear() {
         return op("wear", new JsonObject());
     }

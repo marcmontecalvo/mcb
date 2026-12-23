@@ -58,8 +58,10 @@ MAILBOX_TIMEOUT_S = 5.0
 MAX_WAIT_S = 60.0
 PROGRESS_EVENT_S = 1.0  # job_progress events at most this often (a stage change always)
 RETRY_S = (1.0, 30.0)  # session (re)start backoff, doubling
-QUIET_STAGES = {"waiting", "lost sight"}  # standing still is the job (follow)
-GUARD_EVENTS = ("defense", "defense_step", "defense_end")  # the mod's guard events
+# standing still is the job (follow), or the night
+QUIET_STAGES = {"waiting", "lost sight", "sleeping"}
+# the mod's guard events
+GUARD_EVENTS = ("defense", "defense_step", "defense_end", "sleep", "sleep_end")
 # body states the mod brings the body back from (CompanionKeeper's GONE)
 GONE_STATES = frozenset({"dead", "disconnected_or_dead", "spawn_timeout"})
 BOT_NAME = re.compile(r"[A-Za-z0-9_]{3,16}")
@@ -120,6 +122,7 @@ class Host:
         self._dead = False  # the body is gone and the mod is bringing it back
         # the guard runs in the mod; its events are relayed from the bridge
         self._defending: str | None = None  # the reason, while the guard defends
+        self._sleeping = False  # in bed, or on the way there
         self._defense_resting: float = 0.0
         # the mod events relayed from the bridge (guard, job steps): per stream, the
         # bridge read and the newest sequence relayed from it
@@ -343,6 +346,7 @@ class Host:
                     "active": self._defending,
                     "resting": self._defense_resting,
                 },
+                "sleeping": self._sleeping,
                 "tactic": self.tactic(),
             }
             value["explanation"] = self._explain(value, job)
@@ -458,7 +462,7 @@ class Host:
         cannot be told to stop leaves the records as they are, and says so."""
         with self._cond:
             targets = self._open_locked()
-            defending = self._defending is not None
+            defending = self._defending is not None or self._sleeping
             # told now: once the mod ends its jobs, the worker may record them first
             running = self._active if self._active in targets else None
             cancelled = [i for i in targets if i != running]
@@ -474,7 +478,8 @@ class Host:
             with self._cond:
                 self._cancel_all_locked("stopped", only=targets, results=done)
         if defending:
-            # "stop" in a fight means stand still: the mod's guard rests a while.
+            # "stop" in a fight means stand still: the mod's guard rests a while. In
+            # bed it means get up, for the rest of the night.
             # A stop of a job alone sends nothing.
             try:
                 resting = self._on_worker(self._stop_guard)
@@ -691,6 +696,9 @@ class Host:
         if self._defending is not None:
             paused = f" ({job['intent']} paused)" if job is not None else ""
             return f"Defending: {self._defending}{paused}."
+        if self._sleeping:
+            paused = f" ({job['intent']} paused)" if job is not None else ""
+            return f"Sleeping in a bed until morning{paused}."
         failure = (
             f" Last failure: {value['last_failure']}." if value["last_failure"] else ""
         )
@@ -785,6 +793,15 @@ class Host:
             elif kind == "defense_end":
                 self._defending = None
                 self._told.pop(job_id, None)  # the job's own stage shows again
+            elif kind == "sleep":
+                self._sleeping = True
+            elif kind == "sleep_end":
+                self._sleeping = False
+                self._told.pop(job_id, None)
+        if kind == "sleep":
+            self._announce("going to bed")
+            if job_id is not None:
+                self._progress(job_id, stage="sleeping", detail="in a bed")
         if kind == "defense":
             reason = data.get("reason")
             if reason:
@@ -837,6 +854,7 @@ class Host:
         with self._cond:
             self._session = session
             self._defending = None  # a new body starts with no fight
+            self._sleeping = False
             self._defense_resting = 0.0
             self._dead = False
             self._cursors = {}
