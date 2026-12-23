@@ -102,6 +102,7 @@ final class Assignment {
     private final Map<String, Payer> byId = new HashMap<>();
     private final Payer[] payers;
     private final int[] store;
+    private final boolean[] collected;
     private final Map<String, List<Want>> unpaid = new HashMap<>();
 
     private Assignment(WantList wants, Map<String, Map<String, Integer>> purses) {
@@ -110,6 +111,7 @@ final class Assignment {
         purses.values().forEach(m -> m.keySet().forEach(Bill::number)); // the arrays have a place for every item
         int items = Bill.numbers();
         store = new int[items];
+        collected = new boolean[items];
         payers = new Payer[purses.size()];
         int n = 0;
         for (Map.Entry<String, Map<String, Integer>> e : purses.entrySet()) {
@@ -270,6 +272,15 @@ final class Assignment {
     }
 
     /**
+     * A cell takes many of this item at once (a chest to fill) and the body that does it has not got them together: they
+     * come from the chests or from another body.
+     */
+    boolean collected(String item) {
+        int i = Bill.number(item);
+        return i < collected.length && collected[i];
+    }
+
+    /**
      * What {@code id} is to carry when it comes back from the chests, as totals: the cells it can pay now
      * and then, in order, each cell it fetches for while the load fits (the first always); empty when it has
      * nothing to fetch. {@code ahead} false: cells that cannot go in yet are left for a later load. Nor are they
@@ -334,7 +345,9 @@ final class Assignment {
             if (bill.counts[k] - p.purse[item] > (how == How.FETCH ? store[item] : 0)) return false;
         }
         for (int k = 0; k < bill.items.length; k++) {
-            store[bill.items[k]] -= bill.counts[k] - p.take(bill.items[k], bill.counts[k]);
+            int lacks = bill.counts[k] - p.take(bill.items[k], bill.counts[k]);
+            store[bill.items[k]] -= lacks;
+            collected[bill.items[k]] |= lacks > 0 && bill.counts[k] > 1;
         }
         due[i] = p.dues[how.ordinal()];
         p.add(w, how);
@@ -357,6 +370,7 @@ final class Assignment {
         for (int k = 0; k < bill.items.length; k++) {
             int item = bill.items[k];
             int left = bill.counts[k] - to.take(item, bill.counts[k]);
+            collected[item] |= left > 0 && bill.counts[k] > 1;
             for (Payer p : payers) {
                 int got = p == to ? 0 : p.take(item, left);
                 if (got > 0) p.gives.merge(bill.names[k], got, Integer::sum);

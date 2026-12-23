@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.item.BoxSlots;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.supply.ChestLids;
@@ -261,7 +262,7 @@ final class Delivery extends WorkTask {
         var facts = supply.facts();
         boolean out = why == Why.FETCH_HELP;
         var present = new LinkedHashMap<String, Integer>();
-        var source = out ? stock : before;
+        var source = out ? ItemKey.byId(stock) : before;
         requested.get().forEach((item, count) -> {
             int n = Math.min(count, source.getOrDefault(item, 0));
             if (n > 0) present.put(item, n);

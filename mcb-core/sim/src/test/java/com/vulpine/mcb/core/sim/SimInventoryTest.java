@@ -42,6 +42,27 @@ class SimInventoryTest {
     }
 
     @Test
+    void aPlainRequestIsServedByPlainStacksFirst() {
+        String named = STONE + "{\"minecraft:custom_name\":\"Filter\"}";
+        SimInventory body = new SimInventory(SimInventory.BODY_SLOTS), chest = new SimInventory(SimInventory.CHEST_SLOTS);
+        chest.put(0, named, 5);
+        chest.put(1, STONE, 10);
+        assertEquals(15, chest.count(STONE));
+        assertEquals(12, chest.transferTo(body, STONE, 12));
+        assertEquals(Map.of(STONE, 10, named, 2), body.contents());
+        assertEquals(3, chest.transferTo(body, named, 9));
+        assertEquals(Map.of(STONE, 15), body.snapshot().counts());
+        assertEquals(Map.of(STONE, 10, named, 5), body.snapshot().keyed(java.util.Set.of(named)).counts());
+    }
+
+    @Test
+    void theEmptyHandIsNoItemToSelect() {
+        SimInventory inv = new SimInventory(SimInventory.BODY_SLOTS);
+        inv.add(STONE, 1);
+        assertEquals(-1, inv.select(null));
+    }
+
+    @Test
     void unstackableItemsTakeASlotEach() {
         SimInventory inv = new SimInventory(3);
         assertEquals(3, inv.add(PICK, 5));

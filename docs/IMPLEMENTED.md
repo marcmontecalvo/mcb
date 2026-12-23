@@ -1514,3 +1514,28 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Known limit.** When a template's wet cells never touch (the tower's 43 waterlogged stairs), the job asks for one water
   bucket per cell: it does not look for water in the world.
 - **Not run live.** The mansion and the dome, and bubble columns over soul sand or magma.
+
+## The build job hangs frames and paintings, dresses armor stands and sets minecarts (December 23, #109)
+
+- **What it does.** The build file carries what hangs and stands (dome: 417 frames, 20 armor stands, 4 hopper minecarts;
+  tower: 23 frames, 15 armor stands, 10 paintings) and the crew puts each up with its item, armor or load. How:
+  [BUILDING.md](BUILDING.md#frames-paintings-armor-stands-and-minecarts).
+- **Live op.** `scripts/check-furnish.py` 19 of 19 (`results/companion/20261223T074326969554Z`).
+- **Live build.** `tests/fixtures/schematics/gallery.build.json` (four frames, a glow frame, a painting, two armor stands, a chest
+  minecart, a minecart) by two bots: ten of ten in 26 s, each at the first try (`results/companion/20261223T074333724152Z`).
+- **Known limits.** The dome's fifth hopper minecart stands off its rail and is left out (flag `no_rail`). The picture of a painting is chance. A stand has no arms, pose or held items: a player cannot give them.
+- **Not run live.** The dome's and the tower's own.
+
+## The build job fills containers and writes signs (December 23, #106)
+
+- **What it does.** The build file carries what containers hold, what signs say and which exact item a block is placed from;
+  the crew fetches it, fills slot by slot and writes both sides of signs with dye, ink and wax. How:
+  [BUILDING.md](BUILDING.md#contents-and-signs).
+- **Live ops.** `scripts/check-fill.py` 18 of 18, `scripts/check-signs.py` 17 of 17.
+- **Live build.** `tests/fixtures/schematics/storeroom.build.json` (double chest, barrel, hopper with named filter items,
+  lectern, chiseled bookshelf, furnace, jukebox, pot with a sherd, patterned banner, four signs) by two bots: 99 of 99 blocks
+  right in 26 s with no refused placement, and every slot and every sign as in the file
+  (`results/companion/20261223T065938845612Z`).
+- **Known limits.** Patterned banners, sherd pots, named and enchanted items must be in the chests: nobody makes them. A sign
+  waxed with other words is not taken down. Two single chests already standing where a double one is drawn stay single.
+- **Not run live.** The dome's 1,702 containers and the tower's 13.

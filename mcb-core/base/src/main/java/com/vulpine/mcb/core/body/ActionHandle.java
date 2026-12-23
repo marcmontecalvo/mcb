@@ -1,5 +1,8 @@
 package com.vulpine.mcb.core.body;
 
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.SignText;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
 import java.util.LinkedHashSet;
@@ -18,6 +21,9 @@ public final class ActionHandle implements Action {
     private boolean boxedIn;
     private Map<String, Integer> items = Map.of();
     private Map<String, Integer> moved = Map.of();
+    private Optional<List<SlotItem>> inside = Optional.empty();
+    private Optional<SignText> sign = Optional.empty();
+    private Optional<Fixture> fixture = Optional.empty();
     private Optional<FurnaceState> furnace = Optional.empty();
     private Optional<FightReport> fight = Optional.empty();
     private Optional<EscapeReport> escape = Optional.empty();
@@ -105,6 +111,27 @@ public final class ActionHandle implements Action {
         this.moved = Collections.unmodifiableMap(new TreeMap<>(moved));
     }
 
+    /** Settles a fill (null reason: done). What the slots hold is kept even when a later slot failed. */
+    public void filled(String reason, String detail, List<SlotItem> inside) {
+        if (reason == null) done(detail);
+        else fail(reason, detail);
+        this.inside = Optional.of(List.copyOf(inside));
+    }
+
+    /** Settles a furnish (null reason: done). {@code now} is what hangs or stands there after it, null for nothing. */
+    public void furnished(String reason, String detail, Fixture now) {
+        if (reason == null) done(detail);
+        else fail(reason, detail);
+        this.fixture = Optional.ofNullable(now);
+    }
+
+    /** Settles a write (null reason: done). What the sign says is kept even when a later step failed. */
+    public void wrote(String reason, String detail, SignText now) {
+        if (reason == null) done(detail);
+        else fail(reason, detail);
+        this.sign = Optional.of(now);
+    }
+
     /** The walk broke this cell, which was {@code was}; the first state given for a cell is kept. */
     public void broke(Cell cell, String was) {
         broken.putIfAbsent(cell, was);
@@ -128,6 +155,9 @@ public final class ActionHandle implements Action {
     @Override public boolean boxedIn() { return boxedIn; }
     @Override public Map<String, Integer> items() { return items; }
     @Override public Map<String, Integer> moved() { return moved; }
+    @Override public Optional<List<SlotItem>> inside() { return inside; }
+    @Override public Optional<SignText> sign() { return sign; }
+    @Override public Optional<Fixture> fixture() { return fixture; }
     @Override public Optional<FurnaceState> furnace() { return furnace; }
     @Override public Optional<FightReport> fight() { return fight; }
     @Override public Optional<EscapeReport> escape() { return escape; }

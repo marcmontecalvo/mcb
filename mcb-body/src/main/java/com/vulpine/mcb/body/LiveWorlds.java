@@ -54,7 +54,17 @@ final class LiveWorlds implements ServerJobs.Worlds {
         return new WorldFeed() {
             @Override public String dimension() { return name; }
             @Override public WorldView world() { return view; }
-            @Override public EntityView entities() { return (x, y, z, radius) -> living.near(x, y, z, radius, null); }
+            @Override public EntityView entities() {
+                return new EntityView() {
+                    @Override public java.util.List<com.vulpine.mcb.core.world.Entity> near(double x, double y, double z, double radius) {
+                        return living.near(x, y, z, radius, null);
+                    }
+
+                    @Override public java.util.List<com.vulpine.mcb.core.item.Fixture> fixtures(com.vulpine.mcb.core.world.Cell c) {
+                        return BodyFixture.in(level, c, view.state(c) != null);
+                    }
+                };
+            }
             @Override public DropView drops() {
                 return new DropView() {
                     @Override public java.util.List<Drop> near(double x, double y, double z, double radius) {

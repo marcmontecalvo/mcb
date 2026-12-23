@@ -1,5 +1,7 @@
 package com.vulpine.mcb.body;
 
+import com.vulpine.mcb.core.item.BoxSlots;
+import com.vulpine.mcb.core.world.Cell;
 import com.google.gson.JsonObject;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -82,6 +84,9 @@ final class BodyBuild {
         String item = request.has("item") ? request.get("item").getAsString()
                 : BuiltInRegistries.ITEM.getKey(block.asItem()).toString();
         var level = player.level();
+        var other = BoxSlots.partnerCell(new Cell(pos.getX(), pos.getY(), pos.getZ()), PlacementLogic.render(target));
+        if (other.isPresent())
+            target = PlacementLogic.now(target, render(level.getBlockState(new BlockPos(other.get().x(), other.get().y(), other.get().z()))));
         // A double slab is two uses: a slab, then a second one clicked onto its open half (the slab's
         // own canBeReplaced). Only neighbours were ever clicked, so all three double slabs of run
         // 20261118T070135016043Z were state_unreachable.
@@ -107,9 +112,9 @@ final class BodyBuild {
         BlockHitResult chosen = null;
         float chosenYaw = 0, chosenPitch = 0;
         boolean chosenSneak = true;
-        // Scaffolding is the one block whose item reads the sneak key: a click on the side of a column
-        // goes to the top of the column only when not sneaking (ScaffoldingBlockItem.updatePlacementContext).
-        boolean[] sneaks = blockItem.getBlock() == Blocks.SCAFFOLDING ? new boolean[] {true, false} : new boolean[] {true};
+        // A click on the side of a column of scaffolding goes to the top of the column only when not sneaking
+        // (ScaffoldingBlockItem.updatePlacementContext).
+        boolean[] sneaks = PlacementLogic.sneaks(target);
         Vec3 eye = player.getEyePosition();
         // Blocks to click and the faces to click them on: each neighbour of the cell, on the face toward it.
         var sources = new ArrayList<Source>();
@@ -134,7 +139,7 @@ final class BodyBuild {
         var there = level.getBlockState(pos);
         if (!doubleSlab && !there.is(block) && !there.getShape(level, pos, CollisionContext.of(player)).isEmpty())
             sources.add(new Source(pos, List.of(Direction.values())));
-        if (sneaks.length > 1) {
+        if (blockItem.getBlock() == Blocks.SCAFFOLDING) {
             // A column of scaffolding is extended by clicking its side (not sneaking): the top face
             // is above the eye of a body standing beside a tall column.
             for (BlockPos c = pos.below(); level.getBlockState(c).is(Blocks.SCAFFOLDING); c = c.below())
@@ -165,13 +170,15 @@ final class BodyBuild {
             int[] rejected = new int[3]; // cannot_place, no_state, wrong_state
             var wrong = new java.util.TreeSet<String>();
             diagnosis.add(why);
+            // Without the sneak key a click on a chest, a barrel or a crafting table opens it.
+            boolean opens = level.getBlockState(source.block()).getMenuProvider(level, source.block()) != null;
             for (BlockHitResult hit : found) {
                 Vec3 at = hit.getLocation();
                 float pitch = PlacementLogic.pitchTo(at.x - eye.x, at.y - eye.y, at.z - eye.z);
-                for (String facing : PlacementLogic.yawOrder(target)) {
-                    float yaw = PlacementLogic.yawFor(facing);
+                for (float yaw : PlacementLogic.yaws(target)) {
                     aim(player, yaw, pitch);
                     for (boolean sneak : sneaks) {
+                        if (!sneak && opens) continue;
                         player.setShiftKeyDown(sneak);
                         var context = new BlockPlaceContext(player, InteractionHand.MAIN_HAND, stack, hit);
                         if (!context.canPlace()) { rejected[0]++; continue; }
@@ -204,6 +211,7 @@ final class BodyBuild {
         checkPermission(player, chosen.getBlockPos());
         player.gameMode.useItemOn(player, level, player.getItemInHand(InteractionHand.MAIN_HAND), InteractionHand.MAIN_HAND, chosen);
         if (player.containerMenu != player.inventoryMenu) player.closeContainer();
+        BodySign.close(player, pos);
         String placed = render(level.getBlockState(pos));
         if (!PlacementLogic.matches(target, PlacementLogic.parse(placed))) {
             // The failure event carries the state found in the world.

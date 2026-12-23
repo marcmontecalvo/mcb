@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.gather;
 
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collections;
@@ -15,6 +16,8 @@ record GatherRequest(Map<String, Integer> wants, Cell home, int exploreCap, int 
                      Set<Cell> protectedCells, boolean finishDeposits, Map<String, Integer> reserve) {
     /** As many as the largest template a build takes. */
     private static final int MAX_PROTECTED = 32_768;
+    /** More kinds of item than the game has: a large build keeps hundreds (the dome 862). */
+    private static final int MAX_KEEP = 4096;
 
     /** {@code want}: item or {@code #tag} to a count of at least one, namespaced; never empty. */
     static Map<String, Integer> wants(Object raw) {
@@ -47,8 +50,7 @@ record GatherRequest(Map<String, Integer> wants, Cell home, int exploreCap, int 
         var delivery = payload.get("deliver") == null ? Map.<String, Object>of()
             : JobPayload.object(payload.get("deliver"), "deliver");
         Cell container = delivery.get("container") == null ? null : JobPayload.cell(delivery.get("container"), "deliver.container");
-        var keep = payload.containsKey("keep") ? Set.copyOf(JobPayload.ids(payload, "keep").stream()
-            .map(ItemIds::namespaced).toList()) : Set.<String>of();
+        var keep = keep(payload.getOrDefault("keep", List.of()));
         Object value = payload.getOrDefault("starter_tools", true);
         if (!(value instanceof Boolean starter)) throw JobPayload.bad("starter_tools");
         if (!(payload.getOrDefault("finish_deposits", true) instanceof Boolean finish)) throw JobPayload.bad("finish_deposits");
@@ -57,6 +59,14 @@ record GatherRequest(Map<String, Integer> wants, Cell home, int exploreCap, int 
             new GatherPlanner.Kit(bounded(payload, "spare_pickaxes", 3, 0, 64), bounded(payload, "carry_logs", 16, 0, 2304)),
             cells(payload, "protected_cells", MAX_PROTECTED), finish,
             reserve(payload.get("reserve")));
+    }
+
+    /** {@code keep}: items by id or item key; a special item keeps all of its id. */
+    private static Set<String> keep(Object raw) {
+        return JobPayload.list(raw, "keep", MAX_KEEP).stream().map(item -> {
+            if (!(item instanceof String s) || s.isBlank()) throw JobPayload.bad("keep");
+            return ItemKey.id(ItemIds.namespaced(s));
+        }).collect(Collectors.toUnmodifiableSet());
     }
 
     private static Set<Cell> cells(Map<String, Object> payload, String field, int max) {

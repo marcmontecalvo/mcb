@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.build.BuildJob;
 import com.vulpine.mcb.core.build.Restock;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.build.BuildOptions;
+import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.ItemFacts;
@@ -91,7 +92,8 @@ public final class BuildRig {
         // no crafting-station spot: the build tests carry what they place
         this.ledger = new SupplyLedger(jobId, claims, stock, ItemFacts.vanilla(), RecipeBook.vanilla(), (c, f, t) -> Optional.empty());
         this.reach = new MeteredReach(world);
-        this.ctx = new BuildContext(world, world instanceof SimWorld sim ? sim.drops() : NO_DROPS, Facts.vanilla(), hub, ledger, reach, occupied, DIMENSION, restock);
+        BuildContext plain = new BuildContext(world, world instanceof SimWorld sim ? sim.drops() : NO_DROPS, Facts.vanilla(), hub, ledger, reach, occupied, DIMENSION, restock);
+        this.ctx = world instanceof SimWorld sim ? plain.withEntities(sim.entities()) : plain;
     }
 
     /**
@@ -108,6 +110,10 @@ public final class BuildRig {
 
     /** A hand-made template over world cells (air entries are cells that must be cleared). */
     public static Template template(Map<Cell, String> cells) {
+        return template(cells, Map.of());
+    }
+
+    public static Template template(Map<Cell, String> cells, Map<Cell, CellData> data) {
         int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE;
         int x1 = Integer.MIN_VALUE, y1 = Integer.MIN_VALUE, z1 = Integer.MIN_VALUE;
         for (Cell c : cells.keySet()) {
@@ -119,6 +125,6 @@ public final class BuildRig {
             z1 = Math.max(z1, c.z());
         }
         return Template.of("test", new Cell(x0, y0, z0), new Cell(x1 - x0 + 1, y1 - y0 + 1, z1 - z0 + 1),
-            new LinkedHashMap<>(cells));
+            new LinkedHashMap<>(cells), data);
     }
 }

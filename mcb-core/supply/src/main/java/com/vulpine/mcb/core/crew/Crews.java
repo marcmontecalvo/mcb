@@ -164,7 +164,7 @@ public final class Crews {
                 if (!c.known()) continue;
                 Map<String, Object> box = new LinkedHashMap<>();
                 box.put("cell", c.cell().text());
-                box.put("contents", new TreeMap<>(c.contents()));
+                box.put("contents", new TreeMap<>(c.keyed()));
                 box.put("seen_by", c.seenBy());
                 if (stock.seenSingle(c.cell())) box.put("single", true);
                 stock.otherOf(c.cell()).ifPresent(o -> box.put("other", o.text()));

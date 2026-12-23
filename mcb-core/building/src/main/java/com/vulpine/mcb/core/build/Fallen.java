@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.drops.DropWatch;
 import com.vulpine.mcb.core.world.Cell;
@@ -19,6 +20,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /**
  * What the crew's work let fall that it wants back. The scaffolding of its towers: a tower whose foot is taken out comes
@@ -96,7 +98,7 @@ final class Fallen {
      * picked up like any other drop the build needs.
      */
     void lying(Cell origin, Collection<String> items, long tick) {
-        watch.at(origin, tick, items);
+        watch.at(origin, tick, items.stream().map(ItemKey::id).toList());
         dirty = true;
     }
 
@@ -106,7 +108,7 @@ final class Fallen {
      * a drop of the build's own, which a stone broken nearby might otherwise make it.
      */
     void discard(Cell at, Collection<String> items, long tick) {
-        thrown.add(new Thrown(at, Set.copyOf(items), tick + DropWatch.APPEAR_TICKS));
+        thrown.add(new Thrown(at, items.stream().map(ItemKey::id).collect(Collectors.toUnmodifiableSet()), tick + DropWatch.APPEAR_TICKS));
         dirty = true;
     }
 

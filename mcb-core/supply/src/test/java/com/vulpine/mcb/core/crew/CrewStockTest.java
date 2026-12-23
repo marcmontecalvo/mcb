@@ -386,6 +386,18 @@ class CrewStockTest {
     }
 
     @Test
+    void stacksWithDataAreCountedByIdAndKeptApart() {
+        String filter = LOG + "{\"minecraft:custom_name\":\"Filter\"}";
+        stock.observe(A, map(LOG, 4, filter, 3), 2, "bob");
+        Container box = stock.container(A).orElseThrow();
+        assertEquals(Map.of(LOG, 7), box.contents());
+        assertEquals(Map.of(filter, 3), box.exact());
+        assertEquals(Map.of(LOG, 4, filter, 3), box.keyed());
+        assertEquals(Map.of(LOG, 7), box.keyed(java.util.Set.of(PLANKS)).contents());
+        assertEquals(Map.of(LOG, 4, filter, 3), box.keyed(java.util.Set.of(filter)).contents());
+    }
+
+    @Test
     void anEmptyDoubleLeavesItsSurvivingHalfKnownEmpty() {
         stock.observe(L, map(), 3, "ann");
         breakHalf(world, L, R);

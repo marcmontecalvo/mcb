@@ -63,10 +63,11 @@ final class PlaceSearch {
             case UNKNOWN -> { return Verdict.no("unknown"); }
             case OK -> { }
         }
-        // ScaffoldingBlockItem reads the sneak key: only a click that is not sneaking climbs a column
-        boolean[] sneaks = scaffolding ? new boolean[] {true, false} : new boolean[] {true};
+        // ScaffoldingBlockItem reads the sneak key: only a click that is not sneaking climbs a column.
+        // CeilingHangingSignBlock does too: only one that is not sneaking hangs a sign on two chains.
+        boolean[] sneaks = scaffolding || ClickRules.freeHanging(wanted) ? new boolean[] {true, false} : new boolean[] {true};
         Scan scan = scan(sight, eye, scaffolding, sources, sneaks, (source, face, hit, sneak) ->
-            lands(sight, source, face, sneak, scaffolding, target) && ClickRules.makes(state, face, hit.y() - target.y()));
+            lands(sight, source, face, sneak, scaffolding, target) && ClickRules.makes(state, face, hit.y() - target.y(), sneak));
         return outcome(scan, unknown[0]);
     }
 

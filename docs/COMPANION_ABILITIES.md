@@ -123,8 +123,8 @@ Stable IDs identify individual tracking items; the category tables above retain 
 | INT-08 | Place oriented blocks, slabs, stairs | yes | limited | `place_block`; 46/46 earlier placement fixture, not every block/state. |
 | INT-09 | Break block using appropriate tool | yes | yes | `break_block`; tool and drop checks; route `allow_break` is separate. |
 | INT-10 | Strip log, till soil, make path | yes | limited | `use_block` with item; effects depend on vanilla context. |
-| INT-11 | Write or edit sign/hanging sign | no | no | None found; block placement alone does not supply text. |
-| INT-12 | Read/write books, lecterns and text-bearing block entities | no | no | None found; requires content and menu protocol. |
+| INT-11 | Write or edit sign/hanging sign | yes | limited | `write` op: both sides, dye, glow ink and wax; the build job writes a template's signs. `check-signs.py` 17/17. No companion order for it. |
+| INT-12 | Read/write books, lecterns and text-bearing block entities | limited | limited | `write` reads signs and `fill` puts a book on a lectern; nothing writes or reads a book's pages. |
 | INT-13 | Open/use generic block | yes | limited | `use_block`; menu is closed and individual outcomes require verification. |
 | INV-01 | Select held hotbar item | yes | yes | `equip` op; selects a held inventory item. |
 | INV-02 | Swap inventory item into hotbar | yes | limited | `equip` performs a menu swap if necessary; not arbitrary rearrangement. [BodyActions](../mcb-body/src/main/java/com/vulpine/mcb/body/BodyActions.java). |

@@ -1,6 +1,10 @@
 package com.vulpine.mcb.core.body;
 
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.SignText;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -91,10 +95,43 @@ public interface Body {
 
     Action placeBlock(Cell c, String state);
 
+    /** The same from one exact item (an {@link com.vulpine.mcb.core.item.ItemKey}: a patterned banner); null for the block's own. */
+    default Action placeBlock(Cell c, String state, String item) {
+        return placeBlock(c, state);
+    }
+
     Action useBlock(Cell c, String item);
 
-    /** {@code items} is what to move (empty for PEEK); the settled action's items() is the contents after. */
+    /** {@code items} is what to move (empty for PEEK); the settled action's items() is the contents after, by item key. */
     Action container(Cell c, ContainerOp op, Map<String, Integer> items);
+
+    /**
+     * Puts each of these into its own slot of the block, topping up what is there already and taking out what does not
+     * belong in one of them. Any block a hand puts items into: a chest, hopper or furnace by its menu, a chiseled
+     * bookshelf, lectern or jukebox by a click. With no slots it only looks. The settled action's
+     * {@link Action#inside()} is what the block holds after, also when it failed part way.
+     */
+    default Action fill(Cell c, List<SlotItem> slots) {
+        return ActionHandle.failed("not_supported", "this body fills no slots");
+    }
+
+    /**
+     * Makes one side of the sign say what {@code text} has for it, words, dye and glow, and waxes the sign when
+     * {@code text} wants that and has no more to change. The body stands on that side. With a null text it only
+     * looks. The settled action's {@link Action#sign()} is what the sign says after, also when it failed part way.
+     */
+    default Action write(Cell c, boolean front, SignText text) {
+        return ActionHandle.failed("not_supported", "this body writes no signs");
+    }
+
+    /**
+     * Puts up an item frame, a painting, an armor stand or a minecart where {@code want} has it, when it is not there yet,
+     * and what belongs in it or on it: a frame's item turned as asked, a stand's armor, a cart's load. The settled action's {@link Action#fixture()} is what is there after, also when it failed part
+     * way; which picture a painting shows is the game's choice.
+     */
+    default Action furnish(Fixture want) {
+        return ActionHandle.failed("not_supported", "this body puts up no frames or stands");
+    }
 
     /** One visit to a furnace-like block; the settled action's furnace() is what it holds after. */
     Action furnace(Cell c, FurnaceOrder order);

@@ -149,7 +149,7 @@ final class FullReplan {
         for (PlaceCell c : out) pending.add(c.cell());
         Fallback fallback = Fallbacks.first(out, pending::contains,givenUp, stock, unbuilt, f.reserved, world, board.facts());
         Map<Zone, Fallback> zoneFallbacks = zoneFallbacks(out, pending, givenUp, stock, unbuilt);
-        return new Plan(board.version(), br.breaks(), uses, out, pours.pours(), pours.scoops(), lowest, zoneLowest, givenUp, br.sealedBlockers(),
+        return new Plan(board.version(), br.breaks(), uses, out, pours.pours(), pours.scoops(), List.of(), !shortfall.isEmpty(), lowest, zoneLowest, givenUp, br.sealedBlockers(),
             othersLeft, structureLeft, structureZones, remaining, unbuilt, shortfall, fallback, zoneFallbacks);
     }
 

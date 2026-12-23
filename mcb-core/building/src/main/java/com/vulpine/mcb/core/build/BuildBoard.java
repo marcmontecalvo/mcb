@@ -5,8 +5,12 @@ import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.SignText;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldChanges;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
@@ -61,6 +65,7 @@ public final class BuildBoard implements WorldChanges {
     private final Map<Cell, Expected> expected = new HashMap<>();
     /** The template cells whose block is one a worker of the job placed and nobody has changed for another since. */
     private final Set<Cell> laid = new HashSet<>();
+    private final Contents contents;
 
     /** Reads every template cell once from {@code world}; later changes arrive through {@link #onChange}. */
     public BuildBoard(Template template, BlockFacts facts, WorldView world, Box watch) {
@@ -83,6 +88,37 @@ public final class BuildBoard implements WorldChanges {
             i++;
         }
         index = new CellIndex(cells);
+        contents = new Contents(template.data());
+    }
+
+    /** What is still to go into the template's containers. */
+    public Contents contents() {
+        return contents;
+    }
+
+    /** A body looked into the container there, or put items in: this is what its slots hold now. */
+    public void inside(Cell c, Collection<SlotItem> slots) {
+        if (contents.saw(c, slots)) changes.add(++version, c);
+    }
+
+    /** A body read the sign there, or wrote on it: this is what it says now. */
+    public void says(Cell c, SignText now) {
+        if (contents.read(c, now)) changes.add(++version, c);
+    }
+
+    /** Everybody sees what hangs and stands there; asked again now and then ({@link Contents#look}). */
+    public void look(EntityView view) {
+        for (Cell c : contents.look(view)) changes.add(++version, c);
+    }
+
+    /** A body put {@code want} up, or what belongs in or on it: this is there now. */
+    public void hung(Fixture want, Fixture now) {
+        if (contents.worked(want, now)) changes.add(++version, want.cell());
+    }
+
+    /** The cell is as the template has it, what goes into its slots or stands on it too. */
+    public boolean done(Cell c) {
+        return verdict(c) == Verdict.OK && contents.done(c);
     }
 
     /** The cells a build job watches: the template's bounds grown by the site margin plus one. */
@@ -294,6 +330,7 @@ public final class BuildBoard implements WorldChanges {
         int i = index.of(c);
         if (i >= 0) set(i, States.classify(targets[i], newState, false));
         if (newState == null) return; // unloaded: what was known about the cell stays until it loads again
+        if (oldState != null && !States.parse(oldState).name().equals(States.parse(newState).name())) contents.emptied(c);
         Expected e = expected.get(c);
         boolean own = e != null && States.same(e.state(), newState);
         if (own) expected.remove(c);

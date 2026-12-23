@@ -101,6 +101,44 @@ final class PlacementLogic {
         return out;
     }
 
+    /**
+     * The yaws to try: the four directions of {@link #yawOrder}, or for a block with a {@code rotation} in sixteenths
+     * the two that make it: a sign or banner looks back at the body, a head the way the body looks.
+     */
+    static List<Float> yaws(ParsedState target) {
+        String rotation = target.properties().get("rotation");
+        if (rotation == null) return yawOrder(target).stream().map(PlacementLogic::yawFor).toList();
+        float yaw = Integer.parseInt(rotation) * 22.5f;
+        return List.of(yaw > 0 ? yaw - 180 : 180f, yaw > 180 ? yaw - 360 : yaw);
+    }
+
+    private static boolean halfChest(ParsedState target) {
+        String type = target.properties().get("type");
+        return target.block().endsWith("chest") && ("left".equals(type) || "right".equals(type));
+    }
+
+    /** What a click can make of the target now: half a double chest is a single one until its other half stands. */
+    static ParsedState now(ParsedState target, String otherHalf) {
+        if (!halfChest(target)) return target;
+        ParsedState other = otherHalf == null ? null : parse(otherHalf);
+        if (other != null && other.block().equals(target.block()) && "single".equals(other.properties().get("type"))
+                && java.util.Objects.equals(other.properties().get("facing"), target.properties().get("facing"))) return target;
+        var props = new TreeMap<>(target.properties());
+        props.put("type", "single");
+        return new ParsedState(target.block(), props);
+    }
+
+    /**
+     * The items that read the sneak key: only without it scaffolding climbs its column, a hanging sign gets two chains,
+     * and a chest joins the one beside it wherever it is clicked.
+     */
+    static boolean[] sneaks(ParsedState target) {
+        boolean reads = target.block().equals("minecraft:scaffolding")
+                || target.block().endsWith("_hanging_sign") && "false".equals(target.properties().get("attached"))
+                || halfChest(target);
+        return reads ? new boolean[] {true, false} : new boolean[] {true};
+    }
+
     /** ScaffoldingBlockItem.updatePlacementContext walks at most this many cells sideways. */
     static final int SCAFFOLD_SIDEWAYS = 7;
 

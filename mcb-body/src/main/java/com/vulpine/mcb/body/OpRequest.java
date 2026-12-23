@@ -1,5 +1,6 @@
 package com.vulpine.mcb.body;
 
+import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.Body;
@@ -9,8 +10,12 @@ import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.combat.Profiles;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.SignText;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
@@ -36,6 +41,11 @@ final class OpRequest {
         return request;
     }
 
+    /** From one exact item, by its key; null for the block's own. */
+    static JsonObject placeBlock(Cell c, String state, String item) {
+        return with(placeBlock(c, state), "item", item);
+    }
+
     static JsonObject useBlock(Cell c, String item) {
         return with(at(c), "item", item);
     }
@@ -45,6 +55,35 @@ final class OpRequest {
         var request = at(c);
         request.addProperty("action", kind.name().toLowerCase(Locale.ROOT));
         if (kind != Body.ContainerOp.PEEK && !items.isEmpty()) request.add("items", rows(items));
+        return request;
+    }
+
+    /** No {@code slots}: only a look. */
+    static JsonObject fill(Cell c, List<SlotItem> slots) {
+        var request = at(c);
+        var rows = new JsonArray();
+        for (var s : slots) {
+            var row = new JsonObject();
+            row.addProperty("slot", s.slot());
+            row.addProperty("item", s.key());
+            row.addProperty("count", s.count());
+            rows.add(row);
+        }
+        request.add("slots", rows);
+        return request;
+    }
+
+    static JsonObject furnish(Fixture want) {
+        var request = at(want.cell());
+        request.add("fixture", new Gson().toJsonTree(BodyFixture.row(want)));
+        return request;
+    }
+
+    /** A null text only reads the sign. */
+    static JsonObject write(Cell c, boolean front, SignText text) {
+        var request = at(c);
+        request.addProperty("front", front);
+        if (text != null) request.add("text", new Gson().toJsonTree(BodySign.row(text)));
         return request;
     }
 
@@ -203,7 +242,7 @@ final class OpRequest {
      */
     static java.util.Optional<Cell> workBlock(String op, JsonObject request) {
         String key = switch (op) {
-            case "break_block", "place_block", "use_block", "container", "furnace" -> "pos";
+            case "break_block", "place_block", "use_block", "container", "fill", "write", "furnish", "furnace" -> "pos";
             case "craft" -> "table";
             default -> null;
         };

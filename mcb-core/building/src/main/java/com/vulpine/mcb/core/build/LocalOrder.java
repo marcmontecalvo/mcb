@@ -31,6 +31,7 @@ final class LocalOrder {
             case USE -> 1;
             case PLACE -> 2;
             case SCAFFOLD -> 3;
+            case FILL -> 4;
         };
     }
 
@@ -117,7 +118,7 @@ final class LocalOrder {
             case BREAK -> {
                 if (c.equals(stand.offset(0, -1, 0))) return false; // the body would drop into the hole
             }
-            case USE -> { }
+            case USE, FILL -> { }
         }
         return layerOk(work, t);
     }

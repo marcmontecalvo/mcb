@@ -42,6 +42,8 @@ public final class BuildJob implements Job {
     /** All members idle this long, with no deferral that time alone ends: nothing more will happen. */
     public static final long BLOCKED_TICKS = 60;
     public static final String KIND = "build";
+    /** How often the bodies look what hangs and stands in the build: no change of a block tells of it. */
+    private static final int LOOK_TICKS = 20;
     /** Why a job stopped when all that was left was a body shut in that nothing gets out. */
     static final String SHUT_IN = "shut_in";
     /** Why a worker dropped out, and the job's stop when the last one did: its own code threw. */
@@ -246,7 +248,8 @@ public final class BuildJob implements Job {
         boolean isScaffold = board.scaffolds().containsKey(c);
         if (!isScaffold) crew.siteScaffoldGone(c);
         else if (!wasScaffold && crew.phase() == Phase.SITE && tick > 0) crew.siteScaffold(c);
-        crew.deferrals.changed(c, tick);
+        // a body that opens a barrel by its work must not wipe out what it just failed at beside it
+        if (!States.onlyInUse(oldState, newState)) crew.deferrals.changed(c, tick);
         crew.scaffolding.changed(c, oldState, newState);
         crew.openings.changed(c, oldState, newState);
         crew.breakOuts.changed(c, oldState, newState);
@@ -256,7 +259,10 @@ public final class BuildJob implements Job {
         } else {
             crew.fallen.changed(c, oldState, newState, tick);
         }
-        if (board.verdict(c) == Verdict.OK) crew.deferrals.done(c);
+        // a container nobody could fill stays set aside when it only flickers (a hopper's redstone, a barrel's lid)
+        boolean flickers = !board.contents().done(c) && oldState != null && newState != null
+            && States.parse(oldState).name().equals(States.parse(newState).name());
+        if (board.verdict(c) == Verdict.OK && !flickers) crew.deferrals.done(c);
         if (!wasForeign && board.foreign().containsKey(c)) {
             ctx.hub().emit(id, "job_foreign", Map.of("cell", c.text(), "state", newState));
         }
@@ -290,7 +296,7 @@ public final class BuildJob implements Job {
         // every walk the job sends the body on is watched: the ground it digs out is put back in cleanup
         Set<String> free = new java.util.HashSet<>(crew.templateItems);
         free.add("scaffolding"); // a creative player has scaffolding too
-        Body traced = new TracedBody(body, crew.restores::watch, free);
+        Body traced = new TracedBody(body, crew.restores::watch, free, crew.board.template().exactItems());
         workers.put(body.id(), new Worker(crew, traced, s));
         crew.add(traced);
         ctx.ledger().track(body);
@@ -362,6 +368,7 @@ public final class BuildJob implements Job {
         crew.waits.lift();
         if (firstTick < 0) {
             firstTick = tick;
+            crew.supplies.begins(tick);
             // what an earlier phase of the build left cooking is this job's to collect
             ctx.ledger().furnaces().inherit(tick);
         }
@@ -369,6 +376,7 @@ public final class BuildJob implements Job {
         crew.board.prune(tick);
         crew.deferrals.prune(tick);
         crew.fallen.look(tick);
+        if ((tick - firstTick) % LOOK_TICKS == 0) crew.board.look(ctx.entities());
         if (crew.phase() == Phase.SITE) crew.siteDrops.look(tick);
         List<Cell> unseen = crew.unseen();
         if (!unseen.isEmpty()) crew.board.recheck(unseen);
@@ -761,7 +769,8 @@ public final class BuildJob implements Job {
 
     /** All that is left of the plan is to shut doors or gates by hand (a body that walked through opened them). */
     boolean onlyHandDoors(Plan plan) {
-        if (!plan.places().isEmpty() || !plan.pours().isEmpty() || !plan.breaks().isEmpty() || plan.uses().isEmpty()) return false;
+        if (!plan.places().isEmpty() || !plan.pours().isEmpty() || !plan.fills().isEmpty() || !plan.breaks().isEmpty()
+            || plan.uses().isEmpty()) return false;
         for (UseCell u : plan.uses()) {
             int index = crew.board.index(u.cell());
             if (index < 0 || !Crew.handDoor(crew.board.target(index))) return false;

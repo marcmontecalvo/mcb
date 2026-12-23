@@ -5,8 +5,9 @@ import com.vulpine.mcb.core.world.BlockState;
 /**
  * Which blockstates one click can make. The executor (BodyBuild.place) runs the block's own
  * {@code getStateForPlacement} for every visible hit point and four cardinal yaws, so a property
- * the player's facing decides (stairs, furnaces, doors, wall torches) takes any click and only
- * what the yaw cannot change is checked here:
+ * the player's facing decides (stairs, furnaces, doors, wall torches) takes any click, as does the
+ * {@code rotation} of a sign, banner or head, for which it turns to that very sixteenth. Only what
+ * the yaw cannot change is checked here:
  * <ul>
  * <li>slab {@code type}, stair and trapdoor {@code half}: bottom on a floor, top under a ceiling,
  * on a side face by the half of the block that was clicked;</li>
@@ -51,23 +52,34 @@ final class ClickRules {
     }
 
     /**
-     * {@link #gives} plus what the executor's four cardinal yaws and the item's own checks leave
-     * out: a standing sign or banner takes only the rotations the cardinal yaws make, and blocks
-     * that face the clicked side (amethyst, end and lightning rods, wall signs and banners) do.
+     * {@link #gives} plus what the item's own checks leave out: blocks that face the clicked side
+     * (amethyst, end and lightning rods, wall signs and banners) do, a hanging sign on a wall faces
+     * along it, and one under a full block that is not {@code attached} looks one of four ways and
+     * takes a click that is not sneaking (WallHangingSignBlock, CeilingHangingSignBlock).
      */
-    static boolean makes(String state, Face face, double fracY) {
+    static boolean makes(String state, Face face, double fracY, boolean sneak) {
         if (!gives(state, face, fracY)) return false;
         if (state == null || state.isEmpty()) return true;
         BlockState parsed = BlockState.parse(state);
         String name = parsed.name().substring(parsed.name().indexOf(':') + 1);
-        // yaw 0/90/180/270 are rotations 8/12/0/4 of 16
-        String rotation = parsed.property("rotation");
-        if (rotation != null && !name.contains("wall") && Integer.parseInt(rotation) % 4 != 0) return false;
+        if (name.endsWith("_wall_hanging_sign")) {
+            Face facing = Face.of(parsed.property("facing"));
+            return face != Face.DOWN && (facing == null || facing.axis() != face.axis());
+        }
+        if (freeHanging(parsed)) {
+            String rotation = parsed.property("rotation");
+            return !sneak && (rotation == null || Integer.parseInt(rotation) % 4 == 0);
+        }
         if (facesClickedSide(name)) {
             Face facing = Face.of(parsed.property("facing"));
             if (facing != null && facing != face) return false;
         }
         return true;
+    }
+
+    /** A hanging sign on two chains, straight under a full block: sneaking hangs it on one point instead. */
+    static boolean freeHanging(BlockState state) {
+        return state.name().endsWith("_hanging_sign") && "false".equals(state.property("attached"));
     }
 
     private static boolean facesClickedSide(String name) {

@@ -30,6 +30,8 @@ the plain one: its own cells (also one made unknown) are answered before the pla
 |---|---|---|
 | `ReachCheck` | `REACH=4.5`, `EYE_HEIGHT=1.62`, `eye(Pose)`, `eyeAt(Cell stand)`, `crowded(Pose, Cell)` | done |
 | | `breakFrom(eye, target)`, `useFrom(eye, target)`, `placeFrom(eye, target, state, sources)`, `check(eye, Goal.Reach, sources)` -> `Verdict` | done |
+| | `Goal.Purpose.USE_FRONT` / `USE_BACK`: a use that also has to come from in front of that side of a sign (its yaw, 90 degrees either way) | done |
+| | `Goal.Purpose.HANG` (`Work.hang(cell, side)`): a click on that side of the block behind the cell, from within `HANG_REACH=3` | done |
 | `Verdict(ok, reason, Click click, Vec hit)` | reasons = executor reasons (`out_of_reach`, `no_line_of_sight`, `state_unreachable`, `no_support_face`, `occupied`, ...) + `unknown`, `unplaceable`, `crowded`, `avoided` | done |
 | `Click(source, face, hit, sneak)` | the click BodyBuild.place would make | done |
 | `Look` | what an eye ray meets first: cell, face and point | done |

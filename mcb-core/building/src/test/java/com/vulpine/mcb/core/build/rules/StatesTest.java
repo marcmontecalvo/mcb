@@ -23,6 +23,16 @@ class StatesTest {
     }
 
     @Test
+    void aLidOrRedstoneOnlyShowsUse() {
+        assertTrue(States.onlyInUse("minecraft:barrel[facing=up,open=false]", "minecraft:barrel[facing=up,open=true]"));
+        assertTrue(States.onlyInUse("minecraft:hopper[enabled=true,facing=down]", "minecraft:hopper[enabled=false,facing=down]"));
+        assertFalse(States.onlyInUse("minecraft:barrel[facing=up,open=false]", "minecraft:barrel[facing=north,open=true]"));
+        assertFalse(States.onlyInUse("minecraft:oak_door[open=false]", "minecraft:oak_door[open=true]"), "a door lets a body through");
+        assertFalse(States.onlyInUse("minecraft:air", "minecraft:barrel[facing=up,open=true]"));
+        assertFalse(States.onlyInUse(null, "minecraft:stone"));
+    }
+
+    @Test
     void unloadedAndEmptyAreNeverAnything() {
         assertFalse(States.isWet(null));
         assertFalse(States.isWet(""));
@@ -147,6 +157,36 @@ class StatesTest {
         assertEquals(new UseFix(true, "#hoe"), States.useItem("minecraft:farmland[moisture=0]", "minecraft:grass_block[snowy=false]"));
         assertEquals("minecraft:dirt", States.placeState("minecraft:dirt_path"));
         assertEquals(UseFix.NO, States.useItem("minecraft:stone", "minecraft:dirt"));
+    }
+
+    @Test
+    void halfADoubleChestStandsAsASingleOneUntilTheOtherHalfIsThere() {
+        String left = "minecraft:chest[facing=south,type=left]";
+        assertEquals(Verdict.OK, States.classify(left, "minecraft:chest[facing=south,type=single]", false));
+        assertEquals(Verdict.OK, States.classify(left, left, false));
+        assertEquals(Verdict.BREAK, States.classify(left, "minecraft:chest[facing=south,type=right]", false));
+        assertEquals(Verdict.BREAK, States.classify(left, "minecraft:chest[facing=east,type=single]", false));
+        assertEquals(Verdict.BREAK, States.classify("minecraft:chest[facing=south,type=single]", left, false));
+        assertEquals(Verdict.BREAK, States.classify("minecraft:piston_head[type=left]", "minecraft:piston_head[type=single]", false));
+    }
+
+    @Test
+    void whatUsingABlockChangesDoesNotMakeItWrong() {
+        for (String[] pair : new String[][] {
+            {"minecraft:jukebox[has_record=true]", "minecraft:jukebox[has_record=false]"},
+            {"minecraft:lectern[facing=south,has_book=true]", "minecraft:lectern[facing=south,has_book=false]"},
+            {"minecraft:brewing_stand[has_bottle_0=true,has_bottle_1=false]", "minecraft:brewing_stand[has_bottle_0=false,has_bottle_1=true]"},
+            {"minecraft:hopper[enabled=false,facing=down]", "minecraft:hopper[enabled=true,facing=down]"},
+            {"minecraft:dropper[facing=up,triggered=true]", "minecraft:dropper[facing=up,triggered=false]"},
+            {"minecraft:blast_furnace[facing=south,lit=false]", "minecraft:blast_furnace[facing=south,lit=true]"},
+            {"minecraft:smoker[facing=south,lit=false]", "minecraft:smoker[facing=south,lit=true]"},
+            {"minecraft:barrel[facing=up,open=false]", "minecraft:barrel[facing=up,open=true]"}}) {
+            assertTrue(States.same(pair[0], pair[1]), pair[0]);
+            assertTrue(States.same(pair[1], pair[0]), pair[1]);
+        }
+        assertFalse(States.same("minecraft:hopper[enabled=false,facing=down]", "minecraft:hopper[enabled=true,facing=north]"));
+        assertFalse(States.same("minecraft:candle[lit=true]", "minecraft:candle[lit=false]"));
+        assertFalse(States.same("minecraft:oak_trapdoor[open=true]", "minecraft:oak_trapdoor[open=false]"));
     }
 
     @Test

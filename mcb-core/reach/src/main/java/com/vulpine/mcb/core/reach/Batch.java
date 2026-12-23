@@ -118,7 +118,8 @@ public final class Batch {
     /** The greedy fixed point behind {@link #from}, for any eye (a sound spot repeats it from the off-centre ones). */
     private List<Work> doable(ReachWorld base, Vec eye, Cell stand, Collection<Work> pending) {
         var left = new ArrayList<Work>(pending);
-        left.removeIf(w -> w.cell().equals(stand) || w.cell().equals(stand.offset(0, 1, 0)));
+        left.removeIf(w -> (w.purpose() != Goal.Purpose.HANG || ReachCheck.fillsCell(w.goal()))
+            && (w.cell().equals(stand) || w.cell().equals(stand.offset(0, 1, 0))));
         var taken = new ArrayList<Work>();
         ReachWorld now = base;
         boolean progress = true;
@@ -142,7 +143,7 @@ public final class Batch {
         return switch (w.purpose()) {
             case PLACE -> now.with(Map.of(w.cell(), w.state()));
             case BREAK -> now.with(Map.of(w.cell(), BlockState.AIR));
-            case USE -> now;
+            case USE, USE_FRONT, USE_BACK, HANG -> now;
         };
     }
 

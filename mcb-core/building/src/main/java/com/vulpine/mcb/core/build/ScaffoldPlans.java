@@ -42,13 +42,22 @@ final class ScaffoldPlans {
         CLEAR
     }
 
-    record Plan(String owner, Cell target, List<Cell> cells, Kind kind, String item) {
+    /** @param filling the target is a container that stands already: the stand is for its items (REACH) */
+    record Plan(String owner, Cell target, List<Cell> cells, Kind kind, String item, boolean filling) {
         Plan {
             cells = List.copyOf(cells);
         }
 
+        Plan(String owner, Cell target, List<Cell> cells, Kind kind, String item) {
+            this(owner, target, cells, kind, item, false);
+        }
+
         static Plan reach(String owner, Cell target, List<Cell> cells) {
             return new Plan(owner, target, cells, Kind.REACH, ITEM);
+        }
+
+        static Plan reach(String owner, BuildTask target, List<Cell> cells) {
+            return new Plan(owner, target.cell(), cells, Kind.REACH, ITEM, target.kind() == BuildTask.Kind.FILL);
         }
 
         static Plan down(String owner, Cell target, List<Cell> cells) {
@@ -78,7 +87,7 @@ final class ScaffoldPlans {
                     String name = States.parse(s).name();
                     yield States.AIR.contains(name) || States.FLUIDS.contains(name);
                 }
-                case REACH, PROP -> crew.board.verdict(target) == Verdict.OK;
+                case REACH, PROP -> filling ? crew.board.done(target) : crew.board.verdict(target) == Verdict.OK;
             };
         }
 

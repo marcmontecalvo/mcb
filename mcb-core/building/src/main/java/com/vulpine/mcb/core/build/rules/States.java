@@ -54,7 +54,7 @@ public final class States {
     /** Server-driven or cosmetic properties: a cell with another value of these still counts as correct. */
     public static final List<IgnoreRule> DEFAULT_IGNORE = List.of(
         new IgnoreRule("", Set.of("distance", "persistent", "power", "powered", "waterlogged", "snowy",
-            // books in a chiseled bookshelf (PlacementLogic.IGNORED has the same)
+            // books in a chiseled bookshelf
             "slot_0_occupied", "slot_1_occupied", "slot_2_occupied", "slot_3_occupied", "slot_4_occupied",
             "slot_5_occupied")),
         new IgnoreRule("farmland", Set.of("moisture")),
@@ -63,6 +63,21 @@ public final class States {
         new IgnoreRule("_wall", Set.of("north", "east", "south", "west", "up")),
         new IgnoreRule("_pane", SIDES),
         new IgnoreRule("iron_bars", SIDES));
+    /**
+     * What a block shows of being filled, used or powered: nobody places it that way, and it changes while the block is
+     * in use. What belongs inside is {@code Contents}' to see to.
+     */
+    static final List<IgnoreRule> IN_USE = List.of(
+        new IgnoreRule("jukebox", Set.of("has_record")),
+        new IgnoreRule("lectern", Set.of("has_book")),
+        new IgnoreRule("brewing_stand", Set.of("has_bottle_0", "has_bottle_1", "has_bottle_2")),
+        new IgnoreRule("furnace", Set.of("lit")),
+        new IgnoreRule("smoker", Set.of("lit")),
+        new IgnoreRule("barrel", Set.of("open")),
+        new IgnoreRule("hopper", Set.of("enabled")),
+        new IgnoreRule("dispenser", Set.of("triggered")),
+        new IgnoreRule("dropper", Set.of("triggered")),
+        new IgnoreRule("crafter", Set.of("triggered", "crafting")));
 
     private static final int PARSE_CACHE_LIMIT = 1 << 16;
     private static final Map<String, BlockState> PARSED = new HashMap<>();
@@ -189,11 +204,12 @@ public final class States {
         return state;
     }
 
-    /** The properties {@link #DEFAULT_IGNORE} skips for this block id. */
+    /** The properties {@link #DEFAULT_IGNORE} and {@link #IN_USE} skip for this block id. */
     public static synchronized Set<String> ignored(String ident) {
         return IGNORED.computeIfAbsent(ident, id -> {
             Set<String> out = new HashSet<>();
             for (IgnoreRule r : DEFAULT_IGNORE) if (id.endsWith(r.suffix())) out.addAll(r.properties());
+            for (IgnoreRule r : IN_USE) if (id.endsWith(r.suffix())) out.addAll(r.properties());
             return Set.copyOf(out);
         });
     }
@@ -227,9 +243,31 @@ public final class States {
         Set<String> skip = ignoredFor(t);
         for (Map.Entry<String, String> e : t.properties().entrySet()) {
             if (skip.contains(e.getKey())) continue;
+            if (e.getKey().equals("type") && awaitsOtherHalf(t, c)) continue;
             if (!e.getValue().equals(c.property(e.getKey()))) return false;
         }
         return true;
+    }
+
+    /** Only what the block shows of being used changed (a barrel's lid, a hopper's redstone): nothing beside it can do more now. */
+    public static boolean onlyInUse(String before, String after) {
+        if (before == null || after == null) return false;
+        BlockState a = parse(before), b = parse(after);
+        if (!a.name().equals(b.name()) || !a.properties().keySet().equals(b.properties().keySet())) return false;
+        for (Map.Entry<String, String> e : a.properties().entrySet()) {
+            boolean shows = IN_USE.stream().anyMatch(r -> a.name().endsWith(r.suffix()) && r.properties().contains(e.getKey()));
+            if (!shows && !e.getValue().equals(b.property(e.getKey()))) return false;
+        }
+        return true;
+    }
+
+    /**
+     * Half a double chest goes down as a single one; putting the other half beside it joins the two (BodyBuild.place
+     * sees to that). Two single chests somebody else stood side by side are taken as they are.
+     */
+    private static boolean awaitsOtherHalf(BlockState t, BlockState c) {
+        String type = t.property("type");
+        return t.name().endsWith("chest") && ("left".equals(type) || "right".equals(type)) && "single".equals(c.property("type"));
     }
 
     /** Whether a Use fixes the cell and what to hold: a door to toggle, a pot waiting for its plant, dirt for a hoe. */

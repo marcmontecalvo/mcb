@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.order.Pool;
 import com.vulpine.mcb.core.build.order.PourCell;
 import com.vulpine.mcb.core.build.order.Stock;
+import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
@@ -24,6 +25,7 @@ import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.consume.TeammateFood;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.item.DropTable;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.Loot;
 import com.vulpine.mcb.core.job.ClaimKey;
@@ -200,6 +202,8 @@ final class Crew {
         Set<String> uses = new HashSet<>();
         board.template().cells().values().stream().distinct()
             .forEach(state -> uses.addAll(Materials.uses(state, board.facts())));
+        board.template().data().forEach((c, d) -> uses.addAll(Materials.cost(board.template().cells().get(c), d, board.facts()).keySet()));
+        ctx.ledger().exact(board.template().exactItems());
         this.templateItems = Set.copyOf(uses);
         this.fallen = new Fallen(ctx.drops(), ctx.reach()::world, gone -> Materials.cost(gone, board.facts()).keySet()
             .stream().filter(uses::contains).toList());
@@ -899,7 +903,8 @@ final class Crew {
         if (source == null) return new ArrayList<>();
         List<BuildTask> out = new ArrayList<>();
         for (BuildTask t : source.tasks(whole(), board, c -> false, false, this::towered).tasks()) {
-            boolean placing = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE; // a scaffold to put up is no reason for one
+            // a scaffold to put up is no reason for one
+            boolean placing = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE || t.kind() == BuildTask.Kind.FILL;
             if ((placing || board.scaffolds().containsKey(t.cell())) && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)) out.add(t);
         }
         return out;
@@ -959,6 +964,11 @@ final class Crew {
         return t.zone() != null ? t.zone() : Zones.zoneOf(board.template(), t.cell());
     }
 
+    /** A body put up {@code part}, as much of one of the template's fixtures as could be had; {@code now} is there. */
+    void hung(Fixture part, Fixture now) {
+        for (Fixture f : board.contents().lacking()) if (f.bare().equals(part.bare())) board.hung(f, now);
+    }
+
     /** Job-wide stock: what every member carries plus what the ledger knows the chests hold. */
     Map<String, Integer> stock() {
         Map<String, Integer> out = new TreeMap<>(ledger().stored());
@@ -966,11 +976,19 @@ final class Crew {
         return out;
     }
 
-    /** The items of every cell not built yet, those set aside and those the plan has given up for now among them. */
+    /**
+     * The items of every cell not built yet, those set aside and those the plan has given up for now among them, and
+     * what its containers still take.
+     */
     Set<String> unbuilt() {
         Set<String> out = new HashSet<>();
+        for (Cell c : board.contents().open()) out.addAll(board.contents().cost(c).keySet());
+        for (Fixture f : board.contents().lacking()) out.addAll(f.cost(board.contents().now(f)).keySet());
         board.template().cells().forEach((c, state) -> {
-            if (board.verdict(c) != Verdict.OK) out.addAll(Materials.uses(state, board.facts()));
+            if (board.verdict(c) == Verdict.OK) return;
+            out.addAll(Materials.uses(state, board.facts()));
+            CellData data = board.template().data().get(c);
+            if (data != null) out.addAll(Materials.cost(state, data, board.facts()).keySet());
         });
         return out;
     }

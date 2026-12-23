@@ -61,6 +61,12 @@ sampled. Same inputs, same run: no wall clock, no unseeded randomness, ordered c
   there; `fight()` is the report. An order without a target ends at once: the body does not look for one. Only a `SimMob` strikes back. `SNIPE` (arrows) is
   `not_simulated`. `useEntity`: shears a sheep, milks a cow;
   `not_found`, `out_of_reach`, `no_line_of_sight`, `missing_item`, `no_effect` (shorn already, the wrong item or animal).
+  `fill` brings single slots to what is asked, `inside()` is what
+  the block holds after, also when some slot failed. `write` does one side of a sign (`Action.sign()` is what it says after):
+  `not_a_sign`, reach reason, `waxed`, `missing_item` (the words are there, the dye or ink is not); a null text only reads.
+  `SimWorld.inside(cell)` and `sign(cell)` read a block's slots and words. `furnish` puts up a `Fixture` and what belongs in it
+  (`Action.fixture()` is what is there after): reach reason, `no_room`, `no_effect` (a cart without a rail), `missing_item`;
+  `SimWorld.hung(cell)` reads them, `picture(variant)` says what the next painting shows.
 - `drop(items, toward)`: all of them or `missing_item`; they fly as thrown and the thrower cannot pick them up for 40 ticks.
 - Food: breaking, fighting, sprinting, swimming and jumping exhaust; food and health follow vanilla (`BodyHealth`);
   `SimBody.vitals(Vitals)` sets them.

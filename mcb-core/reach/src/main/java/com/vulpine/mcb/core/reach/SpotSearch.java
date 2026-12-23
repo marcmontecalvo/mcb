@@ -58,7 +58,7 @@ final class SpotSearch {
     /** Why a body standing in {@code stand} cannot do the goal; null when it can. Says nothing about standing there. */
     String refused(Cell stand, Goal.Reach goal, Set<Cell> supports) {
         boolean place = goal.purpose() == Goal.Purpose.PLACE;
-        if (place && ReachCheck.crowded(new Pose(stand.x() + 0.5, stand.y(), stand.z() + 0.5, 0, 0, true), goal.target())) return "crowded";
+        if (ReachCheck.fillsCell(goal) && ReachCheck.crowded(new Pose(stand.x() + 0.5, stand.y(), stand.z() + 0.5, 0, 0, true), goal.target())) return "crowded";
         Verdict verdict = check.check(ReachCheck.eyeAt(stand), goal, supports);
         if (!verdict.ok()) return verdict.reason();
         boolean column = place && Stands.isScaffolding(goal.state()) && Stands.isScaffolding(world.state(goal.target().offset(0, -1, 0)));

@@ -10,6 +10,8 @@ import com.vulpine.mcb.core.reach.Verdict;
 import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.reach.Walks;
 import com.vulpine.mcb.core.reach.Work;
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.Collection;
@@ -99,7 +101,15 @@ public final class ReachWork implements WorkReach {
             case USE -> t.bucket() && world.blocks().replaceable(world.state(t.cell()))
                 ? Work.place(t.cell(), t.leaves()) : Work.use(t.cell());
             case PLACE, SCAFFOLD -> Work.place(t.cell(), t.state());
+            // words go on the side they are for; what a sign says is read from either
+            case FILL -> t.fixture() != null ? hang(world, t.fixture()) : t.sign() == null || t.sign().text() == null ? Work.use(t.cell())
+                : Work.useSide(t.cell(), t.sign().front());
         };
+    }
+
+    private static Work hang(ReachWorld world, Fixture f) {
+        String state = world.state(f.cell());
+        return Work.hang(f.mount(state == null || BlockState.isAir(state) || world.blocks().liquid(state)), f.side());
     }
 
     /** Arrival as the executor sees it: the real eye, not crowding a place target. */
