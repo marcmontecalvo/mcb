@@ -143,7 +143,7 @@ public final class CreativeBuildJob implements Job {
         this.shapes = shapes;
         this.table = table;
         this.world = new ReachWorld(view, shapes, table);
-        this.targets = new LinkedHashMap<>(Halves.mend(targets));
+        this.targets = Halves.mend(targets); // as they are: a large template's cells are not copied
         this.books = new HashMap<>(books);
         this.lights = new Lights(this.targets, view);
         this.box = Box.around(this.targets.keySet());

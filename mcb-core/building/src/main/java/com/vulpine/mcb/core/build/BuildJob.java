@@ -8,8 +8,10 @@ import com.vulpine.mcb.core.build.order.UseCell;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.build.site.SitePlan;
 import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.consume.Consumables;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.job.CellLists;
 import com.vulpine.mcb.core.job.DelegatingRoute;
 import com.vulpine.mcb.core.job.Job;
@@ -108,6 +110,12 @@ public final class BuildJob implements Job {
     private long firstTick = -1;
     /** The site audit passed once; the site is never entered again (the structure's own edits are not site work). */
     private boolean siteReady;
+    /** Every cell of the site was seen, with nothing in it the job must not touch. */
+    private boolean siteSeen;
+    /** The site was looked over since a chunk of it last loaded. */
+    private boolean siteLooked;
+    /** What the job must not touch and was in the site when it began: it ended on that. */
+    private Map<Cell, String> inTheWay = Map.of();
     /** The template's cells, as a box. */
     private final Box site;
     /** What {@link #goOn} was given, until the first tick has taken the rest of it. */
@@ -133,7 +141,10 @@ public final class BuildJob implements Job {
         // a crafting station must never be put down where the house goes
         ctx.ledger().protect(c -> board.index(c) >= 0);
         ctx.ledger().walkRules(this::walkRules);
-        ctx.ledger().onShortfall(items -> ctx.hub().emit(id, "job_shortfall", Map.of("items", new LinkedHashMap<>(items))));
+        ctx.ledger().onShortfall(items -> {
+            Map<String, Integer> plain = ItemKey.plainOnly(items);
+            if (!plain.isEmpty()) ctx.hub().emit(id, "job_shortfall", Map.of("items", plain));
+        });
     }
 
     /** Whether {@code c} is within {@code range} blocks (straight line) of the nearest cell of {@code box}. */
@@ -407,6 +418,8 @@ public final class BuildJob implements Job {
             resumeClock(tick);
             // what an earlier phase of the build left cooking is this job's to collect
             ctx.ledger().furnaces().inherit(tick);
+            Map<String, Integer> special = crew.specials.wanted();
+            if (!special.isEmpty()) ctx.hub().emit(id, "job_special_items", Map.of("items", special));
         }
         ctx.ledger().furnaces().tick(tick);
         crew.board.prune(tick);
@@ -417,7 +430,8 @@ public final class BuildJob implements Job {
             crew.board.lookForRestored();
         }
         if (crew.phase() == Phase.SITE) crew.siteDrops.look(tick);
-        crew.lookForLoaded();
+        if (crew.lookForLoaded()) siteLooked = false;
+        if (!siteReady && !siteFree()) return;
         if (!siteReady && !leaveSite(tick)) return;
         if (phase == null || phase != crew.phase()) enter(crew.phase());
         // a tick that set cells aside learned something: the plan behind them is new, so it is not idle
@@ -491,7 +505,7 @@ public final class BuildJob implements Job {
 
     /** What the cells and the way to them lack and nobody has. */
     private Map<String, Integer> wanted(Plan plan) {
-        Map<String, Integer> out = new LinkedHashMap<>(plan.shortfall());
+        Map<String, Integer> out = ItemKey.plainOnly(plan.shortfall());
         crew.scaffolding.lacking().forEach((item, n) -> out.merge(item, n, Math::max));
         return out;
     }
@@ -628,6 +642,29 @@ public final class BuildJob implements Job {
         if (!status.terminal()) reportShareDone(tick);
     }
 
+    /**
+     * Something stands in the site that the job must not touch: a container or a protected cell. The build was put
+     * in the wrong place, so it ends before a tree is cut or a cell cleared, and says what is where. Looked at until every
+     * cell of the site has been seen. False when the job has ended.
+     */
+    private boolean siteFree() {
+        if (siteSeen || siteLooked) return true;
+        siteLooked = true; // what did not read is looked at again when a chunk of it has loaded
+        SitePlan.InTheWay found = crew.inTheWay();
+        siteSeen = found.unknown() == 0;
+        if (found.cells().isEmpty()) return true;
+        inTheWay = found.cells();
+        List<Object> rows = Snapshot.blocked(inTheWay, ctx.world());
+        ctx.hub().emit(id, "job_site_blocked", Map.of("cells", rows, "count", inTheWay.size()));
+        end(JobStatus.FAILED, "site_blocked");
+        return false;
+    }
+
+    /** What keeps the site from being ready, by cell. */
+    Map<Cell, String> siteBlocked() {
+        return inTheWay.isEmpty() ? crew.siteBlocked() : inTheWay;
+    }
+
     /** Phase, milestones and the end of the job, from the board as it stands after this tick's work. */
     private void progress(long tick) {
         if (!siteReady) {
@@ -671,6 +708,8 @@ public final class BuildJob implements Job {
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, stalledEnd());
         else if (abandoned && !towersUp && !holdsTheEnd()) endBlocked(plan, tick); // the towers are down: now it ends
         else if (!cooking && stuck(tick) && crew.pourUnfilled(plan)) idleTicks = 0;
+        // what only the owner can bring holds up nothing: the build goes on without it, and ends well
+        else if (!cooking && stuck(tick) && crew.leaveSpecials(plan)) idleTicks = 0;
         else if (!cooking && stuck(tick) && crew.deferrals.onlyStanceless(tick) &&!crew.deferrals.onlyNoStance(tick)) {
             // only a stand being avoided for a while is left: that comes back with time, but what nobody has does not
             if (!crew.supplies.unopened() && !want.isEmpty()) restock(plan);
@@ -866,9 +905,9 @@ public final class BuildJob implements Job {
     /** Nobody worked this tick and a wait on another job's cells is held: the job waits on that job, it is not stuck. */
     boolean held() { return idleTicks > 0 && crew.waits.any(); }
 
-    /** What the cells need and nobody has, and what is missing to reach them. */
+    /** What the cells need and nobody has, and what is missing to reach them; special items are told apart ({@link SpecialItems}). */
     Map<String, Integer> shortfall() {
-        Map<String, Integer> out = new LinkedHashMap<>(crew.ledger().shortfall());
+        Map<String, Integer> out = ItemKey.plainOnly(crew.ledger().shortfall());
         crew.scaffolding.lacking().forEach((item, n) -> out.merge(item, n, Math::max));
         return out;
     }

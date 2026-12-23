@@ -2,11 +2,15 @@ package com.vulpine.mcb.core.build.order;
 
 import com.vulpine.mcb.core.build.BuildBoard;
 import com.vulpine.mcb.core.build.rules.GateReason;
+import com.vulpine.mcb.core.build.rules.GivenUp;
+import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -14,6 +18,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * The rules of build_plan.next_actions (zones order, build_plan.py 1131-1566) evaluated over the whole
@@ -43,6 +48,9 @@ public final class PlaceRules {
     private final int[] belowTodo, shortBelow, zoneLow;
     private Set<Cell> sealedCells = Set.of();
     private Set<Cell> pourAnyway = Set.of();
+    /** What takes an exact item the stock lacks is left to the owner ({@link #leaveSpecials}). */
+    private boolean specialsLeft;
+    private Set<Cell> leftOut = Set.of();
 
     /** What each row's {@link PlaceCell} was made from (see {@link #key}), to make another only when that changes. */
     private final int[] made;
@@ -88,10 +96,27 @@ public final class PlaceRules {
         pourAnyway = Set.copyOf(cells);
     }
 
+    /**
+     * From now on a block, a slot or a frame that takes an exact item (a named, enchanted or patterned one) the stock does
+     * not have is no part of the plan, nor is what hangs on such a block. It is again as soon as the stock has the item.
+     */
+    public void leaveSpecials() {
+        specialsLeft = true;
+    }
+
+    /** The cells not placed for want of an exact item, and those that hang on them, as of the last plan. */
+    public Set<Cell> leftOut() {
+        return leftOut;
+    }
+
     /** The plan at the board's current version for a job that can obtain {@code stock}. */
     public Plan plan(Stock stock, Set<Cell> deferred, Set<Cell> scaffolds) {
         BreakRules.Breaks br = BreakRules.breaks(board, table.facts, deferred, scaffolds);
         List<UseCell> uses = BreakRules.uses(board, deferred, stock);
+        if (specialsLeft) {
+            leftOut = lackingSpecials(stock);
+            rows.leaveOut(leftOut);
+        }
         rows.refresh();
         boolean deferredChanged = hold.defer(deferred);
         seal(br.sealedBlockers());
@@ -120,7 +145,8 @@ public final class PlaceRules {
         boolean placesShort = remaining.entrySet().stream().anyMatch(e -> stock.count(e.getKey()) < e.getValue());
         boolean busy = list.openCount() > 0 || !br.breaks().isEmpty() || uses.stream().anyMatch(u -> !u.toggle())
             || pours.pours().stream().anyMatch(p -> p.status() == PourCell.Status.READY);
-        FillRules.Fills fills = FillRules.plan(board, table.facts, stock, deferred, hold.cells, structureLeft, busy);
+        FillRules.Fills fills = FillRules.plan(board, table.facts, stock, deferred, hold.cells, structureLeft, busy,
+            specialsLeft, leftOut);
         fills.bill().forEach((item, n) -> remaining.merge(item, n, Integer::sum));
         Map<String, Integer> unbuilt = new HashMap<>(remaining);
         fills.held().forEach((item, n) -> unbuilt.merge(item, n, Integer::sum));
@@ -147,6 +173,62 @@ public final class PlaceRules {
             zoneLowest.isEmpty() ? null : Collections.min(zoneLowest.values()), zoneLowest, hold.cells,
             br.sealedBlockers(), othersLeft, structureLeft, structureZones, remaining, unbuilt, shortfall, fallback,
             zoneFallbacks);
+    }
+
+    private Set<Cell> lackingSpecials(Stock stock) {
+        boolean[] lacks = new boolean[table.costs.size()];
+        boolean any = false;
+        for (int c = 0; c < lacks.length; c++) {
+            lacks[c] = !stock.covers(ItemKey.exactOnly(table.costs.get(c)));
+            any |= lacks[c];
+        }
+        if (!any) return Set.of();
+        // what waits, over any number of others, on a block that is not coming: only those can be left out with it
+        BitSet lacking = new BitSet(table.size), waits = new BitSet(table.size);
+        int[] todo = new int[table.size];
+        int n = 0;
+        for (int r = 0; r < table.size; r++) {
+            if (!lacks[table.cost[r]] || !toPlace(r)) continue;
+            lacking.set(r);
+            todo[n++] = r;
+        }
+        if (n == 0) return Set.of();
+        while (n > 0) {
+            for (int r : table.waiting[todo[--n]]) {
+                if (lacking.get(r) || waits.get(r) || !toPlace(r)) continue;
+                waits.set(r);
+                todo[n++] = r;
+            }
+        }
+        // of those, what still has something else to hold on to stays, and what holds on to that
+        BitSet out = (BitSet) waits.clone();
+        out.or(lacking);
+        for (boolean more = true; more; ) {
+            more = false;
+            for (int r = waits.nextSetBit(0); r >= 0; r = waits.nextSetBit(r + 1)) {
+                if (!out.get(r) || !holdsOn(r, out)) continue;
+                out.clear(r);
+                more = true;
+            }
+        }
+        Set<Cell> cells = new TreeSet<>();
+        for (int r = out.nextSetBit(0); r >= 0; r = out.nextSetBit(r + 1)) cells.add(table.cell[r]);
+        return cells;
+    }
+
+    private boolean toPlace(int r) {
+        return board.verdictAt(table.index[r]) == Verdict.PLACE;
+    }
+
+    /** The row's support stands, or will without anything in {@code out}. */
+    private boolean holdsOn(int r, BitSet out) {
+        GivenUp.Support s = table.support[r];
+        return stays(table.first[r], s.first(), s.hangs(), out) || !s.hangs() && stays(table.second[r], s.second(), false, out);
+    }
+
+    private boolean stays(int row, Cell c, boolean assumed, BitSet out) {
+        if (row >= 0 && toPlace(row)) return !out.get(row);
+        return assumed || States.isSolid(board.world().state(c), board.facts());
     }
 
     private void seal(Set<Cell> now) {

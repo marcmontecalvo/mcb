@@ -72,7 +72,7 @@ class HouseTest {
         assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
     }
 
-    private static Path schematics() {
+    static Path schematics() {
         for (Path dir = Path.of("").toAbsolutePath(); dir != null; dir = dir.getParent()) {
             Path found = dir.resolve("tests/fixtures/schematics");
             if (Files.isDirectory(found)) return found;

@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.BitSet;
+import java.util.Set;
 
 /**
  * What the place rules read from the world, kept per row and read again only round the cells the board says have
@@ -34,6 +35,7 @@ final class LiveRows {
     int count;
 
     private final BitSet unsure = new BitSet();
+    private Set<Cell> leftOut = Set.of();
     private long seen = -1;
     private boolean reorder;
 
@@ -46,6 +48,16 @@ final class LiveRows {
         firstSolid = new boolean[table.size];
         secondSolid = new boolean[table.size];
         order = new int[table.size];
+    }
+
+    /** These cells are not to be placed, whatever the board says: they are no rows of the plan while they are named here. */
+    void leaveOut(Set<Cell> cells) {
+        if (cells.equals(leftOut)) return;
+        Set<Cell> before = leftOut;
+        leftOut = Set.copyOf(cells);
+        if (seen < 0) return; // every row is read at the first refresh
+        before.forEach(this::readAt);
+        leftOut.forEach(this::readAt);
     }
 
     /** Brings the rows up to the board's version. */
@@ -77,7 +89,7 @@ final class LiveRows {
 
     private void read(int r) {
         boolean was = present[r];
-        present[r] = board.verdictAt(table.index[r]) == Verdict.PLACE;
+        present[r] = board.verdictAt(table.index[r]) == Verdict.PLACE && !leftOut.contains(table.cell[r]);
         if (was != present[r]) reorder = true;
         if (!present[r]) {
             unsure.clear(r);

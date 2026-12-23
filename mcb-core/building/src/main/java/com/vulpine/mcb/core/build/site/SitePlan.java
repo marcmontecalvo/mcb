@@ -110,6 +110,40 @@ public record SitePlan(List<Cell> breaks, List<Cell> fills, List<Cell> unknown, 
         fillColumn(site, target, world, face, keep, col, breaks, fills, unknown, blocked);
     }
 
+    /** What the site holds that no job may touch, with the reason, and how many of its cells are not loaded. */
+    public record InTheWay(Map<Cell, String> cells, int unknown) {}
+
+    /**
+     * Looks for what makes the place the wrong one: above the ground and wherever the template has a cell, a protected
+     * cell, or a container that is not the template's own. {@code keep} is as for {@link #plan}.
+     */
+    public static InTheWay inTheWay(Site site, Template template, WorldView world, Set<Cell> protectedCells, Set<Cell> keep) {
+        Map<Cell, String> out = new LinkedHashMap<>();
+        int[] unknown = {0};
+        for (Column col : site.columns()) {
+            for (int y = site.topY(); y > site.groundY(); y--) {
+                look(new Cell(col.x(), y, col.z()), template, world, protectedCells, keep, out, unknown);
+            }
+        }
+        for (Cell c : template.cells().keySet()) {
+            if (c.y() <= site.groundY() || c.y() > site.topY()) look(c, template, world, protectedCells, keep, out, unknown);
+        }
+        return new InTheWay(Collections.unmodifiableMap(out), unknown[0]);
+    }
+
+    private static void look(Cell c, Template template, WorldView world, Set<Cell> protectedCells, Set<Cell> keep,
+                             Map<Cell, String> out, int[] unknown) {
+        if (template.cells().asIs(c)) return;
+        String ident = ident(world.state(c));
+        if (ident == null) {
+            unknown[0]++;
+            return;
+        }
+        String want = template.cells().get(c);
+        if (States.AIR.contains(ident) || keep.contains(c) || want != null && !want.isEmpty() && ident.equals(ident(want))) return;
+        if (protectedCells.contains(c) || mentions(ident, CONTAINERS)) out.put(c, "protected");
+    }
+
     /** True when {@code pos} is a site cell above ground (or a ground stump) that the site plan wants broken. */
     public static boolean needsBreak(Site site, Template template, WorldView world, Set<Cell> protectedCells,
                                      Set<Cell> keep, Cell pos) {

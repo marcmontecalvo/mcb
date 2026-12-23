@@ -16,6 +16,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from mclab import special_items
 from mclab.companion_body import BodyDied
 
 BUILD_OFFSET = (3, 0, 2)  # default build origin from the feet (dashboard dx/dz)
@@ -36,13 +37,15 @@ class JobSpec:
     fields; ``result(state, why, feet)`` is what a job that ended gives: the intent's
     result (``why`` None: it reached its aim) or a ``JobFailed`` saying why not.
     ``feet`` is the body's feet cell (None: unknown). ``spent(state)`` is what a job
-    that ended short of its aim had done (None: its kind doesn't say)."""
+    that ended short of its aim had done (None: its kind doesn't say). ``notice`` is
+    said in the game's chat when the job starts."""
 
     kind: str
     payload: dict
     telling: Callable[[dict], dict]
     result: Callable[[dict, str | None, tuple | None], dict]
     spent: Callable[[dict], dict] | None = None
+    notice: str | None = None
 
     @property
     def lasts(self) -> bool:
@@ -305,18 +308,35 @@ def _building(state: dict) -> dict:
     }
 
 
+def _in_the_way(name: str, rows: list[dict]) -> str:
+    """The end of a build whose site holds something it must not touch."""
+    named = [
+        f"{_short(row['block'])} at {row['cell'].replace(',', ' ')}"
+        for row in rows[:WAIT_CELLS]
+    ]
+    more = f" and {len(rows) - WAIT_CELLS} more" if len(rows) > WAIT_CELLS else ""
+    return (
+        f"I did not build the {name}: its area overlaps something I must not touch "
+        f"({', '.join(named)}{more})"
+    )
+
+
 def _built(name: str | None, origin: list[int] | None):
     """How a build says it ended. One gone on with after a restart was asked for by an
     earlier host: which template it is, and where, is not known (None)."""
 
     def result(state, why, feet):
         if why is None:
-            placed = {"placed": state.get("done", 0)}
-            return (
-                placed
-                if name is None
-                else {"template": name, "origin": origin, **placed}
-            )
+            done = {} if name is None else {"template": name, "origin": origin}
+            done["placed"] = state.get("done", 0)
+            left = special_items.missing(state)
+            if left:
+                done["left_for_you"] = special_items.listed(left)
+                done["special_left"] = state["special_left"]
+            return done
+        blocked = state.get("site_blocked") or []
+        if blocked and all(row["reason"] == "protected" for row in blocked):
+            raise JobFailed(_in_the_way(name or "house", blocked))
         short = state.get("shortfall") or {}
         lacks = ", ".join(f"{n} {_short(i)}" for i, n in sorted(short.items()))
         raise JobFailed(
@@ -345,7 +365,13 @@ def build(args: dict, feet) -> JobSpec:
         "rotation": args["rotation"],
         LASTS: True,
     }
-    return JobSpec("build", payload, _building, _built(name, origin))
+    special = special_items.needed(schematic)
+    notice = special and (
+        f"The {name} needs items I can't make: {special_items.listed(special)}. "
+        "Put them in a chest here or add them later; I build the rest"
+    )
+    told = _built(name, origin)
+    return JobSpec("build", payload, _building, told, notice=notice or None)
 
 
 def prepare(intent: str, args: dict, actor, feet) -> JobSpec:

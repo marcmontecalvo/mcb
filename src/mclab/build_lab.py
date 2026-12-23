@@ -77,8 +77,11 @@ def passed(phase: str, snapshot: dict) -> bool:
     if phase in STAGES:
         return STAGES[phase] in state.get("milestones", {})
     counts = state.get("counts", {})
-    return state.get("stop") == "done" and all(
-        counts.get(key) == 0 for key in ("wrong", "missing", "unknown")
+    # A block that takes a special item nobody has is left for the owner, not missed.
+    return (
+        state.get("stop") == "done"
+        and counts.get("wrong") == counts.get("unknown") == 0
+        and counts.get("missing") == counts.get("left_out", 0)
     )
 
 
@@ -212,6 +215,9 @@ def report(
             "unknown": counts.get("unknown"),
         },
         "shortfall": state.get("shortfall", {}),
+        "special_items": state.get("special_items", {}),
+        "special_left": state.get("special_left", []),
+        "site_blocked": state.get("site_blocked", []),
         "stall_reason": state.get("stall_reason"),
         "long_stops": [
             stop for run in runs.values() for stop in run["state"].get("long_stops", [])

@@ -379,6 +379,38 @@ def test_the_dome_without_its_hill_is_a_quarter_of_the_blocks():
 
 
 FIXTURES = "tests/fixtures/schematics"
+
+HOUSE_BUILD = "tests/fixtures/schematics/house-large.build.json"
+HOUSE_SWAPS = {
+    "minecraft:mossy_cobblestone": "minecraft:cobblestone",
+    "minecraft:mossy_stone_bricks": "minecraft:stone_bricks",
+}
+
+
+def test_the_large_house_is_its_litematic_with_the_woods_swapped():
+    """Spruce is built as birch and mossy stone as plain; everything else, down to
+    the books, the item frame and the paintings, is as drawn."""
+    with open(HOUSE_BUILD, encoding="utf-8") as f:
+        build = json.load(f)
+
+    def swapped(state):
+        name, bracket, props = state.partition("[")
+        name = HOUSE_SWAPS.get(name, name).replace("spruce", "birch")
+        return name + bracket + props
+
+    drawn = schematic.from_build_json(schematic.convert(HOUSE, knowledge=PACK))
+    built = schematic.from_build_json(build)
+    assert [built.palette[i] for i in built.cells] == [
+        swapped(drawn.palette[i]) for i in drawn.cells
+    ]
+    assert built.data == drawn.data
+    assert built.entities == drawn.entities
+    kinds = Counter(e["type"] for e in build["entities"])
+    assert kinds == {"minecraft:item_frame": 1, "minecraft:painting": 4}
+    for item, count in {"item_frame": 1, "painting": 4, "beef": 1}.items():
+        assert build["materials"][f"minecraft:{item}"] == count
+
+
 MANSION = "tests/fixtures/schematics/large-mansion-estate-3d0eda02.litematic"
 MANSION_BUILD = "tests/fixtures/schematics/mansion-large.build.json"
 PACK = "knowledge/26.3-446ec6bbd497"
