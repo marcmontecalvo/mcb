@@ -173,4 +173,6 @@ Recorded at commit `8d1704ae` (the last tree with the Python `mclab.arena.plan`,
 
 `lobby_rules.json.gz` was recorded at commit `5212d635` from the Python `mclab.arena_lobby`: seven written games and sixty random ones, 4,517 steps, each with the answer or refusal, what changed in the state and the matches launched. The generator is deleted with that module; `git show ea39359d:mcb-core/golden/generators/gen_arena_lobby_rules.py` has it. Loaded by `LobbyRulesGoldenTest`.
 
-Java matches every recorded case; the `arenas/*.json` files are now generated from the Java designs (`:arena:generateArenaPlans`), not from these goldens.
+`custom.json.gz` was recorded at commit `b1dd8e22` from the Python `mclab.arena_designer`: 136 filled-in arena forms with the plan or the refusal each got, and the form's options. Loaded by `CustomArenaTest`. 18 of its 91 plans were ones the validator refuses (dark floor cells, a gallery that saw no pad or spawn); Java mends those and matches the rest exactly.
+
+Java matches every other recorded case; the `arenas/*.json` files are now generated from the Java designs (`:arena:generateArenaPlans`), not from these goldens.

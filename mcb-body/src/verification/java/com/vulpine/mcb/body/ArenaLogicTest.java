@@ -630,6 +630,10 @@ public final class ArenaLogicTest {
         var placed = ArenaRequests.parseBuild(json("{\"design\":\"hall\",\"params\":{\"pillars_per_row\":2},\"at\":[0,64,0],\"name\":\"h2\"}"));
         check(placed.name().equals("h2") && Arrays.equals(placed.origin(), new int[] {0, 64, 0}), "a design at a cell, under another name");
         check(placed.plan().fills().size() != ArenaRequests.parseBuild(json("{\"design\":\"hall\"}")).plan().fills().size(), "params change the plan");
+        var pit = ArenaRequests.designPlan(ArenaRequests.parsePlan(json("{\"design\":\"custom\",\"params\":{\"name\":\"pit\",\"description\":\"Mine\"}}")));
+        check(pit.name().equals("pit") && pit.description().equals("Mine"), "a custom arena keeps its own name and description");
+        check(ArenaRequests.parseBuild(json("{\"design\":\"custom\",\"params\":{\"name\":\"pit\"}}")).name().equals("pit"), "a custom arena is built under its own name");
+        rejects(() -> ArenaRequests.parseBuild(json("{\"design\":\"custom\",\"params\":{\"name\":\"duel\"}}")), "bad_params", "a custom arena may not take a built-in name");
         for (String name : Designs.NAMES) check(ArenaRequests.parseBuild(json("{\"design\":\"" + name + "\"}")).plan().name().equals(name), name + " builds");
         rejects(() -> ArenaRequests.parseBuild(json("{\"design\":\"castle\"}")), "unknown_design", "an unknown design");
         rejects(() -> ArenaRequests.parseBuild(json("{\"design\":\"vault\",\"params\":{\"moat\":1}}")), "bad_params", "an unknown parameter");

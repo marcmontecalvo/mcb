@@ -629,21 +629,27 @@ def test_post_roster_needs_the_dashboards_token(dashboard):
     assert pr.roster_state()["players"] == []
 
 
-def test_post_arenas_designs_a_plan_and_refuses_a_bad_name(
+def test_post_arenas_saves_the_mods_plan_and_passes_on_its_refusal(
     dashboard, monkeypatch, tmp_path
 ):
-    from mclab import arena_designer
+    from mclab import arena_design_api
 
-    monkeypatch.setattr(arena_designer, "ARENAS", tmp_path)
+    class Mod:
+        def plan(self, design, params):
+            if params["name"] == "Bad Name":
+                raise arena_client.ArenaError("bad_params", "name must be lowercase")
+            plan = {"name": params["name"], "size": [40, 12, 28]}
+            return {"design": design, "plan": plan, "problems": []}
+
+    monkeypatch.setattr(arena_design_api, "ARENAS", tmp_path)
+    monkeypatch.setattr(arena_design_api, "default_client", Mod)
     http, token = dashboard
     status, body = call(http, token, "GET", "/api/arenas/design")
     assert status == 200 and "stone_bricks" in body["floors"]
-    real = arena_designer.create
-    monkeypatch.setattr(arena_designer, "create", lambda p: real(p, root=tmp_path))
     status, body = call(http, token, "POST", "/api/arenas", {"name": "dash_pit"})
     assert status == 200 and body["path"] == "arenas/dash_pit.json"
     assert (tmp_path / "dash_pit.json").exists()
     status, body = call(http, token, "POST", "/api/arenas", {"name": "dash_pit"})
     assert status == 400 and "already exists" in body["error"]
     status, body = call(http, token, "POST", "/api/arenas", {"name": "Bad Name"})
-    assert status == 400
+    assert status == 400 and body["error"] == "name must be lowercase"

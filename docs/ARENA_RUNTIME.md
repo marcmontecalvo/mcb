@@ -31,7 +31,8 @@ Where a plan comes from:
 
 - **A design.** `arena_build {design: "vault", params?, at?}` builds the plan `core.arena.design.Designs`
   generates (`vault`, `duel`, `hall`, `crossroads`, `crash_site`; `params` are the design's keyword
-  parameters, bad ones refuse with `bad_params`, an unknown design with `unknown_design`).
+  parameters, bad ones refuse with `bad_params`, an unknown design with `unknown_design`). The design
+  `custom` is laid out from the dashboard form's numbers; its `params` need a `name` ([ARENAS.md](ARENAS.md)).
   `arena_plan {design, params?}` returns the same plan and its validator problems without building
   anything (`mcplay arena plan` and the previews use it).
 - **A plan file.** `arena_build {plan: {...}, origin?, name?}` for experiments. Exactly one of `plan` and

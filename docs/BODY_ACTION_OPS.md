@@ -738,7 +738,8 @@ state:"building", cells, chunks, bounds}`; progress comes as `arena_build_progre
 `overlap`, `unknown_dimension`, `busy`.
 
 ### `arena_plan`
-`{design, params?}`. Builds the design's plan without placing anything. `arena_plan_done`: `{design, plan, problems}`
+`{design, params?}`. Builds the design's plan without placing anything. Design `custom` takes the arena form's
+`params`: `name`, and optionally `description`, `width`, `depth`, `height`, `per_team`, `mobs`, `cover`, `floor`, `wall`, `seed`. `arena_plan_done`: `{design, plan, problems}`
 (the plan's JSON with its `description`, and what the validator says; empty means usable). Failures:
 `unknown_design`, `bad_params`, `design_failed`.
 

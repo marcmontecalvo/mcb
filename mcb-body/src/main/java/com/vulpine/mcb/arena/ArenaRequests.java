@@ -148,10 +148,11 @@ public final class ArenaRequests {
         return new DesignRequest(design, params);
     }
 
-    /** The plan a design makes, with its one line description; a design that cannot be made is refused with its own reason. */
+    /** The plan a design makes, with its one line description (a custom arena brings its own); a design that cannot be made is refused with its own reason. */
     public static Plan designPlan(DesignRequest ask) {
         try {
-            return Designs.build(ask.design(), ask.params()).withDescription(Designs.description(ask.design()));
+            var plan = Designs.build(ask.design(), ask.params());
+            return plan.description() != null ? plan : plan.withDescription(Designs.description(ask.design()));
         } catch (DesignException error) {
             throw new ArenaFail(error.reason(), error.detail());
         }
