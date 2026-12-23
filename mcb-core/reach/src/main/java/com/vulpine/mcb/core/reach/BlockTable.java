@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.item.GamePack;
+import com.vulpine.mcb.core.tend.Lanterns;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
@@ -201,7 +202,7 @@ public final class BlockTable {
     /** Python build_plan._support_kind / _support_cell, as the face of the cell the support lies on. */
     private static Support support(BlockState s, Facts facts) {
         // the pack lists lanterns as unsupported; they hang from above or stand on a block
-        if (s.name().endsWith("lantern")) {
+        if (Lanterns.small(s.name())) {
             return "true".equals(s.property("hanging")) ? new Support(SupportKind.ABOVE, Face.UP) : new Support(SupportKind.BELOW, Face.DOWN);
         }
         Face facing = Face.of(s.property("facing"));

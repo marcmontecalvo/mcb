@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.reach;
 
+import com.vulpine.mcb.core.tend.Lanterns;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
@@ -86,7 +87,7 @@ final class Attach {
 
     private static boolean below(ReachWorld world, String support, String name) {
         BlockShapes shapes = world.shapes();
-        if (name.endsWith("torch") || name.endsWith("candle") || name.endsWith("lantern")) {
+        if (name.endsWith("torch") || name.endsWith("candle") || Lanterns.small(name)) {
             return shapes.sturdy(support, Face.UP, BlockShapes.Support.CENTER);
         }
         if (name.endsWith("carpet")) return !BlockState.isAir(support); // CarpetBlock: any block under it

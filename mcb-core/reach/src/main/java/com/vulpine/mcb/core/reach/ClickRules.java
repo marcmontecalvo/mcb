@@ -120,7 +120,7 @@ final class ClickRules {
 
     /** The one face a click has to land on for a block that hangs or stands on what is clicked; null for any other block. */
     private static Face held(BlockState state, String name) {
-        if (name.endsWith("wall_torch")) return Face.of(state.property("facing"));
+        if (name.endsWith("wall_torch") || name.endsWith("_wall_fan")) return Face.of(state.property("facing"));
         if (name.equals("torch") || name.endsWith("_torch")) return Face.UP;
         if (!name.endsWith("_button") && !name.equals("lever") && !name.equals("grindstone")) return null;
         String on = state.property("face");
@@ -133,7 +133,7 @@ final class ClickRules {
 
     private static boolean facesClickedSide(String name) {
         return name.equals("end_rod") || name.equals("lightning_rod") || name.endsWith("amethyst_cluster") || name.endsWith("amethyst_bud")
-            || name.endsWith("_wall_sign") || name.endsWith("_wall_banner");
+            || name.endsWith("_wall_sign") || name.endsWith("_wall_banner") || name.endsWith("shulker_box");
     }
 
     /** A vine or a lichen hangs on the block that was clicked. */

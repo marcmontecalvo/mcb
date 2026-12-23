@@ -97,6 +97,55 @@ class CrewTest {
         return ticks;
     }
 
+    /** Nothing but ground is near it: no flight comes past. */
+    @Test
+    void aRoomDeepInTheGroundIsFound() {
+        world.fill(Box.of(new Cell(-16, 0, -16), new Cell(64, 40, 64)), STONE);
+        want(Box.of(new Cell(20, 14, 20), new Cell(21, 15, 21)), "minecraft:air");
+        targets.put(new Cell(63, 41, 20), STONE);
+        for (int i = 0; i < 2; i++) crew.add(sim.addBody("bot" + i, new Cell(-4, 41, 2 * i), Map.of()).creative(true));
+        start();
+        run(4_000);
+        assertBuilt();
+        assertEquals(STONE, world.state(new Cell(20, 30, 20)));
+    }
+
+    /** One body to a plot left the others with nothing to do while it built the last one alone. */
+    @Test
+    void theLastPlotIsShared() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(12, 12, 12)), STONE);
+        targets.put(new Cell(60, 1, 5), STONE);
+        world.fill(Box.of(new Cell(41, 0, 0), new Cell(64, 0, 40)), "minecraft:dirt");
+        crew(4);
+        start();
+        run(4_000);
+        assertBuilt();
+        for (int i = 0; i < 4; i++) {
+            String id = "bot" + i;
+            assertTrue(placedBy(id) > 250, () -> id + " placed " + placedBy(id));
+        }
+    }
+
+    /** The way in is dug once: closing it after every block took a dig for each. */
+    @Test
+    void aBuriedRoomIsHollowedInOneVisit() {
+        Box room = Box.of(new Cell(20, 2, 20), new Cell(24, 3, 23));
+        world.fill(Box.of(new Cell(14, 1, 14), new Cell(30, 9, 30)), STONE);
+        want(room, "minecraft:air");
+        targets.put(new Cell(22, 2, 21), "minecraft:torch");
+        targets.put(new Cell(60, 1, 20), STONE); // a wide site
+        world.fill(Box.of(new Cell(41, 0, 0), new Cell(64, 0, 40)), "minecraft:dirt");
+        crew(2);
+        start();
+        run(3_000);
+        assertBuilt();
+        assertEquals(STONE, world.state(new Cell(22, 5, 21)));
+        @SuppressWarnings("unchecked")
+        int broken = ((Map<String, Map<String, Object>>) job.snapshot().get("bodies")).values().stream()
+                .mapToInt(b -> (int) b.get("broken")).sum();
+        assertTrue(broken < 40 + 30, () -> "broke " + broken + " blocks for a room of 40");
+    }
+
     @Test
     void oneBodyIsTheMeasure() {
         assertTrue(solidBlock(1) < 2_200);
@@ -161,7 +210,7 @@ class CrewTest {
         start();
         run(2_000);
         assertBuilt();
-        Exits exits = new Exits(new Air(sim.reachWorld()), job.watchBox());
+        Spaces exits = new Spaces(new Air(sim.reachWorld()), job.watchBox());
         crew.forEach(body -> assertTrue(exits.open(body.feet())));
     }
 

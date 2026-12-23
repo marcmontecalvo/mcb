@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.creative;
 
 import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ShapeTable;
 import com.vulpine.mcb.core.sim.SimBody;
@@ -14,6 +15,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -24,19 +26,21 @@ import java.util.TreeMap;
  * How fast crews of different sizes build a large plan, and what each tick costs. Not a test: run it with
  * {@code :creative:crewBench -Pplan=<file> -Pcrews=1,2,5,10 -Pticks=3000}. {@code -Pleft=<file>} starts with all built
  * but the cells listed there, and is written with what is left when the file is not there yet: so the end of a long
- * build can be looked at by itself.
+ * build can be looked at by itself. {@code -Dbench.out=<file>} writes what is left at the end to another file, and every 10,000 ticks.
  */
 final class CrewBench {
     private CrewBench() {
     }
 
     public static void main(String[] args) {
-        Map<Cell, String> targets = Template.load(Path.of(args[0]), new Cell(0, 64, 0)).cells();
+        int floor = 64;
+        Template template = Template.load(Path.of(args[0]), new Cell(0, floor - Integer.getInteger("bench.ground", 0), 0));
+        Map<Cell, String> targets = template.cells();
         System.out.println("BENCH cells " + targets.size());
         Thread bench = Thread.currentThread();
         Map<String, Integer> hot = new java.util.concurrent.ConcurrentHashMap<>();
         Thread sampler = Thread.ofPlatform().daemon().start(() -> sample(bench, hot));
-        Arrays.stream(args[1].split(",")).parallel().map(n -> run(targets, Integer.parseInt(n), Integer.parseInt(args[2]),
+        Arrays.stream(args[1].split(",")).parallel().map(n -> run(targets, template.data(), Integer.parseInt(n), Integer.parseInt(args[2]),
                 args.length > 3 ? Path.of(args[3]) : null))
                 .forEach(System.out::println);
         sampler.interrupt();
@@ -82,8 +86,34 @@ final class CrewBench {
         }
     }
 
+    private static void save(Path file, Map<String, Object> progress) {
+        try (var out = new java.io.ObjectOutputStream(Files.newOutputStream(file))) {
+            out.writeObject(new HashMap<>(progress));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
+
     @SuppressWarnings("unchecked")
-    private static String run(Map<Cell, String> targets, int bodies, int limit, Path left) {
+    private static Map<String, Object> load(Path file) {
+        if (!Files.exists(file)) {
+            return null;
+        }
+        try (var in = new java.io.ObjectInputStream(Files.newInputStream(file))) {
+            return (Map<String, Object>) in.readObject();
+        } catch (IOException | ClassNotFoundException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static void keep(Path out, Map<Cell, String> targets, SimWorld world, CreativeBuildJob job) {
+        write(out, Halves.mend(targets).entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey())))
+                .map(e -> name(e.getKey()) + " " + world.state(e.getKey())).toList());
+        job.saved().ifPresent(saved -> save(Path.of(out + ".done"), saved.progress()));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String run(Map<Cell, String> targets, Map<Cell, CellData> data, int bodies, int limit, Path left) {
         SimWorld world = SimWorld.sparse().rest(c -> c.y() < 63 ? "minecraft:dirt"
                 : c.y() == 63 ? "minecraft:grass_block[snowy=false]" : "minecraft:air");
         Simulation sim = new Simulation(world);
@@ -91,31 +121,59 @@ final class CrewBench {
         for (int i = 0; i < bodies; i++) {
             crew.add(sim.addBody("bot" + i, new Cell(-4, 64, 2 * i), Map.of()).creative(true));
         }
+        sim.hub().onError((failed, where, error) -> {
+            System.out.println("ERROR in " + where);
+            error.printStackTrace(System.out);
+        });
+        Map<String, Object> done = null;
         if (left != null && Files.exists(left)) {
-            Set<String> missing = new HashSet<>(read(left));
-            Halves.mend(targets).forEach((cell, state) -> {
-                if (!missing.contains(name(cell))) {
-                    world.set(cell, state);
-                }
-            });
+            Map<Cell, String> other = new HashMap<>();
+            for (String line : read(left)) {
+                String[] at = line.split(" ")[0].split(",");
+                other.put(new Cell(Integer.parseInt(at[0]), Integer.parseInt(at[1]), Integer.parseInt(at[2])),
+                        line.contains(" ") ? line.split(" ")[1] : "minecraft:air");
+            }
+            Halves.mend(targets).forEach((cell, state) -> world.set(cell, other.getOrDefault(cell, state)));
+            done = load(Path.of(left + ".done"));
         }
-        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, Map.of(), world.entities());
+        CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, data, world.entities())
+                .within(Integer.getInteger("bench.slice", 20) * 1_000_000L);
+        if (done != null) {
+            job.goOn(done);
+        }
         world.listen(job.changes());
         sim.start(job);
+        Path out = System.getProperty("bench.out") != null ? Path.of(System.getProperty("bench.out")) : left;
         long[] took = new long[limit];
         Map<String, Integer> doing = new TreeMap<>();
         int ticks = 0;
+        int moved = 0;
+        Object last = null;
         for (; ticks < limit && !job.status().terminal(); ticks++) {
             long began = System.nanoTime();
             sim.step();
             took[ticks] = System.nanoTime() - began;
             CrewTest.apart(crew);
+            if (Boolean.getBoolean("bench.one") && ticks % 5 == 0) {
+                System.out.println("ONE " + ticks + " " + crew.get(3).pose().cell() + " " + ((Map<?, ?>) job.snapshot().get("bodies")).get("bot3") + " " + job.focusOf("bot3"));
+            }
             if (Boolean.getBoolean("bench.bodies") && ticks % 100 == 0) {
                 System.out.println("AT " + ticks + " " + job.snapshot());
             }
+            if (ticks % 10_000 == 9_999 && out != null && !out.equals(left)) {
+                keep(out, targets, world, job);
+            }
+            Object right = job.snapshot().get("done");
+            moved = right.equals(last) ? moved : ticks;
+            last = right;
+            if (ticks - moved >= 1500 && ticks - moved < 1600 && ticks % 5 == 0) {
+                System.out.println("STILL " + ticks + " " + crew.stream().map(b -> b.id() + " " + b.pose().cell() + " "
+                        + job.focusOf(b.id())).toList());
+            }
             if (ticks % 1000 == 0) {
                 Map<String, Object> now = job.snapshot();
-                System.out.println("x" + bodies + " " + ticks + " done " + now.get("done") + " pending " + now.get("pending") + " " + doing);
+                System.out.println("x" + bodies + " " + ticks + " done " + now.get("done") + " pending " + now.get("pending") + " " + doing
+                        + " " + job.waits());
                 doing.clear();
             }
             if (ticks % 20 == 0) {
@@ -123,13 +181,16 @@ final class CrewBench {
                         .forEach(b -> doing.merge(b.get("state").toString().split(" ")[0], 1, Integer::sum));
             }
         }
-        if (left != null && !Files.exists(left)) {
-            write(left, Halves.mend(targets).entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey())))
-                    .map(e -> name(e.getKey())).toList());
+        if (out != null && !(out.equals(left) && Files.exists(left))) {
+            keep(out, targets, world, job);
         }
         Halves.mend(targets).entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey()))).limit(40)
                 .forEach(e -> System.out.println("LEFT " + name(e.getKey()) + " " + e.getValue() + " has " + world.state(e.getKey())
                         + " " + ((Map<?, ?>) job.snapshot().get("failed")).get(name(e.getKey()))));
+        System.out.println("WAITS " + job.waits());
+        System.out.println("GIVEN UP " + job.snapshot().get("failed"));
+        System.out.println("WORST ticks " + java.util.stream.IntStream.range(0, ticks).boxed()
+                .sorted(java.util.Comparator.comparingLong(i -> -took[i])).limit(8).toList());
         long[] sorted = Arrays.copyOfRange(took, Math.min(20, ticks), ticks);
         Arrays.sort(sorted);
         Map<String, Object> end = job.snapshot();

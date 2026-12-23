@@ -468,13 +468,16 @@ def leave_ground(schem: Schematic, flags: str) -> Schematic:
     to grow on."""
     layer = schem.size[0] * schem.size[2]
     held = {*schem.data, *(e["cell"] for e in schem.entities)}
-    held |= {t["cell"] - layer for t in schem.trees}
+    trees = tuple(t for t in schem.trees if flags[t["cell"]] == "0")
+    held |= {t["cell"] - layer for t in trees}
     void = len(schem.palette)
     cells = tuple(
         void if f == "1" and i not in held else c
         for i, (c, f) in enumerate(zip(schem.cells, flags, strict=True))
     )
-    return replace(schem, palette=(*schem.palette, terrain.VOID), cells=cells)
+    return replace(
+        schem, palette=(*schem.palette, terrain.VOID), cells=cells, trees=trees
+    )
 
 
 def convert(
