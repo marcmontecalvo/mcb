@@ -1592,6 +1592,8 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   uninterrupted one; `verifyServerProjects` and `verifyLastingJobs` cover the files and the waiting.
 - **Live.** `scripts/check-build-resume.py`, 12 of 12 (`results/companion/20261223T161105038193Z`): `small-house` in survival and in
   creative, a stop about a third in and a killed server past half way. Both ended complete with nothing temporary standing.
+- **Through a companion.** The same house ordered over the control API: the server stopped at 34 of 84, the host took the build up
+  again when the bot was back, and it ended complete (one run, December 23).
 - **Found live.** A bot always came back in survival mode, which ended its creative build. With `keep_state` it now keeps creative.
-- **Not run live.** A crew of several bots over a restart, a build with chests to fetch from, a companion host's own restart, and
+- **Not run live.** A crew of several bots over a restart, a build with chests to fetch from, and
   anything the size of the mansion.
