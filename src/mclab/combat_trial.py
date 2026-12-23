@@ -563,7 +563,9 @@ def parse_arena(text: str) -> tuple[int, int, int]:
 
 
 def locate(client) -> tuple[int, int, int] | None:
-    """The block the bot stands in (the default arena), or None when unknown."""
+    """The block the bot stands in (the default arena), or None when unknown. A bot the
+    last dragon fight left in the End goes back to the overworld first."""
+    client.trial({"scene": "none"})
     where = _position(client)
     return None if where is None else tuple(math.floor(v) for v in where)
 

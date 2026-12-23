@@ -644,6 +644,25 @@ def test_the_arena_is_the_bots_position_when_none_is_named():
     assert ct.locate(FakeClient(clock)) is None
 
 
+def test_a_bot_left_in_the_end_goes_home_before_its_spot_becomes_the_arena():
+    """The last dragon fight leaves the bot on the End island. "scene none" takes it
+    back to the overworld, so an End position is no arena: every later repeat would
+    walk to those numbers in the wrong world."""
+
+    class LeftInTheEnd(FakeClient):
+        def call(self, intent, args=None, key=None, source="mcp"):
+            home = {"scene": "none"} in self.trials
+            self.statuses = [
+                _status(position=[1024.5, -60.0, 1029.5] if home else [13, 65, -4])
+            ]
+            return super().call(intent, args, key, source)
+
+    client = LeftInTheEnd(FakeClock())
+
+    assert ct.locate(client) == (1024, -60, 1029)
+    assert client.trials == [{"scene": "none"}]
+
+
 def test_an_operator_names_the_arena_as_three_whole_numbers():
     assert ct.parse_arena("12,64,-3") == (12, 64, -3)
     assert ct.parse_arena(" 12, 64 ,-3 ") == (12, 64, -3)
