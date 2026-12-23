@@ -64,4 +64,4 @@ Mobs do not affect route choice today. `RoutePlanner` has terms for nearby hazar
 - Launches, 3-block gaps and water-bucket landings: [marcmontecalvo/mcb#118](https://github.com/marcmontecalvo/mcb/issues/118).
 - Iron doors: [marcmontecalvo/mcb#113](https://github.com/marcmontecalvo/mcb/issues/113).
 - Teleport edges such as Waystones, and a chunk-level check that a far goal is reachable.
-- Open movement faults: [#90](https://github.com/marcmontecalvo/mcb/issues/90), [#89](https://github.com/marcmontecalvo/mcb/issues/89), [#54](https://github.com/marcmontecalvo/mcb/issues/54).
+- Open movement faults: [#90](https://github.com/marcmontecalvo/mcb/issues/90). The follow course on a real server: [#81](https://github.com/marcmontecalvo/mcb/issues/81).

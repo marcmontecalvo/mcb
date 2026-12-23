@@ -21,13 +21,10 @@ Issues live at `https://github.com/marcmontecalvo/mcb/issues/<number>`.
 
 | Next | Issue |
 |---|---|
-| Finish the build unit: scripted-human scenarios, the rest of the materials ledger, the three-body target (about a third of the one-body time, under half at worst) | [#71](https://github.com/marcmontecalvo/mcb/issues/71) |
-| Large-house speed: compound drop pickups, fewer replans at water edges, direct hand-off between bodies and fuller chest visits. Best three-body run so far 666 s (11:06, Dec 19) against a target of 726 s, but runs on one commit spread widely, so it takes several samples | [#15](https://github.com/marcmontecalvo/mcb/issues/15) |
-| Several bodies and a person on one build: disturbance runs, claims read out in chat, four bodies and a person, build orders for the captain | [#78](https://github.com/marcmontecalvo/mcb/issues/78), [#76](https://github.com/marcmontecalvo/mcb/issues/76) |
-| Three bodies slower than expected on the benches | [#58](https://github.com/marcmontecalvo/mcb/issues/58) |
+| Large-house speed: three bodies take about 44% of the one-body time (613 s against 1,402 s, best 584 s), and the goal is a third. Most of it is walking between stands. Ideas: compound drop pickups, fewer replans at water edges, direct hand-off between bodies and fuller chest visits. Runs vary widely, so it takes several samples | [#58](https://github.com/marcmontecalvo/mcb/issues/58) |
+| Several bodies and a person on one build: scripted-human and disturbance runs, claims and progress told in chat, four bodies and a person, build orders for the captain | [#78](https://github.com/marcmontecalvo/mcb/issues/78) |
 | A shut-in body's break-out gaps | [#67](https://github.com/marcmontecalvo/mcb/issues/67) |
 | Dirt and cobble pillar towers have no building-level tests | [#96](https://github.com/marcmontecalvo/mcb/issues/96) |
-| Record the small house again without staging | [#93](https://github.com/marcmontecalvo/mcb/issues/93) |
 | A base chest cluster with capacity, and a table of resource sightings | [#80](https://github.com/marcmontecalvo/mcb/issues/80) |
 
 **Next body-agenda slices** ([design](design/BODY_AGENDA_2026-12-18.md)): meals, pickups, and the
@@ -78,7 +75,7 @@ others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114); tested 
 | Work pool steps 8, 8b and 9, and vein sharing by several bodies live | [#65](https://github.com/marcmontecalvo/mcb/issues/65) |
 | Worn tools: barred tools in walk edits, replacement before the job is done, the left-over sum | [#66](https://github.com/marcmontecalvo/mcb/issues/66) |
 | A starving body harvests crops (it already looks for game round home) | [#63](https://github.com/marcmontecalvo/mcb/issues/63) |
-| Iron underground: the failing descent, mining at ore depth, legs that reach the ore | [#79](https://github.com/marcmontecalvo/mcb/issues/79) |
+| Dirt taken from open sides instead of pitting flat ground; iron looked for at ore depth, with strip legs | [#65](https://github.com/marcmontecalvo/mcb/issues/65) |
 
 ## Navigation and movement
 
@@ -86,8 +83,7 @@ others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114); tested 
 |---|---|
 | Launches, 3-gaps and water clutches as route edges, then chains; needs the movement measurements in [MOVEMENT_MEASUREMENTS.md](MOVEMENT_MEASUREMENTS.md) | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
 | Known open faults: a chain that once failed `no_spot` live and not offline, `hill_water` without an air check, a reach goal that ignores the caller's distance, two reach requests | [#90](https://github.com/marcmontecalvo/mcb/issues/90) |
-| Follow course on a real server (the simulated one is done) | [#89](https://github.com/marcmontecalvo/mcb/issues/89) |
-| Older planner, walk and report items, ported when touched | [#54](https://github.com/marcmontecalvo/mcb/issues/54) |
+| Older planner, walk and report items, ported when touched | [#90](https://github.com/marcmontecalvo/mcb/issues/90) |
 
 One copy of the step and gap motors: the mod's `StepMotor` and `GapMotor` use Minecraft types, and
 `sim.motor` repeats their rules in plain Java. Move them into `route` on pure types behind a port
@@ -107,8 +103,7 @@ edges after wading became a walk.
 | Remaining combat abilities ([design](design/COMBAT_ABILITIES_2026-12-18.md)): the glide boost while chasing, wind jumps in routes | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
 | Enchantments not priced yet: Quick Charge and the other crossbow ones, Punch, Knockback, Infinity, Channeling, Thorns, Respiration, Aqua Affinity | |
 | Night and shelter: the ordered attack check, the raid ladder up to a full wave | [#82](https://github.com/marcmontecalvo/mcb/issues/82) |
-| Arena: a 2v2 with a person on each side | [#86](https://github.com/marcmontecalvo/mcb/issues/86) |
-| Several bodies live | [#87](https://github.com/marcmontecalvo/mcb/issues/87) |
+| Arena: a 2v2 with a person on each side, a look at the team skins in game | [#86](https://github.com/marcmontecalvo/mcb/issues/86) |
 
 Backlog: the arena's team coordinator has no model to talk to, since its model gateway refuses
 connections ([#126](https://github.com/marcmontecalvo/mcb/issues/126)). Bots fight without it.
@@ -119,8 +114,8 @@ Later: a kite for a lone spear against a group, and the bow after a spear charge
 
 | Next | Issue |
 |---|---|
-| Live checks with a player in the world (follow, "come here", recovery after `/kill`, stop with the model unreachable); wire `/mcb goto` | [#81](https://github.com/marcmontecalvo/mcb/issues/81) |
-| Delete what is left of the Python once each Java unit is qualified live | [#77](https://github.com/marcmontecalvo/mcb/issues/77), [#75](https://github.com/marcmontecalvo/mcb/issues/75) |
+| Live checks with a player in the world (follow, "come here", recovery after `/kill`, stop with the model unreachable), and the longer follow course on a real server | [#81](https://github.com/marcmontecalvo/mcb/issues/81) |
+| Delete what is left of the Python once each Java unit is qualified live | [#77](https://github.com/marcmontecalvo/mcb/issues/77) |
 | Voice from the web page | [#85](https://github.com/marcmontecalvo/mcb/issues/85), later |
 
 Later: long projects over several sessions, picking up dropped items after a death, and a table of
