@@ -42,6 +42,13 @@ public final class FlyPath {
      * the number of cells still to go.
      */
     public static Optional<List<Cell>> find(Air air, Vec from, Predicate<Cell> goal, ToDoubleFunction<Cell> left) {
+        return search(air, from, goal, left, MAX_CELLS).path();
+    }
+
+    /** {@code capped}: the search stopped at its limit, so no path does not mean there is none. */
+    record Search(Optional<List<Cell>> path, boolean capped, Set<Cell> seen) {}
+
+    static Search search(Air air, Vec from, Predicate<Cell> goal, ToDoubleFunction<Cell> left, int limit) {
         Map<Cell, Double> best = new HashMap<>();
         Map<Cell, Cell> previous = new HashMap<>();
         Set<Cell> closed = new HashSet<>();
@@ -52,11 +59,11 @@ public final class FlyPath {
             best.put(start, cost);
             open.add(new Node(start, cost, cost + left.applyAsDouble(start), order++));
         }
-        while (!open.isEmpty() && closed.size() < MAX_CELLS) {
+        while (!open.isEmpty() && closed.size() < limit) {
             Node node = open.poll();
             Cell at = node.cell();
             if (!closed.add(at)) continue;
-            if (goal.test(at)) return Optional.of(trace(previous, at));
+            if (goal.test(at)) return new Search(Optional.of(trace(previous, at)), false, closed);
             for (int[] step : STEPS) {
                 Cell next = at.offset(step[0], step[1], step[2]);
                 double cost = node.cost() + 1;
@@ -67,7 +74,7 @@ public final class FlyPath {
                 open.add(new Node(next, cost, cost + left.applyAsDouble(next), order++));
             }
         }
-        return Optional.empty();
+        return new Search(Optional.empty(), !open.isEmpty(), closed);
     }
 
     /** The cells round the body it can move straight into: it may be off centre or on half a block. */
