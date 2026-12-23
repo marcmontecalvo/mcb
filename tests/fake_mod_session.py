@@ -72,6 +72,8 @@ class FakeSession:
         self.jobs: list[FakeJob] = []
         self.refuse: dict[str, Exception] = {}  # job kind -> why the mod refuses it
         self.outcomes: dict = {}  # job kind -> fn(snapshot) -> result, or raises
+        self.spent: dict = {}  # job kind -> fn(state) -> what a job cut short had done
+        self.snapshot_error = None
         self.lost: set[str] = set()  # mod ids the mod has no record of
         self.auto_end = False  # every job is done as soon as it starts
         self.body_state = "ready"
@@ -101,7 +103,8 @@ class FakeSession:
 
     # --- the mod's job queue ---------------------------------------------------------
     def prepare(self, intent, args, actor):
-        return JobSpec(intent, {"args": args}, _telling, lambda *_: {})
+        spent = self.spent.get(intent)
+        return JobSpec(intent, {"args": args}, _telling, lambda *_: {}, spent)
 
     def start_job(self, java_id, spec, when):
         with self.lock:
@@ -125,6 +128,8 @@ class FakeSession:
                     return
 
     def job_snapshot(self, java_id):
+        if self.snapshot_error is not None:
+            raise self.snapshot_error
         with self.lock:
             for job in self.jobs:
                 if job.java_id == java_id and java_id not in self.lost:

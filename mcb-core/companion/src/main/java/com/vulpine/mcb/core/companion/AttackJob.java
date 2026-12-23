@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.companion;
 
 import com.vulpine.mcb.body.WindLift;
+import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.FightOrder;
@@ -12,6 +13,7 @@ import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.combat.BossPlan;
+import com.vulpine.mcb.core.combat.CrystalCage;
 import com.vulpine.mcb.core.combat.Burrow;
 import com.vulpine.mcb.core.combat.DefensePolicy;
 import com.vulpine.mcb.core.combat.Directive;
@@ -44,15 +46,19 @@ import com.vulpine.mcb.core.job.JobFactory;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.world.Players;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -98,6 +104,9 @@ public final class AttackJob implements Job {
     static final int WALK_RADIUS = 6;
     static final int RETRY_WALK_RADIUS = 2;
     static final int WAIT_TICKS = 20;
+    private static final String THE_END = "minecraft:the_end";
+    /** After a walk back to the island's middle, the next one is this much later: one that found no way is not asked again at once. */
+    private static final int MIDDLE_RETRY_TICKS = 200;
     /** An arena walk that has not arrived by now is cancelled (4 s). */
     static final int ARENA_WALK_TICKS = 80;
     static final int DEFEND_WAIT_TICKS = 10;
@@ -110,8 +119,6 @@ public final class AttackJob implements Job {
     static final double FLANK_OFFSET = 5.0;
     /** How far the body sees entities (its sensor). */
     static final double SENSE_RADIUS = 8;
-    /** A planned boss fight sees as far as the fight reaches: a wither is held 10+ blocks off while it builds. */
-    static final double BOSS_SENSE_RADIUS = FIGHT_RADIUS_MAX;
     /** A roster person this close to an entity of no body is that entity. */
     static final double NAME_RADIUS = 1.5;
     static final String STEP = "job_step";
@@ -120,7 +127,7 @@ public final class AttackJob implements Job {
     /** What the planner knows of blocks, shared by every fight. */
     private static final Burrow.Knowledge KNOWLEDGE = Burrow.Knowledge.vanilla();
 
-    private enum Pending { USE, WALK, FIGHT, HOP }
+    private enum Pending { USE, WALK, FIGHT, HOP, CLIMB, DIG }
 
     private final String id;
     private final JobContext context;
@@ -147,6 +154,32 @@ public final class AttackJob implements Job {
     private long bossRecoveringSince = -1;
     /** A boss fight pauses to heal at most this long; a body that cannot heal in that time ends the job low on health. */
     private static final int BOSS_RECOVER_TICKS = 2400;
+    /** Failed fights per end crystal: one at CRYSTAL_TRIES (killed, or behind bars no arrow passes) is left alone. */
+    private final Map<String, Integer> crystalTries = new HashMap<>();
+    private static final int CRYSTAL_TRIES = 2;
+    /** End crystals no arrow had a clear way to, and those whose stand was walked to (once each). */
+    private final Set<String> crystalsHidden = new HashSet<>();
+    private final Set<String> crystalStands = new HashSet<>();
+    private long noMiddleUntil;
+    /** End crystals the body stood in the blast of and walked away from (once each). */
+    private final Set<String> crystalsCleared = new HashSet<>();
+    /** End crystals behind iron bars, by uuid, kept once seen: a cage with one side broken open is still climbed down from. */
+    private final Map<String, Caged> cages = new HashMap<>();
+    /** The cage being climbed to or dug into, while that action runs. */
+    private Caged caged;
+    /** Climbs and bars that failed before a caged crystal is left alone. */
+    private static final int CAGE_TRIES = 2;
+    /** Climbs to one cage in all, those a hit knocked the body off again included. */
+    private static final int CAGE_CLIMBS = 4;
+    /** The share of full health that is enough for any climb: with poor boots no health outlives the fall for certain. */
+    private static final double CLIMB_FULL = 0.9;
+    /** How often a walk to a perched dragon looks whether it still sits there. */
+    private static final int PERCH_LOOK_TICKS = 5;
+    /** The health lost on that walk that ends it, so the body heals or backs off instead of walking on. */
+    private static final double PERCH_WALK_HURT = 4;
+    private boolean perchWalk;
+    private double perchWalkHealth;
+    private static final String IRON_BARS = "minecraft:iron_bars";
     /** A recovering body rejoins a boss fight once it is back to this fraction of its health. */
     private static final double BOSS_REJOIN = 0.75;
 
@@ -189,6 +222,19 @@ public final class AttackJob implements Job {
 
     /** What the fight in flight is, for what is done with its report. */
     private record Plan(Victim found, String weapon, FightOrder order, double distance, int floor, int base, String style) {}
+
+    /** A caged crystal: where its climb began, and what went wrong so far. */
+    private static final class Caged {
+        final CrystalCage cage;
+        final double groundY;
+        int failed;
+        int climbs;
+
+        Caged(CrystalCage cage, double groundY) {
+            this.cage = cage;
+            this.groundY = groundY;
+        }
+    }
 
     private AttackJob(JobRequest request, JobContext context, Players players, TeamBook team, Arenas arenas,
             Supplier<List<Person>> roster, ItemFacts facts, Function<String, DefensePolicy> policy) {
@@ -270,7 +316,7 @@ public final class AttackJob implements Job {
      * The body died; the leave follows. What it was doing has failed with the death, so that end is told first (a fight's
      * step, a heal's step), and then the death itself as a {@code died} step: what killed it ({@code killed_by}, null when
      * nothing is known) and what it was {@code during} ({@code fight}, {@code drink}, {@code throw}, {@code eat},
-     * {@code walk}, or {@code wait} with nothing in hand). A fight step that already names the killer tells the death on
+     * {@code walk}, {@code climb}, {@code dig}, or {@code wait} with nothing in hand). A fight step that already names the killer tells the death on
      * its own.
      */
     @Override
@@ -296,7 +342,7 @@ public final class AttackJob implements Job {
                     String named = recordFightStep(was, done).details().killedBy();
                     told = named != null && !named.isEmpty();
                 }
-                case WALK, HOP -> { }
+                case WALK, HOP, CLIMB, DIG -> { }
             }
         }
         if (!told) {
@@ -328,6 +374,7 @@ public final class AttackJob implements Job {
         pending = null;
         kind = null;
         fight = null;
+        caged = null;
         wallCancelled = false;
         waitingStage = false;
         waitUntil = 0;
@@ -384,6 +431,9 @@ public final class AttackJob implements Job {
         if (pending != null) {
             if (!pending.status().terminal()) {
                 if (kind == Pending.WALK && arena != null && !wallCancelled && tick - pendingSince >= ARENA_WALK_TICKS) {
+                    wallCancelled = true;
+                    body.cancel();
+                } else if (kind == Pending.WALK && perchWalk && !wallCancelled && perchLost()) {
                     wallCancelled = true;
                     body.cancel();
                 }
@@ -555,7 +605,9 @@ public final class AttackJob implements Job {
         if (TargetPicker.PLAYER.equals(found.type()) && found.uuid() != null && !kiting) {
             kiting = kiting(found, here, inventory, named != null);
         }
-        Tactics.Plan plan = plan(found, named, inventory, kiting, scene);
+        Entity live = entity(seen, found.uuid());
+        boolean perched = live != null && live.has(Entity.PERCHED);
+        Tactics.Plan plan = plan(found, named, inventory, kiting, scene, perched);
         if (plan == null) return;
         double distance = here.dist(found.at());
         stage = "attacking";
@@ -574,12 +626,24 @@ public final class AttackJob implements Job {
                 return;
             }
         }
-        if (distance > CHASE_DISTANCE || (arena == null && !found.seen())) {
+        boolean stands = boss && BossPlan.standsGround(found.type(), perched);
+        if ((stands || (boss && BossPlan.standsGround(found.type()) && atCage(seen, pose))) && snipeCrystal(seen, here, inventory, floor, base, directive, anchor, leash)) return;
+        if (stands && backToTheMiddle(here)) return;
+        if (stands && !BossPlan.inRange(found.type(), distance)) {
+            detail = "waiting for the " + label + " to come in range, " + String.format(Locale.ROOT, "%.0f", distance) + " blocks away";
+            waitUntil = tick + WAIT_TICKS;
+            return;
+        }
+        if (!stands && (distance > CHASE_DISTANCE || (arena == null && !found.seen()))) {
+            if (boss && perched) {
+                approachPerch(found.at(), true);
+                return;
+            }
             if (hop(found, distance, closing, floor, inventory)) return;
             approach(feet(found.at()), WALK_RADIUS, true);
             return;
         }
-        if (wades < WADE_TRIES && Scenes.wading(inventory, new Scenes.Gear(context.dimension(), body.winged(), body.wet(), body.fallProtection()))) {
+        if (!stands && wades < WADE_TRIES && Scenes.wading(inventory, new Scenes.Gear(context.dimension(), body.winged(), body.wet(), body.fallProtection()))) {
             Cell self = new Cell((int) Math.floor(pose.x()), (int) Math.floor(pose.y() + 1e-6), (int) Math.floor(pose.z()));
             Cell water = Scenes.nearestWater(context.world(), self, WADE_RADIUS);
             if (water != null) {
@@ -591,7 +655,8 @@ public final class AttackJob implements Job {
         }
         int maxTicks = TargetPicker.PLAYER.equals(found.type()) ? PLAYER_LOOK_TICKS : FIGHT_TICKS;
         if (directive.mode() != Directive.Mode.AUTO) maxTicks = Math.min(maxTicks, TEAM_LOOK_TICKS);
-        int radius = arena != null ? FIGHT_RADIUS_MAX
+        int radius = stands ? (int) Math.ceil(BossPlan.DRAGON_BOW_RANGE) + 2
+            : arena != null ? FIGHT_RADIUS_MAX
             : Math.min(FIGHT_RADIUS_MAX, Math.max((int) policy.apply(body.id()).threatRadius(), (int) Math.ceil(distance) + 2));
         boolean allowPlayer = playerTarget || TargetPicker.PLAYER.equals(found.type());
         FightOrder order = new FightOrder(found.uuid(), plan.weapon(), plan.tactic(), radius, floor, maxTicks, anchor,
@@ -599,6 +664,188 @@ public final class AttackJob implements Job {
         if (boss && BossPlan.has(found.type())) order = order.allowing(found.type());
         fight = new Plan(found, plan.weapon(), order, distance, floor, base, plan.tactic().style().name().toLowerCase(Locale.ROOT));
         hold(body.fight(order), Pending.FIGHT);
+    }
+
+    /**
+     * Shoots the nearest end crystal still worth an arrow whose blast cannot reach the body, for they heal the dragon;
+     * one out of bow range, or that no arrow reached, is first walked to its stand, once. With only crystals beside the
+     * body left it walks clear of the nearest, once, and never shoots one from inside its blast. A crystal behind bars comes
+     * last: the body builds up to it, breaks one side open and shoots it from the ground. False with none to deal with.
+     */
+    private boolean snipeCrystal(List<Entity> seen, Point here, Inventory inventory, int floor, int base, Directive directive,
+                                 Cell anchor, Integer leash) {
+        Entity nearest = null;
+        Entity beside = null;
+        Entity opened = null;
+        Entity barred = null;
+        double distance = Double.MAX_VALUE;
+        double besideDistance = Double.MAX_VALUE;
+        double barredDistance = Double.MAX_VALUE;
+        List<double[]> crystals = new ArrayList<>();
+        for (Entity e : seen) {
+            if (!BossPlan.END_CRYSTAL.equals(e.type())) continue;
+            crystals.add(new double[] {e.x(), e.y(), e.z()});
+            if (crystalTries.getOrDefault(e.uuid(), 0) >= CRYSTAL_TRIES) continue;
+            double away = here.dist(new Point(e.x(), e.y(), e.z()));
+            Caged cage = cageOf(e, here);
+            if (cage != null && !cage.cage.open(context.world())) {
+                if (away < barredDistance && cage.failed < CAGE_TRIES && cage.climbs < CAGE_CLIMBS && canOpen(cage, here, inventory)) {
+                    barred = e;
+                    barredDistance = away;
+                }
+                continue;
+            }
+            if (cage != null && !crystalStands.contains(e.uuid())) {
+                opened = e;
+                continue;
+            }
+            if (BossPlan.inBlast(away)) {
+                if (away < besideDistance && !crystalsCleared.contains(e.uuid())) {
+                    beside = e;
+                    besideDistance = away;
+                }
+                continue;
+            }
+            if (away >= distance || (away > BossPlan.DRAGON_BOW_RANGE && crystalStands.contains(e.uuid()))) continue;
+            nearest = e;
+            distance = away;
+        }
+        if (nearest == null && beside == null && opened == null && barred == null) return false;
+        Tactics.Plan shot = Tactics.rangedTactic(BossPlan.END_CRYSTAL, inventory, Tactics.loyal(inventory)).orElse(null);
+        if (shot == null) return false;
+        if (opened != null) {
+            Caged cage = cages.get(opened.uuid());
+            crystalStands.add(opened.uuid());
+            detail = "walking to where the opened end crystal can be shot";
+            Point ground = new Point(here.x(), cage.groundY, here.z());
+            approach(crystalGround(cage.cage.stand(cage.groundY, crystals), ground), RETRY_WALK_RADIUS, false);
+            return true;
+        }
+        if (nearest == null && beside == null) {
+            return openCage(cages.get(barred.uuid()));
+        }
+        if (nearest == null) {
+            crystalsCleared.add(beside.uuid());
+            detail = String.format(Locale.ROOT, "walking clear of an end crystal, %.0f blocks away", besideDistance);
+            approach(crystalGround(BossPlan.clearOf(new double[] {beside.x(), beside.y(), beside.z()}, here.x(), here.y(), here.z(),
+                crystals), here), RETRY_WALK_RADIUS, false);
+            return true;
+        }
+        if ((distance > BossPlan.DRAGON_BOW_RANGE || crystalsHidden.contains(nearest.uuid())) && crystalStands.add(nearest.uuid())) {
+            double[] stand = BossPlan.crystalStand(nearest.x(), nearest.y(), nearest.z(), here.y(), crystals);
+            detail = String.format(Locale.ROOT, "walking to where an end crystal can be shot, %.0f blocks away", distance);
+            approach(crystalGround(stand, here), RETRY_WALK_RADIUS, false);
+            return true;
+        }
+        Victim crystal = new Victim(nearest.uuid(), nearest.type(), new Point(nearest.x(), nearest.y(), nearest.z()), null, true);
+        int maxTicks = directive.mode() == Directive.Mode.AUTO ? FIGHT_TICKS : TEAM_LOOK_TICKS;
+        FightOrder order = new FightOrder(crystal.uuid(), shot.weapon(), shot.tactic(), (int) Math.ceil(BossPlan.DRAGON_BOW_RANGE) + 2,
+            floor, maxTicks, anchor, leash == null ? FightOrder.DEFAULT_LEASH : leash, false)
+            .allowing("minecraft:ender_dragon");
+        detail = String.format(Locale.ROOT, "shooting an end crystal, %.0f blocks away", distance);
+        fight = new Plan(crystal, shot.weapon(), order, distance, floor, base, shot.tactic().style().name().toLowerCase(Locale.ROOT));
+        hold(body.fight(order), Pending.FIGHT);
+        return true;
+    }
+
+    /** The cage round this crystal, remembered from when it was whole; null for one arrows reach. */
+    private Caged cageOf(Entity crystal, Point here) {
+        Caged known = cages.get(crystal.uuid());
+        if (known != null) return known;
+        CrystalCage cage = CrystalCage.around(context.world(), crystal.x(), crystal.y(), crystal.z());
+        if (cage == null) return null;
+        Caged found = new Caged(cage, here.y());
+        cages.put(crystal.uuid(), found);
+        return found;
+    }
+
+    /** Whether the body carries a tool that breaks the bars and the blocks to build up to them. */
+    private boolean canOpen(Caged cage, Point here, Inventory inventory) {
+        if (KNOWLEDGE.blocks().bestTool(IRON_BARS, inventory) == null) return false;
+        int blocks = 0;
+        for (Map.Entry<String, Integer> held : inventory.counts().entrySet()) {
+            if (KNOWLEDGE.blocks().foothold(held.getKey())) blocks += held.getValue();
+        }
+        return blocks >= cage.cage.perch().y() - (int) Math.floor(here.y());
+    }
+
+    /**
+     * One step at a caged crystal: up to the bars, or, up there, the next of them broken. The dragon knocks bodies off its
+     * pillars, so one that would not outlive the fall heals first; false when nothing heals it now and the dragon is
+     * the better use of the wait.
+     */
+    private boolean openCage(Caged cage) {
+        if (onPerch(cage, body.pose())) {
+            caged = cage;
+            detail = "breaking the bars round an end crystal";
+            hold(body.breakBlock(cage.cage.nextBars(context.world())), Pending.DIG);
+            return true;
+        }
+        if (body.vitals().health() < climbHealth(cage)) {
+            Action healing = medic.recover(tick);
+            if (healing == null) return false;
+            detail = "healing before the climb to an end crystal behind bars";
+            hold(healing, Pending.USE);
+            return true;
+        }
+        caged = cage;
+        cage.climbs++;
+        detail = "building up to an end crystal behind bars";
+        hold(body.goTo(new Goal.StandOn(new TreeSet<>(Set.of(cage.cage.perch()))), rules), Pending.CLIMB);
+        return true;
+    }
+
+    private static boolean onPerch(Caged cage, Pose pose) {
+        return pose.onGround() && feet(new Point(pose.x(), pose.y() + 1e-6, pose.z())).equals(cage.cage.perch());
+    }
+
+    /** The health a climb to this cage starts with: what a fall from its top costs above the floor, or nearly all there is. */
+    private double climbHealth(Caged cage) {
+        double fall = FallDamage.damage(cage.cage.perch().y() - cage.groundY, null,
+            new FallDamage.Body(20, 0, FallDamage.SAFE_FALL, 1, body.fallProtection(), 0, false));
+        return Math.min(body.vitals().maxHealth() * CLIMB_FULL, fall + FallDamage.HEALTH_FLOOR);
+    }
+
+    /** Whether the body is in the middle of a cage: up at its bars, or with one open whose crystal is not shot yet. */
+    private boolean atCage(List<Entity> seen, Pose pose) {
+        for (Entity e : seen) {
+            Caged cage = cages.get(e.uuid());
+            if (cage == null || crystalTries.getOrDefault(e.uuid(), 0) >= CRYSTAL_TRIES) continue;
+            if (cage.cage.open(context.world()) || (cage.failed < CAGE_TRIES && onPerch(cage, pose))) return true;
+        }
+        return false;
+    }
+
+    /** Walks to where the sword meets a perched dragon's head, and no nearer: its head and wings throw a body back. */
+    /** With no crystal left to deal with, a body out by the rim walks back to where the dragon is fought from. */
+    private boolean backToTheMiddle(Point here) {
+        if (!THE_END.equals(context.dimension()) || tick < noMiddleUntil) return false;
+        double[] stand = BossPlan.dragonStand(here.x(), here.z());
+        if (stand == null) return false;
+        noMiddleUntil = tick + MIDDLE_RETRY_TICKS;
+        detail = "walking back to the middle of the island";
+        approach(crystalGround(stand, here), RETRY_WALK_RADIUS, false);
+        return true;
+    }
+
+    private void approachPerch(Point dragon, boolean far) {
+        approach(feet(dragon), BossPlan.PERCH_REACH, far);
+        perchWalk = true;
+        perchWalkHealth = body.vitals().health();
+    }
+
+    /** Whether a walk to the perched dragon has lost its point: it took off or is gone, or the body was hurt on the way. */
+    private boolean perchLost() {
+        if ((tick - pendingSince) % PERCH_LOOK_TICKS != 0) return false;
+        if (body.vitals().health() <= perchWalkHealth - PERCH_WALK_HURT) return true;
+        Entity dragon = entity(sensed(body.pose()), chosen);
+        return dragon == null || !dragon.has(Entity.PERCHED);
+    }
+
+    /** The ground at {x, z}: the End's island is a hill, and at the body's own height a stand may be inside the stone. */
+    private Cell crystalGround(double[] stand, Point here) {
+        return new ReachWorld(context.world(), KNOWLEDGE.shapes(), KNOWLEDGE.blocks())
+            .surfaceNear(feet(new Point(stand[0], here.y(), stand[1])));
     }
 
     /**
@@ -618,14 +865,14 @@ public final class AttackJob implements Job {
     }
 
     /** The plan for the foe, or null with the job failed. */
-    private Tactics.Plan plan(Victim found, String named, Inventory inventory, boolean kiting, Scene scene) {
+    private Tactics.Plan plan(Victim found, String named, Inventory inventory, boolean kiting, Scene scene, boolean perched) {
         boolean loyal = Tactics.loyal(inventory);
         if (Profiles.neverEngaged(found.type())) {
             if (!boss || !BossPlan.has(found.type())) {
                 fail("too_dangerous", "I won't fight a " + label + ": it is too dangerous");
                 return null;
             }
-            Tactics.Plan planned = Tactics.bossTactic(found.foe(), found.health(), inventory, loyal);
+            Tactics.Plan planned = Tactics.bossTactic(found.foe(), found.health(), inventory, loyal, perched);
             if (planned.avoids()) {
                 fail("no_weapon", "I have nothing to fight a " + label + " with");
                 return null;
@@ -703,6 +950,7 @@ public final class AttackJob implements Job {
 
     private void approach(Cell cell, int radius, boolean far) {
         farWalk = far;
+        perchWalk = false;
         hold(body.goTo(Goal.near(cell, radius), rules), Pending.WALK);
         if (!far) owed = 0;
     }
@@ -729,6 +977,22 @@ public final class AttackJob implements Job {
                 owed = 0;
             }
             case FIGHT -> fought(done);
+            case CLIMB, DIG -> {
+                boolean ok = done.status() == Action.Status.DONE;
+                if (!ok && done.reason() != null && done.reason().startsWith("cancelled")) {
+                    // the body was not ready for it (a teleport is still settling): no word on the cage
+                    if (what == Pending.CLIMB) caged.climbs--;
+                    waitUntil = tick + WAIT_TICKS;
+                } else if (!ok) {
+                    caged.failed++;
+                }
+                caged = null;
+                Map<String, Object> step = new LinkedHashMap<>();
+                step.put("action", what == Pending.CLIMB ? "crystal_climb" : "crystal_bars");
+                step.put("ok", ok);
+                step.put("reason", ok || done.reason() == null ? "" : done.reason());
+                step(step);
+            }
             case HOP -> {
                 // a refused or lost hop is walked from here; the pearl is not thrown at again at once
                 boolean hopped = done.status() == Action.Status.DONE;
@@ -743,8 +1007,14 @@ public final class AttackJob implements Job {
         Plan was = fight;
         fight = null;
         FightReport report = recordFightStep(was, done);
-        boolean ok = done.status() == Action.Status.DONE;
         String why = done.reason() == null ? "" : done.reason();
+        // a target that died in the tick the fight ran out of time is dead all the same
+        boolean ok = done.status() == Action.Status.DONE || (report.killed() && !why.startsWith("cancelled"));
+        if (BossPlan.END_CRYSTAL.equals(was.found().type()) && !why.startsWith("cancelled") && !TargetPicker.LOW_HEALTH.equals(why)) {
+            crystalTries.merge(was.found().uuid(), ok && report.killed() ? CRYSTAL_TRIES : 1, Integer::sum);
+            if (why.startsWith("unreachable")) crystalsHidden.add(was.found().uuid());
+            return;
+        }
         int spent;
         boolean walk = false;
         if (ok) {
@@ -786,12 +1056,14 @@ public final class AttackJob implements Job {
             if (why.equals("pressed")) return;  // a foe closed in: pick again at once
             boolean timeout = why.equals("timeout");
             spent = timeout ? report.ticks() : 0;
-            walk = why.equals("unreachable") || (timeout && stalled(report, was.distance()));
+            boolean flew = boss && BossPlan.standsGround(was.found().type()) && "snipe".equals(was.style());
+            walk = !flew && (why.equals("unreachable") || (timeout && stalled(report, was.distance())));
         }
         owed = Math.max(0, DEFEND_WAIT_TICKS - spent);
         if (walk) {
             int pause = owed;
-            approach(feet(was.found().at()), RETRY_WALK_RADIUS, false);
+            if (boss && BossPlan.standsGround(was.found().type())) approachPerch(was.found().at(), false);
+            else approach(feet(was.found().at()), RETRY_WALK_RADIUS, false);
             owed = pause;
         } else if (owed > 0) {
             waitUntil = tick + owed;
@@ -848,7 +1120,7 @@ public final class AttackJob implements Job {
 
     private List<Entity> sensed(Pose pose) {
         List<Entity> out = new ArrayList<>();
-        for (Entity e : context.entities().near(pose.x(), pose.y(), pose.z(), boss ? BOSS_SENSE_RADIUS : SENSE_RADIUS)) {
+        for (Entity e : context.entities().near(pose.x(), pose.y(), pose.z(), boss ? BossPlan.sight(mobTarget) : SENSE_RADIUS)) {
             if (!body.id().equals(e.bodyId())) out.add(e);
         }
         return out;

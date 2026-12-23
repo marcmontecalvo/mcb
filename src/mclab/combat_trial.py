@@ -42,6 +42,7 @@ DISTANCE = 8  # the mob is summoned about this far from the bot, in its sight
 DAY = 6000  # noon: no natural spawns joining in
 POLL = 5.0  # seconds per events long-poll
 JOB_WAIT = 60.0  # the control API caps a job long-poll at this
+STOP_WAIT = 5.0  # a stopped job settles within a tick or two
 SETTLE = 30.0  # seconds for a busy bot to go quiet before a trial (twice, with a stop)
 GRACE = 3.0  # after a defence ends, this long for the guard to take it up again
 FINAL = ("died", "stopped")  # defence ends nothing takes up again
@@ -170,7 +171,8 @@ def _kit_e() -> list[dict]:
         _enchanted("netherite_sword", **_E_SWORD),
         _enchanted("netherite_axe", **_E_AXE),
         _enchanted("bow", **_E_BOW),
-        {"item": M + "arrow", "count": 64},
+        # ten End crystals and a flying dragon outlast one stack
+        *({"item": M + "arrow", "count": 64} for _ in range(4)),
         _enchanted("mace", **_E_MACE),
         _enchanted("shield", unbreaking=3),
         *(_enchanted(f"netherite_{piece}", **_E_ARMOR) for piece in ARMOR),
@@ -183,6 +185,14 @@ def _kit_e() -> list[dict]:
         {"item": M + "water_bucket", "count": 1},
         {"item": M + "ender_pearl", "count": 16},
     ]
+
+
+# what a player brings to open the End's two caged crystals: blocks to build up to
+# each (up to 22 over the island) and a pickaxe for the bars
+CLIMB_GEAR = (
+    _enchanted("netherite_pickaxe", efficiency=5, unbreaking=3),
+    {"item": M + "cobblestone", "count": 64},
+)
 
 
 def kit(
@@ -273,7 +283,11 @@ SCENES = ("flat", "step-4", "pool", "alcove", "corridor", "lava-ring", "nether-f
 BUILT_SCENES = (*SCENES[:6], "pit")
 # mobs the bots fight by a boss plan: the body builds them in a boss scene (the
 # play instance only) and an ordered attack carries ``boss: true``
-BOSS_PLANNED = frozenset({"wither"})
+BOSS_PLANNED = frozenset({"wither", "ender_dragon"})
+# bosses fought in their own place: the scene takes each bot there, so each asks
+BOSS_VISITED = frozenset({"ender_dragon"})
+# a boss that is not in the world this long after its scene was asked for never came
+BOSS_READY = 90.0
 # the mob stands inside the ring with the bot, the lava at its back
 SCENE_DISTANCE = {"lava-ring": 3}
 DEFAULT_SCENE = "flat"
@@ -392,7 +406,10 @@ def scene(
         "clear_inventory": True,
         "heal": True,
         "time": time if stage is None else TIMES[stage.time],
-        "give": kit(weapon, tier=tier, armor=armor),
+        "give": [
+            *kit(weapon, tier=tier, armor=armor),
+            *(CLIMB_GEAR if "ender_dragon" in mobs else ()),
+        ],
         # the kit's armor and shield go on before the summon: the session dresses
         # only an idle bot, and the summon sets the guard off at once
         "wear": True,
@@ -514,6 +531,13 @@ def _typed_kills(data: dict) -> Counter:
     return Counter({_bare(k): int(v) for k, v in types.items() if _number(v)})
 
 
+def _kills_of(mob: str, result: dict) -> int:
+    """How many of ``mob`` a job killed. A crystal or a bystander is a kill too, so
+    the total only stands in for a result that names no types."""
+    types = _typed_kills(result)
+    return types[_bare(mob)] if types else result.get("kills") or 0
+
+
 def _stop(client) -> None:
     """A trial past its time leaves nothing running into the next."""
     try:
@@ -550,7 +574,9 @@ def parse_arena(text: str) -> tuple[int, int, int]:
 
 
 def locate(client) -> tuple[int, int, int] | None:
-    """The block the bot stands in (the default arena), or None when unknown."""
+    """The block the bot stands in (the default arena), or None when unknown. A bot the
+    last dragon fight left in the End goes back to the overworld first."""
+    client.trial({"scene": "none"})
     where = _position(client)
     return None if where is None else tuple(math.floor(v) for v in where)
 
@@ -568,7 +594,10 @@ def home(client, arena, clock=time.monotonic) -> dict:
     head = {"from": away, **_cleanup(client)}
     # a boss blasts the ground away: put back, there is a floor to walk home on
     client.trial({"scene": "none"})
-    reply = client.call("goto", dict(zip("xyz", arena, strict=True)), source="api")
+    # queued: it waits for a body the scene op just moved between worlds, which refuses
+    # a job until it is ready again
+    goal = {**dict(zip("xyz", arena, strict=True)), "when": "next"}
+    reply = client.call("goto", goal, source="api")
     if not reply.get("ok"):
         return {**head, "end": "refused", "error": reply.get("error")}
     job = _wait(client, reply["result"]["job"]["id"], clock() + ARENA_WAIT, clock)
@@ -865,10 +894,13 @@ def _order(client, bots, mob: str, started: float, timeout: float, clock) -> dic
         if job == "timeout":
             _stop_all(client)
             end = "timeout"
+            # a stopped job still carries its totals: read them once it has settled
+            for k in range(i, len(bots)):
+                jobs[k] = bots[k].wait_job(ids[k], STOP_WAIT)
             break
         jobs[i] = job
     results = [j.get("result") or {} if isinstance(j, dict) else {} for j in jobs]
-    kills = sum(r.get("kills") or 0 for r in results)
+    kills = sum(_kills_of(mob, r) for r in results)
     failed = next(
         (j for j in jobs if isinstance(j, dict) and j.get("state") != "succeeded"), None
     )
@@ -881,7 +913,27 @@ def _order(client, bots, mob: str, started: float, timeout: float, clock) -> dic
             end = "failed" if failed is not None else "no_kill"
     return {"end": end, "killed": end == "killed", "seconds": clock() - started,
             "jobs": jobs, "results": results,
-            "error": None if failed is None else failed.get("error")}  # fmt: skip
+            "error": None if failed is None or end == "timeout"
+            else failed.get("error")}  # fmt: skip
+
+
+def _boss_ready(bot, mob: str, clock) -> dict:
+    """Ask for the boss scene until it says the boss is in the world, and return that
+    reply. The first ask builds the scene or takes the bot to it; later ones report how
+    far it is. A scene that reports no ``ready`` was built at once."""
+    deadline = clock() + BOSS_READY
+    while True:
+        reply = bot.trial({"boss": f"minecraft:{mob}"})
+        result = reply.get("result") or {}
+        if not reply.get("ok") or result.get("ready", True):
+            return reply
+        if clock() >= deadline:
+            step = result.get("step")
+            return {"ok": False, "result": result,
+                    "error": f"boss_not_ready: {mob} still at step {step!r} "
+                             f"after {BOSS_READY:.0f} s"}  # fmt: skip
+        after = int(bot.events(0, wait=0).get("latest", 0))
+        bot.events(after, wait=POLL)
 
 
 def run_crew(
@@ -948,9 +1000,12 @@ def run_crew(
         if not reply.get("ok"):
             return refused(reply.get("error"))
     if boss:
-        reply = bots[0].trial({"boss": f"minecraft:{mob}"})
-        if not reply.get("ok"):
-            return refused(reply.get("error"))
+        visitors = [*bots[1:], bots[0]] if mob in BOSS_VISITED else bots[:1]
+        for bot in visitors:
+            reply = _boss_ready(bot, mob, clock)
+            if not reply.get("ok"):
+                return refused(reply.get("error"))
+        started = clock()  # waiting for the boss is not fighting it
     if mode is not None and not stage.ordered:
         # a directive that names the mob is posted once the mob is in the world: the
         # lead's summon reply is its arrival (the host adds the entity before replying)
@@ -1022,6 +1077,9 @@ def _ordered_row(client, bots, head, cell, started, timeout, clock) -> dict:
         "damage_dealt": round(sum(r["damage_dealt"] for r in rows), 1),
         "jobs": out["jobs"],
     }  # fmt: skip
+    kill_types = sum((_typed_kills(r) for r in out["results"]), Counter())
+    if kill_types:
+        row["kill_types"] = dict(sorted(kill_types.items()))
     if not row["killed"]:
         row["cleanup"] = _cleanup(client)
     row["fail_reason"] = fail_reason(row)

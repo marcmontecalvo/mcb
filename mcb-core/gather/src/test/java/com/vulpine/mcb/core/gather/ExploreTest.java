@@ -20,7 +20,7 @@ class ExploreTest {
     }
 
     private Cell surface(Cell point) {
-        return Explore.surfaceNear(point, ReachFixtures.world(world));
+        return ReachFixtures.world(world).surfaceNear(point);
     }
 
     // ---- the ring ----

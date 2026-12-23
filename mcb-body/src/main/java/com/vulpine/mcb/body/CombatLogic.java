@@ -232,6 +232,66 @@ final class CombatLogic {
         return new double[]{Math.toDegrees(Math.atan2(-ax, az)), -shot[0]};
     }
 
+    /** Whether a projectile can cross the straight segment a-b; coordinates relative to where it leaves. */
+    interface Clear { boolean test(double ax, double ay, double az, double bx, double by, double bz); }
+
+    /**
+     * {yaw, pitch} for the first of these points (each {dx, dy, dz}, a target that stands still) whose whole flight is
+     * clear, or null when none is. An arc can pass over an edge that hides the target from the eye, and the other way
+     * round, so the flight itself is tested, one segment a tick as the game moves it. When no low arc is clear the high
+     * ones are tried: slower and less exact, but they come down over a rim, and this target does not move.
+     */
+    static double[] clearShot(java.util.List<double[]> points, double speed, Clear clear) {
+        for (double[] p : points) {
+            double[] shot = aim(p[0], p[1], p[2], 0, 0, 0, speed);
+            if (shot != null && flightClear(shot, Math.hypot(p[0], p[2]), speed, clear)) return shot;
+        }
+        for (double[] p : points) {
+            double horizontal = Math.hypot(p[0], p[2]);
+            double up = lob(horizontal, p[1], speed);
+            if (Double.isNaN(up)) continue;
+            double[] shot = {Math.toDegrees(Math.atan2(-p[0], p[2])), -up};
+            if (flightClear(shot, horizontal, speed, clear)) return shot;
+        }
+        return null;
+    }
+
+    /** The elevation in degrees of the high arc to a still target, or NaN when it is out of range. */
+    private static double lob(double horizontal, double height, double speed) {
+        double lo = peak(horizontal, speed), hi = 89.5;
+        double[] top = fly(lo, horizontal, speed);
+        if (top == null || top[0] < height) return Double.NaN;
+        for (int i = 0; i < 50; i++) {
+            double mid = (lo + hi) / 2;
+            double[] at = fly(mid, horizontal, speed);
+            if (at != null && at[0] >= height) lo = mid; else hi = mid;
+        }
+        return lo;
+    }
+
+    /** Ticks without a clear flight before a standing shot at a target that stands still is given up (1 s). */
+    static final int SHOT_BLOCKED = 20;
+
+    /** No flight has been clear since tick {@code since} (-1: one is), so nothing shot from here reaches the target. */
+    static boolean shotBlocked(int since, int now) {
+        return since >= 0 && now - since >= SHOT_BLOCKED;
+    }
+
+    private static boolean flightClear(double[] shot, double horizontal, double speed, Clear clear) {
+        double yaw = Math.toRadians(shot[0]), r = Math.toRadians(-shot[1]);
+        double ex = -Math.sin(yaw), ez = Math.cos(yaw);
+        double vh = Math.cos(r) * speed, vy = Math.sin(r) * speed, h = 0, y = 0;
+        for (int t = 1; t <= 200; t++) {
+            double f = h + vh >= horizontal ? (horizontal - h) / vh : 1;
+            double nh = h + vh * f, ny = y + vy * f;
+            if (!clear.test(ex * h, y, ez * h, ex * nh, ny, ez * nh)) return false;
+            if (f < 1 || nh >= horizontal) return true;
+            h = nh; y = ny;
+            vh *= ARROW_DRAG; vy = vy * ARROW_DRAG - ARROW_GRAVITY;
+        }
+        return false;
+    }
+
     /** {elevation degrees (up positive), flight ticks} on the low arc, or null. */
     private static double[] solve(double horizontal, double height, double speed) {
         double lo = -80, hi = peak(horizontal, speed);

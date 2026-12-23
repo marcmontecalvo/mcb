@@ -532,7 +532,9 @@ def test_a_bot_away_from_the_arena_walks_back_before_the_scene():
                      arena=(100, 64, -20))  # fmt: skip
 
     gotos = [c for c in client.calls if c[0] == "goto"]
-    assert gotos == [("goto", {"x": 100, "y": 64, "z": -20}, "api")]
+    # queued, not "now": a bot the scene op just brought home from the End is not
+    # ready for a tick or more, and a job that replaces the running one is refused
+    assert gotos == [("goto", {"x": 100, "y": 64, "z": -20, "when": "next"}, "api")]
     # measured across, from the arena block's centre; any trial mob still about
     # is cleared before the walk, so none shoots the bot on the way
     assert out["arena"] == {"from": pytest.approx(9.97, abs=0.01),
@@ -553,7 +555,7 @@ def test_a_bot_in_a_hole_at_the_arena_climbs_out_before_the_scene():
                      arena=(100, 64, -20))  # fmt: skip
 
     assert [c[1] for c in client.calls if c[0] == "goto"] == [
-        {"x": 100, "y": 64, "z": -20}
+        {"x": 100, "y": 64, "z": -20, "when": "next"}
     ]
     assert out["arena"]["end"] == "succeeded"
 
@@ -642,6 +644,25 @@ def test_the_arena_is_the_bots_position_when_none_is_named():
 
     assert ct.locate(client) == (12, 70, -4)
     assert ct.locate(FakeClient(clock)) is None
+
+
+def test_a_bot_left_in_the_end_goes_home_before_its_spot_becomes_the_arena():
+    """The last dragon fight leaves the bot on the End island. "scene none" takes it
+    back to the overworld, so an End position is no arena: every later repeat would
+    walk to those numbers in the wrong world."""
+
+    class LeftInTheEnd(FakeClient):
+        def call(self, intent, args=None, key=None, source="mcp"):
+            home = {"scene": "none"} in self.trials
+            self.statuses = [
+                _status(position=[1024.5, -60.0, 1029.5] if home else [13, 65, -4])
+            ]
+            return super().call(intent, args, key, source)
+
+    client = LeftInTheEnd(FakeClock())
+
+    assert ct.locate(client) == (1024, -60, 1029)
+    assert client.trials == [{"scene": "none"}]
 
 
 def test_an_operator_names_the_arena_as_three_whole_numbers():
@@ -2041,6 +2062,35 @@ def test_a_bot_that_dies_after_its_kill_counts_as_a_death_and_a_kill():
     assert out["bots"][0]["died"] is True
 
 
+@pytest.mark.parametrize("state", ["succeeded", "failed"])
+def test_only_the_ordered_mob_wins_an_ordered_fight(state):
+    """A crystal or an enderman is a kill too, but the dragon is still alive."""
+    clock = FakeClock()
+    types = {"minecraft:end_crystal": 2, "minecraft:enderman": 1}
+    done = {"state": state, "error": "died",
+            "result": {"kills": 3, "kill_types": types, "died": True}}  # fmt: skip
+    fleet = FakeFleet(clock, present=["trial1"], jobs={"job-trial1": done})
+
+    out = ct.run_one(fleet, "E", "ender_dragon", timeout=60, clock=clock,
+                     stage=ct.Stage(ordered=True))  # fmt: skip
+
+    assert out["killed"] is False
+    assert out["end"] == ("no_kill" if state == "succeeded" else "failed")
+    assert out["kill_types"] == {"end_crystal": 2, "enderman": 1}
+
+
+def test_the_ordered_mob_among_other_kills_wins_an_ordered_fight():
+    clock = FakeClock()
+    types = {"minecraft:end_crystal": 4, "minecraft:ender_dragon": 1}
+    done = {"state": "succeeded", "result": {"kills": 5, "kill_types": types}}
+    fleet = FakeFleet(clock, present=["trial1"], jobs={"job-trial1": done})
+
+    out = ct.run_one(fleet, "E", "ender_dragon", timeout=60, clock=clock,
+                     stage=ct.Stage(ordered=True))  # fmt: skip
+
+    assert out["killed"] is True and out["end"] == "killed"
+
+
 def test_an_ordered_wither_is_kitted_then_built_by_boss_scene():
     clock = FakeClock()
     done = {"state": "succeeded", "result": {"kills": 1, "hits": 4}}
@@ -2056,6 +2106,52 @@ def test_an_ordered_wither_is_kitted_then_built_by_boss_scene():
     assert all(t.get("summon") == [] for t in trials[:-1])
     assert trials[-1] == {"boss": "minecraft:wither"}
     assert out["killed"] is True
+
+
+class DragonFleet(FakeFleet):
+    """The End island answers "not ready" until the dragon is in the world."""
+
+    ready_after = 3
+
+    def trial(self, spec, bot=None):
+        reply = super().trial(spec, bot)
+        if "boss" not in spec:
+            return reply
+        asked = sum(1 for b, s in self.scenes if b == bot and "boss" in s)
+        ready = asked >= self.ready_after
+        step = "ready" if ready else "wait"
+        return {
+            "ok": True,
+            "result": {"scene": "end-island", "ready": ready, "step": step},
+        }
+
+
+def test_an_ordered_dragon_is_fought_once_its_island_is_ready():
+    clock = FakeClock()
+    done = {"state": "succeeded", "result": {"kills": 1, "hits": 4}}
+    fleet = DragonFleet(clock, present=["trial1", "trial2"],
+                        jobs={"job-trial1": done, "job-trial2": done})  # fmt: skip
+
+    out = ct.run_one(fleet, "sword", "ender_dragon", timeout=60, clock=clock,
+                     stage=ct.Stage(crew=2, ordered=True))  # fmt: skip
+
+    asks = [b for b, s in fleet.scenes if s == {"boss": "minecraft:ender_dragon"}]
+    assert sorted(asks) == ["trial1"] * 3 + ["trial2"] * 3  # every bot is taken there
+    attacks = [a for _, i, a in fleet.bot_calls if i == "attack"]
+    assert attacks == [{"mob": "ender_dragon", "boss": True}] * 2
+    assert out["killed"] is True and out["scene_result"]["ready"] is True
+
+
+def test_a_dragon_that_never_comes_ends_the_trial_with_the_reason():
+    clock = FakeClock()
+    fleet = DragonFleet(clock, present=["trial1"])
+    fleet.ready_after = 10**9
+
+    out = ct.run_one(fleet, "sword", "ender_dragon", timeout=60, clock=clock,
+                     stage=ct.Stage(ordered=True))  # fmt: skip
+
+    assert "boss_not_ready" in json.dumps(out) and "wait" in json.dumps(out)
+    assert not [i for _, i, _ in fleet.bot_calls if i == "attack"]
 
 
 def test_the_pit_is_a_built_scene():
@@ -2078,6 +2174,67 @@ def test_an_ordered_attack_that_fails_gives_the_reason():
 
     assert out["killed"] is False and out["end"] == "failed"
     assert out["fail_reason"] == "no_reach: dragon perched out of reach"
+
+
+class StoppedFleet(FakeFleet):
+    """Jobs run until the crew is stopped; then each settles as ``final``."""
+
+    def __init__(self, clock, final, **kwargs):
+        super().__init__(clock, **kwargs)
+        self.final = final
+
+    def wait_job(self, job_id, wait=0.0, bot=None):
+        super().wait_job(job_id, wait, bot)
+        stopped = any(intent == "stop" for _, intent, _ in self.bot_calls)
+        return self.final if stopped else {"state": "running"}
+
+
+def _timed_out_fight(final):
+    clock = FakeClock()
+    fleet = StoppedFleet(clock, final, present=["trial1", "trial2"])
+    return ct.run_one(
+        fleet,
+        "sword",
+        "zombie",
+        timeout=20,
+        clock=clock,
+        stage=ct.Stage(crew=2, ordered=True, bots=("trial1", "trial2")),
+    )
+
+
+def test_a_timed_out_ordered_fight_still_reports_what_was_done():
+    result = {"kills": 0, "hits": 5, "shots": 64, "damage": 302.0}
+    out = _timed_out_fight({"state": "cancelled", "error": "stopped", "result": result})
+
+    assert out["end"] == "timeout" and out["killed"] is False
+    assert out["fail_reason"] == "timeout"
+    assert (out["shots"], out["hits"], out["damage_dealt"]) == (128, 10, 604.0)
+
+
+def test_a_timed_out_fight_ends_even_when_its_job_never_settles():
+    out = _timed_out_fight({"state": "running"})
+
+    assert out["end"] == "timeout" and out["fail_reason"] == "timeout"
+    assert out["shots"] == 0
+
+
+def test_kit_e_carries_arrows_for_ten_crystals_and_a_dragon():
+    items = ct.kit("E")
+
+    assert sum(i["count"] for i in items if i["item"] == "minecraft:arrow") >= 256
+    assert all(i["count"] <= 64 for i in items)
+    assert len(items) <= ct.GIVE_CAP
+
+
+def test_a_dragon_fight_brings_what_opens_the_caged_crystals():
+    give = ct.scene("E", "ender_dragon")["give"]
+    counts = {i["item"]: i["count"] for i in give}
+
+    # two caged pillars, each up to 22 blocks over the island
+    assert counts["minecraft:cobblestone"] >= 44
+    assert "minecraft:netherite_pickaxe" in counts
+    assert len(give) <= ct.GIVE_CAP
+    assert ct.scene("E", "wither")["give"] == ct.kit("E"), "no other fight needs it"
 
 
 def _stub(rows):

@@ -36,6 +36,8 @@ Limits that apply to every walk:
 - Gaps of 2 blocks when sprinting, 1 otherwise. Sprinting needs more than 6 food.
 - Cells that belong to another job are never edited.
 - Other bodies and stands claimed by them are costs, not walls. A claimed stand costs 200 ticks.
+- A cloud that hurts (dragon's breath) costs 40 ticks a step. One the plan did not know of on the next eight steps makes
+  the walk plan again. A body already in fire may walk out of it; no walk leads into fire.
 - The previous route is slightly cheaper, which stops the body switching between equal routes. An edge that failed in this walk is excluded; one that failed in an earlier walk costs more but stays possible.
 
 A walk that does not arrive ends with one reason: `unreachable`, `no_spot`, `no_progress`, `stuck`, `body_in_way`, `cells_taken`, `deadline`, `cancelled` or `refused`.
