@@ -92,7 +92,10 @@ final class BodyFixture {
         float yaw = want.type().equals(Fixture.STAND) ? want.yaw() - 180f
                 : (float) Math.toDegrees(Math.atan2(-(at.x - eye.x), at.z - eye.z));
         BodyBuild.aim(player, yaw, PlacementLogic.pitchTo(at.x - eye.x, at.y - eye.y, at.z - eye.z));
-        player.gameMode.useItemOn(player, player.level(), player.getItemInHand(InteractionHand.MAIN_HAND), InteractionHand.MAIN_HAND, hit);
+        player.setShiftKeyDown(true); // else the barrel or the chest it goes on opens
+        try {
+            player.gameMode.useItemOn(player, player.level(), player.getItemInHand(InteractionHand.MAIN_HAND), InteractionHand.MAIN_HAND, hit);
+        } finally { player.setShiftKeyDown(false); }
         return find(player.level(), want);
     }
 

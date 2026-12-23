@@ -265,8 +265,12 @@ final class LabKit {
                 }
             }
             var box = new AABB(feet.getX() - dx, feet.getY(), feet.getZ() - dz, feet.getX() + dx + 1, feet.getY() + dy + 1, feet.getZ() + dz + 1);
-            for (var item : level.getEntitiesOfClass(ItemEntity.class, box)) item.discard();
             for (var mob : level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, box)) mob.discard(); // fixtures from earlier kits
+            for (var e : level.getEntitiesOfClass(net.minecraft.world.entity.Entity.class, box)) {
+                if (e instanceof net.minecraft.world.entity.decoration.HangingEntity || e instanceof net.minecraft.world.entity.decoration.ArmorStand
+                        || e instanceof net.minecraft.world.entity.vehicle.minecart.AbstractMinecart) e.discard();
+            }
+            for (var item : level.getEntitiesOfClass(ItemEntity.class, box)) item.discard(); // last: a cart spills its load
         }
         if (request.has("place")) {
             var list = request.getAsJsonArray("place");

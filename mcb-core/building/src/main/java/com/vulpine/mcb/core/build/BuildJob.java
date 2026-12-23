@@ -248,7 +248,8 @@ public final class BuildJob implements Job {
         boolean isScaffold = board.scaffolds().containsKey(c);
         if (!isScaffold) crew.siteScaffoldGone(c);
         else if (!wasScaffold && crew.phase() == Phase.SITE && tick > 0) crew.siteScaffold(c);
-        crew.deferrals.changed(c, tick);
+        // a body that opens a barrel by its work must not wipe out what it just failed at beside it
+        if (!States.onlyInUse(oldState, newState)) crew.deferrals.changed(c, tick);
         crew.scaffolding.changed(c, oldState, newState);
         crew.openings.changed(c, oldState, newState);
         crew.breakOuts.changed(c, oldState, newState);

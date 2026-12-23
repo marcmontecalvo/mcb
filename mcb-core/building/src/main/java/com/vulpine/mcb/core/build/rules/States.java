@@ -249,6 +249,18 @@ public final class States {
         return true;
     }
 
+    /** Only what the block shows of being used changed (a barrel's lid, a hopper's redstone): nothing beside it can do more now. */
+    public static boolean onlyInUse(String before, String after) {
+        if (before == null || after == null) return false;
+        BlockState a = parse(before), b = parse(after);
+        if (!a.name().equals(b.name()) || !a.properties().keySet().equals(b.properties().keySet())) return false;
+        for (Map.Entry<String, String> e : a.properties().entrySet()) {
+            boolean shows = IN_USE.stream().anyMatch(r -> a.name().endsWith(r.suffix()) && r.properties().contains(e.getKey()));
+            if (!shows && !e.getValue().equals(b.property(e.getKey()))) return false;
+        }
+        return true;
+    }
+
     /**
      * Half a double chest goes down as a single one; putting the other half beside it joins the two (BodyBuild.place
      * sees to that). Two single chests somebody else stood side by side are taken as they are.

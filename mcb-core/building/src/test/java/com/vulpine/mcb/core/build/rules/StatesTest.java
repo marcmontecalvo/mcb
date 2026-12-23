@@ -23,6 +23,16 @@ class StatesTest {
     }
 
     @Test
+    void aLidOrRedstoneOnlyShowsUse() {
+        assertTrue(States.onlyInUse("minecraft:barrel[facing=up,open=false]", "minecraft:barrel[facing=up,open=true]"));
+        assertTrue(States.onlyInUse("minecraft:hopper[enabled=true,facing=down]", "minecraft:hopper[enabled=false,facing=down]"));
+        assertFalse(States.onlyInUse("minecraft:barrel[facing=up,open=false]", "minecraft:barrel[facing=north,open=true]"));
+        assertFalse(States.onlyInUse("minecraft:oak_door[open=false]", "minecraft:oak_door[open=true]"), "a door lets a body through");
+        assertFalse(States.onlyInUse("minecraft:air", "minecraft:barrel[facing=up,open=true]"));
+        assertFalse(States.onlyInUse(null, "minecraft:stone"));
+    }
+
+    @Test
     void unloadedAndEmptyAreNeverAnything() {
         assertFalse(States.isWet(null));
         assertFalse(States.isWet(""));

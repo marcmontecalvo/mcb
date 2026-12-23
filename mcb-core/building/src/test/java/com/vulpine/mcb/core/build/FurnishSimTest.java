@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.rules.CellData;
 import com.vulpine.mcb.core.build.testing.BuildRig;
@@ -102,6 +103,27 @@ class FurnishSimTest {
     void twoBodiesShareTheWork() {
         room();
         done(build(2, supplies()));
+    }
+
+    @Test
+    void whatNeverGoesUpIsNotTriedForEverWhileALidOpensBesideIt() {
+        String barrel = "minecraft:barrel[facing=up,open=";
+        Cell box = new Cell(2, 65, 0), beside = new Cell(3, 65, 0);
+        cells.clear();
+        cells.put(box, barrel + "false]");
+        cells.put(beside, "minecraft:smooth_stone_slab[type=bottom,waterlogged=false]");
+        put(new Fixture(CART, beside, null, null, 0, null, 0, Map.of(), List.of())); // no rail: it never goes up
+        world.putContainer(STORE, "minecraft:chest", Map.of("minecraft:barrel", 1, "minecraft:smooth_stone_slab", 1, CART, 1));
+        SimBuild b = new SimBuild(world, BuildRig.template(cells, data), BuildOptions.defaults(), List.of(STORE));
+        b.add("b0", new Cell(-6, 65, -2), Map.of());
+        b.start();
+        com.vulpine.mcb.core.sim.SimResult r = b.run(10);
+        for (int i = 0; i < 300 && !b.job.status().terminal(); i++) {
+            r = b.run(10);
+            if (world.state(box).startsWith("minecraft:barrel")) world.set(box, barrel + (i % 2 == 0) + "]");
+        }
+        int tries = r.failures().values().stream().mapToInt(Integer::intValue).sum();
+        assertTrue(tries > 0 && tries <= 10, tries + " tries: " + b.job.snapshot());
     }
 
     @Test
