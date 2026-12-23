@@ -1629,7 +1629,8 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   frames, paintings, armor stands and minecarts. How: [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#water-and-lava).
 - **Shared.** `Contents` and `CellData` moved from the building unit to `mcb-core/base`; both builders keep what is done with them.
 - **Live.** `fitted-room` has all of it: one body in 62 s, two and three as well. The one-body run's contents, signs and entities were read
-  back from the saved world with `scripts/analysis/check_fittings.py`. `house-large` with its frame and paintings: 2 and 10 bodies.
+  back from the saved world with `scripts/analysis/check_fittings.py`. `house-large` with its frame and paintings:
+  2, 5 and 10 bodies, every cell right; the last run (`20261223T173231070886Z`, five bodies) with the very pictures that are drawn.
 - **Found live with crews, and fixed for both builders.** A ray exactly along the edge of a block counted as sight (`Sight`). A dig on the
   rim of a flower hit the block behind it, over and over (`BreakTask`).
 - **Not run live.** Contents and carts over a restart, and a pool deeper than three layers.
