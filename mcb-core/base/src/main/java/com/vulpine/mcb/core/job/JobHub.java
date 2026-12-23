@@ -23,6 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
+import java.util.function.Predicate;
 
 /**
  * Owns the running jobs: starts them by kind, ticks them in start order, keeps the latest snapshot of
@@ -60,6 +61,26 @@ public final class JobHub {
         }
     }
 
+    /**
+     * A job set aside to go on later ({@link #park}): its request and how far it got. Its {@code site} stays its own in
+     * {@code dimension} meanwhile.
+     */
+    public record Parked(String id, String kind, String dimension, Box site, Map<String, Object> payload,
+                         Map<String, Object> progress) {
+        public Parked {
+            Objects.requireNonNull(id, "id");
+            Objects.requireNonNull(kind, "kind");
+            Objects.requireNonNull(dimension, "dimension");
+            Objects.requireNonNull(site, "site");
+            payload = Collections.unmodifiableMap(new LinkedHashMap<>(payload));
+            progress = Collections.unmodifiableMap(new LinkedHashMap<>(progress));
+        }
+    }
+
+    /** What the snapshot of a parked job says for its status. */
+    public static final String PARKED = "PARKED";
+
+    private final Map<String, Parked> parked = new LinkedHashMap<>();
     private final Map<String, JobFactory> kinds = new TreeMap<>();
     private final Map<String, Entry> running = new LinkedHashMap<>();
     private final Map<String, String> jobOfBody = new HashMap<>();
@@ -134,6 +155,7 @@ public final class JobHub {
         if (factory == null) throw new IllegalArgumentException("unknown_kind: " + request.kind());
         requireNew(request.id());
         Entry entry = new Entry(Objects.requireNonNull(feed, "feed").dimension(), feed);
+        entry.request = request;
         try {
             entry.job = factory.create(request, entry);
             if (!entry.job.id().equals(request.id())) {
@@ -325,6 +347,97 @@ public final class JobHub {
         return true;
     }
 
+    /**
+     * How a running job stands, for a file: what {@link #restore} takes back after a crash. Empty for one that is not
+     * running, was not asked for by a request, or cannot go on later ({@link Job#saved}).
+     */
+    public Optional<Parked> saved(String jobId) {
+        Entry entry = running.get(jobId);
+        if (entry == null || entry.request == null) return Optional.empty();
+        List<Job.Saved> saved = new ArrayList<>(1);
+        run(entry, "saved", () -> entry.job.saved().ifPresent(saved::add));
+        return saved.stream().findFirst().map(s -> new Parked(jobId, entry.request.kind(), entry.dimension, s.site(),
+            entry.request.payload(), s.progress()));
+    }
+
+    /**
+     * Sets a running job aside: its bodies are free, its site stays its own, and {@link #unpark} goes on with it under the
+     * same id. False (it runs on) for a job that cannot go on later.
+     */
+    public boolean park(String jobId, String why) {
+        Optional<Parked> saved = saved(jobId);
+        if (saved.isEmpty()) return false;
+        Entry entry = running.remove(jobId);
+        Map<String, Object> state = new LinkedHashMap<>();
+        try {
+            state.putAll(entry.job.snapshot());
+            entry.job.cancel(why);
+        } catch (RuntimeException e) {
+            onError.broke(jobId, "park", e); // what it saved stands; it goes on from that
+        }
+        List.copyOf(entry.bodies.values()).forEach(this::halt);
+        entry.close();
+        entry.bodies.keySet().forEach(this::free);
+        entry.bodies.clear();
+        entry.suspended.clear();
+        emit(jobId, "job_parked", Map.of("why", why));
+        setAside(saved.get(), state);
+        return true;
+    }
+
+    /** Takes back a job saved in an earlier run of the server; it waits for {@link #unpark}. Says nothing: this is startup. */
+    public void restore(Parked job) {
+        requireNew(job.id());
+        setAside(job, Map.of());
+    }
+
+    private void setAside(Parked job, Map<String, Object> state) {
+        parked.put(job.id(), job);
+        record(job.id(), job.kind(), List.of(), PARKED, state, Map.of());
+    }
+
+    /** The jobs set aside, oldest first. */
+    public List<Parked> parked() {
+        return List.copyOf(parked.values());
+    }
+
+    /**
+     * Goes on with a parked job: a new job of its request and progress, in {@code feed}'s world. {@code changes} replaces
+     * fields of the request (the bodies it names are other ones now).
+     *
+     * @throws IllegalStateException {@code no_parked_job}, or a body is busy elsewhere; it stays parked
+     * @throws RuntimeException its factory refused it: it is over, FAILED with the reason
+     */
+    public void unpark(String jobId, Map<String, Object> changes, WorldFeed feed, Collection<? extends Body> bodies) {
+        Parked job = parked.get(jobId);
+        if (job == null) throw new IllegalStateException("no_parked_job: " + jobId);
+        requireFree(bodies);
+        parked.remove(jobId);
+        snapshots.remove(jobId);
+        Map<String, Object> payload = new LinkedHashMap<>(job.payload());
+        payload.putAll(changes);
+        JobRequest request = new JobRequest(job.id(), job.kind(), payload, job.progress());
+        Entry entry;
+        try {
+            entry = made(request, feed);
+        } catch (RuntimeException e) {
+            unstarted(request, JobStatus.FAILED, "cannot_go_on", String.valueOf(e.getMessage()));
+            throw e;
+        }
+        emit(jobId, "job_unparked", Map.of());
+        begin(entry, bodies);
+    }
+
+    /** Gives a parked job up: it ends CANCELLED and its site is no one's. False when none of that id is parked. */
+    public boolean unparked(String jobId, String why) {
+        Parked job = parked.remove(jobId);
+        if (job == null) return false;
+        snapshots.remove(jobId);
+        emit(jobId, "job_cancelled", Map.of("why", why));
+        unstarted(new JobRequest(job.id(), job.kind(), job.payload()), JobStatus.CANCELLED, why, why);
+        return true;
+    }
+
     /** Ends what the body does: its job is cancelled when nobody else is in it, else goes on without it. The job's id. */
     public Optional<String> stop(String bodyId, String why) {
         String jobId = jobOfBody.get(bodyId);
@@ -413,6 +526,9 @@ public final class JobHub {
             if (k.id().equals(jobId) || !k.dimension().equals(dimension)) continue;
             owned |= k.cells().contains(cell);
         }
+        for (Parked p : parked.values()) {
+            owned |= !p.id().equals(jobId) && p.dimension().equals(dimension) && p.site().contains(cell);
+        }
         return owned;
     }
 
@@ -431,28 +547,35 @@ public final class JobHub {
             });
             if (!owned.isEmpty()) owners.put(entry.job.id(), owned);
         }
-        for (Kept k : kept.values()) {
-            if (k.id().equals(jobId) || !k.dimension().equals(dimension)) continue;
-            Set<Cell> owned = new TreeSet<>();
-            for (Cell cell : cells) if (k.cells().contains(cell)) owned.add(cell);
-            if (!owned.isEmpty()) owners.put(k.id(), owned);
-        }
+        idleOwners(jobId, dimension, cells, owners);
         return owners;
     }
 
     /**
-     * As {@link #ownersOf} with no asker, but only the finished jobs' kept cells: a job that must never overlap them (a
-     * build, whose site preparation would clear them) asks this, since it may wait on a running job but not on a house.
+     * As {@link #ownersOf} with no asker, but only the finished jobs' kept cells and the sites of parked jobs: a job that
+     * must never overlap them (a build, whose site preparation would clear them) asks this, since it may wait on a running
+     * job but not on a house, or on one nobody is working at.
      */
     public Map<String, Set<Cell>> keptOwnersOf(String dimension, Collection<Cell> cells) {
         Map<String, Set<Cell>> owners = new LinkedHashMap<>();
-        for (Kept k : kept.values()) {
-            if (!k.dimension().equals(dimension)) continue;
-            Set<Cell> owned = new TreeSet<>();
-            for (Cell cell : cells) if (k.cells().contains(cell)) owned.add(cell);
-            if (!owned.isEmpty()) owners.put(k.id(), owned);
-        }
+        idleOwners(null, dimension, cells, owners);
         return owners;
+    }
+
+    /** Which of the cells jobs that are not running own: the finished ones' kept cells and the parked ones' sites. */
+    private void idleOwners(String jobId, String dimension, Collection<Cell> cells, Map<String, Set<Cell>> owners) {
+        for (Kept k : kept.values()) {
+            if (!k.id().equals(jobId) && k.dimension().equals(dimension)) add(owners, k.id(), cells, k.cells()::contains);
+        }
+        for (Parked p : parked.values()) {
+            if (!p.id().equals(jobId) && p.dimension().equals(dimension)) add(owners, p.id(), cells, p.site()::contains);
+        }
+    }
+
+    private static void add(Map<String, Set<Cell>> owners, String id, Collection<Cell> cells, Predicate<Cell> owns) {
+        Set<Cell> owned = new TreeSet<>();
+        for (Cell cell : cells) if (owns.test(cell)) owned.add(cell);
+        if (!owned.isEmpty()) owners.put(id, owned);
     }
 
     /** The finished jobs whose cells stay owned, oldest first. */
@@ -551,6 +674,7 @@ public final class JobHub {
     public long cellsStamp(String jobId) {
         Entry entry = running.get(jobId);
         if (entry == null) {
+            if (parked.containsKey(jobId)) return 0;
             Kept k = kept.get(jobId);
             return k == null ? ENDED : k.stamp();
         }
@@ -744,19 +868,19 @@ public final class JobHub {
     private void record(Entry entry, JobStatus status, Map<String, Object> state) {
         String jobId = entry.job.id();
         if (entry.over && !finished.contains(jobId)) return; // forgotten already
-        record(jobId, entry.job.kind(), List.copyOf(entry.bodies.keySet()), status, state, entry.suspended);
+        record(jobId, entry.job.kind(), List.copyOf(entry.bodies.keySet()), status.name(), state, entry.suspended);
     }
 
     private void record(String jobId, String kind, List<String> bodies, JobStatus status, Map<String, Object> state) {
-        record(jobId, kind, bodies, status, state, Map.of());
+        record(jobId, kind, bodies, status.name(), state, Map.of());
     }
 
-    private void record(String jobId, String kind, List<String> bodies, JobStatus status, Map<String, Object> state,
+    private void record(String jobId, String kind, List<String> bodies, String status, Map<String, Object> state,
                         Map<String, String> suspended) {
         Map<String, Object> snap = new LinkedHashMap<>();
         snap.put("id", jobId);
         snap.put("kind", kind);
-        snap.put("status", status.name());
+        snap.put("status", status);
         snap.put("bodies", bodies);
         snap.put("tick", tick);
         if (!suspended.isEmpty()) snap.put("suspended", Collections.unmodifiableMap(new LinkedHashMap<>(suspended)));
@@ -773,6 +897,8 @@ public final class JobHub {
         private final List<WorldFeed.Watch> watches = new ArrayList<>();
         /** The one dimension the job works in; never null. */
         final String dimension;
+        /** What asked for it; null for a job made elsewhere. */
+        JobRequest request;
         Job job;
         /** No longer running: ended, or never started. */
         boolean over;

@@ -71,13 +71,17 @@ public final class CompanionChatTest {
         var plain = BodyReset.steps(false);
         var kept = BodyReset.steps(true);
         check(plain.equals(java.util.EnumSet.allOf(BodyReset.Step.class)), "default resets everything");
-        for (var step : java.util.List.of(BodyReset.Step.STOP_RIDING, BodyReset.Step.SURVIVAL_MODE,
+        for (var step : java.util.List.of(BodyReset.Step.STOP_RIDING, BodyReset.Step.GAME_MODE,
                 BodyReset.Step.ABILITIES, BodyReset.Step.NOT_INVULNERABLE, BodyReset.Step.STANDING_POSE))
             check(kept.contains(step), "keep_state still enforces " + step);
         for (var step : java.util.List.of(BodyReset.Step.CLEAR_INVENTORY, BodyReset.Step.CLEAR_EQUIPMENT,
                 BodyReset.Step.CLEAR_EFFECTS, BodyReset.Step.RESET_ATTRIBUTES, BodyReset.Step.RESET_HEALTH_AND_FOOD,
                 BodyReset.Step.SELECT_FIRST_SLOT))
             check(!kept.contains(step), "keep_state keeps what was saved: " + step);
+        check(BodyReset.creative(true, 1), "a creative body that comes back is creative");
+        check(!BodyReset.creative(false, 1), "a fresh body is a survival one, whoever had the name");
+        check(!BodyReset.creative(true, null), "a player never seen is a survival one");
+        for (int other : new int[] {0, 2, 3}) check(!BodyReset.creative(true, other), "mode " + other + " becomes survival");
         check(!BodyReset.parseKeepState(json("{}")), "absent is false");
         check(BodyReset.parseKeepState(json("{\"keep_state\":true}")), "true");
         check(!BodyReset.parseKeepState(json("{\"keep_state\":false}")), "false");

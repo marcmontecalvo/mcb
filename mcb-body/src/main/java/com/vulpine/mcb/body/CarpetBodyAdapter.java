@@ -53,6 +53,7 @@ public final class CarpetBodyAdapter {
     private boolean using;
     private boolean guardInteractions;
     private boolean keepState;
+    private GameType mode = GameType.SURVIVAL; // what the body plays in; decided at the spawn
     /**
      * The entity this adapter spawned, bound on first sight. A later body by the same name (the
      * companion respawning under its stable name) is never this adapter's to drive or kill: a
@@ -120,14 +121,17 @@ public final class CarpetBodyAdapter {
         // Seed only this newly allocated lab identity. Cached resolver add() is memory-only
         // in pinned 26.3; this avoids OldUsersConverter's synchronous Mojang lookup.
         server.services().nameToIdCache().add(NameAndId.createOffline(name));
+        // Read before Carpet logs the player in: it saves the mode it is given over the one in the file.
+        if (keepState && BodyReset.creative(true, server.getPlayerList().loadPlayerData(NameAndId.createOffline(name))
+                .flatMap(saved -> saved.getInt("playerGameType")).orElse(null))) mode = GameType.CREATIVE;
         commandedSpawn = viaCommand;
         spawnedAt = server.getTickCount();
         if (viaCommand) {
             return command("player " + name + " spawn at " + spawnAt.x + " " + spawnAt.y + " "
-                    + spawnAt.z + " facing " + initialYaw + " " + initialPitch + " in minecraft:overworld in survival");
+                    + spawnAt.z + " facing " + initialYaw + " " + initialPitch + " in minecraft:overworld in " + mode.getName());
         }
         return EntityPlayerMPFake.createFake(name, server, spawnAt, initialYaw, initialPitch,
-                server.overworld().dimension(), GameType.SURVIVAL, false) ? 1 : 0;
+                server.overworld().dimension(), mode, false) ? 1 : 0;
     }
 
     /**
@@ -188,12 +192,12 @@ public final class CarpetBodyAdapter {
     }
 
     /**
-     * Survival player at the spawn pose. Steps outside keep_state also overwrite what Carpet restored
+     * The player at the spawn pose, in survival or (keep_state) the creative mode it left in. Steps outside keep_state also overwrite what Carpet restored
      * (inventory, equipment, effects, attributes, health, food); keep_state leaves all of that as saved.
      */
     private void resetPlayer(ServerPlayer player, Set<BodyReset.Step> steps) {
         player.stopRiding();
-        player.gameMode.changeGameModeForPlayer(GameType.SURVIVAL);
+        player.gameMode.changeGameModeForPlayer(mode);
         if (steps.contains(BodyReset.Step.CLEAR_INVENTORY)) player.getInventory().clearContent();
         if (steps.contains(BodyReset.Step.CLEAR_EQUIPMENT))
             for (var slot : EquipmentSlot.values()) player.setItemSlot(slot, ItemStack.EMPTY);
@@ -220,6 +224,7 @@ public final class CarpetBodyAdapter {
         player.getAbilities().mayBuild = true;
         player.getAbilities().setWalkingSpeed(0.1F);
         player.getAbilities().setFlyingSpeed(0.05F);
+        if (mode == GameType.CREATIVE) mode.updatePlayerAbilities(player.getAbilities());
         player.setPermanentlyInvulnerable(false);
         player.setPose(Pose.STANDING);
         if (steps.contains(BodyReset.Step.CLEAR_FIRE_AND_FREEZE)) {

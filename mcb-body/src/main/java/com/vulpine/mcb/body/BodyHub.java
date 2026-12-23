@@ -129,6 +129,7 @@ public final class BodyHub implements AutoCloseable {
         ServerPlaces.watch(places, placesFile);
         this.tender = new CompanionTender(this, server);
         this.jobs = new ServerJobs(launchId, jobHub, jobBodies, worlds, crews,
+                new ServerProjects(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(ServerProjects.FOLDER)),
                 (type, data) -> emitJob(type, data));
         this.guard = buildGuard(jobHub, worlds, jobBodies);
         this.guard.nights(new com.vulpine.mcb.core.companion.Sleeper.Nights() {
@@ -264,8 +265,8 @@ public final class BodyHub implements AutoCloseable {
         return jobs.stock(job);
     }
 
-    /** The world saved (Fabric AFTER_SAVE, server thread): the crews' memory is saved beside it. */
-    void saved() { crews.save(crewsFile); ServerKept.save(jobHub, keptFile); ServerPlaces.save(places, placesFile); tender.save(); }
+    /** The world saved (Fabric AFTER_SAVE, server thread): the builds under way and the crews' memory are saved beside it. */
+    void saved() { jobs.saved(); crews.save(crewsFile); ServerKept.save(jobHub, keptFile); ServerPlaces.save(places, placesFile); tender.save(); }
 
     Walks walks() { return walks; }
 
@@ -311,6 +312,12 @@ public final class BodyHub implements AutoCloseable {
         @Override
         public List<String> ready() {
             return bodies.all().stream().filter(BodyRuntime::ready).map(BodyRuntime::bodyId).sorted().toList();
+        }
+
+        @Override
+        public String name(String bodyId) {
+            var engine = bodies.get(bodyId);
+            return engine == null ? null : engine.name();
         }
 
         private BodyRuntime held(String bodyId) {

@@ -122,6 +122,7 @@ final class BuildJobs implements JobFactory {
                 (c, except) -> occupied(world, c, except), job.dimension(), new GatherErrand(gather, job, request.id()))
                 .withEntities(job.entities()), first);
         build.adoptScaffolds(scaffolds);
+        if (!request.progress().isEmpty()) build.goOn(request.progress());
         job.watch(build.watchBox(), build.changes());
         return build;
     }

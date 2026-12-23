@@ -58,6 +58,7 @@ public final class ServerCrewsTest {
             return body;
         }
         @Override public String dimension(String id) { return dims.get(id); }
+        @Override public String name(String id) { return bodies.containsKey(id) ? "bot-" + id : null; }
         @Override public void stop(String id, String why) { }
         @Override public List<String> ready() { return List.copyOf(ready); }
     };
@@ -101,6 +102,7 @@ public final class ServerCrewsTest {
             ready.add(id);
         }
         jobs = new ServerJobs("launch-1", hub, port, dimension -> new Feed(), crews,
+                new ServerProjects(java.nio.file.Path.of("build", "no-projects")),
                 (type, d) -> { types.add(type); data.add(d); });
         hub.register("hold", (request, context) -> {
             given.put(request.id(), jobs.stock(request));

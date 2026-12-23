@@ -1905,3 +1905,10 @@ player exception in that rule.
 A creative body flies, places for free and breaks at once, so most of the survival builder is in its way. Patches to that builder
 were tried first and dropped. `creative_build` is written from scratch in `mcb-core/creative` and the survival builder is as it was.
 One body builds. The first live run missed one door: with one side wall up the game picks the hinge, so a door now waits for its walls.
+
+### A saved build holds only what the world does not show (December 23)
+
+A build that outlives the server could save its whole state or look at the world again. It looks again: a saved copy of the built cells
+would go stale the moment a person or a creeper changed one, and would grow with the build. The record is written with the world save, so a
+crash takes both back to the same moment. Bodies are kept by name, since a body's id lasts one session, and the wait has no deadline: a
+bot that is away for a week is no failure. It is asked for in the request (`survives_restart`), since a lab run's arena is wiped under it.
