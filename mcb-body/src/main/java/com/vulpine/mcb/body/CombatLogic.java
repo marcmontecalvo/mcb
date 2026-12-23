@@ -239,6 +239,14 @@ final class CombatLogic {
         return null;
     }
 
+    /** Ticks without a clear flight before a standing shot at a target that stands still is given up (1 s). */
+    static final int SHOT_BLOCKED = 20;
+
+    /** No flight has been clear since tick {@code since} (-1: one is), so nothing shot from here reaches the target. */
+    static boolean shotBlocked(int since, int now) {
+        return since >= 0 && now - since >= SHOT_BLOCKED;
+    }
+
     private static boolean flightClear(double[] shot, double horizontal, double speed, Clear clear) {
         double yaw = Math.toRadians(shot[0]), r = Math.toRadians(-shot[1]);
         double ex = -Math.sin(yaw), ez = Math.cos(yaw);

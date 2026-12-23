@@ -376,6 +376,8 @@ final class BodyEntity {
         /** No chase path since this tick (-1: a path, or in reach), the target this far off then (FightLogic.noPath). */
         private int noPathSince = -1;
         private double noPathAt;
+        /** No arrow's flight to the crystal is clear since this tick (-1: one is; CombatLogic.shotBlocked). */
+        private int noShotSince = -1;
         /** The last failed search, for the failure's evidence: from, to, cells reached, the start's four exits. */
         private Map<String, Object> lostPath;
         /** hit_and_back after a hit, poke from a swelling creeper: backing off until its swell is gone. */
@@ -1062,8 +1064,12 @@ final class BodyEntity {
             holdWeapon(player, params.weapon());
             forward = 0; sprint = false;
             double[] shot = crystalShot(player);
-            if (shot != null) { noPathSince = -1; BodyBuild.aim(player, (float) shot[0], (float) shot[1]); }
-            else aim(player, crystal);
+            if (shot != null) { noShotSince = -1; BodyBuild.aim(player, (float) shot[0], (float) shot[1]); }
+            else {
+                if (noShotSince < 0) noShotSince = ticks;
+                if (CombatLogic.shotBlocked(noShotSince, ticks)) { stopDraw(player); return "unreachable"; }
+                aim(player, crystal);
+            }
             draw(player, CombatLogic.FULL_DRAW, shot != null, shot != null);
             return null;
         }

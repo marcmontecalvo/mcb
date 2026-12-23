@@ -211,5 +211,9 @@ public final class CombatLogicTest {
         CombatLogic.Clear east = (ax, ay, az, bx, by, bz) -> bx < 5;
         check(CombatLogic.clearShot(java.util.List.of(new double[]{20, 0, 0}), CombatLogic.ARROW_SPEED, east) == null, "clear: tested toward +x");
         check(CombatLogic.clearShot(java.util.List.of(new double[]{-20, 0, 0}), CombatLogic.ARROW_SPEED, east) != null, "clear: open toward -x");
+        // standing still, a blocked shot stays blocked: the fight says so within a second
+        check(!CombatLogic.shotBlocked(-1, 500), "blocked: a clear shot never is");
+        check(!CombatLogic.shotBlocked(100, 119), "blocked: a passing mob gets a second to move on");
+        check(CombatLogic.shotBlocked(100, 120), "blocked: no clear flight for a second");
     }
 }
