@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.arena.design;
 
+import com.google.gson.GsonBuilder;
 import com.vulpine.mcb.core.arena.plan.PlanJson;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -19,12 +20,23 @@ public final class DesignFiles {
         return PlanJson.toJson(Designs.build(name).withDescription(Designs.description(name)));
     }
 
-    /** Writes {@code <name>.json} for every design into {@code dir}; other files there are left alone. */
+    /** Where the custom arena form's options go, under the arenas folder: not beside the plans, whose names are the arena list. */
+    static final String FORM = "designer/options.json";
+
+    /** The palettes, cover styles, limits and defaults the dashboard's form shows ({@link CustomSpec#options}). */
+    public static String formText() {
+        return new GsonBuilder().setPrettyPrinting().create().toJson(CustomSpec.options()) + "\n";
+    }
+
+    /** Writes {@code <name>.json} for every design, and the form's options, into {@code dir}; other files are left alone. */
     public static void write(Path dir) throws IOException {
         Files.createDirectories(dir);
         for (String name : Designs.NAMES) {
             Files.writeString(dir.resolve(name + ".json"), text(name), StandardCharsets.UTF_8);
         }
+        Path form = dir.resolve(FORM);
+        Files.createDirectories(form.getParent());
+        Files.writeString(form, formText(), StandardCharsets.UTF_8);
     }
 
     /** {@code DesignFiles <folder>}. */

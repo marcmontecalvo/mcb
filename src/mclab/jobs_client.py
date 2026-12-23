@@ -97,20 +97,6 @@ def start_job(
     )[0]
 
 
-def join_job(
-    bridge: Bridge, job_id: str, body: str, *, timeout: float = OP_TIMEOUT_S
-) -> dict:
-    """Add ``body`` to a running job."""
-    return _call(bridge, "job_join", timeout, job_id=job_id, body=body)[0]
-
-
-def leave_job(
-    bridge: Bridge, job_id: str, body: str, *, timeout: float = OP_TIMEOUT_S
-) -> dict:
-    """Take ``body`` out of a job; its direct ops work again."""
-    return _call(bridge, "job_leave", timeout, job_id=job_id, body=body)[0]
-
-
 def cancel_job(
     bridge: Bridge,
     job_id: str,

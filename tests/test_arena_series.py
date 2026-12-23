@@ -176,13 +176,6 @@ def test_a_plain_series_asks_and_records_only_what_it_was_given(tmp_path):
         assert absent not in record
 
 
-def test_a_match_the_mode_cannot_hold_is_refused_before_anything_is_asked(tmp_path):
-    mod = Mod()
-    with pytest.raises(arena.ArenaError, match="team_mobs"):
-        play(mod, tmp_path, team_mobs={"red": [{"type": "minecraft:wolf", "count": 1}]})
-    assert mod.started is None and not (tmp_path / "out").exists()
-
-
 # ---- following
 
 

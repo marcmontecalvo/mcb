@@ -1,7 +1,7 @@
 """Arena runtime, Python side: plans, wave presets and a standalone bridge client.
 
 The mod (``com.vulpine.mcb.arena``) owns the rules; this module only reads the plan and
-wave files under ``arenas/``, checks waves with the same limits the mod enforces, and
+wave files under ``arenas/``, builds the mod's requests (it checks what they hold) and
 talks to the body bridge's ``/admin`` endpoint without a body or a run (the arena ops
 need neither). See docs/ARENA_RUNTIME.md.
 """
@@ -72,38 +72,6 @@ OPS = (
 PROTOCOL = 15
 RESPAWN_MODES = ("elimination", "player", "team")
 MAX_RESPAWNS = 99
-MAX_RESPAWN_DELAY_TICKS = 1200
-SUPPORTED_ALLIED_MOBS = frozenset(
-    {
-        "minecraft:zombie",
-        "minecraft:husk",
-        "minecraft:drowned",
-        "minecraft:skeleton",
-        "minecraft:stray",
-        "minecraft:wither_skeleton",
-        "minecraft:spider",
-        "minecraft:cave_spider",
-        "minecraft:pillager",
-        "minecraft:vindicator",
-        "minecraft:witch",
-        "minecraft:iron_golem",
-        "minecraft:wolf",
-        "minecraft:piglin_brute",
-        "minecraft:blaze",
-        "minecraft:breeze",
-    }
-)
-MAX_ALLIED_GROUP_COUNT = 32
-MAX_ALLIED_GROUPS_PER_TEAM = 32
-MAX_ALLIED_NAME_LEN = 32
-MAX_KIT_GIVE = 36
-MAX_KIT_COUNT = 256
-MAX_KIT_ENCHANTMENTS = 4
-MAX_KIT_ENCHANTMENT_LEVEL = 10
-KIT_FIELDS = frozenset({"give", "clear_inventory", "heal", "wear"})
-GIVE_FIELDS = frozenset({"item", "count", "enchantments", "potion"})
-ALLIED_GROUP_FIELDS = frozenset({"type", "count", "name", "kit", "overrides"})
-ALLIED_OVERRIDE_FIELDS = frozenset({"index", "name", "kit"})
 UPDATE_MOD = "stop the arena server, run `mcarena mod-install`, then start it again"
 ENVELOPE = frozenset(
     {
@@ -116,15 +84,9 @@ ENVELOPE = frozenset(
         "request_id",
     }
 )
-# The mod's limits (ArenaRequests.java / ArenaPlan.java): kept in step by hand.
+# The mod's names (PlanLimits.ARENA_NAME, ArenaRequests.PLAYER): kept in step by hand.
 NAME = re.compile(r"[a-z0-9][a-z0-9_-]{0,31}")
-MOB_ID = re.compile(r"[a-z0-9_.-]+:[a-z0-9_./-]+")
 PLAYER = re.compile(r"[A-Za-z0-9_]{1,16}")
-MAX_WAVES, MAX_PER_TYPE, MAX_PER_WAVE, MAX_DELAY = 50, 64, 256, 72_000
-# A wave's mob_cap: wave mobs alive at once in place of the arena's capacity.mobs
-# (ArenaRequests.MAX_MOB_CAP), for a horde bigger than the arena was built for.
-MAX_MOB_CAP = 128
-FORBIDDEN_MOBS = frozenset({"minecraft:ender_dragon"})
 
 
 SERVER_DOWN = frozenset({"server_not_running", "unreachable", "timeout"})
@@ -216,222 +178,13 @@ def waves_presets(root: Path = WAVES) -> list[str]:
 def load_waves(ref: str, root: Path = WAVES) -> list[dict]:
     """``arenas/waves/<name>.json`` for a name, else the file at a path.
 
-    The file holds a list of waves, or ``{"waves": [...]}``.
+    The file holds a list of waves, or ``{"waves": [...]}``; the mod checks them.
     """
     data = _json_file(_resolve(ref, root, "waves"), "waves")
     waves = data.get("waves") if isinstance(data, dict) else data
-    check_waves(waves)
+    if not isinstance(waves, list):
+        raise ArenaError("bad_waves", f"{ref}: waves are a JSON list")
     return waves
-
-
-def check_waves(waves) -> None:
-    """The mod's wave rules, so a bad file fails here without a round trip."""
-
-    def bad(detail: str):
-        return ArenaError("bad_waves", detail)
-
-    if not isinstance(waves, list) or not waves:
-        raise bad("a match needs at least one wave")
-    if len(waves) > MAX_WAVES:
-        raise bad(f"at most {MAX_WAVES} waves")
-    for i, wave in enumerate(waves):
-        where = f"waves[{i}]"
-        if not isinstance(wave, dict):
-            raise bad(f"{where} must be an object")
-        extra = set(wave) - {"mobs", "delay_ticks", "mob_cap"}
-        if extra:
-            raise bad(f"{where} has unknown field {sorted(extra)[0]}")
-        mobs = wave.get("mobs")
-        if not isinstance(mobs, dict) or not mobs:
-            raise bad(f"{where}.mobs must name mob types and counts")
-        total = 0
-        for mob, count in mobs.items():
-            if not MOB_ID.fullmatch(mob):
-                raise bad(f"{where}.mobs {mob} is not a namespaced id")
-            if mob in FORBIDDEN_MOBS:
-                raise bad(f"{where}.mobs {mob} is not allowed")
-            if not _whole(count) or not 1 <= count <= MAX_PER_TYPE:
-                raise bad(f"{where}.mobs.{mob} must be 1..{MAX_PER_TYPE}")
-            total += count
-        if total > MAX_PER_WAVE:
-            raise bad(f"{where} holds more than {MAX_PER_WAVE} mobs")
-        delay = wave.get("delay_ticks", 0)
-        if not _whole(delay) or not 0 <= delay <= MAX_DELAY:
-            raise bad(f"{where}.delay_ticks must be 0..{MAX_DELAY}")
-        cap = wave.get("mob_cap", 1)
-        if not _whole(cap) or not 1 <= cap <= MAX_MOB_CAP:
-            raise bad(f"{where}.mob_cap must be 1..{MAX_MOB_CAP}")
-
-
-def _whole(value) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _check_mob_name(value, where: str) -> None:
-    if (
-        not isinstance(value, str)
-        or not value
-        or len(value) > MAX_ALLIED_NAME_LEN
-        or not value.strip()
-    ):
-        raise ArenaError(
-            "bad_request",
-            f"{where} must be 1..{MAX_ALLIED_NAME_LEN} non-blank characters",
-        )
-    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in value):
-        raise ArenaError("bad_request", f"{where} holds a control character")
-
-
-def _check_mob_kit(kit, where: str) -> None:
-    if not isinstance(kit, dict):
-        raise ArenaError("bad_request", f"{where} must be an object")
-    extra = set(kit) - KIT_FIELDS
-    if extra:
-        raise ArenaError("bad_request", f"{where} has unknown field {sorted(extra)[0]}")
-    for flag in ("clear_inventory", "heal", "wear"):
-        if flag in kit and not isinstance(kit[flag], bool):
-            raise ArenaError("bad_request", f"{where}.{flag} must be true or false")
-    if "give" in kit:
-        give = kit["give"]
-        if not isinstance(give, list) or len(give) > MAX_KIT_GIVE:
-            raise ArenaError(
-                "bad_request",
-                f"{where}.give must be a list of at most {MAX_KIT_GIVE} items",
-            )
-        for i, entry in enumerate(give):
-            g_where = f"{where}.give[{i}]"
-            if not isinstance(entry, dict):
-                raise ArenaError("bad_request", f"{g_where} must be an object")
-            g_extra = set(entry) - GIVE_FIELDS
-            if g_extra:
-                raise ArenaError(
-                    "bad_request", f"{g_where} has unknown field {sorted(g_extra)[0]}"
-                )
-            item = entry.get("item")
-            if not isinstance(item, str) or not MOB_ID.fullmatch(item):
-                raise ArenaError(
-                    "bad_request", f"{g_where}.item must be a namespaced id"
-                )
-            if "count" in entry:
-                cnt = entry["count"]
-                if not _whole(cnt) or not 1 <= cnt <= MAX_KIT_COUNT:
-                    raise ArenaError(
-                        "bad_request", f"{g_where}.count must be 1..{MAX_KIT_COUNT}"
-                    )
-            if "enchantments" in entry:
-                ench = entry["enchantments"]
-                if not isinstance(ench, dict) or len(ench) > MAX_KIT_ENCHANTMENTS:
-                    raise ArenaError(
-                        "bad_request",
-                        f"{g_where}.enchantments must map at most {MAX_KIT_ENCHANTMENTS} ids",
-                    )
-                for eid, lvl in ench.items():
-                    if not isinstance(eid, str) or not MOB_ID.fullmatch(eid):
-                        raise ArenaError(
-                            "bad_request",
-                            f"{g_where}.enchantments {eid} is not a namespaced id",
-                        )
-                    if not _whole(lvl) or not 1 <= lvl <= MAX_KIT_ENCHANTMENT_LEVEL:
-                        raise ArenaError(
-                            "bad_request",
-                            f"{g_where}.enchantments.{eid} must be 1..{MAX_KIT_ENCHANTMENT_LEVEL}",
-                        )
-            if "potion" in entry:
-                potion = entry["potion"]
-                if not isinstance(potion, str) or not MOB_ID.fullmatch(potion):
-                    raise ArenaError(
-                        "bad_request", f"{g_where}.potion must be a namespaced id"
-                    )
-
-
-def check_team_mobs(team_mobs, team_mob_kits=None) -> None:
-    """Validate ``team_mobs`` and optional ``team_mob_kits`` with the mod's rules."""
-    if team_mobs is not None:
-        if not isinstance(team_mobs, dict):
-            raise ArenaError(
-                "bad_request", "team_mobs must map a team to a list of mob groups"
-            )
-        for team, groups in team_mobs.items():
-            if not isinstance(team, str) or not NAME.fullmatch(team):
-                raise ArenaError("bad_request", f"team name {team!r}")
-            t_where = f"team_mobs.{team}"
-            if not isinstance(groups, list) or len(groups) > MAX_ALLIED_GROUPS_PER_TEAM:
-                raise ArenaError(
-                    "bad_request",
-                    f"{t_where} must be a list of at most {MAX_ALLIED_GROUPS_PER_TEAM} groups",
-                )
-            for i, group in enumerate(groups):
-                g_where = f"{t_where}[{i}]"
-                if not isinstance(group, dict):
-                    raise ArenaError("bad_request", f"{g_where} must be an object")
-                extra = set(group) - ALLIED_GROUP_FIELDS
-                if extra:
-                    raise ArenaError(
-                        "bad_request", f"{g_where} has unknown field {sorted(extra)[0]}"
-                    )
-                mob_type = group.get("type")
-                if not isinstance(mob_type, str) or not MOB_ID.fullmatch(mob_type):
-                    raise ArenaError(
-                        "bad_request", f"{g_where}.type must be a namespaced id"
-                    )
-                if mob_type not in SUPPORTED_ALLIED_MOBS:
-                    raise ArenaError(
-                        "unsupported_mob",
-                        f"{mob_type} is not a supported allied mob",
-                    )
-                count = group.get("count")
-                if not _whole(count) or not 1 <= count <= MAX_ALLIED_GROUP_COUNT:
-                    raise ArenaError(
-                        "bad_request",
-                        f"{g_where}.count must be 1..{MAX_ALLIED_GROUP_COUNT}",
-                    )
-                if "name" in group and group["name"] is not None:
-                    _check_mob_name(group["name"], f"{g_where}.name")
-                if "kit" in group and group["kit"] is not None:
-                    _check_mob_kit(group["kit"], f"{g_where}.kit")
-                if "overrides" in group and group["overrides"] is not None:
-                    overrides = group["overrides"]
-                    if not isinstance(overrides, list):
-                        raise ArenaError(
-                            "bad_request", f"{g_where}.overrides must be a list"
-                        )
-                    seen_indices: set[int] = set()
-                    for j, ov in enumerate(overrides):
-                        ov_where = f"{g_where}.overrides[{j}]"
-                        if not isinstance(ov, dict):
-                            raise ArenaError(
-                                "bad_request", f"{ov_where} must be an object"
-                            )
-                        ov_extra = set(ov) - ALLIED_OVERRIDE_FIELDS
-                        if ov_extra:
-                            raise ArenaError(
-                                "bad_request",
-                                f"{ov_where} has unknown field {sorted(ov_extra)[0]}",
-                            )
-                        idx = ov.get("index")
-                        if not _whole(idx) or not 0 <= idx < count:
-                            raise ArenaError(
-                                "bad_request",
-                                f"{ov_where}.index must be 0..{count - 1}",
-                            )
-                        if idx in seen_indices:
-                            raise ArenaError(
-                                "bad_request", f"{ov_where}.index {idx} is duplicated"
-                            )
-                        seen_indices.add(idx)
-                        if "name" in ov and ov["name"] is not None:
-                            _check_mob_name(ov["name"], f"{ov_where}.name")
-                        if "kit" in ov and ov["kit"] is not None:
-                            _check_mob_kit(ov["kit"], f"{ov_where}.kit")
-    if team_mob_kits is not None:
-        if not isinstance(team_mob_kits, dict):
-            raise ArenaError(
-                "bad_request", "team_mob_kits must map a team to a kit object"
-            )
-        for team, kit in team_mob_kits.items():
-            if not isinstance(team, str) or not NAME.fullmatch(team):
-                raise ArenaError("bad_request", f"team name {team!r}")
-            _check_mob_kit(kit, f"team_mob_kits.{team}")
 
 
 def parse_team_mobs(items: list[str] | None) -> dict[str, list[dict]] | None:
@@ -470,51 +223,7 @@ def parse_team_mobs(items: list[str] | None) -> dict[str, list[dict]] | None:
             if has_at:
                 group["name"] = label.strip()
             groups.append(group)
-    check_team_mobs(out)
     return out
-
-
-def normalize_respawns(
-    respawn_mode: str | None = None,
-    respawn_count: int | None = None,
-    respawn_delay_ticks: int | None = None,
-) -> tuple[str, int, int | None]:
-    """Validate and normalize PvP respawn settings.
-
-    ``elimination`` allows 0 extra respawns; ``player`` and ``team`` require an
-    integer ``respawn_count`` in ``0..MAX_RESPAWNS``, with ``0`` normalized
-    consistently to ``("elimination", 0, delay)``.
-    """
-    mode = "elimination" if respawn_mode is None else respawn_mode
-    if not isinstance(mode, str) or mode not in RESPAWN_MODES:
-        raise ArenaError(
-            "bad_request",
-            f"respawn_mode must be one of {', '.join(RESPAWN_MODES)}",
-        )
-    if respawn_count is None:
-        if mode != "elimination":
-            raise ArenaError(
-                "bad_request", f"respawn_count is required for {mode} respawns"
-            )
-        count = 0
-    else:
-        if not _whole(respawn_count) or not 0 <= respawn_count <= MAX_RESPAWNS:
-            raise ArenaError("bad_request", f"respawn_count must be 0..{MAX_RESPAWNS}")
-        count = respawn_count
-    if mode == "elimination" and count > 0:
-        raise ArenaError("bad_request", "elimination allows 0 respawns")
-    if mode != "elimination" and count == 0:
-        mode = "elimination"
-    if respawn_delay_ticks is not None:
-        if (
-            not _whole(respawn_delay_ticks)
-            or not 0 <= respawn_delay_ticks <= MAX_RESPAWN_DELAY_TICKS
-        ):
-            raise ArenaError(
-                "bad_request",
-                f"respawn_delay_ticks must be 0..{MAX_RESPAWN_DELAY_TICKS}",
-            )
-    return mode, count, respawn_delay_ticks
 
 
 def match_request(
@@ -525,7 +234,7 @@ def match_request(
     participants=None,
     teams=None,
     exit=None,  # noqa: A002 - the mod's field name
-    respawn_mode: str = "elimination",
+    respawn_mode: str | None = None,
     respawn_count: int | None = None,
     respawn_delay_ticks: int | None = None,
     team_mobs: dict[str, Sequence[dict]] | None = None,
@@ -542,21 +251,7 @@ def match_request(
     ``{"preset", "players": {name: role}}``). ``exit``: the cell participants still in
     the arena go to at the end. ``respawn_mode`` / ``respawn_count`` /
     ``respawn_delay_ticks``, ``team_mobs`` / ``team_mob_kits`` (counted allied mob
-    groups and default team mob kits): ``teams`` mode only."""
-    if waves:
-        check_waves(waves)
-    norm_mode, norm_count, norm_delay = normalize_respawns(
-        respawn_mode, respawn_count, respawn_delay_ticks
-    )
-    respawns = norm_mode != "elimination"
-    if mode != "teams" and (respawns or norm_delay is not None):
-        raise ArenaError("bad_request", "respawns belong to the teams mode")
-    if team_mobs is not None or team_mob_kits is not None:
-        if mode != "teams":
-            raise ArenaError(
-                "bad_request", "team_mobs and team_mob_kits belong to the teams mode"
-            )
-        check_team_mobs(team_mobs, team_mob_kits)
+    groups and default team mob kits): ``teams`` mode only. The mod checks it all."""
     fields = {
         "name": name,
         "mode": mode,
@@ -564,9 +259,9 @@ def match_request(
         "participants": participants,
         "teams": teams,
         "exit": None if exit is None else list(exit),
-        "respawn_mode": norm_mode if respawns else None,
-        "respawn_count": norm_count if respawns else None,
-        "respawn_delay_ticks": norm_delay,
+        "respawn_mode": respawn_mode,
+        "respawn_count": respawn_count,
+        "respawn_delay_ticks": respawn_delay_ticks,
         "team_mobs": team_mobs,
         "team_mob_kits": team_mob_kits,
         "kits": kits,

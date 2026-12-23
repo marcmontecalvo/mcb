@@ -115,7 +115,7 @@ pickup of dropped scaffolding. Neither comes from the branch. `small-house` was 
 
 | Capability | Verified scope | Evidence and limits |
 |---|---|---|
-| Provider adapters and experiments | Provider probes, bounded adapters, and scoped model trials are recorded. | [G4 live integration](G4_LIVE_INTEGRATION.md), [G4 screening](G4_SCREENING.md), [G4 proof files](G4_SCREENING_PROOF.json). G4 remains open; a probe, synthetic screen, or mock is not full qualification. |
+| Provider adapters and experiments | Deleted Dec 23, 2026 (#137): the model endpoint tester (`backends.py`, `mclab models probe`) and the Qwen3.5 scorer. Chat keeps its own client, `llm_chat.py`. | Code: `git show b1dd8e2:src/mclab/backends.py`, `git show b1dd8e2:experiments/qwen35-direct/scorer.py`. Proofs: `git show 33cf79c6:docs/G4_SCREENING.md`. |
 | Optional tandem harness | Independent role requests, expiry/revision checks, provenance, and request caps are implemented and locally tested. | [TANDEM_HARNESS_PROOF.json](TANDEM_HARNESS_PROOF.json), [DECISIONS.md](DECISIONS.md). No real two-model Minecraft run or winning architecture is claimed. |
 | Play instance and companion host (Nov 23, 2026) | `MCLAB_INSTANCE` / `mcplay` select a server instance (`config/instances/<name>.json`, `runtime/instances/<name>/`); the lab is unchanged. The play instance runs mcb-body only; its supervisor starts the companion host after Minecraft is up, restarts it with backoff (gives up after 5 exits in 10 min) and stops it over `POST /shutdown` before Minecraft (terminate, then kill, as fallbacks). The host owns one body by a stable name (spawn `keep_state`: the saved inventory stays), a worker running one job at a time (goto/follow/gather/build; `when` now/next; idempotency keys), cancel from every `Bridge.state()` poll, a 250 ms idle heartbeat, death respawn with the place `death`, persistent places and world memory, and a status snapshot with a one-line explanation. | Unit tests only (`tests/test_instances.py`, `test_companion_host.py`, `test_companion_session.py`, `test_bridge_companion.py`); not yet run live. [COMPANION_LLM_PLAN_2026-11-23.md](COMPANION_LLM_PLAN_2026-11-23.md). |
 | Intents, control API and MCP (Nov 23, 2026) | One intent contract (`companion_intents.py`: status, say, list_places, remember_place, job_status, stop, goto, follow, gather, build) validated for every adapter; owner/allowlist authority for players, operator authority for MCP and the API. Loopback control API with a bearer token (`/call`, `/jobs/<id>?wait`, `/events`, `/shutdown`). `mcb-mcp`: stdio JSON-RPC MCP server (intents plus `wait_job`; job tools take a `key`; tool calls answered concurrently so `stop` never waits behind `wait_job`). Example client config `.mcp.json.example`; skill `.claude/skills/mcb-companion`. | Unit tests (`test_companion_intents.py`, `test_companion_api.py`, `test_mcb_mcp.py`, including a subprocess MCP round trip against a fake host). No live agent session yet. |
@@ -1482,7 +1482,7 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Stop an inspection hold.** A run started with `--inspect` or `--stage` holds the world until `<run folder>/STOP` exists. The live view shows "Stop and release the world" while the run's stage is `staged` or `inspection`; it posts `/api/release`, which accepts only a folder directly under `results/companion` whose progress is in a hold stage, and writes `STOP`.
 - **Schematic convert and run delete.** The History tab converts a `.litematic` through `/api/convert` and shows size, materials and flags; an opened recent run has "Delete this run" (`/api/delete`; folders cited in docs are kept).
 - **Verified.** `tests/test_dashboard.py -k release_hold`, `ui/src/model.test.ts`, `ui/src/forms.test.ts`; live: Arena duel started from the React UI on its own instance, red won in 13.9 s.
-- **Arena designer in the run form (December 22).** Under the Arena picker, "Design a new arena..." opens a form (name, size, players per team, mobs, cover, floor, walls, ...). `POST /api/arenas` writes `arenas/<name>.json`, the arena list reloads and the new arena is selected; the game's `PlanValidator` is the final check when it builds. The form refuses a roster larger than the arena holds ("Team red has 3 players; this arena holds 2 a team"). Tests: `tests/test_arena_designer.py`, `ui/src/*.test.ts`.
+- **Arena designer in the run form (December 22).** Under the Arena picker, "Design a new arena..." opens a form (name, size, players per team, mobs, cover, floor, walls, ...). `POST /api/arenas` writes `arenas/<name>.json`, the arena list reloads and the new arena is selected. Since December 23 the mod lays it out (`core.arena.design.CustomArena`, design `custom`; needs the arena server running) and only a plan `PlanValidator` passes is saved. The form refuses a roster larger than the arena holds ("Team red has 3 players; this arena holds 2 a team"). Tests: `CustomArenaTest`, `tests/test_arena_design_api.py`, `ui/src/*.test.ts`.
 - **Live proof (December 22, arena instance, from the 8770 dashboard).** Designed arenas `dash_pit`, `dash_open`, `dash_big` (60x40x24, 12 a team), `dash_pill`, `dash_walls` all accepted by the game; `dash_pill` PvP 3v3 from the React UI ended `passed` (blue won, 13.3 s); `lagoon` (41 high) PvP 2v2 from the UI ended `passed` (blue won, 18.5 s).
 
 ## Enchantments in combat and gear choice (December 22)
@@ -1702,3 +1702,17 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   recessed step of a stair counted as something to place against. What failed is now tried once more at the end: the live run's last block needed it.
 - **Tests.** `CrewTest`, `CreativeBuildJobTest`, `TurfTest`, `HalvesTest`, `ReachCheckPlaceTest`, `JobHubKindsTest`, `test_jobs_client.py`; `:creative:crewBench`.
 - **Not done.** The survival builder does not hold its site's chunks, accept covered grass or mend door halves.
+
+## Python the mod already covers, deleted (December 23)
+
+Every Python item left was compared with the Java; what had a Java twin or no user is gone, with its tests:
+
+- **Arena requests.** Waves, respawns and team mobs are checked by the mod alone (`WaveSpec`, `ArenaRespawns.Config`,
+  `ArenaAlliedMobs`), covered by `WaveSpecTest`, `WavePresetsTest` and `ArenaLogicTest`. `arena-hunt.py`, `mcplay arena` and the
+  dashboard pass them on and print the mod's refusal. A wave with a mob that is not allowed is now refused when the match
+  starts, not when the dashboard form is checked.
+- **Game data.** `knowledge.py` keeps items, blocks and ore heights; recipes, drops, tags, mobs and foods are `GamePack`'s.
+- **Lab code nobody ran.** The last golden data generator, the episode ledger writer, the dashboard's migration batch panel, the
+  launch record cleanup, `build_plan`'s block lists, and helpers without a caller. `prune` still trims old ledgers.
+- **Kept, though only tests call them:** `scaffold_challenges.bridge_turns` / `bridge_length` (they prove a challenge can be
+  solved), and constants the tests check against the mod or the catalog (`GIVE_CAP`, `KIT_GROUPS`, `INSTANT_INTENTS`).

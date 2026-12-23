@@ -367,7 +367,8 @@ public final class PlanValidator {
     }
 
     /** True when the line from an eye above {@code a} to {@code b} passes only air and glass, and through glass. */
-    private static boolean clearSight(Grid grid, Cell a, Cell b) {
+    /** Whether someone standing in {@code a} sees a player standing in {@code b} through glass, nothing solid between. */
+    public static boolean clearSight(Grid grid, Cell a, Cell b) {
         double sx = a.x() + 0.5, sy = a.y() + 1.62, sz = a.z() + 0.5;
         double ex = b.x() + 0.5, ey = b.y() + 1.0, ez = b.z() + 0.5;
         double length = Math.sqrt((ex - sx) * (ex - sx) + (ey - sy) * (ey - sy) + (ez - sz) * (ez - sz));

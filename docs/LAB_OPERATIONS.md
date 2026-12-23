@@ -200,6 +200,5 @@ a `live` run has no `policy_sample` rows and one `observation` per 10 s.
 Every dashboard/CLI launch writes `results/launches/<stamp>/`. Tests write theirs to
 their tmp folder (`tests/conftest.py` patches `mclab.run_launch.LAUNCHES`). Until
 2026-11-19 they leaked into the real folder: 2,707 of 2,904 records (1,871 of the 1,976
-"failed") came from pytest and were deleted with
-`scripts/maintenance/drop_test_launch_records.py`. The remaining failures are real
+"failed") came from pytest and were deleted. The remaining failures are real
 (build/gather checks failed, companion `RuntimeError`, nonzero exits).
