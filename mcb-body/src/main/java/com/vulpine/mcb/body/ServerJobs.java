@@ -43,6 +43,9 @@ final class ServerJobs {
 
         /** The held bodies a job could take now (spawned, ready, with a player), by id. */
         List<String> ready();
+
+        /** The name of a held body, which it has in every session; null for one that is not held. */
+        String name(String id);
     }
 
     @FunctionalInterface
@@ -69,6 +72,8 @@ final class ServerJobs {
     private final Worlds worlds;
     private final ServerCrews crews;
     private final Events events;
+    /** Those that go on after a restart. */
+    private final LastingJobs lasting;
     /** Each job's crew, from when it has started until it is no longer running. */
     private final Map<String, Owner> owners = new TreeMap<>();
     /** The job being started and its crew: its factory reads the stock before the start has succeeded. */
@@ -91,7 +96,7 @@ final class ServerJobs {
     /** Leads every GET /jobs reply: a bridge client refuses an answer from another launch. */
     private final String launchId;
 
-    ServerJobs(String launchId, JobHub hub, Bodies bodies, Worlds worlds, ServerCrews crews, Events events) {
+    ServerJobs(String launchId, JobHub hub, Bodies bodies, Worlds worlds, ServerCrews crews, ServerProjects projects, Events events) {
         this.launchId = launchId;
         this.hub = hub;
         this.queue = new JobQueue(hub, this::startQueued);
@@ -100,7 +105,8 @@ final class ServerJobs {
         this.crews = crews;
         this.events = events;
         hub.onError((job, where, error) -> LoggerFactory.getLogger("mcb-body").error("Job {} failed in {}", job, where, error));
-        this.index = stamped(Map.of("running", List.of(), "queued", List.of(), "finished", List.of(), "kept", keptIndex()));
+        this.lasting = new LastingJobs(hub, bodies, projects);
+        sync();
     }
 
     static boolean handles(String op) { return OPS.contains(op); }
@@ -135,11 +141,13 @@ final class ServerJobs {
         var gone = new LinkedHashMap<>(departed);
         departed.clear();
         for (var body : gone.entrySet()) {
+            lasting.gone(body.getKey(), body.getValue().died());
             if (body.getValue().died()) hub.died(body.getKey(), body.getValue().killedBy());
             else hub.depart(body.getKey());
         }
         hub.tick(tick);
         queue.tick();
+        lasting.tick(waiting(), this::goOn);
         sync();
     }
 
@@ -191,6 +199,7 @@ final class ServerJobs {
         boolean wait = when.equals("queue");
         if (wait && replace) throw JobPayload.bad("replace");
         queue.requireNew(job.id());
+        LastingJobs.asked(request);
         var reply = new LinkedHashMap<String, Object>();
         if (wait) {
             owner(job, ids); // refused now, not when its turn comes
@@ -204,6 +213,7 @@ final class ServerJobs {
                 else hub.start(job, feed, members);
             });
             if (replace) ids.forEach(id -> queue.drop(id, "replaced"));
+            lasting.begun(job.id(), request, ids);
         }
         reply.put("job_id", job.id());
         reply.put("kind", job.kind());
@@ -222,7 +232,30 @@ final class ServerJobs {
         var owner = owner(job, ids);
         var feed = feed(job, ids);
         owned(job, owner, () -> hub.start(job, feed, members));
+        lasting.begun(job.id(), job.payload(), ids);
         return true;
+    }
+
+    /** The bodies some waiting job is for. */
+    private Set<String> waiting() {
+        var out = new java.util.HashSet<String>();
+        for (var entry : queue.entries()) for (Object id : (List<?>) entry.get("bodies")) out.add((String) id);
+        return out;
+    }
+
+    /** A body that is back goes on with its job: one set aside starts again with it, a running one takes it in. */
+    private void goOn(JobHub.Parked parked, String jobId, String bodyId) {
+        var body = bodies.body(bodyId);
+        if (parked == null) {
+            var owner = owners.get(jobId);
+            if (owner != null) sameCrew(bodyId, owner.crew());
+            hub.join(jobId, body);
+            return;
+        }
+        var owner = new Owner(crews.crewOf(bodyId), parked.dimension());
+        var feed = worlds.feed(parked.dimension());
+        owned(new JobRequest(jobId, parked.kind(), parked.payload()), owner,
+                () -> hub.unpark(jobId, Map.of("bodies", List.of(bodyId)), feed, List.of(body)));
     }
 
     /**
@@ -281,6 +314,7 @@ final class ServerJobs {
         var owner = owners.get(id);
         if (owner != null) sameCrew(bodyId, owner.crew());
         hub.join(id, body);
+        lasting.joined(id, bodyId);
         return reply(id, bodyId);
     }
 
@@ -307,7 +341,7 @@ final class ServerJobs {
     private Map<String, Object> cancel(Map<String, Object> request) {
         String id = JobPayload.id(request, "job_id");
         String why = request.get("why") instanceof String w && !w.isBlank() ? w : "requested";
-        if (!hub.cancel(id, why) && !queue.cancel(id, why)) throw new IllegalStateException("no_running_job: " + id);
+        if (!hub.cancel(id, why) && !queue.cancel(id, why) && !lasting.giveUp(id, why)) throw new IllegalStateException("no_running_job: " + id);
         var reply = new LinkedHashMap<String, Object>();
         reply.put("job_id", id);
         return reply;
@@ -317,10 +351,10 @@ final class ServerJobs {
     private Map<String, Object> release(Map<String, Object> request) {
         String id = JobPayload.id(request, "job_id");
         int cells = hub.kept().stream().filter(k -> k.id().equals(id)).mapToInt(k -> k.cells().size()).findFirst().orElse(-1);
-        if (!hub.release(id)) throw new IllegalStateException("no_kept_job: " + id);
+        if (!hub.release(id) && !lasting.giveUp(id, "released")) throw new IllegalStateException("no_kept_job: " + id);
         var reply = new LinkedHashMap<String, Object>();
         reply.put("job_id", id);
-        reply.put("cells", cells);
+        reply.put("cells", Math.max(0, cells));
         return reply;
     }
 
@@ -341,6 +375,7 @@ final class ServerJobs {
         reply.put("body", bodyId);
         reply.put("cancelled", queue.drop(bodyId, why));
         hub.stop(bodyId, why).ifPresent(job -> reply.put("stopped", job));
+        lasting.taken(bodyId, null);
         bodies.stop(bodyId, why);
         return reply;
     }
@@ -369,19 +404,23 @@ final class ServerJobs {
             events.emit(event.type(), data);
         }
         cursor = hub.cursor();
+        lasting.tidy();
         var running = hub.running();
         var finished = hub.finished();
         var queued = queue.entries();
         for (var entry : queued) queue.snapshot((String) entry.get("id")).ifPresent(snap -> published.put((String) entry.get("id"), stamped(snap)));
         for (String id : running) publish(id);
         for (String id : finished) if (closed.add(id)) publish(id);
+        var parked = lasting.index();
+        parked.forEach(entry -> publish((String) entry.get("id")));
         closed.retainAll(Set.copyOf(finished));
         var known = new LinkedHashSet<>(running);
         known.addAll(finished);
         queued.forEach(entry -> known.add((String) entry.get("id")));
+        parked.forEach(entry -> known.add((String) entry.get("id")));
         published.keySet().retainAll(known);
         owners.keySet().retainAll(Set.copyOf(running));
-        index = stamped(Map.of("running", running, "queued", queued, "finished", finished, "kept", keptIndex()));
+        index = stamped(Map.of("running", running, "queued", queued, "finished", finished, "kept", keptIndex(), "parked", parked));
         crews.publishDue(tick);
     }
 
@@ -415,11 +454,15 @@ final class ServerJobs {
     /** The job's latest snapshot as JSON, or null; any thread. */
     String snapshotJson(String id) { return published.get(id); }
 
-    /** {@code {"running": [ids], "queued": [{id, kind, bodies, position}], "finished": [ids], "kept": [{id, kind, dimension, cells}]}}; any thread. */
+    /** {@code {"running": [ids], "queued": [{id, kind, bodies, position}], "finished": [ids], "kept": [{id, kind, dimension, cells}], "parked": [{id, kind, dimension, waits_for}]}}; any thread. */
     String indexJson() { return index; }
 
-    /** The server stops: every job is cancelled, which closes its watches. */
+    /** The world was saved: so are the jobs that go on after a restart. */
+    void saved() { lasting.save(); }
+
+    /** The server stops: the jobs that go on after a restart are set aside, every other one is cancelled; their watches close. */
     void close() {
+        lasting.parkAll("server_stopping");
         stopAll("server_stopping");
     }
 }

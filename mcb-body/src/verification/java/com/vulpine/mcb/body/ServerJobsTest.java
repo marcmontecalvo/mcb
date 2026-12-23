@@ -101,6 +101,7 @@ public final class ServerJobsTest {
             }
 
             @Override public String dimension(String id) { return id.equals("c") ? "minecraft:the_nether" : null; }
+            @Override public String name(String id) { return BODIES.containsKey(id) ? "bot-" + id : null; }
             @Override public void stop(String id, String why) { body(id); STOPPED.add(id + " " + why); }
             @Override public List<String> ready() { return BODIES.keySet().stream().filter(id -> !NOT_READY.contains(id)).sorted().toList(); }
         };
@@ -110,7 +111,8 @@ public final class ServerJobsTest {
             return new Feed();
         };
         var crews = new ServerCrews("launch-1", bodies, dimension -> new Feed().world());
-        return new ServerJobs("launch-1", hub, bodies, worlds, crews, (type, data) -> { EVENT_TYPES.add(type); EVENT_DATA.add(data); });
+        return new ServerJobs("launch-1", hub, bodies, worlds, crews,
+                new ServerProjects(java.nio.file.Path.of("build", "no-projects")), (type, data) -> { EVENT_TYPES.add(type); EVENT_DATA.add(data); });
     }
 
     private static void op(ServerJobs s, String op, Object... kv) {
