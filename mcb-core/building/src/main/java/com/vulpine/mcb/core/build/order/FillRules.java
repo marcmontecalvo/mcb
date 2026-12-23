@@ -66,7 +66,7 @@ final class FillRules {
             Status status = aside ? Status.DEFERRED
                 : structure || busy && runsOut(board, c) ? Status.WAITS
                 : none ? Status.SHORT : Status.READY;
-            fills.add(new FillCell(c, load, writing, cost, facts.zone[board.index(c)], status));
+            fills.add(new FillCell(c, load, writing, cost, facts.zone(board.index(c)), status));
         }
         boolean filling = fills.stream().anyMatch(f -> f.status() == Status.READY);
         Set<Cell> taken = new HashSet<>();
@@ -82,7 +82,7 @@ final class FillRules {
             Fixture next = look ? want.bare() : seen ? want.affordable(now, stock::count, LOAD) : null;
             Status status = aside ? Status.DEFERRED : structure || busy || filling || !seen ? Status.WAITS
                 : next == null || !look && next.in(now) ? Status.SHORT : Status.READY;
-            fills.add(new FillCell(c, List.of(), null, next, next == null ? Map.of() : next.cost(now), facts.zone[board.index(c)], status));
+            fills.add(new FillCell(c, List.of(), null, next, next == null ? Map.of() : next.cost(now), facts.zone(board.index(c)), status));
         }
         fills.sort(Comparator.comparing((FillCell f) -> !hopper(board, f.cell())).thenComparingInt(f -> f.cell().y()));
         return new Fills(fills, bill, held);

@@ -57,7 +57,7 @@ final class BreakRules {
             if ((scaffolds.contains(p) && !foothold) || deferred.contains(p)) continue;
             String s = world.state(p);
             // A leaf where the template wants air goes last: the tree's trunk comes down first.
-            out.add(new BreakCell(p, s != null && s.contains("_leaves") && facts.airTarget[i], foothold));
+            out.add(new BreakCell(p, s != null && s.contains("_leaves") && facts.airTarget(i), foothold));
         }
         out.sort(Comparator.comparing(BreakCell::canopyLeaf).thenComparingInt(b -> b.cell().y())
             .thenComparingInt(b -> b.cell().x()).thenComparingInt(b -> b.cell().z()));

@@ -200,7 +200,7 @@ final class Crew {
         this.site = new SiteTasks(board.template(), options.margin(), reserved());
         this.restores = new Restores(board, Site.of(board.template(), options.margin()));
         Set<String> uses = new HashSet<>();
-        board.template().cells().values().stream().distinct()
+        board.template().cells().counts().keySet()
             .forEach(state -> uses.addAll(Materials.uses(state, board.facts())));
         board.template().data().forEach((c, d) -> uses.addAll(Materials.cost(board.template().cells().get(c), d, board.facts()).keySet()));
         ctx.ledger().exact(board.template().exactItems());

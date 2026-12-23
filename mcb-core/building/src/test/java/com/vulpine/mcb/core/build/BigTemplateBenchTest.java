@@ -91,6 +91,11 @@ class BigTemplateBenchTest {
             b.job.snapshot().get("phase"));
     }
 
+    /** One build alone, to look into it: name and origin height. */
+    public static void main(String[] args) throws Exception {
+        new BigTemplateBenchTest().measures(args[0], Integer.parseInt(args[1]));
+    }
+
     private static SimWorld world(int y) {
         SimWorld w = new SimWorld();
         w.rest(c -> c.y() < y - 1 ? "minecraft:dirt" : c.y() == y - 1 ? "minecraft:grass_block[snowy=false]" : BlockState.AIR);

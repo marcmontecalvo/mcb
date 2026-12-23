@@ -309,8 +309,8 @@ public final class PlaceRules {
     private PlaceCell make(int r, PlaceStatus status) {
         CellFacts f = table.facts;
         int i = table.index[r];
-        return new PlaceCell(table.cell[r], f.placeState[i], board.target(i), f.cost[i], f.item[i], f.zone[i], rows.gate[r],
-            status, f.structure[i], f.detail[i], f.door[i], f.glazing[i], rows.ground[r], f.insideCorner[i],
+        return new PlaceCell(table.cell[r], f.placeState(i), board.target(i), f.cost(i), f.item(i), f.zone(i), rows.gate[r],
+            status, f.structure(i), f.detail(i), f.door(i), f.glazing(i), rows.ground[r], f.insideCorner(i),
             shortCost[table.cost[r]], hold.deferred[r], glazingHeld[r], sealed[r],
             belowTodo[table.column[r]] < table.y[r]);
     }
@@ -330,7 +330,7 @@ public final class PlaceRules {
             table.costs.get(met[m]).forEach((item, each) -> out.merge(item, each * count, Integer::sum));
         }
         for (int i : table.toolCells) {
-            String kind = table.facts.toolKind[i];
+            String kind = table.facts.toolKind(i);
             if (board.verdictAt(i) == Verdict.PLACE && stock.tool(kind) == null && !hold.cells.contains(board.cell(i))) {
                 out.put("minecraft:wooden_" + kind, 1);
             }

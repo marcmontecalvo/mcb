@@ -62,18 +62,18 @@ final class FullReplan {
         List<Row> rows = new ArrayList<>();
         BitSet places = board.indices(Verdict.PLACE);
         for (int i = places.nextSetBit(0); i >= 0; i = places.nextSetBit(i + 1)) {
-            if (f.cost[i].isEmpty() || f.fluid[i]) continue; // an upper half: the lower one carries it
+            if (f.cost(i).isEmpty() || f.fluid(i)) continue; // an upper half: the lower one carries it
             Row r = new Row(i, board.cell(i));
             int under = board.index(r.cell.offset(0, -1, 0));
-            r.gate = Gate.check(r.cell, f.placeState[i], world, board.facts(), under >= 0 && States.isWet(board.target(under)));
+            r.gate = Gate.check(r.cell, f.placeState(i), world, board.facts(), under >= 0 && States.isWet(board.target(under)));
             r.ground = States.isSolid(world.state(r.cell.offset(0, -1, 0)), board.facts());
-            r.shortOfStock = !stock.covers(f.cost[i]);
+            r.shortOfStock = !stock.covers(f.cost(i));
             r.deferred = deferred.contains(r.cell);
             r.sealedBlocker = br.sealedBlockers().contains(r.cell);
             rows.add(r);
         }
         rows.sort(Comparator.comparingInt((Row r) -> r.cell.y())
-            .thenComparing(r -> !r.ground).thenComparing(r -> !f.insideCorner[r.i])
+            .thenComparing(r -> !r.ground).thenComparing(r -> !f.insideCorner(r.i))
             .thenComparingInt(r -> r.cell.x()).thenComparingInt(r -> r.cell.z()));
 
         markGlazing(rows);
@@ -81,7 +81,7 @@ final class FullReplan {
         // (run 20261117T184243178083Z: with no structure to place, the details it carries go in).
         Set<Zone> structureZones = new HashSet<>();
         for (Row r : rows) {
-            if (!r.glazingHeld && !f.detail[r.i] && !f.door[r.i] && readyNow(r)) structureZones.add(f.zone[r.i]);
+            if (!r.glazingHeld && !f.detail(r.i) && !f.door(r.i) && readyNow(r)) structureZones.add(f.zone(r.i));
         }
         boolean structureLeft = !structureZones.isEmpty();
 
@@ -91,13 +91,13 @@ final class FullReplan {
         Integer lowest = null;
         Map<Zone, Integer> zoneLowest = new HashMap<>();
         for (Row r : rows) {
-            if (r.glazingHeld || (structureLeft && f.detail[r.i]) || r.shortOfStock || f.door[r.i]
+            if (r.glazingHeld || (structureLeft && f.detail(r.i)) || r.shortOfStock || f.door(r.i)
                 || r.deferred || r.gate != null) {
                 continue;
             }
             int y = r.cell.y();
             if (lowest == null || y < lowest) lowest = y;
-            zoneLowest.merge(f.zone[r.i], y, Math::min);
+            zoneLowest.merge(f.zone(r.i), y, Math::min);
         }
 
         // A deferred cell, and whatever hangs on it, keeps no door out (run 20261118T070135016043Z) and
@@ -106,7 +106,7 @@ final class FullReplan {
         for (Row r : rows) todo.add(f.todo(r.i, r.cell));
         Set<Cell> givenUp = GivenUp.of(todo, deferred, board.facts(), world);
         boolean othersLeft = false;
-        for (Row r : rows) othersLeft |= !f.door[r.i] && !givenUp.contains(r.cell);
+        for (Row r : rows) othersLeft |= !f.door(r.i) && !givenUp.contains(r.cell);
 
         Map<Column, Integer> belowTodo = new HashMap<>();
         Map<Column, Integer> shortBelow = new HashMap<>();
@@ -114,11 +114,11 @@ final class FullReplan {
             if (r.glazingHeld) continue;
             Column col = Column.of(r.cell);
             // a window gap does not hold up the wall above it
-            if (!r.deferred && !(structureLeft && f.detail[r.i])) belowTodo.merge(col, r.cell.y(), Math::min);
+            if (!r.deferred && !(structureLeft && f.detail(r.i))) belowTodo.merge(col, r.cell.y(), Math::min);
             // A structure cell short of its item gives up its layer but not its column (run
             // 20261121T154048852669Z: planks went in over two missing foundation cells). Only one whose
             // support is in place, and never a detail (a lantern never handed over would hold it for good).
-            if (!f.detail[r.i] && !f.door[r.i] && !givenUp.contains(r.cell) && r.shortOfStock && r.gate == null) {
+            if (!f.detail(r.i) && !f.door(r.i) && !givenUp.contains(r.cell) && r.shortOfStock && r.gate == null) {
                 shortBelow.merge(col, r.cell.y(), Math::min);
             }
         }
@@ -129,10 +129,10 @@ final class FullReplan {
             Column col = Column.of(r.cell);
             boolean pendingBelow = belowTodo.getOrDefault(col, y) < y;
             PlaceStatus status = status(r, structureLeft, othersLeft, shortBelow.getOrDefault(col, y) < y,
-                zoneLowest.get(f.zone[r.i]));
-            out.add(new PlaceCell(r.cell, f.placeState[r.i], board.target(r.i), f.cost[r.i], f.item[r.i], f.zone[r.i],
-                r.gate, status, f.structure[r.i], f.detail[r.i], f.door[r.i], f.glazing[r.i], r.ground,
-                f.insideCorner[r.i], r.shortOfStock, r.deferred, r.glazingHeld, r.sealedBlocker, pendingBelow));
+                zoneLowest.get(f.zone(r.i)));
+            out.add(new PlaceCell(r.cell, f.placeState(r.i), board.target(r.i), f.cost(r.i), f.item(r.i), f.zone(r.i),
+                r.gate, status, f.structure(r.i), f.detail(r.i), f.door(r.i), f.glazing(r.i), r.ground,
+                f.insideCorner(r.i), r.shortOfStock, r.deferred, r.glazingHeld, r.sealedBlocker, pendingBelow));
         }
 
         LinkedHashMap<String, Integer> remaining = remaining(out, givenUp, stock);
@@ -166,11 +166,11 @@ final class FullReplan {
     private void markGlazing(List<Row> rows) {
         List<Cell> decor = new ArrayList<>();
         for (Row r : rows) {
-            if (facts.detail[r.i] && !facts.glazing[r.i] && !facts.door[r.i] && readyNow(r)) decor.add(r.cell);
+            if (facts.detail(r.i) && !facts.glazing(r.i) && !facts.door(r.i) && readyNow(r)) decor.add(r.cell);
         }
         if (decor.isEmpty()) return;
         for (Row r : rows) {
-            if (!facts.glazing[r.i]) continue;
+            if (!facts.glazing(r.i)) continue;
             for (Cell q : decor) {
                 int dx = r.cell.x() - q.x(), dy = r.cell.y() - q.y(), dz = r.cell.z() - q.z();
                 if (Math.abs(dy) <= GLAZING_RISE && dx * dx + dz * dz <= REACH2) {
@@ -192,12 +192,12 @@ final class FullReplan {
         if (shortBelow) return PlaceStatus.SHORT_BELOW;
         // The doorway is the body's way in and out: a door placed early shut the body inside (it cannot
         // open doors; run 20261102T225803126737Z).
-        if (facts.door[i] && othersLeft) return PlaceStatus.DOOR_HELD;
-        if (structureLeft && facts.detail[i]) return PlaceStatus.DETAIL_HELD;
+        if (facts.door(i) && othersLeft) return PlaceStatus.DOOR_HELD;
+        if (structureLeft && facts.detail(i)) return PlaceStatus.DETAIL_HELD;
         if (r.sealedBlocker) return PlaceStatus.SEALED_BLOCKER;
         if (r.shortOfStock) return PlaceStatus.SHORT;
         if (r.gate != null) return PlaceStatus.GATED;
-        if (low != null && r.cell.y() > low && !facts.detail[i]) return PlaceStatus.ABOVE_LAYER;
+        if (low != null && r.cell.y() > low && !facts.detail(i)) return PlaceStatus.ABOVE_LAYER;
         return PlaceStatus.READY;
     }
 
@@ -212,7 +212,7 @@ final class FullReplan {
         }
         BitSet places = board.indices(Verdict.PLACE);
         for (int i = places.nextSetBit(0); i >= 0; i = places.nextSetBit(i + 1)) {
-            String kind = facts.toolKind[i];
+            String kind = facts.toolKind(i);
             if (kind != null && !givenUp.contains(board.cell(i)) && stock.tool(kind) == null) {
                 out.put("minecraft:wooden_" + kind, 1);
             }

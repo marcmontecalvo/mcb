@@ -121,9 +121,7 @@ public final class BuildJob implements Job {
         this.crew = new Crew(id, board, ctx, options, TaskSource.standard());
         siteReady = first != Phase.SITE;
         crew.phase(first);
-        int n = 0;
-        for (String s : template.cells().values()) if (!States.AIR.contains(States.parse(s).name())) n++;
-        this.total = n;
+        this.total = template.blocks().size();
         // a crafting station must never be put down where the house goes
         ctx.ledger().protect(c -> board.index(c) >= 0);
         ctx.ledger().walkRules(this::walkRules);

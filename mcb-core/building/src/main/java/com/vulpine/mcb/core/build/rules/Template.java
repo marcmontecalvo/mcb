@@ -10,13 +10,14 @@ import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
 import java.io.UncheckedIOException;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.Collections;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,16 +31,18 @@ import java.util.function.UnaryOperator;
  * then x of the source (the order a build goes up in); the rules and the goldens depend on it.
  */
 public final class Template {
-    private final Map<Cell, String> cells;
+    private final TemplateCells cells;
+    private final BlockCells blocks;
     private final Cell size;
     private final Cell origin;
     private final String name;
     private final Map<String, Integer> materials;
     private final Map<Cell, CellData> data;
 
-    private Template(Map<Cell, String> cells, Cell size, Cell origin, String name, Map<String, Integer> materials,
+    private Template(TemplateCells cells, Cell size, Cell origin, String name, Map<String, Integer> materials,
                      Map<Cell, CellData> data) {
-        this.cells = Collections.unmodifiableMap(cells);
+        this.cells = cells;
+        this.blocks = new BlockCells(cells);
         this.size = size;
         this.origin = origin;
         this.name = name;
@@ -54,7 +57,7 @@ public final class Template {
 
     /** The same with what some of its cells hold, say or show. */
     public static Template of(String name, Cell origin, Cell size, LinkedHashMap<Cell, String> cells, Map<Cell, CellData> data) {
-        return new Template(new LinkedHashMap<>(cells), size, origin, name, new LinkedHashMap<>(), new LinkedHashMap<>(data));
+        return new Template(TemplateCells.of(cells), size, origin, name, new LinkedHashMap<>(), new LinkedHashMap<>(data));
     }
 
     /**
@@ -112,19 +115,12 @@ public final class Template {
         String[] palette = new String[pal.size()];
         for (int i = 0; i < palette.length; i++) palette[i] = pal.get(i).getAsString();
 
-        Map<String, String> turned = new HashMap<>(); // palette state -> its transformed state, once each
-        Map<Cell, String> cells = new LinkedHashMap<>(Math.max(16, (int) (raw.length / 2 / 0.75f) + 1));
-        int i = 0;
-        for (int y = 0; y < sy; y++) {
-            for (int z = 0; z < sz; z++) {
-                for (int x = 0; x < sx; x++, i += 2) {
-                    int index = (raw[i] & 0xFF) | ((raw[i + 1] & 0xFF) << 8);
-                    if (index >= palette.length) throw new IllegalArgumentException("build file block index outside the palette");
-                    String state = turned.computeIfAbsent(palette[index], s -> Transform.state(s, turns, mirror));
-                    cells.put(placed(origin, x, y, z, sx, sz, turns, mirror), state);
-                }
-            }
-        }
+        String[] states = new String[palette.length];
+        for (int i = 0; i < states.length; i++) states[i] = Transform.state(palette[i], turns, mirror);
+        char[] kind = new char[raw.length / 2];
+        ByteBuffer.wrap(raw).order(ByteOrder.LITTLE_ENDIAN).asCharBuffer().get(kind);
+        for (char k : kind) if (k >= palette.length) throw new IllegalArgumentException("build file block index outside the palette");
+        Placement place = new Placement(origin, sx, sy, sz, turns, mirror);
         Map<Cell, CellData> data = new LinkedHashMap<>();
         List<String> items = new ArrayList<>();
         if (build.has("items")) build.getAsJsonArray("items").forEach(e -> items.add(e.getAsString()));
@@ -132,40 +128,26 @@ public final class Template {
             for (JsonElement e : build.getAsJsonArray("data")) {
                 JsonObject row = e.getAsJsonObject();
                 int cell = row.get("cell").getAsInt();
-                if (cell < 0 || cell >= sx * sy * sz) {
+                if (cell < 0 || cell >= kind.length) {
                     throw new IllegalArgumentException("build file data for a cell outside its size");
                 }
-                data.put(placed(origin, cell % sx, cell / (sx * sz), cell / sx % sz, sx, sz, turns, mirror), CellData.parse(row, items));
+                data.put(place.world(cell % sx, cell / (sx * sz), cell / sx % sz), CellData.parse(row, items));
             }
         }
         if (build.has("entities")) {
             for (JsonElement e : build.getAsJsonArray("entities")) {
                 JsonObject row = e.getAsJsonObject();
                 int cell = row.get("cell").getAsInt();
-                if (cell < 0 || cell >= sx * sy * sz) {
+                if (cell < 0 || cell >= kind.length) {
                     throw new IllegalArgumentException("build file entity in a cell outside its size");
                 }
-                Cell at = placed(origin, cell % sx, cell / (sx * sz), cell / sx % sz, sx, sz, turns, mirror);
+                Cell at = place.world(cell % sx, cell / (sx * sz), cell / sx % sz);
                 Fixture f = Transform.fixture(CellData.fixture(row, at, items), turns, mirror);
                 data.put(f.cell(), CellData.with(data.get(f.cell()), f));
             }
         }
-        Cell size = turns % 2 == 1 ? new Cell(sz, sy, sx) : new Cell(sx, sy, sz);
         String name = build.has("name") ? build.get("name").getAsString() : "";
-        return new Template(cells, size, origin, name, bill(build), data);
-    }
-
-    /** Where the file's (x, y, z) goes in the world. */
-    private static Cell placed(Cell origin, int x, int y, int z, int sx, int sz, int turns, boolean mirror) {
-        int px = mirror ? sx - 1 - x : x, pz = z, w = sx, d = sz;
-        for (int t = 0; t < turns; t++) { // clockwise: (x, z) -> (d-1-z, x)
-            int nx = d - 1 - pz, nz = px, nw = d, nd = w;
-            px = nx;
-            pz = nz;
-            w = nw;
-            d = nd;
-        }
-        return new Cell(origin.x() + px, origin.y() + y, origin.z() + pz);
+        return new Template(new BoxCells(place, kind, states), place.size(), origin, name, bill(build), data);
     }
 
     /** The file's own materials bill, in file order (most used first). */
@@ -178,8 +160,13 @@ public final class Template {
     }
 
     /** World position to target state (air included), in the file's order. */
-    public Map<Cell, String> cells() {
+    public TemplateCells cells() {
         return cells;
+    }
+
+    /** The cells that are to have a block, in the template's order: a view, asked as cheaply as {@link #cells}. */
+    public Set<Cell> blocks() {
+        return blocks;
     }
 
     /** What cells hold, say or show beyond their state; only the cells that have any. */

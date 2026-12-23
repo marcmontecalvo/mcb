@@ -8,7 +8,7 @@ import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Comparator;
+import java.util.BitSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -69,11 +69,7 @@ final class PlaceTable {
         CellFacts f = new CellFacts(board);
         facts = f;
         pours = new PourRules(board, f);
-        index = IntStream.range(0, f.size).filter(i -> !f.cost[i].isEmpty() && !f.fluid[i]).boxed()
-            .sorted(Comparator.comparingInt((Integer i) -> board.cell(i).y())
-                .thenComparing(i -> !f.insideCorner[i]).thenComparingInt(i -> board.cell(i).x())
-                .thenComparingInt(i -> board.cell(i).z()))
-            .mapToInt(Integer::intValue).toArray();
+        index = ranked(board, f);
         size = index.length;
         rowOf = new int[f.size];
         Arrays.fill(rowOf, -1);
@@ -95,15 +91,15 @@ final class PlaceTable {
             rowOf[i] = r;
             cell[r] = board.cell(i);
             y[r] = cell[r].y();
-            kind[r] = (byte) ((f.detail[i] ? DETAIL : 0) | (f.door[i] ? DOOR : 0)
-                | (f.glazing[i] ? GLAZING : 0) | (f.structure[i] ? STRUCTURE : 0));
+            kind[r] = (byte) ((f.detail(i) ? DETAIL : 0) | (f.door(i) ? DOOR : 0)
+                | (f.glazing(i) ? GLAZING : 0) | (f.structure(i) ? STRUCTURE : 0));
             column[r] = columnIds.computeIfAbsent(Column.of(cell[r]), c -> columnIds.size());
-            zone[r] = zoneIds.computeIfAbsent(f.zone[i], z -> {
+            zone[r] = zoneIds.computeIfAbsent(f.zone(i), z -> {
                 zoneList.add(z);
                 return zoneList.size() - 1;
             });
-            cost[r] = costIds.computeIfAbsent(List.copyOf(f.cost[i].entrySet()), k -> {
-                costs.add(f.cost[i]);
+            cost[r] = costIds.computeIfAbsent(List.copyOf(f.cost(i).entrySet()), k -> {
+                costs.add(f.cost(i));
                 return costs.size() - 1;
             });
             if (r == 0 || y[r] != y[r - 1]) starts[layerCount++] = r;
@@ -141,7 +137,35 @@ final class PlaceTable {
             if (second[r] >= 0) waiting[second[r]] = append(waiting[second[r]], r);
         }
         dependents = IntStream.range(0, size).filter(r -> support[r] != null).toArray();
-        toolCells = IntStream.range(0, f.size).filter(i -> f.toolKind[i] != null).toArray();
+        toolCells = IntStream.range(0, f.size).filter(i -> f.toolKind(i) != null).toArray();
+    }
+
+    /** The rows' template indices in the plan's order. */
+    private static int[] ranked(BuildBoard board, CellFacts f) {
+        BitSet rows = new BitSet(f.size);
+        int x0 = Integer.MAX_VALUE, y0 = Integer.MAX_VALUE, z0 = Integer.MAX_VALUE;
+        for (int i = 0; i < f.size; i++) {
+            if (f.cost(i).isEmpty() || f.fluid(i)) continue;
+            rows.set(i);
+            Cell c = board.cell(i);
+            x0 = Math.min(x0, c.x());
+            y0 = Math.min(y0, c.y());
+            z0 = Math.min(z0, c.z());
+        }
+        // y (12 bits), inside corners first (1), x and z (25 each): numbers sort many times faster than cells
+        long[] keys = new long[rows.cardinality()];
+        int n = 0;
+        for (int i = rows.nextSetBit(0); i >= 0; i = rows.nextSetBit(i + 1)) {
+            Cell c = board.cell(i);
+            keys[n++] = (long) (c.y() - y0) << 51 | (f.insideCorner(i) ? 0 : 1L << 50) | (long) (c.x() - x0) << 25 | c.z() - z0;
+        }
+        Arrays.sort(keys);
+        int[] out = new int[n];
+        int low = (1 << 25) - 1;
+        for (int r = 0; r < n; r++) {
+            out[r] = board.index(new Cell((int) (keys[r] >> 25) & low, (int) (keys[r] >> 51), (int) keys[r] & low).offset(x0, y0, z0));
+        }
+        return out;
     }
 
     boolean is(int row, int flag) {
