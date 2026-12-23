@@ -9,9 +9,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** The work that shapes a region and the cells, in build order, that require a load. */
-record WorkProfile(List<Assignment.Want> wants, Map<Column, Integer> left) {
-    static WorkProfile of(Plan plan, Pool pool, Phase phase) {
+/** What {@link WantKeeper} keeps, worked out from nothing each time: the plain way its answers are checked against. */
+record PlainProfile(List<Assignment.Want> wants, Map<Column, Integer> left) {
+    static PlainProfile of(Plan plan, Pool pool, Phase phase) {
         Map<Cell, Assignment.Want> wants = new LinkedHashMap<>();
         Map<Column, Integer> left = new LinkedHashMap<>();
         for (BuildTask task : pool.tasks()) {
@@ -34,6 +34,6 @@ record WorkProfile(List<Assignment.Want> wants, Map<Column, Integer> left) {
                 }
             }
         }
-        return new WorkProfile(List.copyOf(wants.values()), Map.copyOf(left));
+        return new PlainProfile(List.copyOf(wants.values()), Map.copyOf(left));
     }
 }

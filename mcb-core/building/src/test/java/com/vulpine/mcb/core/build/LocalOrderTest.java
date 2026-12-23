@@ -24,7 +24,7 @@ class LocalOrderTest {
 
     static List<Cell> sorted(List<BuildTask> tasks, Cell last, String lastItem) {
         List<BuildTask> copy = new ArrayList<>(tasks);
-        copy.sort(LocalOrder.order(Map.of(), last, lastItem));
+        copy.sort(LocalOrder.order(c -> null, last, lastItem));
         return copy.stream().map(BuildTask::cell).toList();
     }
 
@@ -56,12 +56,12 @@ class LocalOrderTest {
         BuildTask lowBreak = breakAt(new Cell(0, 65, 0), 0), highBreak = breakAt(new Cell(0, 67, 0), 1);
         BuildTask lowPlace = place(new Cell(1, 65, 0), PLANKS, 2), highPlace = place(new Cell(1, 66, 0), PLANKS, 3);
         List<BuildTask> topDown = new ArrayList<>(List.of(lowBreak, highBreak, highPlace, lowPlace));
-        topDown.sort(LocalOrder.order(Map.of(), null, null, true));
+        topDown.sort(LocalOrder.order(c -> null, null, null, true));
         assertEquals(List.of(highBreak.cell(), lowBreak.cell(), lowPlace.cell(), highPlace.cell()),
             topDown.stream().map(BuildTask::cell).toList());
 
         List<BuildTask> bottomUp = new ArrayList<>(List.of(highBreak, lowBreak, highPlace, lowPlace));
-        bottomUp.sort(LocalOrder.order(Map.of(), null, null, false));
+        bottomUp.sort(LocalOrder.order(c -> null, null, null, false));
         assertEquals(List.of(lowBreak.cell(), highBreak.cell(), lowPlace.cell(), highPlace.cell()),
             bottomUp.stream().map(BuildTask::cell).toList());
     }
