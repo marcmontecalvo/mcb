@@ -50,6 +50,12 @@ The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the surv
 - Trees are built as drawn, block by block. The survival builder grows them ([BUILDING.md](BUILDING.md#fire-portals-candles-and-plants)).
 - Water plants need water that is there already: this builder pours none (`needs_water`).
 
+## After a restart
+
+As the survival build ([BUILDING.md](BUILDING.md#after-a-restart)), with `survives_restart: true` in the request. The record holds
+the cells outside the build to put back, the bookshelves already filled, the fires that were lit, where the bodies started from and the counts. It names no body, so another crew can go on
+with it. A bot that comes back with `keep_state` is in creative again if it left in creative. A fire that was lit and has burnt out is not lit again.
+
 ## Running one
 
 Add `--creative` to `scripts/run-build.py`. `scripts/analysis/watch_build.py` prints progress, and

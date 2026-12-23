@@ -2,7 +2,9 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.build.rules.Diff;
 import com.vulpine.mcb.core.item.Recipe;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,6 +18,16 @@ final class Snapshot {
     private static final int CELL_SAMPLE = 512;
     private static final int STOP_SAMPLE = 128;
     private Snapshot() {}
+
+    /** Each blocked cell with the block that is there and why it stays. */
+    static List<Object> blocked(Map<Cell, String> cells, WorldView world) {
+        List<Object> out = new ArrayList<>();
+        cells.entrySet().stream().limit(CELL_SAMPLE).forEach(e -> {
+            String state = world.state(e.getKey());
+            out.add(Map.of("cell", e.getKey().text(), "block", state == null ? "unknown" : BlockState.name(state), "reason", e.getValue()));
+        });
+        return out;
+    }
 
     static Map<String, Object> of(BuildJob job) {
         Crew crew = job.crew();
@@ -32,12 +44,21 @@ final class Snapshot {
         counts.put("wrong", p.wrong());
         counts.put("missing", p.missing());
         counts.put("unknown", p.unknown());
+        // of the missing ones, those that wait for a special item only the owner can bring
+        counts.put("left_out", crew.leftOut().size());
         m.put("counts", counts);
         m.put("milestones", new LinkedHashMap<>(job.milestones()));
         Map<String, Object> bodies = new LinkedHashMap<>();
         job.stats().forEach((id, s) -> bodies.put(id, s.snapshot()));
         m.put("bodies", bodies);
         m.put("shortfall", job.shortfall());
+        // what only the owner can bring: all of it, what is not in its place yet, and what cannot stand without it
+        m.put("special_items", crew.specials.wanted());
+        List<SpecialItems.Missing> missing = crew.specials.missing();
+        m.put("special_left", missing.stream().limit(CELL_SAMPLE)
+            .map(s -> Map.of("cell", s.cell().text(), "item", s.item(), "count", s.count())).toList());
+        m.put("special_left_count", missing.size());
+        m.put("special_held", crew.heldBySpecials().stream().limit(CELL_SAMPLE).map(Cell::text).toList());
         // chests no body could use and none has read since: what they hold is unknown, so it is no shortfall
         m.put("unreachable_chests", crew.supplies.unreachableChests().stream().map(Cell::text).toList());
         m.put("waits", crew.waits.snapshot());
@@ -46,9 +67,8 @@ final class Snapshot {
         // the crew's furnaces: a stage keeps them, so the job that resumes it smelts in them again
         m.put("furnaces", crew.ledger().furnaces().cells().stream().map(c -> List.of(c.x(), c.y(), c.z())).toList());
         // what keeps the site from being ready and why: a job that ends site_blocked must say which cells
-        Map<Cell, String> blocked = crew.siteBlocked();
-        m.put("site_blocked", blocked.entrySet().stream().limit(CELL_SAMPLE)
-            .map(e -> Map.of("cell", e.getKey().text(), "reason", e.getValue())).toList());
+        Map<Cell, String> blocked = job.siteBlocked();
+        m.put("site_blocked", blocked(blocked, board.world()));
         m.put("site_blocked_count", blocked.size());
         // why a plant is not grown or a portal not open: a job that ends blocked on it must say so
         m.put("not_tended", crew.notTended().entrySet().stream().limit(CELL_SAMPLE)

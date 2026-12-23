@@ -28,11 +28,7 @@ Issues live at `https://github.com/marcmontecalvo/mcb/issues/<number>`.
 | A shut-in body's break-out gaps | [#67](https://github.com/marcmontecalvo/mcb/issues/67) |
 | Dirt and cobble pillar towers have no building-level tests | [#96](https://github.com/marcmontecalvo/mcb/issues/96) |
 | Record the small house again without staging | [#93](https://github.com/marcmontecalvo/mcb/issues/93) |
-| A saved project record: site, materials left, progress, resume after a restart | [#80](https://github.com/marcmontecalvo/mcb/issues/80) |
-
-**A protected cell inside a build's site blocks the whole job.** Decided, not built: go round one
-in the margin, and stop before any work for one in the footprint (DECISIONS "Protected cells in a
-build's site").
+| A base chest cluster with capacity, and a table of resource sightings | [#80](https://github.com/marcmontecalvo/mcb/issues/80) |
 
 **Next body-agenda slices** ([design](design/BODY_AGENDA_2026-12-18.md)): meals, pickups, and the
 guard as stops on the agenda. Until the guard is a stop it holds the agenda

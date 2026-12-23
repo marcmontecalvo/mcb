@@ -16,10 +16,12 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from mclab import special_items
 from mclab.companion_body import BodyDied
 
 BUILD_OFFSET = (3, 0, 2)  # default build origin from the feet (dashboard dx/dz)
 WAIT_CELLS = 3  # cells named in a line about a wait; the rest is counted
+LASTS = "survives_restart"  # a request whose job goes on after a server restart
 
 
 class JobFailed(Exception):
@@ -35,13 +37,20 @@ class JobSpec:
     fields; ``result(state, why, feet)`` is what a job that ended gives: the intent's
     result (``why`` None: it reached its aim) or a ``JobFailed`` saying why not.
     ``feet`` is the body's feet cell (None: unknown). ``spent(state)`` is what a job
-    that ended short of its aim had done (None: its kind doesn't say)."""
+    that ended short of its aim had done (None: its kind doesn't say). ``notice`` is
+    said in the game's chat when the job starts."""
 
     kind: str
     payload: dict
     telling: Callable[[dict], dict]
     result: Callable[[dict, str | None, tuple | None], dict]
     spent: Callable[[dict], dict] | None = None
+    notice: str | None = None
+
+    @property
+    def lasts(self) -> bool:
+        """The mod goes on with the job after a restart of the server."""
+        return self.payload.get(LASTS) is True
 
 
 def _short(item: str) -> str:
@@ -223,8 +232,10 @@ def _tally(state: dict) -> dict:
 
 
 def started_by_the_mod(kind: str) -> JobSpec:
-    """A job the mod gave the body itself (an arena series' attack): it is read, never
-    sent."""
+    """A job the mod gave the body itself (an arena series' attack, a build it goes on
+    with after a restart): it is read, never sent."""
+    if kind == "build":
+        return JobSpec(kind, {LASTS: True}, _building, _built(None, None))
     return JobSpec(kind, {}, _staged, _tallied, _tally)
 
 
@@ -297,6 +308,45 @@ def _building(state: dict) -> dict:
     }
 
 
+def _in_the_way(name: str, rows: list[dict]) -> str:
+    """The end of a build whose site holds something it must not touch."""
+    named = [
+        f"{_short(row['block'])} at {row['cell'].replace(',', ' ')}"
+        for row in rows[:WAIT_CELLS]
+    ]
+    more = f" and {len(rows) - WAIT_CELLS} more" if len(rows) > WAIT_CELLS else ""
+    return (
+        f"I did not build the {name}: its area overlaps something I must not touch "
+        f"({', '.join(named)}{more})"
+    )
+
+
+def _built(name: str | None, origin: list[int] | None):
+    """How a build says it ended. One gone on with after a restart was asked for by an
+    earlier host: which template it is, and where, is not known (None)."""
+
+    def result(state, why, feet):
+        if why is None:
+            done = {} if name is None else {"template": name, "origin": origin}
+            done["placed"] = state.get("done", 0)
+            left = special_items.missing(state)
+            if left:
+                done["left_for_you"] = special_items.listed(left)
+                done["special_left"] = state["special_left"]
+            return done
+        blocked = state.get("site_blocked") or []
+        if blocked and all(row["reason"] == "protected" for row in blocked):
+            raise JobFailed(_in_the_way(name or "house", blocked))
+        short = state.get("shortfall") or {}
+        lacks = ", ".join(f"{n} {_short(i)}" for i, n in sorted(short.items()))
+        raise JobFailed(
+            f"The {name + ' ' if name else ''}build stopped: {why}"
+            + (f" (short of {lacks})" if lacks else "")
+        )
+
+    return result
+
+
 def build(args: dict, feet) -> JobSpec:
     """One Java build job: it restocks what it is short of itself (a gather on its
     builder's body) and ends ``blocked`` only when that brings nothing. ``feet``: the
@@ -309,18 +359,19 @@ def build(args: dict, feet) -> JobSpec:
         origin = tuple(a + b for a, b in zip(feet, BUILD_OFFSET, strict=True))
     origin = [int(v) for v in origin]
 
-    def result(state, why, feet):
-        if why is None:
-            return {"template": name, "origin": origin, "placed": state.get("done", 0)}
-        short = state.get("shortfall") or {}
-        lacks = ", ".join(f"{n} {_short(i)}" for i, n in sorted(short.items()))
-        raise JobFailed(
-            f"The {name} build stopped: {why}"
-            + (f" (short of {lacks})" if lacks else "")
-        )
-
-    payload = {"template": schematic, "origin": origin, "rotation": args["rotation"]}
-    return JobSpec("build", payload, _building, result)
+    payload = {
+        "template": schematic,
+        "origin": origin,
+        "rotation": args["rotation"],
+        LASTS: True,
+    }
+    special = special_items.needed(schematic)
+    notice = special and (
+        f"The {name} needs items I can't make: {special_items.listed(special)}. "
+        "Put them in a chest here or add them later; I build the rest"
+    )
+    told = _built(name, origin)
+    return JobSpec("build", payload, _building, told, notice=notice or None)
 
 
 def prepare(intent: str, args: dict, actor, feet) -> JobSpec:

@@ -19,7 +19,7 @@ hub.start(job, bodies);   hub.join("build-1", body);   hub.leave("build-1", id)
 | `BuildContext` | record `(WorldView world, BlockFacts facts, JobHub hub, SupplyLedger ledger, WorkReach reach, BiPredicate<Cell, String> occupied, String dimension)` (`occupied(cell, exceptBodyId)`: some player's box meets the cell, not counting the box of the body with that id, null = every box; a `Predicate<Cell>` is still accepted and answers for everyone; `occupied` may be left out; `dimension` is what the job asks `JobHub.ownedByOther` with, so every walk of the job goes round what another running job owns in it): one ledger shared by all workers; `claims()` = the hub's table, shared with every other job's bodies (make the ledger over `hub.claims()` too); `reach` answers spot questions. Hosts use `BuildContext.live(world, facts, hub, ledger, BlockShapes, BlockTable, dimension)` = production `ReachWork` over the same world (no table to default to, so `reach` is never null) |
 | `WorkReach` | `check(feet, BuildTask) -> null / reason` (doable from there); `spots(from, tasks, taken) -> Spots(List<Spot(stand, walk, covers)>, complete)` (stands to walk to and what each does; `complete` = nothing reachable was left out); `wayOut(from, blocked cells or a map of placed blocks, out) -> feet cells / null`; `ways(from) -> Ways`: `to(cell, scaffolding)` = some walk leads there once that scaffolding stands, `into(task)` = the cells it could be done from and every cell that leads to them; `with(placed)` = the same questions with these blocks in the world (air where one is taken out); `refusals(from, task, taken) -> reason -> count` (default empty: why no stand reaches the cell). Production, bench and tests: `ReachWork` |
 | `ReachWork implements WorkReach` | `new ReachWork(world, BlockShapes, BlockTable)`. `check` = reach `Spots.arrived` (real eye, crowding) with any neighbour as support; `spots` = `Batch.plan` (8 stands max, best first: most work per step walked), each stand's works re-checked on the world as it is (`Batch.from`), stands with no edit-free walk dropped (the walk is measured on the world as it is; one cut off on the way is given up); `complete` is false when the plan hit its limit with tasks left, a stand's work had to wait on another's, or the walk flood ran into its limit (`WalkFlood.limited()`); `wayOut` = the `WalkFlood` route with the blocked cells solid (`WayFinder`); `refusals` = `Spots.refusals`. One `ReachWorld` per question. |
-| `BuildJob implements Job` | `create(id, template, options, ctx)`; `kind()` = `build`; `changes()`, `watchBox()`, `board()`, `plans()` (rule evaluations), `adoptScaffolds(cells)` (a resumed stage's scaffolds are the job's) |
+| `BuildJob implements Job` | `create(id, template, options, ctx)`; `saved()` (how far it is, as plain data) and `goOn(progress)` (before anybody joins: a later job of the same request goes on from there); `kind()` = `build`; `changes()`, `watchBox()`, `board()`, `plans()` (rule evaluations), `adoptScaffolds(cells)` (a resumed stage's scaffolds are the job's) |
 
 Join / leave work at any tick, mid-phase included. Each worker starts at most one body action per
 tick and never idles between actions: the best task doable from where it stands, else a walk to the
@@ -83,7 +83,8 @@ site audit passes: that tick emits `site_ready` once (`until` = "site" ends DONE
 the site is not entered again, so a block that turns up later is foreign, not site work. A job that ends there with a
 body nothing gets out ends FAILED `shut_in`. The watch box
 reaches the dirt site prep may borrow (`margin` + 10); `WayOut` (never wall a body in) uses the house
-plus 8 round it. Site ends: FAILED `site_blocked` (idle 60 ticks, cells that stay wrong) or `site_unknown`
+plus 8 round it. A protected cell or somebody's container in the site ends the job FAILED `site_blocked` before any body
+works. Site ends: FAILED `site_blocked` (idle 60 ticks, cells that stay wrong) or `site_unknown`
 (cells never loaded). The phase in the snapshot is the earliest with work left. Milestones are emitted
 once, when the board first satisfies them: `site_ready`, `structure_done`, `built` (event `job_milestone {name, tick}`).
 `structure_done` = every structure cell is in. Details are not held back by the layer rule, only by the structure
@@ -111,6 +112,9 @@ deferred [{cell, reason, until, refusals?}], no_stance_refusals {reason: n}, sta
 not_tended [{cell, reason no_frame | no_support | barren}],
 furnaces [[x, y, z]]
 (structure_done: every structure cell is in; shortfall: materials, and the scaffolding or temporary block set-aside cells lack;
+site_blocked: rows {cell, block, reason}; special_items: item -> count the template needs of items with data of their own;
+special_left: rows {cell, item, count} nobody has brought, special_left_count, special_held: cells left out because they hang
+on one; counts.left_out: how many of counts.missing are left out for that;
 furnaces: the crew furnaces in scope, which the lab checkpoint keeps and the next phase's `build` payload passes back
 as `furnaces` so `details` adopts what `until_structure` left cooking)
 ```
@@ -121,7 +125,7 @@ place against; also `no_line_of_sight`, `occupied`, `crowded`, `avoided`, `nothi
 gone). `no_stance_refusals` adds them over the live `no_stance` cells. The reasons are taken once, when the cell is
 first set aside, and kept while it stays set aside.
 Events (`job_` prefix, in the hub list): `job_phase {phase}`, `job_milestone {name}`,
-`job_worker_stalled {body, reason}`, `job_shortfall {items}`, `job_foreign {cell, state}`,
+`job_worker_stalled {body, reason}`, `job_shortfall {items}`, `job_special_items {items}` (once, at the start: the items with data of their own the template needs), `job_site_blocked {cells, count}` (before any work: what must not be touched in the site), `job_foreign {cell, state}`,
 `job_chest_unreachable {chests}` (a blocked build could not reach these chests and has not read them since; reported alongside `job_shortfall` for missing materials),
 `job_waiting {on, stamp, cells}` (once per new wait or changed stamp: the build waits on job `on` for those cells),
 `job_no_stance {cell, refusals}` (a cell is first set aside because no stand reaches it; `refusals` as above),

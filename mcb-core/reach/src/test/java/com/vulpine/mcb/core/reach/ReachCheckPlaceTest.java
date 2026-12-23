@@ -317,6 +317,41 @@ class ReachCheckPlaceTest {
         }
     }
 
+    /**
+     * Run 20261223T164114756936Z: a barrel that opens upward was clicked from three and a half blocks off, where the
+     * game lays it on its side, for as long as the build ran. Only an eye that looks down more than across makes one.
+     */
+    @Test
+    void whatFacesUpIsPlacedFromCloseEnoughToLookDownOnIt() {
+        Cell near = new Cell(0, 64, 1);
+        Cell far = new Cell(0, 64, 4);
+        for (String up : List.of("minecraft:barrel[facing=up,open=false]", "minecraft:dispenser[facing=up,triggered=false]",
+                "minecraft:dropper[facing=up,triggered=false]", "minecraft:piston[extended=false,facing=up]",
+                "minecraft:observer[facing=down,powered=false]", "minecraft:crafter[crafting=false,orientation=up_north,triggered=false]")) {
+            assertTrue(place(flat(), near, up).ok(), up);
+            assertEquals("state_unreachable", place(flat(), far, up).reason(), up);
+        }
+    }
+
+    @Test
+    void whatFacesSidewaysIsPlacedFromFarEnoughNotToLookDownOnIt() {
+        Cell near = new Cell(0, 64, 0);
+        Vec over = new Vec(0.5, 67.62, 0.5);
+        for (String side : List.of("minecraft:barrel[facing=north,open=false]", "minecraft:sticky_piston[extended=false,facing=east]",
+                "minecraft:observer[facing=west,powered=false]", "minecraft:crafter[crafting=false,orientation=south_up,triggered=false]")) {
+            assertTrue(place(flat(), new Cell(0, 64, 4), side).ok(), side);
+            assertEquals("state_unreachable", place(flat(), over, near, side).reason(), side);
+        }
+    }
+
+    @Test
+    void whatFacesDownIsPlacedByLookingUpAtIt() {
+        String down = "minecraft:dispenser[facing=down,triggered=false]";
+        Cell high = new Cell(0, 67, 1);
+        assertTrue(place(flat().set(new Cell(0, 68, 1), "minecraft:stone"), high, down).ok());
+        assertEquals("state_unreachable", place(flat(), new Cell(0, 64, 1), down).reason());
+    }
+
     @Test
     void ignoredPropertiesDoNotMatter() {
         assertTrue(place(flat(), AHEAD, "minecraft:oak_fence[east=true,north=true,south=true,waterlogged=true,west=true]").ok());

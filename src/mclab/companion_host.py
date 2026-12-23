@@ -104,6 +104,7 @@ class Host:
         self._sent: dict[str, tuple[str, object]] = {}
         # host id -> the mod's id of every job on record, over or not
         self._java_ids: dict[str, str] = {}
+        self._keep_body_job = False  # what the mod does with the body goes on later
         self._told: dict[str, dict] = {}  # host id -> the progress last told
         self._active: str | None = None  # the job shown as running (until finished)
         self._events: deque[dict] = deque(maxlen=event_limit)
@@ -187,12 +188,22 @@ class Host:
             time.sleep(0.005)
         return False
 
-    def shutdown(self, timeout: float = 30.0) -> None:
+    def shutdown(self, timeout: float = 30.0, *, keep_builds: bool = False) -> None:
         """Cancel the job and the queue, stop the worker; it halts the body and
-        despawns it (a logout that saves) before closing memory and the bridge."""
+        despawns it (a logout that saves) before closing memory and the bridge.
+        ``keep_builds``: a build under way is not ended in the mod, only here. The mod
+        sets it aside as the body leaves and goes on with it when the bot is back."""
+        with self._cond:
+            self._keep_body_job = keep_builds and any(
+                spec.lasts and self._jobs[job_id]["state"] == "running"
+                for job_id, (_, spec) in self._sent.items()
+            )
         self._stopping.set()
         with self._cond:
-            self._cancel_all_locked("the host is stopping")
+            why = "the host is stopping"
+            if self._keep_body_job:
+                why += "; the build goes on when the bot is back"
+            self._cancel_all_locked(why)
             self._cond.notify_all()
         self._wake.set()
         if self._thread is not None:
@@ -865,7 +876,7 @@ class Host:
     def _close_session(self, *, despawn: bool) -> None:
         session, self._session = self._session, None
         if session is not None:
-            if despawn:
+            if despawn and not self._keep_body_job:
                 self._halt(session)
             self._close(session, despawn=despawn)
         with self._cond:
@@ -1003,9 +1014,9 @@ class Host:
                 )
                 continue
             status = snapshot["status"]
-            if status == "QUEUED":
+            if status in ("QUEUED", "PARKED"):  # it waits for its turn, or a body
                 continue
-            self._begin(session, job_id)
+            self._begin(session, job_id, spec)
             for step in steps.get(java_id, ()):
                 self._progress(job_id, step=step)
             state = snapshot.get("state") or {}
@@ -1037,7 +1048,7 @@ class Host:
                 self._java_ids[job["id"]] = java_id
                 self._sent[job["id"]] = (java_id, spec)
 
-    def _begin(self, session, job_id) -> None:
+    def _begin(self, session, job_id, spec) -> None:
         """The mod started the job: it is the running one."""
         with self._cond:
             job = self._jobs[job_id]
@@ -1049,6 +1060,8 @@ class Host:
             self._emit_locked("job_started", copy.deepcopy(job))
             level = job["args"].get("log")
         session.job_log_level(level)
+        if spec.notice:
+            self._announce(spec.notice)
         self._record_progress(self._record(job_id))
 
     def _conclude(self, session, job_id, spec, snapshot) -> None:
@@ -1104,10 +1117,12 @@ class Host:
         with self._cond:
             if self._session is session:
                 self._session = None
-            for job_id in list(self._sent):
+            for job_id, (_, spec) in list(self._sent.items()):
                 self._finish_locked(
                     self._jobs[job_id], "failed", error=f"lost the body: {detail}"
                 )
+                if spec.lasts:  # the mod goes on with it: a new record when it does
+                    self._java_ids.pop(job_id, None)
         self._close(session, despawn=False)
 
 

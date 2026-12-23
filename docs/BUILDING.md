@@ -95,8 +95,10 @@ list counts all of it, down to a sign's dye, glow ink and honeycomb.
   last, when both sides are right, because a waxed sign takes nothing more. A sign waxed with other words has
   to come down first; the job does not do that.
 - **What the stock lacks** does not hold up the rest: the other slots are filled and the shortfall names the item.
-- **Made in survival.** Patterned banners, pots with sherds, named and enchanted items are fetched, not made:
-  the chests must hold them.
+- **Special items are yours to bring.** Patterned banners, pots with sherds, named and enchanted items are fetched, never
+  made. The job names them when it starts (`special_items`), uses the ones the chests hold, and builds everything else.
+  What nobody brought is left out, with whatever hangs on it, and listed at the end by cell (`special_left`,
+  `special_held`); the build is still `DONE`. A plain block never stands in for a special one.
 
 A chest the crew remembers from before the job is looked into again as soon as something is short, and before
 anybody goes to gather. A body turns to the very sixteenth a sign, banner or head has, and hangs a sign on two chains
@@ -147,15 +149,35 @@ the floor. It ends as `no_stance`. A basin that slopes anywhere is fine.
 
 | End | Meaning |
 |---|---|
-| `DONE` | The world matches the template and the scaffolding is gone, or `until` was reached |
+| `DONE` | The world matches the template, but for special items nobody brought, and the scaffolding is gone, or `until` was reached |
 | `FAILED stalled` | No body is left on the job |
 | `FAILED blocked` | Every cell left has no place to stand, and nothing has changed for 60 ticks |
 | `FAILED shut_in` | As `blocked`, but all that is left is a body that nothing gets out |
-| `FAILED site_blocked`, `site_unknown` | The ground cannot be prepared, or has not been seen |
+| `FAILED site_blocked` | Something in the build's area must not be touched (a protected cell, somebody's container): the job stops before any work and names each cell. Or the ground cannot be prepared |
+| `FAILED site_unknown` | The ground has not been seen |
 | `CANCELLED` | Someone stopped it |
 
 To find out why a build went wrong, start with [BUILD_DEBUGGING.md](BUILD_DEBUGGING.md). The snapshot
 names the phase, the current stop, the shortfall, the waits, and each deferred cell with its refusals.
+
+## After a restart
+
+A build goes on where it was after the server stops, restarts or crashes, if its request says `survives_restart: true`. An order
+to a companion always says so. A lab run does not, since its arena is wiped. It holds for this builder and the creative one.
+
+- **What is built is not saved.** The world shows it, and the build looks again. What is left to fetch follows from that. The
+  record holds what the world cannot show: the site, the request, whose the temporary blocks are, the ground that was dug out,
+  the chests filled once, the fires that were lit (they may have gone out), the plants bone meal does not help, what cooks in
+  the furnaces, and the time spent.
+- **Where.** `mcb-projects/` in the world folder, two small files a build: the request, written once, and the progress, written
+  with every world save. After a crash the world and the record are both back at the last save.
+- **Who goes on.** The bots that worked on it, known by name. When the last one leaves, or the server starts, the build waits
+  (`parked` in `GET /jobs`) and goes on when the first is back; the others join as they come. It waits without a deadline.
+- **What ends it.** Cancelling it, taking its bot out of the fleet, or the death of its last body, as for any build. A record
+  that cannot be read is renamed and the reason is in the server log.
+
+Not saved: a job still waiting in the queue, and loose drops on the ground. After a crash a chunk can be a little newer than the
+record; the build goes by the world. `scripts/check-build-resume.py` stops and then kills a server of its own under two builds.
 
 ## Running one
 

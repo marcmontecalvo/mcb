@@ -1561,6 +1561,20 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Known limits.** The dome's fifth hopper minecart stands off its rail and is left out (flag `no_rail`). The picture of a painting is chance. A stand has no arms, pose or held items: a player cannot give them.
 - **Not run live.** The dome's and the tower's own.
 
+## A build stops in the wrong place and lists its special items (December 23)
+
+- **Wrong place.** A protected cell or somebody's container anywhere in a build's area ends the job in its first tick, naming
+  each cell and what is on it. Live: `results/companion/20261223T164736714060Z`, two supply containers in the margin.
+- **Special items.** Named at the start, used when the chests hold them, else left out and listed at the end by cell; the
+  build is `DONE`. Live: `storeroom` with none in stock, 97 of the 97 other blocks right, the pot, the banner and three
+  named stones listed (`results/companion/20261223T165655570071Z`).
+- **Blocks that face the player's look** (barrel, dispenser, dropper, piston, observer, crafter) are placed from where that look
+  makes the drawn facing. A barrel facing up had held up the first live run until its time limit.
+- **The large house's file** now has the drawing's item frame and four paintings. The survival crew hangs them; the creative
+  builder does not yet.
+- **Known limits.** A finished build stays protected, so a second order for the same house is refused: a special item left out
+  is added by hand.
+
 ## The build job fills containers and writes signs (December 23, #106)
 
 - **What it does.** The build file carries what containers hold, what signs say and which exact item a block is placed from;
@@ -1583,3 +1597,17 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **A team's rules run in the Java fight (2026-12-23):** `Squad` (`SquadTest`) gives every bot the same call, help for a dying mate, role
   preferences and the medic's heals; `AttackJob` asks it. Live matches and what they do and do not show are in
   [TEAM_COORDINATION.md](TEAM_COORDINATION.md): raid ladder 12 matches, 2v2 34, two bots against `vault-raid` won 3 of 3.
+
+## A build goes on after a restart (December 23, #80)
+
+- **What it does.** A survival or a creative build asked with `survives_restart` is saved with the world and goes on when a bot of
+  its crew is back. A companion's build always is. How: [BUILDING.md](BUILDING.md#after-a-restart).
+- **Tests.** `ResumeSimTest` and `CreativeResumeTest` cut builds short again and again and end with the same house as an
+  uninterrupted one; `verifyServerProjects` and `verifyLastingJobs` cover the files and the waiting.
+- **Live.** `scripts/check-build-resume.py`, 12 of 12 (`results/companion/20261223T161105038193Z`): `small-house` in survival and in
+  creative, a stop about a third in and a killed server past half way. Both ended complete with nothing temporary standing.
+- **Through a companion.** The same house ordered over the control API: the server stopped at 34 of 84, the host took the build up
+  again when the bot was back, and it ended complete (one run, December 23).
+- **Found live.** A bot always came back in survival mode, which ended its creative build. With `keep_state` it now keeps creative.
+- **Not run live.** A crew of several bots over a restart, a build with chests to fetch from, and
+  anything the size of the mansion.

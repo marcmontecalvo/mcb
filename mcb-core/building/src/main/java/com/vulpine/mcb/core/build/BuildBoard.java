@@ -62,6 +62,8 @@ public final class BuildBoard implements WorldChanges {
     private final ChangeLog changes = new ChangeLog();
     private BiFunction<Cell, String, String> walkers = (c, state) -> null;
     private final Map<Cell, ScaffoldMark> scaffolds = new LinkedHashMap<>();
+    /** Scaffolds of an earlier run of the job in cells that have not been loaded since, with what stood there. */
+    private final Map<Cell, String> unseen = new HashMap<>();
     private final Map<Cell, String> foreign = new LinkedHashMap<>();
     private final Map<Cell, Expected> expected = new HashMap<>();
     /** The template cells whose block is one a worker of the job placed and nobody has changed for another since. */
@@ -287,6 +289,64 @@ public final class BuildBoard implements WorldChanges {
         return laid.contains(c);
     }
 
+    /** The cells {@link #placedByJob} is true of, by their place in the template: for the saved job. */
+    BitSet laid() {
+        BitSet out = new BitSet(cells.length);
+        for (Cell c : laid) out.set(index.of(c));
+        return out;
+    }
+
+    /** An earlier run of the job placed these. One whose block is gone since, or another, is not taken over. */
+    void restoreLaid(BitSet saved) {
+        for (int i = saved.nextSetBit(0); i >= 0 && i < cells.length; i = saved.nextSetBit(i + 1)) {
+            String now = world.state(cells[i]);
+            if (now == null || States.parse(now).name().equals(States.parse(targets[i]).name())) laid.add(cells[i]);
+        }
+    }
+
+    /** The fires that were lit once, by their place in the template: for the saved job. */
+    BitSet lit() {
+        return (BitSet) lit.clone();
+    }
+
+    /** An earlier run of the job lit these: one that has gone out since is not lit again. */
+    void restoreLit(BitSet saved) {
+        for (int i = saved.nextSetBit(0); i >= 0 && i < cells.length; i = saved.nextSetBit(i + 1)) {
+            if (!Tend.FIRES.contains(States.parse(targets[i]).name())) continue;
+            lit.set(i);
+            Verdict v = judge(i, world.state(cells[i]));
+            if (v == verdicts[i]) continue;
+            set(i, v);
+            changes.add(++version, cells[i]);
+        }
+    }
+
+    /**
+     * An earlier run of the job put this temporary block up. It is the job's again if it still stands; where the world is
+     * not loaded it counts as standing until it is seen ({@link #lookForRestored}).
+     */
+    void restoreScaffold(Cell c, String state, String owner) {
+        String now = world.state(c);
+        if (now == null) unseen.put(c, state);
+        else if (!States.parse(now).name().equals(States.parse(state).name()) || verdict(c) == Verdict.OK) return;
+        scaffolds.put(c, new ScaffoldMark(owner, now == null ? state : now, 0));
+        foreign.remove(c);
+        changes.add(++version, c);
+    }
+
+    /** Looks at the restored temporary blocks that were not loaded: one that is not there (any more) is dropped. */
+    void lookForRestored() {
+        for (Iterator<Map.Entry<Cell, String>> it = unseen.entrySet().iterator(); it.hasNext(); ) {
+            Map.Entry<Cell, String> e = it.next();
+            String now = world.state(e.getKey());
+            if (now == null) continue;
+            it.remove();
+            if (States.parse(now).name().equals(States.parse(e.getValue()).name())) continue;
+            scaffolds.remove(e.getKey());
+            changes.add(++version, e.getKey());
+        }
+    }
+
     /**
      * Reads again cells that were unknown: the server tells block changes, not chunks loading, so a cell that loaded
      * since reads now without any change heard. A template cell takes its verdict; any cell that reads bumps the
@@ -339,6 +399,7 @@ public final class BuildBoard implements WorldChanges {
         int i = index.of(c);
         if (i >= 0) set(i, judge(i, newState));
         if (newState == null) return; // unloaded: what was known about the cell stays until it loads again
+        unseen.remove(c);
         if (oldState != null && !States.parse(oldState).name().equals(States.parse(newState).name())) contents.emptied(c);
         Expected e = expected.get(c);
         boolean own = e != null && States.same(e.state(), newState);

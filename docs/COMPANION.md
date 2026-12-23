@@ -32,6 +32,8 @@ The supervisor starts the companion host and restarts it if it dies. The host in
 
 The mod keeps a companion's position, its `death` place and its guard settings in `mcb-companions.json` in the world. A spawn uses the kept position, then the configured spawn point, then the world spawn. The mod respawns a dead companion itself (`body_respawned`). If that fails it reports `companion_respawn_failed` and the host opens a new session.
 
+A build goes on after a restart ([BUILDING.md](BUILDING.md#after-a-restart)). When the server stops, the host ends every job but a build, which the mod keeps. When the bot is back the host takes the build up under a new job id; the old one reads `cancelled` with "the build goes on when the bot is back". Removing or restarting a single bot ends its build.
+
 ## Intents
 
 | Kind | Intents |

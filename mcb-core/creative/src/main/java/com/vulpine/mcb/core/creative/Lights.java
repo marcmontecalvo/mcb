@@ -23,7 +23,7 @@ final class Lights {
     private final Map<Cell, String> targets;
     private final WorldView view;
     private final Map<Cell, Optional<PortalFrame>> frames = new HashMap<>();
-    private final Set<Cell> struck = new HashSet<>();
+    private final Set<Cell> lit = new HashSet<>();
 
     Lights(Map<Cell, String> targets, WorldView view) {
         this.targets = targets;
@@ -41,13 +41,24 @@ final class Lights {
         return want != null && (Tend.struck(BlockState.parse(want)) || away(want));
     }
 
-    void struck(Cell cell) {
-        struck.add(cell);
+    /** The cell changed: a fire that burns where one is asked for has been lit, whatever becomes of it. */
+    void saw(Cell cell, String now) {
+        String want = targets.get(cell);
+        if (want != null && fire(want) && now != null && BlockState.name(now).equals(BlockState.name(want))) lit.add(cell);
+    }
+
+    void lit(Cell cell) {
+        lit.add(cell);
+    }
+
+    /** The fires that were lit: for the saved job. */
+    Set<Cell> lit() {
+        return lit;
     }
 
     /** A fire that was lit and has gone out. */
     boolean burnt(Cell cell, String want, String have) {
-        return struck.contains(cell) && BlockState.isAir(have) && fire(want);
+        return lit.contains(cell) && BlockState.isAir(have) && fire(want);
     }
 
     private static boolean fire(String want) {

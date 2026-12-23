@@ -69,7 +69,8 @@ final class PlaceSearch {
         // CeilingHangingSignBlock does too: only one that is not sneaking hangs a sign on two chains.
         boolean[] sneaks = scaffolding || ClickRules.freeHanging(wanted) ? new boolean[] {true, false} : new boolean[] {true};
         Scan scan = scan(sight, eye, scaffolding, sources, sneaks, (source, face, hit, sneak) ->
-            lands(sight, source, face, sneak, scaffolding, target) && ClickRules.makes(state, face, hit.y() - target.y(), sneak));
+            lands(sight, source, face, sneak, scaffolding, target) && ClickRules.makes(state, face, hit.y() - target.y(), sneak)
+                && ClickRules.looks(state, eye, hit));
         return outcome(scan, unknown[0]);
     }
 
