@@ -27,6 +27,13 @@ class HouseTest {
     private static final Cell ORIGIN = new Cell(0, 64, 0);
     private static final Cell HOME = new Cell(-4, 64, 0);
 
+    /** A room with every kind of container, sign and fixture, a planted pool and a pit of lava; built live as well. */
+    @ParameterizedTest
+    @CsvSource({"1, 2000", "3, 2000"})
+    void theFittedRoom(int bodies, int maxTicks) {
+        build("fitted-room", bodies, maxTicks);
+    }
+
     @Test
     void theSmallHouse() {
         build("small-house", 1, 1_000);

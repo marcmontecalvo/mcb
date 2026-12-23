@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -23,6 +24,9 @@ public record Step(Kind kind, String what) {
     private static final String POTTED = "minecraft:potted_";
     /** Grown from the short plant, but a creative body has the whole plant as an item. */
     private static final Set<String> TALL = Set.of("minecraft:tall_grass", "minecraft:large_fern");
+    private static final String CAULDRON = "minecraft:cauldron";
+    private static final Map<String, String> CAULDRONS = Map.of("minecraft:water_cauldron", WATER_BUCKET, "minecraft:lava_cauldron", LAVA_BUCKET,
+            "minecraft:powder_snow_cauldron", "minecraft:powder_snow_bucket");
     private static final Set<String> IN_WATER = Set.of("minecraft:kelp", "minecraft:kelp_plant", "minecraft:seagrass", "minecraft:tall_seagrass");
 
     public static Step next(String want, String have, BlockTable blocks) {
@@ -42,6 +46,11 @@ public record Step(Kind kind, String what) {
         Tend.Next tended = TALL.contains(name) ? null : Tend.next(want, have, free);
         if (tended != null) return of(tended, wanted.property("waterlogged") != null);
         if (name.startsWith(POTTED)) return onto(free, POT, there, "minecraft:" + plant(name.substring(POTTED.length())));
+        String bucket = CAULDRONS.get(name);
+        if (bucket != null) {
+            return "3".equals(wanted.properties().getOrDefault("level", "3")) ? onto(free, CAULDRON, there, bucket)
+                    : new Step(Kind.IMPOSSIBLE, "cauldron_part_full");
+        }
         if (name.equals("minecraft:dirt_path")) return onto(free, DIRT, there, "minecraft:diamond_shovel");
         if (name.equals("minecraft:farmland")) return onto(free, DIRT, there, "minecraft:diamond_hoe");
         if (main(new Cell(0, 0, 0), want).isPresent()) return new Step(free ? Kind.WAIT : Kind.BREAK, null);
