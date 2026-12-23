@@ -1671,3 +1671,19 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Found live with crews, and fixed for both builders.** A ray exactly along the edge of a block counted as sight (`Sight`). A dig on the
   rim of a flower hit the block behind it, over and over (`BreakTask`).
 - **Not run live.** Contents and carts over a restart, and a pool deeper than three layers.
+
+## Portals, fire, candles, plants and trees in both builders (December 23, #107, #108)
+
+- **What it does.** Both builders stack and light candles, light fires and nether portals last, and grow crops, tall plants, columns
+  and plants under water with bone meal (`core.tend`). The survival builder grows a schematic's natural trees from saplings
+  (`mclab schematic convert --trees drawn` has it copy them). How: [BUILDING.md](BUILDING.md#fire-portals-candles-and-plants) and
+  [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md).
+- **Offline.** `TendTest`, `TendSimTest`, `GardenSimTest` (one and three bodies), `TendedBuildTest`, `ResumeSimTest` and
+  `CreativeResumeTest` (a fire that was lit and went out is not lit again after a restart), `tests/test_tree_shapes.py`.
+- **Live build.** `tests/fixtures/schematics/garden.build.json` (portal, fire, candles, candle cake, crops, tall grass, a vine, a pond
+  with kelp and seagrass, an oak). Two bots in survival: 349 of 349 in 112 s (`results/companion/20261223T181813442177Z`). One bot in
+  creative: 418 of 418 in 43 s (`results/companion/20261223T181715592377Z`). What differs from the file is meant to: the grown
+  oak's crown in survival, ages nobody can see, and two lengths of vine that hang free, which nobody can put up.
+- **Known limits.** In survival, plants on the floor of a straight-walled pool three or more deep end as `no_stance`. A tree
+  somebody shaped by hand, and every spruce, acacia, dark oak, cherry and mangrove, is copied block by block.
+- **Not run live.** The dome with its 117 trees to grow, and an end portal (the eyes have a rule; no test builds a whole one).
