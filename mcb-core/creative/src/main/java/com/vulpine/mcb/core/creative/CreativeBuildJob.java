@@ -109,6 +109,7 @@ public final class CreativeBuildJob implements Job {
     private final Map<Cell, Integer> blocked = new HashMap<>();
     private boolean changed;
     private final Lights lights;
+    private final Basins basins;
 
     private Act act;
     private boolean flying;
@@ -131,6 +132,7 @@ public final class CreativeBuildJob implements Job {
         this.world = new ReachWorld(view, shapes, table);
         this.targets = new LinkedHashMap<>(Halves.mend(targets));
         this.lights = new Lights(this.targets, view);
+        this.basins = new Basins(this.targets, view, table);
         this.box = Box.around(this.targets.keySet());
         this.near = box.grow(AROUND);
         dirty.addAll(this.targets.keySet());
@@ -406,6 +408,9 @@ public final class CreativeBuildJob implements Job {
 
     /** Works out again what is to be done with the cells that changed. */
     private void refresh() {
+        if (!dirty.isEmpty()) {
+            basins.changed(ticks);
+        }
         for (Cell cell : dirty) {
             String want = wanted(cell);
             String have = view.state(cell);
@@ -456,7 +461,9 @@ public final class CreativeBuildJob implements Job {
             return;
         }
         if (!pending.isEmpty()) {
-            unstick();
+            if (!basins.filling(pending, ticks)) {
+                unstick();
+            }
             return;
         }
         goHome();
@@ -678,6 +685,13 @@ public final class CreativeBuildJob implements Job {
         if (Step.strikes(step, view.state(cell))) {
             return lights.waitsFor(cell, pending.keySet());
         }
+        String water = basins.waitsFor(cell, step, pending);
+        if (water != null) {
+            return water;
+        }
+        if (step.pours() && table.replaceable(view.state(cell))) {
+            return Detour.held(world, cell, step.puts()) ? null : "nothing_beside";
+        }
         if (step.kind() != Step.Kind.PLACE) {
             return null;
         }
@@ -721,7 +735,7 @@ public final class CreativeBuildJob implements Job {
             Aid aid = waits == null ? Aid.DIG : Aid.CHAIN;
             if (aided.computeIfAbsent(cell, c -> new HashSet<>()).add(aid)) {
                 Optional<Detour> way = aid == Aid.CHAIN
-                        ? Detour.chain(world, cell, todo(cell).what())
+                        ? Detour.chain(world, cell, todo(cell).puts())
                         : Detour.dig(world, worker.body.pose().cell(), cell, todo(cell));
                 if (way.isPresent()) {
                     take(cell, way.get());

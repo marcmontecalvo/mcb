@@ -63,6 +63,7 @@ final class Hands {
         return switch (step.kind()) {
             case BREAK -> check.breakFrom(eye, cell).ok();
             case USE -> Step.strikes(step, world.state(cell)) ? check.placeFrom(eye, cell, FIRE, Set.of()).ok()
+                    : step.pours() && world.blocks().replaceable(world.state(cell)) ? check.placeFrom(eye, cell, step.puts(), Set.of()).ok()
                     : check.useFrom(eye, cell).ok();
             case PLACE -> check.placeFrom(eye, cell, step.what(), Set.of()).ok();
             default -> false;

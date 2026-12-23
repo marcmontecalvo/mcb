@@ -15,6 +15,8 @@ import java.util.Set;
 public record Step(Kind kind, String what) {
     public enum Kind { DONE, PLACE, BREAK, USE, WAIT, IMPOSSIBLE }
 
+    static final String WATER = "minecraft:water", LAVA = "minecraft:lava";
+    private static final String WATER_BUCKET = "minecraft:water_bucket", LAVA_BUCKET = "minecraft:lava_bucket";
     private static final String DIRT = "minecraft:dirt";
     private static final String POT = "minecraft:flower_pot";
     private static final String POTTED = "minecraft:potted_";
@@ -24,8 +26,10 @@ public record Step(Kind kind, String what) {
 
     public static Step next(String want, String have, BlockTable blocks) {
         if (BlockMatch.matches(want, have)) return new Step(Kind.DONE, null);
-        if (blocks.liquid(want)) return new Step(Kind.IMPOSSIBLE, "cannot_place_liquid");
         boolean free = blocks.replaceable(have);
+        if (blocks.liquid(want)) return poured(want, free);
+        // The block is right and only its water is missing.
+        if (BlockMatch.dry(want, have)) return new Step(Kind.USE, WATER_BUCKET);
         if (BlockState.isAir(want)) {
             // Lava cannot be broken: a block takes its place, and that is broken next.
             return blocks.liquid(have) ? new Step(Kind.PLACE, DIRT) : new Step(Kind.BREAK, null);
@@ -33,7 +37,7 @@ public record Step(Kind kind, String what) {
         BlockState wanted = BlockState.parse(want);
         BlockState there = BlockState.parse(have);
         String name = wanted.name();
-        if (IN_WATER.contains(name) && BlockState.isAir(have)) return new Step(Kind.IMPOSSIBLE, "needs_water");
+        if (inWater(wanted) && !BlockMatch.source(WATER, there) && !there.name().equals(name)) return poured(WATER, free);
         Tend.Next tended = TALL.contains(name) ? null : Tend.next(want, have, free);
         if (tended != null) return of(tended);
         if (name.startsWith(POTTED)) return onto(free, POT, there, "minecraft:" + plant(name.substring(POTTED.length())));
@@ -44,7 +48,7 @@ public record Step(Kind kind, String what) {
         if (open != null) {
             if (free) return new Step(Kind.PLACE, wanted.with("open", "false").toString());
             String now = there.property("open");
-            if (now != null && !now.equals(open) && BlockMatch.matches(wanted.with("open", now).toString(), have)) {
+            if (now != null && !now.equals(open) && BlockMatch.dry(wanted.with("open", now).toString(), have)) {
                 return name.startsWith("minecraft:iron_") ? new Step(Kind.IMPOSSIBLE, "cannot_open_by_hand")
                         : new Step(Kind.USE, null);
             }
@@ -54,6 +58,33 @@ public record Step(Kind kind, String what) {
             if (there.name().equals(name)) return new Step(Kind.PLACE, want);
         }
         return free ? new Step(Kind.PLACE, want) : new Step(Kind.BREAK, null);
+    }
+
+    /** Only a source is poured: what flows from it comes by itself, once nothing is in its way. */
+    private static Step poured(String want, boolean free) {
+        return free ? new Step(Kind.USE, BlockState.name(want).equals(LAVA) ? LAVA_BUCKET : WATER_BUCKET) : new Step(Kind.BREAK, null);
+    }
+
+    /** It goes into water that is there already: a water plant, and live coral, which dies in the dry. */
+    private static boolean inWater(BlockState wanted) {
+        String name = wanted.name();
+        return IN_WATER.contains(name) || name.contains("_coral") && !name.contains("dead_") && "true".equals(wanted.property("waterlogged"));
+    }
+
+    /** A block that is put down dry and holds water afterwards. */
+    static boolean stands(String want) {
+        BlockState wanted = BlockState.parse(want);
+        return "true".equals(wanted.property("waterlogged")) && !inWater(wanted);
+    }
+
+    /** A bucket is emptied: into the open cell, or into the block that stands there. */
+    boolean pours() {
+        return kind == Kind.USE && (WATER_BUCKET.equals(what) || LAVA_BUCKET.equals(what));
+    }
+
+    /** The state this step puts into an open cell. */
+    String puts() {
+        return !pours() ? what : (LAVA_BUCKET.equals(what) ? LAVA : WATER) + "[level=0]";
     }
 
     private static Step of(Tend.Next next) {
