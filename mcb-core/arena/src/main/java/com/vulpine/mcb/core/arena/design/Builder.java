@@ -328,34 +328,8 @@ public final class Builder {
         ensureLight(block, PlanLimits.MIN_LIGHT, 12);
     }
 
-    /** Tops up darkness with flush floor lamps: the darkest spots first, a few blocks apart. */
+    /** Tops up darkness with flush floor lamps ({@link FloorLamps}). */
     public void ensureLight(String block, int minLevel, int rounds) {
-        for (int round = 0; round < rounds; round++) {
-            Grid grid = grid();
-            byte[] light = Light.levels(grid);
-            record Dark(int level, Cell cell) {}
-            List<Dark> dark = new ArrayList<>();
-            for (Cell cell : grid.standable(Walker.PLAYER)) {
-                int level = light[grid.idx(cell.x(), cell.y(), cell.z())];
-                String below = grid.base(cell.x(), cell.y() - 1, cell.z());
-                if (level < minLevel && !below.endsWith("stairs") && !below.endsWith("slab")) dark.add(new Dark(level, cell));
-            }
-            if (dark.isEmpty()) return;
-            dark.sort(Comparator.comparingInt(Dark::level).thenComparing(Dark::cell));
-            List<Cell> chosen = new ArrayList<>();
-            for (Dark d : dark) {
-                Cell cell = d.cell();
-                boolean apart = true;
-                for (Cell c : chosen) {
-                    if (!(Math.abs(cell.x() - c.x()) + Math.abs(cell.z() - c.z()) > 4 || cell.y() != c.y())) {
-                        apart = false;
-                        break;
-                    }
-                }
-                if (apart) chosen.add(cell);
-            }
-            for (Cell c : chosen) add(c.x(), c.y() - 1, c.z(), c.x(), c.y() - 1, c.z(), block);
-        }
-        throw new IllegalStateException(name + ": could not light every floor cell in " + rounds + " rounds");
+        FloorLamps.topUp(fills, this::grid, block, minLevel, rounds, name);
     }
 }

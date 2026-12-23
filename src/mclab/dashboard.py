@@ -735,9 +735,9 @@ def handler(dashboard):
 
                     return self.reply(200, play_runs.arena_live())
                 if parsed.path == "/api/arenas/design":
-                    from mclab import arena_designer
+                    from mclab import arena_design_api
 
-                    return self.reply(200, arena_designer.options())
+                    return self.reply(*arena_design_api.options())
                 if parsed.path == "/api/lobby":
                     from mclab import arena_lobby_api
 
@@ -987,9 +987,9 @@ def handler(dashboard):
                 if self.path == "/api/convert":
                     return self.reply(200, runs.convert_schematic(request.get("file")))
                 if self.path == "/api/arenas":
-                    from mclab import arena_designer
+                    from mclab import arena_design_api
 
-                    return self.reply(200, arena_designer.create(request))
+                    return self.reply(*arena_design_api.create(request))
                 if self.path == "/api/delete":
                     with dashboard.lock:
                         session_path(request.get("id"))
