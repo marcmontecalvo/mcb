@@ -116,8 +116,11 @@ final class Basins {
 
     /** What is to be done with the cell may have changed. */
     void changed(Cell cell, long now) {
-        moved = now;
-        beside.getOrDefault(cell, Set.of()).forEach(basin -> basin.stale.add(cell));
+        Set<Basin> touched = beside.get(cell);
+        if (touched != null) {
+            moved = now; // a change anywhere else, a clock that ticks, is not the water
+            touched.forEach(basin -> basin.stale.add(cell));
+        }
     }
 
     /** Why this step has to wait for water, or the water for something else; null when it need not. */

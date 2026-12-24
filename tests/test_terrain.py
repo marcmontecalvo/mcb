@@ -175,12 +175,8 @@ def test_a_tree_on_a_knoll_goes_with_it():
     assert {(19, 8, 2), (19, 9, 2), (19, 10, 2), (19, 11, 2), (18, 11, 2)} <= gone
 
 
-@pytest.mark.parametrize(
-    "plant, soil", [("chorus_plant", "end_stone"), ("sugar_cane", "dirt")]
-)
-def test_a_picky_plant_keeps_its_soil(plant, soil):
-    """The ground of a flat world may be stone there, which holds neither."""
-    plants = {(3, 6, 18): f"minecraft:{plant}", (3, 5, 18): f"minecraft:{soil}"}
+def test_a_chorus_plant_keeps_its_end_stone():
+    plants = {(3, 6, 18): "minecraft:chorus_plant", (3, 5, 18): "minecraft:end_stone"}
 
     def garden(x, y, z):
         return plants.get((x, y, z)) or hill(x, y, z)
@@ -188,6 +184,18 @@ def test_a_picky_plant_keeps_its_soil(plant, soil):
     gone = left(made(HILL.size, garden))
     assert (3, 5, 18) not in gone
     assert {(3, 4, 18), (4, 5, 18)} <= gone
+
+
+def test_sugar_cane_goes_with_the_cave_it_grew_in():
+    """Its pond is gone, and it does not grow without; one in a garden stays."""
+    cane = "minecraft:sugar_cane"
+
+    def garden(x, y, z):
+        return cane if (x, y, z) in {(3, 6, 18), (10, 2, 10)} else hill(x, y, z)
+
+    gone = left(made(HILL.size, garden))
+    assert (10, 2, 10) in gone
+    assert (3, 6, 18) not in gone
 
 
 def test_sand_that_something_stands_on_keeps_what_it_lies_on():

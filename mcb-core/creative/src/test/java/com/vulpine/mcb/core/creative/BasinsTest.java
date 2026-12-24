@@ -38,4 +38,24 @@ class BasinsTest {
         assertEquals(List.of(high), basins.pouring(pending).toList());
         assertNull(basins.waitsFor(high, POUR, pending));
     }
+
+    /** Seen live: a redstone clock ticked elsewhere, so the water never counted as come to rest and was never poured. */
+    @Test
+    void whatChangesElsewhereIsNotTheWaterMoving() {
+        Cell wet = new Cell(1, 1, 1);
+        SimWorld world = SimWorld.sparse().rest(cell -> "minecraft:air");
+        Basins basins = new Basins(Map.of(wet, "minecraft:water[level=0]"), world, BlockTable.vanilla());
+        Layers pending = new Layers(cell -> false);
+        Step water = new Step(Step.Kind.USE, "minecraft:water_bucket");
+        pending.put(wet, water);
+        for (int x = 0; x < 4; x += 2) world.set(new Cell(x, 1, 1), "minecraft:water[level=0]");
+        world.set(new Cell(1, 0, 1), "minecraft:stone");
+        basins.changed(wet, 0);
+        assertEquals(Basins.FILLS, basins.waitsFor(wet, water, pending));
+        for (int tick = 1; tick <= 60; tick++) {
+            basins.changed(new Cell(9, 9, 9), tick);
+            basins.rising(List.of(wet), tick);
+        }
+        assertNull(basins.waitsFor(wet, water, pending));
+    }
 }

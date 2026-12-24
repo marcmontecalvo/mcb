@@ -18,6 +18,11 @@ final class Turf {
 
     private Turf() {}
 
+    /** Bare or overgrown: one becomes the other by itself. */
+    static boolean soil(String state) {
+        return state != null && (SPREADS.contains(BlockState.name(state)) || BlockState.name(state).equals(DIRT));
+    }
+
     /** Whether {@code have} is what {@code want} becomes by itself with {@code above} on top of it. */
     static boolean settled(String want, String have, String above, BlockShapes shapes) {
         if (have == null) return false;

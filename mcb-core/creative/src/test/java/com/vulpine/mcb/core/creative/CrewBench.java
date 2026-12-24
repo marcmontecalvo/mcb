@@ -28,7 +28,7 @@ import java.util.TreeMap;
  * but the cells listed there, and is written with what is left when the file is not there yet: so the end of a long
  * build can be looked at by itself. {@code -Dbench.out=<file>} writes what is left at the end to another file, and every 10,000 ticks.
  * {@code -Dbench.box=x,y,z,x,y,z} builds only what lies between those two corners, {@code -Dbench.click} is the ticks from click to click,
- * and {@code -Dbench.end=true} prints each of the last 40 cells and every body until they are done.
+ * {@code -Dbench.clock=x,y,z} has a redstone clock tick in that cell, and {@code -Dbench.end=true} prints each of the last 40 cells and every body until they are done.
  */
 final class CrewBench {
     private CrewBench() {
@@ -151,6 +151,8 @@ final class CrewBench {
         sim.start(job);
         Path out = System.getProperty("bench.out") != null ? Path.of(System.getProperty("bench.out")) : left;
         long[] took = new long[limit];
+        int[] at = System.getProperty("bench.clock") == null ? null : Arrays.stream(System.getProperty("bench.clock").split(",")).mapToInt(Integer::parseInt).toArray();
+        Cell clock = at == null ? null : new Cell(at[0], at[1], at[2]);
         Map<String, Integer> doing = new TreeMap<>();
         int ticks = 0;
         int moved = 0;
@@ -158,6 +160,9 @@ final class CrewBench {
         int[] shares = {50, 90, 98};
         int[] reached = new int[shares.length];
         for (; ticks < limit && !job.status().terminal(); ticks++) {
+            if (clock != null) {
+                world.set(clock, "minecraft:observer[facing=north,powered=" + (ticks % 4 < 2) + "]");
+            }
             long began = System.nanoTime();
             sim.step();
             took[ticks] = System.nanoTime() - began;
