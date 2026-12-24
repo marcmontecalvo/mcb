@@ -26,6 +26,7 @@
     {"item": "$item", "count": 41}, {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1},
     {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1}],
     "lock": [{"item": "$item", "count": 1}]},
+  "controls": {"input": "input", "outputs": ["sorted", "rest"]},
   "trial": [
     {"say": "empty, it keeps still", "ticks": 40, "expect": [{"part": "sorted", "holds": {}}, {"part": "rest", "holds": {}}]},
     {"say": "a mixed load is sorted", "put": {"input": [

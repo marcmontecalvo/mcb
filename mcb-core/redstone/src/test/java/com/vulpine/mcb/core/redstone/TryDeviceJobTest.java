@@ -23,7 +23,7 @@ class TryDeviceJobTest {
     private TryDeviceJob job() {
         lever(false);
         lamp(false);
-        return new TryDeviceJob("t", Devices.get("repeater_clock"), new Cell(0, 64, 0), 0, false, world, (x, y, z, r) -> List.of());
+        return new TryDeviceJob("t", new Standing(Devices.get("repeater_clock"), new Cell(0, 64, 0), 0, false), world, (x, y, z, r) -> List.of());
     }
 
     private void lever(boolean powered) {
@@ -117,7 +117,7 @@ class TryDeviceJobTest {
 
     @Test
     void whatTheBodyDoesNotCarryIsNotTried() {
-        TryDeviceJob job = new TryDeviceJob("t", Devices.get("item_sorter"), new Cell(0, 64, 0), 0, false, world, (x, y, z, r) -> List.of());
+        TryDeviceJob job = new TryDeviceJob("t", new Standing(Devices.get("item_sorter"), new Cell(0, 64, 0), 0, false), world, (x, y, z, r) -> List.of());
         body.onCall(call -> call.handle().done(""));
         job.join(body);
         for (int t = 0; t < 500; t++) job.tick(t);

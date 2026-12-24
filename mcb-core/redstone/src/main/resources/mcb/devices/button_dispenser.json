@@ -13,6 +13,7 @@
   ],
   "parts": {"switch": [1, 2, 1], "dispenser": [2, 1, 1], "front": [3, 1, 1]},
   "holds": {"dispenser": [{"item": "minecraft:bread", "count": 16}]},
+  "controls": {"switches": ["switch"], "input": "dispenser"},
   "trial": [
     {"say": "untouched, it gives nothing", "ticks": 40, "expect": [{"part": "front", "drops": "minecraft:bread", "count": [0, 0]}]},
     {"say": "one press, one loaf", "use": "switch", "ticks": 40, "expect": [{"part": "front", "drops": "minecraft:bread", "count": [1, 1]}]},

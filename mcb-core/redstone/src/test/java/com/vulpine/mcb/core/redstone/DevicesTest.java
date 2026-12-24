@@ -80,10 +80,27 @@ class DevicesTest {
     }
 
     @Test
+    void everyDeviceSaysHowItIsRun() {
+        for (String id : Devices.ids()) {
+            Device device = Devices.get(id);
+            Device.Controls c = device.controls();
+            assertFalse(c.does().isEmpty(), id);
+            for (String part : c.switches()) assertTrue(device.block(part).contains("powered=false"), id + " " + device.block(part));
+            for (String part : c.outputs()) assertTrue(device.block(part).startsWith("minecraft:chest["), id);
+        }
+        assertEquals(List.of("on", "off"), Devices.get("repeater_clock").controls().does());
+        assertEquals(List.of("on", "open"), Devices.get("iron_door").controls().does());
+        assertEquals(List.of("on", "off", "open", "shut"), Devices.get("piston_door").controls().does());
+        assertEquals(List.of("on", "load"), Devices.get("button_dispenser").controls().does());
+        assertEquals(List.of("load", "empty"), Devices.get("item_sorter").controls().does());
+        assertEquals(List.of("empty"), Devices.get("kelp_farm").controls().does());
+    }
+
+    @Test
     void aWrongDrawingSaysWhatIsWrong() {
         assertThrows(IllegalArgumentException.class, () -> Devices.get("perpetual_motion"));
         for (String[] wrong : new String[][] {{"\"L \"", "\"Q \""}, {"\"L \"", "\"L\""}, {"[0, 1, 0]", "[0, 9, 0]"},
-                {"\"use\": \"switch\"", "\"use\": \"knob\""}, {"\"part\": \"switch\"", "\"part\": \"knob\""}, {", \"ends\": \"true\"", ""},
+                {"\"use\": \"switch\"", "\"use\": \"knob\""}, {"\"part\": \"switch\"", "\"part\": \"knob\""}, {"\"trial\"", "\"controls\": {\"input\": \"knob\"}, \"trial\""}, {", \"ends\": \"true\"", ""},
                 {"\"ticks\"", "\"put\": {\"switch\": []}, \"ticks\""}}) {
             assertThrows(IllegalArgumentException.class, () -> Device.parse("small", SMALL.replace(wrong[0], wrong[1])), wrong[1]);
         }

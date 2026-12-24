@@ -15,6 +15,7 @@
     [".....", ".###.", "....."]
   ],
   "parts": {"north_button": [1, 2, 0], "south_button": [1, 2, 2], "door": [2, 1, 1], "north_step": [2, 1, 0], "south_step": [2, 1, 2]},
+  "controls": {"switches": ["north_button", "south_button"], "words": {"open": "on"}},
   "trial": [
     {"say": "untouched, it is shut", "ticks": 40, "expect": [{"part": "door", "shows": "open", "stays": "false"}]},
     {"say": "from the north it opens and shuts itself", "use": "north_button", "ticks": 60,

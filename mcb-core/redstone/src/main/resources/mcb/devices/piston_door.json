@@ -18,6 +18,7 @@
     ["........", ".******.", "........"]
   ],
   "parts": {"switch": [3, 3, 0], "lower_left": [3, 1, 1], "lower_right": [4, 1, 1], "upper_left": [3, 2, 1], "upper_right": [4, 2, 1]},
+  "controls": {"switches": ["switch"], "words": {"open": "off", "shut": "on"}},
   "trial": [
     {"say": "off, it stands open", "ticks": 40, "expect": [
       {"part": "lower_left", "stays": "minecraft:air"}, {"part": "lower_right", "stays": "minecraft:air"},

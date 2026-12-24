@@ -28,10 +28,11 @@ import java.util.function.Function;
  * @param states the drawing's blocks by x, then z, then y, as a build file has them
  * @param parts  the cells that have a name, in the drawing
  * @param holds  what is in a part's slots
+ * @param controls how it is run, once it stands
  * @param with   the items it is made for, by the name the drawing has for them ({@code $item})
  */
 public record Device(String id, String title, String about, Cell size, List<String> states, Map<String, Cell> parts,
-                     Map<String, List<SlotItem>> holds, List<Step> trial, Map<String, String> with) {
+                     Map<String, List<SlotItem>> holds, List<Step> trial, Map<String, String> with, Controls controls) {
     /** A sorter counts on how full a hopper is, and that is worked out for items that stack this high. */
     private static final int STACK = 64;
     /** A drawing's marks for what needs no entry in its key: air, and whatever is there already. */
@@ -45,6 +46,24 @@ public record Device(String id, String title, String about, Cell size, List<Stri
      * @param slow   it waits for something to grow, up to {@code ticks}, and ends once what can be seen from outside has happened
      */
     public record Step(String say, String use, Put put, int settle, int ticks, List<Expect> expect, boolean slow) {}
+
+    /**
+     * The parts somebody runs it by ({@link RunDeviceJob}).
+     *
+     * @param switches levers or buttons; any one of them does it
+     * @param input    what it is loaded through, or null
+     * @param outputs  the chests with what comes out
+     * @param words    other words for on and off: a door is opened
+     */
+    public record Controls(List<String> switches, String input, List<String> outputs, Map<String, String> words, List<String> does) {
+        /** All its parts. */
+        List<String> parts() {
+            List<String> all = new ArrayList<>(switches);
+            if (input != null) all.add(input);
+            all.addAll(outputs);
+            return all;
+        }
+    }
 
     /** What to put into a part's slots. */
     public record Put(String part, List<SlotItem> slots) {}
@@ -130,7 +149,40 @@ public record Device(String id, String title, String about, Cell size, List<Stri
         }
         List<Step> trial = new ArrayList<>();
         for (JsonElement e : file.getAsJsonArray("trial")) trial.add(step(id, e.getAsJsonObject(), parts));
-        return new Device(id, file.get("title").getAsString(), file.get("about").getAsString(), size, List.copyOf(states), parts, holds, List.copyOf(trial), with);
+        return new Device(id, file.get("title").getAsString(), file.get("about").getAsString(), size, List.copyOf(states), parts, holds, List.copyOf(trial), with,
+                controls(id, file.has("controls") ? file.getAsJsonObject("controls") : new JsonObject(), parts, part -> states.get(index(size, parts.get(part)))));
+    }
+
+    private static Controls controls(String id, JsonObject row, Map<String, Cell> parts, Function<String, String> block) {
+        List<String> switches = names(row, "switches"), outputs = names(row, "outputs"), does = new ArrayList<>();
+        String input = text(row, "input");
+        Map<String, String> words = new TreeMap<>();
+        if (row.has("words")) row.getAsJsonObject("words").entrySet().forEach(e -> words.put(e.getKey(), e.getValue().getAsString()));
+        Controls out = new Controls(switches, input, outputs, words, does);
+        out.parts().forEach(part -> known(parts, id, part));
+        if (!switches.isEmpty()) does.add("on");
+        // a button comes out by itself
+        if (!switches.isEmpty() && switches.stream().allMatch(part -> BlockState.name(block.apply(part)).equals("minecraft:lever"))) does.add("off");
+        words.forEach((word, means) -> require(does.contains(means), id, word + " means " + means + ", which it cannot do"));
+        does.addAll(words.keySet());
+        if (input != null) does.add("load");
+        if (!outputs.isEmpty()) does.add("empty");
+        return out;
+    }
+
+    private static List<String> names(JsonObject row, String name) {
+        List<String> out = new ArrayList<>();
+        if (row.has(name)) row.getAsJsonArray(name).forEach(e -> out.add(e.getAsString()));
+        return out;
+    }
+
+    private static int index(Cell size, Cell c) {
+        return (c.y() * size.z() + c.z()) * size.x() + c.x();
+    }
+
+    /** The block the drawing has for a part. */
+    public String block(String part) {
+        return states.get(index(size, parts.get(part)));
     }
 
     private static Step step(String id, JsonObject row, Map<String, Cell> parts) {
@@ -181,7 +233,7 @@ public record Device(String id, String title, String about, Cell size, List<Stri
                 if (!items.contains(slot.key())) items.add(slot.key());
                 rows.add(List.of(slot.slot(), items.indexOf(slot.key()), slot.count()));
             }
-            data.add(Map.of("cell", (c.y() * size.z() + c.z()) * size.x() + c.x(), "slots", rows));
+            data.add(Map.of("cell", index(size, c), "slots", rows));
         });
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("schema", 1);

@@ -26,23 +26,30 @@ public final class BuildAndTryJob implements Job {
     private final Job build;
     /** Begun when the device stands: a trial compares with how things were at its start. */
     private final Supplier<TryDeviceJob> trials;
+    /** Told once that it stands. */
+    private final Runnable stands;
+    private boolean stood;
     private TryDeviceJob trial;
     private final Map<String, Body> bodies = new LinkedHashMap<>();
 
-    BuildAndTryJob(Job build, Supplier<TryDeviceJob> trials) {
+    /** {@code trials}: null when nobody is to try it. */
+    BuildAndTryJob(Job build, Runnable stands, Supplier<TryDeviceJob> trials) {
         this.build = build;
+        this.stands = stands;
         this.trials = trials;
     }
 
-    /** {@code build} itself, or with the trial after it when {@code request} asks for that. */
-    public static Job of(Job build, JobRequest request, JobContext context) {
-        Object asked = request.payload().getOrDefault("try", false);
-        if (!(asked instanceof Boolean wanted)) throw JobPayload.bad("try");
-        if (!wanted) return build;
-        if (request.payload().containsKey("phase")) throw JobPayload.bad("try: not for one phase of a build");
-        Supplier<TryDeviceJob> trials = () -> TryDeviceJob.read(request.id(), request.payload(), context.world(), context.drops());
+    /** {@code build} itself, unless {@code request} builds a whole device: that is written into {@code book} when it stands, and tried if asked. */
+    public static Job of(Job build, JobRequest request, JobContext context, DeviceBook book) {
+        Map<String, Object> payload = request.payload();
+        if (!(payload.getOrDefault("try", false) instanceof Boolean wanted)) throw JobPayload.bad("try");
+        if (wanted && payload.containsKey("phase")) throw JobPayload.bad("try: not for one phase of a build");
+        if (wanted && !payload.containsKey("device")) throw JobPayload.bad("try: only a device");
+        if (!payload.containsKey("device") || payload.containsKey("phase")) return build;
+        Supplier<TryDeviceJob> trials = () -> TryDeviceJob.read(request.id(), payload, context.world(), context.drops());
         trials.get(); // a request it cannot read is refused now
-        return new BuildAndTryJob(build, trials);
+        Standing standing = Standing.read(payload);
+        return new BuildAndTryJob(build, () -> book.add(context.dimension(), standing), wanted ? trials : null);
     }
 
     private Job now() {
@@ -51,12 +58,15 @@ public final class BuildAndTryJob implements Job {
 
     @Override public String id() { return build.id(); }
     @Override public String kind() { return build.kind(); }
-    @Override public JobStatus status() { return trial != null ? trial.status() : build.status() == JobStatus.DONE ? JobStatus.RUNNING : build.status(); }
+    @Override public JobStatus status() { return trial != null ? trial.status() : build.status() == JobStatus.DONE && !stood ? JobStatus.RUNNING : build.status(); }
 
     @Override
     public void tick(long tick) {
         now().tick(tick);
-        if (trial != null || build.status() != JobStatus.DONE) return;
+        if (stood || build.status() != JobStatus.DONE) return;
+        stood = true;
+        stands.run();
+        if (trials == null) return;
         trial = trials.get();
         bodies.values().forEach(trial::join);
     }
