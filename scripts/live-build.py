@@ -27,6 +27,7 @@ from mclab.paths import INSTANCE, LAB_INSTANCE
 
 START_S, STOP_S, BACK_S = 180, 90, 60
 POLL_S = 0.5
+AIRS = {"minecraft:air", "minecraft:cave_air", "minecraft:void_air"}
 GONE = (OSError, http.client.HTTPException, TimeoutError)
 
 
@@ -181,6 +182,7 @@ def compare(bridge: Bridge, plan: dict, origin) -> dict:
         ",".join(map(str, c)): [want, stands.get(tuple(c), air)]
         for c, want in cells.items()
         if not state_matches(want, stands.get(tuple(c), air))
+        and not (want in AIRS and stands.get(tuple(c), air) in AIRS)
     }
 
 
@@ -303,7 +305,10 @@ def main() -> int:
                 not wrong,
                 f"{len(wrong)} differ {dict(list(wrong.items())[:5])}",
             )
-        jobs_client.release_job(build.bots[0].bridge, build.job)
+        try:
+            jobs_client.release_job(build.bots[0].bridge, build.job)
+        except jobs_client.JobError:
+            pass  # nothing of it is kept: it ended with cells it could not do
     except Exception as error:  # noqa: BLE001 - keep the evidence of a crashed driver
         record_crash(folder, rows, error)
     finally:
