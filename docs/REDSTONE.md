@@ -11,6 +11,7 @@ it should. They do not invent circuits (DECISIONS "Redstone is tested in the rea
 | `button_dispenser` | One press of the button, one loaf of bread | yes | creative, December 24 |
 | `iron_door` | An iron door with a button on each side, which shuts itself | yes | creative, December 24 |
 | `piston_door` | A lever shuts and opens a doorway two by two | yes | creative, December 24 |
+| `item_sorter` | Iron ingots go into one chest, everything else into another | yes | creative, December 24 |
 
 ## A drawing
 
@@ -20,9 +21,9 @@ One file per device, `mcb-core/redstone/src/main/resources/mcb/devices/<id>.json
   leaves what is there. **It is drawn switched off**, so that nothing runs while it is built.
 - `parts`: the cells that have a name.
 - `holds`: what is in a part's slots.
-- `trial`: the steps that show it works. A step uses a switch (`use`) or only watches, for so many `ticks`, and says what it expects of
+- `trial`: the steps that show it works. A step uses a switch (`use`), fills a chest (`put`) or only watches, for so many `ticks`, and says what it expects of
   the parts: that a value `stays` (after `settle` ticks), `ends` as something, `turns` so many times and at what beat (`every`), or
-  that an item `drops` near a part. `shows` names the block's property; without it the block itself counts.
+  that an item `drops` near a part, or that a chest `holds` exactly these items at the end. `shows` names the block's property; without it the block itself counts.
 
 To add one: write the drawing, name it in `Devices`, and give it a test in `DeviceTests`. A device with no test fails the build.
 
@@ -31,8 +32,13 @@ To add one: write the drawing, name it in `Devices`, and give it a test in `Devi
 | Where | What runs it | What it proves |
 |---|---|---|
 | Unit tests | `TrialTest`, `TryDeviceJobTest` | that a device that does not work is found out |
-| GameTest | `DeviceTests` in `mcb-lab`, turned all four ways | that the drawing works in the real game |
+| GameTest | `DeviceTests` in `mcb-lab`, turned all four ways, in four places each | that the drawing works in the real game |
 | Live | job `try_device`, by the bot that built it | that what the bot built works |
+
+**Where a device stands matters.** In which order dust tells its neighbours that its power changed depends on its position. The first piston
+door passed its GameTest and worked live, and in another run one side stayed shut: out of 30 rounds of 16 doors 24 had one that did. An upper
+piston also reacts to the blocks beside the one over it, and when one of those lost its power last nothing told the piston. With glass there, 480 of
+480 work. To judge a new drawing, run its test some thirty times over, not once.
 
 `RedstoneBasics` tests the rules of the game that the devices count on. When a device fails after a game update, these tell whether the game changed.
 
@@ -49,5 +55,5 @@ The live check leaves what it built standing.
 
 ## Next
 
-The order is Marc's (December 23): simple devices first, then doors, then sorting systems. Sorters need a trial that puts items in and
-looks into chests. The issues are in the [ROADMAP](ROADMAP.md#redstone).
+The order is Marc's (December 23): simple devices first, then doors, then sorting systems. Next are the same devices in survival, a sorter
+for any item and several of them in a row. The issues are in the [ROADMAP](ROADMAP.md#redstone).

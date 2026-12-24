@@ -7,7 +7,7 @@ Redstone devices known to work, and trying one out in the world. No Minecraft ty
 |---|---|
 | `Devices` | `ids()`, `get(id)`: the library, one drawing each in `mcb/devices/<id>.json` |
 | `Device` | `build()` is its build file as plain Java; `at(origin, rotation, mirror)` tells where a named part is; `trial()` the steps that show it works |
-| `Trial` | Watches a device through a `WorldView` and a `DropView`. Call `tick()` once a game tick; when `turn()` names a switch, use it and say `used()`. Then `over()`, `works()`, `why()`, `report()` |
-| `TryDeviceJob` | Kind `try_device`: a body goes to each switch and uses it, the trial watches |
+| `Trial` | Watches a device through a `WorldView` and a `DropView`. Call `tick()` once a game tick; when `turn()` asks for something (use a switch, fill a chest, look into one), do it and say `done(what was inside)`. Then `over()`, `works()`, `why()`, `report()` |
+| `TryDeviceJob` | Kind `try_device`: a body goes to each switch or chest and does what the trial asks |
 
 `Trial` keeps the values of every tick of the running step, from before the switch is used, so a change in the very tick of the click counts.
