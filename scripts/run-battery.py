@@ -106,7 +106,7 @@ GATHER_JOB = {
     "oak_log_two": 600,
     "deliver_chest": 400,
     "diamond_deep": 1800,
-    "gold_deep": 1500,
+    "redstone_deep": 1500,
     "full_inventory": 400,
     "drop_op": 60,
 }

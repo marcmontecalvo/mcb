@@ -36,7 +36,7 @@ NAMES = (
     "oak_log_two",
     "deliver_chest",
     "diamond_deep",
-    "gold_deep",
+    "redstone_deep",
     "full_inventory",
     "drop_op",
 )

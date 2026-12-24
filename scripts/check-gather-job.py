@@ -102,12 +102,12 @@ CASES = {
         "chest": True,
         "below": 16,  # diamonds begin there
     },
-    "gold_deep": {
-        "want": {"raw_gold": 4},
+    "redstone_deep": {
+        "want": {"redstone": 8},
         "timeout": 1500,
         "kit": DEEP_KIT,
         "chest": True,
-        "below": 10,
+        "below": 15,  # redstone begins there; gold shows from the surface on this seed
     },
     # ThrowAway (mcb-core/gather/ThrowAway.java) throws only what came in since the
     # body joined, never what it brought, and only where that frees a slot. So a

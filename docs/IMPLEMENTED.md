@@ -1761,6 +1761,6 @@ Every Python item left was compared with the Java; what had a Java twin or no us
 - **Five trips before it found diamonds and did not get home**, each for a cause that is now fixed or filed: a stand-off with a spider while unarmed
   ([#147](https://github.com/marcmontecalvo/mcb/issues/147), open), ways home through caves and streams, and a straight climb given
   up after one failed step. What each taught is in the parity matrix, from "A bot that saw none of the ore".
-- **Tests.** `OreHeightsTest`, `OreDepthTest`, `NavigatorPartialRouteTest`, `NavigatorStalePlanTest`; live cases `diamond_deep` and `gold_deep` of
+- **Tests.** `OreHeightsTest`, `OreDepthTest`, `NavigatorPartialRouteTest`, `NavigatorStalePlanTest`; live cases `diamond_deep` and `redstone_deep` of
   `scripts/check-gather-job.py`. They are in the battery.
 - **Known limits.** Overworld only. No torches are placed. A climb takes about 5 seconds a block.
