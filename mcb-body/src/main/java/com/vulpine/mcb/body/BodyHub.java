@@ -13,6 +13,7 @@ import com.vulpine.mcb.core.gather.GatherJob;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.redstone.TryDeviceJob;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -114,6 +115,7 @@ public final class BodyHub implements AutoCloseable {
                 world -> new ReachWorld(world, LiveShapes.INSTANCE, walks.table()), stocks);
         jobHub.register(com.vulpine.mcb.core.build.BuildJob.KIND, new BuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE, stocks, gather, this::bodyIdOf));
         jobHub.register(com.vulpine.mcb.core.creative.CreativeBuildJob.KIND, new CreativeBuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE));
+        jobHub.register(TryDeviceJob.KIND, (request, job) -> TryDeviceJob.read(request.id(), request.payload(), job.world(), job.drops()));
         jobHub.register(GatherJob.KIND, gather);
         var players = new LivePlayers(server, this::bodyPlayer);
         jobHub.register(GotoJob.KIND, GotoJob.factory(players, places));

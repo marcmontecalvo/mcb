@@ -18,6 +18,7 @@ import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.redstone.Devices;
 import com.vulpine.mcb.core.supply.RecipeBook;
 import com.vulpine.mcb.core.crew.CrewStocks;
 import com.vulpine.mcb.core.supply.StationSpots;
@@ -131,7 +132,7 @@ final class BuildJobs implements JobFactory {
     }
 
     static Template template(Map<String, Object> payload, Cell origin, BlockFacts facts, WorldView world) {
-        Map<String, Object> template = JobPayload.object(payload.get("template"), "template");
+        Map<String, Object> template = payload.containsKey("device") ? device(payload) : JobPayload.object(payload.get("template"), "template");
         JobPayload.whole(template.get("schema"), "template.schema", 1, 2);
         List<?> dims = JobPayload.list(template.get("size"), "template.size", 3);
         if (dims.size() != 3) throw JobPayload.bad("template.size: three whole numbers");
@@ -152,6 +153,16 @@ final class BuildJobs implements JobFactory {
                 .named(key -> ItemKey.exact(key) ? ItemKeys.canonical(key, ((LiveWorld) world).level().registryAccess()) : key);
         } catch (RuntimeException bad) {
             throw JobPayload.bad("template: " + bad.getMessage());
+        }
+    }
+
+    /** The build file of a redstone device by its name ({@link Devices}). */
+    private static Map<String, Object> device(Map<String, Object> payload) {
+        if (payload.containsKey("template")) throw JobPayload.bad("device: with a template too");
+        try {
+            return Devices.get(JobPayload.text(payload, "device")).build();
+        } catch (IllegalArgumentException unknown) {
+            throw JobPayload.bad("device: " + unknown.getMessage());
         }
     }
 
