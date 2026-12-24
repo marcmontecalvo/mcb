@@ -175,8 +175,12 @@ def test_a_tree_on_a_knoll_goes_with_it():
     assert {(19, 8, 2), (19, 9, 2), (19, 10, 2), (19, 11, 2), (18, 11, 2)} <= gone
 
 
-def test_a_chorus_plant_keeps_its_end_stone():
-    plants = {(3, 6, 18): "minecraft:chorus_plant", (3, 5, 18): "minecraft:end_stone"}
+@pytest.mark.parametrize(
+    "plant, soil", [("chorus_plant", "end_stone"), ("sugar_cane", "dirt")]
+)
+def test_a_picky_plant_keeps_its_soil(plant, soil):
+    """The ground of a flat world may be stone there, which holds neither."""
+    plants = {(3, 6, 18): f"minecraft:{plant}", (3, 5, 18): f"minecraft:{soil}"}
 
     def garden(x, y, z):
         return plants.get((x, y, z)) or hill(x, y, z)

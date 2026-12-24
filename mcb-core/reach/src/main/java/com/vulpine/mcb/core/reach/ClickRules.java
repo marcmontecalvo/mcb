@@ -23,7 +23,7 @@ import java.util.Set;
  * {@link #gives} is the old Python {@code place_state.click_gives} exactly; {@link #makes} adds
  * the rules the executor's cardinal yaws impose and Python never modelled.
  */
-final class ClickRules {
+public final class ClickRules {
     /** A side click this close to a face's middle is a float away from either half: neither half is promised. */
     private static final double MIDDLE = 1e-6;
 
@@ -119,11 +119,16 @@ final class ClickRules {
     }
 
     private static final java.util.regex.Pattern ANSWERS = java.util.regex.Pattern.compile(
-        ".*(chest|shulker_box|_trapdoor|_door|_fence_gate|_button|_bed|cake|anvil)|barrel|(blast_)?furnace|smoker|hopper|dropper|dispenser|crafter"
+        ".*(chest|shulker_box|_trapdoor|_door|_fence_gate|_button|_bed|_sign|cake|anvil)|barrel|(blast_)?furnace|smoker|hopper|dropper|dispenser|crafter"
             + "|.*_table|lever|repeater|comparator|note_block|jukebox|daylight_detector|beacon|brewing_stand|lectern|loom|stonecutter|grindstone");
 
+    /** Solid to what hangs on it and clicked like a block, though nothing bumps into it (forceSolidOn). */
+    static boolean isSign(String state) {
+        return BlockState.name(state).endsWith("_sign");
+    }
+
     /** Without the sneak key a click on it opens, throws or eats it, and nothing is placed. */
-    static boolean answers(String state) {
+    public static boolean answers(String state) {
         String name = BlockState.name(state);
         return ANSWERS.matcher(name.substring(name.indexOf(':') + 1)).matches();
     }

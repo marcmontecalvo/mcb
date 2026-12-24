@@ -132,7 +132,7 @@ final class BodyBuild {
             // like any block; ScaffoldingBlockItem then picks the cell (the top of a column). Kelp, cane and
             // hanging vines have none either, and go on by a click on the piece that is there.
             if (nstate.canBeReplaced()
-                    || (nstate.getCollisionShape(level, neighbour).isEmpty() && !nstate.is(Blocks.SCAFFOLDING)
+                    || (!clickable(level, neighbour, nstate) && !nstate.is(Blocks.SCAFFOLDING)
                         && !Tend.column(PlacementLogic.render(target), render(nstate)))) continue;
             sources.add(new Source(neighbour, List.of(d.getOpposite())));
         }
@@ -232,16 +232,17 @@ final class BodyBuild {
         return out;
     }
 
+    /** A bucket or a block can be used against it: it is in the way, or a sign, which is clicked though nothing bumps into it. */
+    static boolean clickable(net.minecraft.world.level.Level level, BlockPos at, BlockState state) {
+        return !state.canBeReplaced() && (!state.getCollisionShape(level, at).isEmpty()
+                || state.getBlock() instanceof net.minecraft.world.level.block.SignBlock);
+    }
+
     /** Without the sneak key a click opens it, throws it or eats of it, and nothing is placed. */
     private static boolean answers(net.minecraft.world.level.Level level, BlockPos at) {
+        // An ender chest, and a chest under a whole block, have no menu to give and take the click all the same.
         var state = level.getBlockState(at);
-        var block = state.getBlock();
-        return state.getMenuProvider(level, at) != null || block instanceof net.minecraft.world.level.block.TrapDoorBlock
-                || block instanceof net.minecraft.world.level.block.DoorBlock || block instanceof net.minecraft.world.level.block.FenceGateBlock
-                || block instanceof net.minecraft.world.level.block.ButtonBlock || block instanceof net.minecraft.world.level.block.LeverBlock
-                || block instanceof net.minecraft.world.level.block.DiodeBlock || block instanceof net.minecraft.world.level.block.NoteBlock
-                || block instanceof net.minecraft.world.level.block.DaylightDetectorBlock || block instanceof net.minecraft.world.level.block.CakeBlock
-                || block instanceof net.minecraft.world.level.block.BedBlock;
+        return state.getMenuProvider(level, at) != null || com.vulpine.mcb.core.reach.ClickRules.answers(render(state));
     }
 
     private record Source(BlockPos block, List<Direction> faces) {}

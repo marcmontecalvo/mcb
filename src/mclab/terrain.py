@@ -27,7 +27,7 @@ _SOIL = {
 }
 _FALLS = {"sand", "red_sand", "gravel"}
 # grows on a soil of its own only: grass in its place would not hold it
-_PICKY = {"chorus_plant", "chorus_flower", "cactus", "nether_wart"}
+_PICKY = {"chorus_plant", "chorus_flower", "cactus", "nether_wart", "sugar_cane"}
 _COVER = {
     *("short_grass", "tall_grass", "fern", "large_fern", "dead_bush", "bush", "snow"),
     *("dandelion", "poppy", "blue_orchid", "allium", "azure_bluet", "oxeye_daisy"),
