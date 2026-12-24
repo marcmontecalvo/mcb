@@ -5,7 +5,9 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -149,6 +151,21 @@ public final class ReachCheck {
      */
     public List<Cell> holders(Cell target, String state) {
         return new PlaceSearch(world, reach).holders(target, state);
+    }
+
+    /** The blocks between an eye and the middle of what is in the cell, the nearest first; empty when a cell on the way is not loaded. */
+    public List<Cell> between(Vec eye, Cell target) {
+        List<Box3> outline = world.outline(target, false);
+        if (outline == null || outline.isEmpty()) return List.of();
+        Box3 b = outline.get(0);
+        Vec middle = new Vec(target.x() + (b.minX() + b.maxX()) / 2, target.y() + (b.minY() + b.maxY()) / 2, target.z() + (b.minZ() + b.maxZ()) / 2);
+        Map<Cell, String> open = new LinkedHashMap<>();
+        while (true) {
+            Sight.Clip clip = Sight.clip(world.with(open), false, eye, middle);
+            if (clip.unknown()) return List.of();
+            if (clip.hit() == null || clip.hit().cell().equals(target)) return List.copyOf(open.keySet());
+            if (open.put(clip.hit().cell(), BlockState.AIR) != null) return List.of();
+        }
     }
 
     /**

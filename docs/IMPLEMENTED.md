@@ -1750,6 +1750,16 @@ Every Python item left was compared with the Java; what had a Java twin or no us
 - **The simulator** breaks both halves of a door, and sand stays on a rail or a torch, as in the game.
 - **Tests.** `SpacesTest`, `HopelessTest`, `DialsTest`, `CrewTest`, `FittedBuildTest`, `ReachCheckPlaceTest`, `SimWorldTest`, `test_terrain.py`.
 
+## Creative bodies place while they fly (December 23)
+
+- **Result.** In the simulator ten bodies build the tower in 49 minutes instead of 72, twenty in 29, every block right. Numbers for all plans:
+  [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#measured-offline); how: [Little flying, much placing](CREATIVE_BUILDING.md#little-flying-much-placing).
+- **Live**, ten bodies: the mansion in 11:47 instead of 19:13, `house-large` in 34 s instead of 67.
+- **Slower on purpose.** Bodies climbed at .5 blocks a tick, faster than a player can. They now climb at .375 (`FlySpeed`).
+- **Found by the simulator.** A body on its way home turned back for a cell it had aimed at long before. Crops went on dirt that was still to be tilled.
+  Water that was given up was waited for until the job broke. A dig opened the way for a body but not its view, so the back of a sign in a present stayed blank.
+- **Tests.** `CrewTest`, `CreativeFlightTest`, `TallyTest`, `FlySpeedTest`, `BasinsTest`, `FittedBuildTest`, `TendedBuildTest`; `:creative:crewBench` prints where the ticks went.
+
 ## Ore at its own height (December 23, #138)
 
 - **Result.** A bot that sees none of the ore it needs digs down to the height where that ore is most common, takes what comes into view

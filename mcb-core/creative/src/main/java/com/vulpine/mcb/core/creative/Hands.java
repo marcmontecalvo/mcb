@@ -12,11 +12,14 @@ import java.util.Set;
 /** Whether a step on a cell can be done from where a body is, as the blocks are in one world. */
 final class Hands {
     /** Beyond this from the eye to the middle of a cell no point of it is in reach. */
-    static final double FAR = 5.4;
+    static final double FAR = 5.9;
+    /** A creative player reaches half a block further than others, 5 in all; a hair less, for a body that is on the move. */
+    private static final double PLACES = 4.95;
     private static final String FIRE = "minecraft:fire";
 
     private final ReachWorld world;
     private final ReachCheck check;
+    private final ReachCheck places;
     private final Fittings fittings;
 
     /** Far enough past the middle of a gate to be behind it. */
@@ -27,6 +30,7 @@ final class Hands {
         this.world = world;
         this.fittings = fittings;
         this.check = new ReachCheck(world);
+        this.places = new ReachCheck(world, PLACES);
     }
 
     static double distance(Vec eye, Cell cell) {
@@ -74,7 +78,7 @@ final class Hands {
                     : step.pours() && world.blocks().replaceable(world.state(cell)) ? check.placeFrom(eye, cell, step.puts(), Set.of()).ok()
                     : swings(cell, eye) && check.useFrom(eye, cell).ok();
             case FILL -> fittings.reached(world, check, eye, cell, step).ok();
-            case PLACE -> check.placeFrom(eye, cell, step.what(), Set.of()).ok();
+            case PLACE -> places.placeFrom(eye, cell, step.what(), Set.of()).ok();
             default -> false;
         };
     }

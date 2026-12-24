@@ -6,12 +6,31 @@ materials, scaffolding, footholds or walks. The survival builder is unchanged.
 
 ## How it builds
 
-Every body that joined builds at once ([crews](#crews)). Each tick a body does one action or flies on.
+Every body that joined builds at once ([crews](#crews)). Each tick a body does one action, flies on, or places a block as it flies.
 
 1. What is in the way goes first, from the top down.
 2. Then the blocks go in from the bottom up, layer by layer, the nearest one that can be worked first.
 3. For each it flies to a cell from which it can see the click that makes that exact state, and never closes itself or another in.
 4. At the end they all fly home, every cell is read once more, and the job is done only when all of them match.
+
+### What a body may do
+
+As much as a player in creative, and no more (Marc, December 23):
+
+- **Clicks:** at most one block a tick, 20 a second. `clickEvery(ticks)` slows that down; the game itself repeats a held button every 4 ticks.
+- **Flight** (`FlySpeed`): half a block a tick along the ground, a little under the game's own speed without sprinting, and .375 up or down.
+- **Reach** for placing: half a block more than in survival, as the game gives every creative player.
+
+### Little flying, much placing
+
+- **Placing in flight.** While it flies a body places what comes within reach, the lowest first and of those what it leaves behind
+  (`placePassing`). Nothing that would block its own way, or that lies more than two above what it flies to.
+- **The best stop.** The first place from which a cell can be worked is at the very end of its reach. The body flies up to four blocks on, to where
+  the most is in reach for the ticks it costs (`vantage`).
+- **Off before the last block.** With five blocks or fewer left where it is, a body sets out for the next ones and places those as it goes (`moveOn`).
+- **A row in which each block holds the next** is left to the body that works beside it (`leftToNearer`).
+- **Hanging and buried blocks near a body** are done before it leaves its plot (`workRound`), not at the end from across the site.
+- **Where the time goes** is counted for each body, tick by tick (`Tally`), and is in the snapshot under `bodies.<id>.ticks`.
 
 | Class | Does |
 |---|---|
@@ -24,6 +43,7 @@ Every body that joined builds at once ([crews](#crews)). Each tick a body does o
 | `Lights` | fires and portals: when they are lit, and keeping the body out of them |
 | `Layers`, `Shares` | the cells left, by layer and by plot, and how a layer is split between bodies |
 | `Traffic` | who is flying where, so that no two bodies touch |
+| `Tally` | what each tick of a body went into |
 | `Progress` | the counts a snapshot reports, kept up to date cell by cell |
 | `Basins` | when water and lava are poured |
 | `Away` | the cells whose chunk is not loaded yet |
@@ -171,24 +191,31 @@ job 0.3 s. The lab's setup before it froze the server for 3.5 s once. Against th
 are grass, and the broken door halves and half plants are mended. The first run (`20261223T181517586604Z`) stopped gaining
 at 80,650 blocks after 18 minutes; what it found is in [IMPLEMENTED.md](IMPLEMENTED.md).
 
+**Since bodies place in flight** (on Caine, flat world, December 23, ten bodies each): `house-large` in 683 ticks, 34 s, every block right
+(`20261224T023255299155Z`), and the mansion in 14,148 ticks, 11:47, every one of 81,981 blocks placed and none failed (`20261224T023350865162Z`).
+Against the file it differs only in what is known from above, and in 28 cells of falling water (level 8 where the file has 9).
+
 ## Measured offline
 
 Ticks until done, in the simulator, where breaking is quicker than live. `HouseTest` builds the house with each crew
 and fails when two bodies touch. `mcb-core/gradlew -p mcb-core :creative:crewBench -Pcrews=10 -Pticks=30000` builds the mansion.
 
-| Bodies | `house-large` |
-|---|---|
-| 1 | 2,977 |
-| 2 | 1,839 |
-| 3 | 1,301 |
-| 5 | 1,020 |
-| 10 | 859 |
+| Bodies | `house-large` | mansion | tower |
+|---|---|---|---|
+| 1 | 1,931 | | |
+| 2 | 1,080 | | |
+| 3 | 815 | | |
+| 5 | 605 | | |
+| 10 | 607 | 12,827 and 14,222 (11 to 12 min) | 58,652 (49 min) |
+| 15 | | 9,107 and 8,977 (7.5 min) | 40,880 (34 min) |
+| 20 | 657 | 7,354 and 9,260 (6 to 8 min) | 35,028 (29 min) |
 
-The mansion takes ten bodies 21,500 to 24,300 ticks, and all of it comes out right. **The tower** (337,464 blocks, 273 tall) takes them
-85,706 and 86,139 ticks in two runs, about 72 minutes at full speed: every block right, 5 ms a tick on average, 15 to 17 ms at p95. The first
-tick after the plan is read takes about a second, once. **The dome without its hill** (206,176 cells to build or dig, on ground 15 deep) takes
-104,645 ticks, about 87 minutes, 4.5 ms a tick on average and 16.4 ms at p95: everything right, 98% of it after 66,000 ticks. Its rails, hoppers and
-lit caves underground are the slow end. `-Pleft=<file>` replays only the end of a build, `-Pbodies` prints what every body
+Every block comes out right in all of them. Two runs of a plan differ in the last few dozen blocks, 98% is up at nearly the same tick.
+Before bodies placed in flight (`main` at `7a7ffb29`), ten, fifteen and twenty took 20,826, 15,305 and 11,387 ticks for the mansion and 85,825, 58,327 and
+45,381 for the tower. At one click in two ticks, ten need 21,683 for the mansion. **The dome without its hill** (206,176 cells to build or dig,
+on ground 15 deep: `-Pground=15`, or its underground hangs in the air) takes ten 87,187 ticks, 73 minutes (before: 104,645), 98% of it after 60,437.
+Its rails, hoppers and lit caves underground are the slow end. A tick on the tower takes 10 ms on average with ten bodies and 19 ms with twenty (p95 26 and 48 ms,
+on a computer that ran seven other programs like it), the first after the plan is read up to a second, or three on the tower. `-Pleft=<file>` replays only the end of a build, `-Pbodies` prints what every body
 is doing, and `-Dbench.out=<file>` keeps what is left every 10,000 ticks. A run in which nothing got done for 1,500 ticks prints `STILL`.
 
 `fitted-room` (`tests/fixtures/schematics`) has every kind of container, sign and fixture, a planted pool and a pit of lava. One body

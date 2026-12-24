@@ -35,6 +35,8 @@ public final class ReachRules implements SimRules {
     /** Stands for "some solid block": placing it needs a neighbour to click and a line of sight. */
     private static final String PROBE = "minecraft:stone";
 
+    private static final double CREATIVE_MORE = .5;
+
     private final BlockShapes shapes;
     private final BlockTable blocks;
     private final double reach;
@@ -71,17 +73,18 @@ public final class ReachRules implements SimRules {
 
     @Override
     public String reach(WorldView world, Cell feet, Cell target, Goal.Purpose purpose, double distance) {
-        return reach(world, ReachCheck.eyeAt(feet), target, purpose, null, distance);
+        return reach(world, ReachCheck.eyeAt(feet), target, purpose, null, distance, reach);
     }
 
-    String reach(WorldView world, Vec eye, Cell target, Goal.Purpose purpose, String state) {
-        return reach(world, eye, target, purpose, state, Double.MAX_VALUE);
+    /** {@code creative}: the game lets a creative player reach half a block further. */
+    String reach(WorldView world, Vec eye, Cell target, Goal.Purpose purpose, String state, boolean creative) {
+        return reach(world, eye, target, purpose, state, Double.MAX_VALUE, creative ? reach + CREATIVE_MORE : reach);
     }
 
-    private String reach(WorldView world, Vec eye, Cell target, Goal.Purpose purpose, String state, double distance) {
+    private String reach(WorldView world, Vec eye, Cell target, Goal.Purpose purpose, String state, double distance, double arm) {
         String placing = purpose == Goal.Purpose.HANG ? state : purpose != Goal.Purpose.PLACE ? null : state == null ? PROBE : state;
         Goal.Reach goal = new Goal.Reach(target, purpose, placing, Set.of(), distance);
-        Verdict verdict = new ReachCheck(world(world), reach).check(eye, goal, Set.of());
+        Verdict verdict = new ReachCheck(world(world), arm).check(eye, goal, Set.of());
         if (verdict.ok()) return null;
         return switch (verdict.reason()) {
             case "out_of_reach" -> SimReasons.OUT_OF_REACH;

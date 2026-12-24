@@ -5,6 +5,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ShapeTable;
@@ -18,6 +20,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -302,6 +305,9 @@ class CreativeBuildJobTest {
         start();
         sim.runUntil(s -> STONE.equals(world.state(new Cell(2, 1, 0))), 400);
         job.leave("Ada");
+        // Hovering where the wall is to be, she would be in the way of it for good.
+        sim.body("Ada").cancel();
+        sim.body("Ada").goTo(Goal.standOn(HOME), WalkRules.OPEN);
         run(400);
         assertBuilt();
     }
@@ -344,8 +350,13 @@ class CreativeBuildJobTest {
         assertEquals("done", end.get("phase"));
         assertEquals(24, end.get("done"));
         assertEquals(Map.of("correct", 25, "wrong", 0, "missing", 0, "unknown", 0), end.get("counts"));
-        assertEquals(Map.of("Ada", Map.of("state", "waiting", "placed", 14, "broken", 1),
-                "Bob", Map.of("state", "waiting", "placed", 9, "broken", 0)), end.get("bodies"));
+        @SuppressWarnings("unchecked")
+        Map<String, Map<String, Object>> bodies = (Map<String, Map<String, Object>>) end.get("bodies");
+        assertEquals(Set.of("Ada", "Bob"), bodies.keySet());
+        bodies.values().forEach(b -> assertEquals("waiting", b.get("state")));
+        assertEquals(23, bodies.values().stream().mapToInt(b -> (int) b.get("placed")).sum());
+        assertEquals(1, bodies.values().stream().mapToInt(b -> (int) b.get("broken")).sum());
+        bodies.values().forEach(b -> assertEquals(b.get("placed"), ((Map<?, ?>) b.get("ticks")).get("placing")));
         assertEquals(24, job.keeps().size());
         assertTrue(job.cellsVersion() >= 24);
         assertTrue(job.watchBox().contains(new Cell(-6, 1, 0)));

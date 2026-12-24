@@ -27,6 +27,8 @@ import java.util.TreeMap;
  * {@code :creative:crewBench -Pplan=<file> -Pcrews=1,2,5,10 -Pticks=3000}. {@code -Pleft=<file>} starts with all built
  * but the cells listed there, and is written with what is left when the file is not there yet: so the end of a long
  * build can be looked at by itself. {@code -Dbench.out=<file>} writes what is left at the end to another file, and every 10,000 ticks.
+ * {@code -Dbench.box=x,y,z,x,y,z} builds only what lies between those two corners, {@code -Dbench.click} is the ticks from click to click,
+ * and {@code -Dbench.end=true} prints each of the last 40 cells and every body until they are done.
  */
 final class CrewBench {
     private CrewBench() {
@@ -35,7 +37,11 @@ final class CrewBench {
     public static void main(String[] args) {
         int floor = 64;
         Template template = Template.load(Path.of(args[0]), new Cell(0, floor - Integer.getInteger("bench.ground", 0), 0));
-        Map<Cell, String> targets = template.cells();
+        Map<Cell, String> targets = new java.util.LinkedHashMap<>(template.cells());
+        if (System.getProperty("bench.box") != null) {
+            int[] b = Arrays.stream(System.getProperty("bench.box").split(",")).mapToInt(Integer::parseInt).toArray();
+            targets.keySet().removeIf(c -> c.x() < b[0] || c.y() < b[1] || c.z() < b[2] || c.x() > b[3] || c.y() > b[4] || c.z() > b[5]);
+        }
         System.out.println("BENCH cells " + targets.size());
         Thread bench = Thread.currentThread();
         Map<String, Integer> hot = new java.util.concurrent.ConcurrentHashMap<>();
@@ -137,7 +143,7 @@ final class CrewBench {
             done = load(Path.of(left + ".done"));
         }
         CreativeBuildJob job = new CreativeBuildJob("job", world, ShapeTable.vanilla(), BlockTable.vanilla(), targets, data, world.entities())
-                .within(Integer.getInteger("bench.slice", 20) * 1_000_000L);
+                .within(Integer.getInteger("bench.slice", 20) * 1_000_000L).clickEvery(Integer.getInteger("bench.click", 1));
         if (done != null) {
             job.goOn(done);
         }
@@ -149,6 +155,8 @@ final class CrewBench {
         int ticks = 0;
         int moved = 0;
         Object last = null;
+        int[] shares = {50, 90, 98};
+        int[] reached = new int[shares.length];
         for (; ticks < limit && !job.status().terminal(); ticks++) {
             long began = System.nanoTime();
             sim.step();
@@ -156,6 +164,10 @@ final class CrewBench {
             CrewTest.apart(crew);
             if (Boolean.getBoolean("bench.one") && ticks % 5 == 0) {
                 System.out.println("ONE " + ticks + " " + crew.get(3).pose().cell() + " " + ((Map<?, ?>) job.snapshot().get("bodies")).get("bot3") + " " + job.focusOf("bot3"));
+            }
+            if (Boolean.getBoolean("bench.end") && ticks % Integer.getInteger("bench.each", 5) == 0 && job.snapshot().get("pending") instanceof Integer few && few <= 40) {
+                System.out.println("END " + ticks + " " + job.left() + " " + crew.stream().map(b -> b.id() + " " + ((Map<?, ?>) ((Map<?, ?>)
+                        job.snapshot().get("bodies")).get(b.id())).get("state") + " " + job.focusOf(b.id())).toList());
             }
             if (Boolean.getBoolean("bench.bodies") && ticks % 100 == 0) {
                 System.out.println("AT " + ticks + " " + job.snapshot());
@@ -166,6 +178,11 @@ final class CrewBench {
             Object right = job.snapshot().get("done");
             moved = right.equals(last) ? moved : ticks;
             last = right;
+            for (int i = 0; i < shares.length; i++) {
+                if (reached[i] == 0 && ((Number) right).longValue() * 100 >= shares[i] * ((Number) job.snapshot().get("total")).longValue()) {
+                    reached[i] = ticks;
+                }
+            }
             if (ticks - moved >= 1500 && ticks - moved < 1600 && ticks % 5 == 0) {
                 System.out.println("STILL " + ticks + " " + crew.stream().map(b -> b.id() + " " + b.pose().cell() + " "
                         + job.focusOf(b.id())).toList());
@@ -187,6 +204,12 @@ final class CrewBench {
         Halves.mend(targets).entrySet().stream().filter(e -> !BlockMatch.matches(e.getValue(), world.state(e.getKey()))).limit(40)
                 .forEach(e -> System.out.println("LEFT " + name(e.getKey()) + " " + e.getValue() + " has " + world.state(e.getKey())
                         + " " + ((Map<?, ?>) job.snapshot().get("failed")).get(name(e.getKey()))));
+        Map<String, Integer> spent = new java.util.LinkedHashMap<>();
+        ((Map<String, Map<String, Object>>) job.snapshot().get("bodies")).values()
+                .forEach(b -> ((Map<String, Integer>) b.get("ticks")).forEach((what, n) -> spent.merge(what, n, Integer::sum)));
+        int all = spent.entrySet().stream().filter(e -> !List.of("of_detours", "flights").contains(e.getKey())).mapToInt(Map.Entry::getValue).sum();
+        spent.forEach((what, n) -> System.out.printf("SPENT x%d %-10s %9d %5.1f%%%n", bodies, what, n, 100. * n / all));
+        System.out.println("REACHED x" + bodies + " 50, 90 and 98% after " + Arrays.toString(reached) + " ticks, all after " + ticks);
         System.out.println("WAITS " + job.waits());
         System.out.println("GIVEN UP " + job.snapshot().get("failed"));
         System.out.println("WORST ticks " + java.util.stream.IntStream.range(0, ticks).boxed()

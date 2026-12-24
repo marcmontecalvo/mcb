@@ -281,4 +281,91 @@ class CrewTest {
         assertBuilt();
         assertEquals(0, placedBy("walker"));
     }
+
+    @SuppressWarnings("unchecked")
+    private int ticksOf(String id, String what) {
+        return ((Map<String, Map<String, Integer>>) (Map<?, ?>) ((Map<String, Map<String, Object>>) job.snapshot().get("bodies")).get(id))
+                .get("ticks").get(what);
+    }
+
+    /** It placed two blocks and moved on, over and over, with a floor full of others in reach. */
+    @Test
+    void oneStopIsGoodForManyBlocks() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(19, 1, 19)), STONE);
+        crew(1);
+        start();
+        int took = run(2_000);
+        assertBuilt();
+        assertTrue(ticksOf("bot0", "flights") < 50, () -> job.snapshot().toString());
+        assertTrue(took < 400 + 170, "took " + took);
+    }
+
+    @Test
+    void blocksArePlacedInFlight() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(30, 1, 1)), STONE);
+        crew(1);
+        start();
+        int[] flying = {0};
+        int[] before = {0};
+        sim.runUntil(s -> {
+            int placed = placedBy("bot0");
+            flying[0] += placed > before[0] && crew.get(0).busy() ? 1 : 0;
+            before[0] = placed;
+            return job.status().terminal();
+        }, 1_000);
+        assertBuilt();
+        assertTrue(flying[0] > 15, "placed in flight: " + flying[0]);
+    }
+
+    /** One click a tick is the most anybody asks for; slower ones still get every block right. */
+    @Test
+    void theClicksCanBeSlower() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(9, 1, 9)), STONE);
+        crew(1);
+        start();
+        job.clickEvery(4);
+        assertTrue(run(2_000) >= 400);
+        assertBuilt();
+    }
+
+    /** Upside-down stairs under nothing: each holds the next, and each was placed by another body that came from far away. */
+    @Test
+    void aRowInWhichEachHoldsTheNextIsBuiltByOne() {
+        world.fill(Box.of(new Cell(0, 1, 0), new Cell(0, 6, 0)), STONE);
+        want(Box.of(new Cell(1, 6, 0), new Cell(16, 6, 0)), STONE);
+        crew(4);
+        start();
+        int took = run(1_000);
+        assertBuilt();
+        long busy = crew.stream().filter(b -> placedBy(b.id()) > 0).count();
+        assertTrue(busy <= 2, () -> job.snapshot().toString());
+        assertTrue(took < 150, "took " + took);
+    }
+
+    /** On a wide site a hanging block took a flight across all of it at the end: the body that builds beside it does it then. */
+    @Test
+    void hangingBlocksAreDoneBeforeTheBodyLeaves() {
+        world.fill(Box.of(new Cell(-16, 0, -16), new Cell(120, 0, 20)), "minecraft:dirt");
+        for (int plot = 0; plot < 6; plot++) {
+            want(Box.of(new Cell(16 * plot, 1, 0), new Cell(16 * plot + 9, 2, 9)), STONE);
+            targets.put(new Cell(16 * plot + 4, 6, 4), "minecraft:oak_log[axis=y]");
+        }
+        crew(2);
+        start();
+        List<Integer> loose = new ArrayList<>();
+        int[] ticks = {0};
+        sim.runUntil(s -> {
+            ticks[0]++;
+            for (int plot = 0; plot < 6; plot++) {
+                if (!loose.contains(plot) && !AIR.equals(world.state(new Cell(16 * plot + 4, 6, 4)))) loose.add(plot);
+            }
+            if (loose.size() == 2 && ticks[0] > 0) {
+                // The first two are up while most of the site is still to come.
+                assertTrue((int) job.snapshot().get("pending") > 400, () -> job.snapshot().toString());
+                ticks[0] = Integer.MIN_VALUE;
+            }
+            return job.status().terminal();
+        }, 4_000);
+        assertBuilt();
+    }
 }

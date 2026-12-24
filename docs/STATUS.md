@@ -12,15 +12,15 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 |---|---|
 | The Java build driver, started by `scripts/run-build.py`, builds in survival | Live |
 | `house-large` in creative, one body, by the creative builder ([CREATIVE_BUILDING.md](CREATIVE_BUILDING.md)): 1,227 of 1,227, nothing wrong | Live, 277 s |
-| The same with a crew ([times](CREATIVE_BUILDING.md#proven-live)) | Live, every block placed: ten bodies 67 s, five 95 s, two 172 s |
+| The same with a crew ([times](CREATIVE_BUILDING.md#proven-live)) | Live, every block placed: ten bodies 34 s, five 95 s, two 172 s |
 | Water, lava, contents, signs, frames, paintings, stands and carts in creative (`fitted-room`) | Live, 62 s with one body, 29 s with three |
 | `small-house`, one body | Live |
 | A build goes on after a server stop or crash, survival and creative ([BUILDING.md](BUILDING.md#after-a-restart)) | Live on `small-house`, and with ten creative bodies on `house-large`; larger builds in tests only |
 | `house-large`, one, two and three bodies: 1,227 of 1,227 details, nothing wrong | Live. One body about 1,757 s, two 748-849 s, three 666-790 s |
 | Footholds, picking up fallen scaffolding, filling yard holes, removing dirt left by tree felling | Live |
 | Shares, peer hand-offs and the body agenda | Live |
-| Mansion (81,981 blocks) in creative, ten bodies: every block right | Live, 19:13 |
-| Tower (337,464 blocks) in creative, ten bodies: every block right | Simulator, twice; not live yet |
+| Mansion (81,981 blocks) in creative, ten bodies: every block right | Live, 11:47 (19:13 before the bodies placed in flight) |
+| Tower (337,464 blocks) in creative, ten bodies: every block right | Simulator, 49 min (20 bodies: 29 min); live before the bodies placed in flight, 77 min and some blocks left |
 | Dome without its hill (206,317 blocks) in creative, ten bodies: every block right | Simulator; not live yet |
 | Mansion in survival, dome with its hill (844,297) | They convert to plans. Not built yet |
 

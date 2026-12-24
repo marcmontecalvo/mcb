@@ -1927,6 +1927,13 @@ measured on the mansion with ten bodies. Layer by layer over the whole site they
 built plot by plot, and twice as fast. Buried and free-hanging cells used to wait until everybody was idle and then went one by one;
 now idle bodies do them while the others build. Bodies are kept apart by owning the air ahead of them, not by lanes or heights.
 
+### A creative body does what a player could, and wastes none of it (December 23)
+
+Marc: 20 clicks a second are fine, faster movement is not, and a body that stands somewhere places all it can reach from there and goes on placing
+while it moves. So clicks stay at one a tick, flight keeps to the game's speeds (climbing was too fast and was slowed), and reach is a creative player's.
+The time was saved in what a body does between clicks: ten on the live tower spent 54% of the first hour flying. Two ideas gave nothing measurable and were
+dropped: leaving a detour to a body much nearer to it, and not counting on neighbours nobody can place.
+
 ### A saved build holds only what the world does not show (December 23)
 
 A build that outlives the server could save its whole state or look at the world again. It looks again: a saved copy of the built cells

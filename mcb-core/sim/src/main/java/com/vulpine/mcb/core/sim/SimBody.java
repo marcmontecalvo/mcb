@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.EscapeOrder;
 import com.vulpine.mcb.core.body.FightOrder;
+import com.vulpine.mcb.core.body.FlySpeed;
 import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.Goal;
@@ -75,7 +76,6 @@ public final class SimBody implements Body {
     private Action walk;
     private Flight flight;
     private boolean creative;
-    private static final double FLY_SPEED = .5;
     private Cell breakCell;
     private String breakTool;
     private String breakState;
@@ -216,14 +216,13 @@ public final class SimBody implements Body {
         void step() {
             Pose p = pose();
             double dx = tx - p.x(), dy = ty - p.y(), dz = tz - p.z();
-            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
-            if (dist <= FLY_SPEED) {
+            double k = FlySpeed.part(dx, dy, dz);
+            if (k >= 1) {
                 travel.physics().place(tx, ty, tz);
                 status = Status.DONE;
                 detail = "flew to " + feet().text();
                 return;
             }
-            double k = FLY_SPEED / dist;
             travel.physics().place(p.x() + dx * k, p.y() + dy * k, p.z() + dz * k);
         }
     }
@@ -260,8 +259,19 @@ public final class SimBody implements Body {
         return begin(Op.BREAK);
     }
 
-    @Override public Action placeBlock(Cell c, String state) { return instant(() -> BodyOps.place(this, c, state, null)); }
-    @Override public Action placeBlock(Cell c, String state, String item) { return instant(() -> BodyOps.place(this, c, state, item)); }
+    @Override public Action placeBlock(Cell c, String state) { return placeBlock(c, state, null); }
+
+    /** Also on a flight, which goes on. */
+    @Override
+    public Action placeBlock(Cell c, String state, String item) {
+        if (busy() && handsFree()) {
+            sim.metrics().action(id);
+            return BodyOps.place(this, c, state, item);
+        }
+        return instant(() -> BodyOps.place(this, c, state, item));
+    }
+
+    @Override public boolean handsFree() { return !busy() || creative && op == Op.GO_TO && flight != null; }
 
     @Override public Action useBlock(Cell c, String item) { return instant(() -> BodyOps.use(this, c, item)); }
 
@@ -471,7 +481,7 @@ public final class SimBody implements Body {
     String reach(Cell c, Goal.Purpose purpose, String state) {
         if (sim.rules() instanceof ReachRules real) {
             Pose p = pose();
-            return real.reach(sim.world(), new Vec(p.x(), p.y() + 1.62, p.z()), c, purpose, state);
+            return real.reach(sim.world(), new Vec(p.x(), p.y() + 1.62, p.z()), c, purpose, state, creative);
         }
         return sim.rules().reach(sim.world(), feet(), c, purpose);
     }
