@@ -556,6 +556,7 @@ public final class CreativeBuildJob implements Job {
         see();
         for (Cell cell : fittings.look(ticks)) {
             dirty.add(cell);
+            dirty.addAll(Fittings.over(cell));
             version++;
         }
         for (Worker w : crew) {
@@ -629,6 +630,7 @@ public final class CreativeBuildJob implements Job {
         dirty.add(done.cell);
         if (done.step.kind() == Step.Kind.FILL) {
             fittings.worked(done.cell, done.step, done.action);
+            dirty.addAll(Fittings.over(done.cell)); // a trapdoor over a stand is shut now
         }
         if (done.action.status() == Action.Status.DONE) {
             blocked.clear();
@@ -673,7 +675,7 @@ public final class CreativeBuildJob implements Job {
             }
         }
         if (want == null) {
-            want = targets.get(cell);
+            want = fittings.forNow(cell, targets.get(cell));
         }
         return want != null ? want : restore.get(cell);
     }

@@ -633,6 +633,31 @@ class ReachCheckPlaceTest {
         assertTrue(any);
     }
 
+    /** The tower's half slabs one over the other: a click on the lower one would have made it a whole block. */
+    @Test
+    void aSlabOverOneOfItsKindIsPlacedFromTheSide() {
+        String slab = "minecraft:stone_slab[type=bottom,waterlogged=false]";
+        Cell over = AHEAD.offset(0, 1, 0);
+        var w = flat().set(AHEAD, slab);
+        assertFalse(place(w, over, slab).ok());
+        assertTrue(place(w, over, "minecraft:oak_slab[type=bottom,waterlogged=false]").ok());
+        w.set(over.offset(1, 0, 0), "minecraft:stone");
+        assertTrue(place(w, over, slab).ok());
+    }
+
+    /** Clicked on a side it goes to that wall: four of the tower's signs were tried on the leaf of an open trapdoor. */
+    @Test
+    void whatStandsIsClickedOnTheFloor() {
+        String leaf = "minecraft:dark_oak_trapdoor[facing=west,half=bottom,open=true,powered=false,waterlogged=false]";
+        for (String stands : new String[] {"oak_sign[rotation=0,waterlogged=false]", "white_banner[rotation=0]", "zombie_head[powered=false,rotation=0]"}) {
+            var w = flat().set(AHEAD.offset(1, 0, 0), leaf);
+            Verdict v = place(w, AHEAD, "minecraft:" + stands);
+            assertTrue(v.ok(), v::reason);
+            assertEquals(AHEAD.offset(0, -1, 0), v.click().source());
+            assertFalse(place(w, new Vec(0.5, 63.9, 0.5), AHEAD, "minecraft:" + stands).ok());
+        }
+    }
+
     @Test
     void aRailLiesOnAHopper() {
         var w = flat().set(AHEAD.offset(0, -1, 0), "minecraft:hopper[enabled=true,facing=down]");
