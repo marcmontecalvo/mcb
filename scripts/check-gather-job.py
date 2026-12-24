@@ -57,6 +57,7 @@ DEEP_KIT = [
     {"item": M + "shield", "count": 1},
     {"item": M + "cooked_beef", "count": 16},
 ]
+CHEST_REACH = 5  # feet this far under a chest still reach it
 REACH = 4  # vision below this would leave even the reach blind
 SCAN = 16  # the blind case's widest vision; one dump of 33x97x33 cells covers it
 SHIFT = 8  # the blind case starts on the blindest ground this near the start
@@ -218,12 +219,14 @@ def judge_drop(inv_before, inv_after, near_before, near_after, n):
 
 
 def judge_trip(trip, start_y, below):
-    """(ok, detail) of a trip down and back: ``trip`` is [(feet y, health), ...]."""
+    """(ok, detail) of a trip down and back: ``trip`` is [(feet y, health), ...].
+    Back is within reach of the chest beside the start: the body may open it from the
+    top steps of its own staircase (run 20261224T005800621550Z, 5 below)."""
     if not trip:
         return False, "trip unseen"
     lowest, end = min(y for y, _ in trip), trip[-1][0]
     worst = min(health for _, health in trip)
-    ok = lowest <= below and end >= start_y - 4 and worst > 0
+    ok = lowest <= below and end >= start_y - CHEST_REACH and worst > 0
     return ok, f"lowest_y={lowest} end_y={end} start_y={start_y} min_health={worst}"
 
 
