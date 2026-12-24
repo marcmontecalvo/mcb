@@ -27,6 +27,8 @@ import java.util.TreeMap;
  * {@code :creative:crewBench -Pplan=<file> -Pcrews=1,2,5,10 -Pticks=3000}. {@code -Pleft=<file>} starts with all built
  * but the cells listed there, and is written with what is left when the file is not there yet: so the end of a long
  * build can be looked at by itself. {@code -Dbench.out=<file>} writes what is left at the end to another file, and every 10,000 ticks.
+ * {@code -Dbench.box=x,y,z,x,y,z} builds only what lies between those two corners, {@code -Dbench.click} is the ticks from click to click,
+ * and {@code -Dbench.end=true} prints each of the last 40 cells and every body until they are done.
  */
 final class CrewBench {
     private CrewBench() {
@@ -35,7 +37,11 @@ final class CrewBench {
     public static void main(String[] args) {
         int floor = 64;
         Template template = Template.load(Path.of(args[0]), new Cell(0, floor - Integer.getInteger("bench.ground", 0), 0));
-        Map<Cell, String> targets = template.cells();
+        Map<Cell, String> targets = new java.util.LinkedHashMap<>(template.cells());
+        if (System.getProperty("bench.box") != null) {
+            int[] b = Arrays.stream(System.getProperty("bench.box").split(",")).mapToInt(Integer::parseInt).toArray();
+            targets.keySet().removeIf(c -> c.x() < b[0] || c.y() < b[1] || c.z() < b[2] || c.x() > b[3] || c.y() > b[4] || c.z() > b[5]);
+        }
         System.out.println("BENCH cells " + targets.size());
         Thread bench = Thread.currentThread();
         Map<String, Integer> hot = new java.util.concurrent.ConcurrentHashMap<>();
@@ -158,10 +164,6 @@ final class CrewBench {
             CrewTest.apart(crew);
             if (Boolean.getBoolean("bench.one") && ticks % 5 == 0) {
                 System.out.println("ONE " + ticks + " " + crew.get(3).pose().cell() + " " + ((Map<?, ?>) job.snapshot().get("bodies")).get("bot3") + " " + job.focusOf("bot3"));
-            }
-            if (Boolean.getBoolean("bench.tail") && ticks % 150 == 0 && reached[2] > 0) {
-                System.out.println("TAIL " + ticks + " left " + job.snapshot().get("pending") + " " + job.waits() + " " + crew.stream().map(b ->
-                        ((Map<?, ?>) ((Map<?, ?>) job.snapshot().get("bodies")).get(b.id())).get("state") + " " + job.focusOf(b.id())).toList());
             }
             if (Boolean.getBoolean("bench.end") && ticks % Integer.getInteger("bench.each", 5) == 0 && job.snapshot().get("pending") instanceof Integer few && few <= 40) {
                 System.out.println("END " + ticks + " " + job.left() + " " + crew.stream().map(b -> b.id() + " " + ((Map<?, ?>) ((Map<?, ?>)

@@ -116,7 +116,11 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost, double cost) {
         return !new ReachCheck(world).holders(cell, state).isEmpty();
     }
 
-    private record Node(Cell at, double cost, Node from, List<Cell> cleared) {
+    private record Node(Cell at, double cost, Node from, List<Cell> cleared, boolean sees) {
+        Node(Cell at, double cost, Node from, List<Cell> cleared) {
+            this(at, cost, from, cleared, false);
+        }
+
         Map<Cell, String> open() {
             Map<Cell, String> out = new HashMap<>();
             for (Node n = this; n != null; n = n.from) {
@@ -156,12 +160,18 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost, double cost) {
         open.add(new Node(start, 0, null, List.of()));
         while (!open.isEmpty() && done.size() < MAX_CELLS) {
             Node node = open.poll();
+            if (node.sees) {
+                return Optional.of(of(world, node));
+            }
             if (!done.add(node.at)) {
                 continue;
             }
             if (left(node.at, cell, Hands.FAR) == 0
                     && new Hands(world.with(node.open()), fittings).can(step, cell, node.at)) {
                 return Optional.of(of(world, node));
+            }
+            if (step.kind() == Step.Kind.FILL && left(node.at, cell, Hands.FAR) == 0) {
+                seen(world, node, step, cell, keep, fittings).ifPresent(open::add);
             }
             for (Face face : Face.values()) {
                 Cell next = face.step(node.at);
@@ -176,6 +186,21 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost, double cost) {
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * From the same place, with what hides the cell taken out. Going in there does not always do: the side of a sign that
+     * is to be written on is seen from beside it only.
+     */
+    private static Optional<Node> seen(ReachWorld world, Node node, Step step, Cell cell, Set<Cell> keep, Fittings fittings) {
+        Map<Cell, String> open = node.open();
+        List<Cell> hiding = new ReachCheck(world.with(open)).between(ReachCheck.eyeAt(node.at), cell);
+        hiding.forEach(c -> open.put(c, BlockState.AIR));
+        if (hiding.isEmpty() || !new Hands(world.with(open), fittings).can(step, cell, node.at)) {
+            return Optional.empty();
+        }
+        double cost = cost(world, hiding, keep, node, null, fittings);
+        return cost < 0 ? Optional.empty() : Optional.of(new Node(node.at, node.cost + cost, node, hiding, true));
     }
 
     /** Where the body can fly to near the cell without breaking anything; its own cell when it is shut in. */

@@ -232,4 +232,38 @@ class FittedBuildTest {
         assertEquals(STONE, world.state(new Cell(3, 1, 0)));
         assertEquals(java.util.Set.of("0,1,0"), ((Map<?, ?>) job.snapshot().get("failed")).keySet());
     }
+
+    /** A present under a tree: two signs stand inside it, between wool, open trapdoors and the carpet on top, and one is written on its back. */
+    private void present() {
+        String door = "minecraft:dark_oak_trapdoor[facing=%s,half=bottom,open=true,powered=false,waterlogged=false]";
+        for (int z = 2; z <= 5; z++) {
+            targets.put(new Cell(1, 1, z), door.formatted("west"));
+            targets.put(new Cell(4, 1, z), door.formatted("east"));
+            targets.put(new Cell(2, 1, z), "minecraft:green_wool");
+            targets.put(new Cell(3, 1, z), "minecraft:green_wool");
+        }
+        for (int x = 2; x <= 3; x++) {
+            targets.put(new Cell(x, 1, 1), door.formatted("north"));
+            targets.put(new Cell(x, 1, 6), door.formatted("south"));
+            targets.put(new Cell(x, 1, 2), "minecraft:oak_sign[rotation=0,waterlogged=false]");
+            for (int z = 2; z <= 5; z++) targets.put(new Cell(x, 2, z), "minecraft:green_carpet");
+        }
+        says(new Cell(3, 1, 4), "minecraft:oak_sign[rotation=4,waterlogged=false]", new SignText(null, BYE, false));
+        says(new Cell(3, 1, 5), "minecraft:mangrove_sign[rotation=4,waterlogged=false]", new SignText(BYE, null, false));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3, 10})
+    void signsInAPresentAreWritten(int bodies) {
+        present();
+        build(bodies, 3000);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3, 10})
+    void signsInAPresentThatIsShutAreWritten(int bodies) {
+        present();
+        targets.forEach(world::set);
+        build(bodies, 3000);
+    }
 }
