@@ -206,7 +206,8 @@ record; the build goes by the world. `scripts/check-build-resume.py` stops and t
 
 - **Animals and golems** are not built ([#110](https://github.com/marcmontecalvo/mcb/issues/110))
   ([ROADMAP.md](ROADMAP.md#big-builds)).
-- **Redstone timing** ([ROADMAP.md](ROADMAP.md#redstone)).
+- **Redstone timing** ([ROADMAP.md](ROADMAP.md#redstone)). Repeaters, comparators and levers are set by hand, levers last
+  ([REDSTONE.md](REDSTONE.md#how-the-builders-treat-a-circuit)); nobody waits for what power decides.
 - **Other schematic formats**, `.schem` and `.nbt`.
 - **Mod packs such as Create.** The plan is to treat a machine as a small structure the builder places,
   with a handler that loads it, waits and collects, priced like a furnace. First, the knowledge pack has

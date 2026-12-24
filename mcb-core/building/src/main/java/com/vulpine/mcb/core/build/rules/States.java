@@ -214,7 +214,8 @@ public final class States {
         if ("true".equals(s.property("open")) && !"upper".equals(s.property("half"))) {
             return Dials.fresh(s.with("open", "false").toString());
         }
-        return Dials.fresh(state);
+        // a rail's bend is asked for (see nobodySets), and scaffolding goes by its own rules
+        return s.name().endsWith("rail") || s.name().equals(ItemIds.SCAFFOLDING) ? state : Dials.fresh(state);
     }
 
     /** The properties {@link #DEFAULT_IGNORE} and {@link #IN_USE} skip for this block id. */
@@ -265,7 +266,7 @@ public final class States {
 
     /** What redstone decides about the block, or how much of a cake is left. The shape of a rail comes with the rails beside it, and those are planned. */
     private static boolean nobodySets(String name, String property) {
-        return Dials.driven(name, property) && !property.equals("shape") || Dials.dialled(name, property) && !Dials.byHand(name, property);
+        return Dials.driven(name, property) && !property.equals("shape") && !name.equals(ItemIds.SCAFFOLDING) || Dials.dialled(name, property) && !Dials.byHand(name, property);
     }
 
     /** Only what the block shows of being used changed (a barrel's lid, a hopper's redstone): nothing beside it can do more now. */

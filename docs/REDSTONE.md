@@ -7,11 +7,11 @@ it should. They do not invent circuits (DECISIONS "Redstone is tested in the rea
 
 | Device | What it does | GameTest | Built and tried live |
 |---|---|---|---|
-| `repeater_clock` | A lamp blinks while the lever is on | yes | creative, December 24 |
-| `button_dispenser` | One press of the button, one loaf of bread | yes | creative, December 24 |
-| `iron_door` | An iron door with a button on each side, which shuts itself | yes | creative, December 24 |
-| `piston_door` | A lever shuts and opens a doorway two by two | yes | creative, December 24 |
-| `item_sorter` | Iron ingots go into one chest, everything else into another | yes | creative, December 24 |
+| `repeater_clock` | A lamp blinks while the lever is on | yes | creative and survival, December 24 |
+| `button_dispenser` | One press of the button, one loaf of bread | yes | creative and survival, December 24 |
+| `iron_door` | An iron door with a button on each side, which shuts itself | yes | creative and survival, December 24 |
+| `piston_door` | A lever shuts and opens a doorway two by two | yes | creative and survival, December 24 |
+| `item_sorter` | Iron ingots go into one chest, everything else into another | yes | creative and survival, December 24 |
 
 ## A drawing
 
@@ -43,9 +43,17 @@ piston also reacts to the blocks beside the one over it, and when one of those l
 `RedstoneBasics` tests the rules of the game that the devices count on. When a device fails after a game update, these tell whether the game changed.
 
     mcb-lab/gradlew -p mcb-lab runGametest [-Ptests=<name>]                      # seconds; part of the mcb-lab build
-    MCLAB_INSTANCE=<name> uv run --locked python scripts/check-redstone.py --origin 0 -60 0 [--only iron_door] [--rotation 90]
+    MCLAB_INSTANCE=<name> uv run --locked python scripts/check-redstone.py --origin 0 -60 0 [--only iron_door] [--rotation 90] [--survival]
 
-The live check leaves what it built standing.
+The live check leaves what it built standing. With `--survival` the bot has iron tools and scaffolding, and a chest with the device's blocks.
+
+## How the builders treat a circuit
+
+The rules are `Dials` in `mcb-core/base`, for the creative and the survival builder:
+
+- A repeater, comparator, note block, daylight detector or lever goes in as the game places it, and is used until it is as drawn.
+- Levers are thrown when nothing else is left to do: a circuit that runs moves what is still being built.
+- What power decides (a lit lamp, a piston's arm, a locked repeater) is not the builder's business, and `try_device` looks at that afterwards.
 
 ## Asking for one
 
@@ -55,5 +63,5 @@ The live check leaves what it built standing.
 
 ## Next
 
-The order is Marc's (December 23): simple devices first, then doors, then sorting systems. Next are the same devices in survival, a sorter
-for any item and several of them in a row. The issues are in the [ROADMAP](ROADMAP.md#redstone).
+The order is Marc's (December 23): simple devices first, then doors, then sorting systems. Next are a sorter
+for any item, several of them in a row, and asking for a device in chat. The issues are in the [ROADMAP](ROADMAP.md#redstone).

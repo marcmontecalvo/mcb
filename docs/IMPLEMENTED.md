@@ -1816,3 +1816,11 @@ seen live: the last stand at the health floor.
 - **Fixed on the way.** A creative body that had flown could not walk (parity matrix, row 194). The first piston door stuck at some places in
   the world and not at others; the new one does not ([REDSTONE.md](REDSTONE.md#the-same-trial-three-times)).
 - **Tests.** `DevicesTest`, `TrialTest`, `TryDeviceJobTest`, `DeviceTests`, `RedstoneBasics`; live `scripts/check-redstone.py`.
+
+## The survival builder sets a circuit by hand (December 24, #111)
+
+- **Result.** All five devices built in survival from a chest, each tried by the bot and working (`20261224T194746461875Z` for the clock,
+  `20261224T194821995838Z` for the others, 20 of 20). The clock takes 132 ticks, the piston door 602.
+- **What was missing.** The builder asked for a repeater with a delay of four in one click, which no click gives, and left out levers that are
+  drawn on. It now uses the creative builder's rules (`Dials`), throws levers last, and leaves lamps and piston arms to their power. Matrix row 195.
+- **Tests.** `StatesTest`, `RedstoneSimTest`; the simulator now refuses such a click from a survival body as well.
