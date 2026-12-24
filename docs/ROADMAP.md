@@ -74,15 +74,15 @@ What the live dome left open:
 
 ### Redstone
 
-Bots place and use redstone blocks, but nothing knows how a signal moves. It is checked in the real
-game through GameTest, not re-created in the simulator (DECISIONS "Redstone is tested in the real
-game"). In order: the GameTest harness [#112](https://github.com/marcmontecalvo/mcb/issues/112);
-a schematic's circuits built without setting them off, then checked
-[#111](https://github.com/marcmontecalvo/mcb/issues/111); iron doors in navigation
-[#113](https://github.com/marcmontecalvo/mcb/issues/113); the model of what powers what, as the
-others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114); tested designs on request
-[#115](https://github.com/marcmontecalvo/mcb/issues/115); running machines
-[#116](https://github.com/marcmontecalvo/mcb/issues/116).
+Bots build devices from tested drawings and try them ([REDSTONE.md](REDSTONE.md)): a clock, a dispenser and two doors so far, in
+creative. The GameTest harness [#112](https://github.com/marcmontecalvo/mcb/issues/112) is done. In order:
+
+- the same devices in survival, from a chest;
+- sorting systems and farms on request [#115](https://github.com/marcmontecalvo/mcb/issues/115);
+- a schematic's circuits built without setting them off, then checked [#111](https://github.com/marcmontecalvo/mcb/issues/111);
+- iron doors in navigation [#113](https://github.com/marcmontecalvo/mcb/issues/113);
+- the model of what powers what, as the others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114);
+- running machines [#116](https://github.com/marcmontecalvo/mcb/issues/116).
 
 ## Gathering
 

@@ -1,0 +1,31 @@
+{
+  "title": "Piston door, two by two",
+  "about": "The lever shuts and opens a doorway two wide and two high. It powers the block it hangs on, that the dust on top, and the dust the blocks over the upper pistons; the lower ones take their power from there too, as a piston also reacts to what would power the cell above it.",
+  "key": {
+    "#": "minecraft:smooth_stone",
+    "@": "minecraft:polished_andesite",
+    "e": "minecraft:sticky_piston[extended=false,facing=east]",
+    "w": "minecraft:sticky_piston[extended=false,facing=west]",
+    "L": "minecraft:lever[face=wall,facing=north,powered=false]",
+    "*": "minecraft:redstone_wire"
+  },
+  "layers": [
+    ["########", "########", "########"],
+    ["........", "#e@..@w#", "........"],
+    ["........", "#e@..@w#", "........"],
+    ["L.......", "########", "........"],
+    ["........", "********", "........"]
+  ],
+  "parts": {"switch": [0, 3, 0], "lower_left": [3, 1, 1], "lower_right": [4, 1, 1], "upper_left": [3, 2, 1], "upper_right": [4, 2, 1]},
+  "trial": [
+    {"say": "off, it stands open", "ticks": 40, "expect": [
+      {"part": "lower_left", "stays": "minecraft:air"}, {"part": "lower_right", "stays": "minecraft:air"},
+      {"part": "upper_left", "stays": "minecraft:air"}, {"part": "upper_right", "stays": "minecraft:air"}]},
+    {"say": "on, it shuts", "use": "switch", "settle": 10, "ticks": 60, "expect": [
+      {"part": "lower_left", "stays": "minecraft:polished_andesite"}, {"part": "lower_right", "stays": "minecraft:polished_andesite"},
+      {"part": "upper_left", "stays": "minecraft:polished_andesite"}, {"part": "upper_right", "stays": "minecraft:polished_andesite"}]},
+    {"say": "off again, it opens", "use": "switch", "settle": 10, "ticks": 60, "expect": [
+      {"part": "lower_left", "stays": "minecraft:air"}, {"part": "lower_right", "stays": "minecraft:air"},
+      {"part": "upper_left", "stays": "minecraft:air"}, {"part": "upper_right", "stays": "minecraft:air"}]}
+  ]
+}

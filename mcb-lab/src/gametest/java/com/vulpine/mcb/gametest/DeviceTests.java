@@ -37,7 +37,11 @@ public final class DeviceTests {
                 trial.tick();
             }
             for (int turn = 0; turn < 4; turn++) {
-                game.assertTrue(trials.get(turn).why().isEmpty(), id + " turned " + 90 * turn + ": " + trials.get(turn).why());
+                String why = trials.get(turn).why();
+                if (why.isEmpty()) continue;
+                System.out.println(id + " turned " + 90 * turn + ": " + why + yard.drawn(new Cell(turn % 2 * APART, 1, turn / 2 * APART),
+                        new Cell(turn % 2 * APART + APART - 1, 11, turn / 2 * APART + APART - 1)));
+                game.fail(id + " turned " + 90 * turn + ": " + why);
             }
             if (trials.stream().allMatch(Trial::works)) game.succeed();
         });
@@ -51,6 +55,16 @@ public final class DeviceTests {
     @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
     public void buttonDispenser(GameTestHelper game) {
         works(game, "button_dispenser");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void ironDoor(GameTestHelper game) {
+        works(game, "iron_door");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void pistonDoor(GameTestHelper game) {
+        works(game, "piston_door");
     }
 
     @GameTest

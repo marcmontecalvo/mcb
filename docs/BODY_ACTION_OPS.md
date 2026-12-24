@@ -506,6 +506,9 @@ most recently finished jobs.
 `survives_restart: true` in the payload keeps a `build` or `creative_build` over a restart ([BUILDING.md](BUILDING.md#after-a-restart)):
 with its bodies gone it is `PARKED`, and it goes on when a body of the same name is ready. The id stays the same.
 
+Kinds `build` and `creative_build` take `device: <id>` in place of `template`, and `try_device` tries what they built
+([REDSTONE.md](REDSTONE.md#asking-for-one)).
+
 ### `job_join` / `job_leave`
 `{job_id, body}`. `_done`: `{job_id, body}`. Join failures: `no_running_job`, `unknown_body`, `body_in_job`,
 `other_crew` (`detail` `<body> is in <crew>`). Leave failure: `not_in_job`.

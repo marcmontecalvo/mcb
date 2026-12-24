@@ -1,0 +1,25 @@
+{
+  "title": "Iron door",
+  "about": "An iron door with a button on each side. The button powers the block it hangs on, and that block the door beside it; the door shuts itself when the button comes out again.",
+  "key": {
+    "#": "minecraft:smooth_stone",
+    "D": "minecraft:iron_door[facing=south,half=lower,hinge=left,open=false,powered=false]",
+    "d": "minecraft:iron_door[facing=south,half=upper,hinge=left,open=false,powered=false]",
+    "n": "minecraft:stone_button[face=wall,facing=north,powered=false]",
+    "s": "minecraft:stone_button[face=wall,facing=south,powered=false]"
+  },
+  "layers": [
+    ["#####", "#####", "#####"],
+    [".....", ".#D#.", "....."],
+    [".n...", ".#d#.", ".s..."],
+    [".....", ".###.", "....."]
+  ],
+  "parts": {"north_button": [1, 2, 0], "south_button": [1, 2, 2], "door": [2, 1, 1], "north_step": [2, 1, 0], "south_step": [2, 1, 2]},
+  "trial": [
+    {"say": "untouched, it is shut", "ticks": 40, "expect": [{"part": "door", "shows": "open", "stays": "false"}]},
+    {"say": "from the north it opens and shuts itself", "use": "north_button", "ticks": 60,
+      "expect": [{"part": "door", "shows": "open", "turns": [2, 2], "every": [18, 24]}, {"part": "door", "shows": "open", "ends": "false"}]},
+    {"say": "from the south as well", "use": "south_button", "ticks": 60,
+      "expect": [{"part": "door", "shows": "open", "turns": [2, 2], "every": [18, 24]}, {"part": "door", "shows": "open", "ends": "false"}]}
+  ]
+}

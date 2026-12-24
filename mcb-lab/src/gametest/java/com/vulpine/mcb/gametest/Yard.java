@@ -1,7 +1,7 @@
 package com.vulpine.mcb.gametest;
 
-import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
@@ -22,6 +22,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
 import net.minecraft.world.phys.AABB;
 
@@ -66,17 +67,30 @@ final class Yard implements WorldView, DropView {
     void put(Cell c, String state) {
         try {
             var parsed = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, state, false).blockState();
-            game.setBlock(pos(c), Block.updateFromNeighbourShapes(parsed, game.getLevel(), game.absolutePos(pos(c))));
+            // the halves of a door go down in one click: the first must not look for the second yet
+            boolean half = parsed.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF);
+            game.setBlock(pos(c), half ? parsed : Block.updateFromNeighbourShapes(parsed, game.getLevel(), game.absolutePos(pos(c))));
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
             throw new IllegalArgumentException(state, e);
         }
     }
 
+    /** What stands in a box round the test, for the message of a test that fails: one row of blocks a line, air left out. */
+    String drawn(Cell low, Cell high) {
+        StringBuilder out = new StringBuilder();
+        for (int y = high.y(); y >= low.y(); y--) for (int z = low.z(); z <= high.z(); z++) for (int x = low.x(); x <= high.x(); x++) {
+            String state = state(new Cell(x, y, z));
+            if (!BlockState.isAir(state)) out.append('\n').append(x).append(',').append(y).append(',').append(z).append(' ').append(state);
+        }
+        return out.toString();
+    }
+
     /** Builds a template from the bottom up, what stands or hangs on another block after the rest of its layer, and fills what holds something. */
     void build(Template template) {
         Map<Cell, String> cells = template.cells();
+        var facts = GamePack.vanilla().blocks();
         List<Cell> order = new ArrayList<>(template.blocks());
-        order.sort(Comparator.comparingInt(Cell::y).thenComparing(c -> States.isDetail(cells.get(c))));
+        order.sort(Comparator.comparingInt(Cell::y).thenComparing(c -> facts.of(BlockState.name(cells.get(c))).needsSupport() != null));
         for (Cell c : order) put(c, cells.get(c));
         template.data().forEach((c, data) -> {
             Container into = (Container) game.getLevel().getBlockEntity(game.absolutePos(pos(c)));
