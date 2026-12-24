@@ -123,4 +123,27 @@ class NavigatorPartialRouteTest {
         assertEquals(Action.Status.DONE, walk.status(), () -> walk.detail() + rig.named("plan_finished"));
         assertEquals(0, rig.count("partial_route"), () -> "no detour: " + rig.named("partial_route"));
     }
+
+    /** A cave winds up beside the bottom of the mine and ends in the rock: the way out is a staircase of its own, not the cave. */
+    @Test
+    void theWayOutIsDugStraightUpAndNotSoughtThroughACave() {
+        NavRig rig = NavRig.walking();
+        rig.body.inventory(new Inventory(Map.of("minecraft:diamond_pickaxe", 1, "minecraft:cobblestone", 256), 30));
+        fill(rig, -40, -62, -40, 60, 63, 40, STONE);
+        fill(rig, 0, -58, 0, 10, -56, 0, "minecraft:air");
+        for (int i = 0; i < 13; i++) {
+            fill(rig, 10 + i, -58 + i, 0, 11 + i, -55 + i, 0, "minecraft:air");
+            fill(rig, 23 - i, -46 + i, 1, 24 - i, -43 + i, 1, "minecraft:air");
+        }
+        fill(rig, 22, -46, 0, 24, -43, 1, "minecraft:air");
+        rig.body.at(0.5, -58, 0.5);
+        GoToAction walk = rig.goTo(com.vulpine.mcb.core.body.Goal.near(new Cell(0, 64, 0), 1, 1));
+        double far = 0;
+        while (walk.status() == Action.Status.RUNNING && rig.pose().y() < -36 && rig.now < 20_000) {
+            rig.tick();
+            far = Math.max(far, Math.hypot(rig.pose().x(), rig.pose().z()));
+        }
+        assertTrue(rig.pose().y() >= -36, () -> walk.detail() + rig.named("plan_finished"));
+        assertTrue(far < 12, "it kept to its shaft: " + far);
+    }
 }

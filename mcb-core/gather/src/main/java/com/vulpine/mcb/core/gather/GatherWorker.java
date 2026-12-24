@@ -945,6 +945,8 @@ final class GatherWorker implements Route {
             // A new copy made: it is a tool like any other, and nothing is missing for it any more.
             if (work instanceof GatherStep.Craft craft) {
                 unreplaceable.remove(craft.result());
+                // A pickaxe for the way is no output of the plan, but one worn out and one made is a stretch of rock dug.
+                if (pickaxe(new ToolPolicy(job.pack), craft.result())) useful.gained(tick, body().inventory().counts());
                 job.replacementMade(body().id(), craft.result());
             }
         } else if (!stopped) {

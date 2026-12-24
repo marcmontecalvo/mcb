@@ -49,6 +49,10 @@ final class Walk {
     int stage, climbed = Integer.MIN_VALUE, sunk = Integer.MAX_VALUE;
     /** The last stage could not be reached: the next plan is for the goal, with no stage in its place. */
     boolean unstaged;
+    /** The stage searched now may lead anywhere: it could not be dug to straight on. */
+    boolean wide;
+    /** It goes in stages: the next one is planned at once, without a search for the goal that ran out of nodes before. */
+    boolean inStages;
     /** Routes in a row that were stale before the body took a step on them. */
     int stale;
     /** The fewest nodes that were ever left of a way to the goal. */
@@ -287,6 +291,8 @@ final class Walk {
         climbed = Integer.MIN_VALUE;
         sunk = Integer.MAX_VALUE;
         unstaged = false;
+        wide = false;
+        inStages = false;
         leastLeft = Integer.MAX_VALUE;
         cleared = false;
         passed();

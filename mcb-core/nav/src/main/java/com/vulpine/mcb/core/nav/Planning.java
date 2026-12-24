@@ -1,11 +1,13 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeSet;
@@ -17,6 +19,11 @@ import java.util.TreeSet;
 final class Planning {
     /** How far up or down one stage of a long way through rock goes, and how far round its place it may end. */
     private static final int STAGE = 24, STAGE_RADIUS = 12, STAGE_HEIGHT = 4;
+    /** How far to the side of the straight way a stage is dug. */
+    private static final int SHAFT = 6;
+    /** What a plan reads beyond the sides of its shaft: rock it can neither stand in nor cut. */
+    private static final Map<String, Object> WALL = Map.of("block", "minecraft:bedrock", "state", "minecraft:bedrock",
+        "fluid", "minecraft:empty", "replaceable", false, "properties", Map.of(), "collision_boxes", List.of(List.of(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)));
 
     /** How many routes to the goal in a row are thrown away because blocks changed beside them while they were searched. */
     private static final int STALE_SEARCHES = 2;
@@ -61,10 +68,15 @@ final class Planning {
                 if (w.stage > w.climbed || w.stage < w.sunk) w.clock.gained(f.tick);
                 w.climbed = Math.max(w.climbed, w.stage);
                 w.sunk = Math.min(w.sunk, w.stage);
+                w.inStages = true;
             }
             return;
         }
         if (staged) {
+            if (!w.wide) {
+                w.wide = true;
+                if (stage(w, f)) return;
+            }
             // No way to the stage: the search for the goal itself says what is left to try.
             w.replan();
             w.unstaged = true;
@@ -94,6 +106,7 @@ final class Planning {
             noStand(w, f);
             return false;
         }
+        if (w.inStages && !w.unstaged && steep(w, f) && stage(w, f)) return true;
         PlanRequests.PlanInput in = fromHere(w, f);
         take(w, in, PlanRequests.build(in));
         return true;
@@ -238,6 +251,7 @@ final class Planning {
         }
         w.stale = 0;
         w.unstaged = false;
+        w.wide = false;
         w.ends.aimAt(stand, env, f.tick);
         w.feed = feed;
         w.favored = feed.nodes();
@@ -312,12 +326,23 @@ final class Planning {
         double part = step / (double) Math.abs(rise);
         Cell landing = new Cell(from.x() + (int) Math.round((to.x() - from.x()) * part), at, from.z() + (int) Math.round((to.z() - from.z()) * part));
         PlanRequests.PlanInput goal = fromHere(w, f);
-        PlanRequests.PlanInput in = new PlanRequests.PlanInput(goal.reader(), goal.start(), Goal.near(landing, STAGE_RADIUS, STAGE_HEIGHT), goal.rules(),
+        PlanRequests.PlanInput in = new PlanRequests.PlanInput(w.wide ? goal.reader() : shaft(goal.reader(), from, landing), goal.start(), Goal.near(landing, w.wide ? STAGE_RADIUS : SHAFT, STAGE_HEIGHT), goal.rules(),
             goal.abilities(), goal.body(), goal.excluded(), goal.favored(), goal.stanceCosts(), goal.kept(),
             java.util.Collections.emptySortedMap(), goal.edgeCosts());
         take(w, in, PlanRequests.build(in));
         w.staging = true;
         return true;
+    }
+
+    /**
+     * The world with nothing in it but the rock close round the straight way: what the body digs there is its own shaft or
+     * staircase. With the caves in view every stage led through them, down streams that carried the body off (live run
+     * 20261224T004232749618Z). Fluids stay as they are, for what lies beside them is not to be cut.
+     */
+    private RouteGeometry.Reader shaft(RouteGeometry.Reader world, Cell from, Cell to) {
+        int west = Math.min(from.x(), to.x()) - SHAFT, east = Math.max(from.x(), to.x()) + SHAFT;
+        int north = Math.min(from.z(), to.z()) - SHAFT, south = Math.max(from.z(), to.z()) + SHAFT;
+        return (x, y, z) -> x < west || x > east || z < north || z > south ? WALL : world.cell(x, y, z);
     }
 
     /**
