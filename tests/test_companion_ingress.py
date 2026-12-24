@@ -310,6 +310,18 @@ def test_build():
     assert host.tells() == [("Owner", "Started job j-2: build hut")]
 
 
+def test_device():
+    sent = command(11, "device", name="iron_door", action="open")
+    ingress, host, _, _ = make(batch([sent, command(12, "device", name="iron_door")]))
+    ingress.poll_once()
+    asked = [call[:2] for call in host.non_say()]
+    assert asked == [("device", {"device": "iron_door", "do": "open"})]
+    assert [text for _, text in host.tells()] == [
+        "Started: open iron_door",
+        "Can't do that: device needs a name and what to do.",
+    ]
+
+
 def test_job_without_an_id_still_acknowledges():
     ingress, host, _, _ = make(batch([command(11, "build", name="hut")]))
     ingress.poll_once()

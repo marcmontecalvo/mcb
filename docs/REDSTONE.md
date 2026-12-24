@@ -26,6 +26,8 @@ One file per device, `mcb-core/redstone/src/main/resources/mcb/devices/<id>.json
 - `holds`: what is in a part's slots.
 - `with`: the items it can be made for, and those it is drawn with; the drawing writes `$name` for them. Each has to stack to 64, since a
   sorter counts on how full its hopper is.
+- `controls`: how it is run once it stands: its `switches` (any one of them does it), its `input`, its `outputs`, and `words` for on and off that
+  fit it better (a door is `open`ed).
 - `trial`: the steps that show it works. A step uses a switch (`use`), fills a chest (`put`) or only watches, for so many `ticks`, and says what it expects of
   the parts: that a value `stays` (after `settle` ticks), `ends` as something, `turns` so many times and at what beat (`every`), or
   that an item `drops` near a part, or that a chest `holds` exactly these items at the end (`holds_least`: these at least).
@@ -49,9 +51,10 @@ piston also reacts to the blocks beside the one over it, and when one of those l
 `RedstoneBasics` tests the rules of the game that the devices count on. When a device fails after a game update, these tell whether the game changed.
 
     mcb-lab/gradlew -p mcb-lab runGametest [-Ptests=<name>]                      # seconds; part of the mcb-lab build
-    MCLAB_INSTANCE=<name> uv run --locked python scripts/check-redstone.py --origin 0 -60 0 [--only iron_door] [--rotation 90] [--survival]
+    MCLAB_INSTANCE=<name> uv run --locked python scripts/check-redstone.py --origin 0 -60 0 [--only iron_door] [--rotation 90] [--survival] [--run]
 
-The live check leaves what it built standing. With `--survival` the bot has iron tools and scaffolding, and a chest with the device's blocks.
+The live check leaves what it built standing. With `--survival` the bot has iron tools and scaffolding, and a chest with the device's blocks. With `--run`
+it then runs each device by its name.
 
 ## How the builders treat a circuit
 
@@ -73,7 +76,25 @@ The rules are `Dials` in `mcb-core/base`, for the creative and the survival buil
 - `job_start` with kind `try_device`: `{device, with?, origin, rotation?, mirror?, slow?}`, the same as it was built with. It ends DONE, or FAILED
   `does_not_work` with what was seen instead.
 
+## Running one
+
+Bots write down each device they built, with its place, in `mcb-devices.json` beside the world, so that they know it by its name after a restart, too.
+All bots share the book. A device that something else was built over is taken out, and so is one that a bot finds gone.
+
+- `/mcb device <id> <on|off|open|shut|load|empty>`, or the `device` tool, which also takes an `item` and `count`, and for `empty` the place of a chest to
+  put things into. The nearest device of that name is meant. If there is none, the answer lists those there are.
+- `job_start` with kind `run_device`: `{device, do, items?: {item: count}, into?: [x, y, z]}`. With `origin` (and `rotation`, `mirror`, `with`), as it
+  was built, it also runs a device that nobody wrote down.
+
+| `do` | What the bot does |
+|---|---|
+| `on`, `off` | Uses the lever, unless it stands that way already, and looks whether it moved. A button is only pressed: `off` is refused |
+| `load` | Puts what it carries into the input, except food and what does not stack (tools, armor, buckets); a dispenser gets what it is made for. `items` says otherwise |
+| `empty` | Takes everything, or only `items`, out of the output chests. With `into` it carries that there, in as many trips as it takes. Without, it stops when its bag is full and says what is left |
+
+A creative bot loads what it carries as well: it takes nothing out of the creative inventory for this. Bots run a device when they are asked to; none goes
+to empty a farm by itself.
+
 ## Next
 
-The order is Marc's (December 23): simple devices first, then doors, then sorting systems. Next is running what stands: loading,
-switching and emptying it. The issues are in the [ROADMAP](ROADMAP.md#redstone).
+The order is Marc's (December 23): simple devices first, then doors, then sorting systems. The issues are in the [ROADMAP](ROADMAP.md#redstone).

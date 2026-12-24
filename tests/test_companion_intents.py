@@ -17,7 +17,15 @@ def test_every_intent_has_a_tool_schema_with_a_description():
 def test_job_intents_and_instant_intents_are_disjoint_and_complete():
     assert ci.JOB_INTENTS | ci.INSTANT_INTENTS == set(ci.INTENTS)
     assert not ci.JOB_INTENTS & ci.INSTANT_INTENTS
-    assert ci.JOB_INTENTS == {"goto", "follow", "guard", "gather", "build", "attack"}
+    assert ci.JOB_INTENTS == {
+        "goto",
+        "follow",
+        "guard",
+        "gather",
+        "build",
+        "device",
+        "attack",
+    }
 
 
 def test_unknown_intent_and_unknown_argument_are_refused():
@@ -469,3 +477,28 @@ def test_chat_may_not_change_the_log_level():
     names = [tool["name"] for tool in ci.tool_schemas(trusted=False)]
     assert "log_level" not in names
     assert "log_level" in [tool["name"] for tool in ci.tool_schemas()]
+
+
+def test_a_device_is_run_by_name():
+    run = lambda **args: ci.validate("device", args)  # noqa: E731
+    assert run(device="item_sorter", do="load", item="iron_ingot", count=12) == {
+        "device": "item_sorter",
+        "do": "load",
+        "item": "iron_ingot",
+        "count": 12,
+        "into": None,
+        "when": "now",
+    }
+    assert run(device="kelp_farm", do="empty", x=1, y=64, z=2)["into"] == (1, 64, 2)
+    for wrong in (
+        {"device": "kelp_farm"},
+        {"device": "kelp_farm", "do": "dance"},
+        {"device": "Kelp farm!", "do": "empty"},
+        {"device": "kelp_farm", "do": "empty", "count": 3},
+        {"device": "kelp_farm", "do": "empty", "x": 3},
+        {"device": "kelp_farm", "do": "empty", "item": "#minecraft:logs"},
+        {"device": "item_sorter", "do": "load", "x": 1, "y": 64, "z": 2},
+        {"device": "repeater_clock", "do": "on", "item": "dirt"},
+    ):
+        with pytest.raises(ValueError):
+            ci.validate("device", wrong)

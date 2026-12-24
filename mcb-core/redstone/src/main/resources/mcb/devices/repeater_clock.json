@@ -15,6 +15,7 @@
     ["LC**O", ".^v..", ".**.."]
   ],
   "parts": {"switch": [0, 1, 0], "lamp": [4, 1, 0]},
+  "controls": {"switches": ["switch"]},
   "trial": [
     {"say": "off, it stays dark", "ticks": 40, "expect": [{"part": "lamp", "shows": "lit", "stays": "false"}]},
     {"say": "on, it blinks", "use": "switch", "ticks": 200,

@@ -24,6 +24,15 @@ public final class BoxSlots {
         return name.equals("minecraft:barrel") || name.endsWith("shulker_box") ? SINGLE : 0;
     }
 
+    /** It opens to slots that all take anything: a chest, or one of the machines that pass items on. */
+    public static boolean alike(String state) {
+        if (of(state) > 0) return true;
+        return state != null && switch (BlockState.name(state)) {
+            case "minecraft:dispenser", "minecraft:dropper", "minecraft:hopper" -> true;
+            default -> false;
+        };
+    }
+
     /**
      * The slots of any block a hand puts items into (one half of a double chest counts its own); 0 for anything else.
      * A furnace's third slot is its output, which takes nothing.

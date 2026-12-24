@@ -41,6 +41,7 @@ class BuildAndTryJobTest {
     private final MemoryWorld world = new MemoryWorld();
     private final ScriptedBody body = new ScriptedBody("b1");
     private boolean on;
+    private int stood;
 
     private Job run(boolean works) {
         world.set(LEVER, "minecraft:lever[face=floor,facing=north,powered=false]");
@@ -48,8 +49,8 @@ class BuildAndTryJobTest {
             if (call.op().equals("useBlock")) on = !on;
             call.handle().done("");
         });
-        java.util.function.Supplier<TryDeviceJob> trial = () -> new TryDeviceJob("b", Devices.get("repeater_clock"), new Cell(0, 64, 0), 0, false, world, (x, y, z, r) -> List.of());
-        Job job = new BuildAndTryJob(new Building(), trial);
+        java.util.function.Supplier<TryDeviceJob> trial = () -> new TryDeviceJob("b", new Standing(Devices.get("repeater_clock"), new Cell(0, 64, 0), 0, false), world, (x, y, z, r) -> List.of());
+        Job job = new BuildAndTryJob(new Building(), () -> stood++, trial);
         job.join(body);
         int beat = 0;
         for (int t = 0; t < 2_000 && !job.status().terminal(); t++) {
@@ -68,6 +69,7 @@ class BuildAndTryJobTest {
         assertEquals(true, job.snapshot().get("works"));
         assertEquals("build", job.kind());
         assertEquals(Set.of(LEVER), job.keeps());
+        assertEquals(1, stood);
     }
 
     @Test
@@ -80,7 +82,7 @@ class BuildAndTryJobTest {
     @Test
     void aFarmStandsButNobodyWaitsForItToGrow() {
         for (int x = 1; x <= 3; x++) world.set(new Cell(x, 66, 2), "minecraft:sugar_cane[age=0]");
-        Job job = new BuildAndTryJob(new Building(), () -> new TryDeviceJob("b", Devices.get("sugar_cane_farm"), new Cell(0, 64, 0), 0, false, world, (x, y, z, r) -> List.of()));
+        Job job = new BuildAndTryJob(new Building(), () -> { }, () -> new TryDeviceJob("b", new Standing(Devices.get("sugar_cane_farm"), new Cell(0, 64, 0), 0, false), world, (x, y, z, r) -> List.of()));
         job.join(body);
         for (int t = 0; t < 500 && !job.status().terminal(); t++) job.tick(t);
         assertEquals(JobStatus.DONE, job.status(), job.snapshot().toString());
@@ -89,10 +91,36 @@ class BuildAndTryJobTest {
     }
 
     @Test
-    void onlyABuildThatAsksIsTried() {
+    void aDeviceIsWrittenDownOnceItStandsAlsoWhenNobodyTriesIt() {
+        DeviceBook book = new DeviceBook();
+        Job job = BuildAndTryJob.of(new Building(), new JobRequest("b", "build", Map.of("device", "repeater_clock", "origin", List.of(5, 64, 0), "rotation", 90)), new Site(world), book);
+        job.join(body);
+        for (int t = 0; t < 9; t++) job.tick(t);
+        assertEquals(null, book.nearest("minecraft:overworld", "repeater_clock", LEVER));
+        job.tick(9);
+        assertEquals(JobStatus.DONE, job.status());
+        assertEquals("structure", job.snapshot().get("phase"));
+        assertEquals(new Standing(Devices.get("repeater_clock"), new Cell(5, 64, 0), 90, false), book.nearest("minecraft:overworld", "repeater_clock", LEVER));
+    }
+
+    @Test
+    void anyOtherBuildIsLeftAsItIs() {
         Job build = new Building();
-        assertSame(build, BuildAndTryJob.of(build, new JobRequest("b", "build", Map.of("device", "repeater_clock")), null));
-        assertThrows(IllegalArgumentException.class, () -> BuildAndTryJob.of(build, new JobRequest("b", "build", Map.of("try", "yes")), null));
-        assertThrows(IllegalArgumentException.class, () -> BuildAndTryJob.of(build, new JobRequest("b", "build", Map.of("try", true, "phase", "site")), null));
+        DeviceBook book = new DeviceBook();
+        assertSame(build, BuildAndTryJob.of(build, new JobRequest("b", "build", Map.of("template", Map.of())), new Site(world), book));
+        assertSame(build, BuildAndTryJob.of(build, new JobRequest("b", "build", Map.of("device", "repeater_clock", "phase", "site")), new Site(world), book));
+        for (Map<String, Object> wrong : List.<Map<String, Object>>of(Map.of("device", "repeater_clock", "try", "yes"), Map.of("device", "repeater_clock", "try", true, "phase", "site"), Map.of("try", true))) {
+            assertThrows(IllegalArgumentException.class, () -> BuildAndTryJob.of(build, new JobRequest("b", "build", wrong), new Site(world), book), wrong.toString());
+        }
+    }
+
+    /** Only what a trial asks of its job's surroundings. */
+    private record Site(com.vulpine.mcb.core.world.WorldView world) implements com.vulpine.mcb.core.job.JobContext {
+        @Override public String dimension() { return "minecraft:overworld"; }
+        @Override public com.vulpine.mcb.core.world.EntityView entities() { throw new AssertionError(); }
+        @Override public com.vulpine.mcb.core.world.DropView drops() { return (x, y, z, r) -> List.of(); }
+        @Override public com.vulpine.mcb.core.world.WorldScan scan() { throw new AssertionError(); }
+        @Override public void watch(com.vulpine.mcb.core.world.Box box, com.vulpine.mcb.core.world.WorldChanges changes) { }
+        @Override public com.vulpine.mcb.core.job.JobHub hub() { throw new AssertionError(); }
     }
 }

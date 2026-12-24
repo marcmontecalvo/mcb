@@ -433,6 +433,65 @@ def test_a_redstone_device_is_built_by_its_name(house):
     assert spec.notice is None
 
 
+def _device(**given):
+    return {"item": None, "count": None, "into": None, "when": "replace", **given}
+
+
+def test_a_device_job_says_what_is_wanted():
+    spec = jobs.prepare("device", _device(device="repeater_clock", do="on"), API, FEET)
+    assert (spec.kind, spec.payload) == (
+        "run_device",
+        {"device": "repeater_clock", "do": "on"},
+    )
+    args = _device(device="kelp_farm", do="empty", item="kelp", into=(1, 64, 2))
+    assert jobs.prepare("device", args, API, FEET).payload == {
+        "device": "kelp_farm",
+        "do": "empty",
+        "items": {"minecraft:kelp": 2304},
+        "into": [1, 64, 2],
+    }
+
+
+def test_a_device_job_tells_what_came_of_it():
+    spec = jobs.prepare("device", _device(device="kelp_farm", do="empty"), API, FEET)
+    state = {
+        "device": "kelp_farm",
+        "do": "empty",
+        "origin": [5, 64, 5],
+        "stage": "ended",
+        "detail": "took out 9 minecraft:kelp",
+        "reason": "",
+        "moved": {"minecraft:kelp": 9},
+        "left": {},
+    }
+    assert spec.telling(state) == {"stage": "ended", "detail": state["detail"]}
+    assert spec.result(state, None, None) == {
+        "device": "kelp_farm",
+        "do": "empty",
+        "detail": "took out 9 minecraft:kelp",
+        "origin": [5, 64, 5],
+        "moved": {"minecraft:kelp": 9},
+        "left": {},
+    }
+    with pytest.raises(JobFailed, match="I know of no kelp_farm"):
+        spec.result({"detail": "I know of no kelp_farm here"}, "unknown_device", None)
+
+
+def test_the_device_tool_names_every_device_and_all_it_can_do():
+    from mclab.companion_intents import DEVICE_DOES, INTENTS
+
+    does = set()
+    for name in jobs.devices():
+        assert name in str(INTENTS["device"])
+        drawing = json.loads((jobs.device_folder() / f"{name}.json").read_text("utf-8"))
+        controls = drawing["controls"]
+        does |= {"on", "off"} if "switches" in controls else set()
+        does |= {"load"} if "input" in controls else set()
+        does |= {"empty"} if "outputs" in controls else set()
+        does |= set(controls.get("words", {}))
+    assert does == set(DEVICE_DOES)
+
+
 def test_an_unknown_build_names_the_devices_too():
     with pytest.raises(jobs.JobFailed, match="repeater_clock"):
         jobs.prepare("build", {**_build(), "template": "teleporter"}, API, FEET)

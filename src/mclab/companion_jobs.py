@@ -18,6 +18,7 @@ from pathlib import Path
 
 from mclab import special_items
 from mclab.companion_body import BodyDied
+from mclab.companion_intents import MAX_COUNT
 
 BUILD_OFFSET = (3, 0, 2)  # default build origin from the feet (dashboard dx/dz)
 WAIT_CELLS = 3  # cells named in a line about a wait; the rest is counted
@@ -80,10 +81,13 @@ def is_device(name: str) -> bool:
 
 
 def devices() -> list[str]:
+    return sorted(path.stem for path in device_folder().glob("*.json"))
+
+
+def device_folder() -> Path:
     from mclab import paths
 
-    folder = paths.ROOT / "mcb-core/redstone/src/main/resources/mcb/devices"
-    return sorted(path.stem for path in folder.glob("*.json"))
+    return paths.ROOT / "mcb-core/redstone/src/main/resources/mcb/devices"
 
 
 def template_path(name: str):
@@ -393,6 +397,24 @@ def build(args: dict, feet) -> JobSpec:
     return JobSpec("build", payload, _building, told, notice=notice or None)
 
 
+def device(args: dict, actor) -> JobSpec:
+    """Runs a device that stands: its switch, its input or its chests."""
+    payload = {"device": args["device"], "do": args["do"]}
+    if args["item"]:
+        item = f"minecraft:{_short(args['item'])}"
+        payload["items"] = {item: args["count"] or MAX_COUNT}
+    if args["into"]:
+        payload["into"] = list(args["into"])
+
+    def result(state, why, feet):
+        if why is not None:
+            raise JobFailed(state.get("detail") or why)
+        told = ("device", "do", "detail", "origin", "moved", "left")
+        return {key: state.get(key) for key in told}
+
+    return JobSpec("run_device", payload, _staged, result)
+
+
 def prepare(intent: str, args: dict, actor, feet) -> JobSpec:
     """The job spec of a job intent."""
     if intent == "build":
@@ -402,6 +424,7 @@ def prepare(intent: str, args: dict, actor, feet) -> JobSpec:
         "follow": follow,
         "guard": guard,
         "gather": gather,
+        "device": device,
         "attack": attack,
     }.get(intent)
     if maker is None:

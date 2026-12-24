@@ -40,6 +40,7 @@ JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,40}")
 COORD = 30_000_000
 Y_MIN, Y_MAX = -64, 320
 MAX_COUNT = 2304  # a full inventory of 64-stacks
+DEVICE_DOES = ("on", "off", "open", "shut", "load", "empty")
 # Words a player says for a group of items. "wood" is any log, whichever is closest.
 GROUP_WORDS = {
     **dict.fromkeys(("wood", "log", "logs"), "#minecraft:logs"),
@@ -261,6 +262,25 @@ INTENTS = {
         },
         ["template"],
     ),
+    "device": (
+        "Run a redstone device the bots built (repeater_clock, button_dispenser, "
+        "iron_door, piston_door, item_sorter, sorting_system, sugar_cane_farm, "
+        "kelp_farm): the nearest one of that name. `on`/`off` use its lever or "
+        "button, `open`/`shut` do so for a door; `load` puts in what the bot "
+        "carries (a sorter's input, a dispenser), or only `item`; `empty` takes what "
+        "a farm or sorter has stored, or only `item`, and with x/y/z puts it into "
+        "the chest there. If it is not known here, the answer lists those that are.",
+        {
+            "device": {"type": "string"},
+            "do": {"type": "string", "enum": list(DEVICE_DOES)},
+            "item": {"type": "string"},
+            "count": {"type": "integer", "minimum": 1, "maximum": MAX_COUNT},
+            **_xyz("chest"),
+            **_WHEN,
+            **_LOG,
+        },
+        ["device", "do"],
+    ),
     "attack": (
         "Fight one target on the owner's order, until it dies, you stop it or it can "
         "no longer be fought. Give exactly one of: `player` (an online player's "
@@ -301,7 +321,9 @@ INTENTS = {
         [],
     ),
 }
-JOB_INTENTS = frozenset({"goto", "follow", "guard", "gather", "build", "attack"})
+JOB_INTENTS = frozenset(
+    {"goto", "follow", "guard", "gather", "build", "device", "attack"}
+)
 INSTANT_INTENTS = frozenset(INTENTS) - JOB_INTENTS
 # What an unauthorized player's chat may make the bot do: look, never act.
 UNTRUSTED_INTENTS = frozenset({"status", "list_places"})
@@ -574,6 +596,29 @@ def _level(args, key):
         raise ValueError(f"{key} must be one of {', '.join(LOG_LEVELS)}") from None
 
 
+def _device(args):
+    do = args.get("do")
+    if do not in DEVICE_DOES:
+        raise ValueError(f"do must be one of {', '.join(DEVICE_DOES)}")
+    item, count, into = args.get("item"), args.get("count"), _pos(args)
+    if item is not None:
+        item = _text(args, "item", ITEM, "an item id")
+        if do not in ("load", "empty"):
+            raise ValueError("item is only for load and empty")
+    elif count is not None:
+        raise ValueError("count needs an item")
+    if into is not None and do != "empty":
+        raise ValueError("x, y and z are the chest to empty into, only for empty")
+    return {
+        "device": _text(args, "device", TEMPLATE, "a device's name"),
+        "do": do,
+        "item": item,
+        "count": None if count is None else _int(args, "count", 1, MAX_COUNT),
+        "into": into,
+        "when": _when(args),
+    }
+
+
 _VALIDATORS = {
     "attack": _attack,
     "log_level": lambda a: _level(a, "level"),
@@ -594,6 +639,7 @@ _VALIDATORS = {
         "distance": _int(a, "distance", 2, 8, 3),
         "when": _when(a),
     },
+    "device": _device,
     "gather": lambda a: {
         "item": _item(a),
         "count": _int(a, "count", 1, MAX_COUNT, 0),

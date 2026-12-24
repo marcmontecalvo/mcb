@@ -3,23 +3,19 @@ package com.vulpine.mcb.core.redstone;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
-import com.vulpine.mcb.core.build.rules.Placement;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.job.WalkThenAct;
-import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.Function;
 
 /**
  * Kind {@code try_device}: {@code {device, with?: {name: item}, origin: [x, y, z], rotation?: 0|90|180|270, mirror?: false, slow?: false}}. Tries a device that was built
@@ -36,7 +32,7 @@ public final class TryDeviceJob implements Job {
     private final Device device;
     private final Trial trial;
     /** Where parts move or something comes out: nobody stands there. */
-    private final Set<Cell> clear = new LinkedHashSet<>();
+    private final Set<Cell> clear;
     private final List<Body> bodies = new ArrayList<>();
     /** Nobody digs or builds in the device on the way round it. */
     private final WalkRules rules;
@@ -48,26 +44,18 @@ public final class TryDeviceJob implements Job {
     private JobStatus status = JobStatus.RUNNING;
     private String reason = "", detail = "";
 
-    public TryDeviceJob(String id, Device device, Cell origin, int rotation, boolean mirror, WorldView world, DropView drops) {
+    public TryDeviceJob(String id, Standing standing, WorldView world, DropView drops) {
         this.id = id;
-        this.device = device;
-        Function<String, Cell> at = device.at(origin, rotation, mirror);
-        this.trial = new Trial(device, at, world, drops);
-        for (String part : device.parts().keySet()) clear.add(at.apply(part));
-        Placement place = new Placement(origin, device.size().x(), device.size().y(), device.size().z(), rotation / 90, mirror);
-        Set<Cell> cells = new LinkedHashSet<>();
-        Box.of(origin, origin.offset(place.size().x() - 1, place.size().y() - 1, place.size().z() - 1)).forEach(cells::add);
-        this.rules = WalkRules.OPEN.withProtected(cells);
+        this.device = standing.device();
+        this.trial = new Trial(device, standing::at, world, drops);
+        this.clear = standing.clear();
+        this.rules = standing.rules();
     }
 
     /** The job a request asks for; {@code bad_request: <field>} when it names no device or no place. */
     public static TryDeviceJob read(String id, Map<String, Object> payload, WorldView world, DropView drops) {
-        Device device = Devices.asked(payload);
-        int rotation = JobPayload.whole(payload.getOrDefault("rotation", 0), "rotation", 0, 270);
-        if (rotation % 90 != 0) throw JobPayload.bad("rotation");
-        if (!(payload.getOrDefault("mirror", false) instanceof Boolean mirror)) throw JobPayload.bad("mirror");
         if (!(payload.getOrDefault("slow", false) instanceof Boolean slow)) throw JobPayload.bad("slow");
-        TryDeviceJob job = new TryDeviceJob(id, device, JobPayload.cell(payload.get("origin"), "origin"), rotation, mirror, world, drops);
+        TryDeviceJob job = new TryDeviceJob(id, Standing.read(payload), world, drops);
         job.patient = slow;
         return job;
     }

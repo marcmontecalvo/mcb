@@ -30,6 +30,7 @@
     "filter_third": [{"item": "$third", "count": 41}, {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1}],
     "lock_third": [{"item": "$third", "count": 1}]
   },
+  "controls": {"input": "input", "outputs": ["first", "second", "third", "rest"]},
   "trial": [
     {"say": "empty, it keeps still", "ticks": 40, "expect": [{"part": "first", "holds": {}}, {"part": "second", "holds": {}}, {"part": "third", "holds": {}}, {"part": "rest", "holds": {}}]},
     {"say": "a mixed load is sorted", "put": {"input": [{"item": "$first", "count": 9}, {"item": "minecraft:cobblestone", "count": 11}, {"item": "$second", "count": 7}, {"item": "$third", "count": 13}, {"item": "$first", "count": 4}, {"item": "minecraft:dirt", "count": 6}]}, "ticks": 560, "expect": [{"part": "first", "holds": {"$first": 13}}, {"part": "second", "holds": {"$second": 7}}, {"part": "third", "holds": {"$third": 13}}, {"part": "rest", "holds": {"minecraft:cobblestone": 11, "minecraft:dirt": 6}}, {"part": "input", "holds": {}}]},

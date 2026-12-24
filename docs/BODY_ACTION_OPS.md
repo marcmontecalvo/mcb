@@ -388,7 +388,7 @@ A body spawned with `extended_observation` (the companion's) also reports `effec
 burning ticks, 0 when not burning). The frozen course observation does not carry them.
 
 ### `container`
-Chests, barrels and shulker boxes. Request:
+Chests, barrels, shulker boxes, hoppers, dispensers and droppers. Request:
 `{"pos":[x,y,z], "action":"deposit"|"withdraw"|"peek", "items":[{"item":"minecraft:oak_log","count":64}, ...]}`.
 For `deposit` with `items` omitted, it deposits everything except tools, food and
 the hotbar's first 3 slots. It opens the container as a use would (reach check;
@@ -401,7 +401,7 @@ A shulker box keeps its contents when broken with `break_block` (the game does
 this). Every `container` op, a job's or a direct one, writes what it saw to the body's crew
 (see Crews below): the box's item totals once it was opened, also after `container_full`,
 `inventory_full` or `missing_item` (what a partial move moved stays moved), and `not_a_container`
-forgets the cell.
+forgets the cell. A hopper, dispenser or dropper is nobody's stock: nothing is written for it.
 
 ### `fill`
 Puts items into single slots of any block that holds some: chests, hoppers, furnaces, brewing stands and the like

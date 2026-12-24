@@ -80,6 +80,13 @@ public final class McbCommand {
                         .then(Commands.argument("name", StringArgumentType.word()).executes(context ->
                                 run(context.getSource(), "build", Map.of(
                                         "name", StringArgumentType.getString(context, "name"))))))
+                // /mcb device <name> <on|off|open|shut|load|empty>: runs the nearest one that bots built
+                .then(Commands.literal("device")
+                        .then(Commands.argument("name", StringArgumentType.word())
+                                .then(Commands.argument("action", StringArgumentType.word()).executes(context ->
+                                        run(context.getSource(), "device", Map.of(
+                                                "name", StringArgumentType.getString(context, "name"),
+                                                "action", StringArgumentType.getString(context, "action")))))))
                 // /mcb attack <player|mob|hostile> [weapon]: one word, which Python resolves to an online player
                 // first, else a mob type; the owner and allowlist check is Python's too.
                 .then(Commands.literal("attack")
