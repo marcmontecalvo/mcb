@@ -203,4 +203,14 @@ class TendedBuildTest {
             if (state.startsWith("minecraft:kelp")) assertTrue(world.state(cell).startsWith("minecraft:kelp"), cell::toString);
         });
     }
+
+    /** A path over nothing, with a low way under it: the shovel does nothing to the underside. */
+    @Test
+    void aPathInTheAirIsDugFromAbove() {
+        for (int x = 0; x < 5; x++) {
+            want(x, 8, 2, "dirt_path");
+            want(x, 8, 3, "stone");
+        }
+        build();
+    }
 }

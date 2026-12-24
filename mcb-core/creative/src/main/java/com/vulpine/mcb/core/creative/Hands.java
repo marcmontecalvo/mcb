@@ -76,11 +76,16 @@ final class Hands {
             case BREAK -> check.breakFrom(eye, cell).ok();
             case USE -> Step.strikes(step, world.state(cell)) ? check.placeFrom(eye, cell, FIRE, Set.of()).ok()
                     : step.pours() && world.blocks().replaceable(world.state(cell)) ? check.placeFrom(eye, cell, step.puts(), Set.of()).ok()
-                    : swings(cell, eye) && check.useFrom(eye, cell).ok();
+                    : swings(cell, eye) && turns(step, cell, eye) && check.useFrom(eye, cell).ok();
             case FILL -> fittings.reached(world, check, eye, cell, step).ok();
             case PLACE -> places.placeFrom(eye, cell, step.what(), Set.of()).ok();
             default -> false;
         };
+    }
+
+    /** A shovel or a hoe does nothing to the underside of a block (ShovelItem.useOn): seen from above, no click lands there. */
+    private static boolean turns(Step step, Cell cell, Vec eye) {
+        return step.what() == null || !step.what().endsWith("_shovel") && !step.what().endsWith("_hoe") || eye.y() > cell.y();
     }
 
     /** A gate that is opened swings away from who opens it, and faces the other way then: it keeps its side only for one behind it. */
