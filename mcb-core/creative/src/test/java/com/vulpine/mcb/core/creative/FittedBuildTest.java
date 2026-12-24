@@ -187,6 +187,20 @@ class FittedBuildTest {
         assertEquals(lid, world.state(new Cell(2, 1, 2)));
     }
 
+    /** It stands on one trapdoor and has two more across it: those are open while it comes down. */
+    @Test
+    void trapdoorsOverAStandAreShutAfterIt() {
+        String lid = "minecraft:spruce_trapdoor[facing=west,half=%s,open=false,powered=false,waterlogged=false]";
+        for (int y = 1; y <= 6; y++) targets.put(new Cell(3, y, 2), STONE);
+        targets.put(new Cell(2, 3, 2), lid.formatted("bottom"));
+        targets.put(new Cell(2, 4, 2), lid.formatted("bottom"));
+        targets.put(new Cell(2, 5, 2), lid.formatted("top"));
+        put(new Fixture(Fixture.STAND, new Cell(2, 3, 2), null, null, 0, null, 180, Map.of(), List.of()));
+        build(1, 2000);
+        assertEquals(lid.formatted("bottom"), world.state(new Cell(2, 4, 2)));
+        assertEquals(lid.formatted("top"), world.state(new Cell(2, 5, 2)));
+    }
+
     @Test
     void whatIsKnockedDownGoesUpAgain() {
         Fixture stand = new Fixture(Fixture.STAND, new Cell(0, 1, 0), null, null, 0, null, 0, Map.of(), List.of());

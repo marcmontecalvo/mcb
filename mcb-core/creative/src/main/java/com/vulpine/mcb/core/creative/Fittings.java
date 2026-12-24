@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.stream.IntStream;
 
 /**
  * What belongs into, onto and beside the blocks of a build: the items in its containers, the words on its signs, its
@@ -204,7 +205,7 @@ final class Fittings {
         }
         boolean painting = want.type().equals(Fixture.PAINTING);
         // Which picture comes up depends on the room there is, so all of the wall comes first, and the frames on it.
-        Box round = !painting ? Box.around(List.of(want.cell(), want.cell().offset(0, 1, 0), want.support()))
+        Box round = !painting ? Box.around(List.of(want.cell(), want.cell().offset(0, want.type().equals(Fixture.STAND) ? TALL : 1, 0), want.support()))
                 : Box.of(want.cell(), want.support()).grow(PAINTING);
         for (Cell cell : round) {
             Step step = pending.get(cell);
@@ -231,17 +232,35 @@ final class Fittings {
     }
 
     /**
-     * What the cell is to hold for now: a trapdoor that lies across an armor stand is opened for as long as that is not
-     * there. On the shut one it would end up a cell too high.
+     * What the cell is to hold for now: a trapdoor that lies across an armor stand, or across the way it comes down onto
+     * what it stands on, is opened for as long as the stand is not there.
      */
     String forNow(Cell cell, String want) {
-        if (want == null || !want.contains("_trapdoor[") || !want.contains("half=top") || !want.contains("open=false")
-                || contents.done(cell) || !data.containsKey(cell) || contents.lacking(cell) == null
-                || !contents.lacking(cell).type().equals(Fixture.STAND)) {
+        if (want == null || !want.contains("_trapdoor[") || !want.contains("open=false")) {
             return want;
         }
-        return BlockState.parse(want).with("open", "true").toString();
+        boolean across = want.contains("half=top") && lacksStand(cell);
+        for (int down = 1; down <= TALL && !across; down++) {
+            across = lacksStand(cell.offset(0, -down, 0));
+        }
+        return across ? BlockState.parse(want).with("open", "true").toString() : want;
     }
+
+    /** The cells over a stand that hold something else for as long as it is not there. */
+    static List<Cell> over(Cell stand) {
+        return IntStream.rangeClosed(1, TALL).mapToObj(up -> stand.offset(0, up, 0)).toList();
+    }
+
+    private boolean lacksStand(Cell cell) {
+        if (!data.containsKey(cell) || contents.done(cell)) {
+            return false;
+        }
+        Fixture lacking = contents.lacking(cell);
+        return lacking != null && lacking.type().equals(Fixture.STAND);
+    }
+
+    /** How many cells over its own a stand takes up while it is put up from the one above. */
+    private static final int TALL = 2;
 
     /** An armor stand is put up there, for which nobody may be in the way. */
     boolean stands(Cell cell, Step step) {
