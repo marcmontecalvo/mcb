@@ -250,7 +250,7 @@ final class Planning {
         w.boxedIn = planner.startStranded() || (planner.healthShortfall() == 0 && planner.airShortfall() == 0
             && !planner.diveTooDeep() && planner.enclosed());
         boolean outOfNodes = r.status().equals("incomplete");
-        if (outOfNodes && steepDown(w, f) && stage(w, f)) return;
+        if (outOfNodes && steep(w, f) && stage(w, f)) return;
         RoutePlanner.Partial partial = planner.partial();
         if (partial != null && w.progress.accepts(partial)) {
             env.emit("partial_route", "plan_id", w.planId, "from", partial.from(), "left", partial.left(),
@@ -301,11 +301,13 @@ final class Planning {
      */
     private boolean stage(Walk w, Frame f) {
         Cell from = f.pose.cell(), to = w.destination().centre();
-        int rise = to.y() - from.y(), at = from.y() + Integer.signum(rise) * STAGE;
-        if (w.unstaged || Math.abs(rise) <= STAGE + STAGE_HEIGHT || (rise > 0 ? at <= w.climbed : at >= w.sunk)) return false;
+        int rise = to.y() - from.y();
+        // The last stage ends just short of the goal's height: from there the search for the goal itself is a short one.
+        int step = Math.min(STAGE, Math.abs(rise) - STAGE_HEIGHT), at = from.y() + Integer.signum(rise) * step;
+        if (w.unstaged || step < 2 * STAGE_HEIGHT || (rise > 0 ? at <= w.climbed : at >= w.sunk)) return false;
         if (rise > 0) w.climbed = at;
         else w.sunk = at;
-        double part = STAGE / (double) Math.abs(rise);
+        double part = step / (double) Math.abs(rise);
         Cell landing = new Cell(from.x() + (int) Math.round((to.x() - from.x()) * part), at, from.z() + (int) Math.round((to.z() - from.z()) * part));
         PlanRequests.PlanInput goal = fromHere(w, f);
         PlanRequests.PlanInput in = new PlanRequests.PlanInput(goal.reader(), goal.start(), Goal.near(landing, STAGE_RADIUS, STAGE_HEIGHT), goal.rules(),
@@ -317,13 +319,14 @@ final class Planning {
     }
 
     /**
-     * The goal is far down and not far off: its own shaft is the way. A long dig is priced dearer with every block of it, so
-     * a search that ran out of nodes on one would rather send the body round through the caves (a live walk to diamonds 46
-     * below went 146 nodes by a spider's den, run 20261224T000124577636Z).
+     * The goal is more up or down than off to the side: a shaft or a staircase of its own is the way. A long dig is priced
+     * dearer with every block of it, so a search that ran out of nodes on one would rather send the body round through the
+     * caves (live, to diamonds 46 below by a spider's den in run 20261224T000124577636Z, and home from diamonds to 130
+     * blocks off, where the chest was no longer loaded, in 20261224T001106069021Z).
      */
-    private static boolean steepDown(Walk w, Frame f) {
+    private static boolean steep(Walk w, Frame f) {
         Cell from = f.pose.cell(), to = w.destination().centre();
-        return from.y() - to.y() >= Math.hypot(to.x() - from.x(), to.z() - from.z());
+        return Math.abs(from.y() - to.y()) >= Math.hypot(to.x() - from.x(), to.z() - from.z());
     }
 
     /**
