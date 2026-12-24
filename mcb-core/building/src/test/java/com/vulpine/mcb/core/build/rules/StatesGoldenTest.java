@@ -165,10 +165,12 @@ class StatesGoldenTest {
         assertEquals(ignored, new TreeSet<>(States.ignoredFor(state)), at + " ignored");
         assertTrue(States.same(state, state), at + " same_as_self");
 
+        // Python wanted a piston's arm built, which only power puts there (#111). StatesTest covers it.
+        boolean arm = ident.equals("minecraft:piston_head");
         // Python never poured: it left water, lava and waterlogging alone. StatesTest covers those targets.
         boolean poured = States.isWet(state);
         for (JsonElement c : r.getAsJsonArray("classify_vs_current")) {
-            if (poured || tended) {
+            if (poured || tended || arm) {
                 break;
             }
             JsonArray row = c.getAsJsonArray();
@@ -181,6 +183,7 @@ class StatesGoldenTest {
                 States.classify(state, current, true), at + " keep_existing vs " + current);
         }
         for (JsonElement c : r.getAsJsonObject("classify_vs_other_property_values").getAsJsonArray("rows")) {
+            if (arm) break;
             JsonArray row = c.getAsJsonArray();
             String current = row.get(2).getAsString();
             // Python called an open barrel, a lit furnace and the first half of a double chest wrong.

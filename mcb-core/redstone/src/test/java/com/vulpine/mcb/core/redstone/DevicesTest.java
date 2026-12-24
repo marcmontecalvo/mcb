@@ -12,6 +12,8 @@ import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class DevicesTest {
@@ -56,6 +58,25 @@ class DevicesTest {
         var slots = template.data().get(new Cell(2, 1, 1)).slots();
         assertEquals("minecraft:bread", slots.getFirst().key());
         assertEquals(16, slots.getFirst().count());
+    }
+
+    @Test
+    void aSorterIsMadeForTheItemThatIsAsked() {
+        Device gold = Devices.get("item_sorter", Map.of("item", "gold_ingot"));
+        assertEquals("minecraft:gold_ingot", gold.holds().get("filter").getFirst().key());
+        assertEquals(Map.of("minecraft:gold_ingot", 17), gold.trial().get(1).expect().getFirst().holds());
+        assertEquals("minecraft:iron_ingot", Devices.get("item_sorter").holds().get("filter").getFirst().key());
+        for (Map<String, String> wrong : List.of(Map.of("item", "ender_pearl"), Map.of("item", "minecraft:iron_sword"), Map.of("thing", "minecraft:dirt"))) {
+            assertThrows(IllegalArgumentException.class, () -> Devices.get("item_sorter", wrong), wrong.toString());
+        }
+        assertThrows(IllegalArgumentException.class, () -> Devices.get("sorting_system", Map.of("first", "gold_ingot")), "gold is the second already");
+    }
+
+    @Test
+    void aJobAsksForADeviceAndItsItems() {
+        assertEquals("minecraft:coal", Devices.asked(Map.of("device", "item_sorter", "with", Map.of("item", "coal"))).with().get("item"));
+        assertThrows(IllegalArgumentException.class, () -> Devices.asked(Map.of("device", "item_sorter", "with", "coal")));
+        assertThrows(IllegalArgumentException.class, () -> Devices.asked(Map.of("device", "flux_capacitor")));
     }
 
     @Test

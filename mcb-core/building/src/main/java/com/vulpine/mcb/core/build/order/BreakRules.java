@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build.order;
 import com.vulpine.mcb.core.build.BuildBoard;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
@@ -89,7 +90,22 @@ final class BreakRules {
         return false;
     }
 
-    /** Cells a Use fixes, sorted y, x, z; a tool kind is resolved against the stock (build_plan.py 1234-1249). */
+    private static boolean lever(BuildBoard board, UseCell use) {
+        return BlockState.name(board.target(board.index(use.cell()))).equals("minecraft:lever");
+    }
+
+    private static boolean workLeft(BuildBoard board, Set<Cell> deferred) {
+        for (Verdict v : List.of(Verdict.BREAK, Verdict.PLACE, Verdict.POUR, Verdict.TEND)) {
+            BitSet left = board.indices(v);
+            for (int i = left.nextSetBit(0); i >= 0; i = left.nextSetBit(i + 1)) if (!deferred.contains(board.cell(i))) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Cells a Use fixes, sorted y, x, z; a tool kind is resolved against the stock (build_plan.py 1234-1249). Levers are
+     * thrown when nothing else is left that somebody can do: a circuit that runs moves what is still being built.
+     */
     static List<UseCell> uses(BuildBoard board, Set<Cell> deferred, Stock stock) {
         BitSet bits = board.indices(Verdict.USE);
         List<UseCell> out = new ArrayList<>();
@@ -107,6 +123,7 @@ final class BreakRules {
                 out.add(new UseCell(p, item, null));
             }
         }
+        if (out.stream().anyMatch(u -> !lever(board, u)) || workLeft(board, deferred)) out.removeIf(u -> lever(board, u));
         out.sort(Comparator.comparingInt((UseCell u) -> u.cell().y()).thenComparingInt(u -> u.cell().x())
             .thenComparingInt(u -> u.cell().z()));
         return out;

@@ -72,7 +72,7 @@ final class BodyOps {
         if (sim.rules() instanceof ReachRules && !DoorHinge.possible(sim.reachWorld(), c, state)) {
             return b.refuse(SimReasons.STATE_UNREACHABLE, "the blocks beside " + c.text() + " put the hinge on the other side");
         }
-        if (b.creative() && sim.rules() instanceof ReachRules && !Dials.fresh(state).equals(state)) {
+        if (sim.rules() instanceof ReachRules && !Dials.fresh(state).equals(state)) {
             return b.refuse(SimReasons.STATE_UNREACHABLE, "it is set once it stands: " + state);
         }
         if (Tending.unmade(state)) return b.refuse(SimReasons.STATE_UNREACHABLE, "no click makes " + state);

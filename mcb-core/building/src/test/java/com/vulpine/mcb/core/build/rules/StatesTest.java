@@ -35,6 +35,31 @@ class StatesTest {
     }
 
     @Test
+    void whatIsSetByHandIsPlacedAsNewAndThenUsed() {
+        String four = "minecraft:repeater[delay=4,facing=north,locked=false,powered=false]", one = four.replace("delay=4", "delay=1");
+        assertEquals("minecraft:repeater[delay=1,facing=north,powered=false]", States.placeState(four));
+        assertEquals(Verdict.PLACE, States.classify(four, "minecraft:air", false));
+        assertEquals(Verdict.USE, States.classify(four, one, false));
+        assertNull(States.useItem(four, one).item());
+        assertEquals(Verdict.BREAK, States.classify(four, one.replace("north", "south"), false), "using it does not turn it round");
+        assertEquals(Verdict.OK, States.classify(four, four.replace("locked=false", "locked=true"), false));
+        String lever = "minecraft:lever[face=floor,facing=north,powered=true]";
+        assertEquals(Verdict.USE, States.classify(lever, lever.replace("true", "false"), false));
+        assertEquals(Verdict.OK, States.classify("minecraft:cake[bites=3]", "minecraft:cake[bites=0]", false), "nobody eats it to size");
+    }
+
+    @Test
+    void whatPowerDecidesIsNoBuildersBusiness() {
+        assertEquals(Verdict.OK, States.classify("minecraft:redstone_lamp[lit=true]", "minecraft:redstone_lamp[lit=false]", false));
+        assertEquals(Verdict.OK, States.classify("minecraft:sticky_piston[extended=true,facing=up]", "minecraft:sticky_piston[extended=false,facing=up]", false));
+        String head = "minecraft:piston_head[facing=up,short=false,type=sticky]";
+        assertEquals(Verdict.OK, States.classify(head, "minecraft:air", false));
+        assertEquals(Verdict.OK, States.classify("minecraft:air", head, false));
+        assertEquals(Verdict.UNKNOWN, States.classify("minecraft:stone", "minecraft:moving_piston[facing=up,type=sticky]", false));
+        assertEquals(Verdict.BREAK, States.classify("minecraft:stone", head, false));
+    }
+
+    @Test
     void unloadedAndEmptyAreNeverAnything() {
         assertFalse(States.isWet(null));
         assertFalse(States.isWet(""));
@@ -169,7 +194,7 @@ class StatesTest {
         assertEquals(Verdict.BREAK, States.classify(left, "minecraft:chest[facing=south,type=right]", false));
         assertEquals(Verdict.BREAK, States.classify(left, "minecraft:chest[facing=east,type=single]", false));
         assertEquals(Verdict.BREAK, States.classify("minecraft:chest[facing=south,type=single]", left, false));
-        assertEquals(Verdict.BREAK, States.classify("minecraft:piston_head[type=left]", "minecraft:piston_head[type=single]", false));
+        assertEquals(Verdict.BREAK, States.classify("minecraft:oak_slab[type=left]", "minecraft:oak_slab[type=single]", false));
     }
 
     @Test

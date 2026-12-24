@@ -159,11 +159,7 @@ final class BuildJobs implements JobFactory {
     /** The build file of a redstone device by its name ({@link Devices}). */
     private static Map<String, Object> device(Map<String, Object> payload) {
         if (payload.containsKey("template")) throw JobPayload.bad("device: with a template too");
-        try {
-            return Devices.get(JobPayload.text(payload, "device")).build();
-        } catch (IllegalArgumentException unknown) {
-            throw JobPayload.bad("device: " + unknown.getMessage());
-        }
+        return Devices.asked(payload).build();
     }
 
     private static String block(String state) {

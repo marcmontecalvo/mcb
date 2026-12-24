@@ -40,6 +40,18 @@ def live_build():
     return module
 
 
+def lab_kit(folder: Path, **fields) -> None:
+    """One request to the lab: the game closes a connection that is idle while a job runs."""
+    number = len(list(folder.glob("events-lab-*.sqlite3"))) + 1
+    lab = Bridge(folder / f"events-lab-{number}.sqlite3")
+    lab.budget = None
+    lab.synchronize()
+    try:
+        kit(lab, **fields)
+    finally:
+        lab.close()
+
+
 def stacks(counts: Counter) -> list[dict]:
     return [{"item": item, "count": n} for item, n in sorted(counts.items())]
 
@@ -57,6 +69,14 @@ def materials(drawing: dict, blocks) -> Counter:
     return out
 
 
+def drawn(device: str, items: dict[str, str]) -> dict:
+    """The drawing for these items; where it says ``$name`` an item is meant."""
+    text = (DEVICES / f"{device}.json").read_text("utf-8")
+    for name, item in {**json.loads(text).get("with", {}), **items}.items():
+        text = text.replace(f'"${name}"', f'"{item}"')
+    return json.loads(text)
+
+
 def to_put(drawing: dict) -> Counter:
     """What the trial puts into chests: the bot has to carry that."""
     out: Counter = Counter()
@@ -69,6 +89,8 @@ def to_put(drawing: dict) -> Counter:
 
 def run_job(bot, kind: str, **payload) -> dict:
     job = f"redstone-{uuid.uuid4().hex[:8]}"
+    # a kit that moved it sets it down first
+    bot.bridge.wait(lambda s: s.get("body_state") == "ready", timeout=30)
     jobs_client.start_job(
         bot.bridge, job, kind, [bot.bridge.body_id], timeout=60, **payload
     )
@@ -90,6 +112,14 @@ def parse(argv=None):
     parser.add_argument("--origin", type=int, nargs=3, required=True)
     parser.add_argument("--rotation", type=int, choices=(0, 90, 180, 270), default=0)
     parser.add_argument("--survival", action="store_true")
+    parser.add_argument(
+        "--with",
+        dest="items",
+        nargs="+",
+        default=[],
+        metavar="NAME=ITEM",
+        help="other items than the drawing's own (one device only)",
+    )
     return parser.parse_args(argv)
 
 
@@ -98,6 +128,7 @@ def main() -> int:
     if INSTANCE.name == LAB_INSTANCE:
         print("What it builds stays: set MCLAB_INSTANCE to a server of your own")
         return 2
+    items = dict(pair.split("=", 1) for pair in args.items)
     live = live_build()
     folder = results_folder()
     folder.mkdir(parents=True, exist_ok=True)
@@ -109,22 +140,25 @@ def main() -> int:
 
     x, y, z = args.origin
     bot = live.Bot(folder, f"R_{uuid.uuid4().hex[:6]}", [x - 3, y, z])
-    ended, lab = {}, None
+    ended = {}
     try:
         live.start_server()
         bot.enter(first=True)
-        lab = Bridge(folder / "events-lab.sqlite3")
-        lab.budget = None
-        lab.synchronize()
         blocks = load_vanilla_pack().blocks
-        kit(lab, player=bot.name, gamemode="survival" if args.survival else "creative")
+        lab_kit(
+            folder,
+            player=bot.name,
+            gamemode="survival" if args.survival else "creative",
+        )
         for i, device in enumerate(args.only):
             where = {
                 "device": device,
                 "origin": [x + i * APART, y, z],
                 "rotation": args.rotation,
             }
-            drawing = json.loads((DEVICES / f"{device}.json").read_text("utf-8"))
+            drawing = drawn(device, items)
+            if items:
+                where["with"] = items
             build = {"kind": "creative_build", "margin": 0}
             if args.survival:
                 start = [where["origin"][0] - 3, y, z]
@@ -137,8 +171,8 @@ def main() -> int:
                     *supply_tool_stacks(),
                     {"item": "minecraft:scaffolding", "count": 32},
                 ]
-                kit(
-                    lab,
+                lab_kit(
+                    folder,
                     player=bot.name,
                     at=start,
                     home=True,
@@ -149,7 +183,7 @@ def main() -> int:
                 build = {"kind": "build", "margin": 1, "supply_chests": [chest]}
             built = run_job(bot, **build, **where)
             if args.survival and to_put(drawing):
-                kit(lab, player=bot.name, inventory=stacks(to_put(drawing)))
+                lab_kit(folder, player=bot.name, inventory=stacks(to_put(drawing)))
             state = built["state"]
             record(
                 f"{device}: built",
@@ -168,6 +202,9 @@ def main() -> int:
                 },
             )
             tried = run_job(bot, "try_device", **where)
+            if args.survival and built["status"] == "DONE":
+                # let go of it, or nothing can be built there again
+                jobs_client.release_job(bot.bridge, built["id"])
             ended[device] = {"where": where, "built": built, "tried": tried}
             for step in tried["state"]["trial"]:
                 record(f"{device}: {step['step']}", step["works"], step["saw"])
@@ -181,8 +218,6 @@ def main() -> int:
     finally:
         (folder / "devices.json").write_text(json.dumps(ended, indent=1), "utf-8")
         bot.leave()
-        if lab is not None:
-            lab.close()
     return finish(folder, rows, "check-redstone")
 
 

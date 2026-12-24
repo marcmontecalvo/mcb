@@ -29,7 +29,11 @@ public final class DeviceTests {
     }
 
     private static void works(GameTestHelper game, String id) {
-        Device device = Devices.get(id);
+        works(game, id, Map.of());
+    }
+
+    private static void works(GameTestHelper game, String id, Map<String, String> with) {
+        Device device = Devices.get(id, with);
         Yard yard = new Yard(game);
         List<Trial> trials = new ArrayList<>();
         for (int i = 0; i < ROW * ROW; i++) {
@@ -80,6 +84,16 @@ public final class DeviceTests {
     @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
     public void itemSorter(GameTestHelper game) {
         works(game, "item_sorter");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void itemSorterForAnotherItem(GameTestHelper game) {
+        works(game, "item_sorter", Map.of("item", "minecraft:wheat_seeds"));
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void sortingSystem(GameTestHelper game) {
+        works(game, "sorting_system");
     }
 
     @GameTest
