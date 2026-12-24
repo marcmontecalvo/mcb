@@ -435,6 +435,26 @@ class CrewTest {
         assertEquals(vine, world.state(new Cell(1, 1, 1)));
     }
 
+    /** Seen live, on the tower: rods of bare copper turned a shade darker one after another, and the crew swapped each for a new one. */
+    @Test
+    void copperThatAgesIsLeftAlone() {
+        String rod = "minecraft:lightning_rod[facing=up,powered=false,waterlogged=false]";
+        String older = "minecraft:exposed_lightning_rod[facing=up,powered=false,waterlogged=false]";
+        want(Box.of(new Cell(0, 1, 0), new Cell(9, 1, 0)), STONE);
+        for (int x = 0; x < 10; x++) targets.put(new Cell(x, 2, 0), rod);
+        want(Box.of(new Cell(20, 1, 20), new Cell(23, 12, 23)), STONE);
+        crew(2);
+        start();
+        int[] ticks = {0};
+        sim.runUntil(s -> {
+            Cell next = new Cell(++ticks[0] / 40 % 10, 2, 0);
+            if (ticks[0] % 40 == 0 && world.state(next).equals(rod)) world.set(next, older);
+            return job.status().terminal();
+        }, 1700);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertTrue(java.util.stream.IntStream.range(0, 10).anyMatch(x -> world.state(new Cell(x, 2, 0)).equals(older)), "aged, and still there");
+    }
+
     /** A click works at once, and moves both halves of a door: none of that is a machine. */
     @Test
     void whatTheCrewItselfTakesOutAndPutsBackIsNoMachine() {

@@ -883,7 +883,8 @@ public final class CreativeBuildJob implements Job {
                 progress.mark(cell, Progress.Mark.UNKNOWN);
                 continue;
             }
-            Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes) || itsOwn(cell, have)
+            Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes)
+                    || Patina.aged(want, have) || itsOwn(cell, have)
                     ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
             if (step.kind() == Step.Kind.DONE) {
                 step = fittings.next(cell, have);
