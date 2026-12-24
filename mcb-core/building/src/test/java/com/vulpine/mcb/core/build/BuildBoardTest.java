@@ -69,6 +69,18 @@ class BuildBoardTest {
     }
 
     @Test
+    void kelpThatGrowsInItsWaterIsLeftAlone() {
+        String water = "minecraft:water[level=0]", kelp = "minecraft:kelp[age=3]";
+        LinkedHashMap<Cell, String> cells = new LinkedHashMap<>();
+        cells.put(P, "minecraft:kelp[age=0]");
+        cells.put(new Cell(0, 2, 0), water);
+        cells.put(new Cell(0, 3, 0), water);
+        MemoryWorld farm = new MemoryWorld().set(P, "minecraft:kelp_plant").set(new Cell(0, 2, 0), kelp).set(new Cell(0, 3, 0), water);
+        BuildBoard grown = new BuildBoard(Template.of("t", P, new Cell(1, 3, 1), cells), BlockFacts.empty(), farm, new Box(new Cell(-1, 0, -1), new Cell(2, 5, 2)));
+        for (int y = 1; y <= 3; y++) assertEquals(Verdict.OK, grown.verdict(new Cell(0, y, 0)), "y " + y);
+    }
+
+    @Test
     void watchBoxIsTheTemplateBoundsGrownByTheMarginPlusOne() {
         assertEquals(new Box(new Cell(-2, -1, -2), new Cell(6, 3, 2)), board.watch());
     }

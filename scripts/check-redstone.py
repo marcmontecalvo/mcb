@@ -71,6 +71,8 @@ def materials(drawing: dict, blocks) -> Counter:
         if state and "half=upper" not in state:  # a door is one item
             block = state.partition("[")[0]
             out[BUCKETS.get(block) or blocks[block]["item"]] += 1
+            if block == "minecraft:kelp":  # it is planted in water of its own
+                out["minecraft:water_bucket"] += 1
     for slots in drawing.get("holds", {}).values():
         for slot in slots:
             out[slot["item"]] += slot["count"]

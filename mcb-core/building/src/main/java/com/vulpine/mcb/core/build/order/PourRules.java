@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -50,6 +51,8 @@ final class PourRules {
     private final boolean[] lava;
     /** The cells that keep each basin in. */
     private final int[][] walls;
+    /** Basins that the finished build closes in on every side: they are filled before their lid goes on. */
+    private final boolean[] closed;
     /** Per basin the cells that can become an endless source, bottom up. */
     private final int[][] spots;
 
@@ -68,12 +71,14 @@ final class PourRules {
         start = new int[basins.size() + 1];
         lava = new boolean[basins.size()];
         walls = new int[basins.size()][];
+        closed = new boolean[basins.size()];
         spots = new int[basins.size()][];
         for (int b = 0; b < basins.size(); b++) {
             int[] basin = basins.get(b);
             start[b + 1] = start[b] + basin.length;
             lava[b] = isLava(basin[0]);
             walls[b] = wallsOf(basin);
+            closed[b] = Arrays.stream(basin).allMatch(this::closedIn);
             spots[b] = lava[b] ? NONE : Arrays.stream(basin).filter(this::canRefill).toArray();
         }
     }
@@ -298,6 +303,25 @@ final class PourRules {
         }
         return found.stream().sorted(Comparator.comparingInt((Integer i) -> board.cell(i).y()).thenComparing(i -> i))
             .mapToInt(i -> i).toArray();
+    }
+
+    private boolean closedIn(int i) {
+        Cell c = board.cell(i);
+        for (int[] d : new int[][] {{0, 1, 0}, ACROSS[0], ACROSS[1], ACROSS[2], ACROSS[3]}) {
+            int n = board.index(c.offset(d[0], d[1], d[2]));
+            if (n < 0 || facts.passable(n) && !States.isWet(board.target(n))) return false;
+        }
+        return true;
+    }
+
+    /** The still water and lava cells, as template indices, over which a lid has to wait. */
+    BitSet beforeTheirLids() {
+        BitSet out = new BitSet();
+        for (int b = 0; b < closed.length; b++) {
+            if (!closed[b]) continue;
+            for (int k = start[b]; k < start[b + 1]; k++) if (States.isSource(board.target(wet[k]))) out.set(wet[k]);
+        }
+        return out;
     }
 
     /** The template cells beside and below, and with {@code up} also above. */

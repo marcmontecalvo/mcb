@@ -58,6 +58,13 @@ final class CellFacts {
         });
         reserved = template.blocks();
         for (int i = 0; i < size; i++) if (kind(i).detail && !kind(i).door && walledIn(cells.cell(i))) walled.set(i);
+        // and what they are put against, such as the chest a hopper leads into: they cannot go in before that
+        for (int i : walled.stream().toArray()) {
+            for (int[] d : SIDES) {
+                int beside = cells.index(cells.cell(i).offset(d[0], d[1], d[2]));
+                if (beside >= 0 && kind(beside).detail && !kind(beside).door && !kind(beside).passable) walled.set(beside);
+            }
+        }
     }
 
     /** Every side of it is a block of the finished build, or the ground under that: whoever comes last does not get to it. */
@@ -96,6 +103,11 @@ final class CellFacts {
 
     boolean detail(int i) {
         return kind(i).detail && !walled.get(i);
+    }
+
+    /** A body, or at least a hand, gets through there when all is built. */
+    boolean passable(int i) {
+        return kind(i).passable;
     }
 
     boolean door(int i) {

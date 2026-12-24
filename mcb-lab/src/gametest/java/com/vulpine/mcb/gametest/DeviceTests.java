@@ -28,13 +28,13 @@ public final class DeviceTests {
         return i % 4 * 90;
     }
 
-    /** The ticks in which a plant may grow come far apart in the game; here every cane has one each tick. */
+    /** The ticks in which a plant may grow come far apart in the game; here every piece of a plant has one each tick. */
     private static void grow(GameTestHelper game, Yard yard, Device device, Cell origin, int rotation) {
         for (String part : device.parts().keySet()) {
-            if (!part.startsWith("cane")) continue;
+            if (!part.startsWith("plant")) continue;
             for (int y = 0; y < 3; y++) {
-                Cell cane = device.at(origin, rotation, false).apply(part).offset(0, y, 0);
-                if (yard.state(cane).contains("sugar_cane")) game.randomTick(Yard.pos(cane));
+                Cell plant = device.at(origin, rotation, false).apply(part).offset(0, y, 0);
+                if (yard.state(plant).contains("sugar_cane") || yard.state(plant).contains("kelp")) game.randomTick(Yard.pos(plant));
             }
         }
     }
@@ -111,6 +111,11 @@ public final class DeviceTests {
     @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
     public void sugarCaneFarm(GameTestHelper game) {
         works(game, "sugar_cane_farm");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void kelpFarm(GameTestHelper game) {
+        works(game, "kelp_farm");
     }
 
     @GameTest

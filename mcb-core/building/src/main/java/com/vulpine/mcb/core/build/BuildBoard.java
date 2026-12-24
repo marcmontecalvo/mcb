@@ -63,7 +63,9 @@ public final class BuildBoard implements WorldChanges {
     private final Box watch;
     private final TemplateCells cells;
     /** By {@link TemplateCells#kind}. */
-    private static final Set<String> GROWS_UP = Set.of("minecraft:sugar_cane", "minecraft:cactus", "minecraft:bamboo");
+    private static final Set<String> GROWS_UP = Set.of("minecraft:sugar_cane", "minecraft:cactus", "minecraft:bamboo", "minecraft:kelp",
+        "minecraft:kelp_plant");
+    private static final String KELP = "minecraft:kelp";
     private final boolean[] airKind;
     private final boolean[] fireKind;
     /** Per cell the ordinal of its verdict: for the four million cells of a large box, a byte each. */
@@ -165,13 +167,24 @@ public final class BuildBoard implements WorldChanges {
         return settled(i, States.classify(cells.state(i), state, false), state);
     }
 
-    /** It stands on a plant of the template that has grown up into this empty cell: it would only grow again. */
+    /** Drawn as air or water. */
+    private boolean room(int i) {
+        return airKind[cells.kind(i)] || BlockState.name(cells.state(i)).equals(States.WATER);
+    }
+
+    /** Kelp has another name below its tip. */
+    private static String plant(String state) {
+        String name = BlockState.name(state);
+        return name.startsWith(KELP) ? KELP : name;
+    }
+
+    /** It stands on a plant of the template that has grown up into this cell of air or water: it would only grow again. */
     private boolean grewUp(int i, String state) {
-        if (!airKind[cells.kind(i)] || !GROWS_UP.contains(BlockState.name(state))) return false;
+        if (!room(i) || !GROWS_UP.contains(BlockState.name(state))) return false;
         for (Cell c = cells.cell(i).offset(0, -1, 0);; c = c.offset(0, -1, 0)) {
             int below = index(c);
             if (below < 0) return false;
-            if (!airKind[cells.kind(below)]) return BlockState.name(cells.state(below)).equals(BlockState.name(state));
+            if (!room(below)) return plant(cells.state(below)).equals(plant(state));
         }
     }
 
