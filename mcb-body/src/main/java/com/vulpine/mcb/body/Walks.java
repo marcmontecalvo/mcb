@@ -128,14 +128,16 @@ final class Walks implements AutoCloseable {
         return w;
     }
 
-    /** A job body's walk: the navigator's own action, which settles when the walk ends. */
     /** A creative body's flight to this goal, if it can fly there; walks and flights never run at once. */
     Action fly(BodyRuntime runtime, Goal goal) {
         stop(runtime.bodyId(), "replaced");
         return flights.fly(runtime, goal);
     }
 
+    /** A job body's walk: the navigator's own action, which settles when the walk ends. A body that flew comes down for it. */
     GoToAction goTo(BodyRuntime runtime, Goal goal, WalkRules rules) {
+        flights.cancel(runtime.bodyId(), "replaced");
+        Flights.land(runtime.player());
         return start(walker(runtime), goal, rules, null);
     }
 
