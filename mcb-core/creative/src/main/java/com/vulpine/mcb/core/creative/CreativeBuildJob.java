@@ -259,6 +259,10 @@ public final class CreativeBuildJob implements Job {
     private final Map<Cell, Long> chainAgain = new HashMap<>();
     /** The change of the world after which nobody found any of them, and until when that is taken for granted. */
     private long fruitless = -1;
+    /** Whether only what comes last is left, as it was worked out in that tick with that many cells left. */
+    private boolean quiet;
+    private long quietAt = -1;
+    private int quietSize;
     private long lookAgain;
     /** How often a dig or a chain to this cell was begun while the others built on, which now and then get in its way. */
     private final Map<Cell, Integer> ahead = new HashMap<>();
@@ -1585,7 +1589,24 @@ public final class CreativeBuildJob implements Job {
 
     /** Nothing is left to do but what comes last. */
     private boolean quiet() {
-        return pending.cells().stream().allMatch(cell -> lights.last(cell) || fittings.last(cell, pending.get(cell))
+        if (quietAt != ticks || quietSize != pending.size()) {
+            quietAt = ticks;
+            quietSize = pending.size();
+            quiet = allElseDone();
+        }
+        return quiet;
+    }
+
+    private boolean allElseDone() {
+        // What is only open for a while, so as to get at one of them, does not count.
+        Set<Cell> open = new HashSet<>();
+        for (Worker w : workers.values()) {
+            open.addAll(w.refill);
+            if (w.focus != null) {
+                open.addAll(w.focus.overlay.keySet());
+            }
+        }
+        return pending.cells().stream().allMatch(cell -> open.contains(cell) || lights.last(cell) || fittings.last(cell, pending.get(cell))
                 || Step.throwsLever(pending.get(cell), wanted(cell)));
     }
 
