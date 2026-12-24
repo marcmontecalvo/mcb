@@ -113,6 +113,8 @@ def _describe(intent, args):
         )
         with_ = f" with {args['weapon']}" if args.get("weapon") else ""
         return f"attack {who}{with_}"
+    if intent == "device":
+        return f"{args['do']} {args['device']}"
     return f"build {args['template']}"
 
 
@@ -339,6 +341,14 @@ class Ingress:
             return self._run_intent(
                 actor, "build", {"template": template}, self._started
             )
+        if sub == "device":
+            name, do = data.get("name"), data.get("action")
+            if not isinstance(name, str) or not isinstance(do, str):
+                return self._tell(
+                    actor, "Can't do that: device needs a name and what to do."
+                )
+            args = {"device": name, "do": do}
+            return self._run_intent(actor, "device", args, self._started)
         if sub == "attack":
             return self._attack(actor, data)
         if sub == "ready":  # the mod's ready checks hear it

@@ -14,6 +14,8 @@ import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.redstone.BuildAndTryJob;
+import com.vulpine.mcb.core.redstone.DeviceBook;
+import com.vulpine.mcb.core.redstone.RunDeviceJob;
 import com.vulpine.mcb.core.redstone.TryDeviceJob;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -91,7 +93,10 @@ public final class BodyHub implements AutoCloseable {
     private final java.nio.file.Path keptFile;
     /** The named places, saved to mcb-places.json beside it whenever one changes. */
     private final PlaceBook places = new PlaceBook();
-    private final java.nio.file.Path placesFile;
+    private final ServerBook placesFile;
+    /** The devices bots built, saved to mcb-devices.json the same way. */
+    private final DeviceBook devices = new DeviceBook();
+    private final ServerBook devicesFile;
     /** Keeps the companions in the world: where they start, their return after a death, their gear and guard settings. */
     private final CompanionTender tender;
     /** Who is on which team and each body's directive: in memory only, set by the arena and the fleet. */
@@ -117,6 +122,7 @@ public final class BodyHub implements AutoCloseable {
         jobHub.register(com.vulpine.mcb.core.build.BuildJob.KIND, tried(new BuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE, stocks, gather, this::bodyIdOf)));
         jobHub.register(com.vulpine.mcb.core.creative.CreativeBuildJob.KIND, tried(new CreativeBuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE)));
         jobHub.register(TryDeviceJob.KIND, (request, job) -> TryDeviceJob.read(request.id(), request.payload(), job.world(), job.drops()));
+        jobHub.register(RunDeviceJob.KIND, (request, job) -> RunDeviceJob.read(request.id(), request.payload(), job.dimension(), job.world(), devices));
         jobHub.register(GatherJob.KIND, gather);
         var players = new LivePlayers(server, this::bodyPlayer);
         jobHub.register(GotoJob.KIND, GotoJob.factory(players, places));
@@ -130,9 +136,13 @@ public final class BodyHub implements AutoCloseable {
         this.keptFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(ServerKept.FILE);
         ServerKept.load(jobHub, keptFile);
         ServerKept.watch(jobHub, keptFile);
-        this.placesFile = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(ServerPlaces.FILE);
-        ServerPlaces.load(places, placesFile);
-        ServerPlaces.watch(places, placesFile);
+        var world = server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT);
+        this.placesFile = new ServerBook(world.resolve(ServerBook.PLACES), places::save, places::load);
+        placesFile.load();
+        places.onChange(placesFile::save);
+        this.devicesFile = new ServerBook(world.resolve(ServerBook.DEVICES), devices::save, devices::load);
+        devicesFile.load();
+        devices.onChange(devicesFile::save);
         this.tender = new CompanionTender(this, server);
         this.jobs = new ServerJobs(launchId, jobHub, jobBodies, worlds, crews,
                 new ServerProjects(server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT).resolve(ServerProjects.FOLDER)),
@@ -173,8 +183,8 @@ public final class BodyHub implements AutoCloseable {
     }
 
     /** A build of a redstone device may ask that its bodies try it afterwards. */
-    private static com.vulpine.mcb.core.job.JobFactory tried(com.vulpine.mcb.core.job.JobFactory builds) {
-        return (request, job) -> BuildAndTryJob.of(builds.create(request, job), request, job);
+    private com.vulpine.mcb.core.job.JobFactory tried(com.vulpine.mcb.core.job.JobFactory builds) {
+        return (request, job) -> BuildAndTryJob.of(builds.create(request, job), request, job, devices);
     }
 
     String launchId() { return launchId; }
@@ -279,7 +289,7 @@ public final class BodyHub implements AutoCloseable {
     }
 
     /** The world saved (Fabric AFTER_SAVE, server thread): the builds under way and the crews' memory are saved beside it. */
-    void saved() { jobs.saved(); crews.save(crewsFile); ServerKept.save(jobHub, keptFile); ServerPlaces.save(places, placesFile); tender.save(); }
+    void saved() { jobs.saved(); crews.save(crewsFile); ServerKept.save(jobHub, keptFile); placesFile.save(); devicesFile.save(); tender.save(); }
 
     Walks walks() { return walks; }
 
@@ -936,7 +946,8 @@ public final class BodyHub implements AutoCloseable {
         jobs.close();
         crews.save(crewsFile);
         ServerKept.save(jobHub, keptFile);
-        ServerPlaces.save(places, placesFile);
+        placesFile.save();
+        devicesFile.save();
         tender.save();
         walks.close();
         WorldWatch.clear();
