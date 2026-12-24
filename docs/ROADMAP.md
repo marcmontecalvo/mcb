@@ -74,10 +74,13 @@ What the live dome left open:
 
 ### Redstone
 
-Bots build devices from tested drawings and try them ([REDSTONE.md](REDSTONE.md)): a clock, a dispenser, two doors, an item sorter and a sorting system so far,
+- **Details inside walls.** The survival builder puts hoppers and other details in last, and cannot reach a cell the structure has closed by
+  then: the first sugar cane farm stopped 6 blocks short of 98. The drawing now leaves its hoppers open; the order is still to be fixed.
+
+Bots build devices from tested drawings and try them ([REDSTONE.md](REDSTONE.md)): a clock, a dispenser, two doors, an item sorter, a sorting system and a sugar cane farm so far,
 in creative and in survival. The GameTest harness [#112](https://github.com/marcmontecalvo/mcb/issues/112) is done. In order:
 
-- farms, and trying a device that was asked for in chat [#115](https://github.com/marcmontecalvo/mcb/issues/115);
+- more farms: kelp first [#115](https://github.com/marcmontecalvo/mcb/issues/115);
 - a schematic's circuits checked once they run (both builders now set them by hand, levers last) [#111](https://github.com/marcmontecalvo/mcb/issues/111);
 - iron doors in navigation [#113](https://github.com/marcmontecalvo/mcb/issues/113);
 - the model of what powers what, as the others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114);

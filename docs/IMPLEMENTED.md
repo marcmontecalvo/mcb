@@ -1832,3 +1832,14 @@ seen live: the last stand at the health floor.
   (`20261224T200738531354Z`).
 - **Devices take items.** A job's `with` names them; one that does not stack to 64 is refused, since a sorter counts on how full its hopper is.
 - **By name.** `/mcb build repeater_clock` and the `build` tool know the devices. Offline tests only.
+
+## Asked for by name, and a sugar cane farm (December 24, #115)
+
+- **By name, live.** The companion host was asked for `repeater_clock` (`POST /call`): the bot built it from what it carried, tried it and
+  answered `works: true`. The same as a typed `/mcb build repeater_clock` came through the game and the host, and was refused, since the
+  player who typed it was not the owner. No owner has typed it yet.
+- **Sugar cane farm**, built in survival (80 of 80 blocks, 1,225 ticks), cut its cane and stored it (`20261224T203831694647Z`). For the check
+  cane grew a hundred times faster than usual (`random_tick_speed` 300); at the usual speed the first cut takes about half an hour.
+- **Fixed on the way.** Cane, cactus or bamboo that grows while a build goes on was cut as wrong (matrix row 196). A trial's way round a
+  device never digs in it.
+- **Tests.** `BuildAndTryJobTest`, `TrialTest`, `TryDeviceJobTest`, `BuildBoardTest`, `DeviceTests.sugarCaneFarm`.

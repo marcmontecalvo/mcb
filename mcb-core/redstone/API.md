@@ -8,6 +8,7 @@ Redstone devices known to work, and trying one out in the world. No Minecraft ty
 | `Devices` | `ids()`, `get(id)`, `get(id, with)` for other items than the drawing's, `asked(payload)` for a job's request: the library, one drawing each in `mcb/devices/<id>.json` |
 | `Device` | `build()` is its build file as plain Java; `at(origin, rotation, mirror)` tells where a named part is; `trial()` the steps that show it works |
 | `Trial` | Watches a device through a `WorldView` and a `DropView`. Call `tick()` once a game tick; when `turn()` asks for something (use a switch, fill a chest, look into one), do it and say `done(what was inside)`. Then `over()`, `works()`, `why()`, `report()` |
+| `BuildAndTryJob` | A build of a device whose bodies then try it (`try: true`); of the build's own kind |
 | `TryDeviceJob` | Kind `try_device`: a body goes to each switch or chest and does what the trial asks |
 
 `Trial` keeps the values of every tick of the running step, from before the switch is used, so a change in the very tick of the click counts.

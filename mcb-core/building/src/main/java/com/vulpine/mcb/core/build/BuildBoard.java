@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.tend.Tend;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.EntityView;
@@ -62,6 +63,7 @@ public final class BuildBoard implements WorldChanges {
     private final Box watch;
     private final TemplateCells cells;
     /** By {@link TemplateCells#kind}. */
+    private static final Set<String> GROWS_UP = Set.of("minecraft:sugar_cane", "minecraft:cactus", "minecraft:bamboo");
     private final boolean[] airKind;
     private final boolean[] fireKind;
     /** Per cell the ordinal of its verdict: for the four million cells of a large box, a byte each. */
@@ -113,7 +115,7 @@ public final class BuildBoard implements WorldChanges {
                 last[k] = now;
                 lastVerdict[k] = States.classify(cells.state(i), now, false);
             }
-            set(i, settled(i, lastVerdict[k]));
+            set(i, settled(i, lastVerdict[k], now));
         }
         contents = new Contents(template.data());
     }
@@ -160,11 +162,22 @@ public final class BuildBoard implements WorldChanges {
     }
 
     private Verdict judge(int i, String state) {
-        return settled(i, States.classify(cells.state(i), state, false));
+        return settled(i, States.classify(cells.state(i), state, false), state);
+    }
+
+    /** It stands on a plant of the template that has grown up into this empty cell: it would only grow again. */
+    private boolean grewUp(int i, String state) {
+        if (!airKind[cells.kind(i)] || !GROWS_UP.contains(BlockState.name(state))) return false;
+        for (Cell c = cells.cell(i).offset(0, -1, 0);; c = c.offset(0, -1, 0)) {
+            int below = index(c);
+            if (below < 0) return false;
+            if (!airKind[cells.kind(below)]) return BlockState.name(cells.state(below)).equals(BlockState.name(state));
+        }
     }
 
     /** A fire that burns has been lit, and one that was lit is done. */
-    private Verdict settled(int i, Verdict v) {
+    private Verdict settled(int i, Verdict v, String state) {
+        if (v == Verdict.BREAK && grewUp(i, state)) return Verdict.OK;
         if (!fireKind[cells.kind(i)]) return v;
         if (v == Verdict.OK) lit.set(i);
         return v == Verdict.TEND && lit.get(i) ? Verdict.OK : v;

@@ -424,6 +424,11 @@ def test_a_redstone_device_is_built_by_its_name(house):
     spec = jobs.prepare("build", {**_build(), "template": "repeater_clock"}, API, FEET)
     assert spec.kind == "build"
     assert spec.payload["device"] == "repeater_clock"
+    assert spec.payload["try"] is True
+    state = _building(2, "done", stop="done", works=True, untried=[])
+    assert spec.result(state["state"] if "state" in state else state, None, None)[
+        "works"
+    ]
     assert "template" not in spec.payload
     assert spec.notice is None
 

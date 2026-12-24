@@ -152,6 +152,28 @@ class TrialTest {
         return trial;
     }
 
+    /** The farm: its piston moves once at tick 500, and its chest then holds {@code canes}. */
+    private Trial farming(int canes) {
+        Cell piston = new Cell(2, 67, 3);
+        world.set(piston, "minecraft:piston[extended=false,facing=north]");
+        for (int x = 1; x <= 3; x++) world.set(new Cell(x, 66, 2), "minecraft:sugar_cane[age=0]");
+        Trial trial = trial("sugar_cane_farm");
+        int t = 0;
+        for (; !trial.over() && t < 5_000; t++) {
+            world.set(piston, "minecraft:piston[extended=" + (t == 500) + ",facing=north]");
+            if (trial.turn() != null) trial.done(t > 500 ? Map.of("minecraft:sugar_cane", canes) : Map.of());
+            trial.tick();
+        }
+        assertTrue(t < 700, "it does not wait on once it has happened");
+        return trial;
+    }
+
+    @Test
+    void aSlowStepEndsOnceItHasHappened() {
+        assertTrue(farming(3).works());
+        assertTrue(farming(1).why().contains("chest holds {minecraft:sugar_cane=1}, not at least {minecraft:sugar_cane=2}"));
+    }
+
     @Test
     void whatIsInTheChestsAtTheEndTellsWhetherItSorts() {
         Map<String, Integer> none = Map.of(), rest = Map.of("minecraft:cobblestone", 20, "minecraft:dirt", 7);

@@ -13,6 +13,7 @@ import com.vulpine.mcb.core.gather.GatherJob;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.redstone.BuildAndTryJob;
 import com.vulpine.mcb.core.redstone.TryDeviceJob;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -113,8 +114,8 @@ public final class BodyHub implements AutoCloseable {
         // a builder short of a material.
         var gather = GatherJob.factory(GamePack.vanilla(),
                 world -> new ReachWorld(world, LiveShapes.INSTANCE, walks.table()), stocks);
-        jobHub.register(com.vulpine.mcb.core.build.BuildJob.KIND, new BuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE, stocks, gather, this::bodyIdOf));
-        jobHub.register(com.vulpine.mcb.core.creative.CreativeBuildJob.KIND, new CreativeBuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE));
+        jobHub.register(com.vulpine.mcb.core.build.BuildJob.KIND, tried(new BuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE, stocks, gather, this::bodyIdOf)));
+        jobHub.register(com.vulpine.mcb.core.creative.CreativeBuildJob.KIND, tried(new CreativeBuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE)));
         jobHub.register(TryDeviceJob.KIND, (request, job) -> TryDeviceJob.read(request.id(), request.payload(), job.world(), job.drops()));
         jobHub.register(GatherJob.KIND, gather);
         var players = new LivePlayers(server, this::bodyPlayer);
@@ -169,6 +170,11 @@ public final class BodyHub implements AutoCloseable {
         active = this;
         com.vulpine.mcb.arena.ArenaRuntime.setEmitter(this::emitArena);
         com.vulpine.mcb.arena.ArenaRuntime.setBots(new SeriesBots(this::bodyNamed, jobs, teams));
+    }
+
+    /** A build of a redstone device may ask that its bodies try it afterwards. */
+    private static com.vulpine.mcb.core.job.JobFactory tried(com.vulpine.mcb.core.job.JobFactory builds) {
+        return (request, job) -> BuildAndTryJob.of(builds.create(request, job), request, job);
     }
 
     String launchId() { return launchId; }
