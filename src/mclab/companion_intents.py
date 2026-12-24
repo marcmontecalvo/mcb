@@ -249,7 +249,8 @@ INTENTS = {
     "build": (
         "Build a saved template (a name from builds/) or a redstone device "
         "(repeater_clock, button_dispenser, iron_door, piston_door, item_sorter, "
-        "sorting_system, sugar_cane_farm), which the bot tries afterwards. Origin x/y/z is the corner "
+        "sorting_system, sugar_cane_farm), which the bot tries afterwards. "
+        "Origin x/y/z is the corner "
         "block; omit it to build beside the bot. Materials missing are gathered.",
         {
             "template": {"type": "string"},
