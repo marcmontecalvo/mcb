@@ -308,7 +308,6 @@ public final class CreativeBuildJob implements Job {
     /** With this few cells left the job tells what they wait for, worked out now and then. */
     private static final int TOLD = 5_000;
     private Map<String, Integer> waiting = Map.of();
-    private long waitsAt = Long.MIN_VALUE / 2;
     /** What the cells that change by themselves have been, since a body last worked there. */
     private final Map<Cell, Set<String>> been = new HashMap<>();
     private JobStatus status = JobStatus.RUNNING;
@@ -396,11 +395,7 @@ public final class CreativeBuildJob implements Job {
         out.put("pending", pending.size());
         out.put("shelved", workers.values().stream().mapToInt(w -> w.shelved.size()).max().orElse(0));
         out.put("restoring", restore.size());
-        if (pending.size() <= TOLD && ticks - waitsAt >= LOOK_AGAIN) {
-            waitsAt = ticks;
-            waiting = waits();
-        }
-        out.put("waits", pending.size() <= TOLD ? waiting : Map.of());
+        out.put("waits", waiting);
         out.put("focus", workers.values().stream().filter(w -> w.focus != null).map(w -> key(w.focus.cell))
                 .findFirst().orElse(null));
         Map<String, String> cells = new LinkedHashMap<>();
@@ -633,6 +628,9 @@ public final class CreativeBuildJob implements Job {
             }
         }
         refresh();
+        if (ticks % LOOK_AGAIN == 0) {
+            waiting = pending.size() <= TOLD ? waits() : Map.of();
+        }
         reading = spaces.readOn(READ_SECTIONS) | !dirty.isEmpty();
         budget = PLAN_CELLS;
         int start = Math.max(0, crew.indexOf(first));

@@ -197,6 +197,9 @@ final class Fittings {
     }
 
     private String hangs(Fixture want, Layers pending) {
+        if (want == null) {
+            return null; // it hangs already, and the cell is about to be read again
+        }
         String on = view.state(want.support());
         String own = want.facing() == null ? view.state(want.cell()) : null;
         boolean within = own != null && !BlockState.isAir(own) && !table.replaceable(own); // it stands on a slab, a trapdoor
