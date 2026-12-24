@@ -57,7 +57,7 @@ A body never stands in or on lava, fire, soul fire, cactus, berry bushes, magma,
 
 ## Danger from mobs
 
-Mobs do not affect route choice today. `RoutePlanner` has terms for nearby hazards and mob avoidance, but walks pass neutral values for them. A body handles a hostile through the retreat reflex and through combat. Darkness is not priced either.
+Mobs do not affect route choice today. `RoutePlanner` has terms for nearby hazards and mob avoidance, but walks pass neutral values for them. A body handles a hostile through the retreat reflex and through combat. A mob the walk's own fight finds no way to hit (behind bars, say) is left be for 5 seconds, or until the body is hurt, and the walk goes on. Darkness is not priced either.
 
 ## Not built yet
 

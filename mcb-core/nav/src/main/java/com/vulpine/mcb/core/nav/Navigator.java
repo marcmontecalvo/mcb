@@ -170,7 +170,7 @@ public final class Navigator implements WorldChanges {
                 case REFLEX -> reflex.tick(w);
                 case HEAL -> healing.tick(w, f);
                 case BREATHE -> breathing.tick(w, f);
-                case FIGHT -> reflex.fightTick(w);
+                case FIGHT -> reflex.fightTick(w, f);
                 case START -> throw new IllegalStateException("walk not started");
             }
             if (!w.again) return;

@@ -84,6 +84,28 @@ final class EscapeLogic {
         return onGround && sprinting && headroom && levelAhead;
     }
 
+    /** Ticks a body may take to get HEADWAY blocks from where it was: 2 s, in which a sprint covers 11 and wading 4. */
+    static final int HEADWAY_TICKS = 40;
+    static final double HEADWAY = 2.0;
+
+    /**
+     * Whether the escape gets the body anywhere. In a dead end the only safe cell is the one towards the hostile, so there
+     * is always a heading and the body steps to and fro: cornered, though never without a way to step.
+     */
+    static final class Headway {
+        private double x = Double.NaN, z;
+        private int since;
+
+        boolean stalled(double nowX, double nowZ, int tick) {
+            if (Double.isNaN(x) || Math.hypot(nowX - x, nowZ - z) >= HEADWAY) {
+                x = nowX;
+                z = nowZ;
+                since = tick;
+            }
+            return tick - since >= HEADWAY_TICKS;
+        }
+    }
+
     /** End reason before moving this tick, or null to carry on. */
     static String end(int ticks, int maxTicks, int clearTicks, int corneredTicks) {
         if (clearTicks >= CLEAR_TICKS) return "clear";

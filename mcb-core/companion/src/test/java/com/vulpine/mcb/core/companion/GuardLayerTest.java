@@ -685,4 +685,49 @@ class GuardLayerTest {
         assertEquals("died", last("defense_end").data().get("end"));
         assertEquals(1, last("defense_end").data().get("steps"));
     }
+
+    // --- the stand-off of issue 147 (live run 20261224T000124577636Z)
+
+    private static final String PICKAXE = M + "iron_pickaxe";
+
+    /** An unarmed miner in a dead end: it runs nowhere, and {@code fight} is how its fight ends. */
+    private void cornered(java.util.function.Consumer<ScriptedBody.Call> fight) {
+        bot = rig.body("bot", 0.5).inventory(new Inventory(Map.of(PICKAXE, 1), 30));
+        bot.onCall(call -> {
+            if (call.op().equals("escape")) {
+                call.handle().done("", new com.vulpine.mcb.core.body.EscapeReport("timeout", 200, 0, 0.04, 4.5, 20));
+            }
+            if (call.op().equals("fight")) fight.accept(call);
+        });
+        walk();
+        rig.ticks(2);
+        rig.seen.add(new Entity("s1", M + "cave_spider", 5.0, 64, 0.5, 0.7, 0.5, null, false, false));
+    }
+
+    private long count(String op) {
+        return bot.calls().stream().filter(c -> c.op().equals(op)).count();
+    }
+
+    @Test
+    void aCorneredMinerHitsTheSpiderWithItsPickaxeAndGoesBackToWork() {
+        cornered(call -> {
+            rig.seen.clear();
+            call.handle().done("", new FightReport(1, true, null, 3, 0, 12.0, 0, 80, 2.5, ""));
+        });
+        tick(30);
+        assertEquals(1, count("escape"), "it runs once");
+        assertEquals(PICKAXE, orders().getFirst().weapon());
+        assertEquals("clear", last("defense_end").data().get("end"));
+        assertFalse(rig.hub.suspended("bot"));
+    }
+
+    @Test
+    void aSpiderThatCannotBeReachedDoesNotHoldTheJobUp() {
+        cornered(call -> call.handle().fail("unreachable", "", new FightReport(0, false, null, 0, 0, 0, 0, 40, FightReport.NONE, "unreachable")));
+        tick(200);
+        assertEquals(1, count("escape"));
+        assertEquals(1, count("fight"));
+        assertEquals("clear", last("defense_end").data().get("end"));
+        assertFalse(rig.hub.suspended("bot"), "the job goes on with the spider in view");
+    }
 }

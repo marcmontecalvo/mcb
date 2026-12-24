@@ -42,12 +42,13 @@ class DefenderTest {
 
     private ScriptedBody body;
     private WorldView world = new MemoryWorld();
+    private List<Entity> seen = List.of();
     private Defender defender;
     private long now;
 
     private final Defender.Around around = new Defender.Around() {
         @Override public DefensePolicy policy() { return DefensePolicy.DEFAULT; }
-        @Override public List<Entity> seen() { return List.of(); }
+        @Override public List<Entity> seen() { return seen; }
         @Override public WorldView world() { return world; }
         @Override public boolean night() { return false; }
     };
@@ -590,5 +591,132 @@ class DefenderTest {
         Map<String, Object> readyOut = defender.flushSettled(50);
         assertEquals(Map.of("action", "burrow"), readyOut);
         assertNull(defender.flushSettled(50));
+    }
+
+    // --- cornered: what got no farther from the threat is not tried again unchanged (issue 147)
+
+    private void zombieAt(double x) {
+        seen = List.of(new Entity("z1", M + "zombie", x, 64, 0.5, 0.6, 1.95, null, false, false));
+    }
+
+    private static EscapeReport timeout() {
+        return new EscapeReport("timeout", 200, 0, 0.04, 5.0, 20);
+    }
+
+    /** An escape that ran out its time on the spot. */
+    private Map<String, Object> runsNowhere() {
+        zombieAt(5.5);
+        body.onCall(settle("escape", h -> h.done("", timeout())));
+        return step(action(Kind.ESCAPE, null, null), 5);
+    }
+
+    @Test
+    void anEscapeThatGotNoFartherIsRemembered() {
+        Map<String, Object> out = runsNowhere();
+        assertEquals(true, out.get("no_gain"));
+        assertEquals(java.util.Set.of("z1"), defender.flight(now).run());
+        assertEquals(java.util.Set.of(), defender.flight(now).walk());
+        defender.forgetDefence();
+        assertEquals(java.util.Set.of("z1"), defender.flight(now).run(), "it outlasts the defence, or the next one runs again");
+        assertEquals(java.util.Set.of(), defender.flight(now + Defender.CORNERED_TICKS + 5).run());
+    }
+
+    @Test
+    void anEscapeThatGotAwayIsNot() {
+        body.onCall(settle("escape", h -> {
+            zombieAt(9.5);
+            h.done("", timeout());
+        }));
+        Map<String, Object> out = step(action(Kind.ESCAPE, null, null), 5);
+        assertFalse(out.containsKey("no_gain"));
+        assertEquals(Guard.Flight.NONE, defender.flight(now));
+    }
+
+    @Test
+    void aCornerIsForgottenSomewhereElseOrOnceTheBotIsHurt() {
+        runsNowhere();
+        body.pose(new Pose(0.5 - Defender.CORNER_SIZE - 1, 64, 0.5, 0, 0, true));
+        assertEquals(java.util.Set.of(), defender.flight(now).run(), "new ground, new ways out");
+        body.pose(new Pose(0.5, 64, 0.5, 0, 0, true));
+        runsNowhere();
+        body.vitals(new Vitals(18, 20, 20, 5));
+        assertEquals(java.util.Set.of(), defender.flight(now).run(), "it reaches the bot after all");
+    }
+
+    @Test
+    void aMobOutOfReachThatBitesIsWithinReachAgain() {
+        runsNowhere();
+        body.onCall(settle("fight", h -> h.fail("unreachable", "", new FightReport(0, false, null, 0, 0, 0, 0, 0, FightReport.NONE, "unreachable"))));
+        step(fight(), 5);
+        assertEquals(java.util.Set.of("z1"), defender.flight(now).run());
+        assertEquals(java.util.Set.of("z1"), defender.outOfReach(now));
+        body.vitals(new Vitals(18, 20, 20, 5));
+        defender.flight(now);
+        assertEquals(java.util.Set.of(), defender.outOfReach(now));
+    }
+
+    @Test
+    void theFightThatFollowsKeepsTheCorner() {
+        runsNowhere();
+        body.onCall(settle("fight", h -> {
+            body.pose(new Pose(5.5, 64, 0.5, 0, 0, true)).vitals(new Vitals(15, 20, 20, 5));
+            h.done("", new FightReport(0, false, null, 3, 0, 6.0, 5, 200, 1, ""));
+        }));
+        step(fight(), 20);
+        assertEquals(java.util.Set.of("z1"), defender.flight(now).run(), "a fight begun is fought on, not run from again");
+    }
+
+    @Test
+    void aCorneredEscapeWithNoRouteEitherIsRemembered() {
+        zombieAt(5.5);
+        body.onCall(call -> {
+            if (call.op().equals("escape")) call.handle().fail("cornered", "");
+            if (call.op().equals("goTo")) call.handle().fail("unreachable", "");
+        });
+        step(action(Kind.ESCAPE, null, null), 20);
+        assertEquals(java.util.Set.of("z1"), defender.flight(now).run());
+    }
+
+    @Test
+    void aWalkAwayOrHomeThatGotNowhereIsRememberedAsAWalk() {
+        zombieAt(5.5);
+        body.onCall(settle("goTo", h -> h.fail("unreachable", "")));
+        for (GuardAction walk : List.of(action(Kind.WALK_AWAY, null, null), action(Kind.REGROUP, null, new Point(20, 64, 0)),
+                action(Kind.SHELTER, null, new Point(20, 64, 0)))) {
+            rebuild();
+            step(walk, 20);
+            assertEquals(new Guard.Flight(java.util.Set.of("z1"), java.util.Set.of(), java.util.Set.of()), defender.flight(now), walk.kind().name());
+        }
+    }
+
+    @Test
+    void theLastStandDoesNotBreakOffAtTheHealthFloor() {
+        body.vitals(new Vitals(4, 20, 20, 5));
+        step(fight(), 1);
+        FightOrder order = (FightOrder) body.calls().getLast().args().getFirst();
+        assertEquals(0, order.floor());
+    }
+
+    /** Live (20261224T031048833339Z): a stopped escape said nothing about the way out, yet the bot took itself for cornered. */
+    @Test
+    void aRunOrAWalkThatWasStoppedProvesNothing() {
+        zombieAt(5.5);
+        body.onCall(call -> call.handle().fail("cancelled:check", ""));
+        step(action(Kind.ESCAPE, null, null), 5);
+        step(action(Kind.REGROUP, null, new Point(20, 64, 0)), 20);
+        assertEquals(Guard.Flight.NONE, defender.flight(now));
+    }
+
+    @Test
+    void aMobGotAwayFromTwiceIsInTheWay() {
+        body.onCall(settle("escape", h -> h.done("", new EscapeReport("clear", 60, 0, 14, null, 20))));
+        for (int i = 0; i < 3; i++) step(action(Kind.ESCAPE, null, null), 5); // one chase, however many runs
+        defender.forgetDefence();
+        defender.forgetDefence();
+        assertEquals(java.util.Set.of(), defender.flight(now).back());
+        step(action(Kind.ESCAPE, null, null), 5);
+        defender.forgetDefence();
+        assertEquals(java.util.Set.of("z1"), defender.flight(now).back());
+        assertEquals(java.util.Set.of(), defender.flight(now + Defender.GETAWAY_TICKS + 5).back());
     }
 }

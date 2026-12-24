@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.combat;
 
+import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.world.Armor;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -325,6 +326,26 @@ public final class Weapons {
             ticks++;
         }
         return ticks;
+    }
+
+    /** Pickaxes and shovels as clubs, best damage per tick first: no weapon to go looking for a fight with, but better than a fist. */
+    private static final List<String> TOOLS = tools();
+
+    /** The tool held that hits hardest, for a body with no weapon; null when it holds none (a hoe hits like a fist). */
+    public static String improvised(Inventory inventory) {
+        for (String tool : TOOLS) if (inventory.count(tool) > 0) return tool;
+        return null;
+    }
+
+    private static List<String> tools() {
+        Map<String, Double> perTick = new LinkedHashMap<>();
+        // what the material adds to the damage; the player's base 1 and the tool's own (pickaxe 1, shovel 1.5) come on top
+        Object[][] materials = {{"wooden", 0}, {"golden", 0}, {"stone", 1}, {"copper", 1}, {"iron", 2}, {"diamond", 3}, {"netherite", 4}};
+        for (Object[] m : materials) {
+            perTick.put(M + m[0] + "_pickaxe", (2 + (int) m[1]) * 1.2 / 20);
+            perTick.put(M + m[0] + "_shovel", (2.5 + (int) m[1]) * 1.0 / 20);
+        }
+        return perTick.entrySet().stream().sorted(Map.Entry.<String, Double>comparingByValue().reversed()).map(Map.Entry::getKey).toList();
     }
 
     private static Map<String, Weapon> table() {
