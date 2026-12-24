@@ -29,7 +29,7 @@ Start it from the repo root:
 uv run --env-file .env --locked mcplay server start
 ```
 
-The supervisor starts the companion host and restarts it if it dies. The Minecraft server and the host inherit the model key from that environment. Without the key a bot says it can't think, while jobs, MCP and stop still work.
+The supervisor starts the companion host and restarts it if it dies. The Minecraft server and the host inherit any model key (`key_env` in `config/backends.json`) from that environment. The current models need none. When the model can't be reached a bot says it can't think, while jobs, MCP and stop still work.
 
 The mod keeps a companion's position, its `death` place and its guard settings in `mcb-companions.json` in the world. A spawn uses the kept position, then the configured spawn point, then the world spawn. The mod respawns a dead companion itself (`body_respawned`). If that fails it reports `companion_respawn_failed` and the host opens a new session.
 
