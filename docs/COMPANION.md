@@ -90,6 +90,14 @@ A threat is a hostile mob in sight, within the threat radius and within 6 blocks
 5. **No weapon for it:** go to an ally, else go home. With neither, by day walk away, or escape at a sprint if the mob is pressing. By night burrow, else escape.
 6. **Hurt at night with nothing near:** heal in a hole before going on.
 
+**Cornered.** What got the bot no farther from a mob is not tried again unchanged:
+
+- A walk that failed becomes a sprint. After a sprint that gained less than 2 blocks, the bot fights with the weapon, pickaxe, shovel or bare hands it has. At the health floor it digs in if it can, and else makes a last stand.
+- A mob it got away from twice and met again each time its job went on is in the way, and is fought too, unless the bot is hurt.
+- If the fight finds no way to the mob either, or the mob is one that is never engaged, the bot leaves it be and goes on with its job.
+
+This is remembered for 30 seconds (a getaway for 60). It is forgotten sooner when the bot stands 4 blocks away or gets hurt.
+
 People and armed bots count as allies. A bot with nothing to fight with, or at its own health floor, does not. Nobody digs in within sight of an archer: it gets out of sight first.
 
 With nothing near, an idle body and one that walks, follows or guards eats what it carries: when hungry, and when hurt with a food bar too low to heal. Building and gathering feed their own bodies.

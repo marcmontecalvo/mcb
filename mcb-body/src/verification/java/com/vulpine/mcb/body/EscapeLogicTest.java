@@ -67,9 +67,22 @@ public final class EscapeLogicTest {
         check("clear".equals(EscapeLogic.end(5, 200, EscapeLogic.CLEAR_TICKS, 0)), "clear long enough");
         check("cornered".equals(EscapeLogic.end(5, 200, 0, EscapeLogic.CORNERED_TICKS)), "cornered long enough");
         check("timeout".equals(EscapeLogic.end(201, 200, 0, 0)), "timeout");
+        aBodyThatGetsNowhereIsCornered();
         headingsFaceTheirWay();
         aWayOutGoesOnOverSteps();
         System.out.println("EscapeLogicTest ok");
+    }
+
+    /** Live, December 24: a bot in a dead end stepped to and fro for its 200 ticks, the only safe cell being towards the spider. */
+    private static void aBodyThatGetsNowhereIsCornered() {
+        var toAndFro = new EscapeLogic.Headway();
+        int tick = 0;
+        while (!toAndFro.stalled(tick % 10 < 5 ? 0 : 1, 0, tick)) check(++tick < 200, "to and fro is getting nowhere");
+        check(tick == EscapeLogic.HEADWAY_TICKS, "found out in " + tick);
+        var runner = new EscapeLogic.Headway();
+        for (int t = 0; t < 200; t++) check(!runner.stalled(t * .2, 0, t), "a run gets somewhere");
+        var wader = new EscapeLogic.Headway();
+        for (int t = 0; t < 200; t++) check(!wader.stalled(0, t * .08, t), "so does wading");
     }
 
     private record Key(int x, int y, int z) { }

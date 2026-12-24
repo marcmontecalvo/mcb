@@ -30,6 +30,7 @@ CHECKS = {
     "scaffold-challenges",
 }
 CHECKS_WITH_FLAGS = {
+    "companion-jobs",  # --only
     "companion-wading",
     "gather-job",  # --only, --start, --seed, --timeout
     "goto",  # --only (the battery's hill-* checks)

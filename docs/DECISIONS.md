@@ -1976,3 +1976,9 @@ an environment variable. A bot chats only after the host has set it up, and ther
 `atom-qwen-chat` is Qwen4-35B-A3B on vLLM at port 8000 and needs no key. It answers 400 to `enable_thinking: false`, so the
 setting is `reasoning_effort`. With `none` it claimed an action without calling the tool in 9 of 60 orders that had no tool
 calls in their history; with `low` in 0 of 60, at about the same speed. The team captain uses the same entry (12 of 12 valid plans).
+
+### A cornered bot fights, or goes on working (December 24, #147)
+
+Running stays the first choice of a bot with no weapon. A tool is not counted as a weapon, or every miner would pick fights with a
+pickaxe. It is what a player uses once running has not worked. "Has not worked" is measured, not counted in tries: less than 2 blocks
+gained on the mob. The health floor gives way only to a last stand in a corner that cannot be dug into, since nothing else is left there.

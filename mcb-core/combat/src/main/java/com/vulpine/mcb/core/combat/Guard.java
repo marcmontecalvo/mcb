@@ -20,7 +20,9 @@ import java.util.Set;
 /**
  * Auto-defence: what the bot does about hostile mobs near it (pure decisions). Fight when the held weapons suit the
  * target (beside an ally when one is near), fetch a weapon from the base, stay with an ally, go home, burrow, or get
- * away: a calm walk from a lone mob that is not pressing, a sprint otherwise. At or below the health floor never fight.
+ * away: a calm walk from a lone mob that is not pressing, a sprint otherwise. At or below the health floor never fight,
+ * unless cornered: a body that running got no farther from the mob ({@link Flight}) fights it with what it holds, and one
+ * that cannot fight it either goes on with its job.
  * Wardens and bosses in view always mean escape.
  */
 public final class Guard {
@@ -78,6 +80,23 @@ public final class Guard {
     }
 
     /**
+     * What getting away has not worked on lately where the body stands: trying it again unchanged gains nothing.
+     *
+     * @param walk uuids no calm walk (away, to an ally, home) got farther from
+     * @param run uuids a sprint got no farther from: the body is cornered by them
+     * @param back uuids got away from before, and met again each time the job went on: they stand in its way
+     */
+    public record Flight(Set<String> walk, Set<String> run, Set<String> back) {
+        public static final Flight NONE = new Flight(Set.of(), Set.of(), Set.of());
+
+        public Flight {
+            walk = Set.copyOf(walk);
+            run = Set.copyOf(run);
+            back = Set.copyOf(back);
+        }
+    }
+
+    /**
      * Everything a decision reads.
      *
      * @param name the bot's own player name (not an ally)
@@ -93,11 +112,14 @@ public final class Guard {
      * @param fought uuids lately fought: one that makes more foes while it lives (an evoker) is not let go at the threat radius
      * @param ward what the body guards besides itself, or null
      * @param helpless uuids of the players that hold nothing to fight with, or are badly hurt themselves: no one to stay with
+     * @param flight what getting away has not worked on here
      */
     public record Situation(Vitals vitals, Point position, List<Sighting> seen, Inventory inventory, String name, Point base,
                             List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,
-                            boolean loyal, Scene scene, Glides.Setup glide, Set<String> fought, Ward ward, Set<String> helpless) {
+                            boolean loyal, Scene scene, Glides.Setup glide, Set<String> fought, Ward ward, Set<String> helpless,
+                            Flight flight) {
         public Situation {
+            flight = flight == null ? Flight.NONE : flight;
             helpless = helpless == null ? Set.of() : Set.copyOf(helpless);
             glide = glide == null ? Glides.Setup.NONE : glide;
             fought = fought == null ? Set.of() : Set.copyOf(fought);
@@ -108,7 +130,7 @@ public final class Guard {
                          List<Stocked> baseWeapons, boolean canBurrow, boolean night, boolean canHeal, Set<String> outOfReach,
                          boolean loyal, Scene scene, Glides.Setup glide, Set<String> fought) {
             this(vitals, position, seen, inventory, name, base, baseWeapons, canBurrow, night, canHeal, outOfReach, loyal, scene,
-                    glide, fought, null, Set.of());
+                    glide, fought, null, Set.of(), Flight.NONE);
         }
 
         /** A situation whose body has no glide setup. */
@@ -232,7 +254,8 @@ public final class Guard {
     public static GuardAction decide(Situation s, DefensePolicy policy) {
         boolean low = s.vitals().health() <= policy.floorHealth();
         // a hurt body that got away from the summoner stays away
-        List<Threat> seen = threats(s.seen(), s.position(), policy, s.inventory(), s.loyal(), low ? Set.of() : s.fought());
+        List<Threat> seen = threats(s.seen(), s.position(), policy, s.inventory(), s.loyal(), low ? Set.of() : s.fought()).stream()
+                .filter(t -> !standsOff(t, s)).toList();
         // a hurt guard looks after itself first: what is near its ward alone is no reason to act
         List<Threat> foes = low || s.ward() == null ? seen : withWard(seen, s, policy);
         List<Ally> friends = allies(s.seen(), s.name(), s.position(), policy);
@@ -251,15 +274,21 @@ public final class Guard {
         String near = a(foes.get(0)) + " near";  // every reason says what the bot reacts to
         List<Point> mates = friends.stream().map(Ally::position).toList();  // the smash's splash would hurt them
 
+        // where getting away from the nearest has not worked, the next thing is tried
+        boolean noWalk = !seen.isEmpty() && s.flight().walk().contains(seen.get(0).uuid());
+        boolean cornered = !seen.isEmpty() && s.flight().run().contains(seen.get(0).uuid());
+        boolean inTheWay = !seen.isEmpty() && s.flight().back().contains(seen.get(0).uuid());
+
         if (low) {
             String hurt = "hurt, " + near;
-            if (ally != null) return GuardAction.of(Kind.REGROUP, hurt + ": staying with " + ally.name(), ally.position(), seen);
-            if (base != null) return GuardAction.of(Kind.SHELTER, hurt + ": going home", base, seen);
+            if (ally != null && !noWalk) return GuardAction.of(Kind.REGROUP, hurt + ": staying with " + ally.name(), ally.position(), seen);
+            if (base != null && !noWalk) return GuardAction.of(Kind.SHELTER, hurt + ": going home", base, seen);
             if (s.canBurrow() && (s.night() || s.canHeal())) {
                 Threat spoiler = seen.stream().filter(Guard::spoilsDigging).findFirst().orElse(null);
-                if (spoiler == null) return GuardAction.of(Kind.BURROW, hurt + ": hiding in a hole", null, seen);
+                if (spoiler == null || cornered) return GuardAction.of(Kind.BURROW, hurt + ": hiding in a hole", null, seen);
                 return escape(s, policy, seen, "hurt, " + a(spoiler) + " too close to dig in: running");
             }
+            if (cornered) return stand(s, seen, mates);
             return escape(s, policy, seen, hurt + " and nowhere to hide: running");
         }
 
@@ -320,17 +349,39 @@ public final class Guard {
         String unarmed = s.outOfReach().contains(seen.get(0).uuid())
                 ? near + " but out of reach"
                 : near + " and no weapon" + (bestWeapon(s.inventory()) != null ? " for it" : "");
-        if (ally != null) return GuardAction.of(Kind.REGROUP, unarmed + ": staying with " + ally.name(), ally.position(), seen);
-        if (base != null) return GuardAction.of(Kind.SHELTER, unarmed + ": going home", base, seen);
+        if (ally != null && !noWalk) return GuardAction.of(Kind.REGROUP, unarmed + ": staying with " + ally.name(), ally.position(), seen);
+        if (base != null && !noWalk) return GuardAction.of(Kind.SHELTER, unarmed + ": going home", base, seen);
         boolean pressed = pressed(s, seen);
+        if ((cornered || inTheWay) && !(s.night() && s.canBurrow())) return stand(s, seen, mates);
         if (!s.night()) {
-            if (pressed) return escape(s, policy, seen, unarmed + ": running");
+            if (pressed || noWalk) return escape(s, policy, seen, unarmed + ": running");
             return GuardAction.of(Kind.WALK_AWAY, unarmed + ": walking away", null, seen);
         }
         if (s.canBurrow() && fuse == null && !(seen.get(0).type().equals(CREEPER) && pressed)) {
             return GuardAction.of(Kind.BURROW, unarmed + ": hiding in a hole", null, seen);
         }
+        if (cornered || inTheWay) return stand(s, seen, mates);
         return escape(s, policy, seen, unarmed + " and nowhere to hide: running");
+    }
+
+    /**
+     * Whether the two can do nothing to each other: running from it does not settle it, and the body found no way to it to
+     * fight, or must not. Waiting for it would be forever, so it is left be until something changes. One never engaged
+     * that running does get away from is run from every time.
+     */
+    private static boolean standsOff(Threat t, Situation s) {
+        boolean cornered = s.flight().run().contains(t.uuid());
+        return (cornered || s.flight().back().contains(t.uuid())) && s.outOfReach().contains(t.uuid())
+                || cornered && Profiles.neverEngaged(t.type());
+    }
+
+    /** Cornered by the nearest, or finding it in the way again: it is fought with whatever is held, whatever the health. */
+    private static GuardAction stand(Situation s, List<Threat> seen, List<Point> mates) {
+        Threat t = seen.get(0);
+        Plan plan = Tactics.cornered(t.foe(), s.inventory(), s.loyal(), s.scene().at(t.position(), mates));
+        return new GuardAction(Kind.FIGHT, (s.flight().run().contains(t.uuid()) ? "cornered by " + a(t) : a(t) + " in the way again") + ": fighting it with "
+                + (plan.weapon() == null ? "bare hands" : "the " + name(plan.weapon())), t.uuid(), plan.weapon(), null, null, null,
+                seen, plan.tactic());
     }
 
     /** By how near each is to the body or to its ward, whichever is nearer. */

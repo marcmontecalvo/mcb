@@ -318,6 +318,7 @@ public final class GuardLayer {
         List<Guard.Stocked> weapons = List.of();
         boolean loyal = Tactics.loyal(inventory);
         Set<String> fought = s.defender.foughtFoes(tick);
+        Guard.Flight flight = s.defender.flight(tick); // before what is out of reach: a bite puts the mob back in reach
         if (base != null && !Guard.threats(seen, at, s.policy, inventory, loyal, fought).isEmpty()) {
             weapons = weaponsNear(body.id(), base, s);
         }
@@ -326,12 +327,12 @@ public final class GuardLayer {
         Glides.Setup glide = glide(body, pose, inventory);
         Guard.Situation situation = new Guard.Situation(body.vitals(), at, seen, inventory, null, base, weapons, true, night,
             s.defender.canHeal(), s.defender.outOfReach(tick), loyal, scene, glide, fought, hub.ward(body.id()).orElse(null),
-            helpless(near));
+            helpless(near), flight);
         GuardAction action = Guard.decide(situation, s.policy);
         // the burrow is planned only when it is the choice, as the Python guard did: a plan per tick is wasted work
         if (action.kind() == Kind.BURROW && !s.defender.canBurrow()) {
             situation = new Guard.Situation(situation.vitals(), at, seen, inventory, null, base, weapons, false, night,
-                situation.canHeal(), situation.outOfReach(), loyal, scene, glide, fought, situation.ward(), situation.helpless());
+                situation.canHeal(), situation.outOfReach(), loyal, scene, glide, fought, situation.ward(), situation.helpless(), flight);
             action = Guard.decide(situation, s.policy);
         }
         return action;

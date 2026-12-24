@@ -26,10 +26,14 @@ final class Reflex {
         "minecraft:guardian", "minecraft:elder_guardian");
     /** How far round the body a fight looks for what to hit. */
     static final int FIGHT_RADIUS = 6;
-    /** How a fight may end and leave the walk to go on: won, broken off near a creeper or warden, too hurt, out of time. */
-    private static final Set<String> FIGHT_ENDS = Set.of("avoid", "low_health", "timeout");
+    private static final String UNREACHABLE = "unreachable";
+    /** How a fight may end and leave the walk to go on: won, broken off near a creeper or warden, too hurt, out of time, no way to the mob. */
+    private static final Set<String> FIGHT_ENDS = Set.of("avoid", "low_health", "timeout", UNREACHABLE);
     /** Fights in a row that run out of time before the walk gives up as under attack. */
     static final int FIGHT_TIMEOUTS = 2;
+
+    /** A mob the fight found no way to hit is left be for this long (5 s). */
+    static final int UNMET_TICKS = 100;
 
     private final Env env;
 
@@ -41,6 +45,8 @@ final class Reflex {
     boolean check(Walk w, Frame f) {
         if (w.phase == Walk.Phase.REFLEX || w.phase == Walk.Phase.FIGHT) return false;
         List<Map<String, Object>> threats = new ArrayList<>();
+        double health = f.body.vitals().health();
+        w.unmet.values().removeIf(u -> u.until() <= f.tick || health < u.health());
         Entity nearest = null;
         double nearestDistance = Double.POSITIVE_INFINITY;
         boolean backOff = false;
@@ -48,7 +54,7 @@ final class Reflex {
             if (!Hostiles.isHostile(e.type())) continue;
             threats.add(Map.of("type", e.type(), "position", List.of(e.x(), e.y(), e.z())));
             double d = Math.sqrt(Math.pow(e.x() - f.pose.x(), 2) + Math.pow(e.y() - f.pose.y(), 2) + Math.pow(e.z() - f.pose.z(), 2));
-            if (!RouteReflex.close(e.type(), d)) continue;
+            if (!RouteReflex.close(e.type(), d) || w.unmet.containsKey(e.uuid())) continue;
             backOff |= BACK_OFF.contains(e.type());
             if (d < nearestDistance) {
                 nearest = e;
@@ -56,7 +62,6 @@ final class Reflex {
             }
         }
         if (nearest == null || !f.pose.onGround()) return false;
-        double health = f.body.vitals().health();
         if (!backOff && health > FightOrder.DEFAULT_FLOOR) return fight(w, nearest, nearestDistance, health);
         return retreat(w, f, threats);
     }
@@ -67,6 +72,7 @@ final class Reflex {
         w.planner = null;
         w.fight = env.ports.defense().fight(new FightOrder(null, null, FightOrder.Tactic.MELEE, FIGHT_RADIUS,
             FightOrder.DEFAULT_FLOOR, FightOrder.DEFAULT_MAX_TICKS));
+        w.fightWith = nearest.uuid();
         w.phase = Walk.Phase.FIGHT;
         env.emit("reflex_fight", "type", nearest.type(), "distance", distance, "health", health);
         return true;
@@ -105,10 +111,11 @@ final class Reflex {
 
     /**
      * The fight runs in the body; when it ends the walk plans again and the next tick looks again. A fight the body
-     * refused or lost for any other reason is a fault; fights that keep running out of time mean the body cannot get
+     * refused or lost for any other reason is a fault; one that hit nothing, for want of a way to the mob or a sight of it,
+     * leaves that mob be for a while; fights that keep running out of time mean the body cannot get
      * clear.
      */
-    void fightTick(Walk w) {
+    void fightTick(Walk w, Frame f) {
         Action a = w.fight;
         if (a.status() == Action.Status.RUNNING) return;
         w.fight = null;
@@ -118,6 +125,10 @@ final class Reflex {
         if (a.status() == Action.Status.FAILED && !FIGHT_ENDS.contains(a.reason())) {
             w.refused("fight_" + a.reason());
             return;
+        }
+        boolean hitNothing = a.status() == Action.Status.DONE && kills == 0 && a.fight().map(FightReport::hits).orElse(0) == 0;
+        if (hitNothing || UNREACHABLE.equals(a.reason())) {
+            w.unmet.put(w.fightWith, new Walk.Unmet(f.tick + UNMET_TICKS, f.body.vitals().health()));
         }
         w.fightsTimedOut = a.reason().equals("timeout") ? w.fightsTimedOut + 1 : 0;
         if (w.fightsTimedOut >= FIGHT_TIMEOUTS) {

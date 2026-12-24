@@ -150,6 +150,20 @@ public final class Tactics {
         return new Plan(null, tac(Style.MELEE, false, false));
     }
 
+    /**
+     * The tactic for a foe the body cannot get away from: the guard's own when a held weapon suits it, else the best melee
+     * weapon, tool or bare hands, whichever is the first held.
+     */
+    public static Plan cornered(Foe foe, Inventory inventory, boolean loyal, Scene scene) {
+        Plan plan = tactic(foe, inventory, loyal, scene);
+        if (!plan.avoids()) return plan;
+        Plan melee = step(Step.MELEE, Kit.of(inventory, foe), scene);
+        if (melee != null) return melee;
+        Profile profile = Profiles.of(foe.type());
+        Style style = profile.steps().contains(Step.HIT_AND_BACK) ? Style.HIT_AND_BACK : Style.MELEE;
+        return new Plan(Weapons.improvised(inventory), new Tactic(style, false, false, 0, 0, null, profile.noGaze()));
+    }
+
     /** The tactic for a target that keeps out of melee, or empty when nothing held can reach it (no bow with arrows, no Loyalty trident). */
     public static Optional<Plan> rangedTactic(String target, Inventory inventory, boolean loyal) {
         return rangedTactic(Foe.of(target), inventory, loyal);
