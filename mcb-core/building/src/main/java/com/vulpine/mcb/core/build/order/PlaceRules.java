@@ -44,6 +44,8 @@ public final class PlaceRules {
 
     // One plan's working values, by row, column, zone or cost; kept only so as not to be allocated each time.
     private final boolean[] ready, glazingHeld, sealed;
+    /** The rows that close a basin from above, each with the template index of the fluid under it. */
+    private final int[][] lids;
     private final boolean[] shortCost, zoneStructure, zoneReady;
     private final int[] belowTodo, shortBelow, zoneLow;
     private Set<Cell> sealedCells = Set.of();
@@ -73,6 +75,7 @@ public final class PlaceRules {
         hold = new GivenUpRows(board, table, rows);
         ready = new boolean[table.size];
         glazingHeld = new boolean[table.size];
+        lids = lids();
         sealed = new boolean[table.size];
         shortCost = new boolean[table.costs.size()];
         zoneStructure = new boolean[table.zones.length];
@@ -269,8 +272,10 @@ public final class PlaceRules {
     /**
      * Glazing goes in after the details round it: low panes went in first and flower pots, out of sight behind
      * them, were reached by way of a tree (run 20261120T141244368734Z). Only a detail ready now holds a pane.
+     * And whatever closes a basin from above goes in once that is full, or nobody gets a bucket to it any more.
      */
     private void markGlazing() {
+        for (int[] lid : lids) glazingHeld[lid[0]] = false;
         for (int p = 0; p < table.panes.length; p++) {
             boolean held = false;
             if (rows.present[table.panes[p]]) {
@@ -283,6 +288,14 @@ public final class PlaceRules {
             }
             glazingHeld[table.panes[p]] = held;
         }
+        for (int[] lid : lids) glazingHeld[lid[0]] |= rows.present[lid[0]] && board.verdictAt(lid[1]) == Verdict.POUR;
+    }
+
+    private int[][] lids() {
+        return table.pours.beforeTheirLids().stream().mapToObj(i -> {
+            int above = board.index(board.cell(i).offset(0, 1, 0));
+            return new int[] {above < 0 ? -1 : table.rowOf[above], i};
+        }).filter(lid -> lid[0] >= 0).toArray(int[][]::new);
     }
 
     private Set<Zone> structureZones() {

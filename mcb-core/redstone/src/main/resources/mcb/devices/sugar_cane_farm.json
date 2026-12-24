@@ -21,9 +21,9 @@
     [".....", "ggggg", "g...g", "gooog", ".***."],
     [".....", ".....", "ggggg", ".....", "....."]
   ],
-  "parts": {"chest": [0, 0, 2], "piston": [2, 3, 3], "cane_1": [1, 2, 2], "cane_2": [2, 2, 2], "cane_3": [3, 2, 2]},
+  "parts": {"chest": [0, 0, 2], "piston": [2, 3, 3], "plant_1": [1, 2, 2], "plant_2": [2, 2, 2], "plant_3": [3, 2, 2]},
   "trial": [
-    {"say": "the cane stands by its water", "ticks": 40, "expect": [{"part": "cane_1", "stays": "minecraft:sugar_cane"}, {"part": "cane_3", "stays": "minecraft:sugar_cane"}]},
+    {"say": "the cane stands by its water", "ticks": 40, "expect": [{"part": "plant_1", "stays": "minecraft:sugar_cane"}, {"part": "plant_3", "stays": "minecraft:sugar_cane"}]},
     {"say": "grown, it is cut and lands in the chest", "slow": true, "settle": 120, "ticks": 120000, "expect": [
       {"part": "piston", "shows": "extended", "turns": [2, 100000]}, {"part": "chest", "holds_least": {"minecraft:sugar_cane": 2}}]}
   ]

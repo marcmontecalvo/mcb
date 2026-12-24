@@ -1,0 +1,29 @@
+{
+  "title": "Kelp farm",
+  "about": "It cuts and stores the kelp by itself. An observer looks at the top of each water column; when a plant gets there, the pistons cut every one above its first piece. Kelp floats, so what is cut comes up, and the water that spills over the edge at the top carries it onto the hoppers. Only the top is poured: a piston takes the water out of the cell it moves into, and what falls from above comes back by itself.",
+  "key": {
+    "#": "minecraft:smooth_stone",
+    "g": "minecraft:glass",
+    "d": "minecraft:dirt",
+    "S": "minecraft:chest[facing=west,type=single,waterlogged=false]",
+    "h": "minecraft:hopper[enabled=true,facing=west]",
+    "w": "minecraft:water[level=0]",
+    "f": "minecraft:water[level=8]",
+    "k": "minecraft:kelp[age=0]",
+    "p": "minecraft:piston[extended=false,facing=north]",
+    "o": "minecraft:observer[facing=north,powered=false]",
+    "*": "minecraft:redstone_wire"
+  },
+  "layers": [
+    ["#####", "#####", "#ddd#", "#####", "....."],
+    [".....", "#####", "#kkk#", "#####", "....."],
+    [".....", "Shhh#", "#fff#", "#ppp#", ".###."],
+    ["ggggg", "g...g", "gwwwg", "gooog", ".***."]
+  ],
+  "parts": {"chest": [0, 2, 1], "piston": [2, 2, 3], "spill": [2, 3, 1], "plant_1": [1, 1, 2], "plant_2": [2, 1, 2], "plant_3": [3, 1, 2]},
+  "trial": [
+    {"say": "the water runs onto the hoppers", "settle": 40, "ticks": 80, "expect": [{"part": "spill", "stays": "minecraft:water"}]},
+    {"say": "grown, it is cut and lands in the chest", "slow": true, "settle": 160, "ticks": 120000, "expect": [
+      {"part": "piston", "shows": "extended", "turns": [2, 100000]}, {"part": "chest", "holds_least": {"minecraft:kelp": 2}}]}
+  ]
+}

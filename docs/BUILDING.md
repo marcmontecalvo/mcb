@@ -88,7 +88,7 @@ per item.
 ## Water and lava
 
 Cells that hold a fluid and touch each other are one basin. It is poured once its floor and walls stand,
-bottom layer first. A waterlogged block is placed dry and then poured into, and counts as done only when
+bottom layer first. A basin that the build closes in on every side is full before its lid goes on. A waterlogged block is placed dry and then poured into, and counts as done only when
 its water is in.
 
 Two water buckets are enough for any amount of water when the template has a cell with two water

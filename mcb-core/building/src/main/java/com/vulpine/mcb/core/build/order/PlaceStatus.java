@@ -14,7 +14,7 @@ public enum PlaceStatus {
      * ({@link PlaceCell#pendingBelow()}), so a body on the roof finishes the roof (run 20261117T130121185147Z).
      */
     ABOVE_LAYER,
-    /** Glass waiting for a ready detail beside it (run 20261120T141244368734Z). */
+    /** Glass waiting for a ready detail beside it (run 20261120T141244368734Z), or a lid for the water or lava under it. */
     GLAZING_HELD,
     /** A structure cell lower in the column is short of its item (run 20261121T154048852669Z). */
     SHORT_BELOW,
