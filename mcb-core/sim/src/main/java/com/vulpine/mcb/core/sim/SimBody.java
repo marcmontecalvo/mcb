@@ -584,6 +584,7 @@ public final class SimBody implements Body {
         if (half != null && BlockState.name(state).equals(BlockState.name(world.state(half)))) world.set(half, BlockState.AIR);
         if (creative) { // creative breaking drops nothing and wears nothing
             world.set(cell, BlockState.AIR);
+            world.unhang(cell);
             return "";
         }
         var drop = PackLoot.block(state, tool, world.blocks(), world.lootRandom());

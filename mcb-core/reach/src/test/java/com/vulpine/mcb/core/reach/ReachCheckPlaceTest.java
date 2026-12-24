@@ -455,6 +455,27 @@ class ReachCheckPlaceTest {
         assertEquals("state_unreachable", place(w, high, "minecraft:oak_wall_hanging_sign[facing=north,waterlogged=false]").reason());
     }
 
+    /** WallBannerBlock asks isSolid, which every sign is, and its narrow side takes the click. */
+    @Test
+    void aBannerHangsOnTheSideOfAWallSign() {
+        Cell high = new Cell(0, 65, 2);
+        var w = flat().set(new Cell(1, 65, 3), "minecraft:stone").set(new Cell(1, 65, 2), "minecraft:oak_wall_sign[facing=north,waterlogged=false]");
+        var click = place(w, high, "minecraft:purple_wall_banner[facing=west]").click();
+        assertEquals(new Cell(1, 65, 2), click.source());
+        assertTrue(click.sneak());
+    }
+
+    /** The body asks this rule too: some of these have no menu to give and take the click all the same. */
+    @Test
+    void aChestTakesAPlainClickWhateverStandsOnIt() {
+        for (String block : List.of("ender_chest[facing=east]", "chest[type=left]", "trapped_chest", "note_block", "comparator", "red_bed", "candle_cake", "oak_fence_gate")) {
+            assertTrue(ClickRules.answers("minecraft:" + block), block);
+        }
+        for (String block : List.of("stone", "polished_deepslate_slab[type=double]", "redstone_wire", "observer", "bedrock")) {
+            assertFalse(ClickRules.answers("minecraft:" + block), block);
+        }
+    }
+
     /** On the side of a block the item makes a wall sign (StandingAndWallBlockItem): one on chains is clicked from below. */
     @Test
     void aSignOnChainsBesideAWallIsClickedOnTheBlockAboveIt() {

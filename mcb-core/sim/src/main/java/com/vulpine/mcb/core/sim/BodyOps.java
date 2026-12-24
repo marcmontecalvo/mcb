@@ -590,7 +590,7 @@ final class BodyOps {
         for (int[] f : FACES) {
             Cell n = c.offset(f[0], f[1], f[2]);
             String s = sim.world().state(n);
-            if (s != null && !Blocks.isFluid(BlockState.name(s)) && !sim.rules().passable(sim.world(), n)) return true;
+            if (s != null && (BlockState.name(s).endsWith("_sign") || !Blocks.isFluid(BlockState.name(s)) && !sim.rules().passable(sim.world(), n))) return true;
         }
         return false;
     }

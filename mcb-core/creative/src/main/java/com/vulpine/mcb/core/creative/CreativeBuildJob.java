@@ -931,18 +931,28 @@ public final class CreativeBuildJob implements Job {
         }
     }
 
-    /** Gives up what hangs on or stands on a block that has failed itself: one after the other they would each take a turn of the whole crew. */
+    /**
+     * Gives up what hangs on or stands on a block that has failed itself: one after the other they would each take a turn of the whole crew.
+     * Ground that the plan leaves out and that is not there, over a cave, is filled in first.
+     */
     private boolean dropUnheld() {
+        List<Cell> floors = new ArrayList<>();
         List<Cell> unheld = pending.cells().stream().filter(cell -> {
             if (!"no_support".equals(waitsFor(cell))) {
                 return false;
             }
             BlockTable.Support support = table.support(todo(cell).what());
             Cell on = support == null || support.cell(cell) == null ? cell.offset(0, -1, 0) : support.cell(cell);
+            if (!targets.containsKey(on) && !failed.containsKey(on) && !pending.containsKey(on) && table.replaceable(String.valueOf(view.state(on)))) {
+                floors.add(on);
+                return false;
+            }
             return failed.containsKey(on) || !pending.containsKey(on);
         }).toList();
+        floors.forEach(on -> restore.put(on, Detour.FILLER));
+        dirty.addAll(floors);
         unheld.forEach(cell -> giveUp(cell, "no_support"));
-        return !unheld.isEmpty();
+        return !unheld.isEmpty() || !floors.isEmpty();
     }
 
     /** Its own piece of the next few layers, then what others have left of them, then the layers after those. */

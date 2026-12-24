@@ -70,9 +70,10 @@ final class Attach {
 
     /**
      * {@code BlockState.isSolid} (legacySolid): the collision shape's bounds average at least
-     * 0.7291666 across the three axes, or reach a full block high.
+     * 0.7291666 across the three axes, or reach a full block high. A sign is by its own word.
      */
     private static boolean legacySolid(BlockShapes shapes, String state) {
+        if (ClickRules.isSign(state)) return true;
         var boxes = shapes.collision(state);
         if (boxes.isEmpty()) return false;
         double[] lo = {1, 1, 1}, hi = {0, 0, 0};

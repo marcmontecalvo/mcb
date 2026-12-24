@@ -213,4 +213,41 @@ class TendedBuildTest {
         }
         build();
     }
+
+    /** Seen live: hung on filler in the sign's place, the banner fell with the filler, for good. */
+    @Test
+    void aBannerOnTheSideOfASignStays() {
+        want(3, 1, 3, "stone");
+        want(3, 2, 3, "stone");
+        want(3, 2, 2, "spruce_wall_sign[facing=north,waterlogged=false]");
+        want(2, 2, 2, "purple_wall_banner[facing=west]");
+        build();
+    }
+
+    /** A plan leaves out the ground it stands on; where that is a cave, what needs it gets a floor. */
+    @Test
+    void aTorchOverAHoleInTheGroundGetsAFloor() {
+        world.set(new Cell(2, 0, 2), "minecraft:air");
+        want(2, 1, 2, "torch");
+        want(4, 1, 2, "stone");
+        build();
+        assertEquals("minecraft:dirt", world.state(new Cell(2, 0, 2)));
+    }
+
+    /** A column of water between four signs: a bucket is emptied against a sign like against a wall. */
+    @Test
+    void signsHoldWaterInAndAreClickedToPourIt() {
+        String[] facing = {"east", "west", "north", "south"};
+        for (int y = 1; y <= 4; y++) {
+            for (int[] corner : new int[][] {{1, 1}, {1, 3}, {3, 1}, {3, 3}}) {
+                want(corner[0], y, corner[1], "stone");
+            }
+            int[][] sides = {{2, 1}, {2, 3}, {1, 2}, {3, 2}};
+            for (int i = 0; i < 4; i++) {
+                want(sides[i][0], y, sides[i][1], "spruce_wall_sign[facing=" + facing[i] + ",waterlogged=false]");
+            }
+            want(2, y, 2, "water[level=0]");
+        }
+        build();
+    }
 }

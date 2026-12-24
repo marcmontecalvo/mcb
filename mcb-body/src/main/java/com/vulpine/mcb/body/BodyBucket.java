@@ -114,7 +114,7 @@ final class BodyBucket {
         for (Direction d : Direction.values()) {
             BlockPos n = pos.relative(d);
             var state = level.getBlockState(n);
-            if (state.canBeReplaced() || state.getCollisionShape(level, n).isEmpty()) continue;
+            if (!BodyBuild.clickable(level, n, state)) continue;
             any = true;
             for (var hit : BodyBuild.hits(player, n, List.of(d.getOpposite()), true, stats)) out.add(hit.getLocation());
         }

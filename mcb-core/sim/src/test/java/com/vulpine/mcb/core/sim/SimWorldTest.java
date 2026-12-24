@@ -385,4 +385,16 @@ class SimWorldTest {
         assertEquals("minecraft:stone", w.state(new Cell(0, 5, 0)));
         assertNull(w.state(new Cell(0, 6, 0)));
     }
+
+    @Test
+    void whatHangsOnABlockGoesWithIt() {
+        SimWorld w = new SimWorld();
+        Cell wall = new Cell(1, 5, 0), sign = new Cell(1, 5, -1), banner = new Cell(0, 5, -1), beside = new Cell(1, 5, 1);
+        w.set(wall, "minecraft:stone").set(sign, "minecraft:oak_wall_sign[facing=north]").set(banner, "minecraft:red_wall_banner[facing=west]").set(beside, "minecraft:stone");
+        w.set(wall, "minecraft:air");
+        w.unhang(wall);
+        assertEquals("minecraft:air", w.state(sign));
+        assertEquals("minecraft:air", w.state(banner));
+        assertEquals("minecraft:stone", w.state(beside));
+    }
 }

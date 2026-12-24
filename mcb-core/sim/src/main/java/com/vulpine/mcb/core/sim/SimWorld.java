@@ -18,6 +18,7 @@ import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
 import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.ShapeTable;
 import com.vulpine.mcb.core.sim.physics.PhysicsWorld;
 import java.util.ArrayList;
@@ -236,6 +237,21 @@ public final class SimWorld implements WorldView, WorldFeed {
         scaffolds.changed(c, was, now);
         for (WorldChanges l : List.copyOf(listeners)) l.onChange(c, was, now);
         return this;
+    }
+
+    /**
+     * What hung or stood on a block that a creative body has taken out goes with it (canSurvive, asked when a neighbour
+     * changes). {@link #set} leaves it, as a world is laid out in any order; so does a survival body's break so far.
+     */
+    void unhang(Cell gone) {
+        for (Face face : Face.values()) {
+            Cell next = face.step(gone);
+            String there = cells.get(next);
+            if (there != null && gone.equals(blocks().support(there).cell(next))) {
+                set(next, BlockState.AIR);
+                unhang(next);
+            }
+        }
     }
 
     /** A block that holds items and is taken out of the world drops them (a shulker box takes them along). */
