@@ -685,7 +685,7 @@ class DefenderTest {
                 action(Kind.SHELTER, null, new Point(20, 64, 0)))) {
             rebuild();
             step(walk, 20);
-            assertEquals(new Guard.Flight(java.util.Set.of("z1"), java.util.Set.of()), defender.flight(now), walk.kind().name());
+            assertEquals(new Guard.Flight(java.util.Set.of("z1"), java.util.Set.of(), java.util.Set.of()), defender.flight(now), walk.kind().name());
         }
     }
 
@@ -695,5 +695,28 @@ class DefenderTest {
         step(fight(), 1);
         FightOrder order = (FightOrder) body.calls().getLast().args().getFirst();
         assertEquals(0, order.floor());
+    }
+
+    /** Live (20261224T031048833339Z): a stopped escape said nothing about the way out, yet the bot took itself for cornered. */
+    @Test
+    void aRunOrAWalkThatWasStoppedProvesNothing() {
+        zombieAt(5.5);
+        body.onCall(call -> call.handle().fail("cancelled:check", ""));
+        step(action(Kind.ESCAPE, null, null), 5);
+        step(action(Kind.REGROUP, null, new Point(20, 64, 0)), 20);
+        assertEquals(Guard.Flight.NONE, defender.flight(now));
+    }
+
+    @Test
+    void aMobGotAwayFromTwiceIsInTheWay() {
+        body.onCall(settle("escape", h -> h.done("", new EscapeReport("clear", 60, 0, 14, null, 20))));
+        for (int i = 0; i < 3; i++) step(action(Kind.ESCAPE, null, null), 5); // one chase, however many runs
+        defender.forgetDefence();
+        defender.forgetDefence();
+        assertEquals(java.util.Set.of(), defender.flight(now).back());
+        step(action(Kind.ESCAPE, null, null), 5);
+        defender.forgetDefence();
+        assertEquals(java.util.Set.of("z1"), defender.flight(now).back());
+        assertEquals(java.util.Set.of(), defender.flight(now + Defender.GETAWAY_TICKS + 5).back());
     }
 }

@@ -56,6 +56,10 @@ public final class Defender {
     public static final long FOUGHT_TICKS = 600;
     /** A threat the body could not get away from is not run from again here for this long (30 s). */
     public static final long CORNERED_TICKS = 600;
+    /** A mob the body got away from this many times, and met again, stands in its job's way. */
+    public static final int GETAWAYS = 2;
+    /** A getaway is remembered for this long (60 s). */
+    public static final long GETAWAY_TICKS = 1200;
     /** A body this far from where it was cornered stands on new ground, with new ways out. */
     public static final double CORNER_SIZE = 4.0;
     /** Getting away gains at least this many blocks on the threat. */
@@ -104,6 +108,13 @@ public final class Defender {
     private record Corner(Point at, double health, long until) {
     }
 
+    /** The defences that ended with the body away from a threat. */
+    private record Getaway(int times, long until) {
+    }
+
+    private final Map<String, Getaway> gotAway = new LinkedHashMap<>();
+    /** The threats run or walked from in this defence. */
+    private final Set<String> fled = new LinkedHashSet<>();
     private final Map<String, Corner> walkedInVain = new LinkedHashMap<>();
     private final Map<String, Corner> ranInVain = new LinkedHashMap<>();
     private final Set<Cell> spentChests = new LinkedHashSet<>();
@@ -126,6 +137,8 @@ public final class Defender {
     private Burrow.Plan plan;
     private Cell burrowAt;
     private long holdAt;
+    /** The latest tick seen. */
+    private long last;
 
     public Defender(Body body, ItemFacts facts, Burrow.Knowledge knowledge, Around around) {
         this.body = Objects.requireNonNull(body, "body");
@@ -156,8 +169,13 @@ public final class Defender {
     public Guard.Flight flight(long now) {
         prune(walkedInVain, now);
         prune(ranInVain, now);
-        return walkedInVain.isEmpty() && ranInVain.isEmpty() ? Guard.Flight.NONE
-                : new Guard.Flight(walkedInVain.keySet(), ranInVain.keySet());
+        gotAway.values().removeIf(g -> g.until() <= now);
+        Set<String> back = new LinkedHashSet<>();
+        gotAway.forEach((uuid, g) -> {
+            if (g.times() >= GETAWAYS) back.add(uuid);
+        });
+        return walkedInVain.isEmpty() && ranInVain.isEmpty() && back.isEmpty() ? Guard.Flight.NONE
+                : new Guard.Flight(walkedInVain.keySet(), ranInVain.keySet(), back);
     }
 
     private void prune(Map<String, Corner> corners, long now) {
@@ -196,10 +214,14 @@ public final class Defender {
         return burrowFailed;
     }
 
-    /** This defence is over: what failed may work next time. */
+    /** This defence is over: what failed may work next time, and what was run from counts as got away from. */
     public void forgetDefence() {
         spentChests.clear();
         burrowFailed = null;
+        for (String uuid : fled) {
+            gotAway.merge(uuid, new Getaway(1, last + GETAWAY_TICKS), (was, one) -> new Getaway(was.times() + 1, one.until()));
+        }
+        fled.clear();
     }
 
     /** A step is running (or finished and not yet read). */
@@ -237,6 +259,7 @@ public final class Defender {
     public void start(GuardAction next, long now) {
         if (next.kind() == GuardAction.Kind.NONE) throw new IllegalArgumentException("no action to defend with");
         cancel();
+        last = now;
         action = next;
         outcome = new LinkedHashMap<>();
         outcome.put("action", next.kind().name().toLowerCase());
@@ -252,6 +275,7 @@ public final class Defender {
 
     /** Advances the step: null while it runs, else its outcome (once). */
     public Map<String, Object> tick(long now) {
+        last = now;
         if (ready != null) {
             Map<String, Object> out = ready;
             ready = null;
@@ -364,7 +388,7 @@ public final class Defender {
                     boolean ok = Boolean.TRUE.equals(outcome.get("ok"));
                     pending = null;
                     if (ok || !"cornered".equals(reason)) {
-                        if (!"clear".equals(outcome.get("end"))) judge(ranInVain, now);
+                        if (ok && !"clear".equals(outcome.get("end"))) judge(ranInVain, now);
                         return finish();
                     }
                     flee(now); // the route planner sees past what the escape scan could not
@@ -383,9 +407,10 @@ public final class Defender {
                 case WALK -> {
                     if (!pending.status().terminal()) return null;
                     boolean arrived = pending.status() == Action.Status.DONE;
+                    boolean stopped = stopped(pending);
                     pending = null;
                     if (arrived) return finish();
-                    judge(walkedInVain, now);
+                    if (!stopped) judge(walkedInVain, now);
                     rest(now);
                 }
                 case ARM_WALK -> {
@@ -491,6 +516,9 @@ public final class Defender {
     // --- the action's own work -----------------------------------------------------------
 
     private void act(long now) {
+        if (action.kind() == GuardAction.Kind.ESCAPE || action.kind() == GuardAction.Kind.WALK_AWAY) {
+            for (Guard.Threat t : action.threats()) fled.add(t.uuid());
+        }
         switch (action.kind()) {
             case FIGHT -> startFight(now);
             case ESCAPE -> {
@@ -649,8 +677,8 @@ public final class Defender {
         pending = body.goTo(goal, WALK);
         stage = Stage.WALK;
         if (pending.status() == Action.Status.FAILED) {
+            if (!stopped(pending)) judge(walkedInVain, now);
             pending = null;
-            judge(walkedInVain, now);
             rest(now);
         }
     }
@@ -688,6 +716,11 @@ public final class Defender {
         plan = planned.plan();
         task = Burrow.digIn(body, plan);
         stage = Stage.DIG_IN;
+    }
+
+    /** Broken off from outside, which says nothing about the way. */
+    private static boolean stopped(Action done) {
+        return done.reason() != null && done.reason().startsWith("cancelled");
     }
 
     private Point here() {

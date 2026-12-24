@@ -78,6 +78,39 @@ class NavigatorDefenseTest {
         assertEquals(1, rig.count("reflex_retreat"));
     }
 
+    /**
+     * Live (20261224T031542189477Z): a cave spider behind iron bars, 2.2 blocks off. The fight saw nothing to hit and was over
+     * in a tick, and the walk began the next, 205 times, and never took a step.
+     */
+    @Test
+    void aMobTheFightDoesNotGetToDoesNotHoldTheWalkUp() {
+        for (String how : new String[] {"nothing to hit", "unreachable"}) {
+            NavRig rig = rig();
+            rig.entities.add(mob("cave_spider", 2.5));
+            GoToAction walk = rig.goTo(NavRig.standOn(-4, 64, 0));
+            rig.tick();
+            if (how.equals("unreachable")) rig.defense.fighting.fail("unreachable", "");
+            else rig.defense.fighting.done("clear", new FightReport(0, false, null));
+            for (int i = 0; i < 10; i++) rig.tick();
+            assertEquals(1, rig.defense.orders.size(), how);
+            assertTrue(walk.status() == Action.Status.DONE || !rig.motor.routes.isEmpty(), "it walks on: " + how);
+        }
+    }
+
+    @Test
+    void aMobLeftBeIsFoughtOnceItBites() {
+        NavRig rig = rig();
+        rig.entities.add(mob("cave_spider", 2.5));
+        rig.goTo(NavRig.standOn(12, 64, 0));
+        rig.tick();
+        rig.defense.fighting.done("clear", new FightReport(0, false, null));
+        rig.tick();
+        rig.setHealth(17);
+        rig.tick();
+        rig.tick();
+        assertEquals(2, rig.defense.orders.size());
+    }
+
     @Test
     void aFightBrokenOffHurtLeavesTheWalkToBackAway() {
         NavRig rig = rig();

@@ -84,13 +84,15 @@ public final class Guard {
      *
      * @param walk uuids no calm walk (away, to an ally, home) got farther from
      * @param run uuids a sprint got no farther from: the body is cornered by them
+     * @param back uuids got away from before, and met again each time the job went on: they stand in its way
      */
-    public record Flight(Set<String> walk, Set<String> run) {
-        public static final Flight NONE = new Flight(Set.of(), Set.of());
+    public record Flight(Set<String> walk, Set<String> run, Set<String> back) {
+        public static final Flight NONE = new Flight(Set.of(), Set.of(), Set.of());
 
         public Flight {
             walk = Set.copyOf(walk);
             run = Set.copyOf(run);
+            back = Set.copyOf(back);
         }
     }
 
@@ -275,6 +277,7 @@ public final class Guard {
         // where getting away from the nearest has not worked, the next thing is tried
         boolean noWalk = !seen.isEmpty() && s.flight().walk().contains(seen.get(0).uuid());
         boolean cornered = !seen.isEmpty() && s.flight().run().contains(seen.get(0).uuid());
+        boolean inTheWay = !seen.isEmpty() && s.flight().back().contains(seen.get(0).uuid());
 
         if (low) {
             String hurt = "hurt, " + near;
@@ -349,7 +352,7 @@ public final class Guard {
         if (ally != null && !noWalk) return GuardAction.of(Kind.REGROUP, unarmed + ": staying with " + ally.name(), ally.position(), seen);
         if (base != null && !noWalk) return GuardAction.of(Kind.SHELTER, unarmed + ": going home", base, seen);
         boolean pressed = pressed(s, seen);
-        if (cornered && !(s.night() && s.canBurrow())) return stand(s, seen, mates);
+        if ((cornered || inTheWay) && !(s.night() && s.canBurrow())) return stand(s, seen, mates);
         if (!s.night()) {
             if (pressed || noWalk) return escape(s, policy, seen, unarmed + ": running");
             return GuardAction.of(Kind.WALK_AWAY, unarmed + ": walking away", null, seen);
@@ -357,23 +360,26 @@ public final class Guard {
         if (s.canBurrow() && fuse == null && !(seen.get(0).type().equals(CREEPER) && pressed)) {
             return GuardAction.of(Kind.BURROW, unarmed + ": hiding in a hole", null, seen);
         }
-        if (cornered) return stand(s, seen, mates);
+        if (cornered || inTheWay) return stand(s, seen, mates);
         return escape(s, policy, seen, unarmed + " and nowhere to hide: running");
     }
 
     /**
-     * Whether the two can do nothing to each other: the body got no farther from it by running, and either found no way to
-     * it to fight or must not. Waiting for it would be forever, so it is left be until something changes.
+     * Whether the two can do nothing to each other: running from it does not settle it, and the body found no way to it to
+     * fight, or must not. Waiting for it would be forever, so it is left be until something changes. One never engaged
+     * that running does get away from is run from every time.
      */
     private static boolean standsOff(Threat t, Situation s) {
-        return s.flight().run().contains(t.uuid()) && (s.outOfReach().contains(t.uuid()) || Profiles.neverEngaged(t.type()));
+        boolean cornered = s.flight().run().contains(t.uuid());
+        return (cornered || s.flight().back().contains(t.uuid())) && s.outOfReach().contains(t.uuid())
+                || cornered && Profiles.neverEngaged(t.type());
     }
 
-    /** Cornered by the nearest: it is fought with whatever is held, whatever the health. */
+    /** Cornered by the nearest, or finding it in the way again: it is fought with whatever is held, whatever the health. */
     private static GuardAction stand(Situation s, List<Threat> seen, List<Point> mates) {
         Threat t = seen.get(0);
         Plan plan = Tactics.cornered(t.foe(), s.inventory(), s.loyal(), s.scene().at(t.position(), mates));
-        return new GuardAction(Kind.FIGHT, "cornered by " + a(t) + ": fighting it with "
+        return new GuardAction(Kind.FIGHT, (s.flight().run().contains(t.uuid()) ? "cornered by " + a(t) : a(t) + " in the way again") + ": fighting it with "
                 + (plan.weapon() == null ? "bare hands" : "the " + name(plan.weapon())), t.uuid(), plan.weapon(), null, null, null,
                 seen, plan.tactic());
     }

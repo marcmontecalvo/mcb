@@ -411,8 +411,7 @@ class Check:
         self.record("a follower leaves what is far from it", not self.killed(5), "")
 
     def tunnel(self, *extra):
-        """The bot, a pickaxe its only arm, in the dead end of a stone tunnel with a cave spider 4.5 blocks off that never
-        moves until hit."""
+        """The bot, a pickaxe its only arm, in the dead end of a stone tunnel."""
         stone = [[x, y, z] for x in range(-1, 9) for y in (0, 1) for z in (-1, 1)]
         stone += [[x, 2, 0] for x in range(-1, 9)] + [[-1, 0, 0], [-1, 1, 0]]
         first = self.bridges["first"]
@@ -423,13 +422,16 @@ class Check:
             + list(extra),
         )
         kit(first, inventory=[{"item": "minecraft:iron_pickaxe", "count": 1}])
+        first.ticks(5)
+
+    def spider(self):
+        """Comes once the job runs: a body that already defends itself is not free for a new one."""
         kit(
-            first,
+            self.bridges["first"],
             summon=[
                 {"entity": "minecraft:cave_spider", "offset": [5, 0, 0], "awake": False}
             ],
         )
-        first.ticks(5)
 
     def defended(self) -> list:
         """What this job's self-defence did, step by step."""
@@ -443,6 +445,7 @@ class Check:
         """Issue 147: it stood there for good, running on the spot."""
         self.tunnel()
         self.go("first", 12)
+        self.spider()
         end, steps = self.ended(), self.defended()
         self.record(
             "an unarmed bot in a dead end fights its way out with its pickaxe",
@@ -451,15 +454,14 @@ class Check:
         )
 
     def cornered_apart(self):
-        """The spider is behind bars: neither reaches the other, and the walk is on the bot's side."""
+        """The spider is behind bars: neither reaches the other, and the bot has to dig its way past."""
         bars = [{"state": "minecraft:iron_bars", "offset": [4, y, 0]} for y in (0, 1)]
         self.tunnel(*bars)
-        self.start(
-            "goto", ["first"], target={"pos": at(self.origin, 2, 0, 0)}, radius=1
-        )
+        self.go("first", 12)
+        self.spider()
         end, steps = self.ended(), self.defended()
         self.record(
-            "a spider that cannot be reached does not hold the job up",
+            "a spider behind bars does not hold the job up",
             end["status"] == "DONE" and len(steps) > 0,
             [end["status"], steps],
         )

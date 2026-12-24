@@ -109,8 +109,9 @@ class GuardTest {
         Sit fought(String... v) { fought = Set.of(v); return this; }
         Sit loyal(boolean v) { loyal = v; return this; }
         Sit helpless(String... v) { helpless = Set.of(v); return this; }
-        Sit walked(String... v) { flight = new Guard.Flight(Set.of(v), flight.run()); return this; }
-        Sit ran(String... v) { flight = new Guard.Flight(flight.walk(), Set.of(v)); return this; }
+        Sit walked(String... v) { flight = new Guard.Flight(Set.of(v), flight.run(), flight.back()); return this; }
+        Sit ran(String... v) { flight = new Guard.Flight(flight.walk(), Set.of(v), flight.back()); return this; }
+        Sit back(String... v) { flight = new Guard.Flight(flight.walk(), flight.run(), Set.of(v)); return this; }
 
         Situation build() {
             return new Situation(new Vitals(health, 20, 20, 5), HERE, seen, inventory, "MCBot", base, weapons, canBurrow, night,
@@ -856,6 +857,17 @@ class GuardTest {
         assertEquals(Kind.SHELTER, sit().seen(far).base(BASE).decide().kind());
         assertEquals(Kind.ESCAPE, sit().canBurrow(false).seen(far).base(BASE).walked("z").decide().kind());
         assertEquals(Kind.ESCAPE, sit().canBurrow(false).health(4).seen(far).base(BASE).walked("z").decide().kind());
+    }
+
+    /** Live (20261224T031254758428Z): it dug itself out, walked back to its job and ran from the same spider, for good. */
+    @Test
+    void aMobThatIsInTheWayAgainIsFoughtNotRunFromForEver() {
+        Sit met = sit().night(false).inventory(kit("iron_pickaxe")).seen(spider()).back("s");
+        assertEquals(Kind.FIGHT, met.decide().kind());
+        assertEquals("a cave spider in the way again: fighting it with the iron pickaxe", met.decide().reason());
+        assertEquals(Kind.NONE, met.outOfReach("s").decide().kind());
+        assertEquals(Kind.ESCAPE, sit().night(false).canHeal(false).health(4).seen(spider()).back("s").decide().kind(), "hurt, it still runs");
+        assertEquals(Kind.ESCAPE, sit().seen(mob("warden", 8.5, "w")).back("w").decide().kind(), "and always from a warden");
     }
 
     @Test

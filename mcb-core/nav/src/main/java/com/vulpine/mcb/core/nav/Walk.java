@@ -167,6 +167,14 @@ final class Walk {
     // Fighting back: the body's fight in progress, and how many fights in a row ran out of time.
     Action fight;
     int fightsTimedOut;
+    /** The mob that started the fight in progress. */
+    String fightWith;
+    /** Mobs a fight did not get to, by uuid: left be for a while, so that they do not hold the walk up. */
+    final Map<String, Unmet> unmet = new java.util.HashMap<>();
+
+    /** Until when a mob is left be, and the health below which it is not: it bites after all. */
+    record Unmet(long until, double health) {
+    }
 
     // Counters and the last words, for the outcome.
     int plans, replans;
