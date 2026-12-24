@@ -11,7 +11,8 @@ it should. They do not invent circuits (DECISIONS "Redstone is tested in the rea
 | `button_dispenser` | One press of the button, one loaf of bread | yes | creative and survival, December 24 |
 | `iron_door` | An iron door with a button on each side, which shuts itself | yes | creative and survival, December 24 |
 | `piston_door` | A lever shuts and opens a doorway two by two | yes | creative and survival, December 24 |
-| `item_sorter` | Iron ingots go into one chest, everything else into another | yes | creative and survival, December 24 |
+| `item_sorter` | One item of your choice (`item`, iron ingots unless told otherwise) goes into one chest, everything else into another | yes | creative and survival, December 24 |
+| `sorting_system` | Three items (`first`, `second`, `third`) each into their own chest, everything else into the last | yes | |
 
 ## A drawing
 
@@ -21,6 +22,8 @@ One file per device, `mcb-core/redstone/src/main/resources/mcb/devices/<id>.json
   leaves what is there. **It is drawn switched off**, so that nothing runs while it is built.
 - `parts`: the cells that have a name.
 - `holds`: what is in a part's slots.
+- `with`: the items it can be made for, and those it is drawn with; the drawing writes `$name` for them. Each has to stack to 64, since a
+  sorter counts on how full its hopper is.
 - `trial`: the steps that show it works. A step uses a switch (`use`), fills a chest (`put`) or only watches, for so many `ticks`, and says what it expects of
   the parts: that a value `stays` (after `settle` ticks), `ends` as something, `turns` so many times and at what beat (`every`), or
   that an item `drops` near a part, or that a chest `holds` exactly these items at the end. `shows` names the block's property; without it the block itself counts.
@@ -57,11 +60,12 @@ The rules are `Dials` in `mcb-core/base`, for the creative and the survival buil
 
 ## Asking for one
 
-- `job_start` with kind `creative_build` or `build` takes `device: <id>` in place of `template`.
-- `job_start` with kind `try_device`: `{device, origin, rotation?, mirror?}`, the same as it was built with. It ends DONE, or FAILED
+- `job_start` with kind `creative_build` or `build` takes `device: <id>` in place of `template`, and
+  `with: {item: "minecraft:gold_ingot"}` for a device that is made for an item.
+- `job_start` with kind `try_device`: `{device, with?, origin, rotation?, mirror?}`, the same as it was built with. It ends DONE, or FAILED
   `does_not_work` with what was seen instead.
 
 ## Next
 
-The order is Marc's (December 23): simple devices first, then doors, then sorting systems. Next are a sorter
-for any item, several of them in a row, and asking for a device in chat. The issues are in the [ROADMAP](ROADMAP.md#redstone).
+The order is Marc's (December 23): simple devices first, then doors, then sorting systems. Next is asking for a device
+in chat, and farms. The issues are in the [ROADMAP](ROADMAP.md#redstone).

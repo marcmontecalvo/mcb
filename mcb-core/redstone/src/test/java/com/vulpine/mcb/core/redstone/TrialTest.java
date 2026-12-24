@@ -158,6 +158,6 @@ class TrialTest {
         Map<String, Integer> more = Map.of("minecraft:cobblestone", 20, "minecraft:dirt", 7, "minecraft:sand", 9);
         assertTrue(sorting(List.of(none, none, Map.of("minecraft:iron_ingot", 17), rest, none, Map.of("minecraft:iron_ingot", 25), more, none)).works());
         Trial leaky = sorting(List.of(none, none, Map.of("minecraft:iron_ingot", 16), rest, none));
-        assertTrue(leaky.why().contains("ingots holds {minecraft:iron_ingot=16}, not {minecraft:iron_ingot=17}"), leaky.why());
+        assertTrue(leaky.why().contains("sorted holds {minecraft:iron_ingot=16}, not {minecraft:iron_ingot=17}"), leaky.why());
     }
 }

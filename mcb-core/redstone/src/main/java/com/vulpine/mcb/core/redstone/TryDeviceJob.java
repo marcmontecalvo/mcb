@@ -19,7 +19,7 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Kind {@code try_device}: {@code {device, origin: [x, y, z], rotation?: 0|90|180|270, mirror?: false}}. Tries a device that was built
+ * Kind {@code try_device}: {@code {device, with?: {name: item}, origin: [x, y, z], rotation?: 0|90|180|270, mirror?: false}}. Tries a device that was built
  * there, as a player does: the first body goes to its switch, uses it (or fills its chest) and looks what happens ({@link Trial}). DONE when
  * everything does what the drawing says; FAILED {@code does_not_work} with what was seen instead, or with the body's own
  * reason when it cannot get to the switch.
@@ -51,12 +51,7 @@ public final class TryDeviceJob implements Job {
 
     /** The job a request asks for; {@code bad_request: <field>} when it names no device or no place. */
     public static TryDeviceJob read(String id, Map<String, Object> payload, WorldView world, DropView drops) {
-        Device device;
-        try {
-            device = Devices.get(JobPayload.text(payload, "device"));
-        } catch (IllegalArgumentException unknown) {
-            throw JobPayload.bad("device: " + unknown.getMessage());
-        }
+        Device device = Devices.asked(payload);
         int rotation = JobPayload.whole(payload.getOrDefault("rotation", 0), "rotation", 0, 270);
         if (rotation % 90 != 0) throw JobPayload.bad("rotation");
         if (!(payload.getOrDefault("mirror", false) instanceof Boolean mirror)) throw JobPayload.bad("mirror");
@@ -154,6 +149,7 @@ public final class TryDeviceJob implements Job {
     public Map<String, Object> snapshot() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("device", device.id());
+        out.put("with", device.with());
         out.put("stage", status.terminal() ? "ended" : trial.turn() != null ? "doing" : "watching");
         out.put("detail", status.terminal() ? detail : trial.now());
         out.put("reason", reason);

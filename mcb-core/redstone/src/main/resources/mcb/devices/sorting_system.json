@@ -1,0 +1,38 @@
+{
+  "title": "Sorting system",
+  "with": {"first": "minecraft:iron_ingot", "second": "minecraft:gold_ingot", "third": "minecraft:redstone"},
+  "about": "Three item sorters under one line of hoppers: each takes its own item out as it comes by, and what nobody wants runs into the last chest. They stand two apart, so that the dust of one never touches the next.",
+  "key": {
+    "#": "minecraft:smooth_stone",
+    "S": "minecraft:chest[facing=west,type=single,waterlogged=false]",
+    "G": "minecraft:hopper[enabled=true,facing=down]",
+    "F": "minecraft:hopper[enabled=true,facing=east]",
+    "T": "minecraft:hopper[enabled=true,facing=south]",
+    "C": "minecraft:comparator[facing=west,mode=compare,powered=false]",
+    "*": "minecraft:redstone_wire",
+    "r": "minecraft:repeater[delay=1,facing=east,locked=false,powered=false]",
+    "t": "minecraft:redstone_wall_torch[facing=west,lit=true]"
+  },
+  "layers": [
+    ["#####", "#####", "#####", "#####", "#####", "#####"],
+    ["St#r#", "#....", "St#r#", "#....", "St#r#", "#...."],
+    ["G###*", "#....", "G###*", "#....", "G###*", "#...."],
+    ["FC**.", "#....", "FC**.", "#....", "FC**.", "#...."],
+    ["T....", "T....", "T....", "T....", "T....", "S...."],
+    ["S....", ".....", ".....", ".....", ".....", "....."]
+  ],
+  "parts": {"input": [0, 5, 0], "first": [0, 1, 0], "filter_first": [0, 3, 0], "lock_first": [0, 2, 0], "second": [0, 1, 2], "filter_second": [0, 3, 2], "lock_second": [0, 2, 2], "third": [0, 1, 4], "filter_third": [0, 3, 4], "lock_third": [0, 2, 4], "rest": [0, 4, 5]},
+  "holds": {
+    "filter_first": [{"item": "$first", "count": 41}, {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1}],
+    "lock_first": [{"item": "$first", "count": 1}],
+    "filter_second": [{"item": "$second", "count": 41}, {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1}],
+    "lock_second": [{"item": "$second", "count": 1}],
+    "filter_third": [{"item": "$third", "count": 41}, {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1}],
+    "lock_third": [{"item": "$third", "count": 1}]
+  },
+  "trial": [
+    {"say": "empty, it keeps still", "ticks": 40, "expect": [{"part": "first", "holds": {}}, {"part": "second", "holds": {}}, {"part": "third", "holds": {}}, {"part": "rest", "holds": {}}]},
+    {"say": "a mixed load is sorted", "put": {"input": [{"item": "$first", "count": 9}, {"item": "minecraft:cobblestone", "count": 11}, {"item": "$second", "count": 7}, {"item": "$third", "count": 13}, {"item": "$first", "count": 4}, {"item": "minecraft:dirt", "count": 6}]}, "ticks": 560, "expect": [{"part": "first", "holds": {"$first": 13}}, {"part": "second", "holds": {"$second": 7}}, {"part": "third", "holds": {"$third": 13}}, {"part": "rest", "holds": {"minecraft:cobblestone": 11, "minecraft:dirt": 6}}, {"part": "input", "holds": {}}]},
+    {"say": "and so is a second one", "put": {"input": [{"item": "$third", "count": 5}, {"item": "$second", "count": 8}, {"item": "minecraft:sand", "count": 3}]}, "ticks": 300, "expect": [{"part": "first", "holds": {"$first": 13}}, {"part": "second", "holds": {"$second": 15}}, {"part": "third", "holds": {"$third": 18}}, {"part": "rest", "holds": {"minecraft:cobblestone": 11, "minecraft:dirt": 6, "minecraft:sand": 3}}, {"part": "input", "holds": {}}]}
+  ]
+}

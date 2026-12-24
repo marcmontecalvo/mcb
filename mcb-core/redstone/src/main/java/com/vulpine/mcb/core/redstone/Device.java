@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.vulpine.mcb.core.build.rules.Placement;
 import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
@@ -16,6 +17,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 
@@ -26,9 +28,12 @@ import java.util.function.Function;
  * @param states the drawing's blocks by x, then z, then y, as a build file has them
  * @param parts  the cells that have a name, in the drawing
  * @param holds  what is in a part's slots
+ * @param with   the items it is made for, by the name the drawing has for them ({@code $item})
  */
 public record Device(String id, String title, String about, Cell size, List<String> states, Map<String, Cell> parts,
-                     Map<String, List<SlotItem>> holds, List<Step> trial) {
+                     Map<String, List<SlotItem>> holds, List<Step> trial, Map<String, String> with) {
+    /** A sorter counts on how full a hopper is, and that is worked out for items that stack this high. */
+    private static final int STACK = 64;
     /** A drawing's marks for what needs no entry in its key: air, and whatever is there already. */
     private static final char AIR = '.', AS_IS = ' ';
 
@@ -67,7 +72,25 @@ public record Device(String id, String title, String about, Cell size, List<Stri
 
     /** @throws IllegalArgumentException when the drawing contradicts itself */
     public static Device parse(String id, String json) {
-        JsonObject file = JsonParser.parseString(json).getAsJsonObject();
+        return parse(id, json, Map.of());
+    }
+
+    /** The same for other items than the drawing's own; each has to be one that stacks to 64, and none may be there twice. */
+    public static Device parse(String id, String json, Map<String, String> asked) {
+        Map<String, String> with = new TreeMap<>();
+        JsonObject own = JsonParser.parseString(json).getAsJsonObject().getAsJsonObject("with");
+        if (own != null) own.entrySet().forEach(e -> with.put(e.getKey(), e.getValue().getAsString()));
+        asked.forEach((name, item) -> {
+            require(with.containsKey(name), id, "takes no " + name + ", only " + with.keySet());
+            with.put(name, item.contains(":") ? item : "minecraft:" + item);
+        });
+        for (String item : with.values()) {
+            require(GamePack.vanilla().items().stackSize(item) == STACK, id, item + " does not stack to " + STACK);
+        }
+        require(Set.copyOf(with.values()).size() == with.size(), id, "the same item twice: " + with);
+        String drawn = json;
+        for (var e : with.entrySet()) drawn = drawn.replace("\"$" + e.getKey() + "\"", "\"" + e.getValue() + "\"");
+        JsonObject file = JsonParser.parseString(drawn).getAsJsonObject();
         JsonObject key = file.getAsJsonObject("key");
         JsonArray layers = file.getAsJsonArray("layers");
         int sz = layers.get(0).getAsJsonArray().size(), sx = layers.get(0).getAsJsonArray().get(0).getAsString().length();
@@ -99,7 +122,7 @@ public record Device(String id, String title, String about, Cell size, List<Stri
         }
         List<Step> trial = new ArrayList<>();
         for (JsonElement e : file.getAsJsonArray("trial")) trial.add(step(id, e.getAsJsonObject(), parts));
-        return new Device(id, file.get("title").getAsString(), file.get("about").getAsString(), size, List.copyOf(states), parts, holds, List.copyOf(trial));
+        return new Device(id, file.get("title").getAsString(), file.get("about").getAsString(), size, List.copyOf(states), parts, holds, List.copyOf(trial), with);
     }
 
     private static Step step(String id, JsonObject row, Map<String, Cell> parts) {

@@ -69,6 +69,14 @@ def materials(drawing: dict, blocks) -> Counter:
     return out
 
 
+def drawn(device: str, items: dict[str, str]) -> dict:
+    """The drawing for these items; where it says ``$name`` an item is meant."""
+    text = (DEVICES / f"{device}.json").read_text("utf-8")
+    for name, item in {**json.loads(text).get("with", {}), **items}.items():
+        text = text.replace(f'"${name}"', f'"{item}"')
+    return json.loads(text)
+
+
 def to_put(drawing: dict) -> Counter:
     """What the trial puts into chests: the bot has to carry that."""
     out: Counter = Counter()
@@ -104,6 +112,14 @@ def parse(argv=None):
     parser.add_argument("--origin", type=int, nargs=3, required=True)
     parser.add_argument("--rotation", type=int, choices=(0, 90, 180, 270), default=0)
     parser.add_argument("--survival", action="store_true")
+    parser.add_argument(
+        "--with",
+        dest="items",
+        nargs="+",
+        default=[],
+        metavar="NAME=ITEM",
+        help="other items than the drawing's own (one device only)",
+    )
     return parser.parse_args(argv)
 
 
@@ -112,6 +128,7 @@ def main() -> int:
     if INSTANCE.name == LAB_INSTANCE:
         print("What it builds stays: set MCLAB_INSTANCE to a server of your own")
         return 2
+    items = dict(pair.split("=", 1) for pair in args.items)
     live = live_build()
     folder = results_folder()
     folder.mkdir(parents=True, exist_ok=True)
@@ -139,7 +156,9 @@ def main() -> int:
                 "origin": [x + i * APART, y, z],
                 "rotation": args.rotation,
             }
-            drawing = json.loads((DEVICES / f"{device}.json").read_text("utf-8"))
+            drawing = drawn(device, items)
+            if items:
+                where["with"] = items
             build = {"kind": "creative_build", "margin": 0}
             if args.survival:
                 start = [where["origin"][0] - 3, y, z]
