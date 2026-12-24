@@ -133,6 +133,23 @@ class FittedBuildTest {
         assertEquals(List.of(), early);
     }
 
+    /** Seen live: the frames of a build that was begun before came in after the job had read their cells, and the question broke it. */
+    @Test
+    void itCanAlwaysBeAskedWhatIsWaitedFor() {
+        Cell wall = new Cell(4, 3, 4);
+        world.set(wall, STONE);
+        targets.put(wall, STONE);
+        Fixture frame = new Fixture("minecraft:item_frame", new Cell(3, 3, 4), "west", CLOCK, 3, null, 0, Map.of(), List.of());
+        put(frame);
+        // so much to read that the frame's cell waits for its turn
+        for (Cell cell : Box.of(new Cell(-100, 70, -100), new Cell(100, 75, 100))) targets.put(cell, AIR);
+        start(1);
+        sim.step();
+        world.hung(null, frame);
+        sim.runUntil(s -> job.waits().isEmpty() && job.status().terminal(), 4000);
+        built();
+    }
+
     @Test
     void aHopperIsFilledWhenAllElseIsDone() {
         targets.put(new Cell(0, 1, 0), STONE);
