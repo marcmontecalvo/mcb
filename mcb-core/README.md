@@ -22,6 +22,7 @@ server still loads one mod jar. Architecture and rules: `docs/ARCHITECTURE.md`.
 | `combat`   | `com.vulpine.mcb.core.combat`             | base, reach, route (`FallDamage`, `WindLift`) |
 | `companion`| `com.vulpine.mcb.core.companion`          | base, combat, reach   |
 | `arena`    | `com.vulpine.mcb.core.arena`              | base, Gson (server's copy) |
+| `redstone` | `com.vulpine.mcb.core.redstone`           | base, building (`Template`, `Placement`), Gson (server's copy) |
 
 `reach` is the one implementation of standing spots, reach and placement line of sight.
 Every project except `base` and `sim` also has `sim` on its test classpath.

@@ -1,0 +1,98 @@
+package com.vulpine.mcb.gametest;
+
+import com.google.gson.Gson;
+import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.redstone.Device;
+import com.vulpine.mcb.core.redstone.Devices;
+import com.vulpine.mcb.core.redstone.Trial;
+import com.vulpine.mcb.core.world.Cell;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+
+/**
+ * Builds every device the bots know, turned all four ways and in four places each, and runs its trial: the same one a bot runs on
+ * what it built (mcb-core/redstone). The places matter: in which order dust tells its neighbours of a change depends on where it lies. A device with no test here fails {@link #everyDeviceHasATest}.
+ */
+public final class DeviceTests {
+    private static final int APART = 16, ROW = 4, TICKS = 1_200;
+
+    private static Cell corner(int i) {
+        return new Cell(i % ROW * APART, 0, i / ROW * APART);
+    }
+
+    private static int turned(int i) {
+        return i % 4 * 90;
+    }
+
+    private static void works(GameTestHelper game, String id) {
+        Device device = Devices.get(id);
+        Yard yard = new Yard(game);
+        List<Trial> trials = new ArrayList<>();
+        for (int i = 0; i < ROW * ROW; i++) {
+            Cell origin = corner(i).offset(1, 1, 1);
+            yard.build(Template.parse(new Gson().toJson(device.build()).getBytes(StandardCharsets.UTF_8), origin, turned(i), false));
+            trials.add(new Trial(device, device.at(origin, turned(i), false), yard, yard));
+        }
+        game.onEachTick(() -> {
+            for (Trial trial : trials) {
+                Trial.Turn turn = trial.turn();
+                if (turn != null) {
+                    if (turn.act() == Trial.Act.USE) game.useBlock(Yard.pos(turn.cell()));
+                    if (turn.act() == Trial.Act.PUT) yard.fill(turn.cell(), turn.slots());
+                    trial.done(turn.act() == Trial.Act.LOOK ? yard.inside(turn.cell()) : Map.of());
+                }
+                trial.tick();
+            }
+            for (int i = 0; i < trials.size(); i++) {
+                String why = trials.get(i).why();
+                if (why.isEmpty()) continue;
+                System.out.println(id + " turned " + turned(i) + ": " + why + yard.drawn(corner(i), corner(i).offset(APART - 1, 11, APART - 1)));
+                game.fail(id + " turned " + turned(i) + ": " + why);
+            }
+            if (trials.stream().allMatch(Trial::works)) game.succeed();
+        });
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void repeaterClock(GameTestHelper game) {
+        works(game, "repeater_clock");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void buttonDispenser(GameTestHelper game) {
+        works(game, "button_dispenser");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void ironDoor(GameTestHelper game) {
+        works(game, "iron_door");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void pistonDoor(GameTestHelper game) {
+        works(game, "piston_door");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void itemSorter(GameTestHelper game) {
+        works(game, "item_sorter");
+    }
+
+    @GameTest
+    public void everyDeviceHasATest(GameTestHelper game) {
+        for (String id : Devices.ids()) {
+            StringBuilder name = new StringBuilder();
+            for (String word : id.split("_")) name.append(name.isEmpty() ? word : Character.toUpperCase(word.charAt(0)) + word.substring(1));
+            try {
+                DeviceTests.class.getMethod(name.toString(), GameTestHelper.class);
+            } catch (NoSuchMethodException e) {
+                game.fail("no test of " + id);
+            }
+        }
+        game.succeed();
+    }
+}

@@ -6,3 +6,5 @@ pluginManagement {
     }
 }
 rootProject.name = 'mcb-lab'
+// Only the GameTests read it (the devices of mcb-core/redstone); nothing of it goes into this mod's jar.
+includeBuild('../mcb-core')

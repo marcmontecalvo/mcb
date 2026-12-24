@@ -1804,3 +1804,15 @@ seen live: the last stand at the health floor.
 - **Fixed on the way** (parity matrix, rows 189 to 193): one cell that never has its turn no longer costs the hoppers and levers theirs, a block that a
   piston pushes away is put back twice at most, and what is lost while the failed cells are tried again has its turn too.
 - **Tests.** `PatinaTest`, `CrewTest`, `FittedBuildTest`, `ReachCheckPlaceTest`, `tests/test_schematic.py`.
+
+## Redstone devices that are proven to work (December 24, #112)
+
+- **Result.** One bot built a repeater clock and a button dispenser in creative, used their switches and saw them work
+  (`20261224T192023757595Z`, 10 of 10): the lamp turned 11 times in 200 ticks and stopped with the lever, each press gave one loaf.
+  Then an iron door with buttons and a two by two piston door (`20261224T192830870166Z`, 10 of 10), and an item sorter that put
+  every item of two mixed loads into the right chest (`20261224T193503663967Z`).
+- **GameTest harness** in `mcb-lab` (`runGametest`, part of its build): the game's own test server, headless, in seconds.
+- **One trial for all.** A device's drawing says how to tell that it works; the GameTest and the bot run the same steps. [REDSTONE.md](REDSTONE.md).
+- **Fixed on the way.** A creative body that had flown could not walk (parity matrix, row 194). The first piston door stuck at some places in
+  the world and not at others; the new one does not ([REDSTONE.md](REDSTONE.md#the-same-trial-three-times)).
+- **Tests.** `DevicesTest`, `TrialTest`, `TryDeviceJobTest`, `DeviceTests`, `RedstoneBasics`; live `scripts/check-redstone.py`.

@@ -31,6 +31,7 @@ Each Java unit describes its own interface in `mcb-core/<unit>/API.md`.
 
 | Document | What it holds |
 |---|---|
+| [REDSTONE.md](REDSTONE.md) | Redstone devices: the drawings, how each is proven to work, how to add one |
 | [BUILDING.md](BUILDING.md) | How a schematic becomes blocks: phases, crew, materials, endings |
 | [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md) | The creative body's own builder: how it flies, places and gets at closed-in cells |
 | [GATHERING.md](GATHERING.md) | How a team collects items: the shared work pool, deposits, the owner's rules |

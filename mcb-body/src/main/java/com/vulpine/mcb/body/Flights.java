@@ -52,6 +52,13 @@ final class Flights {
         return flight;
     }
 
+    /** Stops hovering, as a player does before walking on: a body that flies has no ground under it to walk from. */
+    static void land(ServerPlayer p) {
+        if (p == null || !p.getAbilities().flying) return;
+        p.getAbilities().flying = false;
+        p.onUpdateAbilities();
+    }
+
     boolean flying(String bodyId) {
         var f = flights.get(bodyId);
         return f != null && f.status == Action.Status.RUNNING;
