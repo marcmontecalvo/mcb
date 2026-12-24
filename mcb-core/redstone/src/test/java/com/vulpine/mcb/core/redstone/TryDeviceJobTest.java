@@ -116,6 +116,16 @@ class TryDeviceJobTest {
     }
 
     @Test
+    void whatTheBodyDoesNotCarryIsNotTried() {
+        TryDeviceJob job = new TryDeviceJob("t", Devices.get("item_sorter"), new Cell(0, 64, 0), 0, false, world, (x, y, z, r) -> List.of());
+        body.onCall(call -> call.handle().done(""));
+        job.join(body);
+        for (int t = 0; t < 500; t++) job.tick(t);
+        assertEquals(JobStatus.DONE, job.status(), job.snapshot().toString());
+        assertEquals(List.of("a mixed load is sorted", "and so is a second one"), job.snapshot().get("untried"));
+    }
+
+    @Test
     void aRequestNamesTheDeviceAndWhereItStands() {
         var asked = Map.<String, Object>of("device", "repeater_clock", "origin", List.of(0, 64, 0), "rotation", 90);
         assertEquals("try_device", TryDeviceJob.read("t", asked, world, (x, y, z, r) -> List.of()).kind());

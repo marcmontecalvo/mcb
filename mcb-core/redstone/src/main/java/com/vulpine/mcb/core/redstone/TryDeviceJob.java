@@ -2,10 +2,13 @@ package com.vulpine.mcb.core.redstone;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.build.rules.Placement;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.job.WalkThenAct;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.WorldView;
@@ -35,6 +38,8 @@ public final class TryDeviceJob implements Job {
     /** Where parts move or something comes out: nobody stands there. */
     private final Set<Cell> clear = new LinkedHashSet<>();
     private final List<Body> bodies = new ArrayList<>();
+    /** Nobody digs or builds in the device on the way round it. */
+    private final WalkRules rules;
     private boolean suspended;
     private WalkThenAct task;
     private int failures;
@@ -47,6 +52,10 @@ public final class TryDeviceJob implements Job {
         Function<String, Cell> at = device.at(origin, rotation, mirror);
         this.trial = new Trial(device, at, world, drops);
         for (String part : device.parts().keySet()) clear.add(at.apply(part));
+        Placement place = new Placement(origin, device.size().x(), device.size().y(), device.size().z(), rotation / 90, mirror);
+        Set<Cell> cells = new LinkedHashSet<>();
+        Box.of(origin, origin.offset(place.size().x() - 1, place.size().y() - 1, place.size().z() - 1)).forEach(cells::add);
+        this.rules = WalkRules.OPEN.withProtected(cells);
     }
 
     /** The job a request asks for; {@code bad_request: <field>} when it names no device or no place. */
@@ -113,8 +122,12 @@ public final class TryDeviceJob implements Job {
 
     private void act(Trial.Turn turn, long tick) {
         Cell cell = turn.cell();
+        if (turn.act() == Trial.Act.PUT && !carries(bodies.getFirst(), turn)) {
+            trial.leave();
+            return;
+        }
         if (task == null) {
-            task = new WalkThenAct(bodies.getFirst(), Goal.reachToUse(cell, clear), b -> switch (turn.act()) {
+            task = new WalkThenAct(bodies.getFirst(), Goal.reachToUse(cell, clear), rules, b -> switch (turn.act()) {
                 case USE -> b.useBlock(cell, null);
                 case PUT -> b.fill(cell, turn.slots());
                 case LOOK -> b.container(cell, Body.ContainerOp.PEEK, Map.of());
@@ -134,6 +147,13 @@ public final class TryDeviceJob implements Job {
                 if (++failures >= TRIES) end(JobStatus.FAILED, why, "cannot " + turn.act().name().toLowerCase(Locale.ROOT) + " at " + cell.text());
             }
         }
+    }
+
+    private static boolean carries(Body body, Trial.Turn turn) {
+        if (body.creative()) return true;
+        Map<String, Integer> asked = new LinkedHashMap<>();
+        turn.slots().forEach(s -> asked.merge(s.key(), s.count(), Integer::sum));
+        return asked.entrySet().stream().allMatch(e -> body.inventory().count(e.getKey()) >= e.getValue());
     }
 
     private void end(JobStatus to, String why, String text) {
@@ -156,6 +176,7 @@ public final class TryDeviceJob implements Job {
         out.put("done", trial.report().size());
         out.put("total", device.trial().size());
         out.put("trial", trial.report());
+        out.put("untried", trial.untried());
         return out;
     }
 }

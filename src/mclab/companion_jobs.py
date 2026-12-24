@@ -342,6 +342,9 @@ def _built(name: str | None, origin: list[int] | None):
         if why is None:
             done = {} if name is None else {"template": name, "origin": origin}
             done["placed"] = state.get("done", 0)
+            if "works" in state:  # a redstone device, which the bot tried
+                done["works"] = state["works"]
+                done["untried"] = state.get("untried") or []
             left = special_items.missing(state)
             if left:
                 done["left_for_you"] = special_items.listed(left)
@@ -366,7 +369,7 @@ def build(args: dict, feet) -> JobSpec:
     body's feet cell, where the default origin is taken from (None: unknown)."""
     name, origin = args["template"], args["origin"]
     if is_device(name):  # the mod has the drawing itself
-        what, special = {"device": name}, None
+        what, special = {"device": name, "try": True}, None
     else:
         schematic = json.loads(template_path(name).read_text(encoding="utf-8"))
         what, special = {"template": schematic}, special_items.needed(schematic)

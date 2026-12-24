@@ -42,6 +42,7 @@ public final class Trial {
     private final WorldView world;
     private final DropView drops;
     private final List<Map<String, Object>> report = new ArrayList<>();
+    private final List<String> untried = new ArrayList<>();
     private int step;
     /** What each expectation's part showed, tick by tick since the step began, and from which of them on the switch had been used. */
     private List<List<String>> seen;
@@ -180,6 +181,16 @@ public final class Trial {
     private static void tell(boolean right, String what, Object wanted, List<String> saw, List<String> wrong) {
         saw.add(what);
         if (!right) wrong.add(what + (wanted == null ? "" : ", not " + wanted));
+    }
+
+    /** What is left cannot be tried, for want of what it takes: the trial ends here, on what was seen so far. */
+    public void leave() {
+        while (step < device.trial().size()) untried.add(device.trial().get(step++).say());
+    }
+
+    /** The steps nobody could try. */
+    public List<String> untried() {
+        return List.copyOf(untried);
     }
 
     /** Nothing is left to try. */
