@@ -1,8 +1,10 @@
 package com.vulpine.mcb.core.creative;
 
+import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Arrays;
 import java.util.Set;
@@ -16,6 +18,9 @@ final class Hands {
     private final ReachWorld world;
     private final ReachCheck check;
     private final Fittings fittings;
+
+    /** Far enough past the middle of a gate to be behind it. */
+    private static final double BEHIND = .3;
 
     /** @param fittings what goes into, onto and beside the blocks, for {@code FILL} */
     Hands(ReachWorld world, Fittings fittings) {
@@ -67,11 +72,21 @@ final class Hands {
             case BREAK -> check.breakFrom(eye, cell).ok();
             case USE -> Step.strikes(step, world.state(cell)) ? check.placeFrom(eye, cell, FIRE, Set.of()).ok()
                     : step.pours() && world.blocks().replaceable(world.state(cell)) ? check.placeFrom(eye, cell, step.puts(), Set.of()).ok()
-                    : check.useFrom(eye, cell).ok();
+                    : swings(cell, eye) && check.useFrom(eye, cell).ok();
             case FILL -> fittings.reached(world, check, eye, cell, step).ok();
             case PLACE -> check.placeFrom(eye, cell, step.what(), Set.of()).ok();
             default -> false;
         };
+    }
+
+    /** A gate that is opened swings away from who opens it, and faces the other way then: it keeps its side only for one behind it. */
+    private boolean swings(Cell cell, Vec eye) {
+        BlockState gate = BlockState.parse(world.state(cell));
+        if (!gate.name().endsWith("_fence_gate") || !"false".equals(gate.property("open"))) {
+            return true;
+        }
+        Face facing = Face.of(gate.property("facing"));
+        return facing == null || (cell.x() + .5 - eye.x()) * facing.dx + (cell.z() + .5 - eye.z()) * facing.dz > BEHIND;
     }
 
     private boolean fills(Step step, Cell cell, Cell stand) {

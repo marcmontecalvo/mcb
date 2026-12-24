@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.creative;
 
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.Face;
+import com.vulpine.mcb.core.tend.Dials;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
@@ -31,6 +32,7 @@ public record Step(Kind kind, String what) {
 
     public static Step next(String want, String have, BlockTable blocks) {
         if (BlockMatch.matches(want, have)) return new Step(Kind.DONE, null);
+        if (Dials.moving(have)) return new Step(Kind.WAIT, null);
         boolean free = blocks.replaceable(have);
         if (blocks.liquid(want)) return poured(want, free);
         // The block is right and only its water is missing.
@@ -54,9 +56,15 @@ public record Step(Kind kind, String what) {
         if (name.equals("minecraft:dirt_path")) return onto(free, DIRT, there, "minecraft:diamond_shovel");
         if (name.equals("minecraft:farmland")) return onto(free, DIRT, there, "minecraft:diamond_hoe");
         if (main(new Cell(0, 0, 0), want).isPresent()) return new Step(free ? Kind.WAIT : Kind.BREAK, null);
+        if (!free) {
+            Optional<String> turn = Dials.turn(wanted, there);
+            if (turn.isPresent() && BlockMatch.dry(Dials.fresh(want), Dials.fresh(have))) {
+                return new Step(Kind.USE, turn.get().isEmpty() ? null : turn.get());
+            }
+        }
         String open = wanted.property("open");
         if (open != null) {
-            if (free) return new Step(Kind.PLACE, wanted.with("open", "false").toString());
+            if (free) return new Step(Kind.PLACE, Dials.fresh(wanted.with("open", "false").toString()));
             String now = there.property("open");
             if (now != null && !now.equals(open) && BlockMatch.dry(wanted.with("open", now).toString(), have)) {
                 return name.startsWith("minecraft:iron_") ? new Step(Kind.IMPOSSIBLE, "cannot_open_by_hand")
@@ -67,7 +75,12 @@ public record Step(Kind kind, String what) {
             if (free) return new Step(Kind.PLACE, wanted.with("type", "bottom").toString());
             if (there.name().equals(name)) return new Step(Kind.PLACE, want);
         }
-        return free ? new Step(Kind.PLACE, want) : new Step(Kind.BREAK, null);
+        return free ? new Step(Kind.PLACE, Dials.fresh(want)) : new Step(Kind.BREAK, null);
+    }
+
+    /** A lever is only thrown when all else is done: what it drives would run half built. */
+    static boolean throwsLever(Step step, String want) {
+        return step.kind() == Kind.USE && step.what() == null && BlockState.name(want).equals("minecraft:lever");
     }
 
     /** Only a source is poured: what flows from it comes by itself, once nothing is in its way. */

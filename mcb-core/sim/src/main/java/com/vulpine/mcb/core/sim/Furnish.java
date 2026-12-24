@@ -20,9 +20,7 @@ final class Furnish {
     static ActionHandle run(SimBody b, Fixture want) {
         SimWorld world = b.sim().world();
         Cell c = want.cell();
-        String state = world.state(c);
-        boolean open = state == null || BlockState.isAir(state) || b.sim().terrain().blocks().liquid(state);
-        String why = b.reach(want.mount(open), Goal.Purpose.HANG, want.side());
+        String why = b.reach(want.mount(b.sim().reachWorld().opensToFloor(c)), Goal.Purpose.HANG, want.side());
         if (why != null) return b.refuse(why, "cannot reach where the " + want.type() + " goes at " + c.text());
         Fixture was = world.hung(c).stream().filter(f -> f.type().equals(want.type()) && Objects.equals(f.facing(), want.facing())).findFirst().orElse(null);
         if (was == null) {

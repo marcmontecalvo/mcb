@@ -71,7 +71,7 @@ class CreativeResumeTest {
 
     /** Where a body that hung in the air comes down when it is back. */
     private Cell footing(Cell at) {
-        for (int r = 0; r < 8; r++) {
+        for (int r = 0; r < 16; r++) {
             for (Cell c : Box.of(at.offset(-r, -r - 2, -r), at.offset(r, 0, r))) {
                 if (ReachRules.measured().standable(world, c) && sim.occupant(c).isEmpty()) return c;
             }
@@ -153,6 +153,7 @@ class CreativeResumeTest {
     /** A block sealed in a hill outside the plan is dug to; the hill is whole again afterwards. */
     @Test
     void groundTheOldJobDugOutIsPutBack() {
+        world.fill(Box.of(new Cell(-16, -9, -16), new Cell(24, -1, 24)), DIRT); // no way round underneath
         world.fill(Box.of(new Cell(0, 1, 0), new Cell(8, 7, 8)), DIRT);
         targets.put(new Cell(4, 3, 4), GLASS);
         begin();

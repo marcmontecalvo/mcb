@@ -27,46 +27,88 @@ import java.util.Set;
  * to take out on the way to it (a dig). {@code cells} is in the order to put them back; {@code lost} are the blocks that
  * fall off with them.
  */
-record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
+record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost, double cost) {
     static final String FILLER = "minecraft:dirt";
     private static final int MAX_CELLS = 20_000;
+    /** Cells looked at for the shortest line of filler, and how long a straight one may be when there is none that near. */
+    private static final int CHAIN_CELLS = 4_000;
+    private static final int STRAIGHT = 384;
     private static final double SOLID = 8;
     private static final double HOLDS = 30;
+    /** A block that could only be put back with filler beside it, for which this very way may be dug. */
+    private static final double FILLED = 400;
     /** Cells past the body and the target that a dig may go round by. */
     private static final int ROUND = 4;
 
     /**
      * Filler from the nearest block something can be placed against to a side of the cell where {@code state} can be
-     * placed against it, straight down first.
+     * placed against it, straight down first. Where only something thin that hangs on a wall is in the way, such as a lever,
+     * the filler takes its place for a while. A cell far out in the air gets one straight line.
      */
     static Optional<Detour> chain(ReachWorld world, Cell cell, String state) {
         Map<Cell, Cell> from = new HashMap<>();
         Deque<Cell> open = new ArrayDeque<>(List.of(cell));
         from.put(cell, cell);
-        while (!open.isEmpty() && from.size() < MAX_CELLS) {
+        List<Cell> beside = new ArrayList<>();
+        while (!open.isEmpty() && from.size() < CHAIN_CELLS) {
             Cell at = open.poll();
-            if (!at.equals(cell) && held(world, at, FILLER)) {
-                LinkedHashMap<Cell, String> cells = new LinkedHashMap<>();
+            if (!at.equals(cell) && held(world.with(Map.of(at, BlockState.AIR)), at, FILLER)) {
                 List<Cell> way = new ArrayList<>();
                 for (Cell c = at; !c.equals(cell); c = from.get(c)) {
                     way.add(c);
                 }
                 Collections.reverse(way);
-                way.forEach(c -> cells.put(c, FILLER));
-                return Optional.of(new Detour(cells, Set.of()));
+                return Optional.of(filled(way));
             }
-            for (Face face : List.of(Face.DOWN, Face.NORTH, Face.SOUTH, Face.WEST, Face.EAST, Face.UP)) {
+            for (Face face : OUTWARD) {
                 Cell next = face.step(at);
                 String there = world.state(next);
-                if (there == null || !world.blocks().replaceable(there) || from.containsKey(next)
+                if (there == null || from.containsKey(next) || !world.blocks().replaceable(there)
+                        && !(at.equals(cell) && world.collision(next).isEmpty() && dependants(world, next).isEmpty())
                         || at.equals(cell) && !held(world.with(Map.of(next, FILLER)), cell, state)) {
                     continue;
+                }
+                if (at.equals(cell)) {
+                    beside.add(next);
                 }
                 from.put(next, at);
                 open.add(next);
             }
         }
-        return Optional.empty();
+        return open.isEmpty() ? Optional.empty() : straight(world, cell, beside).map(Detour::filled);
+    }
+
+    private static final List<Face> OUTWARD = List.of(Face.DOWN, Face.NORTH, Face.SOUTH, Face.WEST, Face.EAST, Face.UP);
+
+    private static Detour filled(List<Cell> way) {
+        LinkedHashMap<Cell, String> cells = new LinkedHashMap<>();
+        way.forEach(c -> cells.put(c, FILLER));
+        return new Detour(cells, Set.of(), 0);
+    }
+
+    /** The shortest straight line from one of these cells to where something can be placed. */
+    private static Optional<List<Cell>> straight(ReachWorld world, Cell cell, List<Cell> beside) {
+        List<Cell> best = null;
+        for (Cell first : beside) {
+            for (Face face : OUTWARD) {
+                List<Cell> way = new ArrayList<>(List.of(first));
+                int most = best == null ? STRAIGHT : best.size();
+                while (way.size() < most) {
+                    Cell last = way.get(way.size() - 1);
+                    if (held(world, last, FILLER)) {
+                        best = way;
+                        break;
+                    }
+                    Cell next = face.step(last);
+                    String there = world.state(next);
+                    if (next.equals(cell) || there == null || !world.blocks().replaceable(there)) {
+                        break;
+                    }
+                    way.add(next);
+                }
+            }
+        }
+        return Optional.ofNullable(best);
     }
 
     /** Whether a block beside the cell can be clicked to place this state in it. */
@@ -82,6 +124,11 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
             }
             return out;
         }
+    }
+
+    /** It takes something out that only filler can bring back: another way in may be better. */
+    boolean dear() {
+        return cost >= FILLED;
     }
 
     /** The cheapest way through blocks from a body to where the step can be done. */
@@ -120,7 +167,7 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
                     continue;
                 }
                 List<Cell> cleared = inTheWay(world, air, node, next);
-                double cost = cleared == null ? -1 : cost(world, cleared, keep, fittings);
+                double cost = cleared == null ? -1 : cost(world, cleared, keep, node, step.kind() == Step.Kind.BREAK ? cell : null, fittings);
                 if (cost >= 0) {
                     open.add(new Node(next, node.cost + 1 + cost, node, cleared));
                 }
@@ -148,7 +195,7 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
         }
         cells.keySet().forEach(c -> lost.addAll(dependants(world, c)));
         lost.removeAll(cells.keySet());
-        return new Detour(cells, lost);
+        return new Detour(cells, lost, goal.cost);
     }
 
     /** The blocks to take out to get from one middle to the next; null when that does not open the way. */
@@ -181,8 +228,16 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
         return null;
     }
 
-    private static double cost(ReachWorld world, List<Cell> cleared, Set<Cell> keep, Fittings fittings) {
+    private static double cost(ReachWorld world, List<Cell> cleared, Set<Cell> keep, Node node, Cell gone,
+                               Fittings fittings) {
         double cost = 0;
+        // Nothing can be put back against what is out as well, or is taken out for good.
+        Map<Cell, String> out = cleared.isEmpty() ? Map.of() : node.open();
+        cleared.forEach(c -> out.put(c, BlockState.AIR));
+        if (gone != null && !cleared.isEmpty()) {
+            out.put(gone, BlockState.AIR);
+        }
+        ReachWorld open = world.with(out);
         for (Cell c : cleared) {
             String state = world.state(c);
             String above = world.state(c.offset(0, 1, 0));
@@ -194,7 +249,8 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost) {
             if (!Collections.disjoint(lost, keep)) {
                 return -1;
             }
-            cost += SOLID + HOLDS * (lost.size() + fittings.on(c));
+            cost += SOLID + HOLDS * (lost.size() + fittings.on(c))
+                    + (held(open, c, state) ? 0 : FILLED);
         }
         return cost;
     }

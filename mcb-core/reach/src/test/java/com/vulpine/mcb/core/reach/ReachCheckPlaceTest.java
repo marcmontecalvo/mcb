@@ -298,10 +298,20 @@ class ReachCheckPlaceTest {
         assertEquals(List.of(beside), holders(new MemoryWorld().set(at, "minecraft:air").set(beside, toward), at, top));
     }
 
+    /** The tower's lamps hang free one above the other: a sea lantern is a whole block, not a lantern. */
+    @Test
+    void aSeaLanternNeedsNothingUnderIt() {
+        var wall = new MemoryWorld().set(AHEAD, "minecraft:air").set(AHEAD.offset(0, 0, 1), "minecraft:stone");
+        assertEquals(List.of(AHEAD.offset(0, 0, 1)), holders(wall, AHEAD, "minecraft:sea_lantern"));
+        assertEquals(BlockTable.SupportKind.NONE, BlockTable.vanilla().support("minecraft:sea_lantern").kind());
+        assertEquals(BlockTable.SupportKind.BELOW, BlockTable.vanilla().support("minecraft:soul_lantern[hanging=false,waterlogged=false]").kind());
+        assertEquals(List.of(Box3.FULL), ShapeTable.vanilla().collision("minecraft:sea_lantern"));
+    }
+
     /** The game tries the clicked block before it looks at the yaw, so what hangs on a wall hangs on the one that is clicked. */
     @ParameterizedTest
     @ValueSource(strings = {"minecraft:stone_button[face=wall,facing=%s,powered=false]", "minecraft:lever[face=wall,facing=%s,powered=false]",
-        "minecraft:wall_torch[facing=%s]", "minecraft:ladder[facing=%s,waterlogged=false]"})
+        "minecraft:wall_torch[facing=%s]", "minecraft:dead_tube_coral_wall_fan[facing=%s,waterlogged=false]", "minecraft:shulker_box[facing=%s]", "minecraft:ladder[facing=%s,waterlogged=false]"})
     void whatHangsOnAWallHangsOnTheClickedOne(String state) {
         // walls behind the cell and to its west, both in sight: each only makes its own facing
         var behind = flat().fill(new Box(new Cell(0, 64, 3), new Cell(0, 66, 3)), "minecraft:stone");

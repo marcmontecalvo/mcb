@@ -10,14 +10,14 @@ import com.vulpine.mcb.core.world.Cell;
 import org.junit.jupiter.api.Test;
 
 /** Whether a body standing somewhere in the building can still get out of it. */
-class ExitsTest {
+class SpacesTest {
     private static final Box ROOM = Box.of(new Cell(0, 0, 0), new Cell(6, 5, 6));
     private final SimWorld world = new SimWorld();
 
-    private Exits exits() {
+    private Spaces exits() {
         world.fill(ROOM, "minecraft:stone");
         world.fill(Box.of(new Cell(1, 1, 1), new Cell(5, 4, 5)), "minecraft:air");
-        return new Exits(new Air(new Simulation(world).reachWorld()), ROOM);
+        return new Spaces(new Air(new Simulation(world).reachWorld()), ROOM);
     }
 
     @Test
@@ -27,7 +27,7 @@ class ExitsTest {
 
     @Test
     void aSealedRoomHasNoWayOutFromAnyOfItsCells() {
-        Exits exits = exits();
+        Spaces exits = exits();
         assertFalse(exits.open(new Cell(1, 1, 1)));
         assertFalse(exits.open(new Cell(5, 3, 5)));
     }
@@ -36,20 +36,20 @@ class ExitsTest {
     void aHoleTwoHighIsAWayOutAndOneHighIsNot() {
         exits();
         world.set(new Cell(0, 1, 3), "minecraft:air");
-        assertFalse(new Exits(new Air(new Simulation(world).reachWorld()), ROOM).open(new Cell(3, 1, 3)));
+        assertFalse(new Spaces(new Air(new Simulation(world).reachWorld()), ROOM).open(new Cell(3, 1, 3)));
         world.set(new Cell(0, 2, 3), "minecraft:air");
-        assertTrue(new Exits(new Air(new Simulation(world).reachWorld()), ROOM).open(new Cell(3, 1, 3)));
+        assertTrue(new Spaces(new Air(new Simulation(world).reachWorld()), ROOM).open(new Cell(3, 1, 3)));
     }
 
     @Test
     void aBlockInTheOpenOrAgainstAWallDividesNothingAndOneInADoorwayMay() {
         exits();
         world.set(new Cell(3, 2, 3), "minecraft:stone");
-        assertFalse(Exits.divides(new Air(new Simulation(world).reachWorld()), new Cell(3, 2, 3)));
+        assertFalse(Spaces.divides(new Air(new Simulation(world).reachWorld()), new Cell(3, 2, 3)));
         world.set(new Cell(1, 1, 1), "minecraft:stone");
-        assertFalse(Exits.divides(new Air(new Simulation(world).reachWorld()), new Cell(1, 1, 1)));
+        assertFalse(Spaces.divides(new Air(new Simulation(world).reachWorld()), new Cell(1, 1, 1)));
         world.fill(Box.of(new Cell(-3, 1, 0), new Cell(-1, 4, 6)), "minecraft:air");
         world.set(new Cell(0, 2, 3), "minecraft:air");
-        assertTrue(Exits.divides(new Air(new Simulation(world).reachWorld()), new Cell(0, 1, 3)));
+        assertTrue(Spaces.divides(new Air(new Simulation(world).reachWorld()), new Cell(0, 1, 3)));
     }
 }

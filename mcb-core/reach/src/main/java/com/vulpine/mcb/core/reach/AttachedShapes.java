@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.reach;
 
 import static com.vulpine.mcb.core.reach.Box3.px;
 
+import com.vulpine.mcb.core.tend.Lanterns;
 import com.vulpine.mcb.core.world.BlockState;
 import java.util.List;
 
@@ -34,7 +35,7 @@ final class AttachedShapes {
         if (id.endsWith("_banner")) return Shape.ghost(POST_SIGN);
         if (id.endsWith("_button")) return Shape.ghost(button(s, turns));
         if (id.equals("lever")) return Shape.ghost(lever(s, turns));
-        if (id.endsWith("lantern")) return Shape.solid(lantern("true".equals(s.property("hanging"))));
+        if (Lanterns.small(id)) return Shape.solid(lantern("true".equals(s.property("hanging"))));
         if (id.equals("end_rod")) return Shape.solid(endRod(s.property("facing")));
         if (id.endsWith("chain")) return Shape.solid(chain(s.property("axis")));
         if (id.endsWith("_wall_head") || id.endsWith("_wall_skull")) return Shape.solid(Boxes.rotate(px(4, 4, 8, 12, 12, 16), turns));

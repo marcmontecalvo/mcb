@@ -117,6 +117,19 @@ public final class ReachWorld {
         return shapes.outline(s, c);
     }
 
+    /** How far an armor stand keeps from the sides of its cell. */
+    private static final double BESIDE_STAND = 0.25;
+
+    /**
+     * Whether something put up on the floor of the cell stands in it: nothing is there, or only the leaf of an open door
+     * at its side. On anything else it comes down from the cell above.
+     */
+    public boolean opensToFloor(Cell c) {
+        String s = state(c);
+        return s == null || blocks.liquid(s) || outline(c, false).stream().allMatch(b ->
+            b.maxX() <= BESIDE_STAND || b.minX() >= 1 - BESIDE_STAND || b.maxZ() <= BESIDE_STAND || b.minZ() >= 1 - BESIDE_STAND);
+    }
+
     /** The outline a click ray stops at, scaffolding not in hand; null for an unknown cell. */
     List<Box3> seen(Cell c) {
         if (plain != this && !virtual.containsKey(c)) return plain.seen(c);

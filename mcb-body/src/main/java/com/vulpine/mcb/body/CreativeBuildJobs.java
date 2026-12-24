@@ -20,6 +20,9 @@ import java.util.function.Supplier;
  * and leaves nothing behind, so it reads no other field.
  */
 final class CreativeBuildJobs implements JobFactory {
+    /** Of the 50 ms of a tick. */
+    private static final long PLAN_NANOS = 20_000_000;
+
     private final Supplier<BlockTable> blockTable;
     private final BlockShapes shapes;
     private BlockTable blocks;
@@ -37,7 +40,7 @@ final class CreativeBuildJobs implements JobFactory {
         Template template = BuildJobs.template(payload, origin, GamePack.vanilla().blocks(), job.world());
         BuildJobs.inWorld(template, job.world());
         if (blocks == null) blocks = blockTable.get();
-        var build = new CreativeBuildJob(request.id(), job.world(), shapes, blocks, template.cells(), template.data(), job.entities());
+        var build = new CreativeBuildJob(request.id(), job.world(), shapes, blocks, template.cells(), template.data(), job.entities()).within(PLAN_NANOS);
         if (!request.progress().isEmpty()) build.goOn(request.progress());
         job.watch(build.watchBox(), build.changes());
         job.hold(build.watchBox());
