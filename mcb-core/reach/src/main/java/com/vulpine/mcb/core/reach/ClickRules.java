@@ -118,6 +118,16 @@ final class ClickRules {
         return state.name().endsWith("_hanging_sign") && "false".equals(state.property("attached"));
     }
 
+    private static final java.util.regex.Pattern ANSWERS = java.util.regex.Pattern.compile(
+        ".*(chest|shulker_box|_trapdoor|_door|_fence_gate|_button|_bed|cake|anvil)|barrel|(blast_)?furnace|smoker|hopper|dropper|dispenser|crafter"
+            + "|.*_table|lever|repeater|comparator|note_block|jukebox|daylight_detector|beacon|brewing_stand|lectern|loom|stonecutter|grindstone");
+
+    /** Without the sneak key a click on it opens, throws or eats it, and nothing is placed. */
+    static boolean answers(String state) {
+        String name = BlockState.name(state);
+        return ANSWERS.matcher(name.substring(name.indexOf(':') + 1)).matches();
+    }
+
     /** The one face a click has to land on for a block that hangs or stands on what is clicked; null for any other block. */
     private static Face held(BlockState state, String name) {
         if (name.endsWith("wall_torch") || name.endsWith("_wall_fan")) return Face.of(state.property("facing"));
