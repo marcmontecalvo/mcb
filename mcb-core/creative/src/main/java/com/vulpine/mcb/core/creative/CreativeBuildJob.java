@@ -1931,8 +1931,16 @@ public final class CreativeBuildJob implements Job {
                 open.addAll(w.focus.overlay.keySet());
             }
         }
-        return pending.cells().stream().allMatch(cell -> open.contains(cell) || lights.last(cell) || fittings.last(cell, pending.get(cell))
-                || Step.throwsLever(pending.get(cell), wanted(cell)));
+        return pending.cells().stream().allMatch(cell -> open.contains(cell) || turnOf(cell) > 0);
+    }
+
+    /** What the cell comes after: 0 for nothing, 1 for the hoppers and levers once all is built, 2 for what is lit after those. */
+    private int turnOf(Cell cell) {
+        if (lights.last(cell)) {
+            return 2;
+        }
+        Step step = pending.get(cell);
+        return fittings.last(cell, step) || Step.throwsLever(step, wanted(cell)) ? 1 : 0;
     }
 
     private boolean stands(Cell cell) {
@@ -2200,13 +2208,12 @@ public final class CreativeBuildJob implements Job {
         } else if (closed != null) {
             giveUp(closed, waitsFor(closed) == null ? "unreachable" : "nothing_beside");
         } else {
-            // What is lit last waits for all these, so it still has its turn after them.
-            boolean others = pending.cells().stream().anyMatch(cell -> !lights.last(cell));
+            // What comes last waits for all these, so it still has its turn after them.
+            int first = pending.cells().stream().mapToInt(this::turnOf).min().orElse(0);
             for (Cell cell : List.copyOf(pending.cells())) {
-                if (others && lights.last(cell)) {
-                    continue;
+                if (turnOf(cell) == first) {
+                    giveUp(cell, waitsFor(cell));
                 }
-                giveUp(cell, waitsFor(cell));
             }
         }
     }
