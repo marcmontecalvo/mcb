@@ -46,8 +46,9 @@ record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, 
     static Abilities of(BlockTable blocks, Inventory inventory, Map<String, Integer> reserved) {
         Map<String, Double> breaks = new LinkedHashMap<>(), falls = new LinkedHashMap<>();
         Map<String, String> tools = new LinkedHashMap<>();
+        Inventory work = without(inventory, reserved);
         for (String block : TERRAIN) {
-            String tool = blocks.bestTool(block, inventory);
+            String tool = blocks.bestTool(block, work);
             int ticks = blocks.breakTicks(block, tool, true, false);
             if (ticks < 0) continue;
             int cut = Math.max(1, ticks);
@@ -74,6 +75,15 @@ record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, 
         materials.sort(Comparator.comparingInt((String m) -> -spendable.get(m)).thenComparing(Comparator.naturalOrder()));
         int solids = spendable.values().stream().mapToInt(Integer::intValue).sum();
         return new Abilities(breaks, falls, tools, materials, solids, scaffolding, keep);
+    }
+
+    /** The inventory less the items of which all are to be left: a tool that is kept for its work digs no way. */
+    private static Inventory without(Inventory inventory, Map<String, Integer> reserved) {
+        var counts = new LinkedHashMap<>(inventory.counts());
+        var uses = new LinkedHashMap<>(inventory.uses());
+        if (!counts.entrySet().removeIf(e -> reserved.getOrDefault(e.getKey(), 0) >= e.getValue())) return inventory;
+        uses.keySet().retainAll(counts.keySet());
+        return new Inventory(counts, inventory.freeSlots(), uses);
     }
 
     /** A carried item that places as a full cube that stays put and is not worth more than a step. */

@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.gather.GatherPlanner.Missing;
 import com.vulpine.mcb.core.gather.GatherSources.Block;
 import com.vulpine.mcb.core.gather.ToolPolicy.Tool;
 import com.vulpine.mcb.core.item.Recipe;
+import com.vulpine.mcb.core.item.SourceFacts.DepositKind;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -345,6 +346,13 @@ final class PlanExpansion {
 
     private GatherStep.Gather miningStep(String item, int n, Block block, int count, Tool tool) {
         var standIns = new ArrayList<List<String>>();
+        // The same ore in deepslate gives the same: deep down there is no other.
+        if (block.deposit() == DepositKind.VEIN) {
+            for (Block twin : model.sources.blocks.getOrDefault(item, List.of())) {
+                if (twin.deposit() == DepositKind.VEIN && !twin.block().equals(block.block())
+                    && java.util.Objects.equals(twin.kind(), block.kind()) && twin.rank() <= block.rank()) standIns.add(List.of(item, twin.block()));
+            }
+        }
         if (!targets.contains(item) || flexible.contains(item)) {
             for (String alt : new TreeSet<>(alternatives.getOrDefault(item, Set.of()))) {
                 if (alt.equals(item)) continue;

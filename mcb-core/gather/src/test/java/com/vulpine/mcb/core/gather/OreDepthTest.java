@@ -1,0 +1,131 @@
+package com.vulpine.mcb.core.gather;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.sim.SimBody;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** An ore nobody can see from the surface is dug down to at the height the game puts most of it, and brought back up. */
+class OreDepthTest {
+    private static final String RAW = "minecraft:raw_iron", PICK = "minecraft:stone_pickaxe", CHEST = "minecraft:chest";
+
+    private final Wilds wilds = new Wilds();
+    private int lowest = Wilds.GROUND;
+
+    private void vein(int x, int y, int z, String ore) {
+        wilds.fill(x, y, z, x + 1, y, z + 1, ore);
+    }
+
+    private Wilds start(String item, int count, Object... more) {
+        var payload = new java.util.LinkedHashMap<String, Object>(Map.of("want", Map.of(item, count), "starter_tools", false, "spare_pickaxes", 0,
+            "carry_logs", 0, "finish_deposits", false));
+        for (int i = 0; i < more.length; i += 2) payload.put((String) more[i], more[i + 1]);
+        return wilds.start(payload);
+    }
+
+    private void run(SimBody body, int ticks) {
+        for (int i = 0; i < ticks && wilds.running(); i++) {
+            wilds.step();
+            lowest = Math.min(lowest, body.pose().cell().y());
+        }
+    }
+
+    @Test
+    void ironFarBelowIsDugDownToFoundAndBroughtBackToTheChestAtHome() {
+        vein(5, 8, 3, "minecraft:iron_ore");
+        wilds.put(3, Wilds.GROUND, 0, CHEST);
+        var body = wilds.body("a", 0, 0, PICK, 3, "minecraft:oak_log", 8, "minecraft:bread", 8);
+        start(RAW, 3, "deliver", Map.of("container", List.of(3, Wilds.GROUND, 0)));
+        run(body, 12_000);
+        wilds.done();
+        assertTrue(lowest <= 40, "it went down: " + lowest);
+        // The chest can be opened from the last steps of the staircase.
+        assertTrue(body.pose().cell().y() >= Wilds.GROUND - 4, "it is out again: " + body.pose());
+        assertEquals(0, body.items().count(RAW));
+    }
+
+    @Test
+    void lavaOnTheStraightWayDownIsGoneRound() {
+        wilds.fill(-3, 34, -3, 3, 38, 3, "minecraft:lava");
+        vein(1, 10, 1, "minecraft:iron_ore");
+        var body = wilds.body("a", 0, 0, PICK, 3, "minecraft:bread", 8);
+        start(RAW, 3);
+        run(body, 12_000);
+        wilds.done();
+        assertEquals(wilds.held(RAW), 3);
+        assertTrue(wilds.broken.get("a").stream().noneMatch(c -> Math.abs(c.x()) <= 3 && Math.abs(c.z()) <= 3 && c.y() == 39), "no block over the lake was cut");
+    }
+
+    @Test
+    void oreInViewIsMinedWithoutGoingDeep() {
+        vein(4, 50, 0, "minecraft:iron_ore");
+        vein(4, 10, 0, "minecraft:iron_ore");
+        var body = wilds.body("a", 0, 0, PICK, 2, "minecraft:bread", 8);
+        start(RAW, 3);
+        run(body, 6_000);
+        wilds.done();
+        assertTrue(lowest >= 44, "it stayed near the first: " + lowest);
+    }
+
+    /** Diamonds lie most just over the bedrock. */
+    @Test
+    void diamondsAreLookedForJustOverTheBedrock() {
+        wilds.fill(10, -57, 3, 11, -57, 4, "minecraft:deepslate_diamond_ore");
+        var body = wilds.body("a", 0, 0, "minecraft:iron_pickaxe", 3, "minecraft:bread", 16);
+        start("minecraft:diamond", 2);
+        run(body, 20_000);
+        wilds.done();
+        assertTrue(lowest <= -30, "lowest " + lowest);
+        assertTrue(new ArrayList<>(wilds.broken.get("a")).stream().allMatch(c -> c.y() > -60));
+    }
+
+    /** The way out of a diamond mine wears out more than one pickaxe: a player makes the next one on the way. */
+    @Test
+    void diamondsAreBroughtUpFromTheBottomThoughThePickaxesBreakOnTheWay() {
+        wilds.fill(10, -57, 3, 11, -57, 4, "minecraft:deepslate_diamond_ore").put(3, Wilds.GROUND, 0, CHEST);
+        var body = wilds.body("a", 0, 0, "minecraft:iron_pickaxe", 1, PICK, 1, "minecraft:oak_log", 16, "minecraft:crafting_table", 1, "minecraft:bread", 16);
+        start("minecraft:diamond", 2, "deliver", Map.of("container", List.of(3, Wilds.GROUND, 0)));
+        run(body, 30_000);
+        wilds.done();
+        assertTrue(lowest <= -50, "lowest " + lowest);
+        assertTrue(body.pose().cell().y() >= Wilds.GROUND - 1, "it is out again: " + body.pose());
+    }
+
+    /** What is broken at arm's length out of a seam one block high lies where no body fits: it is dug out, not left. */
+    @Test
+    void whatLiesInAHoleTooLowToStandInIsDugOut() {
+        wilds.fill(1, 40, 0, 5, 41, 0, "minecraft:air").fill(7, 41, 0, 9, 41, 1, "minecraft:iron_ore");
+        var body = wilds.sim.addBody("a", Wilds.c(1, 40, 0), Map.of(PICK, 2));
+        wilds.start(Map.of("want", Map.of(RAW, 6), "starter_tools", false, "spare_pickaxes", 0, "carry_logs", 0, "explore_cap", 8));
+        run(body, 2_000);
+        wilds.done();
+        assertEquals(6, wilds.held(RAW));
+    }
+
+    @Test
+    void oreThatComesIntoViewOnTheWayDownIsTaken() {
+        wilds.fill(6, -20, 2, 7, -20, 3, "minecraft:diamond_ore");
+        var body = wilds.body("a", 0, 0, "minecraft:iron_pickaxe", 1, PICK, 2, "minecraft:oak_log", 16, "minecraft:bread", 16);
+        start("minecraft:diamond", 2);
+        run(body, 12_000);
+        wilds.done();
+        assertTrue(lowest >= -24, "it went no deeper than the diamonds: " + lowest);
+    }
+
+    @Test
+    void whatCooksForAMomentIsTakenAlongBeforeTheWayDown() {
+        wilds.fill(6, -57, 2, 7, -57, 3, "minecraft:deepslate_diamond_ore");
+        var body = wilds.body("a", 0, 0, "minecraft:iron_pickaxe", 1, PICK, 2, "minecraft:oak_log", 16, "minecraft:bread", 16,
+            "minecraft:furnace", 1, "minecraft:coal", 2, RAW, 3);
+        wilds.start(Map.of("want", Map.of("minecraft:diamond", 2, "minecraft:iron_ingot", 3), "starter_tools", false, "spare_pickaxes", 0,
+            "carry_logs", 0, "finish_deposits", false));
+        wilds.until(() -> body.pose().cell().y() < 40, 12_000);
+        assertEquals(3, body.items().count("minecraft:iron_ingot"));
+        run(body, 12_000);
+        wilds.done();
+    }
+}

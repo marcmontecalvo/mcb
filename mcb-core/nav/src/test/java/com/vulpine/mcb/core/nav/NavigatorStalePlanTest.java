@@ -129,4 +129,20 @@ class NavigatorStalePlanTest {
         assertEquals(Action.Status.DONE, walk.status(), walk.detail());
         assertFalse(rig.motor.routes.isEmpty());
     }
+
+    /** A teammate digs its way beside the route: blocks change there in every search, and the body would stand for good. */
+    @Test
+    void aRouteBesideATeammateThatKeepsDiggingIsWalkedAllTheSame() {
+        NavRig rig = NavRig.walking().floor(0, 60, -20, 20, 64);
+        rig.world.fill(new Box(new Cell(30, 64, -20), new Cell(30, 66, 18)), "minecraft:bedrock");
+        rig.deadline = 0;
+        GoToAction walk = rig.goTo(NavRig.standOn(50, 64, 0));
+        while (walk.status() == Action.Status.RUNNING && rig.now < 2000) {
+            rig.block(30, 67, 19, rig.now % 2 == 0 ? "minecraft:stone" : "minecraft:air");
+            rig.block(31, 64, 17, rig.now % 2 == 0 ? "minecraft:stone" : "minecraft:air");
+            rig.tick();
+        }
+        assertTrue(rig.count("plan_stale") >= 1, "the searches were disturbed");
+        assertEquals(Action.Status.DONE, walk.status(), () -> walk.detail() + rig.named("plan_stale"));
+    }
 }

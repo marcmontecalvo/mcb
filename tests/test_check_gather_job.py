@@ -35,6 +35,8 @@ NAMES = (
     "raw_iron_three",
     "oak_log_two",
     "deliver_chest",
+    "diamond_deep",
+    "redstone_deep",
     "full_inventory",
     "drop_op",
 )
@@ -611,3 +613,12 @@ def test_two_bodies_join_one_job_and_count_together(monkeypatch):
     assert server.started[0][2] == ["b1", "b2"]
     assert two.records == ["job_started", "job_finished"]
     assert closed == [[extra]]
+
+
+def test_a_trip_down_counts_when_the_body_was_deep_and_is_out_again_alive():
+    trip = [(71, 20.0), (-40, 14.0), (70, 18.0)]
+    assert gj.judge_trip(trip, 71, -20)[0]
+    assert not gj.judge_trip(trip[:2], 71, -20)[0]  # still down there
+    assert not gj.judge_trip([(71, 20.0), (50, 20.0), (71, 20.0)], 71, -20)[0]
+    assert not gj.judge_trip([*trip, (71, 0.0)], 71, -20)[0]
+    assert not gj.judge_trip([], 71, -20)[0]

@@ -146,6 +146,8 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost, double cost) {
         }
         Air air = new Air(world);
         Cell start = near(air, body, cell);
+        // The block shuts its own cell: whoever came through there could not get out again.
+        boolean fills = step.kind() == Step.Kind.PLACE && !world.shapes().collision(step.what()).isEmpty();
         // Only blocks between here and there matter: the open air all round would use up the search.
         Box round = Box.of(start, cell).grow(ROUND);
         PriorityQueue<Node> open = new PriorityQueue<>(
@@ -163,7 +165,7 @@ record Detour(LinkedHashMap<Cell, String> cells, Set<Cell> lost, double cost) {
             }
             for (Face face : Face.values()) {
                 Cell next = face.step(node.at);
-                if (done.contains(next) || !round.contains(next)) {
+                if (done.contains(next) || !round.contains(next) || fills && (next.equals(cell) || next.offset(0, 1, 0).equals(cell))) {
                     continue;
                 }
                 List<Cell> cleared = inTheWay(world, air, node, next);

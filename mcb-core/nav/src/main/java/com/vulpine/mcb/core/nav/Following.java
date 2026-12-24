@@ -55,6 +55,7 @@ final class Following {
     }
 
     void tick(Walk w, Frame f) {
+        w.nearer(f.tick);
         if (breathEmergency(w, f)) return;
         if (w.kind == Walk.Kind.NONE) {
             next(w, f);

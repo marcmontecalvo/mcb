@@ -44,6 +44,19 @@ final class Walk {
     final NavClock clock = new NavClock();
     Ends ends;
     Progress progress = new Progress();
+    /** The plan searched now is for the next stage of a long way up or down, not for the goal; and how far the stages went. */
+    boolean staging;
+    int stage, climbed = Integer.MIN_VALUE, sunk = Integer.MAX_VALUE;
+    /** The last stage could not be reached: the next plan is for the goal, with no stage in its place. */
+    boolean unstaged;
+    /** The stage searched now may lead anywhere: it could not be dug to straight on. */
+    boolean wide;
+    /** It goes in stages: the next one is planned at once, without a search for the goal that ran out of nodes before. */
+    boolean inStages;
+    /** Routes in a row that were stale before the body took a step on them. */
+    int stale;
+    /** The fewest nodes that were ever left of a way to the goal. */
+    private int leastLeft = Integer.MAX_VALUE;
     /** Ticks it has waited at the end of its route for the body to come to rest. */
     int resting;
 
@@ -228,6 +241,19 @@ final class Walk {
         action.advance();
     }
 
+    /**
+     * On a way that ends at the goal, each node nearer its end is a gain, though the way leads off from the goal first (out
+     * of a mine by its own long tunnel). Only a way with less of it left than any before counts, so ways that replace one
+     * another without end are still no progress.
+     */
+    void nearer(long tick) {
+        if (feed == null || !feed.reached()) return;
+        int left = feed.nodes().size() - index;
+        if (left >= leastLeft) return;
+        leastLeft = left;
+        clock.gained(tick);
+    }
+
     boolean running() {
         return ending == null && action.status() == GoToAction.Status.RUNNING;
     }
@@ -261,6 +287,13 @@ final class Walk {
         action.redirected(goal);
         ends = new Ends(goal);
         progress = new Progress();
+        staging = false;
+        climbed = Integer.MIN_VALUE;
+        sunk = Integer.MAX_VALUE;
+        unstaged = false;
+        wide = false;
+        inStages = false;
+        leastLeft = Integer.MAX_VALUE;
         cleared = false;
         passed();
         clock.gained(tick);
@@ -271,6 +304,7 @@ final class Walk {
     void replan() {
         dropPrefetch("replanned");
         planner = null;
+        staging = false;
         probe = null;
         probed = false;
         clearing = false;

@@ -512,8 +512,8 @@ class GatherScenariosTest {
     @Test
     void ironNobodySeesIsLookedFor() {
         var wilds = new Wilds();
-        wilds.fill(60, 58, 4, 62, 60, 6, IRON_ORE);
-        wilds.body("a", 0, 0, PICKAXE, 2);
+        wilds.fill(40, 14, 4, 42, 16, 6, IRON_ORE);
+        wilds.body("a", 0, 0, PICKAXE, 4);
         wilds.gather(RAW_IRON, 4).run(12_000).print("iron far").done();
         assertTrue(wilds.held(RAW_IRON) >= 4, wilds::report);
     }
@@ -612,13 +612,13 @@ class GatherScenariosTest {
         var ticks = new long[4];
         for (int bodies = 1; bodies <= 3; bodies++) {
             var wilds = new Wilds();
-            bodies(wilds, bodies, PICKAXE, 4);
-            wilds.gather(RAW_IRON, 96).run(40_000).print("no iron");
+            bodies(wilds, bodies, "minecraft:diamond_pickaxe", 2); // the search is timed, not a climb with bare hands
+            wilds.start(Map.of("want", Map.of(RAW_IRON, 96), "starter_tools", false, "explore_cap", 32)).run(40_000).print("no iron");
             assertEquals("missing", wilds.state().get("stop"), wilds::report);
             ticks[bodies] = wilds.sim.tick();
         }
-        // They look in different places, and none looks where another has.
-        assertTrue(ticks[2] * 4 <= ticks[1] * 3 && ticks[3] * 2 <= ticks[1], () -> java.util.Arrays.toString(ticks));
+        // They look in different places, and none looks where another has. Each digs its own way down and up again.
+        assertTrue(ticks[2] * 4 <= ticks[1] * 3 && ticks[3] * 5 <= ticks[1] * 3, () -> java.util.Arrays.toString(ticks));
     }
 
     @Test

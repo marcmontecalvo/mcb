@@ -1,11 +1,13 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeSet;
@@ -15,6 +17,17 @@ import java.util.TreeSet;
  * a slice per tick, and turn its verdict into a route to follow, a replan, or the end of the walk.
  */
 final class Planning {
+    /** How far up or down one stage of a long way through rock goes, and how far round its place it may end. */
+    private static final int STAGE = 24, STAGE_RADIUS = 12, STAGE_HEIGHT = 4;
+    /** How far to the side of the straight way a stage is dug. */
+    private static final int SHAFT = 6;
+    /** What a plan reads beyond the sides of its shaft: rock it can neither stand in nor cut. */
+    private static final Map<String, Object> WALL = Map.of("block", "minecraft:bedrock", "state", "minecraft:bedrock",
+        "fluid", "minecraft:empty", "replaceable", false, "properties", Map.of(), "collision_boxes", List.of(List.of(0.0, 0.0, 0.0, 1.0, 1.0, 1.0)));
+
+    /** How many routes to the goal in a row are thrown away because blocks changed beside them while they were searched. */
+    private static final int STALE_SEARCHES = 2;
+
     private final Env env;
     private final Healing healing;
     private final Breathing breathing;
@@ -45,6 +58,30 @@ final class Planning {
             return;
         }
         w.lastPlan = r.status();
+        boolean staged = w.staging;
+        w.staging = false;
+        if (staged && r.status().equals("reached")) {
+            // A stage is walked to its end and the way to the goal planned on from there.
+            if (follow(w, f, r, null)) {
+                w.feed = w.feed.cutAt(w.feed.nodes().size() - 1);
+                // Only a stage past all before it is a gain: one that broke off is tried again, and the clock ends that.
+                if (w.stage > w.climbed || w.stage < w.sunk) w.clock.gained(f.tick);
+                w.climbed = Math.max(w.climbed, w.stage);
+                w.sunk = Math.min(w.sunk, w.stage);
+                w.inStages = true;
+            }
+            return;
+        }
+        if (staged) {
+            if (!w.wide) {
+                w.wide = true;
+                if (stage(w, f)) return;
+            }
+            // No way to the stage: the search for the goal itself says what is left to try.
+            w.replan();
+            w.unstaged = true;
+            return;
+        }
         w.boxedIn = false; // only the last plan counts: a body that got out of a pocket and then failed was not shut in
         switch (r.status()) {
             case "reached" -> reached(w, f, r);
@@ -69,6 +106,7 @@ final class Planning {
             noStand(w, f);
             return false;
         }
+        if (w.inStages && !w.unstaged && steep(w, f) && stage(w, f)) return true;
         PlanRequests.PlanInput in = fromHere(w, f);
         take(w, in, PlanRequests.build(in));
         return true;
@@ -193,7 +231,9 @@ final class Planning {
             // standing still), so it is asked what the change did, edge by edge as a route being walked is: what still
             // holds is walked, and where it broke the way is cut, so the body walks up to the break while the rest is
             // planned again from there. (Python kept a partial plan's tail the same way: `_committed`.)
-            RouteFeed.Break broken = !feed.partial() ? new RouteFeed.Break(-1, "near")
+            // So is a route to the goal after it was searched again for nothing: beside a teammate digging along the way
+            // the next search would be as stale as the last, and the body would stand there until its walk is given up.
+            RouteFeed.Break broken = !feed.partial() && w.stale < STALE_SEARCHES ? new RouteFeed.Break(-1, "near")
                 : w.input == null ? new RouteFeed.Break(-1, "unplanned")
                 : feed.firstBreak(near, at, Following.holds(w.input));
             if (broken != null) {
@@ -201,6 +241,7 @@ final class Planning {
                 env.emit("plan_stale", "plan_id", w.planId, "cell", near.get(0).text(), "why", broken.why(),
                     "cut", walkable ? broken.edge() : -1);
                 if (!walkable) {
+                    w.stale++;
                     w.replan();
                     return false;
                 }
@@ -208,6 +249,9 @@ final class Planning {
                 stand = null;
             }
         }
+        w.stale = 0;
+        w.unstaged = false;
+        w.wide = false;
         w.ends.aimAt(stand, env, f.tick);
         w.feed = feed;
         w.favored = feed.nodes();
@@ -222,6 +266,8 @@ final class Planning {
         // it. A drop refused for health or a dive refused for breath is a matter of recovery or water depth, not enclosure.
         w.boxedIn = planner.startStranded() || (planner.healthShortfall() == 0 && planner.airShortfall() == 0
             && !planner.diveTooDeep() && planner.enclosed());
+        boolean outOfNodes = r.status().equals("incomplete");
+        if (outOfNodes && steep(w, f) && stage(w, f)) return;
         RoutePlanner.Partial partial = planner.partial();
         if (partial != null && w.progress.accepts(partial)) {
             env.emit("partial_route", "plan_id", w.planId, "from", partial.from(), "left", partial.left(),
@@ -229,6 +275,7 @@ final class Planning {
             if (follow(w, f, partial.result(), null) && w.progress.record()) w.clock.gained(f.tick);
             return;
         }
+        if (outOfNodes && stage(w, f)) return;
         if (planner.healthShortfall() > 0) {
             // A drop was refused for health alone: the way exists, so heal first (what the motor proved bad is not the cause).
             healing.begin(w, f, planner.healthShortfall());
@@ -260,6 +307,53 @@ final class Planning {
             return;
         }
         w.fail(w.deadEnd());
+    }
+
+    /**
+     * A way up or down through more rock than one search gets through is made in stages, as a player digs a staircase from
+     * landing to landing and a shaft bit by bit (Python's {@code Digger.climb} and {@code descend}): the next plan goes to
+     * anywhere round a place {@link #STAGE} blocks up or down on the way. An order that failed on a stage says nothing of the
+     * stage: it is planned again round the edge that failed. False when the goal is not that far, or the last stage could
+     * not be reached.
+     */
+    private boolean stage(Walk w, Frame f) {
+        Cell from = f.pose.cell(), to = w.destination().centre();
+        int rise = to.y() - from.y();
+        // The last stage ends just short of the goal's height: from there the search for the goal itself is a short one.
+        int step = Math.min(STAGE, Math.abs(rise) - STAGE_HEIGHT), at = from.y() + Integer.signum(rise) * step;
+        if (w.unstaged || step < 2 * STAGE_HEIGHT) return false;
+        w.stage = at;
+        double part = step / (double) Math.abs(rise);
+        Cell landing = new Cell(from.x() + (int) Math.round((to.x() - from.x()) * part), at, from.z() + (int) Math.round((to.z() - from.z()) * part));
+        PlanRequests.PlanInput goal = fromHere(w, f);
+        PlanRequests.PlanInput in = new PlanRequests.PlanInput(w.wide ? goal.reader() : shaft(goal.reader(), from, landing), goal.start(), Goal.near(landing, w.wide ? STAGE_RADIUS : SHAFT, STAGE_HEIGHT), goal.rules(),
+            goal.abilities(), goal.body(), goal.excluded(), goal.favored(), goal.stanceCosts(), goal.kept(),
+            java.util.Collections.emptySortedMap(), goal.edgeCosts());
+        take(w, in, PlanRequests.build(in));
+        w.staging = true;
+        return true;
+    }
+
+    /**
+     * The world with nothing in it but the rock close round the straight way: what the body digs there is its own shaft or
+     * staircase. With the caves in view every stage led through them, down streams that carried the body off (live run
+     * 20261224T004232749618Z). Fluids stay as they are, for what lies beside them is not to be cut.
+     */
+    private RouteGeometry.Reader shaft(RouteGeometry.Reader world, Cell from, Cell to) {
+        int west = Math.min(from.x(), to.x()) - SHAFT, east = Math.max(from.x(), to.x()) + SHAFT;
+        int north = Math.min(from.z(), to.z()) - SHAFT, south = Math.max(from.z(), to.z()) + SHAFT;
+        return (x, y, z) -> x < west || x > east || z < north || z > south ? WALL : world.cell(x, y, z);
+    }
+
+    /**
+     * The goal is more up or down than off to the side: a shaft or a staircase of its own is the way. A long dig is priced
+     * dearer with every block of it, so a search that ran out of nodes on one would rather send the body round through the
+     * caves (live, to diamonds 46 below by a spider's den in run 20261224T000124577636Z, and home from diamonds to 130
+     * blocks off, where the chest was no longer loaded, in 20261224T001106069021Z).
+     */
+    private static boolean steep(Walk w, Frame f) {
+        Cell from = f.pose.cell(), to = w.destination().centre();
+        return Math.abs(from.y() - to.y()) >= Math.hypot(to.x() - from.x(), to.z() - from.z());
     }
 
     /**

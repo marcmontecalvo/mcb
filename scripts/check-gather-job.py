@@ -48,7 +48,16 @@ IRON_KIT = [
     {"item": M + "stone_pickaxe", "count": 2},
     {"item": M + "oak_log", "count": 16},
 ]
-CHEST = (3, 0, 0)  # deliver_chest: the chest, from the start
+CHEST = (3, 0, 0)  # a case with a chest: where it stands, from the start
+DEEP_KIT = [
+    {"item": M + "iron_pickaxe", "count": 1},
+    {"item": M + "stone_pickaxe", "count": 2},
+    {"item": M + "oak_log", "count": 16},
+    {"item": M + "iron_sword", "count": 1},
+    {"item": M + "shield", "count": 1},
+    {"item": M + "cooked_beef", "count": 16},
+]
+CHEST_REACH = 5  # feet this far under a chest still reach it
 REACH = 4  # vision below this would leave even the reach blind
 SCAN = 16  # the blind case's widest vision; one dump of 33x97x33 cells covers it
 SHIFT = 8  # the blind case starts on the blindest ground this near the start
@@ -83,7 +92,23 @@ CASES = {
         "extra_kit": VEIN_KIT,
     },
     "oak_log_two": {"want": {"oak_log": 64}, "timeout": 600, "bodies": 2},
-    "deliver_chest": {"want": {"cobblestone": 32}, "timeout": 400},
+    "deliver_chest": {"want": {"cobblestone": 32}, "timeout": 400, "chest": True},
+    # ores out of sight from the surface: down to their height (GamePack.ores), and
+    # back up to the chest. "below": the body was at or under this height.
+    "diamond_deep": {
+        "want": {"diamond": 3},
+        "timeout": 1800,
+        "kit": DEEP_KIT,
+        "chest": True,
+        "below": 16,  # diamonds begin there
+    },
+    "redstone_deep": {
+        "want": {"redstone": 8},
+        "timeout": 1500,
+        "kit": DEEP_KIT,
+        "chest": True,
+        "below": 15,  # redstone begins there; gold shows from the surface on this seed
+    },
     # ThrowAway (mcb-core/gather/ThrowAway.java) throws only what came in since the
     # body joined, never what it brought, and only where that frees a slot. So a
     # body full of kitted dirt would have nothing it may throw: the kit leaves one
@@ -193,6 +218,18 @@ def judge_drop(inv_before, inv_after, near_before, near_after, n):
     )
 
 
+def judge_trip(trip, start_y, below):
+    """(ok, detail) of a trip down and back: ``trip`` is [(feet y, health), ...].
+    Back is within reach of the chest beside the start: the body may open it from the
+    top steps of its own staircase (run 20261224T005800621550Z, 5 below)."""
+    if not trip:
+        return False, "trip unseen"
+    lowest, end = min(y for y, _ in trip), trip[-1][0]
+    worst = min(health for _, health in trip)
+    ok = lowest <= below and end >= start_y - CHEST_REACH and worst > 0
+    return ok, f"lowest_y={lowest} end_y={end} start_y={start_y} min_health={worst}"
+
+
 def scan_box(start):
     x, y, z = start
     return [[x - SCAN, y - 48, z - SCAN], [x + SCAN, y + 48, z + SCAN]]
@@ -265,10 +302,15 @@ def lay(bridge, start, place):
     ]
 
 
-def run_job(bot_bridges, name, job_id, body_ids, folder, timeout, chest=None, **kw):
-    """The case's gather job, watched to its end: (snapshot, events, ticks)."""
+def run_job(
+    bot_bridges, name, job_id, body_ids, folder, timeout, chest=None, look=None, **kw
+):
+    """The case's gather job, watched to its end: (snapshot, events, ticks).
+    ``look`` is called at every read."""
 
     def tell(state):
+        if look is not None:
+            look()
         write_progress(
             folder,
             job="gather-job",
@@ -331,7 +373,7 @@ def run_case(name, bridge, body, folder, args, started, final=False):
             settle(bridge)
         if name == "full_inventory":
             undo = lay(bridge, start, dirt_shell())
-        if name == "deliver_chest":
+        if case.get("chest"):
             undo = lay(bridge, start, [{"state": M + "chest", "offset": list(CHEST)}])
             chest = [start[i] + CHEST[i] for i in range(3)]
         if case.get("bodies", 1) > 1:
@@ -362,8 +404,22 @@ def run_case(name, bridge, body, folder, args, started, final=False):
         for x in extras:
             x.bridge.record("job_started", {"job": f"gather-job:{name}"})
         seen = len(bridge.events)
+        trip = []
+
+        def look():
+            state = body.observe()
+            trip.append((feet_cell(state)[1], state["body"]["health"]))
+
         last, events, ticks = run_job(
-            bridges, name, job_id, body_ids, folder, timeout, chest, vision=vision
+            bridges,
+            name,
+            job_id,
+            body_ids,
+            folder,
+            timeout,
+            chest,
+            look=look if "below" in case else None,
+            vision=vision,
         )
         for x in extras:
             x.bridge.record("job_finished", {"job": f"gather-job:{name}"})
@@ -382,6 +438,10 @@ def run_case(name, bridge, body, folder, args, started, final=False):
             found = [body.inventory(), *(x.body.inventory() for x in extras)]
         ok, detail = judge(case["want"], last, found)
         detail += f" ticks={ticks}"
+        if "below" in case:
+            back, said = judge_trip(trip, start[1], case["below"])
+            ok, detail = ok and back, f"{detail} {said}"
+            evidence["trip"] = trip[::8]
         if vision is not None:
             detail += f" vision={vision} nearest_ore={evidence['nearest_ore']}"
         if extras:

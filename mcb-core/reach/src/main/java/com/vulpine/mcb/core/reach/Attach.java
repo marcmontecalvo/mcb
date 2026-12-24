@@ -61,7 +61,8 @@ final class Attach {
             case FACING_OPPOSITE -> name.endsWith("_wall_sign") || name.endsWith("_wall_banner")
                 ? legacySolid(shapes, support)
                 : shapes.sturdy(support, touching, BlockShapes.Support.FULL);
-            case ANY_FACE -> shapes.sturdy(support, touching, BlockShapes.Support.FULL);
+            // GrindstoneBlock survives anywhere: it hangs under a chest as well
+            case ANY_FACE -> name.equals("grindstone") || shapes.sturdy(support, touching, BlockShapes.Support.FULL);
             case BELOW -> below(world, support, name);
             case NONE -> true;
         };
@@ -97,6 +98,7 @@ final class Attach {
         if (name.endsWith("rail") || name.equals("repeater") || name.equals("comparator")) {
             return shapes.sturdy(support, Face.UP, BlockShapes.Support.RIGID);
         }
+        if (name.equals("redstone_wire") && BlockState.name(support).equals("minecraft:hopper")) return true;
         if (name.endsWith("door") || name.equals("redstone_wire")) {
             return shapes.sturdy(support, Face.UP, BlockShapes.Support.FULL);
         }

@@ -1,0 +1,316 @@
+# ruff: noqa: E501
+"""A creative crew builds a plan on a server of its own, and goes on when the server stops or crashes.
+
+    MCLAB_INSTANCE=<name> uv run --locked python scripts/live-build.py --build <build.json> --origin X Y Z --bots 10
+
+``--origin`` is where the plan's lowest north-west corner goes. The build is asked for with ``survives_restart``: when the server is
+gone this script starts it again and brings the same bots back, and the build goes on from the last world save. When this script or the
+computer went down too, run it again with ``--go-on <job>``, which it prints at the start. ``--stop-at`` and ``--kill-at`` (shares of the
+build) stop and kill the server on purpose, to check just that; ``--check`` compares every block with the plan at the end.
+"""
+
+import argparse
+import http.client
+import json
+import os
+import signal
+import sys
+import time
+import uuid
+from pathlib import Path
+
+from live_common import finish, kit, record_crash, results_folder, state_matches
+
+from mclab import build_plan, jobs_client, server
+from mclab.bridge import Bridge
+from mclab.paths import INSTANCE, LAB_INSTANCE
+
+START_S, STOP_S, BACK_S = 180, 90, 60
+POLL_S = 0.5
+GONE = (OSError, http.client.HTTPException, TimeoutError)
+
+
+def wait(what, predicate, timeout):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        value = predicate()
+        if value:
+            return value
+        time.sleep(0.25)
+    raise TimeoutError(f"{what}: not after {timeout} s")
+
+
+def down() -> bool:
+    return server.status()["state"] in ("stopped", "exited")
+
+
+def start_server():
+    if server.status()["state"] != "running":
+        if down():
+            server.stop_orphans()
+            server.start()
+        wait("server start", lambda: server.status()["state"] == "running", START_S)
+
+
+def stop_server():
+    server.stop()
+    wait("server stop", down, STOP_S)
+
+
+def kill_server():
+    """As a crash: no world save, no shutdown hook."""
+    pids = server.orphans()  # every JVM of this instance, supervised or not
+    if len(pids) != 1:
+        raise RuntimeError(f"expected one JVM of {INSTANCE.name}, found {pids}")
+    os.kill(pids[0], getattr(signal, "SIGKILL", signal.SIGTERM))
+    wait("killed server gone", down, STOP_S)
+
+
+class Bot:
+    def __init__(self, folder: Path, name: str, feet):
+        self.folder, self.name, self.feet = folder, name, feet
+        self.launch = 0
+        self.bridge: Bridge | None = None
+
+    def open(self) -> Bridge:
+        self.launch += 1
+        bridge = Bridge(self.folder / f"events-{self.name}-{self.launch}.sqlite3")
+        bridge.budget = None
+        bridge.synchronize()
+        bridge.lab, bridge.scoped = False, True
+        self.bridge = bridge
+        return bridge
+
+    def enter(self, first: bool):
+        x, y, z = self.feet
+        place = {"position": [x + 0.5, y, z + 0.5]} if first else {"keep_state": True}
+        self.open().send(
+            "spawn",
+            name=self.name,
+            coexist=True,
+            companion=True,
+            replace=True,
+            stream=True,
+            **place,
+        )
+        self.bridge.wait(lambda s: s.get("body_state") == "ready", timeout=BACK_S)
+
+    def beat(self):
+        self.bridge.send("heartbeat")
+        self.bridge.drain()
+
+    def drop(self):
+        if self.bridge is not None and not self.bridge.closed:
+            self.bridge.close()
+
+    def leave(self):
+        if self.bridge is not None and not self.bridge.closed:
+            try:
+                self.bridge.send("despawn")
+            except GONE:
+                pass
+            self.bridge.close()
+
+
+class Build:
+    def __init__(self, args, folder: Path):
+        self.args, self.folder = args, folder
+        self.job = args.go_on or f"live-{uuid.uuid4().hex[:6]}"
+        x, y, z = args.feet or [args.origin[0] - 4, args.origin[1], args.origin[2]]
+        tag = self.job[-6:]
+        self.bots = [
+            Bot(folder, f"B{i}_{tag}", [x, y, z + 2 * i]) for i in range(args.bots)
+        ]
+
+    def snapshot(self) -> dict:
+        return jobs_client.job_snapshot(self.bots[0].bridge, self.job)
+
+    def begin(self, plan: dict):
+        lab = Bridge(self.folder / "events-lab.sqlite3")
+        lab.budget = None
+        lab.synchronize()
+        for bot in self.bots:
+            bot.enter(first=True)
+            kit(lab, player=bot.name, gamemode="creative")
+        lab.close()
+        jobs_client.start_job(
+            self.bots[0].bridge,
+            self.job,
+            "creative_build",
+            [b.bridge.body_id for b in self.bots],
+            template=plan,
+            origin=self.args.origin,
+            margin=0,
+            survives_restart=True,
+            timeout=60,
+        )
+
+    def back(self) -> dict:
+        """The server is up again: the same bots log in, and the build goes on with all of them."""
+        for bot in self.bots:
+            bot.drop()
+            bot.enter(first=False)
+
+        def together():
+            for bot in self.bots:
+                bot.beat()
+            snap = self.snapshot()
+            whole = len(snap.get("bodies") or []) == len(self.bots)
+            return snap["status"] not in ("PARKED", "RUNNING") or whole and snap
+
+        together_now = wait("the crew goes on", together, BACK_S)
+        return self.snapshot() if together_now is True else together_now
+
+
+def share(snap: dict) -> float:
+    state = snap["state"]
+    return (state.get("done") or 0) / max(1, state.get("total") or 1)
+
+
+def compare(bridge: Bridge, plan: dict, origin) -> dict:
+    """What does not stand as drawn, by cell."""
+    cells = build_plan.Template.from_build(plan, tuple(origin), 0).cells
+    low = [min(c[i] for c in cells) for i in range(3)]
+    high = [max(c[i] for c in cells) for i in range(3)]
+    stands: dict = {}
+    for box in jobs_client.dump_boxes([low, high]):
+        dump = jobs_client.region_dump(bridge, box)
+        stands.update({tuple(c[:3]): c[3] for c in dump["cells"]})
+    air = "minecraft:air"
+    return {
+        ",".join(map(str, c)): [want, stands.get(tuple(c), air)]
+        for c, want in cells.items()
+        if not state_matches(want, stands.get(tuple(c), air))
+    }
+
+
+def drive(build: Build, plan: dict, record) -> dict:
+    args = build.args
+    trials = [
+        t for t in ((args.stop_at, "stop"), (args.kill_at, "kill")) if t[0] is not None
+    ]
+    told = 0.0
+    while True:
+        try:
+            for bot in build.bots:
+                bot.beat()
+            snap = build.snapshot()
+        except (*GONE, jobs_client.JobError) as error:
+            print(f"the server is gone: {error}", flush=True)
+            for bot in build.bots:
+                bot.drop()
+            time.sleep(2)
+            start_server()
+            snap = build.back()
+            record(
+                "went on after the server was gone",
+                snap["status"] == "RUNNING",
+                snap["state"].get("done"),
+            )
+        if time.monotonic() - told >= 60:
+            told = time.monotonic()
+            state = snap["state"]
+            print(
+                f"{time.strftime('%H:%M:%S')} {snap['status']} {state.get('done')} / {state.get('total')}",
+                flush=True,
+            )
+        if snap["status"] not in ("RUNNING", "PARKED"):
+            return snap
+        if trials and share(snap) >= trials[0][0]:
+            _, how = trials.pop(0)
+            before = snap["state"]["done"]
+            for bot in build.bots:
+                bot.drop()
+            (stop_server if how == "stop" else kill_server)()
+            start_server()
+            snap = build.back()
+            state = snap["state"]
+            record(
+                f"went on after a {how}",
+                snap["status"] == "RUNNING" and len(snap["bodies"]) == args.bots,
+                {
+                    "before": before,
+                    "after": state.get("done"),
+                    "bodies": len(snap["bodies"]),
+                    "status": snap["status"],
+                },
+            )
+        time.sleep(POLL_S)
+
+
+def parse(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
+    parser.add_argument("--build", type=Path, required=True)
+    parser.add_argument("--origin", type=int, nargs=3, required=True)
+    parser.add_argument(
+        "--feet",
+        type=int,
+        nargs=3,
+        help="where the first bot stands, the others south of it",
+    )
+    parser.add_argument("--bots", type=int, default=10)
+    parser.add_argument("--go-on", metavar="JOB")
+    parser.add_argument("--stop-at", type=float)
+    parser.add_argument("--kill-at", type=float)
+    parser.add_argument("--check", action="store_true")
+    return parser.parse_args(argv)
+
+
+def main() -> int:
+    args = parse()
+    if INSTANCE.name == LAB_INSTANCE:
+        print("This restarts its server: set MCLAB_INSTANCE to one of your own")
+        return 2
+    folder = results_folder()
+    folder.mkdir(parents=True, exist_ok=True)
+    rows: list[dict] = []
+
+    def record(case, ok, detail):
+        rows.append({"case": case, "pass": bool(ok), "detail": str(detail)})
+        print(f"{'PASS' if ok else 'FAIL'}  {case}  {detail}", flush=True)
+
+    plan = json.loads(args.build.read_text(encoding="utf-8"))
+    build = Build(args, folder)
+    print(f"JOB {build.job}  (go on with --go-on {build.job})  -> {folder}", flush=True)
+    began = time.monotonic()
+    try:
+        start_server()
+        if args.go_on:
+            build.back()
+        else:
+            build.begin(plan)
+        snap = drive(build, plan, record)
+        state = snap["state"]
+        record(
+            "the build is done",
+            snap["status"] == "DONE",
+            {
+                "status": snap["status"],
+                "done": state.get("done"),
+                "total": state.get("total"),
+                "failed": state.get("failed"),
+                "minutes": round((time.monotonic() - began) / 60, 1),
+                "ticks": state.get("elapsed_ticks"),
+            },
+        )
+        if args.check:
+            wrong = compare(build.bots[0].bridge, plan, args.origin)
+            (folder / "wrong.json").write_text(
+                json.dumps(wrong, indent=0), encoding="utf-8"
+            )
+            record(
+                "every block is right",
+                not wrong,
+                f"{len(wrong)} differ {dict(list(wrong.items())[:5])}",
+            )
+        jobs_client.release_job(build.bots[0].bridge, build.job)
+    except Exception as error:  # noqa: BLE001 - keep the evidence of a crashed driver
+        record_crash(folder, rows, error)
+    finally:
+        for bot in build.bots:
+            bot.leave()
+    return finish(folder, rows, "live-build")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

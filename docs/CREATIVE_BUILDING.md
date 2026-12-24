@@ -137,6 +137,11 @@ the counts. It names no body, so another crew can go on with it. A bot that come
 Add `--creative` to `scripts/run-build.py`, with `--bots N` for a crew. `scripts/analysis/watch_build.py` prints progress, and
 `scripts/analysis/check_house.py <run folder>` compares every cell of the finished world with the plan, states included.
 
+`scripts/live-build.py` is for a long build on a server of its own (`MCLAB_INSTANCE`): it asks for `survives_restart`, starts the server again
+when it is gone and brings the crew back, and after a crash of the computer goes on with `--go-on <job>`. What was built since the last world
+save (at most five minutes) is lost in a crash. Tried on `house-large` with ten bodies, one stop and one kill
+(`20261224T003457564229Z`): 1,227 of 1,227, every block right.
+
 ## Proven live
 
 `house-large` on seed 31415926 with one body (run `20261223T123632738579Z`): 4:37 and passed, all 1,227 blocks
@@ -180,7 +185,9 @@ and fails when two bodies touch. `mcb-core/gradlew -p mcb-core :creative:crewBen
 
 The mansion takes ten bodies 21,500 to 24,300 ticks, and all of it comes out right. **The tower** (337,464 blocks, 273 tall) takes them
 85,706 and 86,139 ticks in two runs, about 72 minutes at full speed: every block right, 5 ms a tick on average, 15 to 17 ms at p95. The first
-tick after the plan is read takes about a second, once. `-Pleft=<file>` replays only the end of a build, `-Pbodies` prints what every body
+tick after the plan is read takes about a second, once. **The dome without its hill** (206,176 cells to build or dig, on ground 15 deep) takes
+104,645 ticks, about 87 minutes, 4.5 ms a tick on average and 16.4 ms at p95: everything right, 98% of it after 66,000 ticks. Its rails, hoppers and
+lit caves underground are the slow end. `-Pleft=<file>` replays only the end of a build, `-Pbodies` prints what every body
 is doing, and `-Dbench.out=<file>` keeps what is left every 10,000 ticks. A run in which nothing got done for 1,500 ticks prints `STILL`.
 
 `fitted-room` (`tests/fixtures/schematics`) has every kind of container, sign and fixture, a planted pool and a pit of lava. One body

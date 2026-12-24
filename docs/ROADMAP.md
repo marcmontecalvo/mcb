@@ -36,7 +36,7 @@ within 12 blocks of the landing cell, a gather drop included.
 ### Big builds
 
 The mansion (81,985 blocks), the survival base dome (844,297) and the tower (337,464) are converted
-fixtures. The mansion is built live in creative (December 23). The tower comes out complete in the simulator and waits for its live run; the dome is still to come. The tower is 273 tall, so its origin goes at y 47 or lower.
+fixtures. The mansion is built live in creative (December 23). The tower comes out complete in the simulator and is being built live; the dome without its hill comes out complete in the simulator too. The tower is 273 tall, so its origin goes at y 47 or lower.
 In order:
 
 1. ~~Water and lava sources, and waterlogged blocks~~: done December 23
@@ -75,7 +75,7 @@ others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114); tested 
 | Work pool steps 8, 8b and 9, and vein sharing by several bodies live | [#65](https://github.com/marcmontecalvo/mcb/issues/65) |
 | Worn tools: barred tools in walk edits, replacement before the job is done, the left-over sum | [#66](https://github.com/marcmontecalvo/mcb/issues/66) |
 | A starving body harvests crops (it already looks for game round home) | [#63](https://github.com/marcmontecalvo/mcb/issues/63) |
-| Dirt taken from open sides instead of pitting flat ground; iron looked for at ore depth, with strip legs | [#65](https://github.com/marcmontecalvo/mcb/issues/65) |
+| Dirt taken from open sides instead of pitting flat ground | [#65](https://github.com/marcmontecalvo/mcb/issues/65) |
 
 ## Navigation and movement
 

@@ -152,6 +152,7 @@ Recorded by `gen_gather.py` (deleted, see the top); seed prefix
 | `gather/candidates.json` | `worlds`: 24 seeded 7x7x7 worlds (`sealed`, `floored`, `buried`, `by_yield`); `ranges`: 60 rows (`near`, `seen`) | `gather_plan._sealed`, `_floored`, `buried_tops`, `_by_yield`, `_near`, `_seen_near` |
 
 Caveats:
+- An ore's deepslate twin is written into the `alternatives` of each mining step (December 23, #138); Python looked for the one block only.
 - Four `plan` cases are **not** Python's output: `cobble_300_worn`, `house_mid_job`, `diamond_worn` and `seeded_5` hold the Java planner's (it replaces worn tools by another rule; a step's `hold` appears only where it has one).
 - The storage pass (`add_storage`) is replaced by a pass-through, so no container steps are recorded and `_chest_first` is never triggered.
 - Python's food table has 16 foods, Java's pack 28; the extra Java foods are unreachable in these cases.
