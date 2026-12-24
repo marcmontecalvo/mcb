@@ -22,10 +22,10 @@ import java.util.Set;
 import java.util.function.Function;
 
 /**
- * Kind {@code try_device}: {@code {device, with?: {name: item}, origin: [x, y, z], rotation?: 0|90|180|270, mirror?: false}}. Tries a device that was built
+ * Kind {@code try_device}: {@code {device, with?: {name: item}, origin: [x, y, z], rotation?: 0|90|180|270, mirror?: false, slow?: false}}. Tries a device that was built
  * there, as a player does: the first body goes to its switch, uses it (or fills its chest) and looks what happens ({@link Trial}). DONE when
  * everything does what the drawing says; FAILED {@code does_not_work} with what was seen instead, or with the body's own
- * reason when it cannot get to the switch.
+ * reason when it cannot get to the switch. Steps that wait for something to grow are left out unless {@code slow}.
  */
 public final class TryDeviceJob implements Job {
     public static final String KIND = "try_device";
@@ -40,6 +40,8 @@ public final class TryDeviceJob implements Job {
     private final List<Body> bodies = new ArrayList<>();
     /** Nobody digs or builds in the device on the way round it. */
     private final WalkRules rules;
+    /** It waits for what has to grow, too. */
+    private boolean patient;
     private boolean suspended;
     private WalkThenAct task;
     private int failures;
@@ -64,7 +66,10 @@ public final class TryDeviceJob implements Job {
         int rotation = JobPayload.whole(payload.getOrDefault("rotation", 0), "rotation", 0, 270);
         if (rotation % 90 != 0) throw JobPayload.bad("rotation");
         if (!(payload.getOrDefault("mirror", false) instanceof Boolean mirror)) throw JobPayload.bad("mirror");
-        return new TryDeviceJob(id, device, JobPayload.cell(payload.get("origin"), "origin"), rotation, mirror, world, drops);
+        if (!(payload.getOrDefault("slow", false) instanceof Boolean slow)) throw JobPayload.bad("slow");
+        TryDeviceJob job = new TryDeviceJob(id, device, JobPayload.cell(payload.get("origin"), "origin"), rotation, mirror, world, drops);
+        job.patient = slow;
+        return job;
     }
 
     @Override public String id() { return id; }
@@ -108,6 +113,7 @@ public final class TryDeviceJob implements Job {
             end(JobStatus.FAILED, "no_bodies", "nobody is left to try it");
             return;
         }
+        if (trial.slow() && !patient) trial.leave();
         Trial.Turn turn = trial.turn();
         if (turn != null && !suspended) {
             // taken away right after its click, a body must not click a second time

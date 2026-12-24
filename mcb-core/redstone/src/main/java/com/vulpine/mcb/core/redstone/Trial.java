@@ -47,6 +47,8 @@ public final class Trial {
     /** What each expectation's part showed, tick by tick since the step began, and from which of them on the switch had been used. */
     private List<List<String>> seen;
     private int from;
+    /** When what a slow step waits for was seen, counted as {@code from} is; -1 before. */
+    private int happened;
     /** What was in the parts that were looked into at the end of the step. */
     private Map<String, Map<String, Integer>> found;
     /** The stacks lying about that were seen, and how many items they were by the part they were seen at. */
@@ -69,6 +71,7 @@ public final class Trial {
         seen = new ArrayList<>();
         // as things are before the switch is used: the change it makes at once counts too
         for (Device.Expect expect : now.expect()) seen.add(new ArrayList<>(List.of(value(expect))));
+        happened = -1;
         from = now.use() == null && now.put() == null ? 0 : -1;
         found = new LinkedHashMap<>();
         switchWas = now.use() == null ? null : world.state(at.apply(now.use()));
@@ -86,12 +89,21 @@ public final class Trial {
     }
 
     private boolean watched(Device.Step now) {
-        return seen.getFirst().size() - from >= now.ticks();
+        int past = seen.getFirst().size() - from;
+        if (!now.slow() || past >= now.ticks()) return past >= now.ticks();
+        if (happened < 0 && seenFromOutside(now)) happened = past;
+        return happened >= 0 && past >= happened + now.settle();
+    }
+
+    private boolean seenFromOutside(Device.Step now) {
+        List<String> wrong = new ArrayList<>();
+        for (int i = 0; i < seen.size(); i++) if (!now.expect().get(i).inside()) judge(now, now.expect().get(i), seen.get(i), new ArrayList<>(), wrong);
+        return wrong.isEmpty();
     }
 
     /** The next part to look into; null when that is done. */
     private String unseen(Device.Step now) {
-        for (Device.Expect expect : now.expect()) if (expect.holds() != null && !found.containsKey(expect.part())) return expect.part();
+        for (Device.Expect expect : now.expect()) if (expect.inside() && !found.containsKey(expect.part())) return expect.part();
         return null;
     }
 
@@ -126,7 +138,7 @@ public final class Trial {
     }
 
     private String value(Device.Expect expect) {
-        if (expect.holds() != null) return ""; // nobody sees into it from outside
+        if (expect.inside()) return ""; // nobody sees into it from outside
         Cell cell = at.apply(expect.part());
         if (expect.drops() != null) {
             // each stack counts once, when it is first seen: it may roll out of sight and back, be picked up, or take in another
@@ -141,8 +153,13 @@ public final class Trial {
 
     private void judge(Device.Step now, Device.Expect expect, List<String> values, List<String> saw, List<String> wrong) {
         String part = expect.part() + (expect.shows() == null ? "" : " " + expect.shows());
-        if (expect.holds() != null) {
+        if (expect.inside()) {
             Map<String, Integer> is = found.get(expect.part());
+            if (expect.least() != null) {
+                boolean enough = expect.least().entrySet().stream().allMatch(e -> is.getOrDefault(e.getKey(), 0) >= e.getValue());
+                tell(enough, expect.part() + " holds " + is, "at least " + expect.least(), saw, wrong);
+                return;
+            }
             tell(is.equals(expect.holds()), expect.part() + " holds " + is, expect.holds(), saw, wrong);
             return;
         }
@@ -186,6 +203,11 @@ public final class Trial {
     /** What is left cannot be tried, for want of what it takes: the trial ends here, on what was seen so far. */
     public void leave() {
         while (step < device.trial().size()) untried.add(device.trial().get(step++).say());
+    }
+
+    /** The step it is at waits for something to grow. */
+    public boolean slow() {
+        return !over() && device.trial().get(step).slow();
     }
 
     /** The steps nobody could try. */

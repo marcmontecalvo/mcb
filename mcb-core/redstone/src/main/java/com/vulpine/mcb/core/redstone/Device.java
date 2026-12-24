@@ -40,9 +40,11 @@ public record Device(String id, String title, String about, Cell size, List<Stri
     /**
      * One thing to try: use {@code use} or fill {@code put}'s slots (both null: only watch), then see for {@code ticks} what the parts do.
      *
-     * @param settle ticks after the use in which a part may still show the old value
+     * @param settle ticks after the use in which a part may still show the old value; of a slow step, what it takes to come to
+     *               rest after it has happened
+     * @param slow   it waits for something to grow, up to {@code ticks}, and ends once what can be seen from outside has happened
      */
-    public record Step(String say, String use, Put put, int settle, int ticks, List<Expect> expect) {}
+    public record Step(String say, String use, Put put, int settle, int ticks, List<Expect> expect, boolean slow) {}
 
     /** What to put into a part's slots. */
     public record Put(String part, List<SlotItem> slots) {}
@@ -56,8 +58,14 @@ public record Device(String id, String title, String about, Cell size, List<Stri
      * @param every  the ticks from one change to the next
      * @param drops  an item thrown out near the part, {@code count} times in all
      * @param holds  all that is in the part at the end, by item
+     * @param least  the same, when more may be in it
      */
-    public record Expect(String part, String shows, String stays, String ends, Range turns, Range every, String drops, Range count, Map<String, Integer> holds) {}
+    public record Expect(String part, String shows, String stays, String ends, Range turns, Range every, String drops, Range count, Map<String, Integer> holds, Map<String, Integer> least) {
+        /** Somebody has to open the part to tell. */
+        boolean inside() {
+            return holds != null || least != null;
+        }
+    }
 
     public record Range(int low, int high) {
         boolean has(int n) {
@@ -140,11 +148,11 @@ public record Device(String id, String title, String about, Cell size, List<Stri
             JsonObject o = e.getAsJsonObject();
             known(parts, id, text(o, "part"));
             Expect one = new Expect(text(o, "part"), text(o, "shows"), text(o, "stays"), text(o, "ends"), range(o, "turns"), range(o, "every"),
-                    text(o, "drops"), range(o, "count"), holds(o));
-            require(one.stays != null || one.ends != null || one.turns != null || one.holds != null || one.drops != null && one.count != null, id, "nothing expected of " + one.part);
+                    text(o, "drops"), range(o, "count"), holds(o, "holds"), holds(o, "holds_least"));
+            require(one.stays != null || one.ends != null || one.turns != null || one.inside() || one.drops != null && one.count != null, id, "nothing expected of " + one.part);
             expect.add(one);
         }
-        return new Step(row.get("say").getAsString(), use, put, row.has("settle") ? row.get("settle").getAsInt() : 0, row.get("ticks").getAsInt(), expect);
+        return new Step(row.get("say").getAsString(), use, put, row.has("settle") ? row.get("settle").getAsInt() : 0, row.get("ticks").getAsInt(), expect, row.has("slow") && row.get("slow").getAsBoolean());
     }
 
     /** Where its parts are when it stands at {@code origin}, turned and mirrored as its {@link #build} would be. */
@@ -194,10 +202,10 @@ public record Device(String id, String title, String about, Cell size, List<Stri
         return out;
     }
 
-    private static Map<String, Integer> holds(JsonObject row) {
-        if (!row.has("holds")) return null;
+    private static Map<String, Integer> holds(JsonObject row, String name) {
+        if (!row.has(name)) return null;
         Map<String, Integer> out = new TreeMap<>();
-        row.getAsJsonObject("holds").entrySet().forEach(e -> out.put(e.getKey(), e.getValue().getAsInt()));
+        row.getAsJsonObject(name).entrySet().forEach(e -> out.put(e.getKey(), e.getValue().getAsInt()));
         return out;
     }
 

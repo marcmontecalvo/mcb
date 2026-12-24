@@ -1,0 +1,30 @@
+{
+  "title": "Sugar cane farm",
+  "about": "It cuts and stores the cane by itself. An observer looks at where the third cane of a plant comes; when it does, the pistons below cut every plant above its first cane. What falls lands on the mud, which is a little lower than a block, so the hoppers under it reach it.",
+  "key": {
+    "#": "minecraft:smooth_stone",
+    "g": "minecraft:glass",
+    "S": "minecraft:chest[facing=west,type=single,waterlogged=false]",
+    "h": "minecraft:hopper[enabled=true,facing=west]",
+    "w": "minecraft:water[level=0]",
+    "m": "minecraft:mud",
+    "c": "minecraft:sugar_cane[age=0]",
+    "p": "minecraft:piston[extended=false,facing=north]",
+    "o": "minecraft:observer[facing=north,powered=false]",
+    "*": "minecraft:redstone_wire"
+  },
+  "layers": [
+    ["#####", "#####", "Shhh#", "#####", "#####"],
+    ["#####", "#www#", "gmmm#", "#####", "#####"],
+    [".....", "ggggg", "gcccg", "#####", "....."],
+    [".....", "ggggg", "g...g", "gpppg", ".###."],
+    [".....", "ggggg", "g...g", "gooog", ".***."],
+    [".....", ".....", ".ggg.", ".....", "....."]
+  ],
+  "parts": {"chest": [0, 0, 2], "piston": [2, 3, 3], "cane_1": [1, 2, 2], "cane_2": [2, 2, 2], "cane_3": [3, 2, 2]},
+  "trial": [
+    {"say": "nothing to cut yet", "settle": 20, "ticks": 60, "expect": [{"part": "piston", "shows": "extended", "stays": "false"}, {"part": "chest", "holds": {}}]},
+    {"say": "grown, it is cut and lands in the chest", "slow": true, "settle": 120, "ticks": 120000, "expect": [
+      {"part": "piston", "shows": "extended", "turns": [2, 100000]}, {"part": "chest", "holds_least": {"minecraft:sugar_cane": 2}}]}
+  ]
+}

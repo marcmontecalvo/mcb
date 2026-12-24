@@ -201,7 +201,7 @@ def main() -> int:
                     if k in state
                 },
             )
-            tried = run_job(bot, "try_device", **where)
+            tried = run_job(bot, "try_device", slow=True, **where)
             if args.survival and built["status"] == "DONE":
                 # let go of it, or nothing can be built there again
                 jobs_client.release_job(bot.bridge, built["id"])
