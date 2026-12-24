@@ -64,6 +64,14 @@ public interface Body {
     /** An action is RUNNING. */
     boolean busy();
 
+    /**
+     * {@link #placeBlock} may be called now. A {@link #creative} body that flies can place blocks on the way, as a player
+     * does: it settles at once and the flight goes on.
+     */
+    default boolean handsFree() {
+        return !busy();
+    }
+
     /** Walks with every ability on, keeping to {@code rules}. */
     Action goTo(Goal goal, WalkRules rules);
 

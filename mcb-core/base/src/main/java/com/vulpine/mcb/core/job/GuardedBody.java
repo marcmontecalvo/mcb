@@ -57,6 +57,7 @@ final class GuardedBody implements Body {
     @Override public Inventory inventory() { return plain.get().inventory(); }
     @Override public Vitals vitals() { return plain.get().vitals(); }
     @Override public boolean busy() { return plain.get().busy(); }
+    @Override public boolean handsFree() { return plain.get().handsFree(); }
 
     @Override
     public Action goTo(Goal goal, WalkRules rules) {

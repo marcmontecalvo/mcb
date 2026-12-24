@@ -171,6 +171,12 @@ final class LiveBody implements Body {
         return running != null && running.status() == Action.Status.RUNNING;
     }
 
+    /** Also on a flight: it goes on while a block is placed. */
+    @Override
+    public boolean handsFree() {
+        return !busy() || running instanceof Flights.Flight && creative();
+    }
+
     /** The navigator's own {@link com.vulpine.mcb.core.nav.GoToAction}. */
     @Override
     public Action goTo(Goal goal, WalkRules rules) {
@@ -318,6 +324,11 @@ final class LiveBody implements Body {
     }
 
     private Action op(String op, JsonObject request) {
+        if (busy() && op.equals("place_block") && handsFree()) {
+            var placed = new ActionHandle(); // settled when the call returns: the flight stays the running action
+            runtime.jobOp(op, request, placed);
+            return placed;
+        }
         if (busy()) return refused();
         var handle = new ActionHandle();
         walking = false;

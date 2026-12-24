@@ -85,6 +85,14 @@ public final class Flyer {
         return action.status() == Action.Status.FAILED ? blocked(action.reason()) : State.FLYING;
     }
 
+    /** Whether the rest of the way is still open in this air. */
+    boolean clearOf(Air air) {
+        for (int i = leg; i < path.size(); i++) {
+            if (!air.clear(i == leg ? feet(body) : Air.centre(path.get(i - 1)), Air.centre(path.get(i)))) return false;
+        }
+        return true;
+    }
+
     private boolean advance() {
         return traffic.advance(body.id(), feet(body), Air.centre(path.get(leg)));
     }

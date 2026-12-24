@@ -1,6 +1,7 @@
 package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.FlySpeed;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.Cell;
 import net.minecraft.server.level.ServerPlayer;
@@ -12,13 +13,10 @@ import java.util.Map;
 
 /**
  * A creative body's way of getting around: it flies, the way a creative player does, straight at the stand at flying
- * speed with no gravity and no route. Only for a body that is itself in creative mode; every other body walks
+ * speed ({@link FlySpeed}) with no gravity and no route. Only for a body that is itself in creative mode; every other body walks
  * ({@link Walks}). Server thread only.
  */
 final class Flights {
-    /** Blocks per tick: a creative player's flying speed (about 10.9 blocks a second). */
-    static final double FLY_SPEED = .5;
-
     private final Map<String, Flight> flights = new LinkedHashMap<>();
 
     /** The cell a creative body flies to: the stand cell nearest the feet, or the centre of a "near" goal. */
@@ -117,14 +115,13 @@ final class Flights {
                 p.onUpdateAbilities();
             }
             double dx = tx - p.getX(), dy = ty - p.getY(), dz = tz - p.getZ();
-            double dist = Math.sqrt(dx * dx + dy * dy + dz * dz);
+            double k = FlySpeed.part(dx, dy, dz);
             Vec3 to;
-            if (dist <= FLY_SPEED) {
+            if (k >= 1) {
                 to = new Vec3(tx, ty, tz);
                 status = Status.DONE;
                 detail = "flew to " + (int) Math.floor(tx) + "," + (int) Math.floor(ty) + "," + (int) Math.floor(tz);
             } else {
-                double k = FLY_SPEED / dist;
                 to = new Vec3(p.getX() + dx * k, p.getY() + dy * k, p.getZ() + dz * k);
             }
             p.setDeltaMovement(Vec3.ZERO);
