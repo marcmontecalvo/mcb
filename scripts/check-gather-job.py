@@ -53,6 +53,8 @@ DEEP_KIT = [
     {"item": M + "iron_pickaxe", "count": 1},
     {"item": M + "stone_pickaxe", "count": 2},
     {"item": M + "oak_log", "count": 16},
+    {"item": M + "iron_sword", "count": 1},
+    {"item": M + "shield", "count": 1},
     {"item": M + "cooked_beef", "count": 16},
 ]
 REACH = 4  # vision below this would leave even the reach blind
