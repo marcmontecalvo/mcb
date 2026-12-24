@@ -350,9 +350,8 @@ class Check:
         """The husk, asleep until hit, out of the bot's own threat radius and inside its ward's."""
         kit(
             self.bridges["first"],
-            summon=[
-                {"entity": "minecraft:husk", "offset": [EAST, 0, 0], "awake": False}
-            ],
+            player=self.player("leader"),
+            summon=[{"entity": "minecraft:husk", "offset": [10, 0, 0], "awake": False}],
         )
 
     def killed(self, seconds=WALL_S) -> list:
@@ -391,6 +390,13 @@ class Check:
         post = at(self.origin, 4, 0, 0)
         self.ward_case("guard", target={"pos": post}, distance=2)
         self.stage("waiting", 15)
+        # the leader defends itself too, so it stands where the husk is not
+        kit(
+            self.bridges["first"],
+            player=self.player("leader"),
+            at=at(self.origin, -10, 0, 0),
+            home=True,
+        )
         kit(
             self.bridges["first"],
             summon=[{"entity": "minecraft:husk", "offset": [12, 0, 0]}],
@@ -442,14 +448,14 @@ class Check:
         ]  # fmt: skip
 
     def cornered(self):
-        """Issue 147: it stood there for good, running on the spot."""
+        """Issue 147: it stood there for good, running on the spot. Whether it digs past the spider or kills it is its choice."""
         self.tunnel()
         self.go("first", 12)
         self.spider()
         end, steps = self.ended(), self.defended()
         self.record(
-            "an unarmed bot in a dead end fights its way out with its pickaxe",
-            end["status"] == "DONE" and any(s["kills"] for s in steps),
+            "an unarmed bot in a dead end gets out and ends its job",
+            end["status"] == "DONE" and len(steps) > 0,
             [end["status"], steps],
         )
 

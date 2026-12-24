@@ -1780,4 +1780,7 @@ Every Python item left was compared with the Java; what had a Java twin or no us
 A bot with no weapon that cannot get away from a monster fights it with the tool in its hand, and goes on with its job when neither can
 reach the other ([rules](COMPANION.md#self-defence)). Live in `results/companion/20261224T031837547896Z`, by
 `scripts/check-companion-jobs.py --only cornered cornered_apart`: in a stone dead end, and with iron bars between the two, the bot
-killed the cave spider with its pickaxe and finished its walk both times. Not seen live: the last stand at the health floor.
+killed the cave spider with its pickaxe and finished its walk both times. In `20261224T033900989369Z`, the merged build, it dug out,
+passed the spider and finished its walk without a fight. That run also has the first live pass of `guard_player` and `guard_post` (#82):
+their setup put the husk out of the guard's range, and on top of the leader. The other cases passed in `20261224T033424391678Z`. Not
+seen live: the last stand at the health floor.
