@@ -69,7 +69,7 @@ final class PlaceSearch {
         // CeilingHangingSignBlock does too: only one that is not sneaking hangs a sign on two chains.
         boolean[] sneaks = scaffolding || ClickRules.freeHanging(wanted) ? new boolean[] {true, false} : new boolean[] {true};
         Scan scan = scan(sight, eye, scaffolding, sources, sneaks, (source, face, hit, sneak) ->
-            lands(sight, source, face, sneak, scaffolding, target) && ClickRules.makes(state, face, hit.y() - target.y(), sneak)
+            lands(sight, source, face, sneak, scaffolding, target) && !doubles(sight, source, face, wanted) && ClickRules.makes(state, face, hit.y() - target.y(), sneak)
                 && ClickRules.looks(state, eye, hit) && DoorHinge.made(sight, target, wanted, hit));
         return outcome(scan, unknown[0]);
     }
@@ -98,7 +98,7 @@ final class PlaceSearch {
         if (takesClicks(sight, target, state)) sources.add(new Source(target, List.of(Face.values())));
         boolean[] sneaks = scaffolding || ClickRules.freeHanging(wanted) ? new boolean[] {true, false} : new boolean[] {true};
         Accept accepts = (source, face, hit, sneak) -> lands(sight, source, face, sneak, scaffolding, target)
-            && ClickRules.makes(state, face, hit.y() - target.y(), sneak);
+            && !doubles(sight, source, face, wanted) && ClickRules.makes(state, face, hit.y() - target.y(), sneak);
         return sources.stream().filter(source -> holds(sight, source, scaffolding, sneaks, accepts))
             .map(Source::cell).distinct().toList();
     }
@@ -237,6 +237,14 @@ final class PlaceSearch {
      * when sneaking, and when not, up the column (a side click) or along the run in the heading's
      * direction (a top click). The cardinal yaws make every heading, so any of them counts.
      */
+    /** SlabBlock.canBeReplaced: a slab clicked on the open side of one of its own kind goes into that one, not beside it. */
+    private static boolean doubles(ReachWorld sight, Source source, Face face, BlockState wanted) {
+        if (!wanted.name().endsWith("_slab")) return false;
+        BlockState clicked = BlockState.parse(sight.state(source.cell()));
+        return clicked.name().equals(wanted.name())
+            && ("bottom".equals(clicked.property("type")) && face == Face.UP || "top".equals(clicked.property("type")) && face == Face.DOWN);
+    }
+
     private boolean lands(ReachWorld sight, Source source, Face face, boolean sneak, boolean scaffolding, Cell target) {
         boolean onScaffold = isScaffolding(sight.state(source.cell()));
         Cell start = scaffolding && onScaffold || source.cell().equals(target) ? source.cell() : face.step(source.cell());

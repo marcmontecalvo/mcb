@@ -673,7 +673,7 @@ public final class CreativeBuildJob implements Job {
             }
         }
         if (want == null) {
-            want = targets.get(cell);
+            want = fittings.forNow(cell, targets.get(cell));
         }
         return want != null ? want : restore.get(cell);
     }

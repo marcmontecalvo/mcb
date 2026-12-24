@@ -122,6 +122,10 @@ final class ClickRules {
     private static Face held(BlockState state, String name) {
         if (name.endsWith("wall_torch") || name.endsWith("_wall_fan")) return Face.of(state.property("facing"));
         if (name.equals("torch") || name.endsWith("_torch")) return Face.UP;
+        // StandingAndWallBlockItem: on the side of a block it goes to the wall, wherever that holds it
+        boolean stands = (name.endsWith("_sign") && !name.endsWith("_hanging_sign") || name.endsWith("_banner") || name.endsWith("_skull")
+            || name.endsWith("_head") && !name.equals("piston_head") || name.endsWith("_coral_fan")) && !name.contains("_wall_");
+        if (stands) return Face.UP;
         if (!name.endsWith("_button") && !name.equals("lever") && !name.equals("grindstone")) return null;
         String on = state.property("face");
         return on == null ? null : switch (on) {

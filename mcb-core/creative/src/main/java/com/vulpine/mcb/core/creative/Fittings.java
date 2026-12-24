@@ -230,6 +230,19 @@ final class Fittings {
         return off == 0 || off == face.sign();
     }
 
+    /**
+     * What the cell is to hold for now: a trapdoor that lies across an armor stand is opened for as long as that is not
+     * there. On the shut one it would end up a cell too high.
+     */
+    String forNow(Cell cell, String want) {
+        if (want == null || !want.contains("_trapdoor[") || !want.contains("half=top") || !want.contains("open=false")
+                || contents.done(cell) || !data.containsKey(cell) || contents.lacking(cell) == null
+                || !contents.lacking(cell).type().equals(Fixture.STAND)) {
+            return want;
+        }
+        return BlockState.parse(want).with("open", "true").toString();
+    }
+
     /** An armor stand is put up there, for which nobody may be in the way. */
     boolean stands(Cell cell, Step step) {
         return step.kind() == Step.Kind.FILL && HANG.equals(step.what())
