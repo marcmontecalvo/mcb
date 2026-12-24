@@ -47,6 +47,24 @@ class RedstoneSimTest {
         assertEquals(LEVER, changed.getLast());
     }
 
+    /** A row of hoppers under a floor, with walls on both sides: nobody gets to them once the floor is in. */
+    @Test
+    void whatTheWallsCloseInGoesInBeforeThem() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int y = 65; y <= 67; y++) for (int x = 0; x <= 4; x++) for (int z = 0; z <= 4; z++) cells.put(new Cell(x, y, z), STONE);
+        cells.put(new Cell(0, 65, 2), "minecraft:chest[facing=west,type=single,waterlogged=false]");
+        for (int x = 1; x <= 3; x++) cells.put(new Cell(x, 65, 2), "minecraft:hopper[enabled=true,facing=west]");
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-12, 64, -12), new Cell(18, 64, 18)), "minecraft:stone");
+        w.putContainer(CHEST, "minecraft:chest", Map.of(STONE, 80, "minecraft:chest", 1, "minecraft:hopper", 3, "minecraft:scaffolding", 32));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST));
+        b.add("b0", new Cell(-6, 65, -2), Map.of());
+        b.start();
+        b.run(6000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        for (int x = 1; x <= 3; x++) assertEquals("west", property(w, new Cell(x, 65, 2), "facing"));
+    }
+
     private static String property(SimWorld w, Cell c, String name) {
         return com.vulpine.mcb.core.world.BlockState.property(w.state(c), name);
     }

@@ -38,6 +38,9 @@ final class CellFacts {
     /** The cells placed from an item of their own (a named banner), which cost something else than their kind. */
     private final Map<Integer, Kind> own = new HashMap<>();
     private final BitSet isOwn = new BitSet();
+    /** Details that go in with the walls and floors that close round them. */
+    private final BitSet walled = new BitSet();
+    private static final int[][] SIDES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
     private final Map<Zone, Zone> zones = new HashMap<>();
 
     CellFacts(BuildBoard board) {
@@ -54,6 +57,16 @@ final class CellFacts {
             isOwn.set(i);
         });
         reserved = template.blocks();
+        for (int i = 0; i < size; i++) if (kind(i).detail && !kind(i).door && walledIn(cells.cell(i))) walled.set(i);
+    }
+
+    /** Every side of it is a block of the finished build, or the ground under that: whoever comes last does not get to it. */
+    private boolean walledIn(Cell c) {
+        for (int[] d : SIDES) {
+            int beside = cells.index(c.offset(d[0], d[1], d[2]));
+            if (beside < 0 ? !(d[1] < 0 && c.y() == template.bounds().min().y()) : kind(beside).passable) return false;
+        }
+        return true;
     }
 
     private Kind kind(int i) {
@@ -82,7 +95,7 @@ final class CellFacts {
     }
 
     boolean detail(int i) {
-        return kind(i).detail;
+        return kind(i).detail && !walled.get(i);
     }
 
     boolean door(int i) {
@@ -94,7 +107,7 @@ final class CellFacts {
     }
 
     boolean structure(int i) {
-        return kind(i).structure;
+        return kind(i).structure || walled.get(i);
     }
 
     /** "hoe" / "shovel" for a target that needs that tool's Use, else null. */
@@ -112,13 +125,13 @@ final class CellFacts {
 
     /** What every cell with the same target shares: the mansion's box has 960,000 cells and a few hundred targets. */
     private record Kind(String place, Map<String, Integer> cost, ItemCount item, boolean air, boolean fluid, boolean detail,
-                        boolean door, boolean glazing, boolean structure, String tool) {
+                        boolean door, boolean glazing, boolean structure, boolean passable, String tool) {
         /** The same block placed from the items of {@code exact}. */
         Kind from(Map<String, Integer> exact) {
             if (item == null || exact.equals(cost)) return this;
             String key = exact.keySet().stream().filter(i -> ItemKey.id(i).equals(item.item())).findFirst().orElse(item.item());
             return new Kind(place, Collections.unmodifiableMap(exact), new ItemCount(key, item.count()), air, fluid, detail,
-                door, glazing, structure, tool);
+                door, glazing, structure, passable, tool);
         }
 
         static Kind of(String target, BlockFacts facts) {
@@ -131,7 +144,7 @@ final class CellFacts {
             return new Kind(place, Collections.unmodifiableMap(Materials.cost(target, facts)),
                 Materials.itemForState(target, facts), States.AIR.contains(ident),
                 States.FLUIDS.contains(States.parse(place).name()), States.isDetail(place) || tended, States.isDoor(place),
-                States.isGlazing(place), States.isStructure(place) && !tended, use == null ? null : use.substring(1));
+                States.isGlazing(place), States.isStructure(place) && !tended, States.templatePassable(target, facts), use == null ? null : use.substring(1));
         }
     }
 
