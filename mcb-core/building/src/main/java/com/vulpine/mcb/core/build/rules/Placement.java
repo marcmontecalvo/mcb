@@ -6,9 +6,9 @@ import com.vulpine.mcb.core.world.Cell;
  * Where a build file's box of {@code sx} x {@code sy} x {@code sz} cells goes in the world: mirrored east-west first,
  * then turned {@code turns} quarters clockwise seen from above, its lowest corner at {@code origin}.
  */
-record Placement(Cell origin, int sx, int sy, int sz, int turns, boolean mirror) {
+public record Placement(Cell origin, int sx, int sy, int sz, int turns, boolean mirror) {
     /** Where the file's (x, y, z) goes. */
-    Cell world(int x, int y, int z) {
+    public Cell world(int x, int y, int z) {
         int px = mirror ? sx - 1 - x : x;
         return switch (turns) {
             case 0 -> origin.offset(px, y, z);
@@ -38,7 +38,7 @@ record Placement(Cell origin, int sx, int sy, int sz, int turns, boolean mirror)
     }
 
     /** The extents in the world. */
-    Cell size() {
+    public Cell size() {
         return turns % 2 == 1 ? new Cell(sz, sy, sx) : new Cell(sx, sy, sz);
     }
 }

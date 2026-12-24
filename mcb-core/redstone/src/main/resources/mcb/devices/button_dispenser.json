@@ -1,0 +1,21 @@
+{
+  "title": "Button dispenser",
+  "about": "One press of the button, one loaf of bread. The button powers the block it stands on, and that block the dispenser.",
+  "key": {
+    "#": "minecraft:smooth_stone",
+    "B": "minecraft:stone_button[face=floor,facing=north,powered=false]",
+    "D": "minecraft:dispenser[facing=east,triggered=false]"
+  },
+  "layers": [
+    ["#####", "#####", "#####"],
+    [".....", ".#D..", "....."],
+    [".....", ".B...", "....."]
+  ],
+  "parts": {"switch": [1, 2, 1], "dispenser": [2, 1, 1], "front": [3, 1, 1]},
+  "holds": {"dispenser": [{"item": "minecraft:bread", "count": 16}]},
+  "trial": [
+    {"say": "untouched, it gives nothing", "ticks": 40, "expect": [{"part": "front", "drops": "minecraft:bread", "count": [0, 0]}]},
+    {"say": "one press, one loaf", "use": "switch", "ticks": 40, "expect": [{"part": "front", "drops": "minecraft:bread", "count": [1, 1]}]},
+    {"say": "another press, another loaf", "use": "switch", "ticks": 40, "expect": [{"part": "front", "drops": "minecraft:bread", "count": [1, 1]}]}
+  ]
+}

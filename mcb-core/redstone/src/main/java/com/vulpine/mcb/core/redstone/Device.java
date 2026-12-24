@@ -1,0 +1,176 @@
+package com.vulpine.mcb.core.redstone;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.vulpine.mcb.core.build.rules.Placement;
+import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Function;
+
+/**
+ * One redstone device: its drawing, layer by layer from the bottom, and how to tell that it works ({@link Trial}). It is
+ * drawn switched off, so that nothing in it runs while it is built.
+ *
+ * @param states the drawing's blocks by x, then z, then y, as a build file has them
+ * @param parts  the cells that have a name, in the drawing
+ * @param holds  what is in a part's slots
+ */
+public record Device(String id, String title, String about, Cell size, List<String> states, Map<String, Cell> parts,
+                     Map<String, List<SlotItem>> holds, List<Step> trial) {
+    /** A drawing's marks for what needs no entry in its key: air, and whatever is there already. */
+    private static final char AIR = '.', AS_IS = ' ';
+
+    /**
+     * One thing to try: use {@code use} (null: only watch), then see for {@code ticks} what the parts do.
+     *
+     * @param settle ticks after the use in which a part may still show the old value
+     */
+    public record Step(String say, String use, int settle, int ticks, List<Expect> expect) {}
+
+    /**
+     * What one part should show in a step. {@code shows} is a property of its block, or null for the block itself.
+     *
+     * @param stays  the value it has all the time
+     * @param ends   the value it has at the end
+     * @param turns  how often the value changes
+     * @param every  the ticks from one change to the next
+     * @param drops  an item thrown out near the part, {@code count} times in all
+     */
+    public record Expect(String part, String shows, String stays, String ends, Range turns, Range every, String drops, Range count) {}
+
+    public record Range(int low, int high) {
+        boolean has(int n) {
+            return n >= low && n <= high;
+        }
+
+        @Override
+        public String toString() {
+            return low == high ? String.valueOf(low) : low + " to " + high;
+        }
+    }
+
+    /** @throws IllegalArgumentException when the drawing contradicts itself */
+    public static Device parse(String id, String json) {
+        JsonObject file = JsonParser.parseString(json).getAsJsonObject();
+        JsonObject key = file.getAsJsonObject("key");
+        JsonArray layers = file.getAsJsonArray("layers");
+        int sz = layers.get(0).getAsJsonArray().size(), sx = layers.get(0).getAsJsonArray().get(0).getAsString().length();
+        List<String> states = new ArrayList<>();
+        for (JsonElement layer : layers) {
+            require(layer.getAsJsonArray().size() == sz, id, "layers of different depth");
+            for (JsonElement row : layer.getAsJsonArray()) {
+                require(row.getAsString().length() == sx, id, "rows of different length: " + row);
+                for (char mark : row.getAsString().toCharArray()) {
+                    require(mark == AIR || mark == AS_IS || key.has(String.valueOf(mark)), id, "no key for " + mark);
+                    states.add(mark == AIR ? BlockState.AIR : mark == AS_IS ? Template.AS_IS : BlockState.canonical(key.get(String.valueOf(mark)).getAsString()));
+                }
+            }
+        }
+        Cell size = new Cell(sx, layers.size(), sz);
+        Map<String, Cell> parts = new LinkedHashMap<>();
+        for (var part : file.getAsJsonObject("parts").entrySet()) {
+            JsonArray at = part.getValue().getAsJsonArray();
+            Cell c = new Cell(at.get(0).getAsInt(), at.get(1).getAsInt(), at.get(2).getAsInt());
+            require(c.x() >= 0 && c.x() < sx && c.y() >= 0 && c.y() < size.y() && c.z() >= 0 && c.z() < sz, id, part.getKey() + " is outside the drawing");
+            parts.put(part.getKey(), c);
+        }
+        Map<String, List<SlotItem>> holds = new LinkedHashMap<>();
+        if (file.has("holds")) {
+            for (var part : file.getAsJsonObject("holds").entrySet()) {
+                known(parts, id, part.getKey());
+                List<SlotItem> slots = new ArrayList<>();
+                for (JsonElement e : part.getValue().getAsJsonArray()) {
+                    slots.add(new SlotItem(slots.size(), e.getAsJsonObject().get("item").getAsString(), e.getAsJsonObject().get("count").getAsInt()));
+                }
+                holds.put(part.getKey(), slots);
+            }
+        }
+        List<Step> trial = new ArrayList<>();
+        for (JsonElement e : file.getAsJsonArray("trial")) trial.add(step(id, e.getAsJsonObject(), parts));
+        return new Device(id, file.get("title").getAsString(), file.get("about").getAsString(), size, List.copyOf(states), parts, holds, List.copyOf(trial));
+    }
+
+    private static Step step(String id, JsonObject row, Map<String, Cell> parts) {
+        String use = text(row, "use");
+        if (use != null) known(parts, id, use);
+        List<Expect> expect = new ArrayList<>();
+        for (JsonElement e : row.getAsJsonArray("expect")) {
+            JsonObject o = e.getAsJsonObject();
+            known(parts, id, text(o, "part"));
+            Expect one = new Expect(text(o, "part"), text(o, "shows"), text(o, "stays"), text(o, "ends"), range(o, "turns"), range(o, "every"),
+                    text(o, "drops"), range(o, "count"));
+            require(one.stays != null || one.ends != null || one.turns != null || one.drops != null && one.count != null, id, "nothing expected of " + one.part);
+            expect.add(one);
+        }
+        return new Step(row.get("say").getAsString(), use, row.has("settle") ? row.get("settle").getAsInt() : 0, row.get("ticks").getAsInt(), expect);
+    }
+
+    /** Where its parts are when it stands at {@code origin}, turned and mirrored as its {@link #build} would be. */
+    public Function<String, Cell> at(Cell origin, int rotation, boolean mirror) {
+        Placement place = new Placement(origin, size.x(), size.y(), size.z(), rotation / 90, mirror);
+        return name -> {
+            Cell c = parts.get(name);
+            return place.world(c.x(), c.y(), c.z());
+        };
+    }
+
+    /** The build file of it (docs/KNOWLEDGE_PACK_FORMAT.md), as plain Java. */
+    public Map<String, Object> build() {
+        List<String> palette = new ArrayList<>(List.of(BlockState.AIR));
+        ByteBuffer blocks = ByteBuffer.allocate(states.size() * 2).order(ByteOrder.LITTLE_ENDIAN);
+        for (String state : states) {
+            if (!palette.contains(state)) palette.add(state);
+            blocks.putShort((short) palette.indexOf(state));
+        }
+        List<String> items = new ArrayList<>();
+        List<Object> data = new ArrayList<>();
+        holds.forEach((part, slots) -> {
+            Cell c = parts.get(part);
+            List<Object> rows = new ArrayList<>();
+            for (SlotItem slot : slots) {
+                if (!items.contains(slot.key())) items.add(slot.key());
+                rows.add(List.of(slot.slot(), items.indexOf(slot.key()), slot.count()));
+            }
+            data.add(Map.of("cell", (c.y() * size.z() + c.z()) * size.x() + c.x(), "slots", rows));
+        });
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("schema", 1);
+        out.put("name", title);
+        out.put("source", "device:" + id);
+        out.put("size", List.of(size.x(), size.y(), size.z()));
+        out.put("palette", palette);
+        out.put("blocks", Base64.getEncoder().encodeToString(blocks.array()));
+        out.put("items", items);
+        out.put("data", data);
+        return out;
+    }
+
+    private static String text(JsonObject row, String name) {
+        return row.has(name) ? row.get(name).getAsString() : null;
+    }
+
+    private static Range range(JsonObject row, String name) {
+        if (!row.has(name)) return null;
+        JsonArray two = row.getAsJsonArray(name);
+        return new Range(two.get(0).getAsInt(), two.get(1).getAsInt());
+    }
+
+    private static void known(Map<String, Cell> parts, String id, String part) {
+        require(parts.containsKey(part), id, "no part " + part);
+    }
+
+    private static void require(boolean right, String id, String why) {
+        if (!right) throw new IllegalArgumentException("device " + id + ": " + why);
+    }
+}

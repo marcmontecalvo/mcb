@@ -1,0 +1,25 @@
+{
+  "title": "Repeater clock",
+  "about": "A lamp that blinks while the lever is on. The comparator takes its own signal, sent back through two slow repeaters, from the lever's: on, off, on.",
+  "key": {
+    "#": "minecraft:smooth_stone",
+    "L": "minecraft:lever[face=floor,facing=north,powered=false]",
+    "C": "minecraft:comparator[facing=west,mode=subtract,powered=false]",
+    "*": "minecraft:redstone_wire",
+    "v": "minecraft:repeater[delay=4,facing=north,locked=false,powered=false]",
+    "^": "minecraft:repeater[delay=4,facing=south,locked=false,powered=false]",
+    "O": "minecraft:redstone_lamp[lit=false]"
+  },
+  "layers": [
+    ["#####", "#####", "#####"],
+    ["LC**O", ".^v..", ".**.."]
+  ],
+  "parts": {"switch": [0, 1, 0], "lamp": [4, 1, 0]},
+  "trial": [
+    {"say": "off, it stays dark", "ticks": 40, "expect": [{"part": "lamp", "shows": "lit", "stays": "false"}]},
+    {"say": "on, it blinks", "use": "switch", "ticks": 200,
+      "expect": [{"part": "lamp", "shows": "lit", "turns": [8, 14], "every": [14, 24]}]},
+    {"say": "off again, it goes dark", "use": "switch", "settle": 40, "ticks": 100,
+      "expect": [{"part": "lamp", "shows": "lit", "stays": "false"}]}
+  ]
+}
