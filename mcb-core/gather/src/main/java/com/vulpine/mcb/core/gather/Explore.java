@@ -19,6 +19,7 @@ final class Explore extends WorkTask {
     private boolean arrived;
     /** The walk under way goes a stage down; and no stage is tried any more, one having failed. */
     private boolean sinking, straight;
+    private boolean onTheWay;
 
     /** To a place to look from, as near as one can stand to it. */
     Explore(GatherOps ops, Cell place, Cell destination, WalkRules rules) {
@@ -32,6 +33,9 @@ final class Explore extends WorkTask {
 
     /** It came to the place: what it does not see from there is not there to see. */
     boolean arrived() { return arrived; }
+
+    /** It came a stage down towards the place and looks from there, as a player keeps an eye on the walls of his shaft. */
+    boolean onTheWay() { return onTheWay; }
 
     /**
      * Nothing is begun on the way to a place to look from: the walk stops where it is. It looked at nothing, so it is
@@ -59,7 +63,11 @@ final class Explore extends WorkTask {
         if (sinking) {
             // No way down here: it is for the walk to the place itself to say whether there is one elsewhere.
             sinking = false;
-            if (result.ok()) return;
+            if (result.ok()) {
+                onTheWay = true;
+                done();
+                return;
+            }
             straight = !Action.hindered(result.reason());
             if (straight) return;
         }

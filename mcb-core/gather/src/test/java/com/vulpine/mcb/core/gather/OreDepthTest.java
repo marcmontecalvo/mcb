@@ -43,7 +43,8 @@ class OreDepthTest {
         run(body, 12_000);
         wilds.done();
         assertTrue(lowest <= 40, "it went down: " + lowest);
-        assertTrue(body.pose().cell().y() >= Wilds.GROUND - 1, "it is out again: " + body.pose());
+        // The chest can be opened from the last steps of the staircase.
+        assertTrue(body.pose().cell().y() >= Wilds.GROUND - 4, "it is out again: " + body.pose());
         assertEquals(0, body.items().count(RAW));
     }
 
@@ -103,5 +104,28 @@ class OreDepthTest {
         run(body, 2_000);
         wilds.done();
         assertEquals(6, wilds.held(RAW));
+    }
+
+    @Test
+    void oreThatComesIntoViewOnTheWayDownIsTaken() {
+        wilds.fill(6, -20, 2, 7, -20, 3, "minecraft:diamond_ore");
+        var body = wilds.body("a", 0, 0, "minecraft:iron_pickaxe", 1, PICK, 2, "minecraft:oak_log", 16, "minecraft:bread", 16);
+        start("minecraft:diamond", 2);
+        run(body, 12_000);
+        wilds.done();
+        assertTrue(lowest >= -24, "it went no deeper than the diamonds: " + lowest);
+    }
+
+    @Test
+    void whatCooksForAMomentIsTakenAlongBeforeTheWayDown() {
+        wilds.fill(6, -57, 2, 7, -57, 3, "minecraft:deepslate_diamond_ore");
+        var body = wilds.body("a", 0, 0, "minecraft:iron_pickaxe", 1, PICK, 2, "minecraft:oak_log", 16, "minecraft:bread", 16,
+            "minecraft:furnace", 1, "minecraft:coal", 2, RAW, 3);
+        wilds.start(Map.of("want", Map.of("minecraft:diamond", 2, "minecraft:iron_ingot", 3), "starter_tools", false, "spare_pickaxes", 0,
+            "carry_logs", 0, "finish_deposits", false));
+        wilds.until(() -> body.pose().cell().y() < 40, 12_000);
+        assertEquals(3, body.items().count("minecraft:iron_ingot"));
+        run(body, 12_000);
+        wilds.done();
     }
 }

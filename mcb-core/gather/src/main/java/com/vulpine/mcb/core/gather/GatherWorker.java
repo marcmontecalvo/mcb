@@ -50,6 +50,8 @@ final class GatherWorker implements Route {
     private static final int CLIMB_MIN = 4;
     /** The uses a body has in its pickaxes before it digs to an ore's height: most of a stone one's. */
     private static final int DIG_USES = 100;
+    /** A batch that is done within these ticks is waited for before a body goes down. */
+    private static final int SOON = 1200;
     /** This much ground over a body, and it is down a mine that it digs its way out of. */
     private static final int DEEP = 16;
     private static final String OVERWORLD = "minecraft:overworld";
@@ -594,6 +596,8 @@ final class GatherWorker implements Route {
         for (Block block : missing) {
             WalkRules digging = null;
             if (search.nextAtHeight(block.key())) {
+                // What cooks for a minute is taken along: nobody comes back up a hundred blocks for three ingots.
+                if (job.furnaces.keptBy(body().id()).stream().anyMatch(b -> b.readyTick - tick <= SOON)) return false;
                 var spared = kept(block.step());
                 if (digUses(spared) < DIG_USES) {
                     var needs = new ArrayList<Block>();
@@ -910,6 +914,7 @@ final class GatherWorker implements Route {
         if (completed instanceof Explore explore) {
             if (stopped) search.gaveUp();
             else if (explore.deferred()) search.kept();
+            else if (explore.onTheWay()) search.onTheWay();
             else {
                 search.moved(explore.place(), explore.arrived());
                 // What was missed may be in view from here, and so may what a replacement takes.

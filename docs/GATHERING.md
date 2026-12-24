@@ -76,7 +76,8 @@ entries were checked against the 26.3 server jar on December 23).
 
 - It stays where it is when its own height has at least half as much of the ore as the best one. High on a mountain, iron
   is looked for up there. No height within four blocks of the top of the ground is named.
-- It digs a shaft in stages of 24 blocks and then a tunnel, never through a block with water or lava beside it. After the
+- It digs a shaft in stages of 24 blocks and then a tunnel, never through a block with water or lava beside it. After each
+  stage it looks round, so ore that comes into view on the way is taken. What cooks for under a minute is waited for first. After the
   place below home it looks from places in a ring, as far apart as it can see, and last from the surface.
 - It takes a pickaxe with 100 uses or more, and makes one first when it can. When the last one breaks on the way, it stops
   and makes another. A worn tool that the plan is replacing, or has other work for, does not dig the way.

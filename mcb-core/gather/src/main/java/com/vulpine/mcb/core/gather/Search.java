@@ -175,6 +175,12 @@ final class Search {
         taken = Set.of();
     }
 
+    /** The body came nearer the place last given and looks round from where it is; the place is still to be looked from. */
+    void onTheWay() {
+        kept();
+        missingNow.clear();
+    }
+
     void reset() {
         queues.clear();
         reasons.clear();
