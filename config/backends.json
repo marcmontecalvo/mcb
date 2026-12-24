@@ -5,7 +5,7 @@
       "kind": "chat",
       "model": "Qwen4-35B-A3B-OrcaRouter-NVFP4-FP8-Attn",
       "name": "atom-qwen-chat",
-      "notes": "vLLM, no credential. It answers 400 to enable_thinking=false. With effort none it said it was following without calling the tool in about 1 of 6 orders; with low it never did (60 tries), just as fast.",
+      "notes": "vLLM, no credential. It answers 400 to enable_thinking=false. With effort none it said it was following without calling the tool in 9 of 60 orders; with low in none of 60, about as fast.",
       "reasoning_effort": "low",
       "root": "http://10.10.70.3:8000/v1"
     },
