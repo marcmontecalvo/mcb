@@ -4,6 +4,8 @@ import json
 import math
 import sys
 from collections import Counter
+from dataclasses import replace
+from pathlib import Path
 
 import pytest
 
@@ -377,6 +379,57 @@ def test_the_dome_without_its_hill_is_a_quarter_of_the_blocks():
 
 
 FIXTURES = "tests/fixtures/schematics"
+
+
+def test_bare_copper_is_waxed_so_that_it_stays_as_drawn():
+    """Copper without wax turns darker by itself. Marc's rule: it is to look as in the
+    schematic. Fully oxidized copper cannot change any more and stays bare."""
+    blocks = json.loads(Path(PACK, "blocks.json").read_text("utf-8"))["blocks"]
+    palette = (
+        AIR,
+        "minecraft:lightning_rod[facing=west,powered=false]",
+        "minecraft:waxed_lightning_rod[facing=west,powered=false]",
+        "minecraft:exposed_copper",
+        "minecraft:oxidized_copper",
+        "minecraft:copper_ore",
+        "minecraft:stone",
+    )
+    drawn = schematic.Schematic(
+        name="copper",
+        source="",
+        data_version=None,
+        size=(7, 1, 1),
+        palette=palette,
+        cells=(1, 2, 3, 4, 5, 6, 0),
+    )
+    out, waxed = schematic.wax_copper(drawn, blocks)
+    assert [out.palette[i] for i in out.cells] == [
+        palette[2],
+        palette[2],
+        "minecraft:waxed_exposed_copper",
+        *palette[4:],
+        AIR,
+    ]
+    assert len(set(out.palette)) == len(out.palette) and out.palette[0] == AIR
+    assert waxed == {
+        "minecraft:exposed_copper": "minecraft:waxed_exposed_copper",
+        "minecraft:lightning_rod": "minecraft:waxed_lightning_rod",
+    }
+    same, none = schematic.wax_copper(
+        replace(drawn, cells=(0, 2, 4, 5, 6, 0, 0)), blocks
+    )
+    assert none == {} and same.cells == (0, 2, 4, 5, 6, 0, 0)
+
+
+def test_the_tower_has_its_lightning_rods_waxed():
+    with open(f"{FIXTURES}/tower-large.build.json", encoding="utf-8") as f:
+        build = json.load(f)
+    rod = "minecraft:lightning_rod"
+    assert build["waxed"] == {rod: "minecraft:waxed_lightning_rod"}
+    assert build["materials"]["minecraft:waxed_lightning_rod"] == 57
+    assert rod not in build["materials"]
+    assert not any(state.startswith(rod) for state in build["palette"])
+
 
 HOUSE_BUILD = "tests/fixtures/schematics/house-large.build.json"
 HOUSE_SWAPS = {

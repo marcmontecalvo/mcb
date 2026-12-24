@@ -242,28 +242,61 @@ def upgrade_ids(schem: Schematic, blocks: dict) -> tuple[Schematic, dict[str, st
     """Rename the ids the game renamed since the schematic was saved, as the game
     does on load: only an id the pack no longer has, to one it does. Returns the
     schematic and the renames made (old id -> new id)."""
-    renamed = {}
-    palette = []
-    lookup = {}
-    remap = []
-    for state in schem.palette:
-        name, props = parse_state(state)
-        new = _RENAMED.get(name)
-        if new and name not in blocks and new in blocks:
-            renamed[name] = new
-            state = format_state(new, props)
-        remap.append(lookup.setdefault(state, len(palette)))
-        if remap[-1] == len(palette):
-            palette.append(state)
+    upgraded, renamed = _rename_blocks(
+        schem,
+        lambda name: (
+            _RENAMED.get(name)
+            if name not in blocks and _RENAMED.get(name) in blocks
+            else None
+        ),
+    )
     applies = {o: n for o, n in _RENAMED.items() if o not in blocks and n in blocks}
     data = {c: block_data.rename_items(d, applies) for c, d in schem.data.items()}
     entities = tuple(entity_data.rename_entity(e, applies) for e in schem.entities)
-    schem = replace(schem, data=data, entities=entities)
+    return replace(upgraded, data=data, entities=entities), renamed
+
+
+def wax_copper(schem: Schematic, blocks: dict) -> tuple[Schematic, dict[str, str]]:
+    """Bare copper turns darker by itself, so what is to look as drawn is built of the
+    waxed block. Fully oxidized copper has no further to go and stays as it is. Returns
+    the schematic and what was waxed (bare id -> waxed id)."""
+
+    def wax(name):
+        waxed = "minecraft:waxed_" + name.removeprefix("minecraft:")
+        done = name.startswith("minecraft:oxidized_")
+        return waxed if waxed in blocks and not done else None
+
+    used = {parse_state(schem.palette[i])[0] for i in set(schem.cells)}
+    if not any(map(wax, used)):
+        return schem, {}
+    out, waxed = _rename_blocks(schem, wax)
+    data = {
+        # what a block is placed from is waxed with it, not what lies in a chest
+        c: {**d, "item": block_data.renamed_key(d["item"], waxed)} if "item" in d else d
+        for c, d in schem.data.items()
+    }
+    return replace(out, data=data), waxed
+
+
+def _rename_blocks(schem: Schematic, new_name) -> tuple[Schematic, dict[str, str]]:
+    """The schematic with ``new_name(id)`` for every block id that gives one, and the
+    renames made."""
+    renamed = {}
+    lookup: dict[str, int] = {}
+    remap = []
+    for state in schem.palette:
+        name, props = parse_state(state)
+        new = new_name(name)
+        if new:
+            renamed[name] = new
+            state = format_state(new, props)
+        remap.append(lookup.setdefault(state, len(lookup)))
     if not renamed:
         return schem, {}
     cells = tuple(remap[c] for c in schem.cells)
-    upgraded = replace(schem, palette=tuple(palette), cells=cells)
-    return upgraded, dict(sorted(renamed.items()))
+    return replace(schem, palette=tuple(lookup), cells=cells), dict(
+        sorted(renamed.items())
+    )
 
 
 def _item_for(name: str, blocks: dict | None) -> str | None:
@@ -491,10 +524,11 @@ def convert(
     they are drawn; "drawn" has every one of them built block by block."""
     if trees not in TREES:
         raise ValueError(f"trees must be one of {', '.join(TREES)}")
-    schem, blocks_json, renamed = load_schematic(path), None, {}
+    schem, blocks_json, renamed, waxed = load_schematic(path), None, {}, {}
     if knowledge:
         blocks_json = json.loads((Path(knowledge) / "blocks.json").read_text("utf-8"))
         schem, renamed = upgrade_ids(schem, blocks_json["blocks"])
+        schem, waxed = wax_copper(schem, blocks_json["blocks"])
     if trees == "grown":
         schem = with_trees(schem)
     found = None if ground == "keep" else terrain.left_out(schem)
@@ -503,6 +537,8 @@ def convert(
     else:
         found = None
     result = to_build_json(schem, blocks_json, renamed)
+    if waxed:
+        result["waxed"] = waxed
     if found:
         result["ground"] = found[1]
     if output:

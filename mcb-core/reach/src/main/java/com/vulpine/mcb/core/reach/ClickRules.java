@@ -152,7 +152,7 @@ public final class ClickRules {
     }
 
     private static boolean facesClickedSide(String name) {
-        return name.equals("end_rod") || name.equals("lightning_rod") || name.endsWith("amethyst_cluster") || name.endsWith("amethyst_bud")
+        return name.equals("end_rod") || name.endsWith("lightning_rod") || name.endsWith("amethyst_cluster") || name.endsWith("amethyst_bud")
             || name.endsWith("_wall_sign") || name.endsWith("_wall_banner") || name.endsWith("shulker_box");
     }
 
