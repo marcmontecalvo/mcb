@@ -1795,3 +1795,12 @@ seen live: the last stand at the health floor.
 - **The job says what it waits for** (`waits` in its snapshot) once 5,000 cells or fewer are left.
 - **Tests.** `CrewTest`, `TendedBuildTest`, `FittedBuildTest`, `BasinsTest`, `ReachCheckPlaceTest`, `BlockTableTest`, `SimWorldTest`, `tests/test_terrain.py`.
 - **Known limits.** In [ROADMAP.md](ROADMAP.md#big-builds).
+
+## The tower and the dome from an empty world again (December 24)
+
+- **Result.** The tower: 337,464 of 337,464 in one pass of 55 minutes. The dome without its hill: 206,164 of 206,169 in four passes. Numbers:
+  [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#proven-live).
+- **Copper keeps its color.** The converter builds bare copper waxed (`schematic.wax_copper`); copper that has aged in a plan with bare copper is left alone.
+- **Fixed on the way** (parity matrix, rows 189 to 193): one cell that never has its turn no longer costs the hoppers and levers theirs, a block that a
+  piston pushes away is put back twice at most, and what is lost while the failed cells are tried again has its turn too.
+- **Tests.** `PatinaTest`, `CrewTest`, `FittedBuildTest`, `ReachCheckPlaceTest`, `tests/test_schematic.py`.

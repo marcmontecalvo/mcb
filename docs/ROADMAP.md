@@ -62,6 +62,11 @@ What the live dome left open:
   five passes, and one fell to where two bricks belong. Find what shifts them, and count a stand that is near its place.
 - **A lever that starts a water machine** let water run over about 100 blocks of concrete powder for a minute, until the other levers were set. The
   retry at the end put them back.
+  On December 24 it was a piston that pushed an observer off its cell each time the crew put that back; the crew now leaves it after two.
+- **Three dirt blocks with air under them** (plan cells 236,13,125, 236,13,126 and 228,14,85 of the dome) do not stay: the body hovers beside them and gives up,
+  and no placement of them is in the logs. In the simulator every one stands.
+- **Generated structures.** The flat worlds of `builds` and `base` were made with `generate-structures=true`: a trial chamber lies where the dome's
+  cellar goes, and ground the plan leaves out is missing there. Set it to false before the next world is made.
 - **Two shafts side by side**: a body plans its way through another's open shaft, the other closes it, and the first gives its cells up as
   `unreachable`. One in twelve runs of the jungle tree with two bodies (`-Dbench.box=128,49,44,160,95,72`), and one full simulator run (206,168 of 206,169).
 - **Hanging blocks in the simulator** fall only when a creative body takes their support. In survival `TendSimTest.cropsGrowWithBoneMeal` fails
