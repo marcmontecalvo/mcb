@@ -1809,6 +1809,7 @@ seen live: the last stand at the health floor.
 
 - **Result.** One bot built a repeater clock and a button dispenser in creative, used their switches and saw them work
   (`20261224T192023757595Z`, 10 of 10): the lamp turned 11 times in 200 ticks and stopped with the lever, each press gave one loaf.
+  Then an iron door with buttons and a two by two piston door (`20261224T192830870166Z`, 10 of 10).
 - **GameTest harness** in `mcb-lab` (`runGametest`, part of its build): the game's own test server, headless, in seconds.
 - **One trial for all.** A device's drawing says how to tell that it works; the GameTest and the bot run the same steps. [REDSTONE.md](REDSTONE.md).
 - **Fixed on the way.** A creative body that had flown could not walk (parity matrix, row 194).

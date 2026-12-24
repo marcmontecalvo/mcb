@@ -9,8 +9,8 @@ it should. They do not invent circuits (DECISIONS "Redstone is tested in the rea
 |---|---|---|---|
 | `repeater_clock` | A lamp blinks while the lever is on | yes | creative, December 24 |
 | `button_dispenser` | One press of the button, one loaf of bread | yes | creative, December 24 |
-| `iron_door` | An iron door with a button on each side, which shuts itself | yes | |
-| `piston_door` | A lever shuts and opens a doorway two by two | yes | |
+| `iron_door` | An iron door with a button on each side, which shuts itself | yes | creative, December 24 |
+| `piston_door` | A lever shuts and opens a doorway two by two | yes | creative, December 24 |
 
 ## A drawing
 
