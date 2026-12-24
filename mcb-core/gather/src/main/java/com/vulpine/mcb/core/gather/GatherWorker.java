@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.consume.TeammateFood;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.crew.CrewStock.Container;
 import com.vulpine.mcb.core.gather.StepChooser.Block;
 import com.vulpine.mcb.core.gather.StepChooser.Why;
@@ -20,6 +21,8 @@ import com.vulpine.mcb.core.job.Route;
 import com.vulpine.mcb.core.job.Spare;
 import com.vulpine.mcb.core.job.StopTicket;
 import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.trees.Trees;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import java.util.ArrayList;
@@ -32,6 +35,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Stream;
@@ -44,6 +48,17 @@ final class GatherWorker implements Route {
     private static final double FLOATED_WITHIN = 16;
     /** A body this far under home is down a mine (Python's CLIMB_MIN). */
     private static final int CLIMB_MIN = 4;
+    /** The uses a body has in its pickaxes before it digs to an ore's height: most of a stone one's. */
+    private static final int DIG_USES = 100;
+    /** A batch that is done within these ticks is waited for before a body goes down. */
+    private static final int SOON = 1200;
+    /** This much ground over a body, and it is down a mine that it digs its way out of. */
+    private static final int DEEP = 16;
+    private static final String OVERWORLD = "minecraft:overworld";
+    /** The highest block there can be in the overworld. */
+    private static final int SKY = 319;
+    /** An ore's height is at least this far under the top of the ground (Python's SURFACE_MARGIN). */
+    private static final int TOPSOIL = 4;
 
     final GatherOps ops;
     private final GatherJob job;
@@ -62,6 +77,8 @@ final class GatherWorker implements Route {
     private Task task;
     private String taskKey;
     private boolean feeding;
+    /** It had a pickaxe to dig its way with when the task began. */
+    private boolean dug;
     private boolean noChest;
     private long idleUntil;
     private boolean idleDeclared;
@@ -88,7 +105,9 @@ final class GatherWorker implements Route {
         ops.sunk = new DropWatch(job.context.drops(), List.of(), job::reach, null);
         ops.strays = job.strays;
         ops.items = job.pack.items();
-        search = new Search(body, job.searched, job.home(), job.request.exploreCap());
+        ops.keep = this::keptFromWalks;
+        ops.opens = cell -> Niche.opens(job.context.world(), job.pack, cell);
+        search = new Search(body, job.searched, job.home(), job.request.exploreCap(), job.request.visionRadius());
         hunger = new Hunger(body, job.pack.items());
         chooser = new StepChooser(job, ops, search, hunger);
         deliveries = new Deliveries(job, ops, chooser);
@@ -291,6 +310,13 @@ final class GatherWorker implements Route {
         useful.tick(tick, body().pose().cell(), ops.declaredTicks);
         // A plain walk is a break: a stop that is waiting does not wait for the walk's end.
         if (task instanceof WorkTask work && work.walking() && breakAt(Pause.BREAK, tick)) return;
+        // The last pickaxe broke on a long way through rock: the walk stops, and another is made before it goes on.
+        if (dug && task instanceof WorkTask work && work.walking() && digUses(ops.kept) == 0 && wantsPickaxe()) {
+            dug = false;
+            // The place is still to be looked from: a look wrapped up would count as given up.
+            if (work instanceof Explore explore) explore.pickaxeGone();
+            else work.wrapUp();
+        }
         if (task != null) {
             Task.Status status = task.tick(tick);
             if (status != Task.Status.RUNNING) finish(tick, status);
@@ -324,6 +350,7 @@ final class GatherWorker implements Route {
                 begin(tick, EAT, new Eat(ops, hunger, food, tick), null);
                 return;
             }
+            if (digUses(ops.needed()) == 0 && wantsPickaxe() && makePickaxe(new ArrayList<>(), tick, false)) return;
             if (collect(kept, blocks, tick)) return;
             boolean chestWanted = false;
             if (owes && (satisfied || body().inventory().freeSlots() == 0)) {
@@ -363,6 +390,7 @@ final class GatherWorker implements Route {
         plan = planFor(targets, held);
         // Work off the plan's steps, a station's niche or a table taken up, spares what the steps do.
         ops.spared = barred(plan);
+        ops.replaced = replaced(plan);
         if (floated(open, tick) || strayed(open, tick) || feed(held, blocks, tick) || begin(tick, deliveries.fetchHelp(plan.steps(), tick), blocks)) return true;
         if (prefetch(targets, held, tick)) return true;
         if (begin(tick, chooser.choose(plan.steps(), open, tick), blocks)) return true;
@@ -556,7 +584,8 @@ final class GatherWorker implements Route {
      * body is at: a body down a mine looks on along the mine, not from the surface round home. Trees, animals and
      * surface blocks are looked for on the surface round home, a body down a mine climbing out to it (Python's
      * explore walked surface rings and climbed out of a pit first). A body down a mine looks for what is down there
-     * before it climbs out for the rest, as a player finishes the mine before going up for wood.
+     * before it climbs out for the rest, as a player finishes the mine before going up for wood. An ore of which there
+     * is much more at another height is looked for at that height ({@link #oreHeight}).
      */
     private boolean explore(List<Block> blocks, long tick) {
         var missing = new ArrayList<Block>();
@@ -565,13 +594,135 @@ final class GatherWorker implements Route {
             missing.sort(Comparator.comparing((Block b) -> !underground(b.step())));
         }
         for (Block block : missing) {
+            WalkRules digging = null;
+            if (search.nextAtHeight(block.key())) {
+                // What cooks for a minute is taken along: nobody comes back up a hundred blocks for three ingots.
+                if (job.furnaces.keptBy(body().id()).stream().anyMatch(b -> b.readyTick - tick <= SOON)) return false;
+                var spared = kept(block.step());
+                if (digUses(spared) < DIG_USES) {
+                    var needs = new ArrayList<Block>();
+                    if (makePickaxe(needs, tick, true)) return true;
+                    blocks.addAll(needs);
+                    if (needs.stream().anyMatch(b -> b.why() == Why.WAIT || b.why() == Why.FAILED)) return false;
+                    // No other to be had: it digs with what it has, or not at all.
+                    if (digUses(spared) == 0) spared = Set.of();
+                    if (digUses(spared) == 0) search.staysUp(block.key());
+                }
+                digging = job.rules().withReserved(GatherOps.all(spared));
+            }
             Cell point = search.next(List.of(block.key())).orElse(null);
             if (point == null) continue;
-            Cell level = underground(block.step()) ? new Cell(point.x(), body().pose().cell().y(), point.z()) : point;
-            begin(tick, EXPLORE, new Explore(ops, point, job.reach().surfaceNear(level), job.rules()), null);
+            Cell to = point;
+            if (!search.atHeight(point)) {
+                boolean here = underground(block.step()) && !search.hadHeight(block.key());
+                to = job.reach().surfaceNear(here ? new Cell(point.x(), body().pose().cell().y(), point.z()) : point);
+            }
+            begin(tick, EXPLORE, new Explore(ops, point, to, digging != null && search.atHeight(point) ? digging : job.rules()), null);
             return true;
         }
         return false;
+    }
+
+    /** The worn tools the plan makes a new one of before their work goes on: what they have left is for that. */
+    private static Set<String> replaced(GatherPlanner.Plan plan) {
+        var tools = new HashSet<String>();
+        plan.steps().stream().map(step -> step.hold().awaits()).filter(Objects::nonNull).forEach(tools::add);
+        return tools;
+    }
+
+    /**
+     * Pickaxes that dig no way: those the plan bars or makes anew, and the ones that this ore takes and a stone one is no
+     * match for.
+     */
+    private Set<String> kept(GatherStep step) {
+        var tools = new ToolPolicy(job.pack);
+        int stone = ToolPolicy.rank("stone");
+        var kept = ops.needed();
+        if (step instanceof GatherStep.Gather mine && ToolPolicy.rank(mine.minTier()) > stone) {
+            body().inventory().counts().keySet().stream().filter(i -> pickaxe(tools, i) && tools.tool(i).rank() > stone).forEach(kept::add);
+        }
+        return kept;
+    }
+
+    private static boolean pickaxe(ToolPolicy tools, String item) {
+        var tool = tools.tool(item);
+        return tool != null && tool.kind().equals("pickaxe");
+    }
+
+    /** The uses left in the pickaxes the body carries but for the spared ones. */
+    private int digUses(Set<String> spared) {
+        var tools = new ToolPolicy(job.pack);
+        var held = body().inventory();
+        return held.counts().keySet().stream().filter(i -> !spared.contains(i) && pickaxe(tools, i))
+            .mapToInt(i -> ToolPolicy.heldUses(held, tools.tool(i))).sum();
+    }
+
+    /** The pickaxes no way is dug with: those the plan bars or makes anew, and down a mine those better than stone, as long as there is another. */
+    private Set<String> keptFromWalks() {
+        var tools = new ToolPolicy(job.pack);
+        var needed = ops.needed();
+        var kept = new TreeSet<String>();
+        for (String item : body().inventory().counts().keySet()) {
+            if (pickaxe(tools, item) && (needed.contains(item) || tools.tool(item).rank() > ToolPolicy.rank("stone") && deep())) kept.add(item);
+        }
+        return kept.isEmpty() || digUses(kept) > 0 ? kept : digUses(needed) > 0 ? needed : digUses(ops.spared) > 0 ? ops.spared : Set.of();
+    }
+
+    /**
+     * Nobody goes deep into the rock without a good pickaxe: works on one, or looks for what it takes. False when there
+     * is nothing to do for it now, with why in {@code needs}; without {@code search} only what is at hand is used.
+     */
+    private boolean makePickaxe(List<Block> needs, long tick, boolean search) {
+        String item = new ToolPolicy(job.pack).pickaxeFor(ToolPolicy.rank("stone"));
+        var want = Map.of(item, body().inventory().count(item) + 1);
+        // Its stone is not dug with the uses that are to be saved: with nothing else a wooden one comes first.
+        var steps = planFor(want, without(body().inventory(), ops.needed()));
+        return steps.missing().isEmpty() && (begin(tick, chooser.choose(steps.steps(), want, tick), needs) || search && explore(needs, tick));
+    }
+
+    private static Inventory without(Inventory held, Set<String> items) {
+        if (items.isEmpty()) return held;
+        var counts = new LinkedHashMap<>(held.counts());
+        var uses = new LinkedHashMap<>(held.uses());
+        counts.keySet().removeAll(items);
+        uses.keySet().removeAll(items);
+        return new Inventory(counts, held.freeSlots(), uses);
+    }
+
+    /**
+     * Whether a way from here is no way without a pickaxe for it: down a mine, and under any ground while the only
+     * pickaxe left is one the plan has other work for.
+     */
+    private boolean wantsPickaxe() {
+        Cell here = body().pose().cell();
+        int over = groundOver(here) - here.y();
+        return over > DEEP || over > 0 && digUses(ops.needed()) < digUses(Set.of());
+    }
+
+    /** Whether there is so much rock over the body that its way out is dug. */
+    private boolean deep() {
+        Cell here = body().pose().cell();
+        return groundOver(here) - here.y() > DEEP;
+    }
+
+    /**
+     * The height to dig to for what the step mines; empty when it is as well looked for where the body is, or is no
+     * ore. The heights are those of the overworld.
+     */
+    private OptionalInt oreHeight(GatherStep step) {
+        if (!(step instanceof GatherStep.Gather mine) || !underground(step) || !OVERWORLD.equals(job.context.dimension())) return OptionalInt.empty();
+        int here = body().pose().cell().y();
+        var best = job.pack.ores().best(mine.sources(), here, groundOver(job.home()) - TOPSOIL);
+        return best.isPresent() && best.getAsInt() == here ? OptionalInt.empty() : best;
+    }
+
+    /** The top of the highest block over this cell that is no tree, so of the ground when the cell is in a mine; the cell itself under open sky. */
+    private int groundOver(Cell cell) {
+        for (int y = SKY; y > cell.y(); y--) {
+            String state = job.context.world().state(new Cell(cell.x(), y, cell.z()));
+            if (state != null && !BlockState.isAir(state) && !state.contains("_leaves") && !Trees.isLog(state)) return y;
+        }
+        return cell.y();
     }
 
     /** Every block the step mines comes from underground. */
@@ -693,7 +844,7 @@ final class GatherWorker implements Route {
     /** The tools some step of the plan waits for the replacement of, or may not wear until it is made. */
     private static Set<String> heldFor(GatherPlanner.Plan plan) {
         var tools = new TreeSet<>(barred(plan));
-        plan.steps().stream().map(step -> step.hold().awaits()).filter(Objects::nonNull).forEach(tools::add);
+        tools.addAll(replaced(plan));
         return tools;
     }
 
@@ -736,6 +887,7 @@ final class GatherWorker implements Route {
         step = work;
         feeding = false;
         failedOps = ops.failedOps;
+        dug = digUses(ops.spared) > 0;
         // A body gone to smelt, craft, deliver or search holds no side: the others split the deposit without it.
         if (!((WorkTask) next).keepsSeat()) job.deposits.unseat(body().id());
         Task.Status status = task.tick(tick);
@@ -762,6 +914,7 @@ final class GatherWorker implements Route {
         if (completed instanceof Explore explore) {
             if (stopped) search.gaveUp();
             else if (explore.deferred()) search.kept();
+            else if (explore.onTheWay()) search.onTheWay();
             else {
                 search.moved(explore.place(), explore.arrived());
                 // What was missed may be in view from here, and so may what a replacement takes.
@@ -792,6 +945,8 @@ final class GatherWorker implements Route {
             // A new copy made: it is a tool like any other, and nothing is missing for it any more.
             if (work instanceof GatherStep.Craft craft) {
                 unreplaceable.remove(craft.result());
+                // A pickaxe for the way is no output of the plan, but one worn out and one made is a stretch of rock dug.
+                if (pickaxe(new ToolPolicy(job.pack), craft.result())) useful.gained(tick, body().inventory().counts());
                 job.replacementMade(body().id(), craft.result());
             }
         } else if (!stopped) {
@@ -813,7 +968,7 @@ final class GatherWorker implements Route {
         if (work != null && Search.MISSING.contains(reason)) {
             // Food is eaten when it is near; nobody goes looking for it.
             if (feeding) hunger.giveUp();
-            else search.missed(taskKey, reason);
+            else search.missed(taskKey, reason, () -> oreHeight(work));
         } else if (work == null || !reason.equals("inventory_full")) {
             chooser.failed(taskKey, reason, tick);
         }

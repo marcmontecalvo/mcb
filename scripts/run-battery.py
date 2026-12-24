@@ -105,6 +105,8 @@ GATHER_JOB = {
     "raw_iron_three": 1200,
     "oak_log_two": 600,
     "deliver_chest": 400,
+    "diamond_deep": 1800,
+    "redstone_deep": 1500,
     "full_inventory": 400,
     "drop_op": 60,
 }

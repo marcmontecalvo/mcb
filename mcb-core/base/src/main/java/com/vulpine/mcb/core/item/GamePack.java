@@ -38,8 +38,9 @@ public final class GamePack {
     private final Map<String, MobFacts> mobs;
     private final Map<String, SourceFacts> sources;
     private final List<Transform> transforms;
+    private final OreHeights ores;
 
-    private GamePack(Files4 known, String drops, String mobs, String sources, String transforms) {
+    private GamePack(Files4 known, String drops, String mobs, String sources, String transforms, String ores) {
         Map<String, ItemTable.Entry> entries = parseItems(known.items());
         this.items = new ItemTable(entries, Foods.NUTRITION);
         this.itemIds = Collections.unmodifiableSet(entries.keySet());
@@ -50,6 +51,7 @@ public final class GamePack {
         this.mobs = MobFacts.fromJson(mobs);
         this.sources = SourceFacts.fromJson(sources);
         this.transforms = Transform.fromJson(transforms);
+        this.ores = OreHeights.fromJson(ores);
     }
 
     /** The texts every pack has. */
@@ -62,7 +64,7 @@ public final class GamePack {
 
     /**
      * A pack folder: items.json, tags.json, recipes.json and blocks.json, and, where somebody gathers from it,
-     * drops.json, mobs.json, sources.json and transforms.json.
+     * drops.json, mobs.json, sources.json, transforms.json and ores.json.
      */
     public static GamePack fromDir(Path dir) {
         return read(name -> Files.exists(dir.resolve(name)) ? Files.readString(dir.resolve(name)) : null);
@@ -70,7 +72,7 @@ public final class GamePack {
 
     /** A pack from its files' texts, with nothing said of where things come from. */
     public static GamePack of(String items, String tags, String recipes, String blocks) {
-        return new GamePack(new Files4(items, tags, recipes, blocks), null, null, null, null);
+        return new GamePack(new Files4(items, tags, recipes, blocks), null, null, null, null, null);
     }
 
     public ItemFacts items() {
@@ -105,6 +107,11 @@ public final class GamePack {
         return transforms;
     }
 
+    /** At what heights the ores of the overworld lie. */
+    public OreHeights ores() {
+        return ores;
+    }
+
     /** The items of an item tag ({@code #minecraft:planks}), in id order; empty for a tag the pack does not define. */
     public List<String> tag(String tag) {
         return tags.getOrDefault(tag, List.of());
@@ -129,7 +136,7 @@ public final class GamePack {
         try {
             return new GamePack(new Files4(needed(source, "items.json"), needed(source, "tags.json"), needed(source, "recipes.json"),
                 needed(source, "blocks.json")), source.text("drops.json"), source.text("mobs.json"), source.text("sources.json"),
-                source.text("transforms.json"));
+                source.text("transforms.json"), source.text("ores.json"));
         } catch (IOException e) {
             throw new UncheckedIOException(e);
         }

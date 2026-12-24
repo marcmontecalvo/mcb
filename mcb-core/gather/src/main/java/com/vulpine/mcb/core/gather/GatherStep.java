@@ -55,7 +55,7 @@ public sealed interface GatherStep {
             var outputs = new ArrayList<String>();
             outputs.add(item);
             alternatives.forEach(pair -> outputs.add(pair.getFirst()));
-            return List.copyOf(outputs);
+            return outputs.stream().distinct().toList();
         }
     }
 

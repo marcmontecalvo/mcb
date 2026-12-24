@@ -35,7 +35,8 @@ class ReplacementWaitTest {
 
     /** A job for exactly these wants: no spare pickaxes and no logs to carry, which would be wants of their own. */
     private static Wilds only(Wilds wilds, Map<String, Object> wants) {
-        return wilds.start(Map.of("want", wants, "starter_tools", false, "spare_pickaxes", 0, "carry_logs", 0));
+        return wilds.start(Map.of("want", wants, "starter_tools", false, "spare_pickaxes", 0, "carry_logs", 0,
+            "explore_cap", 16));
     }
 
     /** What the job reports missing for {@code item}, as rows. */
@@ -95,7 +96,7 @@ class ReplacementWaitTest {
     @Test
     void theDiamondsAreMinedOnceTheIronIsFoundAndTheReplacementMade() {
         var wilds = diamonds();
-        wilds.fill(56, Wilds.GROUND, 0, 58, Wilds.GROUND, 1, IRON_ORE);
+        wilds.fill(42, 18, 0, 44, 18, 1, IRON_ORE); // out of sight from home and from right below it
         only(wilds, Map.of(DIAMOND, 6));
         wilds.until(() -> wilds.left(DIAMOND_ORE) < 8, 30_000);
         // The three ingots are smelted and gone again: they are the pickaxe.

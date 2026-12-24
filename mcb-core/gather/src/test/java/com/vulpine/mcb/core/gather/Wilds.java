@@ -75,7 +75,7 @@ final class Wilds {
     }
 
     private static String ground(int y, int real) {
-        if (real <= -60) return real < -64 ? null : "minecraft:bedrock";
+        if (real <= -60) return real < -64 ? "minecraft:void_air" : "minecraft:bedrock"; // as the server tells it
         if (y >= GROUND) return "minecraft:air";
         if (y == GROUND - 1) return "minecraft:grass_block[snowy=false]";
         return y >= GROUND - 4 ? "minecraft:dirt" : "minecraft:stone";

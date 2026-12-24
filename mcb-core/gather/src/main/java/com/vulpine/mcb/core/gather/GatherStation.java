@@ -117,18 +117,21 @@ final class GatherStation extends WorkTask {
         }
         placed = claimSpot(ops, supply, tried, tick).orElse(null);
         // In a shaft or a tunnel the wall is nearer than any open place on another level.
-        if ((placed == null || placed.y() != ops.body.pose().cell().y()) && dig(tick, ops.spared)) return;
+        if ((placed == null || placed.y() != ops.body.pose().cell().y()) && dig(tick, () -> Niche.beside(ops, supply, pack, item, tried, ops.needed()))) return;
         if (placed != null) ops.walk(tick, Goal.reachToPlace(placed, item), placed, rules.withPurpose(WalkPurpose.STATION));
         // With no open place and no wall that spares them, a spared tool is worn: the station cannot be done without.
-        else if (!dig(tick, Set.of())) fail("no_free_spot");
+        // The last uses of a tool the plan makes anew are worth more than the seconds a hand takes, and with no tool left
+        // at all the wall is dug by hand too.
+        else if (!dig(tick, () -> Niche.beside(ops, supply, pack, item, tried, ops.replaced))
+            && !dig(tick, () -> Niche.byHand(ops, supply, pack, item, tried))) fail("no_free_spot");
     }
 
-    private boolean dig(long tick, Set<String> spared) {
-        var niche = Niche.beside(ops, supply, pack, item, tried, spared).orElse(null);
+    private boolean dig(long tick, Supplier<Optional<Niche>> wall) {
+        var niche = wall.get().orElse(null);
         // A wall cell another body holds is passed over like a spot it holds: the next wall may be free.
         while (niche != null && !ops.board.take(ClaimKey.station(niche.cell()), tick)) {
             tried.add(niche.cell());
-            niche = Niche.beside(ops, supply, pack, item, tried, spared).orElse(null);
+            niche = wall.get().orElse(null);
         }
         if (niche == null) return false;
         if (placed != null) ops.board.release(ClaimKey.station(placed));

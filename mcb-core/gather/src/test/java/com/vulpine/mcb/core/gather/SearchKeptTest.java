@@ -11,7 +11,7 @@ class SearchKeptTest {
     private final GatherRig rig = new GatherRig();
     private final ActingBody bot = rig.body("bot", 0, 0);
     private final Searched searched = new Searched();
-    private final Search search = new Search(bot, searched, new Cell(0, 64, 0), 32);
+    private final Search search = new Search(bot, searched, new Cell(0, 64, 0), 32, 32);
 
     @Test
     void aPlaceKeptIsTheNextOneAgain() {

@@ -172,7 +172,7 @@ final class CollectDrops extends WorkTask {
         }
         // A falling item has no cell yet: walking under it ends nowhere and would count as tried.
         // At any height: where a body could stand or swim to it is what counts, not how far above this one it lies.
-        Drop drop = wanted.stream().filter(d -> DropWatch.inRange(d, from) || watch.settled(d, tick) && watch.standable(d))
+        Drop drop = wanted.stream().filter(d -> DropWatch.inRange(d, from) || watch.settled(d, tick) && (watch.standable(d) || DropWatch.around(d).stream().anyMatch(ops.opens)))
             .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid)).orElse(null);
         if (drop == null) {
             // The spawn wait covers a break whose drop has not appeared yet; once one has, it is over.

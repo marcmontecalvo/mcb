@@ -1749,3 +1749,18 @@ Every Python item left was compared with the Java; what had a Java twin or no us
   about to be closed, and two bodies in each other's way each kept a crew busy for good over a few blocks.
 - **The simulator** breaks both halves of a door, and sand stays on a rail or a torch, as in the game.
 - **Tests.** `SpacesTest`, `HopelessTest`, `DialsTest`, `CrewTest`, `FittedBuildTest`, `ReachCheckPlaceTest`, `SimWorldTest`, `test_terrain.py`.
+
+## Ore at its own height (December 23, #138)
+
+- **Result.** A bot that sees none of the ore it needs digs down to the height where that ore is most common, takes what comes into view
+  on the way, and climbs back out. The rule and the heights are in [GATHERING.md](GATHERING.md#ore-that-is-out-of-sight). It replaces
+  `best_y` in Python, which is deleted.
+- **Checked against the game.** All 40 ore entries of `ores.json` are the ones in the 26.3 server jar.
+- **Live, survival, seed 42424242** (`20261224T005800621550Z`): from the surface at 66 down to -15, three diamonds, back up, and into the
+  chest beside the start, in 10,844 ticks (9 minutes) at full health. It opened the chest from the top of its own staircase, 5 below.
+- **Five trips before it found diamonds and did not get home**, each for a cause that is now fixed or filed: a stand-off with a spider while unarmed
+  ([#147](https://github.com/marcmontecalvo/mcb/issues/147), open), ways home through caves and streams, and a straight climb given
+  up after one failed step. What each taught is in the parity matrix, from "A bot that saw none of the ore".
+- **Tests.** `OreHeightsTest`, `OreDepthTest`, `NavigatorPartialRouteTest`, `NavigatorStalePlanTest`; live cases `diamond_deep` and `redstone_deep` of
+  `scripts/check-gather-job.py`. They are in the battery.
+- **Known limits.** Overworld only. No torches are placed. A climb takes about 5 seconds a block.
