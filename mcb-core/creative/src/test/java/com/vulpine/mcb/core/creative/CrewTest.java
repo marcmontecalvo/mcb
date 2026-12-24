@@ -490,4 +490,48 @@ class CrewTest {
         sim.runUntil(s -> job.status().terminal(), 1000);
         assertEquals("minecraft:torch", world.state(lost));
     }
+
+    /** Seen live, on the base: a piston pushed an observer away each time it was put back, and each time a farm let its water out. */
+    @Test
+    void whatAPistonPushesAwayIsNotPutBackForGood() {
+        Cell pushed = new Cell(2, 2, 2);
+        want(Box.of(new Cell(0, 1, 0), new Cell(6, 1, 6)), STONE);
+        targets.put(pushed, "minecraft:redstone_block");
+        crew(2);
+        start();
+        int[] times = {0};
+        world.listen((cell, before, after) -> {
+            if (!cell.equals(pushed) || !after.equals("minecraft:redstone_block")) return;
+            times[0]++;
+            world.set(pushed, "minecraft:moving_piston[facing=up,type=sticky]");
+            world.set(pushed, AIR);
+            world.set(new Cell(5, 1, 5), AIR); // what the water takes with it
+        });
+        sim.runUntil(s -> job.status().terminal(), 3000);
+        assertEquals(JobStatus.FAILED, job.status());
+        assertEquals("{2,2,2=piston_moves_it}", job.snapshot().get("failed").toString());
+        assertEquals(STONE, world.state(new Cell(5, 1, 5)));
+        assertTrue(times[0] <= 3, () -> times[0] + " times");
+    }
+
+    /** What was lost while the rest had its second try has one too. */
+    @Test
+    void whatIsLostInTheSecondTryIsTriedAgain() {
+        Cell first = new Cell(2, 2, 2), second = new Cell(5, 2, 5);
+        want(Box.of(new Cell(0, 1, 0), new Cell(6, 1, 6)), STONE);
+        targets.put(first, STONE);
+        targets.put(second, STONE);
+        crew(2);
+        start();
+        Map<Cell, Integer> lost = new java.util.HashMap<>();
+        world.listen((cell, before, after) -> {
+            boolean late = lost.getOrDefault(first, 0) > 8;
+            if (!after.equals(STONE) || !cell.equals(first) && !(cell.equals(second) && late)) return;
+            if (lost.merge(cell, 1, Integer::sum) <= 8) world.set(cell, AIR);
+            else if (cell.equals(first)) world.set(second, AIR);
+        });
+        sim.runUntil(s -> job.status().terminal(), 6000);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(9, lost.get(second));
+    }
 }
