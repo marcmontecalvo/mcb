@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.job.Route;
 import com.vulpine.mcb.core.job.Ward;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -99,7 +100,9 @@ public final class BuildAndTryJob implements Job {
         Map<String, Object> tried = trial.snapshot();
         out.put("phase", trial.status().terminal() ? "done" : "trying");
         out.put("trial", tried.get("trial"));
-        out.put("works", trial.status() == JobStatus.DONE);
+        // with steps nobody could try there is no telling
+        if (!trial.status().terminal() || trial.status() == JobStatus.DONE && !((List<?>) tried.get("untried")).isEmpty()) out.put("works", null);
+        else out.put("works", trial.status() == JobStatus.DONE);
         out.put("untried", tried.get("untried"));
         if (trial.status() == JobStatus.FAILED) out.put("stop", tried.get("reason") + ": " + tried.get("detail"));
         return out;

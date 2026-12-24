@@ -13,6 +13,7 @@ it should. They do not invent circuits (DECISIONS "Redstone is tested in the rea
 | `piston_door` | A lever shuts and opens a doorway two by two | yes | creative and survival, December 24 |
 | `item_sorter` | One item of your choice (`item`, iron ingots unless told otherwise) goes into one chest, everything else into another | yes | creative and survival, December 24 |
 | `sorting_system` | Three items (`first`, `second`, `third`) each into their own chest, everything else into the last | yes | creative and survival, December 24 |
+| `sugar_cane_farm` | Cuts its cane when it is grown and stores it in a chest | yes | survival, December 24 |
 
 ## A drawing
 
@@ -26,7 +27,8 @@ One file per device, `mcb-core/redstone/src/main/resources/mcb/devices/<id>.json
   sorter counts on how full its hopper is.
 - `trial`: the steps that show it works. A step uses a switch (`use`), fills a chest (`put`) or only watches, for so many `ticks`, and says what it expects of
   the parts: that a value `stays` (after `settle` ticks), `ends` as something, `turns` so many times and at what beat (`every`), or
-  that an item `drops` near a part, or that a chest `holds` exactly these items at the end. `shows` names the block's property; without it the block itself counts.
+  that an item `drops` near a part, or that a chest `holds` exactly these items at the end (`holds_least`: these at least).
+  A `slow` step waits for something to grow and ends once it has. `shows` names the block's property; without it the block itself counts.
 
 To add one: write the drawing, name it in `Devices`, and give it a test in `DeviceTests`. A device with no test fails the build.
 
@@ -62,11 +64,12 @@ The rules are `Dials` in `mcb-core/base`, for the creative and the survival buil
 
 - `job_start` with kind `creative_build` or `build` takes `device: <id>` in place of `template`, and
   `with: {item: "minecraft:gold_ingot"}` for a device that is made for an item.
-- `/mcb build <id>` and the `build` tool take a device's id like a template's name. Not tried live yet, and it builds without trying.
-- `job_start` with kind `try_device`: `{device, with?, origin, rotation?, mirror?}`, the same as it was built with. It ends DONE, or FAILED
+- `/mcb build <id>` and the `build` tool take a device's id like a template's name. The bot takes what it carries or gathers, builds beside
+  itself and then tries the device (`try: true` on a build job). The result has `works`, and in `untried` the steps it left out: those that
+  need items it does not carry, and those that wait for something to grow. With any left out, `works` is null.
+- `job_start` with kind `try_device`: `{device, with?, origin, rotation?, mirror?, slow?}`, the same as it was built with. It ends DONE, or FAILED
   `does_not_work` with what was seen instead.
 
 ## Next
 
-The order is Marc's (December 23): simple devices first, then doors, then sorting systems. Next are farms, and a build
-asked for in chat that is tried as well. The issues are in the [ROADMAP](ROADMAP.md#redstone).
+The order is Marc's (December 23): simple devices first, then doors, then sorting systems. Next are more farms. The issues are in the [ROADMAP](ROADMAP.md#redstone).

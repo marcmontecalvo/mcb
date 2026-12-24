@@ -52,6 +52,23 @@ class BuildBoardTest {
     }
 
     @Test
+    void aPlantThatGrowsOnIsLeftAlone() {
+        String cane = "minecraft:sugar_cane[age=0]";
+        LinkedHashMap<Cell, String> cells = new LinkedHashMap<>();
+        cells.put(P, cane);
+        for (int y = 2; y <= 4; y++) cells.put(new Cell(0, y, 0), AIR);
+        cells.put(B, STONE);
+        cells.put(new Cell(1, 2, 0), AIR);
+        MemoryWorld farm = new MemoryWorld().set(P, cane).set(new Cell(0, 2, 0), cane).set(B, STONE).set(new Cell(1, 2, 0), cane);
+        BuildBoard grown = new BuildBoard(Template.of("t", P, new Cell(2, 4, 1), cells), BlockFacts.empty(), farm, new Box(new Cell(-1, 0, -1), new Cell(3, 6, 2)));
+        farm.listen(grown);
+        assertEquals(Verdict.OK, grown.verdict(new Cell(0, 2, 0)));
+        assertEquals(Verdict.BREAK, grown.verdict(new Cell(1, 2, 0)), "nothing of the plan grows there");
+        farm.set(new Cell(0, 3, 0), cane);
+        assertEquals(Verdict.OK, grown.verdict(new Cell(0, 3, 0)));
+    }
+
+    @Test
     void watchBoxIsTheTemplateBoundsGrownByTheMarginPlusOne() {
         assertEquals(new Box(new Cell(-2, -1, -2), new Cell(6, 3, 2)), board.watch());
     }

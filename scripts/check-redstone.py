@@ -28,6 +28,7 @@ from mclab.paths import INSTANCE, LAB_INSTANCE, ROOT
 DEVICES = ROOT / "mcb-core/redstone/src/main/resources/mcb/devices"
 APART = 12
 JOB_S = 180  # a device is small: a job that takes longer hangs
+BUCKETS = {"minecraft:water": "minecraft:water_bucket"}
 CHEST = [-2, 0, 0]  # from the bot's start, which is 3 west of the device
 
 
@@ -53,7 +54,13 @@ def lab_kit(folder: Path, **fields) -> None:
 
 
 def stacks(counts: Counter) -> list[dict]:
-    return [{"item": item, "count": n} for item, n in sorted(counts.items())]
+    out = []
+    for item, n in sorted(counts.items()):
+        if item in BUCKETS.values():  # each takes a slot of its own
+            out += [{"item": item, "count": 1}] * n
+        else:
+            out.append({"item": item, "count": n})
+    return out
 
 
 def materials(drawing: dict, blocks) -> Counter:
@@ -62,7 +69,8 @@ def materials(drawing: dict, blocks) -> Counter:
     for mark in "".join(row for layer in drawing["layers"] for row in layer):
         state = drawing["key"].get(mark, "")
         if state and "half=upper" not in state:  # a door is one item
-            out[blocks[state.partition("[")[0]]["item"]] += 1
+            block = state.partition("[")[0]
+            out[BUCKETS.get(block) or blocks[block]["item"]] += 1
     for slots in drawing.get("holds", {}).values():
         for slot in slots:
             out[slot["item"]] += slot["count"]

@@ -156,6 +156,7 @@ class TrialTest {
     private Trial farming(int canes) {
         Cell piston = new Cell(2, 67, 3);
         world.set(piston, "minecraft:piston[extended=false,facing=north]");
+        for (int x = 1; x <= 3; x++) world.set(new Cell(x, 66, 2), "minecraft:sugar_cane[age=0]");
         Trial trial = trial("sugar_cane_farm");
         int t = 0;
         for (; !trial.over() && t < 5_000; t++) {

@@ -78,6 +78,17 @@ class BuildAndTryJobTest {
     }
 
     @Test
+    void aFarmStandsButNobodyWaitsForItToGrow() {
+        for (int x = 1; x <= 3; x++) world.set(new Cell(x, 66, 2), "minecraft:sugar_cane[age=0]");
+        Job job = new BuildAndTryJob(new Building(), () -> new TryDeviceJob("b", Devices.get("sugar_cane_farm"), new Cell(0, 64, 0), 0, false, world, (x, y, z, r) -> List.of()));
+        job.join(body);
+        for (int t = 0; t < 500 && !job.status().terminal(); t++) job.tick(t);
+        assertEquals(JobStatus.DONE, job.status(), job.snapshot().toString());
+        assertEquals(null, job.snapshot().get("works"));
+        assertEquals(List.of("grown, it is cut and lands in the chest"), job.snapshot().get("untried"));
+    }
+
+    @Test
     void onlyABuildThatAsksIsTried() {
         Job build = new Building();
         assertSame(build, BuildAndTryJob.of(build, new JobRequest("b", "build", Map.of("device", "repeater_clock")), null));
