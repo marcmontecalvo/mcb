@@ -40,7 +40,7 @@ A build goes on after a restart ([BUILDING.md](BUILDING.md#after-a-restart)). Wh
 | Kind | Intents |
 |---|---|
 | Instant | `status`, `job_status`, `list_places`, `remember_place`, `say`, `team_say`, `team_status`, `tactic`, `defense`, `log_level`, `stop` |
-| Jobs | `goto`, `follow`, `guard`, `gather`, `build`, `attack` |
+| Jobs | `goto`, `follow`, `guard`, `gather`, `build`, `device`, `attack` |
 
 `guard` keeps the bot beside a player, a named place or a position. It goes for hostile mobs that come near its post, then returns to it; `follow` fights only what threatens the bot itself. Neither ends by itself.
 

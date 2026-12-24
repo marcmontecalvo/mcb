@@ -364,10 +364,10 @@ Each Java fix since Nov 28 was compared with the Python it replaced
 ## Named places live in the mod (December 7, #75)
 
 - **Place book.** `PlaceBook` (`mcb-core/companion`) holds home and death per body and shared named places per
-  dimension; `ServerPlaces` saves it to `mcb-places.json` on every change and with the world. The mod files a
+  dimension; `ServerBook` saves it to `mcb-places.json` on every change and with the world. The mod files a
   companion's home on its first ready spawn and its death spot on death. Ops `places`, `place_set`, `place_remove`
   (`docs/BODY_ACTION_OPS.md`); `goto {place}` resolves the name in the job and fails `unknown_place` with the known
-  names. Tests: `PlaceBookTest`, `GotoJobTest` (place cases), `PlaceOpsTest`, `ServerPlacesTest`, `test_jobs_client`.
+  names. Tests: `PlaceBookTest`, `GotoJobTest` (place cases), `PlaceOpsTest`, `ServerBookTest`, `test_jobs_client`.
 - **Deleted.** `place_graph.py`, `companion_places.py`, the Python station records and their tests
   (`test_place_graph`, `test_waypoints`, `test_world_facts`).
 
@@ -1852,3 +1852,13 @@ seen live: the last stand at the health floor.
 - **Kelp farm**, built in survival (73 of 73 blocks, 740 ticks), cut its kelp and stored it (`20261224T215222025173Z`), with plants growing a
   hundred times faster than usual.
 - **Tests.** `RedstoneSimTest`, `BuildBoardTest`, `DeviceTests.kelpFarm`. Matrix rows 197 and 198.
+
+## Bots run the devices they built (December 24, #116)
+
+- **Result.** Asked by its name, a bot turned the clock on and off, opened and shut the doors, loaded the dispenser and both sorters, emptied the sorters into
+  a chest with every item accounted for, and emptied both farms (creative `20261224T224117235540Z`, `20261224T224614803806Z`, `20261224T224923408930Z`;
+  an iron door and a sorter in survival, `20261224T225020874553Z`). Farm growth was a hundred times faster than usual.
+- **Remembered.** The devices are in `mcb-devices.json` beside the world, and were found again after a server restart.
+- **By name.** The companion host was asked for `device` (`POST /call`) and switched a clock it had built. `/mcb device` was not typed by an owner.
+- **Fixed on the way.** The `container` op opened no hopper or dispenser (matrix row 199).
+- **Tests.** `RunDeviceJobTest`, `DeviceBookTest`, `BuildAndTryJobTest`, `BodyOpsTest`, `ServerBookTest`, `test_companion_*`; live `scripts/check-redstone.py --run`.
