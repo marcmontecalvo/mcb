@@ -1738,7 +1738,8 @@ Every Python item left was compared with the Java; what had a Java twin or no us
 ## Creative builds of any size (December 23, #105)
 
 - **Result.** The tower's 337,464 blocks come out right in the simulator with ten bodies, in two runs of about 86,000 ticks.
-  Not run live yet. The dome without its hill gets to 204,800 of 206,317 there: rails in slots one block high are among what is left.
+  So do all 206,176 cells of the dome without its hill, in about 104,600 ticks.
+- **A crew over restarts**, live: `scripts/live-build.py`, `house-large` with ten bodies, the server stopped once and killed once.
 - **The air as a map** (`Spaces`), cells without a stand remembered (`Hopeless`), the last plots shared, a buried room worked in one visit,
   planning cut off after 20 ms a tick (`within`). How and why: [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#crews), [DECISIONS.md](DECISIONS.md).
 - **Set by hand.** `Dials`: repeaters, comparators, notes, levers and the like are clicked until they match. Gates, shulker boxes,
@@ -1748,3 +1749,18 @@ Every Python item left was compared with the Java; what had a Java twin or no us
   about to be closed, and two bodies in each other's way each kept a crew busy for good over a few blocks.
 - **The simulator** breaks both halves of a door, and sand stays on a rail or a torch, as in the game.
 - **Tests.** `SpacesTest`, `HopelessTest`, `DialsTest`, `CrewTest`, `FittedBuildTest`, `ReachCheckPlaceTest`, `SimWorldTest`, `test_terrain.py`.
+
+## Ore at its own height (December 23, #138)
+
+- **Result.** A bot that sees none of the ore it needs digs down to the height where that ore is most common, takes what comes into view
+  on the way, and climbs back out. The rule and the heights are in [GATHERING.md](GATHERING.md#ore-that-is-out-of-sight). It replaces
+  `best_y` in Python, which is deleted.
+- **Checked against the game.** All 40 ore entries of `ores.json` are the ones in the 26.3 server jar.
+- **Live, survival, seed 42424242** (`20261224T005800621550Z`): from the surface at 66 down to -15, three diamonds, back up, and into the
+  chest beside the start, in 10,844 ticks (9 minutes) at full health. It opened the chest from the top of its own staircase, 5 below.
+- **Five trips before it found diamonds and did not get home**, each for a cause that is now fixed or filed: a stand-off with a spider while unarmed
+  ([#147](https://github.com/marcmontecalvo/mcb/issues/147), open), ways home through caves and streams, and a straight climb given
+  up after one failed step. What each taught is in the parity matrix, from "A bot that saw none of the ore".
+- **Tests.** `OreHeightsTest`, `OreDepthTest`, `NavigatorPartialRouteTest`, `NavigatorStalePlanTest`; live cases `diamond_deep` and `gold_deep` of
+  `scripts/check-gather-job.py`. They are in the battery.
+- **Known limits.** Overworld only. No torches are placed. A climb takes about 5 seconds a block.

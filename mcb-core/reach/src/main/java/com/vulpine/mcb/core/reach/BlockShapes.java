@@ -33,11 +33,9 @@ public interface BlockShapes {
     /**
      * {@code Block.isFaceSturdy(state, face, support)}: can a block that needs support rest on
      * this face. The default reads the collision boxes: FULL needs the whole face covered, CENTER
-     * the middle 4/16 square (a lantern, a torch on a post), RIGID all but a 2/16 rim.
+     * the middle 2/16 square (a lantern, a torch on a post), RIGID a rim of 2/16 all round (a rail on a hopper).
      */
     default boolean sturdy(String state, Face face, Support support) {
-        double lo = switch (support) { case FULL -> 0; case CENTER -> 7 / 16.0; case RIGID -> 2 / 16.0; };
-        double hi = 1 - lo;
-        return Faces.covers(collision(state), face, lo, hi);
+        return Faces.supports(collision(state), face, support);
     }
 }

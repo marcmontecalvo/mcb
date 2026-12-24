@@ -368,6 +368,9 @@ class ShapeTableTest {
         assertTrue(V.sturdy("minecraft:glass_pane[east=false,north=false,south=false,west=false]", Face.UP, Support.CENTER));
         assertFalse(V.sturdy("minecraft:chest[facing=north,type=single]", Face.UP, Support.FULL));
         assertFalse(V.sturdy("minecraft:hopper[facing=down]", Face.UP, Support.FULL));
+        // SupportType.RIGID asks for the rim alone: rails, repeaters and comparators lie on a hopper, not on a post
+        assertTrue(V.sturdy("minecraft:hopper[facing=down]", Face.UP, Support.RIGID));
+        assertFalse(V.sturdy(fence, Face.UP, Support.RIGID));
         assertFalse(V.sturdy("minecraft:torch", Face.UP, Support.CENTER));
         assertTrue(V.sturdy("minecraft:cobblestone_wall[east=none,north=none,south=none,up=true,west=none]", Face.UP, Support.CENTER));
         // exact entries take the same route

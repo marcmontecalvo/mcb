@@ -620,6 +620,26 @@ class ReachCheckPlaceTest {
         assertFalse(place(w, at, "minecraft:vine[north=true,south=false]").ok());
     }
 
+    /** Nothing a grindstone hangs from is too narrow for it, unlike a button's wall. */
+    @Test
+    void aGrindstoneHangsUnderAChest() {
+        Cell chest = AHEAD.offset(0, 3, 0), at = AHEAD.offset(0, 2, 0);
+        var w = flat().set(chest, "minecraft:chest[facing=north,type=single]");
+        boolean any = false;
+        for (String facing : new String[] {"north", "south", "east", "west"}) {
+            any |= place(w, at, "minecraft:grindstone[face=ceiling,facing=" + facing + "]").ok();
+            assertFalse(place(w, at, "minecraft:lever[face=ceiling,facing=" + facing + ",powered=false]").ok());
+        }
+        assertTrue(any);
+    }
+
+    @Test
+    void aRailLiesOnAHopper() {
+        var w = flat().set(AHEAD.offset(0, -1, 0), "minecraft:hopper[enabled=true,facing=down]");
+        assertTrue(place(w, AHEAD, "minecraft:rail[shape=north_south,waterlogged=false]").ok());
+        assertTrue(place(w, AHEAD, "minecraft:redstone_wire[east=none,north=none,power=0,south=none,west=none]").ok());
+    }
+
     /** Fire has no item: the block beside the cell is struck. */
     @Test
     void aLightIsStruckOnTheBlockBesideTheCell() {
