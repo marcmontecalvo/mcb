@@ -12,7 +12,7 @@ it should. They do not invent circuits (DECISIONS "Redstone is tested in the rea
 | `iron_door` | An iron door with a button on each side, which shuts itself | yes | creative and survival, December 24 |
 | `piston_door` | A lever shuts and opens a doorway two by two | yes | creative and survival, December 24 |
 | `item_sorter` | One item of your choice (`item`, iron ingots unless told otherwise) goes into one chest, everything else into another | yes | creative and survival, December 24 |
-| `sorting_system` | Three items (`first`, `second`, `third`) each into their own chest, everything else into the last | yes | |
+| `sorting_system` | Three items (`first`, `second`, `third`) each into their own chest, everything else into the last | yes | creative and survival, December 24 |
 
 ## A drawing
 
@@ -62,10 +62,11 @@ The rules are `Dials` in `mcb-core/base`, for the creative and the survival buil
 
 - `job_start` with kind `creative_build` or `build` takes `device: <id>` in place of `template`, and
   `with: {item: "minecraft:gold_ingot"}` for a device that is made for an item.
+- `/mcb build <id>` and the `build` tool take a device's id like a template's name. Not tried live yet, and it builds without trying.
 - `job_start` with kind `try_device`: `{device, with?, origin, rotation?, mirror?}`, the same as it was built with. It ends DONE, or FAILED
   `does_not_work` with what was seen instead.
 
 ## Next
 
-The order is Marc's (December 23): simple devices first, then doors, then sorting systems. Next is asking for a device
-in chat, and farms. The issues are in the [ROADMAP](ROADMAP.md#redstone).
+The order is Marc's (December 23): simple devices first, then doors, then sorting systems. Next are farms, and a build
+asked for in chat that is tried as well. The issues are in the [ROADMAP](ROADMAP.md#redstone).

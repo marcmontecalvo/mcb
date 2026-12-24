@@ -74,6 +74,18 @@ def feet_cell(position) -> tuple[int, int, int]:
     return (math.floor(x), math.floor(y + 1e-6), math.floor(z))
 
 
+def is_device(name: str) -> bool:
+    """A redstone device the mod has a drawing of (docs/REDSTONE.md)."""
+    return name in devices()
+
+
+def devices() -> list[str]:
+    from mclab import paths
+
+    folder = paths.ROOT / "mcb-core/redstone/src/main/resources/mcb/devices"
+    return sorted(path.stem for path in folder.glob("*.json"))
+
+
 def template_path(name: str):
     """``builds/<name>.build.json`` (or a test schematic), resolved as the dashboard
     resolves its build list."""
@@ -90,7 +102,8 @@ def template_path(name: str):
         for p in companion_files(".build.json", SCHEMATIC_DIRS)
     ]
     raise JobFailed(
-        f"No build template called {stem!r}; known: {', '.join(known) or 'none'}"
+        f"No build template called {stem!r}; known: {', '.join(known) or 'none'}; "
+        f"redstone devices: {', '.join(devices())}"
     )
 
 
@@ -352,7 +365,11 @@ def build(args: dict, feet) -> JobSpec:
     builder's body) and ends ``blocked`` only when that brings nothing. ``feet``: the
     body's feet cell, where the default origin is taken from (None: unknown)."""
     name, origin = args["template"], args["origin"]
-    schematic = json.loads(template_path(name).read_text(encoding="utf-8"))
+    if is_device(name):  # the mod has the drawing itself
+        what, special = {"device": name}, None
+    else:
+        schematic = json.loads(template_path(name).read_text(encoding="utf-8"))
+        what, special = {"template": schematic}, special_items.needed(schematic)
     if origin is None:
         if feet is None:
             raise JobFailed("I don't know where I am, so no origin for the build")
@@ -360,12 +377,11 @@ def build(args: dict, feet) -> JobSpec:
     origin = [int(v) for v in origin]
 
     payload = {
-        "template": schematic,
+        **what,
         "origin": origin,
         "rotation": args["rotation"],
         LASTS: True,
     }
-    special = special_items.needed(schematic)
     notice = special and (
         f"The {name} needs items I can't make: {special_items.listed(special)}. "
         "Put them in a chest here or add them later; I build the rest"

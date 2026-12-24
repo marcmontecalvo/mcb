@@ -1824,3 +1824,11 @@ seen live: the last stand at the health floor.
 - **What was missing.** The builder asked for a repeater with a delay of four in one click, which no click gives, and left out levers that are
   drawn on. It now uses the creative builder's rules (`Dials`), throws levers last, and leaves lamps and piston arms to their power. Matrix row 195.
 - **Tests.** `StatesTest`, `RedstoneSimTest`; the simulator now refuses such a click from a survival body as well.
+
+## Sorting systems (December 24, #115)
+
+- **Result.** A sorting system for three items, built in survival in 914 ticks and in creative in 116, sorted two mixed loads with every item in its
+  chest (`20261224T200508425940Z`, `20261224T200644633538Z`). A sorter for gold ingots in place of iron, turned a quarter, did the same
+  (`20261224T200738531354Z`).
+- **Devices take items.** A job's `with` names them; one that does not stack to 64 is refused, since a sorter counts on how full its hopper is.
+- **By name.** `/mcb build repeater_clock` and the `build` tool know the devices. Offline tests only.

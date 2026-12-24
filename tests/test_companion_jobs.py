@@ -420,6 +420,25 @@ def test_build_defaults_the_origin_next_to_the_feet(house):
     assert spec.payload["origin"] == [3, 64, 2]
 
 
+def test_a_redstone_device_is_built_by_its_name(house):
+    spec = jobs.prepare("build", {**_build(), "template": "repeater_clock"}, API, FEET)
+    assert spec.kind == "build"
+    assert spec.payload["device"] == "repeater_clock"
+    assert "template" not in spec.payload
+    assert spec.notice is None
+
+
+def test_an_unknown_build_names_the_devices_too():
+    with pytest.raises(jobs.JobFailed, match="repeater_clock"):
+        jobs.prepare("build", {**_build(), "template": "teleporter"}, API, FEET)
+
+
+def test_the_build_tool_names_every_device():
+    from mclab.companion_intents import INTENTS
+
+    assert all(name in str(INTENTS["build"]) for name in jobs.devices())
+
+
 def test_build_without_feet_or_origin_says_so(house):
     with pytest.raises(JobFailed, match="don't know where I am"):
         jobs.prepare("build", _build(origin=None), API, None)

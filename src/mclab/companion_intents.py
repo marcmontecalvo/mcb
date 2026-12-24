@@ -247,7 +247,9 @@ INTENTS = {
         ["item", "count"],
     ),
     "build": (
-        "Build a saved template (a name from builds/). Origin x/y/z is the corner "
+        "Build a saved template (a name from builds/) or a redstone device "
+        "(repeater_clock, button_dispenser, iron_door, piston_door, item_sorter, "
+        "sorting_system). Origin x/y/z is the corner "
         "block; omit it to build beside the bot. Materials missing are gathered.",
         {
             "template": {"type": "string"},

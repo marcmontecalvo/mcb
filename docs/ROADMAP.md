@@ -74,10 +74,10 @@ What the live dome left open:
 
 ### Redstone
 
-Bots build devices from tested drawings and try them ([REDSTONE.md](REDSTONE.md)): a clock, a dispenser, two doors and an item sorter so far,
+Bots build devices from tested drawings and try them ([REDSTONE.md](REDSTONE.md)): a clock, a dispenser, two doors, an item sorter and a sorting system so far,
 in creative and in survival. The GameTest harness [#112](https://github.com/marcmontecalvo/mcb/issues/112) is done. In order:
 
-- farms, and asking for a device in chat [#115](https://github.com/marcmontecalvo/mcb/issues/115);
+- farms, and trying a device that was asked for in chat [#115](https://github.com/marcmontecalvo/mcb/issues/115);
 - a schematic's circuits checked once they run (both builders now set them by hand, levers last) [#111](https://github.com/marcmontecalvo/mcb/issues/111);
 - iron doors in navigation [#113](https://github.com/marcmontecalvo/mcb/issues/113);
 - the model of what powers what, as the others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114);
