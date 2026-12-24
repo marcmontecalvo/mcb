@@ -1784,3 +1784,14 @@ killed the cave spider with its pickaxe and finished its walk both times. In `20
 passed the spider and finished its walk without a fight. That run also has the first live pass of `guard_player` and `guard_post` (#82):
 their setup put the husk out of the guard's range, and on top of the leader. The other cases passed in `20261224T033424391678Z`. Not
 seen live: the last stand at the health floor.
+
+## The giant base, live in creative (December 24)
+
+- **Result.** Ten bodies, 206,166 of 206,169 cells of the survival base dome without its hill, with its redstone, farms, portal and filled
+  containers. Numbers and passes: [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#proven-live).
+- **Fixed on the way** (parity matrix, rows 176 to 188): double chests beside an ender chest or under a whole block, chorus and cave plants,
+  paths and hanging signs clicked on the right side, banners and water on signs, torches over a cave, a crew that a redstone clock kept
+  waiting, and a job that never ended because vines grow and machines move.
+- **The job says what it waits for** (`waits` in its snapshot) once 5,000 cells or fewer are left.
+- **Tests.** `CrewTest`, `TendedBuildTest`, `FittedBuildTest`, `BasinsTest`, `ReachCheckPlaceTest`, `BlockTableTest`, `SimWorldTest`, `tests/test_terrain.py`.
+- **Known limits.** In [ROADMAP.md](ROADMAP.md#big-builds).

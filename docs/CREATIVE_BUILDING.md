@@ -195,6 +195,23 @@ at 80,650 blocks after 18 minutes; what it found is in [IMPLEMENTED.md](IMPLEMEN
 (`20261224T023255299155Z`), and the mansion in 14,148 ticks, 11:47, every one of 81,981 blocks placed and none failed (`20261224T023350865162Z`).
 Against the file it differs only in what is known from above, and in 28 cells of falling water (level 8 where the file has 9).
 
+**The tower** (337,464 blocks) with ten bodies on the MacBook, December 23: 337,433 after 77 minutes, the last 31 in a second pass of
+5 minutes once the fixes were in. Against the file, two unlit copper bulbs and one bamboo's leaves differ.
+
+**The dome without its hill** with ten bodies on the MacBook, December 23 and 24, five passes, each going on from what stood:
+
+| Pass | Blocks right | What ended it |
+|---|---|---|
+| 1, 110 min (`20261224T025002552608Z`) | 204,472 of 206,176 | Refused halves of double chests, and all that waits for them |
+| 2 (`20261224T044112739534Z`) | 204,792 | Four banners on wall signs, hung again and again |
+| 3 (`20261224T052737629266Z`) | 204,844 of 206,183 | A redstone clock: the crew waited for the world to come to rest |
+| 4, 57 min (`20261224T060952749363Z`) | 206,166 of 206,169 | Did not end: it cut growing vines and mended what a piston moves |
+| 5, 24 min (`20261224T072825680026Z`) | 206,166 of 206,169 | Ended by itself |
+
+The total changes as the plan was put right on the way. Against the file, besides grass, bees and lamps, 45 cells differ: 31 of vines that
+grow, 12 of machines that run, and two bricks where a stray armor stand is. The causes are rows 176 to 188 of the
+[parity matrix](migration/FIX_PARITY_MATRIX_2026-12-07.md). A new job opens every container again, about 20 minutes here; `--go-on` does not.
+
 ## Measured offline
 
 Ticks until done, in the simulator, where breaking is quicker than live. `HouseTest` builds the house with each crew
