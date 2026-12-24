@@ -1,10 +1,10 @@
 # ruff: noqa: E501
 """Live check: a bot builds redstone devices, throws their switches and sees whether they work.
 
-    MCLAB_INSTANCE=<name> uv run --locked python scripts/check-redstone.py [--only repeater_clock] [--origin X Y Z] [--rotation 90]
+    MCLAB_INSTANCE=<name> uv run --locked python scripts/check-redstone.py --origin X Y Z [--only repeater_clock] [--rotation 90] [--survival]
 
 Each device (mcb-core/redstone) is built in creative at its own spot, 12 blocks east of the last, and then tried with a
-``try_device`` job. What was built stays in the world to look at; ``--origin`` is where the first one goes. On a server of
+``try_device`` job. With ``--survival`` the bot has iron tools and scaffolding, and takes the device's blocks from a chest. What was built stays in the world to look at; ``--origin`` is where the first one goes. On a server of
 its own only (docs/LAB_OPERATIONS.md, "Several servers at once"): it starts that server when it is down and leaves it running.
 """
 
@@ -14,17 +14,21 @@ import json
 import sys
 import time
 import uuid
+from collections import Counter
 from pathlib import Path
 
 from live_common import finish, kit, record_crash, results_folder
 
 from mclab import jobs_client
 from mclab.bridge import Bridge
+from mclab.build_supply import supply_tool_stacks
+from mclab.knowledge import load_vanilla_pack
 from mclab.paths import INSTANCE, LAB_INSTANCE, ROOT
 
 DEVICES = ROOT / "mcb-core/redstone/src/main/resources/mcb/devices"
 APART = 12
 JOB_S = 180  # a device is small: a job that takes longer hangs
+CHEST = [-2, 0, 0]  # from the bot's start, which is 3 west of the device
 
 
 def live_build():
@@ -34,6 +38,33 @@ def live_build():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def stacks(counts: Counter) -> list[dict]:
+    return [{"item": item, "count": n} for item, n in sorted(counts.items())]
+
+
+def materials(drawing: dict, blocks) -> Counter:
+    """The items its blocks take, and what is inside them from the start."""
+    out: Counter = Counter()
+    for mark in "".join(row for layer in drawing["layers"] for row in layer):
+        state = drawing["key"].get(mark, "")
+        if state and "half=upper" not in state:  # a door is one item
+            out[blocks[state.partition("[")[0]]["item"]] += 1
+    for slots in drawing.get("holds", {}).values():
+        for slot in slots:
+            out[slot["item"]] += slot["count"]
+    return out
+
+
+def to_put(drawing: dict) -> Counter:
+    """What the trial puts into chests: the bot has to carry that."""
+    out: Counter = Counter()
+    for step in drawing["trial"]:
+        for slots in step.get("put", {}).values():
+            for slot in slots:
+                out[slot["item"]] += slot["count"]
+    return out
 
 
 def run_job(bot, kind: str, **payload) -> dict:
@@ -58,6 +89,7 @@ def parse(argv=None):
     parser.add_argument("--only", nargs="+", choices=known, default=known)
     parser.add_argument("--origin", type=int, nargs=3, required=True)
     parser.add_argument("--rotation", type=int, choices=(0, 90, 180, 270), default=0)
+    parser.add_argument("--survival", action="store_true")
     return parser.parse_args(argv)
 
 
@@ -77,27 +109,63 @@ def main() -> int:
 
     x, y, z = args.origin
     bot = live.Bot(folder, f"R_{uuid.uuid4().hex[:6]}", [x - 3, y, z])
-    ended = {}
+    ended, lab = {}, None
     try:
         live.start_server()
         bot.enter(first=True)
         lab = Bridge(folder / "events-lab.sqlite3")
         lab.budget = None
         lab.synchronize()
-        kit(lab, player=bot.name, gamemode="creative")
-        lab.close()
+        blocks = load_vanilla_pack().blocks
+        kit(lab, player=bot.name, gamemode="survival" if args.survival else "creative")
         for i, device in enumerate(args.only):
             where = {
                 "device": device,
                 "origin": [x + i * APART, y, z],
                 "rotation": args.rotation,
             }
-            built = run_job(bot, "creative_build", margin=0, **where)
+            drawing = json.loads((DEVICES / f"{device}.json").read_text("utf-8"))
+            build = {"kind": "creative_build", "margin": 0}
+            if args.survival:
+                start = [where["origin"][0] - 3, y, z]
+                stock = {
+                    "offset": CHEST,
+                    "state": "minecraft:chest[facing=east]",
+                    "contents": stacks(materials(drawing, blocks)),
+                }
+                tools = [
+                    *supply_tool_stacks(),
+                    {"item": "minecraft:scaffolding", "count": 32},
+                ]
+                kit(
+                    lab,
+                    player=bot.name,
+                    at=start,
+                    home=True,
+                    place=[stock],
+                    inventory=tools,
+                )
+                chest = [a + b for a, b in zip(start, CHEST, strict=True)]
+                build = {"kind": "build", "margin": 1, "supply_chests": [chest]}
+            built = run_job(bot, **build, **where)
+            if args.survival and to_put(drawing):
+                kit(lab, player=bot.name, inventory=stacks(to_put(drawing)))
             state = built["state"]
             record(
                 f"{device}: built",
                 built["status"] == "DONE",
-                {k: state.get(k) for k in ("done", "total", "failed", "elapsed_ticks")},
+                {
+                    k: state[k]
+                    for k in (
+                        "done",
+                        "total",
+                        "failed",
+                        "stop",
+                        "counts",
+                        "elapsed_ticks",
+                    )
+                    if k in state
+                },
             )
             tried = run_job(bot, "try_device", **where)
             ended[device] = {"where": where, "built": built, "tried": tried}
@@ -113,6 +181,8 @@ def main() -> int:
     finally:
         (folder / "devices.json").write_text(json.dumps(ended, indent=1), "utf-8")
         bot.leave()
+        if lab is not None:
+            lab.close()
     return finish(folder, rows, "check-redstone")
 
 
