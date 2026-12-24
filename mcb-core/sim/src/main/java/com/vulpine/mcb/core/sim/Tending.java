@@ -73,6 +73,8 @@ final class Tending {
     static Optional<ActionHandle> use(SimBody b, Cell c, String state, String item) {
         SimWorld world = b.sim().world();
         BlockState now = BlockState.parse(state);
+        // ShovelItem and HoeItem pass on a click from underneath, the only face an eye below sees
+        if ((item.endsWith("_shovel") || item.endsWith("_hoe")) && com.vulpine.mcb.core.reach.ReachCheck.eye(b.pose()).y() <= c.y()) return Optional.of(b.refuse(SimReasons.NO_EFFECT, item + " from below"));
         String after = item.equals(Tend.BONE_MEAL) ? grown(world, c, now, world.growth()) : turned(world, c, now, item);
         if (after == null) return item.equals(Tend.BONE_MEAL) ? Optional.of(b.refuse(SimReasons.NO_EFFECT, "bone meal on " + state)) : Optional.empty();
         world.set(c, after);
