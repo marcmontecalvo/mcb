@@ -99,7 +99,7 @@ final class ClickRules {
         }
         if (freeHanging(parsed)) {
             String rotation = parsed.property("rotation");
-            return !sneak && (rotation == null || Integer.parseInt(rotation) % 4 == 0);
+            return face == Face.DOWN && !sneak && (rotation == null || Integer.parseInt(rotation) % 4 == 0);
         }
         if (isSheet(name)) return "true".equals(parsed.property(face.opposite().id()));
         Face held = held(parsed, name);
@@ -136,6 +136,7 @@ final class ClickRules {
         boolean stands = (name.endsWith("_sign") && !name.endsWith("_hanging_sign") || name.endsWith("_banner") || name.endsWith("_skull")
             || name.endsWith("_head") && !name.equals("piston_head") || name.endsWith("_coral_fan")) && !name.contains("_wall_");
         if (stands) return Face.UP;
+        if (name.endsWith("_hanging_sign") && !name.contains("_wall_")) return Face.DOWN; // the same item, the other way up
         if (!name.endsWith("_button") && !name.equals("lever") && !name.equals("grindstone")) return null;
         String on = state.property("face");
         return on == null ? null : switch (on) {
