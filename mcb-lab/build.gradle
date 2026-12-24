@@ -51,6 +51,29 @@ sourceSets {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
         runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
     }
+    // A mod of its own that holds the GameTests. It leaves this one out, whose world and bridge they do not need.
+    gametest {
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath - sourceSets.main.output
+    }
+}
+dependencies { gametestImplementation 'com.vulpine.mcb.core:redstone' }
+
+// GameTests: the game's own headless test server builds each structure, runs it and stops; its exit code is the result.
+//   mcb-lab/gradlew -p mcb-lab runGametest [-Ptests=<name with * for anything>]
+def gametestReport = layout.buildDirectory.file('gametest/report.xml').get().asFile
+loom {
+    runs {
+        gametest {
+            server()
+            name = 'GameTests'
+            source = sourceSets.gametest
+            runDir = 'build/gametest/run'
+            property 'fabric-api.gametest', 'true'
+            property 'fabric-api.gametest.report-file', gametestReport.absolutePath
+            if (project.hasProperty('tests')) property 'fabric-api.gametest.filter', project.property('tests').toString()
+        }
+    }
 }
 // LabVerification runs the lab world, runtime, kit and natural-marker checks.
 def verifyLab = tasks.register('verifyLab', JavaExec) {
@@ -58,4 +81,4 @@ def verifyLab = tasks.register('verifyLab', JavaExec) {
     classpath = sourceSets.geometryVerification.runtimeClasspath
     mainClass = 'com.vulpine.mcb.lab.LabVerification'
 }
-tasks.named('check') { dependsOn verifyLab }
+tasks.named('check') { dependsOn verifyLab, 'runGametest' }
