@@ -310,6 +310,14 @@ public final class CreativeBuildJob implements Job {
     private Map<String, Integer> waiting = Map.of();
     /** What the cells that change by themselves have been, since a body last worked there. */
     private final Map<Cell, Set<String>> been = new HashMap<>();
+    /** What the click that is being made right now changes. */
+    private final Set<Cell> clicked = new HashSet<>();
+    /** Those of them that were wrong and came right by themselves. */
+    private final Set<Cell> returned = new HashSet<>();
+    private static final Set<String> GROWS = Set.of("minecraft:vine", "minecraft:chorus_plant", "minecraft:chorus_flower",
+            "minecraft:weeping_vines", "minecraft:weeping_vines_plant", "minecraft:twisting_vines", "minecraft:twisting_vines_plant",
+            "minecraft:cave_vines", "minecraft:cave_vines_plant", "minecraft:kelp", "minecraft:kelp_plant", "minecraft:bamboo",
+            "minecraft:sugar_cane", "minecraft:cactus");
     private JobStatus status = JobStatus.RUNNING;
     private String reason;
 
@@ -470,8 +478,9 @@ public final class CreativeBuildJob implements Job {
      * that goes back by itself to what it has been before, or soil that is overgrown, is no reason for everybody to look again.
      */
     private boolean news(Cell cell, String before, String after) {
-        if (crew.stream().anyMatch(w -> w.act != null && w.act.cell.equals(cell))) {
+        if (clicked.contains(cell) || crew.stream().anyMatch(w -> w.act != null && w.act.cell.equals(cell))) {
             been.remove(cell);
+            returned.remove(cell);
             return true;
         }
         if (Turf.soil(before) && Turf.soil(after)) {
@@ -479,7 +488,30 @@ public final class CreativeBuildJob implements Job {
         }
         Set<String> states = been.computeIfAbsent(cell, c -> new HashSet<>());
         states.add(String.valueOf(before));
-        return states.add(String.valueOf(after));
+        boolean fresh = states.add(String.valueOf(after));
+        if (!fresh && right(cell, after) && !right(cell, before)) {
+            returned.add(cell);
+        }
+        return fresh;
+    }
+
+    /** For tests: the cells taken for a machine's. */
+    Set<Cell> movedByThemselves() {
+        return Set.copyOf(returned);
+    }
+
+    private boolean right(Cell cell, String state) {
+        String want = targets.get(cell);
+        return want != null && state != null && BlockMatch.matches(want, state);
+    }
+
+    /**
+     * Nobody's to mend: a machine takes the block away and brings it back by itself, or something has grown where all was
+     * right. What is washed away does not come back, and is put up again.
+     */
+    private boolean itsOwn(Cell cell, String have) {
+        return returned.contains(cell) || GROWS.contains(BlockState.name(have))
+                && been.getOrDefault(cell, Set.of()).stream().anyMatch(state -> right(cell, state));
     }
 
     /** To be told of every block change in the world while the job runs. */
@@ -851,7 +883,7 @@ public final class CreativeBuildJob implements Job {
                 progress.mark(cell, Progress.Mark.UNKNOWN);
                 continue;
             }
-            Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes)
+            Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes) || itsOwn(cell, have)
                     ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
             if (step.kind() == Step.Kind.DONE) {
                 step = fittings.next(cell, have);
@@ -1763,15 +1795,20 @@ public final class CreativeBuildJob implements Job {
         Step step = todo(cell);
         String before = view.state(cell);
         Body body = worker.body;
+        Optional<Cell> other = Step.other(cell, step.kind() == Step.Kind.PLACE ? step.what() : before);
+        // it may work before the action is there to be noted
+        clicked.add(cell);
+        other.ifPresent(clicked::add);
         Action action = switch (step.kind()) {
             case BREAK -> body.breakBlock(cell);
             case USE -> body.useBlock(cell, step.what());
             case FILL -> fittings.work(body, cell, step);
             default -> body.placeBlock(cell, step.what(), fittings.item(cell, step));
         };
+        clicked.clear();
         worker.act = new Act(cell, step, stand, action, before);
         spaces.changed(cell); // the others look at it in this very tick
-        Step.other(cell, step.kind() == Step.Kind.PLACE ? step.what() : before).ifPresent(spaces::changed);
+        other.ifPresent(spaces::changed);
         see();
     }
 
