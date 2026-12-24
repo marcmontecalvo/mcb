@@ -331,4 +331,11 @@ class BlockTableTest {
         for (String i : items) counts.put(i, 1);
         return new Inventory(Map.copyOf(counts), 10);
     }
+
+    @Test
+    void chorusStandsOnWhatItGrewFrom() {
+        Cell at = new Cell(0, 5, 0);
+        assertEquals(new Cell(0, 4, 0), BlockTable.vanilla().support("minecraft:chorus_plant[down=true,east=true,north=false,south=false,up=true,west=false]").cell(at));
+        assertEquals(new Cell(1, 5, 0), BlockTable.vanilla().support("minecraft:chorus_plant[down=false,east=true,north=false,south=false,up=true,west=false]").cell(at));
+    }
 }

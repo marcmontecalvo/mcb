@@ -305,6 +305,12 @@ public final class CreativeBuildJob implements Job {
     private boolean retried;
     private long ticks;
     private long version;
+    /** With this few cells left the job tells what they wait for, worked out now and then. */
+    private static final int TOLD = 5_000;
+    private Map<String, Integer> waiting = Map.of();
+    private long waitsAt = Long.MIN_VALUE / 2;
+    /** What the cells that change by themselves have been, since a body last worked there. */
+    private final Map<Cell, Set<String>> been = new HashMap<>();
     private JobStatus status = JobStatus.RUNNING;
     private String reason;
 
@@ -390,6 +396,11 @@ public final class CreativeBuildJob implements Job {
         out.put("pending", pending.size());
         out.put("shelved", workers.values().stream().mapToInt(w -> w.shelved.size()).max().orElse(0));
         out.put("restoring", restore.size());
+        if (pending.size() <= TOLD && ticks - waitsAt >= LOOK_AGAIN) {
+            waitsAt = ticks;
+            waiting = waits();
+        }
+        out.put("waits", pending.size() <= TOLD ? waiting : Map.of());
         out.put("focus", workers.values().stream().filter(w -> w.focus != null).map(w -> key(w.focus.cell))
                 .findFirst().orElse(null));
         Map<String, String> cells = new LinkedHashMap<>();
@@ -459,6 +470,23 @@ public final class CreativeBuildJob implements Job {
         return cell.x() + "," + cell.y() + "," + cell.z();
     }
 
+    /**
+     * Whether a change may open something up to the crew. A clock of redstone ticks for good and grass spreads for hours: a block
+     * that goes back by itself to what it has been before, or soil that is overgrown, is no reason for everybody to look again.
+     */
+    private boolean news(Cell cell, String before, String after) {
+        if (crew.stream().anyMatch(w -> w.act != null && w.act.cell.equals(cell))) {
+            been.remove(cell);
+            return true;
+        }
+        if (Turf.soil(before) && Turf.soil(after)) {
+            return false;
+        }
+        Set<String> states = been.computeIfAbsent(cell, c -> new HashSet<>());
+        states.add(String.valueOf(before));
+        return states.add(String.valueOf(after));
+    }
+
     /** To be told of every block change in the world while the job runs. */
     public WorldChanges changes() {
         return (cell, before, after) -> {
@@ -467,14 +495,17 @@ public final class CreativeBuildJob implements Job {
             }
             dirty.add(cell);
             progress.changed(cell);
+            spaces.changed(cell);
+            lights.saw(cell, after);
+            if (!news(cell, before, after)) {
+                return;
+            }
             version++;
             if (before != null && after != null && table.replaceable(before) && !table.replaceable(after)) {
                 hopeless.filled(cell);
             } else {
                 hopeless.changed(cell);
             }
-            spaces.changed(cell);
-            lights.saw(cell, after);
             forgive(cell);
             for (Face face : Face.values()) {
                 forgive(face.step(cell));

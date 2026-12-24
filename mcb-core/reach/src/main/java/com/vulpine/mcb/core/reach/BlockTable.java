@@ -205,6 +205,12 @@ public final class BlockTable {
         if (Lanterns.small(s.name())) {
             return "true".equals(s.property("hanging")) ? new Support(SupportKind.ABOVE, Face.UP) : new Support(SupportKind.BELOW, Face.DOWN);
         }
+        if (s.name().equals("minecraft:chorus_plant")) {
+            if ("true".equals(s.property("down"))) return new Support(SupportKind.BELOW, Face.DOWN);
+            for (Face side : new Face[] {Face.NORTH, Face.EAST, Face.SOUTH, Face.WEST}) {
+                if ("true".equals(s.property(side.id()))) return new Support(SupportKind.FACING_OPPOSITE, side); // a branch
+            }
+        }
         Face facing = Face.of(s.property("facing"));
         Face behind = facing == null ? null : facing.opposite();
         if (facts.needsSupport() == null) return NO_SUPPORT;

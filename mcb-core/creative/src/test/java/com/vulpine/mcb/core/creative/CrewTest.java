@@ -368,4 +368,23 @@ class CrewTest {
         }, 4_000);
         assertBuilt();
     }
+
+    /** Seen live: with a redstone clock beside it the world was never at rest, and what comes last never had its turn. */
+    @Test
+    void aClockThatNeverStopsDoesNotKeepTheCrewFromTheEnd() {
+        Cell clock = new Cell(8, 1, 8);
+        want(Box.of(new Cell(0, 1, 0), new Cell(4, 1, 4)), STONE);
+        want(Box.of(new Cell(2, 6, 2), new Cell(4, 6, 2)), STONE); // hangs on nothing: filler has to lead up to it
+        crew(3);
+        start();
+        int[] ticks = {0};
+        boolean[] told = {false};
+        sim.runUntil(s -> {
+            world.set(clock, "minecraft:observer[facing=north,powered=" + (++ticks[0] % 4 < 2) + "]");
+            told[0] |= Integer.valueOf(3).equals(((Map<?, ?>) job.snapshot().get("waits")).get("nothing_beside"));
+            return job.status().terminal();
+        }, 3000);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertTrue(told[0], "the job says what is left waits for");
+    }
 }

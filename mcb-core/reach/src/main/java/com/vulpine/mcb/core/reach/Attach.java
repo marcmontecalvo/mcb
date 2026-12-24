@@ -60,6 +60,7 @@ final class Attach {
             // a sign hangs on a bed, a bottom slab or a stair (run 20261130T133257608468Z)
             case FACING_OPPOSITE -> name.endsWith("_wall_sign") || name.endsWith("_wall_banner")
                 ? legacySolid(shapes, support)
+                : name.equals("chorus_plant") ? BlockState.name(support).equals("minecraft:chorus_plant")
                 : shapes.sturdy(support, touching, BlockShapes.Support.FULL);
             // GrindstoneBlock survives anywhere: it hangs under a chest as well
             case ANY_FACE -> name.equals("grindstone") || shapes.sturdy(support, touching, BlockShapes.Support.FULL);

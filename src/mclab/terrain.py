@@ -27,7 +27,9 @@ _SOIL = {
 }
 _FALLS = {"sand", "red_sand", "gravel"}
 # grows on a soil of its own only: grass in its place would not hold it
-_PICKY = {"chorus_plant", "chorus_flower", "cactus", "nether_wart", "sugar_cane"}
+_PICKY = {"chorus_plant", "chorus_flower", "cactus", "nether_wart"}
+# grew in a cave when it is below the surface: the pond or the roof it needs is gone
+_CAVE = {"sugar_cane", "pointed_dripstone"}
 _COVER = {
     *("short_grass", "tall_grass", "fern", "large_fern", "dead_bush", "bush", "snow"),
     *("dandelion", "poppy", "blue_orchid", "allium", "azure_bluet", "oxeye_daisy"),
@@ -56,6 +58,8 @@ def _kind(state: str) -> str:
         return "s"
     if name in _PICKY:
         return "p"
+    if name in _CAVE:
+        return "v"
     if name in _FALLS:
         return "f"
     if name in _ROCK or name.endswith("_ore"):
@@ -84,7 +88,7 @@ class _Box:
         self.steps = (1, self.row, self.layer)
 
     def where(self, *kinds) -> int:
-        table = str.maketrans({k: "1" if k in kinds else "0" for k in "awgfsclbpot"})
+        table = str.maketrans({k: "1" if k in kinds else "0" for k in "awgfsclbpvot"})
         return int(self.text.translate(table), 2)
 
     def grow(self, cells: int) -> int:
@@ -216,6 +220,7 @@ def left_out(schem) -> tuple[str, int] | None:
         held = box.down(held) & over & out
         out &= ~held
         held &= falls
+    out |= box.where("v") & box.below(surface)
     cover = box.where("c")
     for _ in range(2):  # tall grass is two high
         out |= cover & box.up(out)
