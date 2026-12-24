@@ -1738,7 +1738,8 @@ Every Python item left was compared with the Java; what had a Java twin or no us
 ## Creative builds of any size (December 23, #105)
 
 - **Result.** The tower's 337,464 blocks come out right in the simulator with ten bodies, in two runs of about 86,000 ticks.
-  Not run live yet. The dome without its hill gets to 204,800 of 206,317 there: rails in slots one block high are among what is left.
+  So do all 206,176 cells of the dome without its hill, in about 104,600 ticks.
+- **A crew over restarts**, live: `scripts/live-build.py`, `house-large` with ten bodies, the server stopped once and killed once.
 - **The air as a map** (`Spaces`), cells without a stand remembered (`Hopeless`), the last plots shared, a buried room worked in one visit,
   planning cut off after 20 ms a tick (`within`). How and why: [CREATIVE_BUILDING.md](CREATIVE_BUILDING.md#crews), [DECISIONS.md](DECISIONS.md).
 - **Set by hand.** `Dials`: repeaters, comparators, notes, levers and the like are clicked until they match. Gates, shulker boxes,

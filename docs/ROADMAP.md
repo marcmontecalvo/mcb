@@ -36,7 +36,7 @@ within 12 blocks of the landing cell, a gather drop included.
 ### Big builds
 
 The mansion (81,985 blocks), the survival base dome (844,297) and the tower (337,464) are converted
-fixtures. The mansion is built live in creative (December 23). The tower comes out complete in the simulator and waits for its live run; the dome is still to come. The tower is 273 tall, so its origin goes at y 47 or lower.
+fixtures. The mansion is built live in creative (December 23). The tower comes out complete in the simulator and is being built live; the dome without its hill comes out complete in the simulator too. The tower is 273 tall, so its origin goes at y 47 or lower.
 In order:
 
 1. ~~Water and lava sources, and waterlogged blocks~~: done December 23
