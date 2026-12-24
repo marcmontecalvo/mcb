@@ -457,6 +457,21 @@ class BodyOpsTest {
     }
 
     @Test
+    void aHopperOrADispenserIsLoadedLikeAChest() {
+        Simulation sim = chestWorld();
+        SimBody b = sim.addBody("a", c(0, 1, 0), T.items(STONE, 700));
+        sim.world().set(c(1, 1, 1), "minecraft:dispenser[facing=up,triggered=false]");
+        Action some = b.container(c(1, 1, 1), ContainerOp.DEPOSIT, T.items(STONE, 7));
+        done(some);
+        assertEquals(Map.of(STONE, 7), some.items());
+        failed(b.container(c(1, 1, 1), ContainerOp.DEPOSIT, T.items(STONE, 600)), "container_full");
+        assertEquals(700 - 9 * 64, b.items().count(STONE));
+        done(b.container(c(1, 1, 1), ContainerOp.WITHDRAW, T.items(STONE, 9 * 64)));
+        sim.world().set(c(1, 1, 1), "minecraft:furnace[facing=north,lit=false]");
+        failed(b.container(c(1, 1, 1), ContainerOp.PEEK, Map.of()), "not_a_container"); // its slots are not alike
+    }
+
+    @Test
     void containerReasons() {
         Simulation sim = chestWorld();
         SimBody b = sim.addBody("a", c(0, 1, 0));

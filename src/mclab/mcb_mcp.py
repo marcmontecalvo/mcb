@@ -52,8 +52,8 @@ INSTRUCTIONS = (
     'of the built-in local talker, call set_chat_mode with mode="external". Job tools '
     "(goto, follow, guard, gather, build, device, attack) return a job id: follow it "
     "with wait_job until the state is succeeded, failed or cancelled, and do not "
-    "submit the same job again while it runs. stop is always safe, ends an attack at once, "
-    'and accepts bot="all" to halt every bot.'
+    "submit the same job again while it runs. stop is always safe, ends an attack at "
+    'once, and accepts bot="all" to halt every bot.'
 )
 
 KEY_PROPERTY = {

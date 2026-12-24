@@ -4,7 +4,7 @@
     MCLAB_INSTANCE=<name> uv run --locked python scripts/check-redstone.py --origin X Y Z [--only repeater_clock] [--rotation 90] [--survival]
 
 Each device (mcb-core/redstone) is built in creative at its own spot, 12 blocks east of the last, and then tried with a
-``try_device`` job. With ``--survival`` the bot has iron tools and scaffolding, and takes the device's blocks from a chest. What was built stays in the world to look at; ``--origin`` is where the first one goes. On a server of
+``try_device`` job, and with ``--run`` run by its name with ``run_device`` jobs. With ``--survival`` the bot has iron tools and scaffolding, and takes the device's blocks from a chest. What was built stays in the world to look at; ``--origin`` is where the first one goes. On a server of
 its own only (docs/LAB_OPERATIONS.md, "Several servers at once"): it starts that server when it is down and leaves it running.
 """
 
@@ -30,6 +30,7 @@ APART = 12
 JOB_S = 180  # a device is small: a job that takes longer hangs
 BUCKETS = {"minecraft:water": "minecraft:water_bucket"}
 CHEST = [-2, 0, 0]  # from the bot's start, which is 3 west of the device
+STORE = [-2, 0, 2]  # where a run empties a device into
 
 
 def live_build():
@@ -116,6 +117,50 @@ def run_job(bot, kind: str, **payload) -> dict:
     raise TimeoutError(f"{kind} {payload} not over after {JOB_S} s: {snap['state']}")
 
 
+def to_load(drawing: dict) -> Counter:
+    """Something to put into its input: what the trial puts there, else what it holds from the start."""
+    into = drawing["controls"]["input"]
+    return to_put(drawing) or Counter(
+        {slot["item"]: slot["count"] for slot in drawing["holds"][into]}
+    )
+
+
+def run_it(bot, folder, record, device: str, drawing: dict, start: list[int]) -> None:
+    """Everything its controls allow, asked for by its name alone: the bot knows where it built it."""
+    controls = drawing["controls"]
+
+    def ask(do, **more):
+        ended = run_job(bot, "run_device", device=device, do=do, **more)
+        return ended["status"] == "DONE", ended["state"]
+
+    levers = "switches" in controls and "button" not in str(drawing["key"])
+    words = ["on"] * ("switches" in controls) + ["off"] * levers
+    for do in words + list(controls.get("words", {})):
+        ok, state = ask(do)
+        record(f"{device}: {do}", ok, state["detail"])
+        time.sleep(2)  # a button comes out again
+    chest = [a + b for a, b in zip(start, STORE, strict=True)]
+    place = [{"offset": STORE, "state": "minecraft:chest[facing=east]"}]
+    lab_kit(folder, player=bot.name, at=start, home=True, place=place, inventory=[])
+    given = Counter()
+    if "outputs" in controls:  # what the trial left in it
+        ok, state = ask("empty")
+        record(f"{device}: empty", ok, state["detail"])
+    if "input" in controls:
+        given = to_load(drawing)
+        lab_kit(folder, player=bot.name, inventory=stacks(given))
+        ok, state = ask("load")
+        record(f"{device}: load", ok and state["moved"] == given, state["detail"])
+    if "input" in controls and "outputs" in controls:
+        time.sleep(given.total() * 0.4 + 5)  # a hopper takes 8 ticks for each
+        ok, state = ask("empty", into=chest)
+        record(
+            f"{device}: empty into a chest",
+            ok and state["moved"] == given,
+            state["detail"],
+        )
+
+
 def parse(argv=None):
     known = sorted(p.stem for p in DEVICES.glob("*.json"))
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
@@ -123,6 +168,9 @@ def parse(argv=None):
     parser.add_argument("--origin", type=int, nargs=3, required=True)
     parser.add_argument("--rotation", type=int, choices=(0, 90, 180, 270), default=0)
     parser.add_argument("--survival", action="store_true")
+    parser.add_argument(
+        "--run", action="store_true", help="then run it by its name (run_device), too"
+    )
     parser.add_argument(
         "--with",
         dest="items",
@@ -224,6 +272,8 @@ def main() -> int:
                 tried["status"] == "DONE",
                 f"{tried['state']['reason']} {tried['state']['detail']}".strip(),
             )
+            if args.run:
+                run_it(bot, folder, record, device, drawing, [x + i * APART - 3, y, z])
     except Exception as error:  # noqa: BLE001 - keep the evidence of a crashed driver
         record_crash(folder, rows, error)
     finally:

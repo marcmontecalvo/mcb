@@ -169,11 +169,10 @@ final class BodyOps {
     }
 
     static ActionHandle container(SimBody b, Cell c, ContainerOp op, Map<String, Integer> requested) {
-        Optional<SimInventory> found = b.sim().world().container(c);
-        if (found.isEmpty()) return b.refuse(SimReasons.NOT_A_CONTAINER, "no container at " + c.text());
+        SimInventory chest = b.sim().world().box(c);
+        if (chest == null || !BoxSlots.alike(b.sim().world().state(c))) return b.refuse(SimReasons.NOT_A_CONTAINER, "no container at " + c.text());
         String why = reach(b, c, Goal.Purpose.USE);
         if (why != null) return b.refuse(why, "cannot reach the container at " + c.text());
-        SimInventory chest = found.get();
         if (blocked(b.sim(), c)) return b.refuse(SimReasons.CANNOT_OPEN, "the chest is blocked at " + c.text());
         boolean deposit = op == ContainerOp.DEPOSIT;
         SimInventory source = deposit ? b.items() : chest, target = deposit ? chest : b.items();

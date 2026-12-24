@@ -5,6 +5,8 @@ import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.item.GamePack;
+import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobPayload;
@@ -220,13 +222,13 @@ public final class RunDeviceJob implements Job {
         Map<String, Integer> asked = new TreeMap<>();
         if (items != null) asked.putAll(items);
         else if (device.device().holds().containsKey(input)) device.device().holds().get(input).forEach(slot -> asked.put(slot.key(), MOST));
-        String wanted = String.join(", ", asked.keySet());
-        boolean all = asked.isEmpty();
+        String none = asked.isEmpty() ? "nothing but my tools and food" : "no " + String.join(", ", asked.keySet());
+        if (asked.isEmpty()) body.inventory().counts().keySet().stream().filter(RunDeviceJob::spare).forEach(item -> asked.put(item, MOST));
         Inventory bag = body.inventory().keyed(asked.keySet());
         asked.replaceAll((item, n) -> Math.min(n, bag.count(item)));
         asked.values().removeIf(n -> n == 0);
-        if (asked.isEmpty() && (!all || bag.counts().isEmpty())) {
-            fail("not_carried", "I carry " + (all ? "nothing" : "no " + wanted));
+        if (asked.isEmpty()) {
+            fail("not_carried", "I carry " + none);
             return null;
         }
         return moving(cell, Body.ContainerOp.DEPOSIT, asked, (done, why) -> {
@@ -234,10 +236,15 @@ public final class RunDeviceJob implements Job {
             if (!done && !why.equals("container_full")) return false;
             add(left, less(ItemKey.byId(asked), moved));
             if (!moved.isEmpty()) end(JobStatus.DONE, "", "put in " + listed(moved) + (done ? "" : ", it is full"));
-            else if (done) fail("not_carried", "I carry nothing to put in");
-            else fail(why, "it is full");
-            return true;
+            else if (!done) fail(why, "it is full");
+            return !moved.isEmpty() || !done;
         });
+    }
+
+    /** Not what a body needs for itself: tools, armor and buckets do not stack, and food is eaten. */
+    private static boolean spare(String item) {
+        ItemFacts facts = GamePack.vanilla().items();
+        return facts.stackSize(item) > 1 && facts.nutrition(item) == 0;
     }
 
     // --- the outputs

@@ -16,6 +16,7 @@ import com.vulpine.mcb.core.world.MemoryWorld;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 
@@ -157,8 +158,11 @@ class RunDeviceJobTest {
     @Test
     void whatItCarriesGoesIntoTheSorter() {
         Standing sorter = stands("item_sorter");
+        Map<String, Integer> own = Map.of("minecraft:iron_pickaxe", 1, "minecraft:bread", 6, "minecraft:water_bucket", 1);
         bag.putAll(Map.of(IRON, 12, DIRT, 5));
+        bag.putAll(own);
         RunDeviceJob job = run(Map.of("device", "item_sorter", "do", "load"));
+        assertEquals(own, bag);
         assertEquals(JobStatus.DONE, job.status(), job.snapshot().toString());
         assertEquals(Map.of(IRON, 12, DIRT, 5), chests.get(sorter.at("input")));
         assertEquals(Map.of(IRON, 12, DIRT, 5), job.snapshot().get("moved"));
@@ -174,6 +178,9 @@ class RunDeviceJobTest {
         assertEquals(JobStatus.FAILED, job.status());
         assertEquals("not_carried", job.snapshot().get("reason"));
         assertEquals("I carry no minecraft:iron_ingot", job.snapshot().get("detail"));
+        bag.keySet().retainAll(Set.of("minecraft:bread"));
+        job = run(Map.of("device", "item_sorter", "do", "load"));
+        assertEquals("I carry nothing but my tools and food", job.snapshot().get("detail"));
     }
 
     @Test

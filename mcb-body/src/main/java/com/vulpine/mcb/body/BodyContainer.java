@@ -11,6 +11,8 @@ import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.entity.BarrelBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.level.block.entity.DispenserBlockEntity;
+import net.minecraft.world.level.block.entity.HopperBlockEntity;
 import net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 
@@ -19,7 +21,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/** container op: chest, barrel and shulker box deposit / withdraw / peek through legal menu clicks. */
+/** container op: deposit / withdraw / peek through legal menu clicks, in a chest, barrel, shulker box, hopper, dispenser or dropper. */
 final class BodyContainer {
     private BodyContainer() {}
 
@@ -27,7 +29,8 @@ final class BodyContainer {
 
     /**
      * Runs the op; {@code eyes} is told what the box holds once it was opened, whether the op then succeeded or not (a
-     * partial move stays moved), and that there is no box when there is none.
+     * partial move stays moved), and that there is no box when there is none. It hears nothing of a hopper, dispenser or
+     * dropper: what is in them is at work, and nobody's stock.
      */
     static Map<String, Object> run(ServerPlayer player, JsonObject request, ServerCrews.Eyes eyes) {
         BlockPos pos = BodyBuild.pos(request);
@@ -36,7 +39,8 @@ final class BodyContainer {
         var level = player.level();
         var entity = level.getBlockEntity(pos);
         var cell = new com.vulpine.mcb.core.world.Cell(pos.getX(), pos.getY(), pos.getZ());
-        if (!(entity instanceof ChestBlockEntity || entity instanceof BarrelBlockEntity || entity instanceof ShulkerBoxBlockEntity)) {
+        boolean storage = entity instanceof ChestBlockEntity || entity instanceof BarrelBlockEntity || entity instanceof ShulkerBoxBlockEntity;
+        if (!storage && !(entity instanceof DispenserBlockEntity || entity instanceof HopperBlockEntity)) {
             eyes.gone(cell);
             throw new BodyActions.Fail("not_a_container");
         }
@@ -62,7 +66,7 @@ final class BodyContainer {
             out.put("contents", contents(player, menu, boxSlots));
             return out;
         } finally {
-            try { eyes.saw(cell, ServerCrews.totals(contents(player, menu, boxSlots))); }
+            try { if (storage) eyes.saw(cell, ServerCrews.totals(contents(player, menu, boxSlots))); }
             finally { player.closeContainer(); }
         }
     }
