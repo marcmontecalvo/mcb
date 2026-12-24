@@ -7,7 +7,8 @@ Depends on base (api), reach, supply and trees (implementation).
 ## Differs from the old Python
 
 - No failure limits: a failed step re-plans. A worker leaves only through `StallWatch`, and its claims are released.
-- No staircase, escape or dig-down code: walks go through the navigator, which edits through stone.
+- No staircase or strip-mine code of its own: walks go through the navigator, which edits through stone. `Explore` asks for
+  the way to an ore's height as a shaft in stages of 24 and then a tunnel.
 - Smelting does no idle work: with several bodies the others keep working, and the smelter takes its next step.
 - Re-planning happens after each task from the live inventory and world; there is no sightings archive.
 - The worker puts wanted items into the delivery chest (found within 24 of home, else placed from a held chest,
@@ -139,6 +140,15 @@ a deposit; moving along it says nothing more).
   body begins a new deposit while those others work are still to give what is short. The
   want stops when the team holds the count: every body wraps up, a tree begun comes down whole. What is held of the
   job's wants is all delivered, overshoot too. A crafted want (made by a craft, smelt or transform: furnaces, sticks) is split in whole crafts among the bodies that can reach its inputs, each keeping what it owns and the cheapest plans taking the larger parts (5 furnaces, 2 bodies: 3 and 2; 64 sticks: 32 and 32); one item is never split and there is no minimum share.
+- An ore no body sees is looked for at its height (`GamePack.ores().best`, asked once when the search for it begins; only
+  in `minecraft:overworld`; empty when the body's own height has half as much): straight below home, then a ring of 8
+  places every `2 * vision_radius` up to `explore_cap`, then the usual rings on the surface. The deepslate twin of a vein
+  block is an alternative of the same step.
+- Pickaxes on the way (`GatherWorker.keptFromWalks`, `makePickaxe`): walks are given `WalkRules.reserved` for tools the
+  plan bars or awaits a new copy of, and down a mine for those better than stone while another is held. A body sets off for
+  an ore's height with 100 uses, making a stone pickaxe if it can. When the last pickaxe breaks more than 16 blocks under
+  the ground the walk ends (`pickaxe_worn_out`, not a failure) and another is made from what is at hand.
+- A station's niche is dug by hand when no tool is held, and before the last uses of a tool that is awaiting its new copy.
 - Search: one record for the job (`Searched`) of where anybody looked: no body goes where another has been or is on its
   way. A hungry body without food hunts what it sees and goes on working when there is nothing.
 
@@ -196,7 +206,8 @@ of another body's work, or that lay there before, are left.
 A drop is sunk when its own cell is water (waterlogged blocks and water plants too) and no cell it can be picked up from is
 open: a known cell where a body stands on a floor with room above, or floats at the surface with its head in the air.
 Cells under water, in stone, with no room for a body, with nothing to stand or float on, or not loaded are not open, so a
-cave shut under the seabed or an unloaded sky is no way to a drop. Whether a body can walk to an open cell is for the walk
+cave shut under the seabed or an unloaded sky is no way to a drop. A dry hole with a floor that a body can widen
+(`GatherOps.opens`: natural ground, no fluid beside it) is walked to. Whether a body can walk to an open cell is for the walk
 to say. A sunk drop is neither counted as got nor walked to nor waited for, and the worker keeps it. This holds for every
 fetch (mine, fell, craft, hunt, transform): they hand what sank to the worker's watch.
 Once it has floated up and settled, lies within 16 blocks and is still short, the worker fetches it first; it is dropped

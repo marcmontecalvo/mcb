@@ -75,7 +75,7 @@ others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114); tested 
 | Work pool steps 8, 8b and 9, and vein sharing by several bodies live | [#65](https://github.com/marcmontecalvo/mcb/issues/65) |
 | Worn tools: barred tools in walk edits, replacement before the job is done, the left-over sum | [#66](https://github.com/marcmontecalvo/mcb/issues/66) |
 | A starving body harvests crops (it already looks for game round home) | [#63](https://github.com/marcmontecalvo/mcb/issues/63) |
-| Dirt taken from open sides instead of pitting flat ground; iron looked for at ore depth, with strip legs | [#65](https://github.com/marcmontecalvo/mcb/issues/65) |
+| Dirt taken from open sides instead of pitting flat ground | [#65](https://github.com/marcmontecalvo/mcb/issues/65) |
 
 ## Navigation and movement
 
