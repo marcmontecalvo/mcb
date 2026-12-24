@@ -167,6 +167,27 @@ class TendedBuildTest {
         assertEquals("minecraft:short_grass", world.state(new Cell(2, 1, 5)));
     }
 
+    /** Carrots on dirt that was still to be tilled: nothing tills it under them. */
+    @Test
+    void theFieldIsTilledBeforeAnythingIsSown() {
+        for (int x = 0; x < 6; x++) {
+            for (int z = 0; z < 6; z++) {
+                want(x, 1, z, "farmland[moisture=0]");
+                want(x, 2, z, "carrots[age=4]");
+            }
+        }
+        sim.addBody("Bob", new Cell(-4, 1, 4), Map.of()).creative(true);
+        sim.addBody("Cid", new Cell(-4, 1, 8), Map.of()).creative(true);
+        build();
+    }
+
+    @Test
+    void aCrewDoesTheWholeGarden() {
+        sim.addBody("Bob", new Cell(-4, 1, 4), Map.of()).creative(true);
+        sim.addBody("Cid", new Cell(-4, 1, 8), Map.of()).creative(true);
+        theWholeGarden();
+    }
+
     /** The garden live fixture, its pond too; the oak is copied as it is drawn. */
     @Test
     void theWholeGarden() {

@@ -105,6 +105,11 @@ public record Step(Kind kind, String what) {
         return kind == Kind.USE && (WATER_BUCKET.equals(what) || LAVA_BUCKET.equals(what));
     }
 
+    /** Earth is turned with a hoe or shovel, which the game only does under open air. */
+    boolean tills() {
+        return kind == Kind.USE && what != null && (what.endsWith("_hoe") || what.endsWith("_shovel"));
+    }
+
     /** The state this step puts into an open cell. */
     String puts() {
         return !pours() ? what : (LAVA_BUCKET.equals(what) ? LAVA : WATER) + "[level=0]";
