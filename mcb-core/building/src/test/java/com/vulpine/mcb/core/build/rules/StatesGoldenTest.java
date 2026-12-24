@@ -173,6 +173,8 @@ class StatesGoldenTest {
             }
             JsonArray row = c.getAsJsonArray();
             String current = str(row.get(0));
+            // Python wanted a piston's arm built, which only power puts there (#111). StatesTest covers it.
+            if (ident.equals("minecraft:piston_head")) continue;
             // Python dug out the grass that spreads over dirt by itself (#108). StatesTest covers it.
             if (ident.equals("minecraft:dirt") && current != null && current.startsWith("minecraft:grass_block")) continue;
             assertEquals(Verdict.valueOf(row.get(1).getAsString().toUpperCase()),

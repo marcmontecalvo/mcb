@@ -53,6 +53,11 @@ public final class Dials {
         return dial != null && dial.property.equals(property);
     }
 
+    /** The same, and nothing is used up and nobody has to be hungry for it: a cake is not eaten to size, nor a composter fed. */
+    public static boolean byHand(String name, String property) {
+        return dialled(name, property) && DIALS.get(name).round;
+    }
+
     /** {@code state} as it is put down: its dial where every new one stands, and nothing said of what is driven. */
     public static String fresh(String state) {
         BlockState wanted = BlockState.parse(state);
@@ -97,9 +102,24 @@ public final class Dials {
         return state != null && BlockState.name(state).equals(MOVING);
     }
 
+    /** The same for a state that is parsed already. */
+    public static boolean moving(BlockState state) {
+        return state.name().equals(MOVING);
+    }
+
     /** The arm of a piston comes and goes with its power: a cell it is drawn in, or that is drawn empty, is right either way. */
     public static boolean arm(String want, String have) {
-        boolean drawn = BlockState.name(want).equals(HEAD), there = BlockState.name(have).equals(HEAD) || moving(have);
-        return drawn && (there || BlockState.isAir(have)) || there && BlockState.isAir(want);
+        return arm(BlockState.name(want), BlockState.name(have), BlockState.isAir(want), BlockState.isAir(have));
+    }
+
+    /** The same for states that are parsed already. */
+    public static boolean arm(BlockState want, BlockState have) {
+        boolean drawn = want.name().equals(HEAD), there = have.name().equals(HEAD) || moving(have);
+        return (drawn || there) && arm(want.name(), have.name(), BlockState.isAir(want.name()), BlockState.isAir(have.name()));
+    }
+
+    private static boolean arm(String want, String have, boolean wantAir, boolean haveAir) {
+        boolean drawn = want.equals(HEAD), there = have.equals(HEAD) || have.equals(MOVING);
+        return drawn && (there || haveAir) || there && wantAir;
     }
 }

@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build.rules;
 
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.tend.Dials;
 import com.vulpine.mcb.core.tend.Lanterns;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
@@ -198,7 +199,7 @@ public final class States {
         return state != null && parse(state).name().equals(ItemIds.SCAFFOLDING);
     }
 
-    /** What the body places: closed (a Use opens it), a pot without its plant, dirt where a tool follows. */
+    /** What the body places: closed (a Use opens it), a pot without its plant, dirt where a tool follows, a repeater as it is when new. */
     public static String placeState(String state) {
         BlockState s = parse(state);
         Tend.Next tended = Tend.next(s, AIR_STATE, true);
@@ -211,9 +212,9 @@ public final class States {
         if (s.name().startsWith("minecraft:potted_")) return Materials.POT;
         if (Materials.TOOL_USES.containsKey(s.name())) return "minecraft:dirt";
         if ("true".equals(s.property("open")) && !"upper".equals(s.property("half"))) {
-            return s.with("open", "false").toString();
+            return Dials.fresh(s.with("open", "false").toString());
         }
-        return state;
+        return Dials.fresh(state);
     }
 
     /** The properties {@link #DEFAULT_IGNORE} and {@link #IN_USE} skip for this block id. */
@@ -255,11 +256,16 @@ public final class States {
         if (FLUIDS.contains(t.name())) return true;
         Set<String> skip = ignoredFor(t);
         for (Map.Entry<String, String> e : t.properties().entrySet()) {
-            if (skip.contains(e.getKey())) continue;
+            if (skip.contains(e.getKey()) ? !Dials.byHand(t.name(), e.getKey()) : nobodySets(t.name(), e.getKey())) continue;
             if (e.getKey().equals("type") && awaitsOtherHalf(t, c)) continue;
             if (!e.getValue().equals(c.property(e.getKey()))) return false;
         }
         return true;
+    }
+
+    /** What redstone decides about the block, or how much of a cake is left. The shape of a rail comes with the rails beside it, and those are planned. */
+    private static boolean nobodySets(String name, String property) {
+        return Dials.driven(name, property) && !property.equals("shape") || Dials.dialled(name, property) && !Dials.byHand(name, property);
     }
 
     /** Only what the block shows of being used changed (a barrel's lid, a hopper's redstone): nothing beside it can do more now. */
@@ -283,7 +289,7 @@ public final class States {
         return t.name().endsWith("chest") && ("left".equals(type) || "right".equals(type)) && "single".equals(c.property("type"));
     }
 
-    /** Whether a Use fixes the cell and what to hold: a door to toggle, a pot waiting for its plant, dirt for a hoe. */
+    /** Whether a Use fixes the cell and what to hold: a door to toggle, a repeater to set, a pot waiting for its plant, dirt for a hoe. */
     public static UseFix useItem(String target, String current) {
         return useItem(parse(target), parse(current));
     }
@@ -299,6 +305,10 @@ public final class States {
             }
             return UseFix.NO;
         }
+        if (Dials.turn(t, c).isPresent() && t.properties().keySet().stream().anyMatch(p -> Dials.byHand(tid, p))
+            && same(parse(Dials.fresh(t.toString())), parse(Dials.fresh(c.toString())))) {
+            return new UseFix(true, null);
+        }
         String open = t.property("open");
         if (tid.equals(cid) && ("true".equals(open) || "false".equals(open)) && !open.equals(c.property("open"))
             && !"upper".equals(t.property("half")) // using the lower half moves both halves
@@ -312,6 +322,8 @@ public final class States {
     public static Verdict classify(String target, String current, boolean keepExisting) {
         if (current == null) return Verdict.UNKNOWN;
         BlockState t = parse(target), c = parse(current);
+        if (Dials.arm(t, c)) return Verdict.OK;
+        if (Dials.moving(c)) return Verdict.UNKNOWN; // a block on its way; it is something else in a moment
         if (AIR.contains(t.name())) {
             if (Grove.grewHere(t, c)) return Verdict.OK;
             // A fluid cannot be broken; leave it.
