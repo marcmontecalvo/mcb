@@ -196,19 +196,22 @@ at 80,650 blocks after 18 minutes; what it found is in [IMPLEMENTED.md](IMPLEMEN
 Ticks until done, in the simulator, where breaking is quicker than live. `HouseTest` builds the house with each crew
 and fails when two bodies touch. `mcb-core/gradlew -p mcb-core :creative:crewBench -Pcrews=10 -Pticks=30000` builds the mansion.
 
-| Bodies | `house-large` |
-|---|---|
-| 1 | 2,977 |
-| 2 | 1,839 |
-| 3 | 1,301 |
-| 5 | 1,020 |
-| 10 | 859 |
+| Bodies | `house-large` | mansion | tower |
+|---|---|---|---|
+| 1 | 1,931 | | |
+| 2 | 1,080 | | |
+| 3 | 815 | | |
+| 5 | 605 | | |
+| 10 | 607 | 12,827 and 14,222 (11 to 12 min) | 58,652 (49 min) |
+| 15 | | 9,107 and 8,977 (7.5 min) | 40,880 (34 min) |
+| 20 | 657 | 7,354 and 9,260 (6 to 8 min) | 35,028 (29 min) |
 
-The mansion takes ten bodies 21,500 to 24,300 ticks, and all of it comes out right. **The tower** (337,464 blocks, 273 tall) takes them
-85,706 and 86,139 ticks in two runs, about 72 minutes at full speed: every block right, 5 ms a tick on average, 15 to 17 ms at p95. The first
-tick after the plan is read takes about a second, once. **The dome without its hill** (206,176 cells to build or dig, on ground 15 deep) takes
-104,645 ticks, about 87 minutes, 4.5 ms a tick on average and 16.4 ms at p95: everything right, 98% of it after 66,000 ticks. Its rails, hoppers and
-lit caves underground are the slow end. `-Pleft=<file>` replays only the end of a build, `-Pbodies` prints what every body
+Every block comes out right in all of them. Two runs of a plan differ in the last few dozen blocks, 98% is up at nearly the same tick.
+Before bodies placed in flight (`main` at `7a7ffb29`), ten, fifteen and twenty took 20,826, 15,305 and 11,387 ticks for the mansion and 85,825, 58,327 and
+45,381 for the tower. At one click in two ticks, ten need 21,683 for the mansion. **The dome without its hill** (206,176 cells to build or dig,
+on ground 15 deep: `-Pground=15`, or its underground hangs in the air) takes ten 87,187 ticks, 73 minutes (before: 104,645), 98% of it after 60,437.
+Its rails, hoppers and lit caves underground are the slow end. A tick on the tower takes 10 ms on average with ten bodies and 19 ms with twenty (p95 26 and 48 ms,
+on a computer that ran seven other programs like it), the first after the plan is read up to a second, or three on the tower. `-Pleft=<file>` replays only the end of a build, `-Pbodies` prints what every body
 is doing, and `-Dbench.out=<file>` keeps what is left every 10,000 ticks. A run in which nothing got done for 1,500 ticks prints `STILL`.
 
 `fitted-room` (`tests/fixtures/schematics`) has every kind of container, sign and fixture, a planted pool and a pit of lava. One body
