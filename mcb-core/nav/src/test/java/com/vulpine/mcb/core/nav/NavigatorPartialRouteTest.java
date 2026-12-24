@@ -86,4 +86,19 @@ class NavigatorPartialRouteTest {
         assertEquals(Action.Status.DONE, walk.status(), walk.detail());
         assertTrue(rig.now > NavClock.NO_GAIN_TICKS, "longer than the clock: " + rig.now);
     }
+
+    /** A lake in the rock between the body and a goal far below it: down in stages it gets past, one search for all of it did not. */
+    @Test
+    void aGoalFarBelowAnUndergroundLakeIsDugToRoundTheLake() {
+        NavRig rig = NavRig.walking();
+        rig.body.inventory(PACK);
+        fill(rig, -60, -10, -60, 60, 63, 60, STONE);
+        for (int i = 0; i < 40; i++) fill(rig, 10 + i, 60 - i, -5, 12 + i, 66 - i, 5, "minecraft:air"); // a cave that leads off
+        fill(rig, -5, 16, -5, -4, 17, -5, "minecraft:air");
+        fill(rig, -22, 38, -22, 22, 40, 22, "minecraft:water");
+        rig.body.at(0.5, 64, 0.5);
+        GoToAction walk = rig.goTo(NavRig.standOn(-5, 16, -5));
+        rig.run(walk, 6000);
+        assertEquals(Action.Status.DONE, walk.status(), () -> walk.detail() + rig.named("plan_finished"));
+    }
 }

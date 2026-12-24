@@ -15,7 +15,7 @@ import java.util.TreeSet;
  * a slice per tick, and turn its verdict into a route to follow, a replan, or the end of the walk.
  */
 final class Planning {
-    /** How far up one stage of a long climb goes, and how far round its place it may end. */
+    /** How far up or down one stage of a long way through rock goes, and how far round its place it may end. */
     private static final int STAGE = 24, STAGE_RADIUS = 12, STAGE_HEIGHT = 4;
 
     /** How many routes to the goal in a row are thrown away because blocks changed beside them while they were searched. */
@@ -59,6 +59,12 @@ final class Planning {
                 w.feed = w.feed.cutAt(w.feed.nodes().size() - 1);
                 w.clock.gained(f.tick);
             }
+            return;
+        }
+        if (staged) {
+            // No way to the stage: the search for the goal itself says what is left to try.
+            w.replan();
+            w.unstaged = true;
             return;
         }
         w.boxedIn = false; // only the last plan counts: a body that got out of a pocket and then failed was not shut in
@@ -228,6 +234,7 @@ final class Planning {
             }
         }
         w.stale = 0;
+        w.unstaged = false;
         w.ends.aimAt(stand, env, f.tick);
         w.feed = feed;
         w.favored = feed.nodes();
@@ -242,6 +249,8 @@ final class Planning {
         // it. A drop refused for health or a dive refused for breath is a matter of recovery or water depth, not enclosure.
         w.boxedIn = planner.startStranded() || (planner.healthShortfall() == 0 && planner.airShortfall() == 0
             && !planner.diveTooDeep() && planner.enclosed());
+        boolean outOfNodes = r.status().equals("incomplete");
+        if (outOfNodes && steepDown(w, f) && stage(w, f)) return;
         RoutePlanner.Partial partial = planner.partial();
         if (partial != null && w.progress.accepts(partial)) {
             env.emit("partial_route", "plan_id", w.planId, "from", partial.from(), "left", partial.left(),
@@ -249,7 +258,7 @@ final class Planning {
             if (follow(w, f, partial.result(), null) && w.progress.record()) w.clock.gained(f.tick);
             return;
         }
-        if (r.status().equals("incomplete") && stage(w, f)) return;
+        if (outOfNodes && stage(w, f)) return;
         if (planner.healthShortfall() > 0) {
             // A drop was refused for health alone: the way exists, so heal first (what the motor proved bad is not the cause).
             healing.begin(w, f, planner.healthShortfall());
@@ -284,18 +293,20 @@ final class Planning {
     }
 
     /**
-     * A climb through more rock than one search gets through is made in stages, as a player digs a staircase from
-     * landing to landing (Python's {@code Digger.climb} went up step by step): the next plan goes to anywhere round a
-     * place {@link #STAGE} blocks up on the way. Each stage is higher than all before it, so they end at the goal's
-     * height. False when the goal is not that far up or this height was tried already.
+     * A way up or down through more rock than one search gets through is made in stages, as a player digs a staircase from
+     * landing to landing and a shaft bit by bit (Python's {@code Digger.climb} and {@code descend}): the next plan goes to
+     * anywhere round a place {@link #STAGE} blocks up or down on the way. Each stage is higher (or deeper) than all before
+     * it, so they end at the goal's height. False when the goal is not that far, this height was tried already, or the
+     * last stage could not be reached.
      */
     private boolean stage(Walk w, Frame f) {
         Cell from = f.pose.cell(), to = w.destination().centre();
-        int up = to.y() - from.y(), top = from.y() + STAGE;
-        if (up <= STAGE + STAGE_HEIGHT || top <= w.climbed) return false;
-        w.climbed = top;
-        double part = STAGE / (double) up;
-        Cell landing = new Cell(from.x() + (int) Math.round((to.x() - from.x()) * part), top, from.z() + (int) Math.round((to.z() - from.z()) * part));
+        int rise = to.y() - from.y(), at = from.y() + Integer.signum(rise) * STAGE;
+        if (w.unstaged || Math.abs(rise) <= STAGE + STAGE_HEIGHT || (rise > 0 ? at <= w.climbed : at >= w.sunk)) return false;
+        if (rise > 0) w.climbed = at;
+        else w.sunk = at;
+        double part = STAGE / (double) Math.abs(rise);
+        Cell landing = new Cell(from.x() + (int) Math.round((to.x() - from.x()) * part), at, from.z() + (int) Math.round((to.z() - from.z()) * part));
         PlanRequests.PlanInput goal = fromHere(w, f);
         PlanRequests.PlanInput in = new PlanRequests.PlanInput(goal.reader(), goal.start(), Goal.near(landing, STAGE_RADIUS, STAGE_HEIGHT), goal.rules(),
             goal.abilities(), goal.body(), goal.excluded(), goal.favored(), goal.stanceCosts(), goal.kept(),
@@ -303,6 +314,16 @@ final class Planning {
         take(w, in, PlanRequests.build(in));
         w.staging = true;
         return true;
+    }
+
+    /**
+     * The goal is far down and not far off: its own shaft is the way. A long dig is priced dearer with every block of it, so
+     * a search that ran out of nodes on one would rather send the body round through the caves (a live walk to diamonds 46
+     * below went 146 nodes by a spider's den, run 20261224T000124577636Z).
+     */
+    private static boolean steepDown(Walk w, Frame f) {
+        Cell from = f.pose.cell(), to = w.destination().centre();
+        return from.y() - to.y() >= Math.hypot(to.x() - from.x(), to.z() - from.z());
     }
 
     /**

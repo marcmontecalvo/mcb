@@ -97,7 +97,7 @@ CASES = {
         "timeout": 1800,
         "kit": DEEP_KIT,
         "chest": True,
-        "below": -20,
+        "below": 16,  # diamonds begin there
     },
     "gold_deep": {
         "want": {"raw_gold": 4},
