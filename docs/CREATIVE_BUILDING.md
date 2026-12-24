@@ -142,6 +142,7 @@ A build file carries these ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)
   the frames on it. They are looked at once a second, and what somebody knocks down goes up again.
 - **An armor stand on a trapdoor** or a slab comes down onto it from the cell above. The leaf of an open trapdoor beside it leaves
   the floor free (`ReachWorld.opensToFloor`).
+  A trapdoor that lies across the stand, or across its way down, is opened until the stand is there, then shut over it.
 - **Paintings** show the drawn picture: a creative body takes the painting of that very picture (`minecraft:painting/variant`). Where that
   one has no room it hangs a plain one, and the game picks. Another picture than drawn is named in the snapshot (`other_pictures`).
 - A dig goes round filled containers and walls with something on them where it can. What it does take out is filled again.

@@ -173,8 +173,7 @@ final class BodyBuild {
             int[] rejected = new int[3]; // cannot_place, no_state, wrong_state
             var wrong = new java.util.TreeSet<String>();
             diagnosis.add(why);
-            // Without the sneak key a click on a chest, a barrel or a crafting table opens it.
-            boolean opens = level.getBlockState(source.block()).getMenuProvider(level, source.block()) != null;
+            boolean opens = answers(level, source.block());
             for (BlockHitResult hit : found) {
                 Vec3 at = hit.getLocation();
                 float pitch = PlacementLogic.pitchTo(at.x - eye.x, at.y - eye.y, at.z - eye.z);
@@ -231,6 +230,18 @@ final class BodyBuild {
         out.put("yaw", chosenYaw);
         out.put("pitch", chosenPitch);
         return out;
+    }
+
+    /** Without the sneak key a click opens it, throws it or eats of it, and nothing is placed. */
+    private static boolean answers(net.minecraft.world.level.Level level, BlockPos at) {
+        var state = level.getBlockState(at);
+        var block = state.getBlock();
+        return state.getMenuProvider(level, at) != null || block instanceof net.minecraft.world.level.block.TrapDoorBlock
+                || block instanceof net.minecraft.world.level.block.DoorBlock || block instanceof net.minecraft.world.level.block.FenceGateBlock
+                || block instanceof net.minecraft.world.level.block.ButtonBlock || block instanceof net.minecraft.world.level.block.LeverBlock
+                || block instanceof net.minecraft.world.level.block.DiodeBlock || block instanceof net.minecraft.world.level.block.NoteBlock
+                || block instanceof net.minecraft.world.level.block.DaylightDetectorBlock || block instanceof net.minecraft.world.level.block.CakeBlock
+                || block instanceof net.minecraft.world.level.block.BedBlock;
     }
 
     private record Source(BlockPos block, List<Direction> faces) {}
