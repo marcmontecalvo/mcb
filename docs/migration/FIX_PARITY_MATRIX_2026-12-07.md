@@ -338,3 +338,5 @@ Python was single-body for a build: it had no crew-wide stock, no second body to
 | 173 | The second half of a double chest was clicked on a trapdoor without sneaking, which opened that | Never modelled | Live, tower | `BodyBuild.answers` |
 | 174 | An armor stand inside a trapdoor's cell came to stand on the shut trapdoor, a cell too high | Never modelled: no stands in Python | `FittedBuildTest.aTrapdoorIsShutOverAStand` | `Fittings.forNow` |
 | 175 | Standing signs, banners and heads were clicked on the side of a block, where the game hangs them on it | Not checked in Python | `ReachCheckPlaceTest.whatStandsIsClickedOnTheFloor` | `ClickRules.held` |
+| 176 | The second half of a double chest was clicked on the row of chests below it, where neither a sneaking click nor a plain one joins it to the first | Never modelled | `ReachCheckPlaceTest.theSecondHalfOfADoubleChestIsClickedOnTheFirst`; live, base | `PlaceSearch.joins` |
+| 177 | Chorus plants and cacti at the surface lost their end stone or sand with the hill, and the game refused them on grass | Same in `terrain.py`, which is still Python | `test_a_chorus_plant_keeps_its_end_stone` | `terrain._PICKY` |
