@@ -455,6 +455,16 @@ class ReachCheckPlaceTest {
         assertEquals("state_unreachable", place(w, high, "minecraft:oak_wall_hanging_sign[facing=north,waterlogged=false]").reason());
     }
 
+    /** On the side of a block the item makes a wall sign (StandingAndWallBlockItem): one on chains is clicked from below. */
+    @Test
+    void aSignOnChainsBesideAWallIsClickedOnTheBlockAboveIt() {
+        for (String attached : new String[] {"true", "false"}) {
+            String sign = "minecraft:oak_hanging_sign[attached=" + attached + ",rotation=4,waterlogged=false]";
+            assertFalse(ClickRules.makes(sign, Face.WEST, 0.5, "true".equals(attached)));
+            assertTrue(ClickRules.makes(sign, Face.DOWN, 0, "true".equals(attached)));
+        }
+    }
+
     // ---- what can exist there
 
     @Test
