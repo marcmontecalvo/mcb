@@ -164,6 +164,27 @@ class FittedBuildTest {
         built();
     }
 
+    /** Seen live, on the base: one cell that never had its turn, and a thousand hoppers and levers were given up with it. */
+    @Test
+    void whatCannotBeDoneDoesNotCostTheLastOnesTheirTurn() {
+        Cell hopper = new Cell(0, 2, 0), lever = new Cell(3, 2, 0), moving = new Cell(8, 1, 0), fire = new Cell(12, 2, 0);
+        targets.put(new Cell(0, 1, 0), STONE);
+        holds(hopper, "minecraft:hopper[enabled=true,facing=down]", coal(0));
+        targets.put(new Cell(3, 1, 0), STONE);
+        targets.put(lever, "minecraft:lever[face=floor,facing=north,powered=true]");
+        targets.put(new Cell(12, 1, 0), "minecraft:netherrack");
+        targets.put(fire, "minecraft:fire");
+        targets.put(moving, STONE);
+        world.set(moving, "minecraft:moving_piston[facing=up,type=normal]"); // for good
+        start(2);
+        sim.runUntil(s -> job.status().terminal(), 3000);
+        assertEquals(JobStatus.FAILED, job.status());
+        assertEquals(java.util.Set.of(moving.x() + "," + moving.y() + "," + moving.z()),
+                ((Map<?, ?>) job.snapshot().get("failed")).keySet(), () -> job.snapshot().toString());
+        assertEquals(coal(0), world.inside(hopper));
+        assertEquals("true", com.vulpine.mcb.core.world.BlockState.property(world.state(lever), "powered"));
+    }
+
     @Test
     void whatStandsAlreadyIsKept() {
         room();

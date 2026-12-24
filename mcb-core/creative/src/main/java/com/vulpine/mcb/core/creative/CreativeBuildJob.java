@@ -14,6 +14,7 @@ import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;
+import com.vulpine.mcb.core.tend.Dials;
 import com.vulpine.mcb.core.tend.Halves;
 import com.vulpine.mcb.core.tend.HangingVines;
 import com.vulpine.mcb.core.world.BlockState;
@@ -64,6 +65,10 @@ public final class CreativeBuildJob implements Job {
     private static final int CLOSE = 8;
     /** How many times one cell is worked before the build says it does not stay. */
     private static final int MAX_TRIES = 8;
+    /** How many times a piston may push a block off its cell before it is no longer put back: it sets a machine off each time. */
+    private static final int MAX_PUSHES = 2;
+    /** How many times what failed is tried again, as long as it is not the same that fails. */
+    private static final int MAX_ROUNDS = 4;
     /** Changes this far outside the build can open a way to it. */
     private static final int AROUND = 6;
     /** Layers worked at once: a body does its own piece of each before it helps with another's. */
@@ -301,8 +306,11 @@ public final class CreativeBuildJob implements Job {
     private boolean closing;
     /** Every cell has been read once more since the last one was worked. */
     private boolean checked;
-    /** What had failed has had its second try. */
-    private boolean retried;
+    /** How many times a piston has pushed the right block off a cell. */
+    private final Map<Cell, Integer> pushed = new HashMap<>();
+    /** What had failed when it was last tried again, and how many times that was. */
+    private Set<Cell> lastFailed = Set.of();
+    private int rounds;
     private long ticks;
     private long version;
     /** With this few cells left the job tells what they wait for, worked out now and then. */
@@ -521,6 +529,9 @@ public final class CreativeBuildJob implements Job {
                 return;
             }
             dirty.add(cell);
+            if (Dials.moving(after) && right(cell, before)) {
+                pushed.merge(cell, 1, Integer::sum);
+            }
             progress.changed(cell);
             spaces.changed(cell);
             lights.saw(cell, after);
@@ -883,7 +894,8 @@ public final class CreativeBuildJob implements Job {
                 progress.mark(cell, Progress.Mark.UNKNOWN);
                 continue;
             }
-            Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes) || itsOwn(cell, have)
+            Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes)
+                    || Patina.aged(want, have) || itsOwn(cell, have)
                     ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
             if (step.kind() == Step.Kind.DONE) {
                 step = fittings.next(cell, have);
@@ -1788,6 +1800,10 @@ public final class CreativeBuildJob implements Job {
     private void put(Cell cell, Cell stand) {
         checked = false;
         worker.click = ticks + clickTicks;
+        if (pushed.getOrDefault(cell, 0) >= MAX_PUSHES) {
+            giveUp(cell, "piston_moves_it");
+            return;
+        }
         if (tries.merge(cell, 1, Integer::sum) > MAX_TRIES) {
             giveUp(cell, "will_not_stay");
             return;
@@ -1930,8 +1946,16 @@ public final class CreativeBuildJob implements Job {
                 open.addAll(w.focus.overlay.keySet());
             }
         }
-        return pending.cells().stream().allMatch(cell -> open.contains(cell) || lights.last(cell) || fittings.last(cell, pending.get(cell))
-                || Step.throwsLever(pending.get(cell), wanted(cell)));
+        return pending.cells().stream().allMatch(cell -> open.contains(cell) || turnOf(cell) > 0);
+    }
+
+    /** What the cell comes after: 0 for nothing, 1 for the hoppers and levers once all is built, 2 for what is lit after those. */
+    private int turnOf(Cell cell) {
+        if (lights.last(cell)) {
+            return 2;
+        }
+        Step step = pending.get(cell);
+        return fittings.last(cell, step) || Step.throwsLever(step, wanted(cell)) ? 1 : 0;
     }
 
     private boolean stands(Cell cell) {
@@ -2199,13 +2223,12 @@ public final class CreativeBuildJob implements Job {
         } else if (closed != null) {
             giveUp(closed, waitsFor(closed) == null ? "unreachable" : "nothing_beside");
         } else {
-            // What is lit last waits for all these, so it still has its turn after them.
-            boolean others = pending.cells().stream().anyMatch(cell -> !lights.last(cell));
+            // What comes last waits for all these, so it still has its turn after them.
+            int first = pending.cells().stream().mapToInt(this::turnOf).min().orElse(0);
             for (Cell cell : List.copyOf(pending.cells())) {
-                if (others && lights.last(cell)) {
-                    continue;
+                if (turnOf(cell) == first) {
+                    giveUp(cell, waitsFor(cell));
                 }
-                giveUp(cell, waitsFor(cell));
             }
         }
     }
@@ -2317,7 +2340,7 @@ public final class CreativeBuildJob implements Job {
             dirty.addAll(restore.keySet());
             return;
         }
-        if (!failed.isEmpty() && !retried) {
+        if (!failed.isEmpty() && rounds < MAX_ROUNDS && !failed.keySet().equals(lastFailed)) {
             retry();
             return;
         }
@@ -2346,9 +2369,13 @@ public final class CreativeBuildJob implements Job {
         }
     }
 
-    /** What could not be done while the crew was at work, often because somebody was in the way, is tried once more by itself. */
+    /**
+     * What could not be done while the crew was at work, often because somebody was in the way, is tried once more by itself.
+     * When something else fails meanwhile, that has its turn too; the same failing twice is the end.
+     */
     private void retry() {
-        retried = true;
+        rounds++;
+        lastFailed = Set.copyOf(failed.keySet());
         checked = false;
         closing = false;
         for (Cell cell : failed.keySet()) {

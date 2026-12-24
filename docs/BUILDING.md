@@ -24,6 +24,9 @@ in [STATUS.md](STATUS.md), and what is next is in [ROADMAP.md](ROADMAP.md#buildi
 `src/mclab/schematic.py` converts a Litematica `.litematic` file to the build file the mod reads. Sponge
 `.schem` and vanilla structure `.nbt` files are refused with a clear error.
 
+**Copper is waxed.** Bare copper turns darker by itself, so the converter puts the waxed block in its place (`schematic.wax_copper`) and
+lists what it changed under `waxed`. Fully oxidized copper cannot change any more and stays as drawn. Copper items in chests are left alone.
+
 **The ground a schematic was cut out with.** A base is often saved with the hill it stands on. When natural ground is at least three
 layers deep and a quarter of the blocks, the converter leaves it out (`src/mclab/terrain.py`): those cells become
 `minecraft:structure_void`, "what is there stays", and both builders neither dig nor place there, nor does the site preparation

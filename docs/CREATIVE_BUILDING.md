@@ -212,6 +212,20 @@ The total changes as the plan was put right on the way. Against the file, beside
 grow, 12 of machines that run, and two bricks where a stray armor stand is. The causes are rows 176 to 188 of the
 [parity matrix](migration/FIX_PARITY_MATRIX_2026-12-07.md). A new job opens every container again, about 20 minutes here; `--go-on` does not.
 
+**Both once more from an empty world**, ten bodies on the MacBook, December 24. The tower: all 337,464 blocks in one pass of 55 minutes
+(`20261224T124533677014Z`), every block up after 51; its 57 lightning rods were waxed in a second job of 4 minutes (`20261224T164708595138Z`).
+Against the file, two unlit copper bulbs and one bamboo's leaves differ. The dome without its hill, 206,169 cells, each pass a new job:
+
+| Pass | Blocks right | What ended it |
+|---|---|---|
+| 1, 118 min (`20261224T134250316982Z`) | 204,967 | One cell that never had its turn, and a thousand hoppers and levers given up with it |
+| 2, 35 min (`20261224T154235485905Z`) | 206,101 | A farm's water, over a floor of concrete powder |
+| 3, 27 min (`20261224T161930320831Z`) | 206,126 (206,162 on the way) | The same: a piston's observer was put back again and again |
+| 4, 24 min (`20261224T165206991415Z`) | 206,164 of 206,169 | Ended by itself |
+
+The causes are rows 189 to 193 of the parity matrix. The server has 3 GB: it ran out of memory when a third job of this size started on it
+while region dumps were read, though an ended job is not kept. Start it again between passes.
+
 ## Measured offline
 
 Ticks until done, in the simulator, where breaking is quicker than live. `HouseTest` builds the house with each crew

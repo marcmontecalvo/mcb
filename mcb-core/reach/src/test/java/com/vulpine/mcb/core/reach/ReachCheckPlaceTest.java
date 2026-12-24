@@ -726,4 +726,14 @@ class ReachCheckPlaceTest {
         assertTrue(check.useFrom(EYE, AHEAD).ok());
         assertFalse(check.useFrom(new Vec(0.5, 64.3, 0.5), AHEAD).ok());
     }
+
+    /** A rod faces the side that was clicked, whatever its copper has been through. */
+    @Test
+    void aRodOfAnyCopperFacesTheClickedSide() {
+        for (String copper : java.util.List.of("", "exposed_", "waxed_", "waxed_oxidized_")) {
+            String rod = "minecraft:" + copper + "lightning_rod[facing=west,powered=false,waterlogged=false]";
+            assertTrue(ClickRules.makes(rod, Face.WEST, 0.5, false), rod);
+            assertFalse(ClickRules.makes(rod, Face.EAST, 0.5, false), rod);
+        }
+    }
 }
