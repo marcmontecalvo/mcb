@@ -191,6 +191,10 @@ job 0.3 s. The lab's setup before it froze the server for 3.5 s once. Against th
 are grass, and the broken door halves and half plants are mended. The first run (`20261223T181517586604Z`) stopped gaining
 at 80,650 blocks after 18 minutes; what it found is in [IMPLEMENTED.md](IMPLEMENTED.md).
 
+**Since bodies place in flight** (on Caine, flat world, December 23, ten bodies each): `house-large` in 683 ticks, 34 s, every block right
+(`20261224T023255299155Z`), and the mansion in 14,148 ticks, 11:47, every one of 81,981 blocks placed and none failed (`20261224T023350865162Z`).
+Against the file it differs only in what is known from above, and in 28 cells of falling water (level 8 where the file has 9).
+
 ## Measured offline
 
 Ticks until done, in the simulator, where breaking is quicker than live. `HouseTest` builds the house with each crew
