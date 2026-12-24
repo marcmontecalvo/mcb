@@ -216,6 +216,7 @@ final class CrewBench {
         spent.forEach((what, n) -> System.out.printf("SPENT x%d %-10s %9d %5.1f%%%n", bodies, what, n, 100. * n / all));
         System.out.println("REACHED x" + bodies + " 50, 90 and 98% after " + Arrays.toString(reached) + " ticks, all after " + ticks);
         System.out.println("WAITS " + job.waits());
+        System.out.println("ITSOWN " + job.movedByThemselves());
         System.out.println("GIVEN UP " + job.snapshot().get("failed"));
         System.out.println("WORST ticks " + java.util.stream.IntStream.range(0, ticks).boxed()
                 .sorted(java.util.Comparator.comparingLong(i -> -took[i])).limit(8).toList());

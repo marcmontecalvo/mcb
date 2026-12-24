@@ -387,4 +387,87 @@ class CrewTest {
         assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
         assertTrue(told[0], "the job says what is left waits for");
     }
+
+    /** Seen live: a piston took a block away and brought it back every few seconds, and the crew went after it for good. */
+    @Test
+    void whatAMachineTakesAwayAndBringsBackIsItsOwn() {
+        Cell moved = new Cell(2, 2, 2);
+        String block = "minecraft:redstone_block";
+        want(Box.of(new Cell(0, 1, 0), new Cell(4, 1, 4)), STONE);
+        targets.put(moved, block);
+        want(Box.of(new Cell(8, 1, 0), new Cell(13, 12, 5)), STONE);
+        crew(2);
+        start();
+        int[] ticks = {0, 0};
+        boolean[] machine = {false};
+        world.listen((cell, before, after) -> ticks[1] += cell.equals(moved) && !machine[0] ? 1 : 0);
+        sim.runUntil(s -> {
+            ticks[0] += ticks[0] > 0 || world.state(moved).equals(block) ? 1 : 0;
+            machine[0] = true;
+            if (ticks[0] == 10 || ticks[0] > 20 && ticks[0] % 60 == 0) world.set(moved, AIR); // away for a moment, then for longer
+            if (ticks[0] == 12 || ticks[0] > 20 && ticks[0] % 60 == 50) world.set(moved, block);
+            machine[0] = false;
+            return job.status().terminal();
+        }, 2000);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(1, ticks[1], "put there once, and never mended");
+    }
+
+    /** Seen live: the crew cut vines that had grown since, while they went on growing elsewhere. */
+    @Test
+    void vinesThatSpreadAreLeftAlone() {
+        String vine = "minecraft:vine[east=false,north=true,south=false,up=false,west=false]";
+        want(Box.of(new Cell(0, 1, 0), new Cell(9, 4, 0)), STONE);
+        want(Box.of(new Cell(0, 1, 1), new Cell(9, 4, 1)), AIR);
+        targets.put(new Cell(0, 4, 1), vine);
+        want(Box.of(new Cell(20, 1, 20), new Cell(23, 12, 23)), STONE);
+        crew(2);
+        start();
+        int[] ticks = {0};
+        sim.runUntil(s -> {
+            if (++ticks[0] % 10 == 0 && ticks[0] / 10 <= 40) {
+                int n = ticks[0] / 10 - 1;
+                if (world.state(new Cell(n % 10, 1 + n / 10, 1)).equals(AIR)) world.set(new Cell(n % 10, 1 + n / 10, 1), vine);
+            }
+            return job.status().terminal();
+        }, 1700);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(vine, world.state(new Cell(1, 1, 1)));
+    }
+
+    /** A click works at once, and moves both halves of a door: none of that is a machine. */
+    @Test
+    void whatTheCrewItselfTakesOutAndPutsBackIsNoMachine() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(6, 5, 6)), STONE);
+        want(Box.of(new Cell(1, 2, 1), new Cell(5, 4, 5)), AIR);
+        targets.put(new Cell(3, 2, 0), "minecraft:oak_door[facing=south,half=lower,hinge=left,open=false,powered=false]");
+        targets.put(new Cell(3, 3, 0), "minecraft:oak_door[facing=south,half=upper,hinge=left,open=false,powered=false]");
+        want(Box.of(new Cell(2, 3, 3), new Cell(4, 3, 3)), STONE); // inside, and on nothing
+        crew(3);
+        start();
+        java.util.Set<Cell> taken = new java.util.HashSet<>();
+        sim.runUntil(s -> {
+            taken.addAll(job.movedByThemselves());
+            return job.status().terminal();
+        }, 3000);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(java.util.Set.of(), taken);
+    }
+
+    /** What is washed away was right once, too, and does not come back by itself. */
+    @Test
+    void whatIsLostIsPutBack() {
+        Cell lost = new Cell(2, 2, 2);
+        want(Box.of(new Cell(0, 1, 0), new Cell(4, 1, 4)), STONE);
+        targets.put(lost, "minecraft:torch");
+        targets.put(new Cell(20, 9, 20), STONE);
+        crew(1);
+        start();
+        sim.runUntil(s -> world.state(lost).equals("minecraft:torch"), 1000);
+        sim.step();
+        world.set(lost, "minecraft:water[level=3]");
+        world.set(lost, AIR);
+        sim.runUntil(s -> job.status().terminal(), 1000);
+        assertEquals("minecraft:torch", world.state(lost));
+    }
 }
