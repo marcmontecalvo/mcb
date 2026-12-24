@@ -46,7 +46,7 @@ final class Walk {
     Progress progress = new Progress();
     /** The plan searched now is for the next stage of a long way up or down, not for the goal; and how far the stages went. */
     boolean staging;
-    int climbed = Integer.MIN_VALUE, sunk = Integer.MAX_VALUE;
+    int stage, climbed = Integer.MIN_VALUE, sunk = Integer.MAX_VALUE;
     /** The last stage could not be reached: the next plan is for the goal, with no stage in its place. */
     boolean unstaged;
     /** Routes in a row that were stale before the body took a step on them. */

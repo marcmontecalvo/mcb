@@ -54,10 +54,13 @@ final class Planning {
         boolean staged = w.staging;
         w.staging = false;
         if (staged && r.status().equals("reached")) {
-            // A stage is walked to its end and the way to the goal planned on from there. The stages are finitely many.
+            // A stage is walked to its end and the way to the goal planned on from there.
             if (follow(w, f, r, null)) {
                 w.feed = w.feed.cutAt(w.feed.nodes().size() - 1);
-                w.clock.gained(f.tick);
+                // Only a stage past all before it is a gain: one that broke off is tried again, and the clock ends that.
+                if (w.stage > w.climbed || w.stage < w.sunk) w.clock.gained(f.tick);
+                w.climbed = Math.max(w.climbed, w.stage);
+                w.sunk = Math.min(w.sunk, w.stage);
             }
             return;
         }
@@ -295,18 +298,17 @@ final class Planning {
     /**
      * A way up or down through more rock than one search gets through is made in stages, as a player digs a staircase from
      * landing to landing and a shaft bit by bit (Python's {@code Digger.climb} and {@code descend}): the next plan goes to
-     * anywhere round a place {@link #STAGE} blocks up or down on the way. Each stage is higher (or deeper) than all before
-     * it, so they end at the goal's height. False when the goal is not that far, this height was tried already, or the
-     * last stage could not be reached.
+     * anywhere round a place {@link #STAGE} blocks up or down on the way. An order that failed on a stage says nothing of the
+     * stage: it is planned again round the edge that failed. False when the goal is not that far, or the last stage could
+     * not be reached.
      */
     private boolean stage(Walk w, Frame f) {
         Cell from = f.pose.cell(), to = w.destination().centre();
         int rise = to.y() - from.y();
         // The last stage ends just short of the goal's height: from there the search for the goal itself is a short one.
         int step = Math.min(STAGE, Math.abs(rise) - STAGE_HEIGHT), at = from.y() + Integer.signum(rise) * step;
-        if (w.unstaged || step < 2 * STAGE_HEIGHT || (rise > 0 ? at <= w.climbed : at >= w.sunk)) return false;
-        if (rise > 0) w.climbed = at;
-        else w.sunk = at;
+        if (w.unstaged || step < 2 * STAGE_HEIGHT) return false;
+        w.stage = at;
         double part = step / (double) Math.abs(rise);
         Cell landing = new Cell(from.x() + (int) Math.round((to.x() - from.x()) * part), at, from.z() + (int) Math.round((to.z() - from.z()) * part));
         PlanRequests.PlanInput goal = fromHere(w, f);

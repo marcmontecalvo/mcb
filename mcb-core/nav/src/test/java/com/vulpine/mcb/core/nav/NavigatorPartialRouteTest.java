@@ -87,18 +87,40 @@ class NavigatorPartialRouteTest {
         assertTrue(rig.now > NavClock.NO_GAIN_TICKS, "longer than the clock: " + rig.now);
     }
 
-    /** A lake in the rock between the body and a goal far below it: down in stages it gets past, one search for all of it did not. */
-    @Test
-    void aGoalFarBelowAnUndergroundLakeIsDugToRoundTheLake() {
+    /** Rock with a goal far below, a lake between, and a cave that leads off. */
+    private static NavRig aboveALake() {
         NavRig rig = NavRig.walking();
         rig.body.inventory(PACK);
         fill(rig, -60, -10, -60, 60, 63, 60, STONE);
-        for (int i = 0; i < 40; i++) fill(rig, 10 + i, 60 - i, -5, 12 + i, 66 - i, 5, "minecraft:air"); // a cave that leads off
+        for (int i = 0; i < 40; i++) fill(rig, 10 + i, 60 - i, -5, 12 + i, 66 - i, 5, "minecraft:air");
         fill(rig, -5, 16, -5, -4, 17, -5, "minecraft:air");
         fill(rig, -22, 38, -22, 22, 40, 22, "minecraft:water");
         rig.body.at(0.5, 64, 0.5);
+        return rig;
+    }
+
+    /** Down in stages it gets past the lake; one search for all of the way did not. */
+    @Test
+    void aGoalFarBelowAnUndergroundLakeIsDugToRoundTheLake() {
+        NavRig rig = aboveALake();
         GoToAction walk = rig.goTo(NavRig.standOn(-5, 16, -5));
         rig.run(walk, 6000);
         assertEquals(Action.Status.DONE, walk.status(), () -> walk.detail() + rig.named("plan_finished"));
+    }
+
+    /** One order of a stage that failed (live run 20261224T003034392799Z: headroom that changed) is no word against the stage. */
+    @Test
+    void aStageThatBrokeOffIsPlannedAgain() {
+        NavRig rig = NavRig.walking();
+        rig.body.inventory(new Inventory(Map.of("minecraft:diamond_pickaxe", 1, "minecraft:cobblestone", 256), 30));
+        fill(rig, -40, -62, -40, 40, 63, 40, STONE);
+        fill(rig, 0, -58, 0, 3, -57, 0, "minecraft:air");
+        rig.body.at(0.5, -58, 0.5);
+        ((WalkingMotor) rig.motor.inner).failNextStep("native_pillar_headroom_changed");
+        GoToAction walk = rig.goTo(com.vulpine.mcb.core.body.Goal.near(new Cell(3, 64, 3), 1, 1));
+        rig.run(walk, 20_000);
+        assertEquals(1, rig.count("native_step_failed"));
+        assertEquals(Action.Status.DONE, walk.status(), () -> walk.detail() + rig.named("plan_finished"));
+        assertEquals(0, rig.count("partial_route"), () -> "no detour: " + rig.named("partial_route"));
     }
 }
