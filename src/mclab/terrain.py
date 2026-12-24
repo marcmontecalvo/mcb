@@ -22,6 +22,10 @@ _ROCK = {
     *("terracotta", "snow_block", "ice", "packed_ice", "dripstone_block"),
     *("netherrack", "end_stone", "raw_iron_block", "raw_copper_block"),
 }
+_SOIL = {
+    *("dirt", "grass_block", "coarse_dirt", "rooted_dirt", "podzol", "mycelium", "mud"),
+}
+_FALLS = {"sand", "red_sand", "gravel"}
 _COVER = {
     *("short_grass", "tall_grass", "fern", "large_fern", "dead_bush", "bush", "snow"),
     *("dandelion", "poppy", "blue_orchid", "allium", "azure_bluet", "oxeye_daisy"),
@@ -46,8 +50,14 @@ def _kind(state: str) -> str:
         return "a"
     if name in _FLUID:
         return "w"
+    if name in _SOIL:
+        return "s"
+    if name in _FALLS:
+        return "f"
     if name in _ROCK or name.endswith("_ore"):
         return "g"
+    if name.endswith(("_log", "_leaves")) and not name.startswith("stripped_"):
+        return "l"
     return "c" if name in _COVER else "b"
 
 
@@ -70,7 +80,7 @@ class _Box:
         self.steps = (1, self.row, self.layer)
 
     def where(self, *kinds) -> int:
-        table = str.maketrans({k: "1" if k in kinds else "0" for k in "awgcbot"})
+        table = str.maketrans({k: "1" if k in kinds else "0" for k in "awgfsclbot"})
         return int(self.text.translate(table), 2)
 
     def grow(self, cells: int) -> int:
@@ -145,11 +155,14 @@ def left_out(schem) -> tuple[str, int] | None:
 
     Ground is natural stone and soil that goes on past the box's bottom or sides, in
     more than a wall's thickness: a stone wall on a hill is not the hill. What grows on
-    it, ponds the build hardly touches and open air below its surface go with it. Ground
-    above the surface that something built stands on stays, so nothing is left hanging.
+    it, ponds the build hardly touches, open air below its surface and closed caves go
+    with it, and so do its trees, which would hang over the flat ground: not one that
+    stands on the flat, nor one that something built touches. Ground above the surface
+    that something built stands on stays, so nothing is left hanging.
     """
     box = _Box(schem.size, schem.cells, [_kind(s) for s in schem.palette])
-    rock, rim, built = box.where("g"), box.where("o"), box.where("b")
+    rock, rim = box.where("g", "f", "s"), box.where("o")
+    built, wood = box.where("b"), box.where("l")
     # cells with something of their own in them (a named chest) are never ground
     core = box.shrink(rock | rim)
     core = box.flood(rim, core | rim) & rock
@@ -160,7 +173,12 @@ def left_out(schem) -> tuple[str, int] | None:
     if not ground:
         return None
     surface = _surface(box, ground)
-    out = ground & ~(box.down(built) & ~box.below(surface + 1))
+    over = ~box.below(surface + 1)
+    low = box.below(surface + 2)
+    wild = box.flood((box.up(rock) | box.grow(rim)) & wood, wood)
+    wild &= ~box.flood((box.grow(built) | box.up(rock & low) & low) & wood, wood)
+    built |= wood & ~wild
+    out = ground & ~(box.down(built) & over) | wild
 
     fluid = box.where("w")
     beside = box.grow(built)
@@ -177,6 +195,22 @@ def left_out(schem) -> tuple[str, int] | None:
     air = box.where("a", "c") & ~close
     outside = box.flood(rim | box.where("t"), air | rim | box.where("t"))
     out |= outside & air & box.below(surface + 1)
+    # a cave nothing was built in or beside would be dug free only to be shut again
+    hollow = box.where("a", "c")
+    out |= hollow & ~box.flood(beside, hollow) & box.below(surface + 1)
+    # the skin of a slope saved with nothing under it is no thicker than a wall: below
+    # the surface nobody sees it, above it soil that nothing built touches is a scrap
+    kept = box.where("a", "c", "w") & ~out
+    out |= rock & box.below(surface) & ~box.grow(box.grow(built) | kept)
+    soil = box.where("s") & ~out
+    out |= soil & over & ~box.flood(box.grow(built) & soil, soil)
+    # sand that stays needs what it lies on, down to something that does not fall
+    falls = box.where("f")
+    held = falls & over & ~out
+    while held:
+        held = box.down(held) & over & out
+        out &= ~held
+        held &= falls
     cover = box.where("c")
     for _ in range(2):  # tall grass is two high
         out |= cover & box.up(out)

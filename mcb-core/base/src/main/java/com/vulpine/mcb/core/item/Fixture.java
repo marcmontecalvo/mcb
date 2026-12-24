@@ -55,7 +55,8 @@ public record Fixture(String type, Cell cell, String facing, String item, int tu
 
     /**
      * The cell it is put up in, by clicking the block behind that: its own, or for a stand or a cart the one above when
-     * a block is in its own (a rail, a slab, a pressure plate): it comes down onto that.
+     * a block is in its own (a rail, a slab, a pressure plate): it comes down onto that. The leaf of an open trapdoor at
+     * the side of the cell leaves it {@code open}.
      */
     public Cell mount(boolean open) {
         return facing != null || open && !cart() ? cell : cell.offset(0, 1, 0);

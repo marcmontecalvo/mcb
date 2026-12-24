@@ -11,7 +11,6 @@ import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.reach.Walks;
 import com.vulpine.mcb.core.reach.Work;
 import com.vulpine.mcb.core.item.Fixture;
-import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.Collection;
@@ -108,8 +107,7 @@ public final class ReachWork implements WorkReach {
     }
 
     private static Work hang(ReachWorld world, Fixture f) {
-        String state = world.state(f.cell());
-        return Work.hang(f.mount(state == null || BlockState.isAir(state) || world.blocks().liquid(state)), f.side());
+        return Work.hang(f.mount(world.opensToFloor(f.cell())), f.side());
     }
 
     /** Arrival as the executor sees it: the real eye, not crowding a place target. */

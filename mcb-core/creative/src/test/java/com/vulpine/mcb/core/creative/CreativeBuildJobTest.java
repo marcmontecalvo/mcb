@@ -208,7 +208,7 @@ class CreativeBuildJobTest {
         want(3, 4, 3, "minecraft:lantern[hanging=true]");
         want(1, 1, 1, "minecraft:torch");
         build(1500);
-        assertTrue(new Exits(new Air(sim.reachWorld()), Box.of(new Cell(0, 1, 0), new Cell(6, 5, 6)))
+        assertTrue(new Spaces(new Air(sim.reachWorld()), Box.of(new Cell(0, 1, 0), new Cell(6, 5, 6)))
                 .open(sim.body("Ada").pose().cell()), "the body is outside");
     }
 
@@ -382,6 +382,29 @@ class CreativeBuildJobTest {
         run(1000);
         assertEquals(JobStatus.FAILED, job.status());
         assertEquals(Map.of("3,1,0", "unloaded"), job.snapshot().get("failed"));
+    }
+
+    /** Opened from its front, a gate turns round. */
+    @ParameterizedTest
+    @ValueSource(strings = {"north", "south", "east", "west"})
+    void anOpenGateFacesAsDrawn(String facing) {
+        want(4, 1, 4, "minecraft:oak_fence_gate[facing=" + facing + ",in_wall=true,open=true,powered=false]");
+        build(300);
+        assertEquals(facing, com.vulpine.mcb.core.world.BlockState.property(world.state(new Cell(4, 1, 4)), "facing"));
+    }
+
+    @Test
+    void redstoneIsSetOnceItStands() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(6, 1, 0)), STONE);
+        want(0, 2, 0, "minecraft:repeater[delay=3,facing=north,locked=true,powered=true]");
+        want(1, 2, 0, "minecraft:comparator[facing=south,mode=subtract,powered=false]");
+        want(2, 2, 0, "minecraft:note_block[instrument=basedrum,note=20,powered=false]");
+        want(3, 2, 0, "minecraft:lever[face=floor,facing=north,powered=true]");
+        want(4, 2, 0, "minecraft:composter[level=8]");
+        want(5, 2, 0, "minecraft:sticky_piston[extended=true,facing=up]");
+        want(5, 3, 0, "minecraft:piston_head[facing=up,short=false,type=sticky]");
+        want(6, 2, 0, "minecraft:redstone_torch[lit=false]");
+        build(800);
     }
 
     /** The game turns covered grass to dirt, whatever is done about it. */

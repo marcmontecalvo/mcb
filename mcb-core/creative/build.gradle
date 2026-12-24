@@ -17,6 +17,15 @@ tasks.register('crewBench', JavaExec) {
     maxHeapSize = '4g'
     args providers.gradleProperty('plan').orElse(rootDir.toPath().resolve('../tests/fixtures/schematics/mansion-large.build.json').normalize().toString()).get(),
         providers.gradleProperty('crews').orElse('1,2,5,10').get(), providers.gradleProperty('ticks').orElse('3000').get()
+    systemProperty 'bench.ground', providers.gradleProperty('ground').orElse('0').get()
     systemProperty 'bench.bodies', providers.gradleProperty('bodies').isPresent()
     if (providers.gradleProperty('left').isPresent()) args providers.gradleProperty('left').get()
+}
+
+// The crewBench's class path, to run one beside a build that goes on: java -cp "$(gradlew -q :creative:benchPath)" ...
+tasks.register('benchPath') {
+    dependsOn 'testClasses'
+    def path = sourceSets.test.runtimeClasspath
+    inputs.files path
+    doLast { println path.asPath }
 }

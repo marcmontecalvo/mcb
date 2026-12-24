@@ -417,7 +417,7 @@ public final class SimWorld implements WorldView, WorldFeed {
      * Lets queued falling blocks (sand, gravel, concrete powder...) drop straight down onto the
      * first cell with a collision box that is not liquid or replaceable; each move is a reported
      * change (old cell to air, landing cell to the block). A replaceable plant in the landing cell is
-     * replaced; a flower or torch there stays and the block breaks into its item (an item entity in
+     * replaced; on a flower, a torch or a rail right under it a block stays, and where it falls onto one that one stays and the block breaks into its item (an item entity in
      * {@code DropMode.ENTITIES}, else gone). Where the world below is not loaded the block stops on top of it.
      * Falling is instant here (vanilla takes a few ticks).
      */
@@ -428,6 +428,9 @@ public final class SimWorld implements WorldView, WorldFeed {
             Cell c = unsettled.pollFirst();
             String block = state(c);
             if (block == null || !blocks().gravity(block)) continue;
+            // FallingBlock.isFree: it only starts to fall over what can be replaced, so it stays on a torch or a rail
+            String under = state(c.offset(0, -1, 0));
+            if (under == null || !fallsThrough(under)) continue;
             Cell land = landing(c);
             if (land.equals(c)) continue;
             set(c, BlockState.AIR);

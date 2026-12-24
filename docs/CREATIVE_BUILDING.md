@@ -18,7 +18,8 @@ Every body that joined builds at once ([crews](#crews)). Each tick a body does o
 | `Air`, `Flyer`, `FlyPath` | where a flying body fits, following a path, finding one |
 | `BlockMatch`, `Step` | is a cell right, and the next single action to make it right |
 | `Hands` | can this step be done from this spot |
-| `Exits` | is a spot open to the outside |
+| `Spaces` | which air hangs together: is a spot open to the outside, how far is the flight there, does a block close a room |
+| `Hopeless` | cells nobody in the open can work as things are, until something near them changes |
 | `Detour` | temporary filler to place against, and digging in and repairing |
 | `Lights` | fires and portals: when they are lit, and keeping the body out of them |
 | `Layers`, `Shares` | the cells left, by layer and by plot, and how a layer is split between bodies |
@@ -37,29 +38,36 @@ There are no roles, and nothing about the split is saved: it is worked out from 
 - **Sharing the work.** Each layer is cut into compact pieces of equal size, one for each body, and cut again as the work
   goes on. A body works its piece of the next three layers, then helps with what is left of the others' pieces.
 - **A wide site** (over 40 blocks long) is built in plots of 16 by 16 instead. A body takes the nearest free plot and builds it
-  from the ground up, so it does not cross the site for every layer.
+  from the ground up, so it does not cross the site for every layer. When none is free, it helps in the one with the most left.
 - **The whole site stays loaded** (`JobContext.hold`, `SiteChunks`), however far the bodies are from it. A chunk that comes in late is
   read then. The site is let go a minute after the job ends.
 - **Not touching.** A body owns the air it is in and the next blocks of its flight. No other body gets a stretch that
   overlaps it, so they fly round each other or wait. Nobody places a block where another body is, or shuts one in.
-- **Detours go in parallel.** A buried or free-hanging cell gets its dig or its filler from the nearest idle body while the
-  others still build. A dig is planned as if everything near it were finished, because the others go on building there.
+- **Detours go in parallel.** A buried or free-hanging cell gets its dig or its filler from the nearest idle body, by length of
+  the flight, while the others still build. A dig is planned as if everything near it were finished, because the others go on
+  building there. When one of them gets in the way after all, the body lets go and the cell is tried again later.
 - **Joining and leaving.** A body that joins gets a share at the next cut. What a leaving body had still to put back goes to another.
-- **Tick time.** All searching in one tick, for all bodies together, comes out of one budget (`PLAN_CELLS`). A body that is
-  left out goes first in the next tick. A large plan is compared with the world over several ticks.
+- **Tick time.** All searching in one tick, for all bodies together, comes out of one budget (`PLAN_CELLS`), and live it ends after
+  20 ms (`within`). A body that is left out goes first in the next tick. A large plan is compared with the world over several ticks,
+  and so is the map of its air (`Spaces`).
 
 ## When a cell cannot be worked yet
 
 - **Nothing beside it makes that state.** A block counts as something to place against only when a click on it gives the
   wanted state (`ReachCheck.holders`). Two hoppers facing each other each need the other, and a bottom slab cannot go
   against a top one. A double slab may start with either half. When nothing is left to wait for, dirt is put
-  beside the cell and taken out afterwards.
+  beside the cell and taken out afterwards. A lever or a torch in the way gives up its place for that long, and a block far
+  out in the air gets one straight line of dirt.
 - **It is closed in.** The cheapest way through the blocks is dug and repaired. Filler is taken out by that way before it closes.
+  Blocks that could only be put back with filler are gone round.
 - **A door's hinge** is decided by the full blocks beside it, and by the click only when both sides are even
   (`DoorHinge`). A door waits until the walls allow the side it names.
 - **What hangs on a wall** (torch, button, lever, ladder) needs a click on that very wall: the game tries the clicked block before
   it looks at where the body faces.
 - **Somebody hovers in the view.** A stand is passed over while a body that stays where it is would be in the way of the click.
+- **Two bodies in each other's way** at the same cell: after four tries one leaves it for now. An idle body that hovers in a view, or in a
+  room that is to be closed, flies out of the building.
+- **A block that is taken out again and again** for the sake of another is reported as `undone_again` after 40 times.
 - **What failed is tried once more** when all else is done and nobody is in the way.
 - A cell that still cannot be done is reported in `failed` with its reason, and the rest is finished.
 
@@ -68,6 +76,10 @@ There are no roles, and nothing about the split is saved: it is worked out from 
 The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the survival builder uses too:
 
 - **Stacked:** candles, sea pickles, turtle eggs, snow layers and petals go in one, then more is used on them.
+- **Set by hand:** repeaters, comparators, note blocks, levers, daylight detectors, cakes and composters go in as the game places
+  them and are clicked until they match (`Dials`). What power sets (a lamp, a piston's arm, a powered rail) is not waited for. Levers are
+  thrown last of all.
+- **Fence gates** are opened from behind, so that they swing the drawn way.
 - **Lit:** candles with flint and steel. A campfire that should be out gets a shovel.
 - **Grown:** crops, stems, berries and tall seagrass with bone meal. Tall grass is placed whole.
 - **Fires and portals** are lit when everything else is done. A portal needs its whole obsidian frame, or the cell is
@@ -90,7 +102,8 @@ The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the surv
 - **Every source is poured, but for those that fill by themselves:** a water cell between two sources. The inside of a deep pool
   has nothing to pour against and fills that way, a ring at a time. What has not filled after 40 still ticks is poured, against
   filler if need be. Lava never fills by itself.
-- **Waterlogged blocks** are placed dry and then poured into. Live coral is the other way round: it dies in the dry.
+- **Waterlogged blocks** are placed dry and then poured into. Live coral is the other way round: it dies in the dry. A block of it that
+  died before its water came is put in anew.
 - **Flowing water** comes from its source. The cell counts as right while it has room.
 - **Cauldrons** are filled with one bucket.
 - Sugar cane waits for the water beside it, and seagrass grows tall once the water over it is in.
@@ -107,6 +120,8 @@ A build file carries these ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)
 - **Signs** are written from in front of each side. One that is waxed with other words is broken and put up again.
 - **Frames, stands and carts** wait for the block they hang or stand on and their own cells, paintings for the wall around them and
   the frames on it. They are looked at once a second, and what somebody knocks down goes up again.
+- **An armor stand on a trapdoor** or a slab comes down onto it from the cell above. The leaf of an open trapdoor beside it leaves
+  the floor free (`ReachWorld.opensToFloor`).
 - **Paintings** show the drawn picture: a creative body takes the painting of that very picture (`minecraft:painting/variant`). Where that
   one has no room it hangs a plain one, and the game picks. Another picture than drawn is named in the snapshot (`other_pictures`).
 - A dig goes round filled containers and walls with something on them where it can. What it does take out is filled again.
@@ -163,8 +178,10 @@ and fails when two bodies touch. `mcb-core/gradlew -p mcb-core :creative:crewBen
 | 5 | 1,020 |
 | 10 | 859 |
 
-The mansion takes ten bodies about 23,200 ticks and nine 23,900, 2 ms each, and all of it comes out right. `-Pleft=<file>` replays only
-the end, and `-Pbodies` prints what every body is doing.
+The mansion takes ten bodies 21,500 to 24,300 ticks, and all of it comes out right. **The tower** (337,464 blocks, 273 tall) takes them
+85,706 and 86,139 ticks in two runs, about 72 minutes at full speed: every block right, 5 ms a tick on average, 15 to 17 ms at p95. The first
+tick after the plan is read takes about a second, once. `-Pleft=<file>` replays only the end of a build, `-Pbodies` prints what every body
+is doing, and `-Dbench.out=<file>` keeps what is left every 10,000 ticks. A run in which nothing got done for 1,500 ticks prints `STILL`.
 
 `fitted-room` (`tests/fixtures/schematics`) has every kind of container, sign and fixture, a planted pool and a pit of lava. One body
 built it live in 62 seconds (run `20261223T165427491403Z`): all 1,152 cells right, and `scripts/analysis/check_fittings.py`

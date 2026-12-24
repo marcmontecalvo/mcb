@@ -218,6 +218,17 @@ class SimWorldTest {
             "0,1,0 minecraft:air>minecraft:sand"), log);
     }
 
+    /** FallingBlock.isFree: only over air, a liquid or what can be replaced does a block begin to fall. */
+    @Test
+    void sandStaysOnATorchOrARail() {
+        SimWorld w = new SimWorld();
+        w.set(new Cell(0, 0, 0), "minecraft:stone");
+        w.set(new Cell(0, 1, 0), "minecraft:torch");
+        w.set(new Cell(0, 2, 0), "minecraft:sand");
+        w.settle();
+        assertEquals("minecraft:sand", w.state(new Cell(0, 2, 0)));
+    }
+
     @Test
     void aColumnFallsAsAColumn() {
         SimWorld w = new SimWorld();

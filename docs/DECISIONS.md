@@ -1945,6 +1945,15 @@ template has some hundred, and sets of cells are bits over their box (`FixedCell
 Marc: the base is the goal, and plain terrain is not worth the time unless it is part of the design. So the converter leaves a whole hill
 out by itself and says so, and `--ground keep` builds it. Ground is told by thickness, not by block alone, or stone walls would go with
 the hill. The cells are left as they are, not turned to air: air would dig the ground away that the base is set into.
+The trees of the hill go with it: without it 60 of the dome's hung in the air. What somebody built on the hill stays where it was drawn,
+also where that leaves it hanging.
+
+### The air of a site is kept as a map (December 23)
+
+A creative crew asks all the time whether a spot is open, whether a block would shut something in, and what is the nearest flight.
+Each question was a search of its own, cut off after some thousand cells, and an answer cut off was taken for "open": right on a house, wrong
+in the dome's cellars, where bodies flew to cells nobody could get at. `Spaces` keeps which air hangs together, in sections of 8 blocks, and reads
+only the sections that changed. A cell without a stand is remembered (`Hopeless`) until something near it changes.
 
 ### The bots chat in the mod, and their tools stay behind the host's gate (December 23, #141)
 

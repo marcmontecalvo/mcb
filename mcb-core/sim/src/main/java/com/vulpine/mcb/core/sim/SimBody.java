@@ -570,6 +570,8 @@ public final class SimBody implements Body {
     String removeBlock(Cell cell, String tool) {
         SimWorld world = sim.world();
         String state = world.state(cell);
+        Cell half = BodyOps.partner(state, cell);
+        if (half != null && BlockState.name(state).equals(BlockState.name(world.state(half)))) world.set(half, BlockState.AIR);
         if (creative) { // creative breaking drops nothing and wears nothing
             world.set(cell, BlockState.AIR);
             return "";

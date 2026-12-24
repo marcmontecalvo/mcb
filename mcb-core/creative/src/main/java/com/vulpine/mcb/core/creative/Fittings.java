@@ -197,7 +197,9 @@ final class Fittings {
 
     private String hangs(Fixture want, Layers pending) {
         String on = view.state(want.support());
-        if (on == null || BlockState.isAir(on)) {
+        String own = want.facing() == null ? view.state(want.cell()) : null;
+        boolean within = own != null && !BlockState.isAir(own) && !table.replaceable(own); // it stands on a slab, a trapdoor
+        if (!within && (on == null || BlockState.isAir(on))) {
             return "no_support";
         }
         boolean painting = want.type().equals(Fixture.PAINTING);
@@ -239,9 +241,7 @@ final class Fittings {
             case INSIDE -> check.fillFrom(eye, cell, contents.left(cell).stream().map(s -> s.slot()).toList());
             case HANG -> {
                 Fixture want = contents.lacking(cell);
-                String there = world.state(cell);
-                boolean open = there == null || BlockState.isAir(there) || table.liquid(there);
-                yield check.check(eye, new Goal.Reach(want.mount(open), Goal.Purpose.HANG, want.side(), Set.of()), Set.of());
+                yield check.check(eye, new Goal.Reach(want.mount(world.opensToFloor(cell)), Goal.Purpose.HANG, want.side(), Set.of()), Set.of());
             }
             default -> check.check(eye, new Goal.Reach(cell, step.what().equals(FRONT) ? Goal.Purpose.USE_FRONT
                     : Goal.Purpose.USE_BACK, null, Set.of()), Set.of());
