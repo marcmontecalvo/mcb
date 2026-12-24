@@ -68,7 +68,8 @@ def materials(drawing: dict, blocks) -> Counter:
     out: Counter = Counter()
     for mark in "".join(row for layer in drawing["layers"] for row in layer):
         state = drawing["key"].get(mark, "")
-        if state and "half=upper" not in state:  # a door is one item
+        # a door is one item, and water that falls comes from above
+        if state and "half=upper" not in state and "level=8" not in state:
             block = state.partition("[")[0]
             out[BUCKETS.get(block) or blocks[block]["item"]] += 1
             if block == "minecraft:kelp":  # it is planted in water of its own

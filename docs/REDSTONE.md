@@ -14,6 +14,7 @@ it should. They do not invent circuits (DECISIONS "Redstone is tested in the rea
 | `item_sorter` | One item of your choice (`item`, iron ingots unless told otherwise) goes into one chest, everything else into another | yes | creative and survival, December 24 |
 | `sorting_system` | Three items (`first`, `second`, `third`) each into their own chest, everything else into the last | yes | creative and survival, December 24 |
 | `sugar_cane_farm` | Cuts its cane when it is grown and stores it in a chest | yes | survival, December 24 |
+| `kelp_farm` | Cuts its kelp when it is grown; it floats up and runs into a chest | yes | survival, December 24 |
 
 ## A drawing
 
@@ -58,6 +59,8 @@ The rules are `Dials` in `mcb-core/base`, for the creative and the survival buil
 
 - A repeater, comparator, note block, daylight detector or lever goes in as the game places it, and is used until it is as drawn.
 - Levers are thrown when nothing else is left to do: a circuit that runs moves what is still being built.
+- What is walled in when all is built goes in with the walls: a hopper under a floor, with the chest it leads into, and water before the lid
+  over it (survival; the creative builder digs its way in).
 - What power decides (a lit lamp, a piston's arm, a locked repeater) is not the builder's business, and `try_device` looks at that afterwards.
 
 ## Asking for one
@@ -72,4 +75,5 @@ The rules are `Dials` in `mcb-core/base`, for the creative and the survival buil
 
 ## Next
 
-The order is Marc's (December 23): simple devices first, then doors, then sorting systems. Next are more farms. The issues are in the [ROADMAP](ROADMAP.md#redstone).
+The order is Marc's (December 23): simple devices first, then doors, then sorting systems. Next is running what stands: loading,
+switching and emptying it. The issues are in the [ROADMAP](ROADMAP.md#redstone).

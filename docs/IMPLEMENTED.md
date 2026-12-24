@@ -1843,3 +1843,12 @@ seen live: the last stand at the health floor.
 - **Fixed on the way.** Cane, cactus or bamboo that grows while a build goes on was cut as wrong (matrix row 196). A trial's way round a
   device never digs in it.
 - **Tests.** `BuildAndTryJobTest`, `TrialTest`, `TryDeviceJobTest`, `BuildBoardTest`, `DeviceTests.sugarCaneFarm`.
+
+## What walls close in, and a kelp farm (December 24)
+
+- **Survival builder.** Hoppers and other details went in last, so one under a floor could not be reached any more. Whatever has a block of the
+  build on every side now goes in with the walls, together with what it is put against, and a lid waits for the water under it. The first
+  drawing of the sugar cane farm, which had stopped at 92 of 98 blocks, stands complete: 100 of 100.
+- **Kelp farm**, built in survival (73 of 73 blocks, 740 ticks), cut its kelp and stored it (`20261224T215222025173Z`), with plants growing a
+  hundred times faster than usual.
+- **Tests.** `RedstoneSimTest`, `BuildBoardTest`, `DeviceTests.kelpFarm`. Matrix rows 197 and 198.
