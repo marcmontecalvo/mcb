@@ -290,8 +290,9 @@ def test_from_config_errors(tmp_path):
 
 
 def test_from_config_real_atom_entry():
-    backend = ChatBackend.from_config("atom-qwen-chat", env={"ATOM_API_KEY": "k"})
-    assert backend.url.endswith("/v1/chat/completions")
-    assert backend.enable_thinking is False
+    # This server answers 400 to enable_thinking=False.
+    backend = ChatBackend.from_config("atom-qwen-chat", env={})
+    assert backend.url == "http://10.10.70.3:8000/v1/chat/completions"
+    assert backend.enable_thinking is None and backend.reasoning_effort == "low"
     nokey = ChatBackend.from_config("gpu-docker-qwen3", env={})
     assert nokey.reasoning_effort == "none"
