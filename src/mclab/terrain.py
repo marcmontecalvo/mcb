@@ -26,6 +26,8 @@ _SOIL = {
     *("dirt", "grass_block", "coarse_dirt", "rooted_dirt", "podzol", "mycelium", "mud"),
 }
 _FALLS = {"sand", "red_sand", "gravel"}
+# grows on a soil of its own only: grass in its place would not hold it
+_PICKY = {"chorus_plant", "chorus_flower", "cactus", "nether_wart"}
 _COVER = {
     *("short_grass", "tall_grass", "fern", "large_fern", "dead_bush", "bush", "snow"),
     *("dandelion", "poppy", "blue_orchid", "allium", "azure_bluet", "oxeye_daisy"),
@@ -52,6 +54,8 @@ def _kind(state: str) -> str:
         return "w"
     if name in _SOIL:
         return "s"
+    if name in _PICKY:
+        return "p"
     if name in _FALLS:
         return "f"
     if name in _ROCK or name.endswith("_ore"):
@@ -80,7 +84,7 @@ class _Box:
         self.steps = (1, self.row, self.layer)
 
     def where(self, *kinds) -> int:
-        table = str.maketrans({k: "1" if k in kinds else "0" for k in "awgfsclbot"})
+        table = str.maketrans({k: "1" if k in kinds else "0" for k in "awgfsclbpot"})
         return int(self.text.translate(table), 2)
 
     def grow(self, cells: int) -> int:
@@ -162,7 +166,7 @@ def left_out(schem) -> tuple[str, int] | None:
     """
     box = _Box(schem.size, schem.cells, [_kind(s) for s in schem.palette])
     rock, rim = box.where("g", "f", "s"), box.where("o")
-    built, wood = box.where("b"), box.where("l")
+    built, wood = box.where("b", "p"), box.where("l")
     # cells with something of their own in them (a named chest) are never ground
     core = box.shrink(rock | rim)
     core = box.flood(rim, core | rim) & rock
@@ -204,6 +208,7 @@ def left_out(schem) -> tuple[str, int] | None:
     out |= rock & box.below(surface) & ~box.grow(box.grow(built) | kept)
     soil = box.where("s") & ~out
     out |= soil & over & ~box.flood(box.grow(built) & soil, soil)
+    out &= ~(box.down(box.where("p")) & rock)
     # sand that stays needs what it lies on, down to something that does not fall
     falls = box.where("f")
     held = falls & over & ~out

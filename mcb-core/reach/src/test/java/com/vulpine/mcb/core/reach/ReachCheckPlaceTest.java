@@ -658,6 +658,19 @@ class ReachCheckPlaceTest {
         }
     }
 
+    /** Rows of double chests one over the other: a click on the row below, sneaking or not, joins nothing. */
+    @Test
+    void theSecondHalfOfADoubleChestIsClickedOnTheFirst() {
+        String chest = "minecraft:chest[facing=north,type=%s,waterlogged=false]";
+        Cell over = AHEAD.offset(0, 1, 0);
+        var w = flat().set(AHEAD, chest.formatted("left"));
+        assertTrue(place(w, over, chest.formatted("left")).ok()); // the first half: a single one for now
+        w.set(over.offset(1, 0, 0), chest.formatted("single"));
+        Verdict v = place(w, over, chest.formatted("left"), new Vec(over.x() + 0.5, over.y() + 1.9, over.z() + 0.5));
+        assertFalse(v.ok() && !v.click().source().equals(over.offset(1, 0, 0)));
+        assertTrue(place(flat().set(over.offset(1, 0, 0), chest.formatted("single")).set(AHEAD, "minecraft:stone"), over, chest.formatted("left")).ok());
+    }
+
     @Test
     void aRailLiesOnAHopper() {
         var w = flat().set(AHEAD.offset(0, -1, 0), "minecraft:hopper[enabled=true,facing=down]");

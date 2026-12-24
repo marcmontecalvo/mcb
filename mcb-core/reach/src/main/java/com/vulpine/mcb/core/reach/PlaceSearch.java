@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.reach;
 
+import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
@@ -69,7 +70,7 @@ final class PlaceSearch {
         // CeilingHangingSignBlock does too: only one that is not sneaking hangs a sign on two chains.
         boolean[] sneaks = scaffolding || ClickRules.freeHanging(wanted) ? new boolean[] {true, false} : new boolean[] {true};
         Scan scan = scan(sight, eye, scaffolding, sources, sneaks, (source, face, hit, sneak) ->
-            lands(sight, source, face, sneak, scaffolding, target) && !doubles(sight, source, face, wanted) && ClickRules.makes(state, face, hit.y() - target.y(), sneak)
+            lands(sight, source, face, sneak, scaffolding, target) && !doubles(sight, source, face, wanted) && joins(sight, source, target, state) && ClickRules.makes(state, face, hit.y() - target.y(), sneak)
                 && ClickRules.looks(state, eye, hit) && DoorHinge.made(sight, target, wanted, hit));
         return outcome(scan, unknown[0]);
     }
@@ -98,7 +99,7 @@ final class PlaceSearch {
         if (takesClicks(sight, target, state)) sources.add(new Source(target, List.of(Face.values())));
         boolean[] sneaks = scaffolding || ClickRules.freeHanging(wanted) ? new boolean[] {true, false} : new boolean[] {true};
         Accept accepts = (source, face, hit, sneak) -> lands(sight, source, face, sneak, scaffolding, target)
-            && !doubles(sight, source, face, wanted) && ClickRules.makes(state, face, hit.y() - target.y(), sneak);
+            && !doubles(sight, source, face, wanted) && joins(sight, source, target, state) && ClickRules.makes(state, face, hit.y() - target.y(), sneak);
         return sources.stream().filter(source -> holds(sight, source, scaffolding, sneaks, accepts))
             .map(Source::cell).distinct().toList();
     }
@@ -237,6 +238,20 @@ final class PlaceSearch {
      * when sneaking, and when not, up the column (a side click) or along the run in the heading's
      * direction (a top click). The cardinal yaws make every heading, so any of them counts.
      */
+    /**
+     * Whether a click there makes one double chest with the half that stands (ChestBlock.getStateForPlacement): on that half
+     * while sneaking, or without on a block that does not answer to a click itself.
+     */
+    private static boolean joins(ReachWorld sight, Source source, Cell target, String state) {
+        Cell half = BoxSlots.partnerCell(target, state).orElse(null);
+        String there = half == null ? null : sight.state(half);
+        if (there == null || source.cell().equals(half)) return true;
+        BlockState wanted = BlockState.parse(state), stands = BlockState.parse(there);
+        boolean waits = stands.name().equals(wanted.name()) && "single".equals(stands.property("type"))
+            && java.util.Objects.equals(stands.property("facing"), wanted.property("facing"));
+        return !waits || !ClickRules.answers(sight.state(source.cell()));
+    }
+
     /** SlabBlock.canBeReplaced: a slab clicked on the open side of one of its own kind goes into that one, not beside it. */
     private static boolean doubles(ReachWorld sight, Source source, Face face, BlockState wanted) {
         if (!wanted.name().endsWith("_slab")) return false;
