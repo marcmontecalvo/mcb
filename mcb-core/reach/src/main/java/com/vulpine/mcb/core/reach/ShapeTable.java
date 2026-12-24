@@ -50,8 +50,7 @@ public final class ShapeTable implements BlockShapes {
     @Override public boolean sturdy(String state, Face face, Support support) {
         var cut = new ArrayList<Box3>();
         for (Box3 b : collision(state)) cut.add(face == Face.UP && b.maxY() > 1 ? new Box3(b.minX(), b.minY(), b.minZ(), b.maxX(), 1, b.maxZ()) : b);
-        double lo = switch (support) { case FULL -> 0; case CENTER -> 7 / 16.0; case RIGID -> 2 / 16.0; };
-        return Faces.covers(cut, face, lo, 1 - lo);
+        return Faces.supports(cut, face, support);
     }
 
     private Shape shape(String state) {

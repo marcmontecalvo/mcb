@@ -97,6 +97,7 @@ final class Attach {
         if (name.endsWith("rail") || name.equals("repeater") || name.equals("comparator")) {
             return shapes.sturdy(support, Face.UP, BlockShapes.Support.RIGID);
         }
+        if (name.equals("redstone_wire") && BlockState.name(support).equals("minecraft:hopper")) return true;
         if (name.endsWith("door") || name.equals("redstone_wire")) {
             return shapes.sturdy(support, Face.UP, BlockShapes.Support.FULL);
         }
