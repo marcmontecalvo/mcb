@@ -762,6 +762,7 @@ public final class CreativeBuildJob implements Job {
     private void giveUp(Cell cell, String why) {
         failed.put(cell, why);
         pending.remove(cell);
+        basins.changed(cell, ticks);
         progress.mark(cell, Progress.Mark.MISSING);
         closing = false;
     }

@@ -6,12 +6,31 @@ materials, scaffolding, footholds or walks. The survival builder is unchanged.
 
 ## How it builds
 
-Every body that joined builds at once ([crews](#crews)). Each tick a body does one action or flies on.
+Every body that joined builds at once ([crews](#crews)). Each tick a body does one action, flies on, or places a block as it flies.
 
 1. What is in the way goes first, from the top down.
 2. Then the blocks go in from the bottom up, layer by layer, the nearest one that can be worked first.
 3. For each it flies to a cell from which it can see the click that makes that exact state, and never closes itself or another in.
 4. At the end they all fly home, every cell is read once more, and the job is done only when all of them match.
+
+### What a body may do
+
+As much as a player in creative, and no more (Marc, December 23):
+
+- **Clicks:** at most one block a tick, 20 a second. `clickEvery(ticks)` slows that down; the game itself repeats a held button every 4 ticks.
+- **Flight** (`FlySpeed`): half a block a tick along the ground, a little under the game's own speed without sprinting, and .375 up or down.
+- **Reach** for placing: half a block more than in survival, as the game gives every creative player.
+
+### Little flying, much placing
+
+- **Placing in flight.** While it flies a body places what comes within reach, the lowest first and of those what it leaves behind
+  (`placePassing`). Nothing that would block its own way, or that lies more than two above what it flies to.
+- **The best stop.** The first place from which a cell can be worked is at the very end of its reach. The body flies up to four blocks on, to where
+  the most is in reach for the ticks it costs (`vantage`).
+- **Off before the last block.** With five blocks or fewer left where it is, a body sets out for the next ones and places those as it goes (`moveOn`).
+- **A row in which each block holds the next** is left to the body that works beside it (`leftToNearer`).
+- **Hanging and buried blocks near a body** are done before it leaves its plot (`workRound`), not at the end from across the site.
+- **Where the time goes** is counted for each body, tick by tick (`Tally`), and is in the snapshot under `bodies.<id>.ticks`.
 
 | Class | Does |
 |---|---|
@@ -24,6 +43,7 @@ Every body that joined builds at once ([crews](#crews)). Each tick a body does o
 | `Lights` | fires and portals: when they are lit, and keeping the body out of them |
 | `Layers`, `Shares` | the cells left, by layer and by plot, and how a layer is split between bodies |
 | `Traffic` | who is flying where, so that no two bodies touch |
+| `Tally` | what each tick of a body went into |
 | `Progress` | the counts a snapshot reports, kept up to date cell by cell |
 | `Basins` | when water and lava are poured |
 | `Away` | the cells whose chunk is not loaded yet |
