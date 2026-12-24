@@ -36,7 +36,7 @@ within 12 blocks of the landing cell, a gather drop included.
 ### Big builds
 
 The mansion (81,985 blocks), the survival base dome (844,297) and the tower (337,464) are converted
-fixtures. The mansion is built live in creative (December 23). The tower comes out complete in the simulator and its first live pass is done; the dome without its hill comes out complete in the simulator too. The tower is 273 tall, so its origin goes at y 47 or lower.
+fixtures. The mansion is built live in creative (December 23). The tower and the dome without its hill are built live too (December 23 and 24, [numbers](CREATIVE_BUILDING.md#proven-live)). The tower is 273 tall, so its origin goes at y 47 or lower.
 In order:
 
 1. ~~Water and lava sources, and waterlogged blocks~~: done December 23
@@ -47,7 +47,7 @@ In order:
    ([#104](https://github.com/marcmontecalvo/mcb/issues/104)). All three start a job in 512 MB.
 4. The runs, creative with up to ten bodies (the mansion is done: ten bodies, 19:13, every block right) and survival with the materials carried in: [#105](https://github.com/marcmontecalvo/mcb/issues/105).
    The dome is built without its hill (Marc, December 23: the base is the goal, plain terrain is not worth the time):
-   `dome-base-only.build.json`, 206,321 blocks, origin 14 below the top ground block, on ground at least 15 deep.
+   `dome-base-only.build.json`, 206,310 blocks, origin 14 below the top ground block, on ground at least 15 deep.
    `dome-base.build.json` still has the hill, for matching or for building it too.
 5. Then what makes them come out as drawn: ~~container contents, signs, banners, books and pots~~, done December 23
    ([#106](https://github.com/marcmontecalvo/mcb/issues/106)); ~~portals, fire and candles
@@ -55,6 +55,17 @@ In order:
    ([#108](https://github.com/marcmontecalvo/mcb/issues/108))~~, done December 23; ~~frames, stands, paintings and carts~~, done December 23
    ([#109](https://github.com/marcmontecalvo/mcb/issues/109)); animals and golems
    [#110](https://github.com/marcmontecalvo/mcb/issues/110).
+
+What the live dome left open:
+
+- **An armor stand that has shifted gets a second one.** Stands stood a quarter block off their cell's middle; four too many were put up over
+  five passes, and one fell to where two bricks belong. Find what shifts them, and count a stand that is near its place.
+- **A lever that starts a water machine** let water run over about 100 blocks of concrete powder for a minute, until the other levers were set. The
+  retry at the end put them back.
+- **Two shafts side by side**: a body plans its way through another's open shaft, the other closes it, and the first gives its cells up as
+  `unreachable`. One in twelve runs of the jungle tree with two bodies (`-Dbench.box=128,49,44,160,95,72`), and one full simulator run (206,168 of 206,169).
+- **Hanging blocks in the simulator** fall only when a creative body takes their support. In survival `TendSimTest.cropsGrowWithBoneMeal` fails
+  with it: plants fall when the soil is worked.
 
 ### Redstone
 
