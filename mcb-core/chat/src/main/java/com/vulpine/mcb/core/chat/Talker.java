@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.chat;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.chat.ChatDesk.Channel;
 import java.util.ArrayDeque;
@@ -26,7 +27,8 @@ final class Talker {
 
     private record Heard(String speaker, String text, Channel channel) {}
 
-    private record Exchange(String said, String replied) {}
+    /** A question and all that followed it: the tools called, their results and the reply. */
+    private record Exchange(List<JsonElement> messages) {}
 
     private sealed interface Item permits News, Question {}
 
@@ -221,6 +223,8 @@ final class Talker {
         private final boolean trusted;
         private final JsonArray offered;
         private final JsonArray messages = new JsonArray();
+        /** Where this question starts in {@link #messages}, after the earlier ones. */
+        private final int asking;
         private final Map<String, Object> entry;
         private final List<Map<String, Object>> toolLog = new ArrayList<>();
         private final Deque<ModelReply.Call> calls = new ArrayDeque<>();
@@ -241,9 +245,9 @@ final class Talker {
             entry.put("authorized", trusted);
             messages.add(message("system", system()));
             for (var past : history.getOrDefault(question.who.label(), new ArrayDeque<>())) {
-                messages.add(message("user", past.said));
-                messages.add(message("assistant", past.replied));
+                past.messages.forEach(messages::add);
             }
+            asking = messages.size();
             messages.add(message("user", question.text));
         }
 
@@ -362,7 +366,8 @@ final class Talker {
 
         private void finish(String reply) {
             var past = history.computeIfAbsent(question.who.label(), key -> new ArrayDeque<>());
-            past.addLast(new Exchange(question.text, reply));
+            messages.add(message("assistant", reply));
+            past.addLast(new Exchange(List.copyOf(messages.asList().subList(asking, messages.size()))));
             while (past.size() > bot.history()) past.removeFirst();
             say(reply);
         }

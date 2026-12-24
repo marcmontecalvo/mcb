@@ -86,9 +86,9 @@ step-by-step procedures for live runs, qualification and log queries.
 ## Chat models
 
 `config/backends.json` lists the models that in-game chat can use; a bot picks one by name with
-`roles.talker` in its `bot.json` ([docs/COMPANION.md](docs/COMPANION.md), Chat). `ATOM_API_KEY`, for the
-private-LAN Atom route, belongs in the ignored `.env` (see `.env.example`) and is loaded explicitly
-with `uv run --env-file .env --locked ...`.
+`roles.talker` in its `bot.json` ([docs/COMPANION.md](docs/COMPANION.md), Chat). The two listed need no key. A model that does names an
+environment variable in `key_env`; its value belongs in the ignored `.env` (see `.env.example`) and is
+loaded explicitly with `uv run --env-file .env --locked ...`.
 
 ## History
 
