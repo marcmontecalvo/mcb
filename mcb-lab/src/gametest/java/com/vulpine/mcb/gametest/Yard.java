@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.stream.Collectors;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
@@ -92,11 +93,25 @@ final class Yard implements WorldView, DropView {
         List<Cell> order = new ArrayList<>(template.blocks());
         order.sort(Comparator.comparingInt(Cell::y).thenComparing(c -> facts.of(BlockState.name(cells.get(c))).needsSupport() != null));
         for (Cell c : order) put(c, cells.get(c));
-        template.data().forEach((c, data) -> {
-            Container into = (Container) game.getLevel().getBlockEntity(game.absolutePos(pos(c)));
-            for (SlotItem slot : data.slots()) {
-                into.setItem(slot.slot(), new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(slot.key())), slot.count()));
-            }
-        });
+        template.data().forEach((c, data) -> fill(c, data.slots()));
+    }
+
+    private Container container(Cell c) {
+        return (Container) game.getLevel().getBlockEntity(game.absolutePos(pos(c)));
+    }
+
+    void fill(Cell c, List<SlotItem> slots) {
+        for (SlotItem slot : slots) {
+            container(c).setItem(slot.slot(), new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(slot.key())), slot.count()));
+        }
+    }
+
+    /** What is in it, by item. */
+    Map<String, Integer> inside(Cell c) {
+        Map<String, Integer> out = new TreeMap<>();
+        for (ItemStack stack : container(c)) {
+            if (!stack.isEmpty()) out.merge(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.getCount(), Integer::sum);
+        }
+        return out;
     }
 }

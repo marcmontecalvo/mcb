@@ -5,7 +5,6 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobStatus;
-import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.job.WalkThenAct;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.DropView;
@@ -14,13 +13,14 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 
 /**
  * Kind {@code try_device}: {@code {device, origin: [x, y, z], rotation?: 0|90|180|270, mirror?: false}}. Tries a device that was built
- * there, as a player does: the first body goes to its switch, uses it and looks what happens ({@link Trial}). DONE when
+ * there, as a player does: the first body goes to its switch, uses it (or fills its chest) and looks what happens ({@link Trial}). DONE when
  * everything does what the drawing says; FAILED {@code does_not_work} with what was seen instead, or with the body's own
  * reason when it cannot get to the switch.
  */
@@ -36,7 +36,7 @@ public final class TryDeviceJob implements Job {
     private final Set<Cell> clear = new LinkedHashSet<>();
     private final List<Body> bodies = new ArrayList<>();
     private boolean suspended;
-    private Task task;
+    private WalkThenAct task;
     private int failures;
     private JobStatus status = JobStatus.RUNNING;
     private String reason = "", detail = "";
@@ -104,11 +104,11 @@ public final class TryDeviceJob implements Job {
             end(JobStatus.FAILED, "no_bodies", "nobody is left to try it");
             return;
         }
-        Cell use = trial.turn();
-        if (use != null && !suspended) {
+        Trial.Turn turn = trial.turn();
+        if (turn != null && !suspended) {
             // taken away right after its click, a body must not click a second time
-            if (task == null && trial.moved()) trial.used();
-            else use(use, tick);
+            if (task == null && trial.moved()) trial.done(Map.of());
+            else act(turn, tick);
         }
         if (status.terminal()) return;
         trial.tick();
@@ -116,19 +116,27 @@ public final class TryDeviceJob implements Job {
         else if (trial.over()) end(JobStatus.FAILED, "does_not_work", trial.why());
     }
 
-    private void use(Cell cell, long tick) {
-        if (task == null) task = new WalkThenAct(bodies.getFirst(), Goal.reachToUse(cell, clear), b -> b.useBlock(cell, null));
+    private void act(Trial.Turn turn, long tick) {
+        Cell cell = turn.cell();
+        if (task == null) {
+            task = new WalkThenAct(bodies.getFirst(), Goal.reachToUse(cell, clear), b -> switch (turn.act()) {
+                case USE -> b.useBlock(cell, null);
+                case PUT -> b.fill(cell, turn.slots());
+                case LOOK -> b.container(cell, Body.ContainerOp.PEEK, Map.of());
+            });
+        }
         switch (task.tick(tick)) {
             case RUNNING -> { }
             case DONE -> {
+                Map<String, Integer> inside = task.act().items();
                 task = null;
                 failures = 0;
-                trial.used();
+                trial.done(inside);
             }
             case FAILED -> {
                 String why = task.reason();
                 task = null;
-                if (++failures >= TRIES) end(JobStatus.FAILED, why, "cannot use the switch at " + cell.text());
+                if (++failures >= TRIES) end(JobStatus.FAILED, why, "cannot " + turn.act().name().toLowerCase(Locale.ROOT) + " at " + cell.text());
             }
         }
     }
@@ -146,7 +154,7 @@ public final class TryDeviceJob implements Job {
     public Map<String, Object> snapshot() {
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("device", device.id());
-        out.put("stage", status.terminal() ? "ended" : trial.turn() != null ? "to_switch" : "watching");
+        out.put("stage", status.terminal() ? "ended" : trial.turn() != null ? "doing" : "watching");
         out.put("detail", status.terminal() ? detail : trial.now());
         out.put("reason", reason);
         out.put("done", trial.report().size());

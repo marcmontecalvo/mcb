@@ -16,6 +16,7 @@ import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.function.Function;
 
 /**
@@ -32,11 +33,14 @@ public record Device(String id, String title, String about, Cell size, List<Stri
     private static final char AIR = '.', AS_IS = ' ';
 
     /**
-     * One thing to try: use {@code use} (null: only watch), then see for {@code ticks} what the parts do.
+     * One thing to try: use {@code use} or fill {@code put}'s slots (both null: only watch), then see for {@code ticks} what the parts do.
      *
      * @param settle ticks after the use in which a part may still show the old value
      */
-    public record Step(String say, String use, int settle, int ticks, List<Expect> expect) {}
+    public record Step(String say, String use, Put put, int settle, int ticks, List<Expect> expect) {}
+
+    /** What to put into a part's slots. */
+    public record Put(String part, List<SlotItem> slots) {}
 
     /**
      * What one part should show in a step. {@code shows} is a property of its block, or null for the block itself.
@@ -46,8 +50,9 @@ public record Device(String id, String title, String about, Cell size, List<Stri
      * @param turns  how often the value changes
      * @param every  the ticks from one change to the next
      * @param drops  an item thrown out near the part, {@code count} times in all
+     * @param holds  all that is in the part at the end, by item
      */
-    public record Expect(String part, String shows, String stays, String ends, Range turns, Range every, String drops, Range count) {}
+    public record Expect(String part, String shows, String stays, String ends, Range turns, Range every, String drops, Range count, Map<String, Integer> holds) {}
 
     public record Range(int low, int high) {
         boolean has(int n) {
@@ -89,11 +94,7 @@ public record Device(String id, String title, String about, Cell size, List<Stri
         if (file.has("holds")) {
             for (var part : file.getAsJsonObject("holds").entrySet()) {
                 known(parts, id, part.getKey());
-                List<SlotItem> slots = new ArrayList<>();
-                for (JsonElement e : part.getValue().getAsJsonArray()) {
-                    slots.add(new SlotItem(slots.size(), e.getAsJsonObject().get("item").getAsString(), e.getAsJsonObject().get("count").getAsInt()));
-                }
-                holds.put(part.getKey(), slots);
+                holds.put(part.getKey(), slots(part.getValue().getAsJsonArray()));
             }
         }
         List<Step> trial = new ArrayList<>();
@@ -104,16 +105,23 @@ public record Device(String id, String title, String about, Cell size, List<Stri
     private static Step step(String id, JsonObject row, Map<String, Cell> parts) {
         String use = text(row, "use");
         if (use != null) known(parts, id, use);
+        Put put = null;
+        if (row.has("put")) {
+            require(use == null && row.getAsJsonObject("put").size() == 1, id, "a step does one thing: " + row.get("say"));
+            var into = row.getAsJsonObject("put").entrySet().iterator().next();
+            known(parts, id, into.getKey());
+            put = new Put(into.getKey(), slots(into.getValue().getAsJsonArray()));
+        }
         List<Expect> expect = new ArrayList<>();
         for (JsonElement e : row.getAsJsonArray("expect")) {
             JsonObject o = e.getAsJsonObject();
             known(parts, id, text(o, "part"));
             Expect one = new Expect(text(o, "part"), text(o, "shows"), text(o, "stays"), text(o, "ends"), range(o, "turns"), range(o, "every"),
-                    text(o, "drops"), range(o, "count"));
-            require(one.stays != null || one.ends != null || one.turns != null || one.drops != null && one.count != null, id, "nothing expected of " + one.part);
+                    text(o, "drops"), range(o, "count"), holds(o));
+            require(one.stays != null || one.ends != null || one.turns != null || one.holds != null || one.drops != null && one.count != null, id, "nothing expected of " + one.part);
             expect.add(one);
         }
-        return new Step(row.get("say").getAsString(), use, row.has("settle") ? row.get("settle").getAsInt() : 0, row.get("ticks").getAsInt(), expect);
+        return new Step(row.get("say").getAsString(), use, put, row.has("settle") ? row.get("settle").getAsInt() : 0, row.get("ticks").getAsInt(), expect);
     }
 
     /** Where its parts are when it stands at {@code origin}, turned and mirrored as its {@link #build} would be. */
@@ -153,6 +161,20 @@ public record Device(String id, String title, String about, Cell size, List<Stri
         out.put("blocks", Base64.getEncoder().encodeToString(blocks.array()));
         out.put("items", items);
         out.put("data", data);
+        return out;
+    }
+
+    /** One slot after the other, from the first. */
+    private static List<SlotItem> slots(JsonArray rows) {
+        List<SlotItem> out = new ArrayList<>();
+        for (JsonElement e : rows) out.add(new SlotItem(out.size(), e.getAsJsonObject().get("item").getAsString(), e.getAsJsonObject().get("count").getAsInt()));
+        return out;
+    }
+
+    private static Map<String, Integer> holds(JsonObject row) {
+        if (!row.has("holds")) return null;
+        Map<String, Integer> out = new TreeMap<>();
+        row.getAsJsonObject("holds").entrySet().forEach(e -> out.put(e.getKey(), e.getValue().getAsInt()));
         return out;
     }
 

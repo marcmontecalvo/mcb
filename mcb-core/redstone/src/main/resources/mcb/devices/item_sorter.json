@@ -1,0 +1,39 @@
+{
+  "title": "Item sorter",
+  "about": "Iron ingots from the top chest end up in the bottom one, everything else in the one at the side. The middle hopper is so full of ingots and place holders that only ingots fit; one too many of them makes the comparator strong enough to unlock the hopper below, which takes it out again. That one locks again before it has let go of the last ingot, so it holds one from the start.",
+  "key": {
+    "#": "minecraft:smooth_stone",
+    "S": "minecraft:chest[facing=west,type=single,waterlogged=false]",
+    "G": "minecraft:hopper[enabled=true,facing=down]",
+    "F": "minecraft:hopper[enabled=true,facing=east]",
+    "T": "minecraft:hopper[enabled=true,facing=south]",
+    "C": "minecraft:comparator[facing=west,mode=compare,powered=false]",
+    "*": "minecraft:redstone_wire",
+    "r": "minecraft:repeater[delay=1,facing=east,locked=false,powered=false]",
+    "t": "minecraft:redstone_wall_torch[facing=west,lit=true]"
+  },
+  "layers": [
+    ["#####", "#####", "#####"],
+    [".....", "St#r#", "#...."],
+    [".....", "G###*", "#...."],
+    [".....", "FC**.", "#...."],
+    [".....", "T....", "S...."],
+    [".....", "S....", "....."]
+  ],
+  "parts": {"input": [0, 5, 1], "ingots": [0, 1, 1], "rest": [0, 4, 2], "filter": [0, 3, 1], "lock": [0, 2, 1]},
+  "holds": {"filter": [
+    {"item": "minecraft:iron_ingot", "count": 41}, {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1},
+    {"item": "minecraft:dead_bush", "count": 1}, {"item": "minecraft:dead_bush", "count": 1}],
+    "lock": [{"item": "minecraft:iron_ingot", "count": 1}]},
+  "trial": [
+    {"say": "empty, it keeps still", "ticks": 40, "expect": [{"part": "ingots", "holds": {}}, {"part": "rest", "holds": {}}]},
+    {"say": "a mixed load is sorted", "put": {"input": [
+        {"item": "minecraft:iron_ingot", "count": 12}, {"item": "minecraft:cobblestone", "count": 20},
+        {"item": "minecraft:iron_ingot", "count": 5}, {"item": "minecraft:dirt", "count": 7}]}, "ticks": 480,
+      "expect": [{"part": "ingots", "holds": {"minecraft:iron_ingot": 17}}, {"part": "rest", "holds": {"minecraft:cobblestone": 20, "minecraft:dirt": 7}},
+        {"part": "input", "holds": {}}]},
+    {"say": "and so is a second one", "put": {"input": [{"item": "minecraft:sand", "count": 9}, {"item": "minecraft:iron_ingot", "count": 8}]}, "ticks": 240,
+      "expect": [{"part": "ingots", "holds": {"minecraft:iron_ingot": 25}},
+        {"part": "rest", "holds": {"minecraft:cobblestone": 20, "minecraft:dirt": 7, "minecraft:sand": 9}}, {"part": "input", "holds": {}}]}
+  ]
+}

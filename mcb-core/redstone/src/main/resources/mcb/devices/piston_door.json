@@ -1,8 +1,9 @@
 {
   "title": "Piston door, two by two",
-  "about": "The lever shuts and opens a doorway two wide and two high. It powers the block it hangs on, that the dust on top, and the dust the blocks over the upper pistons; the lower ones take their power from there too, as a piston also reacts to what would power the cell above it.",
+  "about": "The lever shuts and opens a doorway two wide and two high. It powers the block it hangs on, that the dust on top, and the dust the block over each upper piston; the lower one takes its power from there too, as a piston also reacts to what would power the cell above it, and hears of it when the upper one moves. The glass is no decoration: it carries the dust but takes no power, or an upper piston would now and then see a neighbour's power last and stay out.",
   "key": {
     "#": "minecraft:smooth_stone",
+    "g": "minecraft:glass",
     "@": "minecraft:polished_andesite",
     "e": "minecraft:sticky_piston[extended=false,facing=east]",
     "w": "minecraft:sticky_piston[extended=false,facing=west]",
@@ -13,10 +14,10 @@
     ["########", "########", "########"],
     ["........", "#e@..@w#", "........"],
     ["........", "#e@..@w#", "........"],
-    ["L.......", "########", "........"],
-    ["........", "********", "........"]
+    ["...L....", "##g#gg##", "........"],
+    ["........", ".******.", "........"]
   ],
-  "parts": {"switch": [0, 3, 0], "lower_left": [3, 1, 1], "lower_right": [4, 1, 1], "upper_left": [3, 2, 1], "upper_right": [4, 2, 1]},
+  "parts": {"switch": [3, 3, 0], "lower_left": [3, 1, 1], "lower_right": [4, 1, 1], "upper_left": [3, 2, 1], "upper_right": [4, 2, 1]},
   "trial": [
     {"say": "off, it stands open", "ticks": 40, "expect": [
       {"part": "lower_left", "stays": "minecraft:air"}, {"part": "lower_right", "stays": "minecraft:air"},

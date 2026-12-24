@@ -62,7 +62,8 @@ class DevicesTest {
     void aWrongDrawingSaysWhatIsWrong() {
         assertThrows(IllegalArgumentException.class, () -> Devices.get("perpetual_motion"));
         for (String[] wrong : new String[][] {{"\"L \"", "\"Q \""}, {"\"L \"", "\"L\""}, {"[0, 1, 0]", "[0, 9, 0]"},
-                {"\"use\": \"switch\"", "\"use\": \"knob\""}, {"\"part\": \"switch\"", "\"part\": \"knob\""}, {", \"ends\": \"true\"", ""}}) {
+                {"\"use\": \"switch\"", "\"use\": \"knob\""}, {"\"part\": \"switch\"", "\"part\": \"knob\""}, {", \"ends\": \"true\"", ""},
+                {"\"ticks\"", "\"put\": {\"switch\": []}, \"ticks\""}}) {
             assertThrows(IllegalArgumentException.class, () -> Device.parse("small", SMALL.replace(wrong[0], wrong[1])), wrong[1]);
         }
     }
