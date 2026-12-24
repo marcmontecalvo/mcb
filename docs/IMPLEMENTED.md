@@ -1774,3 +1774,10 @@ Every Python item left was compared with the Java; what had a Java twin or no us
 - **Tests.** `OreHeightsTest`, `OreDepthTest`, `NavigatorPartialRouteTest`, `NavigatorStalePlanTest`; live cases `diamond_deep` and `redstone_deep` of
   `scripts/check-gather-job.py`. They are in the battery.
 - **Known limits.** Overworld only. No torches are placed. A climb takes about 5 seconds a block.
+
+## A cornered bot does not stand there (December 24, #147)
+
+A bot with no weapon that cannot get away from a monster fights it with the tool in its hand, and goes on with its job when neither can
+reach the other ([rules](COMPANION.md#self-defence)). Live in `results/companion/20261224T031837547896Z`, by
+`scripts/check-companion-jobs.py --only cornered cornered_apart`: in a stone dead end, and with iron bars between the two, the bot
+killed the cave spider with its pickaxe and finished its walk both times. Not seen live: the last stand at the health floor.

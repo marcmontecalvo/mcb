@@ -120,7 +120,8 @@ wins:
 The bot walks away calmly from a single mob by day that is not pressing it. Otherwise it runs the
 `escape` operation, which sprint-jumps and steers every tick away from every hostile around it, including
 ones that appear on the way. It ends `clear` after 20 ticks with nothing within 16 blocks, or `cornered`, or
-`timeout`.
+`timeout`. In a dead end the only safe step is the one towards the mob, so a body that has not got 2 blocks from where it
+was in 40 ticks counts as cornered too. What the bot does then is in [COMPANION.md](COMPANION.md#self-defence).
 
 **Water over its head.** A fight steers the body itself, so the runtime's own tread-water hold stands down while it runs.
 The fight therefore keeps the body afloat (`FightSwim`): in water it cannot stand in with its head out it holds jump through

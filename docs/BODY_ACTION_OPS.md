@@ -265,7 +265,7 @@ on any step up. In the air it holds the heading. It ends `done` when no hostile 
 for 20 ticks (`end: "clear"`) or after `max_ticks` (`end: "timeout"`).
 `_done`: `{"end", "ticks", "jumps", "distance", "nearest", "health"}`, and `pushes` and `push_log` as in `fight`
 (a lit creeper it cannot outrun gets a wind charge). `_failed`: `cornered` (no safe
-heading for 20 ticks; Python then walks away by route), `bad_request`, `busy`, `cancelled:<why>`.
+heading for 20 ticks, or less than 2 blocks covered in 40; `Defender` then walks away by route), `bad_request`, `busy`, `cancelled:<why>`.
 The observation (`/state`) also carries `time_of_day` (day time modulo 24000).
 
 ### `trial` (operator only: never an intent or MCP tool)
