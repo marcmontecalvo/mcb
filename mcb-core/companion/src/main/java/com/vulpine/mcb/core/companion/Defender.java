@@ -42,7 +42,8 @@ import java.util.Set;
  * use that ends well is the step. Else it does the action's own work (fight, flee, regroup, shelter, arm, burrow, rest).
  * What a defence learns outlasts a step and is dropped by {@link #forgetDefence} when the defence is over: the chests
  * found empty and the spot where a burrow failed. A foe the body found no walk to stays out of reach for
- * {@link #OUT_OF_REACH_TICKS}. Time is in ticks.
+ * {@link #OUT_OF_REACH_TICKS}. A threat that a walk or a run got no farther from is remembered ({@link #flight}), so the
+ * guard tries something else. Time is in ticks.
  */
 public final class Defender {
     /** How a fight gives up on its own; the guard decides again after. */
@@ -53,6 +54,12 @@ public final class Defender {
     public static final long OUT_OF_REACH_TICKS = 600;
     /** A foe is remembered as fought for this long after a fight it was part of began (30 s). */
     public static final long FOUGHT_TICKS = 600;
+    /** A threat the body could not get away from is not run from again here for this long (30 s). */
+    public static final long CORNERED_TICKS = 600;
+    /** A body this far from where it was cornered stands on new ground, with new ways out. */
+    public static final double CORNER_SIZE = 4.0;
+    /** Getting away gains at least this many blocks on the threat. */
+    public static final double MIN_GAIN = 2.0;
     /** A step that did little lets this many ticks pass, so the mob comes. */
     public static final int DEFEND_WAIT_TICKS = 10;
     public static final int FLEE_DISTANCE = 12;
@@ -93,6 +100,12 @@ public final class Defender {
     private final Medic medic;
     private final Map<String, Long> outOfReach = new LinkedHashMap<>();
     private final Map<String, Long> fought = new LinkedHashMap<>();
+    /** Where a threat was not got away from, and the most health the body has had since. */
+    private record Corner(Point at, double health, long until) {
+    }
+
+    private final Map<String, Corner> walkedInVain = new LinkedHashMap<>();
+    private final Map<String, Corner> ranInVain = new LinkedHashMap<>();
     private final Set<Cell> spentChests = new LinkedHashSet<>();
     private Cell burrowFailed;
     private String dressedFor;
@@ -134,6 +147,43 @@ public final class Defender {
     public Set<String> foughtFoes(long now) {
         fought.values().removeIf(expiry -> expiry <= now);
         return Set.copyOf(fought.keySet());
+    }
+
+    /**
+     * What getting away has not worked on where the body stands. It outlasts the defence, or the next one would run from the
+     * same mob again. It ends with time, on new ground, and when the body is hurt: a mob thought out of reach then is not.
+     */
+    public Guard.Flight flight(long now) {
+        prune(walkedInVain, now);
+        prune(ranInVain, now);
+        return walkedInVain.isEmpty() && ranInVain.isEmpty() ? Guard.Flight.NONE
+                : new Guard.Flight(walkedInVain.keySet(), ranInVain.keySet());
+    }
+
+    private void prune(Map<String, Corner> corners, long now) {
+        if (corners.isEmpty()) return;
+        Point me = here();
+        double health = body.vitals().health();
+        corners.entrySet().removeIf(e -> {
+            Corner c = e.getValue();
+            boolean hurt = health < c.health();
+            if (hurt) outOfReach.remove(e.getKey());
+            return hurt || c.until() <= now || c.at().dist(me) > CORNER_SIZE;
+        });
+        corners.replaceAll((uuid, c) -> new Corner(c.at(), health, c.until()));
+    }
+
+    /** Notes in {@code corners} each threat of this step that is still about and no farther off than when the step began. */
+    private void judge(Map<String, Corner> corners, long now) {
+        Point me = here();
+        for (Entity e : around.seen()) {
+            for (Guard.Threat t : action.threats()) {
+                if (!t.uuid().equals(e.uuid())) continue;
+                if (new Point(e.x(), e.y(), e.z()).dist(me) >= t.distance() + MIN_GAIN) continue;
+                corners.put(t.uuid(), new Corner(me, body.vitals().health(), now + CORNERED_TICKS));
+                outcome.put("no_gain", true);
+            }
+        }
     }
 
     /** The chests found empty or out of reach in this defence. */
@@ -313,14 +363,20 @@ public final class Defender {
                     String reason = recordEscape(pending);
                     boolean ok = Boolean.TRUE.equals(outcome.get("ok"));
                     pending = null;
-                    if (ok || !"cornered".equals(reason)) return finish();
+                    if (ok || !"cornered".equals(reason)) {
+                        if (!"clear".equals(outcome.get("end"))) judge(ranInVain, now);
+                        return finish();
+                    }
                     flee(now); // the route planner sees past what the escape scan could not
                 }
                 case FLEE -> {
                     if (!pending.status().terminal()) return null;
                     boolean arrived = pending.status() == Action.Status.DONE;
                     pending = null;
-                    if (arrived) return finish();
+                    if (arrived) {
+                        judge(fledInVain(), now);
+                        return finish();
+                    }
                     turn++;
                     nextTurn(now);
                 }
@@ -329,6 +385,7 @@ public final class Defender {
                     boolean arrived = pending.status() == Action.Status.DONE;
                     pending = null;
                     if (arrived) return finish();
+                    judge(walkedInVain, now);
                     rest(now);
                 }
                 case ARM_WALK -> {
@@ -452,7 +509,8 @@ public final class Defender {
     private void startFight(long now) {
         if (action.tactic() == null) throw new IllegalStateException("a fight needs a tactic: " + action);
         DefensePolicy policy = around.policy();
-        int floor = medic.fightFloor(foes(), (int) policy.floorHealth());
+        // at the floor the guard fights only when cornered: there is nothing to break off to
+        int floor = body.vitals().health() <= policy.floorHealth() ? 0 : medic.fightFloor(foes(), (int) policy.floorHealth());
         int radius = Guard.fightRadius(action.threats(), policy);
         Cell anchor = action.anchor() == null ? null : cell(action.anchor());
         int leash = action.leash() == null ? FightOrder.DEFAULT_LEASH : (int) action.leash().doubleValue();
@@ -480,6 +538,8 @@ public final class Defender {
         }
         FightReport report = recordFight(done);
         pending = null;
+        // a fight begun in a corner is fought on: it moved the body and cost it health, and neither is a way out
+        ranInVain.replaceAll((uuid, c) -> new Corner(here(), body.vitals().health(), now + CORNERED_TICKS));
         if (!ok && FIGHT_ENDS.contains(reason)) {
             // no walk to it (a ledge): from range only, for a while
             if (reason.equals("unreachable") && action.target() != null) outOfReach.put(action.target(), now + OUT_OF_REACH_TICKS);
@@ -548,6 +608,7 @@ public final class Defender {
             turn++;
         }
         pending = null;
+        judge(fledInVain(), now);
         // cornered and hurt: a hole started late still beats standing in the open
         if (action.kind() == GuardAction.Kind.ESCAPE && canBurrow()
                 && body.vitals().health() <= around.policy().floorHealth()) {
@@ -555,6 +616,11 @@ public final class Defender {
             return;
         }
         pause(now, DEFEND_WAIT_TICKS);
+    }
+
+    /** Where a flight on foot that failed is noted: a sprint's own, or a calm walk's. */
+    private Map<String, Corner> fledInVain() {
+        return action.kind() == GuardAction.Kind.ESCAPE ? ranInVain : walkedInVain;
     }
 
     private void regroup(long now) {
@@ -584,6 +650,7 @@ public final class Defender {
         stage = Stage.WALK;
         if (pending.status() == Action.Status.FAILED) {
             pending = null;
+            judge(walkedInVain, now);
             rest(now);
         }
     }
@@ -621,6 +688,11 @@ public final class Defender {
         plan = planned.plan();
         task = Burrow.digIn(body, plan);
         stage = Stage.DIG_IN;
+    }
+
+    private Point here() {
+        Pose pose = body.pose();
+        return new Point(pose.x(), pose.y(), pose.z());
     }
 
     private Cell feet() {

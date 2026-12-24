@@ -17,7 +17,7 @@ import java.util.function.Function;
  * charge (WindPusher). Unlike a walk away (a route to one spot), it
  * steers each tick: the safe heading with the least hostile pressure (EscapeLogic).
  * Ends done ("clear" or "timeout" in the result), or fails "cornered" when no heading is
- * safe for CORNERED_TICKS. Docs: docs/COMBAT.md, "Escaping".
+ * safe for CORNERED_TICKS or the body gets nowhere (EscapeLogic.Headway). Docs: docs/COMBAT.md, "Escaping".
  */
 final class EscapeTask implements BodyEntity.Task {
     /** A jump clears about 1.25 blocks above the 1.8-block body. */
@@ -31,6 +31,7 @@ final class EscapeTask implements BodyEntity.Task {
     private final Function<ServerPlayer, RouteGeometry.Reader> reader;
     private final double startX, startZ;
     private int ticks, clearTicks, corneredTicks, jumps, heading = -1;
+    private final EscapeLogic.Headway headway = new EscapeLogic.Headway();
     private double nearest = Double.POSITIVE_INFINITY;
     private String end = "clear";
     /** Set by step for controls. */
@@ -106,7 +107,8 @@ final class EscapeTask implements BodyEntity.Task {
             nearest = Math.min(nearest, d);
         }
         clearTicks = nearest > params.clear() ? clearTicks + 1 : 0;
-        String over = EscapeLogic.end(ticks, params.maxTicks(), clearTicks, corneredTicks);
+        boolean stalled = headway.stalled(player.getX(), player.getZ(), ticks);
+        String over = EscapeLogic.end(ticks, params.maxTicks(), clearTicks, stalled ? EscapeLogic.CORNERED_TICKS : corneredTicks);
         if (over != null) {
             forward = false;
             if (over.equals("cornered")) return over;

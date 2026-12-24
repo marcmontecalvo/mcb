@@ -87,6 +87,7 @@ class GuardTest {
         Set<String> outOfReach = Set.of();
         Set<String> fought = Set.of();
         Set<String> helpless = Set.of();
+        Guard.Flight flight = Guard.Flight.NONE;
         boolean loyal;
         Scene scene = Scene.NONE;
         Glides.Setup glide = Glides.Setup.NONE;
@@ -108,10 +109,12 @@ class GuardTest {
         Sit fought(String... v) { fought = Set.of(v); return this; }
         Sit loyal(boolean v) { loyal = v; return this; }
         Sit helpless(String... v) { helpless = Set.of(v); return this; }
+        Sit walked(String... v) { flight = new Guard.Flight(Set.of(v), flight.run()); return this; }
+        Sit ran(String... v) { flight = new Guard.Flight(flight.walk(), Set.of(v)); return this; }
 
         Situation build() {
             return new Situation(new Vitals(health, 20, 20, 5), HERE, seen, inventory, "MCBot", base, weapons, canBurrow, night,
-                    canHeal, outOfReach, loyal, scene, glide, fought, ward, helpless);
+                    canHeal, outOfReach, loyal, scene, glide, fought, ward, helpless, flight);
         }
 
         GuardAction decide() {
@@ -779,5 +782,98 @@ class GuardTest {
         GuardAction action = sit().seen(mob("ravager")).inventory(armed).decide();
         assertEquals(Kind.FIGHT, action.kind());
         assertEquals(Style.MELEE, action.tactic().style());
+    }
+
+    // --- cornered: running got no farther from it (issue 147, live run 20261224T000124577636Z)
+
+    private static Sighting spider() {
+        return mob("cave_spider", 5.0, "s");
+    }
+
+    @Test
+    void anUnarmedBotRunsOnceAndThenFightsWithTheToolItHolds() {
+        Sit day = sit().night(false).seen(spider()).inventory(kit("iron_pickaxe", "diamond"));
+        assertEquals(Kind.ESCAPE, day.decide().kind());
+        GuardAction a = day.ran("s").decide();
+        assertEquals(Kind.FIGHT, a.kind());
+        assertEquals("s", a.target());
+        assertEquals(M + "iron_pickaxe", a.item());
+        assertEquals(Style.MELEE, a.tactic().style());
+        assertEquals("cornered by a cave spider: fighting it with the iron pickaxe", a.reason());
+    }
+
+    @Test
+    void withNoToolAtAllItUsesItsHands() {
+        GuardAction a = sit().night(false).seen(spider()).ran("s").decide();
+        assertEquals(Kind.FIGHT, a.kind());
+        assertNull(a.item());
+        assertEquals("cornered by a cave spider: fighting it with bare hands", a.reason());
+    }
+
+    @Test
+    void aNewMobIsRunFromEvenWhenAnotherCorneredTheBot() {
+        assertEquals(Kind.ESCAPE, sit().night(false).seen(mobAt(3.5, "new"), spider()).ran("s").decide().kind());
+    }
+
+    @Test
+    void atNightAHoleComesBeforeTheFight() {
+        assertEquals(Kind.BURROW, sit().seen(spider()).ran("s").decide().kind());
+        assertEquals(Kind.FIGHT, sit().canBurrow(false).seen(spider()).ran("s").decide().kind());
+    }
+
+    @Test
+    void whatNeitherReachesTheOtherIsLeftBeAndTheJobGoesOn() {
+        assertEquals(Kind.NONE, sit().night(false).seen(spider()).ran("s").outOfReach("s").decide().kind());
+        // a sword that found no way to it is no better off
+        assertEquals(Kind.NONE, sit().night(false).inventory(kit("iron_sword")).seen(spider()).ran("s").outOfReach("s").decide().kind());
+        // another mob still counts
+        assertEquals("z", sit().night(false).inventory(kit("iron_sword")).seen(spider(), mobAt(8.5, "z")).ran("s").outOfReach("s").decide().target());
+    }
+
+    @Test
+    void aMobNeverEngagedThatCannotBeRunFromIsLeftBe() {
+        assertEquals(Kind.ESCAPE, sit().seen(mob("guardian", 8.5, "g")).decide().kind());
+        assertEquals(Kind.NONE, sit().seen(mob("guardian", 8.5, "g")).ran("g").decide().kind());
+    }
+
+    @Test
+    void aHurtCorneredBotDigsInAndElseMakesItsLastStand() {
+        Sit hurt = sit().night(false).health(4).seen(spider()).inventory(kit("iron_sword"));
+        assertEquals(Kind.ESCAPE, hurt.decide().kind());  // too close to dig in
+        assertEquals(Kind.BURROW, hurt.ran("s").decide().kind());
+        GuardAction stand = hurt.canBurrow(false).decide();
+        assertEquals(Kind.FIGHT, stand.kind());
+        assertEquals(M + "iron_sword", stand.item());
+    }
+
+    @Test
+    void aWalkThatGotNowhereIsNotTriedAgain() {
+        Sighting far = mobAt(9.5, "z");
+        assertEquals(Kind.WALK_AWAY, sit().night(false).seen(far).decide().kind());
+        assertEquals(Kind.ESCAPE, sit().night(false).seen(far).walked("z").decide().kind());
+        assertEquals(Kind.REGROUP, sit().seen(far, player()).decide().kind());
+        assertEquals(Kind.ESCAPE, sit().canBurrow(false).seen(far, player()).walked("z").decide().kind());
+        assertEquals(Kind.SHELTER, sit().seen(far).base(BASE).decide().kind());
+        assertEquals(Kind.ESCAPE, sit().canBurrow(false).seen(far).base(BASE).walked("z").decide().kind());
+        assertEquals(Kind.ESCAPE, sit().canBurrow(false).health(4).seen(far).base(BASE).walked("z").decide().kind());
+    }
+
+    @Test
+    void aCornerCreeperIsHitAndBackedOffFrom() {
+        GuardAction a = sit().night(false).seen(mob("creeper", 5.0, "c")).inventory(kit("stone_shovel")).ran("c").decide();
+        assertEquals(Style.HIT_AND_BACK, a.tactic().style());
+        assertEquals(M + "stone_shovel", a.item());
+    }
+
+    @Test
+    void anEndermanIsNotLookedInTheEyesFromACorner() {
+        assertTrue(Tactics.cornered(Foe.of(M + "enderman"), kit("iron_pickaxe"), false, Scene.NONE).tactic().noGaze());
+    }
+
+    @Test
+    void theToolThatHitsHardestIsTheOneSwung() {
+        assertEquals(M + "diamond_pickaxe", Weapons.improvised(kit("wooden_shovel", "diamond_pickaxe", "stone_pickaxe")));
+        assertEquals(M + "netherite_shovel", Weapons.improvised(kit("netherite_shovel", "iron_pickaxe", "netherite_hoe")));
+        assertNull(Weapons.improvised(kit("cobblestone")));
     }
 }

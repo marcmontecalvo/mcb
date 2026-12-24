@@ -30,7 +30,7 @@ from mclab.run_launch import script_run
 RUN = uuid.uuid4().hex[:8]
 CASES = (
     "goto_place", "goto_player", "goto_unseen", "follow_walker", "follow_two", "follow_logout", "guard_player", "guard_post",
-    "follow_leaves", "stop_walk", "stop_edit", "replace", "queue",
+    "follow_leaves", "cornered", "cornered_apart", "stop_walk", "stop_edit", "replace", "queue",
 )  # fmt: skip
 WALL_S = 40  # every case ends well inside it on a healthy server
 FOLLOW = 3  # blocks behind the leader
@@ -409,6 +409,60 @@ class Check:
         self.stage("waiting", 15)
         self.husk()
         self.record("a follower leaves what is far from it", not self.killed(5), "")
+
+    def tunnel(self, *extra):
+        """The bot, a pickaxe its only arm, in the dead end of a stone tunnel with a cave spider 4.5 blocks off that never
+        moves until hit."""
+        stone = [[x, y, z] for x in range(-1, 9) for y in (0, 1) for z in (-1, 1)]
+        stone += [[x, 2, 0] for x in range(-1, 9)] + [[-1, 0, 0], [-1, 1, 0]]
+        first = self.bridges["first"]
+        kit(
+            first,
+            at=self.origin,
+            place=[{"state": "minecraft:stone", "offset": c} for c in stone]
+            + list(extra),
+        )
+        kit(first, inventory=[{"item": "minecraft:iron_pickaxe", "count": 1}])
+        kit(
+            first,
+            summon=[
+                {"entity": "minecraft:cave_spider", "offset": [5, 0, 0], "awake": False}
+            ],
+        )
+        first.ticks(5)
+
+    def defended(self) -> list:
+        """What this job's self-defence did, step by step."""
+        return [
+            {k: e["data"].get(k) for k in ("action", "end", "reason", "no_gain", "weapon", "kills", "ticks")}
+            for e in self.bridges["first"].events
+            if e["type"] == "defense_step" and e["data"].get("job") == self.job
+        ]  # fmt: skip
+
+    def cornered(self):
+        """Issue 147: it stood there for good, running on the spot."""
+        self.tunnel()
+        self.go("first", 12)
+        end, steps = self.ended(), self.defended()
+        self.record(
+            "an unarmed bot in a dead end fights its way out with its pickaxe",
+            end["status"] == "DONE" and any(s["kills"] for s in steps),
+            [end["status"], steps],
+        )
+
+    def cornered_apart(self):
+        """The spider is behind bars: neither reaches the other, and the walk is on the bot's side."""
+        bars = [{"state": "minecraft:iron_bars", "offset": [4, y, 0]} for y in (0, 1)]
+        self.tunnel(*bars)
+        self.start(
+            "goto", ["first"], target={"pos": at(self.origin, 2, 0, 0)}, radius=1
+        )
+        end, steps = self.ended(), self.defended()
+        self.record(
+            "a spider that cannot be reached does not hold the job up",
+            end["status"] == "DONE" and len(steps) > 0,
+            [end["status"], steps],
+        )
 
     def stop_walk(self):
         self.go("first", EAST)
