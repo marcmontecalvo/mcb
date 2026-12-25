@@ -484,6 +484,17 @@ class CreativeBuildJobTest {
         assertEquals(tnt, order.getLast());
     }
 
+    /** Dust on sand on the block that powers it: the power waits for the dust, and the dust for what is under it. */
+    @Test
+    void powerThatHoldsUpItsMachineDoesNotWaitForEver() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(3, 1, 0)), STONE);
+        targets.put(new Cell(0, 2, 0), "minecraft:redstone_block");
+        targets.put(new Cell(0, 3, 0), "minecraft:sand");
+        targets.put(new Cell(0, 4, 0), "minecraft:redstone_wire[east=side,north=side,power=0,south=side,west=side]");
+        targets.put(new Cell(3, 2, 0), "minecraft:tnt[unstable=false]");
+        build(800);
+    }
+
     @Test
     void tntIsNotPutWhereItWouldGoOff() {
         want(Box.of(new Cell(0, 1, 0), new Cell(3, 1, 0)), STONE);

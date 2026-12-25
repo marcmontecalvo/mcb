@@ -318,6 +318,8 @@ public final class CreativeBuildJob implements Job {
     private boolean pulsed;
     /** Since when a repeater or its lock has waited for the other with nothing else left to do. */
     private final Map<Cell, Long> latchSince = new HashMap<>();
+    /** Power and latches that nothing else could be done without, so that they do not wait any more. */
+    private final Set<Cell> freed = new HashSet<>();
     /** Repeaters that come out and go in again, for they remember the wrong signal. */
     private final Set<Cell> reset = new HashSet<>();
     private int resets;
@@ -1022,7 +1024,7 @@ public final class CreativeBuildJob implements Job {
             aside();
         } else if (basins.rising(basins.pouring(pending).filter(c -> Basins.FILLS.equals(waitsFor(c))).toList(), ticks)) {
             w.rest = ticks + REST;
-        } else if (!(latches.none() && machines.none()) && pending.cells().stream().anyMatch(c -> LATCH.equals(waitsFor(c)))) {
+        } else if (!(latches.none() && machines.none()) && quiet() && pending.cells().stream().anyMatch(c -> LATCH.equals(waitsFor(c)))) {
             w.rest = ticks + 2;
         } else if (!pending.isEmpty() && !closing) {
             closing = true;
@@ -1970,7 +1972,7 @@ public final class CreativeBuildJob implements Job {
      * with all else done it does not wait forever.
      */
     private boolean tooEarly(Cell cell) {
-        if (!latches.early(cell) && !machines.early(cell)) {
+        if (freed.contains(cell) || !latches.early(cell) && !machines.early(cell)) {
             latchSince.remove(cell);
             return false;
         }
@@ -2292,6 +2294,13 @@ public final class CreativeBuildJob implements Job {
                 }
             }
             closed = closed == null ? cell : closed;
+        }
+        List<Cell> early = pending.cells().stream().filter(cell -> LATCH.equals(waitsFor(cell))).toList();
+        if (!early.isEmpty()) {
+            // The rest of the machine may rest on it, or be reached only from it.
+            freed.addAll(early);
+            hopeless.clear();
+            return;
         }
         if (worker.focus != null) {
             giveUp(worker.focus.cell, "unreachable");

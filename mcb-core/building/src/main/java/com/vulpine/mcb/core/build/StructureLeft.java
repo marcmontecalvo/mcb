@@ -17,17 +17,18 @@ import java.util.Set;
  * be placed against until the unreachable eaves below it are in, so it waits for towers, not for this
  * job (house-large left 134 such cells holding the milestone with nothing to do, until the job read
  * "blocked"). A gated cell holds it when it touches structure work that can still happen, since that
- * work gives it its face or support.
+ * work gives it its face or support. What is held back until the rest of a machine is in ({@code held}) waits for the
+ * details, so it does not hold it either.
  */
 final class StructureLeft {
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
 
     private StructureLeft() {}
 
-    static boolean any(Plan plan, Deferrals deferrals, long tick) {
+    static boolean any(Plan plan, Deferrals deferrals, long tick, Set<Cell> held) {
         Map<Cell, PlaceCell> gated = new HashMap<>();
         for (PlaceCell c : plan.places()) {
-            if (!c.structure() || plan.givenUp().contains(c.cell()) || deferrals.stanceless(c.cell(), tick)) continue;
+            if (!c.structure() || held.contains(c.cell()) || plan.givenUp().contains(c.cell()) || deferrals.stanceless(c.cell(), tick)) continue;
             if (c.status() != PlaceStatus.GATED) return true;
             gated.put(c.cell(), c);
         }
