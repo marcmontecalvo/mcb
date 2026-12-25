@@ -425,9 +425,20 @@ def test_a_build_tells_how_its_redstone_stands(house):
     told = spec.result(state["state"] if "state" in state else state, None, None)
     assert told["redstone"] == seen
     assert told["redstone_differs_at"] == [[1, 2, 3]]
+    assert "machines" not in told
+
     none = _building(2, "done", stop="done", circuits={"machines": 0})
     told = spec.result(none["state"] if "state" in none else none, None, None)
     assert "redstone" not in told
+
+
+def test_a_build_says_what_its_machines_are_for():
+    lights = {"is": "lights", "what": "switches a lamp"}
+    door = {"is": "door", "what": "opens and shuts a way through"}
+    assert jobs._machines([lights, lights, door]) == [
+        "door: opens and shuts a way through",
+        "2 x lights: switches a lamp",
+    ]
 
 
 def test_build_defaults_the_origin_next_to_the_feet(house):

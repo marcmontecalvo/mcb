@@ -34,6 +34,8 @@ public final class FlyThenUse implements Task {
     private final Flyer flyer;
     /** Nobody ends a flight in these. */
     private Set<Cell> clear = Set.of();
+    /** It only has to get over the target and see down into it, for what it lets fall there. */
+    private boolean over;
     private Stage stage = Stage.SEARCHING;
     private FlyPath.Searching search;
     /** The search takes doors for open. */
@@ -59,6 +61,12 @@ public final class FlyThenUse implements Task {
     /** It does not stand in {@code cells}, neither with its feet nor with its head: something moves there. */
     public FlyThenUse clearOf(Set<Cell> cells) {
         clear = cells;
+        return this;
+    }
+
+    /** It goes over the target, which may be water, instead of to where it could click it. */
+    public FlyThenUse over() {
+        over = true;
         return this;
     }
 
@@ -97,6 +105,13 @@ public final class FlyThenUse implements Task {
 
     /** Where a body can use the target from, other than in a doorway that has to be shut again. */
     private List<Cell> stands(ReachWorld world, Air air) {
+        if (over) {
+            List<Cell> out = new ArrayList<>();
+            for (Cell cell : Box.of(target.offset(-1, 1, -1), target.offset(1, 2, 1))) {
+                if ((cell.x() == target.x() || cell.z() == target.z()) && air.fits(cell) && world.sees(ReachCheck.eyeAt(cell), new Vec(target.x() + .5, target.y() + .5, target.z() + .5))) out.add(cell);
+            }
+            return out;
+        }
         ReachCheck check = new ReachCheck(world);
         List<Cell> out = new ArrayList<>();
         int far = (int) Math.ceil(ReachCheck.REACH) + 1;

@@ -172,4 +172,78 @@ class FarmChoresTest {
         round(FarmChores.LOOK + 10);
         assertEquals(Goal.near(new Cell(30, 64, 0), 1), body.calls().getLast().args().getFirst());
     }
+
+    /** A round to the store, ended once the harvest is in the bag and the body is on its way there. */
+    private Chore cutShort(String why) {
+        book.takenTo(HERE, farm, STORE);
+        chest.put(CANE, FULL);
+        Chore first = next(FarmChores.LOOK + 10);
+        while (bag.isEmpty()) assertTrue(first.tick(now++));
+        first.cancel(why);
+        assertEquals(FULL, bag.get(CANE));
+        return first;
+    }
+
+    @Test
+    void whatItCarriedWhenAThreatCameIsTakenThereAfterwards() {
+        cutShort("threat");
+        Chore again = round(1);
+        assertEquals("deliver", again.about().get("do"));
+        assertEquals("took out " + FULL + " " + CANE, again.outcome());
+        assertEquals(FULL, store.get(CANE));
+        assertEquals(Map.of(), bag);
+        assertTrue(nothing(FarmChores.SOONEST - 100), "it was looked after just now");
+    }
+
+    @Test
+    void afterAnOrderItTakesWhatIsLeftOfItAndNothingOfItsOwn() {
+        bag.put("minecraft:bread", 3);
+        book.takenTo(HERE, farm, STORE);
+        chest.put(CANE, FULL);
+        Chore first = next(FarmChores.LOOK + 10);
+        while (!bag.containsKey(CANE)) first.tick(now++);
+        first.cancel("new_order");
+        bag.put(CANE, 100); // the order used the rest
+        body.inventory(new Inventory(bag, free));
+        round(1);
+        assertEquals(Map.of(CANE, 100), store);
+        assertEquals(Map.of("minecraft:bread", 3), bag);
+    }
+
+    @Test
+    void whereNothingIsLeftOfItOrTheBodyDiedThereIsNothingToTake() {
+        cutShort("new_order");
+        bag.clear();
+        body.inventory(new Inventory(bag, free));
+        assertTrue(nothing(100));
+        now += FarmChores.LATEST;
+        cutShort("died");
+        assertTrue(nothing(100));
+        assertEquals(Map.of(), store);
+    }
+
+    @Test
+    void farFromTheChestItKeepsItUntilItIsNearAgain() {
+        cutShort("new_order");
+        at(300.5);
+        assertTrue(nothing(3 * FarmChores.LATEST));
+        at(40.5);
+        round(1);
+        assertEquals(FULL, store.get(CANE));
+    }
+
+    @Test
+    void anotherBodyMayLookAfterTheFarmMeanwhile() {
+        Chore first = cutShort("threat");
+        ScriptedBody other = new ScriptedBody("b2");
+        other.inventory(new Inventory(Map.of(), 30));
+        other.pose(new Pose(2.5, 64, .5, 0, 0, true));
+        now += FarmChores.LATEST;
+        Chore theirs = chores.due(other, now).orElseThrow();
+        assertEquals("empty", theirs.about().get("do"));
+        assertEquals(first, next(1));
+        while (first.tick(now++)) { }
+        assertEquals(FULL, store.get(CANE));
+        assertTrue(chores.due(new ScriptedBody("b3").inventory(new Inventory(Map.of(), 30)), now + FarmChores.LATEST).isEmpty(), "the other is still at it");
+    }
 }

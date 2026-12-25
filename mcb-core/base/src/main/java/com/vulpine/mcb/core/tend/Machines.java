@@ -290,6 +290,7 @@ public final class Machines {
     /** Something hears the switch at {@code cell}: beside it, or beside the block it hangs on. Without that it is there for its looks. */
     public static boolean wired(Cell cell, Map<Cell, String> plan) {
         Cell on = holder(cell, plan.get(cell));
+        if (on != null && hears(plan.get(on))) return true; // a lever on the lamp itself
         List<Cell> powered = on == null ? List.of(cell) : List.of(cell, on);
         for (Cell from : powered) {
             for (int[] v : new int[][] {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}) {

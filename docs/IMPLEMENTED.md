@@ -1953,4 +1953,20 @@ built a small machine with both in some 15 seconds, with either item: the bulb i
 
 A survival bot with nothing to do opens the chests of the farms within 64 blocks now and then and empties one from three quarters full ([REDSTONE.md](REDSTONE.md#running-one)). Live on
 `builds`: a bot had been told once to empty a kelp farm into a chest. Its farm was then filled with 1,344 kelp by the test. Five minutes later, unasked, it took them all to that chest, then looked into the
-second farm, which was not full, and walked back. The harvest of a farm that filled up by growing was not waited for. Tests: `FarmChoresTest`, `HandymanTest`, `RunDeviceJobTest`, `DeviceBookTest`.
+second farm, which was not full, and walked back.
+
+**Farms that fill up by growing, and bots that are interrupted.** `scripts/check-farm-chores.py`, 16 of 16 (`20261225T220659577044Z`): three kelp farms and a sugar cane farm, each with a survival bot, all at once. Nobody put anything
+into a farm's chest; plants grew with 3,000 random ticks instead of 3. Each bot was told once where the harvest goes. All looked twice, five minutes apart. The second time the kelp was ready, 1,447 to 1,471 pieces, ten
+minutes after the start; the cane was at 1,214 and got a third look, which took 1,450. One bot met a husk with the kelp in its bag, killed it and took all 1,447 to the store; another was sent
+elsewhere with 1,471 and took those there afterwards. Before, both would have kept them. Not tried: growth at the game's own pace, and a restart of the server in between, which forgets the delivery. Tests: `FarmChoresTest`, `HandymanTest`, `RunDeviceJobTest`, `DeviceBookTest`.
+
+## Bots tell what a schematic's machines are for, and whether they do it (December 25, #111)
+
+- **Read from the blocks.** All 16 of our devices are told right without their names, turned and mirrored too. In the giant base bots see six storage halls (the largest
+  sorts 118 items), a smelter with 88 furnaces and the machine that makes its fuel, farms, lights and doors; in the tower two hidden doors. What fits nothing they know is `unknown`: in the base four machines, in the tower three.
+- **Tried in GameTests.** All 16 devices work, and twelve machines with one part missing are found out, each with what is wrong. Of the giant base, pieces of a storage hall, the fuel maker, the flower farm and lights
+  work, and of the tower both hidden doors. The sea pickle farm works once it has a first pickle and its coral in place, which the drawing lacks; the moss farm lacks its moss and was not seen running.
+- **Tried by bots** on their own server, in creative: doors, lights, the smelter and the flower farm (`20261225T222902157546Z`), three lanes of the storage hall (`20261225T223849128192Z`) and a whole fuel maker of 4,814 blocks, which ran until its hopper was full again (`20261225T224420069489Z`).
+- **A broken one found.** The first copy of the fuel maker did not stop. Its edge was cut open, and water had washed out a repeater.
+- **Not tried by a bot:** machines in a survival world, and a whole base; of a hall only three lanes are tried. Machines for shulker boxes are not known.
+- **Tests.** `PurposesTest`, `ProofsTest`, `PurposeTrialsTest`, `PurposeTests`, `FlyThenUseTest`; live `scripts/check-circuits.py --prove`.

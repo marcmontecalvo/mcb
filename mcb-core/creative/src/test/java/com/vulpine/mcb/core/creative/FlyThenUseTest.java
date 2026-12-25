@@ -68,6 +68,18 @@ class FlyThenUseTest {
         assertFalse(west.contains(body.pose().cell()), body.pose().cell().text());
     }
 
+    /** A trough of water between panes of glass: nobody can click into it, but one can let something fall into it. */
+    @Test
+    void itGoesOverWhatItLetsSomethingFallInto() {
+        Cell water = new Cell(-6, 5, 6);
+        world.fill(Box.of(water.offset(-2, -1, -1), water.offset(2, 0, 1)), "minecraft:glass");
+        world.set(water, "minecraft:water[level=0]");
+        FlyThenUse task = new FlyThenUse(body, water, () -> new ReachWorld(world, ShapeTable.vanilla(), BlockTable.vanilla()), b -> b.useBlock(LEVER, null)).over();
+        for (int t = 0; t < 600 && task.act() == null && task.tick(t) == Task.Status.RUNNING; t++) sim.step();
+        Cell at = body.pose().cell();
+        assertTrue(at.y() > water.y() && Math.abs(at.x() - water.x()) + Math.abs(at.z() - water.z()) <= 1, at.text());
+    }
+
     @Test
     void itFliesInThroughAnOpenDoorway() {
         world.fill(Box.of(DOOR, DOOR.offset(0, 1, 0)), AIR);

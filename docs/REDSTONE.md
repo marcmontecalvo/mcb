@@ -123,10 +123,10 @@ that with the world. Parts within two blocks of each other are one machine. Each
 - **differs**: a part is gone, or it rests in another state, or
 - is **unseen**, since it was not loaded.
 
-This tells whether a machine came out as it was drawn. It does not tell that it does its work when somebody uses it; for our own devices the trial does.
+This tells whether a machine came out as it was drawn. Whether it does its work is another question ([below](#what-a-machine-is-for)).
 A machine that differs may simply have been left in another position by something that happened while it was built.
 
-- `job_start` with kind `check_circuits`: `{template, origin, rotation?, mirror?, ticks?, use?}`. Without `use` it changes nothing. `circuits` has the counts and the
+- `job_start` with kind `check_circuits`: `{template, origin, rotation?, mirror?, ticks?, use?, prove?, slow?}`. Without `use` and `prove` it changes nothing. `circuits` has the counts and the
   machines that differ, with some of their cells.
 - `try: true` on the build of a template does the same at its end; a build asked for by name does so always, and its result has `redstone`.
 - `MCLAB_INSTANCE=<name> uv run --locked python scripts/check-circuits.py --build <file> --origin X Y Z [--at X Y Z] [--use --bots 4]`.
@@ -151,6 +151,34 @@ out. It uses what it carries or has in its chests and goes for nothing. `not_pul
 
 **Locked repeaters** remember a signal, so what they show depends on what came first. Both builders (`Latches`) put one that is off in after its
 lock has power, and the lock of one that is on last. At the end they take out what still remembers the wrong thing and put it in again.
+
+## What a machine is for
+
+`Purposes` (package `redstone.purpose`) reads what each machine of a drawing is for. It knows no drawings. It goes by what makes a machine what it is, and says `because` of what:
+
+| `is` | What gives it away | How it is tried |
+|---|---|---|
+| `item sorter` | A hopper with one kind of item and place holders, read by a comparator, over another hopper | Five of an item go in; they have to come into its own chest, and the filter must not run empty. Of a hall, three lanes are tried |
+| `smelter` | Hoppers that fill a furnace from above and empty it from below | Three raw iron, and a coal if there is no fuel. They have to come out as ingots, or at least burn and be passed on where the drawing does not show where to |
+| `item maker` | Pistons that push carpets along beside slime. Hoppers full of them beside furnaces: they are fuel | The hopper that tells it to stop is emptied. It has to run until that is full, and then stop |
+| `farm` | A piston that cuts something that grows; a dispenser with bone meal, or one before a hive | It has to store something, or leave it lying. What grows by itself is only waited for with `slow` |
+| `door` | A switch, and an iron door or trapdoor, or pistons that move ordinary blocks | Each switch is used twice. A way has to open and shut, all of it, and go back |
+| `lights` | Switches and lamps, and nothing else | Every lamp has to go on and off |
+| `dispenser` | A switch and a full dispenser or dropper | There has to be less in it afterwards |
+| `item mover` | Nothing but hoppers and droppers from one chest to another, or under water | Four stones have to come out at the other end |
+| `unknown` | None of that. The words of a sign beside it are told, nothing is guessed | Not at all |
+
+- **A doorway** is found by what opens, not in the drawing: where one gets from the cell before the wall to the cell behind it at one moment and not at the other (`Doorway`). A hole
+  in the shut door, a row that does not come, and a door that does not go back all count as broken. What moves without opening a way leaves it `unsure`. When no lever does anything
+  alone and there are up to five, all their settings are tried: that is how a combination lock gives its code away.
+- **Three answers.** `works` is true, false, or null where nobody can tell, and `saw` says what was seen. Null is for what nobody gets to, what lacks something the drawing does not have (bees, the first
+  sea pickle, moss under the bone meal), and what turned out to be something else.
+- **Afterwards** levers stand as they did, and what was put in is taken out of the chests again. What a filter or a hopper keeps stays there.
+- `check_circuits` always has `purposes` with one entry for each thing a machine does, and so has a build of a template with `try: true`. With `prove: true` the bodies try them, one to a
+  machine, and with `slow: true` they wait for plants: `scripts/check-circuits.py --prove [--slow] --bots 4`. Like `use` it is only done when asked. A companion that has built something says in `machines` what is in it.
+- `PurposeTests` try all our devices without telling their names, twelve machines with a part missing, and pieces of the giant base and the tower (`scripts/cut-build.py` cuts them out). To teach a new kind: a rule in
+  `Purposes`, a `Proof`, and a test with one that works and one that does not.
+- **Not known yet:** what loads and unloads shulker boxes, potion brewers, mob farms, and everything that works with minecarts.
 
 ## Asking for one
 
@@ -186,7 +214,9 @@ A creative bot flies to the device and stays clear of what moves in it. It loads
   it has seen, after 2 minutes at the soonest and 20 at the latest. One bot goes, and it walks back to where it stood.
 - From three quarters of the slots on it empties the chest. It takes everything to the chest that somebody last had it emptied `into`, which the book keeps. If nobody ever said, it
   keeps what it takes, and goes only with 18 slots free.
-- An order, a threat or a `stop` ends that at once; after a `stop` it takes on nothing for ten minutes. What it had in its bag for the chest by then stays there. It says what it took, and `chore` and `chore_end` events tell the rest.
+- An order, a threat or a `stop` ends that at once; after a `stop` it takes on nothing for ten minutes. Once it has been idle for ten seconds again it takes what it still has of the harvest
+  to the chest it was meant for (`do: deliver` in the event), and then goes on with the farm's chest. More than 64 blocks from there it keeps it until it is near again. A bot that died has dropped it, and a
+  restart of the server forgets it: then it stays in the bag. It says what it took, and `chore` and `chore_end` events tell the rest.
 - A farm is a device with an output that its trial waits for: the sugar cane and the kelp farm.
 
 ## Next

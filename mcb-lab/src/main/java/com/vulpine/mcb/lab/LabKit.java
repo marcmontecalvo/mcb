@@ -74,6 +74,17 @@ final class LabKit {
         };
     }
 
+    /**
+     * {@code random_ticks}: the world's {@code random_tick_speed} from now on (the game's own is 3), so that what grows does
+     * so sooner; absent leaves it as it is.
+     */
+    static Integer randomTicks(JsonObject request) {
+        if (!request.has("random_ticks")) return null;
+        int n = request.get("random_ticks").getAsInt();
+        if (n < 0 || n > 4096) throw new IllegalArgumentException("invalid_random_ticks"); // as many as a section has blocks
+        return n;
+    }
+
     /** {@code bare: true}: the subject starts from a bare body (see {@link #strip}) before the rest of the kit is laid. */
     static boolean bare(JsonObject request) {
         return request.has("bare") && request.get("bare").getAsBoolean();
@@ -245,6 +256,8 @@ final class LabKit {
 
     static Map<String, Object> apply(MinecraftServer server, ServerPlayer player, JsonObject request) {
         var level = server.overworld();
+        var pace = randomTicks(request);
+        if (pace != null) server.getGameRules().set(net.minecraft.world.level.gamerules.GameRules.RANDOM_TICK_SPEED, pace, server);
         BlockPos here = player.blockPosition();
         int[] o = origin(request, here.getX(), here.getY(), here.getZ());
         BlockPos feet = new BlockPos(o[0], o[1], o[2]);
