@@ -32,8 +32,34 @@ public final class NavFacts {
         return (x, y, z) -> {
             Cell c = new Cell(x, y, z);
             Map<String, Object> facts = world.routeFacts(c);
-            return facts != null && "minecraft:iron_door".equals(facts.get("block")) ? switched(world, facts, c, keepShut) : openable(facts, c, keepShut);
+            if (facts == null) return null;
+            if (HandOpened.trapdoor(String.valueOf(facts.get("block"))) && !keepShut.contains(c) && DoorSwitches.overLadder(world, c)) return hatch(world, facts, c);
+            return "minecraft:iron_door".equals(facts.get("block")) ? switched(world, facts, c, keepShut) : openable(facts, c, keepShut);
         };
+    }
+
+    /** A trapdoor over a ladder is climbed through, an iron one that is shut only from where a switch for it is in reach. */
+    private static Map<String, Object> hatch(ReachWorld world, Map<String, Object> facts, Cell c) {
+        String state = world.state(c);
+        if (!DoorSwitches.iron(state) || !DoorSwitches.hatch(world, c)) return HandOpened.rung(facts);
+        List<Cell> switches = DoorSwitches.of(world, c);
+        if (switches.isEmpty()) return facts;
+        return SwitchedDoor.hatch(facts, (x, y, z) -> y < c.y() ? fromLadder(world, switches, c) : DoorSwitches.openedFrom(world, switches, new Cell(x, y, z)));
+    }
+
+    /**
+     * Whether a body that comes up the ladder gets at a switch. At the last rung its eyes are in the ceiling, and under a lid
+     * at the bottom of its cell it does not get that far: the hands use the switch on the way ({@link IronDoors}).
+     */
+    private static boolean fromLadder(ReachWorld world, List<Cell> switches, Cell hatch) {
+        int last = "bottom".equals(BlockState.property(world.state(hatch), "half")) ? 2 : 1;
+        for (int down = 1; down <= last + 1; down++) {
+            Cell rung = hatch.offset(0, -down, 0);
+            String state = world.state(rung);
+            if (state == null || !BlockState.name(state).equals("minecraft:ladder")) return false;
+            if (down >= last && DoorSwitches.openedFrom(world, switches, rung)) return true;
+        }
+        return false;
     }
 
     /** An iron door reads as open where a switch opens it ({@link IronDoors} uses that on the way), and where it stands open. */

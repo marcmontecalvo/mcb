@@ -1934,3 +1934,10 @@ seen live: the last stand at the health floor.
   done, and was at rest with fuel in its hopper later (`20261225T150300865282Z`).
 - **Two more ways for a machine to go off early** are closed (rows 204 and 205): water beside an observer, and a survival crew that is short of a part.
 - **Tests.** `MachinesTest`, `CreativeBuildJobTest`, `RedstoneSimTest`, `BuildHandoffTest`.
+
+## Walks climb through trapdoors over ladders (December 25, #113)
+
+A walk goes up and down through a trapdoor over a ladder, flush with the floor or lying on it, and shuts a wooden one behind it. An iron one is opened with a
+lever or button that is in reach on the body's side; without one it is a wall. A body that only crosses a trapdoor leaves it shut. In the simulator
+`HatchWalkTest` covers each of these. On the server (`results/companion/20261225T162827713926Z`) a body left a stone house with no door through its roof
+and came back in, for all three kinds, in 70 to 74 ticks a way with nothing broken or placed; the other 27 walking checks of `check-goto.py` passed as well.

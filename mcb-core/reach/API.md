@@ -37,7 +37,7 @@ the plain one: its own cells (also one made unknown) are answered before the pla
 | `Click(source, face, hit, sneak)` | the click BodyBuild.place would make | done |
 | | `holders(target, state)`: the blocks a click on which makes the state there, sight and support not looked at | done |
 | `DoorHinge` | `possible(world, cell, state)`: can a door placed now get the hinge it names (vanilla: full blocks and doors beside it first, the click only where they are even) | done |
-| `DoorSwitches` | `of(world, door)`: the buttons, levers and plates that open an iron door and are off; `openedFrom(world, switches, feet)`: whether a body gets at one from there | done |
+| `DoorSwitches` | `of(world, door)`: the buttons, levers and plates that open an iron door and are off; `openedFrom(world, switches, feet)`: whether a body gets at one from there; `hatch`, `overLadder`: a trapdoor that carries on the ladder under it | done |
 | `Look` | what an eye ray meets first: cell, face and point | done |
 | `DropWatch` | follows the items that come from a body's own work | done |
 

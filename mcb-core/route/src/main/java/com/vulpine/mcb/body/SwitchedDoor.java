@@ -5,7 +5,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * An iron door that a button, lever or plate opens reads as an open passage, like a door a hand opens
+ * An iron door or hatch that a button, lever or plate opens reads as an open passage, like a door a hand opens
  * ({@link HandOpened}), but only for a body that comes from where it gets at the switch. The reader puts that into the
  * cell's facts, and the planner asks before it steps in.
  */
@@ -21,6 +21,13 @@ public interface SwitchedDoor {
         open.put("collision_boxes", List.of());
         open.put(KEY, door);
         return open;
+    }
+
+    /** The cell of a hatch over a ladder, for a body that climbs through it. */
+    static Map<String, Object> hatch(Map<String, Object> facts, SwitchedDoor door) {
+        Map<String, Object> rung = HandOpened.rung(facts);
+        rung.put(KEY, door);
+        return rung;
     }
 
     /** Whether a body may step into this cell from there; true for any cell but such a door. */

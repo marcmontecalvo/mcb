@@ -744,7 +744,10 @@ public final class RouteMotor {
             boolean off = target.distance(pose) > keep;
             return new Input(off && Math.abs(turn) <= 45 ? .3 : 0, off ? yaw : 0, up, false, sneak);
         }
-        return new Input(Math.abs(turn) > 45 ? 0 : 1, yaw, up, false, sneak);
+        // Down into a ladder's column from beside it: the ladder, or the leaf of an open hatch, leaves a hole hardly wider
+        // than the body, and at full speed it went to and fro over it for 66 ticks (run 20261225T162601313240Z).
+        double push = target.y < source.y && geometry.climbable(target) && pose.y > target.y + .5 ? Math.min(1, Math.max(.2, target.distance(pose))) : 1;
+        return new Input(Math.abs(turn) > 45 ? 0 : push, yaw, up, false, sneak);
     }
 
     private Input recentre(Pose pose, Geometry geometry, Point source) {

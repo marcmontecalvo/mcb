@@ -12,7 +12,24 @@ import java.util.Map;
 public final class HandOpened {
     private static final double T = 3 / 16.0;
 
+    /** In a cell's facts: a trapdoor that carries the ladder under it on while it is open. */
+    private static final String RUNG = "rung";
+
     private HandOpened() { }
+
+    /**
+     * The cell of a trapdoor over a ladder that faces the same way: one more rung for a body that opens it on its way up
+     * or down, and a floor for one that only crosses it, so it keeps its shape.
+     */
+    public static Map<String, Object> rung(Map<String, Object> facts) {
+        Map<String, Object> out = new HashMap<>(facts);
+        out.put(RUNG, true);
+        return out;
+    }
+
+    static boolean isRung(Map<String, Object> facts) {
+        return Boolean.TRUE.equals(facts.get(RUNG));
+    }
 
     public static boolean opensByHand(String block) {
         if (block == null || block.equals("minecraft:iron_door") || block.equals("minecraft:iron_trapdoor")) return false;

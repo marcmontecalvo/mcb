@@ -83,8 +83,6 @@ in creative and in survival. The GameTest harness [#112](https://github.com/marc
 - more farms: kelp first [#115](https://github.com/marcmontecalvo/mcb/issues/115);
 - a schematic's circuits are compared with the drawing when a build is done, and bots use its switches when asked. What is left: whether a machine does
   the right thing when it is used, which no drawing says [#111](https://github.com/marcmontecalvo/mcb/issues/111);
-- trapdoors in navigation [#113](https://github.com/marcmontecalvo/mcb/issues/113): a walk gets through no hatch over a ladder, wooden ones included. The planner knows no rung in an open trapdoor
-  above a ladder, so there is no way up, and going down the motor stops on the hatch (simulator, December 25). Once wooden ones work, iron ones need only `DoorSwitches`;
 - the model of what powers what, as the others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114).
 
 Bots also run what they built when asked ([#116](https://github.com/marcmontecalvo/mcb/issues/116), done): they switch, load and empty it. None does so by
