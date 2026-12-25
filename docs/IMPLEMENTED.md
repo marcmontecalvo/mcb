@@ -1862,3 +1862,10 @@ seen live: the last stand at the health floor.
 - **By name.** The companion host was asked for `device` (`POST /call`) and switched a clock it had built. `/mcb device` was not typed by an owner.
 - **Fixed on the way.** The `container` op opened no hopper or dispenser (matrix row 199).
 - **Tests.** `RunDeviceJobTest`, `DeviceBookTest`, `BuildAndTryJobTest`, `BodyOpsTest`, `ServerBookTest`, `test_companion_*`; live `scripts/check-redstone.py --run`.
+
+## A smelter, a lock, a push-button door and an elevator (December 25, #115)
+
+- **Result.** All four built, tried and run by name, in creative (`20261225T001833188094Z`, `20261225T001939368412Z`) and in survival, 42 of 42
+  (`20261225T002229877803Z`). The door took the longest, 1,111 ticks. Each drawing passed 224 of 224 GameTest trials, turned all four ways.
+- **Running them.** A drawing can now give a lock's code, what shows that a button left something on, and where fuel goes.
+- **Tests.** `DeviceTests`, `DevicesTest`, `RunDeviceJobTest`.
