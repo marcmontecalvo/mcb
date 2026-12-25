@@ -38,6 +38,8 @@ final class ScaffoldPlans {
         DOWN,
         /** A face to click ({@link PropWork}); it comes down as soon as the target is in. */
         PROP,
+        /** Power for a moment beside a finished machine ({@link PulseWork}). */
+        PULSE,
         /** A stand to clear an overhead site cell that no ground stand reaches; it is kept until that cell is gone. */
         CLEAR
     }
@@ -78,7 +80,7 @@ final class ScaffoldPlans {
 
         private boolean done(Crew crew) {
             return switch (kind) {
-                case OUT -> false;
+                case OUT, PULSE -> false;
                 case DOWN -> !crew.board.scaffolds().containsKey(target);
                 case CLEAR -> {
                     if (crew.phase() != Phase.SITE) yield true;
@@ -301,6 +303,11 @@ final class ScaffoldPlans {
         version++;
     }
 
+    /** Somebody is to put something up in the cell. */
+    boolean holds(Cell cell) {
+        return byOwner.values().stream().anyMatch(p -> p.cells().contains(cell));
+    }
+
     void drop(String owner) {
         if (byOwner.remove(owner) != null) version++;
     }
@@ -309,7 +316,7 @@ final class ScaffoldPlans {
     void abandon(ClaimTable claims) {
         List<Plan> dropped = new ArrayList<>();
         byOwner.values().removeIf(p -> {
-            if (p.kind() != Kind.REACH && p.kind() != Kind.PROP) return false;
+            if (p.kind() != Kind.REACH && p.kind() != Kind.PROP && p.kind() != Kind.PULSE) return false;
             dropped.add(p);
             return true;
         });
@@ -356,7 +363,7 @@ final class ScaffoldPlans {
     List<BuildTask> tasks(Crew crew, long tick) {
         List<BuildTask> out = new ArrayList<>();
         for (Plan p : List.copyOf(byOwner.values())) {
-            boolean givenUp = crew.abandoned() && (p.kind() == Kind.REACH || p.kind() == Kind.PROP);
+            boolean givenUp = crew.abandoned() && (p.kind() == Kind.REACH || p.kind() == Kind.PROP || p.kind() == Kind.PULSE);
             if (!crew.members().containsKey(p.owner()) || p.done(crew) || givenUp) {
                 drop(p.owner());
                 continue;

@@ -222,6 +222,7 @@ final class Crew {
     private final Latches latches;
     private final Machines machines;
     private final Set<Cell> tnt = new HashSet<>(), late = new HashSet<>();
+    final PulseWork pulses;
     private Set<Cell> heldBack = Set.of();
     /** Held back until nobody had anything else to do. */
     private final Set<Cell> freed = new HashSet<>();
@@ -248,6 +249,7 @@ final class Crew {
         this.sources = sources;
         this.rules = new PlaceRules(board);
         this.wholeRules = rules.sibling();
+        this.pulses = new PulseWork(this);
         this.latches = new Latches(board.template().cells(), board.world());
         this.machines = new Machines(board.template().cells(), latches);
         board.template().cells().forEach((c, state) -> {
@@ -268,7 +270,7 @@ final class Crew {
         ctx.ledger().exact(board.template().exactItems());
         this.templateItems = Set.copyOf(uses);
         this.fallen = new Fallen(ctx.drops(), ctx.reach()::world, gone -> Materials.cost(gone, board.facts()).keySet()
-            .stream().filter(uses::contains).toList());
+            .stream().filter(i -> uses.contains(i) || PulseWork.gives(i)).toList());
         DropTable drops = GamePack.vanilla().drops();
         String top = drops.tier(drops.harvestTiers().size() - 1);
         Set<String> fillers = Set.copyOf(SiteRules.FILLERS);

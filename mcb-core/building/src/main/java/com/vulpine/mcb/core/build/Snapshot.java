@@ -73,6 +73,9 @@ final class Snapshot {
         // why a plant is not grown or a portal not open: a job that ends blocked on it must say so
         m.put("not_tended", crew.notTended().entrySet().stream().limit(CELL_SAMPLE)
             .map(e -> Map.of("cell", e.getKey().text(), "reason", e.getValue())).toList());
+        // a copper bulb that stays dark, a piston that has not got hold of its blocks
+        m.put("not_pulsed", crew.pulses.missed().entrySet().stream().limit(CELL_SAMPLE)
+            .map(e -> Map.of("cell", e.getKey().text(), "reason", e.getValue())).toList());
         List<Object> foreign = new ArrayList<>();
         board.foreign().entrySet().stream().limit(CELL_SAMPLE)
             .forEach(e -> foreign.add(Map.of("cell", e.getKey().text(), "state", e.getValue())));

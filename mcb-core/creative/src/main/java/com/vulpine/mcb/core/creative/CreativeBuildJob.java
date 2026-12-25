@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.DoorHinge;
 import com.vulpine.mcb.core.reach.Face;
+import com.vulpine.mcb.core.reach.Pulses;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;

@@ -227,4 +227,74 @@ class RedstoneSimTest {
     private static String property(SimWorld w, Cell c, String name) {
         return com.vulpine.mcb.core.world.BlockState.property(w.state(c), name);
     }
+
+    private static final Cell PISTON = new Cell(1, 66, 0), HEAD = new Cell(1, 67, 0), GOLD = new Cell(1, 68, 0), BULB = new Cell(5, 66, 0), DARK = new Cell(9, 66, 0);
+    private static final String STICKY = "minecraft:sticky_piston[extended=%s,facing=up]", ARM = "minecraft:piston_head[facing=up,short=false,type=sticky]";
+    private static final String COPPER = "minecraft:waxed_copper_bulb[lit=%s,powered=%s]";
+
+    /** A sticky piston drawn out and a bulb drawn lit, both without power, and a dark bulb, as the game has them. */
+    private SimBuild machine(SimWorld w, int bodies, Map<String, Integer> power) {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x <= 10; x++) for (int z = -1; z <= 1; z++) cells.put(new Cell(x, 65, z), STONE);
+        cells.put(PISTON, STICKY.formatted(true));
+        cells.put(HEAD, ARM);
+        cells.put(GOLD, "minecraft:gold_block");
+        cells.put(BULB, COPPER.formatted(true, false));
+        cells.put(DARK, COPPER.formatted(false, false));
+        w.fill(Box.of(new Cell(-12, 64, -12), new Cell(18, 64, 18)), "minecraft:stone");
+        Map<String, Integer> chest = new LinkedHashMap<>(Map.of(STONE, 40, "minecraft:sticky_piston", 1, "minecraft:gold_block", 1, "minecraft:waxed_copper_bulb", 2,
+            "minecraft:scaffolding", 32));
+        chest.putAll(power);
+        w.putContainer(CHEST, "minecraft:chest", chest);
+        w.listen((c, was, now) -> {
+            boolean on = powers(now), off = powers(was);
+            if (on == off) return;
+            if (c.distanceSquared(PISTON) == 1) {
+                w.set(PISTON, STICKY.formatted(on));
+                w.set(HEAD, on ? ARM : "minecraft:gold_block");
+                if (off) w.set(GOLD, "minecraft:air");
+            }
+            for (Cell bulb : List.of(BULB, DARK)) {
+                if (c.distanceSquared(bulb) == 1) w.set(bulb, COPPER.formatted(on != "true".equals(property(w, bulb, "lit")), on));
+            }
+        });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST));
+        for (int i = 0; i < bodies; i++) b.add("b" + i, new Cell(-6, 65, -2 + 2 * i), Map.of("minecraft:iron_pickaxe", 1));
+        b.start();
+        b.run(6000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        return b;
+    }
+
+    private static boolean powers(String state) {
+        return state != null && (state.startsWith("minecraft:redstone_block") || state.startsWith("minecraft:redstone_torch"));
+    }
+
+    private static void assertStarted(SimWorld w, SimBuild b) {
+        assertEquals(List.of(STICKY.formatted(false), "minecraft:gold_block", "minecraft:air"), List.of(w.state(PISTON), w.state(HEAD), w.state(GOLD)), () -> String.valueOf(b.job.snapshot()));
+        assertEquals("true", property(w, BULB, "lit"));
+        assertTrue(!"true".equals(property(w, DARK, "lit")));
+        for (Cell c : Box.of(new Cell(-3, 64, -4), new Cell(14, 70, 4))) assertTrue(!powers(w.state(c)), c.text());
+        assertEquals(List.of(), b.job.snapshot().get("not_pulsed"));
+    }
+
+    @Test
+    void aFinishedMachineGetsItsPulses() {
+        SimWorld w = new SimWorld();
+        assertStarted(w, machine(w, 1, Map.of("minecraft:redstone_block", 1)));
+    }
+
+    @Test
+    void aCrewGivesThemWithATorch() {
+        SimWorld w = new SimWorld();
+        assertStarted(w, machine(w, 3, Map.of("minecraft:redstone_torch", 1)));
+    }
+
+    @Test
+    void withNothingToGiveThemWithTheBuildEndsAndSaysSo() {
+        SimWorld w = new SimWorld();
+        SimBuild b = machine(w, 1, Map.of());
+        assertTrue(!"true".equals(property(w, BULB, "lit")));
+        assertEquals(List.of(Map.of("cell", BULB.text(), "reason", "no_power"), Map.of("cell", PISTON.text(), "reason", "no_power")), b.job.snapshot().get("not_pulsed"));
+    }
 }
