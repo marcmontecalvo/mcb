@@ -239,15 +239,17 @@ public final class WalkFlood {
 
     /** The feet may be in {@code node}: a stand, a floor partway up the cell (a roof of slabs), or a door opened on the way. */
     static boolean passable(ReachWorld world, Cell node) {
-        return world.walkable(node) ? !shutIronDoor(world.state(node)) : doorOverAFloor(world, node);
+        if (DoorSwitches.shut(world.state(node))) return opened(world, node);
+        return world.walkable(node) || doorOverAFloor(world, node);
     }
 
     /**
-     * Only a redstone signal opens it. Its panel is thin enough to stand beside, so the geometry offers the cell, and
-     * a walk through the cell would go through the panel.
+     * Only a redstone signal opens an iron door: it is a way through where the body has a switch for it. Its panel is
+     * thin enough to stand beside, so the geometry alone would offer the cell and walk through the panel.
      */
-    private static boolean shutIronDoor(String state) {
-        return state != null && state.startsWith("minecraft:iron_door[") && state.contains("open=false");
+    private static boolean opened(ReachWorld world, Cell node) {
+        return "lower".equals(BlockState.property(world.state(node), "half")) && !world.collision(node.offset(0, -1, 0)).isEmpty()
+            && !DoorSwitches.of(world, node).isEmpty();
     }
 
     /**
