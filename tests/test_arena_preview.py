@@ -34,6 +34,11 @@ def test_every_shipped_plan_says_what_it_is(name):
     assert plan["name"] == name and plan["description"]
 
 
+def test_every_team_is_drawn_in_its_own_color():
+    assert set(preview.TEAM_COLORS) == set(arena.TEAM_NAMES)
+    assert len(set(preview.TEAM_COLORS.values())) == len(arena.TEAM_NAMES)
+
+
 def read_png(path):
     raw = path.read_bytes()
     assert raw[:8] == b"\x89PNG\r\n\x1a\n"

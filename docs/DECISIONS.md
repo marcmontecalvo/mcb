@@ -672,6 +672,10 @@ current design is [COMPANION.md](COMPANION.md).
   is not renamed: the dashboard says to do it between matches instead of breaking one.
 - **Team marks, not team colours.** Red or blue name text is hard to read over sky and
   grass, so an arena team has no colour; its prefix is a `■` in the team's colour.
+- **Every team its own colour (December 24, 2026).** The game has no chat colour called orange
+  or purple, so those teams took the palette colour of their place in the match, and an orange
+  team in third place was green. `Palette` now maps orange to `gold` and purple to
+  `light_purple`, wherever the team sits.
 - **Team skins (December 23, 2026).** The client shows another player's skin only when Mojang
   signed its textures, so the red and blue skins were drawn (`mcb-body/skins/draw_skins.py`)
   and signed once through MineSkin, with Marc's go-ahead; both are public there. What came back

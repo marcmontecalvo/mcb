@@ -23,6 +23,10 @@ TEAM_COLORS: dict[str, Color] = {
     "blue": (70, 120, 245),
     "green": (80, 205, 90),
     "yellow": (245, 215, 60),
+    "purple": (170, 80, 220),
+    "aqua": (60, 215, 215),
+    "orange": (250, 140, 30),
+    "white": (240, 240, 240),
 }
 SPAWN_COLOR: Color = (230, 60, 220)
 SPECTATOR_COLOR: Color = (60, 240, 240)
