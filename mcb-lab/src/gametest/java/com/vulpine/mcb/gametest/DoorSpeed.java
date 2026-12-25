@@ -53,6 +53,11 @@ public final class DoorSpeed {
         takes(game, "piston_door_5x5", 40, 40);
     }
 
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = 200)
+    public void pistonDoor6x6(GameTestHelper game) {
+        takes(game, "piston_door_6x6", 40, 40);
+    }
+
     private static final Map<Cell, String> SEEN = new java.util.HashMap<>(); // TRACE
 
     private static void trace(Yard yard, Cell origin, int tick) { // TRACE
