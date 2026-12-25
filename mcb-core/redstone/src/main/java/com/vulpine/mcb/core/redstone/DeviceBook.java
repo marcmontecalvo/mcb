@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.redstone;
 
+import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
@@ -7,6 +8,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 /**
@@ -14,7 +16,8 @@ import java.util.stream.Collectors;
  * share it. Thread-safe; the listener runs outside the lock.
  */
 public final class DeviceBook {
-    private record Entry(String dimension, Standing device) {}
+    /** {@code into}: the chest that what it makes was taken to last, or null. */
+    private record Entry(String dimension, Standing device, Cell into) {}
 
     private final List<Entry> entries = new ArrayList<>();
     private volatile Runnable onChange = () -> {};
@@ -26,7 +29,7 @@ public final class DeviceBook {
 
     /** Writes down a device that stands now; what stood in any of its cells before is gone. */
     public void add(String dimension, Standing device) {
-        put(new Entry(dimension, device));
+        put(new Entry(dimension, device, null));
         onChange.run();
     }
 
@@ -42,9 +45,31 @@ public final class DeviceBook {
 
     public void remove(String dimension, Standing device) {
         synchronized (this) {
-            entries.remove(new Entry(dimension, device));
+            entries.removeIf(e -> e.dimension.equals(dimension) && e.device.equals(device));
         }
         onChange.run();
+    }
+
+    /** What the device makes is taken to that chest from now on, also by a bot that empties it unasked ({@link FarmChores}). */
+    public void takenTo(String dimension, Standing device, Cell into) {
+        synchronized (this) {
+            int at = 0;
+            while (at < entries.size() && !(entries.get(at).dimension.equals(dimension) && entries.get(at).device.equals(device))) at++;
+            if (at == entries.size() || into.equals(entries.get(at).into)) return;
+            entries.set(at, new Entry(dimension, device, into));
+        }
+        onChange.run();
+    }
+
+    /** Where what the device makes was taken to last, or null. */
+    synchronized Cell into(String dimension, Standing device) {
+        return entries.stream().filter(e -> e.dimension.equals(dimension) && e.device.equals(device)).map(Entry::into).filter(Objects::nonNull).findFirst().orElse(null);
+    }
+
+    /** The devices of the dimension that go on making something by themselves, the nearest first. */
+    synchronized List<Standing> farms(String dimension, Cell from) {
+        return entries.stream().filter(e -> e.dimension.equals(dimension)).map(Entry::device).filter(d -> d.device().farm())
+                .sorted(Comparator.comparingLong((Standing d) -> d.origin().distanceSquared(from))).toList();
     }
 
     /** The nearest device of that id in the dimension, or null. */
@@ -66,6 +91,7 @@ public final class DeviceBook {
         for (Entry e : entries) {
             Map<String, Object> row = new LinkedHashMap<>(e.device.save());
             row.put("dimension", e.dimension);
+            if (e.into != null) row.put("into", List.of(e.into.x(), e.into.y(), e.into.z()));
             rows.add(row);
         }
         return Map.of("version", 1, "devices", rows);
@@ -79,7 +105,7 @@ public final class DeviceBook {
             Map<String, Object> entry = new LinkedHashMap<>();
             map.forEach((name, value) -> entry.put(String.valueOf(name), value));
             try {
-                put(new Entry(dimension, Standing.read(entry)));
+                put(new Entry(dimension, Standing.read(entry), entry.containsKey("into") ? JobPayload.cell(entry.get("into"), "into") : null));
             } catch (IllegalArgumentException unreadable) {
                 // a device this version has no drawing of
             }

@@ -52,6 +52,11 @@ EVENT_TYPES = (
     # up again: {"end": "morning" | "person_up" | "threat" | "new_order" | "stopped" |
     # "died" | the reason it could not sleep, "carried", "job"}
     "sleep_end",
+    # with no job it looks after a farm nearby: {"do": "empty", "device", "title", "origin", "job"}
+    "chore",
+    # the same with {"end": "done" | "threat" | "new_order" | "stopped" | "died",
+    # "outcome": what it took out, "" when the chest was not full yet}
+    "chore_end",
 )
 
 

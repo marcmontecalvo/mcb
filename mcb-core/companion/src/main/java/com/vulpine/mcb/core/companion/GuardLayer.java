@@ -17,6 +17,7 @@ import com.vulpine.mcb.core.combat.Tactics;
 import com.vulpine.mcb.core.combat.TargetPicker.Person;
 import com.vulpine.mcb.core.combat.TargetPicker.Sighting;
 import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.job.Chores;
 import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
@@ -104,6 +105,8 @@ public final class GuardLayer {
     private final Map<String, Body> present = new HashMap<>();
     /** Null: the bodies stay up at night. */
     private Sleeper sleeper;
+    /** Null: a body with nothing to do stands about. */
+    private Handyman handyman;
     private final Meals meals;
     private long now;
 
@@ -123,6 +126,16 @@ public final class GuardLayer {
     /** From now on a body with nothing to fear goes to bed at night ({@link Sleeper}). */
     public void nights(Sleeper.Nights nights) {
         sleeper = new Sleeper(hub, feeds, knowledge, nights, events);
+    }
+
+    /** From now on a body with nothing to do looks after what is near it ({@link Handyman}). */
+    public void chores(Chores chores) {
+        handyman = new Handyman(hub, chores, events);
+    }
+
+    /** The body does a chore it took on by itself. */
+    public boolean onChore(String bodyId) {
+        return handyman != null && handyman.holds(bodyId);
     }
 
     /** The body sleeps, or is on its way to bed or packing one up. */
@@ -164,6 +177,7 @@ public final class GuardLayer {
     /** The operator's stop: ends a defence in progress and lets the body rest. Nothing to stop is no rest. */
     public void stop(String bodyId, long tick) {
         if (sleeper != null) sleeper.stop(bodyId);
+        if (handyman != null) handyman.stop(bodyId, tick);
         meals.drop(bodyId);
         State s = states.get(bodyId);
         if (s == null || !s.defending) return;
@@ -201,6 +215,7 @@ public final class GuardLayer {
         s.body = null;
         s.defender = null;
         if (sleeper != null) sleeper.gone(id);
+        if (handyman != null) handyman.gone(id);
         meals.gone(id);
     }
 
@@ -235,16 +250,20 @@ public final class GuardLayer {
         Optional<String> job = hub.jobOf(id);
         if (job.isPresent() && !hub.guarded(id)) {
             if (sleeper != null) sleeper.wake(id, "new_order");
+            if (handyman != null) handyman.drop(id, "new_order");
             return;
         }
         GuardAction next = decide(body, s, tick);
         if (next.kind() == Kind.NONE) {
             s.defender.forgetDefence();
-            if (!sleeping(id) && meals.tick(body, tick)) return;
-            if (sleeper != null) sleeper.tick(body, tick);
+            if (!sleeping(id) && !onChore(id) && meals.tick(body, tick)) return;
+            // a chore that is begun is ended before bed
+            if (sleeper != null && !onChore(id)) sleeper.tick(body, tick);
+            if (handyman != null && !sleeping(id)) handyman.tick(body, tick);
             return;
         }
         if (sleeper != null) sleeper.wake(id, "threat");
+        if (handyman != null) handyman.drop(id, "threat");
         meals.drop(id);
         if (job.isPresent()) {
             if (!hub.suspend(id, "defending")) return;
