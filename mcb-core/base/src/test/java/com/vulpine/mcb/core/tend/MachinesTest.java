@@ -110,6 +110,11 @@ class MachinesTest {
         toPlace.remove(carried);
         assertFalse(look().early(torch));
         assertTrue(look().early(other));
+        Cell block = new Cell(0, 65, 2);
+        plan.put(block, "minecraft:redstone_block");
+        toPlace.add(block);
+        assertFalse(look().early(block), "power that goes along comes first, too");
+        assertTrue(look().early(torch));
     }
 
     @Test

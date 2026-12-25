@@ -43,6 +43,15 @@ class StrokesTest {
         assertEquals(Set.of(up(1), up(2), up(3), up(4)), new Strokes(plan).with(up(4)));
     }
 
+    /** The top of the column is empty two ticks before the rest of it stands. */
+    @Test
+    void aColumnOnItsWayIsWaitedFor() {
+        String moving = "minecraft:moving_piston[facing=up,type=sticky]";
+        column(plan, piston("sticky_piston", true), HEAD, SLIME, SLIME, BLOCK, AIR);
+        column(world, moving, moving, moving, moving, AIR, AIR);
+        assertEquals(List.of(1, 2, 3, 4), moved());
+    }
+
     @Test
     void aStickyPistonTakesOneBlockBackWithoutSlime() {
         column(plan, piston("sticky_piston", true), HEAD, "minecraft:stone", "minecraft:stone", AIR);

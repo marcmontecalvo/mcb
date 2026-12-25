@@ -17,7 +17,7 @@ import java.util.function.Predicate;
 /**
  * The redstone machines of a drawing, and the order in which their parts go in so that none goes off while it is built: a
  * machine without power does nothing, so torches and blocks of redstone wait for all its other parts and for what its
- * pistons push, and observers, which see every change, for those. Levers are thrown at the very end anyway ({@link Dials}).
+ * pistons take along ({@link Strokes}), and observers, which see every change, for those. Levers are thrown at the very end anyway ({@link Dials}).
  */
 public final class Machines {
     private static final Set<String> PARTS = Set.of("redstone_wire", "repeater", "comparator", "redstone_torch", "redstone_wall_torch",
@@ -28,11 +28,11 @@ public final class Machines {
     private static final Set<String> POWER = Set.of("redstone_torch", "redstone_wall_torch", "redstone_block");
 
     private static final class Machine {
-        /** What goes in first, with all that the pistons move but the observers among it. */
+        /** What goes in first, with all that the pistons move but the power and the observers among it. */
         final Set<Cell> rest = new LinkedHashSet<>();
-        /** The observers that pistons move: the cell of one that is not in would be taken once the piston has moved. */
+        /** Power and observers that pistons move: the cell of one that is not in would be taken once the piston has moved. */
         final Set<Cell> carried = new LinkedHashSet<>();
-        /** The power, which waits for both; the other observers wait for all three. */
+        /** All power: the rest of it waits for both, and the other observers for all three. */
         final Set<Cell> power = new LinkedHashSet<>();
         /** One of them is still to be placed. */
         boolean restLeft, carriedLeft, powerLeft;
@@ -55,8 +55,7 @@ public final class Machines {
             }
             List<Cell> watching = group.stream().filter(c -> bare(plan.get(c)).equals("observer")).toList();
             if (machine.power.isEmpty() && watching.isEmpty()) continue;
-            machine.rest.removeAll(machine.power);
-            machine.rest.stream().filter(c -> bare(plan.get(c)).equals("observer")).forEach(machine.carried::add);
+            machine.rest.stream().filter(c -> machine.power.contains(c) || bare(plan.get(c)).equals("observer")).forEach(machine.carried::add);
             machine.rest.removeAll(machine.carried);
             List<Cell> power = List.copyOf(machine.power);
             // what rests on the power itself, or on an observer, can only come after that
@@ -145,9 +144,9 @@ public final class Machines {
     /** What belongs there would set off a machine that is not complete. */
     public boolean early(Cell cell) {
         Machine powered = sources.get(cell);
-        if (powered != null) return powered.restLeft || powered.carriedLeft;
-        Machine watched = observers.get(cell);
-        return watched != null && (watched.restLeft || !watched.carried.contains(cell) && (watched.carriedLeft || watched.powerLeft));
+        Machine machine = powered != null ? powered : observers.get(cell);
+        return machine != null && (machine.restLeft || !machine.carried.contains(cell)
+            && (machine.carriedLeft || powered == null && machine.powerLeft));
     }
 
     /** The block a part stands or hangs on; null for one that needs none. */

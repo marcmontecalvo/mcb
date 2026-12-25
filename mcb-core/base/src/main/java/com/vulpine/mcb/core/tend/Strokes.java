@@ -69,7 +69,10 @@ public final class Strokes {
         return out;
     }
 
-    /** What stands in the cell, or that nothing does, is the doing of a piston that stands the other way than drawn, with all it moves in place. */
+    /**
+     * What stands in the cell, or that nothing does, is the doing of a piston that stands the other way than drawn, with all it moves in place,
+     * or that moves now.
+     */
     public boolean moved(Cell cell, WorldView world) {
         for (Stroke stroke : at.getOrDefault(cell, List.of())) {
             if (!cell.equals(stroke.piston) && moved(stroke, cell, world)) return true;
@@ -79,6 +82,8 @@ public final class Strokes {
 
     private boolean moved(Stroke stroke, Cell cell, WorldView world) {
         String now = world.state(stroke.piston);
+        // on its way: what it leaves is empty already, and in a moment it stands
+        if (Dials.moving(now) || stroke.cells.stream().anyMatch(c -> Dials.moving(world.state(c)))) return true;
         if (now == null || !BlockState.name(now).equals(BlockState.name(stroke.drawn))
             || !same(stroke.drawn, now, "facing") || same(stroke.drawn, now, "extended")) return false;
         // of what may move with it, that which has
