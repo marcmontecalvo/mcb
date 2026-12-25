@@ -31,6 +31,8 @@ public final class SimMotors implements MotorPort {
     private MotorStatus.Kind kind = MotorStatus.Kind.NONE;
     private String id = "";
     private RouteMotor route;
+    /** The cells of the running route. */
+    private List<Cell> cells = List.of();
     private StepDriver step;
     private GapDriver gap;
     private Set<Cell> shut = Set.of();
@@ -40,7 +42,7 @@ public final class SimMotors implements MotorPort {
         this.body = body;
         this.terrain = terrain;
         this.keepShut = keepShut;
-        this.doors = new Doors(body, terrain.world());
+        this.doors = new Doors(body, terrain);
     }
 
     @Override
@@ -53,6 +55,7 @@ public final class SimMotors implements MotorPort {
                 m.swim(), m.climb()), order.centerOnly(), order.arrivalRadius());
             begin(MotorStatus.Kind.ROUTE, order.id());
             route = motor;
+            cells = order.points().stream().map(s -> new Cell(s.x(), (int) Math.floor(s.y()), s.z())).toList();
         } catch (IllegalArgumentException refused) {
             return refused.getMessage();
         }
@@ -141,6 +144,7 @@ public final class SimMotors implements MotorPort {
         doors.closeBehind();
         if (!active()) return treadWater(handsBusy);
         doors.openNear(shut);
+        if (route != null) doors.switchNear(cells.subList(Math.min((Integer) route.status().get("next_index"), cells.size()), cells.size()), shut);
         // Powder snow is a floor under leather boots, as the plan saw it.
         RouteGeometry.Reader facts = com.vulpine.mcb.body.PowderSnowFloor.of(NavFacts.reader(terrain, shut), body.condition().frost().leatherBoots(), body.condition().frost().inPowderSnow());
         if (step != null) return step.tick(facts);

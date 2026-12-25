@@ -183,6 +183,10 @@ class WalkFloodTest {
             w.set(new Cell(1, 64, 0), door.replace("HALF", "lower").replace("OPEN", "true"));
             w.set(new Cell(1, 65, 0), door.replace("HALF", "upper").replace("OPEN", "true"));
             assertEquals(2, flood(w, 3).get(new Cell(2, 64, 0)), "an open one is walked through, " + facing);
+            w.set(new Cell(1, 64, 0), door.replace("HALF", "lower").replace("OPEN", "false"));
+            w.set(new Cell(1, 65, 0), door.replace("HALF", "upper").replace("OPEN", "false"));
+            w.set(new Cell(0, 65, 1), "minecraft:stone_button[face=wall,facing=west,powered=false]");
+            assertEquals(2, flood(w, 3).get(new Cell(2, 64, 0)), "and so is one with a button, " + facing);
         }
     }
 

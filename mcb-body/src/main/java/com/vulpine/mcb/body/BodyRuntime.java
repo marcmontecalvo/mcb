@@ -171,6 +171,8 @@ public final class BodyRuntime implements AutoCloseable {
     /** The cells a nav order's motor reads (nav's own facts, so motor and planner agree). */
     private java.util.function.Supplier<RouteGeometry.Reader> walkFacts;
     private Set<net.minecraft.core.BlockPos> walkShut = Set.of();
+    /** Works the switches of iron doors on the walk's routes; kept after a walk, to put a lever back. Null before the first. */
+    private LiveDoors ironDoors;
 
     /** What drives this body now, "" when nothing: a goto must not take a body another driver holds. */
     String driver() {
@@ -180,9 +182,10 @@ public final class BodyRuntime implements AutoCloseable {
         return "";
     }
 
-    void walkRoute(RouteMotor motor, java.util.function.Supplier<RouteGeometry.Reader> facts, Set<net.minecraft.core.BlockPos> keepShut) {
+    void walkRoute(RouteMotor motor, java.util.function.Supplier<RouteGeometry.Reader> facts, Set<net.minecraft.core.BlockPos> keepShut, LiveDoors iron) {
         walkStart(facts, keepShut);
         routeMotor = motor;
+        ironDoors = iron;
     }
 
     void walkStep(StepMotor motor, java.util.function.Supplier<RouteGeometry.Reader> facts, Set<net.minecraft.core.BlockPos> keepShut) {
@@ -222,6 +225,10 @@ public final class BodyRuntime implements AutoCloseable {
     }
 
     private RouteGeometry.Reader motorReader(ServerPlayer p) { return walkFacts.get(); }
+
+    private void switched(String why, com.vulpine.mcb.core.world.Cell by) {
+        if (by != null) emit("switch_used", "fabric_start", Map.of("why", why, "pos", List.of(by.x(), by.y(), by.z())));
+    }
 
     private void openDoors(ServerPlayer p) { BuildingMoves.openNear(p, walkShut); }
 
@@ -356,7 +363,10 @@ public final class BodyRuntime implements AutoCloseable {
         if (body != null && body.guardReach()) {
             emit("interaction_rejected", "fabric_start", Map.of("reason", "real_player_reach_guard"));
         }
-        if (body != null && body.player() != null && body.player().isAlive()) BuildingMoves.closeBehind(body.player());
+        if (body != null && body.player() != null && body.player().isAlive()) {
+            BuildingMoves.closeBehind(body.player());
+            if (ironDoors != null) switched("put_back", ironDoors.behind(body.player()));
+        }
         tickRoute(); tickStep(); tickGap();
         tickBreak();
         tickLeak();
@@ -643,6 +653,7 @@ public final class BodyRuntime implements AutoCloseable {
         var prior = routeMotor.status();
         try {
             openDoors(p);
+            if (ironDoors != null) switched("opens", ironDoors.ahead(p, (Integer) prior.get("next_index"), server.getTickCount()));
             var geometry = new RouteGeometry(motorReader(p));
             var velocity = p.getDeltaMovement();
             var pose = new RouteMotor.Pose(p.getX(),p.getY(),p.getZ(),velocity.x,velocity.z,

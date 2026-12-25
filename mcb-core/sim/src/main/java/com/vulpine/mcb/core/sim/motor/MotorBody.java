@@ -22,7 +22,7 @@ public interface MotorBody {
     /** Puts one carried block of this kind into the cell; false when a body stands in it. */
     boolean put(Cell cell, String item);
 
-    /** Opens or shuts the door or gate in this cell. */
+    /** Opens or shuts the door or gate in this cell, or uses the button or lever there. */
     void toggle(Cell door);
 
     /** One hit at the animal with this id, beside whatever the motors do: "" when it landed, else why not. */

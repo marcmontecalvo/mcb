@@ -20,7 +20,7 @@ import java.util.UUID;
  * Companion moves (edits "doors" / "vines" of a plan request): how the planner and the motor see
  * wooden doors, fence gates and vines, and the body opening doors on its way.
  * - A wooden door, fence gate or trapdoor reads as passable: the body opens it when it comes
- *   within reach, the way a player walks through (iron doors and trapdoors need redstone and stay walls).
+ *   within reach, the way a player walks through (iron doors need their switch: {@link LiveDoors}; iron trapdoors stay walls).
  * - Without vines, a vine cell reads as plain air: it is never climbed (ladders and scaffolding are).
  * A closed trapdoor at the top of its cell reads as the open slab (see HandOpened); one at the bottom is floor and
  * is walked over shut.

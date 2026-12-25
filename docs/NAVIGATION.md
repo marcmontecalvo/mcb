@@ -55,6 +55,16 @@ A body never stands in or on lava, fire, soul fire, cactus, berry bushes, magma,
 - Flowing water costs more, but the direction of the push is not modelled.
 - Keeping the head above water is a reflex and is always allowed.
 
+## Iron doors
+
+- An iron door is a way through from a side where the body gets at what opens it: a button or lever in reach from the cell before the door, or a
+  pressure plate in that cell. From any other side it is a wall. A door that stands open is walked through.
+- `DoorSwitches` (reach unit) finds the switches: beside the door, on a block beside it, or feeding redstone dust that reaches it. Repeaters, torches
+  and comparators are not followed, so the door of a combination lock is a wall to a walk; `run_device` opens it.
+- `IronDoors` (nav unit) uses the switch when the door is one of the next steps, from 2.5 blocks off, so a stone button's second is enough. If the door
+  does not open after the second try, the walk goes another way.
+- A lever is put back behind the body when it is still in reach. Usually it is on the other side of the wall by then, and the door stays open.
+
 ## Danger from mobs
 
 Mobs do not affect route choice today. `RoutePlanner` has terms for nearby hazards and mob avoidance, but walks pass neutral values for them. A body handles a hostile through the retreat reflex and through combat. A mob the walk's own fight finds no way to hit (behind bars, say) is left be for 5 seconds, or until the body is hurt, and the walk goes on. Darkness is not priced either.
@@ -62,6 +72,6 @@ Mobs do not affect route choice today. `RoutePlanner` has terms for nearby hazar
 ## Not built yet
 
 - Launches, 3-block gaps and water-bucket landings: [marcmontecalvo/mcb#118](https://github.com/marcmontecalvo/mcb/issues/118).
-- Iron doors: [marcmontecalvo/mcb#113](https://github.com/marcmontecalvo/mcb/issues/113).
+- Iron trapdoors: [marcmontecalvo/mcb#113](https://github.com/marcmontecalvo/mcb/issues/113).
 - Teleport edges such as Waystones, and a chunk-level check that a far goal is reachable.
 - Open movement faults: [#90](https://github.com/marcmontecalvo/mcb/issues/90). The follow course on a real server: [#81](https://github.com/marcmontecalvo/mcb/issues/81).

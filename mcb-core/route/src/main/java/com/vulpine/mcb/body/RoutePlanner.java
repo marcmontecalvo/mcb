@@ -625,6 +625,7 @@ public final class RoutePlanner {
         State state = e.state;
         Node node = state.node;
         if (!excluded.isEmpty() && excluded.contains(List.of(node, move.target))) return;
+        if (!SwitchedDoor.enters(cell(move.target.x, (int) Math.floor(move.target.y), move.target.z), node.x, (int) Math.floor(node.y), node.z)) return;
         // Falls add up along the route: each edge alone may pass while the route needing both would not.
         double taken = takenAlong.getOrDefault(state, 0.0) + move.hp;
         if (!FallDamage.leaves(fall, taken)) {

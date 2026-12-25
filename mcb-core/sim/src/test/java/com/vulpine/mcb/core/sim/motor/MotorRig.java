@@ -142,6 +142,11 @@ final class MotorRig implements MotorBody, NavTerrain {
     @Override
     public void toggle(Cell door) {
         String state = world.state(door);
+        String powered = BlockState.property(state, "powered");
+        if (BlockState.property(state, "open") == null) {
+            world.set(door, BlockState.parse(state).with("powered", String.valueOf(powered.equals("false"))).toString());
+            return;
+        }
         boolean open = "true".equals(BlockState.property(state, "open"));
         world.set(door, BlockState.parse(state).with("open", String.valueOf(!open)).toString());
     }

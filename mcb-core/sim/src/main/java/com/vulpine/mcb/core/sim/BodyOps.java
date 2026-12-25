@@ -15,6 +15,7 @@ import com.vulpine.mcb.core.item.RecipeTable;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.reach.DoorHinge;
+import com.vulpine.mcb.core.reach.DoorSwitches;
 import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.Vec;
@@ -608,10 +609,13 @@ final class BodyOps {
         return looks == facing.opposite() ? gate.with("facing", looks.id()).toString() : gate.toString();
     }
 
-    /** Flips {@code open}; a door's other half follows. */
+    /** Flips {@code open}, and a door's other half follows; of a button or lever {@code powered}. */
     static void toggle(SimWorld world, Cell c) {
         String state = world.state(c);
-        if (state != null && isOpenable(BlockState.name(state))) toggle(world, c, state);
+        if (state == null) return;
+        String powered = BlockState.property(state, "powered");
+        if (DoorSwitches.ironDoor(state) || isOpenable(BlockState.name(state))) toggle(world, c, state);
+        else if (powered != null) world.set(c, BlockState.parse(state).with("powered", String.valueOf(powered.equals("false"))).toString());
     }
 
     private static void toggle(SimWorld world, Cell c, String state) {

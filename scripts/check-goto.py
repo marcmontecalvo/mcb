@@ -17,6 +17,8 @@ Cases (default policy):
   reach_close (reach_break from at most 2.5 blocks, less than the body's own reach);
 - flat_20, steps, reach_break, reach_place, door, gap_2 (a 3x3
   island in a 2-wide, 2-deep moat), pillar_or_bridge (top of an isolated 2-high column, cobblestone held);
+- iron_door_button, iron_door_lever (along two cells of dust), iron_door_plate: the door room with an iron door, which the
+  body opens on its way;
 - crossing: two bodies swap ends of a lane, both walking at once;
 - hill_walk (1-high steps up a 3-high hill, walking is the cheapest way), hill_cut (a sheer 3-high mesa,
   a pickaxe held), hill_place (a sheer 2-high mesa, cobblestone held; blocks spent == blocks placed),
@@ -27,6 +29,7 @@ Restricted cases (the restriction is what they check):
 - gap_2_no_edits: gap_2 with the moat's cells protected: only a jump gets across;
 - sealed_protected: a goal cell walled in by stone, the walls protected: the walk fails fast and
   breaks nothing (unprotected, the default walk cuts its way in, bare-handed if it must);
+- iron_door_far_side: the button is inside, and the room is protected: the walk fails and the door stays shut;
 - hill_cut_protected: hill_cut with the mesa protected: nothing may be broken, so the walk fails;
 - hill_place_reserved: hill_place with all but one cobblestone reserved: at most one block is spent;
 - roof_hurt_wait: health first run down by two falls, then a sheer 6-high drop with the platform
@@ -78,7 +81,7 @@ AIR = "minecraft:air"
 PICKAXE = {"item": "minecraft:diamond_pickaxe", "count": 1}
 CASES = (
     "flat_20", "near_wide", "near_blocked", "steps", "reach_break", "reach_close", "reach_place", "gap_2", "gap_2_no_edits", "pillar_or_bridge",
-    "door", "sealed_protected", "crossing", "hill_walk", "hill_cut", "hill_cut_protected", "hill_place",
+    "door", "iron_door_button", "iron_door_lever", "iron_door_plate", "iron_door_far_side", "sealed_protected", "crossing", "hill_walk", "hill_cut", "hill_cut_protected", "hill_place",
     "hill_place_reserved", "hill_water", "hill_ladder", "roof_descent", "roof_hurt_wait",
 )  # fmt: skip
 REFUSED = (
@@ -406,6 +409,51 @@ def main(argv=None) -> int:
                         elif n in (5, 9) or abs(z) == 2 or h == 3:
                             room.append(((n, h, z), STONE))
             case("door", room, stand((7, 0, 0)), verify=at_goal((7, 0, 0), edits=False))
+
+            iron = [
+                (
+                    c,
+                    state.replace("oak_door", "iron_door").replace(
+                        "facing=west", "facing=east"
+                    ),
+                )
+                for c, state in room
+            ]
+            button = "minecraft:stone_button[face=wall,facing={},powered=false]"
+            dust = "minecraft:redstone_wire[east=side,west=side]"
+            switches = {
+                "iron_door_button": [((4, 1, 1), button.format("west"))],
+                "iron_door_lever": [
+                    ((4, 0, 1), dust),
+                    ((3, 0, 1), dust),
+                    (
+                        (2, 0, 1),
+                        "minecraft:lever[face=floor,facing=west,powered=false]",
+                    ),
+                ],
+                "iron_door_plate": [((4, 0, 0), "minecraft:stone_pressure_plate")],
+            }
+            for name, switch in switches.items():
+                case(
+                    name,
+                    iron + switch,
+                    stand((7, 0, 0)),
+                    verify=at_goal((7, 0, 0), edits=False),
+                )
+            # one cell deep and three wide, floor and all
+            far = [
+                (c, state)
+                for c, state in box([5, 6, 7], range(-1, 3), range(-2, 3))
+                if not (c[0] == 6 and c[1] in (0, 1) and abs(c[2]) < 2)
+                and c not in ((5, 0, 0), (5, 1, 0))
+            ]
+            far += [(c, state) for c, state in iron if "iron_door" in state]
+            case_refused(
+                "iron_door_far_side",
+                [*far, ((6, 1, 1), button.format("east"))],
+                stand((6, 0, 0)),
+                policy=jobs_client.walk_policy(protected=[cell(c) for c, _ in far]),
+            )
 
             if "sealed_protected" in wanted:
                 sealed = [

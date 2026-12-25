@@ -25,12 +25,14 @@ final class LiveMotors implements MotorPort {
     private final NavTerrain terrain;
     /** The walk's keep-shut cells, read at each order (the policy may change between walks). */
     private final Supplier<Set<Cell>> keepShut;
+    private final LiveDoors iron;
     private MotorStatus.Kind kind = MotorStatus.Kind.NONE;
 
     LiveMotors(BodyRuntime runtime, NavTerrain terrain, Supplier<Set<Cell>> keepShut) {
         this.runtime = runtime;
         this.terrain = terrain;
         this.keepShut = keepShut;
+        this.iron = new LiveDoors(terrain);
     }
 
     @Override
@@ -38,7 +40,8 @@ final class LiveMotors implements MotorPort {
         try {
             var motor = MotorOrders.route(order);
             var shut = keepShut.get();
-            runtime.walkRoute(motor, () -> NavFacts.reader(terrain, shut), positions(shut));
+            iron.begin(order.points().stream().map(s -> new Cell(s.x(), (int) Math.floor(s.y()), s.z())).toList(), shut);
+            runtime.walkRoute(motor, () -> NavFacts.reader(terrain, shut), positions(shut), iron);
         } catch (IllegalArgumentException refused) {
             return refused.getMessage();
         }
