@@ -313,10 +313,10 @@ public final class CreativeBuildJob implements Job {
     /** How many times a piston has pushed the right block off a cell. */
     private final Map<Cell, Integer> pushed = new HashMap<>();
     private final Latches latches;
-    private final Bulbs bulbs;
+    private final Pulses pulses;
     private final Machines machines;
     private final Strokes strokes;
-    /** The bulbs have had their pulse. */
+    /** What needs a pulse has had it. */
     private boolean pulsed;
     /** Since when a repeater or its lock has waited for the other with nothing else left to do. */
     private final Map<Cell, Long> latchSince = new HashMap<>();
@@ -360,7 +360,7 @@ public final class CreativeBuildJob implements Job {
         this.lights = new Lights(this.targets, view);
         this.basins = new Basins(this.targets, view, table);
         this.latches = new Latches(this.targets, view);
-        this.bulbs = new Bulbs(this.targets, view);
+        this.pulses = new Pulses(this.targets, view);
         this.machines = new Machines(this.targets, latches);
         this.strokes = new Strokes(this.targets);
         this.fittings = new Fittings(data, this.targets, view, table, entities);
@@ -560,7 +560,7 @@ public final class CreativeBuildJob implements Job {
             progress.changed(cell);
             spaces.changed(cell);
             lights.saw(cell, after);
-            bulbs.saw(cell, after).forEach(this::clearPulse);
+            pulses.saw(cell, after).forEach(this::clearPulse);
             if (latches.part(cell)) {
                 version++; // the other one may have waited for it
                 for (Face face : Face.values()) {
@@ -887,8 +887,8 @@ public final class CreativeBuildJob implements Job {
     }
 
     private String wanted(Cell cell) {
-        if (bulbs.at(cell)) {
-            return Bulbs.POWER;
+        if (pulses.at(cell)) {
+            return Pulses.POWER;
         }
         String want = null;
         for (Worker w : workers.values()) {
@@ -2480,9 +2480,9 @@ public final class CreativeBuildJob implements Job {
         }
     }
 
-    /** Every bulb that is not as drawn gets one pulse; true while that goes on. */
+    /** Every bulb that is not as drawn, and every sticky piston that has not got hold of its blocks, gets one pulse; true while that goes on. */
     private boolean pulses() {
-        List<Cell> spots = pulsed ? bulbs.end() : bulbs.begin();
+        List<Cell> spots = pulsed ? pulses.end() : pulses.begin();
         pulsed = true;
         if (spots.isEmpty()) {
             return false;
