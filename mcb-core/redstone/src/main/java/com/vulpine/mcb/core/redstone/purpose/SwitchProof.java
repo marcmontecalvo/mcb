@@ -37,6 +37,10 @@ abstract class SwitchProof extends Proof {
             still++;
             return;
         }
+        if (last.isEmpty()) { // the first look is no change
+            last = now;
+            return;
+        }
         for (int i = 0; i < last.size(); i++) {
             if (now.get(i).equals(last.get(i)) || cells.get(i).equals(hand)) continue;
             moved = true;

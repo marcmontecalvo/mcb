@@ -31,7 +31,7 @@ final class HarvestProof extends SwitchProof {
     private final Map<String, Integer> gains = new TreeMap<>();
     private final List<String> hidden = new ArrayList<>();
     private Runnable looking;
-    private boolean grown, cut, running, again;
+    private boolean grown, cut, running, counting, again;
     private final DropView drops;
     private final Box ground;
     private final Set<String> lying = new HashSet<>();
@@ -60,12 +60,15 @@ final class HarvestProof extends SwitchProof {
         boolean now = plants.stream().anyMatch(c -> plant(String.valueOf(world.state(c))));
         cut |= grown && !now;
         grown = now;
-        if (!stores.isEmpty()) return;
+        if (stores.isEmpty() && running) lying();
+    }
+
+    private void lying() {
         Cell size = ground.size();
         double far = Math.max(size.x(), Math.max(size.y(), size.z()));
         for (Drop d : drops.near(ground.min().offset(size.x() / 2, size.y() / 2, size.z() / 2), far)) {
             // what lies there from the start is no harvest
-            if (ground.contains(d.cell()) && lying.add(d.uuid()) && running) gains.merge(d.item(), d.count(), Integer::sum);
+            if (ground.contains(d.cell()) && lying.add(d.uuid()) && counting) gains.merge(d.item(), d.count(), Integer::sum);
         }
     }
 
@@ -78,6 +81,8 @@ final class HarvestProof extends SwitchProof {
     protected void begin() {
         look(new ArrayDeque<>(stores), true, () -> {
             running = true;
+            if (stores.isEmpty()) lying();
+            counting = true;
             begun();
         });
     }

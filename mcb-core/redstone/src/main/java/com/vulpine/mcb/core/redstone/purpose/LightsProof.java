@@ -45,6 +45,7 @@ final class LightsProof extends SwitchProof {
     @Override
     protected void begin() {
         for (Cell lamp : lamps) first.put(lamp, lit(lamp));
+        was.putAll(first);
         next();
     }
 

@@ -80,6 +80,10 @@ def is_device(name: str) -> bool:
     return name in devices()
 
 
+# Kinds of machine that the answer to a build names.
+MACHINES = 12
+
+
 def devices() -> list[str]:
     return sorted(path.stem for path in device_folder().glob("*.json"))
 
@@ -338,6 +342,16 @@ def _in_the_way(name: str, rows: list[dict]) -> str:
     )
 
 
+def _machines(purposes: list[dict]) -> list[str]:
+    """What the machines of a build are for, alike ones together, the rarest first."""
+    told: dict[str, int] = {}
+    for row in purposes:
+        said = f"{row['is']}: {row['what']}"
+        told[said] = told.get(said, 0) + 1
+    rows = sorted(told.items(), key=lambda row: row[1])[:MACHINES]
+    return [said if n == 1 else f"{n} x {said}" for said, n in rows]
+
+
 def _built(name: str | None, origin: list[int] | None):
     """How a build says it ended. One gone on with after a restart was asked for by an
     earlier host: which template it is, and where, is not known (None)."""
@@ -357,6 +371,8 @@ def _built(name: str | None, origin: list[int] | None):
                 }
                 if seen["differ"]:
                     done["redstone_differs_at"] = [m["at"] for m in seen["differing"]]
+            if state.get("purposes"):
+                done["machines"] = _machines(state["purposes"])
             left = special_items.missing(state)
             if left:
                 done["left_for_you"] = special_items.listed(left)
