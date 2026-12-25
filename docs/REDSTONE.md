@@ -71,6 +71,27 @@ The rules are `Dials` in `mcb-core/base`, for the creative and the survival buil
   over it (survival; the creative builder digs its way in).
 - What power decides (a lit lamp, a piston's arm, a locked repeater) is not the builder's business, and `try_device` looks at that afterwards.
 
+## The redstone of a schematic
+
+A schematic shows its machines at one moment: which lamps were lit, which pistons out. Once a build has come to rest, `Circuits` compares
+that with the world. Parts within two blocks of each other are one machine. Each machine then
+
+- rests **as drawn**,
+- **runs**: something in it keeps changing, and no part is missing,
+- **differs**: a part is gone, or it rests in another state, or
+- is **unseen**, since it was not loaded.
+
+This tells whether a machine came out as it was drawn. It does not tell that it does its work when somebody uses it; for our own devices the trial does.
+A machine that differs may simply have been left in another position by something that happened while it was built.
+
+- `job_start` with kind `check_circuits`: `{template, origin, rotation?, mirror?, ticks?}`. It changes nothing. `circuits` has the counts and the
+  machines that differ, with some of their cells.
+- `try: true` on the build of a template does the same at its end; a build asked for by name does so always, and its result has `redstone`.
+- `MCLAB_INSTANCE=<name> uv run --locked python scripts/check-circuits.py --build <file> --origin X Y Z [--at X Y Z]`.
+
+**Locked repeaters** remember a signal, so what they show depends on what came first. The creative builder (`Latches`) puts one that is off in after its
+lock has power, and the lock of one that is on last. At the end it takes out what still remembers the wrong thing and puts it in again.
+
 ## Asking for one
 
 - `job_start` with kind `creative_build` or `build` takes `device: <id>` in place of `template`, and

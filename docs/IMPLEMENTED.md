@@ -1877,3 +1877,14 @@ seen live: the last stand at the health floor.
 - **How.** [NAVIGATION.md](NAVIGATION.md#iron-doors). The old Python never opened iron doors; they were walls there, too.
 - **Not done.** Iron trapdoors.
 - **Tests.** `DoorSwitchesTest`, `WalkFloodTest`, `IronDoorWalkTest`, `SimMotorsTest`; live `scripts/check-goto.py --only iron_door_button iron_door_lever iron_door_plate iron_door_far_side`.
+
+## A schematic's redstone beside its drawing (December 25, #111)
+
+- **Result.** On copies of the finished worlds of December 24 the giant base had 94 of 96 machines as drawn (`20261225T010437357301Z`) and the tower 16 of
+  17 (`20261225T010550108365Z`; a copper bulb is off that was drawn lit). [REDSTONE.md](REDSTONE.md#the-redstone-of-a-schematic).
+- **Found with it.** Both machines of the base had a locked repeater that remembered the wrong signal. In one of them that held two pistons out, which
+  had pushed two observers off their cells. The creative builder now sets that memory as drawn (matrix row 200).
+- **Built anew** by four bots, that part of the base (5,577 cells) has both observers in place (`20261225T011551821552Z`). The machine then runs, with its
+  minecarts on their way, and is not in the position of the drawing; one cell in which a piston moves a slime block is reported as failed. Whether it does its
+  work nobody has tried.
+- **Tests.** `CircuitsTest`, `BuildAndTryJobTest`, `LatchesTest`, `CreativeBuildJobTest`; live `scripts/check-circuits.py`.
