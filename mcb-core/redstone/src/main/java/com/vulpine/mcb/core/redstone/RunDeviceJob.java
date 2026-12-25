@@ -64,6 +64,7 @@ public final class RunDeviceJob implements Job {
     private final Map<String, Integer> moved = new TreeMap<>(), left = new TreeMap<>();
 
     private boolean suspended, used;
+    private long now;
     /** The switch that was used last, until it was seen what that did. */
     private String clicked;
     /** Loading: what still goes into which part; null before anybody looked what is carried. */
@@ -146,13 +147,28 @@ public final class RunDeviceJob implements Job {
     @Override
     public void suspend(String bodyId, String why) {
         if (bodies.isEmpty() || !bodies.getFirst().id().equals(bodyId)) return;
+        // what the hands have just done counts, or nobody would know that they carry it
+        if (task != null && task.act() != null && task.act().status().terminal()) step(now);
         suspended = true;
+        if (task != null) task.cancel();
         task = null;
     }
 
     @Override
     public void resume(String bodyId) {
-        if (!bodies.isEmpty() && bodies.getFirst().id().equals(bodyId)) suspended = false;
+        if (bodies.isEmpty() || !bodies.getFirst().id().equals(bodyId)) return;
+        suspended = false;
+        // some of it may be gone by now; what is left is taken to its chest first
+        Map<String, Integer> has = counts();
+        load.replaceAll((item, n) -> Math.min(n, has.getOrDefault(item, 0)));
+        load.values().removeIf(n -> n == 0);
+        full = !load.isEmpty();
+        inside = null; // others may have been at the chest
+    }
+
+    /** What the body has in its bag for the chest at {@code into}. */
+    Map<String, Integer> carried() {
+        return Map.copyOf(load);
     }
 
     @Override
@@ -162,6 +178,7 @@ public final class RunDeviceJob implements Job {
 
     @Override
     public void tick(long tick) {
+        now = tick;
         if (status.terminal()) return;
         if (bodies.isEmpty()) {
             fail("no_bodies", "nobody is left to do it");
@@ -183,6 +200,10 @@ public final class RunDeviceJob implements Job {
             if (turn == null) return; // it has ended
             task = new ToDevice(body, turn.cell, device, blocks, turn.act);
         }
+        step(tick);
+    }
+
+    private void step(long tick) {
         switch (task.tick(tick)) {
             case RUNNING -> { }
             case DONE -> settled(true);
