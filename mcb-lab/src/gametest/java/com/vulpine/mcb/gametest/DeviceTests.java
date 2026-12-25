@@ -18,10 +18,10 @@ import net.minecraft.gametest.framework.GameTestHelper;
  * what it built (mcb-core/redstone). The places matter: in which order dust tells its neighbours of a change depends on where it lies. A device with no test here fails {@link #everyDeviceHasATest}.
  */
 public final class DeviceTests {
-    private static final int APART = 16, ROW = 4, TICKS = 1_200;
+    private static final int YARD = 64, SMALL = 16, TICKS = 1_200;
 
-    private static Cell corner(int i) {
-        return new Cell(i % ROW * APART, 0, i / ROW * APART);
+    private static Cell corner(int i, int apart) {
+        return new Cell(i % (YARD / apart) * apart, 0, i / (YARD / apart) * apart);
     }
 
     private static int turned(int i) {
@@ -39,6 +39,10 @@ public final class DeviceTests {
         }
     }
 
+    static Template drawn(Device device, Cell origin, int rotation) {
+        return Template.parse(new Gson().toJson(device.build()).getBytes(StandardCharsets.UTF_8), origin, rotation, false);
+    }
+
     private static void works(GameTestHelper game, String id) {
         works(game, id, Map.of());
     }
@@ -47,13 +51,15 @@ public final class DeviceTests {
         Device device = Devices.get(id, with);
         Yard yard = new Yard(game);
         List<Trial> trials = new ArrayList<>();
-        for (int i = 0; i < ROW * ROW; i++) {
-            Cell origin = corner(i).offset(1, 1, 1);
-            yard.build(Template.parse(new Gson().toJson(device.build()).getBytes(StandardCharsets.UTF_8), origin, turned(i), false));
+        // a big one has room for each way it may be turned
+        int apart = drawn(device, new Cell(0, 0, 0), 0).blocks().stream().allMatch(c -> c.x() < SMALL - 1 && c.z() < SMALL - 1) ? SMALL : YARD / 2;
+        for (int i = 0; i < YARD / apart * (YARD / apart); i++) {
+            Cell origin = corner(i, apart).offset(1, 1, 1);
+            yard.build(drawn(device, origin, turned(i)));
             trials.add(new Trial(device, device.at(origin, turned(i), false), yard, yard));
         }
         game.onEachTick(() -> {
-            for (int i = 0; i < trials.size(); i++) if (trials.get(i).slow()) grow(game, yard, device, corner(i).offset(1, 1, 1), turned(i));
+            for (int i = 0; i < trials.size(); i++) if (trials.get(i).slow()) grow(game, yard, device, corner(i, apart).offset(1, 1, 1), turned(i));
             for (Trial trial : trials) {
                 Trial.Turn turn = trial.turn();
                 if (turn != null) {
@@ -66,7 +72,7 @@ public final class DeviceTests {
             for (int i = 0; i < trials.size(); i++) {
                 String why = trials.get(i).why();
                 if (why.isEmpty()) continue;
-                System.out.println(id + " turned " + turned(i) + ": " + why + yard.drawn(corner(i), corner(i).offset(APART - 1, 11, APART - 1)));
+                System.out.println(id + " turned " + turned(i) + ": " + why + yard.drawn(corner(i, apart), corner(i, apart).offset(apart - 1, 20, apart - 1)));
                 game.fail(id + " turned " + turned(i) + ": " + why);
             }
             if (trials.stream().allMatch(Trial::works)) game.succeed();
@@ -141,6 +147,11 @@ public final class DeviceTests {
     @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
     public void pistonDoor3x3(GameTestHelper game) {
         works(game, "piston_door_3x3");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void pistonDoor5x5(GameTestHelper game) {
+        works(game, "piston_door_5x5");
     }
 
     @GameTest
