@@ -4,6 +4,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 import com.vulpine.mcb.core.arena.plan.Plan;
+import com.vulpine.mcb.core.arena.plan.PlanLimits;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -49,8 +50,14 @@ public final class Designs {
         return build(name, new JsonObject());
     }
 
-    /** The plan of design {@code name} with {@code params} (an empty object for the defaults). */
+    /** The plan of design {@code name} with {@code params} (an empty object for the defaults), with pads for every team. */
     public static Plan build(String name, JsonObject params) {
+        Plan drawn = drawn(name, params);
+        return StartPads.fill(drawn, name.equals(CUSTOM) ? drawn.capacity().perTeam() : PlanLimits.MAX_PER_TEAM);
+    }
+
+    /** The design as it is drawn: the bases it has walls and rugs for, before {@link StartPads} adds the rest. */
+    static Plan drawn(String name, JsonObject params) {
         if (!PARAMETERS.containsKey(name)) throw new DesignException("unknown_design", "no arena design named " + name + "; known: " + NAMES);
         JsonObject given = params == null ? new JsonObject() : params;
         for (String key : given.keySet()) {

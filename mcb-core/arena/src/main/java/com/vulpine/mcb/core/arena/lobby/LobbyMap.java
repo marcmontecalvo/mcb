@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.arena.lobby;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.arena.plan.Plan;
+import com.vulpine.mcb.core.arena.plan.PlanLimits;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -22,7 +23,10 @@ public record LobbyMap(String name, List<String> teams, int perTeam, int maxMobs
             capacity == null ? 0 : capacity.mobs());
     }
 
-    int seats() { return perTeam * Math.max(1, teams.size()); }
+    /** Players the map takes in all: its teams full, but no more than one match holds. */
+    public int maxPlayers() { return Math.min(PlanLimits.MAX_PLAYERS, perTeam * Math.max(1, teams.size())); }
+
+    int seats() { return maxPlayers(); }
 
     List<String> modes() {
         boolean sides = teams.size() >= 2, mobs = maxMobs > 0;

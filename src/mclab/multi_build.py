@@ -17,7 +17,7 @@ from typing import Any
 from mclab import build_plan as bp
 from mclab import jobs_client
 
-MAX_BOTS = 16  # mcb-body's BodyRegistry cap
+MAX_BOTS = 16  # the most builders a job is planned for
 SPAWN_RADIUS = 6  # extra bots stand within this many blocks of the start
 SPAWN_GAP = 2  # and never closer than this to the start or to each other
 TOOL_SUFFIXES = ("_pickaxe", "_axe", "_shovel", "_hoe")

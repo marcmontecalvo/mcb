@@ -169,16 +169,17 @@ class PlanValidatorTest {
     void teamNamesAndCounts() {
         Plan plan = good();
         Plan.Team red = plan.teams().get("red");
-        assertTrue(codes(withTeam(plan, "purple", red)).contains("team"));
+        assertTrue(codes(withTeam(plan, "mauve", red)).contains("team"));
         assertTrue(codes(plan.withTeams(Map.of())).contains("team"));
         assertTrue(codes(withTeam(plan, "red", new Plan.Team(List.of(), red.entry()))).contains("team"));
         List<Cell> twice = new ArrayList<>(red.pads());
         twice.add(red.pads().get(0));
         assertTrue(PlanValidator.validate(withTeam(plan, "red", new Plan.Team(twice, red.entry())))
                 .contains("team: pad [4, 4, 27] is listed twice"));
-        Map<String, Plan.Team> five = new LinkedHashMap<>();
-        for (String name : List.of("red", "blue", "green", "yellow", "red2")) five.put(name, red);
-        assertTrue(PlanValidator.validate(plan.withTeams(five)).get(0).startsWith("team: need 1 to 4 teams, got 5"));
+        Map<String, Plan.Team> nine = new LinkedHashMap<>();
+        for (String name : PlanLimits.TEAM_NAMES) nine.put(name, red);
+        nine.put("red2", red);
+        assertTrue(PlanValidator.validate(plan.withTeams(nine)).get(0).startsWith("team: need 1 to 8 teams, got 9"));
     }
 
     @Test
@@ -212,7 +213,8 @@ class PlanValidatorTest {
     void capacityChecks() {
         Plan plan = good();
         assertTrue(codes(plan.withCapacity(new Plan.Capacity(2, 4, 5))).contains("capacity"));
-        assertTrue(codes(plan.withCapacity(new Plan.Capacity(1, 9, 5))).contains("capacity"));
+        assertTrue(codes(plan.withCapacity(new Plan.Capacity(1, PlanLimits.PLAYERS_PER_PAD * plan.teams().get("red").pads().size() + 1, 5))).contains("capacity"));
+        assertFalse(codes(plan.withCapacity(new Plan.Capacity(1, PlanLimits.PLAYERS_PER_PAD * plan.teams().get("red").pads().size(), 5))).contains("capacity"));
         assertTrue(codes(plan.withMobSpawns(List.of())).contains("capacity"));
         assertTrue(codes(plan.withCapacity(new Plan.Capacity(1, 4, -1))).contains("capacity"));
         assertTrue(codes(plan.withCapacity(new Plan.Capacity(1, 0, 5))).contains("capacity"));

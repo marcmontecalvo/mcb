@@ -49,12 +49,12 @@ class DesignGoldenTest {
             JsonObject params = c.getAsJsonObject("params");
             String label = design + " " + params;
             if (c.has("error")) {
-                DesignException error = assertThrows(DesignException.class, () -> Designs.build(design, params), label);
+                DesignException error = assertThrows(DesignException.class, () -> Designs.drawn(design, params), label);
                 assertEquals("bad_params", error.reason());
                 assertEquals(c.getAsJsonObject("error").get("message").getAsString(), error.detail(), label);
                 continue;
             }
-            Plan plan = design.equals("lobby") ? Designs.lobby() : Designs.build(design, params);
+            Plan plan = design.equals("lobby") ? Designs.lobby() : Designs.drawn(design, params);
             assertEquals(c.get("text").getAsString(), PlanJson.toJson(plan), label);
             assertEquals(strings(c.getAsJsonArray("problems")), PlanValidator.validate(plan), label);
 

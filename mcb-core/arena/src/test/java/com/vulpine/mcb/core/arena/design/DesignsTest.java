@@ -116,7 +116,7 @@ class DesignsTest {
                 new Want("crossroads", 4, 10, 24),
                 new Want("crash_site", 2, 4, 12),
                 new Want("lagoon", 2, 2, 6))) {
-            Plan plan = Designs.build(want.name());
+            Plan plan = Designs.drawn(want.name(), new JsonObject());
             assertEquals(want.teams(), plan.capacity().teams(), want.name());
             assertEquals(want.perTeam(), plan.capacity().perTeam(), want.name());
             assertEquals(want.mobs(), plan.capacity().mobs(), want.name());
@@ -194,7 +194,7 @@ class DesignsTest {
 
     @Test
     void theCrashSitePutsRedWestAndBlueEastOnGlowingPads() {
-        Plan plan = Designs.build("crash_site");
+        Plan plan = Designs.drawn("crash_site", new JsonObject());
         Grid grid = Grid.of(plan);
         int centre = plan.size().x() / 2;
         for (Cell pad : plan.teams().get("red").pads()) {

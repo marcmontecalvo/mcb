@@ -227,7 +227,7 @@ def test_suite_entry_runs_a_match_and_refuses_a_locked_field(arenas):
         {"roster": [slot("not a name")]},
         {"roster": [BOT, slot("mcbot")]},  # the same player twice
         {"roster": [slot(f"P{i}") for i in range(pr.MAX_PLAYERS + 1)]},
-        {"roster": [slot("Ann", "purple")]},
+        {"roster": [slot("Ann", "pink")]},
         {"corner": [0, 64]},
         {"corner": [0, 64, 40_000_000]},
         {"weapons": "sword"},
@@ -1299,7 +1299,7 @@ def test_no_library_kits_keep_the_loadout(arenas, tmp_path):
 @pytest.mark.parametrize(
     "run",
     [
-        {"team_kits": {"purple": "tank"}},
+        {"team_kits": {"pink": "tank"}},
         {"team_kits": {"red": "Not A Kit!"}},
         {"team_kits": {"red": ""}},
         {"player_kits": {"Nobody": "tank"}},
