@@ -32,6 +32,19 @@ def live_build():
     return module
 
 
+def tell(snap: dict, told: set, last: bool) -> None:
+    """Prints what each machine is for as soon as its trial is over, and at the end the ones without one."""
+    for number, one in enumerate(snap["state"].get("purposes") or []):
+        if number in told or one.get("works") is None and not last:
+            continue
+        told.add(number)
+        works = {True: "WORKS", False: "FAILS", None: "OPEN"}[one.get("works")]
+        print(
+            f"{works} {one['is']} at {one['at']}: {one['what']}. {one['saw']}",
+            flush=True,
+        )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("--build", type=Path, required=True)
@@ -97,6 +110,7 @@ def main() -> int:
             prove=args.prove,
             slow=args.slow,
         )
+        told: set = set()
         deadline = (
             time.monotonic()
             + 120
@@ -109,6 +123,7 @@ def main() -> int:
             for one in crew:
                 one.beat()
             snap = jobs_client.job_snapshot(bot.bridge, job)
+            tell(snap, told, last=False)
             if snap["status"] not in ("RUNNING", "PARKED"):
                 break
             time.sleep(0.25)
@@ -129,9 +144,7 @@ def main() -> int:
         print(f"DIFFERS {machine['at']} to {machine['to']}: {machine['differ']} of {machine['parts']} parts")  # fmt: skip
         for cell in machine["cells"]:
             print(f"    {cell['pos']} drawn {cell['drawn']}, is {cell['is']}")
-    for told in snap["state"].get("purposes", []):
-        works = {True: "WORKS", False: "FAILS", None: "OPEN"}[told["works"]]
-        print(f"{works} {told['is']} at {told['at']}: {told['what']}. {told['saw']}")
+    tell(snap, told, last=True)
     used = snap["state"].get("switches")
     if used:
         counts = {k: len(v) if isinstance(v, list) else v for k, v in used.items()}
