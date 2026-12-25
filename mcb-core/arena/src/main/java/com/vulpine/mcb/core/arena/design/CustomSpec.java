@@ -39,7 +39,7 @@ record CustomSpec(String name, String description, int width, int depth, int hei
         out.put("width", new Range(20, 60, 36));
         out.put("depth", new Range(16, 40, 24));
         out.put("height", new Range(11, 24, 12));
-        out.put("per_team", new Range(1, 12, 2));
+        out.put("per_team", new Range(1, PlanLimits.MAX_PER_TEAM, 8));
         out.put("mobs", new Range(0, 60, 6));
         return out;
     }

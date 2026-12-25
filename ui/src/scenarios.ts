@@ -158,7 +158,16 @@ export type ComparisonResult = {
   deltas: ComparisonDelta;
 };
 
-const KNOWN_TEAMS = new Set(["red", "blue", "green", "yellow"]);
+const KNOWN_TEAMS = new Set([
+  "red",
+  "blue",
+  "green",
+  "yellow",
+  "purple",
+  "aqua",
+  "orange",
+  "white",
+]);
 const TEAM_KEYED_FIELDS = [
   "teams",
   "team_mobs",

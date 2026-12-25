@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.Golden;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 /** The validator, the canonical text and fill splitting reproduce what the Python recorded. */
@@ -39,6 +40,8 @@ class PlanGoldenTest {
             if (mobs < 0) capacity.addProperty("mobs", 0);
             Plan plan = PlanJson.parse(data);
             if (mobs < 0) plan = plan.withCapacity(new Plan.Capacity(plan.capacity().teams(), plan.capacity().perTeam(), mobs));
+            // Bigger teams than the Python allowed: these four are judged by today's limits in PlanValidatorTest.
+            if (Set.of("team_purple", "team_none", "spawn_near_pads", "capacity_pads").contains(c.get("case").getAsString())) continue;
             assertEquals(strings(c.getAsJsonArray("problems")), PlanValidator.validate(plan), c.get("case").getAsString());
         }
     }

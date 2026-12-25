@@ -212,6 +212,9 @@ public final class ArenaRuntime {
         boolean changed = false;
         for (var record : registry.all()) {
             if (record.state().equals("building") || record.state().equals("clearing")) { record.setState("incomplete"); changed = true; }
+            // An arena built before its design grew gets the design's start pads and team sizes; its blocks are the same.
+            if (record.state().equals("built") && Designs.NAMES.contains(record.name())
+                    && record.refresh(Designs.build(record.name()))) changed = true;
             if (!record.forced().isEmpty()) {
                 var level = levelOf(record.dimension());
                 if (level != null) ChunkForce.unforceAll(level, record.forced());

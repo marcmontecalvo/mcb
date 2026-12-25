@@ -15,7 +15,7 @@
     "level_type": "minecraft:flat",
     "generator_settings": "{\"layers\":[{\"block\":\"minecraft:air\",\"height\":1}],\"biome\":\"minecraft:the_void\",\"structure_overrides\":[]}",
     "generate_structures": false,
-    "max_players": 20,
+    "max_players": 100,
     "difficulty": "normal",
     "view_distance": 10,
     "simulation_distance": 8,

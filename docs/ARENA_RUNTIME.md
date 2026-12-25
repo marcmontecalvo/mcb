@@ -74,9 +74,14 @@ turtle-egg trampling, and `/` commands run by an operator.
 ## Matches
 
 `mode: "waves"`: the participants all fight on one side. Each starts on a pad (every team marker's
-pads in plan order, so the sealed arenas need no door) facing the centre; more players than pads, or
-than `capacity.teams * capacity.per_team`, is refused (`not_enough_pads`, `over_capacity`). Code:
-`ArenaLogic.wavePads`. A wave is a `{mobs: {type: count}, delay_ticks}`; mobs spawn round-robin over the
+pads in plan order, so the sealed arenas need no door) facing the centre; players share pads when there are more of them than pads, and more than
+`capacity.teams * capacity.per_team` is refused (`over_capacity`). Code: `ArenaLogic.wavePads`.
+Team players share their team's pads the same way.
+
+Limits (`PlanLimits`): 8 teams (red, blue, green, yellow, purple, aqua, orange, white), 32 players a
+team, 64 in a match, 4 players to a pad. Every built-in design gets pads for all 8 teams
+(`StartPads`, markers only), and an arena built before that takes its design's pads and capacity at
+server start (`ArenaRecord.refresh`). A wave is a `{mobs: {type: count}, delay_ticks}`; mobs spawn round-robin over the
 `mob_spawns` markers (room-checked, `COMMAND` spawn reason), are persistent, and are retargeted to
 the nearest live participant every 10 ticks. `capacity.mobs` is how many wave mobs are alive at
 once, not a wave's size: a bigger wave spawns the cap when it starts and the rest as wave mobs fall,

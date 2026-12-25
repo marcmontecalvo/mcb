@@ -38,22 +38,32 @@ class CustomArenaTest {
         return error.detail();
     }
 
+    /** What the Python refused and this takes: teams over twelve, and rooms too small for them or for mobs twelve blocks off. */
+    private static final List<String> LIFTED = List.of("per_team must be", "depth is too small", "width is too small for mob spawns");
+
     /**
-     * Where the validator took the Python's plan, the plan is the same. Where it refused it (a dark corner, or a gallery
+     * What is drawn, before {@link StartPads} adds the other teams. Where the validator took the Python's plan, the plan is the same. Where it refused it (a dark corner, or a gallery
      * that saw no pad or spawn), only lamps were added, the spectator moved, or cover taken away.
      */
     @Test
     void everyFormMakesThePlanOrTheRefusalThePythonMade() {
-        int same = 0, mended = 0, refusals = 0;
+        int same = 0, mended = 0, refusals = 0, lifted = 0;
         for (JsonElement e : golden().getAsJsonArray("cases")) {
             JsonObject c = e.getAsJsonObject();
-            String params = c.get("params").toString();
+            JsonObject form = c.getAsJsonObject("params").deepCopy();
+            if (!form.has("per_team")) form.addProperty("per_team", 2);  // the form's usual then
+            String params = form.toString();
+            if (c.has("error") && LIFTED.stream().anyMatch(c.get("error").getAsString()::startsWith) && takes(params)) {
+                assertEquals(List.of(), PlanValidator.validate(plan(params)), params);
+                lifted++;
+                continue;
+            }
             if (c.has("error")) {
-                assertEquals(c.get("error").getAsString(), refusal(params), params);
+                assertEquals(c.get("error").getAsString().replace("1..12", "1..32"), refusal(params), params);
                 refusals++;
                 continue;
             }
-            Plan python = PlanJson.parse(c.getAsJsonObject("plan")), java = plan(params);
+            Plan python = PlanJson.parse(c.getAsJsonObject("plan")), java = Designs.drawn(Designs.CUSTOM, params(params));
             assertEquals(List.of(), PlanValidator.validate(java), params);
             if (PlanValidator.validate(python).isEmpty()) {
                 assertEquals(python, java, params);
@@ -64,7 +74,17 @@ class CustomArenaTest {
                 mended++;
             }
         }
-        assertEquals(List.of(73, 18, 45), List.of(same, mended, refusals));
+        assertEquals(List.of(73, 18, 45), List.of(same, mended, refusals + lifted));
+        assertTrue(lifted > 0);
+    }
+
+    private static boolean takes(String params) {
+        try {
+            plan(params);
+            return true;
+        } catch (DesignException refused) {
+            return false;
+        }
     }
 
     /** Forms across every size, team, mob count and cover: whatever the form can make, the mod will build. */
@@ -82,7 +102,7 @@ class CustomArenaTest {
         }
         for (int i = 0; i < 400; i++) {
             forms.add(form(CustomSpec.COVERS.get(random.nextInt(4)), 20 + random.nextInt(41), 16 + random.nextInt(25),
-                    11 + random.nextInt(14), 1 + random.nextInt(12), random.nextInt(3) == 0 ? 0 : random.nextInt(61)));
+                    11 + random.nextInt(14), 1 + random.nextInt(32), random.nextInt(3) == 0 ? 0 : random.nextInt(61)));
         }
         AtomicInteger made = new AtomicInteger();
         List<String> refused = forms.parallelStream().map(form -> {
@@ -108,7 +128,10 @@ class CustomArenaTest {
 
     @Test
     void theFormsOptionsAreTheOnesThePythonGave() {
-        assertEquals(golden().getAsJsonObject("options").toString(), CustomSpec.options().toString());
+        JsonObject want = golden().getAsJsonObject("options").deepCopy();
+        want.getAsJsonObject("limits").add("per_team", JsonParser.parseString("[1,32]"));  // was 12 a team, two unless asked
+        want.getAsJsonObject("defaults").addProperty("per_team", 8);
+        assertEquals(want.toString(), CustomSpec.options().toString());
     }
 
     @Test

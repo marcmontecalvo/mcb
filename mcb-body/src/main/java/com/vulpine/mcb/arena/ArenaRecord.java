@@ -17,10 +17,10 @@ import java.util.Map;
 public final class ArenaRecord {
     private final String name, dimension;
     private final int[] origin, size;
-    private final Map<String, Team> teams;
+    private Map<String, Team> teams;
     private final List<int[]> mobSpawns;
     private final int[] spectator;
-    private final Capacity capacity;
+    private Capacity capacity;
     private String state;
     /** Chunks this arena holds force-loaded (while building or in a match); released at the next start after a crash. */
     private List<Long> forced = List.of();
@@ -47,6 +47,15 @@ public final class ArenaRecord {
                 plan.mobSpawns().stream().map(ArenaRecord::ints).toList(),
                 plan.spectator() == null ? null : ints(plan.spectator()), new Capacity(cap.teams(), cap.perTeam(), cap.mobs()),
                 "building");
+    }
+
+    /** Takes the start pads and capacity of its design as drawn now; false when it has them already. */
+    boolean refresh(Plan plan) {
+        var now = of(plan, name, dimension, origin);
+        if (!java.util.Arrays.equals(now.size, size) || now.toJson().get("markers").equals(toJson().get("markers"))
+                && now.capacity.equals(capacity)) return false;
+        teams = now.teams; capacity = now.capacity;
+        return true;
     }
 
     private static int[] ints(Cell c) { return new int[] {c.x(), c.y(), c.z()}; }

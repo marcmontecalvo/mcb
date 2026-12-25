@@ -11,7 +11,7 @@ import java.util.Map;
  */
 public record Menu(String home, Map<String, Screen> screens) {
     /** The limits a menu keeps to: what fits a dialog on a stock client without scrolling far. */
-    public static final int MAX_SCREENS = 48, MAX_TITLE = 64, MAX_BODY = 12, MAX_LINE = 200, MAX_INPUTS = 8, MAX_BUTTONS = 24,
+    public static final int MAX_SCREENS = 128, MAX_TITLE = 64, MAX_BODY = 12, MAX_LINE = 200, MAX_INPUTS = 8, MAX_BUTTONS = 72,
             MAX_INPUT_LABEL = 64, MAX_OPTIONS = 32, MAX_OPTION_ID = 48, MAX_LABEL = 40, MAX_TIP = 200, MAX_PAYLOAD_TEXT = 64,
             DEFAULT_COLUMNS = 2;
     /** The colour of text that names none. */

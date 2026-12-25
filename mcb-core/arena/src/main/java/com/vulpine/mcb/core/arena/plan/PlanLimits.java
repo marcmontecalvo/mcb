@@ -11,9 +11,14 @@ public final class PlanLimits {
     public static final int MAX_HEIGHT = 64;
     public static final int MAX_FOOTPRINT = 256;
     public static final int MAX_PALETTE = 255;
-    public static final List<String> TEAM_NAMES = List.of("red", "blue", "green", "yellow");
-    /** A mob spawn is at least this far (flat distance) from every team pad. */
-    public static final int MIN_SPAWN_DISTANCE = 12;
+    public static final List<String> TEAM_NAMES = List.of("red", "blue", "green", "yellow", "purple", "aqua",
+            "orange", "white");
+    /** Players on one team, and in one match: what one server has been laid out for, bots and people together. */
+    public static final int MAX_PER_TEAM = 32, MAX_PLAYERS = 64;
+    /** A team bigger than its pads starts this many to a pad at most; players push each other clear. */
+    public static final int PLAYERS_PER_PAD = 4;
+    /** A mob spawn is at least this far (flat distance) from every team pad, so nothing rises on top of a player. */
+    public static final int MIN_SPAWN_DISTANCE = 6;
     /** Every floor cell is lit to at least this block light. */
     public static final int MIN_LIGHT = 8;
     public static final int MAX_DROP = 3;

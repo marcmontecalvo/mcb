@@ -174,9 +174,9 @@ public final class BodyHub implements AutoCloseable {
         int port = Integer.parseInt(System.getProperty("mclab.bridge_port", "8765"));
         String token = System.getProperty("mclab.bridge_token", "");
         if (token.length() < 32) throw new IllegalStateException("Missing private bridge token");
-        http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 8);
+        http = HttpServer.create(new InetSocketAddress("127.0.0.1", port), 128);
         workers = new ThreadPoolExecutor(2, 4, 10, TimeUnit.SECONDS,
-                new ArrayBlockingQueue<>(16), runnable -> {
+                new ArrayBlockingQueue<>(256), runnable -> {
                     var thread = new Thread(runnable, "mcb-body-http");
                     thread.setDaemon(true);
                     return thread;

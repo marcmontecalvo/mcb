@@ -20,6 +20,7 @@ import {
   botNameFor,
   currentBotNames,
   isBotName,
+  MAX_PLAYERS,
   nextBotName,
   rosterOf,
   rosterProblems,
@@ -418,7 +419,7 @@ describe("the arena roster", () => {
     expect(nextBotName([slot("MCBot")])).toBe("MCBot2");
     expect(nextBotName([slot("MCBot"), slot("MCBot3")])).toBe("MCBot2");
     expect(nextBotName([slot("mcbot"), slot("MCBOT2"), slot("Ann")])).toBe("MCBot3");
-    const full = ["MCBot", ...Array.from({ length: 15 }, (_, i) => `MCBot${i + 2}`)];
+    const full = ["MCBot", ...Array.from({ length: MAX_PLAYERS - 1 }, (_, i) => `MCBot${i + 2}`)];
     expect(nextBotName(full.map((n) => slot(n)))).toBeNull();
   });
 

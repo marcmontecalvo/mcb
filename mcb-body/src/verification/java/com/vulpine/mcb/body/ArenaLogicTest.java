@@ -474,8 +474,8 @@ public final class ArenaLogicTest {
         ArenaLogic.checkTeams(explicit, java.util.Set.of("red", "blue"), Map.of("red", 2, "blue", 2), 2);
         rejects(() -> ArenaLogic.checkTeams(explicit, java.util.Set.of("red", "green"), Map.of("red", 2, "green", 2), 2),
                 "unknown_team", "a team the arena lacks");
-        rejects(() -> ArenaLogic.checkTeams(explicit, java.util.Set.of("red", "blue"), Map.of("red", 2, "blue", 1), 5),
-                "not_enough_pads", "more members than pads");
+        rejects(() -> ArenaLogic.checkTeams(explicit, java.util.Set.of("red", "blue"), Map.of("red", 2, "blue", 0), 5),
+                "not_enough_pads", "a team with no pad");
         rejects(() -> ArenaLogic.checkTeams(explicit, java.util.Set.of("red", "blue"), Map.of("red", 2, "blue", 2), 1),
                 "over_capacity", "more than per_team");
         var dup = new LinkedHashMap<String, List<String>>();
@@ -493,7 +493,7 @@ public final class ArenaLogicTest {
         check(ArenaLogic.wavePads(padCounts, 3, 8).equals(List.of(new ArenaLogic.Pad("red", 0),
                 new ArenaLogic.Pad("red", 1), new ArenaLogic.Pad("blue", 0))), "red's pads, then blue's");
         check(ArenaLogic.wavePads(padCounts, 1, 8).equals(List.of(new ArenaLogic.Pad("red", 0))), "one player, the first pad");
-        rejects(() -> ArenaLogic.wavePads(padCounts, 5, 8), "not_enough_pads", "more players than pads");
+        check(ArenaLogic.wavePads(padCounts, 5, 8).get(4).equals(new ArenaLogic.Pad("red", 0)), "more players than pads share them");
         rejects(() -> ArenaLogic.wavePads(padCounts, 3, 2), "over_capacity", "more players than the arena takes");
         rejects(() -> ArenaLogic.wavePads(padCounts, 0, 8), "no_participants", "nobody to place");
 
