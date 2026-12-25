@@ -93,6 +93,41 @@ class RedstoneSimTest {
         }
     }
 
+    /** A repeater that is locked with nothing or something in it, and the one that locks it; both get power as soon as they stand. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"true, false", "false, false", "true, true", "false, true"})
+    void aLockedRepeaterRemembersWhatIsDrawn(boolean on, boolean wrongBefore) {
+        Cell latch = new Cell(2, 66, 2), lock = new Cell(2, 66, 3);
+        String repeater = "minecraft:repeater[delay=1,facing=%s,locked=%s,powered=%s]";
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x <= 4; x++) for (int z = 0; z <= 4; z++) cells.put(new Cell(x, 65, z), STONE);
+        cells.put(latch, repeater.formatted("east", true, on));
+        cells.put(lock, repeater.formatted("south", false, true));
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-12, 64, -12), new Cell(18, 64, 18)), "minecraft:stone");
+        w.putContainer(CHEST, "minecraft:chest", Map.of(STONE, 32, "minecraft:repeater", 6, "minecraft:scaffolding", 16));
+        if (wrongBefore) {
+            for (int x = 0; x <= 4; x++) for (int z = 0; z <= 4; z++) w.set(new Cell(x, 65, z), STONE);
+            w.set(latch, repeater.formatted("east", true, !on));
+            w.set(lock, repeater.formatted("south", false, true));
+        }
+        w.listen((c, was, now) -> {
+            if (!c.equals(latch) && !c.equals(lock)) return;
+            boolean standsLock = w.state(lock).startsWith("minecraft:repeater"), standsLatch = w.state(latch).startsWith("minecraft:repeater");
+            if (standsLock && !"true".equals(property(w, lock, "powered"))) w.set(lock, repeater.formatted("south", false, true));
+            if (!standsLatch) return;
+            String next = repeater.formatted("east", standsLock, !standsLock || "true".equals(property(w, latch, "powered")));
+            if (!next.equals(w.state(latch))) w.set(latch, next);
+        });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST));
+        b.add("b0", new Cell(-6, 65, -2), Map.of());
+        b.start();
+        b.run(4000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("true", property(w, latch, "locked"));
+        assertEquals(String.valueOf(on), property(w, latch, "powered"));
+    }
+
     private static String property(SimWorld w, Cell c, String name) {
         return com.vulpine.mcb.core.world.BlockState.property(w.state(c), name);
     }

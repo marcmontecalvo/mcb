@@ -671,6 +671,7 @@ public final class BuildJob implements Job {
             siteEnds(tick);
             return;
         }
+        crew.orderLatches(idleTicks);
         Plan plan = crew.work(tick).plan();
         boolean open = plan.places().stream().anyMatch(PlaceCell::structure);
         boolean untilStructure = BuildOptions.UNTIL_STRUCTURE.equals(crew.options.until());
@@ -704,7 +705,10 @@ public final class BuildJob implements Job {
         boolean cooking = crew.smelting.waitFor(want, waitingOnCook(), tick);
         if (now != Phase.DONE && !(untilStructure && !open && !held)) reportShareDone(tick);
         if (untilStructure && !open && !held) end(JobStatus.DONE, "until_structure");
-        else if (now == Phase.DONE) end(JobStatus.DONE, "done");
+        else if (now == Phase.DONE) {
+            if (crew.latchesLeft(tick)) idleTicks = 0;
+            else end(JobStatus.DONE, "done");
+        }
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, stalledEnd());
         else if (abandoned && !towersUp && !holdsTheEnd()) endBlocked(plan, tick); // the towers are down: now it ends
         else if (!cooking && stuck(tick) && crew.pourUnfilled(plan)) idleTicks = 0;

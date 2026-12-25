@@ -8,9 +8,9 @@ import com.vulpine.mcb.core.build.order.PlaceCell;
 import com.vulpine.mcb.core.build.order.PlaceRules;
 import com.vulpine.mcb.core.build.order.Plan;
 import com.vulpine.mcb.core.build.order.Pool;
-import com.vulpine.mcb.core.build.order.TendCell;
 import com.vulpine.mcb.core.build.order.PourCell;
 import com.vulpine.mcb.core.build.order.Stock;
+import com.vulpine.mcb.core.build.order.TendCell;
 import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.TemplateCells;
@@ -18,8 +18,6 @@ import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.build.scaffold.Cleanup;
-import com.vulpine.mcb.core.item.CellData;
-import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.build.site.Column;
 import com.vulpine.mcb.core.build.site.Fill;
 import com.vulpine.mcb.core.build.site.Site;
@@ -27,10 +25,11 @@ import com.vulpine.mcb.core.build.site.SitePlan;
 import com.vulpine.mcb.core.build.site.SiteRules;
 import com.vulpine.mcb.core.consume.TeammateFood;
 import com.vulpine.mcb.core.crew.CrewStock;
-import com.vulpine.mcb.core.item.ItemKey;
+import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.DropTable;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.GamePack;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.item.Loot;
 import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimKey;
@@ -39,7 +38,9 @@ import com.vulpine.mcb.core.job.HandoffSite;
 import com.vulpine.mcb.core.job.Spare;
 import com.vulpine.mcb.core.supply.SmeltPlan;
 import com.vulpine.mcb.core.supply.SupplyLedger;
+import com.vulpine.mcb.core.tend.Latches;
 import com.vulpine.mcb.core.tend.Tend;
+import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.FixedCells;
@@ -216,6 +217,12 @@ final class Crew {
     /** The site plan whose cells that did not read are among those looked at every tick. */
     private SitePlan siteLooked;
     private final Set<Cell> pourAnyway = new HashSet<>();
+    private final Latches latches;
+    private Set<Cell> heldBack = Set.of();
+    /** Ticks a latch waits with nothing else to do, and ticks the circuits have to come to rest. */
+    private static final int LATCH_WAIT = 40, LATCH_REST = 30, MAX_RESETS = 3;
+    private long restedAt = -1;
+    private int resets;
     /** How often in a row bone meal has done nothing for a plant that stands. */
     private final Map<Cell, Integer> fruitless = new HashMap<>();
     private final Set<Cell> barren = new HashSet<>();
@@ -235,6 +242,7 @@ final class Crew {
         this.sources = sources;
         this.rules = new PlaceRules(board);
         this.wholeRules = rules.sibling();
+        this.latches = new Latches(board.template().cells(), board.world());
         this.specials = new SpecialItems(board);
         this.others = cell -> ctx.hub().ownedByOther(jobId, ctx.dimension(), cell);
         // the site is not a TaskSource: its tasks depend on the job's stock and deferrals, which a source is not given
@@ -1100,6 +1108,38 @@ final class Crew {
             ctx.hub().emit(jobId, "job_barren", Map.of("cell", t.cell().text(), "state", t.state()));
             tellBarren();
         }
+    }
+
+    /**
+     * A repeater that is to be locked, or its lock, waits for the other, but not once nobody has had anything else to do for
+     * a while: the power it waits for may come from a lever that is thrown last.
+     */
+    void orderLatches(long idleTicks) {
+        if (latches.none()) return;
+        Set<Cell> early = new HashSet<>();
+        if (idleTicks < LATCH_WAIT) for (Cell c : latches.parts()) if (board.verdict(c) == Verdict.PLACE && latches.early(c)) early.add(c);
+        if (early.equals(heldBack)) return;
+        heldBack = early;
+        rules.holdBack(early);
+        wholeRules.holdBack(early);
+        work = null;
+        whole = null;
+    }
+
+    /**
+     * All is built: true while the locked repeaters are still looked at, once the circuits are at rest, and one that
+     * remembers the wrong signal comes out again, or what locks it does.
+     */
+    boolean latchesLeft(long tick) {
+        if (latches.none() || resets >= MAX_RESETS) return false;
+        if (restedAt < 0) restedAt = tick + LATCH_REST;
+        if (tick < restedAt) return true;
+        restedAt = -1;
+        List<Cell> wrong = latches.wrong();
+        if (wrong.isEmpty()) return false;
+        resets++;
+        board.takeOut(wrong);
+        return true;
     }
 
     private void tellBarren() {

@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeSet;
 
 /**
@@ -51,6 +52,13 @@ public final class Latches {
     /** A locked repeater or a lock of one belongs there. */
     public boolean part(Cell cell) {
         return locks.containsKey(cell) || of.containsKey(cell);
+    }
+
+    /** Every locked repeater of the drawing and every lock of one. */
+    public Set<Cell> parts() {
+        Set<Cell> out = new TreeSet<>(locks.keySet());
+        out.addAll(of.keySet());
+        return out;
     }
 
     /** What belongs in the cell would make a repeater remember the wrong thing if it went in now. */

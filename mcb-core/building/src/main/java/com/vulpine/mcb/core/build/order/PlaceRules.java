@@ -50,6 +50,7 @@ public final class PlaceRules {
     private final int[] belowTodo, shortBelow, zoneLow;
     private Set<Cell> sealedCells = Set.of();
     private Set<Cell> pourAnyway = Set.of();
+    private Set<Cell> heldBack = Set.of(), wasHeldBack = Set.of();
     private Set<Cell> barren = Set.of();
     private final TendRules tending;
     /** What takes an exact item the stock lacks is left to the owner ({@link #leaveSpecials}). */
@@ -100,6 +101,11 @@ public final class PlaceRules {
     /** Cells between two sources that did not fill in the time water takes: from now on they are poured like any other. */
     public void pourAnyway(Set<Cell> cells) {
         pourAnyway = Set.copyOf(cells);
+    }
+
+    /** Cells whose block would go in too early now (a repeater before what locks it): they wait, whatever else is ready. */
+    public void holdBack(Set<Cell> cells) {
+        heldBack = Set.copyOf(cells);
     }
 
     /** Plants that bone meal does nothing for: none is spent on them any more. */
@@ -276,6 +282,7 @@ public final class PlaceRules {
      */
     private void markGlazing() {
         for (int[] lid : lids) glazingHeld[lid[0]] = false;
+        for (Cell c : wasHeldBack) if (rowOf(c) >= 0) glazingHeld[rowOf(c)] = false;
         for (int p = 0; p < table.panes.length; p++) {
             boolean held = false;
             if (rows.present[table.panes[p]]) {
@@ -289,6 +296,13 @@ public final class PlaceRules {
             glazingHeld[table.panes[p]] = held;
         }
         for (int[] lid : lids) glazingHeld[lid[0]] |= rows.present[lid[0]] && board.verdictAt(lid[1]) == Verdict.POUR;
+        for (Cell c : heldBack) if (rowOf(c) >= 0) glazingHeld[rowOf(c)] |= rows.present[rowOf(c)];
+        wasHeldBack = heldBack;
+    }
+
+    private int rowOf(Cell c) {
+        int i = board.index(c);
+        return i < 0 ? -1 : table.rowOf[i];
     }
 
     private int[][] lids() {
