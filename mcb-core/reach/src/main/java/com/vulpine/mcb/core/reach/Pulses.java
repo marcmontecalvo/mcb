@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Predicate;
+import java.util.function.BiPredicate;
 import java.util.regex.Pattern;
 
 /**
@@ -43,11 +43,11 @@ public final class Pulses {
 
     /** Finds a place for a pulse to each that needs one; those places, none when all are right or nothing can be done. */
     public List<Cell> begin() {
-        return begin(spot -> true);
+        return begin((spot, powered) -> true);
     }
 
-    /** The same with a say in which places will do. */
-    public List<Cell> begin(Predicate<Cell> fits) {
+    /** The same with a say in which places will do for which bulb or piston. */
+    public List<Cell> begin(BiPredicate<Cell, Cell> fits) {
         wanting().forEach((seen, powered) -> begin(powered, seen, fits));
         return List.copyOf(pulses.keySet());
     }
@@ -60,6 +60,13 @@ public final class Pulses {
     /** Whether what the place is for has not had its pulse. */
     public boolean wanted(Cell spot) {
         return pulses.containsKey(spot) && wanting().containsKey(pulses.get(spot));
+    }
+
+    /** Whether the pulse from there has done its work: the bulb has turned, or the piston is all the way out. */
+    public boolean done(Cell spot) {
+        Cell seen = pulses.get(spot);
+        String now = seen == null ? null : view.state(seen);
+        return now != null && right(seen, now);
     }
 
     /** The bulb or piston that the place is for. */
@@ -86,10 +93,10 @@ public final class Pulses {
         return out;
     }
 
-    private void begin(Cell powered, Cell seen, Predicate<Cell> fits) {
+    private void begin(Cell powered, Cell seen, BiPredicate<Cell, Cell> fits) {
         for (Face face : Face.values()) {
             Cell spot = face.step(powered);
-            if (spot.equals(seen) || !free(spot) || pulses.containsKey(spot) || !quiet(spot, powered) || !fits.test(spot)) continue;
+            if (spot.equals(seen) || !free(spot) || pulses.containsKey(spot) || !quiet(spot, powered) || !fits.test(spot, powered)) continue;
             pulses.put(spot, seen);
             return;
         }

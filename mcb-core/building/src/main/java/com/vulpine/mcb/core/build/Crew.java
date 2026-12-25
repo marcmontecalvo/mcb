@@ -57,6 +57,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
@@ -223,6 +224,7 @@ final class Crew {
     private final Machines machines;
     private final Set<Cell> tnt = new HashSet<>(), late = new HashSet<>();
     final PulseWork pulses;
+    private Cell workPulse;
     private Set<Cell> heldBack = Set.of();
     /** Held back until nobody had anything else to do. */
     private final Set<Cell> freed = new HashSet<>();
@@ -684,7 +686,8 @@ final class Crew {
         deferred.addAll(openings.held());
         deferred.addAll(breakOuts.held());
         long generation = deferrals.generation();
-        if (work != null && workVersion == board.version() && workGeneration == deferrals.generation()
+        Cell pulse = pulses.holds(tick);
+        if (work != null && Objects.equals(workPulse, pulse) && workVersion == board.version() && workGeneration == deferrals.generation()
             && workPhase == phase && workAbandoned == abandoned && workStock.equals(stock) && workPlans == scaffolding.version()
             && workWalkScaffolds == walkScaffoldsVersion && workTrees == felling.version()
             && workOpenings == openings.version() && workBreakOuts == breakOuts.version()
@@ -723,7 +726,9 @@ final class Crew {
                 : source.tasks(plan, board, c -> deferred.contains(c),
                     phase == Phase.STRUCTURE ? structureTowerToCome(tick) : towersPending(deferred, tick), this::towered);
         }
-        Set<Cell> held = heldScaffolds(tick);
+        Set<Cell> held = new HashSet<>(heldScaffolds(tick));
+        if (pulse != null) held.add(pulse);
+        workPulse = pulse;
         if (!held.isEmpty()) {
             List<BuildTask> left = new ArrayList<>(pool.tasks());
             left.removeIf(t -> t.kind() == BuildTask.Kind.BREAK && held.contains(t.cell()));

@@ -483,9 +483,7 @@ class Host:
         with self._cond:
             targets = self._open_locked()
             defending = (
-                self._defending is not None
-                or self._sleeping
-                or self._chore is not None
+                self._defending is not None or self._sleeping or self._chore is not None
             )
             # told now: once the mod ends its jobs, the worker may record them first
             running = self._active if self._active in targets else None

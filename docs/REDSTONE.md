@@ -144,6 +144,11 @@ puts beside it and takes away again, where that sets nothing else off.
 **Sticky pistons that are drawn out** go in with their blocks where the drawing has them, one cell away, since they have no power yet. If they still have none at the
 end, the creative builder gives each such a pulse, too, so that it gets hold of them (`Pulses`). Without it the fuel machine of the giant base never started.
 
+**A survival crew** gives the same pulses (`PulseWork`) before it stores its leftovers, one after another: with a block of redstone when every body has a pickaxe
+to take it out again, else with a redstone torch, which needs a whole block to stand on. The power stays until the bulb has turned or the piston is all the way
+out. It uses what it carries or has in its chests and goes for nothing. `not_pulsed` in the result names what got none, and why: `no_power` (neither item is there),
+`no_room` or `not_reached`.
+
 **Locked repeaters** remember a signal, so what they show depends on what came first. Both builders (`Latches`) put one that is off in after its
 lock has power, and the lock of one that is on last. At the end they take out what still remembers the wrong thing and put it in again.
 
@@ -164,7 +169,7 @@ All bots share the book. A device that something else was built over is taken ou
 
 - `/mcb device <id> <on|off|open|shut|load|empty>`, or the `device` tool, which also takes an `item` and `count`, and for `empty` the place of a chest to
   put things into. The nearest device of that name is meant. If there is none, the answer lists those there are.
-- `job_start` with kind `run_device`: `{device, do, items?: {item: count}, into?: [x, y, z]}`. With `origin` (and `rotation`, `mirror`, `with`), as it
+- `job_start` with kind `run_device`: `{device, do, items?: {item: count}, into?: [x, y, z], least?: percent}`; `empty` leaves a chest alone that is less than `least` full. With `origin` (and `rotation`, `mirror`, `with`), as it
   was built, it also runs a device that nobody wrote down.
 
 | `do` | What the bot does |
@@ -173,8 +178,16 @@ All bots share the book. A device that something else was built over is taken ou
 | `load` | Puts what it carries into the input, except food and what does not stack (tools, armor, buckets); a dispenser gets what it is made for, and a smelter's coal goes to the fuel. `items` says otherwise |
 | `empty` | Takes everything, or only `items`, out of the output chests. With `into` it carries that there, in as many trips as it takes. Without, it stops when its bag is full and says what is left |
 
-A creative bot flies to the device and stays clear of what moves in it. It loads what it carries as well: it takes nothing out of the creative inventory for this. Bots run a device when they are asked to; none goes
-to empty a farm by itself.
+A creative bot flies to the device and stays clear of what moves in it. It loads what it carries as well: it takes nothing out of the creative inventory for this.
+
+**Farms are emptied unasked** (`FarmChores`, run by the guard's `Handyman`). A survival bot that has had nothing to do for ten seconds looks after the farms in the book within 64 blocks:
+
+- It opens the chest to see how full it is, the first time after five minutes. From then on it goes when the chest should be three quarters full at the pace
+  it has seen, after 2 minutes at the soonest and 20 at the latest. One bot goes, and it walks back to where it stood.
+- From three quarters of the slots on it empties the chest. It takes everything to the chest that somebody last had it emptied `into`, which the book keeps. If nobody ever said, it
+  keeps what it takes, and goes only with 18 slots free.
+- An order, a threat or a `stop` ends that at once; after a `stop` it takes on nothing for ten minutes. What it had in its bag for the chest by then stays there. It says what it took, and `chore` and `chore_end` events tell the rest.
+- A farm is a device with an output that its trial waits for: the sugar cane and the kelp farm.
 
 ## Next
 

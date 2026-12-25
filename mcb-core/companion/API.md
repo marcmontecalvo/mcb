@@ -68,7 +68,7 @@ Not this unit: base `JobHub.replace`/`stop` and `JobQueue` serve every kind. Ops
 `{target?: {mob: type} | {player: name} | {arena: name|true} | {}, weapon?: item}`. `policy` is a
 `Function<String, DefensePolicy>` asked per body id, so each body fights to its own floor health and threat radius.
 
-`GuardLayer.nights` turns on `Sleeper` (beds at night). `Meals` feeds a body with no foe near unless its job says `Job.feeds`. `FollowJob.GUARD` is the follow job with a post it names as its `Ward`.
+`GuardLayer.nights` turns on `Sleeper` (beds at night). `GuardLayer.chores` turns on `Handyman` (what base `job.Chores` finds due for a body with nothing to do). `Meals` feeds a body with no foe near unless its job says `Job.feeds`. `FollowJob.GUARD` is the follow job with a post it names as its `Ward`.
 
 `GuardLayer` (one per host, ticked before the jobs) defends a body that is not in a fight of its own and lends it
 back to its job after. Events (`events.emit(bodyId, type, data)`):

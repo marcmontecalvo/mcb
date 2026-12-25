@@ -13,14 +13,16 @@ import java.util.Map;
 
 /**
  * The pulses a finished machine needs ({@link Pulses}), given by the crew one after another: a body puts a block of redstone
- * beside the bulb or piston, or a redstone torch where one stands, and it comes out again like any other temporary block. That
- * takes longer than a piston takes to come all the way out. Nothing is gone for: what the crew cannot give is told.
+ * beside the bulb or piston, or a redstone torch where one stands, and it comes out again like any other temporary block, once
+ * it has done its work ({@link #holds}). Nothing is gone for: what the crew cannot give is told.
  */
 final class PulseWork {
     private static final String TORCH = "minecraft:redstone_torch";
     private static final int TRIES = 2;
     /** Ticks the circuits have to come to rest: a piston that is on its way out by itself needs nothing. */
     private static final int REST = 30;
+    /** So long a pulse is given to do its work. */
+    private static final int WORKS_WITHIN = 20;
 
     private final Crew crew;
     private final Pulses pulses;
@@ -28,7 +30,7 @@ final class PulseWork {
     private String item;
     private Cell now;
     private int tries;
-    private long restedAt = -1;
+    private long restedAt = -1, stoodAt = -1;
     private boolean begun, over;
     /** The bulbs and pistons without their pulse in the end, and why. */
     private final Map<Cell, String> missed = new LinkedHashMap<>();
@@ -48,8 +50,10 @@ final class PulseWork {
             if (now == null) {
                 now = due.poll();
                 tries = 0;
+                stoodAt = -1;
             }
-            if (crew.board.scaffolds().containsKey(now) || crew.scaffolding.holds(now)) return true;
+            if (stoodAt < 0 && stands(now)) stoodAt = tick;
+            if (crew.board.scaffolds().containsKey(now) || crew.scaffolding.holds(now) || stands(now)) return true;
             // the one the last pulse was given with still lies there
             if (crew.stock().getOrDefault(item, 0) == 0 && crew.fallen.open(tick)) return true;
             // it has been there and is gone again, or nobody got to it
@@ -63,6 +67,17 @@ final class PulseWork {
         return false;
     }
 
+    /** The world has it a tick before the board does: a piston that is out by then has all it needs but for this to go again. */
+    private boolean stands(Cell spot) {
+        String there = crew.board.world().state(spot);
+        return there != null && States.parse(there).name().equals(item);
+    }
+
+    /** The cell whose power stays for now, or null: a torch is out in a tick, and a piston cut short leaves its blocks behind. */
+    Cell holds(long tick) {
+        return now != null && stands(now) && !pulses.done(now) && (stoodAt < 0 || tick - stoodAt < WORKS_WITHIN) ? now : null;
+    }
+
     private void begin() {
         begun = true;
         if (pulses.wanting().isEmpty()) return;
@@ -74,11 +89,11 @@ final class PulseWork {
             due.addAll(pulses.begin());
         } else if (stock.getOrDefault(TORCH, 0) > 0) {
             item = TORCH;
-            due.addAll(pulses.begin(this::torchStands));
+            due.addAll(pulses.begin((spot, powered) -> !spot.offset(0, -1, 0).equals(powered) && torchStands(spot)));
         }
     }
 
-    /** On a whole block, with nothing over it, which it would power too. */
+    /** On a whole block other than the one it is for, which it does not power, with nothing over it, which it would power too. */
     private boolean torchStands(Cell spot) {
         String floor = crew.board.world().state(spot.offset(0, -1, 0)), over = crew.board.world().state(spot.offset(0, 1, 0));
         return floor != null && over != null && BlockState.isAir(over) && crew.board.facts().of(States.parse(floor).name()).fullCube();

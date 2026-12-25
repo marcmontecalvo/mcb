@@ -246,22 +246,30 @@ class RedstoneSimTest {
             "minecraft:scaffolding", 32));
         chest.putAll(power);
         w.putContainer(CHEST, "minecraft:chest", chest);
+        int[] out = {0};
         w.listen((c, was, now) -> {
             boolean on = powers(now), off = powers(was);
             if (on == off) return;
             if (c.distanceSquared(PISTON) == 1) {
+                // three ticks to come all the way out, and only then does it hold the block over it
+                boolean holds = ARM.equals(w.state(HEAD));
+                out[0] = on ? 3 : 0;
                 w.set(PISTON, STICKY.formatted(on));
-                w.set(HEAD, on ? ARM : "minecraft:gold_block");
-                if (off) w.set(GOLD, "minecraft:air");
+                w.set(HEAD, on ? "minecraft:moving_piston[facing=up,type=sticky]" : holds ? "minecraft:gold_block" : "minecraft:air");
+                if (off && holds) w.set(GOLD, "minecraft:air");
             }
             for (Cell bulb : List.of(BULB, DARK)) {
+                if (c.offset(0, -1, 0).equals(bulb) && String.valueOf(on ? now : was).contains("torch")) continue; // it does not power what it stands on
                 if (c.distanceSquared(bulb) == 1) w.set(bulb, COPPER.formatted(on != "true".equals(property(w, bulb, "lit")), on));
             }
         });
         SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST));
         for (int i = 0; i < bodies; i++) b.add("b" + i, new Cell(-6, 65, -2 + 2 * i), Map.of("minecraft:iron_pickaxe", 1));
         b.start();
-        b.run(6000);
+        b.run(job -> {
+            if (out[0] > 0 && --out[0] == 0) w.set(HEAD, ARM);
+            return false;
+        }, 6000);
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
         return b;
     }

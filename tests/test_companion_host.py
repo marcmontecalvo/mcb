@@ -491,6 +491,24 @@ def test_a_night_in_bed_is_told_and_a_stop_gets_it_up(host, made):
     assert _until(lambda: not host.status()["sleeping"])
 
 
+def test_a_chore_it_does_unasked_is_told_and_a_stop_ends_it(host, made, monkeypatch):
+    session = made[0]
+    said = []
+    monkeypatch.setattr(host, "_say", lambda text, _to: said.append(text))
+    farm = {"do": "empty", "device": "kelp_farm", "title": "Kelp farm"}
+    session.guard_event("chore", **farm)
+    assert _until(lambda: "Kelp farm" in host.status()["explanation"])
+    session.guard_event("chore_end", end="done", outcome="", **farm)
+    assert _until(lambda: "Idle" in host.status()["explanation"])
+    assert said == []  # it only had a look
+    session.guard_event("chore", **farm)
+    assert _until(lambda: "Kelp farm" in host.status()["explanation"])
+    host.call("stop", {}, OPERATOR)
+    assert len(session.defense_stops) == 1
+    session.guard_event("chore_end", end="done", outcome="took out 9 kelp", **farm)
+    assert _until(lambda: said == ["Kelp farm: took out 9 kelp."])
+
+
 def test_a_job_is_shown_as_sleeping_and_then_as_itself(host, made):
     session = made[0]
     job = submit(host)
