@@ -800,6 +800,7 @@ chest holding shulker boxes: `{"state":"minecraft:chest[facing=north]","offset":
 `invalid_ticks`). Both run after `inventory`; `kit_done` adds `worn` and `effects` counts. The shared move recorder
 (`scripts/record-move.py`) lays a scenario's `setup` (any of these fields) after its bare-floor reset.
 `"bare":true` strips the body first (inventory, armor slots, effects, freeze ticks, fire) and heals it to full so a scene starts clean; the recorder sets it (with `food` 17 unless the scene says otherwise, so nothing heals on its own mid-recording) and puts back every cell a scene placed. A `move_record` header carries `gear` (`leatherBoots`, `ticksFrozen`) and each row `frozen` (freeze ticks), so a replay starts from the same gear.
+`"random_ticks": 0..4096` sets the world's `random_tick_speed` (the game's own is 3), so that plants grow sooner; it stays until it is set again (`invalid_random_ticks`).
 `"nearby": <radius up to 32>` adds a list of the entities around the body to `kit_done` (a lab-side debugging
 view): `type`, `uuid`, `position`, and for items `item`, `count`, `container` (stacks inside a shulker
 box item), for sheep `sheared`.

@@ -85,7 +85,7 @@ in creative and in survival. The GameTest harness [#112](https://github.com/marc
 - the model of what powers what, as the others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114).
 
 Bots also run what they built when asked ([#116](https://github.com/marcmontecalvo/mcb/issues/116), done): they switch, load and empty it. An idle bot empties a farm
-near it by itself when the chest fills up.
+near it by itself when the chest fills up, and finishes the delivery when something comes between.
 
 ## Gathering
 

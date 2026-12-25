@@ -214,7 +214,9 @@ A creative bot flies to the device and stays clear of what moves in it. It loads
   it has seen, after 2 minutes at the soonest and 20 at the latest. One bot goes, and it walks back to where it stood.
 - From three quarters of the slots on it empties the chest. It takes everything to the chest that somebody last had it emptied `into`, which the book keeps. If nobody ever said, it
   keeps what it takes, and goes only with 18 slots free.
-- An order, a threat or a `stop` ends that at once; after a `stop` it takes on nothing for ten minutes. What it had in its bag for the chest by then stays there. It says what it took, and `chore` and `chore_end` events tell the rest.
+- An order, a threat or a `stop` ends that at once; after a `stop` it takes on nothing for ten minutes. Once it has been idle for ten seconds again it takes what it still has of the harvest
+  to the chest it was meant for (`do: deliver` in the event), and then goes on with the farm's chest. More than 64 blocks from there it keeps it until it is near again. A bot that died has dropped it, and a
+  restart of the server forgets it: then it stays in the bag. It says what it took, and `chore` and `chore_end` events tell the rest.
 - A farm is a device with an output that its trial waits for: the sugar cane and the kelp farm.
 
 ## Next

@@ -1953,4 +1953,9 @@ built a small machine with both in some 15 seconds, with either item: the bulb i
 
 A survival bot with nothing to do opens the chests of the farms within 64 blocks now and then and empties one from three quarters full ([REDSTONE.md](REDSTONE.md#running-one)). Live on
 `builds`: a bot had been told once to empty a kelp farm into a chest. Its farm was then filled with 1,344 kelp by the test. Five minutes later, unasked, it took them all to that chest, then looked into the
-second farm, which was not full, and walked back. The harvest of a farm that filled up by growing was not waited for. Tests: `FarmChoresTest`, `HandymanTest`, `RunDeviceJobTest`, `DeviceBookTest`.
+second farm, which was not full, and walked back.
+
+**Farms that fill up by growing, and bots that are interrupted.** `scripts/check-farm-chores.py`, 16 of 16 (`20261225T220659577044Z`): three kelp farms and a sugar cane farm, each with a survival bot, all at once. Nobody put anything
+into a farm's chest; plants grew with 3,000 random ticks instead of 3. Each bot was told once where the harvest goes. All looked twice, five minutes apart. The second time the kelp was ready, 1,447 to 1,471 pieces, ten
+minutes after the start; the cane was at 1,214 and got a third look, which took 1,450. One bot met a husk with the kelp in its bag, killed it and took all 1,447 to the store; another was sent
+elsewhere with 1,471 and took those there afterwards. Before, both would have kept them. Not tried: growth at the game's own pace, and a restart of the server in between, which forgets the delivery. Tests: `FarmChoresTest`, `HandymanTest`, `RunDeviceJobTest`, `DeviceBookTest`.
