@@ -55,12 +55,14 @@ record Doorway(char axis, Set<Lane> lanes, Set<Lane> gaps, int from, int to, boo
             if (lanes.isEmpty()) continue;
             int u0 = lanes.stream().mapToInt(Lane::u).min().orElseThrow(), u1 = lanes.stream().mapToInt(Lane::u).max().orElseThrow();
             int v0 = lanes.stream().mapToInt(Lane::v).min().orElseThrow(), v1 = lanes.stream().mapToInt(Lane::v).max().orElseThrow();
-            // what is open beside it, and stays so, belongs to the same opening
+            // a whole side that is open beside it, and stays so, belongs to the same opening; a single hole there is just a hole
             Set<Lane> gaps = new HashSet<>();
-            for (int u = u0 - 1; u <= u1 + 1; u++) for (int v = v0 - 1; v <= v1 + 1; v++) {
-                Lane lane = new Lane(u, v);
-                if ((u < u0 || u > u1) && (v < v0 || v > v1) || lanes.contains(lane)) continue;
-                if (free(axis, lane, from - 1, to + 1, box, open) && free(axis, lane, from - 1, to + 1, box, shut)) gaps.add(lane);
+            for (int side = 0; side < 4; side++) {
+                List<Lane> edge = new ArrayList<>();
+                if (side < 2) for (int v = v0; v <= v1; v++) edge.add(new Lane(side == 0 ? u0 - 1 : u1 + 1, v));
+                else for (int u = u0; u <= u1; u++) edge.add(new Lane(u, side == 2 ? v0 - 1 : v1 + 1));
+                int near = from - 1, far = to + 1;
+                if (edge.stream().allMatch(lane -> free(axis, lane, near, far, box, open) && free(axis, lane, near, far, box, shut))) gaps.addAll(edge);
             }
             int wide = u1 - u0 + 1, high = v1 - v0 + 1;
             // a body is two high, unless it falls or climbs through

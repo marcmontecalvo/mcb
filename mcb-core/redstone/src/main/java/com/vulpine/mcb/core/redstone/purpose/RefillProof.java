@@ -39,8 +39,12 @@ final class RefillProof extends SwitchProof {
     @Override
     protected void begin() {
         // one that has just been built may still run
-        watch(FILLS, () -> quiet >= STOPPED, () -> ask(Act.LOOK, gauge, Map.of(), inside -> {
+        watch(FILLS / 2, () -> quiet >= STOPPED, () -> ask(Act.LOOK, gauge, Map.of(), inside -> {
             had = count(inside).getOrDefault(item, 0);
+            if (had > 0 && quiet < STOPPED) {
+                end(Verdict.FAILS, "it does not stop, though " + had + " " + said(item) + " are in its hopper: the piston at " + latest.text() + " still moves");
+                return;
+            }
             if (had == 0) {
                 end(ran ? Verdict.FAILS : Verdict.UNSURE, "its hopper at " + gauge.text() + " is empty and stays so");
                 return;
@@ -59,7 +63,7 @@ final class RefillProof extends SwitchProof {
             int has = count(inside).getOrDefault(item, 0);
             boolean full = has * 4 >= had * 3;
             if (full && quiet >= STOPPED) end(Verdict.WORKS, "with its hopper emptied it ran until " + has + " " + said(item) + " were in it again, and stopped");
-            else end(Verdict.FAILS, "it ran, and " + has + " " + said(item) + " are in its hopper where " + had + " were" + (quiet >= STOPPED ? "" : "; it does not stop"));
+            else end(Verdict.FAILS, "it ran, and " + has + " " + said(item) + " are in its hopper where " + had + " were" + (quiet >= STOPPED ? "" : "; it does not stop: the piston at " + latest.text() + " still moves"));
         }));
     }
 }

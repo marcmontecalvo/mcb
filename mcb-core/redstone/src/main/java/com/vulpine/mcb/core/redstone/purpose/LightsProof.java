@@ -47,7 +47,10 @@ final class LightsProof extends SwitchProof {
 
     private void next() {
         if (at == switches.size()) {
-            sum();
+            // lamps beside each other may each be lit by the switches of the others, too
+            List<Cell> levers = switches.stream().filter(this::lever).toList();
+            if (turned.size() < lamps.size() && !turned.isEmpty() && levers.size() > 1) together(new ArrayList<>(levers), () -> together(new ArrayList<>(levers), this::sum));
+            else sum();
             return;
         }
         Cell hand = switches.get(at++);
@@ -61,15 +64,28 @@ final class LightsProof extends SwitchProof {
         });
     }
 
+    private void together(List<Cell> left, Runnable then) {
+        if (left.isEmpty()) {
+            then.run();
+            return;
+        }
+        turns.clear();
+        use(left.removeFirst(), () -> {
+            turned.addAll(turns.keySet());
+            together(left, then);
+        });
+    }
+
     private void sum() {
         List<Cell> dark = lamps.stream().filter(lamp -> !turned.contains(lamp)).sorted().toList();
         if (turned.isEmpty()) {
             end(Verdict.FAILS, "no lamp changes when its switches are used");
         } else if (!dark.isEmpty()) {
             end(Verdict.FAILS, dark.size() + " of " + lamps.size() + " lamps never change, such as the one at " + dark.getFirst().text());
+        } else if (!dead.isEmpty()) {
+            end(Verdict.FAILS, "all " + lamps.size() + " lamps go on and off, but nothing changes with the switch at " + String.join(" and ", dead.stream().map(Cell::text).toList()));
         } else {
-            end(Verdict.WORKS, (lamps.size() == 1 ? "its lamp " : "all " + lamps.size() + " lamps ") + (blinks ? "blink" + (lamps.size() == 1 ? "s" : "") + " while it is switched on" : "go" + (lamps.size() == 1 ? "es" : "") + " on and off")
-                + (dead.isEmpty() ? "" : "; nothing changes with the switch at " + String.join(" and ", dead.stream().map(Cell::text).toList())));
+            end(Verdict.WORKS, (lamps.size() == 1 ? "its lamp " : "all " + lamps.size() + " lamps ") + (blinks ? "blink" + (lamps.size() == 1 ? "s" : "") + " while it is switched on" : "go" + (lamps.size() == 1 ? "es" : "") + " on and off"));
         }
     }
 }

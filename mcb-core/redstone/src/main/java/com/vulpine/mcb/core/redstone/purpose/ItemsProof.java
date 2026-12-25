@@ -35,11 +35,17 @@ final class ItemsProof extends SwitchProof {
      */
     record Wanted(String item, int count, Collection<Cell> places, String where) {}
 
+    /** What has to stay where it is: a filter that lets go of its item sorts nothing any more. */
+    record Kept(Cell place, String item) {}
+
+    /** With so many of its item, and place holders in its other slots, a filter hopper opens its lock. */
+    private static final int FULL = 41;
     /** How often it is looked for, each time after as long a wait. */
     private static final int LOOKS = 4;
 
     private final Deque<Feed> feeds;
     private final List<Wanted> wanted;
+    private final List<Kept> kept;
     private final int patience;
     private final String good;
     private final Map<Cell, Map<String, Integer>> had = new LinkedHashMap<>(), has = new HashMap<>();
@@ -52,10 +58,11 @@ final class ItemsProof extends SwitchProof {
      * @param patience ticks until everything should have come
      * @param good     what to say when it works
      */
-    ItemsProof(WorldView world, List<Cell> switches, List<Feed> feeds, List<Wanted> wanted, int patience, String good) {
+    ItemsProof(WorldView world, List<Cell> switches, List<Feed> feeds, List<Wanted> wanted, List<Kept> kept, int patience, String good) {
         super(world, switches, List.of());
         this.feeds = new ArrayDeque<>(feeds);
         this.wanted = List.copyOf(wanted);
+        this.kept = List.copyOf(kept);
         this.patience = patience;
         this.good = good;
     }
@@ -63,6 +70,7 @@ final class ItemsProof extends SwitchProof {
     private Set<Cell> places() {
         Set<Cell> out = new LinkedHashSet<>();
         wanted.forEach(w -> out.addAll(w.places));
+        kept.forEach(k -> out.add(k.place));
         return out;
     }
 
@@ -90,7 +98,9 @@ final class ItemsProof extends SwitchProof {
     @Override
     protected void missed(Turn was, String why) {
         if (was.act() == Act.LOOK && looking != null) {
-            hidden.put(was.cell(), why);
+            // what is not there holds nothing: that much is plain to see
+            String is = world.state(was.cell());
+            if (is == null || Drawing.holds(is)) hidden.put(was.cell(), why);
             looking.run();
         } else if (was.act() == Act.TAKE) cleared();
         else super.missed(was, why);
@@ -128,6 +138,12 @@ final class ItemsProof extends SwitchProof {
                 if (came >= w.count) continue;
                 missing.add(came + " of " + w.count + " " + said(w.item) + " came into " + w.where);
             }
+            for (Kept k : kept) {
+                int was = had.getOrDefault(k.place, Map.of()).getOrDefault(k.item, 0), is = was + gain(k.place, k.item);
+                if (is * 2 >= was || hidden.containsKey(k.place)) continue;
+                clear(gains(), () -> end(Verdict.FAILS, "the hopper at " + k.place.text() + " does not hold on to its " + said(k.item) + ": " + is + " of " + was + " are left"));
+                return;
+            }
             if (missing.isEmpty()) {
                 clear(gains(), () -> end(Verdict.WORKS, good));
             } else if (++looks < LOOKS) {
@@ -142,8 +158,13 @@ final class ItemsProof extends SwitchProof {
 
     private int came(String item, Collection<Cell> places) {
         int n = 0;
-        for (Cell c : places) n += gain(c, item);
+        for (Cell c : places) if (!full(c, item)) n += gain(c, item);
         return n;
+    }
+
+    /** A filter that is not full yet keeps what it gets; one that is has to pass it on. */
+    private boolean full(Cell c, String item) {
+        return kept.stream().anyMatch(k -> k.place.equals(c) && k.item.equals(item)) && had.getOrDefault(c, Map.of()).getOrDefault(item, 0) >= FULL;
     }
 
     private int gain(Cell c, String item) {

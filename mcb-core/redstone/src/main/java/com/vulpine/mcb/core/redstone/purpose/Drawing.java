@@ -63,7 +63,11 @@ final class Drawing {
 
     /** It has slots that a hopper fills or empties. */
     boolean holds(Cell c) {
-        return HOLDS.contains(name(c)) || name(c).endsWith("shulker_box");
+        return holds(state(c));
+    }
+
+    static boolean holds(String state) {
+        return HOLDS.contains(bare(state)) || bare(state).endsWith("shulker_box");
     }
 
     /** Somebody keeps things in it: a chest, barrel or shulker box. */
@@ -92,6 +96,15 @@ final class Drawing {
     List<SlotItem> slots(Cell c) {
         CellData in = data.get(c);
         return in == null ? List.of() : in.slots();
+    }
+
+    /** The cells of the whole block with slots: two for a double chest. */
+    List<Cell> halves(Cell c) {
+        for (String way : List.of("north", "south", "west", "east")) {
+            Cell near = beside(c, way);
+            if (name(near).endsWith("chest") && whole(near).equals(c)) return List.of(c, near);
+        }
+        return List.of(c);
     }
 
     /** The words on it, both sides, as one line; empty when it is no sign or says nothing. */

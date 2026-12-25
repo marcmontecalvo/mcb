@@ -137,9 +137,8 @@ final class DoorProof extends SwitchProof {
 
     private void sum() {
         if (way != null) {
-            String who = switches.size() == 1 ? "its switch opens and shuts " : dead.isEmpty() ? "each of its " + switches.size() + " switches opens and shuts "
-                : working + " of its " + switches.size() + " switches open and shut ";
-            end(Verdict.WORKS, who + way + (dead.isEmpty() ? "" : "; nothing opens with the one at " + String.join(" and ", dead.stream().map(Cell::text).toList())));
+            if (dead.isEmpty()) end(Verdict.WORKS, (switches.size() == 1 ? "its switch" : "each of its " + switches.size() + " switches") + " opens and shuts " + way);
+            else end(Verdict.FAILS, working + " of its " + switches.size() + " switches open and shut " + way + ", and nothing opens with the one at " + String.join(" and ", dead.stream().map(Cell::text).toList()));
             return;
         }
         boolean levers = switches.stream().allMatch(this::lever);

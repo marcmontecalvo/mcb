@@ -100,10 +100,12 @@ final class Yard implements WorldView, DropView {
 
     /**
      * Puts down everything at once and just as it is drawn, as if it had stood there all along: nothing hears of its neighbours, so that a machine that
-     * was caught in the middle of something stands as it did. Then they all look round.
+     * was caught in the middle of something stands as it did. It stands on stone.
      */
     void paste(Template template) {
         Map<Cell, String> cells = template.cells();
+        var bounds = template.bounds();
+        for (int x = bounds.min().x(); x <= bounds.max().x(); x++) for (int z = bounds.min().z(); z <= bounds.max().z(); z++) put(new Cell(x, bounds.min().y() - 1, z), "minecraft:smooth_stone");
         try {
             for (Cell c : template.blocks()) {
                 var state = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, cells.get(c), false).blockState();
@@ -124,6 +126,10 @@ final class Yard implements WorldView, DropView {
             if (up == 0 && !is.contains("sugar_cane") && !is.contains("kelp")) break;
             if (is.contains("sugar_cane") || is.contains("kelp")) game.randomTick(pos(c.offset(0, up, 0)));
         }
+    }
+
+    boolean holds(Cell c) {
+        return game.getLevel().getBlockEntity(game.absolutePos(pos(c))) instanceof Container;
     }
 
     /** Does what somebody who tries a machine is asked to, and gives what is in the block after it. */

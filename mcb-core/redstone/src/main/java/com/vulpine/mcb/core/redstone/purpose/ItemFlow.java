@@ -38,7 +38,7 @@ final class ItemFlow {
     /** Notes what goes in and out of it, and gives the blocks at the other ends. */
     private Set<Cell> round(Cell c) {
         Set<Cell> all = new LinkedHashSet<>();
-        for (Cell half : halves(c)) {
+        for (Cell half : drawing.halves(c)) {
             String name = drawing.name(half);
             Cell front = drawing.front(half), over = half.offset(0, 1, 0), under = half.offset(0, -1, 0);
             if (pushes(name)) {
@@ -66,14 +66,6 @@ final class ItemFlow {
         in.computeIfAbsent(to, k -> new LinkedHashSet<>()).add(from);
         ends.add(from);
         ends.add(to);
-    }
-
-    private List<Cell> halves(Cell c) {
-        for (String way : Drawing.WAYS) {
-            Cell near = Drawing.beside(c, way);
-            if (!near.equals(c) && drawing.name(near).endsWith("chest") && drawing.whole(near).equals(c)) return List.of(c, near);
-        }
-        return List.of(c);
     }
 
     Set<Cell> out(Cell c) {
@@ -130,31 +122,5 @@ final class ItemFlow {
 
     private boolean through(Cell c) {
         return Drawing.open(drawing.state(c)) || drawing.wet(c);
-    }
-
-    /** Where the water over a hopper comes from: something thrown in there floats over it. The cell itself when it does not run. */
-    Cell spring(Cell water) {
-        Set<Cell> seen = new LinkedHashSet<>(Set.of(water));
-        Cell at = water;
-        while (true) {
-            Cell best = null;
-            int level = level(at);
-            for (String way : List.of("up", "north", "south", "west", "east")) {
-                Cell near = Drawing.beside(at, way);
-                if (!drawing.name(near).equals("water") || seen.contains(near)) continue;
-                if (way.equals("up") || level(near) < level) {
-                    best = near;
-                    level = way.equals("up") ? -1 : level(near);
-                }
-            }
-            if (best == null) return at;
-            seen.add(best);
-            at = best;
-        }
-    }
-
-    private int level(Cell c) {
-        String level = drawing.property(c, "level");
-        return level == null ? 0 : Integer.parseInt(level) % 8;
     }
 }

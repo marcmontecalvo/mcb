@@ -37,7 +37,12 @@ public final class Purposes {
     private static final int WATCHED = 60_000;
     /** How far from a machine its sign stands. */
     private static final int SIGN = 3, SIGNS = 4;
+    /** On these, or in them, bone meal makes something grow. */
+    private static final Set<String> SPREADS = Set.of("grass_block", "moss_block", "pale_moss_block", "seagrass", "sea_pickle", "water", "crimson_nylium", "warped_nylium", "rooted_dirt",
+        "wheat", "carrots", "potatoes", "beetroots", "bamboo", "kelp", "cocoa", "glow_lichen", "sweet_berry_bush", "brown_mushroom", "red_mushroom", "big_dripleaf", "small_dripleaf",
+        "sunflower", "lilac", "rose_bush", "peony", "melon_stem", "pumpkin_stem");
     private static final Set<String> LAMPS = Set.of("redstone_lamp", "copper_bulb", "exposed_copper_bulb", "weathered_copper_bulb", "oxidized_copper_bulb");
+    private static final Set<String> CARRIES = Set.of("hopper", "dropper", "redstone_wire", "repeater", "comparator", "redstone_torch", "redstone_wall_torch", "lever", "redstone_block", "trapped_chest", "redstone_lamp");
     /** Beside nothing else these are doors, looks or a chest that fills another. */
     private static final Set<String> PLAINLY = Set.of("lever", "iron_door", "iron_trapdoor", "tripwire_hook", "tripwire", "lectern", "hopper", "trapped_chest", "target");
 
@@ -154,6 +159,7 @@ public final class Purposes {
             List<Filter> tried = new ArrayList<>();
             List<Feed> feeds = new ArrayList<>();
             List<Wanted> wanted = new ArrayList<>();
+            List<ItemsProof.Kept> kept = new ArrayList<>();
             Set<Cell> inputs = new LinkedHashSet<>();
             for (int i = 0; i < LANES && i < set.size(); i++) {
                 Filter one = set.get(set.size() <= LANES ? i : i * (set.size() - 1) / (LANES - 1));
@@ -162,6 +168,7 @@ public final class Purposes {
                 if (feed == null) continue;
                 tried.add(one);
                 feeds.add(feed);
+                kept.add(new ItemsProof.Kept(one.hopper(), one.item()));
                 if (!feed.thrown()) inputs.add(feed.into());
                 Set<Cell> lane = new LinkedHashSet<>(List.of(one.hopper()));
                 lane.addAll(flow.after(List.of(one.below())));
@@ -178,21 +185,21 @@ public final class Purposes {
             String good = (tried.size() < set.size() ? tried.size() + " of its " + set.size() + " lanes were tried: " : "") + list(tried.stream().map(Filter::item).toList())
                 + " came into " + (tried.size() == 1 ? "its own chest" : "their own chests") + (inputs.isEmpty() ? "" : ", what it does not sort into the last");
             if (feeds.isEmpty()) untried(Purpose.Kind.SORTER, what, because(all), "nothing shows where items go in");
-            else add(Purpose.Kind.SORTER, what, because(all), false, (world, drops) -> new ItemsProof(world, levers(), feeds, wanted, patience, good));
+            else add(Purpose.Kind.SORTER, what, because(all), false, (world, drops) -> new ItemsProof(world, levers(), feeds, wanted, kept, patience, good));
         }
 
         private static String because(List<Filter> all) {
             return all.size() + (all.size() == 1 ? " hopper lets" : " hoppers let") + " only one kind of item through";
         }
 
-        /** How somebody gets an item to a hopper: through the chest it comes from, or by the water that runs over it. */
+        /** How somebody gets an item to a hopper: through the chest it comes from, or from the water that runs over it. */
         private Feed into(Cell hopper, String item, int count) {
             Set<Cell> before = flow.before(List.of(hopper));
             Cell chest = before.stream().filter(c -> drawing.store(c) && flow.in(c).isEmpty()).findFirst().orElse(null);
             if (chest != null) return new Feed(chest, false, Map.of(item, count), false);
             for (Cell c : before) {
                 Cell over = c.offset(0, 1, 0);
-                if (drawing.name(c).equals("hopper") && drawing.name(over).equals("water")) return new Feed(flow.spring(over), true, Map.of(item, count), false);
+                if (drawing.name(c).equals("hopper") && drawing.name(over).equals("water")) return new Feed(over, true, Map.of(item, count), false);
             }
             return null;
         }
@@ -223,17 +230,20 @@ public final class Purposes {
             Cell one = whole.getFirst(), over = one.offset(0, 1, 0);
             Cell fuel = flow.in(one).stream().filter(c -> c.y() == one.y()).findFirst().orElse(null);
             Cell ore = source(over);
-            List<Feed> feeds = new ArrayList<>();
-            feeds.add(fuel == null ? new Feed(one, false, Map.of("minecraft:coal", 1), true) : new Feed(source(fuel), false, Map.of("minecraft:coal", 1), true));
-            feeds.add(new Feed(ore, false, Map.of("minecraft:raw_iron", SMELTED), false));
+            Cell burns = fuel == null ? one : source(fuel);
             Set<Cell> past = flow.after(List.of(one.offset(0, -1, 0)));
             List<Cell> chests = stores(past, List.of());
-            var wanted = new Wanted("minecraft:iron_ingot", SMELTED, chests.isEmpty() ? past : chests, chests.isEmpty() ? "what is below the furnace" : "its chest");
+            String what = "smelts what is put in, in " + whole.size() + (whole.size() == 1 ? " furnace" : " furnaces");
+            String because = "hoppers fill and empty " + (whole.size() == 1 ? "a furnace" : whole.size() + " furnaces");
+            if (chests.isEmpty()) {
+                add(Purpose.Kind.SMELTER, what, because, false, (world, drops) -> new FurnaceProof(world, over, burns, one, SMELTED));
+                return;
+            }
+            List<Feed> feeds = List.of(new Feed(burns, false, Map.of("minecraft:coal", 1), true), new Feed(ore, false, Map.of("minecraft:raw_iron", SMELTED), false));
+            var wanted = new Wanted("minecraft:iron_ingot", SMELTED, chests, "its chest");
             int patience = SMELTING * SMELTED + HOP * (flow.before(List.of(over)).size() + past.size() + 5);
-            String good = (whole.size() > 1 ? "one of its " + whole.size() + " furnaces was tried: " : "") + SMELTED + " raw iron and a piece of coal became " + SMELTED + " iron ingots";
-            add(Purpose.Kind.SMELTER, "smelts what is put in, in " + whole.size() + (whole.size() == 1 ? " furnace" : " furnaces"),
-                "hoppers fill and empty " + (whole.size() == 1 ? "a furnace" : whole.size() + " furnaces"), false,
-                (world, drops) -> new ItemsProof(world, List.of(), feeds, List.of(wanted), patience, good));
+            String good = (whole.size() > 1 ? "one of its " + whole.size() + " furnaces was tried: " : "") + SMELTED + " raw iron became " + SMELTED + " iron ingots";
+            add(Purpose.Kind.SMELTER, what, because, false, (world, drops) -> new ItemsProof(world, List.of(), feeds, List.of(wanted), List.of(), patience, good));
         }
 
         /** The chest that something comes from, or the block itself when it comes from none. */
@@ -297,7 +307,7 @@ public final class Purposes {
                 taken.addAll(past);
                 List<Cell> stores = stores(past, List.of());
                 add(Purpose.Kind.FARM, "grows " + list(crops) + " and cuts it" + (stores.isEmpty() ? "" : " and stores it"), grows.size() + " pistons cut " + list(crops), true,
-                    (world, drops) -> new HarvestProof(world, drops, box.grow(2), levers(), grows, stores, Set.of(), GROWS));
+                    (world, drops) -> new HarvestProof(world, drops, box.grow(2), levers(), grows, stores, Set.of(), GROWS, ""));
             } else if (!hives.isEmpty()) {
                 untried(Purpose.Kind.FARM, "takes honey from " + hives.size() + " hives", hives.size() + " dispensers face a hive", "it needs bees, and no drawing has any");
             } else if (!feeders.isEmpty()) {
@@ -307,15 +317,33 @@ public final class Purposes {
                 List<Cell> stores = stores(past, supply);
                 taken.addAll(past);
                 Set<String> made = new TreeSet<>();
-                stores.forEach(c -> drawing.slots(c).forEach(s -> made.add(s.key())));
+                stores.forEach(c -> drawing.halves(c).forEach(half -> drawing.slots(half).forEach(s -> made.add(s.key()))));
                 made.remove("minecraft:bone_meal");
+                String lacks = lacks(feeders, made);
                 boolean known = !made.isEmpty() && made.size() <= LANES;
                 String what = "grows " + (known ? list(made) : "something") + " with bone meal" + (stores.isEmpty() ? "" : " and stores it");
                 String because = feeders.size() + (feeders.size() == 1 ? " dispenser gives" : " dispensers give") + " bone meal" + (known ? ", and its chest holds what grew" : "");
                 List<Cell> starts = switches.isEmpty() ? near() : switches;
                 taken.addAll(starts);
-                add(Purpose.Kind.FARM, what, because, false, (world, drops) -> new HarvestProof(world, drops, box.grow(2), starts, List.of(), stores, Set.of("minecraft:bone_meal"), MADE));
+                add(Purpose.Kind.FARM, what, because, false, (world, drops) -> new HarvestProof(world, drops, box.grow(2), starts, List.of(), stores, Set.of("minecraft:bone_meal"), MADE, lacks));
             }
+        }
+
+        /** Bone meal makes more of what grows there already. A drawing of a farm that was just harvested may have nothing of it. */
+        private String lacks(Set<Cell> feeders, Set<String> made) {
+            if (feeders.stream().map(drawing::front).map(drawing::name).noneMatch(name -> SPREADS.contains(name))) {
+                return "its bone meal goes to " + list(feeders.stream().map(drawing::front).map(drawing::name).toList()) + ", on which nothing grows";
+            }
+            for (String item : made) {
+                String name = item.substring(item.indexOf(':') + 1);
+                if (name.equals("sea_pickle") && box.grow(1).volume() < WATCHED && !anywhere(name)) return "there is no " + Proof.said(item) + " in it that could spread";
+            }
+            return "";
+        }
+
+        private boolean anywhere(String name) {
+            for (Cell c : box.grow(1)) if (drawing.name(c).equals(name)) return true;
+            return false;
         }
 
         /** The switches right beside it that belong to a machine of their own: that starts this one. */
@@ -366,6 +394,8 @@ public final class Purposes {
         }
 
         private void mover() {
+            // with more than hoppers and what times them it does something else, too
+            if (parts.stream().map(drawing::name).anyMatch(name -> !CARRIES.contains(name) && !name.endsWith("_button"))) return;
             for (Cell c : named(name -> name.equals("hopper") || name.equals("dropper"))) {
                 Feed feed = into(c, PLAIN.getFirst(), MOVED);
                 if (feed == null) continue;
@@ -376,7 +406,7 @@ public final class Purposes {
                 String what = feed.thrown() ? "takes what floats by into " + (chests.size() == 1 ? "a chest" : chests.size() + " chests") : "brings what is in one chest " + (up ? "up " : "") + "into another";
                 int patience = 4 * HOP * (MOVED + past.size());
                 add(Purpose.Kind.MOVER, what, "hoppers and droppers lead from one to the other", false, (world, drops) -> new ItemsProof(world, levers(), List.of(feed),
-                    List.of(new Wanted(PLAIN.getFirst(), MOVED, chests, "the chest at the other end")), patience, "what was put in came out at the other end"));
+                    List.of(new Wanted(PLAIN.getFirst(), MOVED, chests, "the chest at the other end")), List.of(), patience, "what was put in came out at the other end"));
                 return;
             }
         }

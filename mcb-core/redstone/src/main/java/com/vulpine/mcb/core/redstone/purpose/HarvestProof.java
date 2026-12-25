@@ -26,11 +26,12 @@ final class HarvestProof extends SwitchProof {
     private final List<Cell> plants, stores;
     private final Set<String> spent;
     private final int patience;
+    private final String lacks;
     private final Map<Cell, Map<String, Integer>> had = new LinkedHashMap<>();
     private final Map<String, Integer> gains = new TreeMap<>();
     private final List<String> hidden = new ArrayList<>();
     private Runnable looking;
-    private boolean grown, cut, running;
+    private boolean grown, cut, running, again;
     private final DropView drops;
     private final Box ground;
     private final Set<String> lying = new HashSet<>();
@@ -39,9 +40,10 @@ final class HarvestProof extends SwitchProof {
      * @param switches what starts it; none when it runs by itself
      * @param plants   where something grows that is cut there; the trial waits for that. Empty when that is not to be seen
      * @param stores   the chests it fills; empty when it leaves what it made lying in {@code ground}
+     * @param lacks    what the drawing leaves out that it needs, so that nothing can come of it; empty when it has it all
      * @param spent    what it uses up, which is no harvest
      */
-    HarvestProof(WorldView world, DropView drops, Box ground, List<Cell> switches, Collection<Cell> plants, Collection<Cell> stores, Set<String> spent, int patience) {
+    HarvestProof(WorldView world, DropView drops, Box ground, List<Cell> switches, Collection<Cell> plants, Collection<Cell> stores, Set<String> spent, int patience, String lacks) {
         super(world, switches, List.of());
         this.drops = drops;
         this.ground = ground;
@@ -49,6 +51,7 @@ final class HarvestProof extends SwitchProof {
         this.stores = List.copyOf(stores);
         this.spent = spent;
         this.patience = patience;
+        this.lacks = lacks;
     }
 
     @Override
@@ -117,17 +120,26 @@ final class HarvestProof extends SwitchProof {
         look(new ArrayDeque<>(stores), false, () -> {
             gains.keySet().removeAll(spent);
             gains.values().removeIf(n -> n <= 0);
+            // a lever says on, or it says off: one of the two runs it
+            List<Cell> levers = switches.stream().filter(this::lever).toList();
+            if (gains.isEmpty() && !again && !levers.isEmpty()) {
+                again = true;
+                begun();
+                return;
+            }
             Runnable then = () -> {
                 if (!gains.isEmpty()) {
                     end(Verdict.WORKS, (stores.isEmpty() ? "it left lying " : "it stored ") + String.join(" and ", gains.entrySet().stream().map(e -> e.getValue() + " " + said(e.getKey())).toList()));
                 } else if (!hidden.isEmpty()) {
                     end(Verdict.UNSURE, "nobody could look into its chests at " + String.join(" and ", hidden));
+                } else if (!lacks.isEmpty()) {
+                    end(Verdict.UNSURE, "nothing came of it: " + lacks);
                 } else {
                     end(Verdict.FAILS, cut ? "it cut something, and nothing came of it" : "nothing came of it in " + patience / 20 + " seconds");
                 }
             };
-            List<Cell> levers = switches.stream().filter(this::lever).toList();
-            start(new ArrayDeque<>(levers), then);
+            // as they were
+            start(new ArrayDeque<>(again ? List.of() : levers), then);
         });
     }
 }

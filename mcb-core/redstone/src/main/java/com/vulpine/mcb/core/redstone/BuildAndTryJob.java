@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.redstone;
 
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.job.DelegatingRoute;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobContext;
@@ -43,15 +44,18 @@ public final class BuildAndTryJob implements Job {
 
     /**
      * {@code build} itself, unless {@code request} builds a whole device, which is written into {@code book} when it stands, or
-     * asks for a trial. {@code plan}: the drawing's blocks where they stand in the world, read when they are needed.
+     * asks for a trial. {@code plan}: the drawing where it stands in the world, read when it is needed.
      * {@code blocks}: the world as it is at the moment, for a creative body, which flies to the device.
      */
-    public static Job of(Job build, JobRequest request, JobContext context, DeviceBook book, Supplier<Map<Cell, String>> plan, Supplier<ReachWorld> blocks) {
+    public static Job of(Job build, JobRequest request, JobContext context, DeviceBook book, Supplier<Template> plan, Supplier<ReachWorld> blocks) {
         Map<String, Object> payload = request.payload();
         if (!(payload.getOrDefault("try", false) instanceof Boolean wanted)) throw JobPayload.bad("try");
         if (wanted && payload.containsKey("phase")) throw JobPayload.bad("try: not for one phase of a build");
         if (!payload.containsKey("device") && wanted) {
-            return new BuildAndTryJob(build, () -> { }, () -> new CheckCircuitsJob(request.id(), plan.get(), context.world(), CheckCircuitsJob.ticks(Map.of())));
+            return new BuildAndTryJob(build, () -> { }, () -> {
+                Template drawn = plan.get();
+                return new CheckCircuitsJob(request.id(), drawn.cells(), context.world(), CheckCircuitsJob.ticks(Map.of())).telling(drawn.data());
+            });
         }
         if (!payload.containsKey("device") || payload.containsKey("phase")) return build;
         Supplier<TryDeviceJob> trials = () -> TryDeviceJob.read(request.id(), payload, context.world(), context.drops()).flying(blocks);
@@ -118,7 +122,7 @@ public final class BuildAndTryJob implements Job {
         Map<String, Object> tried = trial.snapshot();
         out.put("phase", trial.status().terminal() ? "done" : "trying");
         if (trial instanceof CheckCircuitsJob) {
-            for (String told : List.of("circuits", "as_drawn")) if (tried.containsKey(told)) out.put(told, tried.get(told));
+            for (String told : List.of("circuits", "as_drawn", "purposes")) if (tried.containsKey(told)) out.put(told, tried.get(told));
             return out;
         }
         out.put("trial", tried.get("trial"));

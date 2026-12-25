@@ -20,6 +20,8 @@ abstract class SwitchProof extends Proof {
     /** Something other than the switch in hand changed since it was used. */
     private boolean moved;
     private Cell hand;
+    /** What changed last. */
+    protected Cell latest;
 
     SwitchProof(WorldView world, List<Cell> switches, List<Cell> cells) {
         super(world);
@@ -35,7 +37,11 @@ abstract class SwitchProof extends Proof {
             still++;
             return;
         }
-        for (int i = 0; i < last.size() && !moved; i++) moved = !now.get(i).equals(last.get(i)) && !cells.get(i).equals(hand);
+        for (int i = 0; i < last.size(); i++) {
+            if (now.get(i).equals(last.get(i)) || cells.get(i).equals(hand)) continue;
+            moved = true;
+            latest = cells.get(i);
+        }
         last = now;
         still = 0;
         changed();
