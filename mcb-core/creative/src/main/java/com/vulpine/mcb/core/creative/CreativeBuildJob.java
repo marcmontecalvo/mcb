@@ -17,6 +17,7 @@ import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.tend.Dials;
 import com.vulpine.mcb.core.tend.Halves;
 import com.vulpine.mcb.core.tend.HangingVines;
+import com.vulpine.mcb.core.tend.Latches;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -308,6 +309,15 @@ public final class CreativeBuildJob implements Job {
     private boolean checked;
     /** How many times a piston has pushed the right block off a cell. */
     private final Map<Cell, Integer> pushed = new HashMap<>();
+    private final Latches latches;
+    /** Since when a repeater or its lock has waited for the other with nothing else left to do. */
+    private final Map<Cell, Long> latchSince = new HashMap<>();
+    /** Repeaters that come out and go in again, for they remember the wrong signal. */
+    private final Set<Cell> reset = new HashSet<>();
+    private int resets;
+    /** When the latches are looked at: the circuits have come to rest by then. */
+    private long restedAt;
+    private static final int LATCH_WAIT = 40, RESTS = 30, MAX_RESETS = 3;
     /** What had failed when it was last tried again, and how many times that was. */
     private Set<Cell> lastFailed = Set.of();
     private int rounds;
@@ -339,6 +349,7 @@ public final class CreativeBuildJob implements Job {
         this.targets = HangingVines.leaveOut(Halves.mend(targets)); // as they are: a large template's cells are not copied
         this.lights = new Lights(this.targets, view);
         this.basins = new Basins(this.targets, view, table);
+        this.latches = new Latches(this.targets, view);
         this.fittings = new Fittings(data, this.targets, view, table, entities);
         this.pending = new Layers(lights::last);
         this.box = Box.around(this.targets.keySet());
@@ -535,6 +546,12 @@ public final class CreativeBuildJob implements Job {
             progress.changed(cell);
             spaces.changed(cell);
             lights.saw(cell, after);
+            if (latches.part(cell)) {
+                version++; // the other one may have waited for it
+                for (Face face : Face.values()) {
+                    forgive(face.step(cell));
+                }
+            }
             if (!news(cell, before, after)) {
                 return;
             }
@@ -894,6 +911,13 @@ public final class CreativeBuildJob implements Job {
                 progress.mark(cell, Progress.Mark.UNKNOWN);
                 continue;
             }
+            if (reset.contains(cell)) {
+                if (right(cell, have)) {
+                    pending.put(cell, new Step(Step.Kind.BREAK, null));
+                    continue;
+                }
+                reset.remove(cell);
+            }
             Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes)
                     || Patina.aged(want, have) || itsOwn(cell, have)
                     ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
@@ -973,6 +997,8 @@ public final class CreativeBuildJob implements Job {
             aside();
         } else if (basins.rising(basins.pouring(pending).filter(c -> Basins.FILLS.equals(waitsFor(c))).toList(), ticks)) {
             w.rest = ticks + REST;
+        } else if (!latches.none() && pending.cells().stream().anyMatch(c -> LATCH.equals(waitsFor(c)))) {
+            w.rest = ticks + 2;
         } else if (!pending.isEmpty() && !closing) {
             closing = true;
             hopeless.clear();
@@ -1882,6 +1908,9 @@ public final class CreativeBuildJob implements Job {
         if (step.kind() != Step.Kind.PLACE) {
             return null;
         }
+        if (tooEarly(cell)) {
+            return LATCH;
+        }
         BlockTable.Support support = table.support(step.what());
         Cell on = support == null ? null : support.cell(cell);
         if (on != null && !stands(on) || table.gravity(step.what()) && !stands(cell.offset(0, -1, 0))) {
@@ -1900,6 +1929,17 @@ public final class CreativeBuildJob implements Job {
         String have = view.state(cell);
         boolean second = have != null && !table.replaceable(have);
         return second || Detour.held(world, cell, step.what()) ? null : "nothing_beside";
+    }
+
+    private static final String LATCH = "latch";
+
+    /** A repeater that is to be locked, or its lock, would go in at the wrong time; with all else done it does not wait forever. */
+    private boolean tooEarly(Cell cell) {
+        if (!latches.early(cell)) {
+            latchSince.remove(cell);
+            return false;
+        }
+        return !quiet() || ticks - latchSince.computeIfAbsent(cell, c -> ticks) < LATCH_WAIT;
     }
 
     String focusOf(String id) {
@@ -1955,7 +1995,7 @@ public final class CreativeBuildJob implements Job {
             return 2;
         }
         Step step = pending.get(cell);
-        return fittings.last(cell, step) || Step.throwsLever(step, wanted(cell)) ? 1 : 0;
+        return fittings.last(cell, step) || step.kind() == Step.Kind.PLACE && latches.early(cell) || Step.throwsLever(step, wanted(cell)) ? 1 : 0;
     }
 
     private boolean stands(Cell cell) {
@@ -2338,7 +2378,18 @@ public final class CreativeBuildJob implements Job {
             checked = true;
             dirty.addAll(targets.keySet());
             dirty.addAll(restore.keySet());
+            restedAt = ticks + RESTS;
             return;
+        }
+        if (!latches.none() && resets < MAX_RESETS) {
+            if (ticks < restedAt) {
+                return;
+            }
+            List<Cell> wrong = latches.wrong();
+            if (!wrong.isEmpty()) {
+                resetLatches(wrong);
+                return;
+            }
         }
         if (!failed.isEmpty() && rounds < MAX_ROUNDS && !failed.keySet().equals(lastFailed)) {
             retry();
@@ -2367,6 +2418,20 @@ public final class CreativeBuildJob implements Job {
         } else {
             finish(JobStatus.FAILED, "cells_failed");
         }
+    }
+
+    /** They come out and go in again in their order. What a machine pushed about meanwhile has its turn anew. */
+    private void resetLatches(List<Cell> wrong) {
+        resets++;
+        reset.addAll(wrong);
+        dirty.addAll(wrong);
+        latchSince.clear();
+        pushed.clear();
+        rounds = 0;
+        lastFailed = Set.of();
+        checked = false;
+        closing = false;
+        version++;
     }
 
     /**
