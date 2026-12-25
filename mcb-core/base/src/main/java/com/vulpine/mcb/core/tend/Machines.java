@@ -31,15 +31,12 @@ public final class Machines {
     private static final class Machine {
         /** The cells the power waits for, and the power itself, which observers wait for too. */
         final List<Cell> rest = new ArrayList<>(), power = new ArrayList<>();
-        /** Those of them still to be placed, no more than a cell has neighbours and one. */
-        final List<Cell> restLeft = new ArrayList<>(), powerLeft = new ArrayList<>();
+        /** One of them is still to be placed. */
+        boolean restLeft, powerLeft;
     }
 
-    private static final int FEW = 7;
     private final List<Machine> machines = new ArrayList<>();
     private final Map<Cell, Machine> sources = new HashMap<>(), observers = new HashMap<>();
-    /** Torches: nothing rests on one. */
-    private final Set<Cell> torches = new HashSet<>();
     private final Latches latches;
 
     public Machines(Map<Cell, String> plan, Latches latches) {
@@ -54,11 +51,16 @@ public final class Machines {
             }
             List<Cell> watching = group.stream().filter(c -> bare(plan.get(c)).equals("observer")).toList();
             if (machine.power.isEmpty() && watching.isEmpty()) continue;
+            List<Cell> power = List.copyOf(machine.power);
+            // what rests on the power itself, or on an observer, can only come after that
+            Predicate<Cell> after = c -> {
+                Cell on = holder(c, plan.get(c));
+                return on != null && (power.contains(on) || watching.contains(on));
+            };
+            machine.rest.removeIf(after);
+            machine.power.removeIf(after);
             machines.add(machine);
-            machine.power.forEach(c -> {
-                sources.put(c, machine);
-                if (bare(plan.get(c)).endsWith("torch")) torches.add(c);
-            });
+            power.forEach(c -> sources.put(c, machine));
             watching.forEach(c -> observers.put(c, machine));
         }
     }
@@ -138,31 +140,31 @@ public final class Machines {
     /** Looks what is still to be placed: {@link #early} goes by that until the next look. */
     public void look(Predicate<Cell> toPlace) {
         for (Machine machine : machines) {
-            left(machine.rest, machine.restLeft, toPlace);
-            left(machine.power, machine.powerLeft, toPlace);
-        }
-    }
-
-    private void left(List<Cell> cells, List<Cell> left, Predicate<Cell> toPlace) {
-        left.clear();
-        for (Cell cell : cells) {
             // a latch may be waiting for the power itself
-            if (left.size() == FEW) return;
-            if (toPlace.test(cell) && !latches.early(cell)) left.add(cell);
+            machine.restLeft = machine.rest.stream().anyMatch(c -> toPlace.test(c) && !latches.early(c));
+            machine.powerLeft = machine.power.stream().anyMatch(toPlace);
         }
     }
 
-    /** What belongs there would set off a machine that is not complete. What touches a block may rest on it, and is not waited for. */
+    /** What belongs there would set off a machine that is not complete. */
     public boolean early(Cell cell) {
         Machine powered = sources.get(cell);
-        if (powered != null) return waits(cell, powered.restLeft);
+        if (powered != null) return powered.restLeft;
         Machine watched = observers.get(cell);
-        return watched != null && (waits(cell, watched.restLeft) || waits(cell, watched.powerLeft));
+        return watched != null && (watched.restLeft || watched.powerLeft);
     }
 
-    private boolean waits(Cell cell, List<Cell> left) {
-        for (Cell other : left) if (torches.contains(cell) || other.distanceSquared(cell) > 1) return true;
-        return false;
+    /** The block a part stands or hangs on; null for one that needs none. */
+    private static Cell holder(Cell cell, String state) {
+        String name = bare(state), face = String.valueOf(BlockState.property(state, "face"));
+        if (name.equals("redstone_wall_torch") || name.equals("tripwire_hook") || face.equals("wall")) {
+            int[] away = way(BlockState.property(state, "facing"));
+            return away == null ? null : cell.offset(-away[0], -away[1], -away[2]);
+        }
+        if (face.equals("ceiling")) return cell.offset(0, 1, 0);
+        boolean stands = face.equals("floor") || name.endsWith("rail") || name.endsWith("_pressure_plate") || name.equals("iron_door")
+            || Set.of("redstone_wire", "repeater", "comparator", "redstone_torch").contains(name);
+        return stands ? cell.offset(0, -1, 0) : null;
     }
 
     /** TNT goes in when all else is done, levers and all. */
@@ -172,11 +174,8 @@ public final class Machines {
 
     /** Something hears the switch at {@code cell}: beside it, or beside the block it hangs on. Without that it is there for its looks. */
     public static boolean wired(Cell cell, Map<Cell, String> plan) {
-        String state = plan.get(cell);
-        String face = String.valueOf(BlockState.property(state, "face"));
-        int[] away = way(face.equals("floor") ? "up" : face.equals("ceiling") ? "down" : BlockState.property(state, "facing"));
-        List<Cell> powered = new ArrayList<>(List.of(cell));
-        if (away != null) powered.add(cell.offset(-away[0], -away[1], -away[2]));
+        Cell on = holder(cell, plan.get(cell));
+        List<Cell> powered = on == null ? List.of(cell) : List.of(cell, on);
         for (Cell from : powered) {
             for (int[] v : new int[][] {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}}) {
                 Cell near = from.offset(v[0], v[1], v[2]);

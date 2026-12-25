@@ -67,6 +67,11 @@ The rules are `Dials` in `mcb-core/base`, for the creative and the survival buil
 
 - A repeater, comparator, note block, daylight detector or lever goes in as the game places it, and is used until it is as drawn.
 - Levers are thrown when nothing else is left to do: a circuit that runs moves what is still being built.
+- For the same reason what gives power by itself, a torch or a block of redstone, goes in after all other parts of its machine and after what
+  its pistons push, and observers, which see every change, after that (`Machines`). Where the rest of a machine cannot go in without it, for
+  example since it stands on it, it does not wait.
+- TNT goes in last of all, after the levers. Where power would set it off at once (`Power`) it is left out, and the build says so: `would_go_off` for that
+  cell in creative, and in survival the build ends with `tnt_would_go_off`.
 - What is walled in when all is built goes in with the walls: a hopper under a floor, with the chest it leads into, and water before the lid
   over it (survival; the creative builder digs its way in).
 - What power decides (a lit lamp, a piston's arm, a locked repeater) is not the builder's business, and `try_device` looks at that afterwards.
@@ -91,7 +96,8 @@ A machine that differs may simply have been left in another position by somethin
 
 **Using it.** With `use: true` on `check_circuits` (`--use --bots 4` in the script) the bodies then go to every lever and button that belongs to a machine,
 use it and see whether any other part of that machine changes within three seconds; a lever is put back. `switches` tells how many were used
-and react, which are `dead`, and which nobody got to: nobody digs into the build. Creative bodies fly there (`FlyThenUse`), through wooden doors, gates and
+and react, which are `dead`, and which nobody got to: nobody digs into the build. `for_looks` counts those that touch nothing that hears them, such as door
+handles made of levers; nobody goes to those. Creative bodies fly there (`FlyThenUse`), through wooden doors, gates and
 hatches, which they shut behind them; others walk. A switch that reacts does something, not necessarily the right thing. It is
 only done when asked, since a machine may fire, flood or blow something up.
 

@@ -1131,7 +1131,7 @@ final class Crew {
     void orderLatches(long idleTicks) {
         if (late.isEmpty()) return;
         // for good: a body that sets out for one of them is not idle any more
-        if (idleTicks >= LATCH_WAIT) freed.addAll(heldBack);
+        for (Cell c : heldBack) if (idleTicks >= (machines.early(c) ? LATCH_WAIT : LATCH_WAIT + LATCH_REST / 2)) freed.add(c);
         Set<Cell> early = new HashSet<>();
         machines.look(c -> board.verdict(c) == Verdict.PLACE || board.verdict(c) == Verdict.BREAK);
         boolean only = board.count(Verdict.PLACE) == tnt.stream().filter(c -> board.verdict(c) == Verdict.PLACE).count()

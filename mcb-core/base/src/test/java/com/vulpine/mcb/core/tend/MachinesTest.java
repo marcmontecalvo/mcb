@@ -67,6 +67,26 @@ class MachinesTest {
         assertTrue(look().early(block));
     }
 
+    /** Each held up what the other waited for, and four bots stood still (base machine, December 25). */
+    @Test
+    void whatRestsOnOneSourceIsNotWaitedForByAnother() {
+        plan.clear();
+        toPlace.clear();
+        Cell block = new Cell(0, 64, 0), observer = new Cell(2, 64, 0), torch = new Cell(4, 64, 0);
+        plan.put(block, "minecraft:redstone_block");
+        plan.put(block.offset(0, 1, 0), "minecraft:powered_rail[powered=true,shape=east_west,waterlogged=false]");
+        plan.put(observer, "minecraft:observer[facing=east,powered=false]");
+        plan.put(observer.offset(0, 1, 0), "minecraft:comparator[facing=west,mode=compare,powered=true]");
+        plan.put(observer.offset(0, 0, 1), "minecraft:redstone_wall_torch[facing=south,lit=true]");
+        plan.put(torch, "minecraft:redstone_torch[lit=true]");
+        toPlace.addAll(plan.keySet());
+        assertFalse(look().early(block));
+        assertFalse(look().early(torch));
+        assertTrue(look().early(observer), "the power comes first");
+        toPlace.removeAll(List.of(block, torch));
+        assertFalse(look().early(observer), "the torch hangs on it");
+    }
+
     @Test
     void aLatchThatWaitsForItsLockHoldsNoPowerBack() {
         plan.clear();
