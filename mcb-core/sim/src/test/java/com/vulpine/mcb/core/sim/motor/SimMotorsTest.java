@@ -90,6 +90,38 @@ class SimMotorsTest {
         assertTrue(rig.state(2, 64, 0).contains("open=false"));
     }
 
+    private static final String IRON = "minecraft:iron_door[facing=east,half=lower,hinge=left,open=false,powered=false]";
+
+    private void ironDoor(String lever, int x) {
+        rig.floor(-2, 8).block(2, 64, 0, IRON).block(2, 65, 0, "minecraft:air");
+        for (int y = 64; y <= 66; y++) rig.block(2, y, 1, "minecraft:stone").block(2, y, -1, "minecraft:stone");
+        rig.block(x, 65, 1, lever).settle();
+    }
+
+    @Test
+    void pressesTheButtonOfAnIronDoorOnTheWay() {
+        ironDoor("minecraft:stone_button[face=wall,facing=west,powered=false]", 1);
+        rig.motors.startRoute(MotorRig.route(line(6)));
+        assertEquals(MotorStatus.State.DONE, rig.run(100).state());
+        for (int i = 0; i < 20; i++) rig.tick();
+        assertEquals(IRON, rig.state(2, 64, 0));
+        assertTrue(rig.state(1, 65, 1).contains("powered=false"));
+    }
+
+    @Test
+    void aLeverThatIsStillInReachBehindTheDoorIsPutBack() {
+        ironDoor("minecraft:lever[face=wall,facing=west,powered=false]", 1);
+        rig.block(2, 65, 1, "minecraft:glass").block(2, 64, 1, "minecraft:stone");
+        rig.block(1, 65, 1, "minecraft:air").block(1, 64, 1, "minecraft:lever[face=wall,facing=west,powered=false]");
+        rig.motors.startRoute(MotorRig.route(line(6)));
+        assertEquals(MotorStatus.State.DONE, rig.run(100).state());
+        assertTrue(rig.state(2, 64, 0).contains("open=true"), "nobody reaches round the wall: it stays open");
+        rig.motors.startRoute(MotorRig.route(at(6), at(5), at(4), at(3), at(2), at(1), at(0), at(-1)));
+        assertEquals(MotorStatus.State.DONE, rig.run(100).state());
+        assertEquals(IRON, rig.state(2, 64, 0));
+        assertTrue(rig.state(1, 64, 1).contains("powered=false"));
+    }
+
     @Test
     void aDoorThatIsToStayShutIsAWall() {
         rig.floor(-2, 8).block(2, 64, 0, DOOR.formatted("lower")).block(2, 65, 0, DOOR.formatted("upper")).settle();

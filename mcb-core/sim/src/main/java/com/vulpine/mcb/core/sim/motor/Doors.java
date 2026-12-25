@@ -1,11 +1,16 @@
 package com.vulpine.mcb.core.sim.motor;
 
+import com.vulpine.mcb.core.nav.IronDoors;
 import com.vulpine.mcb.core.nav.NavFacts;
+import com.vulpine.mcb.core.nav.NavTerrain;
+import com.vulpine.mcb.core.reach.DoorSwitches;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.sim.physics.Aabb;
 import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -22,9 +27,24 @@ final class Doors {
     /** Doors this body opened, and whether it has stood in the doorway since. */
     private final Map<Cell, Boolean> opened = new TreeMap<>();
 
-    Doors(MotorBody body, WorldView world) {
+    private record Pressed(Cell door, long until) {}
+
+    /** How long a stone button stays in. */
+    private static final int BUTTON = 20;
+    private final NavTerrain terrain;
+    private final IronDoors iron = new IronDoors();
+    private final Map<Cell, Pressed> pressed = new TreeMap<>();
+    private final Map<Cell, Cell> thrown = new TreeMap<>();
+    private long ticks;
+
+    Doors(MotorBody body, NavTerrain terrain) {
         this.body = body;
-        this.world = world;
+        this.terrain = terrain;
+        this.world = terrain.world();
+    }
+
+    private ReachWorld reach() {
+        return new ReachWorld(world, terrain.shapes(), terrain.blocks());
     }
 
     void openNear(Set<Cell> keepShut) {
@@ -43,8 +63,33 @@ final class Doors {
         }
     }
 
-    void closeBehind() {
+    /** Uses the switch of an iron door on the way, which opens at once and shuts when a button comes out again. */
+    void switchNear(List<Cell> ahead, Set<Cell> keepShut) {
         PlayerPhysics p = body.physics();
+        Cell by = iron.next(reach(), ahead, keepShut, p.x(), p.y(), p.z(), ticks);
+        if (by == null) return;
+        Cell door = ahead.stream().filter(c -> DoorSwitches.shut(world.state(c))).findFirst().orElseThrow();
+        body.toggle(by);
+        body.toggle(door);
+        if (!BlockState.name(world.state(by)).equals("minecraft:lever")) pressed.put(by, new Pressed(door, ticks + BUTTON));
+        else thrown.put(by, door);
+    }
+
+    void closeBehind() {
+        ticks++;
+        PlayerPhysics p = body.physics();
+        for (var it = pressed.entrySet().iterator(); it.hasNext();) {
+            var button = it.next();
+            if (ticks < button.getValue().until) continue;
+            body.toggle(button.getKey());
+            if (!DoorSwitches.shut(world.state(button.getValue().door))) body.toggle(button.getValue().door);
+            it.remove();
+        }
+        Cell back = thrown.isEmpty() ? null : iron.putBack(reach(), p.x(), p.y(), p.z());
+        if (back != null) {
+            body.toggle(back);
+            body.toggle(thrown.remove(back));
+        }
         for (var it = opened.entrySet().iterator(); it.hasNext();) {
             var door = it.next();
             Cell c = door.getKey();

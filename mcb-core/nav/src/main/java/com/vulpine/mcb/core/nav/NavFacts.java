@@ -2,8 +2,12 @@ package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.body.HandOpened;
 import com.vulpine.mcb.body.RouteGeometry;
+import com.vulpine.mcb.body.SwitchedDoor;
+import com.vulpine.mcb.core.reach.DoorSwitches;
 import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -27,8 +31,18 @@ public final class NavFacts {
     static RouteGeometry.Reader reader(ReachWorld world, Set<Cell> keepShut) {
         return (x, y, z) -> {
             Cell c = new Cell(x, y, z);
-            return openable(world.routeFacts(c), c, keepShut);
+            Map<String, Object> facts = world.routeFacts(c);
+            return facts != null && "minecraft:iron_door".equals(facts.get("block")) ? switched(world, facts, c, keepShut) : openable(facts, c, keepShut);
         };
+    }
+
+    /** An iron door reads as open where a switch opens it ({@link IronDoors} uses that on the way), and where it stands open. */
+    private static Map<String, Object> switched(ReachWorld world, Map<String, Object> facts, Cell c, Set<Cell> keepShut) {
+        String half = BlockState.property(world.state(c), "half");
+        if (keepShut.contains(c) || keepShut.contains(c.offset(0, "upper".equals(half) ? -1 : 1, 0))) return facts;
+        if (!DoorSwitches.shut(world.state(c))) return SwitchedDoor.opened(facts, (x, y, z) -> true);
+        List<Cell> switches = DoorSwitches.of(world, c);
+        return switches.isEmpty() ? facts : SwitchedDoor.opened(facts, (x, y, z) -> DoorSwitches.openedFrom(world, switches, new Cell(x, y, z)));
     }
 
     /** Doors, gates and trapdoors the motor can open read as open passages, except the ones the owner keeps shut. */
@@ -36,7 +50,7 @@ public final class NavFacts {
         return keepShut.contains(c) ? facts : HandOpened.opened(facts);
     }
 
-    /** Wooden doors, fence gates and trapdoors: what a hand opens. Iron needs redstone. */
+    /** Wooden doors, fence gates and trapdoors: what a hand opens. Iron needs a switch. */
     public static boolean opensByHand(String block) {
         return HandOpened.opensByHand(block);
     }
