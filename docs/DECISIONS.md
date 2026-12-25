@@ -681,7 +681,8 @@ current design is [COMPANION.md](COMPANION.md).
   and signed once through MineSkin, with Marc's go-ahead; both are public there. What came back
   is in `team-skins.json`, and `verify_skins.py` checks it against Mojang's keys. Red has a
   chevron and blue two bars, so they differ by shape too. A bot wears its team's skin for the
-  match and its own afterwards (`TeamSkins`). People and the other team colours keep their own.
+  match and its own afterwards (`TeamSkins`). People keep their own. The other six teams'
+  skins were drawn and signed the same way on December 24, each with its own mark.
 
 ## Lobby menu after the first playtest (November 28, 2026)
 
