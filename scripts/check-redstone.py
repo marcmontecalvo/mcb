@@ -125,6 +125,16 @@ def to_load(drawing: dict) -> Counter:
     )
 
 
+def to_come(drawing: dict) -> Counter:
+    """What the trial found in the outputs at the end."""
+    last = {}
+    for step in drawing["trial"]:
+        for expect in step["expect"]:
+            if "holds" in expect and expect["part"] in drawing["controls"]["outputs"]:
+                last[expect["part"]] = expect["holds"]
+    return sum((Counter(holds) for holds in last.values()), Counter())
+
+
 def run_it(bot, folder, record, device: str, drawing: dict, start: list[int]) -> None:
     """Everything its controls allow, asked for by its name alone: the bot knows where it built it."""
     controls = drawing["controls"]
@@ -133,8 +143,9 @@ def run_it(bot, folder, record, device: str, drawing: dict, start: list[int]) ->
         ended = run_job(bot, "run_device", device=device, do=do, **more)
         return ended["status"] == "DONE", ended["state"]
 
-    levers = "switches" in controls and "button" not in str(drawing["key"])
-    words = ["on"] * ("switches" in controls) + ["off"] * levers
+    stays = "shows" in controls or "button" not in str(drawing["key"])
+    words = ["on"] * ("switches" in controls)
+    words += ["off"] * ("switches" in controls and stays)
     for do in words + list(controls.get("words", {})):
         ok, state = ask(do)
         record(f"{device}: {do}", ok, state["detail"])
@@ -142,7 +153,6 @@ def run_it(bot, folder, record, device: str, drawing: dict, start: list[int]) ->
     chest = [a + b for a, b in zip(start, STORE, strict=True)]
     place = [{"offset": STORE, "state": "minecraft:chest[facing=east]"}]
     lab_kit(folder, player=bot.name, at=start, home=True, place=place, inventory=[])
-    given = Counter()
     if "outputs" in controls:  # what the trial left in it
         ok, state = ask("empty")
         record(f"{device}: empty", ok, state["detail"])
@@ -152,13 +162,18 @@ def run_it(bot, folder, record, device: str, drawing: dict, start: list[int]) ->
         ok, state = ask("load")
         record(f"{device}: load", ok and state["moved"] == given, state["detail"])
     if "input" in controls and "outputs" in controls:
-        time.sleep(given.total() * 0.4 + 5)  # a hopper takes 8 ticks for each
+        if "switches" in controls:
+            ask("on")
+        # it takes as long as it did in the trial, and no less comes out
+        time.sleep(sum(step["ticks"] for step in drawing["trial"]) / 20 + 5)
         ok, state = ask("empty", into=chest)
         record(
             f"{device}: empty into a chest",
-            ok and state["moved"] == given,
+            ok and state["moved"] == to_come(drawing),
             state["detail"],
         )
+        if "switches" in controls:
+            ask("off")
 
 
 def parse(argv=None):
