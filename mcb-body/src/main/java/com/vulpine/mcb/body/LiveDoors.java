@@ -25,10 +25,15 @@ final class LiveDoors {
         shut = keepShut;
     }
 
-    /** The switch used for the door on the next steps of the route, or null; {@code next} is the first cell still to get to. */
+    /** The switch used for the door on the next steps, or the wooden hatch opened there, of the route, or null; {@code next} is the first cell still to get to. */
     Cell ahead(ServerPlayer player, int next, long tick) {
         var left = route.subList(Math.min(next, route.size()), route.size());
-        return use(player, iron.next(world(), left, shut, player.getX(), player.getY(), player.getZ(), tick));
+        Cell by = use(player, iron.next(world(), left, shut, player.getX(), player.getY(), player.getZ(), tick));
+        if (by != null) {
+            var pos = new BlockPos(by.x(), by.y(), by.z());
+            if (player.level().getBlockState(pos).getBlock() instanceof net.minecraft.world.level.block.TrapDoorBlock) BuildingMoves.opened(player, pos);
+        }
+        return by;
     }
 
     /** The lever put back behind the body, or null. */

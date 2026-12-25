@@ -20,7 +20,7 @@ import java.util.UUID;
  * Companion moves (edits "doors" / "vines" of a plan request): how the planner and the motor see
  * wooden doors, fence gates and vines, and the body opening doors on its way.
  * - A wooden door, fence gate or trapdoor reads as passable: the body opens it when it comes
- *   within reach, the way a player walks through (iron doors need their switch: {@link LiveDoors}; iron trapdoors stay walls).
+ *   within reach, the way a player walks through (iron doors need their switch: {@link LiveDoors}, which also opens the trapdoors it climbs through).
  * - Without vines, a vine cell reads as plain air: it is never climbed (ladders and scaffolding are).
  * A closed trapdoor at the top of its cell reads as the open slab (see HandOpened); one at the bottom is floor and
  * is walked over shut.
@@ -75,10 +75,23 @@ final class BuildingMoves {
                     && keepShut.contains(state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF)
                         == net.minecraft.world.level.block.state.properties.DoubleBlockHalf.LOWER ? pos.above() : pos.below())))
                 continue;
-            if (player.position().distanceTo(Vec3.atBottomCenterOf(pos)) > OPEN_REACH) continue;
+            if (player.position().distanceTo(Vec3.atBottomCenterOf(pos)) > OPEN_REACH || overLadder(level, pos, state)) continue;
             state.useWithoutItem(level, player, new BlockHitResult(Vec3.atCenterOf(pos), Direction.UP, pos, false));
-            OPENED.computeIfAbsent(player.getUUID(), k -> new HashMap<>()).put(pos.immutable(), false);
+            opened(player, pos);
         }
+    }
+
+    /** The body opened it: it is shut behind it. */
+    static void opened(ServerPlayer player, BlockPos pos) {
+        OPENED.computeIfAbsent(player.getUUID(), k -> new HashMap<>()).put(pos.immutable(), false);
+    }
+
+    /** A trapdoor a body may climb through is opened for that alone ({@link LiveDoors}), not by one that goes by. */
+    private static boolean overLadder(net.minecraft.world.level.Level level, BlockPos pos, BlockState state) {
+        if (!(state.getBlock() instanceof net.minecraft.world.level.block.TrapDoorBlock)) return false;
+        BlockState below = level.getBlockState(pos.below());
+        return below.is(net.minecraft.world.level.block.Blocks.LADDER)
+                && below.getValue(BlockStateProperties.HORIZONTAL_FACING) == state.getValue(BlockStateProperties.HORIZONTAL_FACING);
     }
 
     /** A body opens a closed hand-opened cell the walk's owner does not keep shut. */

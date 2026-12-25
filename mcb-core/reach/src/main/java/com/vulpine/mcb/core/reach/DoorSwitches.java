@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Which buttons, levers and pressure plates open an iron door, traced back from the door: a switch beside it, one on a
+ * Which buttons, levers and pressure plates open an iron door or trapdoor, traced back from it: a switch beside it, one on a
  * block beside it, or one that feeds redstone dust that reaches it. Repeaters, torches and comparators are not followed:
  * what they make of a signal is a machine's business, and such a door stays a wall.
  */
@@ -41,16 +41,37 @@ public final class DoorSwitches {
         return state != null && BlockState.name(state).equals(DOOR);
     }
 
+    /** A trapdoor that is shut and would carry on the ladder under it, whoever opens it. */
+    public static boolean hatch(ReachWorld world, Cell cell) {
+        String state = world.state(cell);
+        return state != null && "false".equals(BlockState.property(state, "open")) && overLadder(world, cell);
+    }
+
+    /** A trapdoor over a ladder that faces the same way: open, it is one more rung. */
+    public static boolean overLadder(ReachWorld world, Cell cell) {
+        String state = world.state(cell);
+        if (state == null || !BlockState.name(state).endsWith("_trapdoor")) return false;
+        String below = world.state(cell.offset(0, -1, 0));
+        return below != null && BlockState.name(below).equals("minecraft:ladder")
+            && String.valueOf(BlockState.property(state, "facing")).equals(BlockState.property(below, "facing"));
+    }
+
+    /** A hand opens nothing of iron. */
+    public static boolean iron(String state) {
+        return state != null && BlockState.name(state).startsWith("minecraft:iron_");
+    }
+
     /** The lower half of the door that {@code cell} is part of. */
     public static Cell lower(ReachWorld world, Cell cell) {
         return "upper".equals(BlockState.property(world.state(cell), "half")) ? cell.offset(0, -1, 0) : cell;
     }
 
-    /** The switches that open the iron door at {@code cell} (either half) and are not on already; empty when none does. */
+    /** The switches that open the iron door (either half) or trapdoor at {@code cell} and are not on already; empty when none does. */
     public static List<Cell> of(ReachWorld world, Cell cell) {
         DoorSwitches trace = new DoorSwitches(world);
-        Cell low = lower(world, cell), high = low.offset(0, 1, 0);
-        for (Cell half : List.of(low, high)) {
+        boolean door = ironDoor(world.state(cell));
+        Cell low = lower(world, cell), high = door ? low.offset(0, 1, 0) : low;
+        for (Cell half : door ? List.of(low, high) : List.of(low)) {
             for (Face face : Face.values()) {
                 Cell from = face.step(half);
                 if (!from.equals(low) && !from.equals(high)) trace.feeds(from, face.opposite());

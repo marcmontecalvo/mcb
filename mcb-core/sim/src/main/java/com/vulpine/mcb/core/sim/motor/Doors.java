@@ -54,7 +54,7 @@ final class Doors {
             for (int dz = -1; dz <= 1; dz++) {
                 for (int dy = 0; dy <= 1; dy++) {
                     Cell c = feet.offset(dx, dy, dz);
-                    if (isShut(c) && !kept(c, keepShut) && distance(p, c) <= OPEN_REACH) {
+                    if (isShut(c) && !kept(c, keepShut) && !DoorSwitches.hatch(reach(), c) && distance(p, c) <= OPEN_REACH) {
                         body.toggle(c);
                         opened.put(c, false);
                     }
@@ -63,12 +63,17 @@ final class Doors {
         }
     }
 
-    /** Uses the switch of an iron door on the way, which opens at once and shuts when a button comes out again. */
+    /** Opens a hatch to climb through, or uses the switch of an iron door on the way, which opens at once and shuts when a button comes out again. */
     void switchNear(List<Cell> ahead, Set<Cell> keepShut) {
         PlayerPhysics p = body.physics();
         Cell by = iron.next(reach(), ahead, keepShut, p.x(), p.y(), p.z(), ticks);
         if (by == null) return;
-        Cell door = ahead.stream().filter(c -> DoorSwitches.shut(world.state(c))).findFirst().orElseThrow();
+        if (isShut(by)) { // a wooden hatch
+            body.toggle(by);
+            opened.put(by, false);
+            return;
+        }
+        Cell door = iron.doorOf(by);
         body.toggle(by);
         body.toggle(door);
         if (!BlockState.name(world.state(by)).equals("minecraft:lever")) pressed.put(by, new Pressed(door, ticks + BUTTON));
@@ -82,7 +87,7 @@ final class Doors {
             var button = it.next();
             if (ticks < button.getValue().until) continue;
             body.toggle(button.getKey());
-            if (!DoorSwitches.shut(world.state(button.getValue().door))) body.toggle(button.getValue().door);
+            if ("true".equals(BlockState.property(world.state(button.getValue().door), "open"))) body.toggle(button.getValue().door);
             it.remove();
         }
         Cell back = thrown.isEmpty() ? null : iron.putBack(reach(), p.x(), p.y(), p.z());

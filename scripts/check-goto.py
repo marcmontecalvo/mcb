@@ -19,6 +19,8 @@ Cases (default policy):
   island in a 2-wide, 2-deep moat), pillar_or_bridge (top of an isolated 2-high column, cobblestone held);
 - iron_door_button, iron_door_lever (along two cells of dust), iron_door_plate: the door room with an iron door, which the
   body opens on its way;
+- hatch_top, hatch_lid, hatch_iron: out of a stone house with no door by the ladder and the trapdoor over it (flush with the
+  roof, lying on it, or iron with a lever inside and one on the roof), then back in (_down);
 - crossing: two bodies swap ends of a lane, both walking at once;
 - hill_walk (1-high steps up a 3-high hill, walking is the cheapest way), hill_cut (a sheer 3-high mesa,
   a pickaxe held), hill_place (a sheer 2-high mesa, cobblestone held; blocks spent == blocks placed),
@@ -78,10 +80,12 @@ STONE = "minecraft:stone"
 COBBLE = "minecraft:cobblestone"
 WATER = "minecraft:water"
 AIR = "minecraft:air"
+LADDER = "minecraft:ladder[facing=west]"
 PICKAXE = {"item": "minecraft:diamond_pickaxe", "count": 1}
 CASES = (
     "flat_20", "near_wide", "near_blocked", "steps", "reach_break", "reach_close", "reach_place", "gap_2", "gap_2_no_edits", "pillar_or_bridge",
-    "door", "iron_door_button", "iron_door_lever", "iron_door_plate", "iron_door_far_side", "sealed_protected", "crossing", "hill_walk", "hill_cut", "hill_cut_protected", "hill_place",
+    "door", "iron_door_button", "iron_door_lever", "iron_door_plate", "iron_door_far_side",
+    "hatch_top", "hatch_lid", "hatch_iron", "sealed_protected", "crossing", "hill_walk", "hill_cut", "hill_cut_protected", "hill_place",
     "hill_place_reserved", "hill_water", "hill_ladder", "roof_descent", "roof_hurt_wait",
 )  # fmt: skip
 REFUSED = (
@@ -197,7 +201,7 @@ def main(argv=None) -> int:
         ):
             """Lays the case, runs prepare() (a start other than home), walks to goal, then
             verify(outcome) -> problem text or None. policy None is the default walk."""
-            if name not in wanted:
+            if name.removesuffix("_down") not in wanted:
                 return
             try:
                 lay(blocks, inventory)
@@ -454,6 +458,41 @@ def main(argv=None) -> int:
                 stand((6, 0, 0)),
                 policy=jobs_client.walk_policy(protected=[cell(c) for c, _ in far]),
             )
+
+            for name, lid in (
+                ("hatch_top", False),
+                ("hatch_lid", True),
+                ("hatch_iron", False),
+            ):
+                walls = [
+                    (c, state)
+                    for c, state in box(range(4, 9), range(-1, 4), range(-2, 3))
+                    if not (c[0] in (5, 6) and 0 <= c[1] < 3 and abs(c[2]) < 2)
+                    and c != (6, 3, 0)
+                ]
+                rungs = [((6, y, 0), LADDER) for y in range(4 if lid else 3)]
+                hatch = (6, 4 if lid else 3, 0)
+                kind = "iron" if name == "hatch_iron" else "oak"
+                half = "bottom" if lid else "top"
+                house = [
+                    *walls,
+                    *rungs,
+                    (hatch, f"minecraft:{kind}_trapdoor[facing=west,half={half}]"),
+                ]
+                if kind == "iron":
+                    lever = "minecraft:lever[face={},facing=west]"
+                    house += [
+                        ((5, 2, 0), lever.format("ceiling")),
+                        ((5, 4, 0), lever.format("floor")),
+                    ]
+                policy = jobs_client.walk_policy(protected=[cell(c) for c, _ in house])
+                inside, roof = (5, 0, 1), (4, 4, -2)
+                for way, start, goal in (("", inside, roof), ("_down", roof, inside)):
+                    case(
+                        name + way, house, stand(goal), policy=policy,
+                        prepare=lambda start=start: teleport(start),
+                        verify=at_goal(goal, edits=False),
+                    )  # fmt: skip
 
             if "sealed_protected" in wanted:
                 sealed = [

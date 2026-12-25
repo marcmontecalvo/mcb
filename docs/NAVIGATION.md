@@ -65,6 +65,16 @@ A body never stands in or on lava, fire, soul fire, cactus, berry bushes, magma,
   does not open after the second try, the walk goes another way.
 - A lever is put back behind the body when it is still in reach. Usually it is on the other side of the wall by then, and the door stays open.
 
+## Trapdoors over ladders
+
+- A trapdoor over a ladder that faces the same way is one more rung when it is open, as in the game. The cell keeps its shape and is marked
+  (`HandOpened.rung`), so a route may climb through it, up or down, or cross it as a floor.
+- The body opens only the one it climbs through (`IronDoors.next`: the step's own cell, or the corner it cuts) and shuts a wooden one behind it. One
+  that it crosses stays shut, and `openNear` leaves these alone.
+- An iron one needs a switch, by the rules above. From below the switch counts from the rungs under the last one, since there the eyes are in the ceiling.
+- A trapdoor over anything else is as before: one at the top of its cell is opened on the way, one at the bottom is a floor.
+- Into a ladder's column from beside it the motor slows down: the open leaf leaves a hole hardly wider than the body.
+
 ## Danger from mobs
 
 Mobs do not affect route choice today. `RoutePlanner` has terms for nearby hazards and mob avoidance, but walks pass neutral values for them. A body handles a hostile through the retreat reflex and through combat. A mob the walk's own fight finds no way to hit (behind bars, say) is left be for 5 seconds, or until the body is hurt, and the walk goes on. Darkness is not priced either.
@@ -72,6 +82,5 @@ Mobs do not affect route choice today. `RoutePlanner` has terms for nearby hazar
 ## Not built yet
 
 - Launches, 3-block gaps and water-bucket landings: [marcmontecalvo/mcb#118](https://github.com/marcmontecalvo/mcb/issues/118).
-- Iron trapdoors: [marcmontecalvo/mcb#113](https://github.com/marcmontecalvo/mcb/issues/113).
 - Teleport edges such as Waystones, and a chunk-level check that a far goal is reachable.
 - Open movement faults: [#90](https://github.com/marcmontecalvo/mcb/issues/90). The follow course on a real server: [#81](https://github.com/marcmontecalvo/mcb/issues/81).

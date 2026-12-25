@@ -104,7 +104,8 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
   (entities: `type`, `position` [x,y,z]; empty = no retreat).
 
 ## Doors, powder snow, wind charges
-- `SwitchedDoor`: an iron door that a switch opens reads as open, for a body that comes from where it gets at the switch; the planner asks it.
+- `SwitchedDoor`: an iron door that a switch opens reads as open, for a body that comes from where it gets at the switch; the planner asks it. `hatch`: the same for an iron trapdoor over a ladder.
+- `HandOpened.rung`: the cell of a trapdoor over a ladder, a rung to climb through and a floor to cross.
 - `HandOpened`: which doors, gates and trapdoors a hand opens (wood and copper, not iron), and when one that was opened
   is behind the body.
 - `PowderSnowFloor.of(Reader, leatherBoots[, inside])`: the planner's view of powder snow; leather boots stand on it.

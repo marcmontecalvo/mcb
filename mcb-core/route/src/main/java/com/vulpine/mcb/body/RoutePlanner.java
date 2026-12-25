@@ -620,12 +620,20 @@ public final class RoutePlanner {
         return true;
     }
 
+    /** Whether the doors and hatches let the body through: in the target's cell, and at the corner of a step that also goes up or down. */
+    private boolean enters(Node from, Node to) {
+        int x = from.x, y = (int) Math.floor(from.y), z = from.z, ty = (int) Math.floor(to.y);
+        if (!SwitchedDoor.enters(cell(to.x, ty, to.z), x, y, z)) return false;
+        if (y == ty || to.x == x && to.z == z) return true;
+        return SwitchedDoor.enters(ty > y ? cell(x, ty, z) : cell(to.x, y, to.z), x, y, z);
+    }
+
     /** Records where the move leads as the expansion's next state, unless it is barred or no better than a known way there. */
     private void reach(Expansion e, Move move) {
         State state = e.state;
         Node node = state.node;
         if (!excluded.isEmpty() && excluded.contains(List.of(node, move.target))) return;
-        if (!SwitchedDoor.enters(cell(move.target.x, (int) Math.floor(move.target.y), move.target.z), node.x, (int) Math.floor(node.y), node.z)) return;
+        if (!enters(node, move.target)) return;
         // Falls add up along the route: each edge alone may pass while the route needing both would not.
         double taken = takenAlong.getOrDefault(state, 0.0) + move.hp;
         if (!FallDamage.leaves(fall, taken)) {
@@ -2032,7 +2040,8 @@ public final class RoutePlanner {
     private static boolean empty(Map<String, Object> c) {
         return c != null && dry(c) && ("minecraft:air".equals(c.get("block")) || List.of().equals(c.get("collision_boxes")));
     }
-    private static boolean climbable(Map<String, Object> c) { return c != null && dry(c) && CLIMBABLE.contains(c.get("block")); }
+    private static boolean rung(Map<String, Object> c) { return c != null && HandOpened.isRung(c); }
+    private static boolean climbable(Map<String, Object> c) { return c != null && dry(c) && (CLIMBABLE.contains(c.get("block")) || HandOpened.isRung(c)); }
     private static boolean waterFluid(Object fluid) {
         return "minecraft:water".equals(fluid) || "minecraft:flowing_water".equals(fluid);
     }
@@ -2297,8 +2306,8 @@ public final class RoutePlanner {
         }
         if (!blockStandable(node)) return;
         // On top of a scaffolding column: sink straight down into it (RouteMotor holds sneak for it). Without this move
-        // the only way off a tower top was to place a block beside it.
-        if (scaffolding(at(node.x, node.y - 1, node.z)) && climbable(at(node.x, node.y - 1, node.z)))
+        // the only way off a tower top was to place a block beside it. A shut hatch over a ladder opens under the body.
+        if ((scaffolding(at(node.x, node.y - 1, node.z)) || rung(at(node.x, node.y - 1, node.z))) && climbable(at(node.x, node.y - 1, node.z)))
             out.add(new Move(new Node(x, y - 1, z), ticks ? LADDER_DOWN : 1.4));
         for (var d : DIRECTIONS) for (int dy = 0; dy >= -1; dy--) {
             var target = new Node(x + d[0], y + dy, z + d[1]);

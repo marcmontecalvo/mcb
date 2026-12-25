@@ -521,9 +521,10 @@ public final class RouteGeometry implements RouteMotor.Geometry {
     @Override public boolean climbable(RouteMotor.Point p) {
         var body = cell((int) p.x(), (int) p.y(), (int) p.z());
         var head = cell((int) p.x(), (int) p.y() + 1, (int) p.z());
-        return p.y() == Math.rint(p.y()) && body != null && CLIMBABLE.contains(body.get("block")) && admitted(body)
-                && head != null && admitted(head) && (boxes(head).isEmpty() || CLIMBABLE.contains(head.get("block")));
+        return p.y() == Math.rint(p.y()) && body != null && climbs(body) && admitted(body)
+                && head != null && admitted(head) && (boxes(head).isEmpty() || climbs(head));
     }
+    private static boolean climbs(Map<String, Object> cell) { return CLIMBABLE.contains(cell.get("block")) || HandOpened.isRung(cell); }
 
     /** Sweep for an edge that touches a water stance: each corner needs known water or support. */
     @Override public boolean swimSafe(RouteMotor.Pose pose, RouteMotor.Point target, double originY,
