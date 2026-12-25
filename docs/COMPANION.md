@@ -115,7 +115,7 @@ The base is the place named `base`, saved with `remember_place`. Each defence wr
 
 ## Chores
 
-A bot with no job looks after the farms near it that bots built: it empties a chest that is filling up. [REDSTONE.md](REDSTONE.md#running-one) has the rules.
+A bot with no job looks after the farms near it that bots built: it empties a chest that is filling up, and when a mob or an order cuts that short it takes the harvest where it belongs afterwards. [REDSTONE.md](REDSTONE.md#running-one) has the rules.
 
 ## Nights
 
