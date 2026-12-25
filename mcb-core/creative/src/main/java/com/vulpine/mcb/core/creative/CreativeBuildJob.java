@@ -19,6 +19,7 @@ import com.vulpine.mcb.core.tend.Halves;
 import com.vulpine.mcb.core.tend.HangingVines;
 import com.vulpine.mcb.core.tend.Latches;
 import com.vulpine.mcb.core.tend.Machines;
+import com.vulpine.mcb.core.tend.Power;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -1935,6 +1936,9 @@ public final class CreativeBuildJob implements Job {
         if (Machines.tnt(step.what())) {
             if (!quiet() || pending.cells().stream().anyMatch(c -> !Machines.tnt(pending.get(c).what()) && !lights.last(c))) {
                 return "tnt_last";
+            }
+            if (Power.reaches(cell, view, table::fullCube)) {
+                return "would_go_off";
             }
         } else if (tooEarly(cell)) {
             return LATCH;

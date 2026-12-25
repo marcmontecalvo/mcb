@@ -40,6 +40,7 @@ import com.vulpine.mcb.core.supply.SmeltPlan;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.tend.Latches;
 import com.vulpine.mcb.core.tend.Machines;
+import com.vulpine.mcb.core.tend.Power;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.world.BlockState;
@@ -1136,12 +1137,19 @@ final class Crew {
                 if (board.verdict(c) == Verdict.PLACE && (latches.early(c) || machines.early(c) || !only && tnt.contains(c))) early.add(c);
             }
         }
+        // never where it would go off at once, and take the build with it
+        early.addAll(live());
         if (early.equals(heldBack)) return;
         heldBack = early;
         rules.holdBack(early);
         wholeRules.holdBack(early);
         work = null;
         whole = null;
+    }
+
+    /** The cells of TNT still to come that power reaches as things stand. */
+    List<Cell> live() {
+        return tnt.stream().filter(c -> board.verdict(c) == Verdict.PLACE && Power.reaches(c, board.world(), s -> board.facts().of(States.parse(s).name()).fullCube())).toList();
     }
 
     /**

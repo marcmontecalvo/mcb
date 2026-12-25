@@ -803,7 +803,7 @@ public final class BuildJob implements Job {
             ctx.hub().emit(id, "job_chest_unreachable", Map.of("chests", unreachable.stream().map(Cell::text).toList()));
         }
         ctx.ledger().reportShortfall(plan.shortfall(), tick);
-        end(JobStatus.FAILED, gatherFailed != null ? "gather_failed" : "blocked");
+        end(JobStatus.FAILED, gatherFailed != null ? "gather_failed" : crew.live().isEmpty() ? "blocked" : "tnt_would_go_off");
     }
 
     /** Names every temporary block left standing, and why nothing took it down, for the snapshot and the host. */

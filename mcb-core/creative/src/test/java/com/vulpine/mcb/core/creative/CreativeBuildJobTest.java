@@ -466,7 +466,7 @@ class CreativeBuildJobTest {
     @Test
     void powerComesAfterTheMachineAndTntAfterTheLever() {
         want(Box.of(new Cell(0, 1, 0), new Cell(6, 1, 0)), STONE);
-        Cell torch = new Cell(0, 2, 0), piston = new Cell(2, 2, 0), pushed = new Cell(2, 4, 0), observer = new Cell(3, 2, 0), lever = new Cell(5, 2, 0), tnt = new Cell(6, 2, 0);
+        Cell torch = new Cell(0, 2, 0), piston = new Cell(2, 2, 0), pushed = new Cell(2, 4, 0), observer = new Cell(3, 2, 0), lever = new Cell(4, 2, 0), tnt = new Cell(6, 2, 0);
         targets.put(torch, "minecraft:redstone_torch[lit=true]");
         targets.put(new Cell(1, 2, 0), "minecraft:redstone_wire[east=side,north=none,power=15,south=none,west=side]");
         targets.put(piston, "minecraft:piston[extended=false,facing=up]");
@@ -482,6 +482,21 @@ class CreativeBuildJobTest {
         assertTrue(order.indexOf(observer) > order.indexOf(torch), order.toString());
         assertTrue(order.indexOf(tnt) > order.lastIndexOf(lever), order.toString());
         assertEquals(tnt, order.getLast());
+    }
+
+    @Test
+    void tntIsNotPutWhereItWouldGoOff() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(3, 1, 0)), STONE);
+        Cell power = new Cell(0, 2, 0), tnt = new Cell(1, 2, 0), safe = new Cell(3, 2, 0);
+        targets.put(power, "minecraft:redstone_block");
+        targets.put(tnt, "minecraft:tnt[unstable=false]");
+        targets.put(safe, "minecraft:tnt[unstable=false]");
+        body("Ada", HOME);
+        start();
+        run(800);
+        assertEquals("minecraft:air", world.state(tnt));
+        assertEquals("minecraft:tnt[unstable=false]", world.state(safe));
+        assertTrue(job.snapshot().toString().contains("would_go_off"), job.snapshot().toString());
     }
 
     /** Two copper bulbs, one drawn lit; as in the game each turns with every pulse. */
