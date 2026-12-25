@@ -74,26 +74,60 @@ class Drawing:
     def save(self, name: str, parts: dict, **fields) -> None:
         low = [min(c[i] for c in self.cells) for i in range(3)]
         high = [max(c[i] for c in self.cells) for i in range(3)]
-        marks = {AIR: ".", WALL: "#", HARD: "O", GLASS: "g", DUST: "*", DOOR: "@", SLIME: "~", HONEY: "%"}
+        marks = {
+            AIR: ".",
+            WALL: "#",
+            HARD: "O",
+            GLASS: "g",
+            DUST: "*",
+            DOOR: "@",
+            SLIME: "~",
+            HONEY: "%",
+        }
         free = iter("abcdefhijklmnopqrstuvwxyzABCDEFGHIJKLMNPQRSTUVWXYZ0123456789")
         for state in sorted(set(self.cells.values()) - set(marks)):
             marks[state] = next(free)
         layers = [
-            ["".join(marks[self.cells[x, y, z]] if (x, y, z) in self.cells else " " for x in range(low[0], high[0] + 1)) for z in range(low[2], high[2] + 1)]
+            [
+                "".join(
+                    marks[self.cells[x, y, z]] if (x, y, z) in self.cells else " "
+                    for x in range(low[0], high[0] + 1)
+                )
+                for z in range(low[2], high[2] + 1)
+            ]
             for y in range(low[1], high[1] + 1)
         ]
         used = {m for layer in layers for row in layer for m in row}
         key = {m: s for s, m in marks.items() if m in used and m != "."}
-        parts = {n: [p - q for p, q in zip(c, low, strict=True)] for n, c in parts.items()}
-        drawing = {"title": fields.pop("title"), "about": fields.pop("about"), "key": key, "layers": layers, "parts": parts, **fields}
+        parts = {
+            n: [p - q for p, q in zip(c, low, strict=True)] for n, c in parts.items()
+        }
+        drawing = {
+            "title": fields.pop("title"),
+            "about": fields.pop("about"),
+            "key": key,
+            "layers": layers,
+            "parts": parts,
+            **fields,
+        }
         (DEVICES / f"{name}.json").write_text(dumps(drawing), "utf-8")
-        print(name, [h - l + 1 for l, h in zip(low, high, strict=True)], len([s for s in self.cells.values() if s != AIR]), "blocks")
+        print(
+            name,
+            [b - a + 1 for a, b in zip(low, high, strict=True)],
+            len([s for s in self.cells.values() if s != AIR]),
+            "blocks",
+        )
 
 
 def dumps(drawing: dict) -> str:
     """One layer, part or step to a line."""
+
     def lines(value, brackets):
-        rows = [f"    {json.dumps(k)}: {json.dumps(v)}" for k, v in value.items()] if isinstance(value, dict) else [f"    {json.dumps(v)}" for v in value]
+        rows = (
+            [f"    {json.dumps(k)}: {json.dumps(v)}" for k, v in value.items()]
+            if isinstance(value, dict)
+            else [f"    {json.dumps(v)}" for v in value]
+        )
         return brackets[0] + "\n" + ",\n".join(rows) + "\n  " + brackets[1]
 
     out = []
@@ -109,15 +143,30 @@ def dumps(drawing: dict) -> str:
 
 
 def shows(cells: dict, shut: bool) -> list:
-    return [{"part": name, "stays": state if shut else AIR} for name, (_, state) in cells.items()]
+    return [
+        {"part": name, "stays": state if shut else AIR}
+        for name, (_, state) in cells.items()
+    ]
 
 
 def trial(cells: dict, settle: int) -> list:
     """``cells``: by its name, each cell of the doorway and what stands in it when it is shut."""
     return [
         {"say": "off, it stands open", "ticks": 40, "expect": shows(cells, False)},
-        {"say": "on, it shuts", "use": "switch", "settle": settle, "ticks": settle + 40, "expect": shows(cells, True)},
-        {"say": "off again, it opens", "use": "switch", "settle": settle, "ticks": settle + 40, "expect": shows(cells, False)},
+        {
+            "say": "on, it shuts",
+            "use": "switch",
+            "settle": settle,
+            "ticks": settle + 40,
+            "expect": shows(cells, True),
+        },
+        {
+            "say": "off again, it opens",
+            "use": "switch",
+            "settle": settle,
+            "ticks": settle + 40,
+            "expect": shows(cells, False),
+        },
     ]
 
 
@@ -132,7 +181,10 @@ class Mirrored:
 
     def put(self, at: tuple, state: str) -> None:
         swap = {"facing=east": "facing=west", "facing=west": "facing=east"}
-        self.drawing.put(self.turn(at), next((state.replace(a, b) for a, b in swap.items() if a in state), state))
+        self.drawing.put(
+            self.turn(at),
+            next((state.replace(a, b) for a, b in swap.items() if a in state), state),
+        )
 
     def dust(self, at: tuple) -> None:
         self.drawing.dust(self.turn(at))
@@ -187,12 +239,24 @@ def switch(d: Drawing, x: int = 0) -> tuple:
 def side(n: int, *columns: int) -> dict:
     """What stands in these columns when it is shut."""
     lead = {y: SLIME if y % 2 else HONEY for y in range(1, n + 1)}
-    return {f"door_{x}_{y}": ((x, y, 0), lead[y] if x in (1, n) and n > 3 or x == 1 else DOOR) for y in lead for x in columns}
+    return {
+        f"door_{x}_{y}": (
+            (x, y, 0),
+            lead[y] if x in (1, n) and n > 3 or x == 1 else DOOR,
+        )
+        for y in lead
+        for x in columns
+    }
 
 
 def save(d: Drawing, name: str, lever: tuple, cells: dict, settle: int, **said) -> None:
-    d.save(name, {"switch": lever, **{k: c for k, (c, _) in cells.items()}}, **said,
-           controls={"switches": ["switch"], "words": {"open": "off", "shut": "on"}}, trial=trial(cells, settle))
+    d.save(
+        name,
+        {"switch": lever, **{k: c for k, (c, _) in cells.items()}},
+        **said,
+        controls={"switches": ["switch"], "words": {"open": "off", "shut": "on"}},
+        trial=trial(cells, settle),
+    )
 
 
 def three() -> None:
@@ -211,14 +275,22 @@ def three() -> None:
     d.box((4, 1, -1), (5, n + 1, -1), WALL)
     d.box((0, n + 1, -1), (5, n + 1, -1), WALL)
     d.box((-7, -1, -3), (7, n + 1, 2), AIR)
-    save(d, "piston_door_3x3", lever, side(n, 1, 2, 3), 20, title="Piston door, three by three",
-         about="Two columns come from the left and one from the right, with no flying machine. On the left a fixed piston pushes a carriage, and on that sits a second piston with the two door blocks of its row before it: two strokes, two columns. The second piston has power only where the first one brings it, so shutting times itself, and in opening it goes back first. The carriage is honey and the first door block slime, and the other way round in the next row: they do not stick to each other, so every row runs by itself. Obsidian does not stick to either.")
+    save(
+        d,
+        "piston_door_3x3",
+        lever,
+        side(n, 1, 2, 3),
+        20,
+        title="Piston door, three by three",
+        about="Two columns come from the left and one from the right, with no flying machine. On the left a fixed piston pushes a carriage, and on that sits a second piston with the two door blocks of its row before it: two strokes, two columns. The second piston has power only where the first one brings it, so shutting times itself, and in opening it goes back first. The carriage is honey and the first door block slime, and the other way round in the next row: they do not stick to each other, so every row runs by itself. Obsidian does not stick to either.",
+    )
 
 
 def from_above(d: Drawing, x: int, top: int, out: int, grip: str, lead: str) -> None:
     """Fills the top three rows of column ``x`` with three strokes, at z 3. ``top``: the row over the doorway; ``out`` (1 or -1): the
     side where it has a column more to itself. The fixed piston pushes the carriage down through a stone, or the second one would
     hear of its power; a second fixed one pulls the carriage up again, by the block that goes first."""
+
     def at(u: int, v: int, w: int) -> tuple:
         return x + v * out, top - u, 3 + w
 
@@ -295,13 +367,25 @@ def five() -> None:
     d.box((0, n + 1, -1), (6, n + 1, 1), WALL)
     d.box((-7, -3, -3), (13, 13, 8), AIR)
     middle = {5: "minecraft:piston_head", 4: HONEY, 3: DOOR, 2: DOOR, 1: HONEY}
-    cells = {**side(n, 1, 2, 4, 5), **{f"door_3_{y}": ((3, y, 3), what) for y, what in middle.items()}}
-    save(d, "piston_door_5x5", lever, cells, 40, title="Piston door, five by five", about="")
+    cells = {
+        **side(n, 1, 2, 4, 5),
+        **{f"door_3_{y}": ((3, y, 3), what) for y, what in middle.items()},
+    }
+    save(
+        d,
+        "piston_door_5x5",
+        lever,
+        cells,
+        40,
+        title="Piston door, five by five",
+        about="The two outer columns on each side work as in the three by three. The middle one is three blocks behind them and comes from above in three strokes and from below in two. A piston above carries a second one down, and that one a third. The slime and honey that hold the carriage together are pulled up again by a second fixed piston, by the block that goes first, since one piston could not move them all.",
+    )
 
 
 def from_below(d, x: int, out: int, grip: str, lead: str) -> None:
     """The rows 1 to 3 of column ``x``, from the floor up. Three door blocks, so that the inner piston ends under the floor, where its
     power is. A piston also hears what would power the cell over it, so the second and the inner one get theirs only when they are on their way."""
+
     def at(u: int, v: int, w: int) -> tuple:
         return x + v * out, u, 3 + w
 
@@ -325,12 +409,24 @@ def under_the_floor(d, late: int) -> None:
     """The wiring of ``from_below`` for column 3, from the dust at (0, -1, -1), one repeater tick late. In game ticks from there:
     the one that pulls back is on from 0 to 12, the one that pushes from 2, the second from 6 to 8, the inner one from 8 to 4."""
     south = "minecraft:redstone_wall_torch[facing=south,lit=true]"
+
     def runs(at: tuple, way: str, delay: int) -> None:
         d.put(at, repeater(way, delay))
         d.put((at[0], at[1] - 1, at[2]), WALL)
 
     runs((0, -1, 0), "south", 1)
-    for at in ((0, -1, 1), (0, -2, 2), (1, -2, 2), (1, -3, 3), (0, -3, 3), (0, -3, 4), (-1, -3, 4), (-1, -3, 5), (-1, -2, 6), (0, -1, 6)):
+    for at in (
+        (0, -1, 1),
+        (0, -2, 2),
+        (1, -2, 2),
+        (1, -3, 3),
+        (0, -3, 3),
+        (0, -3, 4),
+        (-1, -3, 4),
+        (-1, -3, 5),
+        (-1, -2, 6),
+        (0, -1, 6),
+    ):
         d.dust(at)
     # the one that pulls back
     for at in ((0, -1, 5), (1, -1, 5), (0, -1, 7), (2, -1, 7)):
@@ -338,7 +434,14 @@ def under_the_floor(d, late: int) -> None:
     runs((1, -1, 7), "east", 4)
     runs((2, -1, 6), "north", 2)
     # the one that pushes
-    for at in ((-2, -4, 4), (-2, -5, 5), (-1, -5, 5), (0, -5, 5), (1, -5, 5), (1, -5, 4)):
+    for at in (
+        (-2, -4, 4),
+        (-2, -5, 5),
+        (-1, -5, 5),
+        (0, -5, 5),
+        (1, -5, 5),
+        (1, -5, 4),
+    ):
         d.dust(at)
     runs((2, -5, 4), "east", 1)
     # the second one
@@ -347,7 +450,10 @@ def under_the_floor(d, late: int) -> None:
     d.line((1, -3, 5), (2, -3, 5))
     # the inner one: its torch burns when neither of two others does, and one of those is late
     d.put((1, -2, 3), GLASS)
-    for at in ((1, -1, 2), (-1, -2, 4)):  # dust a step apart that has nothing to do with each other
+    for at in (
+        (1, -1, 2),
+        (-1, -2, 4),
+    ):  # dust a step apart that has nothing to do with each other
         d.put(at, WALL)
     d.dust((1, -1, 3))
     d.put((0, -1, 3), "minecraft:redstone_torch[lit=false]")
@@ -406,9 +512,24 @@ def six() -> None:
     d.box((0, 0, -2), (7, 0, -1), WALL)
     d.box((0, n + 1, -1), (7, n + 1, 1), WALL)
     d.box((-7, -6, -3), (14, 14, 8), AIR)
-    first, other = {6: "minecraft:piston_head", 5: HONEY, 4: DOOR, 3: DOOR, 2: HONEY, 1: HONEY}, {HONEY: SLIME}
-    middle = {f"door_{x}_{y}": ((x, y, 3), what if x == 3 else other.get(what, what)) for x in (3, 4) for y, what in first.items()}
-    save(d, "piston_door_6x6", lever, {**side(n, 1, 2, 5, 6), **middle}, 40, title="Piston door, six by six", about="")
+    first, other = (
+        {6: "minecraft:piston_head", 5: HONEY, 4: DOOR, 3: DOOR, 2: HONEY, 1: HONEY},
+        {HONEY: SLIME},
+    )
+    middle = {
+        f"door_{x}_{y}": ((x, y, 3), what if x == 3 else other.get(what, what))
+        for x in (3, 4)
+        for y, what in first.items()
+    }
+    save(
+        d,
+        "piston_door_6x6",
+        lever,
+        {**side(n, 1, 2, 5, 6), **middle},
+        40,
+        title="Piston door, six by six",
+        about="Two columns from each side as in the three by three. The two in the middle, three blocks behind them, meet halfway: three rows come from above and three from below, in three strokes each. A piston also hears what would power the cell over it, so below, where they face up, each gets its power only once the one before it is on its way.",
+    )
 
 
 DOORS = {"three": three, "five": five, "six": six}

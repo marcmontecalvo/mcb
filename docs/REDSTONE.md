@@ -19,6 +19,9 @@ it should. They do not invent circuits (DECISIONS "Redstone is tested in the rea
 | `combination_lock` | An iron door that opens when levers one and three are on and two and four off | yes | creative and survival, December 25 |
 | `push_button_door` | A doorway two by two; each press of either button shuts or opens it, and it stays so | yes | creative and survival, December 25 |
 | `item_elevator` | While its lever is on, brings what is in the chest below into the one on top | yes | creative and survival, December 25 |
+| `piston_door_3x3` | A lever shuts and opens a doorway three by three | yes | creative, December 25 |
+| `piston_door_5x5` | The same five by five | yes | creative, December 25 |
+| `piston_door_6x6` | The same six by six | yes | creative, December 25 |
 
 ## A drawing
 
@@ -39,6 +42,30 @@ One file per device, `mcb-core/redstone/src/main/resources/mcb/devices/<id>.json
   A `slow` step waits for something to grow and ends once it has. `shows` names the block's property; without it the block itself counts.
 
 To add one: write the drawing, name it in `Devices`, and give it a test in `DeviceTests`. A device with no test fails the build.
+
+## Piston doors
+
+The big doors have no flying machines. `scripts/draw-piston-doors.py` draws them from common parts; change that, not the files. From the click until the
+whole doorway is shut, and until it is clear, in the game (`DoorSpeed`, which fails when a door gets slower), and what one creative bot took to build it:
+
+| Door | Shuts | Clears | Built in | Blocks |
+|---|---|---|---|---|
+| 3 x 3 | 6 ticks (0.3 s) | 4 ticks (0.2 s) | 21 s | 156 |
+| 5 x 5 | 11 (0.55 s) | 10 (0.5 s) | 71 s | 427 |
+| 6 x 6 | 13 (0.65 s) | 14 (0.7 s) | 129 s | 673 |
+
+- **Pistons on pistons.** A block that ends `k` cells inside the doorway needs `k` strokes. A fixed piston moves a carriage with the next piston on it, and that one
+  the blocks of the door, or a carriage of its own. An extended piston cannot be moved, so in shutting the outer one goes first and in opening the inner one.
+- **Power where it arrives.** The power of a piston on a carriage is where the carriage brings it, and can be on before: shutting times itself. Opening needs a repeater
+  of two ticks between strokes. A piston also hears what would power the cell over it. One that faces up would hear its power a stroke too
+  early, so below the 6 x 6 that power comes on late.
+- **Slime beside honey.** A carriage holds the door blocks by slime or honey at their side, and the first door block of a row is the other of the two, or it would
+  drag the carriage. The next row has them the other way round, so no row takes another along. All that stands still beside them is obsidian.
+- **Twelve blocks** is what a piston moves. For three strokes a second fixed piston pulls the carriage up again, by a stone in front of it all; the
+  first one only pushes.
+- **Dust that climbs on glass** carries power up at once and never down. That makes it a diode without a repeater's delay, which keeps the late power of the outer pistons away
+  from the inner ones.
+- The outer two columns on each side are the 3 x 3's left side. The middle ones are three blocks behind them, or the slime of one would stick to the other.
 
 ## The same trial three times
 
@@ -105,6 +132,9 @@ only done when asked, since a machine may fire, flood or blow something up.
 
 **Copper bulbs** turn with every pulse and stay so. The creative builder gives one that is drawn lit without power a pulse, with a block of redstone that it
 puts beside it and takes away again, where that sets nothing else off.
+
+**Sticky pistons that are drawn out** go in with their blocks where the drawing has them, one cell away, since they have no power yet. If they still have none at the
+end, the creative builder gives each such a pulse, too, so that it gets hold of them (`Pulses`). Without it the fuel machine of the giant base never started.
 
 **Locked repeaters** remember a signal, so what they show depends on what came first. Both builders (`Latches`) put one that is off in after its
 lock has power, and the lock of one that is on last. At the end they take out what still remembers the wrong thing and put it in again.

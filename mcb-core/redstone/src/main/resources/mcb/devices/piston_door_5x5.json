@@ -1,6 +1,6 @@
 {
   "title": "Piston door, five by five",
-  "about": "",
+  "about": "The two outer columns on each side work as in the three by three. The middle one is three blocks behind them and comes from above in three strokes and from below in two. A piston above carries a second one down, and that one a third. The slime and honey that hold the carriage together are pulled up again by a second fixed piston, by the block that goes first, since one piston could not move them all.",
   "key": {
     "#": "minecraft:smooth_stone",
     "O": "minecraft:obsidian",

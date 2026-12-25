@@ -24,7 +24,6 @@ public final class DoorSpeed {
         boolean[] was = {false};
         game.onEachTick(() -> {
             int tick = (int) game.getTick();
-            if (System.getenv("DOOR_TRACE") != null) trace(yard, origin, tick); // TRACE
             if (tick % REST == 0 && tick / REST >= 1 && tick / REST <= 2) game.useBlock(Yard.pos(at.apply("switch")));
             // what moves is in nobody's way when it is gone, and shuts nothing until it stands
             boolean closing = tick / REST == 1;
@@ -45,28 +44,16 @@ public final class DoorSpeed {
 
     @GameTest(structure = "mcb-gametest:yard", maxTicks = 200)
     public void pistonDoor3x3(GameTestHelper game) {
-        takes(game, "piston_door_3x3", 40, 40);
+        takes(game, "piston_door_3x3", 6, 4);
     }
 
     @GameTest(structure = "mcb-gametest:yard", maxTicks = 200)
     public void pistonDoor5x5(GameTestHelper game) {
-        takes(game, "piston_door_5x5", 40, 40);
+        takes(game, "piston_door_5x5", 11, 10);
     }
 
     @GameTest(structure = "mcb-gametest:yard", maxTicks = 200)
     public void pistonDoor6x6(GameTestHelper game) {
-        takes(game, "piston_door_6x6", 40, 40);
-    }
-
-    private static final Map<Cell, String> SEEN = new java.util.HashMap<>(); // TRACE
-
-    private static void trace(Yard yard, Cell origin, int tick) { // TRACE
-        StringBuilder out = new StringBuilder();
-        for (int x = 0; x < 31; x++) for (int y = 0; y < 23; y++) for (int z = 0; z < 20; z++) {
-            Cell c = new Cell(x, y, z);
-            String now = yard.state(c), was = SEEN.put(c, now);
-            if (was != null && !was.equals(now) && (now + was).matches(".*(piston|repeater|slime|honey).*")) out.append(" ").append(c.text()).append(":").append(now.replaceAll("minecraft:|\\[.*", "")).append(now.contains("extended=true") || now.contains("powered=true") ? "+" : "");
-        }
-        if (!out.isEmpty()) System.out.println("TRACE " + tick + out);
+        takes(game, "piston_door_6x6", 13, 14);
     }
 }

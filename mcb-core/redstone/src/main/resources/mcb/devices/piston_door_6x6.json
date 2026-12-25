@@ -1,6 +1,6 @@
 {
   "title": "Piston door, six by six",
-  "about": "",
+  "about": "Two columns from each side as in the three by three. The two in the middle, three blocks behind them, meet halfway: three rows come from above and three from below, in three strokes each. A piston also hears what would power the cell over it, so below, where they face up, each gets its power only once the one before it is on its way.",
   "key": {
     "#": "minecraft:smooth_stone",
     "O": "minecraft:obsidian",
