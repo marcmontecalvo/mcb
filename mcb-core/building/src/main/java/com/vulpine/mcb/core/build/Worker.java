@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkPurpose;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.build.rules.Materials;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
@@ -580,7 +581,14 @@ final class Worker implements Route {
         idleAvoids = Set.of();
         idleShareDone = false;
         setOutWith = body.inventory().counts();
-        pickUp = new PickUp(body, source, drop, crew.walkRules(tick));
+        WalkRules rules = crew.walkRules(tick);
+        // a scaffold is not worth the ones a way to it would take, which come down on the same ledges again
+        if (Fallen.ITEM.equals(drop.item())) {
+            Map<String, Integer> kept = new LinkedHashMap<>(rules.reserved());
+            kept.put(Fallen.ITEM, body.inventory().count(Fallen.ITEM));
+            rules = rules.withReserved(kept);
+        }
+        pickUp = new PickUp(body, source, drop, rules);
         stats.state = "picking_up";
         pickUp.tick(tick);
         return WorkerStats.Use.WALK;

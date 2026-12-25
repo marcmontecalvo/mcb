@@ -14,6 +14,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -57,6 +58,10 @@ final class Fallen {
     /** Who goes for which drop, by uuid. */
     private final Map<String, String> going = new HashMap<>();
     private final Map<String, Integer> failed = new HashMap<>();
+    /** What no walk gets to, a block on a ledge: left until somebody puts up a way ({@link #beyond}). */
+    private final Set<String> beyond = new HashSet<>();
+    /** What a way was put up for already. */
+    private final Set<String> served = new HashSet<>();
     private long looked = Long.MIN_VALUE;
     private boolean dirty;
 
@@ -130,7 +135,7 @@ final class Fallen {
     boolean open(long tick) {
         if (watch.expecting()) return true;
         for (Drop d : watch.lying()) {
-            if (!watch.settled(d, tick) || watch.standable(d)) return true;
+            if (!beyond.contains(d.uuid()) && (!watch.settled(d, tick) || watch.standable(d))) return true;
         }
         return false;
     }
@@ -139,7 +144,7 @@ final class Fallen {
     Map<String, Integer> lyingCounts(long tick) {
         Map<String, Integer> counts = new HashMap<>();
         for (Drop d : watch.lying()) {
-            if (!watch.settled(d, tick) || watch.standable(d)) {
+            if (!beyond.contains(d.uuid()) && (!watch.settled(d, tick) || watch.standable(d))) {
                 counts.merge(d.item(), d.count(), Integer::sum);
             }
         }
@@ -199,7 +204,7 @@ final class Fallen {
     private Drop claimWhere(String worker, Pose from, long tick, Predicate<Drop> worth) {
         Drop drop = watch.lying().stream()
             .filter(d -> !going.containsKey(d.uuid()) || going.get(d.uuid()).equals(worker))
-            .filter(d -> worth.test(d) && watch.settled(d, tick) && watch.standable(d))
+            .filter(d -> !beyond.contains(d.uuid()) && worth.test(d) && watch.settled(d, tick) && watch.standable(d))
             .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid))
             .orElse(null);
         if (drop != null) going.put(drop.uuid(), worker);
@@ -223,7 +228,34 @@ final class Fallen {
     void ended(String worker, Drop drop, boolean failedWalk) {
         going.remove(drop.uuid(), worker);
         if (!failedWalk || !watch.has(drop.uuid())) return;
-        if (failed.merge(drop.uuid(), 1, Integer::sum) >= FAILED_WALKS) watch.leave(drop.uuid());
+        if (failed.merge(drop.uuid(), 1, Integer::sum) < FAILED_WALKS) return;
+        if (served.contains(drop.uuid())) watch.leave(drop.uuid());
+        else beyond.add(drop.uuid());
+    }
+
+    /** What lies where nobody gets to it on foot, and no way was put up for yet. */
+    List<Drop> beyond(long tick) {
+        return watch.lying().stream().filter(d -> !served.contains(d.uuid()) && watch.settled(d, tick) && (beyond.contains(d.uuid()) || !watch.standable(d))).toList();
+    }
+
+    /** The cells a body picks it up from, once there is something to stand on in one. */
+    Set<Cell> within(Drop drop) {
+        return watch.within(drop);
+    }
+
+    /** Something in this cell still lies about. */
+    boolean liesIn(Cell cell) {
+        return watch.lying().stream().anyMatch(d -> d.cell().equals(cell));
+    }
+
+    /** A way up to what lies in this cell stands: it is gone for again, and left if that fails too. */
+    void served(Cell cell) {
+        for (Drop d : watch.lying()) {
+            if (!d.cell().equals(cell)) continue;
+            served.add(d.uuid());
+            beyond.remove(d.uuid());
+            failed.put(d.uuid(), FAILED_WALKS - 1);
+        }
     }
 
     /** {@code worker} goes for nothing any more (it left or stopped). */

@@ -41,7 +41,9 @@ final class ScaffoldPlans {
         /** Power for a moment beside a finished machine ({@link PulseWork}). */
         PULSE,
         /** A stand to clear an overhead site cell that no ground stand reaches; it is kept until that cell is gone. */
-        CLEAR
+        CLEAR,
+        /** A stand to pick up what lies out of reach and the build is short of; it is kept until that is gone. */
+        PICK
     }
 
     /** @param filling the target is a container that stands already: the stand is for its items (REACH) */
@@ -81,6 +83,7 @@ final class ScaffoldPlans {
         private boolean done(Crew crew) {
             return switch (kind) {
                 case OUT, PULSE -> false;
+                case PICK -> !crew.fallen.liesIn(target);
                 case DOWN -> !crew.board.scaffolds().containsKey(target);
                 case CLEAR -> {
                     if (crew.phase() != Phase.SITE) yield true;
@@ -337,7 +340,7 @@ final class ScaffoldPlans {
     void abandon(ClaimTable claims) {
         List<Plan> dropped = new ArrayList<>();
         byOwner.values().removeIf(p -> {
-            if (p.kind() != Kind.REACH && p.kind() != Kind.PROP && p.kind() != Kind.PULSE) return false;
+            if (p.kind() != Kind.REACH && p.kind() != Kind.PROP && p.kind() != Kind.PULSE && p.kind() != Kind.PICK) return false;
             dropped.add(p);
             return true;
         });
@@ -384,7 +387,7 @@ final class ScaffoldPlans {
     List<BuildTask> tasks(Crew crew, long tick) {
         List<BuildTask> out = new ArrayList<>();
         for (Plan p : List.copyOf(byOwner.values())) {
-            boolean givenUp = crew.abandoned() && (p.kind() == Kind.REACH || p.kind() == Kind.PROP || p.kind() == Kind.PULSE);
+            boolean givenUp = crew.abandoned() && (p.kind() == Kind.REACH || p.kind() == Kind.PROP || p.kind() == Kind.PULSE || p.kind() == Kind.PICK);
             if (!crew.members().containsKey(p.owner()) || p.done(crew) || givenUp) {
                 drop(p.owner());
                 continue;
@@ -405,7 +408,8 @@ final class ScaffoldPlans {
                 crew.deferrals.release(p.target());
                 drop(p.owner());
                 if (p.kind() == Kind.PROP) props.add(p);
-                if (p.kind() == Kind.DOWN || p.kind() == Kind.REACH || p.kind() == Kind.CLEAR) standing.add(p);
+                if (p.kind() == Kind.PICK) crew.fallen.served(p.target());
+                if (p.kind() == Kind.DOWN || p.kind() == Kind.REACH || p.kind() == Kind.CLEAR || p.kind() == Kind.PICK) standing.add(p);
                 continue;
             }
             if (blocked) {

@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.supply.SupplyRules;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Drop;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -87,7 +88,7 @@ final class ScaffoldMoves {
             if (made) return new Scout.Planned();
         }
         if (!early) for (BuildTask t : waiting) if (prop.plan(self, t, inv, tick)) return new Scout.Planned(); // none of those came
-        if (!early && takeBack(crew, tick)) return new Scout.Planned();
+        if (!early && (takeBack(crew, tick) || fetch(look, inv))) return new Scout.Planned();
         if (early || look.marooned || crew.abandoned() || crew.phase() == Phase.SITE) return null; // an opening is a block put back: not for a house given up
         // what nothing can be put up for may be shut in by what is already built
         for (BuildTask t : lost) {
@@ -96,6 +97,27 @@ final class ScaffoldMoves {
             }
         }
         return null;
+    }
+
+    /**
+     * The build is short of something that fell where nobody gets to it, such as the block taken out for another that came
+     * down on a ledge: a tower goes up beside it, as a player would, before the job goes looking for another one.
+     */
+    private static boolean fetch(Scout.Search look, Inventory inv) {
+        Crew crew = look.crew;
+        if (look.marooned || crew.abandoned()) return false;
+        Map<String, Integer> shortOf = crew.work(look.tick).plan().shortfall();
+        for (Drop drop : crew.fallen.beyond(look.tick)) {
+            Cell at = drop.cell();
+            if (!shortOf.containsKey(drop.item()) || crew.scaffolding.settled(at, look.self)) continue;
+            List<Cell> cells = Scaffolder.beside(crew, look.feet, at, crew.fallen.within(drop), look.tick);
+            boolean enough = !cells.isEmpty() && Scaffolder.obtainable(crew, inv, cells.size());
+            if (enough && Scaffolder.register(crew, new ScaffoldPlans.Plan(look.self, at, cells, ScaffoldPlans.Kind.PICK, ScaffoldPlans.ITEM), look.tick)) return true;
+            if (!enough && !cells.isEmpty()
+                && crew.scaffolding.reclaim(crew, cells.getFirst(), at, cells.size() - Scaffolder.most(crew), look.tick)) return true;
+            crew.scaffolding.settle(at, look.self);
+        }
+        return false;
     }
 
     /** A cell with nothing to go against waits for a column beside it, and what that takes stands about idle: that comes down. */

@@ -295,6 +295,11 @@ public final class DropWatch {
         return open.isEmpty() ? all : open;
     }
 
+    /** Every cell a body would pick it up from, whether or not there is a floor in it yet. */
+    public Set<Cell> within(Drop drop) {
+        return around(drop);
+    }
+
     /** A place is known where a body could stand or swim to pick it up; with no world, that is not known to be wrong. */
     public boolean standable(Drop drop) {
         if (world == null) return true;

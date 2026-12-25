@@ -46,6 +46,13 @@ class StartNodeTest {
         assertEquals(new Node(1, 64, 1), start(1.5, 64.5, 1.2));
     }
 
+    /** On its rim, at the very edge, with the bowl under the centre: every plan from there was "boxed in". */
+    @Test
+    void onTheRimOfAHopperTheStartIsItsBowl() {
+        world.set(new Cell(1, 64, 1), "minecraft:hopper[enabled=true,facing=down]");
+        assertEquals(new Node(1, 64 + 11 / 16.0, 1), start(1.61, 65, 1.5));
+    }
+
     @Test
     void sliverOfAStairOverADropStartsFromTheStairTop() {
         // The hitbox rests 0.12 on a roof stair's low step, the centre over open air.

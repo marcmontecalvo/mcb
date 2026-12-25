@@ -104,6 +104,19 @@ final class Scaffolder {
         return new Scaffolder(crew, target, reach, world, feet, also, tick).cells();
     }
 
+    /**
+     * The shortest tower near {@code pos} that a body with its feet in {@code feet} gets up, with its top in one of
+     * {@code stands}; else the shortest column onto a floor from which it walks to one, such as the ledge something fell on.
+     */
+    static List<Cell> beside(Crew crew, Cell feet, Cell pos, Set<Cell> stands, long tick) {
+        Scaffolder s = new Scaffolder(crew, Openings.breaking(pos), crew.reach(), crew.board.world(), feet, stands::contains, tick);
+        List<Cell> tower = Towers.towerCells(pos, s.world, s.facts, s.reserved, true, true,
+            (foot, cells) -> stands.contains(foot) && s.open(cells) && s.ways.to(foot, cells) ? SOUND : 0, false);
+        if (!tower.isEmpty()) return tower;
+        List<Cell> floors = stands.stream().filter(c -> s.reach.world().standable(c)).toList();
+        return floors.isEmpty() ? List.of() : s.wayOnto(s.ways.before(floors));
+    }
+
     /** {@code n} blocks of scaffolding would do, and nobody can get hold of as many. */
     static void lacks(Crew crew, int n) {
         crew.scaffolding.lacks(ScaffoldPlans.ITEM, n - most(crew));
@@ -323,7 +336,7 @@ final class Scaffolder {
     }
 
     /** The most scaffolding any one of the bodies could have in hand. */
-    private static int most(Crew crew) {
+    static int most(Crew crew) {
         int held = crew.members().values().stream().mapToInt(b -> b.inventory().count(ScaffoldPlans.ITEM)).max().orElse(0);
         return held + crew.ledger().stored().getOrDefault(ScaffoldPlans.ITEM, 0);
     }

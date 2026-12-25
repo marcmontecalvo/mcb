@@ -130,7 +130,7 @@ final class Planning {
 
     private PlanRequests.PlanInput fromHere(Walk w, Frame f) {
         return new PlanRequests.PlanInput(env.live, StartNode.of(f.pose, f.body, f.geometry), w.destination(), w.rules,
-            f.abilities(), f.body, w.edges.excluded(), w.favored, f.crowd().stanceCosts(), w.kept(), w.ends.prices(),
+            w.onFoot ? f.abilities().onFoot() : f.abilities(), f.body, w.edges.excluded(), w.favored, f.crowd().stanceCosts(), w.kept(), w.ends.prices(),
             env.history.costs());
     }
 
@@ -275,7 +275,13 @@ final class Planning {
             if (follow(w, f, partial.result(), null) && w.progress.record()) w.clock.gained(f.tick);
             return;
         }
-        if (outOfNodes && stage(w, f)) return;
+        if (w.onFoot) { // no way on foot, or none any more: from here with all it can do
+            w.onFoot = false;
+            w.replans++;
+            w.again = true;
+            return;
+        }
+        if (outOfNodes && (onFoot(w, f) || stage(w, f))) return;
         if (planner.healthShortfall() > 0) {
             // A drop was refused for health alone: the way exists, so heal first (what the motor proved bad is not the cause).
             healing.begin(w, f, planner.healthShortfall());
@@ -307,6 +313,19 @@ final class Planning {
             return;
         }
         w.fail(w.deadEnd());
+    }
+
+    /**
+     * Between the parts of a machine, or in any maze, a search that may dig and build at every step runs out of nodes close to
+     * where it began, while the way round is all there: the same search with nothing dug or built sees it. Once for each walk.
+     */
+    private boolean onFoot(Walk w, Frame f) {
+        if (w.footed || w.terms == null || !w.terms.edits()) return false;
+        w.footed = true;
+        w.onFoot = true;
+        PlanRequests.PlanInput in = fromHere(w, f);
+        take(w, in, PlanRequests.build(in));
+        return true;
     }
 
     /**

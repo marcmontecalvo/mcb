@@ -78,7 +78,7 @@ record WalkBack(Cell stand, int cost, boolean limited) {
                     if (dy < 1 && WalkFlood.passable(world, to.offset(0, 1 - dy, 0))) break;
                     if (dy < 0 && !WalkFlood.falls(world, to, to.y() - dy)) break;
                     Cell at = to.offset(-step[0], -dy, -step[1]);
-                    if (dy > 0 && !WalkFlood.rises(world, at, to)) continue;
+                    if (dy > 0 && !WalkFlood.stepsUp(world, at, to)) continue;
                     come(node, at, dy > 0 ? WalkFlood.STEP_UP : WalkFlood.STEP_LEVEL);
                 }
             }

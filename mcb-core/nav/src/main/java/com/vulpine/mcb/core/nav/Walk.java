@@ -51,6 +51,10 @@ final class Walk {
     boolean unstaged;
     /** The stage searched now may lead anywhere: it could not be dug to straight on. */
     boolean wide;
+    /** Out of nodes with every way dug and built that there might be, it was searched for one on foot alone. */
+    boolean footed;
+    /** It goes that way: what is left of it is searched so, too. */
+    boolean onFoot;
     /** It goes in stages: the next one is planned at once, without a search for the goal that ran out of nodes before. */
     boolean inStages;
     /** Routes in a row that were stale before the body took a step on them. */
@@ -300,6 +304,8 @@ final class Walk {
         sunk = Integer.MAX_VALUE;
         unstaged = false;
         wide = false;
+        footed = false;
+        onFoot = false;
         inStages = false;
         leastLeft = Integer.MAX_VALUE;
         cleared = false;

@@ -64,6 +64,11 @@ final class StartNode {
         // A sliver of a neighbouring stair's low step whose high half fills that column.
         Optional<Node> stair = nearest(pose, g, touched, 0.5);
         if (stair.isPresent()) return stair.get();
+        // On the rim of a hopper or a cauldron, with the bowl under the centre: its floor is the stance, a step down.
+        for (int k = 1; k < 16; k++) {
+            Node bowl = new Node(cx, h - k / 16.0, cz);
+            if (standable(g, bowl)) return bowl;
+        }
         // On a hanging scaffold's bottom plate (2/16 up) the body rests at no floor of any column; the
         // planner stands it in the scaffold's own cell, at the cell's integer height.
         if (h - Math.floor(h) == PLATE) {
