@@ -18,6 +18,7 @@ import com.vulpine.mcb.core.tend.Dials;
 import com.vulpine.mcb.core.tend.Halves;
 import com.vulpine.mcb.core.tend.HangingVines;
 import com.vulpine.mcb.core.tend.Latches;
+import com.vulpine.mcb.core.tend.Machines;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -311,6 +312,7 @@ public final class CreativeBuildJob implements Job {
     private final Map<Cell, Integer> pushed = new HashMap<>();
     private final Latches latches;
     private final Bulbs bulbs;
+    private final Machines machines;
     /** The bulbs have had their pulse. */
     private boolean pulsed;
     /** Since when a repeater or its lock has waited for the other with nothing else left to do. */
@@ -354,6 +356,7 @@ public final class CreativeBuildJob implements Job {
         this.basins = new Basins(this.targets, view, table);
         this.latches = new Latches(this.targets, view);
         this.bulbs = new Bulbs(this.targets, view);
+        this.machines = new Machines(this.targets, latches);
         this.fittings = new Fittings(data, this.targets, view, table, entities);
         this.pending = new Layers(lights::last);
         this.box = Box.around(this.targets.keySet());
@@ -693,6 +696,12 @@ public final class CreativeBuildJob implements Job {
             }
         }
         refresh();
+        if (!machines.none()) {
+            machines.look(cell -> {
+                Step step = pending.get(cell);
+                return step != null && (step.kind() == Step.Kind.PLACE || step.kind() == Step.Kind.BREAK);
+            });
+        }
         if (ticks % LOOK_AGAIN == 0) {
             waiting = pending.size() <= TOLD ? waits() : Map.of();
         }
@@ -1012,7 +1021,7 @@ public final class CreativeBuildJob implements Job {
             aside();
         } else if (basins.rising(basins.pouring(pending).filter(c -> Basins.FILLS.equals(waitsFor(c))).toList(), ticks)) {
             w.rest = ticks + REST;
-        } else if (!latches.none() && pending.cells().stream().anyMatch(c -> LATCH.equals(waitsFor(c)))) {
+        } else if (!(latches.none() && machines.none()) && pending.cells().stream().anyMatch(c -> LATCH.equals(waitsFor(c)))) {
             w.rest = ticks + 2;
         } else if (!pending.isEmpty() && !closing) {
             closing = true;
@@ -1923,7 +1932,11 @@ public final class CreativeBuildJob implements Job {
         if (step.kind() != Step.Kind.PLACE) {
             return null;
         }
-        if (tooEarly(cell)) {
+        if (Machines.tnt(step.what())) {
+            if (!quiet() || pending.cells().stream().anyMatch(c -> !Machines.tnt(pending.get(c).what()) && !lights.last(c))) {
+                return "tnt_last";
+            }
+        } else if (tooEarly(cell)) {
             return LATCH;
         }
         BlockTable.Support support = table.support(step.what());
@@ -1948,9 +1961,12 @@ public final class CreativeBuildJob implements Job {
 
     private static final String LATCH = "latch";
 
-    /** A repeater that is to be locked, or its lock, would go in at the wrong time; with all else done it does not wait forever. */
+    /**
+     * A repeater that is to be locked, or its lock, would go in at the wrong time, or the power of a machine that is not complete;
+     * with all else done it does not wait forever.
+     */
     private boolean tooEarly(Cell cell) {
-        if (!latches.early(cell)) {
+        if (!latches.early(cell) && !machines.early(cell)) {
             latchSince.remove(cell);
             return false;
         }
@@ -2010,7 +2026,7 @@ public final class CreativeBuildJob implements Job {
             return 2;
         }
         Step step = pending.get(cell);
-        return fittings.last(cell, step) || step.kind() == Step.Kind.PLACE && latches.early(cell) || Step.throwsLever(step, wanted(cell)) ? 1 : 0;
+        return fittings.last(cell, step) || step.kind() == Step.Kind.PLACE && (latches.early(cell) || machines.early(cell) || Machines.tnt(step.what())) || Step.throwsLever(step, wanted(cell)) ? 1 : 0;
     }
 
     private boolean stands(Cell cell) {

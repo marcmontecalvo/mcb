@@ -129,7 +129,11 @@ public final class CheckCircuitsJob implements Job {
         if (seen != null) {
             out.put("circuits", seen);
             out.put("as_drawn", asDrawn);
-            if (trials != null) out.put("switches", trials.report());
+            if (trials != null) {
+                Map<String, Object> used = new LinkedHashMap<>(trials.report());
+                used.put("for_looks", circuits.forLooks());
+                out.put("switches", used);
+            }
         }
         return out;
     }

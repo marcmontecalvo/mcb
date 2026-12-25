@@ -463,6 +463,27 @@ class CreativeBuildJobTest {
         latched(on);
     }
 
+    @Test
+    void powerComesAfterTheMachineAndTntAfterTheLever() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(6, 1, 0)), STONE);
+        Cell torch = new Cell(0, 2, 0), piston = new Cell(2, 2, 0), pushed = new Cell(2, 4, 0), observer = new Cell(3, 2, 0), lever = new Cell(5, 2, 0), tnt = new Cell(6, 2, 0);
+        targets.put(torch, "minecraft:redstone_torch[lit=true]");
+        targets.put(new Cell(1, 2, 0), "minecraft:redstone_wire[east=side,north=none,power=15,south=none,west=side]");
+        targets.put(piston, "minecraft:piston[extended=false,facing=up]");
+        targets.put(new Cell(2, 3, 0), STONE);
+        targets.put(pushed, STONE);
+        targets.put(observer, "minecraft:observer[facing=west,powered=false]");
+        targets.put(lever, "minecraft:lever[face=floor,facing=north,powered=true]");
+        targets.put(tnt, "minecraft:tnt[unstable=false]");
+        List<Cell> order = new java.util.ArrayList<>();
+        world.listen((cell, before, after) -> { if (targets.containsKey(cell)) order.add(cell); });
+        build(800);
+        assertTrue(order.indexOf(torch) > order.indexOf(piston) && order.indexOf(torch) > order.indexOf(pushed), order.toString());
+        assertTrue(order.indexOf(observer) > order.indexOf(torch), order.toString());
+        assertTrue(order.indexOf(tnt) > order.lastIndexOf(lever), order.toString());
+        assertEquals(tnt, order.getLast());
+    }
+
     /** Two copper bulbs, one drawn lit; as in the game each turns with every pulse. */
     private void bulbs(Cell... stone) {
         String bulb = "minecraft:waxed_copper_bulb[lit=%s,powered=%s]";
