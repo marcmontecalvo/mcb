@@ -26,6 +26,8 @@ public final class ScriptedBody implements Body {
     private ActionHandle running;
     private Consumer<Call> script = call -> {};
 
+    private boolean creative;
+
     public ScriptedBody(String id) {
         this.id = id;
     }
@@ -33,6 +35,16 @@ public final class ScriptedBody implements Body {
     public ScriptedBody pose(Pose pose) {
         this.pose = pose;
         return this;
+    }
+
+    public ScriptedBody creative(boolean creative) {
+        this.creative = creative;
+        return this;
+    }
+
+    @Override
+    public boolean creative() {
+        return creative;
     }
 
     public ScriptedBody inWater(boolean inWater) {

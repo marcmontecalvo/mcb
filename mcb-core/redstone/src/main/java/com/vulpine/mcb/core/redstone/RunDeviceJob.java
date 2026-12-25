@@ -26,10 +26,11 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * Kind {@code run_device}: {@code {device, do, items?: {item: count}, into?: [x, y, z], origin?, with?, rotation?, mirror?}}. The first
+ * Kind {@code run_device}: {@code {device, do, items?: {item: count}, into?: [x, y, z], least?, origin?, with?, rotation?, mirror?}}. The first
  * body runs a device that was built, as a player does: {@code on} and {@code off}, or the drawing's own words for them ({@code open}),
  * use its switch, unless it is so already; {@code load} puts what the body carries into its input; {@code empty} takes everything
- * out of its chests, and into the chest at {@code into} when there is one, in as many trips as that takes. Without an {@code origin}
+ * out of its chests, and into the chest at {@code into} when there is one, in as many trips as that takes;
+ * a chest less than {@code least} percent full is left alone. Without an {@code origin}
  * the nearest device of that name in the {@link DeviceBook} is meant.
  */
 public final class RunDeviceJob implements Job {
@@ -57,6 +58,7 @@ public final class RunDeviceJob implements Job {
     /** What to move, null for everything there is. */
     private final Map<String, Integer> items;
     private final Cell into;
+    private final int least;
     private Standing device;
     private final List<Body> bodies = new ArrayList<>();
     private final Map<String, Integer> moved = new TreeMap<>(), left = new TreeMap<>();
@@ -73,6 +75,9 @@ public final class RunDeviceJob implements Job {
     /** Emptying: which chest, what was seen in it (null: nobody looked yet) and what is on its way to {@link #into}. */
     private int chest;
     private Map<String, Integer> inside;
+    /** How full the fullest of them was when it was first looked into, in percent. */
+    private int fullest;
+    private boolean begun;
     private boolean full;
     private Map<String, Integer> before = Map.of();
     private final Map<String, Integer> load = new TreeMap<>();
@@ -94,6 +99,8 @@ public final class RunDeviceJob implements Job {
         this.does = drawn.controls().words().getOrDefault(word, word);
         this.items = payload.containsKey("items") ? items(payload.get("items")) : null;
         this.into = payload.containsKey("into") ? JobPayload.cell(payload.get("into"), "into") : null;
+        this.least = JobPayload.whole(payload.getOrDefault("least", 0), "least", 0, 100);
+        if (least > 0 && !does.equals(EMPTY)) throw JobPayload.bad("least: only to empty it");
         if (into != null && !does.equals(EMPTY)) throw JobPayload.bad("into: only to empty it");
         if (items != null && !does.equals(EMPTY) && !does.equals(LOAD)) throw JobPayload.bad("items: only to load or empty it");
     }
@@ -294,19 +301,26 @@ public final class RunDeviceJob implements Job {
         List<String> chests = device.device().controls().outputs();
         if (chest == chests.size()) {
             if (!load.isEmpty()) return store(body);
-            end(JobStatus.DONE, "", moved.isEmpty() ? "nothing in it" : "took out " + listed(moved));
+            if (into != null && !moved.isEmpty()) book.takenTo(dimension, device, into);
+            end(JobStatus.DONE, "", !moved.isEmpty() ? "took out " + listed(moved) : least > 0 ? "not full yet" : "nothing in it");
             return null;
         }
         Cell cell = device.at(chests.get(chest));
         if (gone(cell)) return null;
         if (inside == null) {
             return new Turn(cell, b -> b.container(cell, Body.ContainerOp.PEEK, Map.of()), (done, why) -> {
-                if (done) inside = wanted(task.act().items());
-                return done;
+                if (!done) return false;
+                Map<String, Integer> contents = task.act().items();
+                int full = begun ? 100 : percent(cell, contents);
+                fullest = begun ? fullest : Math.max(fullest, full);
+                begun = full >= least; // the same chest is looked into again after each load
+                inside = begun ? wanted(contents) : Map.of();
+                return true;
             });
         }
         if (inside.isEmpty()) {
             inside = null;
+            begun = false;
             chest++;
             return empty(body);
         }
@@ -328,6 +342,15 @@ public final class RunDeviceJob implements Job {
             }
             return true;
         });
+    }
+
+    /** How much of the chest or barrel is taken, counted in slots. */
+    private int percent(Cell cell, Map<String, Integer> contents) {
+        String type = BlockState.property(String.valueOf(world.state(cell)), "type");
+        int slots = type == null || type.equals("single") ? 27 : 54, taken = 0;
+        ItemFacts facts = GamePack.vanilla().items();
+        for (var e : contents.entrySet()) taken += Math.ceilDiv(e.getValue(), Math.max(1, facts.stackSize(ItemKey.id(e.getKey()))));
+        return Math.min(100, 100 * taken / slots);
     }
 
     /** Takes what was fetched to the chest it is meant for. */
@@ -441,6 +464,7 @@ public final class RunDeviceJob implements Job {
         out.put("reason", reason);
         out.put("moved", moved);
         out.put("left", left);
+        if (does.equals(EMPTY)) out.put("full", fullest);
         return out;
     }
 }

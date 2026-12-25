@@ -15,14 +15,16 @@ public final class ServerChatTest {
                 Map.of("slot", 0, "item", "minecraft:oak_log", "count", 64), Map.of("slot", 1, "item", "minecraft:oak_log", "count", 3),
                 Map.of("slot", 2, "item", "minecraft:bread", "count", 5)));
         var job = Map.<String, Object>of("id", "j", "kind", "gather", "status", "running", "bodies", List.of("b"), "state", Map.of("done", 3));
-        var status = ServerChat.status(Map.of("state", "ready", "body", body, "visible_entities", List.of("cow")), job, true, "zombie");
+        var status = ServerChat.status(Map.of("state", "ready", "body", body, "visible_entities", List.of("cow")), job, true, false, "zombie");
         check(new ArrayList<>(status.keySet()).equals(List.of("state", "job", "sleeping", "defending", "position", "health", "food",
                 "inventory", "visible_entities")), "in order: " + status.keySet());
         check(status.get("job").equals(Map.of("kind", "gather", "status", "running", "state", Map.of("done", 3))), "its job");
         check(status.get("position").equals(List.of(1.3, 64.0, -4.0)), "position " + status.get("position"));
         check(status.get("inventory").equals(Map.of("oak_log", 67, "bread", 5)), "inventory by item");
-        var gone = ServerChat.status(Map.of("state", "dead", "body", Map.of()), null, false, null);
+        var gone = ServerChat.status(Map.of("state", "dead", "body", Map.of()), null, false, false, null);
         check(gone.equals(Map.of("state", "dead", "job", "idle")), "a body without a player: " + gone);
+        var busy = ServerChat.status(Map.of("state", "ready", "body", Map.of()), null, false, true, null);
+        check(busy.containsKey("chore"), "what it does unasked: " + busy);
         System.out.println("ServerChatTest ok");
     }
 }

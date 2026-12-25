@@ -100,11 +100,12 @@ final class ServerChat implements AutoCloseable {
      * @param job       its job's snapshot, or null
      * @param defending what it fights off, or null
      */
-    static Map<String, Object> status(Map<String, Object> snapshot, Map<String, Object> job, boolean sleeping, Object defending) {
+    static Map<String, Object> status(Map<String, Object> snapshot, Map<String, Object> job, boolean sleeping, boolean chore, Object defending) {
         var out = new LinkedHashMap<String, Object>();
         out.put("state", snapshot.get("state"));
         out.put("job", job == null ? "idle" : pick(job, "kind", "status", "state"));
         if (sleeping) out.put("sleeping", true);
+        if (chore) out.put("chore", "emptying a farm, unasked");
         if (defending != null) out.put("defending", defending);
         if (snapshot.get("body") instanceof Map<?, ?> body && body.get("position") instanceof List<?> at) {
             var position = new ArrayList<Double>();

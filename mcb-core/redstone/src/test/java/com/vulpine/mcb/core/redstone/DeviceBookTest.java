@@ -53,6 +53,23 @@ class DeviceBookTest {
     }
 
     @Test
+    void itKnowsWhereAFarmsHarvestWasTakenAlsoAfterARestart() {
+        Standing farm = at("kelp_farm", 0);
+        book.add(HERE, farm);
+        book.add(HERE, at("smelter", 100));
+        assertEquals(List.of(farm), book.farms(HERE, new Cell(0, 64, 0)));
+        assertNull(book.into(HERE, farm));
+        Cell chest = new Cell(3, 64, 30);
+        book.takenTo(HERE, farm, chest);
+        book.takenTo(HERE, at("iron_door", 50), chest); // nobody wrote that one down
+        DeviceBook again = new DeviceBook();
+        again.load(new Gson().fromJson(new Gson().toJson(book.save()), Map.class));
+        assertEquals(chest, again.into(HERE, farm));
+        again.remove(HERE, farm);
+        assertNull(again.into(HERE, farm));
+    }
+
+    @Test
     void anEntryItCannotReadIsLeftOut() {
         book.load(Map.of("devices", List.of("x", Map.of("dimension", HERE), Map.of("dimension", HERE, "device", "warp_core", "origin", List.of(0, 0, 0)),
                 Map.of("dimension", HERE, "device", "iron_door", "origin", List.of(0, 64, 0)))));

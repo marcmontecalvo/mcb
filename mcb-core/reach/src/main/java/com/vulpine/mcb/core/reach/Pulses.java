@@ -1,6 +1,5 @@
-package com.vulpine.mcb.core.creative;
+package com.vulpine.mcb.core.reach;
 
-import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
@@ -8,6 +7,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiPredicate;
 import java.util.regex.Pattern;
 
 /**
@@ -16,8 +16,8 @@ import java.util.regex.Pattern;
  * one. A sticky piston that is drawn out and has no power was put in with its blocks where the drawing has them, one cell from
  * it: it holds none of them until it has been out once.
  */
-final class Pulses {
-    static final String POWER = "minecraft:redstone_block";
+public final class Pulses {
+    public static final String POWER = "minecraft:redstone_block";
     /** What the block of redstone would set off as well. */
     private static final Pattern HEARS = Pattern.compile("redstone|repeater|comparator|piston|rail|door|gate|dispenser|dropper|crafter|hopper|bulb|tnt|note_block|bell|observer|slime|honey");
 
@@ -29,7 +29,7 @@ final class Pulses {
     /** Where a block of redstone is put, for which bulb or piston head. */
     private final Map<Cell, Cell> pulses = new LinkedHashMap<>();
 
-    Pulses(Map<Cell, String> targets, WorldView view) {
+    public Pulses(Map<Cell, String> targets, WorldView view) {
         this.targets = targets;
         this.view = view;
         targets.forEach((cell, state) -> {
@@ -42,21 +42,61 @@ final class Pulses {
     }
 
     /** Finds a place for a pulse to each that needs one; those places, none when all are right or nothing can be done. */
-    List<Cell> begin() {
-        for (Cell bulb : bulbs) {
-            String now = view.state(bulb);
-            if (now != null && !right(bulb, now) && !on(now, "powered")) begin(bulb, bulb);
-        }
-        heads.forEach((head, piston) -> {
-            if (empty(head, piston)) begin(piston, head);
-        });
+    public List<Cell> begin() {
+        return begin((spot, powered) -> true);
+    }
+
+    /** The same with a say in which places will do for which bulb or piston. */
+    public List<Cell> begin(BiPredicate<Cell, Cell> fits) {
+        wanting().forEach((seen, powered) -> begin(powered, seen, fits));
         return List.copyOf(pulses.keySet());
     }
 
-    private void begin(Cell powered, Cell seen) {
+    /** Whether the drawing has anything that may need one. */
+    public boolean any() {
+        return !bulbs.isEmpty() || !heads.isEmpty();
+    }
+
+    /** Whether what the place is for has not had its pulse. */
+    public boolean wanted(Cell spot) {
+        return pulses.containsKey(spot) && wanting().containsKey(pulses.get(spot));
+    }
+
+    /** Whether the pulse from there has done its work: the bulb has turned, or the piston is all the way out. */
+    public boolean done(Cell spot) {
+        Cell seen = pulses.get(spot);
+        String now = seen == null ? null : view.state(seen);
+        return now != null && right(seen, now);
+    }
+
+    /** The bulb or piston that the place is for. */
+    public Cell powered(Cell spot) {
+        Cell seen = pulses.get(spot);
+        return heads.getOrDefault(seen, seen);
+    }
+
+    /** Whether there is a place for the one that {@code seen} shows. */
+    public boolean placed(Cell seen) {
+        return pulses.containsValue(seen);
+    }
+
+    /** What still needs a pulse: the cell that shows that it had one, the bulb itself or where the piston's head comes, and the bulb or piston. */
+    public Map<Cell, Cell> wanting() {
+        Map<Cell, Cell> out = new LinkedHashMap<>();
+        for (Cell bulb : bulbs) {
+            String now = view.state(bulb);
+            if (now != null && !right(bulb, now) && !on(now, "powered")) out.put(bulb, bulb);
+        }
+        heads.forEach((head, piston) -> {
+            if (empty(head, piston)) out.put(head, piston);
+        });
+        return out;
+    }
+
+    private void begin(Cell powered, Cell seen, BiPredicate<Cell, Cell> fits) {
         for (Face face : Face.values()) {
             Cell spot = face.step(powered);
-            if (spot.equals(seen) || !free(spot) || pulses.containsKey(spot) || !quiet(spot, powered)) continue;
+            if (spot.equals(seen) || !free(spot) || pulses.containsKey(spot) || !quiet(spot, powered) || !fits.test(spot, powered)) continue;
             pulses.put(spot, seen);
             return;
         }
@@ -71,12 +111,12 @@ final class Pulses {
         return drawn != null && there != null && !BlockState.isAir(drawn) && BlockState.name(drawn).equals(BlockState.name(there));
     }
 
-    boolean at(Cell spot) {
+    public boolean at(Cell spot) {
         return pulses.containsKey(spot);
     }
 
     /** The cell changed; the places whose bulb or piston has had its pulse, and which are cleared again. */
-    List<Cell> saw(Cell cell, String now) {
+    public List<Cell> saw(Cell cell, String now) {
         List<Cell> over = new ArrayList<>();
         if (pulses.isEmpty() || now == null || !pulses.containsValue(cell) || !right(cell, now)) return over;
         pulses.forEach((spot, bulb) -> {
@@ -87,7 +127,7 @@ final class Pulses {
     }
 
     /** Whatever came of them: the places that are still taken. */
-    List<Cell> end() {
+    public List<Cell> end() {
         List<Cell> left = List.copyOf(pulses.keySet());
         pulses.clear();
         return left;

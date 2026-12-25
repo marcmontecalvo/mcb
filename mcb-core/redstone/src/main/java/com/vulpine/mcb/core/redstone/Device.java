@@ -107,6 +107,11 @@ public record Device(String id, String title, String about, Cell size, List<Stri
     }
 
     /** @throws IllegalArgumentException when the drawing contradicts itself */
+    /** Whether it goes on making something by itself that is to be fetched: a step of its trial waits for it to grow. */
+    public boolean farm() {
+        return !controls.outputs().isEmpty() && trial.stream().anyMatch(Step::slow);
+    }
+
     public static Device parse(String id, String json) {
         return parse(id, json, Map.of());
     }

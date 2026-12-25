@@ -167,6 +167,10 @@ public final class BodyHub implements AutoCloseable {
                         .anyMatch(p -> p.isSleeping() && bodyIdOf(p) == null);
             }
         });
+        this.guard.chores(new com.vulpine.mcb.core.redstone.FarmChores(devices, body -> worlds.feed(requireDimension(jobBodies, body.id())), body -> {
+            var seen = worlds.feed(requireDimension(jobBodies, body.id())).world();
+            return () -> new ReachWorld(seen, LiveShapes.INSTANCE, walks.table());
+        }));
         // After the guard: the attack job reads each body's policy from it.
         jobHub.register(com.vulpine.mcb.core.companion.AttackJob.KIND, com.vulpine.mcb.core.companion.AttackJob.factory(
                 players, teams, new LiveArenas(), this::onlinePeople, com.vulpine.mcb.core.item.ItemFacts.vanilla(), guard::policy));
@@ -907,7 +911,7 @@ public final class BodyHub implements AutoCloseable {
         @Override public Map<String, Object> status(String bot) {
             var body = require(bot);
             return ServerChat.status(body.snapshot(), jobs.jobOf(body.bodyId()).flatMap(jobHub::snapshot).orElse(null),
-                    guard.sleeping(body.bodyId()), guard.snapshot(body.bodyId()).get("defending"));
+                    guard.sleeping(body.bodyId()), guard.onChore(body.bodyId()), guard.snapshot(body.bodyId()).get("defending"));
         }
 
         @Override public void say(String bot, String text) {
@@ -921,7 +925,7 @@ public final class BodyHub implements AutoCloseable {
             if (body == null) return;
             String id = body.bodyId();
             jobs.stop(id, "player_stop");
-            if (guard.sleeping(id) || guard.snapshot(id).get("defending") != null) guard.stop(id, server.getTickCount());
+            if (guard.sleeping(id) || guard.onChore(id) || guard.snapshot(id).get("defending") != null) guard.stop(id, server.getTickCount());
         }
 
         @Override public String job(String bot) {

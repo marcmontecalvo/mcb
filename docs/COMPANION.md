@@ -113,6 +113,10 @@ An escape glides off on wind charges or throws an ender pearl when the body hold
 
 The base is the place named `base`, saved with `remember_place`. Each defence writes `defense`, `defense_step` and `defense_end` events with the reason in words.
 
+## Chores
+
+A bot with no job looks after the farms near it that bots built: it empties a chest that is filling up. [REDSTONE.md](REDSTONE.md#running-one) has the rules.
+
 ## Nights
 
 An idle bot goes to bed at night. One with a job does so only when a person in its world sleeps too, so the night can be skipped. It takes the nearest free bed, else puts down one it carries (a real bed before a straw one) and packs it up in the morning. It does not lie down with a monster near the bed, or outside the overworld. A threat gets it up: it fights, then walks back for the bed it left. `stop` gets it up for the rest of the night. The status reads `sleeping`, and `sleep` and `sleep_end` events give the reason.

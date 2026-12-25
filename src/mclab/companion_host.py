@@ -61,7 +61,15 @@ RETRY_S = (1.0, 30.0)  # session (re)start backoff, doubling
 # standing still is the job (follow), or the night
 QUIET_STAGES = {"waiting", "lost sight", "sleeping"}
 # the mod's guard events
-GUARD_EVENTS = ("defense", "defense_step", "defense_end", "sleep", "sleep_end")
+GUARD_EVENTS = (
+    "defense",
+    "defense_step",
+    "defense_end",
+    "sleep",
+    "sleep_end",
+    "chore",
+    "chore_end",
+)
 # body states the mod brings the body back from (CompanionKeeper's GONE)
 GONE_STATES = frozenset({"dead", "disconnected_or_dead", "spawn_timeout"})
 BOT_NAME = re.compile(r"[A-Za-z0-9_]{3,16}")
@@ -124,6 +132,7 @@ class Host:
         # the guard runs in the mod; its events are relayed from the bridge
         self._defending: str | None = None  # the reason, while the guard defends
         self._sleeping = False  # in bed, or on the way there
+        self._chore = None  # what it does unasked while it has no job
         self._defense_resting: float = 0.0
         # the mod events relayed from the bridge (guard, job steps): per stream, the
         # bridge read and the newest sequence relayed from it
@@ -473,7 +482,9 @@ class Host:
         cannot be told to stop leaves the records as they are, and says so."""
         with self._cond:
             targets = self._open_locked()
-            defending = self._defending is not None or self._sleeping
+            defending = (
+                self._defending is not None or self._sleeping or self._chore is not None
+            )
             # told now: once the mod ends its jobs, the worker may record them first
             running = self._active if self._active in targets else None
             cancelled = [i for i in targets if i != running]
@@ -710,6 +721,8 @@ class Host:
         if self._sleeping:
             paused = f" ({job['intent']} paused)" if job is not None else ""
             return f"Sleeping in a bed until morning{paused}."
+        if self._chore is not None:
+            return f"Looking after the farm: {self._chore}."
         failure = (
             f" Last failure: {value['last_failure']}." if value["last_failure"] else ""
         )
@@ -809,6 +822,12 @@ class Host:
             elif kind == "sleep_end":
                 self._sleeping = False
                 self._told.pop(job_id, None)
+            elif kind == "chore":
+                self._chore = str(data.get("title") or data.get("device"))
+            elif kind == "chore_end":
+                self._chore = None
+        if kind == "chore_end" and data.get("outcome"):
+            self._announce(f"{data.get('title')}: {data['outcome']}")
         if kind == "sleep":
             self._announce("going to bed")
             if job_id is not None:
@@ -866,6 +885,7 @@ class Host:
             self._session = session
             self._defending = None  # a new body starts with no fight
             self._sleeping = False
+            self._chore = None
             self._defense_resting = 0.0
             self._dead = False
             self._cursors = {}

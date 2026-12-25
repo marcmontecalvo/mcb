@@ -364,4 +364,21 @@ class RunDeviceJobTest {
             assertThrows(IllegalArgumentException.class, () -> RunDeviceJob.read("r", wrong, HERE, world, book), wrong.toString());
         }
     }
+
+    @Test
+    void aChestThatIsNotFullEnoughIsLeftAlone() {
+        Standing farm = stands("sugar_cane_farm");
+        chests.put(farm.at("chest"), new TreeMap<>(Map.of("minecraft:sugar_cane", 64 * 19 + 1))); // 20 of 27 slots
+        RunDeviceJob job = run(Map.of("device", "sugar_cane_farm", "do", "empty", "least", 75));
+        assertEquals(JobStatus.DONE, job.status(), job.snapshot().toString());
+        assertEquals("not full yet", job.snapshot().get("detail"));
+        assertEquals(74, job.snapshot().get("full"));
+        assertEquals(Map.of(), bag);
+        job = run(Map.of("device", "sugar_cane_farm", "do", "empty", "least", 74, "into", List.of(STORE.x(), STORE.y(), STORE.z())));
+        assertEquals(JobStatus.DONE, job.status(), job.snapshot().toString());
+        assertEquals(Map.of("minecraft:sugar_cane", 64 * 19 + 1), chests.get(STORE));
+        assertEquals(STORE, book.into(HERE, farm));
+        assertThrows(IllegalArgumentException.class, () -> run(Map.of("device", "sugar_cane_farm", "do", "empty", "least", 101)));
+        assertThrows(IllegalArgumentException.class, () -> run(Map.of("device", "repeater_clock", "do", "on", "least", 10)));
+    }
 }

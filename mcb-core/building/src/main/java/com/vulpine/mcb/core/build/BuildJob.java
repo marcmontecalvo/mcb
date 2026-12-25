@@ -844,7 +844,7 @@ public final class BuildJob implements Job {
 
     /** Something of the clean-up is still to do: temporary blocks to take down, holes to restore, leftovers to store. */
     private boolean cleanupLeft(long tick) {
-        return !crew.board.scaffolds().isEmpty() || crew.restores.open() || crew.fallen.open(tick)
+        return !crew.board.scaffolds().isEmpty() || crew.restores.open() || pulsesLeft(tick) || crew.fallen.open(tick)
             || storeLeftovers(tick) || anyShutIn();
     }
 
@@ -862,6 +862,11 @@ public final class BuildJob implements Job {
     /** The job does not end well yet: blocks are out to let a body out, or a body is still shut in. */
     private boolean holdsTheEnd() {
         return crew.breakOuts.live() || anyShutIn();
+    }
+
+    /** Before the leftovers are stored: what a pulse is given with is one of them. */
+    private boolean pulsesLeft(long tick) {
+        return !abandoned && crew.options.until() == null && crew.pulses.left(tick);
     }
 
     private boolean storeLeftovers(long tick) {
