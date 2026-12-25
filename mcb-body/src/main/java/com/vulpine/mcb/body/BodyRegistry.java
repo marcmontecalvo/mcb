@@ -20,7 +20,7 @@ import java.util.function.Predicate;
  */
 final class BodyRegistry<T> {
     /** More bodies than an arena has pads for a match (8 teams of 8 is the plan limit; the host needs far fewer). */
-    static final int MAX_BODIES = 16;
+    static final int MAX_BODIES = 64;
 
     /** What a spawn does: reuse {@code target} (null: make a new engine), then bind it under the spawn's id. */
     record Decision<T>(T target) {}

@@ -267,7 +267,7 @@ public final class PlanValidator {
         }
         if (cap.perTeam() < 1) problems.add("capacity: per_team=" + cap.perTeam() + " must be at least 1");
         for (Map.Entry<String, Plan.Team> e : plan.teams().entrySet()) {
-            if (e.getValue().pads().size() < cap.perTeam()) {
+            if (e.getValue().pads().size() * PlanLimits.PLAYERS_PER_PAD < cap.perTeam()) {
                 problems.add("capacity: " + e.getKey() + " has " + e.getValue().pads().size() + " pads for per_team=" + cap.perTeam());
             }
         }

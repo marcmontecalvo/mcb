@@ -52,7 +52,7 @@ DEFAULT_WEAPONS = "sword,axe,spear,bow"
 DEFAULT_MOBS = "zombie,skeleton,creeper,pig"
 DEFAULT_BOT = "MCBot"
 _PLAYER = re.compile(r"[A-Za-z0-9_]{1,16}")
-MAX_PLAYERS = 16  # 8v8
+MAX_PLAYERS = 64  # PlanLimits.MAX_PLAYERS in the mod
 WHERE_TTL_S = 10.0  # the arena list is asked of the arena server at most this often
 ONLINE_TIMEOUT_S = 2.0  # a stopped arena server must not hang the wizard
 

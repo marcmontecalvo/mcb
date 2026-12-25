@@ -34,7 +34,7 @@ from mclab.team_view import TeamsView
 log = logging.getLogger(__name__)
 
 ALL = "all"
-MAX_BOTS = 16  # what the mod's body hub holds
+MAX_BOTS = 64  # what the mod's body hub holds
 
 
 def _matching_events(events, after: int, type_set):

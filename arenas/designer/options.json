@@ -46,7 +46,7 @@
     ],
     "per_team": [
       1,
-      12
+      32
     ],
     "mobs": [
       0,
@@ -62,7 +62,7 @@
     "floor": "stone_bricks",
     "wall": "deepslate_bricks",
     "cover": "mixed",
-    "per_team": 2,
+    "per_team": 8,
     "mobs": 6
   }
 }

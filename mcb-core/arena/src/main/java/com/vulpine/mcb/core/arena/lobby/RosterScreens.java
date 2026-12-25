@@ -29,7 +29,7 @@ import java.util.stream.Stream;
 final class RosterScreens {
     private RosterScreens() {}
 
-    private static final int MAX_BOTS = 20, MAX_MOB_LINES = 8, MAX_MOB_BUTTONS = 10, MAX_MOBS_AT_ONCE = 20;
+    private static final int MAX_BOTS = 64, MAX_MOB_LINES = 8, MAX_MOB_BUTTONS = 10, MAX_MOBS_AT_ONCE = 20;
     /** The bot form's id for any team with room. */
     private static final String AUTO = "auto";
     private static final List<Option> MOBS = Stream.of("zombie", "husk", "skeleton", "stray", "spider", "creeper", "iron_golem",

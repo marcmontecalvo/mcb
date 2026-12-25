@@ -361,7 +361,7 @@ public final class ArenaLogic {
         if (active.size() < 2) throw new ArenaFail("not_enough_teams", "a match needs two teams with players");
         for (var entry : assignment.entrySet()) {
             int n = entry.getValue().size();
-            if (n > pads.getOrDefault(entry.getKey(), 0)) throw new ArenaFail("not_enough_pads", entry.getKey());
+            if (n > 0 && pads.getOrDefault(entry.getKey(), 0) == 0) throw new ArenaFail("not_enough_pads", entry.getKey());
             if (n > perTeam) throw new ArenaFail("over_capacity", entry.getKey() + " has " + n + " players, the arena allows " + perTeam);
         }
     }
@@ -370,8 +370,8 @@ public final class ArenaLogic {
     public record Pad(String team, int index) {}
 
     /**
-     * Where a waves match's players start: one pad each, every team's pads in plan order (they all
-     * fight the waves on one side). `pads`: pad count per team in plan order; `capacity`: the most
+     * Where a waves match's players start: every team's pads in plan order (they all fight the
+     * waves on one side), and round again when there are more players than pads. `pads`: pad count per team in plan order; `capacity`: the most
      * players the arena takes.
      */
     public static List<Pad> wavePads(Map<String, Integer> pads, int players, int capacity) {
@@ -380,7 +380,8 @@ public final class ArenaLogic {
         var out = new ArrayList<Pad>();
         for (var entry : pads.entrySet())
             for (int i = 0; i < entry.getValue() && out.size() < players; i++) out.add(new Pad(entry.getKey(), i));
-        if (out.size() < players) throw new ArenaFail("not_enough_pads", players + " players, " + out.size() + " pads");
+        if (out.isEmpty()) throw new ArenaFail("not_enough_pads", "the arena has no start pads");
+        for (int i = 0; out.size() < players; i++) out.add(out.get(i));
         return out;
     }
 

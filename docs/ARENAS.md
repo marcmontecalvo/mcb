@@ -21,6 +21,9 @@ Previews go to `results/` (git-ignored) as PNGs written without Pillow.
 
 ## The arenas
 
+The teams in the table are the bases a map is drawn with. Every map takes up to 8 teams of 32, 64
+players in all: the other teams start on pads in the open (`StartPads`).
+
 | Name | Size (x,y,z) | Capacity | What it is |
 |---|---|---|---|
 | `crash_site` | 89 × 22 × 97 | 2 teams × 4, 12 mobs | PvP: a broken airliner on a round island 83 across under a night sky; the fuselage halves, crater, wings, fin, shacks and giant trees are the cover and high ground |

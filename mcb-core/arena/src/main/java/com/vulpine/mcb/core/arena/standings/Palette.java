@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.arena.standings;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /** The colours and small text helpers the boards and tables share (pure: the mod only draws what these decide). */
@@ -13,9 +14,12 @@ public final class Palette {
             "gray", "dark_gray", "blue", "green", "aqua", "red", "light_purple", "yellow", "white");
     private static final List<String> TEAM_PALETTE = List.of("red", "blue", "green", "yellow", "light_purple", "aqua", "gold", "white");
 
+    /** Team names the game has no chat colour of the same name for, and the chat colour that looks like them. */
+    private static final Map<String, String> LOOKS_LIKE = Map.of("orange", "gold", "purple", "light_purple");
+
     /** A team named for a colour wears it; any other takes the palette's colour for its place in the plan. */
     public static String teamColor(String team, int index) {
-        String lower = team.toLowerCase(Locale.ROOT);
+        String name = team.toLowerCase(Locale.ROOT), lower = LOOKS_LIKE.getOrDefault(name, name);
         return COLORS.contains(lower) ? lower : TEAM_PALETTE.get(Math.floorMod(index, TEAM_PALETTE.size()));
     }
 

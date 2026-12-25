@@ -1,4 +1,4 @@
-"""Draws the red and blue team skins (64x64, wide arms) and pictures of each."""
+"""Draws the eight team skins (64x64, wide arms) and pictures of each."""
 
 import random
 from pathlib import Path
@@ -9,6 +9,12 @@ OUT = Path(__file__).parent
 TEAMS = {
     "red": ((204, 38, 42), (128, 18, 26), (255, 120, 96)),
     "blue": ((38, 92, 214), (18, 46, 128), (110, 200, 255)),
+    "green": ((44, 160, 52), (20, 88, 28), (150, 255, 130)),
+    "yellow": ((250, 214, 40), (176, 138, 12), (255, 250, 170)),
+    "purple": ((140, 50, 190), (78, 22, 112), (226, 150, 255)),
+    "aqua": ((40, 200, 205), (14, 112, 120), (180, 255, 250)),
+    "orange": ((246, 122, 16), (164, 70, 6), (255, 196, 110)),
+    "white": ((232, 234, 238), (160, 166, 176), (255, 255, 255)),
 }
 STEEL, STEEL_D, DARK, BLACK, WHITE = (
     (176, 182, 190),
@@ -17,10 +23,23 @@ STEEL, STEEL_D, DARK, BLACK, WHITE = (
     (22, 24, 30),
     (238, 240, 244),
 )
+# The mark on chest and back, eight wide from row 22 down: every team has its own.
+MARKS = {
+    "red": ("........", "...##...", "..####..", ".##..##.", "##....##", "#......#"),
+    "blue": (".######.", ".######.", "........", ".######.", ".######."),
+    "green": ("...##...", "...##...", ".######.", "...##...", "...##..."),
+    "yellow": ("##....##", ".##..##.", "..####..", ".##..##.", "##....##"),
+    "purple": ("...##...", "..####..", ".######.", "..####..", "...##..."),
+    "aqua": (".##..##.", ".##..##.", ".##..##.", ".##..##.", ".##..##."),
+    "orange": (".######.", ".##..##.", ".##..##.", ".##..##.", ".######."),
+    "white": ("##......", ".##.....", "..####..", ".....##.", "......##"),
+}
 
 
 def draw(team):
     main, deep, glow = TEAMS[team]
+    # white would not show on these two
+    mark = BLACK if team in ("yellow", "white") else WHITE
     im = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
     rnd = random.Random(7)
 
@@ -38,8 +57,8 @@ def draw(team):
     box(0, 0, 8, 8, 8, main)
     rect(16, 0, 8, 8, DARK)
     rect(0, 14, 32, 2, deep)
-    rect(11, 0, 2, 8, WHITE)  # stripe over the top and down the back
-    rect(27, 8, 2, 6, WHITE)
+    rect(11, 0, 2, 8, mark)  # stripe over the top and down the back
+    rect(27, 8, 2, 6, mark)
     rect(9, 10, 6, 5, STEEL)
     rect(9, 11, 6, 2, BLACK)
     rect(10, 11, 1, 2, glow)
@@ -55,13 +74,10 @@ def draw(team):
     rect(16, 30, 24, 2, DARK)
     rect(23, 29, 2, 1, STEEL)
     for x0 in (20, 32):  # front and back
-        if team == "red":  # a chevron
-            for i in range(4):
-                rect(x0 + i, 26 - i, 1, 2, WHITE)
-                rect(x0 + 7 - i, 26 - i, 1, 2, WHITE)
-        else:  # two bars
-            rect(x0 + 1, 22, 6, 2, WHITE)
-            rect(x0 + 1, 25, 6, 2, WHITE)
+        for y, row in enumerate(MARKS[team]):
+            for x, cell in enumerate(row):
+                if cell == "#":
+                    rect(x0 + x, 22 + y, 1, 1, mark)
 
     for x, y in ((40, 16), (32, 48)):
         box(x, y, 4, 12, 4, main)

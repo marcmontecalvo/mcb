@@ -69,10 +69,11 @@ final class CustomArena {
     }
 
     private Plan build() {
-        int rows = spec.perTeam() <= 6 ? spec.perTeam() : (spec.perTeam() + 1) / 2;
-        int cols = spec.perTeam() <= 6 ? 1 : 2;
+        // as many as fit in two columns at the wall; StartPads finds the rest around them
+        int most = (zHi - front - 2) / 2 + 1, drawn = Math.min(spec.perTeam(), 2 * Math.min(6, most));
+        int rows = drawn <= Math.min(6, most) ? drawn : (drawn + 1) / 2;
+        int cols = drawn == rows ? 1 : 2;
         int lo = front + 2 + (rows - 1), hi = zHi - (rows - 1);
-        if (lo > hi) throw new IllegalArgumentException("depth is too small for that many pads per team");
         int middle = Math.min(Math.max(sz / 2, lo), hi);
         Map<String, Plan.Team> teams = new LinkedHashMap<>();
         teams.put("red", team(xLo + 2, 1, rows, cols, middle));

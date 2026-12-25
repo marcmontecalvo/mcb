@@ -4,6 +4,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.arena.plan.PlanLimits;
+import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 class PaletteTest {
@@ -12,6 +15,20 @@ class PaletteTest {
         assertEquals("red", Palette.teamColor("red", 1));
         assertEquals("blue", Palette.teamColor("blue", 0));
         assertEquals("light_purple", Palette.teamColor("Light_Purple", 5), "case does not matter");
+    }
+
+    @Test
+    void everyArenaTeamWearsItsOwnColourWhereverItSits() {
+        var want = Map.of("red", "red", "blue", "blue", "green", "green", "yellow", "yellow", "purple", "light_purple",
+                "aqua", "aqua", "orange", "gold", "white", "white");
+        assertEquals(want.keySet(), Set.copyOf(PlanLimits.TEAM_NAMES));
+        for (String team : PlanLimits.TEAM_NAMES) {
+            for (int place = 0; place < PlanLimits.MAX_TEAMS; place++) {
+                assertEquals(want.get(team), Palette.teamColor(team, place), team + " in place " + place);
+                assertEquals(want.get(team), Palette.nameTag(team, place).badgeColor());
+            }
+        }
+        assertEquals(PlanLimits.TEAM_NAMES.size(), Set.copyOf(want.values()).size(), "no two teams share a colour");
     }
 
     @Test

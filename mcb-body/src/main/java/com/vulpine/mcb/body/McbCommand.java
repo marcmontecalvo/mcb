@@ -25,7 +25,7 @@ import java.util.concurrent.CompletableFuture;
  * service checks authority before acting on anything but stop's cancel.
  */
 public final class McbCommand {
-    private static final List<String> TEAMS = List.of("red", "blue", "green", "yellow");
+    private static final List<String> TEAMS = com.vulpine.mcb.core.arena.plan.PlanLimits.TEAM_NAMES;
     private static final List<String> MAPS = List.of("crossroads", "duel", "hall", "crash_site", "lagoon", "vault");
     private static final List<String> MODES = List.of("teams", "waves", "race");
     private static final List<String> TOGGLES = List.of("on", "off");

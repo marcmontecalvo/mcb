@@ -238,7 +238,7 @@ export function optionalLabel(
   return opt.values.includes(String(siblingValue ?? "")) ? opt.label : null;
 }
 const PLAYER = /^[A-Za-z0-9_]{1,16}$/;
-export const MAX_PLAYERS = 16; // mclab.play_runs.MAX_PLAYERS
+export const MAX_PLAYERS = 64; // mclab.play_runs.MAX_PLAYERS
 export const BOT = "MCBot"; // mclab.companion_names.DEFAULT_NAME
 
 /** The bots the operator renamed on the arena server, id -> name (the others keep
