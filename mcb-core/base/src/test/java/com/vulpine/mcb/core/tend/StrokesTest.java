@@ -89,6 +89,20 @@ class StrokesTest {
         assertEquals(Set.of(), new Strokes(plan).with(new Cell(9, 9, 9)));
     }
 
+    /** Slime stands where an observer belongs that should have gone along. */
+    @Test
+    void whatIsNotThereToGoAlongIsMissed() {
+        column(plan, piston("sticky_piston", true), HEAD, SLIME, AIR);
+        plan.put(new Cell(1, 2, 0), SLIME);
+        plan.put(new Cell(1, 1, 0), "minecraft:observer[facing=east,powered=false]");
+        column(world, piston("sticky_piston", false), SLIME, AIR, AIR);
+        world.put(new Cell(1, 1, 0), SLIME);
+        world.put(new Cell(1, 2, 0), AIR);
+        assertEquals(List.of(), moved());
+        world.put(new Cell(1, 0, 0), "minecraft:observer[facing=east,powered=false]");
+        assertEquals(List.of(1, 2), moved());
+    }
+
     @Test
     void aPlainPistonTakesNothingBack() {
         column(plan, piston("piston", true), HEAD, SLIME, AIR);

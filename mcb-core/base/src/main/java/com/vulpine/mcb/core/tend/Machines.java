@@ -8,6 +8,7 @@ import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -25,14 +26,16 @@ public final class Machines {
         "target", "iron_door", "iron_trapdoor", "tripwire_hook", "lectern");
     /** What gives power by itself as soon as it stands. */
     private static final Set<String> POWER = Set.of("redstone_torch", "redstone_wall_torch", "redstone_block");
-    /** A piston pushes no more blocks than these. */
-    private static final int PUSHES = 12;
 
     private static final class Machine {
-        /** The cells the power waits for, and the power itself, which observers wait for too. */
-        final List<Cell> rest = new ArrayList<>(), power = new ArrayList<>();
+        /** What goes in first, with all that the pistons move but the observers among it. */
+        final Set<Cell> rest = new LinkedHashSet<>();
+        /** The observers that pistons move: the cell of one that is not in would be taken once the piston has moved. */
+        final Set<Cell> carried = new LinkedHashSet<>();
+        /** The power, which waits for both; the other observers wait for all three. */
+        final Set<Cell> power = new LinkedHashSet<>();
         /** One of them is still to be placed. */
-        boolean restLeft, powerLeft;
+        boolean restLeft, carriedLeft, powerLeft;
     }
 
     private final List<Machine> machines = new ArrayList<>();
@@ -41,16 +44,20 @@ public final class Machines {
 
     public Machines(Map<Cell, String> plan, Latches latches) {
         this.latches = latches;
+        Strokes strokes = new Strokes(plan);
         for (List<Cell> group : of(plan)) {
             Machine machine = new Machine();
             for (Cell cell : group) {
                 String state = plan.get(cell), name = bare(state);
                 if (POWER.contains(name)) machine.power.add(cell);
                 else if (!name.equals("observer")) machine.rest.add(cell);
-                if (name.endsWith("piston")) machine.rest.addAll(pushed(plan, cell, state));
+                if (name.endsWith("piston")) machine.rest.addAll(strokes.carried(cell));
             }
             List<Cell> watching = group.stream().filter(c -> bare(plan.get(c)).equals("observer")).toList();
             if (machine.power.isEmpty() && watching.isEmpty()) continue;
+            machine.rest.removeAll(machine.power);
+            machine.rest.stream().filter(c -> bare(plan.get(c)).equals("observer")).forEach(machine.carried::add);
+            machine.rest.removeAll(machine.carried);
             List<Cell> power = List.copyOf(machine.power);
             // what rests on the power itself, or on an observer, can only come after that
             Predicate<Cell> after = c -> {
@@ -59,6 +66,7 @@ public final class Machines {
             };
             machine.rest.removeIf(after);
             machine.power.removeIf(after);
+            machine.carried.removeIf(after);
             machines.add(machine);
             power.forEach(c -> sources.put(c, machine));
             watching.forEach(c -> observers.put(c, machine));
@@ -100,19 +108,6 @@ public final class Machines {
         return group;
     }
 
-    /** The blocks in front of a piston, up to the first gap. */
-    private static List<Cell> pushed(Map<Cell, String> plan, Cell piston, String state) {
-        List<Cell> out = new ArrayList<>();
-        int[] way = way(BlockState.property(state, "facing"));
-        for (int i = 1; way != null && i <= PUSHES; i++) {
-            Cell cell = piston.offset(way[0] * i, way[1] * i, way[2] * i);
-            String there = plan.get(cell);
-            if (there == null || BlockState.isAir(there)) break;
-            if (!bare(there).equals("piston_head") && !part(there)) out.add(cell);
-        }
-        return out;
-    }
-
     static int[] way(String facing) {
         return switch (String.valueOf(facing)) {
             case "up" -> new int[] {0, 1, 0};
@@ -142,6 +137,7 @@ public final class Machines {
         for (Machine machine : machines) {
             // a latch may be waiting for the power itself
             machine.restLeft = machine.rest.stream().anyMatch(c -> toPlace.test(c) && !latches.early(c));
+            machine.carriedLeft = machine.carried.stream().anyMatch(toPlace);
             machine.powerLeft = machine.power.stream().anyMatch(toPlace);
         }
     }
@@ -149,9 +145,9 @@ public final class Machines {
     /** What belongs there would set off a machine that is not complete. */
     public boolean early(Cell cell) {
         Machine powered = sources.get(cell);
-        if (powered != null) return powered.restLeft;
+        if (powered != null) return powered.restLeft || powered.carriedLeft;
         Machine watched = observers.get(cell);
-        return watched != null && (watched.restLeft || watched.powerLeft);
+        return watched != null && (watched.restLeft || !watched.carried.contains(cell) && (watched.carriedLeft || watched.powerLeft));
     }
 
     /** The block a part stands or hangs on; null for one that needs none. */

@@ -87,6 +87,31 @@ class MachinesTest {
         assertFalse(look().early(observer), "the torch hangs on it");
     }
 
+    /** The wall that slides in the base: its observers found slime in their cells (December 25). */
+    @Test
+    void anObserverThatAPistonTakesAlongComesBeforeThePower() {
+        plan.clear();
+        toPlace.clear();
+        Cell piston = new Cell(0, 64, 0), slime = new Cell(0, 64, 2), below = new Cell(0, 63, 2), carried = new Cell(0, 63, 1), carpet = new Cell(0, 63, 3),
+            torch = new Cell(1, 64, 0), other = new Cell(2, 64, 0);
+        plan.put(piston, "minecraft:sticky_piston[extended=true,facing=south]");
+        plan.put(new Cell(0, 64, 1), "minecraft:piston_head[facing=south,short=false,type=sticky]");
+        plan.put(slime, "minecraft:slime_block");
+        plan.put(below, "minecraft:slime_block");
+        plan.put(carpet, "minecraft:white_carpet");
+        plan.put(carried, "minecraft:observer[facing=down,powered=false]");
+        plan.put(torch, "minecraft:redstone_torch[lit=true]");
+        plan.put(other, "minecraft:observer[facing=up,powered=false]");
+        toPlace.addAll(List.of(carpet, carried, torch, other));
+        assertTrue(look().early(torch) && look().early(carried) && look().early(other), "the carpet goes along");
+        toPlace.remove(carpet);
+        assertFalse(look().early(carried));
+        assertTrue(look().early(torch) && look().early(other));
+        toPlace.remove(carried);
+        assertFalse(look().early(torch));
+        assertTrue(look().early(other));
+    }
+
     @Test
     void aLatchThatWaitsForItsLockHoldsNoPowerBack() {
         plan.clear();

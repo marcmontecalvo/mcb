@@ -25,7 +25,7 @@ public final class Strokes {
     private static final String HEAD = "minecraft:piston_head";
 
     /** {@code way} is where the blocks go, starting with the one in {@code first}. */
-    private record Stroke(Cell piston, String drawn, Cell first, int[] way, Set<Cell> cells) {
+    private record Stroke(Cell piston, String drawn, Cell first, int[] way, Set<Cell> carried, Set<Cell> cells) {
     }
 
     private final Map<Cell, String> plan;
@@ -48,10 +48,16 @@ public final class Strokes {
             Set<Cell> cells = new LinkedHashSet<>(may);
             may.forEach(c -> cells.add(go(c, way)));
             cells.remove(cell);
-            Stroke stroke = new Stroke(cell, state, first, way, cells);
+            Stroke stroke = new Stroke(cell, state, first, way, may, cells);
             at.computeIfAbsent(cell, c -> new java.util.ArrayList<>()).add(stroke);
             cells.forEach(c -> at.computeIfAbsent(c, x -> new java.util.ArrayList<>()).add(stroke));
         });
+    }
+
+    /** The cells, as drawn, whose blocks the piston takes along when it goes in, or out if it is drawn in. */
+    Set<Cell> carried(Cell piston) {
+        for (Stroke stroke : at.getOrDefault(piston, List.of())) if (stroke.piston.equals(piston)) return stroke.carried;
+        return Set.of();
     }
 
     /** The cells that may be right or wrong now that {@code cell} has changed. */
@@ -85,6 +91,8 @@ public final class Strokes {
             String there = nameNow(c, world);
             if (!come.contains(c) && !BlockState.isAir(there) && !there.equals(HEAD)) return false;
         }
+        // something belongs where one of them has gone, and has not gone with them
+        for (Cell c : come) if (!gone.contains(c) && solid(c)) return false;
         return come.contains(cell) || gone.contains(cell);
     }
 
