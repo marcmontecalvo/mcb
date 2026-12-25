@@ -23,7 +23,7 @@ import net.minecraft.server.level.ServerPlayer;
 
 /**
  * The skin a bot wears in a match: its team's, for the teams that have one. A client shows another player's skin only
- * when Mojang signed it, so the two pictures ({@code mcb-body/skins}) were signed once and {@code team-skins.json} holds
+ * when Mojang signed it, so the pictures ({@code mcb-body/skins}) were signed once and {@code team-skins.json} holds
  * what came back. A person keeps their own skin.
  */
 public final class TeamSkins {
