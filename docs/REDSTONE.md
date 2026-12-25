@@ -15,6 +15,10 @@ it should. They do not invent circuits (DECISIONS "Redstone is tested in the rea
 | `sorting_system` | Three items (`first`, `second`, `third`) each into their own chest, everything else into the last | yes | creative and survival, December 24 |
 | `sugar_cane_farm` | Cuts its cane when it is grown and stores it in a chest | yes | survival, December 24 |
 | `kelp_farm` | Cuts its kelp when it is grown; it floats up and runs into a chest | yes | survival, December 24 |
+| `smelter` | Smelts what is in one chest with the coal of another, into a third | yes | creative and survival, December 25 |
+| `combination_lock` | An iron door that opens when levers one and three are on and two and four off | yes | creative and survival, December 25 |
+| `push_button_door` | A doorway two by two; each press of either button shuts or opens it, and it stays so | yes | creative and survival, December 25 |
+| `item_elevator` | While its lever is on, brings what is in the chest below into the one on top | yes | creative and survival, December 25 |
 
 ## A drawing
 
@@ -27,7 +31,8 @@ One file per device, `mcb-core/redstone/src/main/resources/mcb/devices/<id>.json
 - `with`: the items it can be made for, and those it is drawn with; the drawing writes `$name` for them. Each has to stack to 64, since a
   sorter counts on how full its hopper is.
 - `controls`: how it is run once it stands: its `switches` (any one of them does it), its `input`, its `outputs`, and `words` for on and off that
-  fit it better (a door is `open`ed).
+  fit it better (a door is `open`ed). `code` names the levers that are on when it is on, with the others off. `shows` names the part and property
+  that tell whether it is on when the switch does not (a button that toggles). `fuel` is where what burns as long as coal is loaded.
 - `trial`: the steps that show it works. A step uses a switch (`use`), fills a chest (`put`) or only watches, for so many `ticks`, and says what it expects of
   the parts: that a value `stays` (after `settle` ticks), `ends` as something, `turns` so many times and at what beat (`every`), or
   that an item `drops` near a part, or that a chest `holds` exactly these items at the end (`holds_least`: these at least).
@@ -88,8 +93,8 @@ All bots share the book. A device that something else was built over is taken ou
 
 | `do` | What the bot does |
 |---|---|
-| `on`, `off` | Uses the lever, unless it stands that way already, and looks whether it moved. A button is only pressed: `off` is refused |
-| `load` | Puts what it carries into the input, except food and what does not stack (tools, armor, buckets); a dispenser gets what it is made for. `items` says otherwise |
+| `on`, `off` | Sets a lock's levers to its code, or all off. Else uses the lever or button, unless it stands that way already, and looks whether that changed it. Where nothing shows that a button left it on, `off` is refused |
+| `load` | Puts what it carries into the input, except food and what does not stack (tools, armor, buckets); a dispenser gets what it is made for, and a smelter's coal goes to the fuel. `items` says otherwise |
 | `empty` | Takes everything, or only `items`, out of the output chests. With `into` it carries that there, in as many trips as it takes. Without, it stops when its bag is full and says what is left |
 
 A creative bot loads what it carries as well: it takes nothing out of the creative inventory for this. Bots run a device when they are asked to; none goes

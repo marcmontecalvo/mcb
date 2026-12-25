@@ -78,7 +78,7 @@ What the live dome left open:
 - **A machine that goes off while it is built.** Pouring the top of the first kelp farm made its observers fire, and the pistons took water out
   again. The drawing avoids it; a schematic's may not.
 
-Bots build devices from tested drawings and try them ([REDSTONE.md](REDSTONE.md)): a clock, a dispenser, two doors, an item sorter, a sorting system, a sugar cane and a kelp farm so far,
+Bots build devices from tested drawings and try them ([REDSTONE.md](REDSTONE.md)): a clock, a dispenser, two doors, an item sorter, a sorting system, a sugar cane and a kelp farm, a smelter, a combination lock, a push-button door and an item elevator so far,
 in creative and in survival. The GameTest harness [#112](https://github.com/marcmontecalvo/mcb/issues/112) is done. In order:
 
 - more farms: kelp first [#115](https://github.com/marcmontecalvo/mcb/issues/115);

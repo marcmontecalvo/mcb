@@ -1,0 +1,32 @@
+{
+  "title": "Combination lock",
+  "about": "The door opens when the first and the third lever are on and the other two off. Whatever is wrong lights the dust behind the wall: a lever that has to be off does so itself, one that has to be on puts out a torch that does. The torch by the door burns only while that dust is dark, and it opens the door.",
+  "key": {
+    "#": "minecraft:smooth_stone",
+    "L": "minecraft:lever[face=wall,facing=north,powered=false]",
+    "s": "minecraft:redstone_wall_torch[facing=south,lit=true]",
+    "n": "minecraft:redstone_wall_torch[facing=north,lit=false]",
+    "*": "minecraft:redstone_wire",
+    "D": "minecraft:iron_door[facing=south,half=lower,hinge=left,open=false,powered=false]",
+    "d": "minecraft:iron_door[facing=south,half=upper,hinge=left,open=false,powered=false]"
+  },
+  "layers": [
+    ["########", "########", "########", "########"],
+    ["........", "######..", "######D#", "######.."],
+    ["LLLL....", "######..", "s*s*#nd#", "*****#.."],
+    ["........", "........", ".....###", "........"]
+  ],
+  "parts": {"lever_1": [0, 2, 0], "lever_2": [1, 2, 0], "lever_3": [2, 2, 0], "lever_4": [3, 2, 0], "door": [6, 1, 2], "north_step": [6, 1, 1], "south_step": [6, 1, 3]},
+  "controls": {"switches": ["lever_1", "lever_2", "lever_3", "lever_4"], "code": ["lever_1", "lever_3"], "words": {"open": "on", "shut": "off"}},
+  "trial": [
+    {"say": "with all levers off it is shut", "ticks": 40, "expect": [{"part": "door", "shows": "open", "stays": "false"}]},
+    {"say": "one right lever is not enough", "use": "lever_1", "ticks": 40, "expect": [{"part": "door", "shows": "open", "stays": "false"}]},
+    {"say": "with both it opens", "use": "lever_3", "settle": 10, "ticks": 40, "expect": [{"part": "door", "shows": "open", "stays": "true"}]},
+    {"say": "a wrong one shuts it", "use": "lever_2", "settle": 10, "ticks": 40, "expect": [{"part": "door", "shows": "open", "stays": "false"}]},
+    {"say": "without that it opens again", "use": "lever_2", "settle": 10, "ticks": 40, "expect": [{"part": "door", "shows": "open", "stays": "true"}]},
+    {"say": "the other wrong one shuts it, too", "use": "lever_4", "settle": 10, "ticks": 40, "expect": [{"part": "door", "shows": "open", "stays": "false"}]},
+    {"say": "and back", "use": "lever_4", "settle": 10, "ticks": 40, "expect": [{"part": "door", "shows": "open", "stays": "true"}]},
+    {"say": "the first off, it is shut", "use": "lever_1", "settle": 10, "ticks": 40, "expect": [{"part": "door", "shows": "open", "stays": "false"}]},
+    {"say": "and stays so with all off", "use": "lever_3", "ticks": 40, "expect": [{"part": "door", "shows": "open", "stays": "false"}]}
+  ]
+}

@@ -94,6 +94,8 @@ class DevicesTest {
         assertEquals(List.of("on", "load"), Devices.get("button_dispenser").controls().does());
         assertEquals(List.of("load", "empty"), Devices.get("item_sorter").controls().does());
         assertEquals(List.of("empty"), Devices.get("kelp_farm").controls().does());
+        assertEquals(List.of("on", "off", "open", "shut"), Devices.get("push_button_door").controls().does()); // its bulb tells how it stands
+        assertEquals(List.of("on", "off", "open", "shut"), Devices.get("combination_lock").controls().does());
     }
 
     @Test

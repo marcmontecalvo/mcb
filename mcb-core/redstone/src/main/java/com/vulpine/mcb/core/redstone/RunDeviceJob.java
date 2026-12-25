@@ -39,6 +39,9 @@ public final class RunDeviceJob implements Job {
     /** A full inventory of what stacks to 64. */
     private static final int MOST = 2_304;
 
+    /** How long coal burns: what burns as long goes to the fuel, and a log, say, is smelted. */
+    private static final int COAL = 1_600;
+
     /** One thing to do at one block. */
     private record Turn(Cell cell, Function<Body, Action> act, Then then) {}
 
@@ -58,6 +61,10 @@ public final class RunDeviceJob implements Job {
     private final Map<String, Integer> moved = new TreeMap<>(), left = new TreeMap<>();
 
     private boolean suspended, used;
+    /** The switch that was used last, until it was seen what that did. */
+    private String clicked;
+    /** Loading: what still goes into which part; null before anybody looked what is carried. */
+    private TreeMap<String, Map<String, Integer>> loads;
     private Turn turn;
     private WalkThenAct task;
     private int failures;
@@ -117,6 +124,7 @@ public final class RunDeviceJob implements Job {
             suspended = false;
             load.clear(); // it went with that body
             full = false;
+            loads = null;
         }
     }
 
@@ -181,64 +189,88 @@ public final class RunDeviceJob implements Job {
     // --- the switch
 
     private Turn flip(Body body) {
-        List<Cell> switches = device.device().controls().switches().stream()
-                .sorted(Comparator.comparingDouble(part -> body.pose().distanceTo(device.at(part))))
-                .map(device::at).toList();
-        Cell cell = switches.get(failures % switches.size());
-        if (gone(cell)) return null;
-        if (is(cell)) {
-            end(JobStatus.DONE, "", device.device().title() + " at " + device.origin().text() + (used ? " is " : " was ") + word + (used ? "" : " already"));
-            return null;
-        }
-        if (used) {
-            used = false;
-            failed("does_not_switch", "the switch at " + cell.text() + " did not move");
+        Device.Controls controls = device.device().controls();
+        if (controls.shows() != null && gone(device.at(controls.shows().part()))) return null;
+        if (clicked != null) {
+            if (!right(clicked)) failed("does_not_switch", "the switch at " + device.at(clicked).text() + " changed nothing");
+            clicked = null;
             if (status.terminal()) return null;
         }
+        // with a code each lever has its own place; else any one of them does it
+        boolean settled = controls.code().isEmpty() && controls.switches().stream().anyMatch(this::right);
+        List<String> wrong = controls.switches().stream().filter(part -> !settled && !right(part))
+                .sorted(Comparator.comparingDouble(part -> body.pose().distanceTo(device.at(part)))).toList();
+        if (wrong.isEmpty()) {
+            end(JobStatus.DONE, "", device.device().title() + " at " + device.origin().text() + (used ? " is " + word : " was " + word + " already"));
+            return null;
+        }
+        String part = wrong.get(failures % wrong.size());
+        Cell cell = device.at(part);
+        if (gone(cell)) return null;
         // from afar there is no telling how it stands: look again before the hand moves
         return new Turn(cell, b -> {
-            if (is(cell)) {
+            if (right(part)) {
                 ActionHandle nothing = new ActionHandle();
                 nothing.done("");
                 return nothing;
             }
             used = true;
+            clicked = part;
             return b.useBlock(cell, null);
         }, (done, why) -> done);
     }
 
-    /** The switch stands as it is asked for. */
-    private boolean is(Cell cell) {
-        String now = world.state(cell);
-        return now != null && String.valueOf(does.equals(ON)).equals(BlockState.property(now, "powered"));
+    /** The switch stands as it has to for what is asked. */
+    private boolean right(String part) {
+        Device.Controls controls = device.device().controls();
+        boolean on = does.equals(ON) && (controls.code().isEmpty() || controls.code().contains(part));
+        Device.Controls.Shows shows = controls.shows() != null ? controls.shows() : new Device.Controls.Shows(part, "powered");
+        String now = world.state(device.at(shows.part()));
+        return now != null && String.valueOf(on).equals(BlockState.property(now, shows.property()));
     }
 
     // --- the input
 
     private Turn fill(Body body) {
-        String input = device.device().controls().input();
-        Cell cell = device.at(input);
+        if (loads == null && !plan(body)) return null;
+        if (loads.isEmpty()) {
+            if (moved.isEmpty()) fail("container_full", "it is full");
+            else end(JobStatus.DONE, "", "put in " + listed(moved) + (left.isEmpty() ? "" : ", it is full"));
+            return null;
+        }
+        String part = loads.firstEntry().getKey();
+        Map<String, Integer> asked = loads.firstEntry().getValue();
+        Cell cell = device.at(part);
         if (gone(cell)) return null;
+        return moving(cell, Body.ContainerOp.DEPOSIT, asked, (done, why) -> {
+            Map<String, Integer> put = less(before, counts()), rest = less(ItemKey.byId(asked), put);
+            add(moved, put);
+            asked.clear();
+            asked.putAll(rest);
+            if (!done && !why.equals("container_full")) return false;
+            add(left, rest);
+            loads.remove(part);
+            return true;
+        });
+    }
+
+    /** Decides what goes where; false when the body carries nothing of it, which ends the job. */
+    private boolean plan(Body body) {
+        Device.Controls controls = device.device().controls();
         Map<String, Integer> asked = new TreeMap<>();
         if (items != null) asked.putAll(items);
-        else if (device.device().holds().containsKey(input)) device.device().holds().get(input).forEach(slot -> asked.put(slot.key(), MOST));
+        else if (device.device().holds().containsKey(controls.input())) device.device().holds().get(controls.input()).forEach(slot -> asked.put(slot.key(), MOST));
         String none = asked.isEmpty() ? "nothing but my tools and food" : "no " + String.join(", ", asked.keySet());
         if (asked.isEmpty()) body.inventory().counts().keySet().stream().filter(RunDeviceJob::spare).forEach(item -> asked.put(item, MOST));
         Inventory bag = body.inventory().keyed(asked.keySet());
-        asked.replaceAll((item, n) -> Math.min(n, bag.count(item)));
-        asked.values().removeIf(n -> n == 0);
-        if (asked.isEmpty()) {
-            fail("not_carried", "I carry " + none);
-            return null;
-        }
-        return moving(cell, Body.ContainerOp.DEPOSIT, asked, (done, why) -> {
-            add(moved, less(before, counts()));
-            if (!done && !why.equals("container_full")) return false;
-            add(left, less(ItemKey.byId(asked), moved));
-            if (!moved.isEmpty()) end(JobStatus.DONE, "", "put in " + listed(moved) + (done ? "" : ", it is full"));
-            else if (!done) fail(why, "it is full");
-            return !moved.isEmpty() || !done;
+        loads = new TreeMap<>();
+        asked.forEach((item, n) -> {
+            int take = Math.min(n, bag.count(item));
+            String to = controls.fuel() != null && GamePack.vanilla().items().fuelTicks(item) >= COAL ? controls.fuel() : controls.input();
+            if (take > 0) loads.computeIfAbsent(to, part -> new TreeMap<>()).put(item, take);
         });
+        if (loads.isEmpty()) fail("not_carried", "I carry " + none);
+        return !loads.isEmpty();
     }
 
     /** Not what a body needs for itself: tools, armor and buckets do not stack, and food is eaten. */
