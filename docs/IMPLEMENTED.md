@@ -1962,10 +1962,10 @@ elsewhere with 1,471 and took those there afterwards. Before, both would have ke
 
 ## Bots tell what a schematic's machines are for, and whether they do it (December 25, #111)
 
-- **Read from the blocks.** In the real game's test server all 16 of our devices are told right without their names, turned and mirrored too. In the giant base bots see six storage halls (the largest
+- **Read from the blocks.** All 16 of our devices are told right without their names, turned and mirrored too. In the giant base bots see six storage halls (the largest
   sorts 118 items), a smelter with 88 furnaces and the machine that makes its fuel, farms, lights and doors; in the tower two hidden doors. What fits nothing they know is `unknown`: in the base four machines, in the tower three.
-- **Tried in GameTests.** All 16 devices work, and twelve machines with one part missing are found out, each with what is wrong. Of the giant base, pieces of a storage hall, the fuel maker, two farms and lights
-  work, and of the tower both hidden doors.
+- **Tried in GameTests.** All 16 devices work, and twelve machines with one part missing are found out, each with what is wrong. Of the giant base, pieces of a storage hall, the fuel maker, the flower farm and lights
+  work, and of the tower both hidden doors. The sea pickle farm works once it has a first pickle and its coral in place, which the drawing lacks; the moss farm lacks its moss and was not seen running.
 - **Tried by bots** on their own server, in creative: doors, lights, the smelter and the flower farm (`20261225T222902157546Z`), three lanes of the storage hall (`20261225T223849128192Z`) and a whole fuel maker of 4,814 blocks, which ran until its hopper was full again (`20261225T224420069489Z`).
 - **A broken one found.** The first copy of the fuel maker did not stop. Its edge was cut open, and water had washed out a repeater.
 - **Not tried by a bot:** machines in a survival world, and a whole base; of a hall only three lanes are tried. Machines for shulker boxes are not known.
