@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.creative;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.item.CellData;
@@ -460,6 +461,43 @@ class CreativeBuildJobTest {
         world.set(LATCH, "minecraft:repeater[delay=1,facing=east,locked=true,powered=" + !on + "]");
         world.set(LOCK, "minecraft:repeater[delay=1,facing=south,locked=false,powered=true]");
         latched(on);
+    }
+
+    /** Two copper bulbs, one drawn lit; as in the game each turns with every pulse. */
+    private void bulbs(Cell... stone) {
+        String bulb = "minecraft:waxed_copper_bulb[lit=%s,powered=%s]";
+        Cell lit = new Cell(4, 1, 4), dark = new Cell(8, 1, 4);
+        targets.put(lit, bulb.formatted(true, false));
+        targets.put(dark, bulb.formatted(false, false));
+        for (Cell cell : stone) targets.put(cell, STONE);
+        body("Ada", HOME);
+        start();
+        int[] pulses = {0};
+        world.listen((cell, before, after) -> {
+            boolean on = "minecraft:redstone_block".equals(after), off = "minecraft:redstone_block".equals(before);
+            for (Cell c : List.of(lit, dark)) {
+                if (!on && !off || c.distanceSquared(cell) != 1) continue;
+                boolean was = "true".equals(com.vulpine.mcb.core.world.BlockState.property(world.state(c), "lit"));
+                if (on) pulses[0]++;
+                world.set(c, bulb.formatted(on != was, on));
+            }
+        });
+        run(800);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(stone.length == 0 ? 1 : 0, pulses[0]);
+        assertEquals(stone.length == 0, "true".equals(com.vulpine.mcb.core.world.BlockState.property(world.state(lit), "lit")));
+        assertFalse("true".equals(com.vulpine.mcb.core.world.BlockState.property(world.state(dark), "lit")));
+        for (Cell cell : Box.of(new Cell(2, 1, 2), new Cell(10, 4, 6))) assertFalse("minecraft:redstone_block".equals(world.state(cell)), cell.text());
+    }
+
+    @Test
+    void aBulbThatIsDrawnLitGetsAPulse() {
+        bulbs();
+    }
+
+    @Test
+    void oneThatNothingFitsBesideStaysDark() {
+        bulbs(new Cell(3, 1, 4), new Cell(5, 1, 4), new Cell(4, 1, 3), new Cell(4, 1, 5), new Cell(4, 2, 4));
     }
 
     /** With nothing to give the lock its power it is not waited for forever. */

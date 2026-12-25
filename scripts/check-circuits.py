@@ -1,9 +1,10 @@
 # ruff: noqa: E501
 """Live check: does the redstone of a finished build do what its drawing recorded?
 
-    MCLAB_INSTANCE=<name> uv run --locked python scripts/check-circuits.py --build <file.build.json> --origin X Y Z [--at X Y Z] [--ticks 100]
+    MCLAB_INSTANCE=<name> uv run --locked python scripts/check-circuits.py --build <file.build.json> --origin X Y Z [--at X Y Z] [--ticks 100] [--use] [--bots 4]
 
-A bot stands by the build while a ``check_circuits`` job watches it (docs/REDSTONE.md). Nothing is changed. Prints how many
+A bot stands by the build while a ``check_circuits`` job watches it (docs/REDSTONE.md). Without ``--use`` nothing is
+changed; with it bots use the levers and buttons, and put the levers back. Prints how many
 machines rest as drawn, run, differ or were not loaded, and what differs; the whole answer is in ``circuits.json`` of the run folder.
 """
 
@@ -40,30 +41,47 @@ def main() -> int:
         help="where the bot stands: open ground (default: 3 west of the origin)",
     )
     parser.add_argument("--ticks", type=int, default=100)
+    parser.add_argument(
+        "--use",
+        action="store_true",
+        help="then use every lever and button of a machine and see what reacts",
+    )
+    parser.add_argument("--bots", type=int, default=1)
     args = parser.parse_args()
     plan = json.loads(args.build.read_text("utf-8"))
     folder = results_folder()
     folder.mkdir(parents=True, exist_ok=True)
     x, y, z = args.origin
-    bot = live_build().Bot(
-        folder, f"C_{uuid.uuid4().hex[:6]}", args.at or [x - 3, y, z]
-    )
-    bot.enter(first=True)
+    name = uuid.uuid4().hex[:6]
+    live = live_build()
+    crew = [
+        live.Bot(
+            folder,
+            f"C{i}_{name}",
+            [(args.at or [x - 3, y, z])[0] - i, *(args.at or [x - 3, y, z])[1:]],
+        )
+        for i in range(args.bots)
+    ]
+    for one in crew:
+        one.enter(first=True)
+    bot = crew[0]
     try:
         job = f"circuits-{uuid.uuid4().hex[:8]}"
         jobs_client.start_job(
             bot.bridge,
             job,
             "check_circuits",
-            [bot.bridge.body_id],
+            [one.bridge.body_id for one in crew],
             timeout=120,
             template=plan,
             origin=args.origin,
             ticks=args.ticks,
+            use=args.use,
         )
-        deadline = time.monotonic() + 120 + args.ticks / 10
+        deadline = time.monotonic() + 120 + args.ticks / 10 + 3_000 * args.use
         while time.monotonic() < deadline:
-            bot.beat()
+            for one in crew:
+                one.beat()
             snap = jobs_client.job_snapshot(bot.bridge, job)
             if snap["status"] not in ("RUNNING", "PARKED"):
                 break
@@ -72,7 +90,8 @@ def main() -> int:
             jobs_client.cancel_job(bot.bridge, job, "too_long")
             raise TimeoutError("the check is not over")
     finally:
-        bot.leave()
+        for one in crew:
+            one.leave()
     (folder / "circuits.json").write_text(json.dumps(snap, indent=1), "utf-8")
     seen = snap["state"].get("circuits")
     if seen is None:
@@ -84,6 +103,12 @@ def main() -> int:
         print(f"DIFFERS {machine['at']} to {machine['to']}: {machine['differ']} of {machine['parts']} parts")  # fmt: skip
         for cell in machine["cells"]:
             print(f"    {cell['pos']} drawn {cell['drawn']}, is {cell['is']}")
+    used = snap["state"].get("switches")
+    if used:
+        counts = {k: len(v) if isinstance(v, list) else v for k, v in used.items()}
+        print(f"SWITCHES {json.dumps(counts)}")
+        print(f"    nothing reacts to {used['dead'][:20]}")
+        print(f"    not reached {used['unreached'][:20]}")
     return 0
 
 

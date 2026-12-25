@@ -310,6 +310,9 @@ public final class CreativeBuildJob implements Job {
     /** How many times a piston has pushed the right block off a cell. */
     private final Map<Cell, Integer> pushed = new HashMap<>();
     private final Latches latches;
+    private final Bulbs bulbs;
+    /** The bulbs have had their pulse. */
+    private boolean pulsed;
     /** Since when a repeater or its lock has waited for the other with nothing else left to do. */
     private final Map<Cell, Long> latchSince = new HashMap<>();
     /** Repeaters that come out and go in again, for they remember the wrong signal. */
@@ -350,6 +353,7 @@ public final class CreativeBuildJob implements Job {
         this.lights = new Lights(this.targets, view);
         this.basins = new Basins(this.targets, view, table);
         this.latches = new Latches(this.targets, view);
+        this.bulbs = new Bulbs(this.targets, view);
         this.fittings = new Fittings(data, this.targets, view, table, entities);
         this.pending = new Layers(lights::last);
         this.box = Box.around(this.targets.keySet());
@@ -546,6 +550,7 @@ public final class CreativeBuildJob implements Job {
             progress.changed(cell);
             spaces.changed(cell);
             lights.saw(cell, after);
+            bulbs.saw(cell, after).forEach(this::clearPulse);
             if (latches.part(cell)) {
                 version++; // the other one may have waited for it
                 for (Face face : Face.values()) {
@@ -858,7 +863,17 @@ public final class CreativeBuildJob implements Job {
         closing = false;
     }
 
+    /** The block of redstone comes out again. */
+    private void clearPulse(Cell spot) {
+        dirty.add(spot);
+        version++;
+        forgive(spot);
+    }
+
     private String wanted(Cell cell) {
+        if (bulbs.at(cell)) {
+            return Bulbs.POWER;
+        }
         String want = null;
         for (Worker w : workers.values()) {
             if (want == null && w.focus != null) {
@@ -2391,6 +2406,9 @@ public final class CreativeBuildJob implements Job {
                 return;
             }
         }
+        if (pulses()) {
+            return;
+        }
         if (!failed.isEmpty() && rounds < MAX_ROUNDS && !failed.keySet().equals(lastFailed)) {
             retry();
             return;
@@ -2418,6 +2436,24 @@ public final class CreativeBuildJob implements Job {
         } else {
             finish(JobStatus.FAILED, "cells_failed");
         }
+    }
+
+    /** Every bulb that is not as drawn gets one pulse; true while that goes on. */
+    private boolean pulses() {
+        List<Cell> spots = pulsed ? bulbs.end() : bulbs.begin();
+        pulsed = true;
+        if (spots.isEmpty()) {
+            return false;
+        }
+        for (Cell spot : spots) {
+            if (!targets.containsKey(spot)) {
+                restore.putIfAbsent(spot, BlockState.AIR);
+            }
+            clearPulse(spot);
+        }
+        checked = false;
+        closing = false;
+        return true;
     }
 
     /** They come out and go in again in their order. What a machine pushed about meanwhile has its turn anew. */

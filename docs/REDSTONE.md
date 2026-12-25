@@ -84,10 +84,18 @@ that with the world. Parts within two blocks of each other are one machine. Each
 This tells whether a machine came out as it was drawn. It does not tell that it does its work when somebody uses it; for our own devices the trial does.
 A machine that differs may simply have been left in another position by something that happened while it was built.
 
-- `job_start` with kind `check_circuits`: `{template, origin, rotation?, mirror?, ticks?}`. It changes nothing. `circuits` has the counts and the
+- `job_start` with kind `check_circuits`: `{template, origin, rotation?, mirror?, ticks?, use?}`. Without `use` it changes nothing. `circuits` has the counts and the
   machines that differ, with some of their cells.
 - `try: true` on the build of a template does the same at its end; a build asked for by name does so always, and its result has `redstone`.
-- `MCLAB_INSTANCE=<name> uv run --locked python scripts/check-circuits.py --build <file> --origin X Y Z [--at X Y Z]`.
+- `MCLAB_INSTANCE=<name> uv run --locked python scripts/check-circuits.py --build <file> --origin X Y Z [--at X Y Z] [--use --bots 4]`.
+
+**Using it.** With `use: true` on `check_circuits` (`--use --bots 4` in the script) the bodies then go to every lever and button that belongs to a machine,
+use it and see whether any other part of that machine changes within three seconds; a lever is put back. `switches` tells how many were used
+and react, which are `dead`, and which nobody got to: nobody digs into the build. A switch that reacts does something, not necessarily the right thing. It is
+only done when asked, since a machine may fire, flood or blow something up.
+
+**Copper bulbs** turn with every pulse and stay so. The creative builder gives one that is drawn lit without power a pulse, with a block of redstone that it
+puts beside it and takes away again, where that sets nothing else off.
 
 **Locked repeaters** remember a signal, so what they show depends on what came first. The creative builder (`Latches`) puts one that is off in after its
 lock has power, and the lock of one that is on last. At the end it takes out what still remembers the wrong thing and puts it in again.

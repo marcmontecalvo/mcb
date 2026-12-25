@@ -170,11 +170,27 @@ public final class Circuits {
         return out;
     }
 
+    /** The machines somebody can use: for each its levers and buttons, and all its parts. */
+    List<Operated> operated() {
+        List<Operated> out = new ArrayList<>();
+        for (List<Part> group : groups) {
+            List<Cell> switches = group.stream().filter(p -> lever(p.drawn.name()) || p.drawn.name().endsWith("_button")).map(p -> p.cell).sorted().toList();
+            if (!switches.isEmpty()) out.add(new Operated(switches, group.stream().map(p -> p.cell).toList()));
+        }
+        return out;
+    }
+
+    record Operated(List<Cell> switches, List<Cell> parts) {}
+
+    static boolean lever(String name) {
+        return name.equals("minecraft:lever");
+    }
+
     private static int count(List<Machine> all, Verdict verdict) {
         return (int) all.stream().filter(m -> m.verdict() == verdict).count();
     }
 
-    private static List<Integer> list(Cell c) {
+    static List<Integer> list(Cell c) {
         return List.of(c.x(), c.y(), c.z());
     }
 }

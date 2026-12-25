@@ -4,17 +4,21 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Kind {@code check_circuits}: the template, origin, rotation and mirror of a {@code build}, and {@code ticks?} to watch. Its
  * bodies stay where they are while the redstone of what was built there is compared with the drawing ({@link Circuits}). DONE
- * when it has looked, whatever it saw: {@code as_drawn} and {@code circuits} in the snapshot say that.
+ * when it has looked, whatever it saw: {@code as_drawn} and {@code circuits} in the snapshot say that. With {@code use: true} they then
+ * use its levers and buttons ({@link SwitchTrials}), which {@code switches} tells of.
  */
 public final class CheckCircuitsJob implements Job {
     public static final String KIND = "check_circuits";
@@ -22,7 +26,12 @@ public final class CheckCircuitsJob implements Job {
 
     private final String id;
     private final Circuits circuits;
-    private final List<String> bodies = new ArrayList<>();
+    private final Map<Cell, String> plan;
+    private final WorldView world;
+    private final List<Body> bodies = new ArrayList<>();
+    private final Set<String> suspended = new HashSet<>();
+    private boolean using;
+    private SwitchTrials trials;
     private JobStatus status = JobStatus.RUNNING;
     private String reason = "";
     private Map<String, Object> seen;
@@ -31,7 +40,21 @@ public final class CheckCircuitsJob implements Job {
     /** @param plan the drawing's blocks where they stand in the world */
     public CheckCircuitsJob(String id, Map<Cell, String> plan, WorldView world, int ticks) {
         this.id = id;
+        this.plan = plan;
+        this.world = world;
         this.circuits = new Circuits(plan, world, ticks);
+    }
+
+    /** Afterwards the bodies use every lever and button that belongs to a machine, too. */
+    public CheckCircuitsJob usingSwitches() {
+        using = true;
+        return this;
+    }
+
+    /** The {@code use} of a request. */
+    public static boolean use(Map<String, Object> payload) {
+        if (!(payload.getOrDefault("use", false) instanceof Boolean use)) throw JobPayload.bad("use");
+        return use;
     }
 
     /** The {@code ticks} of a request. */
@@ -42,10 +65,16 @@ public final class CheckCircuitsJob implements Job {
     @Override public String id() { return id; }
     @Override public String kind() { return KIND; }
     @Override public JobStatus status() { return status; }
-    @Override public void join(Body body) { bodies.add(body.id()); }
-    @Override public void leave(String bodyId) { bodies.remove(bodyId); }
-    @Override public void suspend(String bodyId, String why) { }
-    @Override public void resume(String bodyId) { }
+    @Override public void join(Body body) { bodies.add(body); }
+    @Override public void suspend(String bodyId, String why) { suspended.add(bodyId); }
+    @Override public void resume(String bodyId) { suspended.remove(bodyId); }
+
+    @Override
+    public void leave(String bodyId) {
+        bodies.removeIf(b -> b.id().equals(bodyId));
+        suspended.remove(bodyId);
+        if (trials != null) trials.leave(bodyId);
+    }
 
     @Override
     public void cancel(String why) {
@@ -59,28 +88,41 @@ public final class CheckCircuitsJob implements Job {
             end(JobStatus.FAILED, "no_bodies");
             return;
         }
-        circuits.tick();
-        if (!circuits.over()) return;
-        seen = circuits.report();
-        asDrawn = circuits.asDrawn();
-        end(JobStatus.DONE, "");
+        if (seen == null) {
+            circuits.tick();
+            if (!circuits.over()) return;
+            seen = circuits.report();
+            asDrawn = circuits.asDrawn();
+            if (using) trials = new SwitchTrials(circuits.operated(), blocks(), world);
+        }
+        if (trials == null || !trials.tick(bodies, suspended, tick)) end(JobStatus.DONE, "");
+    }
+
+    private Set<Cell> blocks() {
+        Set<Cell> out = new HashSet<>();
+        plan.forEach((cell, state) -> {
+            if (!BlockState.isAir(state)) out.add(cell);
+        });
+        return out;
     }
 
     private void end(JobStatus to, String why) {
         if (status.terminal()) return;
         status = to;
         reason = why;
+        if (trials != null) trials.cancel();
     }
 
     @Override
     public Map<String, Object> snapshot() {
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("stage", status.terminal() ? "ended" : "watching");
+        out.put("stage", status.terminal() ? "ended" : trials != null ? "using" : "watching");
         out.put("detail", status.terminal() ? "" : "how the redstone behaves");
         out.put("reason", reason);
         if (seen != null) {
             out.put("circuits", seen);
             out.put("as_drawn", asDrawn);
+            if (trials != null) out.put("switches", trials.report());
         }
         return out;
     }
