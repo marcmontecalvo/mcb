@@ -1901,5 +1901,5 @@ seen live: the last stand at the health floor.
 - **Result.** On the same two pieces all 7 switches of the tower (`20261225T014906786398Z`) and all 14 of the base (`20261225T014936791492Z`) were used. All 14
   react; in the tower 3 do, and nothing near the other 4 levers changes.
 - **What was wrong.** The bodies walked, and the switches are floors above the ground (matrix row 201). They also were in survival mode in the check.
-- **Survival builder.** It sets locked repeaters as the creative one does. Simulator only.
+- **Survival builder.** It sets locked repeaters as the creative one does; live one that is off and one that is on (`20261225T020148476639Z`).
 - **Tests.** `FlyThenUseTest`, `RedstoneSimTest.aLockedRepeaterRemembersWhatIsDrawn`.
