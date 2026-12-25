@@ -113,7 +113,7 @@ public final class Machines {
         return out;
     }
 
-    private static int[] way(String facing) {
+    static int[] way(String facing) {
         return switch (String.valueOf(facing)) {
             case "up" -> new int[] {0, 1, 0};
             case "down" -> new int[] {0, -1, 0};

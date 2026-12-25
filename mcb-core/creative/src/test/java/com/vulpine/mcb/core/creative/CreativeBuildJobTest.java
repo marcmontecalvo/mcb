@@ -495,6 +495,24 @@ class CreativeBuildJobTest {
         build(800);
     }
 
+    /** A piston pulls its column in while the crew is still at work: put right, the machine would have a block too many. */
+    @Test
+    void whatAPistonHasMovedIsLeftAlone() {
+        String slime = "minecraft:slime_block";
+        want(Box.of(new Cell(0, 1, 0), new Cell(3, 1, 0)), STONE);
+        List<String> drawn = List.of("minecraft:sticky_piston[extended=true,facing=up]", "minecraft:piston_head[facing=up,short=false,type=sticky]", slime, slime, "minecraft:gold_block");
+        List<String> after = List.of("minecraft:sticky_piston[extended=false,facing=up]", slime, slime, "minecraft:gold_block", AIR);
+        for (int i = 0; i < drawn.size(); i++) targets.put(new Cell(0, i + 2, 0), drawn.get(i));
+        targets.put(new Cell(3, 2, 0), "minecraft:redstone_torch[lit=true]");
+        body("Ada", HOME);
+        start();
+        sim.runUntil(s -> drawn.getLast().equals(world.state(new Cell(0, 6, 0))), 400);
+        for (int i = 0; i < after.size(); i++) world.set(new Cell(0, i + 2, 0), after.get(i));
+        run(800);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        for (int i = 0; i < after.size(); i++) assertEquals(after.get(i), world.state(new Cell(0, i + 2, 0)));
+    }
+
     @Test
     void tntIsNotPutWhereItWouldGoOff() {
         want(Box.of(new Cell(0, 1, 0), new Cell(3, 1, 0)), STONE);

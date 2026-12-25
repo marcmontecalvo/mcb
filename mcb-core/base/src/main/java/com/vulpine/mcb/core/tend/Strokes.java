@@ -1,0 +1,138 @@
+package com.vulpine.mcb.core.tend;
+
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayDeque;
+import java.util.Collection;
+import java.util.Deque;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+/**
+ * The pistons of a drawing and what they move. A machine at rest may have a piston in that is drawn out, or the other way
+ * round, and then what it moves stands one cell on from where it is drawn. That is as it should be: whoever "mended" it
+ * would put a block too many into the machine, or take one out.
+ */
+public final class Strokes {
+    private static final int[][] WAYS = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
+    /** More blocks than a piston ever moves. */
+    private static final int MOST = 12;
+    private static final String HEAD = "minecraft:piston_head";
+
+    /** {@code way} is where the blocks go, starting with the one in {@code first}. */
+    private record Stroke(Cell piston, String drawn, Cell first, int[] way, Set<Cell> cells) {
+    }
+
+    private final Map<Cell, String> plan;
+    private final Map<Cell, List<Stroke>> at = new HashMap<>();
+
+    public Strokes(Map<Cell, String> plan) {
+        this.plan = plan;
+        plan.forEach((cell, state) -> {
+            if (!state.contains("piston[")) return;
+            String name = BlockState.name(state);
+            boolean sticky = name.equals("minecraft:sticky_piston");
+            if (!sticky && !name.equals("minecraft:piston")) return;
+            int[] ahead = Machines.way(BlockState.property(state, "facing"));
+            boolean out = "true".equals(BlockState.property(state, "extended"));
+            if (ahead == null || out && !sticky) return; // only a sticky one takes something back with it
+            int[] way = out ? new int[] {-ahead[0], -ahead[1], -ahead[2]} : ahead;
+            Cell first = out ? go(go(cell, ahead), ahead) : go(cell, ahead);
+            Set<Cell> may = together(first, way, plan.keySet());
+            if (may.isEmpty()) return;
+            Set<Cell> cells = new LinkedHashSet<>(may);
+            may.forEach(c -> cells.add(go(c, way)));
+            cells.remove(cell);
+            Stroke stroke = new Stroke(cell, state, first, way, cells);
+            at.computeIfAbsent(cell, c -> new java.util.ArrayList<>()).add(stroke);
+            cells.forEach(c -> at.computeIfAbsent(c, x -> new java.util.ArrayList<>()).add(stroke));
+        });
+    }
+
+    /** The cells that may be right or wrong now that {@code cell} has changed. */
+    public Set<Cell> with(Cell cell) {
+        List<Stroke> strokes = at.get(cell);
+        if (strokes == null) return Set.of();
+        Set<Cell> out = new HashSet<>();
+        strokes.forEach(s -> out.addAll(s.cells));
+        return out;
+    }
+
+    /** What stands in the cell, or that nothing does, is the doing of a piston that stands the other way than drawn, with all it moves in place. */
+    public boolean moved(Cell cell, WorldView world) {
+        for (Stroke stroke : at.getOrDefault(cell, List.of())) {
+            if (!cell.equals(stroke.piston) && moved(stroke, cell, world)) return true;
+        }
+        return false;
+    }
+
+    private boolean moved(Stroke stroke, Cell cell, WorldView world) {
+        String now = world.state(stroke.piston);
+        if (now == null || !BlockState.name(now).equals(BlockState.name(stroke.drawn))
+            || !same(stroke.drawn, now, "facing") || same(stroke.drawn, now, "extended")) return false;
+        // of what may move with it, that which has
+        Set<Cell> gone = together(stroke.first, stroke.way, stroke.cells);
+        gone.removeIf(c -> !name(c).equals(nameNow(go(c, stroke.way), world)));
+        if (!gone.contains(stroke.first)) return false;
+        Set<Cell> come = new HashSet<>();
+        gone.forEach(c -> come.add(go(c, stroke.way)));
+        for (Cell c : gone) {
+            String there = nameNow(c, world);
+            if (!come.contains(c) && !BlockState.isAir(there) && !there.equals(HEAD)) return false;
+        }
+        return come.contains(cell) || gone.contains(cell);
+    }
+
+    /** What moves when {@code first} does, as drawn: what is in the way of it, and what slime and honey take along. */
+    private Set<Cell> together(Cell first, int[] way, Collection<Cell> within) {
+        Set<Cell> out = new LinkedHashSet<>();
+        Deque<Cell> next = new ArrayDeque<>();
+        if (solid(first) && within.contains(first)) next.add(first);
+        while (!next.isEmpty() && out.size() < MOST) {
+            Cell cell = next.poll();
+            if (!out.add(cell)) continue;
+            String name = name(cell);
+            boolean sticks = sticks(name);
+            for (int[] to : WAYS) {
+                Cell near = go(cell, to);
+                boolean pushed = to[0] == way[0] && to[1] == way[1] && to[2] == way[2];
+                if (!within.contains(near) || !solid(near) || out.contains(near)) continue;
+                String other = name(near);
+                boolean slides = other.endsWith("glazed_terracotta") || sticks(other) && !other.equals(name);
+                if (pushed || sticks && !slides) next.add(near);
+            }
+        }
+        return out;
+    }
+
+    private static boolean sticks(String name) {
+        return name.equals("minecraft:slime_block") || name.equals("minecraft:honey_block");
+    }
+
+    private boolean solid(Cell cell) {
+        String state = plan.get(cell);
+        return state != null && !BlockState.isAir(state) && !BlockState.name(state).equals(HEAD);
+    }
+
+    private String name(Cell cell) {
+        return BlockState.name(plan.get(cell));
+    }
+
+    private static String nameNow(Cell cell, WorldView world) {
+        String state = world.state(cell);
+        return state == null ? "" : BlockState.name(state);
+    }
+
+    private static boolean same(String a, String b, String property) {
+        return String.valueOf(BlockState.property(a, property)).equals(BlockState.property(b, property));
+    }
+
+    private static Cell go(Cell cell, int[] way) {
+        return cell.offset(way[0], way[1], way[2]);
+    }
+}

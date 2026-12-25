@@ -20,6 +20,7 @@ import com.vulpine.mcb.core.tend.HangingVines;
 import com.vulpine.mcb.core.tend.Latches;
 import com.vulpine.mcb.core.tend.Machines;
 import com.vulpine.mcb.core.tend.Power;
+import com.vulpine.mcb.core.tend.Strokes;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -314,6 +315,7 @@ public final class CreativeBuildJob implements Job {
     private final Latches latches;
     private final Bulbs bulbs;
     private final Machines machines;
+    private final Strokes strokes;
     /** The bulbs have had their pulse. */
     private boolean pulsed;
     /** Since when a repeater or its lock has waited for the other with nothing else left to do. */
@@ -360,6 +362,7 @@ public final class CreativeBuildJob implements Job {
         this.latches = new Latches(this.targets, view);
         this.bulbs = new Bulbs(this.targets, view);
         this.machines = new Machines(this.targets, latches);
+        this.strokes = new Strokes(this.targets);
         this.fittings = new Fittings(data, this.targets, view, table, entities);
         this.pending = new Layers(lights::last);
         this.box = Box.around(this.targets.keySet());
@@ -550,6 +553,7 @@ public final class CreativeBuildJob implements Job {
                 return;
             }
             dirty.add(cell);
+            dirty.addAll(strokes.with(cell));
             if (Dials.moving(after) && right(cell, before)) {
                 pushed.merge(cell, 1, Integer::sum);
             }
@@ -946,7 +950,7 @@ public final class CreativeBuildJob implements Job {
                 reset.remove(cell);
             }
             Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes)
-                    || Patina.aged(want, have) || itsOwn(cell, have)
+                    || Patina.aged(want, have) || itsOwn(cell, have) || strokes.moved(cell, view)
                     ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
             if (step.kind() == Step.Kind.DONE) {
                 step = fittings.next(cell, have);
