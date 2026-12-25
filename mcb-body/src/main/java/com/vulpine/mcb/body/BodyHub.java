@@ -122,13 +122,13 @@ public final class BodyHub implements AutoCloseable {
                 world -> new ReachWorld(world, LiveShapes.INSTANCE, walks.table()), stocks);
         jobHub.register(com.vulpine.mcb.core.build.BuildJob.KIND, tried(new BuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE, stocks, gather, this::bodyIdOf)));
         jobHub.register(com.vulpine.mcb.core.creative.CreativeBuildJob.KIND, tried(new CreativeBuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE)));
-        jobHub.register(TryDeviceJob.KIND, (request, job) -> TryDeviceJob.read(request.id(), request.payload(), job.world(), job.drops()));
-        jobHub.register(RunDeviceJob.KIND, (request, job) -> RunDeviceJob.read(request.id(), request.payload(), job.dimension(), job.world(), devices));
+        jobHub.register(TryDeviceJob.KIND, (request, job) -> TryDeviceJob.read(request.id(), request.payload(), job.world(), job.drops()).flying(blocks(job)));
+        jobHub.register(RunDeviceJob.KIND, (request, job) -> RunDeviceJob.read(request.id(), request.payload(), job.dimension(), job.world(), devices).flying(blocks(job)));
         jobHub.register(CheckCircuitsJob.KIND, (request, job) -> {
             var plan = plan(request, job);
             job.hold(plan.bounds());
             var check = new CheckCircuitsJob(request.id(), plan.cells(), job.world(), CheckCircuitsJob.ticks(request.payload()));
-            return CheckCircuitsJob.use(request.payload()) ? check.usingSwitches(() -> new ReachWorld(job.world(), LiveShapes.INSTANCE, walks.table())) : check;
+            return CheckCircuitsJob.use(request.payload()) ? check.usingSwitches(blocks(job)) : check;
         });
         jobHub.register(GatherJob.KIND, gather);
         var players = new LivePlayers(server, this::bodyPlayer);
@@ -189,12 +189,17 @@ public final class BodyHub implements AutoCloseable {
         com.vulpine.mcb.arena.ArenaRuntime.setBots(new SeriesBots(this::bodyNamed, jobs, teams));
     }
 
+    /** The world of a job as it is at the moment, for a creative body that looks for its way through the air. */
+    private java.util.function.Supplier<ReachWorld> blocks(com.vulpine.mcb.core.job.JobContext job) {
+        return () -> new ReachWorld(job.world(), LiveShapes.INSTANCE, walks.table());
+    }
+
     /** A build may ask that its bodies try its redstone afterwards. */
     private com.vulpine.mcb.core.job.JobFactory tried(com.vulpine.mcb.core.job.JobFactory builds) {
         return (request, job) -> {
             var build = builds.create(request, job);
             if (Boolean.TRUE.equals(request.payload().get("try")) && !request.payload().containsKey("device")) job.hold(plan(request, job).bounds());
-            return BuildAndTryJob.of(build, request, job, devices, () -> plan(request, job).cells());
+            return BuildAndTryJob.of(build, request, job, devices, () -> plan(request, job).cells(), blocks(job));
         };
     }
 

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.creative;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
@@ -51,6 +52,20 @@ class FlyThenUseTest {
 
     private boolean thrown() {
         return "true".equals(BlockState.property(world.state(LEVER), "powered"));
+    }
+
+    @Test
+    void itStaysClearOfWhatMoves() {
+        world.fill(Box.of(new Cell(3, 10, -3), new Cell(9, 14, 3)), AIR);
+        world.set(LEVER.offset(0, -1, 0), STONE);
+        world.set(LEVER, "minecraft:lever[face=floor,facing=north,powered=false]");
+        java.util.Set<Cell> west = new java.util.HashSet<>();
+        for (Cell cell : Box.of(new Cell(-6, 4, -8), new Cell(LEVER.x(), 20, 8))) west.add(cell);
+        FlyThenUse task = new FlyThenUse(body, LEVER, () -> new ReachWorld(world, ShapeTable.vanilla(), BlockTable.vanilla()), b -> b.useBlock(LEVER, null)).clearOf(west);
+        for (int t = 0; t < 600 && task.tick(t) == Task.Status.RUNNING; t++) sim.step();
+        assertEquals("", task.reason());
+        assertTrue(thrown());
+        assertFalse(west.contains(body.pose().cell()), body.pose().cell().text());
     }
 
     @Test

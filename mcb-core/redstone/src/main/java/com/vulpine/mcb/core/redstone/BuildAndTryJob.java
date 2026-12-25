@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.job.Route;
 import com.vulpine.mcb.core.job.Ward;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,8 +44,9 @@ public final class BuildAndTryJob implements Job {
     /**
      * {@code build} itself, unless {@code request} builds a whole device, which is written into {@code book} when it stands, or
      * asks for a trial. {@code plan}: the drawing's blocks where they stand in the world, read when they are needed.
+     * {@code blocks}: the world as it is at the moment, for a creative body, which flies to the device.
      */
-    public static Job of(Job build, JobRequest request, JobContext context, DeviceBook book, Supplier<Map<Cell, String>> plan) {
+    public static Job of(Job build, JobRequest request, JobContext context, DeviceBook book, Supplier<Map<Cell, String>> plan, Supplier<ReachWorld> blocks) {
         Map<String, Object> payload = request.payload();
         if (!(payload.getOrDefault("try", false) instanceof Boolean wanted)) throw JobPayload.bad("try");
         if (wanted && payload.containsKey("phase")) throw JobPayload.bad("try: not for one phase of a build");
@@ -52,7 +54,7 @@ public final class BuildAndTryJob implements Job {
             return new BuildAndTryJob(build, () -> { }, () -> new CheckCircuitsJob(request.id(), plan.get(), context.world(), CheckCircuitsJob.ticks(Map.of())));
         }
         if (!payload.containsKey("device") || payload.containsKey("phase")) return build;
-        Supplier<TryDeviceJob> trials = () -> TryDeviceJob.read(request.id(), payload, context.world(), context.drops());
+        Supplier<TryDeviceJob> trials = () -> TryDeviceJob.read(request.id(), payload, context.world(), context.drops()).flying(blocks);
         trials.get(); // a request it cannot read is refused now
         Standing standing = Standing.read(payload);
         return new BuildAndTryJob(build, () -> book.add(context.dimension(), standing), wanted ? trials : null);

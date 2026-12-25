@@ -11,7 +11,7 @@ import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobStatus;
-import com.vulpine.mcb.core.job.WalkThenAct;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
@@ -66,7 +67,8 @@ public final class RunDeviceJob implements Job {
     /** Loading: what still goes into which part; null before anybody looked what is carried. */
     private TreeMap<String, Map<String, Integer>> loads;
     private Turn turn;
-    private WalkThenAct task;
+    private ToDevice task;
+    private Supplier<ReachWorld> blocks;
     private int failures;
     /** Emptying: which chest, what was seen in it (null: nobody looked yet) and what is on its way to {@link #into}. */
     private int chest;
@@ -99,6 +101,12 @@ public final class RunDeviceJob implements Job {
     /** The job a request asks for; {@code bad_request: <field>} when it asks for something the device cannot do. */
     public static RunDeviceJob read(String id, Map<String, Object> payload, String dimension, WorldView world, DeviceBook book) {
         return new RunDeviceJob(id, payload, dimension, world, book);
+    }
+
+    /** A creative body flies there. {@code blocks}: the world as it is at the moment. */
+    public RunDeviceJob flying(Supplier<ReachWorld> blocks) {
+        this.blocks = blocks;
+        return this;
     }
 
     private static Map<String, Integer> items(Object raw) {
@@ -166,7 +174,7 @@ public final class RunDeviceJob implements Job {
                 default -> empty(body);
             };
             if (turn == null) return; // it has ended
-            task = new WalkThenAct(body, Goal.reachToUse(turn.cell, device.clear()), device.rules(), turn.act);
+            task = new ToDevice(body, turn.cell, device, blocks, turn.act);
         }
         switch (task.tick(tick)) {
             case RUNNING -> { }
