@@ -418,6 +418,59 @@ class CreativeBuildJobTest {
         build(800);
     }
 
+    private static final Cell LATCH = new Cell(4, 2, 4), LOCK = new Cell(4, 2, 5);
+
+    /** What the game makes of two repeaters that both get power: the lock comes on, and the latch keeps what it had by then. */
+    private void power() {
+        String latch = world.state(LATCH), lock = world.state(LOCK);
+        boolean locked = "true".equals(com.vulpine.mcb.core.world.BlockState.property(lock, "powered"));
+        if (latch.startsWith("minecraft:repeater")) {
+            String on = locked ? com.vulpine.mcb.core.world.BlockState.property(latch, "powered") : "true";
+            String now = "minecraft:repeater[delay=1,facing=east,locked=" + locked + ",powered=" + on + "]";
+            if (!now.equals(latch)) world.set(LATCH, now);
+        }
+        if (lock.startsWith("minecraft:repeater") && !locked) world.set(LOCK, lock.replace("powered=false", "powered=true"));
+    }
+
+    private void latched(boolean on) {
+        want(Box.of(new Cell(3, 1, 3), new Cell(6, 1, 6)), STONE);
+        targets.put(LATCH, "minecraft:repeater[delay=1,facing=east,locked=true,powered=" + on + "]");
+        targets.put(LOCK, "minecraft:repeater[delay=1,facing=south,locked=false,powered=true]");
+        body("Ada", HOME);
+        start();
+        for (int i = 0; i < 800 && !job.status().terminal(); i++) {
+            run(1);
+            if (i % 2 == 0) power();
+        }
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(String.valueOf(on), com.vulpine.mcb.core.world.BlockState.property(world.state(LATCH), "powered"));
+        assertEquals("true", com.vulpine.mcb.core.world.BlockState.property(world.state(LATCH), "locked"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void aLockedRepeaterRemembersWhatIsDrawn(boolean on) {
+        latched(on);
+        assertEquals(18, job.snapshot().get("placed"), "each went in once");
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void oneThatRemembersTheWrongThingIsSetRight(boolean on) {
+        world.set(LATCH, "minecraft:repeater[delay=1,facing=east,locked=true,powered=" + !on + "]");
+        world.set(LOCK, "minecraft:repeater[delay=1,facing=south,locked=false,powered=true]");
+        latched(on);
+    }
+
+    /** With nothing to give the lock its power it is not waited for forever. */
+    @Test
+    void aLatchWhoseLockNeverComesOnIsBuiltAllTheSame() {
+        want(Box.of(new Cell(3, 1, 3), new Cell(6, 1, 6)), STONE);
+        targets.put(LATCH, "minecraft:repeater[delay=1,facing=east,locked=true,powered=false]");
+        targets.put(LOCK, "minecraft:repeater[delay=1,facing=south,locked=false,powered=true]");
+        build(800);
+    }
+
     /** The game turns covered grass to dirt, whatever is done about it. */
     @Test
     void grassThatDiesUnderAFloorIsLeftAlone() {

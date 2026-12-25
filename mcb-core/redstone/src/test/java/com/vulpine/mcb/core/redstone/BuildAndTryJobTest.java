@@ -93,7 +93,7 @@ class BuildAndTryJobTest {
     @Test
     void aDeviceIsWrittenDownOnceItStandsAlsoWhenNobodyTriesIt() {
         DeviceBook book = new DeviceBook();
-        Job job = BuildAndTryJob.of(new Building(), new JobRequest("b", "build", Map.of("device", "repeater_clock", "origin", List.of(5, 64, 0), "rotation", 90)), new Site(world), book);
+        Job job = BuildAndTryJob.of(new Building(), new JobRequest("b", "build", Map.of("device", "repeater_clock", "origin", List.of(5, 64, 0), "rotation", 90)), new Site(world), book, Map::of);
         job.join(body);
         for (int t = 0; t < 9; t++) job.tick(t);
         assertEquals(null, book.nearest("minecraft:overworld", "repeater_clock", LEVER));
@@ -107,11 +107,43 @@ class BuildAndTryJobTest {
     void anyOtherBuildIsLeftAsItIs() {
         Job build = new Building();
         DeviceBook book = new DeviceBook();
-        assertSame(build, BuildAndTryJob.of(build, new JobRequest("b", "build", Map.of("template", Map.of())), new Site(world), book));
-        assertSame(build, BuildAndTryJob.of(build, new JobRequest("b", "build", Map.of("device", "repeater_clock", "phase", "site")), new Site(world), book));
-        for (Map<String, Object> wrong : List.<Map<String, Object>>of(Map.of("device", "repeater_clock", "try", "yes"), Map.of("device", "repeater_clock", "try", true, "phase", "site"), Map.of("try", true))) {
-            assertThrows(IllegalArgumentException.class, () -> BuildAndTryJob.of(build, new JobRequest("b", "build", wrong), new Site(world), book), wrong.toString());
+        assertSame(build, BuildAndTryJob.of(build, new JobRequest("b", "build", Map.of("template", Map.of())), new Site(world), book, Map::of));
+        assertSame(build, BuildAndTryJob.of(build, new JobRequest("b", "build", Map.of("device", "repeater_clock", "phase", "site")), new Site(world), book, Map::of));
+        for (Map<String, Object> wrong : List.<Map<String, Object>>of(Map.of("device", "repeater_clock", "try", "yes"), Map.of("device", "repeater_clock", "try", true, "phase", "site"))) {
+            assertThrows(IllegalArgumentException.class, () -> BuildAndTryJob.of(build, new JobRequest("b", "build", wrong), new Site(world), book, Map::of), wrong.toString());
         }
+    }
+
+    @Test
+    void aTemplatesRedstoneIsComparedWithTheDrawing() {
+        world.set(LAMP, "minecraft:redstone_lamp[lit=false]");
+        Job job = BuildAndTryJob.of(new Building(), new JobRequest("b", "build", Map.of("template", Map.of(), "try", true)), new Site(world), new DeviceBook(),
+                () -> Map.of(LAMP, "minecraft:redstone_lamp[lit=true]"));
+        job.join(body);
+        for (int t = 0; t < 500 && !job.status().terminal(); t++) {
+            job.tick(t);
+            if (t == 20) assertEquals("trying", job.snapshot().get("phase"));
+        }
+        assertEquals(JobStatus.DONE, job.status());
+        assertEquals(false, job.snapshot().get("as_drawn"));
+        assertEquals(1, ((Map<?, ?>) job.snapshot().get("circuits")).get("differ"));
+        assertTrue(body.calls().isEmpty());
+    }
+
+    @Test
+    void aCheckWithNobodyLeftFailsAndACancelledOneStops() {
+        CheckCircuitsJob alone = new CheckCircuitsJob("c", Map.of(LAMP, "minecraft:redstone_lamp[lit=true]"), world, 10);
+        assertEquals(CheckCircuitsJob.KIND, alone.kind());
+        alone.join(body);
+        alone.tick(0);
+        alone.leave("b1");
+        alone.tick(1);
+        assertEquals("no_bodies", alone.snapshot().get("reason"));
+        CheckCircuitsJob stopped = new CheckCircuitsJob("c", Map.of(LAMP, "minecraft:redstone_lamp[lit=true]"), world, 10);
+        stopped.join(body);
+        stopped.cancel("stop");
+        assertEquals(JobStatus.CANCELLED, stopped.status());
+        assertThrows(IllegalArgumentException.class, () -> CheckCircuitsJob.ticks(Map.of("ticks", 0)));
     }
 
     /** Only what a trial asks of its job's surroundings. */

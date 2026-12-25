@@ -14,6 +14,7 @@ import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.redstone.BuildAndTryJob;
+import com.vulpine.mcb.core.redstone.CheckCircuitsJob;
 import com.vulpine.mcb.core.redstone.DeviceBook;
 import com.vulpine.mcb.core.redstone.RunDeviceJob;
 import com.vulpine.mcb.core.redstone.TryDeviceJob;
@@ -123,6 +124,11 @@ public final class BodyHub implements AutoCloseable {
         jobHub.register(com.vulpine.mcb.core.creative.CreativeBuildJob.KIND, tried(new CreativeBuildJobs(() -> KnowledgeDump.blockTable(server), LiveShapes.INSTANCE)));
         jobHub.register(TryDeviceJob.KIND, (request, job) -> TryDeviceJob.read(request.id(), request.payload(), job.world(), job.drops()));
         jobHub.register(RunDeviceJob.KIND, (request, job) -> RunDeviceJob.read(request.id(), request.payload(), job.dimension(), job.world(), devices));
+        jobHub.register(CheckCircuitsJob.KIND, (request, job) -> {
+            var plan = plan(request, job);
+            job.hold(plan.bounds());
+            return new CheckCircuitsJob(request.id(), plan.cells(), job.world(), CheckCircuitsJob.ticks(request.payload()));
+        });
         jobHub.register(GatherJob.KIND, gather);
         var players = new LivePlayers(server, this::bodyPlayer);
         jobHub.register(GotoJob.KIND, GotoJob.factory(players, places));
@@ -182,9 +188,19 @@ public final class BodyHub implements AutoCloseable {
         com.vulpine.mcb.arena.ArenaRuntime.setBots(new SeriesBots(this::bodyNamed, jobs, teams));
     }
 
-    /** A build of a redstone device may ask that its bodies try it afterwards. */
+    /** A build may ask that its bodies try its redstone afterwards. */
     private com.vulpine.mcb.core.job.JobFactory tried(com.vulpine.mcb.core.job.JobFactory builds) {
-        return (request, job) -> BuildAndTryJob.of(builds.create(request, job), request, job, devices);
+        return (request, job) -> {
+            var build = builds.create(request, job);
+            if (Boolean.TRUE.equals(request.payload().get("try")) && !request.payload().containsKey("device")) job.hold(plan(request, job).bounds());
+            return BuildAndTryJob.of(build, request, job, devices, () -> plan(request, job).cells());
+        };
+    }
+
+    /** What a request builds, or built, where it stands. */
+    private static com.vulpine.mcb.core.build.rules.Template plan(com.vulpine.mcb.core.job.JobRequest request, com.vulpine.mcb.core.job.JobContext job) {
+        return BuildJobs.template(request.payload(), com.vulpine.mcb.core.job.JobPayload.cell(request.payload().get("origin"), "origin"),
+                com.vulpine.mcb.core.item.GamePack.vanilla().blocks(), job.world());
     }
 
     String launchId() { return launchId; }
