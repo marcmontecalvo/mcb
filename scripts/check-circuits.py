@@ -16,9 +16,10 @@ import time
 import uuid
 from pathlib import Path
 
-from live_common import results_folder
+from live_common import kit, results_folder
 
 from mclab import jobs_client
+from mclab.bridge import Bridge
 
 
 def live_build():
@@ -64,6 +65,13 @@ def main() -> int:
     ]
     for one in crew:
         one.enter(first=True)
+    if args.use:  # they fly to the switches
+        lab = Bridge(folder / "events-lab.sqlite3")
+        lab.budget = None
+        lab.synchronize()
+        for one in crew:
+            kit(lab, player=one.name, gamemode="creative")
+        lab.close()
     bot = crew[0]
     try:
         job = f"circuits-{uuid.uuid4().hex[:8]}"
