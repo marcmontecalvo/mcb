@@ -86,12 +86,12 @@ final class Yard implements WorldView, DropView {
         return out.toString();
     }
 
-    /** Builds a template from the bottom up, what stands or hangs on another block after the rest of its layer, and fills what holds something. */
+    /** Builds a template from the bottom up, what stands or hangs on another block after the rest of its layer or of the one over it, and fills what holds something. */
     void build(Template template) {
         Map<Cell, String> cells = template.cells();
         var facts = GamePack.vanilla().blocks();
         List<Cell> order = new ArrayList<>(template.blocks());
-        order.sort(Comparator.comparingInt(Cell::y).thenComparing(c -> facts.of(BlockState.name(cells.get(c))).needsSupport() != null));
+        order.sort(Comparator.comparingInt((Cell c) -> cells.get(c).contains("face=ceiling") ? c.y() + 1 : c.y()).thenComparing(c -> facts.of(BlockState.name(cells.get(c))).needsSupport() != null));
         for (Cell c : order) put(c, cells.get(c));
         template.data().forEach((c, data) -> fill(c, data.slots()));
     }

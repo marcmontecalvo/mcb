@@ -18,6 +18,7 @@ WALL, HARD, GLASS = "minecraft:smooth_stone", "minecraft:obsidian", "minecraft:g
 DUST = "minecraft:redstone_wire"
 DOOR = "minecraft:polished_andesite"
 AIR = "minecraft:air"
+FRAME = "minecraft:iron_trapdoor[facing=north,half=bottom,open=false,powered=false,waterlogged=false]"
 
 
 def piston(facing: str) -> str:
@@ -746,7 +747,133 @@ def eight() -> None:
     )
 
 
-DOORS = {"three": three, "five": five, "six": six, "eight": eight}
+def row_of_floor(d, z: int, grip: str) -> None:
+    """Fills three cells of row ``z`` of a hole in the floor from the left; in the open door they lie at x -2 to 0, under the frame. Three
+    pistons one over the other each hold the slime (or honey) of the row themselves, and it takes those along that have not had their stroke:
+    the lower fixed one goes first, then the upper one, then the lowest. Twelve blocks with the first, which is all a piston moves."""
+    for x in (-2, -1, 0):
+        d.put((x, 0, z), DOOR)
+        d.put((x, -1, z), grip)
+    for y in (-2, -3, -4, -5):
+        d.put((-1, y, z), grip)
+    for at in ((-2, -3, z), (-3, -1, z), (-2, -5, z)):
+        d.put(at, piston("east"))
+    # the first and, once it is there, the second
+    d.dust((-4, -1, z))
+    d.put((-3, -2, z), repeater("east", 1))
+    d.put((-2, -2, z), HARD)
+    # holds the first until the second is back
+    d.dust((-5, -3, z))
+    runs(d, (-4, -3, z), "east", 1)
+    d.put((-3, -3, z), WALL)
+    # the third, once it is there
+    d.dust((-2, -6, z))
+    runs(d, (-1, -6, z), "east", 1)
+    d.put((0, -6, z), HARD)
+    for x in (-2, -1, 0):
+        d.put((x, 1, z), FRAME)
+
+
+def timing_of_floor(d) -> None:
+    """From the dust at (1, -1, -2), which is on while the door is shut. In shutting all may come at once, as each piston has its power
+    where the one before brings it. In opening the third goes off first, the second 4 game ticks later and the first 4 after that."""
+    d.put((-5, -2, -2), GLASS)  # the dust below has to see the dust above
+    d.line((1, -1, -2), (-6, -1, -2))
+    # the second: at once on, late off
+    runs(d, (-4, -1, -1), "south", 1)
+    runs(d, (-6, -1, -1), "south", 2)
+    d.dust((-6, -1, 0))
+    runs(d, (-5, -1, 0), "east", 1)
+    d.dust((-4, -1, 0))
+    # the first
+    for at in ((-4, -1, -3), (-5, -2, -3), (-5, -3, -2)):
+        d.dust(at)
+    runs(d, (-5, -3, -1), "south", 4)
+    runs(d, (-5, -3, 0), "south", 1)
+    # the third
+    for at in (
+        (1, -1, -3),
+        (0, -2, -3),
+        (-1, -3, -3),
+        (-2, -4, -3),
+        (-2, -5, -2),
+        (-2, -6, -1),
+    ):
+        d.dust(at)
+    runs(d, (-2, -6, 0), "south", 1)
+
+
+def floor() -> None:
+    """A hole in the floor, x 1 to 6 and z 1 to 14, y 0. Each row three blocks from each side; a button on the floor and one under it all."""
+    d, wide, long = Drawing(), 6, 14
+    left, right = Placed(d), Placed(d, x=(wide + 1, -1))
+    for z in range(1, long + 1):
+        grips = (SLIME, HONEY) if z % 2 else (HONEY, SLIME)
+        for half, grip in zip((left, right), grips, strict=True):
+            row_of_floor(half, z, grip)
+    for half in (left, right):
+        timing_of_floor(half)
+    # the memory: every pulse turns it
+    d.line((1, -1, -2), (6, -1, -2))
+    memory, above, below = (3, -1, -4), (3, 1, -5), (3, -8, -7)
+    d.put((3, -1, -3), "minecraft:comparator[facing=north,mode=compare,powered=false]")
+    d.put((3, -2, -3), WALL)
+    d.put(memory, "minecraft:waxed_copper_bulb[lit=false,powered=false]")
+    d.put(above, "minecraft:stone_button[face=floor,facing=north,powered=false]")
+    d.put(below, "minecraft:stone_button[face=ceiling,facing=north,powered=false]")
+    d.dust((3, -1, -5))
+    d.dust((3, -6, -7))
+    d.ladder((3, -7), (3, -6), -4, -2)
+    d.put((3, -5, -6), DUST)
+    d.put((3, -6, -6), GLASS)
+    d.put((3, -1, -6), DUST)
+    d.put((3, -2, -6), GLASS)
+    # slime and honey run along the ends
+    for z in (0, long + 1):
+        for x in range(-2, wide + 4):
+            for y in range(-5, 0):
+                d.cells.setdefault((x, y, z), HARD)
+    # the floor, and the ceiling of what is below
+    hole = {(x, z) for x in range(1, wide + 1) for z in range(1, long + 1)}
+    for x in range(-7, wide + 9):
+        for z in range(-8, long + 3):
+            for y in (0, -7):
+                if (x, z) not in hole:
+                    d.cells.setdefault((x, y, z), WALL)
+    d.box((-7, -6, -8), (wide + 8, 0, long + 2), AIR)
+    d.box((1, -7, 1), (wide, -7, long), AIR)
+    cells = {
+        f"door_{x}_{z}": ((x, 0, z), DOOR)
+        for z in range(1, long + 1)
+        for x in range(1, wide + 1)
+    }
+    steps = trial(cells, 40)
+    steps[0]["say"] = "untouched, it stands open"
+    steps[1] |= {
+        "say": "a press above, and it shuts and stays shut",
+        "use": "button_above",
+    }
+    steps[2] |= {"say": "a press below opens it", "use": "button_below"}
+    d.save(
+        "floor_door_6x14",
+        {
+            "button_above": above,
+            "button_below": below,
+            "memory": memory,
+            **{k: c for k, (c, _) in cells.items()},
+        },
+        title="Piston door in the floor, six by fourteen",
+        about="A hole in the floor six wide and fourteen long. Each row comes three blocks from each side, in three strokes. Three pistons, one over the other, all hold the slime or honey under the row themselves, so it takes along those that have not had their stroke yet: no carriage and no second piston to pull it back. Each has power only where the one before brings it, so shutting times itself; in opening the last goes back first. Every row is the same, so the door is as fast at any length. The blocks lie under a frame of trapdoors while it is open. A button above and one below turn the same copper bulb, which remembers.",
+        controls={
+            "switches": ["button_above", "button_below"],
+            "shows": {"part": "memory", "property": "lit"},
+            "words": {"open": "off", "shut": "on"},
+        },
+        trial=steps,
+    )
+
+
+DOORS = {"three": three, "five": five, "six": six, "eight": eight, "floor": floor}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or DOORS:
