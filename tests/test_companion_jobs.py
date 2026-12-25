@@ -395,6 +395,7 @@ def test_build_is_one_java_job_with_the_template(house):
     assert spec.kind == "build"
     assert spec.payload == {
         "template": SMALL,
+        "try": True,
         "origin": [10, 64, 10],
         "rotation": 90,
         "survives_restart": True,
@@ -413,6 +414,20 @@ def test_build_is_one_java_job_with_the_template(house):
         {"stage": "structure", "done": 1, "total": 2, "detail": ""},
         {"stage": "done", "done": 2, "total": 2, "detail": ""},
     ]
+
+
+def test_a_build_tells_how_its_redstone_stands(house):
+    spec = jobs.prepare("build", _build(), API, FEET)
+    seen = {"machines": 3, "as_drawn": 2, "run": 0, "differ": 1, "unseen": 0}
+    state = _building(
+        2, "done", stop="done", circuits={**seen, "differing": [{"at": [1, 2, 3]}]}
+    )
+    told = spec.result(state["state"] if "state" in state else state, None, None)
+    assert told["redstone"] == seen
+    assert told["redstone_differs_at"] == [[1, 2, 3]]
+    none = _building(2, "done", stop="done", circuits={"machines": 0})
+    told = spec.result(none["state"] if "state" in none else none, None, None)
+    assert "redstone" not in told
 
 
 def test_build_defaults_the_origin_next_to_the_feet(house):

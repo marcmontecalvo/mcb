@@ -349,6 +349,14 @@ def _built(name: str | None, origin: list[int] | None):
             if "works" in state:  # a redstone device, which the bot tried
                 done["works"] = state["works"]
                 done["untried"] = state.get("untried") or []
+            seen = state.get("circuits") or {}
+            if seen.get("machines"):  # the redstone beside its drawing
+                done["redstone"] = {
+                    key: seen[key]
+                    for key in ("machines", "as_drawn", "run", "differ", "unseen")
+                }
+                if seen["differ"]:
+                    done["redstone_differs_at"] = [m["at"] for m in seen["differing"]]
             left = special_items.missing(state)
             if left:
                 done["left_for_you"] = special_items.listed(left)
@@ -376,7 +384,8 @@ def build(args: dict, feet) -> JobSpec:
         what, special = {"device": name, "try": True}, None
     else:
         schematic = json.loads(template_path(name).read_text(encoding="utf-8"))
-        what, special = {"template": schematic}, special_items.needed(schematic)
+        what = {"template": schematic, "try": True}
+        special = special_items.needed(schematic)
     if origin is None:
         if feet is None:
             raise JobFailed("I don't know where I am, so no origin for the build")
