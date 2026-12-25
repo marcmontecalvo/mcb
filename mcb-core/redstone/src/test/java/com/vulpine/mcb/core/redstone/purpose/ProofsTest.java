@@ -258,6 +258,20 @@ class ProofsTest {
         is(Proof.Verdict.UNSURE, "could not put anything into what is at " + TOP.text() + ": unreachable", items(List.of(), false));
     }
 
+    /** Nobody gets over the water of a stream that is closed in. */
+    @Test
+    void whatCannotBeThrownInIsPutIntoTheHopper() {
+        world.set(LOW, CHEST);
+        Cell water = FILTER.offset(0, 1, 0);
+        closed = Set.of(water);
+        each = () -> {
+            Integer n = chests.getOrDefault(FILTER, Map.of()).get(PEBBLE);
+            if (n != null) chests.put(LOW, new HashMap<>(Map.of(PEBBLE, n)));
+        };
+        is(Proof.Verdict.WORKS, "it came", run(new ItemsProof(world, List.of(), List.of(new ItemsProof.Feed(water, true, Map.of(PEBBLE, 4), false)),
+            List.of(new ItemsProof.Wanted(PEBBLE, 4, List.of(LOW), "its chest")), List.of(), 50, "it came")));
+    }
+
     @Test
     void aFilterThatRunsEmptyIsBroken() {
         chests.put(FILTER, new HashMap<>(Map.of(IRON, 41)));

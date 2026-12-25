@@ -85,6 +85,10 @@ final class ItemsProof extends SwitchProof {
             return;
         }
         Cell c = places.poll();
+        if (hidden.containsKey(c)) { // nobody got to it the first time
+            look(places, into, then);
+            return;
+        }
         looking = () -> look(places, into, then);
         ask(Act.LOOK, c, Map.of(), inside -> {
             into.put(c, count(inside));
@@ -102,6 +106,9 @@ final class ItemsProof extends SwitchProof {
             String is = world.state(was.cell());
             if (is == null || Drawing.holds(is)) hidden.put(was.cell(), why);
             looking.run();
+        } else if (was.act() == Act.THROW) {
+            // the water is closed in: straight into the hopper under it
+            ask(Act.PUT, was.cell().offset(0, -1, 0), was.items(), inside -> feed());
         } else if (was.act() == Act.TAKE) cleared();
         else super.missed(was, why);
     }

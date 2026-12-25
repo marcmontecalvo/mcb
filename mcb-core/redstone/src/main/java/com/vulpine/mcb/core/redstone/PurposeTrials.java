@@ -30,7 +30,7 @@ import java.util.function.Supplier;
 final class PurposeTrials {
     /** The same failure twice is the end of it. */
     private static final int TRIES = 2;
-    private static final int SLOTS = 64;
+    private static final int SLOTS = 64, STACK = 64;
 
     /** One body at one machine. */
     private final class Trial {
@@ -107,10 +107,15 @@ final class PurposeTrials {
         }
 
         private Task way(Proof.Turn turn) {
-            // what is thrown into water over a hopper is thrown from where one gets at that hopper
-            Cell at = turn.act() == Proof.Act.THROW ? turn.cell().offset(0, -1, 0) : turn.cell();
+            boolean thrown = turn.act() == Proof.Act.THROW, flies = body.creative() && blocks != null;
             Function<Body, Action> act = b -> hand = deed(b, turn);
-            return body.creative() && blocks != null ? new FlyThenUse(body, at, blocks, act) : new WalkThenAct(body, Goal.reachToUse(at, Set.of()), rules, act);
+            if (flies) {
+                FlyThenUse way = new FlyThenUse(body, turn.cell(), blocks, act);
+                return thrown ? way.over() : way;
+            }
+            // what is thrown into water over a hopper is thrown from where one gets at that hopper
+            Cell at = thrown ? turn.cell().offset(0, -1, 0) : turn.cell();
+            return new WalkThenAct(body, Goal.reachToUse(at, Set.of()), rules, act);
         }
 
         private Action deed(Body b, Proof.Turn turn) {
@@ -129,13 +134,18 @@ final class PurposeTrials {
             return BlockState.name(String.valueOf(world.state(c))).endsWith("chest") ? b.container(c, Body.ContainerOp.PEEK, Map.of()) : b.fill(c, List.of());
         }
 
-        /** The items in slots where nothing is; those a block has too few of are refused by the block itself. */
+        /** The items on top of the same, or in slots where nothing is; those a block has too few of are refused by the block itself. */
         private List<SlotItem> free(Map<String, Integer> items) {
             Set<Integer> taken = new HashSet<>();
             inside.forEach(s -> taken.add(s.slot()));
             List<SlotItem> out = new ArrayList<>();
             int slot = 0;
             for (var item : items.entrySet()) {
+                SlotItem same = inside.stream().filter(s -> s.key().equals(item.getKey()) && s.count() + item.getValue() <= STACK).findFirst().orElse(null);
+                if (same != null) {
+                    out.add(new SlotItem(same.slot(), same.key(), same.count() + item.getValue()));
+                    continue;
+                }
                 while (slot < SLOTS && taken.contains(slot)) slot++;
                 out.add(new SlotItem(slot++, item.getKey(), item.getValue()));
             }
