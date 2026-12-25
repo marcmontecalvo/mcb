@@ -673,12 +673,12 @@ public final class BuildJob implements Job {
         }
         crew.orderLatches(idleTicks);
         Plan plan = crew.work(tick).plan();
-        boolean open = plan.places().stream().anyMatch(PlaceCell::structure);
+        boolean open = plan.places().stream().anyMatch(c -> c.structure() && !crew.held(c.cell()));
         boolean untilStructure = BuildOptions.UNTIL_STRUCTURE.equals(crew.options.until());
         // A structure cell nobody can place holds up no detail, nor does what waits only on it; a tower still to
         // go up for one does. A job that ends with the structure has no details to go on with.
         boolean structureLeft = open && (untilStructure
-            || StructureLeft.any(plan, crew.deferrals, tick) || crew.structureTowerToCome(tick));
+            || StructureLeft.any(plan, crew.deferrals, tick, crew.held()) || crew.structureTowerToCome(tick));
         // such a job stays in its structure while a body is still on its way out of it, or a batch it cooked is ready
         // to collect (what still cooks is the next phase's to collect: handOver)
         boolean held = untilStructure && !open && (holdsTheEnd() || crew.smelting.ready(tick));
@@ -803,7 +803,7 @@ public final class BuildJob implements Job {
             ctx.hub().emit(id, "job_chest_unreachable", Map.of("chests", unreachable.stream().map(Cell::text).toList()));
         }
         ctx.ledger().reportShortfall(plan.shortfall(), tick);
-        end(JobStatus.FAILED, gatherFailed != null ? "gather_failed" : "blocked");
+        end(JobStatus.FAILED, gatherFailed != null ? "gather_failed" : crew.live().isEmpty() ? "blocked" : "tnt_would_go_off");
     }
 
     /** Names every temporary block left standing, and why nothing took it down, for the snapshot and the host. */

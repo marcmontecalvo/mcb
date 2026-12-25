@@ -1,13 +1,12 @@
 package com.vulpine.mcb.core.redstone;
 
+import com.vulpine.mcb.core.tend.Machines;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,9 +25,6 @@ public final class Circuits {
     /** The differing machines, and cells of each, that a report names. */
     private static final int MACHINES = 20, CELLS = 8;
 
-    private static final Set<String> PARTS = Set.of("redstone_wire", "repeater", "comparator", "redstone_torch", "redstone_wall_torch",
-            "observer", "piston", "sticky_piston", "lever", "dispenser", "dropper", "crafter", "note_block", "redstone_lamp",
-            "daylight_detector", "tripwire", "redstone_block", "powered_rail", "detector_rail", "activator_rail", "hopper", "trapped_chest", "target");
     /** Part of a machine beside other parts; alone it is decoration or a door. */
     private static final Set<String> BESIDE = Set.of("iron_door", "iron_trapdoor", "tripwire_hook", "lectern", "hopper", "trapped_chest", "target");
     /** What power makes of a block. How strong dust is, is {@code power}: only on or off counts. */
@@ -54,6 +50,7 @@ public final class Circuits {
         }
     }
 
+    private final Map<Cell, String> plan;
     private final WorldView world;
     private final int ticks;
     private final List<List<Part>> groups = new ArrayList<>();
@@ -63,13 +60,9 @@ public final class Circuits {
     public Circuits(Map<Cell, String> plan, WorldView world, int ticks) {
         this.world = world;
         this.ticks = ticks;
-        Map<Cell, Part> parts = new LinkedHashMap<>();
-        plan.forEach((cell, state) -> {
-            String name = bare(state);
-            if (PARTS.contains(name) || BESIDE.contains(name) || lonely(name)) parts.put(cell, new Part(cell, BlockState.parse(state)));
-        });
-        while (!parts.isEmpty()) {
-            List<Part> group = together(parts);
+        this.plan = plan;
+        for (List<Cell> cells : Machines.of(plan)) {
+            List<Part> group = new ArrayList<>(cells.stream().map(c -> new Part(c, BlockState.parse(plan.get(c)))).toList());
             if (group.stream().anyMatch(p -> !BESIDE.contains(bare(p.drawn.name())) && !lonely(bare(p.drawn.name())))) groups.add(group);
         }
     }
@@ -77,23 +70,6 @@ public final class Circuits {
     /** Buttons, plates and bulbs are often put up for their looks. */
     private static boolean lonely(String name) {
         return name.endsWith("_button") || name.endsWith("_pressure_plate") || name.endsWith("copper_bulb");
-    }
-
-    /** Takes the first part and all that hang together with it out of {@code parts}. */
-    private static List<Part> together(Map<Cell, Part> parts) {
-        List<Part> group = new ArrayList<>();
-        Deque<Part> next = new ArrayDeque<>();
-        next.add(parts.remove(parts.keySet().iterator().next()));
-        while (!next.isEmpty()) {
-            Part part = next.poll();
-            group.add(part);
-            for (int dx = -2; dx <= 2; dx++) for (int dy = -2; dy <= 2; dy++) for (int dz = -2; dz <= 2; dz++) {
-                if (Math.abs(dx) + Math.abs(dy) + Math.abs(dz) > 2) continue;
-                Part near = parts.remove(part.cell.offset(dx, dy, dz));
-                if (near != null) next.add(near);
-            }
-        }
-        return group;
     }
 
     public void tick() {
@@ -174,10 +150,16 @@ public final class Circuits {
     List<Operated> operated() {
         List<Operated> out = new ArrayList<>();
         for (List<Part> group : groups) {
-            List<Cell> switches = group.stream().filter(p -> lever(p.drawn.name()) || p.drawn.name().endsWith("_button")).map(p -> p.cell).sorted().toList();
+            List<Cell> switches = group.stream().filter(p -> lever(p.drawn.name()) || p.drawn.name().endsWith("_button")).map(p -> p.cell)
+                    .filter(c -> Machines.wired(c, plan)).sorted().toList();
             if (!switches.isEmpty()) out.add(new Operated(switches, group.stream().map(p -> p.cell).toList()));
         }
         return out;
+    }
+
+    /** The levers and buttons beside machines that nothing hears: handles, knobs. */
+    int forLooks() {
+        return (int) groups.stream().flatMap(List::stream).filter(p -> (lever(p.drawn.name()) || p.drawn.name().endsWith("_button")) && !Machines.wired(p.cell, plan)).count();
     }
 
     record Operated(List<Cell> switches, List<Cell> parts) {}

@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.item.Contents;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.tend.Strokes;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
@@ -87,6 +88,7 @@ public final class BuildBoard implements WorldChanges {
     private final BitSet lit = new BitSet();
     /** Right, but to be taken out once ({@link #takeOut}). */
     private final BitSet takenOut = new BitSet();
+    private final Strokes strokes;
     /** One cell that did not read, for each chunk (16 x 16 columns) that has any. */
     private final Map<Long, Cell> dark = new HashMap<>();
     private FixedCells sealedAir;
@@ -96,6 +98,7 @@ public final class BuildBoard implements WorldChanges {
         this.template = template;
         this.facts = facts;
         this.world = world;
+        this.strokes = new Strokes(template.cells());
         this.watch = watch;
         cells = template.cells();
         int n = cells.size(), kinds = cells.kinds().size();
@@ -211,6 +214,7 @@ public final class BuildBoard implements WorldChanges {
             takenOut.clear(i);
         }
         if (v == Verdict.BREAK && grewUp(i, state)) return Verdict.OK;
+        if ((v == Verdict.BREAK || v == Verdict.PLACE) && strokes.moved(cells.cell(i), world)) return Verdict.OK;
         if (!fireKind[cells.kind(i)]) return v;
         if (v == Verdict.OK) lit.set(i);
         return v == Verdict.TEND && lit.get(i) ? Verdict.OK : v;
@@ -505,6 +509,14 @@ public final class BuildBoard implements WorldChanges {
         changes.add(++version, c);
         int i = cells.index(c);
         if (i >= 0) set(i, judge(i, newState));
+        for (Cell o : strokes.with(c)) {
+            int other = cells.index(o);
+            if (other < 0 || other == i || verdicts[other] == NONE) continue;
+            Verdict v = judge(other, world.state(o));
+            if (v == verdictAt(other)) continue;
+            set(other, v);
+            changes.add(++version, o);
+        }
         if (newState == null) return; // unloaded: what was known about the cell stays until it loads again
         unseen.remove(c);
         if (oldState != null && !States.parse(oldState).name().equals(States.parse(newState).name())) contents.emptied(c);

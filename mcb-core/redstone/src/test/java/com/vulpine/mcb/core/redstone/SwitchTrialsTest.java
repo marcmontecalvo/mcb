@@ -32,6 +32,8 @@ class SwitchTrialsTest {
         drawn(B, LEVER.formatted(true));
         drawn(DARK, LAMP.formatted(true));
         drawn(new Cell(40, 64, 0), BUTTON); // for its looks
+        drawn(new Cell(60, 64, 0), LEVER.formatted(false)); // a handle of two levers, on nothing that hears them
+        drawn(new Cell(60, 66, 0), LEVER.formatted(true));
     }
 
     private void drawn(Cell c, String state) {
@@ -74,6 +76,7 @@ class SwitchTrialsTest {
         assertEquals(1, told.get("react"));
         assertEquals(List.of(List.of(20, 64, 0)), told.get("dead"));
         assertEquals(List.of(), told.get("unreached"));
+        assertEquals(2, told.get("for_looks"));
         for (var e : plan.entrySet()) assertEquals(e.getValue(), world.state(e.getKey()));
         assertEquals(4, body.calls().stream().filter(c -> c.op().equals("useBlock")).count());
         assertTrue(((Goal.Reach) body.calls().getFirst().args().getFirst()).target().equals(A));

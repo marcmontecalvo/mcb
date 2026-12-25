@@ -1903,3 +1903,17 @@ seen live: the last stand at the health floor.
 - **What was wrong.** The bodies walked, and the switches are floors above the ground (matrix row 201). They also were in survival mode in the check.
 - **Survival builder.** It sets locked repeaters as the creative one does; live one that is off and one that is on (`20261225T020148476639Z`).
 - **Tests.** `FlyThenUseTest`, `RedstoneSimTest.aLockedRepeaterRemembersWhatIsDrawn`.
+
+## A machine does not go off while it is built (December 25, #111)
+
+- **Result.** Four creative bots built that part of the giant base (5,577 cells) anew: all blocks done in 6.6 minutes, nothing given up (`20261225T030814841977Z`). There are as many
+  observers, slime blocks, rails and so on as in the drawing; one piston rests in that is drawn out, with its column. Before, three cells were given up and three
+  columns had a block too many (`20261225T024149759529Z`). Whether the wall opens and shuts when somebody uses it nobody has tried.
+- **What was wrong.** Power went in with its layer. The machine, a wall that slides, moved while it was built; the crew put its columns "right", which left a
+  block too many in each, and eight observers found slime in their cells (matrix row 202).
+- **TNT** goes in last of all, and not where power would set it off at once (row 203). Live in creative (`20261225T021453965900Z`, `20261225T021502359335Z`) and
+  survival (`20261225T031511512894Z`).
+- **The four dead levers of the tower** are door handles: a lever, an iron chain and a lever on a block of concrete, twice, with nothing near that hears them. The check
+  now counts such switches as `for_looks`.
+- **Not done.** See the [ROADMAP](ROADMAP.md#redstone).
+- **Tests.** `MachinesTest`, `StrokesTest`, `PowerTest`, `CreativeBuildJobTest`, `RedstoneSimTest`, `BuildBoardTest`.

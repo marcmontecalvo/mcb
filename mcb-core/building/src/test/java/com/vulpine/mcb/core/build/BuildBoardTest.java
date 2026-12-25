@@ -68,6 +68,26 @@ class BuildBoardTest {
         assertEquals(Verdict.OK, grown.verdict(new Cell(0, 3, 0)));
     }
 
+    /** A piston pulls its column in: put right, the machine would have a block too many. */
+    @Test
+    void whatAPistonHasMovedIsLeftAlone() {
+        String slime = "minecraft:slime_block";
+        List<String> drawn = List.of("minecraft:sticky_piston[extended=true,facing=up]", "minecraft:piston_head[facing=up,short=false,type=sticky]", slime, slime, STONE, AIR);
+        List<String> after = List.of("minecraft:sticky_piston[extended=false,facing=up]", slime, slime, STONE, AIR, AIR);
+        LinkedHashMap<Cell, String> cells = new LinkedHashMap<>();
+        MemoryWorld machine = new MemoryWorld();
+        for (int y = 0; y < drawn.size(); y++) {
+            cells.put(new Cell(0, y + 1, 0), drawn.get(y));
+            machine.set(new Cell(0, y + 1, 0), drawn.get(y));
+        }
+        BuildBoard column = new BuildBoard(Template.of("t", P, new Cell(1, 6, 1), cells), BlockFacts.empty(), machine, new Box(new Cell(-1, 0, -1), new Cell(2, 8, 2)));
+        machine.listen(column);
+        for (int y = 0; y < after.size(); y++) machine.set(new Cell(0, y + 1, 0), after.get(y));
+        for (int y = 1; y <= 6; y++) assertEquals(Verdict.OK, column.verdict(new Cell(0, y, 0)), "y " + y);
+        machine.set(new Cell(0, 4, 0), AIR);
+        assertEquals(Verdict.PLACE, column.verdict(new Cell(0, 5, 0)), "the stone is gone");
+    }
+
     @Test
     void kelpThatGrowsInItsWaterIsLeftAlone() {
         String water = "minecraft:water[level=0]", kelp = "minecraft:kelp[age=3]";

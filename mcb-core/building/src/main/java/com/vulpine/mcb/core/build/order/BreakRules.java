@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build.order;
 import com.vulpine.mcb.core.build.BuildBoard;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.tend.Machines;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
@@ -97,7 +98,9 @@ final class BreakRules {
     private static boolean workLeft(BuildBoard board, Set<Cell> deferred) {
         for (Verdict v : List.of(Verdict.BREAK, Verdict.PLACE, Verdict.POUR, Verdict.TEND)) {
             BitSet left = board.indices(v);
-            for (int i = left.nextSetBit(0); i >= 0; i = left.nextSetBit(i + 1)) if (!deferred.contains(board.cell(i))) return true;
+            for (int i = left.nextSetBit(0); i >= 0; i = left.nextSetBit(i + 1)) {
+                if (!deferred.contains(board.cell(i)) && !Machines.tnt(board.target(i))) return true; // TNT waits for the levers
+            }
         }
         return false;
     }

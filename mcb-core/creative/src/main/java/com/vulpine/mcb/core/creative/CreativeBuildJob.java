@@ -18,6 +18,9 @@ import com.vulpine.mcb.core.tend.Dials;
 import com.vulpine.mcb.core.tend.Halves;
 import com.vulpine.mcb.core.tend.HangingVines;
 import com.vulpine.mcb.core.tend.Latches;
+import com.vulpine.mcb.core.tend.Machines;
+import com.vulpine.mcb.core.tend.Power;
+import com.vulpine.mcb.core.tend.Strokes;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -311,10 +314,14 @@ public final class CreativeBuildJob implements Job {
     private final Map<Cell, Integer> pushed = new HashMap<>();
     private final Latches latches;
     private final Bulbs bulbs;
+    private final Machines machines;
+    private final Strokes strokes;
     /** The bulbs have had their pulse. */
     private boolean pulsed;
     /** Since when a repeater or its lock has waited for the other with nothing else left to do. */
     private final Map<Cell, Long> latchSince = new HashMap<>();
+    /** Power that nothing else could be done without, so that it does not wait any more. */
+    private final Set<Cell> freed = new HashSet<>();
     /** Repeaters that come out and go in again, for they remember the wrong signal. */
     private final Set<Cell> reset = new HashSet<>();
     private int resets;
@@ -354,6 +361,8 @@ public final class CreativeBuildJob implements Job {
         this.basins = new Basins(this.targets, view, table);
         this.latches = new Latches(this.targets, view);
         this.bulbs = new Bulbs(this.targets, view);
+        this.machines = new Machines(this.targets, latches);
+        this.strokes = new Strokes(this.targets);
         this.fittings = new Fittings(data, this.targets, view, table, entities);
         this.pending = new Layers(lights::last);
         this.box = Box.around(this.targets.keySet());
@@ -544,6 +553,7 @@ public final class CreativeBuildJob implements Job {
                 return;
             }
             dirty.add(cell);
+            dirty.addAll(strokes.with(cell));
             if (Dials.moving(after) && right(cell, before)) {
                 pushed.merge(cell, 1, Integer::sum);
             }
@@ -693,6 +703,12 @@ public final class CreativeBuildJob implements Job {
             }
         }
         refresh();
+        if (!machines.none()) {
+            machines.look(cell -> {
+                Step step = pending.get(cell);
+                return step != null && (step.kind() == Step.Kind.PLACE || step.kind() == Step.Kind.BREAK);
+            });
+        }
         if (ticks % LOOK_AGAIN == 0) {
             waiting = pending.size() <= TOLD ? waits() : Map.of();
         }
@@ -934,7 +950,7 @@ public final class CreativeBuildJob implements Job {
                 reset.remove(cell);
             }
             Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes)
-                    || Patina.aged(want, have) || itsOwn(cell, have)
+                    || Patina.aged(want, have) || itsOwn(cell, have) || strokes.moved(cell, view)
                     ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
             if (step.kind() == Step.Kind.DONE) {
                 step = fittings.next(cell, have);
@@ -1012,7 +1028,7 @@ public final class CreativeBuildJob implements Job {
             aside();
         } else if (basins.rising(basins.pouring(pending).filter(c -> Basins.FILLS.equals(waitsFor(c))).toList(), ticks)) {
             w.rest = ticks + REST;
-        } else if (!latches.none() && pending.cells().stream().anyMatch(c -> LATCH.equals(waitsFor(c)))) {
+        } else if (!(latches.none() && machines.none()) && quiet() && pending.cells().stream().anyMatch(c -> LATCH.equals(waitsFor(c)))) {
             w.rest = ticks + 2;
         } else if (!pending.isEmpty() && !closing) {
             closing = true;
@@ -1923,7 +1939,14 @@ public final class CreativeBuildJob implements Job {
         if (step.kind() != Step.Kind.PLACE) {
             return null;
         }
-        if (tooEarly(cell)) {
+        if (Machines.tnt(step.what())) {
+            if (!quiet() || pending.cells().stream().anyMatch(c -> !Machines.tnt(pending.get(c).what()) && !lights.last(c))) {
+                return "tnt_last";
+            }
+            if (Power.reaches(cell, view, table::fullCube)) {
+                return "would_go_off";
+            }
+        } else if (tooEarly(cell, step)) {
             return LATCH;
         }
         BlockTable.Support support = table.support(step.what());
@@ -1948,13 +1971,21 @@ public final class CreativeBuildJob implements Job {
 
     private static final String LATCH = "latch";
 
-    /** A repeater that is to be locked, or its lock, would go in at the wrong time; with all else done it does not wait forever. */
-    private boolean tooEarly(Cell cell) {
-        if (!latches.early(cell)) {
+    /**
+     * A repeater that is to be locked, or its lock, would go in at the wrong time, or the power of a machine that is not complete;
+     * with all else done it does not wait forever.
+     */
+    private boolean tooEarly(Cell cell, Step step) {
+        if (!early(cell, step)) {
             latchSince.remove(cell);
             return false;
         }
         return !quiet() || ticks - latchSince.computeIfAbsent(cell, c -> ticks) < LATCH_WAIT;
+    }
+
+    /** Filler that stands there for a while sets nothing off. */
+    private boolean early(Cell cell, Step step) {
+        return !step.what().equals(Detour.FILLER) && (latches.early(cell) || machines.early(cell) && !freed.contains(cell));
     }
 
     String focusOf(String id) {
@@ -2010,7 +2041,7 @@ public final class CreativeBuildJob implements Job {
             return 2;
         }
         Step step = pending.get(cell);
-        return fittings.last(cell, step) || step.kind() == Step.Kind.PLACE && latches.early(cell) || Step.throwsLever(step, wanted(cell)) ? 1 : 0;
+        return fittings.last(cell, step) || step.kind() == Step.Kind.PLACE && (early(cell, step) || Machines.tnt(step.what())) || Step.throwsLever(step, wanted(cell)) ? 1 : 0;
     }
 
     private boolean stands(Cell cell) {
@@ -2272,6 +2303,13 @@ public final class CreativeBuildJob implements Job {
                 }
             }
             closed = closed == null ? cell : closed;
+        }
+        List<Cell> early = pending.cells().stream().filter(cell -> machines.early(cell) && LATCH.equals(waitsFor(cell))).toList();
+        if (!early.isEmpty()) {
+            // The rest of the machine may rest on it, or be reached only from it.
+            freed.addAll(early);
+            hopeless.clear();
+            return;
         }
         if (worker.focus != null) {
             giveUp(worker.focus.cell, "unreachable");

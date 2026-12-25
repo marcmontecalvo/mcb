@@ -98,7 +98,8 @@ The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the surv
 - **Stacked:** candles, sea pickles, turtle eggs, snow layers and petals go in one, then more is used on them.
 - **Set by hand:** repeaters, comparators, note blocks, levers, daylight detectors, cakes and composters go in as the game places
   them and are clicked until they match (`Dials`). What power sets (a lamp, a piston's arm, a powered rail) is not waited for. Levers are
-  thrown last of all.
+  thrown when all else is done, and TNT goes in after them; what gives a machine power waits for the rest of it
+  ([REDSTONE.md](REDSTONE.md#how-the-builders-treat-a-circuit)).
 - **Fence gates** are opened from behind, so that they swing the drawn way.
 - **Lit:** candles with flint and steel. A campfire that should be out gets a shovel.
 - **Grown:** crops, stems, berries and tall seagrass with bone meal. Tall grass is placed whole.

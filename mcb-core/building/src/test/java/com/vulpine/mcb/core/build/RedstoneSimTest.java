@@ -93,6 +93,78 @@ class RedstoneSimTest {
         }
     }
 
+    @Test
+    void powerComesAfterTheMachineAndTntAfterTheLever() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x <= 6; x++) cells.put(new Cell(x, 65, 0), STONE);
+        Cell torch = new Cell(0, 66, 0), piston = new Cell(2, 66, 0), pushed = new Cell(2, 67, 0), lever = new Cell(4, 66, 0), tnt = new Cell(6, 66, 0);
+        cells.put(torch, "minecraft:redstone_torch[lit=true]");
+        cells.put(new Cell(1, 66, 0), "minecraft:redstone_wire[east=side,north=none,power=15,south=none,west=side]");
+        cells.put(piston, "minecraft:piston[extended=false,facing=up]");
+        cells.put(pushed, STONE);
+        cells.put(lever, "minecraft:lever[face=floor,facing=north,powered=true]");
+        cells.put(tnt, "minecraft:tnt[unstable=false]");
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-12, 64, -12), new Cell(18, 64, 18)), "minecraft:stone");
+        w.putContainer(CHEST, "minecraft:chest", Map.of(STONE, 16, "minecraft:lever", 1, "minecraft:piston", 1, "minecraft:redstone", 1,
+            "minecraft:redstone_torch", 1, "minecraft:tnt", 1, "minecraft:scaffolding", 16));
+        List<Cell> order = new ArrayList<>();
+        w.listen((c, was, now) -> { if (cells.containsKey(c)) order.add(c); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST));
+        b.add("b0", new Cell(-6, 65, -2), Map.of());
+        b.start();
+        b.run(4000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertTrue(order.indexOf(torch) > order.indexOf(piston) && order.indexOf(torch) > order.indexOf(pushed), order.toString());
+        assertEquals(tnt, order.getLast(), order.toString());
+        assertEquals("true", property(w, lever, "powered"));
+    }
+
+    /** Dust on sand on the block that powers it, and a pole that takes scaffolding: that comes down before the lever and the TNT. */
+    @Test
+    void whatWaitsForEachOtherHasItsTurn() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x <= 24; x++) cells.put(new Cell(x, 65, 0), STONE);
+        for (int y = 66; y <= 73; y++) cells.put(new Cell(2, y, 0), STONE);
+        Cell lever = new Cell(12, 66, 0), tnt = new Cell(24, 66, 0);
+        cells.put(new Cell(0, 66, 0), "minecraft:redstone_block");
+        cells.put(new Cell(0, 67, 0), "minecraft:sand");
+        cells.put(new Cell(0, 68, 0), "minecraft:redstone_wire[east=side,north=side,power=0,south=side,west=side]");
+        cells.put(lever, "minecraft:lever[face=floor,facing=north,powered=true]");
+        cells.put(tnt, "minecraft:tnt[unstable=false]");
+        for (Cell c : Box.of(new Cell(0, 66, -1), new Cell(24, 73, 1))) cells.putIfAbsent(c, "minecraft:air");
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-12, 64, -12), new Cell(34, 64, 18)), "minecraft:stone");
+        w.putContainer(CHEST, "minecraft:chest", Map.of(STONE, 48, "minecraft:lever", 1, "minecraft:redstone_block", 1, "minecraft:redstone", 1,
+            "minecraft:sand", 1, "minecraft:tnt", 1, "minecraft:scaffolding", 32));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST));
+        b.add("b0", new Cell(-6, 65, -2), Map.of());
+        b.start();
+        b.run(8000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:tnt[unstable=false]", w.state(tnt));
+        assertEquals("true", property(w, lever, "powered"));
+    }
+
+    @Test
+    void tntIsNotPutWhereItWouldGoOff() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x <= 1; x++) cells.put(new Cell(x, 65, 0), STONE);
+        Cell tnt = new Cell(1, 66, 0);
+        cells.put(new Cell(0, 66, 0), "minecraft:redstone_block");
+        cells.put(tnt, "minecraft:tnt[unstable=false]");
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-12, 64, -12), new Cell(18, 64, 18)), "minecraft:stone");
+        w.putContainer(CHEST, "minecraft:chest", Map.of(STONE, 16, "minecraft:redstone_block", 1, "minecraft:tnt", 1, "minecraft:scaffolding", 16));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST));
+        b.add("b0", new Cell(-6, 65, -2), Map.of());
+        b.start();
+        b.run(4000);
+        assertEquals("minecraft:air", w.state(tnt));
+        assertEquals(JobStatus.FAILED, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("tnt_would_go_off", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+    }
+
     /** A repeater that is locked with nothing or something in it, and the one that locks it; both get power as soon as they stand. */
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"true, false", "false, false", "true, true", "false, true"})

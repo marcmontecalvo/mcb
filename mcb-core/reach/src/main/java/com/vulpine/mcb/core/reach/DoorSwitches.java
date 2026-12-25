@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.reach;
 
+import com.vulpine.mcb.core.tend.Power;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayDeque;
@@ -21,8 +22,6 @@ public final class DoorSwitches {
     /** How many cells of dust a signal goes along. */
     private static final int WIRE = 15;
     /** Full cubes that pass no power on. */
-    private static final Set<String> INSULATORS = Set.of("minecraft:glowstone", "minecraft:sea_lantern", "minecraft:redstone_block",
-        "minecraft:observer", "minecraft:beacon", "minecraft:piston", "minecraft:sticky_piston");
 
     private final ReachWorld world;
     private final Set<Cell> found = new LinkedHashSet<>();
@@ -135,9 +134,7 @@ public final class DoorSwitches {
     }
 
     private boolean conducts(String state) {
-        if (state == null || !world.blocks().fullCube(state)) return false;
-        String name = BlockState.name(state);
-        return !INSULATORS.contains(name) && !name.endsWith("glass") && !name.endsWith("_leaves");
+        return Power.conducts(state, world.blocks()::fullCube);
     }
 
     private static boolean plate(String state) {

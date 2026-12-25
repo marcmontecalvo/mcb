@@ -463,6 +463,71 @@ class CreativeBuildJobTest {
         latched(on);
     }
 
+    @Test
+    void powerComesAfterTheMachineAndTntAfterTheLever() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(6, 1, 0)), STONE);
+        Cell torch = new Cell(0, 2, 0), piston = new Cell(2, 2, 0), pushed = new Cell(2, 4, 0), observer = new Cell(3, 2, 0), lever = new Cell(4, 2, 0), tnt = new Cell(6, 2, 0);
+        targets.put(torch, "minecraft:redstone_torch[lit=true]");
+        targets.put(new Cell(1, 2, 0), "minecraft:redstone_wire[east=side,north=none,power=15,south=none,west=side]");
+        targets.put(piston, "minecraft:piston[extended=false,facing=up]");
+        targets.put(new Cell(2, 3, 0), STONE);
+        targets.put(pushed, STONE);
+        targets.put(observer, "minecraft:observer[facing=west,powered=false]");
+        targets.put(lever, "minecraft:lever[face=floor,facing=north,powered=true]");
+        targets.put(tnt, "minecraft:tnt[unstable=false]");
+        List<Cell> order = new java.util.ArrayList<>();
+        world.listen((cell, before, after) -> { if (targets.containsKey(cell)) order.add(cell); });
+        build(800);
+        assertTrue(order.indexOf(torch) > order.indexOf(piston) && order.indexOf(torch) > order.indexOf(pushed), order.toString());
+        assertTrue(order.indexOf(observer) > order.indexOf(torch), order.toString());
+        assertTrue(order.indexOf(tnt) > order.lastIndexOf(lever), order.toString());
+        assertEquals(tnt, order.getLast());
+    }
+
+    /** Dust on sand on the block that powers it: the power waits for the dust, and the dust for what is under it. */
+    @Test
+    void powerThatHoldsUpItsMachineDoesNotWaitForEver() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(3, 1, 0)), STONE);
+        targets.put(new Cell(0, 2, 0), "minecraft:redstone_block");
+        targets.put(new Cell(0, 3, 0), "minecraft:sand");
+        targets.put(new Cell(0, 4, 0), "minecraft:redstone_wire[east=side,north=side,power=0,south=side,west=side]");
+        targets.put(new Cell(3, 2, 0), "minecraft:tnt[unstable=false]");
+        build(800);
+    }
+
+    /** A piston pulls its column in while the crew is still at work: put right, the machine would have a block too many. */
+    @Test
+    void whatAPistonHasMovedIsLeftAlone() {
+        String slime = "minecraft:slime_block";
+        want(Box.of(new Cell(0, 1, 0), new Cell(3, 1, 0)), STONE);
+        List<String> drawn = List.of("minecraft:sticky_piston[extended=true,facing=up]", "minecraft:piston_head[facing=up,short=false,type=sticky]", slime, slime, "minecraft:gold_block");
+        List<String> after = List.of("minecraft:sticky_piston[extended=false,facing=up]", slime, slime, "minecraft:gold_block", AIR);
+        for (int i = 0; i < drawn.size(); i++) targets.put(new Cell(0, i + 2, 0), drawn.get(i));
+        targets.put(new Cell(3, 2, 0), "minecraft:redstone_torch[lit=true]");
+        body("Ada", HOME);
+        start();
+        sim.runUntil(s -> drawn.getLast().equals(world.state(new Cell(0, 6, 0))), 400);
+        for (int i = 0; i < after.size(); i++) world.set(new Cell(0, i + 2, 0), after.get(i));
+        run(800);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        for (int i = 0; i < after.size(); i++) assertEquals(after.get(i), world.state(new Cell(0, i + 2, 0)));
+    }
+
+    @Test
+    void tntIsNotPutWhereItWouldGoOff() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(3, 1, 0)), STONE);
+        Cell power = new Cell(0, 2, 0), tnt = new Cell(1, 2, 0), safe = new Cell(3, 2, 0);
+        targets.put(power, "minecraft:redstone_block");
+        targets.put(tnt, "minecraft:tnt[unstable=false]");
+        targets.put(safe, "minecraft:tnt[unstable=false]");
+        body("Ada", HOME);
+        start();
+        run(800);
+        assertEquals("minecraft:air", world.state(tnt));
+        assertEquals("minecraft:tnt[unstable=false]", world.state(safe));
+        assertTrue(job.snapshot().toString().contains("would_go_off"), job.snapshot().toString());
+    }
+
     /** Two copper bulbs, one drawn lit; as in the game each turns with every pulse. */
     private void bulbs(Cell... stone) {
         String bulb = "minecraft:waxed_copper_bulb[lit=%s,powered=%s]";

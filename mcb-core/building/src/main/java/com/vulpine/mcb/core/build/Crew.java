@@ -39,6 +39,8 @@ import com.vulpine.mcb.core.job.Spare;
 import com.vulpine.mcb.core.supply.SmeltPlan;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.tend.Latches;
+import com.vulpine.mcb.core.tend.Machines;
+import com.vulpine.mcb.core.tend.Power;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.trees.Tree;
 import com.vulpine.mcb.core.world.BlockState;
@@ -218,7 +220,11 @@ final class Crew {
     private SitePlan siteLooked;
     private final Set<Cell> pourAnyway = new HashSet<>();
     private final Latches latches;
+    private final Machines machines;
+    private final Set<Cell> tnt = new HashSet<>(), late = new HashSet<>();
     private Set<Cell> heldBack = Set.of();
+    /** Held back until nobody had anything else to do. */
+    private final Set<Cell> freed = new HashSet<>();
     /** Ticks a latch waits with nothing else to do, and ticks the circuits have to come to rest. */
     private static final int LATCH_WAIT = 40, LATCH_REST = 30, MAX_RESETS = 3;
     private long restedAt = -1;
@@ -243,6 +249,13 @@ final class Crew {
         this.rules = new PlaceRules(board);
         this.wholeRules = rules.sibling();
         this.latches = new Latches(board.template().cells(), board.world());
+        this.machines = new Machines(board.template().cells(), latches);
+        board.template().cells().forEach((c, state) -> {
+            if (Machines.tnt(state)) tnt.add(c);
+        });
+        late.addAll(latches.parts());
+        late.addAll(machines.waiting());
+        late.addAll(tnt);
         this.specials = new SpecialItems(board);
         this.others = cell -> ctx.hub().ownedByOther(jobId, ctx.dimension(), cell);
         // the site is not a TaskSource: its tasks depend on the job's stock and deferrals, which a source is not given
@@ -1111,19 +1124,43 @@ final class Crew {
     }
 
     /**
-     * A repeater that is to be locked, or its lock, waits for the other, but not once nobody has had anything else to do for
-     * a while: the power it waits for may come from a lever that is thrown last.
+     * A repeater that is to be locked, or its lock, waits for the other, what powers a machine for the rest of it, and TNT for
+     * everything; but not once nobody has had anything else to do for a while: the power a latch waits for may come from a
+     * lever that is thrown last.
      */
     void orderLatches(long idleTicks) {
-        if (latches.none()) return;
+        if (late.isEmpty()) return;
+        // for good: a body that sets out for one of them is not idle any more
+        for (Cell c : heldBack) if (idleTicks >= (machines.early(c) ? LATCH_WAIT : LATCH_WAIT + LATCH_REST / 2)) freed.add(c);
         Set<Cell> early = new HashSet<>();
-        if (idleTicks < LATCH_WAIT) for (Cell c : latches.parts()) if (board.verdict(c) == Verdict.PLACE && latches.early(c)) early.add(c);
+        machines.look(c -> board.verdict(c) == Verdict.PLACE || board.verdict(c) == Verdict.BREAK);
+        boolean only = board.count(Verdict.PLACE) == tnt.stream().filter(c -> board.verdict(c) == Verdict.PLACE).count()
+            && board.count(Verdict.USE) + board.count(Verdict.BREAK) + board.count(Verdict.POUR) + board.count(Verdict.TEND) == 0;
+        for (Cell c : late) {
+            if (board.verdict(c) == Verdict.PLACE && !freed.contains(c) && (latches.early(c) || machines.early(c) || !only && tnt.contains(c))) early.add(c);
+        }
+        // never where it would go off at once, and take the build with it
+        early.addAll(live());
         if (early.equals(heldBack)) return;
         heldBack = early;
         rules.holdBack(early);
         wholeRules.holdBack(early);
         work = null;
         whole = null;
+    }
+
+    /** What waits for the rest of a machine, or for all the rest, as of now. */
+    Set<Cell> held() {
+        return heldBack;
+    }
+
+    boolean held(Cell c) {
+        return heldBack.contains(c);
+    }
+
+    /** The cells of TNT still to come that power reaches as things stand. */
+    List<Cell> live() {
+        return tnt.stream().filter(c -> board.verdict(c) == Verdict.PLACE && Power.reaches(c, board.world(), s -> board.facts().of(States.parse(s).name()).fullCube())).toList();
     }
 
     /**
