@@ -1,11 +1,12 @@
 # ruff: noqa: E501
 """Live check: does the redstone of a finished build do what its drawing recorded?
 
-    MCLAB_INSTANCE=<name> uv run --locked python scripts/check-circuits.py --build <file.build.json> --origin X Y Z [--at X Y Z] [--ticks 100] [--use] [--bots 4]
+    MCLAB_INSTANCE=<name> uv run --locked python scripts/check-circuits.py --build <file.build.json> --origin X Y Z [--at X Y Z] [--ticks 100] [--use] [--prove [--slow]] [--bots 4]
 
 A bot stands by the build while a ``check_circuits`` job watches it (docs/REDSTONE.md). Without ``--use`` nothing is
-changed; with it bots use the levers and buttons, and put the levers back. Prints how many
-machines rest as drawn, run, differ or were not loaded, and what differs; the whole answer is in ``circuits.json`` of the run folder.
+changed; with it bots use the levers and buttons, and put the levers back. ``--prove``: bots find out whether each machine does
+what it is for, and with ``--slow`` they wait for what has to grow. Prints what each machine is for and how many
+rest as drawn, run, differ or were not loaded, and what differs; the whole answer is in ``circuits.json`` of the run folder.
 """
 
 import argparse
@@ -47,6 +48,14 @@ def main() -> int:
         action="store_true",
         help="then use every lever and button of a machine and see what reacts",
     )
+    parser.add_argument(
+        "--prove",
+        action="store_true",
+        help="then try each machine that a bot knows the purpose of and see whether it does its job",
+    )
+    parser.add_argument(
+        "--slow", action="store_true", help="with --prove: wait for plants, too"
+    )
     parser.add_argument("--bots", type=int, default=1)
     args = parser.parse_args()
     plan = json.loads(args.build.read_text("utf-8"))
@@ -65,7 +74,7 @@ def main() -> int:
     ]
     for one in crew:
         one.enter(first=True)
-    if args.use:  # they fly to the switches
+    if args.use or args.prove:  # they fly to the switches
         lab = Bridge(folder / "events-lab.sqlite3")
         lab.budget = None
         lab.synchronize()
@@ -85,8 +94,17 @@ def main() -> int:
             origin=args.origin,
             ticks=args.ticks,
             use=args.use,
+            prove=args.prove,
+            slow=args.slow,
         )
-        deadline = time.monotonic() + 120 + args.ticks / 10 + 3_000 * args.use
+        deadline = (
+            time.monotonic()
+            + 120
+            + args.ticks / 10
+            + 3_000 * args.use
+            + 3_000 * args.prove
+            + 7_000 * args.slow
+        )
         while time.monotonic() < deadline:
             for one in crew:
                 one.beat()
@@ -111,6 +129,9 @@ def main() -> int:
         print(f"DIFFERS {machine['at']} to {machine['to']}: {machine['differ']} of {machine['parts']} parts")  # fmt: skip
         for cell in machine["cells"]:
             print(f"    {cell['pos']} drawn {cell['drawn']}, is {cell['is']}")
+    for told in snap["state"].get("purposes", []):
+        works = {True: "WORKS", False: "FAILS", None: "OPEN"}[told["works"]]
+        print(f"{works} {told['is']} at {told['at']}: {told['what']}. {told['saw']}")
     used = snap["state"].get("switches")
     if used:
         counts = {k: len(v) if isinstance(v, list) else v for k, v in used.items()}

@@ -151,7 +151,7 @@ public final class Purposes {
             List<Filter> set = all.stream().filter(f -> f.item() != null).toList();
             Set<String> items = new TreeSet<>(set.stream().map(Filter::item).toList());
             if (set.isEmpty()) {
-                untried(Purpose.Kind.SORTER, "sorts items", because(all), "its " + all.size() + " filters are empty: the drawing does not say for which items");
+                untried(Purpose.Kind.SORTER, "sorts items", because(all), (all.size() == 1 ? "its filter is empty" : "its " + all.size() + " filters are empty") + ": the drawing does not say for which items");
                 return;
             }
             String what = items.size() <= LANES ? "sorts " + list(items) + " out of the rest" : "sorts " + items.size() + " items, each into its own chests";

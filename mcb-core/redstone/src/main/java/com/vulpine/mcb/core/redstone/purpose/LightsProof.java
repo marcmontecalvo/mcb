@@ -20,7 +20,9 @@ final class LightsProof extends SwitchProof {
     private final Map<Cell, String> was = new HashMap<>();
     private final Map<Cell, Integer> turns = new HashMap<>();
     private final List<Cell> dead = new ArrayList<>();
-    private boolean blinks;
+    /** How they were lit at the start: a copper bulb turns once a pulse and stays so, and is turned back. */
+    private final Map<Cell, String> first = new HashMap<>();
+    private boolean blinks, restored;
     private int at;
 
     LightsProof(WorldView world, List<Cell> switches, List<Cell> lamps) {
@@ -42,6 +44,7 @@ final class LightsProof extends SwitchProof {
 
     @Override
     protected void begin() {
+        for (Cell lamp : lamps) first.put(lamp, lit(lamp));
         next();
     }
 
@@ -77,6 +80,12 @@ final class LightsProof extends SwitchProof {
     }
 
     private void sum() {
+        if (!restored && lamps.stream().anyMatch(lamp -> !first.get(lamp).equals(lit(lamp)))) {
+            restored = true;
+            List<Cell> levers = switches.stream().filter(this::lever).toList();
+            together(new ArrayList<>(switches), () -> together(new ArrayList<>(levers), this::sum));
+            return;
+        }
         List<Cell> dark = lamps.stream().filter(lamp -> !turned.contains(lamp)).sorted().toList();
         if (turned.isEmpty()) {
             end(Verdict.FAILS, "no lamp changes when its switches are used");

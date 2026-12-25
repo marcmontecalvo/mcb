@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Cuts a box out of a build file, with what is in and on its blocks: one machine of a large schematic.
 
     uv run --locked python scripts/cut-build.py <file.build.json> X Y Z X2 Y2 Z2 <out.build.json> [--name NAME]
@@ -46,7 +47,9 @@ def cut(build: dict, low: tuple, high: tuple, name: str) -> dict:
                 continue
             row = {**row, "cell": places[row["cell"]]}
             if "slots" in row:
-                row["slots"] = [[slot, item(kind), count] for slot, kind, count in row["slots"]]
+                row["slots"] = [
+                    [slot, item(kind), count] for slot, kind, count in row["slots"]
+                ]
             if "item" in row:
                 row["item"] = item(row["item"])
             if "worn" in row:
@@ -54,7 +57,13 @@ def cut(build: dict, low: tuple, high: tuple, name: str) -> dict:
             out.append(row)
         return out
 
-    out = {"schema": 2, "name": name, "source": build["source"], "size": size, "palette": palette}
+    out = {
+        "schema": 2,
+        "name": name,
+        "source": build["source"],
+        "size": size,
+        "palette": palette,
+    }
     packed = gzip.compress(struct.pack(f"<{len(blocks)}H", *blocks), mtime=0)
     out["blocks"] = base64.b64encode(packed).decode()
     data, entities = inside(build.get("data", [])), inside(build.get("entities", []))
@@ -69,9 +78,16 @@ def main() -> None:
     parser.add_argument("--name")
     args = parser.parse_args()
     build = json.loads(args.build.read_text("utf-8"))
-    part = cut(build, args.corners[:3], args.corners[3:], args.name or args.out.name.split(".")[0])
+    part = cut(
+        build,
+        args.corners[:3],
+        args.corners[3:],
+        args.name or args.out.name.split(".")[0],
+    )
     args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(part, separators=(",", ":"), ensure_ascii=False) + "\n", "utf-8")
+    args.out.write_text(
+        json.dumps(part, separators=(",", ":"), ensure_ascii=False) + "\n", "utf-8"
+    )
     print(f"{args.out}: {part['size']}, {len(part['data'])} cells with contents")
 
 

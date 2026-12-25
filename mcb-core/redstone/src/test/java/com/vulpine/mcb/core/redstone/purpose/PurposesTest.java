@@ -1,6 +1,8 @@
 package com.vulpine.mcb.core.redstone.purpose;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.gson.Gson;
 import com.vulpine.mcb.core.build.rules.Template;
@@ -20,8 +22,8 @@ class PurposesTest {
         return Purposes.of(t.cells(), t.data());
     }
 
-    static Template device(String id) {
-        return Template.parse(new Gson().toJson(Devices.get(id, Map.of()).build()).getBytes(StandardCharsets.UTF_8), new Cell(0, 64, 0), 90, false);
+    static Template device(String id, int rotation, boolean mirror) {
+        return Template.parse(new Gson().toJson(Devices.get(id, Map.of()).build()).getBytes(StandardCharsets.UTF_8), new Cell(0, 64, 0), rotation, mirror);
     }
 
     static Template schematic(String name) {
@@ -32,16 +34,57 @@ class PurposesTest {
     @CsvSource({"repeater_clock, LIGHTS", "button_dispenser, DISPENSER", "iron_door, DOOR", "piston_door, DOOR", "item_sorter, SORTER", "sorting_system, SORTER", "sugar_cane_farm, FARM",
         "kelp_farm, FARM", "smelter, SMELTER", "combination_lock, DOOR", "push_button_door, DOOR", "item_elevator, MOVER", "piston_door_3x3, DOOR", "piston_door_5x5, DOOR", "piston_door_6x6, DOOR", "piston_door_8x8, DOOR"})
     void eachOfOurDevicesIsWhatItIs(String id, Purpose.Kind kind) {
-        assertEquals(List.of(kind), read(device(id)).stream().map(Purpose::kind).toList(), read(device(id)).toString());
+        for (int rotation = 0; rotation < 360; rotation += 90) {
+            for (boolean mirror : new boolean[] {false, true}) {
+                List<Purpose> told = read(device(id, rotation, mirror));
+                assertEquals(List.of(kind), told.stream().map(Purpose::kind).toList(), rotation + " " + mirror + told);
+                assertTrue(told.getFirst().trial() != null && told.getFirst().why().isEmpty(), told.toString());
+            }
+        }
+    }
+
+    private static Purpose at(List<Purpose> all, Purpose.Kind kind, int x, int y, int z) {
+        return all.stream().filter(p -> p.kind() == kind && p.at().equals(new Cell(x, y, z))).findFirst().orElseThrow(() -> new AssertionError("no " + kind + " at " + x + " " + y + " " + z));
+    }
+
+    private static long count(List<Purpose> all, Purpose.Kind kind) {
+        return all.stream().filter(p -> p.kind() == kind).count();
+    }
+
+    /** The giant base: what its builder wrote on the signs is what is read from the blocks. */
+    @Test
+    void theGiantBase() {
+        List<Purpose> all = read(schematic("dome-base-only"));
+        assertEquals("makes white carpets, the fuel of its 86 furnaces", at(all, Purpose.Kind.MAKER, 93, 0, 85).what());
+        assertEquals("smelts what is put in, in 88 furnaces", at(all, Purpose.Kind.SMELTER, 93, 0, 85).what());
+        assertEquals("sorts 118 items, each into its own chests", at(all, Purpose.Kind.SORTER, 130, 15, 126).what());
+        assertEquals("grows sea pickle with bone meal and stores it", at(all, Purpose.Kind.FARM, 87, 14, 149).what());
+        assertEquals("it needs bees, and no drawing has any", at(all, Purpose.Kind.FARM, 149, 10, 75).why());
+        assertEquals("takes what floats by into 25 chests", at(all, Purpose.Kind.MOVER, 166, 5, 115).what());
+        assertTrue(at(all, Purpose.Kind.UNKNOWN, 77, 15, 149).what().contains("PUMPKIN CARVER"));
+        assertEquals(8, count(all, Purpose.Kind.SORTER) + 1); // six halls and the one of the honey farm
+        assertEquals(2, count(all, Purpose.Kind.DOOR));
+        // the lever that starts the moss farm is no machine of its own
+        assertTrue(all.stream().noneMatch(p -> p.at().equals(new Cell(96, 14, 141))));
+        assertTrue(all.stream().filter(p -> p.kind() == Purpose.Kind.UNKNOWN).allMatch(p -> p.trial() == null && !p.why().isEmpty()));
     }
 
     @Test
-    void census() {
-        for (String name : List.of("dome-base-only", "tower-large", "mansion-large")) {
-            long t = System.nanoTime();
-            var all = read(schematic(name));
-            System.out.println("## " + name + " " + all.size() + " in " + (System.nanoTime() - t) / 1_000_000 + " ms");
-            for (Purpose p : all) System.out.println(p.kind() + " | " + p.box().min().text() + " to " + p.box().max().text() + " | " + p.what() + " | " + p.because() + " | " + p.why());
-        }
+    void theTowerAndTheMansion() {
+        List<Purpose> all = read(schematic("tower-large"));
+        assertEquals(3, count(all, Purpose.Kind.DOOR));
+        assertEquals(3, count(all, Purpose.Kind.UNKNOWN));
+        assertEquals(1, count(all, Purpose.Kind.LIGHTS));
+        assertEquals(7, all.size(), all.toString()); // door handles made of levers are nothing
+        assertEquals(List.of(), read(schematic("mansion-large")));
+    }
+
+    /** A drawing without what is in its hoppers shows that something is sorted, and not what. */
+    @Test
+    void aSorterWithEmptyFiltersIsNotTried() {
+        Purpose told = Purposes.of(device("item_sorter", 0, false).cells(), Map.of()).getFirst();
+        assertEquals(Purpose.Kind.SORTER, told.kind());
+        assertEquals("its filter is empty: the drawing does not say for which items", told.why());
+        assertNull(told.trial());
     }
 }
