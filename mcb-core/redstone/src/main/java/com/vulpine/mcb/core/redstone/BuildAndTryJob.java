@@ -18,33 +18,39 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * A build of a device whose bodies then try it ({@link TryDeviceJob}): asked for with {@code try: true} beside the {@code device}
- * of a build. To everyone else it is that build, of the same kind. It is DONE when the device stands and works; one that
- * stands and does not work makes it FAILED with a {@code stop} that says what was seen.
+ * A build whose bodies then try what they built: asked for with {@code try: true}. To everyone else it is that build, of the
+ * same kind. Of a {@code device} they use the switch ({@link TryDeviceJob}); it is DONE when the device stands and works, and one
+ * that does not work makes it FAILED with a {@code stop} that says what was seen. Of a {@code template} they compare the redstone
+ * with the drawing ({@link CheckCircuitsJob}), which is told in {@code circuits} and changes nothing about how the job ends.
  */
 public final class BuildAndTryJob implements Job {
     private final Job build;
     /** Begun when the device stands: a trial compares with how things were at its start. */
-    private final Supplier<TryDeviceJob> trials;
+    private final Supplier<? extends Job> trials;
     /** Told once that it stands. */
     private final Runnable stands;
     private boolean stood;
-    private TryDeviceJob trial;
+    private Job trial;
     private final Map<String, Body> bodies = new LinkedHashMap<>();
 
     /** {@code trials}: null when nobody is to try it. */
-    BuildAndTryJob(Job build, Runnable stands, Supplier<TryDeviceJob> trials) {
+    BuildAndTryJob(Job build, Runnable stands, Supplier<? extends Job> trials) {
         this.build = build;
         this.stands = stands;
         this.trials = trials;
     }
 
-    /** {@code build} itself, unless {@code request} builds a whole device: that is written into {@code book} when it stands, and tried if asked. */
-    public static Job of(Job build, JobRequest request, JobContext context, DeviceBook book) {
+    /**
+     * {@code build} itself, unless {@code request} builds a whole device, which is written into {@code book} when it stands, or
+     * asks for a trial. {@code plan}: the drawing's blocks where they stand in the world, read when they are needed.
+     */
+    public static Job of(Job build, JobRequest request, JobContext context, DeviceBook book, Supplier<Map<Cell, String>> plan) {
         Map<String, Object> payload = request.payload();
         if (!(payload.getOrDefault("try", false) instanceof Boolean wanted)) throw JobPayload.bad("try");
         if (wanted && payload.containsKey("phase")) throw JobPayload.bad("try: not for one phase of a build");
-        if (wanted && !payload.containsKey("device")) throw JobPayload.bad("try: only a device");
+        if (!payload.containsKey("device") && wanted) {
+            return new BuildAndTryJob(build, () -> { }, () -> new CheckCircuitsJob(request.id(), plan.get(), context.world(), CheckCircuitsJob.ticks(Map.of())));
+        }
         if (!payload.containsKey("device") || payload.containsKey("phase")) return build;
         Supplier<TryDeviceJob> trials = () -> TryDeviceJob.read(request.id(), payload, context.world(), context.drops());
         trials.get(); // a request it cannot read is refused now
@@ -109,6 +115,10 @@ public final class BuildAndTryJob implements Job {
         if (trial == null) return out;
         Map<String, Object> tried = trial.snapshot();
         out.put("phase", trial.status().terminal() ? "done" : "trying");
+        if (trial instanceof CheckCircuitsJob) {
+            for (String told : List.of("circuits", "as_drawn")) if (tried.containsKey(told)) out.put(told, tried.get(told));
+            return out;
+        }
         out.put("trial", tried.get("trial"));
         // with steps nobody could try there is no telling
         if (!trial.status().terminal() || trial.status() == JobStatus.DONE && !((List<?>) tried.get("untried")).isEmpty()) out.put("works", null);
