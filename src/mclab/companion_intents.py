@@ -251,7 +251,8 @@ INTENTS = {
         "Build a saved template (a name from builds/) or a redstone device "
         "(repeater_clock, button_dispenser, iron_door, piston_door, item_sorter, "
         "sorting_system, sugar_cane_farm, kelp_farm, smelter, combination_lock, "
-        "push_button_door, item_elevator), which the bot tries "
+        "push_button_door, item_elevator, piston_door_3x3, "
+        "piston_door_5x5, piston_door_6x6), which the bot tries "
         "afterwards. Origin x/y/z is the corner "
         "block; omit it to build beside the bot. Materials missing are gathered.",
         {
@@ -266,7 +267,8 @@ INTENTS = {
     "device": (
         "Run a redstone device the bots built (repeater_clock, button_dispenser, "
         "iron_door, piston_door, item_sorter, sorting_system, sugar_cane_farm, "
-        "kelp_farm, smelter, combination_lock, push_button_door, item_elevator): the "
+        "kelp_farm, smelter, combination_lock, push_button_door, item_elevator, "
+        "piston_door_3x3, piston_door_5x5, piston_door_6x6): the "
         "nearest one of that name. `on`/`off` use its lever or button, `open`/`shut` "
         "do so for a door (a lock gets its code); `load` puts in what the bot "
         "carries (a sorter's input, a dispenser, ore and coal for a smelter), or "

@@ -120,6 +120,30 @@ class RedstoneSimTest {
         assertEquals("true", property(w, lever, "powered"));
     }
 
+    /** A pool of one cell; an observer that looks into it is one of its walls, and the dust behind that hears the water come. */
+    @Test
+    void whatHearsAnObserverComesAfterItsWater() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 3; z++) cells.put(new Cell(x, 65, z), STONE);
+        Cell water = new Cell(1, 66, 1), observer = new Cell(1, 66, 2), dust = new Cell(1, 66, 3);
+        for (Cell wall : List.of(new Cell(0, 66, 1), new Cell(2, 66, 1), new Cell(1, 66, 0))) cells.put(wall, STONE);
+        cells.put(water, "minecraft:water[level=0]");
+        cells.put(observer, "minecraft:observer[facing=north,powered=false]");
+        cells.put(dust, "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]");
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-12, 64, -12), new Cell(18, 64, 18)), "minecraft:stone");
+        w.putContainer(CHEST, "minecraft:chest", Map.of(STONE, 32, "minecraft:observer", 1, "minecraft:redstone", 1, "minecraft:water_bucket", 1, "minecraft:scaffolding", 16));
+        List<Cell> order = new ArrayList<>();
+        w.listen((c, was, now) -> { if (cells.containsKey(c)) order.add(c); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST));
+        b.add("b0", new Cell(-6, 65, -2), Map.of());
+        b.start();
+        b.run(4000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertTrue(order.indexOf(observer) < order.indexOf(water), order.toString());
+        assertEquals(dust, order.getLast(), order.toString());
+    }
+
     /** Dust on sand on the block that powers it, and a pole that takes scaffolding: that comes down before the lever and the TNT. */
     @Test
     void whatWaitsForEachOtherHasItsTurn() {

@@ -671,7 +671,7 @@ public final class BuildJob implements Job {
             siteEnds(tick);
             return;
         }
-        crew.orderLatches(idleTicks);
+        crew.orderLatches(idleTicks, tick);
         Plan plan = crew.work(tick).plan();
         boolean open = plan.places().stream().anyMatch(c -> c.structure() && !crew.held(c.cell()));
         boolean untilStructure = BuildOptions.UNTIL_STRUCTURE.equals(crew.options.until());

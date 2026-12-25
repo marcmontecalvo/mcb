@@ -1126,14 +1126,19 @@ final class Crew {
     /**
      * A repeater that is to be locked, or its lock, waits for the other, what powers a machine for the rest of it, and TNT for
      * everything; but not once nobody has had anything else to do for a while: the power a latch waits for may come from a
-     * lever that is thrown last.
+     * lever that is thrown last. A crew that has nothing to do because the machine's parts are still to be gotten waits on.
      */
-    void orderLatches(long idleTicks) {
+    void orderLatches(long idleTicks, long tick) {
         if (late.isEmpty()) return;
         // for good: a body that sets out for one of them is not idle any more
-        for (Cell c : heldBack) if (idleTicks >= (machines.early(c) ? LATCH_WAIT : LATCH_WAIT + LATCH_REST / 2)) freed.add(c);
+        if (idleTicks >= LATCH_WAIT) {
+            Set<String> lacking = work(tick).plan().shortfall().keySet();
+            for (Cell c : heldBack) {
+                if (idleTicks >= (machines.early(c) ? LATCH_WAIT : LATCH_WAIT + LATCH_REST / 2) && !machines.settling(c) && !toCome(c, lacking)) freed.add(c);
+            }
+        }
         Set<Cell> early = new HashSet<>();
-        machines.look(c -> board.verdict(c) == Verdict.PLACE || board.verdict(c) == Verdict.BREAK);
+        machines.look(c -> board.verdict(c) == Verdict.PLACE || board.verdict(c) == Verdict.BREAK, c -> board.verdict(c) != Verdict.OK, tick);
         boolean only = board.count(Verdict.PLACE) == tnt.stream().filter(c -> board.verdict(c) == Verdict.PLACE).count()
             && board.count(Verdict.USE) + board.count(Verdict.BREAK) + board.count(Verdict.POUR) + board.count(Verdict.TEND) == 0;
         for (Cell c : late) {
@@ -1147,6 +1152,12 @@ final class Crew {
         wholeRules.holdBack(early);
         work = null;
         whole = null;
+    }
+
+    /** Something the cell waits for is idle for want of a material alone, so it still comes, or the build ends without it. */
+    private boolean toCome(Cell c, Set<String> lacking) {
+        return !lacking.isEmpty() && machines.awaits(c, left -> board.verdict(left) != Verdict.OK).stream()
+            .anyMatch(left -> Materials.uses(board.template().cells().get(left), board.facts()).stream().anyMatch(lacking::contains));
     }
 
     /** What waits for the rest of a machine, or for all the rest, as of now. */

@@ -17,7 +17,9 @@ import java.util.function.Predicate;
 /**
  * The redstone machines of a drawing, and the order in which their parts go in so that none goes off while it is built: a
  * machine without power does nothing, so torches and blocks of redstone wait for all its other parts and for what its
- * pistons take along ({@link Strokes}), and observers, which see every change, for those. Levers are thrown at the very end anyway ({@link Dials}).
+ * pistons take along ({@link Strokes}), and observers, which see every change, for those. An observer that looks into water is
+ * mostly the wall that holds it in, so it cannot come after it: there what hears the observer waits until the water is in and
+ * at rest. Levers are thrown at the very end anyway ({@link Dials}).
  */
 public final class Machines {
     private static final Set<String> PARTS = Set.of("redstone_wire", "repeater", "comparator", "redstone_torch", "redstone_wall_torch",
@@ -26,6 +28,25 @@ public final class Machines {
         "target", "iron_door", "iron_trapdoor", "tripwire_hook", "lectern");
     /** What gives power by itself as soon as it stands. */
     private static final Set<String> POWER = Set.of("redstone_torch", "redstone_wall_torch", "redstone_block");
+
+    /** What runs in water, or in lava, comes this far from where it is poured. */
+    private static final int RUNS = 8;
+    /** Ticks after the last of the water until it has run all the way and the observer's pulse is over. */
+    static final int SETTLE = 60;
+    private static final int[][] NEXT_TO = {{1, 0, 0}, {-1, 0, 0}, {0, 0, 1}, {0, 0, -1}, {0, 1, 0}, {0, -1, 0}};
+
+    /** What an observer that looks into water sets off, and what has to be poured or planted before that. */
+    private static final class Pool {
+        final Set<Cell> feeds;
+        /** One of them is still to come, and what hears the observer has to wait. */
+        boolean left, open;
+        /** When one of them was last still to come. */
+        long since = Long.MIN_VALUE / 2;
+
+        Pool(Set<Cell> feeds) {
+            this.feeds = feeds;
+        }
+    }
 
     private static final class Machine {
         /** What goes in first, with all that the pistons move but the power and the observers among it. */
@@ -40,6 +61,8 @@ public final class Machines {
 
     private final List<Machine> machines = new ArrayList<>();
     private final Map<Cell, Machine> sources = new HashMap<>(), observers = new HashMap<>();
+    /** What hears an observer that looks into water, with that water. */
+    private final Map<Cell, List<Pool>> hearers = new HashMap<>();
     private final Latches latches;
 
     public Machines(Map<Cell, String> plan, Latches latches) {
@@ -53,7 +76,8 @@ public final class Machines {
                 else if (!name.equals("observer")) machine.rest.add(cell);
                 if (name.endsWith("piston")) machine.rest.addAll(strokes.carried(cell));
             }
-            List<Cell> watching = group.stream().filter(c -> bare(plan.get(c)).equals("observer")).toList();
+            List<Cell> watching = new ArrayList<>(group.stream().filter(c -> bare(plan.get(c)).equals("observer")).toList());
+            watching.removeIf(c -> !machine.rest.contains(c) && looksIntoWater(c, plan));
             if (machine.power.isEmpty() && watching.isEmpty()) continue;
             machine.rest.stream().filter(c -> machine.power.contains(c) || bare(plan.get(c)).equals("observer")).forEach(machine.carried::add);
             machine.rest.removeAll(machine.carried);
@@ -70,6 +94,71 @@ public final class Machines {
             power.forEach(c -> sources.put(c, machine));
             watching.forEach(c -> observers.put(c, machine));
         }
+    }
+
+    /** Whether it does; what hears it then waits for that water. False where that would hold the water up. */
+    private boolean looksIntoWater(Cell observer, Map<Cell, String> plan) {
+        int[] way = way(BlockState.property(plan.get(observer), "facing"));
+        if (way == null) return false;
+        Cell seen = observer.offset(way[0], way[1], way[2]), behind = observer.offset(-way[0], -way[1], -way[2]);
+        Set<Cell> feeds = feeds(seen, plan);
+        if (feeds.isEmpty()) return false;
+        List<Cell> hear = new ArrayList<>();
+        if (hears(plan.get(behind))) hear.add(behind);
+        else if (plan.containsKey(behind) && !BlockState.isAir(plan.get(behind))) {
+            for (int[] v : NEXT_TO) {
+                Cell near = behind.offset(v[0], v[1], v[2]);
+                if (!near.equals(observer) && hears(plan.get(near))) hear.add(near);
+            }
+        }
+        // what holds that water in can only come first
+        if (hear.stream().anyMatch(c -> bare(plan.get(c)).equals("observer") || beside(c, feeds))) return false;
+        Pool pool = new Pool(feeds);
+        hear.forEach(c -> hearers.computeIfAbsent(c, k -> new ArrayList<>()).add(pool));
+        return true;
+    }
+
+    /** The cell holds in what stands in one of {@code water}: that is beside it, or on it. */
+    private static boolean beside(Cell cell, Set<Cell> water) {
+        for (int[] v : NEXT_TO) if (v[1] >= 0 && water.contains(cell.offset(v[0], v[1], v[2]))) return true;
+        return false;
+    }
+
+    /** What has to be poured or planted for the water in a cell to be as drawn: that cell itself, or where its water comes from. */
+    private static Set<Cell> feeds(Cell seen, Map<Cell, String> plan) {
+        if (!wet(plan.get(seen))) return Set.of();
+        Set<Cell> out = new LinkedHashSet<>(), known = new HashSet<>(Set.of(seen));
+        Deque<Cell> next = new ArrayDeque<>(known);
+        while (!next.isEmpty()) {
+            Cell cell = next.poll();
+            if (!runs(plan.get(cell))) {
+                out.add(cell);
+                continue;
+            }
+            for (int[] v : NEXT_TO) {
+                Cell near = cell.offset(v[0], v[1], v[2]);
+                if (v[1] < 0 || Math.abs(near.x() - seen.x()) + Math.abs(near.z() - seen.z()) > RUNS) continue;
+                if (wet(plan.get(near)) && known.add(near)) next.add(near);
+            }
+        }
+        return out;
+    }
+
+    /** Water that comes from elsewhere. */
+    private static boolean runs(String state) {
+        String level = BlockState.property(state, "level");
+        return liquid(bare(state)) && level != null && !level.equals("0");
+    }
+
+    private static boolean liquid(String name) {
+        return name.equals("water") || name.equals("lava");
+    }
+
+    private static boolean wet(String state) {
+        if (state == null) return false;
+        String name = bare(state);
+        return liquid(name) || Set.of("bubble_column", "kelp", "kelp_plant", "seagrass", "tall_seagrass").contains(name)
+            || "true".equals(BlockState.property(state, "waterlogged"));
     }
 
     /** The parts of each machine: those within two blocks of each other belong together. In the order of the drawing. */
@@ -121,18 +210,29 @@ public final class Machines {
 
     /** Nothing in the drawing has to wait. */
     public boolean none() {
-        return machines.isEmpty();
+        return machines.isEmpty() && hearers.isEmpty();
     }
 
     /** The cells that may have to wait. */
     public Set<Cell> waiting() {
         Set<Cell> out = new HashSet<>(sources.keySet());
         out.addAll(observers.keySet());
+        out.addAll(hearers.keySet());
         return out;
     }
 
-    /** Looks what is still to be placed: {@link #early} goes by that until the next look. */
-    public void look(Predicate<Cell> toPlace) {
+    /**
+     * Looks what is still to be done: {@link #early} goes by that until the next look.
+     *
+     * @param toPlace a block has to go in there or come out
+     * @param toFill  that, or it is to be poured, planted or made otherwise
+     */
+    public void look(Predicate<Cell> toPlace, Predicate<Cell> toFill, long tick) {
+        hearers.values().forEach(pools -> pools.forEach(pool -> {
+            pool.left = pool.feeds.stream().anyMatch(toFill);
+            if (pool.left) pool.since = tick;
+            pool.open = tick - pool.since < SETTLE;
+        }));
         for (Machine machine : machines) {
             // a latch may be waiting for the power itself
             machine.restLeft = machine.rest.stream().anyMatch(c -> toPlace.test(c) && !latches.early(c));
@@ -143,10 +243,30 @@ public final class Machines {
 
     /** What belongs there would set off a machine that is not complete. */
     public boolean early(Cell cell) {
+        if (hearers.getOrDefault(cell, List.of()).stream().anyMatch(pool -> pool.open)) return true;
         Machine powered = sources.get(cell);
         Machine machine = powered != null ? powered : observers.get(cell);
         return machine != null && (machine.restLeft || !machine.carried.contains(cell)
             && (machine.carriedLeft || powered == null && machine.powerLeft));
+    }
+
+    /** Its water is in and only has to come to rest: that takes no more than {@link #SETTLE} ticks. */
+    public boolean settling(Cell cell) {
+        return hearers.getOrDefault(cell, List.of()).stream().anyMatch(pool -> pool.open && !pool.left);
+    }
+
+    /** What the cell waits for of what is still to be done. */
+    public List<Cell> awaits(Cell cell, Predicate<Cell> toFill) {
+        Set<Cell> out = new LinkedHashSet<>();
+        hearers.getOrDefault(cell, List.of()).forEach(pool -> out.addAll(pool.feeds));
+        Machine powered = sources.get(cell), machine = powered != null ? powered : observers.get(cell);
+        if (machine != null) {
+            out.addAll(machine.rest);
+            if (!machine.carried.contains(cell)) out.addAll(machine.carried);
+            if (powered == null) out.addAll(machine.power);
+        }
+        out.remove(cell);
+        return out.stream().filter(toFill).toList();
     }
 
     /** The block a part stands or hangs on; null for one that needs none. */

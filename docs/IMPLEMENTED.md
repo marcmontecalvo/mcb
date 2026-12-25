@@ -1917,3 +1917,18 @@ seen live: the last stand at the health floor.
   now counts such switches as `for_looks`.
 - **Not done.** See the [ROADMAP](ROADMAP.md#redstone).
 - **Tests.** `MachinesTest`, `StrokesTest`, `PowerTest`, `CreativeBuildJobTest`, `RedstoneSimTest`, `BuildBoardTest`.
+
+## Piston doors, 3 x 3 to 6 x 6 (December 25)
+
+- **Result.** Three doors without flying machines, of our own design. In the game they shut in 6, 11 and 13 ticks and are clear in 4, 10 and 14. One creative bot built them in 21, 71 and 129
+  seconds, and all three work. [REDSTONE.md](REDSTONE.md#piston-doors).
+- **Tests.** `DeviceTests.pistonDoor3x3`, `5x5` and `6x6` (turned all four ways), `DoorSpeed`; live `scripts/check-redstone.py --only piston_door_6x6`.
+
+## The "wall that slides" of the giant base makes fuel (December 25, #111)
+
+- **Result.** It is no door. When the fuel hopper of its furnaces runs low, it pushes carpets back and forth until that is full again. Both halves run when their hopper is
+  emptied and stop when it is filled. No lever or button in that part moves it.
+- **What was wrong.** After a build it stood still: the sticky pistons that are drawn out held none of their blocks (matrix row 206). A new copy ran by itself when it was
+  done, and was at rest with fuel in its hopper later (`20261225T150300865282Z`).
+- **Two more ways for a machine to go off early** are closed (rows 204 and 205): water beside an observer, and a survival crew that is short of a part.
+- **Tests.** `MachinesTest`, `CreativeBuildJobTest`, `RedstoneSimTest`, `BuildHandoffTest`.

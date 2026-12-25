@@ -484,6 +484,22 @@ class CreativeBuildJobTest {
         assertEquals(tnt, order.getLast());
     }
 
+    /** The observer is a wall of the pool it looks into, so it is there when the water comes: what hears it comes later. */
+    @Test
+    void whatHearsAnObserverComesAfterItsWater() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(2, 1, 3)), STONE);
+        for (Cell wall : List.of(new Cell(0, 2, 1), new Cell(2, 2, 1), new Cell(1, 2, 0))) targets.put(wall, STONE);
+        Cell water = new Cell(1, 2, 1), observer = new Cell(1, 2, 2), dust = new Cell(1, 2, 3);
+        targets.put(water, "minecraft:water[level=0]");
+        targets.put(observer, "minecraft:observer[facing=north,powered=false]");
+        targets.put(dust, "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]");
+        List<Cell> order = new java.util.ArrayList<>();
+        world.listen((cell, before, after) -> { if (targets.containsKey(cell)) order.add(cell); });
+        build(800);
+        assertTrue(order.indexOf(observer) < order.indexOf(water), order.toString());
+        assertEquals(dust, order.getLast(), order.toString());
+    }
+
     /** Dust on sand on the block that powers it: the power waits for the dust, and the dust for what is under it. */
     @Test
     void powerThatHoldsUpItsMachineDoesNotWaitForEver() {
@@ -563,6 +579,36 @@ class CreativeBuildJobTest {
     @Test
     void oneThatNothingFitsBesideStaysDark() {
         bulbs(new Cell(3, 1, 4), new Cell(5, 1, 4), new Cell(4, 1, 3), new Cell(4, 1, 5), new Cell(4, 2, 4));
+    }
+
+    /** The carpet machine of the base: drawn with its pistons out, built with them in, it stood still until one had been out (December 25). */
+    @Test
+    void aPistonThatIsDrawnOutGetsHoldOfItsBlocks() {
+        Cell piston = new Cell(4, 1, 4), head = new Cell(4, 2, 4), slime = new Cell(4, 3, 4), gold = new Cell(4, 4, 4);
+        String sticky = "minecraft:sticky_piston[extended=%s,facing=up]", out = "minecraft:piston_head[facing=up,short=false,type=sticky]";
+        targets.put(piston, sticky.formatted(true));
+        targets.put(head, out);
+        targets.put(slime, "minecraft:slime_block");
+        targets.put(gold, "minecraft:gold_block");
+        body("Ada", HOME);
+        start();
+        world.listen((cell, before, after) -> {
+            if (cell.distanceSquared(piston) != 1) return;
+            if ("minecraft:redstone_block".equals(after)) {
+                world.set(piston, sticky.formatted(true));
+                world.set(head, out);
+            } else if ("minecraft:redstone_block".equals(before)) {
+                world.set(piston, sticky.formatted(false));
+                world.set(head, "minecraft:slime_block");
+                world.set(slime, "minecraft:gold_block");
+                world.set(gold, AIR);
+            }
+        });
+        run(800);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(List.of(sticky.formatted(false), "minecraft:slime_block", "minecraft:gold_block", AIR),
+                List.of(world.state(piston), world.state(head), world.state(slime), world.state(gold)));
+        for (Cell cell : Box.of(new Cell(2, 1, 2), new Cell(6, 6, 6))) assertFalse("minecraft:redstone_block".equals(world.state(cell)), cell.text());
     }
 
     /** With nothing to give the lock its power it is not waited for forever. */

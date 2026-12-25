@@ -129,6 +129,26 @@ class BuildHandoffTest {
             "what it was sent for is its to take: " + reserve + " vs " + host.asked.get(0));
     }
 
+    /** Two idle seconds for want of a piston once were enough for the torch to go in, which ran what there was of the machine. */
+    @Test
+    void aMachineGetsNoPowerWhileAPartOfItIsGotten() {
+        Host host = new Host();
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) cells.put(new Cell(x, 65, 0), STONE);
+        Cell torch = new Cell(0, 66, 0), piston = new Cell(2, 66, 0);
+        cells.put(torch, "minecraft:redstone_torch[lit=true]");
+        cells.put(new Cell(1, 66, 0), "minecraft:redstone_wire[east=side,north=none,power=15,south=none,west=side]");
+        cells.put(piston, "minecraft:piston[extended=false,facing=up]");
+        List<Cell> order = new ArrayList<>();
+        world.listen((c, was, now) -> { if (cells.containsKey(c)) order.add(c); });
+        SimBuild b = new SimBuild(world, BuildRig.template(cells), BuildOptions.defaults(), List.of(), host.restock("minecraft:piston", 1));
+        host.build[0] = b;
+        b.add("a", new Cell(-6, 65, 4), Map.of(STONE, 3, "minecraft:redstone_torch", 1, "minecraft:redstone", 1));
+        b.start().run(4000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(List.of(piston, torch), order.subList(order.size() - 2, order.size()));
+    }
+
     @Test
     void aBuilderOutOfStoneMidWallGetsStoneAndFinishes() {
         Host host = new Host();
