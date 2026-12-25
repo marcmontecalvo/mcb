@@ -183,6 +183,12 @@ def parse(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.partition("\n")[0])
     parser.add_argument("--only", nargs="+", choices=known, default=known)
     parser.add_argument("--origin", type=int, nargs=3, required=True)
+    parser.add_argument(
+        "--feet",
+        type=int,
+        nargs=3,
+        help="where the bot starts (default: 3 west of the first one); for a device that goes into the ground, a place on top of it",
+    )
     parser.add_argument("--rotation", type=int, choices=(0, 90, 180, 270), default=0)
     parser.add_argument("--survival", action="store_true")
     parser.add_argument(
@@ -215,7 +221,7 @@ def main() -> int:
         print(f"{'PASS' if ok else 'FAIL'}  {case}  {detail}", flush=True)
 
     x, y, z = args.origin
-    bot = live.Bot(folder, f"R_{uuid.uuid4().hex[:6]}", [x - 3, y, z])
+    bot = live.Bot(folder, f"R_{uuid.uuid4().hex[:6]}", args.feet or [x - 3, y, z])
     ended = {}
     try:
         live.start_server()
@@ -290,7 +296,8 @@ def main() -> int:
                 f"{tried['state']['reason']} {tried['state']['detail']}".strip(),
             )
             if args.run:
-                run_it(bot, folder, record, device, drawing, [x + i * APART - 3, y, z])
+                beside = args.feet or [x + i * APART - 3, y, z]
+                run_it(bot, folder, record, device, drawing, beside)
     except Exception as error:  # noqa: BLE001 - keep the evidence of a crashed driver
         record_crash(folder, rows, error)
     finally:

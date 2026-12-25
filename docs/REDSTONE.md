@@ -79,7 +79,7 @@ whole doorway is shut, and until it is clear, in the game (`DoorSpeed`, which fa
 ### The door in the floor
 
 `floor_door_6x14` shuts in 14 ticks (0.7 s) and is clear in 14, from the click of either button. Six of them are the way of the signal, before the first piston moves.
-It takes 22 x 25 blocks, ten layers from the button on the floor to the one on the ceiling below. Its rows work three blocks from each long side:
+It takes 22 x 25 blocks, ten layers from the button on the floor to the one on the ceiling below. One creative bot built its 1,874 blocks in 247 s, into a pit that was dug before. Its rows work three blocks from each long side:
 
 - **The pistons all hold the load itself.** Three lie one over the other behind the slime (or honey) under a row, and it takes along those that have not had their
   stroke. So there is no carriage and nothing to pull one back, and in opening each stroke is one pull. With the first stroke that is ten blocks and two pistons: twelve, the most there is.
