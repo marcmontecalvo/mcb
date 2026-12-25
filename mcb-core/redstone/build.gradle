@@ -1,6 +1,8 @@
 // Redstone devices known to work: their drawings, and trying one out in the world (API.md).
 dependencies {
     api project(':base')
+    api project(':creative') // a creative body flies to a switch
+    api project(':reach')
     api project(':building') // a device is built from the same build file as a house, placed the same way
     implementation "com.google.code.gson:gson:${rootProject.versions.gson}"
 }

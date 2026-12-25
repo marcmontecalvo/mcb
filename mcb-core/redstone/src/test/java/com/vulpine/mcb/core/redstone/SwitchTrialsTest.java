@@ -7,6 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.ScriptedBody;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.reach.ShapeTable;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
@@ -58,7 +61,7 @@ class SwitchTrialsTest {
     }
 
     private CheckCircuitsJob job() {
-        return new CheckCircuitsJob("c", plan, world, 40).usingSwitches();
+        return new CheckCircuitsJob("c", plan, world, 40).usingSwitches(() -> new ReachWorld(world, ShapeTable.vanilla(), BlockTable.vanilla()));
     }
 
     @Test

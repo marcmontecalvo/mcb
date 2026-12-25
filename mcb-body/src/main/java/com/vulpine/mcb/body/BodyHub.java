@@ -128,7 +128,7 @@ public final class BodyHub implements AutoCloseable {
             var plan = plan(request, job);
             job.hold(plan.bounds());
             var check = new CheckCircuitsJob(request.id(), plan.cells(), job.world(), CheckCircuitsJob.ticks(request.payload()));
-            return CheckCircuitsJob.use(request.payload()) ? check.usingSwitches() : check;
+            return CheckCircuitsJob.use(request.payload()) ? check.usingSwitches(() -> new ReachWorld(job.world(), LiveShapes.INSTANCE, walks.table())) : check;
         });
         jobHub.register(GatherJob.KIND, gather);
         var players = new LivePlayers(server, this::bodyPlayer);

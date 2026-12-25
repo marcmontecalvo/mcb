@@ -85,6 +85,8 @@ public final class BuildBoard implements WorldChanges {
     private final Contents contents;
     /** The fires that were lit: one that has nothing to keep it burning goes out, and is not lit again. */
     private final BitSet lit = new BitSet();
+    /** Right, but to be taken out once ({@link #takeOut}). */
+    private final BitSet takenOut = new BitSet();
     /** One cell that did not read, for each chunk (16 x 16 columns) that has any. */
     private final Map<Long, Cell> dark = new HashMap<>();
     private FixedCells sealedAir;
@@ -188,8 +190,26 @@ public final class BuildBoard implements WorldChanges {
         }
     }
 
+    /**
+     * These stand as drawn and have to come out and go in again all the same: a repeater that remembers the wrong signal, or
+     * what locks it.
+     */
+    void takeOut(Collection<Cell> again) {
+        for (Cell c : again) {
+            int i = cells.index(c);
+            if (i < 0 || verdictAt(i) != Verdict.OK) continue;
+            takenOut.set(i);
+            set(i, Verdict.BREAK);
+            changes.add(++version, c);
+        }
+    }
+
     /** A fire that burns has been lit, and one that was lit is done. */
     private Verdict settled(int i, Verdict v, String state) {
+        if (takenOut.get(i)) {
+            if (v == Verdict.OK) return Verdict.BREAK;
+            takenOut.clear(i);
+        }
         if (v == Verdict.BREAK && grewUp(i, state)) return Verdict.OK;
         if (!fireKind[cells.kind(i)]) return v;
         if (v == Verdict.OK) lit.set(i);

@@ -71,36 +71,62 @@ public final class FlyPath {
     record Search(Optional<List<Cell>> path, boolean capped, Set<Cell> seen) {}
 
     static Search search(Air air, Vec from, Predicate<Cell> goal, ToDoubleFunction<Cell> left, int limit) {
-        Map<Cell, Double> best = new HashMap<>();
-        Map<Cell, Cell> previous = new HashMap<>();
-        Set<Cell> closed = new HashSet<>();
-        PriorityQueue<Node> open = new PriorityQueue<>();
-        long order = 0;
-        for (Cell start : starts(air, from)) {
-            double cost = from.distance(Air.centre(start));
-            best.put(start, cost);
-            open.add(new Node(start, cost, cost + left.applyAsDouble(start), order++));
+        return new Searching(air, from, goal, left, limit).on(limit);
+    }
+
+    /** A search that can go on over several ticks. */
+    static final class Searching {
+        private final Air air;
+        private final Predicate<Cell> goal;
+        private final ToDoubleFunction<Cell> left;
+        private final int limit;
+        private final Map<Cell, Double> best = new HashMap<>();
+        private final Map<Cell, Cell> previous = new HashMap<>();
+        private final Set<Cell> closed = new HashSet<>();
+        private final PriorityQueue<Node> open = new PriorityQueue<>();
+        private long order;
+
+        Searching(Air air, Vec from, Predicate<Cell> goal, ToDoubleFunction<Cell> left, int limit) {
+            this(air, starts(air, from), cell -> from.distance(Air.centre(cell)), goal, left, limit);
         }
-        while (!open.isEmpty() && closed.size() < limit) {
-            Node node = open.poll();
-            Cell at = node.cell();
-            if (!closed.add(at)) continue;
-            if (goal.test(at)) return new Search(Optional.of(trace(previous, at)), false, closed);
-            for (int[] step : STEPS) {
-                Cell next = at.offset(step[0], step[1], step[2]);
-                double cost = node.cost() + 1;
-                if (closed.contains(next) || best.getOrDefault(next, Double.MAX_VALUE) <= cost) continue;
-                if (!air.fits(next) || !air.clear(Air.centre(at), Air.centre(next))) continue;
-                best.put(next, cost);
-                previous.put(next, at);
-                open.add(new Node(next, cost, cost + left.applyAsDouble(next), order++));
+
+        /** From any of the {@code starts}, at the cost each has. */
+        Searching(Air air, List<Cell> starts, ToDoubleFunction<Cell> costs, Predicate<Cell> goal, ToDoubleFunction<Cell> left, int limit) {
+            this.air = air;
+            this.goal = goal;
+            this.left = left;
+            this.limit = limit;
+            for (Cell start : starts) {
+                double cost = costs.applyAsDouble(start);
+                best.put(start, cost);
+                open.add(new Node(start, cost, cost + left.applyAsDouble(start), order++));
             }
         }
-        return new Search(Optional.empty(), !open.isEmpty(), closed);
+
+        /** Looks at {@code cells} more cells; null when it has to go on. */
+        Search on(int cells) {
+            int until = Math.min(limit, closed.size() + cells);
+            while (!open.isEmpty() && closed.size() < until) {
+                Node node = open.poll();
+                Cell at = node.cell();
+                if (!closed.add(at)) continue;
+                if (goal.test(at)) return new Search(Optional.of(trace(previous, at)), false, closed);
+                for (int[] step : STEPS) {
+                    Cell next = at.offset(step[0], step[1], step[2]);
+                    double cost = node.cost() + 1;
+                    if (closed.contains(next) || best.getOrDefault(next, Double.MAX_VALUE) <= cost) continue;
+                    if (!air.fits(next) || !air.clear(Air.centre(at), Air.centre(next))) continue;
+                    best.put(next, cost);
+                    previous.put(next, at);
+                    open.add(new Node(next, cost, cost + left.applyAsDouble(next), order++));
+                }
+            }
+            return open.isEmpty() || closed.size() >= limit ? new Search(Optional.empty(), !open.isEmpty(), closed) : null;
+        }
     }
 
     /** The cells round the body it can move straight into: it may be off centre or on half a block. */
-    private static List<Cell> starts(Air air, Vec from) {
+    static List<Cell> starts(Air air, Vec from) {
         Cell own = from.cell();
         if (air.fits(own) && air.clear(from, Air.centre(own))) return List.of(own);
         List<Cell> starts = new ArrayList<>();

@@ -1895,3 +1895,11 @@ seen live: the last stand at the health floor.
   part of the tower, are where no body gets without digging, and are reported as unreached.
 - **Copper bulbs.** That part of the tower, 3,304 cells, was built with both of its bulbs lit, and all 9 of its machines rest as drawn (`20261225T013408227204Z`).
 - **Tests.** `SwitchTrialsTest`, `CreativeBuildJobTest`; live `scripts/check-circuits.py --use`.
+
+## Creative bots fly to the switches (December 25, #111)
+
+- **Result.** On the same two pieces all 7 switches of the tower (`20261225T014906786398Z`) and all 14 of the base (`20261225T014936791492Z`) were used. All 14
+  react; in the tower 3 do, and nothing near the other 4 levers changes.
+- **What was wrong.** The bodies walked, and the switches are floors above the ground (matrix row 201). They also were in survival mode in the check.
+- **Survival builder.** It sets locked repeaters as the creative one does; live one that is off and one that is on (`20261225T020148476639Z`).
+- **Tests.** `FlyThenUseTest`, `RedstoneSimTest.aLockedRepeaterRemembersWhatIsDrawn`.

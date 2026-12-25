@@ -91,14 +91,15 @@ A machine that differs may simply have been left in another position by somethin
 
 **Using it.** With `use: true` on `check_circuits` (`--use --bots 4` in the script) the bodies then go to every lever and button that belongs to a machine,
 use it and see whether any other part of that machine changes within three seconds; a lever is put back. `switches` tells how many were used
-and react, which are `dead`, and which nobody got to: nobody digs into the build. A switch that reacts does something, not necessarily the right thing. It is
+and react, which are `dead`, and which nobody got to: nobody digs into the build. Creative bodies fly there (`FlyThenUse`), through wooden doors, gates and
+hatches, which they shut behind them; others walk. A switch that reacts does something, not necessarily the right thing. It is
 only done when asked, since a machine may fire, flood or blow something up.
 
 **Copper bulbs** turn with every pulse and stay so. The creative builder gives one that is drawn lit without power a pulse, with a block of redstone that it
 puts beside it and takes away again, where that sets nothing else off.
 
-**Locked repeaters** remember a signal, so what they show depends on what came first. The creative builder (`Latches`) puts one that is off in after its
-lock has power, and the lock of one that is on last. At the end it takes out what still remembers the wrong thing and puts it in again.
+**Locked repeaters** remember a signal, so what they show depends on what came first. Both builders (`Latches`) put one that is off in after its
+lock has power, and the lock of one that is on last. At the end they take out what still remembers the wrong thing and put it in again.
 
 ## Asking for one
 

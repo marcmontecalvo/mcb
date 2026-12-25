@@ -82,8 +82,8 @@ Bots build devices from tested drawings and try them ([REDSTONE.md](REDSTONE.md)
 in creative and in survival. The GameTest harness [#112](https://github.com/marcmontecalvo/mcb/issues/112) is done. In order:
 
 - more farms: kelp first [#115](https://github.com/marcmontecalvo/mcb/issues/115);
-- what is left of a schematic's circuits, which are now compared with the drawing when a build is done: the survival builder does not set a locked
-  repeater's memory yet, and bots cannot use a switch in a room that has no way in for them [#111](https://github.com/marcmontecalvo/mcb/issues/111);
+- a schematic's circuits are compared with the drawing when a build is done, and bots use its switches when asked. What is left: whether a machine does
+  the right thing when it is used, which no drawing says [#111](https://github.com/marcmontecalvo/mcb/issues/111);
 - iron trapdoors in navigation (iron doors are done) [#113](https://github.com/marcmontecalvo/mcb/issues/113);
 - the model of what powers what, as the others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114).
 
