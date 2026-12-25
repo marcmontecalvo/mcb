@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class MachinesTest {
     private static final String DUST = "minecraft:redstone_wire[east=side,north=none,power=0,south=none,west=side]", STONE = "minecraft:stone";
     private static final Cell TORCH = new Cell(0, 64, 0), WIRE = new Cell(1, 64, 0), PISTON = new Cell(2, 64, 0), PUSHED = new Cell(2, 65, 0),
-            OBSERVER = new Cell(3, 64, 0), FAR = new Cell(30, 64, 0);
+            OBSERVER = new Cell(3, 64, 0), FAR = new Cell(30, 64, 0), BEHIND = PISTON;
     private final Map<Cell, String> plan = new LinkedHashMap<>();
     private final Set<Cell> toPlace = new HashSet<>();
 
@@ -32,7 +32,8 @@ class MachinesTest {
 
     private Machines look() {
         Machines machines = new Machines(plan, new Latches(plan, new MemoryWorld()));
-        machines.look(toPlace::contains);
+        machines.look(toPlace::contains, toPlace::contains, 0);
+        machines.look(toPlace::contains, toPlace::contains, 1_000); // what flows has come to rest
         return machines;
     }
 
@@ -129,6 +130,85 @@ class MachinesTest {
         assertTrue(look().early(torch), "the lock comes first");
         toPlace.remove(lock);
         assertFalse(look().early(torch));
+    }
+
+    /** The first kelp farm: its observers are the wall of the pool they look into, and saw the water come (December 24). */
+    @Test
+    void whatAnObserverSetsOffComesAfterTheWaterItLooksAt() {
+        Cell water = kelpFarm("minecraft:water[level=0]", DUST);
+        assertFalse(look().early(OBSERVER), "it holds the water in");
+        assertTrue(look().early(BEHIND), "nothing hears it yet");
+        assertTrue(look().early(TORCH), "and power comes last");
+        toPlace.remove(OBSERVER);
+        assertTrue(look().early(BEHIND));
+        toPlace.remove(water);
+        assertFalse(look().early(BEHIND));
+    }
+
+    @Test
+    void theWaterHasToComeToRestFirst() {
+        Cell water = kelpFarm("minecraft:water[level=0]", DUST);
+        Machines machines = new Machines(plan, new Latches(plan, new MemoryWorld()));
+        machines.look(toPlace::contains, toPlace::contains, 100);
+        toPlace.remove(water);
+        machines.look(toPlace::contains, toPlace::contains, 110);
+        assertTrue(machines.early(BEHIND), "the observer still gives its pulse");
+        machines.look(toPlace::contains, toPlace::contains, 100 + Machines.SETTLE);
+        assertFalse(machines.early(BEHIND));
+    }
+
+    @Test
+    void whatRunsPastAnObserverComesFromItsSource() {
+        Cell flow = kelpFarm("minecraft:water[level=3]", DUST), source = flow.offset(0, 1, -2), elsewhere = flow.offset(0, -1, 0);
+        plan.put(flow.offset(0, 0, -1), "minecraft:water[level=2]");
+        plan.put(flow.offset(0, 0, -2), "minecraft:water[level=8]");
+        plan.put(source, "minecraft:water[level=0]");
+        plan.put(elsewhere, "minecraft:water[level=0]");
+        toPlace.add(source);
+        assertTrue(look().early(BEHIND));
+        toPlace.remove(source);
+        toPlace.addAll(List.of(flow, elsewhere));
+        assertFalse(look().early(BEHIND), "nobody pours what flows, and what is below does not come up");
+    }
+
+    @Test
+    void theBlockBehindAnObserverPassesItsPulseOn() {
+        kelpFarm("minecraft:kelp[age=0]", STONE);
+        Cell on = BEHIND.offset(0, 1, 0);
+        plan.put(on, DUST);
+        toPlace.add(on);
+        assertTrue(look().early(on));
+        assertFalse(look().early(BEHIND), "a stone does nothing");
+    }
+
+    /** It could only go in after the water, and the water only after it. */
+    @Test
+    void whatHoldsTheWaterInDoesNotWaitForIt() {
+        Cell flow = kelpFarm("minecraft:water[level=2]", "minecraft:piston[extended=false,facing=up]");
+        plan.put(flow.offset(0, 0, -1), "minecraft:water[level=1]");
+        Cell beside = flow.offset(0, 0, -2), source = BEHIND.offset(0, 0, -1);
+        plan.put(beside, "minecraft:water[level=0]");
+        toPlace.add(beside);
+        assertTrue(look().early(BEHIND), "that water is held in by others");
+        toPlace.remove(beside);
+        plan.put(beside, "minecraft:stone");
+        plan.put(OBSERVER.offset(0, 0, -1), "minecraft:water[level=1]");
+        plan.put(source, "minecraft:water[level=0]");
+        toPlace.add(source);
+        assertFalse(look().early(BEHIND));
+    }
+
+    /** An observer at {@code OBSERVER} that looks east at what is given, with something behind it, and a torch. */
+    private Cell kelpFarm(String watched, String behind) {
+        plan.clear();
+        toPlace.clear();
+        Cell water = OBSERVER.offset(1, 0, 0);
+        plan.put(OBSERVER, "minecraft:observer[facing=east,powered=false]");
+        plan.put(water, watched);
+        plan.put(BEHIND, behind);
+        plan.put(TORCH, "minecraft:redstone_torch[lit=true]");
+        toPlace.addAll(plan.keySet());
+        return water;
     }
 
     @Test

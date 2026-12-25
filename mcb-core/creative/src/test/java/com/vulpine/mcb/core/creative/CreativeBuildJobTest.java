@@ -484,6 +484,22 @@ class CreativeBuildJobTest {
         assertEquals(tnt, order.getLast());
     }
 
+    /** The observer is a wall of the pool it looks into, so it is there when the water comes: what hears it comes later. */
+    @Test
+    void whatHearsAnObserverComesAfterItsWater() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(2, 1, 3)), STONE);
+        for (Cell wall : List.of(new Cell(0, 2, 1), new Cell(2, 2, 1), new Cell(1, 2, 0))) targets.put(wall, STONE);
+        Cell water = new Cell(1, 2, 1), observer = new Cell(1, 2, 2), dust = new Cell(1, 2, 3);
+        targets.put(water, "minecraft:water[level=0]");
+        targets.put(observer, "minecraft:observer[facing=north,powered=false]");
+        targets.put(dust, "minecraft:redstone_wire[east=none,north=side,power=0,south=side,west=none]");
+        List<Cell> order = new java.util.ArrayList<>();
+        world.listen((cell, before, after) -> { if (targets.containsKey(cell)) order.add(cell); });
+        build(800);
+        assertTrue(order.indexOf(observer) < order.indexOf(water), order.toString());
+        assertEquals(dust, order.getLast(), order.toString());
+    }
+
     /** Dust on sand on the block that powers it: the power waits for the dust, and the dust for what is under it. */
     @Test
     void powerThatHoldsUpItsMachineDoesNotWaitForEver() {

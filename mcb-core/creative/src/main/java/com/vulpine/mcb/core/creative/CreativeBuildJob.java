@@ -707,7 +707,7 @@ public final class CreativeBuildJob implements Job {
             machines.look(cell -> {
                 Step step = pending.get(cell);
                 return step != null && (step.kind() == Step.Kind.PLACE || step.kind() == Step.Kind.BREAK);
-            });
+            }, cell -> pending.get(cell) != null, ticks);
         }
         if (ticks % LOOK_AGAIN == 0) {
             waiting = pending.size() <= TOLD ? waits() : Map.of();
@@ -1980,7 +1980,7 @@ public final class CreativeBuildJob implements Job {
             latchSince.remove(cell);
             return false;
         }
-        return !quiet() || ticks - latchSince.computeIfAbsent(cell, c -> ticks) < LATCH_WAIT;
+        return !quiet() || machines.settling(cell) || ticks - latchSince.computeIfAbsent(cell, c -> ticks) < LATCH_WAIT;
     }
 
     /** Filler that stands there for a while sets nothing off. */
@@ -2305,6 +2305,10 @@ public final class CreativeBuildJob implements Job {
             closed = closed == null ? cell : closed;
         }
         List<Cell> early = pending.cells().stream().filter(cell -> machines.early(cell) && LATCH.equals(waitsFor(cell))).toList();
+        if (early.stream().anyMatch(machines::settling)) {
+            worker.rest = ticks + 2;
+            return;
+        }
         if (!early.isEmpty()) {
             // The rest of the machine may rest on it, or be reached only from it.
             freed.addAll(early);
