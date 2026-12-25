@@ -83,7 +83,7 @@ in creative and in survival. The GameTest harness [#112](https://github.com/marc
 
 - more farms: kelp first [#115](https://github.com/marcmontecalvo/mcb/issues/115);
 - a schematic's circuits checked once they run (both builders now set them by hand, levers last) [#111](https://github.com/marcmontecalvo/mcb/issues/111);
-- iron doors in navigation [#113](https://github.com/marcmontecalvo/mcb/issues/113);
+- iron trapdoors in navigation (iron doors are done) [#113](https://github.com/marcmontecalvo/mcb/issues/113);
 - the model of what powers what, as the others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114).
 
 Bots also run what they built when asked ([#116](https://github.com/marcmontecalvo/mcb/issues/116), done): they switch, load and empty it. None does so by

@@ -959,7 +959,7 @@ questions left for the owner in 5.2.
 Owner decision, final. A build bot that has shut itself in gets out, in this order:
 
 1. **A door.** Walks go through wooden doors and fence gates, so a body with one is not shut in. Doors are never broken,
-   and a shut iron door is no way through.
+   and a shut iron door is no way through, unless its button, lever or plate is on the body's side.
 2. **A drop** it survives (priced by fall damage against its health).
 3. **A scaffold climb-out** (`Egress.climb`, `ScaffoldMoves.climbOut`). Then whatever else its own planner finds (a
    ladder, water, a cut through ground nobody owns, spare blocks to stand on).

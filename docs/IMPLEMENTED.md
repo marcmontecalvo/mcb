@@ -1869,3 +1869,11 @@ seen live: the last stand at the health floor.
   (`20261225T002229877803Z`). The door took the longest, 1,111 ticks. Each drawing passed 224 of 224 GameTest trials, turned all four ways.
 - **Running them.** A drawing can now give a lock's code, what shows that a button left something on, and where fuel goes.
 - **Tests.** `DeviceTests`, `DevicesTest`, `RunDeviceJobTest`.
+
+## Walks go through iron doors (December 25, #113)
+
+- **Result.** A bot on its way presses a button, throws a lever (here two cells of dust away) or steps on a plate, and goes through in the same 45 ticks as
+  through a wooden door. With the button on the far side the walk ends `unreachable` after 19 ticks (`20261225T003836082179Z`, 5 of 5).
+- **How.** [NAVIGATION.md](NAVIGATION.md#iron-doors). The old Python never opened iron doors; they were walls there, too.
+- **Not done.** Iron trapdoors.
+- **Tests.** `DoorSwitchesTest`, `WalkFloodTest`, `IronDoorWalkTest`, `SimMotorsTest`; live `scripts/check-goto.py --only iron_door_button iron_door_lever iron_door_plate iron_door_far_side`.
