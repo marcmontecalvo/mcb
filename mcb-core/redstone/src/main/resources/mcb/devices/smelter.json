@@ -1,0 +1,27 @@
+{
+  "title": "Smelter",
+  "about": "Ore goes into the top chest, coal into the one at the side, and what is smelted comes out in the lowest. Hoppers fill the furnace from above and from the side, and empty it from below, as each side of a furnace has its own slot.",
+  "key": {
+    "#": "minecraft:smooth_stone",
+    "S": "minecraft:chest[facing=north,type=single,waterlogged=false]",
+    "F": "minecraft:furnace[facing=north,lit=false]",
+    "v": "minecraft:hopper[enabled=true,facing=down]",
+    "<": "minecraft:hopper[enabled=true,facing=west]"
+  },
+  "layers": [
+    ["###"],
+    ["S<."],
+    [".F<"],
+    [".vS"],
+    [".S."]
+  ],
+  "parts": {"ore": [1, 4, 0], "fuel": [2, 3, 0], "furnace": [1, 2, 0], "output": [0, 1, 0]},
+  "controls": {"input": "ore", "fuel": "fuel", "outputs": ["output"]},
+  "trial": [
+    {"say": "empty, it stays cold", "ticks": 40, "expect": [{"part": "furnace", "shows": "lit", "stays": "false"}]},
+    {"say": "coal alone lights nothing", "put": {"fuel": [{"item": "minecraft:coal", "count": 1}]}, "ticks": 40,
+      "expect": [{"part": "furnace", "shows": "lit", "stays": "false"}, {"part": "fuel", "holds": {}}]},
+    {"say": "with ore it smelts", "put": {"ore": [{"item": "minecraft:raw_iron", "count": 3}]}, "ticks": 660,
+      "expect": [{"part": "output", "holds": {"minecraft:iron_ingot": 3}}, {"part": "ore", "holds": {}}]}
+  ]
+}

@@ -1,0 +1,32 @@
+{
+  "title": "Item elevator",
+  "about": "While the lever is on, what is in the chest below comes up into the one on top. A clock makes the three droppers over each other throw all at once, each into the next; the torch, the block on it and the dust on that reach one dropper each.",
+  "key": {
+    "#": "minecraft:smooth_stone",
+    "g": "minecraft:glass",
+    "L": "minecraft:lever[face=floor,facing=north,powered=false]",
+    "C": "minecraft:comparator[facing=west,mode=subtract,powered=false]",
+    "*": "minecraft:redstone_wire",
+    "v": "minecraft:repeater[delay=4,facing=north,locked=false,powered=false]",
+    "^": "minecraft:repeater[delay=4,facing=south,locked=false,powered=false]",
+    "t": "minecraft:redstone_torch[lit=true]",
+    "D": "minecraft:dropper[facing=up,triggered=false]",
+    "<": "minecraft:hopper[enabled=true,facing=west]",
+    "S": "minecraft:chest[facing=north,type=single,waterlogged=false]"
+  },
+  "layers": [
+    ["#######", "#######", "#######"],
+    ["LC**###", ".^v....", ".**...."],
+    ["....tD<", ".......", "......."],
+    ["...g#DS", ".......", "......."],
+    ["...**D.", ".......", "......."],
+    [".....S.", ".......", "......."]
+  ],
+  "parts": {"switch": [0, 1, 0], "input": [6, 3, 0], "top": [5, 5, 0], "dropper": [5, 2, 0]},
+  "controls": {"switches": ["switch"], "input": "input", "outputs": ["top"]},
+  "trial": [
+    {"say": "off, nothing goes up", "put": {"input": [{"item": "minecraft:cobblestone", "count": 5}]}, "ticks": 80, "expect": [{"part": "top", "holds": {}}]},
+    {"say": "on, all of it comes up", "use": "switch", "ticks": 420, "expect": [{"part": "top", "holds": {"minecraft:cobblestone": 5}}, {"part": "input", "holds": {}}]},
+    {"say": "off again, the droppers rest", "use": "switch", "settle": 40, "ticks": 80, "expect": [{"part": "dropper", "shows": "triggered", "stays": "true"}]}
+  ]
+}

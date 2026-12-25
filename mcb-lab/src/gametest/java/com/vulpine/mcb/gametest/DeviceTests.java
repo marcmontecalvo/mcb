@@ -118,6 +118,26 @@ public final class DeviceTests {
         works(game, "kelp_farm");
     }
 
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void smelter(GameTestHelper game) {
+        works(game, "smelter");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void combinationLock(GameTestHelper game) {
+        works(game, "combination_lock");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void pushButtonDoor(GameTestHelper game) {
+        works(game, "push_button_door");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void itemElevator(GameTestHelper game) {
+        works(game, "item_elevator");
+    }
+
     @GameTest
     public void everyDeviceHasATest(GameTestHelper game) {
         for (String id : Devices.ids()) {

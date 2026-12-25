@@ -50,16 +50,25 @@ public record Device(String id, String title, String about, Cell size, List<Stri
     /**
      * The parts somebody runs it by ({@link RunDeviceJob}).
      *
-     * @param switches levers or buttons; any one of them does it
+     * @param switches levers or buttons; any one of them does it, unless there is a {@code code}
+     * @param code     the levers that are on when it is on, with all the others off; empty when it has no code
+     * @param shows    where one sees whether it is on, or null when that is the switch itself
+     * @param fuel     where what burns is loaded, or null
      * @param input    what it is loaded through, or null
      * @param outputs  the chests with what comes out
      * @param words    other words for on and off: a door is opened
      */
-    public record Controls(List<String> switches, String input, List<String> outputs, Map<String, String> words, List<String> does) {
+    public record Controls(List<String> switches, List<String> code, Shows shows, String input, String fuel, List<String> outputs,
+                           Map<String, String> words, List<String> does) {
+        /** A property of a part's block that is {@code true} while the device is on. */
+        public record Shows(String part, String property) {}
+
         /** All its parts. */
         List<String> parts() {
             List<String> all = new ArrayList<>(switches);
+            if (shows != null) all.add(shows.part);
             if (input != null) all.add(input);
+            if (fuel != null) all.add(fuel);
             all.addAll(outputs);
             return all;
         }
@@ -158,11 +167,15 @@ public record Device(String id, String title, String about, Cell size, List<Stri
         String input = text(row, "input");
         Map<String, String> words = new TreeMap<>();
         if (row.has("words")) row.getAsJsonObject("words").entrySet().forEach(e -> words.put(e.getKey(), e.getValue().getAsString()));
-        Controls out = new Controls(switches, input, outputs, words, does);
+        JsonObject seen = row.getAsJsonObject("shows");
+        Controls.Shows shows = seen == null ? null : new Controls.Shows(text(seen, "part"), text(seen, "property"));
+        Controls out = new Controls(switches, names(row, "code"), shows, input, text(row, "fuel"), outputs, words, does);
+        require(switches.containsAll(out.code), id, "a code of other parts than its switches");
+        require(out.fuel == null || input != null, id, "fuel, but no input");
         out.parts().forEach(part -> known(parts, id, part));
         if (!switches.isEmpty()) does.add("on");
-        // a button comes out by itself
-        if (!switches.isEmpty() && switches.stream().allMatch(part -> BlockState.name(block.apply(part)).equals("minecraft:lever"))) does.add("off");
+        // a button comes out by itself, and only a block that shows it can tell that the device stays on
+        if (!switches.isEmpty() && (shows != null || switches.stream().allMatch(part -> BlockState.name(block.apply(part)).equals("minecraft:lever")))) does.add("off");
         words.forEach((word, means) -> require(does.contains(means), id, word + " means " + means + ", which it cannot do"));
         does.addAll(words.keySet());
         if (input != null) does.add("load");

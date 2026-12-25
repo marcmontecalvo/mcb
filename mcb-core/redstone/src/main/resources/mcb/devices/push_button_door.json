@@ -1,0 +1,36 @@
+{
+  "title": "Push-button door, two by two",
+  "about": "A press of either button shuts the doorway, the next one opens it. The copper bulb remembers: every pulse from the block under it turns it on or off, and the comparator hands that on to the dust over the door. The pistons are those of the lever's door.",
+  "key": {
+    "#": "minecraft:smooth_stone",
+    "g": "minecraft:glass",
+    "@": "minecraft:polished_andesite",
+    "e": "minecraft:sticky_piston[extended=false,facing=east]",
+    "w": "minecraft:sticky_piston[extended=false,facing=west]",
+    "n": "minecraft:stone_button[face=wall,facing=north,powered=false]",
+    "s": "minecraft:stone_button[face=wall,facing=south,powered=false]",
+    "U": "minecraft:waxed_copper_bulb[lit=false,powered=false]",
+    "C": "minecraft:comparator[facing=east,mode=compare,powered=false]",
+    "*": "minecraft:redstone_wire"
+  },
+  "layers": [
+    ["##########", "##########", "##########"],
+    ["..........", "#e@..@w###", ".........."],
+    ["..........", "#e@..@w###", ".........."],
+    [".........n", "##gggg#g##", ".........s"],
+    ["..........", ".*******CU", ".........."]
+  ],
+  "parts": {"north_button": [9, 3, 0], "south_button": [9, 3, 2], "memory": [9, 4, 1], "lower_left": [3, 1, 1], "lower_right": [4, 1, 1], "upper_left": [3, 2, 1], "upper_right": [4, 2, 1]},
+  "controls": {"switches": ["north_button", "south_button"], "shows": {"part": "memory", "property": "lit"}, "words": {"open": "off", "shut": "on"}},
+  "trial": [
+    {"say": "untouched, it stands open", "ticks": 40, "expect": [
+      {"part": "lower_left", "stays": "minecraft:air"}, {"part": "lower_right", "stays": "minecraft:air"},
+      {"part": "upper_left", "stays": "minecraft:air"}, {"part": "upper_right", "stays": "minecraft:air"}]},
+    {"say": "one press, and it shuts and stays shut", "use": "north_button", "settle": 12, "ticks": 80, "expect": [
+      {"part": "lower_left", "stays": "minecraft:polished_andesite"}, {"part": "lower_right", "stays": "minecraft:polished_andesite"},
+      {"part": "upper_left", "stays": "minecraft:polished_andesite"}, {"part": "upper_right", "stays": "minecraft:polished_andesite"}]},
+    {"say": "a press on the other side opens it", "use": "south_button", "settle": 12, "ticks": 80, "expect": [
+      {"part": "lower_left", "stays": "minecraft:air"}, {"part": "lower_right", "stays": "minecraft:air"},
+      {"part": "upper_left", "stays": "minecraft:air"}, {"part": "upper_right", "stays": "minecraft:air"}]}
+  ]
+}

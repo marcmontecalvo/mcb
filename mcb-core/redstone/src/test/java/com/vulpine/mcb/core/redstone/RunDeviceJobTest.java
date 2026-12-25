@@ -125,6 +125,56 @@ class RunDeviceJobTest {
         assertEquals("false", BlockState.property(world.state(door.at("switch")), "powered"));
     }
 
+    private boolean on(Standing s, String part) {
+        return "true".equals(BlockState.property(world.state(s.at(part)), "powered"));
+    }
+
+    @Test
+    void aLockIsOpenedWithItsCodeAndShutWithEveryLeverOff() {
+        Standing lock = stands("combination_lock");
+        world.set(lock.at("lever_2"), lock.device().block("lever_2").replace("powered=false", "powered=true")); // somebody tried it
+        RunDeviceJob job = run(Map.of("device", "combination_lock", "do", "open"));
+        assertEquals(JobStatus.DONE, job.status(), job.snapshot().toString());
+        assertEquals(List.of(true, false, true, false), List.of(on(lock, "lever_1"), on(lock, "lever_2"), on(lock, "lever_3"), on(lock, "lever_4")));
+        run(Map.of("device", "combination_lock", "do", "shut"));
+        assertEquals(List.of(false, false, false, false), List.of(on(lock, "lever_1"), on(lock, "lever_2"), on(lock, "lever_3"), on(lock, "lever_4")));
+        assertEquals(5, ops().stream().filter("useBlock"::equals).count());
+    }
+
+    @Test
+    void aDoorWithAMemoryIsPressedOnlyWhenItStandsTheOtherWay() {
+        Standing door = stands("push_button_door");
+        body.onCall(call -> {
+            Cell bulb = door.at("memory");
+            boolean lit = "true".equals(BlockState.property(world.state(bulb), "lit"));
+            if (call.op().equals("useBlock")) world.set(bulb, door.device().block("memory").replace("lit=false", "lit=" + !lit));
+            call.handle().done("");
+        });
+        for (String word : List.of("open", "shut", "shut", "open")) {
+            RunDeviceJob job = RunDeviceJob.read("r", Map.of("device", "push_button_door", "do", word), HERE, world, book);
+            job.join(body);
+            for (int t = 0; t < 100 && !job.status().terminal(); t++) job.tick(t);
+            assertEquals(JobStatus.DONE, job.status(), job.snapshot().toString());
+        }
+        assertEquals(2, ops().stream().filter("useBlock"::equals).count());
+    }
+
+    @Test
+    void coalGoesToTheFuelAndTheRestToTheOre() {
+        Standing smelter = stands("smelter");
+        Map<String, Integer> all = Map.of("minecraft:raw_iron", 8, "minecraft:coal", 2);
+        bag.putAll(all);
+        RunDeviceJob job = run(Map.of("device", "smelter", "do", "load"));
+        assertEquals(JobStatus.DONE, job.status(), job.snapshot().toString());
+        assertEquals(Map.of("minecraft:raw_iron", 8), chests.get(smelter.at("ore")));
+        assertEquals(Map.of("minecraft:coal", 2), chests.get(smelter.at("fuel")));
+        assertEquals(all, job.snapshot().get("moved"));
+        bag.put("minecraft:coal", 1);
+        run(Map.of("device", "smelter", "do", "load", "items", Map.of("minecraft:coal", 1)));
+        assertEquals(Map.of("minecraft:coal", 3), chests.get(smelter.at("fuel")));
+        assertEquals(Map.of("minecraft:raw_iron", 8), chests.get(smelter.at("ore")));
+    }
+
     @Test
     void theOtherButtonIsTriedWhenTheNearOneIsOutOfReach() {
         Standing door = stands("iron_door");
