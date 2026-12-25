@@ -1941,3 +1941,16 @@ A walk goes up and down through a trapdoor over a ladder, flush with the floor o
 lever or button that is in reach on the body's side; without one it is a wall. A body that only crosses a trapdoor leaves it shut. In the simulator
 `HatchWalkTest` covers each of these. On the server (`results/companion/20261225T162827713926Z`) a body left a stone house with no door through its roof
 and came back in, for all three kinds, in 70 to 74 ticks a way with nothing broken or placed; the other 27 walking checks of `check-goto.py` passed as well.
+
+## A survival crew gives a machine its pulses (December 25)
+
+A copper bulb that is drawn lit without power and a sticky piston that is drawn out get one pulse each when all is built, as from the creative builder. The crew
+uses a block of redstone or a redstone torch, leaves it until the bulb has turned or the piston is all the way out, and takes it back. On the server one survival bot
+built a small machine with both in some 15 seconds, with either item: the bulb is lit, the piston holds its block, nothing is left standing. In the simulator crews of one and of three do
+(`RedstoneSimTest`). No large survival build with such machines was tried.
+
+## Idle bots empty farms (December 25)
+
+A survival bot with nothing to do opens the chests of the farms within 64 blocks now and then and empties one from three quarters full ([REDSTONE.md](REDSTONE.md#running-one)). Live on
+`builds`: a bot had been told once to empty a kelp farm into a chest. Its farm was then filled with 1,344 kelp by the test. Five minutes later, unasked, it took them all to that chest, then looked into the
+second farm, which was not full, and walked back. The harvest of a farm that filled up by growing was not waited for. Tests: `FarmChoresTest`, `HandymanTest`, `RunDeviceJobTest`, `DeviceBookTest`.
