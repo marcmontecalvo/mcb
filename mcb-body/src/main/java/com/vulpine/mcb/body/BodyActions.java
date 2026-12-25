@@ -246,12 +246,15 @@ final class BodyActions {
         var inventory = player.getInventory();
         var wanted = ActionLogic.totals(requested);
         var held = java.util.stream.IntStream.range(0, 36).mapToObj(inventory::getItem).map(s -> new ActionLogic.Stack(ItemKeys.key(s, player.registryAccess()), s.getCount())).toList();
-        if (ActionLogic.firstMissing(requested, held) != null) throw new Fail("missing_item");
+        boolean lacks = ActionLogic.firstMissing(requested, held) != null;
+        if (lacks && !player.isCreative()) throw new Fail("missing_item");
         Vec3 eye = player.getEyePosition(), at = Vec3.atCenterOf(pos);
         BodyBuild.aim(player, (float) Math.toDegrees(Math.atan2(-(at.x - eye.x), at.z - eye.z)),
                 PlacementLogic.pitchTo(at.x - eye.x, at.y - eye.y, at.z - eye.z));
+        // off the creative palette
+        if (lacks) wanted.forEach((item, n) -> player.drop(ItemKeys.stack(item, n, player.registryAccess()), true, net.minecraft.util.Prediction.SERVER_ONLY));
         // Smallest stacks first, so a surplus the size of a partial stack frees its slot (20261201T154922712741Z).
-        for (var take : ActionLogic.dropPlan(held, wanted)) {
+        else for (var take : ActionLogic.dropPlan(held, wanted)) {
             var stack = inventory.removeItem(take.slot(), take.count());
             player.drop(stack, true, net.minecraft.util.Prediction.SERVER_ONLY);
         }

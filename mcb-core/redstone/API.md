@@ -14,6 +14,8 @@ Redstone devices known to work, and trying one out in the world. No Minecraft ty
 | `RunDeviceJob` | Kind `run_device`: a body switches, loads or empties a device it finds in the book |
 | `TryDeviceJob` | Kind `try_device`: a body goes to each switch or chest and does what the trial asks |
 | `Circuits` | Watches the redstone of any build beside its drawing: `tick()` until `over()`, then `machines()`, `asDrawn()`, `report()` |
-| `CheckCircuitsJob` | Kind `check_circuits`: does that for a template while its bodies wait; with `use` they try its switches, and `for_looks` counts those wired to nothing |
+| `CheckCircuitsJob` | Kind `check_circuits`: does that for a template while its bodies wait; with `use` they try its switches, and `for_looks` counts those wired to nothing; `purposes` tells what each machine is for, and with `prove` whether it does that |
+| `purpose.Purposes` | `of(plan, data)`: a `Purpose` for each thing a machine of any drawing does: `kind`, `what`, `because`, and `trial`, which begins a `Proof` in the world |
+| `purpose.Proof` | Finds out whether it does that. Like `Trial`: do what `turn()` asks (use, look, put, take, throw), then `done(inside)` or `failed(why)`, and `tick()` until `over()`; then `verdict()` and `saw()` |
 
 `Trial` keeps the values of every tick of the running step, from before the switch is used, so a change in the very tick of the click counts.

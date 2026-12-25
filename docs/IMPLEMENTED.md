@@ -1959,3 +1959,14 @@ second farm, which was not full, and walked back.
 into a farm's chest; plants grew with 3,000 random ticks instead of 3. Each bot was told once where the harvest goes. All looked twice, five minutes apart. The second time the kelp was ready, 1,447 to 1,471 pieces, ten
 minutes after the start; the cane was at 1,214 and got a third look, which took 1,450. One bot met a husk with the kelp in its bag, killed it and took all 1,447 to the store; another was sent
 elsewhere with 1,471 and took those there afterwards. Before, both would have kept them. Not tried: growth at the game's own pace, and a restart of the server in between, which forgets the delivery. Tests: `FarmChoresTest`, `HandymanTest`, `RunDeviceJobTest`, `DeviceBookTest`.
+
+## Bots tell what a schematic's machines are for, and whether they do it (December 25, #111)
+
+- **Read from the blocks.** All 16 of our devices are told right without their names, turned and mirrored too. In the giant base bots see six storage halls (the largest
+  sorts 118 items), a smelter with 88 furnaces and the machine that makes its fuel, farms, lights and doors; in the tower two hidden doors. What fits nothing they know is `unknown`: in the base four machines, in the tower three.
+- **Tried in GameTests.** All 16 devices work, and twelve machines with one part missing are found out, each with what is wrong. Of the giant base, pieces of a storage hall, the fuel maker, the flower farm and lights
+  work, and of the tower both hidden doors. The sea pickle farm works once it has a first pickle and its coral in place, which the drawing lacks; the moss farm lacks its moss and was not seen running.
+- **Tried by bots** on their own server, in creative: doors, lights, the smelter and the flower farm (`20261225T222902157546Z`), three lanes of the storage hall (`20261225T223849128192Z`) and a whole fuel maker of 4,814 blocks, which ran until its hopper was full again (`20261225T224420069489Z`).
+- **A broken one found.** The first copy of the fuel maker did not stop. Its edge was cut open, and water had washed out a repeater.
+- **Not tried by a bot:** machines in a survival world, and a whole base; of a hall only three lanes are tried. Machines for shulker boxes are not known.
+- **Tests.** `PurposesTest`, `ProofsTest`, `PurposeTrialsTest`, `PurposeTests`, `FlyThenUseTest`; live `scripts/check-circuits.py --prove`.
