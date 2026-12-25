@@ -1888,3 +1888,10 @@ seen live: the last stand at the health floor.
   minecarts on their way, and is not in the position of the drawing; one cell in which a piston moves a slime block is reported as failed. Whether it does its
   work nobody has tried.
 - **Tests.** `CircuitsTest`, `BuildAndTryJobTest`, `LatchesTest`, `CreativeBuildJobTest`; live `scripts/check-circuits.py`.
+
+## Bots use a schematic's switches (December 25, #111)
+
+- **Result.** In a part of the giant base (965 cells) four bots used 9 of its 14 levers and buttons, and all 9 made their machine react. The other 5, and all 7 in a
+  part of the tower, are where no body gets without digging, and are reported as unreached.
+- **Copper bulbs.** That part of the tower, 3,304 cells, was built with both of its bulbs lit, and all 9 of its machines rest as drawn (`20261225T013408227204Z`).
+- **Tests.** `SwitchTrialsTest`, `CreativeBuildJobTest`; live `scripts/check-circuits.py --use`.
