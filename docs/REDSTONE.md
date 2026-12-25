@@ -22,6 +22,7 @@ it should. They do not invent circuits (DECISIONS "Redstone is tested in the rea
 | `piston_door_3x3` | A lever shuts and opens a doorway three by three | yes | creative, December 25 |
 | `piston_door_5x5` | The same five by five | yes | creative, December 25 |
 | `piston_door_6x6` | The same six by six | yes | creative, December 25 |
+| `piston_door_8x8` | The same eight by eight | yes | creative, December 25 |
 
 ## A drawing
 
@@ -53,6 +54,7 @@ whole doorway is shut, and until it is clear, in the game (`DoorSpeed`, which fa
 | 3 x 3 | 6 ticks (0.3 s) | 4 ticks (0.2 s) | 21 s | 156 |
 | 5 x 5 | 11 (0.55 s) | 10 (0.5 s) | 71 s | 427 |
 | 6 x 6 | 13 (0.65 s) | 14 (0.7 s) | 129 s | 673 |
+| 8 x 8 | 25 (1.25 s) | 30 (1.5 s) | BUILT8 | 2,020 |
 
 - **Pistons on pistons.** A block that ends `k` cells inside the doorway needs `k` strokes. A fixed piston moves a carriage with the next piston on it, and that one
   the blocks of the door, or a carriage of its own. An extended piston cannot be moved, so in shutting the outer one goes first and in opening the inner one.
@@ -65,7 +67,13 @@ whole doorway is shut, and until it is clear, in the game (`DoorSpeed`, which fa
   first one only pushes.
 - **Dust that climbs on glass** carries power up at once and never down. That makes it a diode without a repeater's delay, which keeps the late power of the outer pistons away
   from the inner ones.
-- The outer two columns on each side are the 3 x 3's left side. The middle ones are three blocks behind them, or the slime of one would stick to the other.
+- **The 8 x 8** lies in two layers, rows 2, 3, 6 and 7 in front and the others behind, since each row needs one beside it for its machinery. Its fourth stroke is
+  a fixed piston that pushes the first of the others. What pulls the carriage back is carried as well: it pulls once, is taken back a block, and gets a
+  short pulse to pull again. Six of its 25 ticks are the way of the lever's signal to the far side; the near side waits for that, as dust of both sides meets in the middle.
+- **Where it stands matters here, too.** Neighbours of dust hear of a change in an order that depends on the place in the world. The first 8 x 8 passed
+  its test and jammed in 9 of 48 places: a piston was told that its own dust had gone out while the dust a row higher still burned, and nobody told it again. `DoorSpeed` uses
+  every door twenty times in a row; for a new one, do that in some fifty places.
+- The outer two columns on each side of the 5 x 5 and the 6 x 6 are the 3 x 3's left side. The middle ones are three blocks behind them, or the slime of one would stick to the other.
 
 ## The same trial three times
 

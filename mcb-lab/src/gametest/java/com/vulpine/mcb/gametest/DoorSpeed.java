@@ -11,7 +11,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 
 /** How many ticks the big piston doors take from the click until the whole doorway is shut, or open: 20 to a second. */
 public final class DoorSpeed {
-    private static final int REST = 60;
+    private static final int REST = 60, AGAIN = 45;
 
     private static void takes(GameTestHelper game, String id, int shut, int open) {
         Device device = Devices.get(id, Map.of());
@@ -31,7 +31,7 @@ public final class DoorSpeed {
             if (there && !was[0]) last[0] = tick;
             was[0] = there;
             if (tick % REST == REST - 1 && tick / REST >= 1) {
-                if (!there) game.fail(id + (closing ? " does not shut" : " does not open") + yard.drawn(origin, origin.offset(30, 14, 14)));
+                if (!there) game.fail(id + (closing ? " does not shut" : " does not open") + yard.drawn(origin, origin.offset(40, 20, 40)));
                 took[tick / REST - 1] = last[0] % REST;
             }
             if (tick == 3 * REST) {
@@ -55,5 +55,51 @@ public final class DoorSpeed {
     @GameTest(structure = "mcb-gametest:yard", maxTicks = 200)
     public void pistonDoor6x6(GameTestHelper game) {
         takes(game, "piston_door_6x6", 13, 14);
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = 200)
+    public void pistonDoor8x8(GameTestHelper game) {
+        takes(game, "piston_door_8x8", 25, 30);
+    }
+
+    /** Uses the lever again and again, sooner than a player would: a door that is a tick from jamming does so here. */
+    private static void doesNotJam(GameTestHelper game, String id, int rotation) {
+        Device device = Devices.get(id, Map.of());
+        Cell origin = new Cell(4, 1, 6);
+        Yard yard = new Yard(game);
+        yard.build(DeviceTests.drawn(device, origin, rotation));
+        var at = device.at(origin, rotation, false);
+        List<Cell> doorway = device.parts().keySet().stream().filter(p -> p.startsWith("door_")).map(at).toList();
+        game.onEachTick(() -> {
+            int tick = (int) game.getTick();
+            if (tick % AGAIN != 0 || tick == 0) return;
+            boolean shut = tick / AGAIN % 2 == 0;
+            for (Cell c : doorway) {
+                String is = yard.state(c);
+                if (BlockState.isAir(is) == shut || is.contains("moving_piston")) game.fail(id + " jams at " + c.text() + " after " + tick + " ticks: " + is);
+            }
+            if (tick == 20 * AGAIN) game.succeed();
+            game.useBlock(Yard.pos(at.apply("switch")));
+        });
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = 21 * AGAIN)
+    public void aDoorOf3DoesNotJam(GameTestHelper game) {
+        doesNotJam(game, "piston_door_3x3", 90);
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = 21 * AGAIN)
+    public void aDoorOf5DoesNotJam(GameTestHelper game) {
+        doesNotJam(game, "piston_door_5x5", 180);
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = 21 * AGAIN)
+    public void aDoorOf6DoesNotJam(GameTestHelper game) {
+        doesNotJam(game, "piston_door_6x6", 270);
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = 21 * AGAIN)
+    public void aDoorOf8DoesNotJam(GameTestHelper game) {
+        doesNotJam(game, "piston_door_8x8", 90);
     }
 }

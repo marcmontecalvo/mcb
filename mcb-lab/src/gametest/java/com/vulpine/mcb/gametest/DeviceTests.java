@@ -51,8 +51,9 @@ public final class DeviceTests {
         Device device = Devices.get(id, with);
         Yard yard = new Yard(game);
         List<Trial> trials = new ArrayList<>();
-        // a big one has room for each way it may be turned
-        int apart = drawn(device, new Cell(0, 0, 0), 0).blocks().stream().allMatch(c -> c.x() < SMALL - 1 && c.z() < SMALL - 1) ? SMALL : YARD / 2;
+        // a big one has room for each way it may be turned, and the biggest for one
+        int wide = drawn(device, new Cell(0, 0, 0), 0).blocks().stream().mapToInt(c -> 2 + Math.max(c.x(), c.z())).max().orElse(0);
+        int apart = wide <= SMALL ? SMALL : wide <= YARD / 2 ? YARD / 2 : YARD;
         for (int i = 0; i < YARD / apart * (YARD / apart); i++) {
             Cell origin = corner(i, apart).offset(1, 1, 1);
             yard.build(drawn(device, origin, turned(i)));
@@ -157,6 +158,11 @@ public final class DeviceTests {
     @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
     public void pistonDoor6x6(GameTestHelper game) {
         works(game, "piston_door_6x6");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void pistonDoor8x8(GameTestHelper game) {
+        works(game, "piston_door_8x8");
     }
 
     @GameTest

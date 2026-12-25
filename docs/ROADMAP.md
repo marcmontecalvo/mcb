@@ -77,7 +77,7 @@ What the live dome left open:
 - **Containers inside walls** are put in, but filled last with the others, when nobody can open them any more. None of our drawings has one.
 - **The survival builder gives no pulses**: a copper bulb that is drawn lit without power stays dark, and a sticky piston that is drawn out does not get hold of its blocks. The creative one does.
 
-Bots build devices from tested drawings and try them ([REDSTONE.md](REDSTONE.md)): a clock, a dispenser, two doors, an item sorter, a sorting system, a sugar cane and a kelp farm, a smelter, a combination lock, a push-button door, an item elevator and piston doors of 3 x 3, 5 x 5 and 6 x 6 so far,
+Bots build devices from tested drawings and try them ([REDSTONE.md](REDSTONE.md)): a clock, a dispenser, two doors, an item sorter, a sorting system, a sugar cane and a kelp farm, a smelter, a combination lock, a push-button door, an item elevator and piston doors from 3 x 3 to 8 x 8 so far,
 in creative and in survival. The GameTest harness [#112](https://github.com/marcmontecalvo/mcb/issues/112) is done. In order:
 
 - more farms: kelp first [#115](https://github.com/marcmontecalvo/mcb/issues/115);
