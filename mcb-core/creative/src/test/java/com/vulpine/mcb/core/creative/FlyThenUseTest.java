@@ -1,0 +1,91 @@
+package com.vulpine.mcb.core.creative;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.reach.ShapeTable;
+import com.vulpine.mcb.core.sim.SimBody;
+import com.vulpine.mcb.core.sim.SimWorld;
+import com.vulpine.mcb.core.sim.Simulation;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** A creative body flies to a lever in a room ten blocks up, and uses it. */
+class FlyThenUseTest {
+    private static final String AIR = "minecraft:air", STONE = "minecraft:stone";
+    private static final Cell LEVER = new Cell(6, 11, 0), DOOR = new Cell(3, 11, 0);
+    private final SimWorld world = SimWorld.sparse().rest(cell -> AIR);
+    private final Simulation sim = new Simulation(world);
+    private final SimBody body;
+
+    FlyThenUseTest() {
+        world.fill(Box.of(new Cell(-16, 0, -16), new Cell(24, 0, 24)), STONE);
+        world.fill(Box.of(new Cell(3, 10, -3), new Cell(9, 14, 3)), STONE);
+        world.fill(Box.of(new Cell(4, 11, -2), new Cell(8, 13, 2)), AIR);
+        world.set(LEVER, "minecraft:lever[face=floor,facing=north,powered=false]");
+        body = sim.addBody("Ada", new Cell(-4, 1, 0), Map.of()).creative(true);
+    }
+
+    private void door(String name) {
+        for (int y = 0; y <= 1; y++) {
+            world.set(DOOR.offset(0, y, 0), "minecraft:" + name + "[facing=east,half=" + (y == 0 ? "lower" : "upper") + ",hinge=left,open=false,powered=false]");
+        }
+    }
+
+    private FlyThenUse run() {
+        FlyThenUse task = new FlyThenUse(body, LEVER, () -> new ReachWorld(world, ShapeTable.vanilla(), BlockTable.vanilla()), b -> b.useBlock(LEVER, null));
+        Task.Status status = Task.Status.RUNNING;
+        for (int t = 0; t < 600 && status == Task.Status.RUNNING; t++) {
+            status = task.tick(t);
+            sim.step();
+        }
+        return task;
+    }
+
+    private boolean thrown() {
+        return "true".equals(BlockState.property(world.state(LEVER), "powered"));
+    }
+
+    @Test
+    void itFliesInThroughAnOpenDoorway() {
+        world.fill(Box.of(DOOR, DOOR.offset(0, 1, 0)), AIR);
+        FlyThenUse task = run();
+        assertEquals("", task.reason());
+        assertTrue(thrown());
+        assertEquals(Action.Status.DONE, task.act().status());
+    }
+
+    @Test
+    void itOpensADoorAndShutsItBehind() {
+        door("oak_door");
+        assertEquals("", run().reason());
+        assertTrue(thrown());
+        assertEquals("false", BlockState.property(world.state(DOOR), "open"));
+        assertTrue(body.pose().x() > 4, "it is inside: " + body.pose());
+    }
+
+    @Test
+    void aClosedRoomIsLeftAlone() {
+        assertEquals("unreachable", run().reason());
+        door("iron_door");
+        assertEquals("unreachable", run().reason());
+        assertTrue(!thrown());
+        assertEquals(STONE, world.state(new Cell(3, 13, 0)));
+    }
+
+    @Test
+    void cancelledItStops() {
+        FlyThenUse task = new FlyThenUse(body, LEVER, () -> new ReachWorld(world, ShapeTable.vanilla(), BlockTable.vanilla()), b -> b.useBlock(LEVER, null));
+        task.tick(0);
+        task.cancel();
+        assertEquals(Task.Status.FAILED, task.tick(1));
+        assertEquals("cancelled", task.reason());
+    }
+}

@@ -1,10 +1,13 @@
 package com.vulpine.mcb.core.redstone;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.creative.FlyThenUse;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.job.WalkThenAct;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
@@ -17,6 +20,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Bodies go to the levers and buttons of a build, one body to a machine, use each and see whether anything of its machine
@@ -40,7 +45,7 @@ final class SwitchTrials {
         int failures, since = -1;
         final Map<Cell, String> before = new HashMap<>();
         boolean reacted;
-        WalkThenAct task;
+        Task task;
 
         Trial(Body body, Circuits.Operated machine) {
             this.body = body;
@@ -65,11 +70,12 @@ final class SwitchTrials {
             }
             if (task == null) {
                 Cell cell = at;
-                task = new WalkThenAct(body, Goal.reachToUse(cell, Set.of()), rules, b -> {
+                Function<Body, Action> use = b -> {
                     before.clear();
                     for (Cell part : parts) if (!part.equals(cell)) before.put(part, String.valueOf(world.state(part)));
                     return b.useBlock(cell, null);
-                });
+                };
+                task = body.creative() ? new FlyThenUse(body, cell, blocks, use) : new WalkThenAct(body, Goal.reachToUse(cell, Set.of()), rules, use);
             }
             Task.Status now = task.tick(tick);
             if (now == Task.Status.RUNNING) return true;
@@ -105,17 +111,22 @@ final class SwitchTrials {
 
     private final WorldView world;
     private final WalkRules rules;
+    private final Supplier<ReachWorld> blocks;
     private final Deque<Circuits.Operated> machines;
     private final Map<String, Trial> trials = new LinkedHashMap<>();
     private int tried, react;
     private final List<Cell> dead = new ArrayList<>(), left = new ArrayList<>();
     private final Map<Cell, String> unreached = new LinkedHashMap<>();
 
-    /** @param plan the cells of the build: nobody digs or builds in them on the way */
-    SwitchTrials(List<Circuits.Operated> machines, Set<Cell> plan, WorldView world) {
+    /**
+     * @param plan the cells of the build: nobody digs or builds in them on the way
+     * @param blocks the world as a flying body reads it
+     */
+    SwitchTrials(List<Circuits.Operated> machines, Set<Cell> plan, WorldView world, Supplier<ReachWorld> blocks) {
         this.machines = new ArrayDeque<>(machines);
         this.rules = WalkRules.OPEN.withProtected(plan);
         this.world = world;
+        this.blocks = blocks;
     }
 
     /** One tick of all of them; false when every switch had its turn. */

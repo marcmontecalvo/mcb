@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
@@ -13,6 +14,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Kind {@code check_circuits}: the template, origin, rotation and mirror of a {@code build}, and {@code ticks?} to watch. Its
@@ -31,6 +33,7 @@ public final class CheckCircuitsJob implements Job {
     private final List<Body> bodies = new ArrayList<>();
     private final Set<String> suspended = new HashSet<>();
     private boolean using;
+    private Supplier<ReachWorld> blocks;
     private SwitchTrials trials;
     private JobStatus status = JobStatus.RUNNING;
     private String reason = "";
@@ -45,8 +48,12 @@ public final class CheckCircuitsJob implements Job {
         this.circuits = new Circuits(plan, world, ticks);
     }
 
-    /** Afterwards the bodies use every lever and button that belongs to a machine, too. */
-    public CheckCircuitsJob usingSwitches() {
+    /**
+     * Afterwards the bodies use every lever and button that belongs to a machine, too. {@code blocks}: the world as it is at
+     * the moment, for the creative ones, which fly there.
+     */
+    public CheckCircuitsJob usingSwitches(Supplier<ReachWorld> blocks) {
+        this.blocks = blocks;
         using = true;
         return this;
     }
@@ -93,12 +100,12 @@ public final class CheckCircuitsJob implements Job {
             if (!circuits.over()) return;
             seen = circuits.report();
             asDrawn = circuits.asDrawn();
-            if (using) trials = new SwitchTrials(circuits.operated(), blocks(), world);
+            if (using) trials = new SwitchTrials(circuits.operated(), cells(), world, blocks);
         }
         if (trials == null || !trials.tick(bodies, suspended, tick)) end(JobStatus.DONE, "");
     }
 
-    private Set<Cell> blocks() {
+    private Set<Cell> cells() {
         Set<Cell> out = new HashSet<>();
         plan.forEach((cell, state) -> {
             if (!BlockState.isAir(state)) out.add(cell);
