@@ -32,7 +32,7 @@ class PurposesTest {
 
     @ParameterizedTest
     @CsvSource({"repeater_clock, LIGHTS", "button_dispenser, DISPENSER", "iron_door, DOOR", "piston_door, DOOR", "item_sorter, SORTER", "sorting_system, SORTER", "sugar_cane_farm, FARM",
-        "kelp_farm, FARM", "smelter, SMELTER", "combination_lock, DOOR", "push_button_door, DOOR", "item_elevator, MOVER", "piston_door_3x3, DOOR", "piston_door_5x5, DOOR", "piston_door_6x6, DOOR", "piston_door_8x8, DOOR"})
+        "kelp_farm, FARM", "smelter, SMELTER", "combination_lock, DOOR", "push_button_door, DOOR", "item_elevator, MOVER", "piston_door_3x3, DOOR", "piston_door_5x5, DOOR", "piston_door_6x6, DOOR", "piston_door_8x8, DOOR", "floor_door_6x14, DOOR"})
     void eachOfOurDevicesIsWhatItIs(String id, Purpose.Kind kind) {
         for (int rotation = 0; rotation < 360; rotation += 90) {
             for (boolean mirror : new boolean[] {false, true}) {

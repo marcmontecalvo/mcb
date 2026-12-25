@@ -1926,6 +1926,17 @@ seen live: the last stand at the health floor.
 - **No jams.** In 216 runs of 18 uses each, in 168 places and turned all four ways, none jammed. The first 8 x 8 did, in 9 of 48 places.
 - **Tests.** `DeviceTests.pistonDoor3x3` to `8x8`, `DoorSpeed`; live `scripts/check-redstone.py --only piston_door_8x8`.
 
+## A piston door in the floor, 6 x 14 (December 25)
+
+- **Result.** `floor_door_6x14`: a hole in the floor six wide and fourteen long, with a button on the floor and one on the ceiling below; either shuts or opens it. It shuts in
+  14 ticks and is clear in 14 (0.7 s), our own design, no flying machine. [REDSTONE.md](REDSTONE.md#the-door-in-the-floor).
+- **Live** (`20261225T225956682393Z`, 9 of 9). One creative bot built it into a pit in 247 seconds and used both buttons. The pit had been dug before: a single bot
+  takes some seven ticks for each block it digs.
+- **No jams.** 60 doors in 60 places, turned all four ways, whose buttons were pressed in random order for a minute each, also while they moved. With two ticks less
+  between the strokes all of them jammed.
+- **Tests.** `DeviceTests.floorDoor6x14`, `DoorSpeed.aDoorInTheFloorInHaste1` to `3`, `PurposeTests.floorDoor6x14`; live
+  `scripts/check-redstone.py --only floor_door_6x14 --origin X Y Z --feet X Y Z`, where `--feet` is above the ground: beside the origin the bot would start inside it.
+
 ## The "wall that slides" of the giant base makes fuel (December 25, #111)
 
 - **Result.** It is no door. When the fuel hopper of its furnaces runs low, it pushes carpets back and forth until that is full again. Both halves run when their hopper is

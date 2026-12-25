@@ -23,6 +23,7 @@ it should. They do not invent circuits (DECISIONS "Redstone is tested in the rea
 | `piston_door_5x5` | The same five by five | yes | creative, December 25 |
 | `piston_door_6x6` | The same six by six | yes | creative, December 25 |
 | `piston_door_8x8` | The same eight by eight | yes | creative, December 25 |
+| `floor_door_6x14` | A hole in the floor six by fourteen; each press of the button above it or the one below shuts or opens it | yes | creative, December 25 |
 
 ## A drawing
 
@@ -74,6 +75,20 @@ whole doorway is shut, and until it is clear, in the game (`DoorSpeed`, which fa
   its test and jammed in 9 of 48 places: a piston was told that its own dust had gone out while the dust a row higher still burned, and nobody told it again. `DoorSpeed` uses
   every door twenty times in a row; for a new one, do that in some fifty places.
 - The outer two columns on each side of the 5 x 5 and the 6 x 6 are the 3 x 3's left side. The middle ones are three blocks behind them, or the slime of one would stick to the other.
+
+### The door in the floor
+
+`floor_door_6x14` shuts in 14 ticks (0.7 s) and is clear in 14, from the click of either button. Six of them are the way of the signal, before the first piston moves.
+It takes 22 x 25 blocks, ten layers from the button on the floor to the one on the ceiling below. One creative bot built its 1,874 blocks in 247 s, into a pit that was dug before. Its rows work three blocks from each long side:
+
+- **The pistons all hold the load itself.** Three lie one over the other behind the slime (or honey) under a row, and it takes along those that have not had their
+  stroke. So there is no carriage and nothing to pull one back, and in opening each stroke is one pull. With the first stroke that is ten blocks and two pistons: twelve, the most there is.
+- **Each has power only where the one before brings it**, as in the upright doors, but the lowest goes last: under it nothing else comes by. The first one also has a second
+  source, which holds it until the second is back.
+- **Every row is the same**, slime and honey by turns, and all move in the same tick. Another length is another number in `floor()`, up to 14: that is how far the dust carries.
+- **Flush but for the frame.** The door is level with the floor. While it is open its blocks lie three wide along both long sides, under iron trapdoors that stand three sixteenths over the
+  floor; one walks over them without a jump. Hidden under a flat floor the door would have to rise a block at the end, and what lifts it is a block too heavy.
+- **A press while the other button is still in does nothing.** A stone button stays in for 20 ticks, longer than the door moves, so nobody can turn it round halfway.
 
 ## The same trial three times
 

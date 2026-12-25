@@ -181,6 +181,11 @@ public final class PurposeTests {
     }
 
     @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void floorDoor6x14(GameTestHelper game) {
+        device(game, "floor_door_6x14", "door WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
     public void brokenPistonDoor(GameTestHelper game) {
         broken(game, "piston_door", 6, 4, 1, "door FAILS");
     }
