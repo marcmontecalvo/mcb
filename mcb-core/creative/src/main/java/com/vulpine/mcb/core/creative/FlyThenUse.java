@@ -32,6 +32,8 @@ public final class FlyThenUse implements Task {
     private final Supplier<ReachWorld> worlds;
     private final Function<Body, Action> act;
     private final Flyer flyer;
+    /** Nobody ends a flight in these. */
+    private Set<Cell> clear = Set.of();
     private Stage stage = Stage.SEARCHING;
     private FlyPath.Searching search;
     /** The search takes doors for open. */
@@ -52,6 +54,12 @@ public final class FlyThenUse implements Task {
         this.worlds = worlds;
         this.act = act;
         this.flyer = new Flyer(body);
+    }
+
+    /** It does not stand in {@code cells}, neither with its feet nor with its head: something moves there. */
+    public FlyThenUse clearOf(Set<Cell> cells) {
+        clear = cells;
+        return this;
     }
 
     @Override
@@ -94,6 +102,7 @@ public final class FlyThenUse implements Task {
         int far = (int) Math.ceil(ReachCheck.REACH) + 1;
         for (Cell cell : Box.of(target.offset(-far, -far - 2, -far), target.offset(far, far, far))) {
             if (shut(world.state(cell)) || shut(world.state(cell.offset(0, 1, 0)))) continue;
+            if (clear.contains(cell) || clear.contains(cell.offset(0, 1, 0))) continue;
             Vec eye = ReachCheck.eyeAt(cell);
             if (Hands.distance(eye, target) <= ReachCheck.REACH + 1 && air.fits(cell) && check.useFrom(eye, target).ok()) out.add(cell);
         }

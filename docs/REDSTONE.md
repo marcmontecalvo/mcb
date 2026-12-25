@@ -19,9 +19,10 @@ it should. They do not invent circuits (DECISIONS "Redstone is tested in the rea
 | `combination_lock` | An iron door that opens when levers one and three are on and two and four off | yes | creative and survival, December 25 |
 | `push_button_door` | A doorway two by two; each press of either button shuts or opens it, and it stays so | yes | creative and survival, December 25 |
 | `item_elevator` | While its lever is on, brings what is in the chest below into the one on top | yes | creative and survival, December 25 |
-| `piston_door_3x3` | A lever shuts and opens a doorway three by three | yes | creative, December 25 |
+| `piston_door_3x3` | A lever shuts and opens a doorway three by three | yes | creative and survival, December 25 |
 | `piston_door_5x5` | The same five by five | yes | creative, December 25 |
 | `piston_door_6x6` | The same six by six | yes | creative, December 25 |
+| `piston_door_8x8` | The same eight by eight | yes | creative, December 25 |
 
 ## A drawing
 
@@ -53,6 +54,7 @@ whole doorway is shut, and until it is clear, in the game (`DoorSpeed`, which fa
 | 3 x 3 | 6 ticks (0.3 s) | 4 ticks (0.2 s) | 21 s | 156 |
 | 5 x 5 | 11 (0.55 s) | 10 (0.5 s) | 71 s | 427 |
 | 6 x 6 | 13 (0.65 s) | 14 (0.7 s) | 129 s | 673 |
+| 8 x 8 | 25 (1.25 s) | 30 (1.5 s) | 305 s | 2,020 |
 
 - **Pistons on pistons.** A block that ends `k` cells inside the doorway needs `k` strokes. A fixed piston moves a carriage with the next piston on it, and that one
   the blocks of the door, or a carriage of its own. An extended piston cannot be moved, so in shutting the outer one goes first and in opening the inner one.
@@ -65,7 +67,13 @@ whole doorway is shut, and until it is clear, in the game (`DoorSpeed`, which fa
   first one only pushes.
 - **Dust that climbs on glass** carries power up at once and never down. That makes it a diode without a repeater's delay, which keeps the late power of the outer pistons away
   from the inner ones.
-- The outer two columns on each side are the 3 x 3's left side. The middle ones are three blocks behind them, or the slime of one would stick to the other.
+- **The 8 x 8** lies in two layers, rows 2, 3, 6 and 7 in front and the others behind, since each row needs one beside it for its machinery. Its fourth stroke is
+  a fixed piston that pushes the first of the others. What pulls the carriage back is carried as well: it pulls once, is taken back a block, and gets a
+  short pulse to pull again. Six of its 25 ticks are the way of the lever's signal to the far side; the near side waits for that, as dust of both sides meets in the middle.
+- **Where it stands matters here, too.** Neighbours of dust hear of a change in an order that depends on the place in the world. The first 8 x 8 passed
+  its test and jammed in 9 of 48 places: a piston was told that its own dust had gone out while the dust a row higher still burned, and nobody told it again. `DoorSpeed` uses
+  every door twenty times in a row; for a new one, do that in some fifty places.
+- The outer two columns on each side of the 5 x 5 and the 6 x 6 are the 3 x 3's left side. The middle ones are three blocks behind them, or the slime of one would stick to the other.
 
 ## The same trial three times
 
@@ -165,7 +173,7 @@ All bots share the book. A device that something else was built over is taken ou
 | `load` | Puts what it carries into the input, except food and what does not stack (tools, armor, buckets); a dispenser gets what it is made for, and a smelter's coal goes to the fuel. `items` says otherwise |
 | `empty` | Takes everything, or only `items`, out of the output chests. With `into` it carries that there, in as many trips as it takes. Without, it stops when its bag is full and says what is left |
 
-A creative bot loads what it carries as well: it takes nothing out of the creative inventory for this. Bots run a device when they are asked to; none goes
+A creative bot flies to the device and stays clear of what moves in it. It loads what it carries as well: it takes nothing out of the creative inventory for this. Bots run a device when they are asked to; none goes
 to empty a farm by itself.
 
 ## Next

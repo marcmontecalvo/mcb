@@ -57,12 +57,14 @@ class Drawing:
         self.put(at, DUST)
         self.cells.setdefault((at[0], at[1] - 1, at[2]), WALL)
 
-    def ladder(self, near: tuple, far: tuple, low: int, high: int) -> None:
+    def ladder(
+        self, near: tuple, far: tuple, low: int, high: int, on: str = GLASS
+    ) -> None:
         """Dust that climbs in one tick, and never down: at ``near`` (x, z) at the heights low, low + 2, ..., at ``far`` between."""
         for y in range(low, high + 1):
             x, z = near if (y - low) % 2 == 0 else far
             self.put((x, y, z), DUST)
-            self.put((x, y - 1, z), GLASS)
+            self.put((x, y - 1, z), on)
 
     def box(self, low: tuple, high: tuple, state: str) -> None:
         """Fills what is still open."""
@@ -170,17 +172,21 @@ def trial(cells: dict, settle: int) -> list:
     ]
 
 
-class Mirrored:
-    """The same drawing with left and right changed over: ``x`` becomes ``about - x``."""
+class Placed:
+    """The same drawing elsewhere: with ``x`` turned over left and right gone over into each other, and with ``z`` front and back."""
 
-    def __init__(self, drawing: Drawing, about: int):
-        self.drawing, self.about = drawing, about
+    def __init__(self, drawing, x: tuple = (0, 1), z: tuple = (0, 1)):
+        self.drawing, self.x, self.z = drawing, x, z
 
     def turn(self, at: tuple) -> tuple:
-        return self.about - at[0], *at[1:]
+        return self.x[0] + self.x[1] * at[0], at[1], self.z[0] + self.z[1] * at[2]
 
     def put(self, at: tuple, state: str) -> None:
-        swap = {"facing=east": "facing=west", "facing=west": "facing=east"}
+        swap = {}
+        if self.x[1] < 0:
+            swap |= {"facing=east": "facing=west", "facing=west": "facing=east"}
+        if self.z[1] < 0:
+            swap |= {"facing=north": "facing=south", "facing=south": "facing=north"}
         self.drawing.put(
             self.turn(at),
             next((state.replace(a, b) for a, b in swap.items() if a in state), state),
@@ -192,8 +198,17 @@ class Mirrored:
     def line(self, *corners: tuple) -> None:
         self.drawing.line(*map(self.turn, corners))
 
-    def ladder(self, near: tuple, far: tuple, low: int, high: int) -> None:
-        self.drawing.ladder(self.turn(near), self.turn(far), low, high)
+    def ladder(
+        self, near: tuple, far: tuple, low: int, high: int, on: str = GLASS
+    ) -> None:
+        near, far = (self.turn((p[0], 0, p[1]))[::2] for p in (near, far))
+        self.drawing.ladder(near, far, low, high, on)
+
+    def box(self, low: tuple, high: tuple, state: str) -> None:
+        low, high = zip(
+            *map(sorted, zip(self.turn(low), self.turn(high), strict=True)), strict=True
+        )
+        self.drawing.box(low, high, state)
 
 
 def two_columns(d, n: int) -> None:
@@ -316,7 +331,7 @@ def five() -> None:
     """Doorway 5 x 5: the outer columns from the sides at z 0, the middle one at z 3 from above (three strokes) and below (two)."""
     d, n = Drawing(), 5
     two_columns(d, n)
-    two_columns(Mirrored(d, n + 1), n)
+    two_columns(Placed(d, x=(n + 1, -1)), n)
     lever = switch(d)
     d.line((-1, -1, -2), (3, -1, -2))
     d.put((4, -1, -2), repeater("east", 1))
@@ -470,7 +485,7 @@ def under_the_floor(d, late: int) -> None:
 def six() -> None:
     """Doorway 6 x 6: two columns from each side at z 0, the two in the middle at z 3, three rows from above and three from below."""
     d, n = Drawing(), 6
-    right = Mirrored(d, n + 1)
+    right = Placed(d, x=(n + 1, -1))
     two_columns(d, n)
     two_columns(right, n)
     lever = switch(d, -2)
@@ -532,7 +547,206 @@ def six() -> None:
     )
 
 
-DOORS = {"three": three, "five": five, "six": six}
+HOPPER = "minecraft:hopper[enabled=true,facing=down]"
+OPEN = -13  # the column from which the wiring of a side starts
+
+
+def runs(d, at: tuple, way: str, delay: int) -> None:
+    """A repeater with a block under it."""
+    d.put(at, repeater(way, delay))
+    d.put((at[0], at[1] - 1, at[2]), WALL)
+
+
+def four_strokes(d, y: int, out: int, grip: str, lead: str) -> None:
+    """Fills four columns of row ``y`` from the left. In the open door the cell that goes furthest is at x 0; z 0 to 2. ``out``: the row beside
+    it that it has to itself. A fixed piston pushes the one that pushes the carriage, and another fixed one the one that pulls it back."""
+    side = y + out
+    d.put((-6, y, 1), piston("east"))
+    d.put((-5, y, 1), "minecraft:piston[extended=false,facing=east]")
+    d.put((-4, y, 1), piston("east"))
+    for x in (-3, -2, -1, 0):
+        d.put((x, y, 1), grip)
+    d.put((-1, side, 1), grip)
+    d.put((0, side, 1), DOOR)
+    d.put((-3, y, 0), piston("east"))
+    d.put((-2, y, 0), lead)
+    d.put((-1, y, 0), lead)
+    d.put((0, y, 0), DOOR)
+    d.put((0, side, 2), lead)
+    d.put((-1, side, 2), piston("east"))
+    d.put((-2, side, 2), piston("east"))
+
+
+def power_for_four(d, rows: tuple, pulls: tuple) -> None:
+    """The dust beside the pistons of one layer. ``rows`` and ``pulls``: the heights at which the pistons that push and those that pull
+    get power; the ones a row below hear it too, as it would power the cell over them. All of it climbs from the wiring under the floor."""
+    d.ladder((-6, 0), (-5, 0), 0, 9)
+    d.ladder((-8, 1), (-7, 1), 0, 9)
+    d.ladder((-5, 2), (-4, 2), 0, 9)
+    for y in rows:
+        top = (
+            y == 9
+        )  # nothing tells the piston of a last row that has no row over it: there the dust lies on the block beside it
+        d.put((-4, y - top, 0), HARD)
+        d.put((-2, y - top, 2), HARD)
+        d.put((-3, y, 2), repeater("east", 1))
+        d.put((-3, y - 1, 2), HARD)
+        if top:
+            d.put((-4, y, 0), DUST)
+            d.put(
+                (-3, y, 0), GLASS
+            )  # a stone here would hand it on to the pistons of the row
+            d.put((-2, y, 2), DUST)
+    d.ladder((-2, 4), (-3, 4), -1, 9)
+    for y in pulls:
+        d.put((-2, y, 3), repeater("north", 1))
+        d.put((-2, y - 1, 3), GLASS)  # the dust of the puller ends beside it
+    d.ladder((0, 5), (0, 4), -1, 8)
+    for x in (0, -1):
+        for y in pulls:
+            d.put((x, y - (y == 9), 3), HARD)
+            d.put((x, y + (y < 9), 3), DUST)
+
+
+def timing_for_four(d) -> None:
+    """Under the floor, from the dust at (-13, -1, -1). In game ticks after the first repeater: the piston that carries the puller is on
+    from 2 to 12; the puller from 4 to 8, and once more for a moment at 16, to pull a second time from where it then is; the piston that
+    carries the pusher from 4 to 10, the pusher 6 later than the lever and the second piston 4 later."""
+    y = -1
+    d.line((-13, y, 0), (-13, y, 11))
+    runs(d, (-12, y, 11), "east", 1)
+    d.line((-11, y, 11), (0, y, 11))
+    # the pusher
+    d.line((-11, y, 10), (-11, y, 8))
+    runs(d, (-11, y, 7), "north", 2)
+    d.line((-11, y, 6), (-11, y, 0), (-9, y, 0))
+    runs(d, (-8, y, 0), "east", 2)
+    d.dust((-7, y, 0))
+    # what carries it
+    d.line((-8, y, 10), (-8, y, 4))
+    runs(d, (-8, y, 3), "north", 3)
+    d.dust((-8, y, 2))
+    d.line((-9, y, 10), (-9, y, 5))
+    runs(d, (-9, y, 4), "north", 4)
+    runs(d, (-9, y, 3), "north", 2)
+    d.dust((-9, y, 2))
+    # the second piston
+    d.line((-5, y, 10), (-5, y, 5))
+    runs(d, (-5, y, 4), "north", 1)
+    d.dust((-5, y, 3))
+    # what carries the puller
+    d.line((-2, y, 10), (-2, y, 7))
+    runs(d, (-2, y, 6), "north", 1)
+    d.dust((-2, y, 5))
+    d.box((-2, 0, 5), (-2, 0, 10), WALL)
+    d.dust((-3, y, 10))
+    d.dust((-3, 0, 9))
+    d.dust((-3, 0, 8))
+    runs(d, (-3, 0, 7), "north", 4)
+    d.dust((-3, 0, 6))
+    runs(d, (-3, 0, 5), "north", 2)
+    # the puller
+    d.dust((0, y, 10))
+    d.dust((1, y, 10))
+    runs(d, (0, y, 9), "north", 2)
+    runs(d, (1, y, 9), "north", 4)
+    d.line((0, y, 8), (2, y, 8))
+    runs(d, (0, y, 7), "north", 1)
+    d.dust((0, y, 6))
+    runs(d, (0, y, 12), "south", 2)
+    d.line((0, y, 13), (3, y, 13))
+    runs(d, (3, y, 12), "north", 4)
+    d.line((2, y, 11), (4, y, 11), (4, y, 9))
+    runs(d, (3, y, 9), "west", 1)
+    runs(d, (2, y, 10), "north", 3)
+    d.put((2, y, 9), "minecraft:comparator[facing=south,mode=subtract,powered=false]")
+    d.put((2, y - 1, 9), WALL)
+
+
+def eight() -> None:
+    """Doorway 8 x 8, two layers, z 1 and 3: the rows 2, 3, 6 and 7 in front, the others behind. Every row is four blocks from each side."""
+    d, n = Drawing(), 8
+    layers = {
+        1: (
+            ((2, -1, SLIME), (3, 1, HONEY), (6, -1, SLIME), (7, 1, HONEY)),
+            (3, 7),
+            (1, 5, 9),
+        ),
+        3: (
+            ((1, 1, HONEY), (4, -1, SLIME), (5, 1, HONEY), (8, -1, SLIME)),
+            (1, 5, 9),
+            (3, 7),
+        ),
+    }
+    cells = {}
+    for turned in ((0, 1), (n + 1, -1)):
+        for z, (rows, pushes, pulls) in layers.items():
+            at = Placed(d, turned, (z, z - 2))
+            for y, out, grip in rows:
+                lead = HONEY if grip == SLIME else SLIME
+                four_strokes(at, y, out, grip, lead)
+                for x, what in enumerate(
+                    ("minecraft:piston_head", lead, lead, DOOR), 1
+                ):
+                    cell = at.turn((x, y, 0))
+                    cells[f"door_{cell[0]}_{y}"] = (cell, what)
+            power_for_four(at, pushes, pulls)
+            timing_for_four(at)
+        # the inner pistons of both layers have their power between them
+        between = Placed(d, turned, (2, 1))
+        for y in (1, 3, 5, 7, 8):
+            between.put((0, y, 0), HARD)
+        between.put((0, 9, 0), DUST)
+        # the piston of row 7 also hears the stone for row 8, whose dust goes out after its own: this dust tells it to look again
+        between.put((0, 9, -1), DUST)
+        between.put((0, 8, -1), HOPPER)
+        between.ladder((-2, 0), (-1, 0), 0, 9, HOPPER)
+        between.dust((OPEN, -1, 0))
+        between.dust((-12, -2, 0))
+        between.line((-11, -3, 0), (-7, -3, 0))
+        runs(between, (-6, -3, 0), "east", 1)
+        for at in ((-5, -3, 0), (-4, -2, 0), (-3, -1, 0)):
+            between.dust(at)
+        for y in (0, n + 1):
+            between.box((1, y, 0), (4, y, 0), WALL)
+            for z in layers:
+                Placed(d, turned, (z, z - 2)).box((-3, y, 0), (4, y, 2), HARD)
+    # both sides have to hear it at once, or their dust would mix in the middle: to the left through three repeaters in a row, to the
+    # right deep under it all through three far apart
+    lever = (OPEN - 4, 1, 2)
+    d.put(lever, "minecraft:lever[face=floor,facing=north,powered=false]")
+    d.put((lever[0], 0, 2), WALL)
+    d.dust((lever[0], -1, 2))
+    for x in (-16, -15, -14):
+        runs(d, (x, -1, 2), "east", 1)
+    for at in ((-18, -2, 2), (-18, -3, 3)):
+        d.dust(at)
+    d.line((-17, -4, 3), (-6, -4, 3))
+    runs(d, (-5, -4, 3), "east", 1)
+    d.line((-4, -4, 3), (10, -4, 3))
+    runs(d, (11, -4, 3), "east", 1)
+    d.line((12, -4, 3), (22, -4, 3))
+    for at in ((23, -3, 3), (24, -2, 3), (24, -1, 2)):
+        d.dust(at)
+    runs(d, (23, -1, 2), "west", 1)
+    for low, high in (
+        (-12, -4),
+        (13, 21),
+    ):  # the dust of the inner pistons runs a step higher
+        d.box((low, -3, 3), (high, -3, 3), WALL)
+    d.box((-18, -5, -12), (24, 10, 16), AIR)
+    save(
+        d,
+        "piston_door_8x8",
+        lever,
+        dict(sorted(cells.items())),
+        60,
+        title="Piston door, eight by eight",
+        about="Every block goes four cells to the side, and each row takes a row beside it for its machinery, so the rows lie in two layers with one block between them: 2, 3, 6 and 7 in front, the others behind. A fixed piston pushes the one that pushes the carriage, on that sits the third and on its carriage the fourth. What pulls it back is a piston that is carried, too: it pulls once, is taken back a block, and pulls again.",
+    )
+
+
+DOORS = {"three": three, "five": five, "six": six, "eight": eight}
 
 if __name__ == "__main__":
     for name in sys.argv[1:] or DOORS:

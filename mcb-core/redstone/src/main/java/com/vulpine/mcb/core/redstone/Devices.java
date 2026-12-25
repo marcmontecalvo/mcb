@@ -13,7 +13,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /** The devices bots know how to build: one drawing each, in {@code mcb/devices/<id>.json}. Every one has a GameTest in mcb-lab. */
 public final class Devices {
     private static final List<String> IDS = List.of("repeater_clock", "button_dispenser", "iron_door", "piston_door", "item_sorter", "sorting_system", "sugar_cane_farm", "kelp_farm",
-            "smelter", "combination_lock", "push_button_door", "item_elevator", "piston_door_3x3", "piston_door_5x5", "piston_door_6x6");
+            "smelter", "combination_lock", "push_button_door", "item_elevator", "piston_door_3x3", "piston_door_5x5", "piston_door_6x6", "piston_door_8x8");
     private static final Map<String, String> READ = new ConcurrentHashMap<>();
 
     private Devices() {}

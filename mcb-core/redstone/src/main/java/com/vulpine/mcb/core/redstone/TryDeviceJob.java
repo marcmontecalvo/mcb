@@ -1,12 +1,10 @@
 package com.vulpine.mcb.core.redstone;
 
 import com.vulpine.mcb.core.body.Body;
-import com.vulpine.mcb.core.body.Goal;
-import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobStatus;
-import com.vulpine.mcb.core.job.WalkThenAct;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.WorldView;
@@ -15,7 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Kind {@code try_device}: {@code {device, with?: {name: item}, origin: [x, y, z], rotation?: 0|90|180|270, mirror?: false, slow?: false}}. Tries a device that was built
@@ -31,15 +29,13 @@ public final class TryDeviceJob implements Job {
     private final String id;
     private final Device device;
     private final Trial trial;
-    /** Where parts move or something comes out: nobody stands there. */
-    private final Set<Cell> clear;
     private final List<Body> bodies = new ArrayList<>();
-    /** Nobody digs or builds in the device on the way round it. */
-    private final WalkRules rules;
+    private final Standing standing;
+    private Supplier<ReachWorld> blocks;
     /** It waits for what has to grow, too. */
     private boolean patient;
     private boolean suspended;
-    private WalkThenAct task;
+    private ToDevice task;
     private int failures;
     private JobStatus status = JobStatus.RUNNING;
     private String reason = "", detail = "";
@@ -48,8 +44,7 @@ public final class TryDeviceJob implements Job {
         this.id = id;
         this.device = standing.device();
         this.trial = new Trial(device, standing::at, world, drops);
-        this.clear = standing.clear();
-        this.rules = standing.rules();
+        this.standing = standing;
     }
 
     /** The job a request asks for; {@code bad_request: <field>} when it names no device or no place. */
@@ -58,6 +53,12 @@ public final class TryDeviceJob implements Job {
         TryDeviceJob job = new TryDeviceJob(id, Standing.read(payload), world, drops);
         job.patient = slow;
         return job;
+    }
+
+    /** A creative body flies there. {@code blocks}: the world as it is at the moment. */
+    public TryDeviceJob flying(Supplier<ReachWorld> blocks) {
+        this.blocks = blocks;
+        return this;
     }
 
     @Override public String id() { return id; }
@@ -121,7 +122,7 @@ public final class TryDeviceJob implements Job {
             return;
         }
         if (task == null) {
-            task = new WalkThenAct(bodies.getFirst(), Goal.reachToUse(cell, clear), rules, b -> switch (turn.act()) {
+            task = new ToDevice(bodies.getFirst(), cell, standing, blocks, b -> switch (turn.act()) {
                 case USE -> b.useBlock(cell, null);
                 case PUT -> b.fill(cell, turn.slots());
                 case LOOK -> b.container(cell, Body.ContainerOp.PEEK, Map.of());

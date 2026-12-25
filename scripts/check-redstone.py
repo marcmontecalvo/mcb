@@ -27,7 +27,9 @@ from mclab.paths import INSTANCE, LAB_INSTANCE, ROOT
 
 DEVICES = ROOT / "mcb-core/redstone/src/main/resources/mcb/devices"
 APART = 12
-JOB_S = 180  # a device is small: a job that takes longer hangs
+JOB_S = (
+    600  # the biggest door takes one bot some minutes: a job that takes longer hangs
+)
 BUCKETS = {"minecraft:water": "minecraft:water_bucket"}
 CHEST = [-2, 0, 0]  # from the bot's start, which is 3 west of the device
 STORE = [-2, 0, 2]  # where a run empties a device into

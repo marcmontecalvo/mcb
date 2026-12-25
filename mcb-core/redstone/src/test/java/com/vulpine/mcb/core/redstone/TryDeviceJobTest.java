@@ -49,6 +49,24 @@ class TryDeviceJobTest {
         });
     }
 
+    /** The lever of the 8 x 8 door is on a platform with no way up: a creative bot that tried it later stood below (December 25). */
+    @Test
+    void aCreativeBodyDoesNotWalkThere() {
+        plays();
+        com.vulpine.mcb.core.body.Body creative = (com.vulpine.mcb.core.body.Body) java.lang.reflect.Proxy.newProxyInstance(getClass().getClassLoader(),
+            new Class<?>[] {com.vulpine.mcb.core.body.Body.class}, (proxy, method, args) -> method.getName().equals("creative") ? true : method.invoke(body, args));
+        TryDeviceJob job = job().flying(() -> new com.vulpine.mcb.core.reach.ReachWorld(world, com.vulpine.mcb.core.reach.ShapeTable.vanilla(),
+            com.vulpine.mcb.core.reach.BlockTable.vanilla()));
+        job.join(creative);
+        run(job, 300);
+        assertTrue(body.calls().stream().noneMatch(c -> c.args().getFirst() instanceof Goal.Reach), body.calls().toString());
+        assertTrue(body.calls().stream().anyMatch(c -> c.op().equals("useBlock")), body.calls().toString());
+        TryDeviceJob walks = job();
+        walks.join(creative);
+        run(walks, 300);
+        assertTrue(body.calls().stream().anyMatch(c -> c.args().getFirst() instanceof Goal.Reach));
+    }
+
     @Test
     void itThrowsTheLeverTwiceAndSaysTheClockWorks() {
         plays();
