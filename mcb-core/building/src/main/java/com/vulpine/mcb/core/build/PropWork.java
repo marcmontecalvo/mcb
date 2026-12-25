@@ -41,11 +41,19 @@ final class PropWork {
 
     /** No stand anywhere reaches the cell: what it lacks is a face to click, and a body has to put a block there. */
     boolean needed(BuildTask t) {
-        return t.kind() == BuildTask.Kind.PLACE && !cells(t).isEmpty() && !waits(t);
+        return lacksFace(t) && !waits(t);
+    }
+
+    /** As {@link #needed}, also of a cell that one still to come would give its face. */
+    boolean lacksFace(BuildTask t) {
+        return t.kind() == BuildTask.Kind.PLACE && !cells(t).isEmpty();
     }
 
     private List<Cell> cells(BuildTask t) {
-        return Props.propCells(t.cell(), t.state(), world, facts);
+        Set<Cell> out = new LinkedHashSet<>(Props.propCells(t.cell(), t.state(), world, facts));
+        // with nothing beside it to put a block against, a column from the ground still gives the face
+        for (Cell c : Props.spots(t.cell(), t.state(), world, facts)) if (!column(c).isEmpty()) out.add(c);
+        return List.copyOf(out);
     }
 
     /** True when a plan for {@code t} was registered for {@code self}. */
@@ -55,7 +63,7 @@ final class PropWork {
         for (Cell c : cells(t)) {
             if (crew.bodyIn(c, null)) continue;
             ScaffoldPlans.Plan p = prop(self, t.cell(), c, inv, plan);
-            if (p != null && (best == null || p.cells().size() < best.cells().size())) best = p;
+            if (p != null && !crew.scaffolding.tried(t.cell(), p.cells()) && (best == null || p.cells().size() < best.cells().size())) best = p;
         }
         if (best != null) return Scaffolder.register(crew, best, tick);
         crew.scaffolding.lacks(ItemIds.DIRT, 1);
@@ -107,7 +115,7 @@ final class PropWork {
         Map<Cell, String> stuck = new HashMap<>();
         for (PlaceCell p : crew.whole().places()) {
             if (p.shortOfStock()) continue;
-            boolean wants = p.gate() != null || !Props.propCells(p.cell(), p.state(), world, facts).isEmpty();
+            boolean wants = p.gate() != null || Props.faceless(p.cell(), p.state(), world, facts);
             if (wants) stuck.put(p.cell(), p.state());
             else if (crew.scaffolding.pending(p.cell(), crew.members().keySet())) coming.put(p.cell(), p.state());
         }
@@ -116,7 +124,7 @@ final class PropWork {
         while (more && stuck.containsKey(t.cell())) {
             Map<Cell, String> fresh = new HashMap<>();
             stuck.forEach((c, s) -> {
-                if (Gate.check(c, s, with, facts) == null && Props.propCells(c, s, with, facts).isEmpty()) fresh.put(c, s);
+                if (Gate.check(c, s, with, facts) == null && !Props.faceless(c, s, with, facts)) fresh.put(c, s);
             });
             fresh.keySet().forEach(stuck::remove);
             coming.putAll(fresh);

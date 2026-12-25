@@ -169,7 +169,7 @@ final class PlaceSearch {
 
     /**
      * A neighbour is clickable when it is not replaceable and has collision; scaffolding has none
-     * from the side yet is clicked like any block, and so has a sign, and a plant that {@code state} goes on from.
+     * from the side yet is clicked like any block, and so have a sign, redstone dust, and a plant that {@code state} goes on from.
      * For scaffolding the column below and the runs beside the cell are sources too (a body on a tower
      * sees only their top or side).
      */
@@ -182,7 +182,7 @@ final class PlaceSearch {
             String s = sight.state(n);
             if (s == null) { unknown[0] = true; continue; }
             if (world.blocks().replaceable(s)) continue;
-            if (sight.shapes().collision(s).isEmpty() && !isScaffolding(s) && !ClickRules.isSign(s) && !Tend.column(state, s)) continue;
+            if (sight.shapes().collision(s).isEmpty() && !isScaffolding(s) && !ClickRules.ghostHolds(s) && !Tend.column(state, s)) continue;
             out.add(new Source(n, List.of(d.opposite())));
         }
         if (!scaffolding) return out;

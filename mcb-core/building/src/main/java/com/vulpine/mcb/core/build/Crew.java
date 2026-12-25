@@ -734,7 +734,10 @@ final class Crew {
             left.removeIf(t -> t.kind() == BuildTask.Kind.BREAK && held.contains(t.cell()));
             pool = new Pool(pool.version(), left, pool.needs(), pool.needScaffoldItem());
         }
-        quiet = List.of(Openings.quiet(pool, board, true), Openings.quiet(pool, board, false));
+        // the column beside a floating cell is in the pool only while no tower is to come: counted, it would call back the towers
+        // nobody could put up, which take it out of the pool again, and so on for ever
+        Pool lasting = new Pool(pool.version(), pool.tasks().stream().filter(t -> !TaskSource.temporary(t)).toList(), pool.needs(), pool.needScaffoldItem());
+        quiet = List.of(Openings.quiet(lasting, board, true), Openings.quiet(lasting, board, false));
         planned = new ArrayList<>(planned);
         planned.addAll(openings.tasks(tick));
         Map<String, Integer> restoreNeed = Map.of();
@@ -803,7 +806,7 @@ final class Crew {
     }
 
     /** Held build scaffolds plus any temporary scaffold structures placed by currently walking workers. */
-    private Set<Cell> heldScaffolds(long tick) {
+    Set<Cell> heldScaffolds(long tick) {
         Set<Cell> out = scaffolding.held(this, tick);
         if (walkScaffolds.isEmpty()) return out;
         Set<Cell> all = new HashSet<>(out);

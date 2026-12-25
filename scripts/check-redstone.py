@@ -30,8 +30,11 @@ APART = 12
 JOB_S = (
     600  # the biggest door takes one bot some minutes: a job that takes longer hangs
 )
+TELL_S = 20  # how often a long job says how far it is
 BUCKETS = {"minecraft:water": "minecraft:water_bucket"}
+SURVIVAL_JOB_S = 3600  # one bot, on foot, with scaffolding to put up and take down
 CHEST = [-2, 0, 0]  # from the bot's start, which is 3 west of the device
+CHEST_SLOTS = 27
 STORE = [-2, 0, 2]  # where a run empties a device into
 
 
@@ -64,6 +67,24 @@ def stacks(counts: Counter) -> list[dict]:
         else:
             out.append({"item": item, "count": n})
     return out
+
+
+def stocks(counts: Counter) -> list[dict]:
+    """Chests with all of it: a big door takes more than one holds. They stand apart, or two would join."""
+    slots = [
+        {"item": s["item"], "count": min(64, s["count"] - taken)}
+        for s in stacks(counts)
+        for taken in range(0, s["count"], 64)
+    ]
+    x, y, z = CHEST
+    return [
+        {
+            "offset": [x, y, z - 2 * n],
+            "state": "minecraft:chest[facing=east]",
+            "contents": slots[first : first + CHEST_SLOTS],
+        }
+        for n, first in enumerate(range(0, len(slots), CHEST_SLOTS))
+    ]
 
 
 def materials(drawing: dict, blocks) -> Counter:
@@ -101,22 +122,31 @@ def to_put(drawing: dict) -> Counter:
     return out
 
 
-def run_job(bot, kind: str, **payload) -> dict:
+def progress(state: dict) -> str:
+    keys = ("reason", "phase", "done", "total", "failed", "elapsed_ticks")
+    return " ".join(f"{k}={state[k]}" for k in keys if state.get(k) not in (None, ""))
+
+
+def run_job(bot, kind: str, limit_s: float = JOB_S, **payload) -> dict:
     job = f"redstone-{uuid.uuid4().hex[:8]}"
     # a kit that moved it sets it down first
     bot.bridge.wait(lambda s: s.get("body_state") == "ready", timeout=30)
     jobs_client.start_job(
         bot.bridge, job, kind, [bot.bridge.body_id], timeout=60, **payload
     )
-    deadline = time.monotonic() + JOB_S
+    deadline = time.monotonic() + limit_s
+    told = time.monotonic()
     while time.monotonic() < deadline:
         bot.beat()
         snap = jobs_client.job_snapshot(bot.bridge, job)
         if snap["status"] not in ("RUNNING", "PARKED"):
             return snap
+        if time.monotonic() - told > TELL_S:
+            told = time.monotonic()
+            print(f"      {kind}: {progress(snap['state'])}", flush=True)
         time.sleep(0.25)
     jobs_client.cancel_job(bot.bridge, job, "too_long")
-    raise TimeoutError(f"{kind} {payload} not over after {JOB_S} s: {snap['state']}")
+    raise TimeoutError(f"{kind} {payload} not over after {limit_s} s: {snap['state']}")
 
 
 def to_load(drawing: dict) -> Counter:
@@ -238,11 +268,7 @@ def main() -> int:
             build = {"kind": "creative_build", "margin": 0}
             if args.survival:
                 start = [where["origin"][0] - 3, y, z]
-                stock = {
-                    "offset": CHEST,
-                    "state": "minecraft:chest[facing=east]",
-                    "contents": stacks(materials(drawing, blocks)),
-                }
+                stock = stocks(materials(drawing, blocks))
                 tools = [
                     *supply_tool_stacks(),
                     {"item": "minecraft:scaffolding", "count": 32},
@@ -252,11 +278,19 @@ def main() -> int:
                     player=bot.name,
                     at=start,
                     home=True,
-                    place=[stock],
+                    place=stock,
                     inventory=tools,
                 )
-                chest = [a + b for a, b in zip(start, CHEST, strict=True)]
-                build = {"kind": "build", "margin": 1, "supply_chests": [chest]}
+                chests = [
+                    [a + b for a, b in zip(start, chest["offset"], strict=True)]
+                    for chest in stock
+                ]
+                build = {
+                    "kind": "build",
+                    "margin": 1,
+                    "supply_chests": chests,
+                    "limit_s": SURVIVAL_JOB_S,
+                }
             built = run_job(bot, **build, **where)
             if args.survival and to_put(drawing):
                 lab_kit(folder, player=bot.name, inventory=stacks(to_put(drawing)))
@@ -277,8 +311,11 @@ def main() -> int:
                     if k in state
                 },
             )
+            if args.survival and built["status"] != "DONE":
+                ended[device] = {"where": where, "built": built}
+                continue  # it would dig its way to the switch of half a machine
             tried = run_job(bot, "try_device", slow=True, **where)
-            if args.survival and built["status"] == "DONE":
+            if args.survival:
                 # let go of it, or nothing can be built there again
                 jobs_client.release_job(bot.bridge, built["id"])
             ended[device] = {"where": where, "built": built, "tried": tried}

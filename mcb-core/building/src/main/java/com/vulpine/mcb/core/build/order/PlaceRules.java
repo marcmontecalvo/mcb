@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.build.rules.GivenUp;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
@@ -188,12 +189,23 @@ public final class PlaceRules {
         Map<Zone, Fallback> zoneFallbacks = new HashMap<>();
         stuckByZone.forEach((zone, waiting) -> {
             Fallback f = fallback(waiting, stock, unbuilt);
-            if (f != null) zoneFallbacks.put(table.zones[zone], f);
+            if (f != null && (f.equals(fallback) || leavesEnough(f, fallback, stock, unbuilt))) zoneFallbacks.put(table.zones[zone], f);
         });
         return new Plan(board.version(), br.breaks(), uses, list, pours.pours(), pours.scoops(), tends.tends(), fills.fills(), placesShort,
             zoneLowest.isEmpty() ? null : Collections.min(zoneLowest.values()), zoneLowest, hold.cells,
             br.sealedBlockers(), othersLeft, structureLeft, structureZones, remaining, unbuilt, shortfall, fallback,
             zoneFallbacks);
+    }
+
+    /**
+     * Columns of scaffolding in two zones go up at the same time only when there is enough for both: else each takes what
+     * the other one waits for, and neither is ever finished. The one for the whole build comes first.
+     */
+    private static boolean leavesEnough(Fallback zone, Fallback first, Stock stock, Map<String, Integer> unbuilt) {
+        if (zone.kind() != Fallback.Kind.SCAFFOLD || !zone.item().equals(ItemIds.SCAFFOLDING) || first == null) return true;
+        if (first.kind() == Fallback.Kind.NEED_SCAFFOLD_ITEM) return first.cell() == null; // null: no column would do for that one
+        if (first.kind() != Fallback.Kind.SCAFFOLD || !first.item().equals(ItemIds.SCAFFOLDING)) return true;
+        return stock.count(ItemIds.SCAFFOLDING) - unbuilt.getOrDefault(ItemIds.SCAFFOLDING, 0) >= zone.column() + first.column();
     }
 
     /** A block is still to be placed that the stock has the items for, if not at once. */

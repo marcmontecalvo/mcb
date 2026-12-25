@@ -3,7 +3,7 @@ package com.vulpine.mcb.core.build.scaffold;
 import com.vulpine.mcb.core.build.rules.ClickFace;
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.item.BlockFacts;
-import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.reach.ClickRules;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
@@ -27,24 +27,8 @@ public final class Props {
      * would drop it).
      */
     public static List<Cell> propCells(Cell pos, String state, WorldView world, BlockFacts facts) {
-        BlockState s = States.parse(state);
-        BlockFacts.Fact fact = facts.of(s.name());
-        if (States.supportKind(s, facts) != null) return List.of();
-        List<String> needed = new ArrayList<>();
-        for (String d : Dirs.VEC.keySet()) if (faceWorks(state, d)) needed.add(d);
-        if (needed.isEmpty()) return List.of();
-        for (String d : needed) {
-            String n = world.state(Dirs.add(pos, Dirs.VEC.get(d)));
-            if (States.isSolid(n, facts) || States.isScaffolding(n)) return List.of();
-        }
         List<Cell> out = new ArrayList<>();
-        for (String d : needed) {
-            if (fact.gravity() && d.equals("down")) continue; // a gravity block would fall out as a prop
-            Cell n = Dirs.add(pos, Dirs.VEC.get(d));
-            String ns = world.state(n);
-            if (ns == null) continue;
-            String id = States.parse(ns).name();
-            if (!States.REPLACEABLE.contains(id) || States.FLUIDS.contains(id)) continue;
+        for (Cell n : spots(pos, state, world, facts)) {
             for (int[] v : Dirs.NEIGHBOURS) {
                 String beside = world.state(Dirs.add(n, v));
                 if (States.isSolid(beside, facts) || States.isScaffolding(beside)) {
@@ -56,9 +40,42 @@ public final class Props {
         return out;
     }
 
+    /** As {@link #propCells}, whether or not there is anything beside them to place the temporary block against. */
+    public static List<Cell> spots(Cell pos, String state, WorldView world, BlockFacts facts) {
+        List<String> needed = faces(pos, state, world, facts);
+        List<Cell> out = new ArrayList<>();
+        for (String d : needed) {
+            if (facts.of(States.parse(state).name()).gravity() && d.equals("down")) continue; // a gravity block would fall out as a prop
+            Cell n = Dirs.add(pos, Dirs.VEC.get(d));
+            String ns = world.state(n);
+            if (ns == null) continue;
+            String id = States.parse(ns).name();
+            if (States.REPLACEABLE.contains(id) && !States.FLUIDS.contains(id)) out.add(n);
+        }
+        return out;
+    }
+
+    /** No neighbour that stands has a face whose click gives the state, and a temporary block could. */
+    public static boolean faceless(Cell pos, String state, WorldView world, BlockFacts facts) {
+        return !faces(pos, state, world, facts).isEmpty();
+    }
+
+    /** The sides on which a block would give the face; empty when one that stands does, or none ever would. */
+    private static List<String> faces(Cell pos, String state, WorldView world, BlockFacts facts) {
+        if (States.supportKind(States.parse(state), facts) != null) return List.of();
+        List<String> needed = new ArrayList<>();
+        for (String d : Dirs.VEC.keySet()) if (faceWorks(state, d)) needed.add(d);
+        for (String d : needed) {
+            String n = world.state(Dirs.add(pos, Dirs.VEC.get(d)));
+            if (States.isSolid(n, facts) || States.isScaffolding(n) || d.equals("down") && ClickRules.isDust(n)) return List.of();
+        }
+        return needed;
+    }
+
     /** Would a click on the face opposite {@code direction}, from the neighbour there, give the state? */
     private static boolean faceWorks(String state, String direction) {
         String face = OPPOSITE.get(direction);
+        if (ClickRules.outOfSight(state, face)) return false;
         if (face.equals("up") || face.equals("down")) return ClickFace.gives(state, face, 0.5);
         for (double f : FRACS) if (ClickFace.gives(state, face, f)) return true;
         return false;

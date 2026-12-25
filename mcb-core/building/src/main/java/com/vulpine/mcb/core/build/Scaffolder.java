@@ -87,6 +87,8 @@ final class Scaffolder {
                         : ScaffoldPlans.Plan.clear(self, target.cell(), cells);
                 return register(crew, plan, tick);
             }
+            if (crew.fallen.open(tick)) return false; // some of it lies about: picked up first
+            if (crew.scaffolding.reclaim(crew, cells.getFirst(), target.cell(), cells.size() - most(crew), tick)) return true;
             lacks(crew, cells.size());
             if (crew.phase() != Phase.SITE) crew.openings.inReach(target.cell());
         }

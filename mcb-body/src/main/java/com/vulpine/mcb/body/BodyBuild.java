@@ -232,10 +232,10 @@ final class BodyBuild {
         return out;
     }
 
-    /** A bucket or a block can be used against it: it is in the way, or a sign, which is clicked though nothing bumps into it. */
+    /** A bucket or a block can be used against it: it is in the way, or a sign or redstone dust, which is clicked though nothing bumps into it. */
     static boolean clickable(net.minecraft.world.level.Level level, BlockPos at, BlockState state) {
         return !state.canBeReplaced() && (!state.getCollisionShape(level, at).isEmpty()
-                || state.getBlock() instanceof net.minecraft.world.level.block.SignBlock);
+                || com.vulpine.mcb.core.reach.ClickRules.ghostHolds(render(state)));
     }
 
     /** Without the sneak key a click opens it, throws it or eats of it, and nothing is placed. */

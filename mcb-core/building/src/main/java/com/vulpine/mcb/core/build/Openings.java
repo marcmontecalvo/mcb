@@ -235,7 +235,7 @@ final class Openings {
     }
 
     private static boolean goesIn(Cell c, String state, WorldView world, BlockFacts facts) {
-        return Gate.check(c, state, world, facts) == null && Props.propCells(c, state, world, facts).isEmpty();
+        return Gate.check(c, state, world, facts) == null && !Props.faceless(c, state, world, facts);
     }
 
     static WorldView over(WorldView world, Map<Cell, String> placed) {
