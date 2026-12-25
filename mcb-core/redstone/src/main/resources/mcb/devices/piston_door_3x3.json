@@ -1,0 +1,44 @@
+{
+  "title": "Piston door, three by three",
+  "about": "Two columns come from the left and one from the right, with no flying machine. On the left a fixed piston pushes a carriage, and on that sits a second piston with the two door blocks of its row before it: two strokes, two columns. The second piston has power only where the first one brings it, so shutting times itself, and in opening it goes back first. The carriage is honey and the first door block slime, and the other way round in the next row: they do not stick to each other, so every row runs by itself. Obsidian does not stick to either.",
+  "key": {
+    "#": "minecraft:smooth_stone",
+    "O": "minecraft:obsidian",
+    "g": "minecraft:glass",
+    "*": "minecraft:redstone_wire",
+    "@": "minecraft:polished_andesite",
+    "~": "minecraft:slime_block",
+    "%": "minecraft:honey_block",
+    "a": "minecraft:lever[face=floor,facing=north,powered=false]",
+    "b": "minecraft:repeater[delay=2,facing=west,locked=false,powered=false]",
+    "c": "minecraft:sticky_piston[extended=false,facing=east]",
+    "d": "minecraft:sticky_piston[extended=false,facing=west]"
+  },
+  "layers": [
+    ["       #       ", "######g####### ", "#  #         # ", "   #         g ", "   g           ", "               "],
+    ["......g*.......", "**************.", "*..*.........*.", "#..*.........*g", "##g*...........", "..............."],
+    ["......*#.......", "......g######..", ".......######..", "*....OOOO##..g*", "*b*g.OOOO##....", "..............."],
+    ["......ga.......", "......*........", "......OO...##..", ".....c~@...@d*g", "..g*c%%%.......", "..............."],
+    ["......*........", "......g........", "......OO...##..", ".....c%@...@dg*", "..*gc~~~.......", "..............."],
+    ["...............", "......*........", "......OO...##..", ".....c~@...@d*.", "...*c%%%.......", "..............."],
+    ["...............", "...............", ".......######..", "....#OOOO####..", ".....OOOO......", "..............."]
+  ],
+  "parts": {
+    "switch": [7, 3, 0],
+    "door_1_1": [8, 3, 3],
+    "door_2_1": [9, 3, 3],
+    "door_3_1": [10, 3, 3],
+    "door_1_2": [8, 4, 3],
+    "door_2_2": [9, 4, 3],
+    "door_3_2": [10, 4, 3],
+    "door_1_3": [8, 5, 3],
+    "door_2_3": [9, 5, 3],
+    "door_3_3": [10, 5, 3]
+  },
+  "controls": {"switches": ["switch"], "words": {"open": "off", "shut": "on"}},
+  "trial": [
+    {"say": "off, it stands open", "ticks": 40, "expect": [{"part": "door_1_1", "stays": "minecraft:air"}, {"part": "door_2_1", "stays": "minecraft:air"}, {"part": "door_3_1", "stays": "minecraft:air"}, {"part": "door_1_2", "stays": "minecraft:air"}, {"part": "door_2_2", "stays": "minecraft:air"}, {"part": "door_3_2", "stays": "minecraft:air"}, {"part": "door_1_3", "stays": "minecraft:air"}, {"part": "door_2_3", "stays": "minecraft:air"}, {"part": "door_3_3", "stays": "minecraft:air"}]},
+    {"say": "on, it shuts", "use": "switch", "settle": 20, "ticks": 60, "expect": [{"part": "door_1_1", "stays": "minecraft:slime_block"}, {"part": "door_2_1", "stays": "minecraft:polished_andesite"}, {"part": "door_3_1", "stays": "minecraft:polished_andesite"}, {"part": "door_1_2", "stays": "minecraft:honey_block"}, {"part": "door_2_2", "stays": "minecraft:polished_andesite"}, {"part": "door_3_2", "stays": "minecraft:polished_andesite"}, {"part": "door_1_3", "stays": "minecraft:slime_block"}, {"part": "door_2_3", "stays": "minecraft:polished_andesite"}, {"part": "door_3_3", "stays": "minecraft:polished_andesite"}]},
+    {"say": "off again, it opens", "use": "switch", "settle": 20, "ticks": 60, "expect": [{"part": "door_1_1", "stays": "minecraft:air"}, {"part": "door_2_1", "stays": "minecraft:air"}, {"part": "door_3_1", "stays": "minecraft:air"}, {"part": "door_1_2", "stays": "minecraft:air"}, {"part": "door_2_2", "stays": "minecraft:air"}, {"part": "door_3_2", "stays": "minecraft:air"}, {"part": "door_1_3", "stays": "minecraft:air"}, {"part": "door_2_3", "stays": "minecraft:air"}, {"part": "door_3_3", "stays": "minecraft:air"}]}
+  ]
+}
