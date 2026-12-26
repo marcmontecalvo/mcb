@@ -34,6 +34,7 @@ FLOOR = -59  # over it there is no bedrock
 LAKES = -55  # and from here down the caves are full of lava
 FEW = 12  # springs in a line that a player would scoop out
 SMALL = 100  # springs that a player would plug by hand
+SPRINGS = (bytes([SOURCE]), bytes([LAVA]))
 STANDS = bytes(int(k not in (AIR, SOURCE, FLOWING, LAVA)) for k in range(256))
 
 spec = importlib.util.spec_from_file_location(
@@ -41,6 +42,27 @@ spec = importlib.util.spec_from_file_location(
 )
 eater = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(eater)
+
+
+def apart(lanes: list[tuple[tuple, int, int]]) -> list[tuple]:
+    """Leaves out wipers that would get caught on one beside them: (what ``wet_lanes`` tells, from, to).
+
+    Honey does not stick to slime, but both stick to the pistons of a wiper of two or three rows, which has them at its
+    edge. So such a one flies only where nothing passes it: beside others that start with it, or alone.
+    """
+    kept, edges = [], {}
+    for lane, a, b in sorted(lanes, key=lambda one: (-one[0][3], one[1] - one[2])):
+        _, y, z, wide, *_ = lane
+        near = edges.get((y, z, "end"), []) + edges.get((y, z + wide, "start"), [])
+        if any(
+            min(wide, other) <= 3 and start != a and start < b and a < end
+            for other, start, end in near
+        ):
+            continue
+        kept.append(lane)
+        edges.setdefault((y, z, "start"), []).append((wide, a, b))
+        edges.setdefault((y, z + wide, "end"), []).append((wide, a, b))
+    return kept
 
 
 def leftovers(row: bytes, over: bytes) -> list[int]:
@@ -415,9 +437,12 @@ class Dig:
                 best = max(best, int(said.rpartition(" ")[2]) if "Count" in said else 0)
         return best
 
-    def wet_lanes(self, way: int) -> list[tuple[int, int, int, int, int, list, list]]:
+    def wet_lanes(
+        self, way: int
+    ) -> list[tuple[int, int, int, int, int, list, list, int]]:
         """Where wipers can take the top off some water or lava, eastward or (``way`` -1) westward: from which x, layer,
-        first row, rows, how far, which blocks have to be dug for them to start, and which springs need a block.
+        first row, rows, how far, which blocks have to be dug for them to start, which springs need a block, and where
+        they are stopped.
 
         Only the bar is in the water. The engine is a layer higher and starts on the bank, two blocks behind the first
         place where the whole bar has room. A spring right behind the bar would fill up again all that the bar takes, so
@@ -433,15 +458,20 @@ class Dig:
         solid = {
             at: int.from_bytes(row.translate(STANDS), "big") for at, row in rows.items()
         }
+        runs = bytes(int(k == FLOWING) for k in range(256))
+        flow = {
+            at: int.from_bytes(row.translate(runs), "big") for at, row in rows.items()
+        }
         self.wet = sum(n.bit_count() for (y, _), n in bits.items() if y > LAKES)
+        self.few = set()  # springs that no wiper is worth
         long = box.x1 - box.x0
 
         def there(field: dict, x: int, y: int, z: int) -> int:
             return field[y, z] >> 8 * (long - 1 - x) & 1
 
-        def cover(y: int, z: int, wide: int) -> tuple[int, list[tuple]]:
+        def cover(y: int, z: int, wide: int, busy: int) -> tuple[int, list[tuple]]:
             """How much of the top of the water one row of wipers gets, or narrower ones where blocks stop it."""
-            top = stop = 0
+            top, stop = 0, busy  # where another wiper flies close by
             for w in range(z, z + wide):
                 top |= bits[y, w] & ~bits[y + 1, w]
             if not top:
@@ -450,6 +480,11 @@ class Dig:
             for w in range(z, z + wide):
                 stop |= solid[y, w] | solid[y + 1, w] | solid[y + 2, w]
             stop |= solid[y + 1, z - 1] | solid[y + 1, z + wide]
+            # water a layer higher runs in front of the observers, and the wiper jams and those beside it
+            for w in range(z, z + wide):
+                stop |= bits[y + 1, w]
+            middle = z + (wide + 1) // 2 - 1
+            stop |= flow[y + 1, middle] | flow[y + 1, middle + 1]
             wet, held = top.to_bytes(long, "big"), stop.to_bytes(long, "big")
             engine = z + (wide + 1) // 2 - 1  # the first of its two rows
             out, got, end = [], 0, 0
@@ -485,28 +520,44 @@ class Dig:
                             ]
                             for c in ([(first, y, z)], dig, dam)
                         ]
-                        out.append((*real[0][0], wide, last - first, *real[1:]))
+                        till = min(last + 4, long - 2)  # there it is stopped
+                        far = box.x0 + till if way > 0 else box.x1 - 1 - till
+                        lane = (*real[0][0], wide, last - first, *real[1:], far)
+                        out.append((lane, first, till + 3))
+                    elif wide <= 3:
+                        self.few |= {
+                            (box.x0 + i if way > 0 else box.x1 - 1 - i, y, w)
+                            for w in range(z, z + wide)
+                            for i in range(free, end)
+                            if there(bits, i, y, w) and not there(bits, i, y + 1, w)
+                        }
                 if end >= long - 1:
                     break
             if wide > 3:
                 half = wide // 2
-                some, left = cover(y, z, half)
-                more, right = cover(y, z + half, wide - half)
+                some, left = cover(y, z, half, busy)
+                more, right = cover(y, z + half, wide - half, busy)
                 if some + more > 1.1 * got:
                     return some + more, left + right
             return got, out
 
-        lanes = []
+        lanes, beside = [], []
         for first, wide in eater.shares(self.a.wide):
-            taken = FLOOR + 1000
+            taken = []  # layers and where their wipers fly: two need three layers between them
             for y in range(box.high - 3, LAKES, -1):
-                if taken - y < 3:
-                    continue
-                got, some = cover(y, self.north + first, wide)
-                if got > 3:
-                    lanes += some
-                    taken = y
-        return lanes
+                # in the same rows three layers lie between two wipers; next to them it is those or none
+                near = [(a, b) for other, a, b in taken if other - y < 3]
+                near += [(a, b) for other, a, b in beside if 0 < abs(other - y) < 3]
+                busy = 0
+                for a, b in near:
+                    b = min(b, long)
+                    ones = int.from_bytes(b"\1" * (b - a), "big")
+                    busy |= ones << 8 * (long - b)
+                for lane, start, end in cover(y, self.north + first, wide, busy)[1]:
+                    lanes.append((lane, start, end))
+                    taken.append((y, start, end))
+            beside = taken
+        return apart(lanes)
 
     def thaw(self) -> None:
         """Takes the ice out of lakes, icebergs too: TNT in the water round them does not break them, and they stop wipers."""
@@ -535,21 +586,20 @@ class Dig:
         while True:
             lanes = self.wet_lanes(way)
             if before is not None:
-                idle = (
-                    0 if self.wet < max(0.97 * before - 5, before - 5_000) else idle + 1
-                )
+                # one deep lake alone gives a thousand or two in a round
+                worth = min(0.03 * before + 5, 1_000)
+                idle = 0 if self.wet < before - worth else idle + 1
             before = self.wet if before is None else min(self.wet, before)
             if idle > 1 or not lanes:
                 break  # from neither side do they get at the rest, or it comes back
             places = []
-            for *_, dig, dam in lanes:
+            for *_, dig, dam, _ in lanes:
                 self.niches += len(dig)
                 self.dams += len(dam)
                 places += [f"setblock {x} {y} {z} minecraft:air" for x, y, z in dig]
                 places += [f"setblock {x} {y} {z} {eater.FIRM}" for x, y, z in dam]
             eater.play(self.rcon, room=places)
-            edge = self.east - 1 if way > 0 else self.west
-            eater.wipe(self.rcon, [one[:4] for one in lanes], way, edge)
+            eater.wipe(self.rcon, [(*one[:4], one[-1]) for one in lanes], way)
             self.fly((max(one[4] for one in lanes) + 14) * 10)
             path = [
                 (self.west, y, z, self.east - 1, y + 1, z + wide - 1)
@@ -572,11 +622,17 @@ class Dig:
         """Takes the last springs out of layers that wipers went along, as a player does with a bucket."""
         self.rcon("save-all flush")
         box = self.world(FLOOR, self.top[4] + 4)
-        out = [
-            f"setblock {self.west + x} {y} {z} minecraft:air"
+        cells = {
+            (self.west + x, y, z)
             for y, z in rows
             for x in leftovers(box.rows[y, z], box.rows[y + 1, z])
-        ]
+        }
+        cells |= {
+            (x, y, z)
+            for x, y, z in self.few
+            if box.rows[y, z][x - self.west : x - self.west + 1] in SPRINGS
+        }
+        out = [f"setblock {x} {y} {z} minecraft:air" for x, y, z in cells]
         if out:
             eater.play(self.rcon, scoop=out)
         self.scooped += len(out)
@@ -650,7 +706,17 @@ class Dig:
                 a.slow = min(a.slow, 0.8 * layers)
             if wiped or plugged:
                 self.look()
-                self.tell("wiped", wipers=wiped, plugged=plugged, scooped=self.scooped)
+                self.tell(
+                    "wiped",
+                    wipers=wiped,
+                    plugged=plugged,
+                    scooped=self.scooped,
+                    dug_for_wipers=self.niches,
+                    blocks_behind_wipers=self.dams,
+                    ice_taken=self.ice,
+                    dug_for_room=self.dug,
+                    loose=self.cleared,
+                )
             elif idle > 1:
                 return "nothing more to be had"
         return "out of time"

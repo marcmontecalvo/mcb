@@ -18,7 +18,8 @@ from rcon import Rcon
 from mclab.paths import SERVER
 
 PITCH = 6
-SLIME, STONE = "minecraft:slime_block", "minecraft:smooth_stone"
+SLIME, HONEY = "minecraft:slime_block", "minecraft:honey_block"
+STONE = "minecraft:smooth_stone"
 FIRM = "minecraft:crying_obsidian"  # no piston moves it, and no slime takes it along
 TURN = {"east": "west", "west": "east", "north": "south", "south": "north"}
 
@@ -90,7 +91,7 @@ def lane(length: int) -> tuple[dict[tuple, str], list[tuple], tuple]:
 WIDE = 8  # the widest a wiper gets
 
 
-def wiper(wide: int = WIDE) -> dict[tuple, str]:
+def wiper(wide: int = WIDE, sticky: str = SLIME) -> dict[tuple, str]:
     """A bar of stone, two to eight blocks wide, that pistons take through the water, which has to give way.
 
     The engine is at z 0 and 1; the bar goes from ``(1 - (wide + 1) // 2)`` on.
@@ -98,8 +99,8 @@ def wiper(wide: int = WIDE) -> dict[tuple, str]:
     blocks = {
         (0, 1, 0): observer("west"),
         (1, 1, 0): "minecraft:sticky_piston[extended=false,facing=east]",
-        (0, 1, 1): SLIME,
-        (3, 1, 0): SLIME,
+        (0, 1, 1): sticky,
+        (3, 1, 0): sticky,
         (2, 1, 1): "minecraft:sticky_piston[extended=false,facing=west]",
         (3, 1, 1): observer("east"),
     }
@@ -107,8 +108,20 @@ def wiper(wide: int = WIDE) -> dict[tuple, str]:
     for z in range(first, first + wide):
         x = 2 if z < 1 else 1
         blocks[(x, 0, z)] = STONE
-        blocks[(x, 1, z)] = SLIME
+        blocks[(x, 1, z)] = sticky
     return blocks
+
+
+def in_turn(lanes: list[tuple]) -> list[str]:
+    """Slime or honey for each wiper (x, layer, first row, rows, ...): the two do not stick to each other, but a wiper
+    of slime that passes another one of slime takes hold of it, and both jam."""
+    out, last = {}, {}  # what ends at a layer and row
+    for lane in sorted(set(lanes), key=lambda one: (one[1], one[2], one[0])):
+        _, y, z, wide, *_ = lane
+        beside = last.get((y, z), [])
+        out[lane] = SLIME if beside.count(SLIME) < beside.count(HONEY) else HONEY
+        last.setdefault((y, z + wide), []).append(out[lane])
+    return [out[lane] for lane in lanes]
 
 
 def shares(wide: int) -> list[tuple[int, int]]:
@@ -176,26 +189,22 @@ def put_up(rcon: Rcon, x0: int, y0: int, z0: int, length: int, lanes: int) -> No
 
 
 def wipe(
-    rcon: Rcon,
-    lanes: list[tuple[int, int, int, int]],
-    way: int = 1,
-    stop: int | None = None,
+    rcon: Rcon, lanes: list[tuple[int, int, int, int, int | None]], way: int = 1
 ) -> None:
-    """Sends wipers off eastward or (``way`` -1) westward: (x to start from, y of the layer, first row, rows).
+    """Sends wipers off eastward or (``way`` -1) westward: (x to start from, y of the layer, first row, rows, stop).
 
     The first water they take is three blocks on. At ``stop`` (x) stand blocks that no piston moves: nothing else keeps
-    them from flying on over open water.
-    One stands behind each of them, too. The machine flies either way, and water that changes in front of it before the
-    start sends it backwards.
+    them from flying on over open water. One stands behind each of them, too. The machine flies either way, and water
+    that changes in front of it before the start sends it backwards.
     """
     build, start = [], []
-    for x0, y0, z0, wide in lanes:
+    for (x0, y0, z0, wide, stop), sticky in zip(lanes, in_turn(lanes), strict=True):
         oz = z0 + (wide + 1) // 2 - 1
         if stop is not None:
             build += [
                 f"setblock {stop} {y0 + 1} {z} {FIRM} strict" for z in (oz, oz + 1)
             ]
-        for (x, y, z), state in wiper(wide).items():
+        for (x, y, z), state in wiper(wide, sticky).items():
             if way < 0:
                 state = re.sub(
                     "facing=(east|west)", lambda m: f"facing={TURN[m[1]]}", state
@@ -211,7 +220,7 @@ def wipe(
 
 def clear(rcon: Rcon, *boxes: tuple[int, int, int, int, int, int]) -> None:
     """Takes away what machines there are in boxes, wherever they are in them, and nothing else."""
-    machines = [*lane(9)[0].values(), *wiper().values()]
+    machines = [*lane(9)[0].values(), *wiper().values(), HONEY]
     kinds = {state.partition("[")[0] for state in machines}
     kinds |= {"minecraft:piston_head", "minecraft:moving_piston"}
     fills = []
@@ -251,7 +260,7 @@ def main() -> None:
         clear(Rcon(), box)
     elif a.wiper:
         rows = [a.z + i * WIDE for i in range(a.lanes)]
-        wipe(Rcon(), [(a.x - 6, a.height, z, WIDE) for z in rows])
+        wipe(Rcon(), [(a.x - 6, a.height, z, WIDE, None) for z in rows])
     else:
         put_up(Rcon(), a.x, a.height, a.z, a.length, a.lanes)
 

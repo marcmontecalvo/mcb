@@ -25,8 +25,11 @@ def digger():
         sys.path.remove(str(SCRIPTS))
 
 
-def lanes(digger, west: int, east: int, way: int = 1):
-    """Stone up to y 50, and in its uppermost layer water from ``west`` to ``east``."""
+def lanes(digger, west: int, east: int, way: int = 1, puddle: int = 0):
+    """Stone up to y 50, and in its uppermost layer water from ``west`` to ``east``.
+
+    So many springs lie in a hollow of their own a layer higher, at the western end.
+    """
     rows = {}
     for y in range(-59, TOP):
         for z in range(-1, WIDE + 1):
@@ -35,6 +38,8 @@ def lanes(digger, west: int, east: int, way: int = 1):
                 row[1:-1] = bytes([1]) * LONG
                 if y == 50:
                     row[1 + west : 1 + east] = bytes([digger.SOURCE]) * (east - west)
+            if y == 51 and 0 <= z < WIDE:
+                row[3 : 3 + puddle] = bytes([digger.SOURCE]) * puddle
             rows[y, z] = bytes(row)
     box = SimpleNamespace(rows=rows, x0=-1, x1=LONG + 1, high=TOP)
     dig = object.__new__(digger.Dig)
@@ -68,7 +73,7 @@ def test_a_pool_that_costs_more_than_it_has_is_left(digger):
 
 
 def test_a_wiper_takes_more_springs_than_it_costs_blocks(digger):
-    for *_, wide, far, dig, dam in lanes(digger, 10, 18):
+    for *_, wide, far, dig, dam, _ in lanes(digger, 10, 18):
         assert len(dig) + len(dam) < far * wide
 
 
@@ -94,3 +99,25 @@ def test_what_is_left_of_a_layer_is_scooped_though_a_lake_lies_in_the_same_row(d
         row[x] = digger.SOURCE
     over[57] = digger.SOURCE
     assert digger.leftovers(bytes(row), bytes(over)) == [1, 2, 3, 59]
+
+
+def test_wipers_start_behind_a_puddle_that_lies_a_layer_higher(digger):
+    out = lanes(digger, 2, 38, puddle=6)
+    assert {one[1] for one in out} == {50, 51}
+    # the puddle ends at 7, and its own wiper is stopped right behind it
+    assert {one[7] for one in out if one[1] == 51} == {11}
+    assert all(one[0] > 11 for one in out if one[1] == 50)
+
+
+def test_wipers_side_by_side_do_not_stick_to_each_other(digger):
+    eater = digger.eater
+    kinds = eater.in_turn([(0, 5, 0, 8), (9, 5, 8, 4), (0, 5, 12, 8), (0, 9, 8, 8)])
+    assert kinds[0] != kinds[1] != kinds[2]
+    assert set(kinds) == {eater.SLIME, eater.HONEY}
+
+
+def test_a_narrow_wiper_waits_when_one_beside_it_would_pass(digger):
+    wide, passed = ((0, 5, 0, 8), 0, 90), ((9, 5, 8, 2), 9, 20)
+    level, far = ((0, 5, 8, 2), 0, 20), ((99, 5, 8, 2), 99, 120)
+    assert digger.apart([passed, wide]) == [wide[0]]
+    assert set(digger.apart([level, far, wide])) == {wide[0], level[0], far[0]}

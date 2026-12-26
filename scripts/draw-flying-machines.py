@@ -81,7 +81,8 @@ def waders(length: int, wide: int) -> dict:
                 out["blocks"][key(x, y, z)] = (
                     "minecraft:water" if pond else "minecraft:stone"
                 )
-    for first, rows in eater.shares(wide):
+    for n, (first, rows) in enumerate(eater.shares(wide)):
+        sticky = (eater.SLIME, eater.HONEY)[n % 2]
         middle = first + (rows + 1) // 2
         for z in range(first + 1, first + rows + 1):
             behind = key(5 if z <= middle else 4, 2, z)
@@ -89,7 +90,7 @@ def waders(length: int, wide: int) -> dict:
                 out["blocks"][behind] = eater.FIRM
         if out["blocks"][key(4, 2, middle + 1)] == "minecraft:stone":
             out["blocks"][key(4, 2, middle + 1)] = AIR
-        for (x, y, z), state in eater.wiper(rows).items():
+        for (x, y, z), state in eater.wiper(rows, sticky).items():
             out["blocks"][key(4 + x, 2 + y, middle + z)] = state
         out["blocks"][key(3, 3, middle + 1)] = eater.FIRM
         at = key(3, 3, middle)
