@@ -50,11 +50,21 @@ def half(inward: str, side: str) -> dict[tuple, str]:
 
 
 def station(outward: str) -> dict[tuple, str]:
-    """The seven observers a lane turns round at, as (blocks outward from the machine's observer, up, side)."""
-    side = "north" if outward == "east" else "south"
-    ways = [outward, outward, outward, "down", TURN[outward], TURN[outward], side]
-    cells = [(1, 0), (2, 0), (3, 0), (4, 0), (4, -1), (3, -1), (2, -1)]
-    return {(d, h, 0): observer(way) for (d, h), way in zip(cells, ways, strict=True)}
+    """The seven observers a lane turns round at, as (blocks outward from the machine's observer, up, to the rail's side).
+
+    The first looks down on where the rail arrives. They stand one over the other, so that a lane needs no more room
+    than the machine itself, and all of it stays inside the outline of the hole.
+    """
+    side = "south" if outward == "east" else "north"  # from the rail to the observer
+    return {
+        (1, 1, 1): observer("down"),
+        (1, 2, 1): observer("down"),
+        (1, 3, 1): observer("down"),
+        (1, 3, 0): observer(TURN[side]),
+        (1, 2, 0): observer("up"),
+        (1, 1, 0): observer("up"),
+        (1, 0, 0): observer("up"),
+    }
 
 
 def lane(length: int) -> tuple[dict[tuple, str], list[tuple], tuple]:
@@ -66,10 +76,10 @@ def lane(length: int) -> tuple[dict[tuple, str], list[tuple], tuple]:
     for (d, h, w), state in half("east", "south").items():
         blocks[(x - d, h, 1 - w)] = state
     carts += [(x + 3, 0, 0), (x - 2, 0, 1)]
-    for (d, h, _), state in station("east").items():
-        blocks[(x + 2 + length + d, h, 1)] = state
-    for (d, h, _), state in station("west").items():
-        blocks[(x - 1 - d, h, 0)] = state
+    for (d, h, w), state in station("east").items():
+        blocks[(x + 2 + length + d, h, 1 - w)] = state
+    for (d, h, w), state in station("west").items():
+        blocks[(x - 1 - d, h, w)] = state
     return blocks, carts, (x - 2, 0, 0)
 
 
@@ -144,11 +154,11 @@ def put_up(rcon: Rcon, x0: int, y0: int, z0: int, length: int, lanes: int) -> No
     play(rcon, build=build, start=start, close=close)
 
 
-def wipe(rcon: Rcon, x0: int, y0: int, z0: int, lanes: int) -> None:
-    """Sends wipers along the layer ``y0``, from five blocks west of ``x0``."""
+def wipe(rcon: Rcon, x0: int, lanes: list[tuple[int, int]]) -> None:
+    """Sends wipers from five blocks west of ``x0``, each along a layer (y) and the eight rows from z on."""
     build, start = [], []
-    for i in range(lanes):
-        ox, oz = x0 - 5, z0 + 3 + i * WIDE
+    for y0, z0 in lanes:
+        ox, oz = x0 - 5, z0 + 3
         for (x, y, z), state in wiper().items():
             build.append(f"setblock {ox + x} {y0 + y} {oz + z} {state} strict")
         build.append(f"setblock {ox - 1} {y0 + 1} {oz} {STONE} strict")
@@ -156,19 +166,17 @@ def wipe(rcon: Rcon, x0: int, y0: int, z0: int, lanes: int) -> None:
     play(rcon, build=build, start=start)
 
 
-def clear(rcon: Rcon, low: tuple, high: tuple) -> None:
-    """Takes away what machines there are in a box, wherever they are in it, and nothing else."""
-    kinds = {
-        state.partition("[")[0] for state in [*lane(9)[0].values(), *wiper().values()]
-    }
+def clear(rcon: Rcon, *boxes: tuple[int, int, int, int, int, int]) -> None:
+    """Takes away what machines there are in boxes, wherever they are in them, and nothing else."""
+    machines = [*lane(9)[0].values(), *wiper().values()]
+    kinds = {state.partition("[")[0] for state in machines}
     kinds |= {"minecraft:piston_head", "minecraft:moving_piston"}
     fills = []
     for kind in ("minecraft:tnt", *sorted(kinds - {"minecraft:tnt"})):
-        for z in range(low[2], high[2] + 1, 128):
-            box = (*low[:2], z, *high[:2], min(z + 127, high[2]))
-            fills.append(
-                "fill {} {} {} {} {} {} minecraft:air replace ".format(*box) + kind
-            )
+        for x0, y0, z0, x1, y1, z1 in boxes:
+            for z in range(z0, z1 + 1, 128):
+                box = f"{x0} {y0} {z} {x1} {y1} {min(z + 127, z1)}"
+                fills.append(f"fill {box} minecraft:air replace {kind}")
     kills = [f"kill @e[type=minecraft:{kind}]" for kind in ("minecart", "tnt", "item")]
     rcon("tick freeze")
     play(rcon, clear=[*kills, *fills, *kills])
@@ -189,13 +197,17 @@ def main() -> None:
     a = parser.parse_args()
     south = a.z + a.lanes * (WIDE if a.wiper else PITCH)
     if a.clear:
-        low, high = (
-            (a.x - 12, a.height - 2, a.z - 4),
-            (a.x + a.length + 12, a.height + 1, south + 4),
+        box = (
+            a.x - 12,
+            a.height - 2,
+            a.z - 4,
+            a.x + a.length + 12,
+            a.height + 3,
+            south + 4,
         )
-        clear(Rcon(), low, high)
+        clear(Rcon(), box)
     elif a.wiper:
-        wipe(Rcon(), a.x, a.height, a.z, a.lanes)
+        wipe(Rcon(), a.x, [(a.height, a.z + i * WIDE) for i in range(a.lanes)])
     else:
         put_up(Rcon(), a.x, a.height, a.z, a.length, a.lanes)
 

@@ -8,8 +8,18 @@ from pathlib import Path
 
 from mclab import nbt
 
-AIR, SOLID, SOURCE, FLOWING, LAVA, OBSIDIAN, BEDROCK, ICE = range(8)
-KINDS = ("air", "solid", "water", "flowing", "lava", "obsidian", "bedrock", "ice")
+AIR, SOLID, SOURCE, FLOWING, LAVA, OBSIDIAN, BEDROCK, ICE, PLANT = range(9)
+KINDS = (
+    "air",
+    "solid",
+    "water",
+    "flowing",
+    "lava",
+    "obsidian",
+    "bedrock",
+    "ice",
+    "plant",
+)
 _NAMED = {
     "air": AIR,
     "cave_air": AIR,
@@ -26,6 +36,41 @@ _NAMED = {
 }
 
 
+_PLANTS = (
+    "grass",
+    "leaves",
+    "_log",
+    "snow",
+    "vine",
+    "bush",
+    "sapling",
+    "mushroom",
+    "flower",
+    "fern",
+    "bamboo",
+    "sugar_cane",
+    "dandelion",
+    "poppy",
+    "tulip",
+    "daisy",
+    "bluet",
+    "cornflower",
+    "lily",
+    "pumpkin",
+    "lilac",
+    "peony",
+    "bee_nest",
+    "leaf_litter",
+)
+
+
+def _grows(name: str) -> bool:
+    """What stands on the ground and is not part of it."""
+    return name not in ("grass_block", "snow_block", "powder_snow") and any(
+        p in name for p in _PLANTS
+    )
+
+
 def kind(entry: dict | str) -> int:
     """A palette names a block without properties alone since 26.x, and beside others in a compound of its own."""
     if isinstance(entry, str):
@@ -39,7 +84,7 @@ def kind(entry: dict | str) -> int:
         return FLOWING
     if name == "water":
         return SOURCE
-    return _NAMED.get(name, SOLID)
+    return _NAMED.get(name, PLANT if _grows(name) else SOLID)
 
 
 def _root(world: Path, cx: int, cz: int) -> dict:

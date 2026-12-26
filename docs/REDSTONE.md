@@ -94,6 +94,52 @@ It takes 22 x 25 blocks, ten layers from the button on the floor to the one on t
   floor; one walks over them without a jump. Hidden under a flat floor the door would have to rise a block at the end, and what lifts it is a block too heavy.
 - **A press while the other button is still in does nothing.** A stone button stays in for 20 ticks, longer than the door moves, so nobody can turn it round halfway.
 
+## The world eater
+
+A machine that digs a perimeter: it flies back and forth over the ground, makes copies of its own TNT and drops them, until there is a hole down to bedrock.
+It is not one of the devices bots build; commands put it up. `scripts/world-eater.py` holds the drawing. Its GameTests are `FlyingMachines`.
+
+    MCLAB_INSTANCE=<name> uv run --locked python scripts/dig-perimeter.py X0 Z0 --length 512 --lanes 85 --ticks 5240 --minutes 300   # the whole hole
+    MCLAB_INSTANCE=<name> uv run --locked python scripts/world-eater.py X0 Z0 --length 96 --lanes 16 --height 90 [--wiper] [--clear]   # one deck
+    MCLAB_INSTANCE=<name> uv run --locked python scripts/hole.py X0 Z0 X1 Z1      # what is left, layer by layer
+
+The scripts talk to the server over RCON (`enable-rcon=true` with a password in the `server.properties` of an instance of its own), and need its chunks loaded (`/forceload`, 256 chunks a call).
+**Never run them on a world somebody wants to keep.**
+
+**A lane** is 24 blocks and two minecarts, six blocks wide with the gap to the next one. It has two sections of twelve blocks, the most a piston moves. Each has a sticky piston that faces the other
+section and an observer behind it, and each observer goes off when its own section lands. So one pushes the other ahead and is then pulled after it: a block every ten ticks, either way. All lanes are machines of their
+own and stay in step.
+
+**How the TNT is copied** (read from the game's code, 26.3). A piston first notes down all it is going to move and then moves it. Whatever is blown up in between is still on the list, so it is moved as well.
+
+- A detector rail with a minecart on it powers the slime block under it, and with that the TNT beside the slime. The rail lands last, still powered, and tells only its own neighbours. The TNT touches the slime but not the rail, and does not hear of it.
+- With the next push a dead coral fan beside the TNT loses its hold and breaks. That tells the TNT, which goes off; the fan and the TNT are on the list and come along.
+- The order of the list decides. The rail has to be first on it, in both directions, and the block behind the fan's hold has to move before the one behind the rail.
+- The section that is pushed copies its TNT, the one that is pulled does not. So one works eastward and the other westward, and every pass drops one TNT for each block.
+- A wall behind the rail stands a block and a half high to a minecart, so it holds the cart and is held by the slime at once. That is the block that makes twelve enough.
+
+**Turning round.** Seven observers in a row wait at each end. The first sees the machine arrive and the seventh stands right in front of the machine's own observer. The row takes 14 ticks, until both sections
+are at rest, and then sets off the piston that flies back.
+
+**Starting.** A stone in front of the western observer is taken away. The seventh observer goes there afterwards: put down while the machine rests, it sets it off twice, and the machine jams.
+
+**Height.** TNT goes off after 80 ticks and falls some 70 blocks in that time. Resting TNT is thrown up by other TNT, ten blocks at most in 7,000. Flown 17 blocks over the ground two of 16 lanes were hit, so a deck
+flies 25 over it. From there it digs some 45 blocks, and then it is taken away and put up again lower down.
+
+**Water and lava.** TNT that lies in water breaks nothing, and a single spring floods the floor for dozens of blocks round it. The spring ends up on top of a pillar. A **wiper** goes along that layer: the same
+engine with a bar of stone eight blocks wide, which the water has to give way to. Water or lava that runs in from outside is stopped with a stone in the spring.
+
+- **It does not get through an ordinary world.** The ground of 26.3 is full of buried lakes. On 96 by 96 blocks beside a pond (`20261226T151514025881Z`) it stopped some ten layers down: a lake that reaches past the edge
+  of the hole fills a wiped layer up again from there. The hole would need a wall round it first. A snowy biome does not help: water with water on all four sides does not freeze.
+- So the big holes are dug in a world whose buried lakes and sea are switched off by a data pack (`aquifers` taken out of the noise settings, `sea_level` -54). Hills, caves, springs and the lava below y -54 are as ever.
+
+**Server settings** for the big runs: `block_drops false` (or every hole leaves millions of items), `random_tick_speed 0`, no mobs. Neither the machine nor the TNT needs them.
+
+**What is new and what is not.** Copying TNT with a rail, a coral fan and slime, engines of two pistons and two observers, and flying decks of such lanes are common techniques. The layout was worked out from the game's
+code, without a known build: copying both ways within twelve blocks, the wall that does two jobs, the seven observers that turn a lane, and the wiper.
+
+@@RESULTS@@
+
 ## The same trial three times
 
 | Where | What runs it | What it proves |
