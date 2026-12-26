@@ -27,6 +27,9 @@ public final class WalkFlood {
     /** Shared enclosure radius with the route planner: a pocket within this distance on every axis counts as shut in. */
     public static final int ENCLOSED_BLOCKS = RoutePlanner.ENCLOSED_BLOCKS;
 
+    private static final String HONEY = "minecraft:honey_block";
+    /** What a body walks up without a jump. */
+    private static final double STEP = 0.6;
     static final int[][] STEPS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
     static final int STEP_UP = 2, STEP_LEVEL = 1, CLIMB = 3, DESCEND = 2;
     static final int SWIM_UP = 1, SWIM_SURFACE = 1, SWIM_EXIT = 2, SWIM_LEVEL = 3, SWIM_DOWN = 4;
@@ -140,7 +143,7 @@ public final class WalkFlood {
             for (int dy = 1; dy >= -maxDrop; dy--) {
                 Cell node = at.offset(step[0], dy, step[1]);
                 if (!passable(world, node)) continue;
-                if (dy > 0 && !stepsUp(world, at, node)) continue;
+                if (dy > 0 && !stepsUp(world, at, node) || dy == 0 && !leaps(world, at, node)) continue;
                 if (dy < 0 && !falls(world, node, at.y())) break;
                 relax(at, node, top.cost() + (dy > 0 ? STEP_UP : STEP_LEVEL));
                 break;
@@ -203,7 +206,19 @@ public final class WalkFlood {
 
     /** A step up from {@code at} onto {@code node}: the jump clears and the new floor is at most a block over the old. */
     static boolean stepsUp(ReachWorld world, Cell at, Cell node) {
-        return rises(world, at, node) && world.floor(node) <= feet(world, at) + 1 + 1e-6;
+        return rises(world, at, node) && world.floor(node) <= feet(world, at) + 1 + 1e-6 && leaps(world, at, node);
+    }
+
+    /** On honey a jump lifts the body a quarter of a block: from there it gets up no more than a walk does (RoutePlanner.stepClear). */
+    static boolean leaps(ReachWorld world, Cell at, Cell node) {
+        double feet = feet(world, at);
+        if (!(world.floor(node) - feet > STEP)) return true;
+        return !HONEY.equals(name(world, at)) && !HONEY.equals(name(world, new Cell(at.x(), (int) Math.floor(feet - 0.5), at.z())));
+    }
+
+    private static String name(ReachWorld world, Cell c) {
+        String state = world.state(c);
+        return state == null ? null : BlockState.name(state);
     }
 
     /** A body that steps off a floor at {@code fromY} gets down to {@code node}: nothing in the column between stops it. */

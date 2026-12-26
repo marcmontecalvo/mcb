@@ -33,8 +33,12 @@ final class Reclaim {
 
     private record Structure(Set<Cell> cells, double cost) {}
 
+    /** Nothing came down for so long: nobody gets to it. */
+    private static final int GIVE_UP = 600;
+
     /** What is on its way down. */
     private final Set<Cell> coming = new HashSet<>();
+    private long lastDown;
 
     boolean live() {
         return !coming.isEmpty();
@@ -64,16 +68,18 @@ final class Reclaim {
         }
         if (picked.size() < n) return false;
         coming.addAll(picked);
+        lastDown = tick;
         return true;
     }
 
     /** The feet still to break. What nobody gets to, or somebody needs by now, stays. */
     List<BuildTask> tasks(Crew crew, Set<Cell> held, long tick) {
         if (coming.isEmpty()) return List.of();
-        coming.removeIf(c -> !crew.board.scaffolds().containsKey(c) || held.contains(c));
+        if (coming.removeIf(c -> !crew.board.scaffolds().containsKey(c) || held.contains(c))) lastDown = tick;
         List<BuildTask> out = new ArrayList<>();
         int rank = 0;
         for (Cell c : roots(crew, coming)) {
+            if (tick - lastDown > GIVE_UP) crew.deferrals.noStance(c, tick);
             if (crew.deferrals.deferred(c, tick)) continue;
             out.add(new BuildTask(BuildTask.Kind.BREAK, c, null, null, Map.of(), null, false, rank++, false, false, false, false));
         }

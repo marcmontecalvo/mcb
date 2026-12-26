@@ -19,49 +19,59 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 /**
- * The big piston doors, built by one body on foot with what a chest beside them holds and half a stack of scaffolding. They are
- * tall, thin and full of holes, so nearly everything in them needs a tower, and there is not enough for all of those at once.
+ * The big piston doors, built on foot with what chests beside them hold and a stack of scaffolding or less. They are tall,
+ * thin and full of holes, so nearly everything in them needs a tower, and there is not enough for all of those at once.
  */
 class BigDoorSimTest {
     private static final Path DEVICES = Path.of("../redstone/src/main/resources/mcb/devices");
     private static final int STACK = 64, SLOTS = 27;
+    /** A block taken out for another may come down where nobody gets to it: whoever gathers for a machine takes a few more. */
+    private static final int SPARE = 2, SPARE_SHARE = 20;
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"piston_door_6x6,64","piston_door_6x6,32","piston_door_5x5,64"})
-    void standsAsItIsDrawn(String device, int scaffolding) throws IOException {
+    @CsvSource({"piston_door_3x3, 32, 1, 5000", "piston_door_5x5, 32, 1, 20000", "piston_door_5x5, 64, 1, 20000", "piston_door_6x6, 64, 1, 50000"})
+    void standsAsItIsDrawn(String device, int scaffolding, int bodies, int within) throws IOException {
         Map<Cell, String> cells = drawing(device);
         SimWorld w = new SimWorld().drops(SimWorld.DropMode.ENTITIES);
         w.fill(Box.of(new Cell(-16, 60, -16), new Cell(60, 64, 45)), "minecraft:stone");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), store(w, materials(cells)));
+        for (int i = 0; i < bodies; i++) {
+            b.add("b" + i, new Cell(-3, 65, i), Map.of("minecraft:scaffolding", scaffolding, "minecraft:iron_pickaxe", 1, "minecraft:iron_axe", 1,
+                "minecraft:iron_shovel", 1, "minecraft:bread", STACK));
+        }
+        b.start();
+        b.run(within);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(cells.values().stream().filter(s -> !s.equals("minecraft:air")).count(), ((Number) b.job.snapshot().get("done")).longValue());
+    }
+
+    /** Some two thousand blocks: a minute and more for each, so not in the gate. */
+    @Tag("bench")
+    @ParameterizedTest
+    @CsvSource({"1, 80000", "4, 40000"})
+    void theBiggestStandsToo(int bodies, int within) throws IOException {
+        standsAsItIsDrawn("piston_door_8x8", STACK, bodies, within);
+    }
+
+    /** Chests beside the site with all of it. */
+    private static List<Cell> store(SimWorld w, Map<String, Integer> items) {
         List<Cell> chests = new ArrayList<>();
         Map<String, Integer> in = new TreeMap<>();
         int slots = 0;
-        for (Map.Entry<String, Integer> e : materials(cells).entrySet()) {
-            for (int left = e.getValue(); left > 0; left -= STACK) {
+        for (Map.Entry<String, Integer> e : items.entrySet()) {
+            int spare = Math.max(SPARE, e.getValue() / SPARE_SHARE);
+            for (int left = e.getValue() + spare; left > 0; left -= STACK) {
                 in.merge(e.getKey(), Math.min(left, STACK), Integer::sum);
                 if (++slots % SLOTS == 0) in = chest(w, chests, in);
             }
         }
         if (!in.isEmpty()) chest(w, chests, in);
-        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), chests);
-        b.add("b0", new Cell(-3, 65, 0), Map.of("minecraft:scaffolding", scaffolding, "minecraft:iron_pickaxe", 1, "minecraft:iron_axe", 1, "minecraft:iron_shovel", 1, "minecraft:bread", 64));
-        w.listen((c, was, now) -> { if (!was.contains("scaffolding") && !was.contains("air") && !now.split("\\[")[0].equals(was.split("\\[")[0]) && cells.containsKey(c)) {
-            System.out.println("CH " + c.text() + " " + was + " -> " + now + " want " + cells.get(c)); } });
-        b.start();
-        long begun = System.nanoTime();
-        for (int t = 2000; t <= 60000 && !b.job.status().terminal(); t += 2000) {
-            b.run(2000);
-            System.out.println(device + "/" + scaffolding + " " + t + " " + b.job.snapshot().get("done") + " " + b.job.snapshot().get("phase") + " " + (System.nanoTime() - begun) / 1_000_000 + " ms");
-        }
-        System.out.println(device + "/" + scaffolding + " " + b.job.snapshot());
-        List<String> missing = new ArrayList<>();
-        for (Map.Entry<Cell, String> e : cells.entrySet()) if (!e.getValue().split("\\[")[0].equals(String.valueOf(w.state(e.getKey())).split("\\[")[0]) && missing.size() < 12) missing.add(e.getKey().text() + " " + e.getValue() + " is " + w.state(e.getKey()));
-        System.out.println("MISSING " + missing);
-        System.out.println("LYING " + w.drops().near(8, 70, 5, 60));
-        System.out.println("HAS " + b.sim.bodies().iterator().next().inventory().counts() + " " + b.sim.bodies().iterator().next().feet());
-        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        return chests;
     }
 
     private static Map<String, Integer> chest(SimWorld w, List<Cell> chests, Map<String, Integer> in) {

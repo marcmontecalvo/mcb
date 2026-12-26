@@ -2484,8 +2484,17 @@ public final class RoutePlanner {
         for (double h : surfaces(node.x, node.z, node.y, node.y)) if (Math.abs(h - node.y) < EPS) return true;
         return false;
     }
+    /** On honey a jump lifts the body a quarter of a block (Entity.getBlockJumpFactor): what is over a step stays out of reach. */
+    private boolean stuckDown(Node node) {
+        for (double y : new double[] {node.y, node.y - .5}) {
+            var under = cell(node.x, (int) Math.floor(y), node.z);
+            if (under != null && "minecraft:honey_block".equals(under.get("block"))) return true;
+        }
+        return false;
+    }
     private boolean stepClear(Node source, Node target) {
         if (!standable(source) || !standable(target)) return false;
+        if (target.y - source.y > .6 && stuckDown(source)) return false;
         boolean clear;
         if (target.y > source.y) {
             // Jump room is above the take-off (feet peak 1.25 up): a block step into a

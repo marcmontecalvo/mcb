@@ -58,6 +58,10 @@ final class TestFacts {
         if (n.endsWith("_carpet")) return List.of(box(0, 0, 0, 1, 1 / 16.0, 1));
         if (n.equals("minecraft:lily_pad")) return List.of(box(1 / 16.0, 0, 1 / 16.0, 15 / 16.0, 3 / 32.0, 15 / 16.0));
         if (n.equals("minecraft:ladder")) return List.of(wall(s.properties().getOrDefault("facing", "north")));
+        if (n.equals("minecraft:hopper")) { // a bowl 11/16 up in a rim two wide
+            return List.of(box(0, 10 / 16.0, 0, 1, 11 / 16.0, 1), box(0, 11 / 16.0, 0, 2 / 16.0, 1, 1), box(14 / 16.0, 11 / 16.0, 0, 1, 1, 1),
+                box(2 / 16.0, 11 / 16.0, 0, 14 / 16.0, 1, 2 / 16.0), box(2 / 16.0, 11 / 16.0, 14 / 16.0, 14 / 16.0, 1, 1));
+        }
         if (n.endsWith("_door")) {
             return "true".equals(s.property("open")) ? List.of() : List.of(wall(s.properties().getOrDefault("facing", "north")));
         }

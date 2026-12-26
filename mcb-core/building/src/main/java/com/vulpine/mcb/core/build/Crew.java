@@ -365,9 +365,15 @@ final class Crew {
         return siteHasFills() && siteResult.plan().fills().contains(cell);
     }
 
-    boolean occupiedTarget(long tick) {
-        return work(tick).pool().tasks().stream().anyMatch(t ->
-            (t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.SCAFFOLD) && bodyIn(t.cell(), null));
+    /**
+     * Somebody stands where a block goes, and may yet step aside: not one of {@code stay}, the bodies that nothing gets out
+     * of where they are. The whole crew once waited for ever for one that stood in the last cell of a machine.
+     */
+    boolean occupiedTarget(Set<Body> stay, long tick) {
+        Set<Cell> theirs = new HashSet<>();
+        for (Body b : stay) theirs.addAll(bodyCells(b.pose()));
+        return work(tick).pool().tasks().stream().anyMatch(t -> (t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.SCAFFOLD)
+            && !theirs.contains(t.cell()) && bodyIn(t.cell(), null));
     }
 
     ClaimTable claims() {

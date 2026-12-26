@@ -74,9 +74,10 @@ final class Scaffolder {
 
     /**
      * True when a plan for {@code target} was registered for {@code self} (its cells claimed); {@code mine} says
-     * whether the body, with its feet in {@code feet}, could begin with that cell from where it is.
+     * whether the body, with its feet in {@code feet}, could begin with that cell from where it is. One that is
+     * {@code marooned} has no idle towers taken down for it: it would not get to them, nor to what falls.
      */
-    static boolean plan(Crew crew, String self, Cell feet, BuildTask target, Inventory inv, Predicate<Cell> mine, long tick) {
+    static boolean plan(Crew crew, String self, Cell feet, BuildTask target, Inventory inv, Predicate<Cell> mine, boolean marooned, long tick) {
         List<Cell> cells = cells(crew, target, crew.reach(), crew.board.world(), feet, c -> true, tick);
         if (!cells.isEmpty() && mine.test(cells.getFirst())) {
             boolean down = target.kind() == BuildTask.Kind.BREAK;
@@ -88,7 +89,7 @@ final class Scaffolder {
                 return register(crew, plan, tick);
             }
             if (crew.fallen.open(tick)) return false; // some of it lies about: picked up first
-            if (crew.scaffolding.reclaim(crew, cells.getFirst(), target.cell(), cells.size() - most(crew), tick)) return true;
+            if (!marooned && crew.scaffolding.reclaim(crew, cells.getFirst(), target.cell(), cells.size() - most(crew), tick)) return true;
             lacks(crew, cells.size());
             if (crew.phase() != Phase.SITE) crew.openings.inReach(target.cell());
         }

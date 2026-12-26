@@ -623,7 +623,7 @@ public final class BuildJob implements Job {
     private void siteEnds(long tick) {
         if (stalledOut && workers.isEmpty()) {
             end(JobStatus.FAILED, stalledEnd());
-        } else if (idleTicks >= BLOCKED_TICKS && !crew.waits.any() && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(tick)
+        } else if (idleTicks >= BLOCKED_TICKS && !crew.waits.any() && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(shutInBodies(), tick)
             && !crew.waitingForSiteDrops(tick) && !crew.fallen.waiting(tick) && !crew.towerToCome(tick)
             && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain() && !retryWaysOut()) {
             SiteTasks.Audit audit = crew.siteAudit(tick);
@@ -749,7 +749,7 @@ public final class BuildJob implements Job {
      * another job, no body standing where a block goes, no tower still to go up, no chest being backed off from.
      */
     private boolean stuck(long tick) {
-        return idleTicks >= BLOCKED_TICKS && !crew.waits.any() && !crew.occupiedTarget(tick) && !crew.towerToCome(tick)
+        return idleTicks >= BLOCKED_TICKS && !crew.waits.any() && !crew.occupiedTarget(shutInBodies(), tick) && !crew.towerToCome(tick)
             && !crew.fallen.waiting(tick) && workers.values().stream().noneMatch(w -> w.backingOff(tick));
     }
 
@@ -835,6 +835,12 @@ public final class BuildJob implements Job {
             unrestored.add(Map.of("cell", c.text(), "reason", reason));
         }
         ctx.hub().emit(id, "job_unrestored", Map.of("cells", List.copyOf(unrestored), "count", count));
+    }
+
+    private Set<Body> shutInBodies() {
+        Set<Body> out = new HashSet<>();
+        for (Worker w : workers.values()) if (w.shutIn()) out.add(w.body());
+        return out;
     }
 
     /** Some body of the crew is shut in a pocket ({@link Worker#shutIn}). */

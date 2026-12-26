@@ -84,11 +84,11 @@ final class ScaffoldMoves {
                 waiting.add(t);
                 continue;
             }
-            boolean made = lacksFace ? prop.plan(self, t, inv, tick) : Scaffolder.plan(crew, self, look.feet, t, inv, mine, tick);
+            boolean made = lacksFace ? prop.plan(self, t, inv, tick) : Scaffolder.plan(crew, self, look.feet, t, inv, mine, look.marooned, tick);
             if (made) return new Scout.Planned();
         }
         if (!early) for (BuildTask t : waiting) if (prop.plan(self, t, inv, tick)) return new Scout.Planned(); // none of those came
-        if (!early && (takeBack(crew, tick) || fetch(look, inv))) return new Scout.Planned();
+        if (!early && !look.marooned && (takeBack(crew, tick) || fetch(look, inv))) return new Scout.Planned();
         if (early || look.marooned || crew.abandoned() || crew.phase() == Phase.SITE) return null; // an opening is a block put back: not for a house given up
         // what nothing can be put up for may be shut in by what is already built
         for (BuildTask t : lost) {
@@ -105,7 +105,7 @@ final class ScaffoldMoves {
      */
     private static boolean fetch(Scout.Search look, Inventory inv) {
         Crew crew = look.crew;
-        if (look.marooned || crew.abandoned()) return false;
+        if (crew.abandoned()) return false;
         Map<String, Integer> shortOf = crew.work(look.tick).plan().shortfall();
         for (Drop drop : crew.fallen.beyond(look.tick)) {
             Cell at = drop.cell();

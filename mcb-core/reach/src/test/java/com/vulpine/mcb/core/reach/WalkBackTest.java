@@ -106,4 +106,19 @@ class WalkBackTest {
         }
         return w;
     }
+
+    /** Honey takes the jump: a body in a hollow of it stays there, and both searches say so. */
+    @Test
+    void nobodyGetsUpABlockFromHoney() {
+        for (String floor : List.of("minecraft:honey_block", "minecraft:slime_block")) {
+            var w = field(8);
+            w.set(HERE.offset(0, -1, 0), floor);
+            for (Cell round : List.of(new Cell(1, 64, 0), new Cell(-1, 64, 0), new Cell(0, 64, 1), new Cell(0, 64, -1))) w.set(round, STONE);
+            var world = ReachFixtures.world(w);
+            Cell inIt = floor.contains("honey") ? HERE.offset(0, -1, 0) : HERE, out = new Cell(1, 65, 0);
+            boolean gets = !floor.contains("honey");
+            assertEquals(gets, WalkFlood.from(world, inIt, 3, 2500).cost(out) >= 0, floor);
+            assertEquals(gets, WalkBack.before(world, List.of(out), 3, 2500).contains(inIt), floor);
+        }
+    }
 }

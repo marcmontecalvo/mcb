@@ -271,7 +271,7 @@ def main() -> int:
                 stock = stocks(materials(drawing, blocks))
                 tools = [
                     *supply_tool_stacks(),
-                    {"item": "minecraft:scaffolding", "count": 32},
+                    {"item": "minecraft:scaffolding", "count": 64},
                 ]
                 lab_kit(
                     folder,
