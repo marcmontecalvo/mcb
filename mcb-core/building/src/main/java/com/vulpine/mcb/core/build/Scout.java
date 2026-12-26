@@ -440,7 +440,7 @@ final class Scout {
                 if (!clear.complete()) return best;
                 for (WorkReach.Spot stand : clear.spots()) {
                     for (BuildTask t : stand.covers()) {
-                        if (crew.deferrals.stanceAt(t.cell(), stand.stand(), false, tick)) reached.add(t.cell());
+                        if (LocalOrder.standFits(crew, t, stand.stand()) && crew.deferrals.stanceAt(t.cell(), stand.stand(), false, tick)) reached.add(t.cell());
                     }
                 }
                 // who stands in the way is asked to step aside
@@ -479,7 +479,11 @@ final class Scout {
         for (WorkReach.Spot s : found.spots()) {
             boolean own = s.stand().equals(feet) && !look.offCentre;
             // before the claims: a teammate in the way does not make a cell unreachable
-            for (BuildTask t : s.covers()) if (crew.deferrals.stanceAt(t.cell(), s.stand(), own, tick)) reached.add(t.cell());
+            // a stand the work itself would shut in, or take from under the body, is none
+            for (BuildTask t : s.covers()) {
+                if (!LocalOrder.standFits(crew, t, s.stand())) failed.add(s.stand());
+                else if (crew.deferrals.stanceAt(t.cell(), s.stand(), own, tick)) reached.add(t.cell());
+            }
             if (own) { // nothing here was doable, or the worker would not ask
                 failed.add(s.stand()); // so the search names the stands beside it, which may reach what this one did not
                 continue;
@@ -647,7 +651,7 @@ final class Scout {
             if (look.peerReached.contains(t.cell())) continue;
             ScaffoldPlans.Plan own = crew.scaffolding.failedAt(t.cell());
             if (own != null) crew.deferrals.noStance(own.target(), look.tick);
-            if (own != null && own.kind() == ScaffoldPlans.Kind.PROP) crew.scaffolding.settle(own.target(), look.self);
+            if (own != null && own.kind() == ScaffoldPlans.Kind.PROP) crew.scaffolding.failed(own); // another of its sides may do
             if (own != null || !crew.scaffolding.served(t.cell())) setAside(crew, t, look.feet, look.tick, look.self);
         }
     }

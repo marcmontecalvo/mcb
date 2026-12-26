@@ -91,6 +91,11 @@ record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, 
         return blocks.foothold(item);
     }
 
+    /** The same body where nothing is to be dug or placed. */
+    Abilities onFoot() {
+        return new Abilities(Map.of(), Map.of(), tools, List.of(), 0, 0, Map.of());
+    }
+
     boolean mayBreak() {
         return !breakCosts.isEmpty();
     }

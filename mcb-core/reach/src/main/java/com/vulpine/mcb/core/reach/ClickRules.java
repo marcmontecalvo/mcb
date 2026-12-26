@@ -56,6 +56,23 @@ public final class ClickRules {
     }
 
     /**
+     * Whether no eye can click {@code face} and have the block face as {@code state} says: a piston that is to face down is
+     * placed looking up, and nobody who looks up sees the top of the block under it.
+     */
+    public static boolean outOfSight(String state, String face) {
+        BlockState parsed = BlockState.parse(state);
+        String name = parsed.name().substring(parsed.name().indexOf(':') + 1);
+        boolean observer = name.equals(OBSERVER);
+        if (!observer && !FACES_THE_EYE.contains(name)) return false;
+        String facing = parsed.property(name.equals("crafter") ? "orientation" : "facing");
+        if (facing == null) return false;
+        String front = facing.split("_")[0];
+        if (!front.equals("up") && !front.equals("down")) return false;
+        boolean lookingUp = front.equals("down") != observer;
+        return face.equals(lookingUp ? "up" : "down");
+    }
+
+    /**
      * Can a click on {@code face} (the clicked block's face toward the target: UP for the floor
      * under it) at height {@code fracY} (hit y minus target y) give {@code state}? A null state
      * or one no click decides: yes.
@@ -121,6 +138,16 @@ public final class ClickRules {
     private static final java.util.regex.Pattern ANSWERS = java.util.regex.Pattern.compile(
         ".*(chest|shulker_box|_trapdoor|_door|_fence_gate|_button|_bed|_sign|cake|anvil)|barrel|(blast_)?furnace|smoker|hopper|dropper|dispenser|crafter"
             + "|.*_table|lever|repeater|comparator|note_block|jukebox|daylight_detector|beacon|brewing_stand|lectern|loom|stonecutter|grindstone");
+
+    /** Nothing bumps into it, and yet a block is placed against it by a click: a sign, or redstone dust. */
+    public static boolean ghostHolds(String state) {
+        return isSign(state) || isDust(state);
+    }
+
+    /** Redstone dust: thin as it is, a player puts the next block on top of it. */
+    public static boolean isDust(String state) {
+        return state != null && BlockState.name(state).equals("minecraft:redstone_wire");
+    }
 
     /** Solid to what hangs on it and clicked like a block, though nothing bumps into it (forceSolidOn). */
     static boolean isSign(String state) {

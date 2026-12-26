@@ -20,9 +20,9 @@ it should. They do not invent circuits (DECISIONS "Redstone is tested in the rea
 | `push_button_door` | A doorway two by two; each press of either button shuts or opens it, and it stays so | yes | creative and survival, December 25 |
 | `item_elevator` | While its lever is on, brings what is in the chest below into the one on top | yes | creative and survival, December 25 |
 | `piston_door_3x3` | A lever shuts and opens a doorway three by three | yes | creative and survival, December 25 |
-| `piston_door_5x5` | The same five by five | yes | creative, December 25 |
-| `piston_door_6x6` | The same six by six | yes | creative, December 25 |
-| `piston_door_8x8` | The same eight by eight | yes | creative, December 25 |
+| `piston_door_5x5` | The same five by five | yes | creative and survival, December 25 |
+| `piston_door_6x6` | The same six by six | yes | creative and survival, December 25 |
+| `piston_door_8x8` | The same eight by eight | yes | creative and survival, December 25 |
 | `floor_door_6x14` | A hole in the floor six by fourteen; each press of the button above it or the one below shuts or opens it | yes | creative, December 25 |
 
 ## A drawing
@@ -48,14 +48,18 @@ To add one: write the drawing, name it in `Devices`, and give it a test in `Devi
 ## Piston doors
 
 The big doors have no flying machines. `scripts/draw-piston-doors.py` draws them from common parts; change that, not the files. From the click until the
-whole doorway is shut, and until it is clear, in the game (`DoorSpeed`, which fails when a door gets slower), and what one creative bot took to build it:
+whole doorway is shut, and until it is clear, in the game (`DoorSpeed`, which fails when a door gets slower), and what one creative bot took to build it, and bots in survival, from chests
+beside the site:
 
-| Door | Shuts | Clears | Built in | Blocks |
-|---|---|---|---|---|
-| 3 x 3 | 6 ticks (0.3 s) | 4 ticks (0.2 s) | 21 s | 156 |
-| 5 x 5 | 11 (0.55 s) | 10 (0.5 s) | 71 s | 427 |
-| 6 x 6 | 13 (0.65 s) | 14 (0.7 s) | 129 s | 673 |
-| 8 x 8 | 25 (1.25 s) | 30 (1.5 s) | 305 s | 2,020 |
+| Door | Shuts | Clears | Built in creative | Built in survival | Blocks |
+|---|---|---|---|---|---|
+| 3 x 3 | 6 ticks (0.3 s) | 4 ticks (0.2 s) | 21 s | 1 min 51 s, one bot | 156 |
+| 5 x 5 | 11 (0.55 s) | 10 (0.5 s) | 71 s | 7 min 9 s, one bot | 427 |
+| 6 x 6 | 13 (0.65 s) | 14 (0.7 s) | 129 s | 23 min 26 s, one bot | 673 |
+| 8 x 8 | 25 (1.25 s) | 30 (1.5 s) | 305 s | 11 min 44 s, four bots | 2,020 |
+
+In survival nearly every block of a big door needs scaffolding, so a bot brings a stack of it. The chests hold a few more of each item than the drawing takes (5 %, at least two):
+a block that is taken out for another may fall where nobody gets to it. None of these doors needs a start pulse, as no piston is drawn out in them.
 
 - **Pistons on pistons.** A block that ends `k` cells inside the doorway needs `k` strokes. A fixed piston moves a carriage with the next piston on it, and that one
   the blocks of the door, or a carriage of its own. An extended piston cannot be moved, so in shutting the outer one goes first and in opening the inner one.
@@ -106,7 +110,7 @@ piston also reacts to the blocks beside the one over it, and when one of those l
 `RedstoneBasics` tests the rules of the game that the devices count on. When a device fails after a game update, these tell whether the game changed.
 
     mcb-lab/gradlew -p mcb-lab runGametest [-Ptests=<name>]                      # seconds; part of the mcb-lab build
-    MCLAB_INSTANCE=<name> uv run --locked python scripts/check-redstone.py --origin 0 -60 0 [--only iron_door] [--rotation 90] [--survival] [--run]
+    MCLAB_INSTANCE=<name> uv run --locked python scripts/check-redstone.py --origin 0 -60 0 [--only iron_door] [--rotation 90] [--survival [--bots 4]] [--run]
 
 The live check leaves what it built standing. With `--survival` the bot has iron tools and scaffolding, and a chest with the device's blocks. With `--run`
 it then runs each device by its name.

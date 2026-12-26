@@ -312,6 +312,7 @@ class BlockTableTest {
         assertTrue(T.foothold("minecraft:cobblestone"));
         assertTrue(T.foothold("minecraft:stone"));
         assertFalse(T.foothold("minecraft:chest"));
+        assertFalse(T.foothold("minecraft:obsidian"));
         assertFalse(T.foothold("minecraft:furnace"));
         assertFalse(T.foothold("minecraft:tnt"));
         assertFalse(T.foothold("minecraft:diamond_block"));

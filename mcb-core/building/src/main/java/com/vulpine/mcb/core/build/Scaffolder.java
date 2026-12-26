@@ -74,9 +74,10 @@ final class Scaffolder {
 
     /**
      * True when a plan for {@code target} was registered for {@code self} (its cells claimed); {@code mine} says
-     * whether the body, with its feet in {@code feet}, could begin with that cell from where it is.
+     * whether the body, with its feet in {@code feet}, could begin with that cell from where it is. One that is
+     * {@code marooned} has no idle towers taken down for it: it would not get to them, nor to what falls.
      */
-    static boolean plan(Crew crew, String self, Cell feet, BuildTask target, Inventory inv, Predicate<Cell> mine, long tick) {
+    static boolean plan(Crew crew, String self, Cell feet, BuildTask target, Inventory inv, Predicate<Cell> mine, boolean marooned, long tick) {
         List<Cell> cells = cells(crew, target, crew.reach(), crew.board.world(), feet, c -> true, tick);
         if (!cells.isEmpty() && mine.test(cells.getFirst())) {
             boolean down = target.kind() == BuildTask.Kind.BREAK;
@@ -87,6 +88,8 @@ final class Scaffolder {
                         : ScaffoldPlans.Plan.clear(self, target.cell(), cells);
                 return register(crew, plan, tick);
             }
+            if (crew.fallen.open(tick)) return false; // some of it lies about: picked up first
+            if (!marooned && crew.scaffolding.reclaim(crew, cells.getFirst(), target.cell(), cells.size() - most(crew), tick)) return true;
             lacks(crew, cells.size());
             if (crew.phase() != Phase.SITE) crew.openings.inReach(target.cell());
         }
@@ -100,6 +103,19 @@ final class Scaffolder {
      */
     static List<Cell> cells(Crew crew, BuildTask target, WorkReach reach, WorldView world, Cell feet, Predicate<Cell> also, long tick) {
         return new Scaffolder(crew, target, reach, world, feet, also, tick).cells();
+    }
+
+    /**
+     * The shortest tower near {@code pos} that a body with its feet in {@code feet} gets up, with its top in one of
+     * {@code stands}; else the shortest column onto a floor from which it walks to one, such as the ledge something fell on.
+     */
+    static List<Cell> beside(Crew crew, Cell feet, Cell pos, Set<Cell> stands, long tick) {
+        Scaffolder s = new Scaffolder(crew, Openings.breaking(pos), crew.reach(), crew.board.world(), feet, stands::contains, tick);
+        List<Cell> tower = Towers.towerCells(pos, s.world, s.facts, s.reserved, true, true,
+            (foot, cells) -> stands.contains(foot) && s.open(cells) && s.ways.to(foot, cells) ? SOUND : 0, false);
+        if (!tower.isEmpty()) return tower;
+        List<Cell> floors = stands.stream().filter(c -> s.reach.world().standable(c)).toList();
+        return floors.isEmpty() ? List.of() : s.wayOnto(s.ways.before(floors));
     }
 
     /** {@code n} blocks of scaffolding would do, and nobody can get hold of as many. */
@@ -321,7 +337,7 @@ final class Scaffolder {
     }
 
     /** The most scaffolding any one of the bodies could have in hand. */
-    private static int most(Crew crew) {
+    static int most(Crew crew) {
         int held = crew.members().values().stream().mapToInt(b -> b.inventory().count(ScaffoldPlans.ITEM)).max().orElse(0);
         return held + crew.ledger().stored().getOrDefault(ScaffoldPlans.ITEM, 0);
     }

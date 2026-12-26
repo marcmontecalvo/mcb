@@ -34,6 +34,11 @@ never refused.
   extends horizontal bridges off scaffolding with aligned plain clicks (`redirectAim`), stacks
   pillars on scaffolding with sneaking clicks, and never sneaks while on scaffolding.
 - **Route motor:** holds sneak to go down inside a scaffolding column.
+- **Short of scaffolding** (`Reclaim`): a new tower that lacks some has idle ones taken down first, only as many as make up
+  what it lacks, the cheapest first. A bot that is shut in has none taken down for it. Two columns beside floating cells go up
+  at the same time only when there is enough for both.
+- **A block that fell on a ledge** and is needed again gets a tower beside it (`ScaffoldMoves.fetch`). Fallen scaffolding is
+  only fetched where no more of it has to be put up for that.
 - **Build job** (`mcb-core/building`, `scaffold.*`): towers and bridges are scaffolding first,
   standing towers are taken down and re-used for the next one, and the details phase ends by
   taking every scaffold down (`scaffold.Cleanup`). A checkpoint lists the scaffolds still

@@ -595,6 +595,14 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         return Double.isFinite(support) && clear(x + .5, z + .5, support, support + 1.8) ? support : Double.NaN;
     }
 
+    /**
+     * The room over the head a jump takes: its peak, 1.25 up, or for a step lower than a whole block a fifth more than the
+     * step, as between two layers of a piston door, where the way up is a honey block and the ceiling hangs under three high.
+     */
+    static double jumpRoom(double rise) {
+        return rise > .6 ? Math.min(1.2, rise + .2) : 1.2;
+    }
+
     @Override public boolean safe(RouteMotor.Pose pose, RouteMotor.Point target, double originY,
                                   double distance, boolean jumping, int maxDrop) {
         return sweep(pose, target, originY, distance, jumping, maxDrop, false);
@@ -679,7 +687,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
             if (supported == 0 || supported < required) return false;
             double bottom = Math.max(pose.y(), topSupport);
             // Jump room is measured from the take-off (RoutePlanner.stepClear).
-            if (!clear(x, z, bottom, jumping ? Math.max(bottom + 1.8, originY + 3.0) : bottom + 1.8, leaving)) return false;
+            if (!clear(x, z, bottom, jumping ? Math.max(bottom + 1.8, originY + 1.8 + jumpRoom(target.y() - originY)) : bottom + 1.8, leaving)) return false;
         }
         return true;
     }

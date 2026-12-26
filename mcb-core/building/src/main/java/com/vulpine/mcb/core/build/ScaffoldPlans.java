@@ -41,7 +41,9 @@ final class ScaffoldPlans {
         /** Power for a moment beside a finished machine ({@link PulseWork}). */
         PULSE,
         /** A stand to clear an overhead site cell that no ground stand reaches; it is kept until that cell is gone. */
-        CLEAR
+        CLEAR,
+        /** A stand to pick up what lies out of reach and the build is short of; it is kept until that is gone. */
+        PICK
     }
 
     /** @param filling the target is a container that stands already: the stand is for its items (REACH) */
@@ -81,6 +83,7 @@ final class ScaffoldPlans {
         private boolean done(Crew crew) {
             return switch (kind) {
                 case OUT, PULSE -> false;
+                case PICK -> !crew.fallen.liesIn(target);
                 case DOWN -> !crew.board.scaffolds().containsKey(target);
                 case CLEAR -> {
                     if (crew.phase() != Phase.SITE) yield true;
@@ -123,6 +126,8 @@ final class ScaffoldPlans {
     private final List<Plan> props = new ArrayList<>();
     /** The stands to take scaffolds down from, until those are gone. */
     private final List<Plan> standing = new ArrayList<>();
+    /** Idle towers on their way down for the scaffolding a new one lacks. */
+    private final Reclaim reclaim = new Reclaim();
     private long version;
 
     Plan of(String owner) {
@@ -149,9 +154,14 @@ final class ScaffoldPlans {
         return ways.contains(c);
     }
 
-    /** Some plan is live. */
+    /** Idle towers are coming down: until their scaffolding is back, no new one is planned. */
+    boolean reclaiming() {
+        return reclaim.live();
+    }
+
+    /** Some plan is live, or towers are coming down for one. */
     boolean any() {
-        return !byOwner.isEmpty();
+        return !byOwner.isEmpty() || reclaim.live();
     }
 
     /** Some plan is live that the build itself waits for. */
@@ -161,7 +171,7 @@ final class ScaffoldPlans {
 
     /** As {@link #building()}, of the plans for these targets (and the columns out: those go before everything). */
     boolean building(Predicate<Cell> targets) {
-        return byOwner.values().stream().anyMatch(p -> p.out() || p.kind() != Kind.DOWN && targets.test(p.target()));
+        return reclaim.live() || byOwner.values().stream().anyMatch(p -> p.out() || p.kind() != Kind.DOWN && targets.test(p.target()));
     }
 
     /**
@@ -185,6 +195,14 @@ final class ScaffoldPlans {
         for (Plan p : byOwner.values()) if (p.kind() == Kind.DOWN) out.remove(p.target());
         for (Plan p : standing) if (p.kind() == Kind.DOWN) out.remove(p.target()); // a REACH target is the house's
         return out;
+    }
+
+    /** Idle towers come down for the {@code n} blocks a tower from {@code base} for {@code target} lacks; false when they do not make that up. */
+    boolean reclaim(Crew crew, Cell base, Cell target, int n, long tick) {
+        boolean before = reclaim.live();
+        if (!reclaim.begin(crew, base, target, n, tick)) return false;
+        if (!before) version++;
+        return true;
     }
 
     /** {@code self} can put up nothing that serves this target, as things are (another may hold the scaffolding for it). */
@@ -241,7 +259,13 @@ final class ScaffoldPlans {
         lastTower.put(target, copy);
     }
 
-    /** True when this exact cell sequence was already built and finished for {@code target}. */
+    /** Nobody gets to a cell of the plan: it is not made for its target again until something near that changes. */
+    void failed(Plan p) {
+        tried.computeIfAbsent(p.target(), k -> new HashSet<>()).add(List.copyOf(p.cells()));
+        version++;
+    }
+
+    /** True when this exact cell sequence was already built and finished for {@code target}, or could not be. */
     boolean tried(Cell target, List<Cell> cells) {
         return tried.getOrDefault(target, Set.of()).contains(cells);
     }
@@ -316,7 +340,7 @@ final class ScaffoldPlans {
     void abandon(ClaimTable claims) {
         List<Plan> dropped = new ArrayList<>();
         byOwner.values().removeIf(p -> {
-            if (p.kind() != Kind.REACH && p.kind() != Kind.PROP && p.kind() != Kind.PULSE) return false;
+            if (p.kind() != Kind.REACH && p.kind() != Kind.PROP && p.kind() != Kind.PULSE && p.kind() != Kind.PICK) return false;
             dropped.add(p);
             return true;
         });
@@ -363,7 +387,7 @@ final class ScaffoldPlans {
     List<BuildTask> tasks(Crew crew, long tick) {
         List<BuildTask> out = new ArrayList<>();
         for (Plan p : List.copyOf(byOwner.values())) {
-            boolean givenUp = crew.abandoned() && (p.kind() == Kind.REACH || p.kind() == Kind.PROP || p.kind() == Kind.PULSE);
+            boolean givenUp = crew.abandoned() && (p.kind() == Kind.REACH || p.kind() == Kind.PROP || p.kind() == Kind.PULSE || p.kind() == Kind.PICK);
             if (!crew.members().containsKey(p.owner()) || p.done(crew) || givenUp) {
                 drop(p.owner());
                 continue;
@@ -384,17 +408,22 @@ final class ScaffoldPlans {
                 crew.deferrals.release(p.target());
                 drop(p.owner());
                 if (p.kind() == Kind.PROP) props.add(p);
-                if (p.kind() == Kind.DOWN || p.kind() == Kind.REACH || p.kind() == Kind.CLEAR) standing.add(p);
+                if (p.kind() == Kind.PICK) crew.fallen.served(p.target());
+                if (p.kind() == Kind.DOWN || p.kind() == Kind.REACH || p.kind() == Kind.CLEAR || p.kind() == Kind.PICK) standing.add(p);
                 continue;
             }
             if (blocked) {
                 drop(p.owner());
+                if (p.kind() == Kind.PROP) failed(p); // the same again would go the same way
                 crew.deferrals.noStance(p.target(), tick);
                 continue;
             }
             out.add(task(crew, p, next));
         }
         out.addAll(takenBack(crew));
+        boolean live = reclaim.live();
+        out.addAll(reclaim.tasks(crew, live ? crew.heldScaffolds(tick) : Set.of(), tick));
+        if (live && !reclaim.live()) version++;
         return out;
     }
 

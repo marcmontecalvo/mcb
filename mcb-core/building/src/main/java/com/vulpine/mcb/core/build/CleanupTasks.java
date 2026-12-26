@@ -67,7 +67,7 @@ final class CleanupTasks {
     }
 
     /** Connected groups of scaffolding (six neighbours). */
-    private static List<Set<Cell>> components(Set<Cell> cells) {
+    static List<Set<Cell>> components(Set<Cell> cells) {
         List<Set<Cell>> out = new ArrayList<>();
         Set<Cell> seen = new HashSet<>();
         for (Cell start : cells) {

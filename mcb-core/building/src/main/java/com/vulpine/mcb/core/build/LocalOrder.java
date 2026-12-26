@@ -108,10 +108,16 @@ final class LocalOrder {
      * when it is leaving for {@code stand}: where it stands now does not block a cell once it has gone (null: it stays).
      */
     static boolean standOk(Crew crew, Crew.Work work, BuildTask t, Cell stand, String mover) {
+        boolean places = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.SCAFFOLD;
+        return !(places && crew.bodyIn(t.cell(), mover)) && standFits(crew, t, stand) && layerOk(work, t);
+    }
+
+    /** The task leaves a body in {@code stand} where it is, and a way off: whoever it is, and whatever others do. */
+    static boolean standFits(Crew crew, BuildTask t, Cell stand) {
         Cell c = t.cell();
         switch (t.kind()) {
             case PLACE, SCAFFOLD -> {
-                if (c.equals(stand) || c.equals(stand.offset(0, 1, 0)) || crew.bodyIn(c, mover)) return false;
+                if (c.equals(stand) || c.equals(stand.offset(0, 1, 0))) return false;
                 // never close the last way off the body's own spot (Python's would_trap)
                 if (Exits.traps(crew.board.world(), stand, c)) return false;
             }
@@ -124,7 +130,7 @@ final class LocalOrder {
             }
             case FILL -> { }
         }
-        return layerOk(work, t);
+        return true;
     }
 
     /** Above the zone's layer only with nothing pending below in its column (Python's layer rule). */

@@ -43,7 +43,7 @@ public interface TaskSource {
             Cleanup.actions(board.template(), board.world(), board.scaffolds().keySet()));
     }
 
-    private static boolean temporary(BuildTask t) {
+    static boolean temporary(BuildTask t) {
         return t.kind() == BuildTask.Kind.SCAFFOLD && !t.permanent();
     }
 

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build.rules;
 
 import com.vulpine.mcb.core.item.BlockFacts;
+import com.vulpine.mcb.core.reach.ClickRules;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
@@ -27,6 +28,7 @@ public final class Gate {
         }
         boolean touchesSolid = false;
         for (String s : around) touchesSolid |= holds(state, s, facts);
+        touchesSolid |= ClickRules.isDust(around[5]);
         if (!touchesSolid) return GateReason.FLOATING;
 
         BlockState target = States.parse(state);

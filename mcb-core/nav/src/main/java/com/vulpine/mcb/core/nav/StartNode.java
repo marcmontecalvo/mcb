@@ -64,6 +64,9 @@ final class StartNode {
         // A sliver of a neighbouring stair's low step whose high half fills that column.
         Optional<Node> stair = nearest(pose, g, touched, 0.5);
         if (stair.isPresent()) return stair.get();
+        // On the rim of a hopper, with the bowl under the centre: its floor is the stance, a step down.
+        Node bowl = new Node(cx, h - HOPPER_RIM, cz);
+        if (h == Math.floor(h) && standable(g, bowl)) return bowl;
         // On a hanging scaffold's bottom plate (2/16 up) the body rests at no floor of any column; the
         // planner stands it in the scaffold's own cell, at the cell's integer height.
         if (h - Math.floor(h) == PLATE) {
@@ -75,6 +78,9 @@ final class StartNode {
         }
         return centre;
     }
+
+    /** The floor of a hopper is 5/16 under its rim. */
+    private static final double HOPPER_RIM = 5.0 / 16;
 
     /** A scaffold's bottom plate is 2/16 above its cell. */
     private static final double PLATE = 2.0 / 16;
