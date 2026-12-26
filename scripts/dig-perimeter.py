@@ -324,64 +324,72 @@ class Dig:
                 best = max(best, int(said.rpartition(" ")[2]) if "Count" in said else 0)
         return best
 
-    def wet_lanes(self) -> list[tuple[int, int, int]]:
-        """Where wipers can get at water or lava: layer, first row, and how far they have to go. All can fly at once."""
-        wide = eater.WIDE
+    def wet_lanes(self) -> list[tuple[int, int, int, int]]:
+        """Where wipers can take the top off some water or lava: layer, first row, rows, and how far they have to go.
+
+        All fly at once, side by side: what is left of a layer would fill the rest up again. A lake goes from the top.
+        """
         box = self.world(FLOOR, self.top[4] + 4, more=1)
         stands = {at: row.translate(STANDS) for at, row in box.rows.items()}
-        self.wet = sum(
-            row.count(SOURCE) + row.count(LAVA)
-            for (y, _), row in box.rows.items()
-            if y > LAKES
-        )
-        out = []
-        for y in range(box.high - 3, LAKES, -1):
-            for z in [*range(self.north, self.south - wide, wide), self.south - wide]:
-                rows = [box.rows[y, w] for w in range(z, z + wide)]
-                if not any(SOURCE in row or LAVA in row for row in rows):
+        still = bytes(int(k in (SOURCE, LAVA)) for k in range(256))
+        lakes = {
+            at: int.from_bytes(row.translate(still), "big")
+            for at, row in box.rows.items()
+        }
+        self.wet = sum(n.bit_count() for (y, _), n in lakes.items() if y > LAKES)
+        long, out = box.x1 - box.x0, []
+        for first, wide in eater.shares(self.a.wide):
+            z, taken = self.north + first, FLOOR + 1000
+            for y in range(box.high - 3, LAKES, -1):
+                top = 0
+                for w in range(z, z + wide):
+                    top |= lakes[y, w] & ~lakes[y + 1, w]
+                if not top or taken - y < 3:
                     continue
                 # the slime over the bar holds on to what is beside it and over it
                 near = [(y, w) for w in range(z, z + wide)]
                 near += [(y + 1, w) for w in range(z - 1, z + wide + 1)]
                 near += [(y + 2, w) for w in range(z, z + wide)]
                 stops = [at for n in near if (at := stands[n].find(1, NICHE)) >= 0]
-                end = min(stops, default=box.x1 - box.x0 + 1) - 3
-                last = (
-                    max(
-                        max(row.rfind(SOURCE, 0, end), row.rfind(LAVA, 0, end))
-                        for row in rows
-                    )
-                    if end > 0
-                    else -1
-                )
-                if last >= 0 and all(
-                    abs(z - oz) >= wide or abs(y - oy) >= 3 for oy, oz, _ in out
-                ):
-                    out.append((y, z, last))
+                end = min(stops, default=long + 1) - 3
+                last = top.to_bytes(long, "big").rfind(1, 0, max(end, 0))
+                if last >= 0:
+                    out.append((y, z, wide, last))
+                    taken = y
         return out
 
     def wipe(self) -> int:
-        """Sends out wipers until there is no more water or lava that they can get at, and says how many."""
+        """Sends out wipers as long as the water and lava get less, and says how many."""
         sent, before = 0, None
         while lanes := self.wet_lanes():
             if before is not None and self.wet > before - 20:
                 break  # they do not get at the rest, or it comes back
             before = self.wet
-            room = []
-            for y, z, _ in lanes:
-                for x in (self.west, self.east - 4):
-                    to = x + NICHE - 1 if x == self.west else self.east - 1
-                    room.append(
-                        f"fill {x} {y} {z} {to} {y + 2} {z + eater.WIDE - 1} minecraft:air"
-                    )
-            eater.play(self.rcon, room=room)
-            eater.wipe(self.rcon, self.west + 5, [(y, z) for y, z, _ in lanes])
+
+            def strip(x: int, to: int, lanes=lanes) -> list[str]:
+                return [
+                    f"fill {x} {y} {z} {to} {y + 2} {z + wide - 1} minecraft:air"
+                    for y, z, wide, _ in lanes
+                ]
+
+            eater.play(self.rcon, room=strip(self.west, self.west + NICHE - 1))
+            eater.wipe(self.rcon, self.west + 5, [one[:3] for one in lanes])
             self.fly((max(last for *_, last in lanes) + 14) * 10)
+            far = [
+                f
+                for f, one in zip(
+                    strip(self.east - 5, self.east - 1), lanes, strict=True
+                )
+                if one[3] > self.a.long - 12
+            ]
+            if far:  # they stop short of the wall
+                eater.play(self.rcon, room=far)
             path = [
-                (self.west - 1, y, z, self.east, y + 1, z + eater.WIDE - 1)
-                for y, z, _ in lanes
+                (self.west - 1, y, z, self.east, y + 1, z + wide - 1)
+                for y, z, wide, _ in lanes
             ]
             eater.clear(self.rcon, *path)
+            self.fly(100)  # for what still runs to run off
             self.rcon("save-all flush")
             sent += len(lanes)
         self.wiped += sent

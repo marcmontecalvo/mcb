@@ -53,7 +53,8 @@ def station(outward: str) -> dict[tuple, str]:
     """The seven observers a lane turns round at, as (blocks outward from the machine's observer, up, to the rail's side).
 
     The first looks down on where the rail arrives. They stand one over the other, so that a lane needs no more room
-    than the machine itself, and all of it stays inside the outline of the hole.
+    than the machine itself, and all of it stays inside the outline of the hole. A section that has lost its TNT
+    could push one more block, so the last observer has one behind it that no piston moves.
     """
     side = "south" if outward == "east" else "north"  # from the rail to the observer
     return {
@@ -64,6 +65,7 @@ def station(outward: str) -> dict[tuple, str]:
         (1, 2, 0): observer("up"),
         (1, 1, 0): observer("up"),
         (1, 0, 0): observer("up"),
+        (2, 0, 0): "minecraft:crying_obsidian",
     }
 
 
@@ -83,8 +85,14 @@ def lane(length: int) -> tuple[dict[tuple, str], list[tuple], tuple]:
     return blocks, carts, (x - 2, 0, 0)
 
 
-def wiper() -> dict[tuple, str]:
-    """Eight blocks wide: a bar of stone that the pistons take through the water, which has to give way."""
+WIDE = 8  # the widest a wiper gets
+
+
+def wiper(wide: int = WIDE) -> dict[tuple, str]:
+    """A bar of stone, two to eight blocks wide, that pistons take through the water, which has to give way.
+
+    The engine is at z 0 and 1; the bar goes from ``(1 - (wide + 1) // 2)`` on.
+    """
     blocks = {
         (0, 1, 0): observer("west"),
         (1, 1, 0): "minecraft:sticky_piston[extended=false,facing=east]",
@@ -93,14 +101,21 @@ def wiper() -> dict[tuple, str]:
         (2, 1, 1): "minecraft:sticky_piston[extended=false,facing=west]",
         (3, 1, 1): observer("east"),
     }
-    for z in range(-3, 5):
+    first = 1 - (wide + 1) // 2
+    for z in range(first, first + wide):
         x = 2 if z < 1 else 1
         blocks[(x, 0, z)] = STONE
         blocks[(x, 1, z)] = SLIME
     return blocks
 
 
-WIDE = 8  # of a wiper
+def shares(wide: int) -> list[tuple[int, int]]:
+    """Splits so many rows among wipers side by side, with none left over: first row and width of each."""
+    lanes = -(-wide // WIDE)
+    edges = [wide * i // lanes for i in range(lanes + 1)]
+    return [(a, b - a) for a, b in zip(edges, edges[1:], strict=False)]
+
+
 _calls = itertools.count(int(time.time()))
 
 
@@ -154,12 +169,12 @@ def put_up(rcon: Rcon, x0: int, y0: int, z0: int, length: int, lanes: int) -> No
     play(rcon, build=build, start=start, close=close)
 
 
-def wipe(rcon: Rcon, x0: int, lanes: list[tuple[int, int]]) -> None:
-    """Sends wipers from five blocks west of ``x0``, each along a layer (y) and the eight rows from z on."""
+def wipe(rcon: Rcon, x0: int, lanes: list[tuple[int, int, int]]) -> None:
+    """Sends wipers from five blocks west of ``x0``, each along a layer (y) and so many rows from z on: (y, z, rows)."""
     build, start = [], []
-    for y0, z0 in lanes:
-        ox, oz = x0 - 5, z0 + 3
-        for (x, y, z), state in wiper().items():
+    for y0, z0, wide in lanes:
+        ox, oz = x0 - 5, z0 + (wide + 1) // 2 - 1
+        for (x, y, z), state in wiper(wide).items():
             build.append(f"setblock {ox + x} {y0 + y} {oz + z} {state} strict")
         build.append(f"setblock {ox - 1} {y0 + 1} {oz} {STONE} strict")
         start.append(f"setblock {ox - 1} {y0 + 1} {oz} minecraft:air")
@@ -207,7 +222,7 @@ def main() -> None:
         )
         clear(Rcon(), box)
     elif a.wiper:
-        wipe(Rcon(), a.x, [(a.height, a.z + i * WIDE) for i in range(a.lanes)])
+        wipe(Rcon(), a.x, [(a.height, a.z + i * WIDE, WIDE) for i in range(a.lanes)])
     else:
         put_up(Rcon(), a.x, a.height, a.z, a.length, a.lanes)
 

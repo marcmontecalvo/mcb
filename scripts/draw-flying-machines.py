@@ -41,27 +41,26 @@ def eaters(length: int, lanes: int) -> dict:
     return out
 
 
-def wipers(length: int, lanes: int) -> dict:
-    """A pond one deep, with stone under it and round it, and wipers beside it."""
+def wipers(length: int, wide: int) -> dict:
+    """A pond two deep in stone, and wipers beside it that take its upper layer."""
     out = {"blocks": {}, "carts": [], "then": []}
-    wide = lanes * eater.WIDE
     for x in range(1, length + 13):
         for z in range(wide + 2):
             out["blocks"][key(x, 0, z)] = "minecraft:stone"
-            if x < 7:
+            if not 7 <= x < length + 7:
                 continue
-            pond = x < length + 7 and 0 < z <= wide
-            out["blocks"][key(x, 1, z)] = (
-                "minecraft:water"
-                if pond
-                else "minecraft:stone"
-                if x < length + 7
-                else AIR
-            )
-    for i in range(lanes):
-        for (x, y, z), state in eater.wiper().items():
-            out["blocks"][key(2 + x, 1 + y, 4 + z + i * eater.WIDE)] = state
-        at = key(1, 2, 4 + i * eater.WIDE)
+            for y in (1, 2):
+                pond = x > 7 and 0 < z <= wide and (y == 2 or x < length + 6)
+                out["blocks"][key(x, y, z)] = (
+                    "minecraft:water" if pond else "minecraft:stone"
+                )
+    for z in range(1, wide + 1):
+        out["blocks"][key(7, 2, z)] = AIR  # the wipers come in here
+    for first, rows in eater.shares(wide):
+        middle = first + (rows + 1) // 2
+        for (x, y, z), state in eater.wiper(rows).items():
+            out["blocks"][key(2 + x, 2 + y, middle + z)] = state
+        at = key(1, 3, middle)
         out["blocks"][at] = STONE
         out["then"].append([5, at, AIR])
     return out
@@ -69,6 +68,9 @@ def wipers(length: int, lanes: int) -> dict:
 
 if __name__ == "__main__":
     MACHINES.mkdir(parents=True, exist_ok=True)
-    for name, machine in (("world_eater", eaters(24, 3)), ("wiper", wipers(30, 3))):
+    whole, bare = eaters(24, 3), eaters(24, 3)
+    bare["blocks"] = {k: v for k, v in bare["blocks"].items() if v != "minecraft:tnt"}
+    machines = {"world_eater": whole, "without_tnt": bare, "wiper": wipers(30, 25)}
+    for name, machine in machines.items():
         (MACHINES / f"{name}.json").write_text(json.dumps(machine, indent=0) + "\n")
         print(name, len(machine["blocks"]), "blocks")

@@ -15,7 +15,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.vehicle.minecart.Minecart;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 
 /** The machines that dig a perimeter (docs/REDSTONE.md, "The world eater"), as {@code scripts/draw-flying-machines.py} writes them down. */
@@ -44,7 +43,17 @@ public final class FlyingMachines {
     /** There and back twice: every lane keeps its TNT and drops nearly one for every block it flies. */
     @GameTest(structure = "mcb-gametest:yard", maxTicks = 1_400)
     public void worldEater(GameTestHelper game) {
-        laid(game, "world_eater");
+        thereAndBack(game, "world_eater", LANES * 4 * (LENGTH - 3));
+    }
+
+    /** Water that runs past a lane sets its TNT off. It must still turn round then, and not push the turning place away. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = 1_400)
+    public void withoutTnt(GameTestHelper game) {
+        thereAndBack(game, "without_tnt", 0);
+    }
+
+    private static void thereAndBack(GameTestHelper game, String name, int least) {
+        laid(game, name);
         Set<Integer> dropped = new HashSet<>(), turned = new HashSet<>();
         game.onEachTick(() -> {
             for (PrimedTnt tnt : game.getLevel().getEntitiesOfClass(PrimedTnt.class, all(game))) {
@@ -60,7 +69,6 @@ public final class FlyingMachines {
         });
         game.runAfterDelay(4 * WAY + 200, () -> {
             var carts = game.getLevel().getEntitiesOfClass(Minecart.class, all(game));
-            int least = LANES * 4 * (LENGTH - 3);
             carts.forEach(cart -> cart.discard());
             game.assertTrue(carts.size() == 2 * LANES, "there are " + carts.size() + " minecarts");
             game.assertTrue(turned.size() == 4 * LANES, "not every section came to both ends: " + turned.size());
@@ -69,16 +77,15 @@ public final class FlyingMachines {
         });
     }
 
-    /** One way over a pond: no water is left behind them. */
-    @GameTest(structure = "mcb-gametest:yard", maxTicks = 600)
+    /** One way over a pond two deep and 25 wide: its upper layer is gone, and does not come back from the lower one. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = 800)
     public void wiper(GameTestHelper game) {
         laid(game, "wiper");
-        game.runAfterDelay(460, () -> {
-            List<BlockPos> wet = IntStream.range(7, 36).boxed()
-                .flatMap(x -> IntStream.range(0, 26).mapToObj(z -> new BlockPos(x, 1, z)))
-                .filter(p -> !game.getBlockState(p).getFluidState().isEmpty()).toList();
-            game.assertTrue(game.getBlockState(new BlockPos(7, 0, 5)).is(Blocks.STONE), "the ground is gone");
+        game.runAfterDelay(600, () -> {
+            List<BlockPos> upper = IntStream.range(8, 36).boxed().flatMap(x -> IntStream.rangeClosed(1, 25).mapToObj(z -> new BlockPos(x, 2, z))).toList();
+            List<BlockPos> wet = upper.stream().filter(p -> !game.getBlockState(p).getFluidState().isEmpty()).toList();
             game.assertTrue(wet.isEmpty(), "water is left at " + wet);
+            game.assertTrue(upper.stream().allMatch(p -> game.getBlockState(p.below()).getFluidState().isSource()), "the lower layer is not whole");
             game.succeed();
         });
     }
