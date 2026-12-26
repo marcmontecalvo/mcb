@@ -170,7 +170,7 @@ engine with a bar of stone eight blocks wide, which the water has to give way to
   over a lake from its top layer down, come from the west and from the east by turns, and narrower ones go round a rock. Their stone to start from stands inside the line: in it, water sets them off twice.
 - **Small pools**, up to 100 springs, get stones by command. In a lake stones only stop the wipers.
 - **An ordinary world** (December 26, instance `eaterwet`, 98 by 98 from 336 200, `20261226T170913393767Z` and the runs after it): half of a lake 17 deep, 158,000 springs, and the buried pools under it. All of its water is gone, and of 953,000
-  blocks 9,600 are left, most in the bedrock layers. The lake outside stands right behind the line of falling water, and the wall lost 5 of 43,000 blocks. It took some 2,300 wipers, 915 stones and more than 800,000 ticks, eleven hours
+  blocks 9,600 are left, most in the bedrock layers. The lake outside stands right behind the line of falling water, and of the 43,000 blocks of wall behind it the last three runs, the only ones that counted, lost 5. It took some 2,300 wipers, 915 stones and more than 800,000 ticks, eleven hours
   at the normal speed and about an hour here. Wet ground is slow: the TNT gets half a layer a pass where dry ground gives four or five. A big hole in a wet world was not tried.
 - Running water inside the hole is taken away by command after each pass (`mend`), and that helps a good deal. In the 500 by 500 hole that command still took springs along with it, some hundred at the most.
 - A snowy biome does not help: water with water on all four sides does not freeze.
