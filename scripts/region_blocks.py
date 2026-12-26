@@ -29,6 +29,8 @@ _NAMED = {
     "crying_obsidian": OBSIDIAN,
     "bedrock": BEDROCK,
     "ice": ICE,
+    "packed_ice": ICE,
+    "blue_ice": ICE,
     "seagrass": SOURCE,
     "tall_seagrass": SOURCE,
     "kelp": SOURCE,

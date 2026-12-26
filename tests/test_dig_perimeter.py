@@ -70,3 +70,27 @@ def test_a_pool_that_costs_more_than_it_has_is_left(digger):
 def test_a_wiper_takes_more_springs_than_it_costs_blocks(digger):
     for *_, wide, far, dig, dam in lanes(digger, 10, 18):
         assert len(dig) + len(dam) < far * wide
+
+
+def test_springs_that_touch_are_one_pool(digger):
+    rows = {(y, z): bytearray(8) for y in (0, 1) for z in range(4)}
+    for y, z, x in ((0, 0, 1), (0, 0, 2), (0, 1, 2), (1, 1, 2), (0, 3, 2), (1, 0, 6)):
+        rows[y, z][x] = digger.SOURCE
+    sizes = sorted(sum(b - a for _, a, b in pool) for pool in digger.pools(rows))
+    assert sizes == [1, 1, 4]
+
+
+def test_a_spring_runs_when_something_beside_it_flows(digger):
+    rows = {(y, z): bytearray(6) for y in (0, 1) for z in range(3)}
+    rows[1, 1][2] = digger.SOURCE
+    assert not digger.Dig.runs(rows, (1, 1), 2, 3)
+    rows[0, 1][2] = digger.FLOWING
+    assert digger.Dig.runs(rows, (1, 1), 2, 3)
+
+
+def test_what_is_left_of_a_layer_is_scooped_though_a_lake_lies_in_the_same_row(digger):
+    row, over = bytearray(60), bytearray(60)
+    for x in (1, 2, 3, 57, 59, *range(10, 40)):
+        row[x] = digger.SOURCE
+    over[57] = digger.SOURCE
+    assert digger.leftovers(bytes(row), bytes(over)) == [1, 2, 3, 59]

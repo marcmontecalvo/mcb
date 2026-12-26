@@ -23,7 +23,7 @@ from pathlib import Path
 
 from live_common import results_folder
 from rcon import Rcon
-from region_blocks import AIR, BEDROCK, FLOWING, LAVA, PLANT, SOURCE, Box
+from region_blocks import AIR, BEDROCK, FLOWING, ICE, LAVA, PLANT, SOURCE, Box
 
 from mclab.paths import SERVER
 
@@ -32,6 +32,7 @@ RIM = 12  # so near the walls the machines have room made for them at every deck
 EDGE = 3  # the outermost blocks, which the TNT does not all reach
 FLOOR = -59  # over it there is no bedrock
 LAKES = -55  # and from here down the caves are full of lava
+FEW = 12  # springs in a line that a player would scoop out
 SMALL = 100  # springs that a player would plug by hand
 STANDS = bytes(int(k not in (AIR, SOURCE, FLOWING, LAVA)) for k in range(256))
 
@@ -42,11 +43,58 @@ eater = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(eater)
 
 
+def leftovers(row: bytes, over: bytes) -> list[int]:
+    """Springs with no spring over them that lie at most ``FEW`` in a line. What more there is waits for a wiper."""
+    still = (SOURCE, LAVA)
+    out, line = [], []
+    for x, k in enumerate(row):
+        if k in still:
+            line.append(x)
+            continue
+        if 0 < len(line) <= FEW:
+            out += line
+        line = []
+    if len(line) <= FEW:
+        out += line
+    return [x for x in out if over[x] not in still]
+
+
+def pools(rows: dict[tuple[int, int], bytes]) -> list[list[tuple]]:
+    """Springs over the lava caves that touch each other, as rows ``((y, z), from, to)``: a sea has millions of springs."""
+    still = bytes(int(k in (SOURCE, LAVA)) for k in range(256))
+    found, root = {}, {}
+
+    def top(run: tuple) -> tuple:
+        while root[run] != run:
+            root[run] = run = root[root[run]]
+        return run
+
+    for at in sorted(rows):
+        if at[0] <= LAKES:
+            continue
+        row, here, b = rows[at].translate(still), [], 0
+        while (a := row.find(1, b)) >= 0:
+            b = row.find(0, a)
+            b = len(row) if b < 0 else b
+            run = (at, a, b)
+            root[run] = run
+            here.append(run)
+            for near in ((at[0] - 1, at[1]), (at[0], at[1] - 1)):
+                for other in found.get(near, ()):
+                    if other[1] < b and a < other[2]:
+                        root[top(other)] = top(run)
+        found[at] = here
+    out = {}
+    for run in root:
+        out.setdefault(top(run), []).append(run)
+    return list(out.values())
+
+
 class Dig:
     def __init__(self, a):
         self.a, self.rcon = a, Rcon()
         # over the limit a fill does nothing at all, and nobody is told
-        self.rcon("gamerule max_block_modifications 1000000")
+        self.rcon("gamerule max_block_modifications 4000000")
         self.west, self.east, self.north, self.south = (
             a.x,
             a.x + a.long,
@@ -69,7 +117,7 @@ class Dig:
         )
         self.cleared = self.plugged = self.lost = 0
         self.wet = self.mended = self.scooped = self.dug = self.flying = 0
-        self.niches = self.dams = 0
+        self.niches = self.dams = self.ice = 0
         self.folder = results_folder()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.log = (self.folder / "dig.jsonl").open("a")
@@ -139,7 +187,12 @@ class Dig:
         out = []
         for (y, z), row in ring.rows.items():
             z_far = max(self.north - z, z - self.south + 1)
-            for x, k in enumerate(row):
+            # inside the hole there is nothing to mend, and it is most of the box
+            rim = range(len(row))
+            if z_far < 1:
+                rim = (*rim[:near], *rim[-near:])
+            for x in rim:
+                k = row[x]
                 if not STANDS[k] and k != LAVA:
                     continue
                 far = max(z_far, near - x, x - near - self.a.long + 1)
@@ -266,45 +319,38 @@ class Dig:
         if self.a.no_plug:
             return 0
         box = self.world(FLOOR - 1, 128, 48 if self.a.no_moat else 0)
-        left = {
-            (x, y, z)
-            for (y, z), row in box.rows.items()
-            if y > LAKES and (SOURCE in row or LAVA in row)
-            for x, k in enumerate(row)
-            if k in (SOURCE, LAVA)
-        }
         out = []
-        while left:
-            pool, runs = [left.pop()], False
-            for x, y, z in pool:  # it grows as its neighbours are found
-                for dx, dy, dz in (
-                    (1, 0, 0),
-                    (-1, 0, 0),
-                    (0, 0, 1),
-                    (0, 0, -1),
-                    (0, 1, 0),
-                    (0, -1, 0),
-                ):
-                    beside = (x + dx, y + dy, z + dz)
-                    if beside in left:
-                        left.remove(beside)
-                        pool.append(beside)
-                    row = box.rows.get(beside[1:])
-                    runs = runs or bool(
-                        row and 0 <= x + dx < len(row) and row[x + dx] == FLOWING
-                    )
-            if runs and len(pool) <= SMALL:
+        for pool in pools(box.rows):
+            if sum(b - a for _, a, b in pool) > SMALL:
+                continue
+            if any(self.runs(box.rows, *run) for run in pool):
                 out += [
-                    f"setblock {box.x0 + x} {y} {z} {eater.STONE}" for x, y, z in pool
+                    f"setblock {box.x0 + x} {y} {z} {eater.STONE}"
+                    for (y, z), a, b in pool
+                    for x in range(a, b)
                 ]
         if out:
             eater.play(self.rcon, plug=out)
         self.plugged += len(out)
         return len(out)
 
+    @staticmethod
+    def runs(rows: dict, at: tuple[int, int], a: int, b: int) -> bool:
+        """Whether water or lava runs off somewhere from a row of springs."""
+        y, z = at
+        beside = [(y, z - 1), (y, z + 1), (y - 1, z), (y + 1, z)]
+        return FLOWING in rows[at][max(a - 1, 0) : b + 1] or any(
+            FLOWING in rows[n][a:b] for n in beside if n in rows
+        )
+
     def lowest(self) -> int:
-        """How low a deck can fly: far enough over the ground from what goes off there, where little is left hanging."""
+        """How low a deck can fly: far enough over the ground from what goes off there, where little is left hanging.
+
+        Over hills it flies higher, as long as its TNT still gets down to the lower half of the ground.
+        """
         least = max(max(self.inner[0], FLOOR) + CLEARANCE, self.inner[1] + 10)
+        hills = min(self.inner[1] + CLEARANCE, self.top[1] + FALL - 8)
+        least = max(least, hills)
         if least + 12 > self.box.high:
             return least
         rows = range(self.north + RIM, self.south - RIM)
@@ -462,8 +508,29 @@ class Dig:
                     taken = y
         return lanes
 
+    def thaw(self) -> None:
+        """Takes the ice out of lakes, icebergs too: TNT in the water round them does not break them, and they stop wipers."""
+        rows = self.box.rows
+        top = max((y for (y, _), row in rows.items() if SOURCE in row), default=FLOOR)
+        ice = {at[0]: 0 for at, row in rows.items() if ICE in row and at[0] <= top}
+        for (y, _), row in rows.items():
+            if y in ice:
+                ice[y] += row.count(ICE)
+        if not ice:
+            return
+        self.ice += sum(ice.values())
+        fills = [
+            f"fill {self.west} {y} {z} {self.east - 1} {y} {min(z + 255, self.south - 1)} "
+            "minecraft:air replace #minecraft:ice"
+            for y in ice
+            for z in range(self.north, self.south, 256)
+        ]
+        eater.play(self.rcon, thaw=fills)
+        self.fly(40)
+
     def wipe(self) -> int:
         """Sends out wipers as long as the water and lava get less, and says how many."""
+        self.thaw()
         sent, before, way, idle = 0, None, 1, 0
         while True:
             lanes = self.wet_lanes(way)
@@ -488,10 +555,12 @@ class Dig:
                 (self.west, y, z, self.east - 1, y + 1, z + wide - 1)
                 for _, y, z, wide, *_ in lanes
             ]
-            eater.clear(self.rcon, *dict.fromkeys(path))
+            # time stands still from here on, or what is left spreads before it is scooped
+            self.rcon("tick freeze")
             self.scoop(
                 {(y, w) for _, y, z, wide, *_ in lanes for w in range(z, z + wide)}
             )
+            eater.clear(self.rcon, *dict.fromkeys(path))
             way = -way
             self.fly(60)  # for what still runs to run off
             self.rcon("save-all flush")
@@ -503,16 +572,11 @@ class Dig:
         """Takes the last springs out of layers that wipers went along, as a player does with a bucket."""
         self.rcon("save-all flush")
         box = self.world(FLOOR, self.top[4] + 4)
-        out = []
-        for y, z in rows:
-            row, over = box.rows[y, z], box.rows[y + 1, z]
-            left = [
-                x
-                for x, k in enumerate(row)
-                if k in (SOURCE, LAVA) and over[x] not in (SOURCE, LAVA)
-            ]
-            if len(left) <= 12:
-                out += [f"setblock {self.west + x} {y} {z} minecraft:air" for x in left]
+        out = [
+            f"setblock {self.west + x} {y} {z} minecraft:air"
+            for y, z in rows
+            for x in leftovers(box.rows[y, z], box.rows[y + 1, z])
+        ]
         if out:
             eater.play(self.rcon, scoop=out)
         self.scooped += len(out)
@@ -535,6 +599,7 @@ class Dig:
             dug_for_wipers=self.niches,
             blocks_behind_wipers=self.dams,
             loose=self.cleared,
+            ice_taken=self.ice,
             mended=self.mended,
             decks_damaged=self.lost,
             wall=len(self.standing),
@@ -565,15 +630,16 @@ class Dig:
             mended = 0 if a.no_moat else self.mend()
             layers, left = (before - self.seen["solid"]) / self.area, self.carts()
             self.tell("tnt", layers=round(layers, 2), carts=left, mended=mended)
+            wet = self.seen["flowing"] > self.area * a.wet and layers < a.slow
             if left < 2 * self.flying * 0.95:
                 self.lost += 1
                 if self.lost > a.lost:
                     return f"{self.lost} decks lost machines"
-                self.lower_deck()
-                continue
+                if not wet:
+                    self.lower_deck()
+                    continue
             deep = self.top[1] <= self.deck - FALL
             lower = self.lowest() <= self.deck - 12
-            wet = self.seen["flowing"] > self.area * a.wet and layers < a.slow
             if layers >= a.least and not (deep and lower) and not wet:
                 idle = 0
                 continue
