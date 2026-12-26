@@ -34,8 +34,10 @@ def kind(entry: dict | str) -> int:
         properties = entry.get("properties") or entry.get("Properties") or {}
         level = properties.get("level", "0")
     name = name.removeprefix("minecraft:")
+    if name in ("water", "lava") and level != "0":
+        return FLOWING
     if name == "water":
-        return SOURCE if level == "0" else FLOWING
+        return SOURCE
     return _NAMED.get(name, SOLID)
 
 
@@ -107,15 +109,16 @@ class Box:
                 total[name] += n
         return total
 
-    def tops(self, *percent: float) -> list[int]:
-        """How high the highest block of a column is: so many percent of the columns are no higher."""
+    def tops(self, *percent: float, inset: int = 0) -> list[int]:
+        """How high the highest block of a column is: so many percent of the columns are no higher. ``inset`` leaves out the edge."""
         any_block = bytes(int(k != AIR) for k in range(256))
-        width, area = self.x1 - self.x0, (self.x1 - self.x0) * (self.z1 - self.z0)
-        covered = dict.fromkeys(range(self.z0, self.z1), 0)
+        width, deep = self.x1 - self.x0 - 2 * inset, self.z1 - self.z0 - 2 * inset
+        area = width * deep
+        covered = dict.fromkeys(range(self.z0 + inset, self.z1 - inset), 0)
         higher = {}  # columns with something at y or over it
         for y in range(self.high - 1, self.low - 1, -1):
             for z in covered:
-                covered[z] |= int.from_bytes(self.rows[y, z].translate(any_block), "big")
+                covered[z] |= int.from_bytes(self.rows[y, z][inset : inset + width].translate(any_block), "big")
             higher[y] = sum(c.to_bytes(width, "big").count(1) for c in covered.values())
         out = []
         for p in percent:
