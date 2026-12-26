@@ -32,6 +32,7 @@ NICHE = 9  # so far into the hole the wipers have room made for them
 EDGE = 3  # the outermost blocks, which the TNT does not all reach
 FLOOR = -59  # over it there is no bedrock
 LAKES = -55  # and from here down the caves are full of lava
+SMALL = 100  # springs that a player would plug by hand
 STANDS = bytes(int(k not in (AIR, SOURCE, FLOWING, LAVA)) for k in range(256))
 
 spec = importlib.util.spec_from_file_location(
@@ -170,7 +171,11 @@ class Dig:
             for z in range(north, south + 1, 32):
                 for y in range(FLOOR, self.box.high, 32):
                     box = f"{west} {y} {z} {east} {y + 31} {min(z + 31, south)}"
-                    out.append(f"fill {box} minecraft:air replace minecraft:water")
+                    # the springs of a lake stay: only what runs goes
+                    out += [
+                        f"fill {box} minecraft:air replace minecraft:water[level={n}]"
+                        for n in range(1, 9)
+                    ]
         if out:
             eater.play(self.rcon, mend=out)
         self.mended += len(out)
@@ -250,26 +255,44 @@ class Dig:
         return out
 
     def plug(self) -> int:
-        """Puts a stone into every spring in the hole that runs, and without a moat into those of 48 blocks round it."""
+        """Puts a stone into every spring that runs, in the hole and without a moat 48 blocks round it, too.
+
+        A pool of more than ``SMALL`` springs is a lake and left to the wipers: stones in it would only stop them.
+        """
         if self.a.no_plug:
             return 0
-        more = 48 if self.a.no_moat else 0
-        box = self.world(FLOOR - 1, 128, more)
+        box = self.world(FLOOR - 1, 128, 48 if self.a.no_moat else 0)
+        left = {
+            (x, y, z)
+            for (y, z), row in box.rows.items()
+            if y > LAKES and (SOURCE in row or LAVA in row)
+            for x, k in enumerate(row)
+            if k in (SOURCE, LAVA)
+        }
         out = []
-        for (y, z), row in box.rows.items():
-            if y <= LAKES:
-                continue
-            for liquid in (SOURCE, LAVA):
-                x = row.find(liquid)
-                while x >= 0:
-                    beside = [
-                        box.rows.get(at, b"")[x : x + 1]
-                        for at in ((y - 1, z), (y, z - 1), (y, z + 1))
-                    ]
-                    beside += [row[x - 1 : x], row[x + 1 : x + 2]]
-                    if any(k and k[0] == FLOWING for k in beside):
-                        out.append(f"setblock {box.x0 + x} {y} {z} {eater.STONE}")
-                    x = row.find(liquid, x + 1)
+        while left:
+            pool, runs = [left.pop()], False
+            for x, y, z in pool:  # it grows as its neighbours are found
+                for dx, dy, dz in (
+                    (1, 0, 0),
+                    (-1, 0, 0),
+                    (0, 0, 1),
+                    (0, 0, -1),
+                    (0, 1, 0),
+                    (0, -1, 0),
+                ):
+                    beside = (x + dx, y + dy, z + dz)
+                    if beside in left:
+                        left.remove(beside)
+                        pool.append(beside)
+                    row = box.rows.get(beside[1:])
+                    runs = runs or bool(
+                        row and 0 <= x + dx < len(row) and row[x + dx] == FLOWING
+                    )
+            if runs and len(pool) <= SMALL:
+                out += [
+                    f"setblock {box.x0 + x} {y} {z} {eater.STONE}" for x, y, z in pool
+                ]
         if out:
             eater.play(self.rcon, plug=out)
         self.plugged += len(out)
@@ -277,7 +300,7 @@ class Dig:
 
     def lowest(self) -> int:
         """How low a deck can fly: far enough over the ground from what goes off there, where little is left hanging."""
-        least = max(max(self.top[2], FLOOR) + CLEARANCE, self.top[3] + 18)
+        least = max(max(self.top[2], FLOOR) + CLEARANCE, self.top[3] + 10)
         if least + 12 > self.box.high:
             return least
         hanging = {
@@ -324,47 +347,67 @@ class Dig:
                 best = max(best, int(said.rpartition(" ")[2]) if "Count" in said else 0)
         return best
 
-    def wet_lanes(self) -> list[tuple[int, int, int, int]]:
-        """Where wipers can take the top off some water or lava: layer, first row, rows, and how far they have to go.
+    def wet_lanes(self, way: int) -> list[tuple[int, int, int, int]]:
+        """Where wipers can take the top off some water or lava: layer, first row, rows, and how far they have to go,
+        eastward or (``way`` -1) westward.
 
         All fly at once, side by side: what is left of a layer would fill the rest up again. A lake goes from the top.
         """
         box = self.world(FLOOR, self.top[4] + 4, more=1)
-        stands = {at: row.translate(STANDS) for at, row in box.rows.items()}
+        rows = {at: row[::way] for at, row in box.rows.items()}
+        stands = {at: row.translate(STANDS) for at, row in rows.items()}
         still = bytes(int(k in (SOURCE, LAVA)) for k in range(256))
         lakes = {
-            at: int.from_bytes(row.translate(still), "big")
-            for at, row in box.rows.items()
+            at: int.from_bytes(row.translate(still), "big") for at, row in rows.items()
         }
         self.wet = sum(n.bit_count() for (y, _), n in lakes.items() if y > LAKES)
         long, out = box.x1 - box.x0, []
+
+        def reach(y: int, z: int, wide: int) -> list[tuple[int, int, int, int]]:
+            """One wiper, or narrower ones side by side where a block in some of its rows would stop it."""
+            top = 0
+            for w in range(z, z + wide):
+                top |= lakes[y, w] & ~lakes[y + 1, w]
+            if not top:
+                return []
+            # the slime over the bar holds on to what is beside it and over it
+            near = [(y, w) for w in range(z, z + wide)]
+            near += [(y + 1, w) for w in range(z - 1, z + wide + 1)]
+            near += [(y + 2, w) for w in range(z, z + wide)]
+            stops = [at for n in near if (at := stands[n].find(1, NICHE)) >= 0]
+            end = max(min(stops, default=long + 1) - 3, 0)
+            wet = top.to_bytes(long, "big")
+            if wide > 3 and 0 < end < long - 2 and wet.rfind(1) >= end:
+                half = wide // 2
+                return reach(y, z, half) + reach(y, z + half, wide - half)
+            last = wet.rfind(1, 0, end)
+            return [(y, z, wide, last)] if last >= 0 else []
+
         for first, wide in eater.shares(self.a.wide):
-            z, taken = self.north + first, FLOOR + 1000
+            taken = FLOOR + 1000
             for y in range(box.high - 3, LAKES, -1):
-                top = 0
-                for w in range(z, z + wide):
-                    top |= lakes[y, w] & ~lakes[y + 1, w]
-                if not top or taken - y < 3:
-                    continue
-                # the slime over the bar holds on to what is beside it and over it
-                near = [(y, w) for w in range(z, z + wide)]
-                near += [(y + 1, w) for w in range(z - 1, z + wide + 1)]
-                near += [(y + 2, w) for w in range(z, z + wide)]
-                stops = [at for n in near if (at := stands[n].find(1, NICHE)) >= 0]
-                end = min(stops, default=long + 1) - 3
-                last = top.to_bytes(long, "big").rfind(1, 0, max(end, 0))
-                if last >= 0:
-                    out.append((y, z, wide, last))
+                if taken - y >= 3 and (some := reach(y, self.north + first, wide)):
+                    out += some
                     taken = y
         return out
 
     def wipe(self) -> int:
         """Sends out wipers as long as the water and lava get less, and says how many."""
-        sent, before = 0, None
-        while lanes := self.wet_lanes():
-            if before is not None and self.wet > before - 20:
-                break  # they do not get at the rest, or it comes back
-            before = self.wet
+        sent, before, way, idle = 0, None, 1, 0
+        while True:
+            lanes = self.wet_lanes(way)
+            if before is not None:
+                idle = 0 if self.wet < before - 20 else idle + 1
+            before = min(
+                self.wet, before or self.wet
+            )  # the least so far: some of it comes back
+            if idle > 1:
+                break  # from neither side do they get at the rest, or it comes back
+            if not lanes:
+                idle += 1
+                way = -way
+                continue
+            near, far = (self.west, self.east - 1)[::way]
 
             def strip(x: int, to: int, lanes=lanes) -> list[str]:
                 return [
@@ -372,23 +415,18 @@ class Dig:
                     for y, z, wide, _ in lanes
                 ]
 
-            eater.play(self.rcon, room=strip(self.west, self.west + NICHE - 1))
-            eater.wipe(self.rcon, self.west + 5, [one[:3] for one in lanes])
+            eater.play(self.rcon, room=strip(near, near + way * (NICHE - 1)))
+            eater.wipe(self.rcon, near, [one[:3] for one in lanes], way)
             self.fly((max(last for *_, last in lanes) + 14) * 10)
-            far = [
-                f
-                for f, one in zip(
-                    strip(self.east - 5, self.east - 1), lanes, strict=True
-                )
-                if one[3] > self.a.long - 12
-            ]
-            if far:  # they stop short of the wall
-                eater.play(self.rcon, room=far)
+            ends = zip(strip(far - 4 * way, far), lanes, strict=True)
+            if short := [f for f, one in ends if one[3] > self.a.long - 12]:
+                eater.play(self.rcon, room=short)  # they stop short of the wall
             path = [
                 (self.west - 1, y, z, self.east, y + 1, z + wide - 1)
                 for y, z, wide, _ in lanes
             ]
             eater.clear(self.rcon, *path)
+            way = -way
             self.fly(100)  # for what still runs to run off
             self.rcon("save-all flush")
             sent += len(lanes)

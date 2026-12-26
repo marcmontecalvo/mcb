@@ -166,10 +166,15 @@ flies 25 over it. From there it digs some 45 blocks, and then it is taken away a
 **Water and lava.** TNT that lies in water breaks nothing, and a single spring floods the floor for dozens of blocks round it. The spring ends up on top of a pillar. A **wiper** goes along that layer: the same
 engine with a bar of stone eight blocks wide, which the water has to give way to. Many fly at once, wherever the way to some water is clear. A spring that they cannot get at gets a stone, by command, as a player would do by hand.
 
-- **It does not get through an ordinary world yet.** The ground of 26.3 is full of buried lakes. With the line round the hole nothing runs in from outside, but a lake inside it still wins: where a wiper leaves some of a
-  layer, the lake fills that layer up again from there. On 98 by 98 blocks of a lake 17 deep wipers took the top layer off and got no further (`20261226T160205012138Z`). A snowy biome does not help either: water
-  with water on all four sides does not freeze.
-- So the big hole is dug in a world whose buried lakes and sea are switched off by a data pack (`aquifers` taken out of the noise settings, `sea_level` -54). Hills, caves, springs and the lava below y -54 are as ever.
+- **A layer goes at once or not at all.** What is left of it would fill it up again, two springs side by side make a third. So wipers fly side by side over the whole width, as wide as it takes (two to eight rows), go
+  over a lake from its top layer down, come from the west and from the east by turns, and narrower ones go round a rock. Their stone to start from stands inside the line: in it, water sets them off twice.
+- **Small pools**, up to 100 springs, get stones by command. In a lake stones only stop the wipers.
+- **An ordinary world** (December 26, instance `eaterwet`, 98 by 98 from 336 200, `20261226T170913393767Z` and the runs after it): half of a lake 17 deep, 158,000 springs, and the buried pools under it. All of its water is gone, and of 953,000
+  blocks 9,600 are left, most in the bedrock layers. The lake outside stands right behind the line of falling water, and the wall lost 5 of 43,000 blocks. It took some 2,300 wipers, 915 stones and more than 800,000 ticks, eleven hours
+  at the normal speed and about an hour here. Wet ground is slow: the TNT gets half a layer a pass where dry ground gives four or five. A big hole in a wet world was not tried.
+- Running water inside the hole is taken away by command after each pass (`mend`), and that helps a good deal. In the 500 by 500 hole that command still took springs along with it, some hundred at the most.
+- A snowy biome does not help: water with water on all four sides does not freeze.
+- The big hole was dug before all this, in a world whose buried lakes and sea are switched off by a data pack (`aquifers` taken out of the noise settings, `sea_level` -54). Hills, caves, springs and the lava below y -54 are as ever.
 
 **Server settings** for the big runs: `block_drops false` (or every hole leaves millions of items), `random_tick_speed 0`, no mobs. Neither the machine nor the TNT needs them.
 
@@ -189,8 +194,9 @@ code, without a known build: copying both ways within twelve blocks, the wall th
 | By command | the line round it (224,000 blocks dug), about 1,070 stones in springs, and a new deck 31 times, mostly to go lower |
 | Damage | most passes cost none to 15 of the 166 minecarts, when decks flew only 18 over the highest hills; a new deck brings them back |
 
-**Not understood yet:** in seven of the 50 passes most of a deck fell out of step or stopped, mostly when water had got into the hole. A guess, not checked: water that flows past a lane tells its TNT, which is powered and does not know
-it, and that sets it off.
+**Why lanes stalled.** In seven of the 50 passes most of a deck stopped or fell out of step, mostly when water had got into the hole. Tried afterwards on a lane alone: water that runs past it tells its TNT, which is
+powered and does not know it, and that sets it off. The section then has eleven blocks, can push a twelfth, and pushed the last observer of the turning place away. A block of crying obsidian stands behind that observer now, and a
+lane without TNT flies on (GameTest `withoutTnt`). It drops nothing in one direction until a new deck goes up.
 
 ## The same trial three times
 

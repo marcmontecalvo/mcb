@@ -10,6 +10,7 @@ leaves no water or lava in it.
 
 import argparse
 import itertools
+import re
 import time
 
 from rcon import Rcon
@@ -169,15 +170,24 @@ def put_up(rcon: Rcon, x0: int, y0: int, z0: int, length: int, lanes: int) -> No
     play(rcon, build=build, start=start, close=close)
 
 
-def wipe(rcon: Rcon, x0: int, lanes: list[tuple[int, int, int]]) -> None:
-    """Sends wipers from five blocks west of ``x0``, each along a layer (y) and so many rows from z on: (y, z, rows)."""
+def wipe(rcon: Rcon, x0: int, lanes: list[tuple[int, int, int]], way: int = 1) -> None:
+    """Sends wipers off from ``x0``, eastward or (``way`` -1) westward, each along a layer and some rows: (y, z, rows).
+
+    The first water they take is three blocks on.
+    """
     build, start = [], []
     for y0, z0, wide in lanes:
-        ox, oz = x0 - 5, z0 + (wide + 1) // 2 - 1
+        oz = z0 + (wide + 1) // 2 - 1
         for (x, y, z), state in wiper(wide).items():
-            build.append(f"setblock {ox + x} {y0 + y} {oz + z} {state} strict")
-        build.append(f"setblock {ox - 1} {y0 + 1} {oz} {STONE} strict")
-        start.append(f"setblock {ox - 1} {y0 + 1} {oz} minecraft:air")
+            if way < 0:
+                state = re.sub(
+                    "facing=(east|west)", lambda m: f"facing={TURN[m[1]]}", state
+                )
+            build.append(
+                f"setblock {x0 + way * (1 + x)} {y0 + y} {oz + z} {state} strict"
+            )
+        build.append(f"setblock {x0} {y0 + 1} {oz} {STONE} strict")
+        start.append(f"setblock {x0} {y0 + 1} {oz} minecraft:air")
     play(rcon, build=build, start=start)
 
 
@@ -222,7 +232,9 @@ def main() -> None:
         )
         clear(Rcon(), box)
     elif a.wiper:
-        wipe(Rcon(), a.x, [(a.height, a.z + i * WIDE, WIDE) for i in range(a.lanes)])
+        wipe(
+            Rcon(), a.x - 6, [(a.height, a.z + i * WIDE, WIDE) for i in range(a.lanes)]
+        )
     else:
         put_up(Rcon(), a.x, a.height, a.z, a.length, a.lanes)
 

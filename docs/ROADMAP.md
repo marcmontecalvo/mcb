@@ -84,8 +84,8 @@ in creative and in survival. The GameTest harness [#112](https://github.com/marc
   ([REDSTONE.md](REDSTONE.md#what-a-machine-is-for), [#111](https://github.com/marcmontecalvo/mcb/issues/111)). What is left: machines for shulker boxes, potions and mobs, and those with minecarts;
 - the model of what powers what, as the others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114).
 
-A **world eater** digs a 500 by 500 hole down to bedrock ([REDSTONE.md](REDSTONE.md#the-world-eater)). What is left: lakes inside the outline, which stop it in an ordinary world; why a deck
-sometimes stops when water gets into the hole; a deck that goes down by itself; bots that put it up; 1,000 by 1,000.
+A **world eater** digs a 500 by 500 hole down to bedrock ([REDSTONE.md](REDSTONE.md#the-world-eater)). It also gets through a lake in an ordinary world, on 98 by 98 blocks.
+What is left: a big hole in an ordinary world, faster over wet ground; a deck that goes down by itself; bots that put it up; 1,000 by 1,000.
 
 Bots also run what they built when asked ([#116](https://github.com/marcmontecalvo/mcb/issues/116), done): they switch, load and empty it. An idle bot empties a farm
 near it by itself when the chest fills up, and finishes the delivery when something comes between.
