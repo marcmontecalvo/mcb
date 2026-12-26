@@ -176,7 +176,16 @@ engine with a bar of stone eight blocks wide, which the water has to give way to
   at the normal speed and about an hour here. That was with wipers that all started at the edge of the hole, where land round a pool stopped them, and without the scooping.
 - **Faster.** The same patch again, from the same ground, with wipers that start beside the water (instance `eaterfast`, `20261226T181041870344Z`): 145,570 ticks, two hours at the normal speed and some eight minutes here, about a sixth of the
   ticks. 9,800 blocks were left. It took 2,645 wipers, 745 stones and 9,269 springs scooped out. A second patch, at 64 200 with 39,000 springs, took 101,700 ticks for 1.12 million blocks and left 4,600. Of the wall 169 blocks of 43,900 and 151 of
-  48,400 went. A big hole in an ordinary world was not tried.
+  48,400 went.
+- **500 by 500 in an ordinary world** (December 26, instance `eaterfast`, the same 518 16 as the dry hole, `20261226T182719364883Z` to the last run before 14:46). Over half of it was sea, 2.6 million springs. 99.0 % of 26.75 million blocks are gone
+  over the bedrock layers, and all but 394 springs. 730,000 ticks, ten hours at the normal speed, 78 minutes here. With the water out a pass took 3.6 to 4.3 layers, as on dry ground.
+  - By command: the line round it (225,000 blocks), 79,000 wipers in batches with some 850,000 blocks dug for their places to start (3 % of the hole), 256,000 springs scooped out, 39,000 stones in small pools, some 34 decks put up.
+  - The wall is whole: 6.4 % open right behind the line, 6.5 % four blocks further.
+  - **What went wrong.** Over open water nothing stopped a wiper at the edge. Hundreds flew on through the line, drained stripes of the sea outside, some 40 blocks out on the east side, and stayed there. Since then a block of
+    crying obsidian stands in their way at the edge; on a fresh lake patch none got out (296 424).
+  - A ridge three blocks thick was left standing along the west wall, where TNT falls from half the lanes only, and kept the decks too high. What lies within twelve blocks of a wall does not count for that any more, and every
+    fourth deck lies three rows on.
+  - A deck shifted like that lost most of its lanes at first. Its TNT fell on blocks that hung right under it. Those are taken away now, 14 blocks down.
 - Running water inside the hole is taken away by command after each pass (`mend`), and that helps a good deal. In the 500 by 500 hole that command still took springs along with it, some hundred at the most.
 - A snowy biome does not help: water with water on all four sides does not freeze.
 - The big hole was dug before all this, in a world whose buried lakes and sea are switched off by a data pack (`aquifers` taken out of the noise settings, `sea_level` -54). Hills, caves, springs and the lava below y -54 are as ever.

@@ -29,6 +29,7 @@ from mclab.paths import SERVER
 
 CLEARANCE, FALL = 25, 66
 NICHE = 9  # so far into the hole the wipers have room made for them
+RIM = 12  # so near the walls the machines have room made for them at every deck
 EDGE = 3  # the outermost blocks, which the TNT does not all reach
 FLOOR = -59  # over it there is no bedrock
 LAKES = -55  # and from here down the caves are full of lava
@@ -66,7 +67,7 @@ class Dig:
             0,
         )
         self.cleared = self.plugged = self.lost = 0
-        self.wet = self.mended = self.scooped = 0
+        self.wet = self.mended = self.scooped = self.dug = self.flying = 0
         self.folder = results_folder()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.log = (self.folder / "dig.jsonl").open("a")
@@ -198,6 +199,7 @@ class Dig:
         self.box = self.world(-64, top)
         self.seen = self.box.counts()
         self.top = self.box.tops(10, 50, 95, 99, 100, inset=EDGE)
+        self.inner = self.box.tops(95, 99, inset=min(RIM, self.a.wide // 4))
 
     def tell(self, what: str, **more) -> None:
         kinds = {
@@ -300,26 +302,44 @@ class Dig:
 
     def lowest(self) -> int:
         """How low a deck can fly: far enough over the ground from what goes off there, where little is left hanging."""
-        least = max(max(self.top[2], FLOOR) + CLEARANCE, self.top[3] + 10)
+        least = max(max(self.inner[0], FLOOR) + CLEARANCE, self.inner[1] + 10)
         if least + 12 > self.box.high:
             return least
+        rows = range(self.north + RIM, self.south - RIM)
         hanging = {
-            y: sum(
-                sum(self.box.rows[y, z].translate(STANDS))
-                for z in range(self.box.z0, self.box.z1)
-            )
-            for y in range(least - 6, least + 12)
+            y: sum(sum(self.box.rows[y, z][RIM:-RIM].translate(STANDS)) for z in rows)
+            for y in range(least - 6, least + 7)
         }
         return min(
-            range(least, least + 10),
+            range(least, least + 5),
             key=lambda y: sum(hanging[n] for n in range(y - 6, y + 2)),
         )
 
     def raise_deck(self) -> None:
+        """Every fourth deck has a lane less and lies three rows on: near the two ends TNT falls from half the lanes only.
+
+        Its TNT falls where no other did. What hangs there is taken away further down, or it goes off right below.
+        """
         self.deck = y = self.lowest()
-        eater.play(self.rcon, room=self.loose(y - 3, y + 1) + self.room(y - 3, y + 4))
+        shift = int(self.moves % 4 == 3)
+        low = y - 8
+        for (h, z), row in self.box.rows.items():
+            if low <= h <= y + 4:
+                near = RIM if self.north + 6 < z < self.south - 7 else len(row)
+                ends = row if near == len(row) else row[:near] + row[-near:]
+                self.dug += sum(ends.translate(STANDS))
+        eater.play(
+            self.rcon,
+            room=self.loose(y - 14 * shift - 3, y + 1) + self.room(low, y + 4),
+        )
+        self.flying = self.lanes - shift
         eater.put_up(
-            self.rcon, self.west + 2, y, self.north + 2, self.length, self.lanes
+            self.rcon,
+            self.west + 2,
+            y,
+            self.north + 2 + 3 * shift,
+            self.length,
+            self.flying,
         )
         self.moves += 1
 
@@ -387,7 +407,7 @@ class Dig:
                 if last < x:
                     x += 1
                     continue
-                first = max(x - 4, 1)
+                first = min(max(x - 4, 1), long - 11)  # the stopper needs its place
                 out.append(
                     (
                         box.x0 + first if way > 0 else box.x1 - 1 - first,
@@ -428,7 +448,9 @@ class Dig:
         while True:
             lanes = self.wet_lanes(way)
             if before is not None:
-                idle = 0 if self.wet < 0.97 * before - 5 else idle + 1
+                idle = (
+                    0 if self.wet < max(0.97 * before - 5, before - 5_000) else idle + 1
+                )
             before = self.wet if before is None else min(self.wet, before)
             if idle > 1 or not lanes:
                 break  # from neither side do they get at the rest, or it comes back
@@ -448,7 +470,8 @@ class Dig:
                     f"fill {x0} {y + 1} {north} {x1} {y + 1} {south} minecraft:air"
                 )
             eater.play(self.rcon, room=places)
-            eater.wipe(self.rcon, [one[:4] for one in lanes], way)
+            edge = self.east - 1 if way > 0 else self.west
+            eater.wipe(self.rcon, [one[:4] for one in lanes], way, edge)
             self.fly((max(one[4] for one in lanes) + 14) * 10)
             path = [
                 (self.west, y, z, self.east - 1, y + 1, z + wide - 1)
@@ -497,6 +520,7 @@ class Dig:
             wipers=self.wiped,
             plugged=self.plugged,
             scooped=self.scooped,
+            dug_for_room=self.dug,
             loose=self.cleared,
             mended=self.mended,
             decks_damaged=self.lost,
@@ -528,7 +552,7 @@ class Dig:
             mended = 0 if a.no_moat else self.mend()
             layers, left = (before - self.seen["solid"]) / self.area, self.carts()
             self.tell("tnt", layers=round(layers, 2), carts=left, mended=mended)
-            if left < 2 * self.lanes * 0.95:
+            if left < 2 * self.flying * 0.95:
                 self.lost += 1
                 if self.lost > a.lost:
                     return f"{self.lost} decks lost machines"

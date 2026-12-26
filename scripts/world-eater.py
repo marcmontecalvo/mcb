@@ -131,14 +131,18 @@ def play(rcon: Rcon, **functions: list[str]) -> None:
     (pack / "pack.mcmeta").write_text(
         '{"pack": {"description": "world eater", "min_format": 100, "max_format": 9999}}'
     )
+    parts = {}  # the game stops a function after some 65,000 commands
     for name, lines in functions.items():
+        for n in range(0, max(len(lines), 1), 30_000):
+            parts[f"{name}{n // 30_000 or ''}"] = lines[n : n + 30_000]
+    for name, lines in parts.items():
         text = "\n".join(lines).replace("eater:close", f"eater:close_{number}")
         (folder / f"{name}_{number}.mcfunction").write_text(text + "\n")
     rcon("reload")
-    for name in functions:
+    for name in parts:
         if name == "close":  # that one is scheduled
             continue
-        deadline = time.monotonic() + 30
+        deadline = time.monotonic() + 60
         while "Unknown" in rcon(f"function eater:{name}_{number}"):
             if time.monotonic() > deadline:
                 raise RuntimeError(
@@ -170,14 +174,25 @@ def put_up(rcon: Rcon, x0: int, y0: int, z0: int, length: int, lanes: int) -> No
     play(rcon, build=build, start=start, close=close)
 
 
-def wipe(rcon: Rcon, lanes: list[tuple[int, int, int, int]], way: int = 1) -> None:
+def wipe(
+    rcon: Rcon,
+    lanes: list[tuple[int, int, int, int]],
+    way: int = 1,
+    stop: int | None = None,
+) -> None:
     """Sends wipers off eastward or (``way`` -1) westward: (x to start from, y of the layer, first row, rows).
 
-    The first water they take is three blocks on.
+    The first water they take is three blocks on. At ``stop`` (x) stand blocks that no piston moves: nothing else keeps
+    them from flying on over open water.
     """
     build, start = [], []
     for x0, y0, z0, wide in lanes:
         oz = z0 + (wide + 1) // 2 - 1
+        if stop is not None:
+            build += [
+                f"setblock {stop} {y0 + 1} {z} minecraft:crying_obsidian strict"
+                for z in (oz, oz + 1)
+            ]
         for (x, y, z), state in wiper(wide).items():
             if way < 0:
                 state = re.sub(
