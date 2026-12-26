@@ -40,7 +40,7 @@ JOB_ID = re.compile(r"[A-Za-z0-9_-]{1,40}")
 COORD = 30_000_000
 Y_MIN, Y_MAX = -64, 320
 MAX_COUNT = 2304  # a full inventory of 64-stacks
-DEVICE_DOES = ("on", "off", "open", "shut", "load", "empty")
+DEVICE_DOES = ("on", "off", "open", "shut", "load", "empty", "fire")
 # Words a player says for a group of items. "wood" is any log, whichever is closest.
 GROUP_WORDS = {
     **dict.fromkeys(("wood", "log", "logs"), "#minecraft:logs"),
@@ -253,7 +253,7 @@ INTENTS = {
         "sorting_system, sugar_cane_farm, kelp_farm, smelter, combination_lock, "
         "push_button_door, item_elevator, piston_door_3x3, "
         "piston_door_5x5, piston_door_6x6, piston_door_8x8, "
-        "floor_door_6x14), which the bot tries "
+        "floor_door_6x14, railgun), which the bot tries "
         "afterwards. Origin x/y/z is the corner "
         "block; omit it to build beside the bot. Materials missing are gathered.",
         {
@@ -270,11 +270,11 @@ INTENTS = {
         "iron_door, piston_door, item_sorter, sorting_system, sugar_cane_farm, "
         "kelp_farm, smelter, combination_lock, push_button_door, item_elevator, "
         "piston_door_3x3, piston_door_5x5, piston_door_6x6, piston_door_8x8, "
-        "floor_door_6x14): the "
+        "floor_door_6x14, railgun): the "
         "nearest one of that name. `on`/`off` use its lever or button, `open`/`shut` "
-        "do so for a door (a lock gets its code); `load` puts in what the bot "
-        "carries (a sorter's input, a dispenser, ore and coal for a smelter), or "
-        "only `item`; `empty` takes what "
+        "do so for a door (a lock gets its code), `fire` for the railgun; "
+        "`load` puts in what the bot carries (a sorter's input, a "
+        "dispenser, ore and coal for a smelter), or only `item`; `empty` takes what "
         "a farm or sorter has stored, or only `item`, and with x/y/z puts it into "
         "the chest there. If it is not known here, the answer lists those that are.",
         {

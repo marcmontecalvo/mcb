@@ -31,7 +31,7 @@ RAIL = "minecraft:waxed_copper_block"
 LAMP = "minecraft:redstone_lamp[lit=false]"
 CHEST = "minecraft:chest[facing=west,type=single,waterlogged=true]"
 ROD = "minecraft:waxed_lightning_rod[facing=up,powered=false,waterlogged=false]"
-GLOW = "minecraft:end_rod[facing=east]"
+GLOW = "minecraft:end_rod[facing=up]"
 BUTTON = "minecraft:stone_button[face=wall,facing=south,powered=false]"
 STAIRS = "minecraft:smooth_quartz_stairs[facing=east,half=bottom,shape=straight,waterlogged=false]"
 BUSY = "minecraft:comparator[facing=west,mode=subtract,powered=false]"
@@ -175,7 +175,7 @@ def railgun() -> None:
         d.put((x, 1, 1), GLASS)
         d.cells.setdefault((x, 2, 0), RAIL)
         d.cells.setdefault((x, 1, 0), AIR)
-        if x > 3:
+        if x > 3 and x % 2 == 0:
             d.put((x, 2, -1), GLOW)
             d.put((x, 2, 1), GLOW)
 
