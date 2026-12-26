@@ -1922,7 +1922,7 @@ seen live: the last stand at the health floor.
 
 - **Result.** Four doors without flying machines, of our own design. In the game they shut in 6, 11, 13 and 25 ticks and are clear in 4, 10, 14 and 30. One creative bot built them in 21, 71, 129 and 305
   seconds, and all four work. A survival bot built the 3 x 3 in 111 seconds. [REDSTONE.md](REDSTONE.md#piston-doors).
-- **In survival, from chests.** One bot built the 5 x 5 in 10 min 33 s (`20261225T224848094619Z`) and the 6 x 6 in 23 min 26 s (`20261225T225957318101Z`), four bots the 8 x 8 in 11 min 44 s
+- **In survival, from chests.** One bot built the 5 x 5 in 10 min 33 s (`20261225T224848094619Z`), and on the final code in 7 min 9 s (`20261226T004300974944Z`), and the 6 x 6 in 23 min 26 s (`20261225T225957318101Z`), four bots the 8 x 8 in 11 min 44 s
   (`20261226T002953796308Z`). Each has every block right, no scaffolding left, and shut and opened when tried. Before, the 5 x 5 stopped at 159 of 427 blocks and then at 237, out of
   scaffolding that stood about idle; what else was in the way is in rows 211 to 216 of the [fix parity matrix](migration/FIX_PARITY_MATRIX_2026-12-07.md). A first 8 x 8 had all its blocks and failed on
   one block of obsidian that a bot had used as a step. One bot alone built the 8 x 8 only in the simulator, in 54 minutes of game time. Tests: `BigDoorSimTest` (the 8 x 8 with `bench`).
