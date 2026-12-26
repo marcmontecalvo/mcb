@@ -54,7 +54,7 @@ beside the site:
 | Door | Shuts | Clears | Built in creative | Built in survival | Blocks |
 |---|---|---|---|---|---|
 | 3 x 3 | 6 ticks (0.3 s) | 4 ticks (0.2 s) | 21 s | 1 min 51 s, one bot | 156 |
-| 5 x 5 | 11 (0.55 s) | 10 (0.5 s) | 71 s | 10 min 33 s, one bot | 427 |
+| 5 x 5 | 11 (0.55 s) | 10 (0.5 s) | 71 s | 7 min 9 s, one bot | 427 |
 | 6 x 6 | 13 (0.65 s) | 14 (0.7 s) | 129 s | 23 min 26 s, one bot | 673 |
 | 8 x 8 | 25 (1.25 s) | 30 (1.5 s) | 305 s | 11 min 44 s, four bots | 2,020 |
 
