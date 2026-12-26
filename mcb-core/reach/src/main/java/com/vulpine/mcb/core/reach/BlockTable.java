@@ -47,7 +47,8 @@ public final class BlockTable {
     private static final Set<String> WET_PLANTS = Set.of("minecraft:bubble_column", "minecraft:kelp", "minecraft:kelp_plant", "minecraft:seagrass", "minecraft:tall_seagrass");
     /**
      * Full cubes that must never be placed as footholds: containers and stations hold goods, TNT and magma hurt,
-     * spawners/command blocks are special, and ores/metal blocks are worth more than a step.
+     * spawners/command blocks are special, ores/metal blocks are worth more than a step, and obsidian does not come out
+     * again without a diamond pickaxe.
      */
     private static final Set<String> NOT_FOOTHOLDS = Set.of(
         "minecraft:chest", "minecraft:trapped_chest", "minecraft:ender_chest", "minecraft:barrel",
@@ -57,7 +58,7 @@ public final class BlockTable {
         "minecraft:jukebox", "minecraft:note_block", "minecraft:dispenser", "minecraft:dropper",
         "minecraft:observer", "minecraft:spawner", "minecraft:trial_spawner", "minecraft:vault",
         "minecraft:command_block", "minecraft:chain_command_block", "minecraft:repeating_command_block",
-        "minecraft:lodestone", "minecraft:respawn_anchor", "minecraft:beacon", "minecraft:ancient_debris",
+        "minecraft:obsidian", "minecraft:crying_obsidian", "minecraft:lodestone", "minecraft:respawn_anchor", "minecraft:beacon", "minecraft:ancient_debris",
         "minecraft:diamond_block", "minecraft:emerald_block", "minecraft:gold_block", "minecraft:iron_block",
         "minecraft:netherite_block", "minecraft:lapis_block", "minecraft:redstone_block", "minecraft:coal_block",
         "minecraft:amethyst_block");
