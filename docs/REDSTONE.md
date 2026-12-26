@@ -167,9 +167,14 @@ flies 25 over it. From there it digs some 45 blocks, and then it is taken away a
 engine with a bar of stone eight blocks wide, which the water has to give way to. Many fly at once, wherever the way to some water is clear. A spring that they cannot get at gets a stone, by command, as a player would do by hand.
 
 - **A layer goes at once or not at all.** What is left of it would fill it up again, two springs side by side make a third. So wipers fly side by side over the whole width, as wide as it takes (two to eight rows), go
-  over a lake from its top layer down, come from the west and from the east by turns, and narrower ones go round a rock. They start right beside
-  the water, wherever it is, in a place some nine blocks long that is dug for them by command. What a row of a layer has left after that, up to twelve springs, is scooped out by command, as with a bucket. Their stone to start from
+  over a lake from its top layer down, come from the west and from the east by turns, and narrower ones go round a rock. What a row of a layer has left after that, up to twelve springs, is scooped out by command, as with a bucket. Their stone to start from
   stands inside the line: in it, water sets them off twice.
+- **They start on the bank.** The engine is a layer higher than the bar, so it stands on the bank, and only the bar is in the water, at the first place where all of it has room. By command goes what is in the engine's way, often only
+  the block under its rear slime. A spring right behind the bar gets a stone. The two halves of the bar move by turns, and with a spring behind them the whole layer fills up again (GameTest `wiperFromTheBank`; without the stones it
+  fails). For the same reason they cannot start in the middle of the water. A wiper goes only where it takes more springs than it costs blocks and stones.
+  - Until December 26 a place nine blocks long and as wide as the bar was emptied for each, **and the water in it went, too, which nobody counted**. In a simulation on five saved lakes that was 29 to 52 % of all springs.
+  - The same simulation, old way and new: 963 to 4,528 blocks dug for a lake and not 14,965 to 42,695, no springs taken away with them, but two to four times as many scooped out and 1,800 to 14,000 stones behind the bars. All in all 55 to 70 %
+    less by command, with a fifth to three quarters more wipers. It is a rough one (four layers a deck, no running water), and **no hole has been dug that way in a world yet**.
 - **Small pools**, up to 100 springs, get stones by command. In a lake stones only stop the wipers.
 - **An ordinary world** (December 26, instance `eaterwet`, 98 by 98 from 336 200, `20261226T170913393767Z` and the runs after it): half of a lake 17 deep, 158,000 springs, and the buried pools under it. All of its water is gone, and of 953,000
   blocks 9,600 are left, most in the bedrock layers. The lake outside stands right behind the line of falling water, and of the 43,000 blocks of wall behind it the last three runs, the only ones that counted, lost 5. It took some 2,300 wipers, 915 stones and more than 800,000 ticks, eleven hours
@@ -179,7 +184,7 @@ engine with a bar of stone eight blocks wide, which the water has to give way to
   48,400 went.
 - **500 by 500 in an ordinary world** (December 26, instance `eaterfast`, the same 518 16 as the dry hole, `20261226T182719364883Z` to the last run before 14:46). Over half of it was sea, 2.6 million springs. 99.0 % of 26.75 million blocks are gone
   over the bedrock layers, and all but 394 springs. 730,000 ticks, ten hours at the normal speed, 78 minutes here. With the water out a pass took 3.6 to 4.3 layers, as on dry ground.
-  - By command: the line round it (225,000 blocks), 79,000 wipers in batches with some 850,000 blocks dug for their places to start (3 % of the hole), 256,000 springs scooped out, 39,000 stones in small pools, some 34 decks put up.
+  - By command: the line round it (225,000 blocks), 79,000 wipers in batches with some 850,000 blocks dug for their places to start (3 % of the hole) and the springs in those places, which were not counted, 256,000 springs scooped out, 39,000 stones in small pools, some 34 decks put up.
   - The wall is whole: 6.4 % open right behind the line, 6.5 % four blocks further.
   - **What went wrong.** Over open water nothing stopped a wiper at the edge. Hundreds flew on through the line, drained stripes of the sea outside, some 40 blocks out on the east side, and stayed there. Since then a block of
     crying obsidian stands in their way at the edge; on a fresh lake patch none got out (296 424).

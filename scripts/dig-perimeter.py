@@ -28,7 +28,6 @@ from region_blocks import AIR, BEDROCK, FLOWING, LAVA, PLANT, SOURCE, Box
 from mclab.paths import SERVER
 
 CLEARANCE, FALL = 25, 66
-NICHE = 9  # so far into the hole the wipers have room made for them
 RIM = 12  # so near the walls the machines have room made for them at every deck
 EDGE = 3  # the outermost blocks, which the TNT does not all reach
 FLOOR = -59  # over it there is no bedrock
@@ -68,6 +67,7 @@ class Dig:
         )
         self.cleared = self.plugged = self.lost = 0
         self.wet = self.mended = self.scooped = self.dug = self.flying = 0
+        self.niches = self.dams = 0
         self.folder = results_folder()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.log = (self.folder / "dig.jsonl").open("a")
@@ -367,11 +367,14 @@ class Dig:
                 best = max(best, int(said.rpartition(" ")[2]) if "Count" in said else 0)
         return best
 
-    def wet_lanes(self, way: int) -> list[tuple[int, int, int, int, int]]:
+    def wet_lanes(self, way: int) -> list[tuple[int, int, int, int, int, list, list]]:
         """Where wipers can take the top off some water or lava, eastward or (``way`` -1) westward: from which x, layer,
-        first row, rows, and how far. They start right beside the water, wherever it is, in a place dug for them.
+        first row, rows, how far, which blocks have to be dug for them to start, and which springs need a stone.
 
-        All fly at once, side by side: what is left of a layer would fill the rest up again. A lake goes from the top.
+        Only the bar is in the water. The engine is a layer higher and starts on the bank, two blocks behind the first
+        place where the whole bar has room. A spring right behind the bar would fill up again all that the bar takes, so
+        it gets a stone. A wiper goes only where it takes more springs than that costs. All fly at once, side by side:
+        what is left of a layer would fill the rest up again. A lake goes from the top.
         """
         box = self.world(FLOOR, self.top[4] + 4, more=1)
         rows = {at: row[::way] for at, row in box.rows.items()}
@@ -385,9 +388,10 @@ class Dig:
         self.wet = sum(n.bit_count() for (y, _), n in bits.items() if y > LAKES)
         long = box.x1 - box.x0
 
-        def cover(
-            y: int, z: int, wide: int
-        ) -> tuple[int, list[tuple[int, int, int, int, int]]]:
+        def there(field: dict, x: int, y: int, z: int) -> int:
+            return field[y, z] >> 8 * (long - 1 - x) & 1
+
+        def cover(y: int, z: int, wide: int) -> tuple[int, list[tuple]]:
             """How much of the top of the water one row of wipers gets, or narrower ones where blocks stop it."""
             top = stop = 0
             for w in range(z, z + wide):
@@ -399,29 +403,43 @@ class Dig:
                 stop |= solid[y, w] | solid[y + 1, w] | solid[y + 2, w]
             stop |= solid[y + 1, z - 1] | solid[y + 1, z + wide]
             wet, held = top.to_bytes(long, "big"), stop.to_bytes(long, "big")
-            out, x = [], 1
-            while (x := wet.find(1, x)) >= 0:
-                end = held.find(1, x)
+            engine = z + (wide + 1) // 2 - 1  # the first of its two rows
+            out, got, end = [], 0, 0
+            while (free := held.find(0, end)) >= 0:
+                end = held.find(1, free)
                 end = long - 1 if end < 0 else end
-                last = wet.rfind(1, x, end)
-                if last < x:
-                    x += 1
-                    continue
-                first = min(max(x - 4, 1), long - 11)  # the stopper needs its place
-                out.append(
-                    (
-                        box.x0 + first if way > 0 else box.x1 - 1 - first,
-                        y,
-                        z,
-                        wide,
-                        last - first,
+                x, last = wet.find(1, free, end), wet.rfind(1, free, end)
+                first = min(max(x - 4, free - 2, 1), long - 11)
+                if x >= 0 and last >= first + 3 and first + 6 <= end:
+                    at = [(first, y + 1, engine), (first, y + 1, engine + 1)]
+                    at += [(first + 1, y + 1, w) for w in range(engine, engine + 3)]
+                    at += [(first + 1, y, engine + 1), (first + 1, y + 2, engine + 1)]
+                    dig = [c for c in at if there(solid, *c)]
+                    bar = {w: first + 2 + (w <= engine) for w in range(z, z + wide)}
+                    dam = [
+                        (b - 1, y, w)
+                        for w, b in bar.items()
+                        if there(bits, b - 1, y, w)
+                    ]
+                    new = (bits[y, w] & ~bits[y + 1, w] for w in bar)
+                    gain = sum(
+                        (
+                            n & (1 << 8 * (long - b)) - 1 & -1 << 8 * (long - end)
+                        ).bit_count()
+                        for n, b in zip(new, bar.values(), strict=True)
                     )
-                )
-                x = max(end, first + NICHE)
-            got = sum(
-                (bits[y, w] & ~bits[y + 1, w] & ~stop).bit_count()
-                for w in range(z, z + wide)
-            )
+                    if gain > len(dig) + len(dam):
+                        got += gain - len(dig) - len(dam)
+                        real = [
+                            [
+                                (box.x0 + i if way > 0 else box.x1 - 1 - i, *yz)
+                                for i, *yz in c
+                            ]
+                            for c in ([(first, y, z)], dig, dam)
+                        ]
+                        out.append((*real[0][0], wide, last - first, *real[1:]))
+                if end >= long - 1:
+                    break
             if wide > 3:
                 half = wide // 2
                 some, left = cover(y, z, half)
@@ -455,31 +473,22 @@ class Dig:
             if idle > 1 or not lanes:
                 break  # from neither side do they get at the rest, or it comes back
             places = []
-            for x, y, z, wide, _ in lanes:
-                to = min(max(x + way * (NICHE - 1), self.west), self.east - 1)
-                x0, x1, north, south = (
-                    min(x, to),
-                    max(x, to),
-                    max(z - 1, self.north),
-                    min(z + wide, self.south - 1),
-                )
-                places.append(
-                    f"fill {x0} {y} {z} {x1} {y + 2} {z + wide - 1} minecraft:air"
-                )
-                places.append(
-                    f"fill {x0} {y + 1} {north} {x1} {y + 1} {south} minecraft:air"
-                )
+            for *_, dig, dam in lanes:
+                self.niches += len(dig)
+                self.dams += len(dam)
+                places += [f"setblock {x} {y} {z} minecraft:air" for x, y, z in dig]
+                places += [f"setblock {x} {y} {z} {eater.STONE}" for x, y, z in dam]
             eater.play(self.rcon, room=places)
             edge = self.east - 1 if way > 0 else self.west
             eater.wipe(self.rcon, [one[:4] for one in lanes], way, edge)
             self.fly((max(one[4] for one in lanes) + 14) * 10)
             path = [
                 (self.west, y, z, self.east - 1, y + 1, z + wide - 1)
-                for _, y, z, wide, _ in lanes
+                for _, y, z, wide, *_ in lanes
             ]
             eater.clear(self.rcon, *dict.fromkeys(path))
             self.scoop(
-                {(y, w) for _, y, z, wide, _ in lanes for w in range(z, z + wide)}
+                {(y, w) for _, y, z, wide, *_ in lanes for w in range(z, z + wide)}
             )
             way = -way
             self.fly(60)  # for what still runs to run off
@@ -521,6 +530,8 @@ class Dig:
             plugged=self.plugged,
             scooped=self.scooped,
             dug_for_room=self.dug,
+            dug_for_wipers=self.niches,
+            stones_behind_wipers=self.dams,
             loose=self.cleared,
             mended=self.mended,
             decks_damaged=self.lost,

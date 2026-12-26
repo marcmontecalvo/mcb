@@ -66,11 +66,46 @@ def wipers(length: int, wide: int) -> dict:
     return out
 
 
+def waders(length: int, wide: int) -> dict:
+    """A pond with stone all round it and an uneven bank: the engines start on the bank, and only the bars in the water.
+
+    A spring right behind a bar has a stone in it, and the ground under the one slime block over the bank is dug away.
+    """
+    out = {"blocks": {}, "carts": [], "then": []}
+    for x in range(length + 2):
+        for z in range(wide + 2):
+            out["blocks"][key(x, 0, z)] = "minecraft:stone"
+            bank = 4 - z % 3  # some rows of water reach further west than others
+            for y in (1, 2):
+                pond = bank < x <= length and 0 < z <= wide
+                out["blocks"][key(x, y, z)] = (
+                    "minecraft:water" if pond else "minecraft:stone"
+                )
+    for first, rows in eater.shares(wide):
+        middle = first + (rows + 1) // 2
+        for z in range(first + 1, first + rows + 1):
+            behind = key(5 if z <= middle else 4, 2, z)
+            if out["blocks"][behind] == "minecraft:water":
+                out["blocks"][behind] = STONE
+        out["blocks"][key(4, 2, middle + 1)] = AIR
+        for (x, y, z), state in eater.wiper(rows).items():
+            out["blocks"][key(4 + x, 2 + y, middle + z)] = state
+        at = key(3, 3, middle)
+        out["blocks"][at] = STONE
+        out["then"].append([5, at, AIR])
+    return out
+
+
 if __name__ == "__main__":
     MACHINES.mkdir(parents=True, exist_ok=True)
     whole, bare = eaters(24, 3), eaters(24, 3)
     bare["blocks"] = {k: v for k, v in bare["blocks"].items() if v != "minecraft:tnt"}
-    machines = {"world_eater": whole, "without_tnt": bare, "wiper": wipers(30, 25)}
+    machines = {
+        "world_eater": whole,
+        "without_tnt": bare,
+        "wiper": wipers(30, 25),
+        "wader": waders(36, 25),
+    }
     for name, machine in machines.items():
         (MACHINES / f"{name}.json").write_text(json.dumps(machine, indent=0) + "\n")
         print(name, len(machine["blocks"]), "blocks")

@@ -89,4 +89,17 @@ public final class FlyingMachines {
             game.succeed();
         });
     }
+
+    /** Wipers whose engines start on an uneven bank take the upper layer in front of their bars up to the last column, and what is behind does not spread again. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = 800)
+    public void wiperFromTheBank(GameTestHelper game) {
+        laid(game, "wader");
+        game.runAfterDelay(600, () -> {
+            List<BlockPos> upper = IntStream.rangeClosed(6, 35).boxed().flatMap(x -> IntStream.rangeClosed(1, 25).mapToObj(z -> new BlockPos(x, 2, z))).toList();
+            List<BlockPos> springs = upper.stream().filter(p -> game.getBlockState(p).getFluidState().isSource()).toList();
+            game.assertTrue(springs.isEmpty(), "springs are left at " + springs);
+            game.assertTrue(upper.stream().allMatch(p -> game.getBlockState(p.below()).getFluidState().isSource()), "the lower layer is not whole");
+            game.succeed();
+        });
+    }
 }
