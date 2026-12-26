@@ -1985,3 +1985,17 @@ elsewhere with 1,471 and took those there afterwards. Before, both would have ke
 - **A broken one found.** The first copy of the fuel maker did not stop. Its edge was cut open, and water had washed out a repeater.
 - **Not tried by a bot:** machines in a survival world, and a whole base; of a hall only three lanes are tried. Machines for shulker boxes are not known.
 - **Tests.** `PurposesTest`, `ProofsTest`, `PurposeTrialsTest`, `PurposeTests`, `FlyThenUseTest`; live `scripts/check-circuits.py --prove`.
+
+## A railgun (December 26)
+
+- **Result.** `railgun`: a button, ten lamps that count down, and one block of TNT leaves the barrel at some 98 blocks a tick (1,950 m/s), level. It can fire again after 5.75 seconds and breaks nothing of
+  itself. [REDSTONE.md](REDSTONE.md#the-railgun).
+- **In GameTests** 16 guns in 16 places, turned all four ways, whose buttons were hammered on: 176 shots, each with all 120 charges, none slower than 97.6 blocks a tick, and 0.35 blocks to the side in a hundred
+  at the most. Every block stood as before.
+- **Live** one creative bot built its 1,667 blocks in 107 seconds, none given up (`20261226T151305804961Z`). It shot through the middle of walls 250 and 400 blocks from the muzzle, at the height it left the barrel
+  (`20261226T151525077738Z`; the one failure there is the check's own: it looked for a new crater, and the second slug went off in the first one's). With nothing in its way a slug goes off some 440 blocks from the muzzle.
+- **What was wrong on the way.** Rows of dispensers that stayed silent after a shot, since nothing told them that their power was gone; an end rod that water washed away; rods along the barrel that no
+  player can place that way, which the first live build found.
+- **Not tried:** a survival crew (it takes 7,728 blocks of TNT to fill), and other settings of the dial.
+- **Bots** run it with `/mcb device railgun fire`. A machine whose dispensers all hold TNT is read as a `dispenser`, not as a door for the piston in it.
+- **Tests.** `RailgunShots`, `DeviceTests.railgun`, `PurposeTests.railgun`, `PurposesTest`; live `scripts/check-redstone.py --only railgun` and `scripts/check-railgun.py`.
