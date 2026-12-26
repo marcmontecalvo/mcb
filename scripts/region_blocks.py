@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Reads a box of a saved world (after ``save-all flush``) as one byte per block, which tells its kind."""
 
 import struct
@@ -5,7 +6,7 @@ import zlib
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from mclab.nbt import _Reader
+from mclab import nbt
 
 AIR, SOLID, SOURCE, FLOWING, LAVA, OBSIDIAN, BEDROCK, ICE = range(8)
 KINDS = ("air", "solid", "water", "flowing", "lava", "obsidian", "bedrock", "ice")
@@ -53,10 +54,7 @@ def _root(world: Path, cx: int, cz: int) -> dict:
         data = f.read(size - 1)
     if how != 2:
         raise ValueError(f"compression {how}")
-    reader = _Reader(zlib.decompress(data))
-    reader.unpack("B")
-    reader.string()
-    return reader.payload(10)
+    return nbt.loads(zlib.decompress(data))
 
 
 def chunk(job: tuple) -> bytes:
@@ -83,8 +81,17 @@ def chunk(job: tuple) -> bytes:
 class Box:
     """The kinds of the blocks from (x0, low, z0) up to but not in (x1, high, z1): a row of bytes along x for every (y, z)."""
 
-    def __init__(self, world: Path, x0: int, z0: int, x1: int, z1: int, low: int, high: int):
-        self.x0, self.z0, self.x1, self.z1, self.low, self.high = x0, z0, x1, z1, low, high
+    def __init__(
+        self, world: Path, x0: int, z0: int, x1: int, z1: int, low: int, high: int
+    ):
+        self.x0, self.z0, self.x1, self.z1, self.low, self.high = (
+            x0,
+            z0,
+            x1,
+            z1,
+            low,
+            high,
+        )
         first, last = low >> 4, (high - 1 >> 4) + 1
         cxs, czs = range(x0 >> 4, (x1 - 1 >> 4) + 1), range(z0 >> 4, (z1 - 1 >> 4) + 1)
         jobs = [(world, cx, cz, first, last) for cz in czs for cx in cxs]
@@ -118,10 +125,21 @@ class Box:
         higher = {}  # columns with something at y or over it
         for y in range(self.high - 1, self.low - 1, -1):
             for z in covered:
-                covered[z] |= int.from_bytes(self.rows[y, z][inset : inset + width].translate(any_block), "big")
+                covered[z] |= int.from_bytes(
+                    self.rows[y, z][inset : inset + width].translate(any_block), "big"
+                )
             higher[y] = sum(c.to_bytes(width, "big").count(1) for c in covered.values())
         out = []
         for p in percent:
             above = area * (100 - p) / 100
-            out.append(next((y for y in range(self.high - 1, self.low - 1, -1) if higher[y] > above), self.low - 1))
+            out.append(
+                next(
+                    (
+                        y
+                        for y in range(self.high - 1, self.low - 1, -1)
+                        if higher[y] > above
+                    ),
+                    self.low - 1,
+                )
+            )
         return out

@@ -1,6 +1,7 @@
+# ruff: noqa: E501
 """What is in a box of a saved world, layer by layer: how deep a hole is and what was left in it.
 
-    MCLAB_INSTANCE=<name> uv run --locked python scripts/hole.py X0 Z0 X1 Z1 [--low -64] [--high 200] [--layers 8]
+MCLAB_INSTANCE=<name> uv run --locked python scripts/hole.py X0 Z0 X1 Z1 [--low -64] [--high 200] [--layers 8]
 """
 
 import argparse
@@ -26,9 +27,14 @@ def main() -> None:
                 band[name] += n
         full = 1 - band["air"] / sum(band.values())
         if full:
-            print(f"y {start:4}: {full:6.1%}  " + ", ".join(f"{k} {v}" for k, v in band.items() if v and k != "air"))
+            print(
+                f"y {start:4}: {full:6.1%}  "
+                + ", ".join(f"{k} {v}" for k, v in band.items() if v and k != "air")
+            )
     marks = (0, 1, 10, 50, 90, 99, 100)
-    print("top by percent of the columns", dict(zip(marks, box.tops(*marks), strict=True)))
+    print(
+        "top by percent of the columns", dict(zip(marks, box.tops(*marks), strict=True))
+    )
 
 
 if __name__ == "__main__":

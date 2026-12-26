@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Commands to the server of ``MCLAB_INSTANCE``, which has to have ``enable-rcon=true`` in its server.properties."""
 
 import socket

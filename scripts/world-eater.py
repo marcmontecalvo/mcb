@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Puts a deck of the world eater over a piece of a server's world and starts it.
 
     MCLAB_INSTANCE=<name> uv run --locked python scripts/world-eater.py X0 Z0 --length 96 --lanes 16 --height 84 [--wiper] [--clear]
@@ -38,7 +39,11 @@ def half(inward: str, side: str) -> dict[tuple, str]:
         (1, -2, 0): STONE,
         (2, -2, 0): SLIME,
         (2, -1, -1): "minecraft:tnt",
-        (2, -2, -1): f"minecraft:dead_tube_coral_wall_fan[facing={side},waterlogged=false]",
+        (
+            2,
+            -2,
+            -1,
+        ): f"minecraft:dead_tube_coral_wall_fan[facing={side},waterlogged=false]",
         (0, 0, 1): f"minecraft:sticky_piston[extended=false,facing={inward}]",
         (1, 0, 1): observer(outward),
     }
@@ -110,7 +115,9 @@ def play(rcon: Rcon, **functions: list[str]) -> None:
         deadline = time.monotonic() + 30
         while "Unknown" in rcon(f"function eater:{name}_{number}"):
             if time.monotonic() > deadline:
-                raise RuntimeError(f"the server did not take {name}_{number}; see its log")
+                raise RuntimeError(
+                    f"the server did not take {name}_{number}; see its log"
+                )
             time.sleep(0.1)
         time.sleep(0.3)
 
@@ -151,13 +158,17 @@ def wipe(rcon: Rcon, x0: int, y0: int, z0: int, lanes: int) -> None:
 
 def clear(rcon: Rcon, low: tuple, high: tuple) -> None:
     """Takes away what machines there are in a box, wherever they are in it, and nothing else."""
-    kinds = {state.partition("[")[0] for state in [*lane(9)[0].values(), *wiper().values()]}
+    kinds = {
+        state.partition("[")[0] for state in [*lane(9)[0].values(), *wiper().values()]
+    }
     kinds |= {"minecraft:piston_head", "minecraft:moving_piston"}
     fills = []
     for kind in ("minecraft:tnt", *sorted(kinds - {"minecraft:tnt"})):
         for z in range(low[2], high[2] + 1, 128):
             box = (*low[:2], z, *high[:2], min(z + 127, high[2]))
-            fills.append("fill {} {} {} {} {} {} minecraft:air replace ".format(*box) + kind)
+            fills.append(
+                "fill {} {} {} {} {} {} minecraft:air replace ".format(*box) + kind
+            )
     kills = [f"kill @e[type=minecraft:{kind}]" for kind in ("minecart", "tnt", "item")]
     rcon("tick freeze")
     play(rcon, clear=[*kills, *fills, *kills])
@@ -171,12 +182,17 @@ def main() -> None:
     parser.add_argument("--length", type=int, default=96)
     parser.add_argument("--lanes", type=int, default=16)
     parser.add_argument("--height", type=int, required=True, help="y of the rails")
-    parser.add_argument("--wiper", action="store_true", help="machines that take water away")
+    parser.add_argument(
+        "--wiper", action="store_true", help="machines that take water away"
+    )
     parser.add_argument("--clear", action="store_true", help="take the deck away")
     a = parser.parse_args()
     south = a.z + a.lanes * (WIDE if a.wiper else PITCH)
     if a.clear:
-        low, high = (a.x - 12, a.height - 2, a.z - 4), (a.x + a.length + 12, a.height + 1, south + 4)
+        low, high = (
+            (a.x - 12, a.height - 2, a.z - 4),
+            (a.x + a.length + 12, a.height + 1, south + 4),
+        )
         clear(Rcon(), low, high)
     elif a.wiper:
         wipe(Rcon(), a.x, a.height, a.z, a.lanes)

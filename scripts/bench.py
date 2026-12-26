@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 """Lays out small machines in the real game (GameTest ``Bench``) and tells what they do, tick by tick."""
 
 import json

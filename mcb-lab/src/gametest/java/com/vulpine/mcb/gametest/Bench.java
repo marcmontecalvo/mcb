@@ -19,8 +19,10 @@ import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.item.PrimedTnt;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.level.block.Block;
@@ -54,11 +56,14 @@ public final class Bench {
         }
         int[] now = {-40};
         game.onEachTick(() -> {
-            if (now[0] == -1) for (Trial t : trials) lay(game, t);
+            if (now[0] == -1) for (Trial t : trials) {
+                if (t.plan.has("ground")) for (BlockPos p : BlockPos.betweenClosed(t.corner, t.corner.offset(t.size[0] - 1, t.plan.get("ground").getAsInt() - 1, t.size[2] - 1))) game.getLevel().setBlock(p, parse("minecraft:stone"), 2);
+                lay(game.getLevel(), t.corner, t.plan);
+            }
             if (now[0] >= 0) for (Trial t : trials) {
                 if (t.plan.has("then")) for (JsonElement e : t.plan.getAsJsonArray("then")) {
                     JsonArray a = e.getAsJsonArray();
-                    if (a.get(0).getAsInt() == now[0]) game.getLevel().setBlock(cell(t, a.get(1).getAsString()), parse(a.get(2).getAsString()), 3);
+                    if (a.get(0).getAsInt() == now[0]) game.getLevel().setBlock(cell(t.corner, a.get(1).getAsString()), parse(a.get(2).getAsString()), 3);
                 }
                 if (t.plan.has("stats")) follow(game, t, now[0] == ticks);
                 else look(game, t, now[0]);
@@ -76,7 +81,7 @@ public final class Bench {
         });
     }
 
-    private static net.minecraft.world.level.block.state.BlockState parse(String state) {
+    static net.minecraft.world.level.block.state.BlockState parse(String state) {
         try {
             return BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, state, false).blockState();
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
@@ -84,21 +89,21 @@ public final class Bench {
         }
     }
 
-    private static BlockPos cell(Trial t, String at) {
+    static BlockPos cell(BlockPos corner, String at) {
         String[] c = at.split(",");
-        return t.corner.offset(Integer.parseInt(c[0]), Integer.parseInt(c[1]), Integer.parseInt(c[2]));
+        return corner.offset(Integer.parseInt(c[0]), Integer.parseInt(c[1]), Integer.parseInt(c[2]));
     }
 
-    private static void lay(GameTestHelper game, Trial t) {
-        if (t.plan.has("ground")) for (BlockPos p : BlockPos.betweenClosed(t.corner, t.corner.offset(t.size[0] - 1, t.plan.get("ground").getAsInt() - 1, t.size[2] - 1))) game.getLevel().setBlock(p, parse("minecraft:stone"), 2);
-        for (var e : t.plan.getAsJsonObject("blocks").entrySet()) {
-            game.getLevel().setBlock(cell(t, e.getKey()), parse(e.getValue().getAsString()), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS | Block.UPDATE_SKIP_ON_PLACE);
+    /** Puts everything down at once as it is drawn; nothing hears of its neighbours. */
+    static void lay(ServerLevel level, BlockPos corner, JsonObject plan) {
+        for (var e : plan.getAsJsonObject("blocks").entrySet()) {
+            level.setBlock(cell(corner, e.getKey()), parse(e.getValue().getAsString()), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS | Block.UPDATE_SKIP_ON_PLACE);
         }
-        if (t.plan.has("carts")) for (JsonElement e : t.plan.getAsJsonArray("carts")) {
-            BlockPos pos = cell(t, e.getAsString());
-            Entity cart = net.minecraft.world.entity.EntityTypes.MINECART.create(game.getLevel(), EntitySpawnReason.COMMAND);
+        if (plan.has("carts")) for (JsonElement e : plan.getAsJsonArray("carts")) {
+            BlockPos pos = cell(corner, e.getAsString());
+            Entity cart = EntityTypes.MINECART.create(level, EntitySpawnReason.COMMAND);
             cart.setPos(pos.getX() + .5, pos.getY() + .0625, pos.getZ() + .5);
-            game.getLevel().addFreshEntity(cart);
+            level.addFreshEntity(cart);
         }
     }
 
