@@ -76,16 +76,16 @@ What the live dome left open:
 
 - **Containers inside walls** are put in, but filled last with the others, when nobody can open them any more. None of our drawings has one.
 
-Bots build devices from tested drawings and try them ([REDSTONE.md](REDSTONE.md)): a clock, a dispenser, two doors, an item sorter, a sorting system, a sugar cane and a kelp farm, a smelter, a combination lock, a push-button door, an item elevator and piston doors from 3 x 3 to 8 x 8 so far,
+Bots build devices from tested drawings and try them ([REDSTONE.md](REDSTONE.md)): a clock, a dispenser, two doors, an item sorter, a sorting system, a sugar cane and a kelp farm, a smelter, a combination lock, a push-button door, an item elevator and piston doors from 3 x 3 to 8 x 8 and one in the floor so far,
 in creative and in survival. The GameTest harness [#112](https://github.com/marcmontecalvo/mcb/issues/112) is done. In order:
 
 - more farms than sugar cane and kelp ([#115](https://github.com/marcmontecalvo/mcb/issues/115), its first set is done);
-- a schematic's circuits are compared with the drawing when a build is done, and bots use its switches when asked. What is left: whether a machine does
-  the right thing when it is used, which no drawing says [#111](https://github.com/marcmontecalvo/mcb/issues/111);
+- a schematic's machines are compared with the drawing, and bots tell what most of them are for and whether they do that
+  ([REDSTONE.md](REDSTONE.md#what-a-machine-is-for), [#111](https://github.com/marcmontecalvo/mcb/issues/111)). What is left: machines for shulker boxes, potions and mobs, and those with minecarts;
 - the model of what powers what, as the others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114).
 
 Bots also run what they built when asked ([#116](https://github.com/marcmontecalvo/mcb/issues/116), done): they switch, load and empty it. An idle bot empties a farm
-near it by itself when the chest fills up.
+near it by itself when the chest fills up, and finishes the delivery when something comes between.
 
 ## Gathering
 

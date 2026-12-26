@@ -381,4 +381,25 @@ class RunDeviceJobTest {
         assertThrows(IllegalArgumentException.class, () -> run(Map.of("device", "sugar_cane_farm", "do", "empty", "least", 101)));
         assertThrows(IllegalArgumentException.class, () -> run(Map.of("device", "repeater_clock", "do", "on", "least", 10)));
     }
+
+    @Test
+    void whatTheHandsHadJustTakenWhenTheGuardCameIsDeliveredToo() {
+        Standing farm = stands("sugar_cane_farm");
+        chests.put(farm.at("chest"), new TreeMap<>(Map.of("minecraft:sugar_cane", 500)));
+        RunDeviceJob job = RunDeviceJob.read("r", Map.of("device", "sugar_cane_farm", "do", "empty", "into", List.of(20, 64, 0)), HERE, world, book);
+        body.inventory(new Inventory(bag, 36));
+        body.onCall(call -> {
+            if (call.op().equals("container")) container(call);
+            else call.handle().done("");
+        });
+        job.join(body);
+        for (int t = 0; bag.isEmpty(); t++) job.tick(t);
+        job.suspend("b1", "guard"); // before the job has seen that they are taken
+        job.resume("b1");
+        for (int t = 0; t < 200 && !job.status().terminal(); t++) job.tick(t);
+        assertEquals(JobStatus.DONE, job.status(), job.snapshot().toString());
+        assertEquals(Map.of("minecraft:sugar_cane", 500), chests.get(STORE));
+        assertEquals(Map.of("minecraft:sugar_cane", 500), job.snapshot().get("moved"));
+        assertEquals(Map.of(), bag);
+    }
 }

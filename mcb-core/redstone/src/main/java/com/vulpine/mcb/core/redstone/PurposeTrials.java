@@ -1,0 +1,244 @@
+package com.vulpine.mcb.core.redstone;
+
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.creative.FlyThenUse;
+import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.job.WalkThenAct;
+import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.redstone.purpose.Proof;
+import com.vulpine.mcb.core.redstone.purpose.Purpose;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.function.Supplier;
+
+/** Bodies find out whether the machines of a build do what they are for ({@link Proof}), one body to a machine. */
+final class PurposeTrials {
+    /** The same failure twice is the end of it. */
+    private static final int TRIES = 2;
+    private static final int SLOTS = 64, STACK = 64;
+
+    /** One body at one machine. */
+    private final class Trial {
+        final Body body;
+        final int which;
+        final Proof proof;
+        Task task;
+        Action hand;
+        /** What it looked up to know which slots are free. */
+        List<SlotItem> inside;
+        boolean suspended;
+        int failures;
+
+        Trial(Body body, int which) {
+            this.body = body;
+            this.which = which;
+            this.proof = purposes.get(which).trial().begin(world, drops);
+        }
+
+        /** False when it is over. */
+        boolean tick(long tick) {
+            Proof.Turn turn = proof.turn();
+            if (turn != null && !suspended) act(turn, tick);
+            proof.tick();
+            return !proof.over();
+        }
+
+        private void act(Proof.Turn turn, long tick) {
+            if (task == null) {
+                String lacks = lacks(turn);
+                if (lacks != null) {
+                    proof.failed("nobody carries " + lacks);
+                    return;
+                }
+                task = way(turn);
+            }
+            Task.Status now = task.tick(tick);
+            if (now == Task.Status.RUNNING) return;
+            String why = task.reason();
+            Action done = hand;
+            task = null;
+            hand = null;
+            if (now == Task.Status.FAILED) {
+                inside = null;
+                if (++failures >= TRIES) {
+                    failures = 0;
+                    proof.failed(why);
+                }
+                return;
+            }
+            failures = 0;
+            if (turn.act() == Proof.Act.PUT && body.creative() && inside == null) {
+                inside = done.inside().orElse(List.of()); // now it knows which slots are free
+                return;
+            }
+            inside = null;
+            proof.done(held(turn, done));
+        }
+
+        private List<SlotItem> held(Proof.Turn turn, Action done) {
+            if (turn.act() == Proof.Act.USE || turn.act() == Proof.Act.THROW) return List.of();
+            if (done.inside().isPresent()) return done.inside().get();
+            List<SlotItem> out = new ArrayList<>();
+            done.items().forEach((item, n) -> {
+                if (n > 0) out.add(new SlotItem(out.size(), item, n));
+            });
+            return out;
+        }
+
+        /** What a body in survival would have to carry and does not. */
+        private String lacks(Proof.Turn turn) {
+            if (body.creative() || turn.act() != Proof.Act.PUT && turn.act() != Proof.Act.THROW) return null;
+            return turn.items().entrySet().stream().filter(e -> body.inventory().count(e.getKey()) < e.getValue()).map(e -> e.getValue() + " " + e.getKey()).findFirst().orElse(null);
+        }
+
+        private Task way(Proof.Turn turn) {
+            boolean thrown = turn.act() == Proof.Act.THROW, flies = body.creative() && blocks != null;
+            Function<Body, Action> act = b -> hand = deed(b, turn);
+            if (flies) {
+                FlyThenUse way = new FlyThenUse(body, turn.cell(), blocks, act);
+                return thrown ? way.over() : way;
+            }
+            // what is thrown into water over a hopper is thrown from where one gets at that hopper
+            Cell at = thrown ? turn.cell().offset(0, -1, 0) : turn.cell();
+            return new WalkThenAct(body, Goal.reachToUse(at, Set.of()), rules, act);
+        }
+
+        private Action deed(Body b, Proof.Turn turn) {
+            Cell c = turn.cell();
+            return switch (turn.act()) {
+                case USE -> b.useBlock(c, null);
+                case LOOK -> look(b, c);
+                case TAKE -> b.container(c, Body.ContainerOp.WITHDRAW, turn.items());
+                case THROW -> b.drop(turn.items(), c);
+                case PUT -> !b.creative() ? b.container(c, Body.ContainerOp.DEPOSIT, turn.items()) : inside == null ? b.fill(c, List.of()) : b.fill(c, free(turn.items()));
+            };
+        }
+
+        /** A chest is looked into by its lid, which shows both halves of a double one. */
+        private Action look(Body b, Cell c) {
+            return BlockState.name(String.valueOf(world.state(c))).endsWith("chest") ? b.container(c, Body.ContainerOp.PEEK, Map.of()) : b.fill(c, List.of());
+        }
+
+        /** The items on top of the same, or in slots where nothing is; those a block has too few of are refused by the block itself. */
+        private List<SlotItem> free(Map<String, Integer> items) {
+            Set<Integer> taken = new HashSet<>();
+            inside.forEach(s -> taken.add(s.slot()));
+            List<SlotItem> out = new ArrayList<>();
+            int slot = 0;
+            for (var item : items.entrySet()) {
+                SlotItem same = inside.stream().filter(s -> s.key().equals(item.getKey()) && s.count() + item.getValue() <= STACK).findFirst().orElse(null);
+                if (same != null) {
+                    out.add(new SlotItem(same.slot(), same.key(), same.count() + item.getValue()));
+                    continue;
+                }
+                while (slot < SLOTS && taken.contains(slot)) slot++;
+                out.add(new SlotItem(slot++, item.getKey(), item.getValue()));
+            }
+            return out;
+        }
+    }
+
+    private final List<Purpose> purposes;
+    private final WalkRules rules;
+    private final WorldView world;
+    private final DropView drops;
+    private final Supplier<ReachWorld> blocks;
+    private final List<Integer> waiting = new ArrayList<>();
+    private final Map<Integer, Proof> proofs = new LinkedHashMap<>();
+    private final Map<String, Trial> trials = new LinkedHashMap<>();
+
+    /**
+     * @param plan   the cells of the build: nobody digs or builds in them on the way
+     * @param slow   it waits for what has to grow, too
+     * @param blocks the world as a flying body reads it
+     */
+    PurposeTrials(List<Purpose> purposes, Set<Cell> plan, WorldView world, DropView drops, boolean slow, Supplier<ReachWorld> blocks) {
+        this.purposes = purposes;
+        this.rules = WalkRules.OPEN.withProtected(plan);
+        this.world = world;
+        this.drops = drops;
+        this.blocks = blocks;
+        for (int i = 0; i < purposes.size(); i++) if (purposes.get(i).trial() != null && (slow || !purposes.get(i).slow())) waiting.add(i);
+    }
+
+    /** One tick of all of them; false when every machine had its turn. */
+    boolean tick(List<Body> bodies, Set<String> suspended, long tick) {
+        for (Body body : bodies) {
+            if (trials.containsKey(body.id()) || suspended.contains(body.id())) continue;
+            Integer next = waiting.stream().filter(this::apart).findFirst().orElse(null);
+            if (next == null) break;
+            waiting.remove(next);
+            Trial trial = new Trial(body, next);
+            trials.put(body.id(), trial);
+            proofs.put(next, trial.proof);
+        }
+        for (Iterator<Trial> it = trials.values().iterator(); it.hasNext();) {
+            Trial trial = it.next();
+            boolean held = suspended.contains(trial.body.id());
+            if (held && !trial.suspended) trial.task = null;
+            trial.suspended = held;
+            if (!trial.tick(tick)) it.remove();
+        }
+        return !trials.isEmpty() || !waiting.isEmpty();
+    }
+
+    /** Nobody tries anything at the same place: one trial would see what the other does. */
+    private boolean apart(int which) {
+        Box box = purposes.get(which).box().grow(2);
+        return trials.values().stream().map(t -> purposes.get(t.which).box()).noneMatch(other -> meet(box, other));
+    }
+
+    private static boolean meet(Box a, Box b) {
+        return a.min().x() <= b.max().x() && b.min().x() <= a.max().x() && a.min().y() <= b.max().y() && b.min().y() <= a.max().y()
+            && a.min().z() <= b.max().z() && b.min().z() <= a.max().z();
+    }
+
+    /** What a body that leaves had begun starts anew with the next one that is free. */
+    void leave(String bodyId) {
+        Trial gone = trials.remove(bodyId);
+        if (gone == null) return;
+        if (gone.task != null) gone.task.cancel();
+        proofs.remove(gone.which);
+        waiting.addFirst(gone.which);
+    }
+
+    void cancel() {
+        trials.values().forEach(t -> {
+            if (t.task != null) t.task.cancel();
+        });
+    }
+
+    /** For every machine what it is for, and once that is known whether it does that; {@code null} for what nobody can tell. */
+    static List<Map<String, Object>> report(List<Purpose> purposes, PurposeTrials trials) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        for (int i = 0; i < purposes.size(); i++) {
+            Purpose p = purposes.get(i);
+            Proof proof = trials == null ? null : trials.proofs.get(i);
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("at", Circuits.list(p.box().min()));
+            row.put("to", Circuits.list(p.box().max()));
+            row.put("is", p.kind().toString());
+            row.put("what", p.what());
+            row.put("because", p.because());
+            row.put("works", proof == null || !proof.over() || proof.verdict() == Proof.Verdict.UNSURE ? null : proof.verdict() == Proof.Verdict.WORKS);
+            row.put("saw", proof != null && proof.over() ? proof.saw() : p.trial() == null ? p.why() : p.slow() ? "it has to grow first, and nobody waited" : "not tried");
+            out.add(row);
+        }
+        return out;
+    }
+}

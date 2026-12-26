@@ -1,12 +1,16 @@
 package com.vulpine.mcb.core.redstone;
 
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobPayload;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.redstone.purpose.Purpose;
+import com.vulpine.mcb.core.redstone.purpose.Purposes;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -20,7 +24,8 @@ import java.util.function.Supplier;
  * Kind {@code check_circuits}: the template, origin, rotation and mirror of a {@code build}, and {@code ticks?} to watch. Its
  * bodies stay where they are while the redstone of what was built there is compared with the drawing ({@link Circuits}). DONE
  * when it has looked, whatever it saw: {@code as_drawn} and {@code circuits} in the snapshot say that. With {@code use: true} they then
- * use its levers and buttons ({@link SwitchTrials}), which {@code switches} tells of.
+ * use its levers and buttons ({@link SwitchTrials}), which {@code switches} tells of. {@code purposes} says what each machine is for
+ * ({@link Purposes}); with {@code prove: true} the bodies find out whether it does that, and with {@code slow: true} they wait for what has to grow, too.
  */
 public final class CheckCircuitsJob implements Job {
     public static final String KIND = "check_circuits";
@@ -35,6 +40,10 @@ public final class CheckCircuitsJob implements Job {
     private boolean using;
     private Supplier<ReachWorld> blocks;
     private SwitchTrials trials;
+    private List<Purpose> purposes = List.of();
+    private PurposeTrials proofs;
+    private DropView drops;
+    private boolean proving, slow, used;
     private JobStatus status = JobStatus.RUNNING;
     private String reason = "";
     private Map<String, Object> seen;
@@ -58,10 +67,25 @@ public final class CheckCircuitsJob implements Job {
         return this;
     }
 
-    /** The {@code use} of a request. */
-    public static boolean use(Map<String, Object> payload) {
-        if (!(payload.getOrDefault("use", false) instanceof Boolean use)) throw JobPayload.bad("use");
-        return use;
+    /** It also tells what the machines are for. {@code data}: what is in the drawing's blocks and written on them. */
+    public CheckCircuitsJob telling(Map<Cell, CellData> data) {
+        purposes = Purposes.of(plan, data);
+        return this;
+    }
+
+    /** The bodies then find out whether they do that. {@code slow}: also where something has to grow first. */
+    public CheckCircuitsJob proving(DropView drops, boolean slow, Supplier<ReachWorld> blocks) {
+        this.drops = drops;
+        this.slow = slow;
+        this.blocks = blocks;
+        proving = true;
+        return this;
+    }
+
+    /** What a request says to {@code use}, {@code prove} or {@code slow}. */
+    public static boolean asks(Map<String, Object> payload, String what) {
+        if (!(payload.getOrDefault(what, false) instanceof Boolean yes)) throw JobPayload.bad(what);
+        return yes;
     }
 
     /** The {@code ticks} of a request. */
@@ -81,6 +105,7 @@ public final class CheckCircuitsJob implements Job {
         bodies.removeIf(b -> b.id().equals(bodyId));
         suspended.remove(bodyId);
         if (trials != null) trials.leave(bodyId);
+        if (proofs != null) proofs.leave(bodyId);
     }
 
     @Override
@@ -102,7 +127,12 @@ public final class CheckCircuitsJob implements Job {
             asDrawn = circuits.asDrawn();
             if (using) trials = new SwitchTrials(circuits.operated(), cells(), world, blocks);
         }
-        if (trials == null || !trials.tick(bodies, suspended, tick)) end(JobStatus.DONE, "");
+        if (trials != null && !used) {
+            if (trials.tick(bodies, suspended, tick)) return;
+            used = true;
+        }
+        if (proving && proofs == null) proofs = new PurposeTrials(purposes, cells(), world, drops, slow, blocks);
+        if (proofs == null || !proofs.tick(bodies, suspended, tick)) end(JobStatus.DONE, "");
     }
 
     private Set<Cell> cells() {
@@ -118,17 +148,19 @@ public final class CheckCircuitsJob implements Job {
         status = to;
         reason = why;
         if (trials != null) trials.cancel();
+        if (proofs != null) proofs.cancel();
     }
 
     @Override
     public Map<String, Object> snapshot() {
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("stage", status.terminal() ? "ended" : trials != null ? "using" : "watching");
+        out.put("stage", status.terminal() ? "ended" : proofs != null ? "proving" : trials != null ? "using" : "watching");
         out.put("detail", status.terminal() ? "" : "how the redstone behaves");
         out.put("reason", reason);
         if (seen != null) {
             out.put("circuits", seen);
             out.put("as_drawn", asDrawn);
+            if (!purposes.isEmpty()) out.put("purposes", PurposeTrials.report(purposes, proofs));
             if (trials != null) {
                 Map<String, Object> used = new LinkedHashMap<>(trials.report());
                 used.put("for_looks", circuits.forLooks());

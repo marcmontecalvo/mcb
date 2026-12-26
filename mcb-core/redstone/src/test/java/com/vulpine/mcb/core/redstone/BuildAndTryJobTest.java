@@ -93,7 +93,7 @@ class BuildAndTryJobTest {
     @Test
     void aDeviceIsWrittenDownOnceItStandsAlsoWhenNobodyTriesIt() {
         DeviceBook book = new DeviceBook();
-        Job job = BuildAndTryJob.of(new Building(), new JobRequest("b", "build", Map.of("device", "repeater_clock", "origin", List.of(5, 64, 0), "rotation", 90)), new Site(world), book, Map::of, null);
+        Job job = BuildAndTryJob.of(new Building(), new JobRequest("b", "build", Map.of("device", "repeater_clock", "origin", List.of(5, 64, 0), "rotation", 90)), new Site(world), book, () -> null, null);
         job.join(body);
         for (int t = 0; t < 9; t++) job.tick(t);
         assertEquals(null, book.nearest("minecraft:overworld", "repeater_clock", LEVER));
@@ -107,10 +107,10 @@ class BuildAndTryJobTest {
     void anyOtherBuildIsLeftAsItIs() {
         Job build = new Building();
         DeviceBook book = new DeviceBook();
-        assertSame(build, BuildAndTryJob.of(build, new JobRequest("b", "build", Map.of("template", Map.of())), new Site(world), book, Map::of, null));
-        assertSame(build, BuildAndTryJob.of(build, new JobRequest("b", "build", Map.of("device", "repeater_clock", "phase", "site")), new Site(world), book, Map::of, null));
+        assertSame(build, BuildAndTryJob.of(build, new JobRequest("b", "build", Map.of("template", Map.of())), new Site(world), book, () -> null, null));
+        assertSame(build, BuildAndTryJob.of(build, new JobRequest("b", "build", Map.of("device", "repeater_clock", "phase", "site")), new Site(world), book, () -> null, null));
         for (Map<String, Object> wrong : List.<Map<String, Object>>of(Map.of("device", "repeater_clock", "try", "yes"), Map.of("device", "repeater_clock", "try", true, "phase", "site"))) {
-            assertThrows(IllegalArgumentException.class, () -> BuildAndTryJob.of(build, new JobRequest("b", "build", wrong), new Site(world), book, Map::of, null), wrong.toString());
+            assertThrows(IllegalArgumentException.class, () -> BuildAndTryJob.of(build, new JobRequest("b", "build", wrong), new Site(world), book, () -> null, null), wrong.toString());
         }
     }
 
@@ -118,7 +118,7 @@ class BuildAndTryJobTest {
     void aTemplatesRedstoneIsComparedWithTheDrawing() {
         world.set(LAMP, "minecraft:redstone_lamp[lit=false]");
         Job job = BuildAndTryJob.of(new Building(), new JobRequest("b", "build", Map.of("template", Map.of(), "try", true)), new Site(world), new DeviceBook(),
-                () -> Map.of(LAMP, "minecraft:redstone_lamp[lit=true]"), null);
+                () -> com.vulpine.mcb.core.build.rules.Template.of("lamp", LAMP, new Cell(1, 1, 1), new java.util.LinkedHashMap<>(Map.of(LAMP, "minecraft:redstone_lamp[lit=true]"))), null);
         job.join(body);
         for (int t = 0; t < 500 && !job.status().terminal(); t++) {
             job.tick(t);

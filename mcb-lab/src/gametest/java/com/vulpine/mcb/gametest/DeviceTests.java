@@ -165,6 +165,11 @@ public final class DeviceTests {
         works(game, "piston_door_8x8");
     }
 
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = TICKS)
+    public void floorDoor6x14(GameTestHelper game) {
+        works(game, "floor_door_6x14");
+    }
+
     @GameTest
     public void everyDeviceHasATest(GameTestHelper game) {
         for (String id : Devices.ids()) {

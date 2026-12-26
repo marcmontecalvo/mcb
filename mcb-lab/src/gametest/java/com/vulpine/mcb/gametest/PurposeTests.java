@@ -1,0 +1,326 @@
+package com.vulpine.mcb.gametest;
+
+import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.redstone.Devices;
+import com.vulpine.mcb.core.redstone.purpose.Proof;
+import com.vulpine.mcb.core.redstone.purpose.Purpose;
+import com.vulpine.mcb.core.redstone.purpose.Purposes;
+import com.vulpine.mcb.core.world.Cell;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Consumer;
+import net.fabricmc.fabric.api.gametest.v1.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+
+/**
+ * Bots are to tell what a machine is for from its drawing alone, and then whether it does that. Here they get our own devices without
+ * their names, the same with one part missing, and machines out of the tower and the giant base ({@code scripts/cut-build.py}).
+ */
+public final class PurposeTests {
+    private static final int SETTLE = 60, LONG = 30_000, SHORT = 6_000;
+    private static final Cell ORIGIN = new Cell(3, 1, 3);
+
+    /** What came of one thing a machine is for. */
+    private record Told(Purpose purpose, Proof proof) {
+        @Override
+        public String toString() {
+            return purpose.kind() + " (" + purpose.what() + "): " + (proof == null ? "untried, " + purpose.why() : proof.verdict() + ", " + proof.saw());
+        }
+    }
+
+    private static Template machine(String name) {
+        return machine(name, "", "");
+    }
+
+    /** The same with one kind of block for another. */
+    private static Template machine(String name, String block, String instead) {
+        try (InputStream in = PurposeTests.class.getResourceAsStream("/machines/" + name + ".build.json")) {
+            return Template.parse(new String(in.readAllBytes(), StandardCharsets.UTF_8).replace("\"" + block + "\"", "\"" + instead + "\"").getBytes(StandardCharsets.UTF_8), ORIGIN);
+        } catch (IOException e) {
+            throw new IllegalStateException(name, e);
+        }
+    }
+
+    /** Reads what stands there from its drawing, tries it, and compares with what is expected: {@code "door WORKS"}, or {@code "unknown"} for what cannot be tried. */
+    private static void tells(GameTestHelper game, String name, Template drawn, boolean pasted, Consumer<Yard> then, String... expected) {
+        Yard yard = new Yard(game);
+        if (pasted) yard.paste(drawn);
+        else yard.build(drawn);
+        then.accept(yard);
+        Deque<Purpose> left = new ArrayDeque<>(Purposes.of(drawn.cells(), drawn.data()));
+        List<Told> told = new ArrayList<>();
+        Proof[] now = {null};
+        game.onEachTick(() -> {
+            if (game.getTick() < SETTLE) return;
+            if (now[0] == null || now[0].over()) {
+                if (left.isEmpty()) {
+                    List<String> is = told.stream().map(t -> t.purpose.kind() + (t.proof == null ? "" : " " + t.proof.verdict())).sorted().toList();
+                    System.out.println("PURPOSE " + name + " " + game.getTick() + " ticks: " + String.join(" | ", told.stream().map(Told::toString).toList()));
+                    if (!is.equals(List.of(expected).stream().sorted().toList())) {
+                        for (var d : yard.near(ORIGIN, 60)) System.out.println("LIES " + name + " " + d);
+                        for (Cell c : drawn.blocks()) {
+                            String was = drawn.cells().get(c), st = yard.state(c);
+                            if (!was.equals(st) && !st.contains("furnace") && !st.contains("fence") && !st.contains("pane") && !st.contains("stairs")) System.out.println("NOT " + name + " " + c.text() + " " + was + " is " + st);
+                        }
+                    }
+                    if (!is.equals(List.of(expected).stream().sorted().toList())) game.fail(name + ": " + told);
+                    game.succeed();
+                    return;
+                }
+                Purpose next = left.poll();
+                now[0] = next.trial() == null ? null : next.trial().begin(yard, yard);
+                told.add(new Told(next, now[0]));
+                if (now[0] == null) return;
+            }
+            if (told.getLast().purpose.slow()) yard.grow(drawn.blocks());
+            for (Proof.Turn turn = now[0].turn(); turn != null; turn = now[0].turn()) {
+                if (turn.act() != Proof.Act.USE && turn.act() != Proof.Act.THROW && !yard.holds(turn.cell())) now[0].failed("not_a_container");
+                else now[0].done(yard.act(turn));
+            }
+            now[0].tick();
+        });
+    }
+
+    private static void device(GameTestHelper game, String id, String expected) {
+        tells(game, id, DeviceTests.drawn(Devices.get(id, Map.of()), ORIGIN, 0), false, yard -> { }, expected);
+    }
+
+    /** The device without the block of one cell of its drawing. */
+    private static void broken(GameTestHelper game, String id, int x, int y, int z, String expected) {
+        tells(game, id + " broken", DeviceTests.drawn(Devices.get(id, Map.of()), ORIGIN, 0), false, yard -> yard.put(ORIGIN.offset(x, y, z), "minecraft:air"), expected);
+    }
+
+    private static void drawn(GameTestHelper game, String name, String... expected) {
+        tells(game, name, machine(name), true, yard -> { }, expected);
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void repeaterClock(GameTestHelper game) {
+        device(game, "repeater_clock", "lights WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void buttonDispenser(GameTestHelper game) {
+        device(game, "button_dispenser", "dispenser WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void ironDoor(GameTestHelper game) {
+        device(game, "iron_door", "door WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void pistonDoor(GameTestHelper game) {
+        device(game, "piston_door", "door WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void itemSorter(GameTestHelper game) {
+        device(game, "item_sorter", "item sorter WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void sortingSystem(GameTestHelper game) {
+        device(game, "sorting_system", "item sorter WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void sugarCaneFarm(GameTestHelper game) {
+        device(game, "sugar_cane_farm", "farm WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void kelpFarm(GameTestHelper game) {
+        device(game, "kelp_farm", "farm WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void smelter(GameTestHelper game) {
+        device(game, "smelter", "smelter WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void combinationLock(GameTestHelper game) {
+        device(game, "combination_lock", "door WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void pushButtonDoor(GameTestHelper game) {
+        device(game, "push_button_door", "door WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void itemElevator(GameTestHelper game) {
+        device(game, "item_elevator", "item mover WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void pistonDoor3x3(GameTestHelper game) {
+        device(game, "piston_door_3x3", "door WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void pistonDoor5x5(GameTestHelper game) {
+        device(game, "piston_door_5x5", "door WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void pistonDoor6x6(GameTestHelper game) {
+        device(game, "piston_door_6x6", "door WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void pistonDoor8x8(GameTestHelper game) {
+        device(game, "piston_door_8x8", "door WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void floorDoor6x14(GameTestHelper game) {
+        device(game, "floor_door_6x14", "door WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void brokenPistonDoor(GameTestHelper game) {
+        broken(game, "piston_door", 6, 4, 1, "door FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void brokenPushButtonDoor(GameTestHelper game) {
+        broken(game, "push_button_door", 1, 4, 1, "door FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void brokenCombinationLock(GameTestHelper game) {
+        broken(game, "combination_lock", 0, 2, 2, "door FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void brokenIronDoor(GameTestHelper game) {
+        broken(game, "iron_door", 1, 2, 0, "door FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void brokenItemSorter(GameTestHelper game) {
+        broken(game, "item_sorter", 1, 1, 1, "item sorter FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void brokenSmelter(GameTestHelper game) {
+        broken(game, "smelter", 1, 1, 0, "smelter FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void brokenItemElevator(GameTestHelper game) {
+        broken(game, "item_elevator", 5, 4, 0, "item mover FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void brokenRepeaterClock(GameTestHelper game) {
+        broken(game, "repeater_clock", 3, 1, 0, "lights FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void brokenKelpFarm(GameTestHelper game) {
+        broken(game, "kelp_farm", 1, 2, 1, "farm FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = SHORT)
+    public void brokenButtonDispenser(GameTestHelper game) {
+        broken(game, "button_dispenser", 1, 1, 1, "dispenser FAILS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void fuelMaker(GameTestHelper game) {
+        drawn(game, "fuel_maker", "item maker WORKS", "smelter WORKS", "door WORKS", "unknown");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void storageLanes(GameTestHelper game) {
+        drawn(game, "storage_lanes", "item sorter WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void guardedDoor(GameTestHelper game) {
+        drawn(game, "guarded_door", "door WORKS", "unknown");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void hallLights(GameTestHelper game) {
+        drawn(game, "hall_lights", "lights WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void domeLights(GameTestHelper game) {
+        drawn(game, "dome_lights", "lights WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void seaPickleFarm(GameTestHelper game) {
+        drawn(game, "sea_pickle_farm", "farm UNSURE");
+    }
+
+    /**
+     * The drawing was made after the last pickle was taken, and while the piston held back the coral on which they are harvested. With a pickle, and the
+     * coral in its place, the farm runs.
+     */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void seaPickleFarmWithAPickle(GameTestHelper game) {
+        tells(game, "sea_pickle_farm with a pickle", machine("sea_pickle_farm", "minecraft:seagrass", "minecraft:sea_pickle[pickles=1,waterlogged=true]"), true, yard -> {
+            yard.put(ORIGIN.offset(3, 2, 4), "minecraft:air");
+            yard.put(ORIGIN.offset(3, 2, 3), "minecraft:tube_coral_block");
+        }, "farm WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void flowerFarm(GameTestHelper game) {
+        drawn(game, "flower_farm", "farm WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void mossFarm(GameTestHelper game) {
+        drawn(game, "moss_farm", "farm UNSURE");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void boxUnloader(GameTestHelper game) {
+        drawn(game, "box_unloader", "unknown");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void streamStore(GameTestHelper game) {
+        drawn(game, "stream_store", "item mover WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void pumpkinCarver(GameTestHelper game) {
+        drawn(game, "pumpkin_carver", "unknown");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void wallDoor(GameTestHelper game) {
+        drawn(game, "wall_door", "door WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void armorDoor(GameTestHelper game) {
+        drawn(game, "armor_door", "door WORKS");
+    }
+
+    /** A lane whose hopper under the filter is gone keeps what it should pass on. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void brokenStorageLanes(GameTestHelper game) {
+        tells(game, "storage_lanes broken", machine("storage_lanes"), true, yard -> yard.put(ORIGIN.offset(2, 3, 6), "minecraft:air"), "item sorter FAILS");
+    }
+
+    /** Without the comparator that reads its hopper it never hears that the fuel runs low. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void brokenFuelMaker(GameTestHelper game) {
+        tells(game, "fuel_maker broken", machine("fuel_maker"), true, yard -> yard.put(ORIGIN.offset(12, 1, 7), "minecraft:air"), "door WORKS", "item maker FAILS", "smelter WORKS", "unknown");
+    }
+}
