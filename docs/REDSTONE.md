@@ -24,6 +24,7 @@ it should. They do not invent circuits (DECISIONS "Redstone is tested in the rea
 | `piston_door_6x6` | The same six by six | yes | creative and survival, December 25 |
 | `piston_door_8x8` | The same eight by eight | yes | creative and survival, December 25 |
 | `floor_door_6x14` | A hole in the floor six by fourteen; each press of the button above it or the one below shuts or opens it | yes | creative, December 25 |
+| `railgun` | A button fires one block of TNT some 98 blocks a tick fast, level, through a barrel | yes | creative, December 26 |
 
 ## A drawing
 
@@ -93,6 +94,34 @@ It takes 22 x 25 blocks, ten layers from the button on the floor to the one on t
 - **Flush but for the frame.** The door is level with the floor. While it is open its blocks lie three wide along both long sides, under iron trapdoors that stand three sixteenths over the
   floor; one walks over them without a jump. Hidden under a flat floor the door would have to rise a block at the end, and what lifts it is a block too heavy.
 - **A press while the other button is still in does nothing.** A stone button stays in for 20 ticks, longer than the door moves, so nobody can turn it round halfway.
+
+## The railgun
+
+`railgun` is a cannon of dispensers, dust, repeaters and TNT. `scripts/draw-railgun.py` draws it, shooting east; turn it for the other sides. 40 x 39 x 13 blocks.
+
+| | |
+|---|---|
+| Speed | 97.5 to 98.9 blocks a tick, some 1,950 metres a second, by 120 charges |
+| Aim | 0.0008 blocks to the side for each block ahead on average, 0.0035 at most in 176 shots |
+| From button to shot | 4.6 s, with ten lamps that count down |
+| Again after | 115 ticks (5.75 s); the button does nothing before |
+| Loaded with | 47 shots or 48, 7,728 TNT; a shot takes 121 |
+
+- **One cell, one tick.** 120 dispensers round a shaft drop their TNT at the same moment. All of it comes to lie in one cell and goes off in the same tick, so the slug beside it takes the whole push.
+- **It breaks nothing.** The charges lie on a chest that is full of water, and go off inside its cell. Water swallows a blast that starts in it.
+- **The slug lies a little higher** than the charges, on a lightning rod, which hides hardly any of it from the blast and holds the water back. An end rod does not: water washes it away. The push also goes up a little; the
+  ceiling of the barrel takes that away in the first tick, so it leaves level and does not rub along the floor.
+- **In the middle by a piston.** TNT is 0.98 wide and lies a hundredth to one side or the other, which is four blocks in four hundred. The slug drops into a side pocket, and a piston shoves it into the barrel. That leaves it
+  exactly in the middle.
+- **A row of dispensers stays silent** if nothing tells them that their power is gone. A dispenser also hears power two blocks over it, but is told of changes only within two blocks of the dust. So each climb has
+  a second one beside it that powers nothing and goes out a tick later, and one dispenser in 16 is left out.
+- **The trigger is held while the lamps run.** Without that a second press at the wrong moment has the first shot throw the second charge up the shaft, where there is no water, and it could go off in the tower.
+- **Empty.** The slug's dispenser has 48 blocks of TNT and the others 64. It must run out first: a slug with no charge goes off in the breech. Fill it up only together with the others.
+- **The dial** is the repeater on the deck. Each click lets the slug fly two ticks longer before it goes off. What it hits first stops it, and it goes off there.
+- **How far** depends on the server: past the part of the world that ticks a slug freezes. `simulation-distance=32` gives 512 blocks from the nearest player.
+- **What is ours.** TNT pushed by TNT, water against damage and many charges in one cell are what TNT cannons have long been made of. The rest was worked out from the rules of the game and not taken from a build we know: the chest, the rod and the ceiling, the side pocket, the dust that goes out late, and the countdown that holds the trigger.
+
+`RailgunShots` hammers on the button of 16 guns in 16 places, turned all four ways. `scripts/check-railgun.py` fires one that stands on a server at walls.
 
 ## The world eater
 
@@ -252,7 +281,7 @@ lock has power, and the lock of one that is on last. At the end they take out wh
 | `farm` | A piston that cuts something that grows; a dispenser with bone meal, or one before a hive | It has to store something, or leave it lying. What grows by itself is only waited for with `slow` |
 | `door` | A switch, and an iron door or trapdoor, or pistons that move ordinary blocks | Each switch is used twice. A way has to open and shut, all of it, and go back |
 | `lights` | Switches and lamps, and nothing else | Every lamp has to go on and off |
-| `dispenser` | A switch and a full dispenser or dropper | There has to be less in it afterwards |
+| `dispenser` | A switch and a full dispenser or dropper. A cannon is one, too: all its dispensers hold TNT | There has to be less in it afterwards |
 | `item mover` | Nothing but hoppers and droppers from one chest to another, or under water | Four stones have to come out at the other end |
 | `unknown` | None of that. The words of a sign beside it are told, nothing is guessed | Not at all |
 

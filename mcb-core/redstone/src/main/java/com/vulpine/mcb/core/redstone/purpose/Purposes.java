@@ -103,7 +103,8 @@ public final class Purposes {
         /** The others, unless they are part of one of those. */
         void rest() {
             if (has(Purpose.Kind.MAKER) || has(Purpose.Kind.FARM) || found.isEmpty() && parts.stream().anyMatch(taken::contains)) return;
-            door();
+            if (cannon()) dispenser();
+            if (found.isEmpty()) door();
             if (found.isEmpty()) lights();
             if (found.isEmpty()) dispenser();
             if (found.isEmpty()) mover();
@@ -383,6 +384,13 @@ public final class Purposes {
             if (lamps.isEmpty() || switches.isEmpty() || !named(name -> name.endsWith("piston") || name.equals("dispenser") || name.equals("dropper")).isEmpty()) return;
             add(Purpose.Kind.LIGHTS, "switches " + (lamps.size() == 1 ? "a lamp" : lamps.size() + " lamps"), "its switches lead to nothing but lamps", false,
                 (world, drops) -> new LightsProof(world, switches, lamps));
+        }
+
+        /** Every dispenser of it throws lit TNT, and it has no door: what its pistons move makes no way through. */
+        private boolean cannon() {
+            List<Cell> loaded = named(name -> name.equals("dispenser"));
+            return !loaded.isEmpty() && named(name -> name.endsWith("door")).isEmpty()
+                && loaded.stream().allMatch(c -> !drawing.slots(c).isEmpty() && drawing.slots(c).stream().allMatch(slot -> slot.key().equals("minecraft:tnt")));
         }
 
         private void dispenser() {
