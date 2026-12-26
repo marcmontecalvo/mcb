@@ -66,7 +66,7 @@ class Dig:
             0,
         )
         self.cleared = self.plugged = self.lost = 0
-        self.wet = self.mended = 0
+        self.wet = self.mended = self.scooped = 0
         self.folder = results_folder()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.log = (self.folder / "dig.jsonl").open("a")
@@ -347,49 +347,80 @@ class Dig:
                 best = max(best, int(said.rpartition(" ")[2]) if "Count" in said else 0)
         return best
 
-    def wet_lanes(self, way: int) -> list[tuple[int, int, int, int]]:
-        """Where wipers can take the top off some water or lava: layer, first row, rows, and how far they have to go,
-        eastward or (``way`` -1) westward.
+    def wet_lanes(self, way: int) -> list[tuple[int, int, int, int, int]]:
+        """Where wipers can take the top off some water or lava, eastward or (``way`` -1) westward: from which x, layer,
+        first row, rows, and how far. They start right beside the water, wherever it is, in a place dug for them.
 
         All fly at once, side by side: what is left of a layer would fill the rest up again. A lake goes from the top.
         """
         box = self.world(FLOOR, self.top[4] + 4, more=1)
         rows = {at: row[::way] for at, row in box.rows.items()}
-        stands = {at: row.translate(STANDS) for at, row in rows.items()}
         still = bytes(int(k in (SOURCE, LAVA)) for k in range(256))
-        lakes = {
+        bits = {
             at: int.from_bytes(row.translate(still), "big") for at, row in rows.items()
         }
-        self.wet = sum(n.bit_count() for (y, _), n in lakes.items() if y > LAKES)
-        long, out = box.x1 - box.x0, []
+        solid = {
+            at: int.from_bytes(row.translate(STANDS), "big") for at, row in rows.items()
+        }
+        self.wet = sum(n.bit_count() for (y, _), n in bits.items() if y > LAKES)
+        long = box.x1 - box.x0
 
-        def reach(y: int, z: int, wide: int) -> list[tuple[int, int, int, int]]:
-            """One wiper, or narrower ones side by side where a block in some of its rows would stop it."""
-            top = 0
+        def cover(
+            y: int, z: int, wide: int
+        ) -> tuple[int, list[tuple[int, int, int, int, int]]]:
+            """How much of the top of the water one row of wipers gets, or narrower ones where blocks stop it."""
+            top = stop = 0
             for w in range(z, z + wide):
-                top |= lakes[y, w] & ~lakes[y + 1, w]
+                top |= bits[y, w] & ~bits[y + 1, w]
             if not top:
-                return []
+                return 0, []
             # the slime over the bar holds on to what is beside it and over it
-            near = [(y, w) for w in range(z, z + wide)]
-            near += [(y + 1, w) for w in range(z - 1, z + wide + 1)]
-            near += [(y + 2, w) for w in range(z, z + wide)]
-            stops = [at for n in near if (at := stands[n].find(1, NICHE)) >= 0]
-            end = max(min(stops, default=long + 1) - 3, 0)
-            wet = top.to_bytes(long, "big")
-            if wide > 3 and 0 < end < long - 2 and wet.rfind(1) >= end:
+            for w in range(z, z + wide):
+                stop |= solid[y, w] | solid[y + 1, w] | solid[y + 2, w]
+            stop |= solid[y + 1, z - 1] | solid[y + 1, z + wide]
+            wet, held = top.to_bytes(long, "big"), stop.to_bytes(long, "big")
+            out, x = [], 1
+            while (x := wet.find(1, x)) >= 0:
+                end = held.find(1, x)
+                end = long - 1 if end < 0 else end
+                last = wet.rfind(1, x, end)
+                if last < x:
+                    x += 1
+                    continue
+                first = max(x - 4, 1)
+                out.append(
+                    (
+                        box.x0 + first if way > 0 else box.x1 - 1 - first,
+                        y,
+                        z,
+                        wide,
+                        last - first,
+                    )
+                )
+                x = max(end, first + NICHE)
+            got = sum(
+                (bits[y, w] & ~bits[y + 1, w] & ~stop).bit_count()
+                for w in range(z, z + wide)
+            )
+            if wide > 3:
                 half = wide // 2
-                return reach(y, z, half) + reach(y, z + half, wide - half)
-            last = wet.rfind(1, 0, end)
-            return [(y, z, wide, last)] if last >= 0 else []
+                some, left = cover(y, z, half)
+                more, right = cover(y, z + half, wide - half)
+                if some + more > 1.1 * got:
+                    return some + more, left + right
+            return got, out
 
+        lanes = []
         for first, wide in eater.shares(self.a.wide):
             taken = FLOOR + 1000
             for y in range(box.high - 3, LAKES, -1):
-                if taken - y >= 3 and (some := reach(y, self.north + first, wide)):
-                    out += some
+                if taken - y < 3:
+                    continue
+                got, some = cover(y, self.north + first, wide)
+                if got > 3:
+                    lanes += some
                     taken = y
-        return out
+        return lanes
 
     def wipe(self) -> int:
         """Sends out wipers as long as the water and lava get less, and says how many."""
@@ -397,41 +428,60 @@ class Dig:
         while True:
             lanes = self.wet_lanes(way)
             if before is not None:
-                idle = 0 if self.wet < before - 20 else idle + 1
-            before = min(
-                self.wet, before or self.wet
-            )  # the least so far: some of it comes back
-            if idle > 1:
+                idle = 0 if self.wet < 0.97 * before - 5 else idle + 1
+            before = self.wet if before is None else min(self.wet, before)
+            if idle > 1 or not lanes:
                 break  # from neither side do they get at the rest, or it comes back
-            if not lanes:
-                idle += 1
-                way = -way
-                continue
-            near, far = (self.west, self.east - 1)[::way]
-
-            def strip(x: int, to: int, lanes=lanes) -> list[str]:
-                return [
-                    f"fill {x} {y} {z} {to} {y + 2} {z + wide - 1} minecraft:air"
-                    for y, z, wide, _ in lanes
-                ]
-
-            eater.play(self.rcon, room=strip(near, near + way * (NICHE - 1)))
-            eater.wipe(self.rcon, near, [one[:3] for one in lanes], way)
-            self.fly((max(last for *_, last in lanes) + 14) * 10)
-            ends = zip(strip(far - 4 * way, far), lanes, strict=True)
-            if short := [f for f, one in ends if one[3] > self.a.long - 12]:
-                eater.play(self.rcon, room=short)  # they stop short of the wall
+            places = []
+            for x, y, z, wide, _ in lanes:
+                to = min(max(x + way * (NICHE - 1), self.west), self.east - 1)
+                x0, x1, north, south = (
+                    min(x, to),
+                    max(x, to),
+                    max(z - 1, self.north),
+                    min(z + wide, self.south - 1),
+                )
+                places.append(
+                    f"fill {x0} {y} {z} {x1} {y + 2} {z + wide - 1} minecraft:air"
+                )
+                places.append(
+                    f"fill {x0} {y + 1} {north} {x1} {y + 1} {south} minecraft:air"
+                )
+            eater.play(self.rcon, room=places)
+            eater.wipe(self.rcon, [one[:4] for one in lanes], way)
+            self.fly((max(one[4] for one in lanes) + 14) * 10)
             path = [
-                (self.west - 1, y, z, self.east, y + 1, z + wide - 1)
-                for y, z, wide, _ in lanes
+                (self.west, y, z, self.east - 1, y + 1, z + wide - 1)
+                for _, y, z, wide, _ in lanes
             ]
-            eater.clear(self.rcon, *path)
+            eater.clear(self.rcon, *dict.fromkeys(path))
+            self.scoop(
+                {(y, w) for _, y, z, wide, _ in lanes for w in range(z, z + wide)}
+            )
             way = -way
-            self.fly(100)  # for what still runs to run off
+            self.fly(60)  # for what still runs to run off
             self.rcon("save-all flush")
             sent += len(lanes)
         self.wiped += sent
         return sent
+
+    def scoop(self, rows: set[tuple[int, int]]) -> None:
+        """Takes the last springs out of layers that wipers went along, as a player does with a bucket."""
+        self.rcon("save-all flush")
+        box = self.world(FLOOR, self.top[4] + 4)
+        out = []
+        for y, z in rows:
+            row, over = box.rows[y, z], box.rows[y + 1, z]
+            left = [
+                x
+                for x, k in enumerate(row)
+                if k in (SOURCE, LAVA) and over[x] not in (SOURCE, LAVA)
+            ]
+            if len(left) <= 12:
+                out += [f"setblock {self.west + x} {y} {z} minecraft:air" for x in left]
+        if out:
+            eater.play(self.rcon, scoop=out)
+        self.scooped += len(out)
 
     def run(self) -> None:
         """Digs, and tells at the end what became of the walls."""
@@ -446,6 +496,7 @@ class Dig:
             decks=self.moves,
             wipers=self.wiped,
             plugged=self.plugged,
+            scooped=self.scooped,
             loose=self.cleared,
             mended=self.mended,
             decks_damaged=self.lost,
@@ -462,6 +513,11 @@ class Dig:
             self.look()
             self.tell("moat", dug=line, mended=self.mend())
         self.standing = self.wall()
+        if (
+            wiped := self.wipe()
+        ):  # before the TNT breaks lakes open that can be got at already
+            self.look()
+            self.tell("wiped", wipers=wiped)
         idle = 0
         while time.monotonic() < until:
             if self.deck is None:
@@ -491,7 +547,7 @@ class Dig:
                 a.slow = min(a.slow, 0.8 * layers)
             if wiped or plugged:
                 self.look()
-                self.tell("wiped", wipers=wiped, plugged=plugged)
+                self.tell("wiped", wipers=wiped, plugged=plugged, scooped=self.scooped)
             elif idle > 1:
                 return "nothing more to be had"
         return "out of time"

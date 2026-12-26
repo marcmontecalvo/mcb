@@ -167,11 +167,16 @@ flies 25 over it. From there it digs some 45 blocks, and then it is taken away a
 engine with a bar of stone eight blocks wide, which the water has to give way to. Many fly at once, wherever the way to some water is clear. A spring that they cannot get at gets a stone, by command, as a player would do by hand.
 
 - **A layer goes at once or not at all.** What is left of it would fill it up again, two springs side by side make a third. So wipers fly side by side over the whole width, as wide as it takes (two to eight rows), go
-  over a lake from its top layer down, come from the west and from the east by turns, and narrower ones go round a rock. Their stone to start from stands inside the line: in it, water sets them off twice.
+  over a lake from its top layer down, come from the west and from the east by turns, and narrower ones go round a rock. They start right beside
+  the water, wherever it is, in a place some nine blocks long that is dug for them by command. What a row of a layer has left after that, up to twelve springs, is scooped out by command, as with a bucket. Their stone to start from
+  stands inside the line: in it, water sets them off twice.
 - **Small pools**, up to 100 springs, get stones by command. In a lake stones only stop the wipers.
 - **An ordinary world** (December 26, instance `eaterwet`, 98 by 98 from 336 200, `20261226T170913393767Z` and the runs after it): half of a lake 17 deep, 158,000 springs, and the buried pools under it. All of its water is gone, and of 953,000
   blocks 9,600 are left, most in the bedrock layers. The lake outside stands right behind the line of falling water, and of the 43,000 blocks of wall behind it the last three runs, the only ones that counted, lost 5. It took some 2,300 wipers, 915 stones and more than 800,000 ticks, eleven hours
-  at the normal speed and about an hour here. Wet ground is slow: the TNT gets half a layer a pass where dry ground gives four or five. A big hole in a wet world was not tried.
+  at the normal speed and about an hour here. That was with wipers that all started at the edge of the hole, where land round a pool stopped them, and without the scooping.
+- **Faster.** The same patch again, from the same ground, with wipers that start beside the water (instance `eaterfast`, `20261226T181041870344Z`): 145,570 ticks, two hours at the normal speed and some eight minutes here, about a sixth of the
+  ticks. 9,800 blocks were left. It took 2,645 wipers, 745 stones and 9,269 springs scooped out. A second patch, at 64 200 with 39,000 springs, took 101,700 ticks for 1.12 million blocks and left 4,600. Of the wall 169 blocks of 43,900 and 151 of
+  48,400 went. A big hole in an ordinary world was not tried.
 - Running water inside the hole is taken away by command after each pass (`mend`), and that helps a good deal. In the 500 by 500 hole that command still took springs along with it, some hundred at the most.
 - A snowy biome does not help: water with water on all four sides does not freeze.
 - The big hole was dug before all this, in a world whose buried lakes and sea are switched off by a data pack (`aquifers` taken out of the noise settings, `sea_level` -54). Hills, caves, springs and the lava below y -54 are as ever.

@@ -170,13 +170,13 @@ def put_up(rcon: Rcon, x0: int, y0: int, z0: int, length: int, lanes: int) -> No
     play(rcon, build=build, start=start, close=close)
 
 
-def wipe(rcon: Rcon, x0: int, lanes: list[tuple[int, int, int]], way: int = 1) -> None:
-    """Sends wipers off from ``x0``, eastward or (``way`` -1) westward, each along a layer and some rows: (y, z, rows).
+def wipe(rcon: Rcon, lanes: list[tuple[int, int, int, int]], way: int = 1) -> None:
+    """Sends wipers off eastward or (``way`` -1) westward: (x to start from, y of the layer, first row, rows).
 
     The first water they take is three blocks on.
     """
     build, start = [], []
-    for y0, z0, wide in lanes:
+    for x0, y0, z0, wide in lanes:
         oz = z0 + (wide + 1) // 2 - 1
         for (x, y, z), state in wiper(wide).items():
             if way < 0:
@@ -232,9 +232,8 @@ def main() -> None:
         )
         clear(Rcon(), box)
     elif a.wiper:
-        wipe(
-            Rcon(), a.x - 6, [(a.height, a.z + i * WIDE, WIDE) for i in range(a.lanes)]
-        )
+        rows = [a.z + i * WIDE for i in range(a.lanes)]
+        wipe(Rcon(), [(a.x - 6, a.height, z, WIDE) for z in rows])
     else:
         put_up(Rcon(), a.x, a.height, a.z, a.length, a.lanes)
 
