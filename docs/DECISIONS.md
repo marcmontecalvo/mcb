@@ -1987,3 +1987,7 @@ calls in their history; with `low` in 0 of 60, at about the same speed. The team
 Running stays the first choice of a bot with no weapon. A tool is not counted as a weapon, or every miner would pick fights with a
 pickaxe. It is what a player uses once running has not worked. "Has not worked" is measured, not counted in tries: less than 2 blocks
 gained on the mob. The health floor gives way only to a last stand in a corner that cannot be dug into, since nothing else is left there.
+
+### The world eater is put up by commands (December 26)
+
+It is no device of the bots: it needs minecarts, blocks in mid-air and some 3,000 blocks at once, and what it does cannot be undone. Its drawing lives in a script, which also writes the file for its GameTest. The rule "no flying machines" was for the piston doors only.

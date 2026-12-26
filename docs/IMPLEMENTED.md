@@ -1985,3 +1985,8 @@ elsewhere with 1,471 and took those there afterwards. Before, both would have ke
 - **A broken one found.** The first copy of the fuel maker did not stop. Its edge was cut open, and water had washed out a repeater.
 - **Not tried by a bot:** machines in a survival world, and a whole base; of a hall only three lanes are tried. Machines for shulker boxes are not known.
 - **Tests.** `PurposesTest`, `ProofsTest`, `PurposeTrialsTest`, `PurposeTests`, `FlyThenUseTest`; live `scripts/check-circuits.py --prove`.
+
+## A world eater digs 500 by 500 down to bedrock (December 26)
+
+Flying machines that copy their own TNT, in vanilla 26.3, worked out from the game's code ([REDSTONE.md](REDSTONE.md#the-world-eater)). In a test world without buried lakes 83 lanes took away 98.9 % of 26.6 million blocks in 259,000 ticks. A line of falling
+water round the outline kept the walls whole. In an ordinary world it stops some ten layers down, at the first lake inside the outline. Commands put it up, dig the line and move it down; no bot has built it. Not tried: 1,000 by 1,000. Tests: `FlyingMachines` (GameTest), `test_region_blocks.py`.

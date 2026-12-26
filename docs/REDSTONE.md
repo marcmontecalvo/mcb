@@ -99,7 +99,7 @@ It takes 22 x 25 blocks, ten layers from the button on the floor to the one on t
 A machine that digs a perimeter: it flies back and forth over the ground, makes copies of its own TNT and drops them, until there is a hole down to bedrock.
 It is not one of the devices bots build; commands put it up. `scripts/world-eater.py` holds the drawing. Its GameTests are `FlyingMachines`.
 
-    MCLAB_INSTANCE=<name> uv run --locked python scripts/dig-perimeter.py X0 Z0 --length 512 --lanes 85 --ticks 5240 --minutes 300   # the whole hole
+    MCLAB_INSTANCE=<name> uv run --locked python scripts/dig-perimeter.py X0 Z0 500 500 --ticks 5000 --minutes 300   # the whole hole
     MCLAB_INSTANCE=<name> uv run --locked python scripts/world-eater.py X0 Z0 --length 96 --lanes 16 --height 90 [--wiper] [--clear]   # one deck
     MCLAB_INSTANCE=<name> uv run --locked python scripts/hole.py X0 Z0 X1 Z1      # what is left, layer by layer
 
@@ -118,8 +118,16 @@ own and stay in step.
 - The section that is pushed copies its TNT, the one that is pulled does not. So one works eastward and the other westward, and every pass drops one TNT for each block.
 - A wall behind the rail stands a block and a half high to a minecart, so it holds the cart and is held by the slime at once. That is the block that makes twelve enough.
 
-**Turning round.** Seven observers in a row wait at each end. The first sees the machine arrive and the seventh stands right in front of the machine's own observer. The row takes 14 ticks, until both sections
-are at rest, and then sets off the piston that flies back.
+**Turning round.** Seven observers in a row wait at each end. The first looks down on where the rail arrives, and the seventh stands right in front of the machine's own observer. The row takes 14 ticks, until both
+sections are at rest, and then sets off the piston that flies back. They stand one over the other, so a lane needs no room outside the hole.
+
+**Smooth walls** (Marc's way). Before anything flies, a line one block wide is dug all the way round the outline, down to bedrock, and water falls down it. No blast gets through that water, so the wall behind
+it stays as it is. TNT falls from three blocks inside the line on. Water, too, that runs in from outside falls down the line. The springs lie in the ground *behind* the line: a spring in the line itself runs into the hole
+as well and floods it, while water that has come from the side only falls. Without the line the walls lose three to five blocks and get ragged.
+
+- **It needs looking after.** Where the falling water meets lava from a cave, stone forms in the line. Water lands on that, runs into the hole, and from then on keeps itself up beside the fall even
+  after the stone is gone. In the first big hole whole hills were left standing under it. So after every pass the script opens the line again (`mend`), puts stones into lava that runs close behind it, and takes all running
+  water out of the hole at once if some has got in.
 
 **Starting.** A stone in front of the western observer is taken away. The seventh observer goes there afterwards: put down while the machine rests, it sets it off twice, and the machine jams.
 
@@ -127,18 +135,33 @@ are at rest, and then sets off the piston that flies back.
 flies 25 over it. From there it digs some 45 blocks, and then it is taken away and put up again lower down.
 
 **Water and lava.** TNT that lies in water breaks nothing, and a single spring floods the floor for dozens of blocks round it. The spring ends up on top of a pillar. A **wiper** goes along that layer: the same
-engine with a bar of stone eight blocks wide, which the water has to give way to. Water or lava that runs in from outside is stopped with a stone in the spring.
+engine with a bar of stone eight blocks wide, which the water has to give way to. Many fly at once, wherever the way to some water is clear. A spring that they cannot get at gets a stone, by command, as a player would do by hand.
 
-- **It does not get through an ordinary world.** The ground of 26.3 is full of buried lakes. On 96 by 96 blocks beside a pond (`20261226T151514025881Z`) it stopped some ten layers down: a lake that reaches past the edge
-  of the hole fills a wiped layer up again from there. The hole would need a wall round it first. A snowy biome does not help: water with water on all four sides does not freeze.
-- So the big holes are dug in a world whose buried lakes and sea are switched off by a data pack (`aquifers` taken out of the noise settings, `sea_level` -54). Hills, caves, springs and the lava below y -54 are as ever.
+- **It does not get through an ordinary world yet.** The ground of 26.3 is full of buried lakes. With the line round the hole nothing runs in from outside, but a lake inside it still wins: where a wiper leaves some of a
+  layer, the lake fills that layer up again from there. On 98 by 98 blocks of a lake 17 deep wipers took the top layer off and got no further (`20261226T160205012138Z`). A snowy biome does not help either: water
+  with water on all four sides does not freeze.
+- So the big hole is dug in a world whose buried lakes and sea are switched off by a data pack (`aquifers` taken out of the noise settings, `sea_level` -54). Hills, caves, springs and the lava below y -54 are as ever.
 
 **Server settings** for the big runs: `block_drops false` (or every hole leaves millions of items), `random_tick_speed 0`, no mobs. Neither the machine nor the TNT needs them.
 
 **What is new and what is not.** Copying TNT with a rail, a coral fan and slime, engines of two pistons and two observers, and flying decks of such lanes are common techniques. The layout was worked out from the game's
-code, without a known build: copying both ways within twelve blocks, the wall that does two jobs, the seven observers that turn a lane, and the wiper.
+code, without a known build: copying both ways within twelve blocks, the wall that does two jobs, the seven observers that turn a lane, and the wiper. The line of water is Marc's.
 
-@@RESULTS@@
+**The 500 by 500 hole** (December 26, `20261226T160545207622Z`, `20261226T161429438681Z`, `20261226T162633848828Z` and the runs after them). 83 lanes, 1,992 blocks that fly, 166 minecarts and 1,162 observers that stand still.
+
+| | |
+|---|---|
+| Ground | hills and caves, 46 to 83 high, 26.6 million blocks |
+| Gone | 98.9 % of what lay over the bedrock layers (y -59 and up); the middle column is down at y -61, in the bedrock |
+| Left | 304,000 blocks, most of them ramps along the north and south walls, some hanging in the air, and the lava below y -54 |
+| Walls | as they were: right behind the line 8.6 % of the wall is open, five blocks behind it 8.9 %. That is the caves |
+| Time | 259,000 ticks: 3 h 36 min at the normal 20 a second, 49 min of `/tick sprint`. Nearly half of the 50 passes got little done: the wet hills, and the ramps at the end |
+| A pass | 4 to 5 layers over dry ground, one minute sprinted, about 12 ms a tick |
+| By command | the line round it (224,000 blocks dug), about 1,070 stones in springs, and a new deck 31 times, mostly to go lower |
+| Damage | most passes cost none to 15 of the 166 minecarts, when decks flew only 18 over the highest hills; a new deck brings them back |
+
+**Not understood yet:** in seven of the 50 passes most of a deck fell out of step or stopped, mostly when water had got into the hole. A guess, not checked: water that flows past a lane tells its TNT, which is powered and does not know
+it, and that sets it off.
 
 ## The same trial three times
 

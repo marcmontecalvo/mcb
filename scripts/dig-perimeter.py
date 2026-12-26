@@ -65,7 +65,7 @@ class Dig:
             0,
         )
         self.cleared = self.plugged = self.lost = 0
-        self.wet = 0
+        self.wet = self.mended = 0
         self.folder = results_folder()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.log = (self.folder / "dig.jsonl").open("a")
@@ -126,6 +126,55 @@ class Dig:
         eater.play(self.rcon, springs=springs)
         self.fly(1000)  # for the water to come down
         return solid
+
+    def mend(self) -> int:
+        """Keeps the line round the hole open: where water meets lava, or gravel comes down, a block stops the fall and
+        the water runs into the hole. Lava that runs close behind the line gets a stone."""
+        near = 6
+        ring = self.world(FLOOR, 128, more=near)
+        out = []
+        for (y, z), row in ring.rows.items():
+            z_far = max(self.north - z, z - self.south + 1)
+            for x, k in enumerate(row):
+                if not STANDS[k] and k != LAVA:
+                    continue
+                far = max(z_far, near - x, x - near - self.a.long + 1)
+                if far == 1 and STANDS[k]:
+                    out.append(f"setblock {ring.x0 + x} {y} {z} minecraft:air")
+                elif far > 1 and k == LAVA:
+                    beside = (
+                        ring.rows.get((y - 1, z)),
+                        ring.rows.get((y, z - 1)),
+                        ring.rows.get((y, z + 1)),
+                    )
+                    around = [r[x] for r in beside if r] + [
+                        *row[max(x - 1, 0) : x],
+                        *row[x + 1 : x + 2],
+                    ]
+                    if FLOWING in around:
+                        out.append(f"setblock {ring.x0 + x} {y} {z} {eater.STONE}")
+        # water that got in keeps itself up beside the fall, so all of it has to go at once
+        rim = [
+            self.box.rows[y, z]
+            for y in range(self.box.low, self.box.high)
+            for z in (self.north, self.south - 1)
+        ]
+        sides = [row[i] for row in self.box.rows.values() for i in (0, -1)]
+        if FLOWING in sides or any(FLOWING in row for row in rim):
+            west, east, north, south = (
+                self.west,
+                self.east - 1,
+                self.north,
+                self.south - 1,
+            )
+            for z in range(north, south + 1, 32):
+                for y in range(FLOOR, self.box.high, 32):
+                    box = f"{west} {y} {z} {east} {y + 31} {min(z + 31, south)}"
+                    out.append(f"fill {box} minecraft:air replace minecraft:water")
+        if out:
+            eater.play(self.rcon, mend=out)
+        self.mended += len(out)
+        return len(out)
 
     def wall(self) -> set[tuple[int, int, int]]:
         """The ground right behind the line round the hole."""
@@ -261,17 +310,18 @@ class Dig:
 
     def carts(self) -> int:
         """How many minecarts still fly with the others: a lane that is broken or stuck has fallen behind."""
-        where = self.rcon(
-            "data get entity @e[type=minecraft:minecart,limit=1,sort=arbitrary] Pos[0]"
-        )
-        found = re.search(r"(-?[0-9.]+)d", where)
-        if not found:
-            return 0
         best = 0
-        for x in (float(found[1]), *(float(found[1]) + d for d in (-12, 12))):
-            box = f"x={x - 6:.1f},dx=12,y={self.deck - 1},dy=3,z={self.north},dz={self.a.wide}"
-            said = self.rcon(f"execute if entity @e[type=minecraft:minecart,{box}]")
-            best = max(best, int(said.rpartition(" ")[2]) if "Count" in said else 0)
+        for _ in range(5):  # the one that is asked may be one of the lost
+            asked = "@e[type=minecraft:minecart,limit=1,sort=random]"
+            found = re.search(
+                r"(-?[0-9.]+)d", self.rcon(f"data get entity {asked} Pos[0]")
+            )
+            if not found:
+                return 0
+            for far in (-12, 0, 12):
+                box = f"x={float(found[1]) + far - 6:.1f},dx=12,y={self.deck - 1},dy=3,z={self.north},dz={self.a.wide}"
+                said = self.rcon(f"execute if entity @e[type=minecraft:minecart,{box}]")
+                best = max(best, int(said.rpartition(" ")[2]) if "Count" in said else 0)
         return best
 
     def wet_lanes(self) -> list[tuple[int, int, int]]:
@@ -351,6 +401,7 @@ class Dig:
             wipers=self.wiped,
             plugged=self.plugged,
             loose=self.cleared,
+            mended=self.mended,
             decks_damaged=self.lost,
             wall=len(self.standing),
             wall_broken=broken,
@@ -363,7 +414,7 @@ class Dig:
         if not a.no_moat and not a.resume:
             line = self.moat()
             self.look()
-            self.tell("moat", dug=line)
+            self.tell("moat", dug=line, mended=self.mend())
         self.standing = self.wall()
         idle = 0
         while time.monotonic() < until:
@@ -372,9 +423,10 @@ class Dig:
             before = self.seen["solid"]
             self.fly(a.ticks)
             self.look()
+            mended = 0 if a.no_moat else self.mend()
             layers, left = (before - self.seen["solid"]) / self.area, self.carts()
-            self.tell("tnt", layers=round(layers, 2), carts=left)
-            if left < 2 * self.lanes:
+            self.tell("tnt", layers=round(layers, 2), carts=left, mended=mended)
+            if left < 2 * self.lanes * 0.95:
                 self.lost += 1
                 if self.lost > a.lost:
                     return f"{self.lost} decks lost machines"
