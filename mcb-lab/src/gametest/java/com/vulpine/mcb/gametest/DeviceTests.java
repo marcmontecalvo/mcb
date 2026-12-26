@@ -170,6 +170,11 @@ public final class DeviceTests {
         works(game, "floor_door_6x14");
     }
 
+    @GameTest(structure = "mcb-gametest:tower", maxTicks = TICKS)
+    public void railgun(GameTestHelper game) {
+        works(game, "railgun");
+    }
+
     @GameTest
     public void everyDeviceHasATest(GameTestHelper game) {
         for (String id : Devices.ids()) {

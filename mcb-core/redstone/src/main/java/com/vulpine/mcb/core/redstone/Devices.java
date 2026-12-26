@@ -14,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class Devices {
     private static final List<String> IDS = List.of("repeater_clock", "button_dispenser", "iron_door", "piston_door", "item_sorter", "sorting_system", "sugar_cane_farm", "kelp_farm",
             "smelter", "combination_lock", "push_button_door", "item_elevator", "piston_door_3x3", "piston_door_5x5", "piston_door_6x6", "piston_door_8x8",
-            "floor_door_6x14");
+            "floor_door_6x14", "railgun");
     private static final Map<String, String> READ = new ConcurrentHashMap<>();
 
     private Devices() {}
