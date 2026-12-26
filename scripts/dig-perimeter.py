@@ -65,7 +65,7 @@ class Dig:
             0,
         )
         self.cleared = self.plugged = self.lost = 0
-        self.tried: set[tuple] = set()  # what wipers were sent after
+        self.wet = 0
         self.folder = results_folder()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.log = (self.folder / "dig.jsonl").open("a")
@@ -202,6 +202,8 @@ class Dig:
 
     def plug(self) -> int:
         """Puts a stone into every spring in the hole that runs, and without a moat into those of 48 blocks round it."""
+        if self.a.no_plug:
+            return 0
         more = 48 if self.a.no_moat else 0
         box = self.world(FLOOR - 1, 128, more)
         out = []
@@ -226,9 +228,7 @@ class Dig:
 
     def lowest(self) -> int:
         """How low a deck can fly: far enough over the ground from what goes off there, where little is left hanging."""
-        least = max(
-            max(self.top[2], FLOOR) + CLEARANCE, self.top[3] + 18, self.top[4] + 8
-        )
+        least = max(max(self.top[2], FLOOR) + CLEARANCE, self.top[3] + 18)
         if least + 12 > self.box.high:
             return least
         hanging = {
@@ -279,6 +279,11 @@ class Dig:
         wide = eater.WIDE
         box = self.world(FLOOR, self.top[4] + 4, more=1)
         stands = {at: row.translate(STANDS) for at, row in box.rows.items()}
+        self.wet = sum(
+            row.count(SOURCE) + row.count(LAVA)
+            for (y, _), row in box.rows.items()
+            if y > LAKES
+        )
         out = []
         for y in range(box.high - 3, LAKES, -1):
             for z in [*range(self.north, self.south - wide, wide), self.south - wide]:
@@ -307,9 +312,11 @@ class Dig:
 
     def wipe(self) -> int:
         """Sends out wipers until there is no more water or lava that they can get at, and says how many."""
-        sent, tried = 0, self.tried
-        while lanes := [one for one in self.wet_lanes() if one not in tried]:
-            tried.update(lanes)
+        sent, before = 0, None
+        while lanes := self.wet_lanes():
+            if before is not None and self.wet > before - 20:
+                break  # they do not get at the rest, or it comes back
+            before = self.wet
             room = []
             for y, z, _ in lanes:
                 for x in (self.west, self.east - 4):
@@ -353,7 +360,7 @@ class Dig:
         a, until = self.a, time.monotonic() + 60 * self.a.minutes
         self.rcon("tick unfreeze")
         self.tell("start")
-        if not a.no_moat:
+        if not a.no_moat and not a.resume:
             line = self.moat()
             self.look()
             self.tell("moat", dug=line)
@@ -398,10 +405,14 @@ def main() -> None:
     parser.add_argument("z", type=int)
     parser.add_argument("long", type=int)
     parser.add_argument("wide", type=int)
+    parser.add_argument("--no-moat", action="store_true", help="no line round the hole")
     parser.add_argument(
-        "--no-moat",
+        "--no-plug", action="store_true", help="leave the springs to the wipers"
+    )
+    parser.add_argument(
+        "--resume",
         action="store_true",
-        help="no line round the hole, or it is there already",
+        help="go on with a hole that has its line already",
     )
     parser.add_argument("--ticks", type=int, default=4000, help="between two looks")
     parser.add_argument("--minutes", type=float, default=30)
