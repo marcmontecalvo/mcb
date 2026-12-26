@@ -31,7 +31,7 @@ import net.minecraft.world.phys.AABB;
  * changes in every tick. Without the variable it does nothing. {@code scripts/bench.py} writes the one and reads the other.
  */
 public final class Bench {
-    private record Trial(JsonObject plan, BlockPos corner, int[] size, Map<BlockPos, String> last, Set<Integer> tnt, JsonArray out) {}
+    private record Trial(JsonObject plan, BlockPos corner, int[] size, Map<BlockPos, String> last, Set<Integer> tnt, Map<Integer, double[]> way, JsonArray out) {}
 
     @GameTest(structure = "mcb-gametest:yard", maxTicks = 100_000)
     public void bench(GameTestHelper game) throws IOException {
@@ -50,7 +50,7 @@ public final class Bench {
             BlockPos corner = game.absolutePos(new BlockPos(0, 8, 0)).offset(at % 16 * 64, at / 256 * 48, at / 16 % 16 * 64);
             at++;
             for (int cx = corner.getX() >> 4; cx <= corner.getX() + size[0] >> 4; cx++) for (int cz = corner.getZ() >> 4; cz <= corner.getZ() + size[2] >> 4; cz++) game.getLevel().setChunkForced(cx, cz, true);
-            trials.add(new Trial(trial, corner, size, new HashMap<>(), new HashSet<>(), new JsonArray()));
+            trials.add(new Trial(trial, corner, size, new HashMap<>(), new HashSet<>(), new HashMap<>(), new JsonArray()));
         }
         int[] now = {-40};
         game.onEachTick(() -> {
@@ -60,7 +60,8 @@ public final class Bench {
                     JsonArray a = e.getAsJsonArray();
                     if (a.get(0).getAsInt() == now[0]) game.getLevel().setBlock(cell(t, a.get(1).getAsString()), parse(a.get(2).getAsString()), 3);
                 }
-                look(game, t, now[0]);
+                if (t.plan.has("stats")) follow(game, t, now[0] == ticks);
+                else look(game, t, now[0]);
             }
             if (++now[0] > ticks) {
                 JsonArray all = new JsonArray();
@@ -89,6 +90,7 @@ public final class Bench {
     }
 
     private static void lay(GameTestHelper game, Trial t) {
+        if (t.plan.has("ground")) for (BlockPos p : BlockPos.betweenClosed(t.corner, t.corner.offset(t.size[0] - 1, t.plan.get("ground").getAsInt() - 1, t.size[2] - 1))) game.getLevel().setBlock(p, parse("minecraft:stone"), 2);
         for (var e : t.plan.getAsJsonObject("blocks").entrySet()) {
             game.getLevel().setBlock(cell(t, e.getKey()), parse(e.getValue().getAsString()), Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS | Block.UPDATE_SKIP_ON_PLACE);
         }
@@ -98,6 +100,27 @@ public final class Bench {
             cart.setPos(pos.getX() + .5, pos.getY() + .0625, pos.getZ() + .5);
             game.getLevel().addFreshEntity(cart);
         }
+    }
+
+    /** For a machine over ground: how high its TNT is thrown up again, and at the end how many blocks of each kind are left. */
+    private static void follow(GameTestHelper game, Trial t, boolean last) {
+        AABB box = AABB.encapsulatingFullBlocks(t.corner.offset(-20, -20, -20), t.corner.offset(t.size[0] + 20, t.size[1] + 40, t.size[2] + 20));
+        for (PrimedTnt tnt : game.getLevel().getEntitiesOfClass(PrimedTnt.class, box)) {
+            double[] seen = t.way.computeIfAbsent(tnt.getId(), id -> new double[] {99, 0, 0});
+            seen[0] = Math.min(seen[0], tnt.getY() - t.corner.getY());
+            seen[1] = Math.max(seen[1], tnt.getY() - t.corner.getY() - seen[0]);
+            seen[2] = tnt.getY() - t.corner.getY();
+        }
+        if (!last) return;
+        Map<String, Integer> left = new java.util.TreeMap<>();
+        for (BlockPos p : BlockPos.betweenClosed(t.corner, t.corner.offset(t.size[0] - 1, t.size[1] - 1, t.size[2] - 1))) {
+            var state = game.getLevel().getBlockState(p);
+            if (!state.isAir()) left.merge(BuiltInRegistries.BLOCK.getKey(state.getBlock()).getPath() + (state.is(net.minecraft.world.level.block.Blocks.STONE) ? " " + (p.getY() - t.corner.getY()) : ""), 1, Integer::sum);
+        }
+        JsonObject end = new JsonObject();
+        end.add("left", new Gson().toJsonTree(left));
+        end.add("tnt", new Gson().toJsonTree(t.way.values()));
+        t.out.add(end);
     }
 
     private static void look(GameTestHelper game, Trial t, int now) {
