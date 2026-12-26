@@ -69,7 +69,7 @@ def wipers(length: int, wide: int) -> dict:
 def waders(length: int, wide: int) -> dict:
     """A pond with stone all round it and an uneven bank: the engines start on the bank, and only the bars in the water.
 
-    A spring right behind a bar has a stone in it, and the ground under the one slime block over the bank is dug away.
+    A spring right behind a bar has a block in it, and the ground under the one slime block over the bank is dug away.
     """
     out = {"blocks": {}, "carts": [], "then": []}
     for x in range(length + 2):
@@ -86,13 +86,32 @@ def waders(length: int, wide: int) -> dict:
         for z in range(first + 1, first + rows + 1):
             behind = key(5 if z <= middle else 4, 2, z)
             if out["blocks"][behind] == "minecraft:water":
-                out["blocks"][behind] = STONE
-        out["blocks"][key(4, 2, middle + 1)] = AIR
+                out["blocks"][behind] = eater.FIRM
+        if out["blocks"][key(4, 2, middle + 1)] == "minecraft:stone":
+            out["blocks"][key(4, 2, middle + 1)] = AIR
         for (x, y, z), state in eater.wiper(rows).items():
             out["blocks"][key(4 + x, 2 + y, middle + z)] = state
+        out["blocks"][key(3, 3, middle + 1)] = eater.FIRM
         at = key(3, 3, middle)
         out["blocks"][at] = STONE
         out["then"].append([5, at, AIR])
+    return out
+
+
+def startled(wide: int) -> dict:
+    """A wiper in the open, with water that comes and goes in front of it before it is started."""
+    x, y, z = 24, 2, wide
+    out = {"blocks": {}, "carts": [], "then": []}
+    for (dx, dy, dz), state in eater.wiper(wide).items():
+        out["blocks"][key(x + 1 + dx, y + dy, z + dz)] = state
+    out["blocks"][key(x, y + 1, z)] = STONE
+    out["blocks"][key(x, y + 1, z + 1)] = eater.FIRM
+    ahead = key(x + 5, y + 1, z + 1)
+    out["then"] = [
+        [5, ahead, "minecraft:water[level=3]"],
+        [8, ahead, AIR],
+        [60, key(x, y + 1, z), AIR],
+    ]
     return out
 
 
@@ -105,6 +124,7 @@ if __name__ == "__main__":
         "without_tnt": bare,
         "wiper": wipers(30, 25),
         "wader": waders(36, 25),
+        "startled": startled(8),
     }
     for name, machine in machines.items():
         (MACHINES / f"{name}.json").write_text(json.dumps(machine, indent=0) + "\n")

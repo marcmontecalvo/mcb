@@ -19,6 +19,7 @@ from mclab.paths import SERVER
 
 PITCH = 6
 SLIME, STONE = "minecraft:slime_block", "minecraft:smooth_stone"
+FIRM = "minecraft:crying_obsidian"  # no piston moves it, and no slime takes it along
 TURN = {"east": "west", "west": "east", "north": "south", "south": "north"}
 
 
@@ -66,7 +67,7 @@ def station(outward: str) -> dict[tuple, str]:
         (1, 2, 0): observer("up"),
         (1, 1, 0): observer("up"),
         (1, 0, 0): observer("up"),
-        (2, 0, 0): "minecraft:crying_obsidian",
+        (2, 0, 0): FIRM,
     }
 
 
@@ -184,14 +185,15 @@ def wipe(
 
     The first water they take is three blocks on. At ``stop`` (x) stand blocks that no piston moves: nothing else keeps
     them from flying on over open water.
+    One stands behind each of them, too. The machine flies either way, and water that changes in front of it before the
+    start sends it backwards.
     """
     build, start = [], []
     for x0, y0, z0, wide in lanes:
         oz = z0 + (wide + 1) // 2 - 1
         if stop is not None:
             build += [
-                f"setblock {stop} {y0 + 1} {z} minecraft:crying_obsidian strict"
-                for z in (oz, oz + 1)
+                f"setblock {stop} {y0 + 1} {z} {FIRM} strict" for z in (oz, oz + 1)
             ]
         for (x, y, z), state in wiper(wide).items():
             if way < 0:
@@ -202,6 +204,7 @@ def wipe(
                 f"setblock {x0 + way * (1 + x)} {y0 + y} {oz + z} {state} strict"
             )
         build.append(f"setblock {x0} {y0 + 1} {oz} {STONE} strict")
+        build.append(f"setblock {x0} {y0 + 1} {oz + 1} {FIRM} strict")
         start.append(f"setblock {x0} {y0 + 1} {oz} minecraft:air")
     play(rcon, build=build, start=start)
 

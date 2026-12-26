@@ -102,4 +102,15 @@ public final class FlyingMachines {
             game.succeed();
         });
     }
+
+    /** Water that changes in front of a wiper before its start would send it backwards, out of the hole, if no block stood behind it. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = 400)
+    public void wiperOnlyFliesForward(GameTestHelper game) {
+        laid(game, "startled");
+        game.runAfterDelay(200, () -> {
+            List<BlockPos> slime = BlockPos.betweenClosedStream(0, 3, 0, 63, 3, 20).map(BlockPos::immutable).filter(p -> game.getBlockState(p).is(net.minecraft.world.level.block.Blocks.SLIME_BLOCK)).toList();
+            game.assertTrue(!slime.isEmpty() && slime.stream().allMatch(p -> p.getX() > 30), "the wiper is at " + slime);
+            game.succeed();
+        });
+    }
 }

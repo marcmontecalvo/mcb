@@ -45,6 +45,8 @@ spec.loader.exec_module(eater)
 class Dig:
     def __init__(self, a):
         self.a, self.rcon = a, Rcon()
+        # over the limit a fill does nothing at all, and nobody is told
+        self.rcon("gamerule max_block_modifications 1000000")
         self.west, self.east, self.north, self.south = (
             a.x,
             a.x + a.long,
@@ -369,11 +371,11 @@ class Dig:
 
     def wet_lanes(self, way: int) -> list[tuple[int, int, int, int, int, list, list]]:
         """Where wipers can take the top off some water or lava, eastward or (``way`` -1) westward: from which x, layer,
-        first row, rows, how far, which blocks have to be dug for them to start, and which springs need a stone.
+        first row, rows, how far, which blocks have to be dug for them to start, and which springs need a block.
 
         Only the bar is in the water. The engine is a layer higher and starts on the bank, two blocks behind the first
         place where the whole bar has room. A spring right behind the bar would fill up again all that the bar takes, so
-        it gets a stone. A wiper goes only where it takes more springs than that costs. All fly at once, side by side:
+        it gets a block that no slime takes along. A wiper goes only where it takes more springs than that costs. All fly at once, side by side:
         what is left of a layer would fill the rest up again. A lake goes from the top.
         """
         box = self.world(FLOOR, self.top[4] + 4, more=1)
@@ -477,7 +479,7 @@ class Dig:
                 self.niches += len(dig)
                 self.dams += len(dam)
                 places += [f"setblock {x} {y} {z} minecraft:air" for x, y, z in dig]
-                places += [f"setblock {x} {y} {z} {eater.STONE}" for x, y, z in dam]
+                places += [f"setblock {x} {y} {z} {eater.FIRM}" for x, y, z in dam]
             eater.play(self.rcon, room=places)
             edge = self.east - 1 if way > 0 else self.west
             eater.wipe(self.rcon, [one[:4] for one in lanes], way, edge)
@@ -531,7 +533,7 @@ class Dig:
             scooped=self.scooped,
             dug_for_room=self.dug,
             dug_for_wipers=self.niches,
-            stones_behind_wipers=self.dams,
+            blocks_behind_wipers=self.dams,
             loose=self.cleared,
             mended=self.mended,
             decks_damaged=self.lost,

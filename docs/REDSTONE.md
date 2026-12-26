@@ -170,11 +170,17 @@ engine with a bar of stone eight blocks wide, which the water has to give way to
   over a lake from its top layer down, come from the west and from the east by turns, and narrower ones go round a rock. What a row of a layer has left after that, up to twelve springs, is scooped out by command, as with a bucket. Their stone to start from
   stands inside the line: in it, water sets them off twice.
 - **They start on the bank.** The engine is a layer higher than the bar, so it stands on the bank, and only the bar is in the water, at the first place where all of it has room. By command goes what is in the engine's way, often only
-  the block under its rear slime. A spring right behind the bar gets a stone. The two halves of the bar move by turns, and with a spring behind them the whole layer fills up again (GameTest `wiperFromTheBank`; without the stones it
-  fails). For the same reason they cannot start in the middle of the water. A wiper goes only where it takes more springs than it costs blocks and stones.
+  the block under its rear slime. A spring right behind the bar gets a block of crying obsidian, which the slime cannot drag along. The two halves of the bar move by turns, and with a spring behind them the whole layer fills up again (GameTest `wiperFromTheBank`; without those blocks it
+  fails). For the same reason they cannot start in the middle of the water. A wiper goes only where it takes more springs than it costs blocks.
   - Until December 26 a place nine blocks long and as wide as the bar was emptied for each, **and the water in it went, too, which nobody counted**. In a simulation on five saved lakes that was 29 to 52 % of all springs.
-  - The same simulation, old way and new: 963 to 4,528 blocks dug for a lake and not 14,965 to 42,695, no springs taken away with them, but two to four times as many scooped out and 1,800 to 14,000 stones behind the bars. All in all 55 to 70 %
-    less by command, with a fifth to three quarters more wipers. It is a rough one (four layers a deck, no running water), and **no hole has been dug that way in a world yet**.
+  - The same simulation, old way and new: 963 to 4,528 blocks dug for a lake and not 14,965 to 42,695, no springs taken away with them, but two to four times as many scooped out and 1,800 to 14,000 blocks behind the bars. All in all 55 to 70 %
+    less by command, with a fifth to three quarters more wipers. It is a rough one (four layers a deck, no running water).
+  - **Dug that way** (December 26, instance `eaterless`, 98 by 98 each). At 64 200, the patch with 39,000 springs from above: 99.5 % gone, 138 of 48,400 wall blocks, but 140,150 ticks where the old way took 101,700. By command for the water:
+    579 blocks dug, 2,635 behind bars, 10,498 springs scooped, 1,972 stones. At 200 200, a deep lake with 152,000 springs: 99.0 % gone, 163 of 39,400 wall blocks, 243,320 ticks; 1,251 dug, 9,239 behind bars, 25,663 scooped, 2,592 stones.
+    What the old way took by command there in all is not known, because the places were not counted.
+  - **They fly backwards, too.** Water that changes in front of a wiper before its start sets off its front observer, and it flies off the wrong way. Three got out a few blocks through the line at 64 200. A block of crying obsidian stands behind
+    each since then (GameTest `wiperOnlyFliesForward`), and at 200 200 none got out.
+- **`max_block_modifications`** has to be 1,000,000: over the limit a `fill` does nothing, old decks stay in the air and the next ones climb. The script sets it now.
 - **Small pools**, up to 100 springs, get stones by command. In a lake stones only stop the wipers.
 - **An ordinary world** (December 26, instance `eaterwet`, 98 by 98 from 336 200, `20261226T170913393767Z` and the runs after it): half of a lake 17 deep, 158,000 springs, and the buried pools under it. All of its water is gone, and of 953,000
   blocks 9,600 are left, most in the bedrock layers. The lake outside stands right behind the line of falling water, and of the 43,000 blocks of wall behind it the last three runs, the only ones that counted, lost 5. It took some 2,300 wipers, 915 stones and more than 800,000 ticks, eleven hours

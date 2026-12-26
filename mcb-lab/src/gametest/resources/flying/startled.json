@@ -1,0 +1,46 @@
+{
+"blocks": {
+"25,3,8": "minecraft:observer[facing=west,powered=false]",
+"26,3,8": "minecraft:sticky_piston[extended=false,facing=east]",
+"25,3,9": "minecraft:slime_block",
+"28,3,8": "minecraft:slime_block",
+"27,3,9": "minecraft:sticky_piston[extended=false,facing=west]",
+"28,3,9": "minecraft:observer[facing=east,powered=false]",
+"27,2,5": "minecraft:smooth_stone",
+"27,3,5": "minecraft:slime_block",
+"27,2,6": "minecraft:smooth_stone",
+"27,3,6": "minecraft:slime_block",
+"27,2,7": "minecraft:smooth_stone",
+"27,3,7": "minecraft:slime_block",
+"27,2,8": "minecraft:smooth_stone",
+"27,3,8": "minecraft:slime_block",
+"26,2,9": "minecraft:smooth_stone",
+"26,3,9": "minecraft:slime_block",
+"26,2,10": "minecraft:smooth_stone",
+"26,3,10": "minecraft:slime_block",
+"26,2,11": "minecraft:smooth_stone",
+"26,3,11": "minecraft:slime_block",
+"26,2,12": "minecraft:smooth_stone",
+"26,3,12": "minecraft:slime_block",
+"24,3,8": "minecraft:smooth_stone",
+"24,3,9": "minecraft:crying_obsidian"
+},
+"carts": [],
+"then": [
+[
+5,
+"29,3,9",
+"minecraft:water[level=3]"
+],
+[
+8,
+"29,3,9",
+"minecraft:air"
+],
+[
+60,
+"24,3,8",
+"minecraft:air"
+]
+]
+}
