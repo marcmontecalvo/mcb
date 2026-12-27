@@ -121,3 +121,22 @@ def test_a_narrow_wiper_waits_when_one_beside_it_would_pass(digger):
     level, far = ((0, 5, 8, 2), 0, 20), ((99, 5, 8, 2), 99, 120)
     assert digger.apart([passed, wide]) == [wide[0]]
     assert set(digger.apart([level, far, wide])) == {wide[0], level[0], far[0]}
+
+
+def test_a_mound_holds_up_only_the_lanes_near_it(digger):
+    from region_blocks import Box
+
+    box = object.__new__(Box)
+    box.x0, box.x1, box.z0, box.z1, box.low, box.high = 0, 100, 0, 98, -64, 80
+    box.rows = {
+        (y, z): bytes([1]) * 100 if y < (40 if z > 70 else 0) else bytes(100)
+        for y in range(-64, 80)
+        for z in range(98)
+    }
+    dig = object.__new__(digger.Dig)
+    dig.a, dig.box, dig.lanes = SimpleNamespace(wide=98, long=100), box, 16
+    dig.north, dig.south = 0, 98
+    out = dig.levels(0)
+    assert out[0] == digger.CLEARANCE - 1
+    assert out[-1] == 39 + digger.CLEARANCE
+    assert out == sorted(out)

@@ -166,12 +166,12 @@ def play(rcon: Rcon, **functions: list[str]) -> None:
         time.sleep(0.3)
 
 
-def put_up(rcon: Rcon, x0: int, y0: int, z0: int, length: int, lanes: int) -> None:
-    """Puts down a deck and starts all its lanes in the same tick."""
+def put_up(rcon: Rcon, x0: int, heights: list[int], z0: int, length: int) -> None:
+    """Puts down a deck, each lane at a height of its own, and starts all of them in the same tick."""
     blocks, carts, first = lane(length)
     build, start, close = [], [], ["say the lanes are closed"]
-    for i in range(lanes):
-        ox, oy, oz = x0, y0, z0 + 1 + i * PITCH
+    for i, oy in enumerate(heights):
+        ox, oz = x0, z0 + 1 + i * PITCH
         for (x, y, z), state in blocks.items():
             where = f"{ox + x} {oy + y} {oz + z}"
             if (x, y, z) == first:
@@ -262,7 +262,7 @@ def main() -> None:
         rows = [a.z + i * WIDE for i in range(a.lanes)]
         wipe(Rcon(), [(a.x - 6, a.height, z, WIDE, None) for z in rows])
     else:
-        put_up(Rcon(), a.x, a.height, a.z, a.length, a.lanes)
+        put_up(Rcon(), a.x, [a.height] * a.lanes, a.z, a.length)
 
 
 if __name__ == "__main__":

@@ -163,6 +163,19 @@ class Box:
                 total[name] += n
         return total
 
+    def higher(self, inset: int = 0) -> dict[tuple[int, int], int]:
+        """For every (y, z) how many columns of that row have something at y or over it. ``inset`` leaves out the ends."""
+        any_block = bytes(int(k != AIR) for k in range(256))
+        width = self.x1 - self.x0 - 2 * inset
+        out = {}
+        for z in range(self.z0, self.z1):
+            covered = 0
+            for y in range(self.high - 1, self.low - 1, -1):
+                row = self.rows[y, z][inset : inset + width].translate(any_block)
+                covered |= int.from_bytes(row, "big")
+                out[y, z] = covered.bit_count()
+        return out
+
     def tops(self, *percent: float, inset: int = 0) -> list[int]:
         """How high the highest block of a column is: so many percent of the columns are no higher. ``inset`` leaves out the edge."""
         any_block = bytes(int(k != AIR) for k in range(256))

@@ -130,15 +130,10 @@ class Dig:
             )
         self.length = a.long - 8  # what a deck calls so
         self.area = a.long * a.wide
-        self.deck, self.flown, self.sprinted, self.moves, self.wiped = (
-            None,
-            0,
-            0.0,
-            0,
-            0,
-        )
+        self.flown, self.sprinted, self.moves, self.wiped = 0, 0.0, 0, 0
         self.cleared = self.plugged = self.lost = 0
-        self.wet = self.mended = self.scooped = self.dug = self.flying = 0
+        self.wet = self.mended = self.scooped = self.dug = 0
+        self.heights, self.first, self.shift = [], self.north + 2, 0  # of the deck
         self.niches = self.dams = self.ice = 0
         self.folder = results_folder()
         self.folder.mkdir(parents=True, exist_ok=True)
@@ -272,11 +267,21 @@ class Dig:
 
     def look(self) -> None:
         self.rcon("save-all flush")
-        top = 200 if self.deck is None else self.deck - 3
-        self.box = self.world(-64, top)
+        self.box = self.world(-64, 200 if not self.heights else max(self.heights) + 6)
+        for z, y in self.rows_of_lanes():  # what is left without the machines
+            for at in ((h, z) for h in range(y - 2, y + 5)):
+                if at in self.box.rows:
+                    self.box.rows[at] = bytes(len(self.box.rows[at]))
         self.seen = self.box.counts()
         self.top = self.box.tops(10, 50, 95, 99, 100, inset=EDGE)
-        self.inner = self.box.tops(95, 99, inset=min(RIM, self.a.wide // 4))
+
+    def rows_of_lanes(self) -> list[tuple[int, int]]:
+        """Every row that a lane of the deck flies along, with its height."""
+        return [
+            (self.first + i * eater.PITCH + n, y)
+            for i, y in enumerate(self.heights)
+            for n in range(-1, eater.PITCH - 1)
+        ]
 
     def tell(self, what: str, **more) -> None:
         kinds = {
@@ -286,7 +291,7 @@ class Dig:
             "did": what,
             "ticks": self.flown,
             "sprint_s": round(self.sprinted),
-            "deck": self.deck,
+            "deck": [min(self.heights), max(self.heights)] if self.heights else None,
             **more,
             **kinds,
             "tops": self.top,
@@ -303,35 +308,38 @@ class Dig:
         self.flown += ticks
         self.sprinted += time.monotonic() - began
 
-    def room(self, low: int, high: int) -> list[str]:
-        """Room for the machines along the walls. Water hears of it, or it would stay when its spring goes."""
-        west, east, north, south = self.west, self.east - 1, self.north, self.south - 1
-        strips = [
-            (west, z, west + 11, min(z + 127, south))
-            for z in range(north, south + 1, 128)
-        ]
-        strips += [
-            (east - 11, z, east, min(z + 127, south))
-            for z in range(north, south + 1, 128)
-        ]
-        strips += [(west, north, east, north + 6), (west, south - 6, east, south)]
-        return [
-            f"fill {x0} {low} {z0} {x1} {high} {z1} minecraft:air"
-            for x0, z0, x1, z1 in strips
-        ]
+    def room(self, shift: int) -> list[str]:
+        """Room for the machines: along the walls, and where single blocks were left hanging in their way.
 
-    def loose(self, low: int, high: int) -> list[str]:
-        """Takes single blocks that were left hanging out of the way of a deck."""
-        out = []
-        for (y, z), row in self.box.rows.items():
-            if low <= y <= high:
+        Water hears of the first, or it would stay when its spring goes. The TNT of a deck that is shifted falls where no
+        other did; what hangs there is taken away further down, or it goes off right below.
+        """
+        west, east = self.west, self.east - 1
+        out, loose = [], []
+        for n, (z, y) in enumerate(self.rows_of_lanes()):
+            if not self.north <= z < self.south:
+                continue
+            low, high = y - 8, y + 4
+            wall = z < self.north + 7 or z > self.south - 8
+            ends = [(west, east)] if wall else [(west, west + 11), (east - 11, east)]
+            for h in range(low, high + 1):
+                if row := self.box.rows.get((h, z)):
+                    part = row if wall else row[:12] + row[-12:]
+                    self.dug += sum(part.translate(STANDS))
+            if n % eater.PITCH == 0:
+                last = min(z + eater.PITCH - 1, self.south - 1)
                 out += [
-                    f"setblock {self.west + x} {y} {z} minecraft:air strict"
-                    for x, k in enumerate(row)
+                    f"fill {a} {low} {z} {b} {high} {last} minecraft:air"
+                    for a, b in ends
+                ]
+            for h in range(y - 14 * shift - 3, y + 2):
+                loose += [
+                    f"setblock {west + x} {h} {z} minecraft:air strict"
+                    for x, k in enumerate(self.box.rows.get((h, z), b""))
                     if STANDS[k]
                 ]
-        self.cleared += len(out)
-        return out
+        self.cleared += len(loose)
+        return loose + out
 
     def plug(self) -> int:
         """Puts a stone into every spring that runs, in the hole and without a moat 48 blocks round it, too.
@@ -365,61 +373,51 @@ class Dig:
             FLOWING in rows[n][a:b] for n in beside if n in rows
         )
 
-    def lowest(self) -> int:
-        """How low a deck can fly: far enough over the ground from what goes off there, where little is left hanging.
+    def levels(self, shift: int) -> list[int]:
+        """How low each lane can fly: far enough over the ground from what goes off there. A mound holds up only the lanes
+        near it, and the others get down to where their TNT reaches the ground before it goes off.
 
-        Over hills it flies higher, as long as its TNT still gets down to the lower half of the ground.
+        What lies near the walls does not count. Over hills a lane flies higher, as long as its TNT still gets down to the
+        lower half of its strip.
         """
-        least = max(max(self.inner[0], FLOOR) + CLEARANCE, self.inner[1] + 10)
-        hills = min(self.inner[1] + CLEARANCE, self.top[1] + FALL - 8)
-        least = max(least, hills)
-        if least + 12 > self.box.high:
-            return least
-        rows = range(self.north + RIM, self.south - RIM)
-        hanging = {
-            y: sum(sum(self.box.rows[y, z][RIM:-RIM].translate(STANDS)) for z in rows)
-            for y in range(least - 6, least + 7)
-        }
-        return min(
-            range(least, least + 5),
-            key=lambda y: sum(hanging[n] for n in range(y - 6, y + 2)),
-        )
+        higher = self.box.higher(min(RIM, self.a.wide // 4))
+        rim = min(RIM, self.a.wide // 4)
+        out = []
+        for i in range(self.lanes - shift):
+            z = self.north + 2 + 3 * shift + i * eater.PITCH
+            first = min(max(z - 9, self.north + rim), self.south - rim - 6)
+            last = max(min(z + 15, self.south - rim), first + 6)
+            strip = range(first, last)
+            area = len(strip) * (self.a.long - 2 * rim)
+            tops = {}
+            for percent in (50, 95, 99):
+                over = area * (100 - percent) / 100
+                y = self.box.high - 1
+                while y > FLOOR and sum(higher[y, w] for w in strip) <= over:
+                    y -= 1
+                tops[percent] = y
+            # some lanes break on small mounds. Higher up they would not, but 1,000 by 1,000 went down slower that way
+            hills = min(tops[99] + CLEARANCE, tops[50] + FALL - 8)
+            out.append(max(tops[95] + CLEARANCE, tops[99] + 10, hills))
+        return out
 
     def raise_deck(self) -> None:
-        """Every fourth deck has a lane less and lies three rows on: near the two ends TNT falls from half the lanes only.
-
-        Its TNT falls where no other did. What hangs there is taken away further down, or it goes off right below.
-        """
-        self.deck = y = self.lowest()
-        shift = int(self.moves % 4 == 3)
-        low = y - 8
-        for (h, z), row in self.box.rows.items():
-            if low <= h <= y + 4:
-                near = RIM if self.north + 6 < z < self.south - 7 else len(row)
-                ends = row if near == len(row) else row[:near] + row[-near:]
-                self.dug += sum(ends.translate(STANDS))
-        eater.play(
-            self.rcon,
-            room=self.loose(y - 14 * shift - 3, y + 1) + self.room(low, y + 4),
-        )
-        self.flying = self.lanes - shift
-        eater.put_up(
-            self.rcon,
-            self.west + 2,
-            y,
-            self.north + 2 + 3 * shift,
-            self.length,
-            self.flying,
-        )
+        """Every fourth deck has a lane less and lies three rows on: near the two ends TNT falls from half the lanes only."""
+        self.shift = shift = int(self.moves % 4 == 3)
+        self.heights = self.levels(shift)
+        self.first = self.north + 2 + 3 * shift
+        eater.play(self.rcon, room=self.room(shift))
+        eater.put_up(self.rcon, self.west + 2, self.heights, self.first, self.length)
         self.moves += 1
 
     def lower_deck(self) -> None:
-        y = self.deck
-        eater.clear(
-            self.rcon,
-            (self.west, y - 2, self.north, self.east - 1, y + 3, self.south - 1),
-        )
-        self.deck = None
+        boxes = []
+        for i, y in enumerate(self.heights):
+            z = self.first + i * eater.PITCH - 1
+            last = min(z + eater.PITCH - 1, self.south - 1)
+            boxes.append((self.west, y - 2, z, self.east - 1, y + 3, last))
+        eater.clear(self.rcon, *boxes)
+        self.heights = []
 
     def carts(self) -> int:
         """How many minecarts still fly with the others: a lane that is broken or stuck has fallen behind."""
@@ -432,7 +430,7 @@ class Dig:
             if not found:
                 return 0
             for far in (-12, 0, 12):
-                box = f"x={float(found[1]) + far - 6:.1f},dx=12,y={self.deck - 1},dy=3,z={self.north},dz={self.a.wide}"
+                box = f"x={float(found[1]) + far - 6:.1f},dx=12,y={min(self.heights) - 1},dy={max(self.heights) - min(self.heights) + 3},z={self.north},dz={self.a.wide}"
                 said = self.rcon(f"execute if entity @e[type=minecraft:minecart,{box}]")
                 best = max(best, int(said.rpartition(" ")[2]) if "Count" in said else 0)
         return best
@@ -640,7 +638,7 @@ class Dig:
     def run(self) -> None:
         """Digs, and tells at the end what became of the walls."""
         why = self.dig()
-        if self.deck is not None:
+        if self.heights:
             self.lower_deck()
         self.look()
         broken = len(self.standing - self.wall())
@@ -678,7 +676,7 @@ class Dig:
             self.tell("wiped", wipers=wiped)
         idle = 0
         while time.monotonic() < until:
-            if self.deck is None:
+            if not self.heights:
                 self.raise_deck()
             before = self.seen["solid"]
             self.fly(a.ticks)
@@ -687,16 +685,16 @@ class Dig:
             layers, left = (before - self.seen["solid"]) / self.area, self.carts()
             self.tell("tnt", layers=round(layers, 2), carts=left, mended=mended)
             wet = self.seen["flowing"] > self.area * a.wet and layers < a.slow
-            if left < 2 * self.flying * 0.95:
+            if left < 2 * len(self.heights) * 0.95:
                 self.lost += 1
                 if self.lost > a.lost:
                     return f"{self.lost} decks lost machines"
                 if not wet:
                     self.lower_deck()
                     continue
-            deep = self.top[1] <= self.deck - FALL
-            lower = self.lowest() <= self.deck - 12
-            if layers >= a.least and not (deep and lower) and not wet:
+            down = sum(self.heights) - sum(self.levels(self.shift))
+            lower = down >= 12 * len(self.heights)
+            if layers >= a.least and not lower and not wet:
                 idle = 0
                 continue
             idle = 0 if layers >= a.least or lower else idle + 1
