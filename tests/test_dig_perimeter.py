@@ -140,3 +140,37 @@ def test_a_mound_holds_up_only_the_lanes_near_it(digger):
     assert out[0] == digger.CLEARANCE - 1
     assert out[-1] == 39 + digger.CLEARANCE
     assert out == sorted(out)
+
+
+def test_no_strip_keeps_the_one_beside_it_from_higher_water(digger):
+    rows = {(y, z): bytearray(42) for y in range(-59, 60) for z in range(-1, 27)}
+    for (y, z), row in rows.items():
+        if 0 <= z < 26 and y <= 49:
+            row[1:41] = bytes([digger.SOURCE if y == 49 else 1]) * 40
+        if 9 <= z < 17 and y == 50:  # over the middle strip only
+            row[5:35] = bytes([digger.SOURCE]) * 30
+    box = SimpleNamespace(
+        rows={at: bytes(row) for at, row in rows.items()}, x0=-1, x1=41, high=60
+    )
+    dig = object.__new__(digger.Dig)
+    dig.a, dig.north, dig.top = SimpleNamespace(wide=26), 0, [0, 0, 0, 0, 55]
+    dig.world = lambda *a, **k: box
+    assert max(one[1] for one in dig.wet_lanes(1)) == 50
+
+
+def test_no_lane_flies_over_a_strip_that_is_done(digger):
+    from region_blocks import Box
+
+    box = object.__new__(Box)
+    box.x0, box.x1, box.z0, box.z1, box.low, box.high = 0, 100, 0, 98, -64, 80
+    box.rows = {
+        (y, z): bytes([1]) * 100 if y < (0 if z > 70 else -59) else bytes(100)
+        for y in range(-64, 80)
+        for z in range(98)
+    }
+    dig = object.__new__(digger.Dig)
+    dig.a, dig.box, dig.lanes = SimpleNamespace(wide=98, long=100), box, 16
+    dig.north, dig.south = 0, 98
+    out = dig.levels(0)
+    assert out[0] is None
+    assert out[-1] == digger.CLEARANCE - 1

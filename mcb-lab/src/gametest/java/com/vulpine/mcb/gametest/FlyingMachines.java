@@ -113,4 +113,15 @@ public final class FlyingMachines {
             game.succeed();
         });
     }
+
+    /** A wiper of slime flies past one of honey that stands beside its way. Two of slime take hold of each other there, and both jam. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = 600)
+    public void wiperGetsPastAnother(GameTestHelper game) {
+        laid(game, "passing");
+        game.runAfterDelay(500, () -> {
+            List<BlockPos> slime = BlockPos.betweenClosedStream(0, 3, 0, 63, 3, 20).map(BlockPos::immutable).filter(p -> game.getBlockState(p).is(net.minecraft.world.level.block.Blocks.SLIME_BLOCK)).toList();
+            game.assertTrue(!slime.isEmpty() && slime.stream().allMatch(p -> p.getX() > 38), "the wiper is at " + slime);
+            game.succeed();
+        });
+    }
 }

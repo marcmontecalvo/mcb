@@ -197,6 +197,17 @@ engine with a bar of stone eight blocks wide, which the water has to give way to
   - A ridge three blocks thick was left standing along the west wall, where TNT falls from half the lanes only, and kept the decks too high. What lies within twelve blocks of a wall does not count for that any more, and every
     fourth deck lies three rows on.
   - A deck shifted like that lost most of its lanes at first. Its TNT fell on blocks that hung right under it. Those are taken away now, 14 blocks down.
+- **1,000 by 1,000 in an ordinary world** (December 26, instance `eaterless`, 1,004 by 1,004 from -6028 -1356, `20261226T212136216529Z` to the last run before 22:06). 115 million blocks and 3.85 million springs, with hills, frozen lakes and icebergs.
+  99.2 % of the blocks are gone over the bedrock layers and all but a hundred springs. More than 1.35 million ticks, nineteen hours at the normal speed, five and three quarters here with fourteen changes to the script on the way.
+  - The wall is whole: 9.1 % open right behind the line, 9.3 % fifteen blocks further. No machine was found outside. Left are mounds under the last lakes, a ridge along the west wall, one thin wall between two lanes, and lava.
+  - By command: the line (451,000 blocks), over 217,000 wipers and 52 decks put up, 1.7 million springs scooped (the same ones often more than once, because lakes filled up again), 195,000 stones, 77,000 of them in the last five lakes, some 180,000 blocks of
+    ice, and at least 183,000 blocks dug or set for wipers, 135,000 dug along the walls and 323,000 taken out of the way of the decks. The last three were not written down in nine of the fourteen runs.
+  - **What the size brought out**, each of them fixed: a row 1,000 long nearly always holds another lake, so leftovers are scooped line by line and not only in rows with twelve or fewer; time stands still until they are out. Ice and icebergs stop
+    wipers and TNT in the water round them does not break them, so they are taken out. Water a layer higher runs in front of the observers and jams a wiper, so the highest water goes first over the whole width, and a wiper is stopped right behind
+    its own water.
+  - **Slime beside slime.** A wiper that flies past another one takes hold of its slime, and both jam. Neighbours are of slime and honey by turns now, which do not stick to each other (GameTest `wiperGetsPastAnother`). Those of two or three rows have
+    their pistons at the edge, which both stick to, so they wait when something would pass them.
+  - **Each lane at its own height.** One mound used to keep the whole deck so high that its TNT went off in the air over the low ground. Now every lane flies as low as its own strip allows, and none flies over a strip that is done.
 - Running water inside the hole is taken away by command after each pass (`mend`), and that helps a good deal. In the 500 by 500 hole that command still took springs along with it, some hundred at the most.
 - A snowy biome does not help: water with water on all four sides does not freeze.
 - The big hole was dug before all this, in a world whose buried lakes and sea are switched off by a data pack (`aquifers` taken out of the noise settings, `sea_level` -54). Hills, caves, springs and the lava below y -54 are as ever.

@@ -166,11 +166,15 @@ def play(rcon: Rcon, **functions: list[str]) -> None:
         time.sleep(0.3)
 
 
-def put_up(rcon: Rcon, x0: int, heights: list[int], z0: int, length: int) -> None:
-    """Puts down a deck, each lane at a height of its own, and starts all of them in the same tick."""
+def put_up(
+    rcon: Rcon, x0: int, heights: list[int | None], z0: int, length: int
+) -> None:
+    """Puts down a deck, each lane at a height of its own (None: no lane), and starts all of them in the same tick."""
     blocks, carts, first = lane(length)
     build, start, close = [], [], ["say the lanes are closed"]
     for i, oy in enumerate(heights):
+        if oy is None:
+            continue
         ox, oz = x0, z0 + 1 + i * PITCH
         for (x, y, z), state in blocks.items():
             where = f"{ox + x} {oy + y} {oz + z}"

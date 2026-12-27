@@ -2000,7 +2000,7 @@ elsewhere with 1,471 and took those there afterwards. Before, both would have ke
 - **Bots** run it with `/mcb device railgun fire`. A machine whose dispensers all hold TNT is read as a `dispenser`, not as a door for the piston in it.
 - **Tests.** `RailgunShots`, `DeviceTests.railgun`, `PurposeTests.railgun`, `PurposesTest`; live `scripts/check-redstone.py --only railgun` and `scripts/check-railgun.py`.
 
-## A world eater digs 500 by 500 down to bedrock (December 26)
+## A world eater digs 1,000 by 1,000 down to bedrock (December 26)
 
 Flying machines that copy their own TNT, in vanilla 26.3, worked out from the game's code ([REDSTONE.md](REDSTONE.md#the-world-eater)). In a test world without buried lakes 83 lanes took away 98.9 % of 26.6 million blocks in 259,000 ticks. A line of falling
-water round the outline kept the walls whole. In an ordinary world, 98 by 98 blocks with half a lake inside the outline went down to bedrock as well, in 146,000 ticks, and so did 500 by 500 with a sea in it, in 730,000. Commands put it up, dig the line and move it down; no bot has built it. Not tried: 1,000 by 1,000. Since then the wipers start on the bank, which takes far less digging by command; two patches of 98 by 98 were dug that way, no bigger hole yet. Tests: `FlyingMachines` (GameTest), `test_region_blocks.py`, `test_dig_perimeter.py`.
+water round the outline kept the walls whole. In an ordinary world, 98 by 98 blocks with half a lake inside the outline went down to bedrock as well, in 146,000 ticks, and so did 500 by 500 with a sea in it, in 730,000. Commands put it up, dig the line and move it down; no bot has built it. Since then the wipers start on the bank, which takes far less digging by command; two patches of 98 by 98 were dug that way, and then 1,000 by 1,000 in an ordinary world: 99.2 % of 115 million blocks. Tests: `FlyingMachines` (GameTest), `test_region_blocks.py`, `test_dig_perimeter.py`.

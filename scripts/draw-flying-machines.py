@@ -116,6 +116,21 @@ def startled(wide: int) -> dict:
     return out
 
 
+def passing(wide: int) -> dict:
+    """Two wipers side by side: one of honey that is stopped soon, and one of slime that has to get past it."""
+    out = {"blocks": {}, "carts": [], "then": []}
+    kinds = ((eater.SLIME, 3, 45), (eater.HONEY, 10, 20))
+    for n, (sticky, x, stop) in enumerate(kinds):
+        z = 1 + n * wide + (wide + 1) // 2 - 1
+        for (dx, dy, dz), state in eater.wiper(wide, sticky).items():
+            out["blocks"][key(x + 1 + dx, 2 + dy, z + dz)] = state
+        out["blocks"][key(x, 3, z)] = STONE
+        for at in ((x, 3, z + 1), (stop, 3, z), (stop, 3, z + 1)):
+            out["blocks"][key(*at)] = eater.FIRM
+        out["then"].append([5, key(x, 3, z), AIR])
+    return out
+
+
 if __name__ == "__main__":
     MACHINES.mkdir(parents=True, exist_ok=True)
     whole, bare = eaters(24, 3), eaters(24, 3)
@@ -126,6 +141,7 @@ if __name__ == "__main__":
         "wiper": wipers(30, 25),
         "wader": waders(36, 25),
         "startled": startled(8),
+        "passing": passing(8),
     }
     for name, machine in machines.items():
         (MACHINES / f"{name}.json").write_text(json.dumps(machine, indent=0) + "\n")

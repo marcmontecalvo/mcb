@@ -34,6 +34,7 @@ FLOOR = -59  # over it there is no bedrock
 LAKES = -55  # and from here down the caves are full of lava
 FEW = 12  # springs in a line that a player would scoop out
 SMALL = 100  # springs that a player would plug by hand
+DONE = 0.8  # so many layers left in a strip, and no lane flies over it any more
 SPRINGS = (bytes([SOURCE]), bytes([LAVA]))
 STANDS = bytes(int(k not in (AIR, SOURCE, FLOWING, LAVA)) for k in range(256))
 
@@ -267,7 +268,7 @@ class Dig:
 
     def look(self) -> None:
         self.rcon("save-all flush")
-        self.box = self.world(-64, 200 if not self.heights else max(self.heights) + 6)
+        self.box = self.world(-64, 200 if not self.heights else max(self.flying()) + 6)
         for z, y in self.rows_of_lanes():  # what is left without the machines
             for at in ((h, z) for h in range(y - 2, y + 5)):
                 if at in self.box.rows:
@@ -275,11 +276,16 @@ class Dig:
         self.seen = self.box.counts()
         self.top = self.box.tops(10, 50, 95, 99, 100, inset=EDGE)
 
+    def flying(self) -> list[int]:
+        """The heights of the lanes there are: over a strip that is done flies none."""
+        return [y for y in self.heights if y is not None]
+
     def rows_of_lanes(self) -> list[tuple[int, int]]:
         """Every row that a lane of the deck flies along, with its height."""
         return [
             (self.first + i * eater.PITCH + n, y)
             for i, y in enumerate(self.heights)
+            if y is not None
             for n in range(-1, eater.PITCH - 1)
         ]
 
@@ -291,7 +297,7 @@ class Dig:
             "did": what,
             "ticks": self.flown,
             "sprint_s": round(self.sprinted),
-            "deck": [min(self.heights), max(self.heights)] if self.heights else None,
+            "deck": [min(self.flying()), max(self.flying())] if self.heights else None,
             **more,
             **kinds,
             "tops": self.top,
@@ -344,14 +350,14 @@ class Dig:
     def plug(self) -> int:
         """Puts a stone into every spring that runs, in the hole and without a moat 48 blocks round it, too.
 
-        A pool of more than ``SMALL`` springs is a lake and left to the wipers: stones in it would only stop them.
+        A pool of more than ``--small`` springs is a lake and left to the wipers: stones in it would only stop them.
         """
         if self.a.no_plug:
             return 0
         box = self.world(FLOOR - 1, 128, 48 if self.a.no_moat else 0)
         out = []
         for pool in pools(box.rows):
-            if sum(b - a for _, a, b in pool) > SMALL:
+            if sum(b - a for _, a, b in pool) > self.a.small:
                 continue
             if any(self.runs(box.rows, *run) for run in pool):
                 out += [
@@ -373,7 +379,7 @@ class Dig:
             FLOWING in rows[n][a:b] for n in beside if n in rows
         )
 
-    def levels(self, shift: int) -> list[int]:
+    def levels(self, shift: int) -> list[int | None]:
         """How low each lane can fly: far enough over the ground from what goes off there. A mound holds up only the lanes
         near it, and the others get down to where their TNT reaches the ground before it goes off.
 
@@ -381,6 +387,10 @@ class Dig:
         lower half of its strip.
         """
         higher = self.box.higher(min(RIM, self.a.wide // 4))
+        left = dict.fromkeys(range(self.north, self.south), 0)  # blocks in each row
+        for (y, w), row in self.box.rows.items():
+            if y >= FLOOR:
+                left[w] += sum(row.translate(STANDS)) - row.count(BEDROCK)
         rim = min(RIM, self.a.wide // 4)
         out = []
         for i in range(self.lanes - shift):
@@ -389,6 +399,9 @@ class Dig:
             last = max(min(z + 15, self.south - rim), first + 6)
             strip = range(first, last)
             area = len(strip) * (self.a.long - 2 * rim)
+            if sum(left[w] for w in strip) < DONE * len(strip) * self.a.long:
+                out.append(None)
+                continue
             tops = {}
             for percent in (50, 95, 99):
                 over = area * (100 - percent) / 100
@@ -413,6 +426,8 @@ class Dig:
     def lower_deck(self) -> None:
         boxes = []
         for i, y in enumerate(self.heights):
+            if y is None:
+                continue
             z = self.first + i * eater.PITCH - 1
             last = min(z + eater.PITCH - 1, self.south - 1)
             boxes.append((self.west, y - 2, z, self.east - 1, y + 3, last))
@@ -421,7 +436,7 @@ class Dig:
 
     def carts(self) -> int:
         """How many minecarts still fly with the others: a lane that is broken or stuck has fallen behind."""
-        best = 0
+        best, low, high = 0, min(self.flying()), max(self.flying())
         for _ in range(5):  # the one that is asked may be one of the lost
             asked = "@e[type=minecraft:minecart,limit=1,sort=random]"
             found = re.search(
@@ -430,7 +445,7 @@ class Dig:
             if not found:
                 return 0
             for far in (-12, 0, 12):
-                box = f"x={float(found[1]) + far - 6:.1f},dx=12,y={min(self.heights) - 1},dy={max(self.heights) - min(self.heights) + 3},z={self.north},dz={self.a.wide}"
+                box = f"x={float(found[1]) + far - 6:.1f},dx=12,y={low - 1},dy={high - low + 3},z={self.north},dz={self.a.wide}"
                 said = self.rcon(f"execute if entity @e[type=minecraft:minecart,{box}]")
                 best = max(best, int(said.rpartition(" ")[2]) if "Count" in said else 0)
         return best
@@ -539,13 +554,19 @@ class Dig:
                     return some + more, left + right
             return got, out
 
-        lanes, beside = [], []
-        for first, wide in eater.shares(self.a.wide):
-            taken = []  # layers and where their wipers fly: two need three layers between them
-            for y in range(box.high - 3, LAKES, -1):
+        lanes, strips = [], eater.shares(self.a.wide)
+        # for each strip the layers of its wipers and where they fly
+        taken = {i: [] for i in range(-1, len(strips) + 1)}
+        # the highest water first, over the whole width: what stays there would keep a lake under it for good
+        for y in range(box.high - 3, LAKES, -1):
+            for i, (first, wide) in enumerate(strips):
                 # in the same rows three layers lie between two wipers; next to them it is those or none
-                near = [(a, b) for other, a, b in taken if other - y < 3]
-                near += [(a, b) for other, a, b in beside if 0 < abs(other - y) < 3]
+                near = [(a, b) for other, a, b in taken[i] if other - y < 3]
+                near += [
+                    (a, b)
+                    for other, a, b in taken[i - 1] + taken[i + 1]
+                    if 0 < other - y < 3
+                ]
                 busy = 0
                 for a, b in near:
                     b = min(b, long)
@@ -553,8 +574,7 @@ class Dig:
                     busy |= ones << 8 * (long - b)
                 for lane, start, end in cover(y, self.north + first, wide, busy)[1]:
                     lanes.append((lane, start, end))
-                    taken.append((y, start, end))
-            beside = taken
+                    taken[i].append((y, start, end))
         return apart(lanes)
 
     def thaw(self) -> None:
@@ -584,8 +604,8 @@ class Dig:
         while True:
             lanes = self.wet_lanes(way)
             if before is not None:
-                # one deep lake alone gives a thousand or two in a round
-                worth = min(0.03 * before + 5, 1_000)
+                # a round is short, and one deep lake alone gives a few hundred
+                worth = min(0.03 * before + 5, 200)
                 idle = 0 if self.wet < before - worth else idle + 1
             before = self.wet if before is None else min(self.wet, before)
             if idle > 1 or not lanes:
@@ -678,6 +698,9 @@ class Dig:
         while time.monotonic() < until:
             if not self.heights:
                 self.raise_deck()
+            if not self.flying():
+                self.heights = []
+                return "every strip is done"
             before = self.seen["solid"]
             self.fly(a.ticks)
             self.look()
@@ -685,15 +708,17 @@ class Dig:
             layers, left = (before - self.seen["solid"]) / self.area, self.carts()
             self.tell("tnt", layers=round(layers, 2), carts=left, mended=mended)
             wet = self.seen["flowing"] > self.area * a.wet and layers < a.slow
-            if left < 2 * len(self.heights) * 0.95:
+            if left < 2 * len(self.flying()) * 0.95:
                 self.lost += 1
                 if self.lost > a.lost:
                     return f"{self.lost} decks lost machines"
                 if not wet:
                     self.lower_deck()
                     continue
-            down = sum(self.heights) - sum(self.levels(self.shift))
-            lower = down >= 12 * len(self.heights)
+            both = zip(self.heights, self.levels(self.shift), strict=True)
+            lower = (
+                sum(a - (a - 12 if b is None else b) - 12 for a, b in both if a) >= 0
+            )
             if layers >= a.least and not lower and not wet:
                 idle = 0
                 continue
@@ -729,6 +754,12 @@ def main() -> None:
     parser.add_argument("--no-moat", action="store_true", help="no line round the hole")
     parser.add_argument(
         "--no-plug", action="store_true", help="leave the springs to the wipers"
+    )
+    parser.add_argument(
+        "--small",
+        type=int,
+        default=SMALL,
+        help="springs in the biggest pool that gets stones; more to finish the last lakes",
     )
     parser.add_argument(
         "--resume",
