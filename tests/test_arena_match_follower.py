@@ -1,4 +1,4 @@
-"""The match the mod's series play, read for the fleet (its coordinator)."""
+"""The match the mod's series play, read for the fleet."""
 
 import threading
 
@@ -42,10 +42,10 @@ def follower(mod, fleet, **more):
     return MatchFollower(fleet, client_factory=lambda: mod, **more)
 
 
-def test_a_match_is_handed_on_and_read_again_until_it_is_over():
+def test_what_is_on_is_handed_on_at_each_look():
     mod, fleet = Mod(MATCH, None), Fleet()
     follow = follower(mod, fleet)
-    assert follow.step() is True
+    assert follow.step() is False
     assert follow.step() is False
     assert fleet.followed == [MATCH, None]
     assert mod.asked == [("hunting", {})] * 2
@@ -84,14 +84,13 @@ def test_a_fault_that_stays_is_logged_once(caplog):
     assert len(caplog.records) == 1
 
 
-def test_it_looks_at_the_start_while_a_match_is_on_and_when_woken():
-    mod, fleet = Mod(MATCH, MATCH, None), Fleet()
+def test_it_looks_at_the_start_and_when_woken():
+    mod, fleet = Mod(MATCH, None), Fleet()
     follow = follower(mod, fleet, poll_s=0.01)
     follow.start()
     try:
-        for _ in range(3):
-            assert mod.seen.acquire(timeout=5)
-        assert not mod.seen.acquire(timeout=0.1)  # nothing on: nothing asked
+        assert mod.seen.acquire(timeout=5)
+        assert not mod.seen.acquire(timeout=0.1)  # the mod says when it changes
         follow.wake()
         assert mod.seen.acquire(timeout=5)
     finally:

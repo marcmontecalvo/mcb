@@ -44,7 +44,7 @@ final class BodyEntity {
         default Map<String, Object> failure(ServerPlayer player) { return Map.of(); }
         /** True when the task moves the body by teleport (a pearl): the settling that follows is its own arrival, not a lost body. */
         default boolean teleports() { return false; }
-        /** Called when the task is cancelled or ends early. */
+        /** Called when the task ends, however it ends: whatever it still holds (an item in use) is let go. */
         default void stop(ServerPlayer player) {}
         /** The body died of `source` (hurtSource) while the task ran; failure follows. */
         default void died(ServerPlayer player, String source) {}
@@ -1764,7 +1764,7 @@ final class BodyEntity {
         static final double LEAP_FROM = 7;
 
         private void leap(ServerPlayer player, Entity target, double[] way) {
-            if (jump || !player.onGround() || !(target instanceof net.minecraft.world.entity.player.Player) || flatTo(player, (LivingEntity) target) <= LEAP_FROM
+            if (params.pack().isEmpty() || jump || !player.onGround() || !(target instanceof net.minecraft.world.entity.player.Player) || flatTo(player, (LivingEntity) target) <= LEAP_FROM
                     || !EscapeLogic.sprint(player.getFoodData().getFoodLevel()) || !player.isSprinting()) return;
             sprint = true;
             if (leapsLevel(player, way)) { jump = true; leaping = true; leaps++; }

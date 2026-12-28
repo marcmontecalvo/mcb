@@ -684,6 +684,14 @@ class TargetPickerTest {
     }
 
     @Test
+    void aSideCallsItsLiveFoesNearestFirstEachOnce() {
+        Match teams = contest(fighter(BOT, "red", 0.5), fighter("Ann", "red", 2.5), fighter("Carl", "blue", 20.5), fighter("Bob", "blue", 8.5),
+                fighter("Gone", "blue", 9.5, false));
+        assertEquals(List.of("Bob", "Carl"), TargetPicker.callable(teams, BOT, at(0.5)));
+        assertEquals(List.of("Carl", "Bob"), TargetPicker.callable(teams, BOT, null));
+    }
+
+    @Test
     void teammatePositionsAreTheLiveOnesOnTheBotsSideNeverItsOwn() {
         Match teams = contest(fighter(BOT, "red", 0.5), fighter("Ann", "red", 2.5), fighter("Bob", "blue", 3.5),
                 fighter("Dead", "red", 4.5, false));

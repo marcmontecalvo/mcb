@@ -116,6 +116,27 @@ final class Talker {
         desk.world().emit("chat_turn", entry);
     }
 
+    /** Takes a call to its side; {@code aloud}: it answers for them all. False when it could not take it. */
+    boolean call(Speaker who, String text, TeamWord call, boolean aloud) {
+        String error = null;
+        try {
+            desk.world().order(name(), call, who.label());
+        } catch (RuntimeException failure) { // the others still take it
+            error = failure.getClass().getSimpleName();
+        }
+        if (!aloud) return error == null;
+        String reply = error == null ? call.reply(who.label()) : null;
+        if (reply != null) speak(reply);
+        var entry = entry(who, text);
+        entry.put("fast_path", "call");
+        entry.put("order", call.mode());
+        if (call.target() != null) entry.put("target", call.target());
+        entry.put("reply", reply);
+        entry.put("error", error);
+        desk.world().emit("chat_turn", entry);
+        return error == null;
+    }
+
     /** What it was still thinking about, or had yet to, may be an order: given after the stop it would start again. */
     private void dropOrders() {
         if (turn != null && turn.trusted) {

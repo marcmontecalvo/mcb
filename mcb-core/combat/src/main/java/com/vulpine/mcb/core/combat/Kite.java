@@ -8,10 +8,10 @@ import java.util.List;
  * the opponent a pack is measured against.
  */
 public final class Kite {
-    /** Room to start a draw: a sprinter covers about 6 blocks in the second a full draw takes. */
-    static final double START_GAP = 9;
+    /** Room to start a draw: somebody sprint-jumping covers about 7 blocks in the second a full draw takes. */
+    static final double START_GAP = 10;
     /** A draw goes on until the nearest foe is this close. */
-    static final double HOLD_GAP = 3.5;
+    static final double HOLD_GAP = 4;
     /** Steps looked ahead along a way before a turn, and after it. */
     static final int FIRST = 9, THEN = 12;
     /** A turn is thought of at every so many steps of the first leg. */

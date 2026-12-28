@@ -257,11 +257,18 @@ class TeamBookTest {
     }
 
     @Test
-    void directingAutoClearsTheOrderAndTheDirectiveOutlivesTheTeams() {
+    void anOrderEndsWithAutoWithTheMatchAndWhenTheNextOneStarts() {
+        Directive focus = Directive.parse(Map.of("mode", "focus", "ttl_s", 0), null, book.nowMs());
         redBlue();
-        book.direct("Alex", Directive.parse(Map.of("mode", "focus", "ttl_s", 0), null, book.nowMs()));
-        book.clear(null);
+        book.direct("Alex", focus);
+        assertFalse(book.clear("another match"));
         assertEquals(Directive.Mode.FOCUS, book.directive("Alex").mode());
+        book.clear(null);
+        assertEquals(Directive.Mode.AUTO, book.directive("Alex").mode());
+        book.direct("Alex", focus);
+        redBlue();
+        assertEquals(Directive.Mode.AUTO, book.directive("Alex").mode());
+        book.direct("Alex", focus);
         book.direct("Alex", Directive.AUTO);
         assertEquals(Directive.Mode.AUTO, book.directive("Alex").mode());
         book.direct("Alex", null);

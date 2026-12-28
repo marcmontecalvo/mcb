@@ -259,6 +259,15 @@ public final class TargetPicker {
         return rows;
     }
 
+    /**
+     * What {@code bot}'s side can call its live foes in the match, nearest to {@code here} first: a player's name, a mob's
+     * type ({@link #called} takes both), each once.
+     */
+    public static List<String> callable(MatchView match, String bot, Point here) {
+        return foes(match, bot).stream().sorted(java.util.Comparator.comparingDouble(row -> here == null ? 0 : row.at().dist(here)))
+                .map(row -> PLAYER.equals(row.type()) && row.name() != null ? row.name() : row.type()).distinct().toList();
+    }
+
     private static String sideOf(MatchView match, String bot) {
         for (MatchView.Participant p : match.participants()) {
             if (p.name() != null && p.name().equalsIgnoreCase(bot)) return p.team();

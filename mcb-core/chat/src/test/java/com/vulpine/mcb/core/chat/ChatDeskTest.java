@@ -33,6 +33,10 @@ class ChatDeskTest {
         final List<JsonArray> asked = new ArrayList<>();
         final List<JsonArray> offered = new ArrayList<>();
         final Deque<CompletableFuture<ModelReply>> script = new ArrayDeque<>();
+        final Map<String, List<String>> foes = new LinkedHashMap<>();
+        final List<String> orders = new ArrayList<>();
+        boolean solo;
+        boolean orderFails;
         boolean stopFails;
         boolean sayFails;
         ChatDesk desk;
@@ -51,8 +55,13 @@ class ChatDeskTest {
         @Override public String teamOf(String name) { return teams.get(name); }
         @Override public Map<String, Object> team(String bot) {
             String team = teams.get(bot);
-            return team == null ? Map.of() : Map.of("team", team, "plan", "Focus Bob", "members",
+            return team == null ? Map.of() : Map.of("team", team, "solo", solo, "plan", "Focus Bob", "members",
                     teams.entrySet().stream().filter(e -> e.getValue().equals(team)).map(Map.Entry::getKey).sorted().toList());
+        }
+        @Override public Map<String, List<String>> foes(String name) { return foes; }
+        @Override public void order(String bot, TeamWord call, String by) {
+            if (orderFails) throw new IllegalStateException("no body");
+            orders.add(bot + " " + call.mode() + " " + call.target() + " by " + by);
         }
         @Override public void teamNote(String team, String sender, String text, String channel) { notes.add(team + "/" + channel + "/" + sender + ": " + text); }
         @Override public void emit(String type, Map<String, Object> data) {
@@ -94,7 +103,7 @@ class ChatDeskTest {
     }
 
     static JsonObject setup(String... modes) {
-        var out = json("{'prompt':'PROMPT','commanders':['u-1'],'anyone':false,'captains':[],'untrusted':['status','list_places'],"
+        var out = json("{'prompt':'PROMPT','commanders':['u-1'],'anyone':false,'untrusted':['status','list_places'],"
                 + "'tools':[{'name':'status','description':'','input_schema':{}},{'name':'list_places','description':'','input_schema':{}},"
                 + "{'name':'gather','description':'','input_schema':{}},{'name':'stop','description':'','input_schema':{}}]}");
         var bots = new JsonArray();
@@ -188,10 +197,10 @@ class ChatDeskTest {
     void aTeamedPlayersGroupCallIsForTheirSideOnly() {
         desk.setup(setup("talker", "talker"));
         f.teams.putAll(Map.of("Owner", "red", "MCBot2", "red", "MCBot", "blue"));
-        assertEquals(List.of("mcbot2"), desk.route(ASK, "team regroup").addressed());
+        assertEquals(List.of("mcbot2"), desk.route(ASK, "team where to").addressed());
         assertEquals(List.of("default", "mcbot2"), desk.route(new Speaker("command", "Kid", "u-2", null), "everyone come").addressed());
         f.teams.put("MCBot2", "blue");
-        assertEquals(List.of(), desk.route(ASK, "team regroup").addressed(), "never an enemy by default");
+        assertEquals(List.of(), desk.route(ASK, "team where to").addressed(), "never an enemy by default");
     }
 
     @Test
@@ -201,21 +210,66 @@ class ChatDeskTest {
         assertEquals(List.of("red/public/Owner: enemy left"), f.notes);
     }
 
+    // ---- a call to the side
+
+    void sides() {
+        desk.setup(setup("talker", "talker", "off", "talker"));
+        f.teams.putAll(Map.of("Owner", "red", "Kid", "red", "MCBot", "red", "MCBot2", "red", "MCBot3", "red", "MCBot4", "blue"));
+        f.foes.put("MCBot4", List.of("bow", "archer"));
+    }
+
     @Test
-    void theCaptainTakesItsTeamsCalloutsButNotANamedBotsLine() {
-        var setup = setup("talker");
-        setup.getAsJsonArray("captains").add("red");
-        desk.setup(setup);
-        f.teams.putAll(Map.of("Owner", "red", "MCBot", "red"));
-        assertTrue(hear(ASK, "team regroup").captain());
+    void aCallGoesToEveryBotOfTheSideAtOnceAndOneAnswers() {
+        sides();
+        var heard = hear(KID, "focus the archer");
+        assertEquals(List.of("MCBot focus MCBot4 by Kid", "MCBot2 focus MCBot4 by Kid"), f.orders, "not one that is off, nor the other side's");
+        assertEquals(List.of("default", "mcbot2"), heard.engaged());
+        assertEquals("focus", heard.call().mode());
+        assertEquals(List.of("MCBot: On MCBot4!"), f.said);
+        assertEquals("call", f.turns.getFirst().get("fast_path"));
         ticks(3);
-        assertTrue(f.asked.isEmpty());
-        assertFalse(desk.route(OWNER, "stop").captain(), "a stop is never the captain's");
+        assertTrue(f.asked.isEmpty(), "no model is asked");
+    }
+
+    @Test
+    void aCallWithNobodyToTakeItIsTalk() {
+        sides();
+        assertNull(hear(new Speaker("chat", "Nobody", "u-9", null), "on me").call(), "on no team");
+        f.solo = true;
+        assertNull(hear(KID, "on me").call(), "a side that plays each for itself");
+        assertTrue(f.orders.isEmpty());
+    }
+
+    @Test
+    void aCallNamingABotIsThatBotsToAnswerAndAStopIsAStop() {
+        sides();
         f.text("ok");
-        assertFalse(hear(OWNER, "mcbot gather wood").captain());
+        assertNull(hear(OWNER, "mcbot on me").call());
+        assertNull(desk.route(OWNER, "stop").call());
         ticks(3);
         assertEquals(1, f.asked.size());
-        assertTrue(system(0).contains("Owner (team): team regroup"));
+        assertTrue(f.orders.isEmpty());
+    }
+
+    @Test
+    void otherWordsToTheSideAreAnsweredByOneOfIt() {
+        sides();
+        f.text("pushing left");
+        hear(KID, "team what is the plan");
+        ticks(3);
+        assertEquals(List.of("MCBot: pushing left"), f.said);
+        hear(KID, "nice shot");
+        ticks(3);
+        assertEquals(1, f.asked.size(), "what is said to nobody is only heard");
+    }
+
+    @Test
+    void aCallIsAnsweredThoughAnOrderFails() {
+        sides();
+        f.orderFails = true;
+        hear(KID, "on me");
+        assertTrue(f.said.isEmpty());
+        assertEquals("IllegalStateException", f.turns.getFirst().get("error"));
     }
 
     // ---- stop

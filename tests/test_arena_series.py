@@ -272,44 +272,6 @@ def test_a_stop_the_server_does_not_hear_leaves_the_readers_own_error(tmp_path):
         play(Gone(KeyboardInterrupt()), tmp_path)
 
 
-# ---- the captain
-
-
-def captained(tmp_path, captain, *looks, refuse=False):
-    api, lines = Host("default", "mcbot2", refuse=refuse), []
-    done = look("finished", rows=[{"outcome": "won"}])
-    play(
-        Mod(*looks, done),
-        tmp_path,
-        api=api,
-        lines=lines,
-        participants=["MCBot", "MCBot2", "Ann"],
-        bots={"MCBot": "default", "MCBot2": "mcbot2"},
-        captain=captain,
-    )
-    return api.modes, lines
-
-
-def test_the_captain_is_set_once_for_every_bot(tmp_path):
-    modes, _ = captained(tmp_path, "on", look(playing=False), look(), look())
-    assert modes == [("default", "talker"), ("mcbot2", "talker")]
-    assert captained(tmp_path, "off")[0] == [("default", "off"), ("mcbot2", "off")]
-    assert captained(tmp_path, None, look())[0] == []
-
-
-def test_a_series_that_never_plays_leaves_the_captain_as_it_was(tmp_path):
-    api = Host("default")
-    mod = Mod(look(playing=False), look("failed", playing=False, error="not ready"))
-    with pytest.raises(runs.SeriesNotPlayed):
-        play(mod, tmp_path, api=api, bots={"MCBot": "default"}, captain="on")
-    assert api.modes == []
-
-
-def test_a_captain_switch_the_host_refuses_is_said_and_the_series_goes_on(tmp_path):
-    _, lines = captained(tmp_path, "on", refuse=True)
-    assert lines[0] == "captain on for MCBot failed: busy"
-
-
 # ---- one match on its own
 
 

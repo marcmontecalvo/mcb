@@ -127,9 +127,9 @@ def _fake_adapters(monkeypatch, log, *, fail=()):
         return Adapter(log, "api")
 
     class Chat(Adapter):
-        def __init__(self, fleet, post, *, coordinator):
+        def __init__(self, fleet, post):
             super().__init__(log, "chat")
-            self.wiring = (fleet, post, coordinator)
+            self.wiring = (fleet, post)
 
     def ingress(host, source, *, players, chat, **kwargs):
         log.append(
@@ -191,7 +191,7 @@ def test_adapters_are_wired_and_the_handshake_written(tmp_path, monkeypatch):
         # one ingress and one chat link for the whole fleet
         (
             "ingress",
-            ("fleet", "chat-post", None),
+            ("fleet", "chat-post"),
             "events-source",
             "players-source",
             None,
@@ -215,7 +215,7 @@ def test_a_failing_adapter_does_not_stop_the_others(tmp_path, monkeypatch):
         "follower started",
         (
             "ingress",
-            ("fleet", "chat-post", None),
+            ("fleet", "chat-post"),
             "events-source",
             "players-source",
             None,

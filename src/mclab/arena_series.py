@@ -31,7 +31,6 @@ BOT = "MCBot"
 COOP_TEAM = "coop"  # the one team of a match without sides (waves), on the fleet
 ROLE_NAMES = ("vanguard", "striker", "medic")  # the bundled presets' roles (the mod's)
 DEFAULT_ROLE_PRESET = "raid"
-CAPTAIN_MODES = {"on": "talker", "off": "off"}  # --captain -> a bot's chat mode
 
 
 class BotsUnavailable(RuntimeError):
@@ -245,7 +244,6 @@ def run_series(
     role_preset: str | None = None,
     solo: Iterable[str] = (),
     roles: dict[str, str] | None = None,
-    captain: str | None = None,
 ) -> Path:
     """``repeat`` matches of the same roster and waves; the results file, written as
     each match ends. Raises ``SeriesNotPlayed`` when none was played, and
@@ -256,10 +254,8 @@ def run_series(
     up to ``ready_timeout`` seconds. ``ops``: each human's operator status, set once.
     ``kit``: what everyone the match does not dress is given afresh; None keeps what
     each carries. ``kits`` / ``roles`` with ``role_preset``: the match's own dressing.
-    ``solo``: the teams whose bots play as individuals. ``captain``: "on" puts every
-    bot in the talker chat mode, which the team's LLM captain steers, "off" in the off
-    mode, which it leaves alone; None leaves the modes as they are. ``timeout``:
-    seconds per match."""
+    ``solo``: the teams whose bots play as individuals.
+    ``timeout``: seconds per match."""
     people = roster(participants, teams)
     named = {n.lower(): bot_id for n, bot_id in (bots or {}).items()}
     playing = {p: named[p.lower()] for p in people if p.lower() in named}
@@ -302,7 +298,6 @@ def run_series(
         "participants": people,
         "teams": teams,
         "solo": solo,
-        "captain": captain,
         "exit": None if exit is None else list(exit),
         "ops": ops or {},
         "kit": None if kit is None else [g["item"] for g in kit],
@@ -323,15 +318,8 @@ def run_series(
         "ready_timeout_s": ready_timeout,
         "timeout_s": timeout,
     }
-    steered = captain is None
 
     def keep(now: dict) -> None:
-        nonlocal steered
-        if now["playing"] and not steered:
-            # only once the bots are this series' own: a series refused for bots
-            # another one holds turned that one's captain on (series 20261129T044755Z)
-            steered = True
-            _set_captain(api, playing, captain, echo)
         if now["rows"]:
             record["runs"] += now["rows"]
             record["summary"] = now["summary"]
@@ -397,13 +385,3 @@ def _abandon(arena: ArenaClient, series_id: str) -> None:
         arena.series("stop", id=series_id, why="its reader stopped")
     except ArenaError:
         pass  # not answering, or over: the reader's own error says it
-
-
-def _set_captain(api, bots: dict[str, str], captain: str, echo) -> None:
-    """Every bot's chat mode for ``captain`` (CAPTAIN_MODES); a refusal is said and
-    the series goes on."""
-    for name, bot_id in bots.items():
-        try:
-            api.set_chat_mode(bot_id, CAPTAIN_MODES[captain])
-        except Exception as error:  # noqa: BLE001 - the series runs without it
-            echo(f"captain {captain} for {name} failed: {error}")

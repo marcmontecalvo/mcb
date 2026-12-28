@@ -1,11 +1,10 @@
 """Follow the match the arena mod's series play, on any server.
 
 The mod runs a series by itself: it teams the bots up and starts their attack jobs
-(``core.arena.series``). The team coordinator lives in this process, so it has to be
-told whose match is on and how it stands. ``MatchFollower`` reads the match being
-played (``arena_series {do: hunting}``) and hands it to ``Fleet.follow_match``: once at
-the start, whenever the mod says it changed (``arena_series_match``, through
-``wake``), and every second while one is on. Between matches it asks nothing.
+(``core.arena.series``). Whoever watches the fleet's events hears of it from here:
+``MatchFollower`` reads the match being played (``arena_series {do: hunting}``) and
+hands it to ``Fleet.follow_match``, once at the start and when the mod says it changed
+(``arena_series_match``, through ``wake``). In between it asks nothing.
 Docs: ARENA_RUNTIME.md, "Series".
 """
 
@@ -21,7 +20,7 @@ from mclab.jobs_client import JobError
 
 log = logging.getLogger(__name__)
 
-POLL_S = 1.0  # how often a running match is read
+POLL_S = 1.0  # how soon an answer still owed is asked for again
 
 
 class MatchFollower:
@@ -62,7 +61,7 @@ class MatchFollower:
 
     def step(self) -> bool:
         """Read the match and tell the fleet; whether to look again without being
-        woken (a match is on, or the answer is still owed)."""
+        woken (the answer is still owed)."""
         try:
             hunting = self._client().series("hunting").get("hunting")
             self.fleet.follow_match(hunting)
@@ -76,7 +75,7 @@ class MatchFollower:
             self._problem = problem
             return True
         self._problem = None
-        return hunting is not None
+        return False
 
     def _say(self, problem: str) -> None:
         if problem != self._problem:

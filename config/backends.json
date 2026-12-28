@@ -19,6 +19,6 @@
       "root": "http://10.10.40.20:11434/v1"
     }
   ],
-  "notes": "Chat models for the companion's talker and the team coordinator (docs/COMPANION.md, Chat). The Atom server is given by its private address, 10.10.70.3, because looking up its name took 2.7 seconds. Load the ignored .env explicitly with uv run --env-file .env.",
+  "notes": "Chat models for the companions' talker (docs/COMPANION.md, Chat). The Atom server is given by its private address, 10.10.70.3, because looking up its name took 2.7 seconds. Load the ignored .env explicitly with uv run --env-file .env.",
   "schema_version": 1
 }

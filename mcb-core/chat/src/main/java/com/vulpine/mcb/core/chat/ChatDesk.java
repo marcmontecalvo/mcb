@@ -36,6 +36,10 @@ public final class ChatDesk {
         String teamOf(String name);
         /** The bot's team as its board shows it ({team, members, plan}); empty without one. */
         Map<String, Object> team(String bot);
+        /** The living foes of somebody in a match, nearest first, each with the words people use for it ({@link TeamWord#of}). */
+        Map<String, List<String>> foes(String name);
+        /** Gives the bot the order {@code by} called for, until another replaces it. */
+        void order(String bot, TeamWord call, String by);
         void teamNote(String team, String sender, String text, String channel);
         /** Tells the host: {@code chat_tool} asks it to run a tool, {@code chat_turn} is a line for the log. */
         void emit(String type, Map<String, Object> data);
@@ -48,18 +52,18 @@ public final class ChatDesk {
      * @param named     the bots it names, or its group call means
      * @param engaged   the bots it is for: those named, else the first
      * @param addressed the bots that owe it an answer (plain chat must name them)
-     * @param captain   the team's coordinator answers it instead
+     * @param call      what it calls on the speaker's side to do, or null; the engaged bots take it
      * @param stopped   the bots it stops
      */
     public record Heard(Speaker who, String text, String channel, String team, List<String> named, List<String> engaged,
-            List<String> addressed, boolean captain, List<String> stopped) {}
+            List<String> addressed, TeamWord call, List<String> stopped) {}
 
     private final World world;
     private final ChatModel model;
     private final LongSupplier clock;
     private final String launch;
     private final Map<String, Talker> talkers = new LinkedHashMap<>();
-    private ChatSetup setup = new ChatSetup(List.of(), "", false, java.util.Set.of(), java.util.Set.of(), null, null);
+    private ChatSetup setup = new ChatSetup(List.of(), "", false, java.util.Set.of(), null, null);
     private long calls;
 
     /** @param clock milliseconds that only go forward */
@@ -107,11 +111,21 @@ public final class ChatDesk {
         // A teamed speaker's "team" or "everyone" is their own side; with no bot on it, nobody is meant.
         var named = group ? ids(all.stream().filter(t -> team == null || team.equals(world.teamOf(t.name())))) : mentioned;
         var stops = ids(all.stream().filter(t -> ChatWords.isStop(text, t.name())));
-        boolean captain = team != null && setup.captains().contains(team) && mentioned.isEmpty() && stops.isEmpty();
-        List<String> engaged = captain ? List.of() : !named.isEmpty() || group || all.isEmpty() ? named
-                : List.of(all.iterator().next().id());
-        return new Heard(who, text, ask ? "ask" : "public", team, named, engaged, ask ? engaged : captain ? List.of() : mentioned,
-                captain, commands(who) ? stops : List.of());
+        var side = mentioned.isEmpty() && stops.isEmpty() ? side(team) : List.<String>of();
+        var call = side.isEmpty() ? null : TeamWord.of(text, world.foes(who.name()));
+        String channel = ask ? "ask" : "public";
+        if (call != null) return new Heard(who, text, channel, team, named, side, List.of(), call, List.of());
+        List<String> engaged = !named.isEmpty() || group || all.isEmpty() ? named : List.of(all.iterator().next().id());
+        // What is said to the whole side is answered by one of it.
+        var addressed = ask ? engaged : group && !side.isEmpty() ? side.subList(0, 1) : mentioned;
+        return new Heard(who, text, channel, team, named, engaged, addressed, null, commands(who) ? stops : List.of());
+    }
+
+    /** The bots that take a call to {@code team}: none of a team whose bots play each for itself. */
+    private List<String> side(String team) {
+        if (team == null) return List.of();
+        return ids(talkers.values().stream().filter(t -> t.answers() && team.equals(world.teamOf(t.name()))
+                && !Boolean.TRUE.equals(world.team(t.name()).get("solo"))));
     }
 
     private static List<String> ids(java.util.stream.Stream<Talker> talkers) { return talkers.map(Talker::id).toList(); }
@@ -121,10 +135,13 @@ public final class ChatDesk {
         var who = heard.who();
         if (heard.team() != null) world.teamNote(heard.team(), who.label(), heard.text(), heard.channel());
         Talker.Question before = null;
+        boolean said = false;
         for (var talker : List.copyOf(talkers.values())) {
-            boolean mate = heard.captain() && heard.team().equals(world.teamOf(talker.name()));
-            talker.observe(who.label(), heard.text(), mate ? Channel.TEAM : Channel.PUBLIC);
-            if (heard.stopped().contains(talker.id())) {
+            boolean called = heard.call() != null && heard.engaged().contains(talker.id());
+            talker.observe(who.label(), heard.text(), called ? Channel.TEAM : Channel.PUBLIC);
+            if (called) {
+                said |= talker.call(who, heard.text(), heard.call(), !said);
+            } else if (heard.stopped().contains(talker.id())) {
                 talker.stop(who, heard.text(), heard.engaged().contains(talker.id()));
             } else if (talker.answers() && heard.addressed().contains(talker.id())) {
                 if (ChatWords.isStop(heard.text(), talker.name())) talker.speak(REFUSED);

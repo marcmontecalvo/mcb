@@ -13,12 +13,10 @@ import java.util.Set;
  * Who chats here and how: the host's whole say, sent again whenever any of it changes.
  *
  * @param commanders who may give orders, by uuid or name in lower case; {@code anyone} lets everybody
- * @param captains   the teams whose unaddressed lines the host's team coordinator answers
  * @param tools      what the model may ask for ({name, description, input_schema})
  * @param untrusted  the tools somebody who may not command still gets
  */
-public record ChatSetup(List<Bot> bots, String prompt, boolean anyone, Set<String> commanders, Set<String> captains,
-        JsonArray tools, JsonArray untrusted) {
+public record ChatSetup(List<Bot> bots, String prompt, boolean anyone, Set<String> commanders, JsonArray tools, JsonArray untrusted) {
     /** Where a bot's model is. The key itself is never sent: {@code keyEnv} names the server's variable that holds it. */
     public record Endpoint(String url, String model, String keyEnv, Boolean thinking, String effort, long deadlineMs) {}
 
@@ -40,8 +38,7 @@ public record ChatSetup(List<Bot> bots, String prompt, boolean anyone, Set<Strin
             for (var tool : tools)
                 if (open.contains(tool.getAsJsonObject().get("name").getAsString())) untrusted.add(tool);
             return new ChatSetup(List.copyOf(bots), from.get("prompt").getAsString(), from.get("anyone").getAsBoolean(),
-                    strings(from.getAsJsonArray("commanders"), true), strings(from.getAsJsonArray("captains"), false),
-                    tools, untrusted);
+                    strings(from.getAsJsonArray("commanders"), true), tools, untrusted);
         } catch (IllegalStateException | ClassCastException | NullPointerException | UnsupportedOperationException error) {
             throw new IllegalArgumentException("not a chat setup", error);
         }

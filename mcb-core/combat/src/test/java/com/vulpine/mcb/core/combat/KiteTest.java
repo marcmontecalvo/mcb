@@ -17,10 +17,10 @@ class KiteTest {
 
     @Test
     void itDrawsWithRoomAndFinishesADrawBegun() {
-        assertTrue(Kite.shoots(9.5, false));
-        assertFalse(Kite.shoots(7, false));
+        assertTrue(Kite.shoots(10.5, false));
+        assertFalse(Kite.shoots(8, false));
         assertTrue(Kite.shoots(7, true));
-        assertFalse(Kite.shoots(3, true));
+        assertFalse(Kite.shoots(3.5, true));
     }
 
     @Test

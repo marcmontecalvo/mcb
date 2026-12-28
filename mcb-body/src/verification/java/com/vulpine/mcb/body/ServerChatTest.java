@@ -25,6 +25,8 @@ public final class ServerChatTest {
         check(gone.equals(Map.of("state", "dead", "job", "idle")), "a body without a player: " + gone);
         var busy = ServerChat.status(Map.of("state", "ready", "body", Map.of()), null, false, true, null);
         check(busy.containsKey("chore"), "what it does unasked: " + busy);
+        check(ServerChat.words("diamond_sword", List.of("diamond_sword")).equals(List.of("diamond sword", "sword")), "a swordsman");
+        check(ServerChat.words("air", List.of("bow")).contains("archer"), "an archer, whatever is in hand");
         System.out.println("ServerChatTest ok");
     }
 }

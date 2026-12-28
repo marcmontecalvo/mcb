@@ -79,30 +79,6 @@ def test_series_are_grouped_into_arms_by_label_prefix(tmp_path):
     assert got["B"]["matches"] == 2 and got["C"]["series"] == [c]
 
 
-def test_captain_turns_are_counted_from_the_coordinator_log(tmp_path):
-    log = tmp_path / "turns.jsonl"
-    rows = [
-        {"ts": "2026-11-29T05:00:00.000Z", "latency_ms": 800, "error": None,
-         "team_strategy": {"mode": "kite", "focus": "minecraft:evoker", "leader": None}},
-        {"ts": "2026-11-29T05:00:15.000Z", "latency_ms": 1200, "error": None,
-         "team_strategy": None},
-        {"ts": "2026-11-29T05:00:30.000Z", "latency_ms": 0, "error": "timeout"},
-        {"ts": "2026-11-29T07:00:00.000Z", "latency_ms": 900, "error": None},
-    ]  # fmt: skip
-    log.write_text("\n".join(json.dumps(r) for r in rows))
-    got = arms.captain(log, since="2026-11-29T04:59:00Z", until="2026-11-29T06:00:00Z")
-    assert got["turns"] == 3 and got["errors"] == 1
-    assert got["median_latency_ms"] == 1000.0
-    assert got["strategies"] == [{"mode": "kite", "focus": "minecraft:evoker",
-                                  "leader": None}]  # fmt: skip
-
-
-def test_a_missing_coordinator_log_is_no_turns(tmp_path):
-    got = arms.captain(tmp_path / "none.jsonl")
-    assert got == {"turns": 0, "errors": 0, "median_latency_ms": None,
-                   "strategies": []}  # fmt: skip
-
-
 def test_the_table_lists_every_arm(tmp_path):
     _series(tmp_path, "arm-B-solo-1", [_run()])
     table = arms.table(arms.load(tmp_path, {"B": "arm-B-"}))

@@ -939,6 +939,39 @@ public final class BodyHub implements AutoCloseable {
 
         @Override public Map<String, Object> team(String bot) { return teams.snapshotFor(bot, server.getTickCount()); }
 
+        @Override public Map<String, List<String>> foes(String name) {
+            var out = new LinkedHashMap<String, List<String>>();
+            var arenas = com.vulpine.mcb.arena.ArenaRuntime.active();
+            var match = arenas != null && teams.metadata().get("arena") instanceof String arena ? arenas.matchView(arena) : null;
+            var speaker = server.getPlayerList().getPlayerByName(name);
+            if (match == null || speaker == null) return out;
+            var here = new com.vulpine.mcb.core.combat.Point(speaker.getX(), speaker.getY(), speaker.getZ());
+            for (String foe : com.vulpine.mcb.core.combat.TargetPicker.callable(match, name, here)) {
+                var player = foe.contains(":") ? null : server.getPlayerList().getPlayerByName(foe);
+                if (player == null) {
+                    out.put(foe, List.of(foe.substring(foe.indexOf(':') + 1).replace('_', ' ')));
+                    continue;
+                }
+                var carried = new java.util.HashSet<String>();
+                for (var stack : player.getInventory()) if (!stack.isEmpty()) carried.add(itemName(stack));
+                out.put(foe, ServerChat.words(player.getMainHandItem().isEmpty() ? "air" : itemName(player.getMainHandItem()), carried));
+            }
+            return out;
+        }
+
+        @Override public void order(String bot, com.vulpine.mcb.core.chat.TeamWord call, String by) {
+            var args = new LinkedHashMap<String, Object>(Map.of("mode", call.mode(), "ttl_s", 0));
+            if (call.target() != null) args.put("target", call.target());
+            if (call.mode().equals("regroup") || call.mode().equals("protect")) args.put("ally", by);
+            if (call.mode().equals("hold") && bodyPlayer(require(bot).bodyId()) instanceof ServerPlayer at)
+                args.put("pos", List.of(at.getBlockX(), at.getBlockY(), at.getBlockZ()));
+            teams.direct(bot, com.vulpine.mcb.core.combat.Directive.parse(args, by, teams.nowMs()));
+        }
+
+        private static String itemName(net.minecraft.world.item.ItemStack stack) {
+            return net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+        }
+
         @Override public void teamNote(String team, String sender, String text, String channel) { teams.note(team, sender, text, channel); }
 
         @Override public void emit(String type, Map<String, Object> data) { emitShared(type, "fabric_start", data); }

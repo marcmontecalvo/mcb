@@ -2,7 +2,7 @@
 
 The real book is Java (mcb-core/combat ``TeamBook``, tested there). This keeps just
 enough of its observable behaviour (the ``GET /teams`` shapes and the team ops'
-refusals) for the fleet, coordinator and API tests to run against it.
+refusals) for the fleet and API tests to run against it.
 ``install(monkeypatch)`` points the ``jobs_client`` team helpers at one hub.
 """
 
