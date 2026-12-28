@@ -1851,6 +1851,27 @@ class AttackJobTest {
         assertEquals(List.of(), hunting(true, 0.5).group().pack());
     }
 
+    @Test
+    void aBotToldToKiteNeverWalksUpToAFoeFarOff() {
+        bot.inventory(held(Map.of(BOW, 1, SWORD, 1, ARROW, 16)));
+        team.direct("bot", new Directive(Mode.KITE, null, null, null, null, null, "t", 0, Directive.NEVER));
+        for (double x : new double[] {50.5, 28.5}) {
+            views.clear();
+            views.add(new Contest(new MatchView.Participant("u-Ann", "Ann", "blue", true, new Point(x, 64, 0.5)),
+                new MatchView.Participant("u-bot", "bot", "red", true, new Point(0.5, 64, 0.5))));
+            rig.seen.clear();
+            rig.seen.add(foe("u-Ann", PLAYER, x));
+            if (x > 40) {
+                rig.start(AttackJob.KIND, target("arena", "duel"));
+                rig.ticks(60);
+                assertTrue(orders().isEmpty());
+            }
+        }
+        rig.ticks(60);
+        assertTrue(walked().isEmpty());
+        assertEquals(Style.KITE, orders().getFirst().tactic().style());
+    }
+
     /** The styles of a bot's fights with a runner who keeps six blocks off, two mates in the hunt. */
     private Style lastAgainstARunner(double matesOff) {
         bot.inventory(held(Map.of(BOW, 1, SWORD, 1, ARROW, 16)));

@@ -112,7 +112,13 @@ public final class AttackJob implements Job {
     private static final int MIDDLE_RETRY_TICKS = 200;
     /** An arena walk that has not arrived by now is cancelled (4 s). */
     static final int ARENA_WALK_TICKS = 80;
+    /** ...and one that has not set off by now, its way still being planned (12 s). */
+    static final int ARENA_PLAN_TICKS = 240;
+    /** Blocks from where it stood at which a walk has set off. */
+    private static final double SET_OFF = 1.5;
     static final int DEFEND_WAIT_TICKS = 10;
+    /** A place to come at a player from is no farther above or below them than this. */
+    private static final double SIDE_DROP = 5;
     static final double REGROUP_RADIUS = 6;
     /** The medic walks this near a hurt mate: inside its throw. */
     static final int MEDIC_WALK_RADIUS = 3;
@@ -225,6 +231,10 @@ public final class AttackJob implements Job {
     private double gap;
     private long gapAt = -1;
     private boolean wallCancelled, waitAfter, waitingStage;
+    /** The far foe's place a walk was taken for (null: not a walk to one), where it began, and the tick the body set off (-1: not yet). */
+    private Point walkedFor;
+    private Pose walkFrom;
+    private long setOffAt = -1;
     private boolean farWalk;
     private long waitUntil;
     /** What is left of the pause after a fight once the walk after it is over. */
@@ -441,7 +451,7 @@ public final class AttackJob implements Job {
         }
         if (pending != null) {
             if (!pending.status().terminal()) {
-                if (kind == Pending.WALK && arena != null && !wallCancelled && tick - pendingSince >= ARENA_WALK_TICKS) {
+                if (kind == Pending.WALK && arena != null && !wallCancelled && walkedLong()) {
                     wallCancelled = true;
                     body.cancel();
                 } else if (kind == Pending.WALK && perchWalk && !wallCancelled && perchLost()) {
@@ -459,6 +469,29 @@ public final class AttackJob implements Job {
         }
         if (tick < waitUntil) return;
         look();
+    }
+
+    /**
+     * Whether an arena walk is due another look: it has gone on a while, counted from when the body set off (with many bots
+     * planning at once a long way takes seconds to plan, and one cut off then is planned for nothing), and it does not lead
+     * to a player who is still there and still far off.
+     */
+    private boolean walkedLong() {
+        Pose pose = body.pose();
+        if (setOffAt < 0) {
+            if (Math.hypot(pose.x() - walkFrom.x(), pose.z() - walkFrom.z()) >= SET_OFF) setOffAt = tick;
+            return tick - pendingSince >= ARENA_PLAN_TICKS;
+        }
+        if ((tick - setOffAt) % WAIT_TICKS != 0 || tick - setOffAt < ARENA_WALK_TICKS) return false;
+        if (walkedFor == null) return true;
+        MatchView match = arenas.match(arena);
+        if (match == null) return true;
+        for (MatchView.Participant p : match.participants()) {
+            if (p.alive() && p.at() != null && p.uuid().equals(chosen)) {
+                return p.at().dist(walkedFor) > WALK_RADIUS || p.at().dist(new Point(pose.x(), pose.y(), pose.z())) <= CHASE_DISTANCE;
+            }
+        }
+        return true;
     }
 
     /** The squad's plan now; a captain's order other than kite overrules what the squad would do by itself. */
@@ -685,13 +718,21 @@ public final class AttackJob implements Job {
             waitUntil = tick + WAIT_TICKS;
             return;
         }
-        if (!stands && (distance > CHASE_DISTANCE || (arena == null && !found.seen()))) {
+        boolean keepsAway = plan.tactic().style() == FightOrder.Style.KITE;
+        if (keepsAway && distance > FIGHT_RADIUS_MAX) {
+            detail = "letting " + found.label() + " come, " + String.format(Locale.ROOT, "%.0f", distance) + " blocks away";
+            waitUntil = tick + WAIT_TICKS;
+            return;
+        }
+        if (!stands && !keepsAway && (distance > CHASE_DISTANCE || (arena == null && !found.seen()))) {
             if (boss && perched) {
                 approachPerch(found.at(), true);
                 return;
             }
             if (hop(found, distance, closing, floor, inventory)) return;
-            approach(feet(found.at()), WALK_RADIUS, true);
+            Cell side = ownSide(pack, found.at());
+            approach(side == null ? feet(found.at()) : side, WALK_RADIUS, true);
+            walkedFor = found.at();
             return;
         }
         if (!stands && wades < WADE_TRIES && Scenes.wading(inventory, new Scenes.Gear(context.dimension(), body.winged(), body.wet(), body.fallProtection()))) {
@@ -966,6 +1007,20 @@ public final class AttackJob implements Job {
         return out;
     }
 
+    /** Ground on this bot's own side of a player the pack is still far from; null: straight at them. */
+    private Cell ownSide(List<Pack.Member> pack, Point at) {
+        Pack.Quarry quarry = new Pack.Quarry(at.x(), at.z(), 0, 0);
+        ReachWorld ground = null;
+        for (double share : new double[] {1, 0.6, 0.3}) {
+            double[] stand = Pack.stand(body.id(), pack, quarry, share);
+            if (stand == null) return null;
+            if (ground == null) ground = new ReachWorld(context.world(), KNOWLEDGE.shapes(), KNOWLEDGE.blocks());
+            Cell cell = ground.surfaceNear(feet(new Point(stand[0], at.y(), stand[1])));
+            if (Math.abs(cell.y() - at.y()) <= SIDE_DROP && ground.standable(cell)) return cell;
+        }
+        return null;
+    }
+
     /**
      * Whether a player who runs is shot instead of chased: the gap holds across the looks and a ranged weapon is held. Of
      * a pack only the few farthest off shoot; were they all to stop for it, nobody would be left to pin the runner.
@@ -1024,6 +1079,9 @@ public final class AttackJob implements Job {
     private void approach(Cell cell, int radius, boolean far) {
         farWalk = far;
         perchWalk = false;
+        walkedFor = null;
+        setOffAt = -1;
+        walkFrom = body.pose();
         hold(body.goTo(Goal.near(cell, radius), rules), Pending.WALK);
         if (!far) owed = 0;
     }

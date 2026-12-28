@@ -1794,7 +1794,7 @@ final class BodyEntity {
         private int kiteWay = -1, kiteAt = -100, pressedFor, kiteTurns;
         private boolean turned;
         static final int KITE_LOOK = 4, PINNED = 12;
-        static final double ON_BODY = 3.2, SHAKEN = 5;
+        static final double ON_BODY = 3.2, SHAKEN = 5, UNHURRIED = 16;
 
         /**
          * Runs from everyone after it and turns to shoot when there is room for a draw; with a foe on it that it does not
@@ -1834,10 +1834,11 @@ final class BodyEntity {
                 return;
             }
             stopDraw(player);
+            if (gap >= UNHURRIED && player.onGround()) { aim(player, nearest); return; }  // out of sight and far off: let them come
             if (!player.onGround()) { forward = kiteWay >= 0 ? 1 : 0; return; }
             if (ticks - kiteAt >= KITE_LOOK || kiteWay < 0) {
                 var at = foes.stream().map(f -> new double[] {f.getX(), f.getZ()}).toList();
-                kiteWay = Kite.way(player.getX(), player.getZ(), at, EscapeLogic.DX, EscapeLogic.DZ, ground(player), kiteWay);
+                kiteWay = Kite.way(player.getX(), player.getZ(), at, EscapeLogic.DX, EscapeLogic.DZ, runs(player), kiteWay);
                 kiteAt = ticks;
             }
             int way = kiteWay;
@@ -1850,7 +1851,7 @@ final class BodyEntity {
         }
 
         /** The cells round the body as {@link Kite} asks for them: each reached one's height is kept for the steps on from it. */
-        private Kite.Ground ground(ServerPlayer player) {
+        private Kite.Ground runs(ServerPlayer player) {
             var geometry = geometry(player);
             var pose = pose(player);
             int bx = (int) Math.floor(pose.x()), bz = (int) Math.floor(pose.z());

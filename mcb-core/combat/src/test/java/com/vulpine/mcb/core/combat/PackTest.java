@@ -67,6 +67,22 @@ class PackTest {
     }
 
     @Test
+    void fromFarOffEachWalksToItsOwnSideOfTheQuarry() {
+        List<Member> far = new ArrayList<>();
+        for (int i = 0; i < 4; i++) far.add(new Member("m" + i, 60 + i, i - 1.5));
+        assertNull(Pack.stand("m0", far, STILL, 1), "the nearest goes straight in");
+        double[] left = Pack.stand("m1", far, STILL, 1), right = Pack.stand("m3", far, STILL, 1);
+        assertEquals(Pack.RING, Math.hypot(left[0], left[1]), 1e-6);
+        assertTrue(left[1] * right[1] < 0 || Math.hypot(left[0] - right[0], left[1] - right[1]) > 8, "apart");
+        double[] less = Pack.stand("m3", far, STILL, 0.33);
+        assertTrue(Math.abs(less[1]) < Math.abs(right[1]), "less of the way round");
+        assertNull(Pack.stand("m3", far.subList(3, 4), STILL, 1));
+        assertNull(Pack.stand("nobody", far, STILL, 1));
+        assertNull(Pack.stand("m3", far, STILL, 0));
+        assertNull(Pack.stand("near", List.of(new Member("near", 9, 0), new Member("nearer", 5, 0)), STILL, 1));
+    }
+
+    @Test
     void theFarThirdShoots() {
         List<Member> line = line(8);
         int shooters = 0;

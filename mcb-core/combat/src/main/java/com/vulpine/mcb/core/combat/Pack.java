@@ -30,6 +30,13 @@ public final class Pack {
     /** One bot in this many may shoot at a quarry that keeps its distance, one at least; the others go on running it down. */
     static final int SHOOTERS = 3;
 
+    /** From farther off each bot first walks to its own side of the quarry, to a place this far from it. */
+    public static final double RING = 16;
+    /** The most of the way round it is walked at once: past this the straight walk there would lead by the quarry. */
+    static final double MAX_ROUND = Math.toRadians(75);
+    /** A bot this near its own bearing walks straight in. */
+    static final double ON_PLACE = Math.toRadians(12);
+
     private Pack() {}
 
     /** A bot of the pack, the asking one included. */
@@ -58,6 +65,21 @@ public final class Pack {
         double in = Math.hypot(dx, dz) < 1e-6 ? bearing(self, quarry) + Math.PI : Math.atan2(dz, dx);
         // walking in, a bearing that grows is a turn to the right of the way in
         return new double[] {Math.cos(in - bend), Math.sin(in - bend)};
+    }
+
+    /**
+     * Where {@code me}, still far off, walks to first: {x, z} on its own side of the quarry; null when it walks straight at
+     * it, as {@link #way}. {@code share} (0 to 1) takes only that much of the way round, for ground that is not there.
+     */
+    public static double[] stand(String me, List<Member> pack, Quarry quarry, double share) {
+        if (pack.size() < 2) return null;
+        Member self = null;
+        for (Member m : pack) if (m.id().equals(me)) self = m;
+        if (self == null || self == byDistance(pack, quarry).getFirst() || gap(self, quarry) <= RING) return null;
+        double turn = Math.clamp(wrap(place(self, pack, quarry) - bearing(self, quarry)), -MAX_ROUND, MAX_ROUND) * share;
+        if (Math.abs(turn) < ON_PLACE) return null;
+        double at = bearing(self, quarry) + turn;
+        return new double[] {quarry.x() + Math.cos(at) * RING, quarry.z() + Math.sin(at) * RING};
     }
 
     /** Whether {@code me} is one of the few that shoot at a quarry the pack cannot close on: the farthest off do. */
