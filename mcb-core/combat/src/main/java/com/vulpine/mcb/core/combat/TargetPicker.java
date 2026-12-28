@@ -464,6 +464,31 @@ public final class TargetPicker {
         return out;
     }
 
+    /**
+     * The bots running {@code target} down together: the bot itself and the live teammates that go for it too, by what
+     * each has said it is after ({@code claims}: name to target uuid).
+     */
+    public static List<MatchView.Participant> pack(MatchView match, String bot, Map<String, String> claims, String target) {
+        if (match == null || bot == null || target == null) return List.of();
+        Set<String> after = new HashSet<>();
+        claims.forEach((name, uuid) -> { if (target.equals(uuid)) after.add(name.toLowerCase(Locale.ROOT)); });
+        after.add(bot.toLowerCase(Locale.ROOT));
+        List<MatchView.Participant> out = new ArrayList<>();
+        for (MatchView.Participant p : match.participants()) {
+            if (p.alive() && p.at() != null && p.name() != null && after.contains(p.name().toLowerCase(Locale.ROOT))) out.add(p);
+        }
+        return out;
+    }
+
+    /** The uuids of the live players on other sides than the bot's; none outside the teams mode. */
+    public static List<String> rivals(MatchView match, String bot) {
+        String side = match == null || !"teams".equals(match.mode()) ? null : sideOf(match, bot);
+        if (side == null || side.isEmpty()) return List.of();
+        List<String> out = new ArrayList<>();
+        for (MatchView.Participant p : match.participants()) if (p.alive() && !side.equals(p.team())) out.add(p.uuid());
+        return out;
+    }
+
     /** A flank cell opposite (or, with teammates on the target, perpendicular to) the teammates around the target. */
     public static Cell flankGoal(Point target, Point here, List<Point> allies, double offset) {
         if (allies.isEmpty()) return null;

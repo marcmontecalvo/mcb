@@ -28,7 +28,7 @@ final class CombatLogic {
     /** A thrown trident: TridentItem releases after 10 ticks of use, at 2.5 a tick (no Riptide); an arrow's drag and drop. */
     static final int TRIDENT_DRAW = 10;
     static final double TRIDENT_SPEED = 2.5;
-    private static final Set<String> STYLES = Set.of("melee", "poke", "lance", "hit_and_back", "snipe", "throw", "hunt", "smash");
+    private static final Set<String> STYLES = Set.of("melee", "poke", "lance", "hit_and_back", "snipe", "throw", "hunt", "smash", "kite");
     /** The lifts a smash may name (FightOrder.Lift, lowercase). */
     static final Set<String> LIFTS = Arrays.stream(FightOrder.Lift.values()).map(l -> l.name().toLowerCase(Locale.ROOT))
             .collect(Collectors.toUnmodifiableSet());

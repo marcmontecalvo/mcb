@@ -671,6 +671,19 @@ class TargetPickerTest {
     }
 
     @Test
+    void aPackIsTheLiveBotsAfterTheSameTargetAndRivalsAreTheOtherSides() {
+        Match teams = contest(fighter(BOT, "red", 0.5), fighter("Ann", "red", 2.5), fighter("Eve", "red", 3.5), fighter("Dead", "red", 4.5, false),
+                fighter("Bob", "blue", 8.5), fighter("Gone", "blue", 9.5, false));
+        Map<String, String> claims = Map.of("ann", "u-Bob", "Eve", "u-Carl", "Dead", "u-Bob");
+        assertEquals(List.of(BOT, "Ann"), TargetPicker.pack(teams, BOT, claims, "u-Bob").stream().map(MatchView.Participant::name).toList());
+        assertEquals(List.of(), TargetPicker.pack(null, BOT, claims, "u-Bob"));
+        assertEquals(List.of(), TargetPicker.pack(teams, BOT, claims, null));
+        assertEquals(List.of("u-Bob"), TargetPicker.rivals(teams, BOT));
+        assertEquals(List.of(), TargetPicker.rivals(contest("race", List.of(), fighter(BOT, "red", 0.5), fighter("Bob", "blue", 3.5)), BOT));
+        assertEquals(List.of(), TargetPicker.rivals(null, BOT));
+    }
+
+    @Test
     void teammatePositionsAreTheLiveOnesOnTheBotsSideNeverItsOwn() {
         Match teams = contest(fighter(BOT, "red", 0.5), fighter("Ann", "red", 2.5), fighter("Bob", "blue", 3.5),
                 fighter("Dead", "red", 4.5, false));

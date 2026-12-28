@@ -168,6 +168,8 @@ final class OpRequest {
             request.addProperty("leash", order.leash());
         }
         if (order.allowPlayer()) request.addProperty("allow_player", true);
+        others(request, "pack", order.group().pack());
+        others(request, "rivals", order.group().rivals());
         var never = neverEngage();
         if (order.allow() != null) {
             var kept = new JsonArray();
@@ -176,6 +178,13 @@ final class OpRequest {
         }
         request.add(FightLogic.NEVER_ENGAGE, never);
         return request;
+    }
+
+    private static void others(JsonObject request, String key, List<String> uuids) {
+        if (uuids.isEmpty()) return;
+        var out = new JsonArray();
+        uuids.forEach(out::add);
+        request.add(key, out);
     }
 
     /**

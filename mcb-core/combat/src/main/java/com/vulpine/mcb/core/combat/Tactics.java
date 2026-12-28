@@ -49,6 +49,12 @@ public final class Tactics {
         public boolean avoids() {
             return tactic == null;
         }
+
+        /** The same bow kept away with, running from everyone who comes after the shooter ({@link Kite}); any other plan as it is. */
+        public Plan kept() {
+            if (tactic == null || tactic.style() != Style.SNIPE) return this;
+            return new Plan(weapon, new Tactic(Style.KITE, false, tactic.sweep(), tactic.keepMin(), tactic.keepMax(), tactic.melee(), tactic.noGaze()));
+        }
     }
 
     /**

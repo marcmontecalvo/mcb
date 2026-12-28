@@ -151,6 +151,15 @@ public final class OpRequestTest {
                 "{\"entity\":\"u1\",\"radius\":12,\"floor\":6,\"max_ticks\":600,\"anchor\":[1,64,-2],\"leash\":9,\"allow_player\":true,"
                         + "\"tactic\":{\"style\":\"hunt\",\"crit\":false,\"sweep\":false,\"no_gaze\":false}," + NEVER + "}");
 
+        // A pack's hunter is told who hunts with it, a kiter whom it runs from.
+        var mate = "22222222-2222-2222-2222-222222222222";
+        var grouped = FightLogic.parse(OpRequest.fight(FightOrder.target(uuid, null, FightOrder.Tactic.MELEE)
+                .among(new FightOrder.Group(java.util.List.of(mate), java.util.List.of(uuid))).allowingPlayer()));
+        checks++;
+        if (!grouped.pack().equals(java.util.List.of(java.util.UUID.fromString(mate)))
+                || !grouped.rivals().equals(java.util.List.of(java.util.UUID.fromString(uuid))))
+            throw new AssertionError("the op reads the others as " + grouped.pack() + " and " + grouped.rivals());
+
         // Drink, throw, escape: what the Python bridge sent.
         is(OpRequest.drink("minecraft:healing"), "{\"potion\":\"minecraft:healing\"}");
         is(OpRequest.drink("milk"), "{\"potion\":\"milk\"}");

@@ -296,7 +296,7 @@ public final class SimBody implements Body {
     public Action fight(FightOrder order) {
         ActionHandle gate = gate();
         if (gate != null) return gate;
-        if (order.tactic().style() == FightOrder.Style.SNIPE) return refuse(SimReasons.NOT_SIMULATED, "arrows");
+        if (order.tactic().style() == FightOrder.Style.SNIPE || order.tactic().style() == FightOrder.Style.KITE) return refuse(SimReasons.NOT_SIMULATED, "arrows");
         String no = BodyOps.mayFight(this, order.entity());
         if (no != null) return refuse(no, "cannot fight " + order.entity());
         fight = new SimFight(this, order, order.entity() == null ? null : sim.creature(order.entity()));

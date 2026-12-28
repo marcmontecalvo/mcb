@@ -203,7 +203,7 @@ final class EscapeTask implements BodyEntity.Task {
     }
 
     /** The steer along the heading {@code choose} picks from the safe ones (-1: none). */
-    private static Steer look(RouteMotor.Pose pose, RouteGeometry geometry, java.util.function.ToIntFunction<boolean[]> choose) {
+    static Steer look(RouteMotor.Pose pose, RouteGeometry geometry, java.util.function.ToIntFunction<boolean[]> choose) {
         int bx = (int) Math.floor(pose.x()), bz = (int) Math.floor(pose.z());
         double y = Math.rint(pose.y() * 2) / 2;
         boolean sprint = EscapeLogic.sprint(pose.food());
@@ -224,11 +224,15 @@ final class EscapeTask implements BodyEntity.Task {
         if (rise[heading] > 0) return new Steer(heading, fast[heading], true);
         // a sprint jump gains only over level ground with headroom, a cell and more ahead
         int dx = EscapeLogic.DX[heading], dz = EscapeLogic.DZ[heading];
-        boolean room = geometry.clear(pose.x(), pose.z(), y + 1.8, y + 1.8 + JUMP_ROOM)
-                && geometry.clear(bx + dx + .5, bz + dz + .5, y + 1.8, y + 1.8 + JUMP_ROOM);
+        boolean room = headroom(geometry, pose.x(), pose.z(), y) && headroom(geometry, bx + dx + .5, bz + dz + .5, y);
         boolean level = rise[heading] == 0
                 && geometry.standable(new RouteMotor.Point(bx + 2 * dx, y, bz + 2 * dz));
         return new Steer(heading, sprint, fast[heading] && EscapeLogic.jump(true, sprint, room, level));
+    }
+
+    /** Whether a jump from feet height y at (x, z) clears what is overhead. */
+    static boolean headroom(RouteGeometry geometry, double x, double z, double y) {
+        return geometry.clear(x, z, y + 1.8, y + 1.8 + JUMP_ROOM);
     }
 
     /**

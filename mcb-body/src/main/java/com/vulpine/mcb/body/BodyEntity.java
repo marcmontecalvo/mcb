@@ -1,6 +1,8 @@
 package com.vulpine.mcb.body;
 
 import com.vulpine.mcb.core.combat.BossPlan;
+import com.vulpine.mcb.core.combat.Kite;
+import com.vulpine.mcb.core.combat.Pack;
 import com.vulpine.mcb.core.combat.Profiles;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.body.FightOrder;
@@ -559,7 +561,7 @@ final class BodyEntity {
             forward = 0; jump = false; sprint = false;
             lastPos = tellMove(player, lastPos);
             account(player);
-            String end = FightLogic.endReason(player.getHealth(), params.floor(), ticks, params.maxTicks(), flying != null);
+            String end = FightLogic.endReason(player.getHealth(), params.floor(), ticks, params.maxTicks(), flying != null || finishesDraw(player));
             if (end != null) return end;
             var candidates = new java.util.ArrayList<FightLogic.Mob>();
             var entities = new java.util.HashMap<String, LivingEntity>();
@@ -598,6 +600,10 @@ final class BodyEntity {
                 return "invulnerable";  // it went creative or spectator, or became invulnerable
             }
             track(target);
+            if (targetStep != null) {
+                runX += (targetStep[0] - runX) * RUN_SMOOTHING;
+                runZ += (targetStep[1] - runZ) * RUN_SMOOTHING;
+            }
             around.clear();
             near.clear();
             for (var e : entities.values()) { around.add(new double[] {e.getX(), e.getZ()}); near.add(e); }
@@ -621,6 +627,7 @@ final class BodyEntity {
                 case "hit_and_back" -> hitAndBack(player, target, distance);
                 case "throw" -> throwTrident(player, target, distance);
                 case "smash" -> smash(player, target);
+                case "kite" -> kite(player, target);
                 default -> melee(player, target, params.weapon());  // melee and hunt
             }
             return null;
@@ -862,10 +869,12 @@ final class BodyEntity {
                     return;
                 }
                 if (air != null) { forward = air.forward(); sprint = air.sprint(); }
+                else if (leaping) approach(player, target);
                 else walk(player, target, 1);  // up a step it was walking onto
                 return;
             }
             air = null;
+            leaping = false;
             int in = stepCode(player, target.getX() - player.getX(), target.getZ() - player.getZ());
             int back = stepCode(player, player.getX() - target.getX(), player.getZ() - target.getZ());
             roomBehind = back == 1;
@@ -1611,9 +1620,14 @@ final class BodyEntity {
 
         /** One step toward (sign 1) or away from (-1) the target when that cell is standable, safe, in the leash. */
         private void walk(ServerPlayer player, Entity target, int sign) {
+            walk(player, target.getX() - player.getX(), target.getZ() - player.getZ(), sign);
+        }
+
+        /** As above along (toX, toZ), which the body faces. */
+        private void walk(ServerPlayer player, double toX, double toZ, int sign) {
             if (FightSwim.floats(geometry(player), pose(player))) {
                 climb = null;
-                if (swims(player, sign * (target.getX() - player.getX()), sign * (target.getZ() - player.getZ()))) forward = sign;
+                if (swims(player, sign * toX, sign * toZ)) forward = sign;
                 return;
             }
             if (!player.onGround()) {
@@ -1621,7 +1635,7 @@ final class BodyEntity {
                 return;
             }
             climb = null;
-            double dx = sign * (target.getX() - player.getX()), dz = sign * (target.getZ() - player.getZ());
+            double dx = sign * toX, dz = sign * toZ;
             int code = stepCode(player, dx, dz);
             if (code == 0) return;
             forward = sign;
@@ -1686,9 +1700,18 @@ final class BodyEntity {
          */
         private void approach(ServerPlayer player, Entity target) {
             if (chase == null) {
-                walk(player, target, 1);
-                if (forward != 0) return;  // the straight step is open
+                if (leaping && !player.onGround()) { forward = 1; sprint = true; runIn(player, target); return; }
+                leaping = false;
+                double[] way = runIn(player, target);
+                walk(player, way[0], way[1], 1);
+                if (forward == 0 && packed) {  // its own way in is shut: straight, as the nearest does
+                    aim(player, target);
+                    way = new double[] {target.getX() - player.getX(), target.getZ() - player.getZ()};
+                    walk(player, way[0], way[1], 1);
+                }
+                if (forward != 0) { leap(player, target, way); return; }  // the step is open
             }
+            leaping = false;
             boolean moved = chase != null && Math.hypot(target.getX() - chasedAt[0], target.getZ() - chasedAt[1]) > 1.5;
             boolean stale = chase == null || moved || ticks - chasedTick >= CHASE_REPLAN;
             if (stale && player.onGround() && ticks >= nextChase) planChase(player, target);
@@ -1703,6 +1726,146 @@ final class BodyEntity {
             forward = 1;
             sprint = true;
             jump = jump || next[1] > player.getY() + .25;
+        }
+
+        /** Whether the last way in was the body's own of a pack, not the straight one. */
+        private boolean packed;
+        /** In a sprint jump of a run, held until it lands. */
+        private boolean leaping;
+        /** The target's pace a tick, evened out over the hops and turns of the last half second. */
+        private double runX, runZ;
+        static final double RUN_SMOOTHING = .15;
+
+        /**
+         * The way in {dx, dz}, faced: straight at the target, or, for one of several hunting a player, the body's own side of
+         * it ({@link Pack}), read off where the others stand now.
+         */
+        private double[] runIn(ServerPlayer player, Entity target) {
+            packed = false;
+            double[] straight = {target.getX() - player.getX(), target.getZ() - player.getZ()};
+            if (params.pack().isEmpty() || !target.getUUID().equals(requested)) return straight;
+            var pack = new java.util.ArrayList<Pack.Member>();
+            pack.add(new Pack.Member(player.getUUID().toString(), player.getX(), player.getZ()));
+            for (UUID id : params.pack())
+                if (player.level().getEntity(id) instanceof LivingEntity mate && mate.isAlive())
+                    pack.add(new Pack.Member(id.toString(), mate.getX(), mate.getZ()));
+            double[] way = Pack.way(player.getUUID().toString(), pack, new Pack.Quarry(target.getX(), target.getZ(), runX, runZ));
+            if (way == null) return straight;
+            packed = true;
+            packTicks++;
+            BodyBuild.aim(player, FightLogic.yaw(way[0], way[1]), 0);
+            return way;
+        }
+
+        /** Ticks run on a way of its own, and sprint jumps made on the run: evidence. */
+        private int packTicks, leaps;
+
+        /** Farther off than this a player is run at in sprint jumps, a quarter faster than the sprint, as people run. */
+        static final double LEAP_FROM = 7;
+
+        private void leap(ServerPlayer player, Entity target, double[] way) {
+            if (jump || !player.onGround() || !(target instanceof net.minecraft.world.entity.player.Player) || flatTo(player, (LivingEntity) target) <= LEAP_FROM
+                    || !EscapeLogic.sprint(player.getFoodData().getFoodLevel()) || !player.isSprinting()) return;
+            sprint = true;
+            if (leapsLevel(player, way)) { jump = true; leaping = true; leaps++; }
+        }
+
+        /** Whether a jump along the way has headroom and comes down on the level it leaves; keepFooting asks the rest. */
+        private boolean leapsLevel(ServerPlayer player, double[] way) {
+            var at = pose(player);
+            double y = Math.rint(at.y() * 2) / 2, length = Math.hypot(way[0], way[1]), ux = way[0] / length, uz = way[1] / length;
+            for (int i = 0; i <= 3; i++) {
+                double x = at.x() + ux * i, z = at.z() + uz * i;
+                if (!EscapeTask.headroom(geometry(player), x, z, y)
+                        || !geometry(player).standable(new RouteMotor.Point((int) Math.floor(x), y, (int) Math.floor(z)))) return false;
+            }
+            return true;
+        }
+
+        /** A draw begun is let go before the time is up counts: a second's work, and the next order starts with it anyway. */
+        private boolean finishesDraw(ServerPlayer player) {
+            return player.isUsingItem() && player.getUsedItemHand() == InteractionHand.MAIN_HAND
+                    && ("snipe".equals(tactic.style()) || "kite".equals(tactic.style())) && ticks <= params.maxTicks() + CombatLogic.FULL_DRAW;
+        }
+
+        // -- keeping away and shooting (Kite)
+
+        /** The heading run, when it was picked, ticks a foe has been on the body, and whether it has turned on that foe. */
+        private int kiteWay = -1, kiteAt = -100, pressedFor, kiteTurns;
+        private boolean turned;
+        static final int KITE_LOOK = 4, PINNED = 12;
+        static final double ON_BODY = 3.2, SHAKEN = 5;
+
+        /**
+         * Runs from everyone after it and turns to shoot when there is room for a draw; with a foe on it that it does not
+         * shake off, it turns on that one with the hand weapon, as a person does.
+         */
+        private void kite(ServerPlayer player, LivingEntity target) {
+            var foes = new java.util.ArrayList<LivingEntity>(near);
+            if (!foes.contains(target)) foes.add(target);
+            for (UUID id : params.rivals())
+                if (player.level().getEntity(id) instanceof LivingEntity foe && foe.isAlive() && !foes.contains(foe)) foes.add(foe);
+            LivingEntity nearest = target;
+            for (var foe : foes) nearest = nearer(player, nearest, foe);
+            double gap = Math.sqrt(player.distanceToSqr(nearest));
+            pressedFor = gap <= ON_BODY ? pressedFor + 1 : 0;
+            if (pressedFor == PINNED && !turned) { turned = true; kiteTurns++; }
+            if (gap >= SHAKEN) turned = false;
+            if (turned) {
+                stopDraw(player);
+                leaping = false;
+                melee(player, nearest, tactic.melee());
+                return;
+            }
+            lowerShield(player);
+            if (leaping && !player.onGround()) { forward = 1; sprint = true; return; }
+            leaping = false;
+            boolean drawing = player.isUsingItem();
+            LivingEntity aim = player.hasLineOfSight(nearest) ? nearest : target;
+            if (Kite.shoots(gap, drawing) && player.hasLineOfSight(aim)) {
+                kiteWay = -1;
+                holdWeapon(player, params.weapon());
+                Vec3 from = player.getEyePosition().subtract(0, .1, 0), at = aim.getBoundingBox().getCenter();
+                double[] shot = CombatLogic.aim(at.x - from.x, at.y - from.y, at.z - from.z, aim == target ? runX : 0, 0, aim == target ? runZ : 0,
+                        CombatLogic.ARROW_SPEED);
+                if (shot != null) BodyBuild.aim(player, (float) shot[0], (float) shot[1]);
+                else aim(player, aim);
+                draw(player, CombatLogic.FULL_DRAW, true, shot != null);
+                return;
+            }
+            stopDraw(player);
+            if (!player.onGround()) { forward = kiteWay >= 0 ? 1 : 0; return; }
+            if (ticks - kiteAt >= KITE_LOOK || kiteWay < 0) {
+                var at = foes.stream().map(f -> new double[] {f.getX(), f.getZ()}).toList();
+                kiteWay = Kite.way(player.getX(), player.getZ(), at, EscapeLogic.DX, EscapeLogic.DZ, ground(player), kiteWay);
+                kiteAt = ticks;
+            }
+            int way = kiteWay;
+            var steer = EscapeTask.turn(player, EscapeTask.look(pose(player), geometry(player), safe -> way >= 0 && safe[way] ? way : -1));
+            if (steer.heading() < 0) { kiteWay = -1; return; }
+            forward = 1;
+            sprint = steer.sprint();
+            jump = steer.jump();
+            leaping = jump;
+        }
+
+        /** The cells round the body as {@link Kite} asks for them: each reached one's height is kept for the steps on from it. */
+        private Kite.Ground ground(ServerPlayer player) {
+            var geometry = geometry(player);
+            var pose = pose(player);
+            int bx = (int) Math.floor(pose.x()), bz = (int) Math.floor(pose.z());
+            var floor = new java.util.HashMap<Long, Double>();
+            var asked = new java.util.HashMap<Long, Boolean>();
+            floor.put(0L, Math.rint(pose.y() * 2) / 2);
+            return (x, z, h) -> asked.computeIfAbsent(((long) x << 32 | z & 0xffffffffL) * 8 + h, k -> {
+                Double y = floor.get((long) x << 32 | z & 0xffffffffL);
+                if (y == null) return false;
+                var at = x == 0 && z == 0 ? pose : new RouteMotor.Pose(bx + x + .5, y, bz + z + .5, 0, 0, pose.yaw(), true, pose.food());
+                Integer step = EscapeTask.nextCell(geometry, at, bx + x, bz + z, y, h);
+                if (step == null) return false;
+                floor.putIfAbsent((long) (x + EscapeLogic.DX[h]) << 32 | z + EscapeLogic.DZ[h] & 0xffffffffL, y + step);
+                return true;
+            });
         }
 
         private void planChase(ServerPlayer player, Entity target) {
@@ -1763,6 +1926,9 @@ final class BodyEntity {
             out.put("flees", flees);
             if (!fleeLog.isEmpty()) out.put("flee_log", fleeLog);
             if (Double.isFinite(closest)) out.put("closest", round1(closest));
+            if (packTicks > 0) out.put("pack_ticks", packTicks);
+            if (leaps > 0) out.put("leaps", leaps);
+            if (kiteTurns > 0) out.put("kite_turns", kiteTurns);
             pusher.report(out);
             if (!lanceMoves.isEmpty()) out.put("lance", new LinkedHashMap<>(lanceMoves));
             if (tridentThrows > 0) { out.put("throws", tridentThrows); out.put("throw_returns", tridentReturns); }
