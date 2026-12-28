@@ -463,9 +463,8 @@ next. Whoever asked for it only reads; if they go away, the series plays on.
   or puts in the bots, starts the series, prints its notes and writes `results/companion/arena/<stamp>.json` with
   every match's row (samples, steps, damage by source, food and potions used by purpose, `uses`) and the
   summary. The kit is `all+armor+shield+trident+food+potions` unless another is named.
-- **The team captain** (the LLM coordinator in the companion host) follows the match itself: the mod sends
-  `arena_series_match {match_id}` when one starts or ends, and `mclab.arena_match_follower` then asks `{do: hunting}`
-  once a second while a match is on. This works on the arena and play servers alike.
+- **The companion host** hears of a match too: the mod sends `arena_series_match {match_id}` when one starts or ends, and
+  `mclab.arena_match_follower` then asks `{do: hunting}` once and puts a `team_update` in the bots' events.
 
 ### Team games: the bot against players
 

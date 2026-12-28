@@ -1764,7 +1764,7 @@ final class BodyEntity {
         static final double LEAP_FROM = 7;
 
         private void leap(ServerPlayer player, Entity target, double[] way) {
-            if (params.pack().isEmpty() || jump || !player.onGround() || !(target instanceof net.minecraft.world.entity.player.Player) || flatTo(player, (LivingEntity) target) <= LEAP_FROM
+            if (jump || !player.onGround() || !(target instanceof net.minecraft.world.entity.player.Player) || flatTo(player, (LivingEntity) target) <= LEAP_FROM
                     || !EscapeLogic.sprint(player.getFoodData().getFoodLevel()) || !player.isSprinting()) return;
             sprint = true;
             if (leapsLevel(player, way)) { jump = true; leaping = true; leaps++; }

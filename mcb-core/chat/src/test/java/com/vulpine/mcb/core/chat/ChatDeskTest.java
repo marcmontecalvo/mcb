@@ -252,6 +252,17 @@ class ChatDeskTest {
     }
 
     @Test
+    void aCallOnABotOfTheOtherSideIsStillACall() {
+        sides();
+        assertEquals("focus", hear(KID, "everyone focus MCBot4").call().mode());
+        assertEquals(List.of("MCBot focus MCBot4 by Kid", "MCBot2 focus MCBot4 by Kid"), f.orders);
+        assertNull(hear(KID, "MCBot4 you are done").call(), "talk to it is talk");
+        assertNull(hear(KID, "mcbot2 focus MCBot4").call(), "one of the own side named: that one's to answer");
+        ticks(3);
+        assertEquals(2, f.orders.size());
+    }
+
+    @Test
     void otherWordsToTheSideAreAnsweredByOneOfIt() {
         sides();
         f.text("pushing left");

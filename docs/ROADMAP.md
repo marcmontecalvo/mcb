@@ -13,8 +13,7 @@ Issues live at `https://github.com/marcmontecalvo/mcb/issues/<number>`.
    lab comparison features.
 2. **Java port.** Logic moves into the mod when it is touched, and the Python copy goes in the
    same change. What is left, in order, is in
-   [migration/PLAN_2026-12-19.md](migration/PLAN_2026-12-19.md): the team
-   coordinator and its `llm_chat` ([#126](https://github.com/marcmontecalvo/mcb/issues/126)), on the Java model client chat has.
+   [migration/PLAN_2026-12-19.md](migration/PLAN_2026-12-19.md).
 3. **Combat.** The mob ladder up to the bosses, one body and then several.
 
 ## Building
@@ -22,7 +21,7 @@ Issues live at `https://github.com/marcmontecalvo/mcb/issues/<number>`.
 | Next | Issue |
 |---|---|
 | Large-house speed: three bodies take about 44% of the one-body time (613 s against 1,402 s, best 584 s), and the goal is a third. Most of it is walking between stands. Ideas: compound drop pickups, fewer replans at water edges, direct hand-off between bodies and fuller chest visits. Runs vary widely, so it takes several samples | [#58](https://github.com/marcmontecalvo/mcb/issues/58) |
-| Several bodies and a person on one build: scripted-human and disturbance runs, claims and progress told in chat, four bodies and a person, build orders for the captain | [#78](https://github.com/marcmontecalvo/mcb/issues/78) |
+| Several bodies and a person on one build: scripted-human and disturbance runs, claims and progress told in chat, four bodies and a person, build orders called out in chat | [#78](https://github.com/marcmontecalvo/mcb/issues/78) |
 | A shut-in body's break-out gaps | [#67](https://github.com/marcmontecalvo/mcb/issues/67) |
 | Dirt and cobble pillar towers have no building-level tests | [#96](https://github.com/marcmontecalvo/mcb/issues/96) |
 | A base chest cluster with capacity, and a table of resource sightings | [#80](https://github.com/marcmontecalvo/mcb/issues/80) |
@@ -126,9 +125,6 @@ edges after wading became a walk.
 | Enchantments not priced yet: Quick Charge and the other crossbow ones, Punch, Knockback, Infinity, Channeling, Thorns, Respiration, Aqua Affinity | |
 | Night and shelter: the ordered attack check, the raid ladder up to a full wave | [#82](https://github.com/marcmontecalvo/mcb/issues/82) |
 | Arena: a 2v2 with a person on each side, a look at the team skins in game | [#86](https://github.com/marcmontecalvo/mcb/issues/86) |
-
-Backlog: the arena's team coordinator has no model to talk to, since its model gateway refuses
-connections ([#126](https://github.com/marcmontecalvo/mcb/issues/126)). Bots fight without it.
 
 Later: a kite for a lone spear against a group, and the bow after a spear charge.
 

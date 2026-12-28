@@ -111,7 +111,9 @@ public final class ChatDesk {
         // A teamed speaker's "team" or "everyone" is their own side; with no bot on it, nobody is meant.
         var named = group ? ids(all.stream().filter(t -> team == null || team.equals(world.teamOf(t.name())))) : mentioned;
         var stops = ids(all.stream().filter(t -> ChatWords.isStop(text, t.name())));
-        var side = mentioned.isEmpty() && stops.isEmpty() ? side(team) : List.<String>of();
+        // "focus MCBot4" names a bot of the other side: that is whom the call is about, not whom it is to.
+        boolean toOne = all.stream().anyMatch(t -> mentioned.contains(t.id()) && !against(team, world.teamOf(t.name())));
+        var side = !toOne && stops.isEmpty() ? side(team) : List.<String>of();
         var call = side.isEmpty() ? null : TeamWord.of(text, world.foes(who.name()));
         String channel = ask ? "ask" : "public";
         if (call != null) return new Heard(who, text, channel, team, named, side, List.of(), call, List.of());
@@ -120,6 +122,8 @@ public final class ChatDesk {
         var addressed = ask ? engaged : group && !side.isEmpty() ? side.subList(0, 1) : mentioned;
         return new Heard(who, text, channel, team, named, engaged, addressed, null, commands(who) ? stops : List.of());
     }
+
+    private static boolean against(String team, String other) { return team != null && other != null && !team.equals(other); }
 
     /** The bots that take a call to {@code team}: none of a team whose bots play each for itself. */
     private List<String> side(String team) {

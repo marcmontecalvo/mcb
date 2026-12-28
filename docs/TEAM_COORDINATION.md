@@ -6,13 +6,17 @@ Python version of all this and its experiments of November 28 and 29 are in git 
 (`git show 3ecb4497:docs/TEAM_COORDINATION.md`; "section 9" and "section 10" in [DECISIONS.md](DECISIONS.md)
 mean that version).
 
-## Three layers
+## Nobody is in charge
+
+There is no bot, model or process that tells the others what to do. Every bot of a team decides for itself, in the mod, from
+the same facts, so they fit together without a word.
 
 | Layer | Where | What it does |
 |---|---|---|
 | The squad's own rules | `Squad` in `mcb-core/combat`, asked by `AttackJob` | Every bot reads the same match status and gets the same answer: whom the team calls, who helps a dying mate, what each role goes for, whom the medic heals. The rules are in [COMBAT.md](COMBAT.md#fighting-as-a-team) |
-| Orders | `Directive` in the team book, given by the `tactic` intent, HTTP or MCP | `focus`, `protect`, `regroup`, `split`, `kite`, `hold`, `flank`, `auto`. An order lasts 25 s unless told otherwise and, except `kite`, switches the squad's rules off for that bot |
-| The captain | [`companion_coordinator.py`](../src/mclab/companion_coordinator.py), prompt [`team-coordinator-v3.md`](../prompts/team-coordinator-v3.md) | A language model that answers people on the team and may change the strategy. It never names targets on a timer. It has no model to talk to at present ([#126](https://github.com/marcmontecalvo/mcb/issues/126)), and bots fight without it |
+| The pack | `Pack` in `mcb-core/combat`, asked by `AttackJob` and the fight | Bots after the same player each take a side of their own, so the player is surrounded instead of followed |
+| Orders | `Directive` in the team book, given by the `tactic` intent, HTTP or MCP | `focus`, `protect`, `regroup`, `split`, `kite`, `hold`, `flank`, `auto`. An order lasts 25 s unless told otherwise, ends when a match starts or ends and, except `kite`, switches the squad's rules off for that bot |
+| Calls in chat | `TeamWord` in `mcb-core/chat`, heard by `ChatDesk` | Anyone on a team can call out to it, see below |
 
 The team book (`TeamBook`) holds each team's members, roles, strategy, plan, chat, claims and whether it plays
 solo. It lives in the mod, one per server, in memory. The mod fills it when a match starts and clears it after.
@@ -21,12 +25,38 @@ Python reads it through `GET /teams` ([`team_view.py`](../src/mclab/team_view.py
 ## Rules that hold
 
 - Teams never see each other's plan, orders, claims or chat.
-- The captain steers only bots whose chat mode is `talker`.
+- A call in chat steers only bots of the caller's team whose chat mode is `talker`.
 - A bot's message never carries an owner's authority.
 - A call weighs a foe; it never overrides an enemy in the bot's face.
 - Looking again must not end a fight. A bot asks every half second, while it fights, whether a mate needs it, and
   breaks off only then. The Python squad ended its fight every three seconds to look and lost a fifth of its damage.
-- `--solo TEAM` is the control for a comparison: that team skips the squad's rules and the captain.
+- `--solo TEAM` is the control for a comparison: that team skips the squad's rules and the pack.
+
+## Hunting a player as a pack
+
+- **Sides.** The bots that hunt one player spread evenly round them. Each works out all the sides by itself, from who hunts
+  whom, and takes the one that is its own. The nearest goes straight in; the others bend their way out and come from the
+  flanks and the front.
+- **From far off.** More than 16 blocks away each walks to ground on its own side first, so they do not arrive in one line.
+- **Shooting.** A runner is shot only by the farthest third of the pack, three at most. The rest keep closing.
+- **Leaping.** A bot chasing a player runs and jumps, as players do.
+
+## Calls in chat
+
+A whole line that is one of these is an order for every `talker` bot on the speaker's team at once, without a model. One of
+them answers.
+
+| Say | Means |
+|---|---|
+| `focus Bob`, `kill Bob`, `everyone get Bob` | `focus` |
+| `on me`, `regroup`, `follow me` | `regroup` round the speaker |
+| `help me`, `protect me` | `protect` the speaker |
+| `hold here`, `hold` | `hold`, each where it stands |
+| `spread out`, `split up` | `split` |
+| `keep your distance`, `kite` | `kite` |
+| `do your thing`, `carry on` | `auto` |
+
+The order holds until the next call or the end of the match. A line with a bot's name goes to that bot's model as always.
 
 ## Roles
 

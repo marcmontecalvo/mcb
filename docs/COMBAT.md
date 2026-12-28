@@ -159,7 +159,7 @@ In an arena match the job hunts every mob in the bounds. See
 Bots of one team in an arena match agree on their foes without a word: `Squad` is a pure rule over the match
 status, so every bot that reads the same status gets the same answer. It names no target. It weighs foes, and
 the usual rules still apply, so an enemy in the bot's face always comes first. A team started with
-`--solo TEAM` skips all of this, and an order from the captain (other than `kite`) overrules it.
+`--solo TEAM` skips all of this, and an order (other than `kite`) overrules it.
 
 - **Against players** the team calls one enemy: the one nearest the whole team, a hurt one before a healthy one.
   The call moves only to an enemy that is clearly better.
@@ -169,7 +169,9 @@ the usual rules still apply, so an enemy in the bot's face always comes first. A
   With roles, the vanguard prefers vindicators, ravagers and anything beside a mate; the strikers share one
   evoker or witch; the medic throws healing at a mate at 12 or less within 5 blocks, regeneration at one at 16 or
   less, and runs to a hurt one within 24. It keeps two healing splashes for itself.
-- `stack` and `kite` (the captain's to set) make foes far from the leader count as twice as far. They do not hold
+- **Hunting a player** the bots come from different sides, see
+  [TEAM_COORDINATION.md](TEAM_COORDINATION.md#hunting-a-player-as-a-pack).
+- `stack` and `kite` (strategies set through `team_note`) make foes far from the leader count as twice as far. They do not hold
   the bots near the leader: that leash cost the old Python squad its tempo and was not ported.
 
 ## Measuring a fight
