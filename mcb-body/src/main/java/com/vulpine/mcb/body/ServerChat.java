@@ -66,7 +66,7 @@ final class ServerChat implements AutoCloseable {
                     List.of(player.getX(), player.getY(), player.getZ())), text);
             data.put("named", line.named());
             data.put("engaged", line.engaged());
-            data.put("captain", line.captain());
+            if (line.call() != null) data.put("order", line.call().mode());
             data.put("stopped", line.stopped());
             data.put("team", line.team());
             emit.run();
@@ -124,6 +124,17 @@ final class ServerChat implements AutoCloseable {
             out.put("visible_entities", snapshot.get("visible_entities"));
         }
         return out;
+    }
+
+    /** The words people use for a foe who carries these things: what is in hand, and "archer" for one with a bow. */
+    static List<String> words(String held, java.util.Collection<String> carried) {
+        var out = new java.util.LinkedHashSet<String>();
+        if (!held.equals("air")) {
+            out.add(held.replace('_', ' '));
+            out.add(held.substring(held.lastIndexOf('_') + 1));
+        }
+        if (carried.contains("bow") || carried.contains("crossbow")) out.addAll(List.of("archer", "bow", "shooter", "sniper"));
+        return List.copyOf(out);
     }
 
     private static Map<String, Object> pick(Map<String, Object> from, String... keys) {

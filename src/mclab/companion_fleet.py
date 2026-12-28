@@ -102,7 +102,6 @@ class Fleet:
         self._events: deque[dict] = deque(maxlen=event_limit)
         self._seq = 0
         # The teams live in the body hub (its TeamBook); the fleet asks for them there.
-        self._coordinator = None
         self._followed: str | None = None  # the arena match follow_match is in
         self._chat = None
         # Cross-host delivery (one bot's speech into its siblings) runs on one relay
@@ -113,9 +112,6 @@ class Fleet:
         self._relay: deque[Callable[[], None]] = deque()
         self._relay_busy = False
         self._relay_thread: threading.Thread | None = None
-
-    def attach_coordinator(self, coordinator) -> None:
-        self._coordinator = coordinator
 
     def attach_chat(self, chat) -> None:
         """``chat`` (a ``ChatLink``) hears of every bot's jobs: the mod's chat says how
@@ -412,11 +408,6 @@ class Fleet:
 
     def shutdown(self) -> None:
         """Stop every bot, in parallel (each halts and despawns its body)."""
-        if self._coordinator is not None and hasattr(self._coordinator, "stop"):
-            try:
-                self._coordinator.stop()
-            except Exception:  # noqa: BLE001
-                log.exception("stopping team coordinator failed")
         with self._lock:
             self._stopping = True
             for bot_id in list(self._unsub):
@@ -571,7 +562,7 @@ class Fleet:
         roles: dict[str, str] | None = None,
     ) -> dict:
         """``solo``: the teams that play as individuals (no squad rules, no
-        coordinator): the control arm of an A/B. ``roles``: member -> squad role."""
+        pack): the control arm of an A/B. ``roles``: member -> squad role."""
         snap = self._hub(
             lambda bridge: jobs_client.team_set(
                 bridge,
@@ -583,61 +574,36 @@ class Fleet:
                 roles=roles,
             )
         )
-        self._teams_changed(snap)
+        self._emit_fleet("team_update", snap)
         return snap
 
     def clear_teams(self, *, match_id: str | None = None) -> dict:
         done = self._hub(lambda bridge: jobs_client.team_clear(bridge, match_id))
         snap = done["snapshot"]
         if done["cleared"]:
-            self._teams_cleared(snap)
+            self._emit_fleet("team_update", snap)
         return snap
 
     def follow_match(self, hunting: dict | None) -> None:
         """The match an arena series is playing, or None (``MatchFollower`` calls
         this with every look). The mod teams the bots up and clears the teams itself;
-        here the coordinator and the event stream hear of it. Raises when the teams of
+        here the event stream hears of it. Raises when the teams of
         a new match cannot be read: the next look tries again."""
         if hunting is None:
             if self._followed is None:
                 return
             try:
                 snap = self.teams()
-            except HostError:  # no bot is left to ask through, and none to direct
+            except HostError:  # no bot is left to ask through
                 snap = {"teams": {}}
             self._followed = None
             if not snap.get("teams"):  # else somebody has teamed them up since
-                self._teams_cleared(snap)
+                self._emit_fleet("team_update", snap)
             return
         if hunting["match_id"] != self._followed:
             snap = self.teams()
             self._followed = hunting["match_id"]
-            self._teams_changed(snap)
-        self.push_match_snapshot(hunting["arena"], hunting["match"])
-
-    def _teams_changed(self, snap: dict) -> None:
-        # A new match starts clean: no directive (ttl_s=0 never expires) carries over,
-        # and the coordinator below sets fresh ones on top of the reset.
-        self._reset_directives()
-        self._emit_fleet("team_update", snap)
-        if self._coordinator is not None and hasattr(
-            self._coordinator, "on_teams_changed"
-        ):
-            try:
-                self._coordinator.on_teams_changed(snap)
-            except Exception:  # noqa: BLE001
-                log.exception("coordinator on_teams_changed failed")
-
-    def _teams_cleared(self, snap: dict) -> None:
-        self._reset_directives()
-        self._emit_fleet("team_update", snap)
-        if self._coordinator is not None and hasattr(
-            self._coordinator, "on_teams_cleared"
-        ):
-            try:
-                self._coordinator.on_teams_cleared()
-            except Exception:  # noqa: BLE001
-                log.exception("coordinator on_teams_cleared failed")
+            self._emit_fleet("team_update", snap)
 
     def _hub(self, fn):
         """Run ``fn(bridge)`` against the body hub, which holds the teams whichever
@@ -664,17 +630,6 @@ class Fleet:
             raise stale
         raise HostError(problem)
 
-    def _reset_directives(self) -> None:
-        """Every bot back to the default (auto) directive."""
-        for member in self._snapshot():
-            give = getattr(member.host, "give_tactic", None)
-            if give is None:
-                continue
-            try:
-                give({"mode": "auto"}, "fleet")
-            except Exception:  # noqa: BLE001
-                log.exception("resetting directive for %s failed", member.id)
-
     def teams(self) -> dict:
         return self._hub(lambda bridge: jobs_client.teams(bridge))
 
@@ -699,16 +654,6 @@ class Fleet:
         member = self.member(bot)
         return self._hub(lambda bridge: jobs_client.teams(bridge, bot=member.name))
 
-    def team_plan(self, team: str, text: str, *, by: str | None = None) -> None:
-        self._hub(lambda bridge: jobs_client.team_note(bridge, team, plan=text, by=by))
-
-    def team_strategy(
-        self, team: str, strategy: dict, *, by: str | None = None
-    ) -> dict:
-        return self._hub(
-            lambda bridge: jobs_client.team_note(bridge, team, strategy=strategy, by=by)
-        )
-
     def team_record(
         self, team: str, sender: str, text: str, *, channel: str = "team"
     ) -> None:
@@ -724,16 +669,6 @@ class Fleet:
             log.warning(
                 "recording a %s line for %s failed", channel, team, exc_info=True
             )
-
-    def push_match_snapshot(self, arena: str, match: dict) -> None:
-        """Feed live match status into the active coordinator."""
-        if self._coordinator is not None and hasattr(
-            self._coordinator, "on_match_snapshot"
-        ):
-            try:
-                self._coordinator.on_match_snapshot(arena, match)
-            except Exception:  # noqa: BLE001
-                log.exception("coordinator on_match_snapshot failed")
 
     def team_say(
         self,
@@ -823,17 +758,16 @@ class Fleet:
 
     def hear(self, actor, text, route=None, *, channel: str = "public") -> None:
         """A line of chat, with what the mod made of it (``route``, the event's data:
-        ``named`` and ``engaged`` bots, the speaker's ``team``, ``captain``,
-        ``stopped``). It is recorded on the fleet and on every bot. The mod has answered
-        it or stopped the bots already; here the stopped ones' own records end too, and
-        a ``captain`` line goes to the team's coordinator."""
+        ``named`` and ``engaged`` bots, the speaker's ``team``, the ``order`` it gave
+        their side, ``stopped``). It is recorded on the fleet and on every bot. The mod
+        has answered it, given the order or stopped the bots already; here the stopped
+        ones' own records end too."""
         route = route or {}
         text = str(text)
-        team = route.get("team")
         named = list(route.get("named") or ())
         meant = {*named, *(route.get("engaged") or ())}
         line = {"actor": actor.to_dict(), "text": text, "channel": channel}
-        side = {"team": team} if team else {}
+        side = {k: route[k] for k in ("team", "order") if route.get(k)}
         self._emit_fleet("chat_in", {**line, "addressed": named, **side})
         members = self._snapshot()
         for member in members:
@@ -851,11 +785,6 @@ class Fleet:
                 member.host.call("stop", {}, actor)
             except Exception:  # noqa: BLE001
                 log.exception("ending the stopped work of %s failed", member.id)
-        if route.get("captain") and team and self._coordinator is not None:
-            try:
-                self._coordinator.on_team_chat(team, actor, text)
-            except Exception:  # noqa: BLE001
-                log.exception("coordinator on_team_chat failed")
 
 
 __all__ = [

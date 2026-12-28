@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.body;
 
 import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -15,9 +16,10 @@ import java.util.Objects;
  * @param leash how far from the anchor it may chase; ignored without an anchor
  * @param allowPlayer a player may be the target
  * @param allow the entity type (namespaced) of a boss this order is for, taken out of the never-engage set for this fight only; or null
+ * @param group who else is in it on either side
  */
 public record FightOrder(String entity, String weapon, Tactic tactic, int radius, int floor, int maxTicks, Cell anchor, int leash,
-        boolean allowPlayer, String allow) {
+        boolean allowPlayer, String allow, Group group) {
     public static final int DEFAULT_LEASH = 6;
 
     public static final int DEFAULT_RADIUS = 12;
@@ -31,9 +33,24 @@ public record FightOrder(String entity, String weapon, Tactic tactic, int radius
      */
     public static final double LAUNCH_GAP = 4.5;
 
-    /** How the body moves and strikes; the mod's fight styles. */
+    /** How the body moves and strikes; the mod's fight styles. A {@code KITE} runs from everyone hunting it and shoots whenever it has the room. */
     public enum Style {
-        MELEE, POKE, LANCE, HIT_AND_BACK, SNIPE, THROW, HUNT, SMASH
+        MELEE, POKE, LANCE, HIT_AND_BACK, SNIPE, THROW, HUNT, SMASH, KITE
+    }
+
+    /**
+     * The others in a fight, by uuid; the body looks up where they are as it moves.
+     *
+     * @param pack those hunting the same target with it: it comes at the target from its own side
+     * @param rivals the enemies a body that keeps away keeps away from, its target among them or not
+     */
+    public record Group(List<String> pack, List<String> rivals) {
+        public static final Group NONE = new Group(List.of(), List.of());
+
+        public Group {
+            pack = List.copyOf(pack);
+            rivals = List.copyOf(rivals);
+        }
     }
 
     /**
@@ -106,16 +123,17 @@ public record FightOrder(String entity, String weapon, Tactic tactic, int radius
     }
 
     public FightOrder(String entity, String weapon, Tactic tactic, int radius, int floor, int maxTicks) {
-        this(entity, weapon, tactic, radius, floor, maxTicks, null, DEFAULT_LEASH, false, null);
+        this(entity, weapon, tactic, radius, floor, maxTicks, null, DEFAULT_LEASH, false, null, Group.NONE);
     }
 
     public FightOrder(String entity, String weapon, Tactic tactic, int radius, int floor, int maxTicks, Cell anchor, int leash,
             boolean allowPlayer) {
-        this(entity, weapon, tactic, radius, floor, maxTicks, anchor, leash, allowPlayer, null);
+        this(entity, weapon, tactic, radius, floor, maxTicks, anchor, leash, allowPlayer, null, Group.NONE);
     }
 
     public FightOrder {
         Objects.requireNonNull(tactic, "tactic");
+        Objects.requireNonNull(group, "group");
         if (leash <= 0) throw new IllegalArgumentException("a leash must be positive: " + leash);
         if (radius <= 0 || floor < 0 || maxTicks <= 0) {
             throw new IllegalArgumentException("a fight needs a radius, a floor and a time: " + radius + ", " + floor + ", " + maxTicks);
@@ -128,25 +146,30 @@ public record FightOrder(String entity, String weapon, Tactic tactic, int radius
     }
 
     public FightOrder radius(int blocks) {
-        return new FightOrder(entity, weapon, tactic, blocks, floor, maxTicks, anchor, leash, allowPlayer, allow);
+        return new FightOrder(entity, weapon, tactic, blocks, floor, maxTicks, anchor, leash, allowPlayer, allow, group);
     }
 
     public FightOrder floor(int health) {
-        return new FightOrder(entity, weapon, tactic, radius, health, maxTicks, anchor, leash, allowPlayer, allow);
+        return new FightOrder(entity, weapon, tactic, radius, health, maxTicks, anchor, leash, allowPlayer, allow, group);
     }
 
     /** Keep to {@code post}, chasing no farther than {@code leash} blocks from it. */
     public FightOrder guarding(Cell post, int leash) {
-        return new FightOrder(entity, weapon, tactic, radius, floor, maxTicks, Objects.requireNonNull(post, "post"), leash, allowPlayer, allow);
+        return new FightOrder(entity, weapon, tactic, radius, floor, maxTicks, Objects.requireNonNull(post, "post"), leash, allowPlayer, allow, group);
     }
 
     /** Fight a planned boss of this type, which is otherwise never engaged. */
     public FightOrder allowing(String bossType) {
-        return new FightOrder(entity, weapon, tactic, radius, floor, maxTicks, anchor, leash, allowPlayer, Objects.requireNonNull(bossType, "bossType"));
+        return new FightOrder(entity, weapon, tactic, radius, floor, maxTicks, anchor, leash, allowPlayer, Objects.requireNonNull(bossType, "bossType"), group);
     }
 
     /** A player may be the target. */
     public FightOrder allowingPlayer() {
-        return new FightOrder(entity, weapon, tactic, radius, floor, maxTicks, anchor, leash, true, allow);
+        return new FightOrder(entity, weapon, tactic, radius, floor, maxTicks, anchor, leash, true, allow, group);
+    }
+
+    /** Fought along with, and against, these others. */
+    public FightOrder among(Group others) {
+        return new FightOrder(entity, weapon, tactic, radius, floor, maxTicks, anchor, leash, allowPlayer, allow, others);
     }
 }

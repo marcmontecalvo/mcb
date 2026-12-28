@@ -259,6 +259,15 @@ public final class TargetPicker {
         return rows;
     }
 
+    /**
+     * What {@code bot}'s side can call its live foes in the match, nearest to {@code here} first: a player's name, a mob's
+     * type ({@link #called} takes both), each once.
+     */
+    public static List<String> callable(MatchView match, String bot, Point here) {
+        return foes(match, bot).stream().sorted(java.util.Comparator.comparingDouble(row -> here == null ? 0 : row.at().dist(here)))
+                .map(row -> PLAYER.equals(row.type()) && row.name() != null ? row.name() : row.type()).distinct().toList();
+    }
+
     private static String sideOf(MatchView match, String bot) {
         for (MatchView.Participant p : match.participants()) {
             if (p.name() != null && p.name().equalsIgnoreCase(bot)) return p.team();
@@ -461,6 +470,31 @@ public final class TargetPicker {
             if ("teams".equals(match.mode()) && (side == null || side.isEmpty() || !side.equals(p.team()))) continue;
             if (p.at() != null) out.add(p.at());
         }
+        return out;
+    }
+
+    /**
+     * The bots running {@code target} down together: the bot itself and the live teammates that go for it too, by what
+     * each has said it is after ({@code claims}: name to target uuid).
+     */
+    public static List<MatchView.Participant> pack(MatchView match, String bot, Map<String, String> claims, String target) {
+        if (match == null || bot == null || target == null) return List.of();
+        Set<String> after = new HashSet<>();
+        claims.forEach((name, uuid) -> { if (target.equals(uuid)) after.add(name.toLowerCase(Locale.ROOT)); });
+        after.add(bot.toLowerCase(Locale.ROOT));
+        List<MatchView.Participant> out = new ArrayList<>();
+        for (MatchView.Participant p : match.participants()) {
+            if (p.alive() && p.at() != null && p.name() != null && after.contains(p.name().toLowerCase(Locale.ROOT))) out.add(p);
+        }
+        return out;
+    }
+
+    /** The uuids of the live players on other sides than the bot's; none outside the teams mode. */
+    public static List<String> rivals(MatchView match, String bot) {
+        String side = match == null || !"teams".equals(match.mode()) ? null : sideOf(match, bot);
+        if (side == null || side.isEmpty()) return List.of();
+        List<String> out = new ArrayList<>();
+        for (MatchView.Participant p : match.participants()) if (p.alive() && !side.equals(p.team())) out.add(p.uuid());
         return out;
     }
 

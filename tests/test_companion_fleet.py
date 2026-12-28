@@ -5,7 +5,7 @@ import time
 
 import fake_teams
 import pytest
-from fake_mod_session import FakeSession
+from fake_mod_session import FakeSession, wait_until
 from test_companion_host import wait_state
 
 from mclab import companion_intents, jobs_client
@@ -657,8 +657,8 @@ def test_team_say_and_team_status_are_strictly_isolated_between_opposing_teams(
         mode="teams",
         match_id="m-1",
     )
-    fleet.team_plan("red", "Focus Bob first", by="coordinator")
-    fleet.team_plan("blue", "Split and kite", by="coordinator")
+    fleet._hub(lambda b: jobs_client.team_note(b, "red", plan="Focus Bob first"))
+    fleet._hub(lambda b: jobs_client.team_note(b, "blue", plan="Split and kite"))
 
     # MCBot (red) sends team_say -> whispers Ann (human), delivers team chat_in
     # to MCBot2 (bot teammate), NEVER leaks to MCBot3 or Bob (blue)!
@@ -683,11 +683,6 @@ def test_team_say_and_team_status_are_strictly_isolated_between_opposing_teams(
     assert [m["text"] for m in red_status["recent_messages"]] == ["Focus Bob now!"]
     assert blue_status["team"] == "blue" and blue_status["plan"] == "Split and kite"
     assert blue_status["recent_messages"] == []
-
-    # Clearing teams resets directives back to auto
-    fleet.call("tactic", {"mode": "split"}, OPERATOR, bot="default")
-    fleet.clear_teams(match_id="m-1")
-    assert fleet.status("default")["tactic"]["mode"] == "auto"
 
 
 def test_team_say_speaks_publicly_in_spectated_match_without_leaking_to_enemy_bots(
@@ -723,21 +718,6 @@ def test_team_say_without_teams_falls_back_to_public(fleet, sessions):
 # --- integration regressions: restart, match start, removal, team chat routing -------
 
 
-class Coordinator:
-    """A fake team coordinator that claims every teammate line it is handed."""
-
-    def __init__(self):
-        self.heard = []
-        self.teams_changed = []
-
-    def on_team_chat(self, team, actor, text):
-        self.heard.append((team, actor.name, text))
-        return True
-
-    def on_teams_changed(self, snap):
-        self.teams_changed.append(snap)
-
-
 def test_a_restarted_bot_keeps_its_chat_mode(fleet):
     fleet.add()
     fleet.add()
@@ -756,49 +736,6 @@ def test_a_restarted_talker_bot_stays_in_talker_mode_without_a_mode_note(fleet):
     assert fleet.events(0, bot="default", types={"chat_mode"})["events"] == []
 
 
-def test_setting_teams_starts_every_bot_on_a_clean_directive(fleet):
-    fleet.add()
-    fleet.add()
-    for bot_id in ("default", "mcbot2"):
-        reply = fleet.call(
-            "tactic",
-            {"mode": "focus", "target": "Bob", "ttl_s": 0},
-            OPERATOR,
-            bot=bot_id,
-        )
-        assert reply["ok"], reply
-    fleet.set_teams({"red": ["MCBot"], "blue": ["MCBot2"]}, match_id="m-next")
-    assert fleet.status("default")["tactic"]["mode"] == "auto"
-    assert fleet.status("mcbot2")["tactic"]["mode"] == "auto"
-
-
-def test_setting_teams_resets_directives_before_the_coordinator_hears(fleet):
-    fleet.add()
-    coordinator = Coordinator()
-    seen = []
-    coordinator.on_teams_changed = lambda snap: seen.append(
-        fleet.status("default")["tactic"]["mode"]
-    )
-    fleet.attach_coordinator(coordinator)
-    fleet.call("tactic", {"mode": "split", "ttl_s": 0}, OPERATOR, bot="default")
-    fleet.set_teams({"red": ["MCBot"]})
-    assert seen == ["auto"]
-
-
-class MatchCoordinator:
-    def __init__(self):
-        self.heard = []
-
-    def on_teams_changed(self, snap):
-        self.heard.append(("teams", snap["match_id"], sorted(snap["teams"])))
-
-    def on_teams_cleared(self):
-        self.heard.append(("cleared",))
-
-    def on_match_snapshot(self, arena, match):
-        self.heard.append(("match", arena, match["wave"]))
-
-
 def _in_the_mod(fleet, match_id, teams):
     """The arena mod teams the bots up by itself (SeriesBots.team)."""
     fleet._hub(
@@ -812,54 +749,83 @@ def _hunting(match_id, wave=1):
     return {"match_id": match_id, "arena": "vault", "match": {"wave": wave}}
 
 
-def test_the_coordinator_follows_the_matches_of_an_arena_series(fleet):
+def _updates(fleet):
+    events = fleet.events(0, bot="all", types={"team_update"})["events"]
+    return [(e["data"]["match_id"], sorted(e["data"]["teams"])) for e in events]
+
+
+def test_the_events_tell_of_the_matches_of_an_arena_series(fleet):
     fleet.add()
-    coordinator = MatchCoordinator()
-    fleet.attach_coordinator(coordinator)
     fleet.follow_match(None)
-    assert coordinator.heard == []
-    fleet.call("tactic", {"mode": "split", "ttl_s": 0}, OPERATOR, bot="default")
+    assert _updates(fleet) == []
     _in_the_mod(fleet, "m-1", {"coop": ["MCBot"]})
     fleet.follow_match(_hunting("m-1"))
     fleet.follow_match(_hunting("m-1", wave=2))
-    assert coordinator.heard == [
-        ("teams", "m-1", ["coop"]),
-        ("match", "vault", 1),
-        ("match", "vault", 2),
-    ]
-    assert fleet.status("default")["tactic"]["mode"] == "auto"
+    assert _updates(fleet) == [("m-1", ["coop"])]
     # the next match of the series, seen without a look between the two
     _in_the_mod(fleet, "m-2", {"coop": ["MCBot"]})
     fleet.follow_match(_hunting("m-2"))
-    assert coordinator.heard[3:] == [("teams", "m-2", ["coop"]), ("match", "vault", 1)]
     fleet._hub(lambda bridge: jobs_client.team_clear(bridge, "m-2"))
     fleet.follow_match(None)
     fleet.follow_match(None)
-    assert coordinator.heard[5:] == [("cleared",)]
-    updates = fleet.events(0, bot="all", types={"team_update"})["events"]
-    assert [sorted(e["data"]["teams"]) for e in updates] == [["coop"], ["coop"], []]
+    assert _updates(fleet)[1:] == [("m-2", ["coop"]), (None, [])]
 
 
 def test_teams_set_since_the_followed_match_are_left_alone(fleet):
     fleet.add()
-    coordinator = MatchCoordinator()
     _in_the_mod(fleet, "m-1", {"coop": ["MCBot"]})
-    fleet.attach_coordinator(coordinator)
     fleet.follow_match(_hunting("m-1"))
     fleet.set_teams({"red": ["MCBot"]})
     fleet.follow_match(None)
-    assert ("cleared",) not in coordinator.heard
+    assert _updates(fleet)[-1] == (None, ["red"])
 
 
 def test_a_match_whose_teams_cannot_be_read_yet_is_followed_later(fleet):
-    coordinator = MatchCoordinator()
-    fleet.attach_coordinator(coordinator)
     with pytest.raises(HostError):
         fleet.follow_match(_hunting("m-1"))  # no bot to ask through
     fleet.add()
     _in_the_mod(fleet, "m-1", {"coop": ["MCBot"]})
     fleet.follow_match(_hunting("m-1"))
-    assert coordinator.heard[0] == ("teams", "m-1", ["coop"])
+    assert _updates(fleet) == [("m-1", ["coop"])]
+
+
+def test_an_order_the_body_tells_of_is_the_bots_order(fleet, sessions):
+    """A player's call to their side, and a match's end, change it in the mod."""
+    fleet.add()
+    body = sessions["default"][0]
+
+    def told(order):
+        body._bridge_event("tactic", order)
+        return wait_until(
+            lambda: fleet.status("default")["tactic"]["mode"] == order["mode"]
+        )
+
+    focus = {"mode": "focus", "active": True, "target": "Bob", "issued_by": "Steve"}
+    assert told(focus)
+    assert fleet.status("default")["tactic"] == focus
+    assert told({"mode": "auto", "active": True})
+    given = {"mode": "split", "ttl_s": 0}
+    assert fleet.call("tactic", given, OPERATOR, bot="default")["ok"]
+    held = fleet.status("default")["tactic"]
+    body._bridge_event("tactic", held)  # the body tells of that one too
+    assert told({"mode": "auto", "active": True})
+    events = fleet.events(0, bot="default", types={"tactic"})["events"]
+    assert [e["data"]["mode"] for e in events] == ["focus", "auto", "split", "auto"]
+
+
+def test_a_line_to_ones_side_is_recorded_with_its_team_and_order(fleet):
+    fleet.add()
+    fleet.add()
+    fleet.hear(
+        PLAYER,
+        "team regroup",
+        {"team": "red", "named": ["default"], "order": "regroup"},
+        channel="ask",
+    )
+    first = fleet.events(0, bot="all", types={"chat_in"})["events"][0]["data"]
+    assert (first["team"], first["channel"]) == ("red", "ask")
+    assert (first["addressed"], first["order"]) == (["default"], "regroup")
+    assert addressed(fleet, "mcbot2")[0] == ("team regroup", False)
 
 
 def test_team_say_between_two_teams_without_a_mode_is_never_public(fleet, sessions):
@@ -878,25 +844,6 @@ def test_team_say_on_a_single_team_without_a_mode_is_coop_and_public(fleet, sess
     reply = fleet.team_say("default", "Wood here")
     assert sessions["default"][0].said == [("Wood here", None)]
     assert "public" in reply["delivered_to"]
-
-
-def test_a_teamed_line_for_the_captain_goes_to_the_coordinator(fleet):
-    fleet.add()
-    fleet.add()
-    coordinator = Coordinator()
-    fleet.attach_coordinator(coordinator)
-    red = {"team": "red", "captain": True}
-    fleet.hear(PLAYER, "team regroup", {**red, "named": ["default"]}, channel="ask")
-    fleet.hear(PLAYER, "enemy on the left", red)
-    fleet.hear(PLAYER, "MCBot gather wood", {**red, "captain": False})
-    assert coordinator.heard == [
-        ("red", "Steve", "team regroup"),
-        ("red", "Steve", "enemy on the left"),
-    ]
-    first = fleet.events(0, bot="all", types={"chat_in"})["events"][0]["data"]
-    assert (first["team"], first["channel"]) == ("red", "ask")
-    assert first["addressed"] == ["default"]
-    assert addressed(fleet, "mcbot2")[0] == ("team regroup", False)
 
 
 def test_two_bots_speaking_at_once_do_not_deadlock_on_each_others_host(monkeypatch):
@@ -980,10 +927,6 @@ def test_the_fleet_reads_and_writes_the_teams_through_the_body(fleet, hub):
     assert fleet.team_view().same_team("mcbot", "ANN")
     assert fleet.team_snapshot("red")["members"] == ["MCBot", "Ann"]
     assert fleet.team_snapshot("green") is None
-    fleet.team_plan("red", "hold", by="coordinator")
-    assert fleet.team_snapshot("red")["plan"] == "hold"
-    kept = fleet.team_strategy("red", {"mode": "spread"}, by="coordinator")
-    assert kept["strategy"]["mode"] == "spread"
     fleet.team_record("red", "Ann", "on me")
     fleet.team_record("nowhere", "Ann", "lost")  # refused: logged, not raised
     assert [m["sender"] for m in fleet.team_snapshot("red")["recent_messages"]] == [

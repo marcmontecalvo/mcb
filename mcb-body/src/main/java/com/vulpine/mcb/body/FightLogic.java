@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.combat.Profiles;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 
 /** Pure decisions of the per-tick fight op (no Minecraft types), checked by FightLogicTest. */
 final class FightLogic {
@@ -38,7 +39,7 @@ final class FightLogic {
      * one copy): the types the fight never picks and ends for when one closes in.
      */
     record Params(String entity, int radius, int floor, int maxTicks, double[] anchor, int leash, String weapon,
-                  Set<String> neverEngage) {}
+                  Set<String> neverEngage, List<UUID> pack, List<UUID> rivals) {}
 
     /** A candidate living entity. distance is 3D, dy is target minus body. */
     record Mob(String uuid, String type, double distance, double dy, boolean lineOfSight) {}
@@ -89,7 +90,19 @@ final class FightLogic {
         }
         return new Params(entity, integer(request, "radius", DEFAULT_RADIUS, 2, BOSS_REACH), integer(request, "floor", DEFAULT_FLOOR, 0, 19),
                 integer(request, "max_ticks", DEFAULT_MAX_TICKS, 20, 2400), anchor, integer(request, "leash", DEFAULT_LEASH, 1, 32), weapon,
-                neverEngage(request));
+                neverEngage(request), uuids(request, "pack"), uuids(request, "rivals"));
+    }
+
+    /** The uuids listed under {@code key}; none when it is absent. */
+    private static List<UUID> uuids(JsonObject request, String key) {
+        if (!request.has(key)) return List.of();
+        if (!request.get(key).isJsonArray()) throw new BodyActions.Fail("bad_request");
+        var out = new java.util.ArrayList<UUID>();
+        for (var e : request.getAsJsonArray(key)) {
+            try { out.add(UUID.fromString(e.getAsString())); }
+            catch (IllegalArgumentException | IllegalStateException | UnsupportedOperationException bad) { throw new BodyActions.Fail("bad_request"); }
+        }
+        return List.copyOf(out);
     }
 
     /**

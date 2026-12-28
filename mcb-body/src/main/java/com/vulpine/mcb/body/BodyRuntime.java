@@ -372,6 +372,18 @@ public final class BodyRuntime implements AutoCloseable {
         tickLeak();
         tickAction();
         tickRecorder();
+        tellOrder();
+    }
+
+    private com.vulpine.mcb.core.combat.Directive order = com.vulpine.mcb.core.combat.Directive.AUTO;
+
+    /** Says ({@code tactic}) what order this bot holds whenever that changes: by its host, a player's call, a match's end or its own time. */
+    private void tellOrder() {
+        if (name() == null) return;
+        var now = hub.teams().directive(name());
+        if (now.equals(order)) return;
+        order = now;
+        emit("tactic", "fabric_start", now.toMap(hub.teams().nowMs()));
     }
 
     /** The recorder's playlist, when one runs: held for this tick as a motor would (docs/MOVEMENT_RULES.md, script format). */
@@ -986,6 +998,7 @@ public final class BodyRuntime implements AutoCloseable {
         if (player != null && player.isDeadOrDying()) { actionDied(player); return; }
         if (player == null || !player.isAlive() || !(readyState.equals("ready") || (task.teleports() && readyState.equals("settling")))) {
             actionTask = null;
+            if (player != null) task.stop(player);
             emit(task.name() + "_failed", "fabric_start", Map.of("request_sequence", task.requestSequence(), "reason", "body_not_ready"));
             return;
         }
@@ -1004,7 +1017,8 @@ public final class BodyRuntime implements AutoCloseable {
         }
         actionTask = null;
         if (actionControlled) { body.release(); expiryTick = -1; actionControlled = false; }
-        if (!outcome.equals("done")) task.stop(player);
+        // done or not: a shield still up after a won fight slowed every walk that followed to a crawl
+        task.stop(player);
         var data = new LinkedHashMap<String, Object>();
         data.put("request_sequence", task.requestSequence());
         data.put("inventory", body.observe().get("inventory"));

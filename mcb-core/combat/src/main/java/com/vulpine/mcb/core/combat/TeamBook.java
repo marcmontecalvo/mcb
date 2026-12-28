@@ -75,8 +75,8 @@ public final class TeamBook {
 
     /**
      * Replaces every team. {@code solo} names the teams whose bots fight each on its own (the control side of an
-     * A/B series); {@code roles} maps member names to a role of {@link #ROLES}, any case. Returns the snapshot of all
-     * teams at tick 0.
+     * A/B series); {@code roles} maps member names to a role of {@link #ROLES}, any case. A new match starts clean: every
+     * bot's order ends. Returns the snapshot of all teams at tick 0.
      *
      * @throws IllegalArgumentException {@code bad_request}: no teams, a blank team or member, a member on two teams, a
      *     team without members, a solo that is no team, a role for someone on no team, or an unknown role
@@ -121,6 +121,7 @@ public final class TeamBook {
             teams.putAll(built);
             memberTeam.clear();
             memberTeam.putAll(index);
+            directives.clear();
             this.arena = arena;
             this.mode = mode;
             this.matchId = matchId;
@@ -130,12 +131,13 @@ public final class TeamBook {
 
     /**
      * Clears every team; with a {@code matchId} only that match's, so a match ending never clears another's nor teams
-     * set outside any match. Directives stay. False when nothing was cleared.
+     * set outside any match. The orders end with the teams. False when nothing was cleared.
      */
     public synchronized boolean clear(String matchId) {
         if (matchId != null && !matchId.equals(this.matchId)) return false;
         teams.clear();
         memberTeam.clear();
+        directives.clear();
         arena = null;
         mode = null;
         this.matchId = null;

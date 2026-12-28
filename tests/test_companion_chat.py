@@ -75,12 +75,11 @@ def root(tmp_path, monkeypatch):
 def make(root):
     links = []
 
-    def build(*members, coordinator=None, post=None):
+    def build(*members, post=None):
         posted = []
         link = ChatLink(
             FakeFleet(*(members or (member(),))),
             post or posted.append,
-            coordinator=coordinator,
             root=root,
         )
         links.append(link)
@@ -131,7 +130,7 @@ def test_the_setup_says_who_chats_and_how(make):
     assert setup["prompt"] == "PROMPT"
     assert setup["untrusted"] == ["list_places", "status"]
     assert {"goto", "stop", "status"} <= {t["name"] for t in setup["tools"]}
-    assert setup["captains"] == []
+    assert "captains" not in setup
 
 
 def test_the_first_bot_may_use_another_profile(make, root):
@@ -156,10 +155,8 @@ def test_a_bot_whose_model_is_not_configured_says_why(make):
 
 
 def test_the_setup_is_sent_again_only_when_something_changed(make, root):
-    captains = []
-    coordinator = SimpleNamespace(captains=lambda: list(captains))
     one = member()
-    link, posted = make(one, coordinator=coordinator)
+    link, posted = make(one)
     link.sync(None)  # the server has not said who it is yet
     assert posted == []
     for launch in ("L1", "L1", "L2"):  # a restarted server knows nothing
@@ -168,15 +165,12 @@ def test_the_setup_is_sent_again_only_when_something_changed(make, root):
     one.chat_mode = "off"
     link.sync("L2")
     assert setup_of(posted)["bots"][0]["mode"] == "off"
-    captains.append("red")
-    link.sync("L2")
-    assert setup_of(posted)["captains"] == ["red"]
     (root / "config/companion.json").write_text('{"owners": ["U-1"]}')
     link.sync("L2")
     link.sync("L2")
     assert setup_of(posted)["commanders"] == ["u-1"]
     assert setup_of(posted)["anyone"] is False
-    assert len(posted) == 5
+    assert len(posted) == 4
 
 
 def test_a_setup_that_did_not_arrive_is_sent_again(make):

@@ -1711,7 +1711,7 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
 - **Where.** `mcb-core/chat` (`ChatDesk`, `Talker`, `OpenAiChat`, no Minecraft types, no threads), mcb-body `ServerChat` and
   `HttpChatModel`, and the host's half `companion_chat.py`. Wire: `POST /chat` and the events `chat_tool`, `chat_turn`, `bot_said`.
 - **Deleted.** `companion_talker.py`, the fleet's routing and hand-off between talkers, and the log of when the Python process sent the
-  body nothing (`silence_watch.py`, `silence_gaps.py`, the digest's `silences`). `llm_chat.py` stays for the coordinator (#126).
+  body nothing (`silence_watch.py`, `silence_gaps.py`, the digest's `silences`). `llm_chat.py` keeps only which backends there are.
 - **Tests.** `ChatDeskTest`, `ChatWordsTest`, `OpenAiChatTest`, `JobNewsTest`, `ServerChatTest`, `HttpChatModelTest`, `tests/test_companion_chat.py`.
 - **Live.** On an own offline server with two bots and two scripted players (a small protocol client): a question, "follow me", a walk with
   its "I'm there!" at the end, `/mcb ask` to both bots answered in turn, an `external` bot left alone, a stranger who got no job and could
@@ -2004,3 +2004,33 @@ elsewhere with 1,471 and took those there afterwards. Before, both would have ke
 
 Flying machines that copy their own TNT, in vanilla 26.3, worked out from the game's code ([REDSTONE.md](REDSTONE.md#the-world-eater)). In a test world without buried lakes 83 lanes took away 98.9 % of 26.6 million blocks in 259,000 ticks. A line of falling
 water round the outline kept the walls whole. In an ordinary world, 98 by 98 blocks with half a lake inside the outline went down to bedrock as well, in 146,000 ticks, and so did 500 by 500 with a sea in it, in 730,000. Commands put it up, dig the line and move it down; no bot has built it. Since then the wipers start on the bank, which takes far less digging by command; two patches of 98 by 98 were dug that way, and then 1,000 by 1,000 in an ordinary world: 99.2 % of 115 million blocks. Tests: `FlyingMachines` (GameTest), `test_region_blocks.py`, `test_dig_perimeter.py`.
+
+## Bots hunt a player as a pack, and nobody leads (December 28, #126)
+
+- **What.** Bots of one team that hunt the same player each come from a side of their own, already from far off, and only the farthest
+  third stop to shoot. A person calls out to the team in chat ("focus Bob", "on me", "spread out") and every bot of the side acts at
+  once. How: [TEAM_COORDINATION.md](TEAM_COORDINATION.md).
+- **Where.** `Pack`, `Kite`, `TargetPicker` (`mcb-core/combat`), `AttackJob` (`mcb-core/companion`), `TeamWord`, `ChatDesk` (`mcb-core/chat`),
+  `BodyEntity`, `BodyHub.ChatGame`.
+- **Deleted.** `companion_coordinator.py`, its prompts, the captain in the fleet, the arena scripts (`--captain`) and the chat setup, and
+  the requests in `llm_chat.py`.
+- **The opponent.** One bot on `kite` with a bow: it runs from everyone at once, turns to shoot when there is room, and sees a corner coming.
+- **Live.** Eight hunters with swords and shields against that runner on normal arenas, December 28. The time is the chase, from the first hunter within 14
+  blocks to the runner's end. The open arc is the widest gap between hunters round the runner. "On their own" is `--solo`, where bots
+  also do not leap.
+
+| Arena | | Matches | Median chase | Longest | Open arc, median |
+|---|---|---|---|---|---|
+| `crash_site` (89 x 97) | pack | 8 | 9.0 s | 14.5 s | 217 to 229 degrees |
+| | on their own | 8 | 14.9 s | 31.0 s | 338 to 342 degrees |
+| `crossroads` (63 x 63) | pack | 4 | 4.5 s | 6.6 s | 290 degrees |
+| | on their own | 4 | 6.5 s | 8.1 s | 329 degrees |
+
+- **Calls, live.** One of eight hunters, its chat off, sent `/mcb ask` as a person would: "everyone focus MCBot9" and "spread out" reached the
+  other seven at once, one answered, and the orders ended with the match. The first try found that a line naming a bot of the other side
+  went to that bot as talk.
+- **Found on the way.** Arena walks were cut off after 4 s even while they were still being planned. A shield left up after a won fight made a
+  bot crawl through the next matches (row 217 of the [parity matrix](migration/FIX_PARITY_MATRIX_2026-12-07.md)).
+- **Not shown.** Every match was won by the hunters, so this says how fast, not whether. No person has played against the pack yet. The runner hits
+  little with its bow.
+- **Tests.** `PackTest`, `KiteTest`, `TargetPickerTest`, `TeamBookTest`, `AttackJobTest`, `TeamWordTest`, `ChatDeskTest`, `test_companion_fleet.py`.

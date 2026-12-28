@@ -275,7 +275,7 @@ def test_arena_hunt_script_accepts_respawn_flags():
     assert args.respawn_mode == "team" and args.respawn_count == 2
 
 
-def test_the_hunt_script_forwards_solo_and_captain_and_refuses_an_unknown_team(
+def test_the_hunt_script_forwards_solo_and_refuses_an_unknown_team(
     tmp_path, monkeypatch
 ):
     main, seen, _ = _hunt(tmp_path, monkeypatch)
@@ -287,13 +287,8 @@ def test_the_hunt_script_forwards_solo_and_captain_and_refuses_an_unknown_team(
     assert seen["solo"] == []
     assert main([*base, "--wave", "zombie*1", "--solo", "coop"]) == 0
     assert seen["solo"] == ["coop"]
-    assert seen["captain"] is None
-    assert main([*base, "--wave", "zombie*1", "--captain", "off"]) == 0
-    assert seen["captain"] == "off"
     with pytest.raises(SystemExit):
         main([*teams, "--solo", "blue"])
-    with pytest.raises(SystemExit):
-        main([*base, "--wave", "zombie*1", "--captain", "maybe"])
 
 
 def test_a_hunt_refuses_a_material_before_it_starts(capsys):

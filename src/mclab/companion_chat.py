@@ -96,8 +96,8 @@ def soul_for(bot: dict, root=ROOT) -> str:
 
 
 class ChatLink:
-    def __init__(self, fleet, post, *, coordinator=None, root=ROOT):
-        self.fleet, self.post, self.coordinator = fleet, post, coordinator
+    def __init__(self, fleet, post, *, root=ROOT):
+        self.fleet, self.post = fleet, post
         self.root = root
         self._sent = None  # (launch id, setup) the mod has
         self._profiles: dict[str, tuple] = {}  # bot id -> (its member, its part)
@@ -165,7 +165,6 @@ class ChatLink:
             "prompt": _text(self.root / "prompts/companion-talker-v1.md"),
             "anyone": anyone,
             "commanders": sorted(people),
-            "captains": self.coordinator.captains() if self.coordinator else [],
             "tools": tool_schemas(),
             "untrusted": sorted(UNTRUSTED_INTENTS),
         }

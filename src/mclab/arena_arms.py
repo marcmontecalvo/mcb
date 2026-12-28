@@ -2,8 +2,7 @@
 
 An arm is every ``arena-hunt.py`` series whose label starts with the arm's prefix
 (``arm-C-squad-1``, ``arm-C-squad-2`` ... for arm C), so an arm can be run in blocks
-interleaved with the others. ``arm`` sums its matches; ``captain`` counts the LLM
-captain's turns in the coordinator's log over a span of time.
+interleaved with the others. ``arm`` sums its matches.
 """
 
 from __future__ import annotations
@@ -98,35 +97,6 @@ def load(folder: Path | str, prefixes: Mapping[str, str]) -> dict[str, dict]:
     }
 
 
-def captain(
-    log: Path | str, *, since: str | None = None, until: str | None = None
-) -> dict:
-    """The captain's turns in a coordinator log (``results/companion-coordinator``)
-    between ``since`` and ``until`` (ISO stamps, compared as text)."""
-    rows = []
-    try:
-        text = Path(log).read_text(encoding="utf-8")
-    except OSError:
-        text = ""
-    for line in text.splitlines():
-        try:
-            row = json.loads(line)
-        except ValueError:
-            continue
-        stamp = str(row.get("ts") or "")
-        if (since and stamp < since) or (until and stamp > until):
-            continue
-        rows.append(row)
-    fine = [r for r in rows if not r.get("error")]
-    latencies = [float(r.get("latency_ms") or 0) for r in fine]
-    return {
-        "turns": len(rows),
-        "errors": len(rows) - len(fine),
-        "median_latency_ms": statistics.median(latencies) if latencies else None,
-        "strategies": [r["team_strategy"] for r in rows if r.get("team_strategy")],
-    }
-
-
 COLUMNS = (
     ("matches", "Matches"),
     ("wins", "Wins"),
@@ -154,4 +124,4 @@ def table(arms: Mapping[str, Mapping]) -> str:
     return "\n".join(lines)
 
 
-__all__ = ["arm", "captain", "load", "table"]
+__all__ = ["arm", "load", "table"]

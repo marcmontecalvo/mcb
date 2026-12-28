@@ -935,17 +935,13 @@ def test_end_to_end_fleet_chat_and_per_bot_mcp_agents(monkeypatch):
         fleet.shutdown()
 
 
-def test_end_to_end_team_coordination_between_external_mcp_and_built_in_coordinator(
-    monkeypatch, tmp_path
-):
+def test_end_to_end_two_agents_play_on_one_team(monkeypatch):
     from fake_mod_session import FakeSession
 
     from mclab import companion_api, companion_intents
-    from mclab.companion_coordinator import TeamCoordinator
     from mclab.companion_fleet import Fleet, Member
     from mclab.companion_host import Host
     from mclab.companion_names import bot_name_for
-    from mclab.llm_chat import Reply
 
     monkeypatch.setattr(companion_intents, "_allowlisted", lambda u, n="": True)
     fake_teams.install(monkeypatch)  # the body's team book
@@ -965,42 +961,10 @@ def test_end_to_end_team_coordination_between_external_mcp_and_built_in_coordina
         assert host.wait_ready(5)
         return Member(bot_id, bot, host, stop=[])
 
-    class _StubBackend:
-        def complete(self, messages, tools=None):
-            return Reply(
-                text=json.dumps(
-                    {
-                        "strategy": "Pinch Blue with MCBot2",
-                        "orders": {
-                            "MCBot": {"mode": "focus", "target": "MCBot3"},
-                            "MCBot2": {"mode": "kite"},  # ignored: external!
-                        },
-                        "chat": [
-                            {
-                                "bot": "MCBot",
-                                "text": "Focusing MCBot3!",
-                                "scope": "team",
-                            }
-                        ],
-                    }
-                ),
-                model="stub",
-            )
-
     fleet = Fleet(factory, limit=4)
-    fleet.add()  # default -> MCBot (talker, coordinated by built-in brain)
+    fleet.add()  # default -> MCBot
     fleet.add()  # mcbot2 -> MCBot2 (external MCP agent!)
     fleet.add()  # mcbot3 -> MCBot3 (blue team)
-    coord = TeamCoordinator(
-        fleet,
-        backend=_StubBackend(),
-        results_dir=tmp_path,
-        interval_s=60.0,
-        min_turn_gap_s=0.0,
-        min_chat_gap_s=0.0,
-    )
-    fleet.attach_coordinator(coord)
-    coord.start()
     srv = companion_api.serve(fleet, port=0, token="team-tok")
     try:
         api = companion_api.ApiClient(srv.port, "team-tok")
@@ -1016,7 +980,7 @@ def test_end_to_end_team_coordination_between_external_mcp_and_built_in_coordina
             t["name"] for t in mcb_mcp._tools(pinned_bot="mcbot2")
         }
 
-        # Commander sets teams -> built-in coordinator plans for Red's MCBot
+        # The commander sets the teams and speaks for Red's MCBot
         out = rpc(
             commander,
             "tools/call",
@@ -1030,38 +994,8 @@ def test_end_to_end_team_coordination_between_external_mcp_and_built_in_coordina
             },
         )["result"]
         assert out["isError"] is False
-        fleet.push_match_snapshot(
-            "crossroads",
-            {
-                "mode": "teams",
-                "state": "running",
-                "participants": [
-                    {
-                        "name": "MCBot",
-                        "team": "red",
-                        "alive": True,
-                        "health": 20.0,
-                        "position": [988, 102, 4],
-                    },
-                    {
-                        "name": "MCBot2",
-                        "team": "red",
-                        "alive": True,
-                        "health": 20.0,
-                        "position": [991, 102, 4],
-                    },
-                    {
-                        "name": "MCBot3",
-                        "team": "blue",
-                        "alive": True,
-                        "health": 20.0,
-                        "position": [1018, 102, 25],
-                    },
-                ],
-                "wave_mobs": [],
-            },
-        )
-        assert coord.wait_idle(5.0)
+        line = {"bot": "default", "text": "Focusing MCBot3!"}
+        rpc(commander, "tools/call", {"name": "team_say", "arguments": line})
 
         # MCBot2 (external) reads team_chat from MCBot via read_chat!
         chat2 = rpc(bot2_agent, "tools/call", {"name": "read_chat"})["result"][
@@ -1099,14 +1033,12 @@ def test_end_to_end_team_coordination_between_external_mcp_and_built_in_coordina
         )["result"]["structuredContent"]["result"]["messages"]
         assert blue_chat == []
 
-        # MCBot2 reads team_status and sees Red's plan and both messages
+        # MCBot2 reads team_status and sees both messages
         ts = rpc(bot2_agent, "tools/call", {"name": "team_status"})["result"][
             "structuredContent"
         ]["result"]
         assert ts["team"] == "red"
-        assert ts["plan"] == "Pinch Blue with MCBot2"
         assert len(ts["recent_messages"]) == 2
     finally:
-        coord.stop()
         srv.shutdown()
         fleet.shutdown()

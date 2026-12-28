@@ -714,6 +714,8 @@ current design is [COMPANION.md](COMPANION.md).
 
 ## Team coordination: reflexes and captain (November 28–29, 2026)
 
+*The captain was removed on December 28, see "Bots on a team are peers".*
+
 Evidence and tables: [TEAM_COORDINATION.md](TEAM_COORDINATION.md), section 9.
 
 - **Target choice is the squad's reflex, never the LLM's.** The squad's rules
@@ -1980,7 +1982,7 @@ an environment variable. A bot chats only after the host has set it up, and ther
 
 `atom-qwen-chat` is Qwen4-35B-A3B on vLLM at port 8000 and needs no key. It answers 400 to `enable_thinking: false`, so the
 setting is `reasoning_effort`. With `none` it claimed an action without calling the tool in 9 of 60 orders that had no tool
-calls in their history; with `low` in 0 of 60, at about the same speed. The team captain uses the same entry (12 of 12 valid plans).
+calls in their history; with `low` in 0 of 60, at about the same speed.
 
 ### A cornered bot fights, or goes on working (December 24, #147)
 
@@ -1991,3 +1993,11 @@ gained on the mob. The health floor gives way only to a last stand in a corner t
 ### The world eater is put up by commands (December 26)
 
 It is no device of the bots: it needs minecarts, blocks in mid-air and some 3,000 blocks at once, and what it does cannot be undone. Its drawing lives in a script, which also writes the file for its GameTest. The rule "no flying machines" was for the piston doors only.
+
+### Bots on a team are peers; there is no captain (December 28, #126)
+
+Eight bots chased one player in a line, and they did worse with the Python captain than without. The captain, a language
+model that set a strategy every few seconds, is gone and nothing takes its place. A bot works out its own side of the player from what
+all of them see, so there is nothing to send, wait for or lose. What was worth keeping of it was that a person could call out to the
+team, and that needs no model: `TeamWord` reads whole-line calls and every bot of the side acts in the same tick. A line that is not
+wholly a call stays talk for a bot's own model, so "focus on the door, Alex" orders nobody about.

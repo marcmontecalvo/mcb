@@ -1819,8 +1819,101 @@ class AttackJobTest {
         run(target("arena", "duel"));
         assertEquals(List.of("u-Bob", "u-Bob"), orders().stream().map(FightOrder::entity).toList());
         assertEquals(Style.MELEE, orders().get(0).tactic().style());
-        assertEquals(Style.SNIPE, orders().get(1).tactic().style());
+        assertEquals(Style.KITE, orders().get(1).tactic().style());
+        assertEquals(List.of("u-Ann", "u-Bob"), orders().get(1).group().rivals());
         assertTrue(team.claimsFor("mate", rig.now).isEmpty(), "the claim is let go with the job");
+    }
+
+    /** Three bots after Ann, a claim each for the two others; the last to see the fight begins it. */
+    private FightOrder hunting(boolean solo, double botAt) {
+        views.add(new Contest(
+            new MatchView.Participant("u-Ann", "Ann", "blue", true, new Point(5.5, 64, 0.5)),
+            new MatchView.Participant("u-Bob", "Bob", "red", true, new Point(1.5, 64, 0.5)),
+            new MatchView.Participant("u-Cat", "Cat", "red", true, new Point(2.5, 64, 0.5)),
+            new MatchView.Participant("u-bot", "bot", "red", true, new Point(botAt, 64, 0.5))));
+        team.set(Map.of("red", List.of("bot", "Bob", "Cat"), "blue", List.of("Ann")), "duel", "teams", "m1", solo ? List.of("red") : List.of(), Map.of());
+        team.claim("Bob", "u-Ann", "Ann", "duel", 0);
+        team.claim("Cat", "u-Ann", "Ann", "duel", 0);
+        rig.seen.add(foe("u-Ann", PLAYER, 5.5));
+        fights.add(fail("timeout", 0, 60));
+        rig.start(AttackJob.KIND, target("arena", "duel"));
+        for (int i = 0; i < 20 && orders().isEmpty(); i++) rig.tick();
+        return orders().getFirst();
+    }
+
+    @Test
+    void aBotIsToldWhoHuntsTheSamePlayerWithIt() {
+        assertEquals(List.of("u-Bob", "u-Cat"), hunting(false, 0.5).group().pack());
+    }
+
+    @Test
+    void aTeamOnItsOwnHuntsAsNoPack() {
+        assertEquals(List.of(), hunting(true, 0.5).group().pack());
+    }
+
+    @Test
+    void aBotToldToKiteNeverWalksUpToAFoeFarOff() {
+        bot.inventory(held(Map.of(BOW, 1, SWORD, 1, ARROW, 16)));
+        team.direct("bot", new Directive(Mode.KITE, null, null, null, null, null, "t", 0, Directive.NEVER));
+        for (double x : new double[] {50.5, 28.5}) {
+            views.clear();
+            views.add(new Contest(new MatchView.Participant("u-Ann", "Ann", "blue", true, new Point(x, 64, 0.5)),
+                new MatchView.Participant("u-bot", "bot", "red", true, new Point(0.5, 64, 0.5))));
+            rig.seen.clear();
+            rig.seen.add(foe("u-Ann", PLAYER, x));
+            if (x > 40) {
+                rig.start(AttackJob.KIND, target("arena", "duel"));
+                rig.ticks(60);
+                assertTrue(orders().isEmpty());
+            }
+        }
+        rig.ticks(60);
+        assertTrue(walked().isEmpty());
+        assertEquals(Style.KITE, orders().getFirst().tactic().style());
+    }
+
+    /** The styles of a bot's fights with a runner who keeps six blocks off, two mates in the hunt. */
+    private Style lastAgainstARunner(double matesOff) {
+        bot.inventory(held(Map.of(BOW, 1, SWORD, 1, ARROW, 16)));
+        team.set(Map.of("red", List.of("bot", "Bob", "Cat"), "blue", List.of("Ann")), "duel", "teams", "m1", List.of(), Map.of());
+        List<Double> at = new ArrayList<>(List.of(6.5, 16.5, 26.5, 36.5, 46.5));
+        Runnable moves = () -> {
+            double x = at.size() > 1 ? at.remove(0) : at.getFirst();
+            team.claim("Bob", "u-Ann", "Ann", "duel", rig.now);
+            team.claim("Cat", "u-Ann", "Ann", "duel", rig.now);
+            rig.seen.clear();
+            rig.seen.add(foe("u-Ann", PLAYER, x));
+            views.clear();
+            views.add(new Contest(
+                new MatchView.Participant("u-Ann", "Ann", "blue", true, new Point(x, 64, 0.5)),
+                new MatchView.Participant("u-Bob", "Bob", "red", true, new Point(x - matesOff, 64, 0.5)),
+                new MatchView.Participant("u-Cat", "Cat", "red", true, new Point(x - matesOff, 64, 1.5)),
+                new MatchView.Participant("u-bot", "bot", "red", true, new Point(x - 6, 64, 0.5))));
+            bot.pose(new Pose(x - 6, 64, 0.5, 0, 0, true));
+        };
+        moves.run();
+        bot.onCall(call -> {
+            moves.run();
+            if (orders().size() >= 5) {
+                views.clear();
+                views.add(new Match("won", 0));
+                call.handle().done("", kill().report());
+            } else {
+                call.handle().fail("busy", "", new FightReport(0, false, null, 0, 0, 0, 0, 5, 6, "busy"));
+            }
+        });
+        run(target("arena", "duel"));
+        return orders().getLast().tactic().style();
+    }
+
+    @Test
+    void ofAPackOnlyTheFarthestShootsTheRunnerTheRestChase() {
+        assertEquals(Style.MELEE, lastAgainstARunner(12));
+    }
+
+    @Test
+    void theFarthestOfThePackShoots() {
+        assertEquals(Style.SNIPE, lastAgainstARunner(4));
     }
 
     @Test

@@ -22,6 +22,8 @@ desk.tick();                                        // once a server tick
 ## Rules
 - A line that is only a stop word stops the bots it names (else the engaged ones, else all) inside `hear`, in the tick it arrives. The orders
   those bots were still thinking about are dropped (`chat_turn` with `dropped`), or they would start again after it.
+- A whole line that is a call to the speaker's team (`TeamWord`: "focus Bob", "on me", "hold here") goes to `World.order` for every
+  talker bot of that side inside `hear`, with no model; one of them answers (`chat_turn` with `fast_path: "call"`).
 - A bot has one turn at a time. Bots called together answer one after another, each hearing the one before; one that takes over
   8 s no longer holds up the next.
 - A tool that is not answered in 15 s has failed, and the model is told so. A turn has at most `rounds` rounds of tools.

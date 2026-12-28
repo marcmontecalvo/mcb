@@ -180,15 +180,8 @@ def _parser() -> argparse.ArgumentParser:
         action="append",
         default=[],
         metavar="TEAM",
-        help="a team whose bots play as individuals: no squad rules, no coordinator "
+        help="a team whose bots play as individuals: no squad rules, no pack "
         f"(the control arm of an A/B); without --team the one team is {ah.COOP_TEAM}",
-    )
-    parser.add_argument(
-        "--captain",
-        choices=sorted(ah.CAPTAIN_MODES),
-        default=None,
-        help="on: the team's LLM captain steers the bots (talker chat mode); off: "
-        "it leaves them to the squad's rules; unset: the chat modes stay as they are",
     )
     parser.add_argument(
         "--timeout", type=float, default=600.0, help="seconds per match"
@@ -329,7 +322,6 @@ def main(argv=None) -> int:
             solo=args.solo,
             roles=roles or None,
             role_preset=args.role_kits if roles else None,
-            captain=args.captain,
         )
     except (
         ApiUnavailable,

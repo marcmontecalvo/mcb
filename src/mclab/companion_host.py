@@ -70,6 +70,7 @@ GUARD_EVENTS = (
     "chore",
     "chore_end",
 )
+ORDER_EVENT = "tactic"  # the order a bot now holds, whoever gave or ended it
 # body states the mod brings the body back from (CompanionKeeper's GONE)
 GONE_STATES = frozenset({"dead", "disconnected_or_dead", "spawn_timeout"})
 BOT_NAME = re.compile(r"[A-Za-z0-9_]{3,16}")
@@ -154,7 +155,7 @@ class Host:
             self._team_status_fn = team_status
 
     def tactic(self) -> dict:
-        """The order this bot last got from the body, auto once it has lapsed."""
+        """The order the body last said this bot holds, auto once it has lapsed."""
         with self._cond:
             snap, lapses = self._tactic
             if lapses is not None and self.clock() >= lapses:
@@ -164,14 +165,25 @@ class Host:
     def give_tactic(self, args: dict, issued_by: str | None) -> dict:
         """Give the order through the body (the team book holds it) and say so."""
         snap = self._on_worker(lambda s: s.give_directive(**args, issued_by=issued_by))
+        self._holds(snap, always=True)
+        return snap
+
+    def _holds(self, snap: dict, *, always: bool = False) -> None:
+        """The body holds this order now. Said when it is news: the body also tells of
+        the order a caller here has just given."""
+
+        def terms(order):
+            return {k: v for k, v in order.items() if k != "remaining_s"}
+
         remaining = snap.get("remaining_s")
         with self._cond:
+            news = always or terms(snap) != terms(self._tactic[0])
             self._tactic = (
                 snap,
                 None if remaining is None else self.clock() + remaining,
             )
-            self._emit_locked("tactic", dict(snap))
-        return snap
+            if news:
+                self._emit_locked("tactic", dict(snap))
 
     def say_raw(self, text: str, to: str | None = None) -> None:
         """Speak in Minecraft without emitting a public chat_out mirror event."""
@@ -796,6 +808,8 @@ class Host:
         ``defense_end``) as host events, tagged with the running job."""
         for event in self._fresh(session, "guard", GUARD_EVENTS):
             self._relay_one(event["type"], dict(event.get("data") or {}))
+        for event in self._fresh(session, "order", (ORDER_EVENT,)):
+            self._holds(dict(event.get("data") or {}))
 
     def _job_steps(self, session) -> dict[str, list]:
         """The mod's new ``job_step`` events (a Java job's body steps, an attack's
@@ -1271,15 +1285,7 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
     supervisor's stop)."""
     from mclab.companion_session import write_atomic
 
-    stops, coord = [], None
-    try:
-        from mclab import companion_coordinator
-
-        coord = companion_coordinator.start_for_fleet(fleet, bot=load_bot(settings))
-        if coord is not None:
-            stops.append(coord.stop)
-    except Exception:  # noqa: BLE001 - the host still plays without it
-        log.exception("team coordinator not started")
+    stops = []
     try:
         from mclab import companion_api
 
@@ -1300,9 +1306,7 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
         from mclab import companion_chat, companion_ingress, paths
 
         on_match = _start_match_follower(fleet, stops)
-        chat = companion_chat.ChatLink(
-            fleet, companion_chat.bridge_chat_post(), coordinator=coord
-        )
+        chat = companion_chat.ChatLink(fleet, companion_chat.bridge_chat_post())
         fleet.attach_chat(chat)
         stops.append(chat.stop)
         lobby = None
@@ -1324,7 +1328,7 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
 
 
 def _start_match_follower(fleet, stops):
-    """Tell the fleet's coordinator of the matches the arena mod's series play, on
+    """Tell the fleet of the matches the arena mod's series play, on
     every server; returns the call that makes it look at once."""
     from mclab import arena_match_follower
 
