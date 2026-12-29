@@ -125,7 +125,8 @@ natural-ops, site-fill (`run-build.py --until site`), iron-xray, iron-mine, iron
 small-house and the gather-job-* cases.
 
 The reference large build is `tests/fixtures/schematics/house-large.build.json`, key
-`build:house-large@-24,64,56#31415926` (`--start -24 64 56 --seed 31415926 --supply`).
+`build:house-large@-158,76,172#31415926` (`--start -158 76 172 --seed 31415926 --supply`). Up to Minecraft 26.3 it was `--start -24 64 56`;
+26.4 made a hillside there, so times from before cannot be compared with times from after. A start that is not on the ground is refused.
 `--scaffolding 0` gives a run no scaffolding at all, only a stack of dirt in the first chest: `two-pillars` is the build to check pillars with.
 
 ## Qualifier ladder

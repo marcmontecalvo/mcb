@@ -124,7 +124,8 @@ final class Scaffolder {
      */
     static List<Cell> solid(Crew crew, BuildTask target, Cell feet, long tick) {
         Scaffolder s = new Scaffolder(crew, target, crew.reach(), crew.board.world(), feet, c -> true, tick);
-        TowerReach up = (foot, cells) -> s.open(cells) && s.ways.to(cells.getFirst(), List.of()) ? s.score(foot) : 0;
+        Set<Cell> kept = crew.walkRules(tick).protectedCells(); // the walk up puts nothing there
+        TowerReach up = (foot, cells) -> s.open(cells) && cells.stream().noneMatch(kept::contains) && s.ways.to(cells.getFirst(), List.of()) ? s.score(foot) : 0;
         Choice best = s.towerChoice(Towers.towerCells(s.pos, s.world, s.facts, s.reserved, true, false, up, false));
         if (best.score() < SOUND) best = better(best, s.towerChoice(Towers.farTowerCells(s.pos, s.world, s.facts, s.reserved, false, up)));
         if (best.score() < SOUND) best = better(best, s.towerChoice(Towers.highTowerCells(s.pos, s.world, s.facts, s.reserved, false, up)));
@@ -149,6 +150,9 @@ final class Scaffolder {
             }
         }
         crew.scaffolding.add(plan);
+        crew.ctx.hub().emit(crew.jobId, "job_tower", Map.of("body", plan.owner(), "for", plan.target().text(), "kind", plan.kind().name().toLowerCase(java.util.Locale.ROOT),
+            "item", plan.item(), "foot", plan.cells().getFirst().text(), "blocks", plan.cells().size(),
+            "scaffolding", most(crew), "chests_unread", crew.ledger().containers().stream().filter(c -> !c.known()).count()));
         return true;
     }
 

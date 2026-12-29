@@ -42,6 +42,8 @@ final class Scout {
     static final double NOTHING_READY = 20.0;
     /** Spot searches per decision: each floods the walkable area. */
     static final int SEARCHES = 3;
+    /** The same in the details, where every zone with ready work is looked at (house-large has six). */
+    static final int SEARCHES_ACROSS = 8;
     /** A body this near the middle of its cell (blocks) is centred: its box is inside the cell it stands in. */
     static final double CENTRED = 0.15;
     static final String COVER = "cover";
@@ -129,17 +131,24 @@ final class Scout {
             Move footholds = crew.supplies.footholdTrip(body, feet, loadZone(crew, ranked, feet), false, tick);
             if (footholds != null) return footholds;
         }
+        // The structure goes up wing by wing, or cells are left behind that cost a walk each. The details have no such
+        // order: the best stand of the whole house, so that one shelf is not walked to from the other end of it.
+        boolean across = crew.phase() == Phase.DETAILS || crew.phase() == Phase.CLEANUP;
+        Ranked best = null;
         Walk pillar = Pillars.climb(crew, self, feet);
         if (pillar != null) return pillar;
         for (Zone z : ranked) {
             List<BuildTask> mine = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
-            if (searches < SEARCHES && mine.stream().anyMatch(t -> !t.reachOnly())) {
+            if (searches < (across ? SEARCHES_ACROSS : SEARCHES) && mine.stream().anyMatch(t -> !t.reachOnly())) {
                 searches++;
-                Walk w = spot(work, mine, z, look);
-                if (w != null) return w;
+                Ranked w = spotRanked(work, mine, z, look);
+                if (w == null) continue;
+                if (!across) return w.walk();
+                if (best == null || w.score() > best.score()) best = w;
             }
         }
+        if (best != null) return best.walk();
         // when nothing else is ready, the cells no stance reaches are all there is: their tower comes before this body's
         // own trip for stock (while other work is ready, the trip is for it, and a floor may make those cells reachable)
         if (ready.isEmpty()) {
@@ -413,6 +422,11 @@ final class Scout {
      * (see {@link #unreached}).
      */
     private static Walk spot(Crew.Work work, List<BuildTask> tasks, Zone z, Search look) {
+        Ranked best = spotRanked(work, tasks, z, look);
+        return best == null ? null : best.walk();
+    }
+
+    private static Ranked spotRanked(Crew.Work work, List<BuildTask> tasks, Zone z, Search look) {
         Crew crew = look.crew;
         String self = look.self;
         Cell feet = look.feet;
@@ -427,7 +441,7 @@ final class Scout {
             found = crew.reach().spots(feet, tasks, taken);
             ranked = ranked(work, found, z, look, reached, failed);
         }
-        Walk best = leavable(ranked, look);
+        Ranked best = leavable(ranked, look);
         // Nor does it say that a cell can be done from the rim too when it names the floor of the pool.
         while (best == null && !ranked.isEmpty() && taken.addAll(look.egress.pockets())) {
             found = crew.reach().spots(feet, tasks, taken);
@@ -457,9 +471,9 @@ final class Scout {
     }
 
     /** The first walk to a stand that the body can leave again; the best of the others is kept as the search's trap. */
-    private static Walk leavable(List<Ranked> ranked, Search look) {
+    private static Ranked leavable(List<Ranked> ranked, Search look) {
         for (Ranked r : ranked) {
-            if (look.leaves(r.walk().spot().stand())) return r.walk();
+            if (look.leaves(r.walk().spot().stand())) return r;
             if (look.trap == null || r.score() > look.trapScore) {
                 look.trap = r.walk();
                 look.trapScore = r.score();

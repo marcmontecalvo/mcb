@@ -643,6 +643,7 @@ final class Worker implements Route {
      */
     private boolean walkCutOff() {
         if (walk == null || abandoned || wayVersion == crew.board.version()) return false;
+        if (Pillars.climbed(crew, id, walk.spot().stand()) != null) return false; // no walk leads up there: it is built on the way
         Cell feet = body.pose().cell();
         if (!feet.equals(startPose.cell())) return false;
         wayVersion = crew.board.version();

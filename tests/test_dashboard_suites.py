@@ -236,8 +236,12 @@ def test_catalog_declares_basic_fields_and_large_house_validates():
     validate_launch(config)
     run = config["run"]
     assert run["build"].endswith("house-large.build.json")
-    assert (run["start"], run["seed"], run["supply"]) == ([-24, 64, 56], 31415926, True)
-    assert rows["build"]["default_config"]["run"]["start"] == [-24, 64, 56]
+    assert (run["start"], run["seed"], run["supply"]) == (
+        [-158, 76, 172],
+        31415926,
+        True,
+    )
+    assert rows["build"]["default_config"]["run"]["start"] == [-158, 76, 172]
 
 
 def test_houses_list_small_and_large_with_friendly_names():

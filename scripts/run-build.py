@@ -8,6 +8,7 @@ checkpoint after each and publishes the site_ready and structure_done stages.
 import argparse
 import hashlib
 import json
+import math
 import os
 import sys
 import time
@@ -79,6 +80,17 @@ def arena_clear(template, margin: int, start) -> list[int]:
             "build this site on a natural world with --seed"
         )
     return box
+
+
+def stands_at_start(position, start) -> None:
+    """The chests are laid out round the body and named to the job from ``start``: with
+    the start inside the ground the body stands on top of it, and the job looks for
+    every chest one block too low and gathers the whole house instead."""
+    here = [math.floor(v) for v in position]
+    if here != list(start):
+        raise RuntimeError(
+            f"The start {list(start)} is not on the ground here: the body is at {here}"
+        )
 
 
 def tool_stacks() -> list[dict]:
@@ -424,6 +436,8 @@ def run(args, config, parser):
                         awareness=policies(config)["awareness"],
                         markers=run_switch(folder, on=args.show_markers),
                     )
+                    if args.seed is not None and not args.creative:
+                        stands_at_start(body.position(), args.start)
                     if resumed:
                         ck.restore(
                             resumed,
@@ -591,7 +605,8 @@ def main() -> int:
     parser.add_argument(
         "--scaffolding",
         type=int,
-        help="scaffolding each body starts with, instead of the stacks in the first chest; 0: none at all, but a stack of dirt there",
+        help="scaffolding each body starts with, instead of the stacks in the first "
+        "chest; 0: none at all, but a stack of dirt there",
     )
     parser.add_argument(
         "--show-markers",

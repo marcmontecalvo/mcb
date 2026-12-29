@@ -686,3 +686,11 @@ def test_teardown_skips_build_json_when_crash_happens_before_any_phase(
     )
     assert rc == 1
     assert build_json is None
+
+
+def test_a_start_inside_the_ground_is_refused(program):
+    """Minecraft 26.4 raised the ground at the reference start by a block: the chests
+    stood round the body, the job looked for them a block below."""
+    program["stands_at_start"]([-157.5, 76.0, 172.5], [-158, 76, 172])
+    with pytest.raises(RuntimeError, match="not on the ground"):
+        program["stands_at_start"]([-23.5, 65.0, 56.5], [-24, 64, 56])
