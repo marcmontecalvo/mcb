@@ -112,6 +112,8 @@ final class Walks implements AutoCloseable {
         @Override public BlockShapes shapes() { return LiveShapes.INSTANCE; }
         @Override public BlockTable blocks() { return table(); }
 
+        @Override public int top(int x, int z) { return LiveFlight.sky(level).top(x, z); }
+
         @Override
         public boolean waterBoils() {
             var p = runtime.player();

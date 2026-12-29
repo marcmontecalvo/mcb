@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.Skyline;
 import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.world.WorldView;
@@ -11,7 +12,7 @@ import com.vulpine.mcb.core.world.WorldView;
  * {@code ReachWorld(world, shapes, blocks)} per tick, so they cannot disagree about a block.
  * mcb-body: the server level, its {@code BlockShapes} adapter, and the KnowledgeDump pack.
  */
-public interface NavTerrain {
+public interface NavTerrain extends Skyline {
     WorldView world();
 
     BlockShapes shapes();
@@ -21,5 +22,11 @@ public interface NavTerrain {
     /** Water poured here is gone at once, as in the Nether. */
     default boolean waterBoils() {
         return false;
+    }
+
+    /** Not known here, and then nobody flies. */
+    @Override
+    default int top(int x, int z) {
+        return Skyline.UNKNOWN;
     }
 }

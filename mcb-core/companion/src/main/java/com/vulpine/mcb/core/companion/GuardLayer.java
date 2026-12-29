@@ -246,7 +246,7 @@ public final class GuardLayer {
 
     private void begin(Body body, State s, long tick) {
         String id = body.id();
-        if (!s.enabled || tick < s.restUntil) return;
+        if (!s.enabled || tick < s.restUntil || body.aloft()) return; // what flies lands before it fights or eats
         Optional<String> job = hub.jobOf(id);
         if (job.isPresent() && !hub.guarded(id)) {
             if (sleeper != null) sleeper.wake(id, "new_order");

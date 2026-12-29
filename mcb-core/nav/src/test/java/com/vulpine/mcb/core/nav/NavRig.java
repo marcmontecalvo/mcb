@@ -45,6 +45,7 @@ final class NavRig {
         final List<RouteOrder> routes = new ArrayList<>();
         final List<StepOrder> steps = new ArrayList<>();
         final List<LeapOrder> gaps = new ArrayList<>();
+        final List<FlightOrder> flights = new ArrayList<>();
         final List<String> cancels = new ArrayList<>();
         final List<String> strikes = new ArrayList<>();
 
@@ -57,6 +58,8 @@ final class NavRig {
         @Override public String startStep(StepOrder o) { steps.add(o); return inner.startStep(o); }
 
         @Override public String startLeap(LeapOrder o) { gaps.add(o); return inner.startLeap(o); }
+
+        @Override public String startFlight(FlightOrder o) { flights.add(o); return inner.startFlight(o); }
 
         @Override public String strike(String uuid) { strikes.add(uuid); return inner.strike(uuid); }
 
@@ -177,6 +180,8 @@ final class NavRig {
     int loadedMaxX = Integer.MAX_VALUE;
     /** Cells the navigator's map reads as air while the world (and the motor) holds something else: a map that is wrong about a spot. */
     final java.util.Set<Cell> unseen = new java.util.HashSet<>();
+    /** The ground as a flight sees it; not known, and nobody flies, unless the test says so. */
+    com.vulpine.mcb.body.Skyline sky = (x, z) -> com.vulpine.mcb.body.Skyline.UNKNOWN;
     long now;
 
     private NavRig(boolean scriptedMotor) {
@@ -195,6 +200,8 @@ final class NavRig {
             @Override public BlockShapes shapes() { return ShapeTable.vanilla(); }
 
             @Override public BlockTable blocks() { return ReachFixtures.blocks(); }
+
+            @Override public int top(int x, int z) { return sky.top(x, z); }
         }, (x, y, z, r) -> entities.stream().filter(e -> Math.hypot(e.x() - x, e.z() - z) <= r).toList(),
             () -> deadline, claims, (name, fields) -> events.add(new Event(name, fields)), meals, defense);
         nav = reachUnit ? new Navigator(id, ports) : new Navigator(id, ports, stances, keepShut -> {
@@ -344,14 +351,19 @@ final class NavRig {
 
     /** Scripted motor only: reports the latest order as the given state. */
     void report(MotorStatus.Kind kind, MotorStatus.State state, String reason, int nextIndex, List<Cell> placed, List<Cell> broken) {
+        report(kind, state, reason, nextIndex, placed, broken, "");
+    }
+
+    void report(MotorStatus.Kind kind, MotorStatus.State state, String reason, int nextIndex, List<Cell> placed, List<Cell> broken, String detail) {
         Object last = scripted.orders.get(scripted.orders.size() - 1);
         String id = switch (last) {
             case RouteOrder r -> r.id();
             case StepOrder s -> s.id();
             case LeapOrder g -> g.id();
+            case FlightOrder o -> o.id();
             default -> throw new IllegalStateException();
         };
-        scripted.status = new MotorStatus(kind, id, state, reason, nextIndex, placed, broken);
+        scripted.status = new MotorStatus(kind, id, state, reason, nextIndex, placed, broken, detail);
     }
 
     List<Event> named(String name) {

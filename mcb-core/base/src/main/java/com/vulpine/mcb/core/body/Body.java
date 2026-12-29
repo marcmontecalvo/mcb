@@ -29,6 +29,14 @@ public interface Body {
         return inWater();
     }
 
+    /**
+     * A walk has the body in the air, in a leap or a flight, and past breaking off: it lands before it does anything else.
+     * Whoever wants to take the body (the guard, an urgent stop) waits for that.
+     */
+    default boolean aloft() {
+        return false;
+    }
+
     /** An elytra is worn or carried: the worn one is in no main inventory slot, so {@link #inventory} cannot say. */
     default boolean winged() {
         return false;
