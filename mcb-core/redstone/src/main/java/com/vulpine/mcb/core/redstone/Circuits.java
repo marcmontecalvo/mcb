@@ -29,6 +29,8 @@ public final class Circuits {
     private static final Set<String> BESIDE = Set.of("iron_door", "iron_trapdoor", "tripwire_hook", "lectern", "hopper", "trapped_chest", "target");
     /** What power makes of a block. How strong dust is, is {@code power}: only on or off counts. */
     private static final List<String> SHOWS = List.of("lit", "powered", "extended", "locked", "enabled", "triggered");
+    /** A rail that lies another way than drawn leads elsewhere. */
+    private static final List<String> RAIL = List.of("shape", "powered");
     private static final String POWER = "power";
 
     public enum Verdict { AS_DRAWN, RUNS, DIFFERS, UNSEEN }
@@ -112,7 +114,7 @@ public final class Circuits {
     private static Difference difference(Part part) {
         BlockState is = BlockState.parse(part.last);
         if (!bare(is.name()).equals(bare(part.drawn.name()))) return new Difference(part.cell, part.drawn.name(), is.name());
-        for (String name : SHOWS) {
+        for (String name : is.name().endsWith("rail") ? RAIL : SHOWS) {
             String drawn = part.drawn.property(name), now = is.property(name);
             if (drawn != null && now != null && !drawn.equals(now)) return new Difference(part.cell, name + "=" + drawn, name + "=" + now);
         }

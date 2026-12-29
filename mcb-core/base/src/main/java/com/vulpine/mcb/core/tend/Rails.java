@@ -228,29 +228,33 @@ public final class Rails {
         Random chance = new Random(bed.size());
         List<Cell> best = null;
         Set<Cell> amiss = Set.of();
+        boolean lends = false;
         int orders = bed.size() > MANY ? FEW : ORDERS;
-        for (int i = 0; i < orders && (best == null || !amiss.isEmpty()); i++) {
+        for (int i = 0; i < orders && (best == null || !amiss.isEmpty() || !lends); i++) {
             List<Cell> order = new ArrayList<>();
             List<List<Cell>> all = new ArrayList<>(tracks);
             if (i > 0) Collections.shuffle(all, chance);
             for (List<Cell> track : all) order.addAll(closing(track, climbs, i));
             Set<Cell> not = amiss(order, climbs);
-            if (best != null && not.size() >= amiss.size()) continue;
+            // the last one is lent to the slopes, so it had better not be one of them
+            boolean can = climbs.isEmpty() || !climbs.containsKey(order.getLast());
+            if (best != null && (not.size() > amiss.size() || not.size() == amiss.size() && (lends || !can))) continue;
             best = order;
             amiss = not;
+            lends = can;
         }
         never.addAll(amiss);
         for (Cell c : best) rank.put(c, rank.size());
         beds.add(best);
         climbs.forEach((c, top) -> {
-            Slope slope = new Slope(c, top, spare(c, bed));
+            Slope slope = new Slope(c, top, spare(c));
             slopes.put(c, slope);
             tops.put(top, slope);
         });
     }
 
     /** The last of the bed, when that comes after the slope. */
-    private Cell spare(Cell slope, List<Cell> bed) {
+    private Cell spare(Cell slope) {
         Cell last = beds.getLast().getLast();
         return last.equals(slope) ? null : last;
     }
@@ -275,7 +279,7 @@ public final class Rails {
             RailBed bed = new RailBed();
             for (Cell c : order) {
                 Cell top = climbs.get(c);
-                if (top != null) bed.lay(top, "minecraft:powered_rail", along(plan.get(c)));
+                if (top != null) bed.lay(top, plan.get(order.getLast()), hand);
                 String shape = shape(c);
                 bed.lay(c, plan.get(c), shape.equals(RailBed.NS) || shape.equals(RailBed.EW) ? shape : hand);
                 if (top != null) bed.lift(top);

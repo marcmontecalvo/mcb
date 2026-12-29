@@ -76,6 +76,7 @@ final class Snapshot {
         // a copper bulb that stays dark, a piston that has not got hold of its blocks
         m.put("not_pulsed", crew.pulses.missed().entrySet().stream().limit(CELL_SAMPLE)
             .map(e -> Map.of("cell", e.getKey().text(), "reason", e.getValue())).toList());
+        m.put("bent_rails", crew.rails.bent().stream().limit(CELL_SAMPLE).map(Cell::text).toList());
         List<Object> foreign = new ArrayList<>();
         board.foreign().entrySet().stream().limit(CELL_SAMPLE)
             .forEach(e -> foreign.add(Map.of("cell", e.getKey().text(), "state", e.getValue())));
