@@ -1,5 +1,7 @@
 package com.vulpine.mcb.core.body;
 
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -107,6 +109,8 @@ public final class ScriptedBody implements Body {
         return record("container", c, op, items);
     }
 
+    @Override public Action fill(Cell c, List<SlotItem> slots) { return record("fill", c, slots); }
+    @Override public Action furnish(Fixture want) { return record("furnish", want); }
     @Override public Action furnace(Cell c, FurnaceOrder order) { return record("furnace", c, order); }
     @Override public Action craft(String recipe, int times, Cell table) { return record("craft", recipe, times, table); }
 

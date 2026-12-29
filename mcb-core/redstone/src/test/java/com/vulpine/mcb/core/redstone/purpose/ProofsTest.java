@@ -3,11 +3,14 @@ package com.vulpine.mcb.core.redstone.purpose;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
+import com.vulpine.mcb.core.world.Entity;
+import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.MemoryWorld;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -48,6 +51,10 @@ class ProofsTest {
         Cell c = turn.cell();
         if (closed.contains(c)) {
             proof.failed("unreachable");
+            return;
+        }
+        if (turn.act() == Proof.Act.HATCH) {
+            proof.done(List.of());
             return;
         }
         if (turn.act() == Proof.Act.USE) {
@@ -280,6 +287,189 @@ class ProofsTest {
             chests.get(FILTER).put(IRON, 3);
         };
         is(Proof.Verdict.FAILS, "does not hold on to its iron ingot: 3 of 41 are left", items(List.of(new ItemsProof.Kept(FILTER, IRON)), false));
+    }
+
+    private static final String FULL_BOX = "minecraft:shulker_box{\"minecraft:container\":[" + String.join(",", java.util.Collections.nCopies(27, "{}")) + "]}";
+
+    private void turns(Cell from, String item, Cell to, String into) {
+        Integer n = chests.getOrDefault(from, Map.of()).get(item);
+        if (n == null) return;
+        chests.get(from).remove(item);
+        chests.computeIfAbsent(to, k -> new HashMap<>()).merge(into, n, Integer::sum);
+    }
+
+    private ItemsProof packs() {
+        world.set(TOP, CHEST);
+        world.set(LOW, CHEST);
+        return new ItemsProof(world, List.of(), List.of(new ItemsProof.Feed(TOP, false, Map.of(PEBBLE, 1), false, 20)), List.of(new ItemsProof.Wanted("full shulker box", Boxes::full, 1, List.of(LOW), "its chest")), List.of(), 50, "it packed");
+    }
+
+    @Test
+    void aBoxHasToBeFullToCount() {
+        each = () -> turns(TOP, PEBBLE, LOW, FULL_BOX);
+        is(Proof.Verdict.WORKS, "it packed", run(packs()));
+        assertEquals(Map.of(), chests.get(LOW)); // the box was taken out again
+        each = () -> turns(TOP, PEBBLE, LOW, Boxes.holding(PEBBLE, 3));
+        is(Proof.Verdict.FAILS, "0 of 1 full shulker box came into its chest, but 1 shulker box with 1 of its 27 slots filled", run(packs()));
+        each = () -> turns(TOP, PEBBLE, LOW, FULL_BOX);
+        is(Proof.Verdict.FAILS, "the box is still there", run(packs().unless(() -> "the box is still there")));
+    }
+
+    /** What its lever holds back comes out when the lever is put back, and a button starts it. */
+    @Test
+    void whatALeverHoldsBackIsWaitedFor() {
+        world.set(TOP, CHEST);
+        world.set(LOW, CHEST);
+        world.set(A, LEVER.formatted(false));
+        boolean[] pressed = {false};
+        world.set(B, "minecraft:stone_button[face=floor,facing=north,powered=false]");
+        used = c -> pressed[0] |= c.equals(B);
+        each = () -> {
+            if (!on(A) && pressed[0]) turns(TOP, Boxes.water(), LOW, Boxes.bottle("minecraft:awkward"));
+        };
+        ItemsProof brews = new ItemsProof(world, List.of(A), List.of(new ItemsProof.Feed(TOP, false, Map.of(Boxes.water(), 3), false)), List.of(new ItemsProof.Wanted("brewed potions", Boxes::brewed, 3, List.of(LOW), "its chest")), List.of(), 80, "it brews");
+        is(Proof.Verdict.WORKS, "it brews", run(brews.holding().startedBy(List.of(B))));
+        assertTrue(!on(A));
+    }
+
+    @Test
+    void whatIsInABoxOrABottleIsRead() {
+        assertEquals("minecraft:shulker_box{\"minecraft:container\":[{\"item\":{\"count\":5,\"id\":\"minecraft:cobblestone\"},\"slot\":0}]}", Boxes.holding(PEBBLE, 5));
+        assertTrue(Boxes.box("minecraft:red_shulker_box") && !Boxes.box(PEBBLE) && Boxes.full(FULL_BOX) && !Boxes.full(Boxes.EMPTY));
+        assertEquals("empty shulker box", Boxes.said(Boxes.EMPTY));
+        assertEquals("potion of water", Boxes.said(Boxes.water()));
+        assertEquals("cobblestone", Boxes.said(PEBBLE));
+        assertEquals("minecraft:swiftness", Boxes.potion("minecraft:splash_potion{\"minecraft:potion_contents\":\"minecraft:swiftness\"}"));
+        assertTrue(!Boxes.brewed(Boxes.water()) && !Boxes.brewed(PEBBLE) && !Boxes.brewed("minecraft:potion") && !Boxes.brewed("minecraft:potion{\"minecraft:potion_contents\":{}}"));
+    }
+
+    // ---- minecarts
+
+    private static final Cell RAIL = new Cell(0, 70, 9), FAR = new Cell(8, 70, 9);
+    private static final String CART = "minecraft:hopper_minecart";
+    private Cell cart = RAIL;
+
+    private final EntityView riders = new EntityView() {
+        @Override
+        public List<Entity> near(double x, double y, double z, double radius) {
+            return List.copyOf(mobs);
+        }
+
+        @Override
+        public List<Fixture> fixtures(Cell c) {
+            return c.equals(cart) ? List.of(new Fixture(CART, c, null, null, 0, null, 0, Map.of(), List.of())) : List.of();
+        }
+    };
+    private final List<Entity> mobs = new ArrayList<>();
+
+    private Scene scene() {
+        return new Scene(world, (x, y, z, r) -> List.copyOf(lying), riders);
+    }
+
+    private static List<Cell> track() {
+        List<Cell> out = new ArrayList<>();
+        for (int x = 0; x <= 8; x++) out.add(RAIL.offset(x, 0, 0));
+        return out;
+    }
+
+    /** What is in the cart goes with it. */
+    private void rolls(Cell to) {
+        if (cart.equals(to)) return;
+        Map<String, Integer> load = chests.remove(cart);
+        cart = to;
+        if (load != null) chests.put(to, load);
+    }
+
+    private Proof line(Cell chest) {
+        world.set(A, LEVER.formatted(false));
+        chests.clear();
+        return run(new CartProof(scene(), List.of(A), track(), CART, chest, RAW, 4, 60));
+    }
+
+    @Test
+    void aCartHasToComeBackEmpty() {
+        each = () -> {
+            boolean loaded = chests.getOrDefault(RAIL, Map.of()).containsKey(RAW);
+            if (loaded) rolls(FAR);
+            else if (cart.equals(FAR) && tick % 90 == 0) {
+                chests.remove(FAR);
+                rolls(RAIL);
+            }
+        };
+        is(Proof.Verdict.WORKS, "its hoppers took 4 raw iron out of the cart, which ran up to 8 blocks for that", line(null));
+        assertTrue(!on(A));
+        // one that waits until it is full
+        each = () -> {
+            if (chests.getOrDefault(RAIL, Map.of()).getOrDefault(RAW, 0) >= 300) {
+                chests.remove(RAIL);
+                rolls(FAR);
+            }
+        };
+        rolls(RAIL);
+        is(Proof.Verdict.WORKS, "its hoppers took 320 raw iron", line(null));
+        rolls(RAIL);
+        each = () -> { };
+        is(Proof.Verdict.FAILS, "320 of 320 raw iron are still in the cart, which does not leave", line(null));
+        is(Proof.Verdict.FAILS, "are still in the cart or the chest over it, which does not leave", line(TOP));
+        each = () -> cart = B;
+        is(Proof.Verdict.FAILS, "its cart is gone from the track", line(null));
+    }
+
+    @Test
+    void aCartIsPutOnWhenThereIsNone() {
+        world.set(TOP, CHEST);
+        world.set(LOW, CHEST);
+        cart = null;
+        List<Proof.Turn> asked = new ArrayList<>();
+        ItemsProof line = new ItemsProof(world, List.of(), List.of(new ItemsProof.Feed(RAIL, false, Map.of(PEBBLE, 4), false)), List.of(new ItemsProof.Wanted(PEBBLE, 4, List.of(LOW), "its chest")), List.of(), 50, "it came")
+            .riding(scene(), track(), CART);
+        for (tick = 0; tick < 1_000 && !line.over(); tick++) {
+            for (Proof.Turn turn = line.turn(); turn != null; turn = line.turn()) {
+                asked.add(turn);
+                if (turn.items().containsKey(CART)) cart = FAR; // it rolls off at once
+                act(line, turn);
+                turns(FAR, PEBBLE, LOW, PEBBLE);
+            }
+            line.tick();
+        }
+        is(Proof.Verdict.WORKS, "it came", line);
+        assertTrue(asked.contains(new Proof.Turn(Proof.Act.PUT, RAIL, Map.of(CART, 1))) && asked.contains(new Proof.Turn(Proof.Act.PUT, FAR, Map.of(PEBBLE, 4))), asked.toString());
+    }
+
+    // ---- mobs
+
+    private Proof mobs(Cell floor) {
+        mobs.clear();
+        chests.put(LOW, new HashMap<>(Map.of("minecraft:rotten_flesh", 2)));
+        return run(new MobProof(scene(), floor, "minecraft:zombie", Box.around(List.of(LOW, TOP)), List.of(LOW), 100));
+    }
+
+    private void comes(int each) {
+        if (tick % each == 5 && mobs.size() < 9) mobs.add(new Entity("m" + tick, "minecraft:zombie", 5.5, 67, 5.5, .6, 1.95, null, false, false));
+    }
+
+    @Test
+    void whatMobsDropHasToComeIntoTheChest() {
+        each = () -> {
+            comes(20);
+            if (tick == 150) chests.get(LOW).merge("minecraft:rotten_flesh", 3, Integer::sum);
+        };
+        is(Proof.Verdict.WORKS, "6 zombies went in, and it stored 3 rotten flesh", mobs(TOP));
+        each = () -> comes(20);
+        is(Proof.Verdict.FAILS, "9 of 6 zombies are still alive in it", mobs(TOP));
+        each = () -> {
+            comes(20);
+            if (tick > 100) mobs.clear();
+        };
+        is(Proof.Verdict.FAILS, "6 zombies died in it, and nothing of them came into its chest", mobs(TOP));
+        each = () -> { };
+        is(Proof.Verdict.UNSURE, "no zombie stays there: the world may be peaceful", mobs(TOP));
+        closed = Set.of(TOP);
+        is(Proof.Verdict.UNSURE, "nobody could put one in: unreachable, and none came by itself in 5 minutes", mobs(TOP));
+        each = () -> comes(20);
+        is(Proof.Verdict.UNSURE, "nobody sees where one could be put in, and of the 9 mobs that were there nothing came into its chest", mobs(null));
+        closed = Set.of(LOW);
+        is(Proof.Verdict.UNSURE, "nobody could look into its chests at " + LOW.text(), mobs(TOP));
     }
 
     @Test

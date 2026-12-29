@@ -26,6 +26,7 @@ class Drawing:
         self.cells: dict[tuple, str] = {}
         self.slots: dict[tuple, list] = {}
         self.carts: dict[tuple, str] = {}
+        self.power: dict[tuple, int] = {}
 
     def put(self, x: int, y: int, z: int, state: str, *slots: tuple) -> None:
         if (x, y, z) in self.cells:
@@ -44,11 +45,16 @@ class Drawing:
             self.put(x, y, z, "redstone_wire")
             self.under(x, y, z)
 
+    def lit(self, power: int, *cells: tuple) -> None:
+        """The machine at rest has power on this dust, one less in each cell after the first."""
+        for i, cell in enumerate(cells):
+            self.power[cell] = power - i
+
     def under(self, x: int, y: int, z: int) -> None:
         self.cells.setdefault((x, y - 1, z), STONE)
 
-    def repeater(self, x: int, y: int, z: int, to: str, delay: int = 1) -> None:
-        self.put(x, y, z, f"repeater[delay={delay},facing={BACK[to]},locked=false,powered=false]")  # fmt: skip
+    def repeater(self, x: int, y: int, z: int, to: str, delay: int = 1, on: bool = False) -> None:  # fmt: skip
+        self.put(x, y, z, f"repeater[delay={delay},facing={BACK[to]},locked=false,powered={str(on).lower()}]")  # fmt: skip
         self.under(x, y, z)
 
     def comparator(self, x: int, y: int, z: int, to: str, mode: str = "compare") -> None:  # fmt: skip
@@ -88,7 +94,7 @@ class Drawing:
                         sides[other] = "side"
         if not sides:
             sides = dict.fromkeys(WAYS, "side")
-        return f"redstone_wire[east={sides.get('east', 'none')},north={sides.get('north', 'none')},power=0,south={sides.get('south', 'none')},west={sides.get('west', 'none')}]"
+        return f"redstone_wire[east={sides.get('east', 'none')},north={sides.get('north', 'none')},power={self.power.get((x, y, z), 0)},south={sides.get('south', 'none')},west={sides.get('west', 'none')}]"
 
     def build(self, name: str) -> dict:
         low = [min(c[i] for c in self.cells) for i in range(3)]
@@ -146,7 +152,8 @@ def box_emptier() -> Drawing:
     d.stone((1, 2, 2))
     d.put(0, 2, 2, "redstone_wall_torch[facing=west,lit=true]")
     d.dust((0, 2, 1), (0, 2, 0), (0, 2, -1), (1, 2, -1))
-    d.repeater(1, 2, 0, "south", 2)
+    d.lit(15, (0, 2, 1), (0, 2, 0), (0, 2, -1), (1, 2, -1))
+    d.repeater(1, 2, 0, "south", 2, on=True)
     d.comparator(1, 2, 1, "east", "subtract")
     d.repeater(2, 2, 1, "east")
     # a box waits, and none is being emptied: the dispenser puts it down
@@ -180,7 +187,8 @@ def box_filler() -> Drawing:
     d.barrel(5, 1, 2, "east")
     d.stone((3, 2, 1), (3, 2, 3), (4, 2, 1), (4, 2, 3), (5, 2, 2), (4, 3, 2), (2, 2, 1))
     d.comparator(3, 2, 0, "north", "subtract")
-    d.dust((4, 2, 0), (5, 2, 0))
+    d.dust((5, 2, 0), (4, 2, 0))
+    d.lit(15, (5, 2, 0), (4, 2, 0))
     d.put(6, 2, 0, "redstone_block")
     d.repeater(3, 2, -1, "north")
     d.dust((3, 2, -2), (2, 2, -2), (1, 2, -2), (0, 2, -2), (0, 2, -1), (0, 2, 0), (0, 2, 1), (0, 2, 2), (0, 1, 3), (1, 1, 3))  # fmt: skip
@@ -230,6 +238,7 @@ def cart_line() -> Drawing:
     d.stone((1, 3, -1))
     d.put(0, 3, -1, "redstone_wall_torch[facing=west,lit=true]")
     d.dust((0, 2, -1), (0, 2, 0))
+    d.lit(15, (0, 2, -1), (0, 2, 0))
     # unloading
     d.hopper(8, 1, 1, "south")
     d.chest(8, 1, 2, "south")
@@ -237,6 +246,7 @@ def cart_line() -> Drawing:
     d.stone((8, 1, -1))
     d.put(8, 2, -1, "redstone_torch[lit=true]")
     d.dust((9, 2, -1), (9, 2, 0))
+    d.lit(15, (9, 2, -1), (9, 2, 0))
     return d
 
 

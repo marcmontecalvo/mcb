@@ -51,6 +51,43 @@ class PurposesTest {
         return all.stream().filter(p -> p.kind() == kind).count();
     }
 
+    static Template machine(String name, int rotation, boolean mirror) {
+        return Template.load(Golden.dir().toAbsolutePath().getParent().getParent().resolve("mcb-lab/src/gametest/resources/machines/" + name + ".build.json"), new Cell(0, 64, 0), rotation, mirror);
+    }
+
+    /** Our own test machines, whichever way they stand. */
+    @ParameterizedTest
+    @CsvSource({"box_emptier, UNLOADER, empties shulker boxes into chests", "box_filler, LOADER, packs what is put in into shulker boxes", "brewer, BREWER, brews potions in 1 stand",
+        "cart_line, MOVER, brings what is in one chest into another by minecart", "mob_grinder, MOB_FARM, kills mobs and stores what they drop"})
+    void boxesPotionsCartsAndMobs(String name, Purpose.Kind kind, String what) {
+        for (int rotation = 0; rotation < 360; rotation += 90) {
+            for (boolean mirror : new boolean[] {false, true}) {
+                List<Purpose> told = read(machine(name, rotation, mirror));
+                assertEquals(List.of(kind), told.stream().map(Purpose::kind).toList(), rotation + " " + mirror + told);
+                assertEquals(what, told.getFirst().what());
+                assertTrue(told.getFirst().trial() != null, told.toString());
+            }
+        }
+    }
+
+    /** Without the chests that what comes out goes to there is nothing to look into. */
+    @Test
+    void withoutItsChestsAMachineIsToldAndNotTried() {
+        for (var one : Map.of("box_filler", "where the full boxes go", "box_emptier", "where the items and the boxes go", "brewer", "where the potions go").entrySet()) {
+            Template t = machine(one.getKey(), 0, false);
+            Map<Cell, String> cells = new java.util.HashMap<>(t.cells());
+            int low = cells.entrySet().stream().filter(e -> store(e.getValue())).mapToInt(e -> e.getKey().y()).min().orElseThrow();
+            cells.replaceAll((c, state) -> store(state) && c.y() == low ? "minecraft:stone" : state);
+            Purpose told = Purposes.of(cells, t.data()).getFirst();
+            assertNull(told.trial(), told.toString());
+            assertTrue(told.why().contains(one.getValue()), told.why());
+        }
+    }
+
+    private static boolean store(String state) {
+        return state.startsWith("minecraft:chest") || state.startsWith("minecraft:barrel");
+    }
+
     /** The giant base: what its builder wrote on the signs is what is read from the blocks. */
     @Test
     void theGiantBase() {

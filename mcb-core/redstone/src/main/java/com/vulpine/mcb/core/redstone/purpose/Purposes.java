@@ -3,6 +3,8 @@ package com.vulpine.mcb.core.redstone.purpose;
 import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.GamePack;
+import com.vulpine.mcb.core.item.Loot;
+import com.vulpine.mcb.core.item.MobFacts;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.redstone.purpose.ItemsProof.Feed;
 import com.vulpine.mcb.core.redstone.purpose.ItemsProof.Wanted;
@@ -544,16 +546,19 @@ public final class Purposes {
         private String mob(List<Cell> chests) {
             Set<String> drops = new TreeSet<>();
             chests.forEach(c -> drawing.halves(c).forEach(half -> drawing.slots(half).forEach(s -> drops.add(s.key()))));
-            String best = "minecraft:zombie";
-            long most = 0;
-            for (var mob : GamePack.vanilla().mobs().entrySet()) {
-                long same = mob.getValue().drops().stream().map(loot -> loot.item()).distinct().filter(drops::contains).count();
-                if (same > most) {
-                    most = same;
-                    best = mob.getKey();
-                }
-            }
-            return best;
+            // of those that drop most of it the one that drops hardly anything else, and rather a monster than a horse of bones
+            return GamePack.vanilla().mobs().entrySet().stream().filter(mob -> same(mob.getValue(), drops) > 0)
+                .min(Comparator.comparing((Map.Entry<String, MobFacts> mob) -> -same(mob.getValue(), drops)).thenComparing(mob -> !mob.getValue().category().equals("monster"))
+                    .thenComparing(mob -> kinds(mob.getValue()).size()).thenComparing(mob -> mob.getKey().length()))
+                .map(Map.Entry::getKey).orElse("minecraft:zombie");
+        }
+
+        private static long same(MobFacts mob, Set<String> drops) {
+            return kinds(mob).stream().filter(drops::contains).count();
+        }
+
+        private static Set<String> kinds(MobFacts mob) {
+            return new TreeSet<>(mob.drops().stream().map(Loot::item).toList());
         }
 
         // ---- what grows
