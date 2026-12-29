@@ -343,7 +343,7 @@ public final class PurposeTests {
         tells(game, "base_carts", machine("base_carts"), true, yard -> { }, orLoses(with(BASE, "item mover FAILS", "item mover FAILS")));
     }
 
-    /** With those two rails as they are when a player lays them, both carts run. */
+    /** With those two rails put right in the world, both carts run. The cut is of the drawing as it came; the build files of the base have the two corrected. */
     @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
     public void baseCartsOnWholeTracks(GameTestHelper game) {
         tells(game, "base_carts repaired", machine("base_carts"), true, yard -> {
