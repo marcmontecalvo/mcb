@@ -159,7 +159,7 @@ predicates and cancels ATTACK/USE on an illegal target. Guard events are recorde
 ## Administrative qualification operations
 
 `spawn` supports `via_command=true/false` and always requests Survival. A unique
-lab-only offline identity is added to the 26.3 in-memory name resolver before
+lab-only offline identity is added to the 26.4.1 in-memory name resolver before
 Carpet spawn, avoiding its synchronous unknown-name lookup. Human authentication
 stays enabled. A true createFake/command return is only an acknowledgement.
 Readiness requires registered fake-player state, a complete explicit state
@@ -268,7 +268,7 @@ physical digest so consecutive attempts can compare equal.
 
 Humans entering the arena abort a reset. Unexpected living entities, unloaded
 chunks, fluids or block entities invalidate it. Arena-scoped drops/projectiles
-are removed. Clock/weather normalization uses the native 26.3 clock and weather
+are removed. Clock/weather normalization uses the native 26.4.1 clock and weather
 APIs; pausing the daylight clock does not pause simulation ticks.
 
 Policy admission remains closed until explicit episode begin. `heartbeat`, `release` and `despawn` remain

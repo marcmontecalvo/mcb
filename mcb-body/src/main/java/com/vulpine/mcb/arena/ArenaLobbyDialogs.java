@@ -37,7 +37,7 @@ import net.minecraft.server.dialog.input.TextInput;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * Draws the lobby's menu screens (Menu.Screen) as vanilla server-sent dialogs, which stock 26.3 clients show
+ * Draws the lobby's menu screens (Menu.Screen) as vanilla server-sent dialogs, which stock 26.4.1 clients show
  * without a mod. Every button sends the custom click {@code mcb:menu} carrying only a token ({@link ArenaLobbyMenu#TOKEN_KEY});
  * a submit button's click also carries the screen's input values (a dynamic custom click). Server thread only.
  *

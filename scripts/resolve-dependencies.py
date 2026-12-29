@@ -1,11 +1,12 @@
-"""Explicit maintainer operation: rewrites ``config/dependencies.lock.json`` for a Minecraft
-version and points the Gradle wrappers at the Gradle it pins. Normal setup consumes the
-committed lock.
+"""Explicit maintainer operation: rewrites ``config/dependencies.lock.json`` for a
+Minecraft version and points the Gradle wrappers at the Gradle it pins. Normal setup
+consumes the committed lock.
 
-    uv run --locked python scripts/resolve-dependencies.py --minecraft 26.4.1 --carpet v26.4.1
+    uv run --locked python scripts/resolve-dependencies.py --minecraft 26.4.1 \\
+        --carpet v26.4.1
 
-Fabric Loader, Fabric API, the installer, Loom and Gradle are the newest stable ones unless
-named. The JDKs stay as pinned: running servers use them from the shared runtime.
+Fabric Loader, Fabric API, the installer, Loom and Gradle are the newest stable ones
+unless named. The JDKs stay as pinned: running servers use them from the shared runtime.
 """
 
 import argparse
@@ -28,8 +29,8 @@ META = "https://meta.fabricmc.net/v2/versions"
 
 
 def fetch(url):
-    # curl, not urllib: Python on Windows trusts the system store's expired copy of the root
-    # GitHub's certificate chains to and refuses a certificate that is valid.
+    # curl, not urllib: Python on Windows trusts the system store's expired copy of the
+    # root GitHub's certificate chains to and refuses a certificate that is valid.
     command = ["curl", "-fsSL", "--retry", "3", "-A", "mclab/0.1", url]
     return subprocess.run(command, check=True, capture_output=True).stdout
 

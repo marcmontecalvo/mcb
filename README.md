@@ -1,6 +1,6 @@
 # MCB: Minecraft companion bots
 
-MCB runs companion bots (gather, build, follow, fight) on a local, isolated Minecraft Java 26.3
+MCB runs companion bots (gather, build, follow, fight) on a local, isolated Minecraft Java 26.4.1
 server, and a lab around them for qualifying and comparing their behaviour. The bots are Carpet
 bodies driven by a Fabric mod. Their decision logic lives in a plain-Java library, and a small
 Python layer (`mclab`) runs the server, the dashboard, the companion host and the run tooling.
@@ -41,7 +41,7 @@ uv run --locked mclab server status
 
 The first start needs Minecraft's EULA accepted: after reading
 [the EULA](https://aka.ms/MinecraftEULA), `server start --accept-eula` records the acceptance in
-ignored local runtime files. Join **127.0.0.1:25575** from an authenticated Java 26.3 client on the
+ignored local runtime files. Join **127.0.0.1:25575** from an authenticated Java 26.4.1 client on the
 same machine (no client mods needed). The lab mod builds its world on the first start; the lab
 origin and ports are in [config/lab.json](config/lab.json). Install mods only with the server
 stopped. `build-mod.ps1` builds `mcb-core`, `mcb-body` and `mcb-lab` with their own checks and sets

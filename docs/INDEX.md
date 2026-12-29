@@ -55,6 +55,7 @@ Each Java unit describes its own interface in `mcb-core/<unit>/API.md`.
 | Document | What it holds |
 |---|---|
 | [COMBAT.md](COMBAT.md) | How a bot fights: styles, weapons, shields, potions, escaping, trials |
+| [MINECRAFT_26.4.md](MINECRAFT_26.4.md) | What 26.4 changed for the bots, and the pinned versions |
 | [COMBAT_MECHANICS_26.3.md](COMBAT_MECHANICS_26.3.md) | Damage, enchantments and weapons in this version |
 | [MOB_MOVEMENT_26.3.md](MOB_MOVEMENT_26.3.md) | How each mob moves and attacks |
 | [design/COMBAT_ABILITIES_2026-12-18.md](design/COMBAT_ABILITIES_2026-12-18.md) | Combat abilities and chained moves |

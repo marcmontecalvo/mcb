@@ -16,7 +16,7 @@ Past the input stage a body moves by the same server code as a player (`LivingEn
 | Diagonal | the scaled keys keep their size (a partial press stays partial); the length is capped at the unit square's edge in that direction, sqrt(1 + (min/max)^2) | a sneaking diagonal was cut per axis |
 | Sneaking in water | vy -0.04 per tick extra (`goDownInWater`) | no extra sink |
 | Sprint start | sprint wanted, forward press >= 0.8 after all scaling, food > 6 (riders exempt), not using an item, not blind, not gliding, not sneaking or crawling (a sneak or glide only blocks the start above the water), not wading (read from LocalPlayer 26.3: `isSprintingPossible`, `canStartSprinting`, `shouldStopRunSprinting`) | held regardless |
-| Sprint stop | press < 0.8, food <= 6, head-on wall hit (not a minor collision), in water without the eyes under (counting the water flag the last tick set), using an item | kept sprinting |
+| Sprint stop | press < 0.8, food <= 6, head-on wall hit (not a minor collision), in water without the eyes under (both as the last tick saw them), using an item | kept sprinting |
 | Jump key | a held jump stays down in the air, in water or lava and on a ladder or vine, so a body that reaches a ladder mid-air climbs it on that tick (`InputStage.holdsJump`) | the bot let go in mid air |
 
 Because of the 0.8 rule a sneaking body (0.294) cannot sprint, and Swift Sneak III (0.735) still cannot.
@@ -29,12 +29,12 @@ Because of the 0.8 rule a sneaking body (0.294) cannot sprint, and Swift Sneak I
 - Gravity: vy = (vy - 0.08) * 0.98.
 - Ladder, vine, scaffolding: horizontal and downward speed clamped to 0.15, climb 0.2, sneak holds on (not on scaffolding).
 - A swimming body (a sprint begun with the eyes under water) keeps its sprint to the surface and into a wall; a runner that wades or hits a wall stops (`shouldStopSwimSprinting`).
-- Water: swim acceleration 0.02, drag 0.8 (0.9 sprinting), sink 0.08/16, swim up +0.04, bank hop 0.3.
+- Water: swim acceleration 0.02, drag 0.8 (0.9 sprinting), sink 0.08/16, swim up +0.04, bank hop 0.3 while jump is held or the body swims (26.4).
 - Fall damage: `FallDamage` (distance - 3, armor, Feather Falling, Resistance, blocks that cancel or reduce).
 
 ## Block effects (`BlockEffects`, called from `PlayerPhysics`)
 
-Numbers read from the 26.3 game code. The block is the one at y - 0.500001 under the feet, except where noted.
+Numbers read from the 26.4.1 game code. The block is the one at y - 0.500001 under the feet, except where noted.
 
 - Slipperiness replaces 0.6: ice, packed ice, frosted ice 0.98, blue ice 0.989, slime 0.8. Ground grip is `slip * 0.91`; above 0.6 the push is `speed * 0.21600002 / grip^3` (`getFrictionInfluencedSpeed`), so ice gives less push and keeps speed. Air keeps the momentum it left the ice with.
 - Speed factor (multiplies vx and vz after the move): soul sand 0.4, honey 0.4. Checked at the feet cell, and at the block below when the body is not in water and the feet cell has no factor. Soul Speed on soul sand or soul soil removes the slowdown and adds `0.0405 + 0.0105 * (level - 1)` to the movement speed (sprint scales it like any speed).
@@ -44,10 +44,10 @@ Numbers read from the 26.3 game code. The block is the one at y - 0.500001 under
 - Flowing water pushes by the flow vector times 0.014 per overlapped cell (`current`); a bubble column per overlapped cell: dragging down `vy = max(-0.3, vy - 0.03)` (top cell `max(-0.9, ..)`), pushing up `min(0.7, vy + 0.06)` (top cell `min(1.8, vy + 0.1)`), fall distance reset.
 - Restitution: slime 1, beds and shelf mushrooms 0.75; a sneaking body does not bounce.
 - Sweet berry bush: holds the body by (0.8, 0.75, 0.8), like a cobweb. Its damage is not simulated.
-- Lava: its own travel rules, lava jumping, flow push and halved fall distance (`PlayerPhysics`).
+- Lava: its own travel rules, lava jumping, flow push (added to the water's) and a fall halved at the end of every tick in it (`PlayerPhysics`).
 - The sim's forward key is scaled by 0.98 in `InputStage` before any of these apply.
 
-## Potion and enchantment effects (`PotionEffects`, read from the 26.3 game code)
+## Potion and enchantment effects (`PotionEffects`, read from the 26.4.1 game code)
 
 Set through `PlayerPhysics.potions()`; amplifier 0 is level I. Every effect is off by default.
 
@@ -59,9 +59,9 @@ Set through `PlayerPhysics.potions()`; amplifier 0 is level I. Every effect is o
 - Dolphin's Grace: water drag is fixed at 0.96 (after Depth Strider's blend). The vertical water drag (0.8) is untouched by both.
 - Blindness: a sprint cannot start and a running one stops. Resistance only reduces damage.
 
-## Gliding, rockets and Riptide (`Gliding`, read from the 26.3 jar with `javap`)
+## Gliding, rockets and Riptide (`Gliding`, read from the 26.4.1 game code)
 
-All trig uses the game's float sine table (`Mth.sin(d) = SIN[(int)(long)(d*10430.378350470453) & 65535]`, cos adds 16384). Look vector: `(sin(-yaw)*cos(pitch), -sin(pitch), cos(-yaw)*cos(pitch))`, positive pitch looking down, yaw 0 along +z. `PlayerPhysics.pitch(deg)` sets the pitch (no `Controls` field).
+All trig uses the game's float sine table (`Mth.sin(d) = SIN[(long)(d*10430.378350470453 + 0.5) & 65535]`, mirrored for a negative angle; cos takes the angle's size and adds 16384). Look vector: `(sin(-yaw)*cos(pitch), -sin(pitch), cos(-yaw)*cos(pitch))`, positive pitch looking down, yaw 0 along +z. `PlayerPhysics.pitch(deg)` sets the pitch (no `Controls` field).
 
 - **Start:** a jump press (rising edge) in the air with an elytra worn, not on the ground, not in water, not climbing. The flight ends on the ground or a ladder; in water the swim rules run and the flight resumes after. `equipElytra`, `stop`. Pose `FALL_FLYING`. Durability is not simulated.
 - **Per tick** (`updateFallFlyingMovement`; `moveH` = horizontal speed on entry, `lookH` = horizontal look length, `c = cos(pitch)^2`, the exact cosine, not the sine table):
@@ -73,7 +73,7 @@ All trig uses the game's float sine table (`Mth.sin(d) = SIN[(int)(long)(d*10430
 
 ## Pushes from outside: knockback, explosions, wind bursts
 
-Code: `Impulses` (mcb-core/sim), a hook of `PlayerPhysics`. Pushes are queued when they happen and applied in order at the start of the next tick. Numbers read from the 26.3 game code (`LivingEntity.knockback`, `ServerExplosion.hurtEntities` and `getSeenPercent`, `AbstractWindCharge`, `ServerPlayer.onExplosionHit`).
+Code: `Impulses` (mcb-core/sim), a hook of `PlayerPhysics`. Pushes are queued when they happen and applied in order at the start of the next tick. Numbers read from the 26.4.1 game code (`LivingEntity.knockback`, `ServerExplosion.hurtEntities` and `getSeenPercent`, `AbstractWindCharge`, `ServerPlayer.onExplosionHit`).
 
 - **Hit knockback** (`knockback(strength, dx, dz, resistance)`, vanilla hit strength 0.4): strength *= 1 - KNOCKBACK_RESISTANCE; nothing happens when that is <= 0 (checked before any halving). Direction = (dx, dz) normalised, pointing from the body to the attacker. vx = vx/2 - dirX * strength, vz likewise; on the ground vy = min(0.4, vy/2 + strength), in the air vy is kept. A zero direction picks a random one in the game; the simulator uses +x.
 - **Explosion** (`explosion(cx, cy, cz, radius, multiplier, resistance)`): reach is 2 * radius, `dist = |feet - centre| / reach`, nothing when dist > 1. Direction = (eye position - centre) normalised. Push = (1 - dist) * seen * multiplier * (1 - EXPLOSION_KNOCKBACK_RESISTANCE), added to the velocity (the player receives it in `ClientboundExplodePacket.playerKnockback` and adds it).
@@ -88,7 +88,7 @@ Code: `Impulses` (mcb-core/sim), a hook of `PlayerPhysics`. Pushes are queued wh
 - **Ender pearl** (`EnderPearls`): gravity 0.03, drag 0.99, and 0.8 from the step after the pearl ends one in water. The thrower is moved to where it hits and takes 5 damage.
 - **A move cut to almost nothing** (`Mover.moveByVelocity`, `Entity.move`): when a collision leaves less than 1e-7 squared of movement, the body stays put but still counts as landed.
 
-## Powder snow and freezing (`PowderSnow`, read from the 26.3 jar with `javap`)
+## Powder snow and freezing (`PowderSnow`, read from the 26.4.1 game code)
 
 - **Stuck** (`PowderSnowBlock.entityInside`): a body whose box overlaps a powder snow cell (`PhysicsWorld.overlaps`, the box shrunk by 1e-5 like `checkInsideBlocks`) is stuck: the next move is scaled by (0.9, 1.5, 0.9), then the whole velocity is zeroed, and its fall distance is reset (no fall damage in powder snow).
 - **Collision shape** (`getCollisionShape`): fall distance above 2.5 gives a 0.9 high box (the body sinks in); otherwise a body in leather boots, with its feet above the cell and not descending (sneaking), gets the full block as a floor; everything else gets no collision.
@@ -121,7 +121,7 @@ Live-recorded on 26.3 and replayed at 0.001 with 0 diffs (`tests/data/moves/*.js
 
 - Ground push on slippery blocks: `Entity.getFrictionInfluencedSpeed` scales by `0.21600002 / blockFriction^3` using the block's own friction (ice 0.98, slime 0.8), not friction times the air factor 0.91. Normal blocks (0.6) keep the plain speed.
 - Jump delay resets on landing: a body that lands has `jumpDelay` 0, so a held jump fires on the first grounded tick.
-- Cobweb: `makeStuckInBlock` (0.25, 0.05, 0.25), velocity zeroed after the move; fall distance is forgiven.
-- Sprint and swim in water: wading cancels the sprint; swimming starts the second tick after the eye goes under the surface (the eye check lags the water flag by one tick, then the swim flag by one more). A swimming body eases its vertical speed toward the look direction.
+- Cobweb: `makeStuckInBlock` (0.25, 0.05, 0.25), velocity zeroed after the move; the fall before the tick is forgiven.
+- Sprint and swim in water: wading cancels the sprint; swimming starts on the tick the eye is under the surface and the feet's block is water (26.4; two ticks later in 26.3). A swimming body eases its vertical speed toward the look direction.
 - Bank exit: the hop out of water needs the lifted box to touch no liquid cell at all (`Level.containsAnyLiquid`), not merely less than a waterline of depth.
 - Falls: recorded with the pit floor kept (`--down 24`); fall-20 is lethal and is not kept as a recording.
