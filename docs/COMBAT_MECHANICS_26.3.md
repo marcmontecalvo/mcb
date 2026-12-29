@@ -171,7 +171,8 @@ A charge thrown straight down at the body's own feet, on flat stone, peak of the
 | Launch | Peak | Up and down again |
 |---|---|---|
 | Standing | 6.07 blocks | 24 ticks |
-| Jumping (standing or sprinting) | 12.09 blocks | 35 ticks |
+| Jumping | 12.09 blocks | 35 ticks |
+| Jumping out of a sprint | 10.87 blocks (10.77 to 11.08) | 33 to 34 ticks |
 
 The item's cooldown is 10 ticks. The jump's height hangs on the tick of the throw (`--measure wind-timing`; ticks after
 the jump input, negative before it):
