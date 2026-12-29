@@ -225,7 +225,8 @@ Only the bots run in the companion host. It and the dashboard talk to the lobby 
   a lost answer or a restarted host loses nothing. `lobby` is the id of the lobby those numbers count for; a restarted
   server has another one and counts from 1 again.
 - **A silent host.** After 15 s without a report the host counts as gone: its bots are not ready and a bot asked for is
-  refused with "The companion host isn't running, so no bot can start." A match being played goes on.
+  refused with "The companion host isn't running, so no bot can start." A match being played goes on, but a
+  host that comes back takes its bots up anew, which takes them out of that match.
 - **The dashboard** only reads and acts (`arena_lobby_api`, behind `/api/lobby`); its Start is the same action as the
   one in the game.
 
