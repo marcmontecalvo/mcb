@@ -13,6 +13,7 @@ through the simulator with:
 import argparse
 
 from live_common import at, call, feet_cell, kit, results_folder
+from move_scenarios import SCENARIOS as BLOCK_SCENARIOS
 from move_scenarios_chains import SCENARIOS as CHAIN_SCENARIOS
 from move_scenarios_effects import SCENARIOS as EFFECT_SCENARIOS
 from move_scenarios_items import SCENARIOS as ITEM_SCENARIOS
@@ -69,6 +70,7 @@ SCENARIOS["powder-snow-boots"] = {
 }
 
 
+SCENARIOS.update(BLOCK_SCENARIOS)
 SCENARIOS.update(ITEM_SCENARIOS)
 SCENARIOS.update(EFFECT_SCENARIOS)
 SCENARIOS.update(CHAIN_SCENARIOS)
@@ -212,13 +214,21 @@ def settle(bridge, name):
     )
 
 
+def lay(bridge, start, setup, previous=()):
+    for fields in scene_kits(start, setup, previous):
+        kit(bridge, **fields)
+
+
 def prepare(bridge, name, start, setup, previous, lift):
     """Lay a scenario's scene and leave the body at rest in it. Effects go in last:
     a body under levitation never stands, and one still falling or sinking when
     ``move_record`` arrives is refused (``body_not_ready``)."""
     scene, effects = split_effects(start, setup)
-    for fields in scene_kits(start, scene, previous):
-        kit(bridge, **fields)
+    # The home teleport takes the footing from a body that comes from afar, and one that
+    # comes home into a pool never stands again: it stands on the bare floor first.
+    lay(bridge, start, {}, previous)
+    settle(bridge, name)
+    lay(bridge, start, scene)
     lifted = lift_kit(start, lift)
     if lifted:
         kit(bridge, **lifted)
@@ -240,11 +250,11 @@ def main() -> int:
     with exclusive_arena():
         bridge = open_bridge(folder)
         body = None
+        previous = every_placed_cell()
         try:
             body = start_session(bridge, args.start)
             feet = feet_cell({"body": {"position": body.observe()["body"]["position"]}})
             print("feet", at(feet, 0, 0, 0), flush=True)
-            previous = every_placed_cell()
             for name in args.only:
                 path = out / f"{name}.jsonl"
                 # Every scenario starts from the same bare stone floor: home the body, clear the space and
@@ -279,6 +289,8 @@ def main() -> int:
         finally:
             try:
                 if body is not None:
+                    # the next session's body has to find a floor here, not this scene's pool
+                    lay(bridge, args.start, {}, previous)
                     end_session(bridge)
             finally:
                 bridge.close()
