@@ -20,7 +20,7 @@ final class BlockEffects {
     private static final double BLUE_ICE = .989f, ICE = .98f, SLIME = .8f;
     private static final Map<String, Double> SLIPPERINESS = Map.of(
             "minecraft:ice", ICE, "minecraft:packed_ice", ICE, "minecraft:blue_ice", BLUE_ICE, "minecraft:frosted_ice", ICE,
-            "minecraft:slime_block", SLIME);
+            "minecraft:brittle_ice", ICE, "minecraft:slime_block", SLIME);
     private static final Map<String, Double> SPEED = Map.of("minecraft:soul_sand", (double) .4f, "minecraft:honey_block", (double) .4f);
     private static final Map<String, Double> JUMP = Map.of("minecraft:honey_block", .5);
     private static final Set<String> SOUL_SPEED_BLOCKS = Set.of("minecraft:soul_sand", "minecraft:soul_soil");

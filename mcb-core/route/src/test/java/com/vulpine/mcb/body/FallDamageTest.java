@@ -46,6 +46,11 @@ class FallDamageTest {
         assertEquals(5, FallDamage.damage(3, "minecraft:pointed_dripstone", FULL));
     }
 
+    @Test
+    void anIcicleHurtsLikeADripstoneTip() {
+        assertEquals(5, FallDamage.damage(3, "minecraft:icicle", FULL));
+    }
+
     private static final String M = "minecraft:";
 
     private static java.util.Map<String, Integer> piece(String enchantment, int level) {

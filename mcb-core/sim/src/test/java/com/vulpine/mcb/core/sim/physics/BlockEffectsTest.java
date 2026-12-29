@@ -64,6 +64,11 @@ class BlockEffectsTest {
     }
 
     @Test
+    void brittleIceSlipsLikeIce() {
+        assertEquals(.2 * (.98f * .91f), afterOneStep("minecraft:brittle_ice"), TOLERANCE);
+    }
+
+    @Test
     void blueIceSlipsAt989() {
         assertEquals(.2 * (.989f * .91f), afterOneStep("minecraft:blue_ice"), TOLERANCE);
     }
