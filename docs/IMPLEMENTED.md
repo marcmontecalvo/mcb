@@ -2257,7 +2257,7 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   |---|---|---|---|
   | `--disturb 1`, before the last four faults were fixed | 456 | 1,225 of 1,227 | `20261229T201724213980Z` |
   | `--disturb 1`, 29 blocks meddled with | 564 | 1,227 of 1,227 | `20261229T212541511951Z` |
-  | undisturbed | @@T | @@R of 1,227 | `@@RUN` |
+  | undisturbed | 466 | 1,227 of 1,227 | `20261229T220842125148Z` |
 
   `scripts/check-build-together.py` passed 9 of 9 (`20261229T215005719390Z`).
 - **Not done yet.** Marc building with four bots in the game. The parts bots were asked for are not kept over a server restart.
