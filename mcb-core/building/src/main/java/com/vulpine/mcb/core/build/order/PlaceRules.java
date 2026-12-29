@@ -8,7 +8,6 @@ import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.item.ItemKey;
-import com.vulpine.mcb.core.tend.RailBed;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -291,7 +290,7 @@ public final class PlaceRules {
     /**
      * Glazing goes in after the details round it: low panes went in first and flower pots, out of sight behind
      * them, were reached by way of a tree (run 20261120T141244368734Z). Only a detail ready now holds a pane.
-     * One that a rail is to lie on does not wait for a detail that is itself held back: rails wait for one another, and so for just this one.
+     * Those that a rail is to lie on do not wait for a detail that is itself held back: rails wait for one another, and so for just these.
      * And whatever closes a basin from above goes in once that is full, or nobody gets a bucket to it any more.
      */
     private void markGlazing() {
@@ -300,9 +299,8 @@ public final class PlaceRules {
         for (int p = 0; p < table.panes.length; p++) {
             boolean held = false;
             if (rows.present[table.panes[p]]) {
-                boolean carries = underRail(table.panes[p]);
                 for (int d : table.paneDecor[p]) {
-                    if (rows.present[d] && ready[d] && !(carries && heldBack.contains(table.cell[d]))) {
+                    if (rows.present[d] && ready[d] && !(table.railBed[table.panes[p]] && heldBack.contains(table.cell[d]))) {
                         held = true;
                         break;
                     }
@@ -313,11 +311,6 @@ public final class PlaceRules {
         for (int[] lid : lids) glazingHeld[lid[0]] |= rows.present[lid[0]] && board.verdictAt(lid[1]) == Verdict.POUR;
         for (Cell c : heldBack) if (rowOf(c) >= 0) glazingHeld[rowOf(c)] |= rows.present[rowOf(c)];
         wasHeldBack = heldBack;
-    }
-
-    private boolean underRail(int pane) {
-        Cell over = table.cell[pane].offset(0, 1, 0);
-        return RailBed.rail(board.template().cells().get(over)) && rowOf(over) >= 0 && rows.present[rowOf(over)];
     }
 
     private int rowOf(Cell c) {

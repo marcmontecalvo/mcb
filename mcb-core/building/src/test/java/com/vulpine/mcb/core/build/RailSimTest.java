@@ -106,6 +106,8 @@ class RailSimTest {
         }
         chests.add(new Cell(-7, 65, 0));
         w.putContainer(chests.getLast(), "minecraft:chest", Map.of("minecraft:white_stained_glass", 128));
+        List<Cell> out = new ArrayList<>(); // what comes out over a hopper falls into it
+        w.listen((c, was, now) -> { if (was.contains("rail[") && now.equals(AIR) && stop.cells().getOrDefault(c, AIR).contains("rail[")) out.add(c); });
         SimBuild b = new SimBuild(w, stop, BuildOptions.defaults(), chests);
         for (int i = 0; i < 3; i++) {
             b.add("b" + i, new Cell(-3, 65, 2 * i), Map.of("minecraft:iron_pickaxe", 1, "minecraft:iron_axe", 1, "minecraft:iron_shovel", 1, "minecraft:scaffolding", 40));
@@ -114,6 +116,7 @@ class RailSimTest {
         b.run(8000);
         assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
         assertEquals(never == null || never.isEmpty() ? List.of() : List.of(never), b.job.snapshot().get("bent_rails"));
+        assertEquals(List.of(), out, "each went in once");
     }
 
     @Test
