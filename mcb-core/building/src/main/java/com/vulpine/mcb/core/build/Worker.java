@@ -730,7 +730,7 @@ final class Worker implements Route {
         boolean more = work.pool().tasks().stream()
             .anyMatch(t -> !wayDown(t) && !crew.deferrals.deferred(t.cell(), tick) && !crew.guarded().contains(t.cell()));
         // a fall it survives comes before scaffolding; it is taken once nothing is left to do in here (ShutIn.stuck)
-        if (marooned && again && !shutIn.falls() && ScaffoldMoves.climbOut(crew, id, feet, body.inventory(), tick)) {
+        if (marooned && again && Pillars.down(crew, body, tick) == null && !shutIn.falls() && ScaffoldMoves.climbOut(crew, id, feet, body.inventory(), tick)) {
             return decide(tick, false);
         }
         List<BuildTask> open = open(work, tick);
@@ -1036,7 +1036,9 @@ final class Worker implements Route {
         op = StallWatch.WALK;
         begin(tick, "walk " + w.spot().stand().text() + " for " + w.covers().size());
         stats.state = "walking";
-        action = body.goTo(Goal.standOn(w.spot().stand()), crew.walkRules(tick).withPurpose(WalkPurpose.BUILD));
+        WalkRules rules = crew.walkRules(tick);
+        if (Pillars.climbed(crew, id, w.spot().stand()) != null) rules = Pillars.rules(crew, body.inventory(), rules);
+        action = body.goTo(Goal.standOn(w.spot().stand()), rules.withPurpose(WalkPurpose.BUILD));
         if (action.status().terminal()) settle(tick);
         return WorkerStats.Use.WALK;
     }
@@ -1193,6 +1195,8 @@ final class Worker implements Route {
                 arrived = body.pose();
                 reached = walk;
             }
+            ScaffoldPlans.Plan pillar = Pillars.climbed(crew, id, target);
+            if (pillar != null && (ok || !abandoned)) Pillars.settle(crew, pillar, ok, tick);
             if (!ok && abandoned) {
                 crew.claims().release(ClaimKey.stand(target), id);
             } else if (!ok) {

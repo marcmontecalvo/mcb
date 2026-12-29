@@ -31,8 +31,7 @@ import java.util.function.Predicate;
  * roof: run 20261207T102309873028Z). All of it must be
  * where a body can walk to: the shortest tower for a chimney stands on the roof ridge, and nobody gets up there
  * without the column. The cells go to {@link ScaffoldPlans} claimed
- * by the planner. Only scaffolding is climbed: a column of dirt needs the navigator's pillar steps, which stay
- * inside the navigator.
+ * by the planner. With no scaffolding to be had the body goes up on a pillar of plain blocks instead ({@link Pillars}).
  */
 final class Scaffolder {
     /** Bridge candidates tried per plan: each searches outward from the stance for scaffolding. */
@@ -90,6 +89,7 @@ final class Scaffolder {
             }
             if (crew.fallen.open(tick)) return false; // some of it lies about: picked up first
             if (!marooned && crew.scaffolding.reclaim(crew, cells.getFirst(), target.cell(), cells.size() - most(crew), tick)) return true;
+            if (Pillars.plan(crew, self, feet, target, inv, tick)) return true;
             lacks(crew, cells.size());
             if (crew.phase() != Phase.SITE) crew.openings.inReach(target.cell());
         }
@@ -116,6 +116,19 @@ final class Scaffolder {
         if (!tower.isEmpty()) return tower;
         List<Cell> floors = stands.stream().filter(c -> s.reach.world().standable(c)).toList();
         return floors.isEmpty() ? List.of() : s.wayOnto(s.ways.before(floors));
+    }
+
+    /**
+     * The pillar of plain blocks for {@code target}: a column a body with its feet in {@code feet} walks to the foot of,
+     * and does the task from the top of. Empty when there is none.
+     */
+    static List<Cell> solid(Crew crew, BuildTask target, Cell feet, long tick) {
+        Scaffolder s = new Scaffolder(crew, target, crew.reach(), crew.board.world(), feet, c -> true, tick);
+        TowerReach up = (foot, cells) -> s.open(cells) && s.ways.to(cells.getFirst(), List.of()) ? s.score(foot) : 0;
+        Choice best = s.towerChoice(Towers.towerCells(s.pos, s.world, s.facts, s.reserved, true, false, up, false));
+        if (best.score() < SOUND) best = better(best, s.towerChoice(Towers.farTowerCells(s.pos, s.world, s.facts, s.reserved, false, up)));
+        if (best.score() < SOUND) best = better(best, s.towerChoice(Towers.highTowerCells(s.pos, s.world, s.facts, s.reserved, false, up)));
+        return best.cells();
     }
 
     /** {@code n} blocks of scaffolding would do, and nobody can get hold of as many. */

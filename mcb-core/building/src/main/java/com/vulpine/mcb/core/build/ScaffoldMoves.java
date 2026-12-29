@@ -139,6 +139,11 @@ final class ScaffoldMoves {
         String item = p.item();
         int need = crew.scaffolding.missing(p, crew);
         int held = inv.count(item);
+        if (p.solid()) {
+            int spare = Pillars.total(Pillars.spare(crew, inv));
+            if (spare >= need) return null;
+            need = held + need - spare;
+        }
         if (held >= need) return null;
         SupplyLedger ledger = crew.ledger();
         Map<String, Integer> stored = ledger.stored();

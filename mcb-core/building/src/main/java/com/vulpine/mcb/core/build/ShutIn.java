@@ -283,6 +283,8 @@ final class ShutIn {
         Set<Cell> pocket = pocket(egress, feet);
         if (pocket == null) return null;
         if ((move instanceof Scout.Load || move instanceof Scout.Survey) && chestInside(feet)) return null;
+        BuildTask dig = Pillars.down(crew, body, tick);
+        if (dig != null) return new Edit(dig);
         Move out = drop(egress, feet, pocket, tick);
         if (out == null) out = look(egress, feet, pocket, tick);
         if (out != null) return out;

@@ -702,7 +702,7 @@ final class Crew {
         }
         // first: it drops the plans that are done, and the pool rests on what is left of them
         List<BuildTask> planned = scaffolding.tasks(this, tick);
-        Plan plan = rules.plan(Stock.of(stock), deferred, board.scaffolds().keySet());
+        Plan plan = rules.plan(obtainable(stock), deferred, board.scaffolds().keySet());
         plans++;
         Pool pool;
         if (phase == Phase.SITE) {
@@ -1058,6 +1058,10 @@ final class Crew {
         return out;
     }
 
+    private Stock obtainable(Map<String, Integer> stock) {
+        return Stock.of(stock, item -> reach().harvests(item, stock.keySet()));
+    }
+
     /** The plan with nothing set aside but the blocks that are out: for another block, or to let a body out. */
     Plan whole() {
         Map<String, Integer> stock = stock();
@@ -1065,7 +1069,7 @@ final class Crew {
             || wholeBreakOuts != breakOuts.version() || !wholeStock.equals(stock)) {
             Set<Cell> out = new HashSet<>(openings.held());
             out.addAll(breakOuts.held());
-            whole = wholeRules.plan(Stock.of(stock), out, board.scaffolds().keySet());
+            whole = wholeRules.plan(obtainable(stock), out, board.scaffolds().keySet());
             wholeVersion = board.version();
             wholeOpenings = openings.version();
             wholeBreakOuts = breakOuts.version();

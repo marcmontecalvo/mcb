@@ -129,6 +129,8 @@ final class Scout {
             Move footholds = crew.supplies.footholdTrip(body, feet, loadZone(crew, ranked, feet), false, tick);
             if (footholds != null) return footholds;
         }
+        Walk pillar = Pillars.climb(crew, self, feet);
+        if (pillar != null) return pillar;
         for (Zone z : ranked) {
             List<BuildTask> mine = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
