@@ -27,8 +27,8 @@ final class TeamTalk {
         var bots = world.bots();
         var mates = teams.get(team).stream().filter(mate -> !mate.equalsIgnoreCase(bot)).toList();
         world.teamNote(team, bot, text);
-        world.emit("team_said", Json.of("name", bot, "team", team, "text", text));
         mates.stream().filter(mate -> has(bots, mate)).forEach(heard::add);
+        world.emit("team_said", Json.of("name", bot, "team", team, "text", text, "heard", heard.deepCopy()));
         var people = mates.stream().filter(mate -> !has(bots, mate)).toList();
         boolean watched = teams.entrySet().stream().filter(side -> !side.getKey().equals(team))
                 .allMatch(side -> side.getValue().stream().allMatch(foe -> has(bots, foe)));

@@ -1,20 +1,16 @@
 """The companion host: one long-lived process per play instance that owns one bot.
 
-``Host`` implements ``companion_protocol.Host``; MCP, the control API, the talker and
-``/mcb`` are thin adapters over ``call``. Docs: COMPANION.md.
+``Host`` implements ``companion_protocol.Host``; MCP and the control API are thin
+adapters over ``call``. The mod does the rest: it takes the orders of players, of the
+bots' chat and of this host at one desk (mcb-core/orders), runs the jobs and keeps their
+records. Docs: COMPANION.md.
 
 Threads
-- The **worker** (``companion-worker``) owns the session: the bridge, the body, world
-  memory and places. About every ``idle_s`` it sends the jobs waiting for the mod,
-  reads the mod's snapshot of each job it sent, and tells the world memory the body is
-  there. Nothing here queues or cancels: the mod's ``JobQueue`` runs the jobs one
-  after another and ends them.
-- Callers (API, talker, ingress) only touch host state under ``_cond`` and the
-  session's thread-safe ``say``. Place reads/writes are posted to a mailbox the
-  worker serves between ticks.
-- Stop / ``when="now"``: ``now`` sends its job with ``replace`` (the mod ends the
-  body's job and queued jobs); a stop has the worker send ``job_stop`` and ``release``
-  and marks the records. The session itself is never torn down by a stop.
+- The **worker** (``companion-worker``) owns the session: the bridge and the body. About
+  every ``idle_s`` it polls the bridge and turns what the mod says into host events and
+  into this host's copy of the job records.
+- Callers (API, ingress) send their orders to the mod themselves (``order``) and
+  otherwise only touch host state under ``_cond``.
 - Death and respawn are the mod's (``CompanionKeeper``): the host reports the body's
   state, the mod's ``body_respawned`` and what it said, and opens a new session when
   the mod gives up (``companion_respawn_failed``) or the bridge is lost.
@@ -24,7 +20,6 @@ from __future__ import annotations
 
 import copy
 import logging
-import math
 import os
 import queue
 import re
@@ -35,55 +30,69 @@ import time
 from collections import deque
 from datetime import UTC, datetime
 
-from mclab import companion_intents, companion_jobs
-from mclab.companion_body import BodyDied
-from mclab.companion_intents import (
-    INTENTS,
-    JOB_INTENTS,
-    UNTRUSTED_INTENTS,
-    Actor,
-    authorized,
-    validate,
-)
-from mclab.companion_jobs import JobFailed
+from mclab.companion_intents import Actor
+from mclab.companion_orders import UNREACHABLE, order_line
 from mclab.companion_protocol import EVENT_TYPES, TERMINAL_STATES, HostError
-from mclab.companion_status import STALL_SECONDS
 
 log = logging.getLogger(__name__)
 
 IDLE_S = 0.25
 EVENT_LIMIT = 1000
-JOB_LIMIT = 500  # finished jobs kept for job_status / idempotency keys
+JOB_LIMIT = 500  # finished jobs whose copy is kept for wait_job
 MAILBOX_TIMEOUT_S = 5.0
 MAX_WAIT_S = 60.0
-PROGRESS_EVENT_S = 1.0  # job_progress events at most this often (a stage change always)
 RETRY_S = (1.0, 30.0)  # session (re)start backoff, doubling
-# standing still is the job (follow), or the night
-QUIET_STAGES = {"waiting", "lost sight", "sleeping"}
-# the mod's guard events
-GUARD_EVENTS = (
-    "defense",
-    "defense_step",
-    "defense_end",
-    "sleep",
-    "sleep_end",
-    "chore",
-    "chore_end",
+# the mod's guard events, passed on as they are
+GUARD_EVENTS = frozenset(
+    {
+        "defense",
+        "defense_step",
+        "defense_end",
+        "sleep",
+        "sleep_end",
+        "chore",
+        "chore_end",
+    }
 )
-ORDER_EVENT = "tactic"  # the order a bot now holds, whoever gave or ended it
+# what else of the mod's events the host passes on in its own words
+RELAYED = GUARD_EVENTS | {
+    "order",  # a job's record: queued, started, further, finished
+    "job_step",
+    "tactic",  # the order for the fight a bot now holds, whoever gave or ended it
+    "bot_said",
+    "team_said",
+    "log_level_set",
+}
+# a job's record on the wire leaves out what is null
+JOB_FIELDS = (
+    "id",
+    "intent",
+    "args",
+    "actor",
+    "key",
+    "state",
+    "created_at",
+    "started_at",
+    "finished_at",
+    "progress",
+    "result",
+    "error",
+)
+PROGRESS_FIELDS = ("stage", "done", "total", "detail")
 # body states the mod brings the body back from (CompanionKeeper's GONE)
 GONE_STATES = frozenset({"dead", "disconnected_or_dead", "spawn_timeout"})
 BOT_NAME = re.compile(r"[A-Za-z0-9_]{3,16}")
 DEFAULT_BOT = {"name": "MCBot"}
+OPERATOR = Actor("api")
 
 
-def _new_id() -> str:
-    return "j-" + secrets.token_hex(4)
-
-
-def _spent(spec, snapshot: dict) -> dict | None:
-    """What a job cut short had done by then, for the kinds that count it."""
-    return spec.spent(snapshot.get("state") or {}) if spec.spent is not None else None
+def _whole(job: dict) -> dict:
+    """The record with every field, those that are null too."""
+    out = {key: job.get(key) for key in JOB_FIELDS}
+    out["args"] = out["args"] or {}
+    progress = out["progress"] or {}
+    out["progress"] = {key: progress.get(key) for key in PROGRESS_FIELDS}
+    return out
 
 
 class Host:
@@ -92,6 +101,7 @@ class Host:
         session_factory,
         *,
         bot,
+        order=None,
         clock=time.time,
         idle_s: float = IDLE_S,
         event_limit: int = EVENT_LIMIT,
@@ -99,98 +109,34 @@ class Host:
         mailbox_timeout: float = MAILBOX_TIMEOUT_S,
         retry_s: tuple[float, float] = RETRY_S,
     ):
+        """``order``: the line to the mod's desk (``companion_orders.order_line``)."""
         self._factory = session_factory
+        self._order = order or order_line()
         self.bot = dict(bot) if isinstance(bot, dict) else {"name": str(bot)}
         self.clock = clock
         self.idle_s, self.job_limit = idle_s, job_limit
         self.mailbox_timeout, self.retry_s = mailbox_timeout, retry_s
         self._cond = threading.Condition(threading.RLock())
+        # the mod's job records as last told, the oldest first
         self._jobs: dict[str, dict] = {}
-        self._keys: dict[str, str] = {}
-        # jobs not yet sent to the mod (no session, or the body not ready), oldest first
-        self._unsent: list[str] = []
-        # jobs the mod has: host id -> (the mod's job id, its spec); one start each
-        self._sent: dict[str, tuple[str, object]] = {}
-        # host id -> the mod's id of every job on record, over or not
-        self._java_ids: dict[str, str] = {}
         self._keep_body_job = False  # what the mod does with the body goes on later
-        self._told: dict[str, dict] = {}  # host id -> the progress last told
-        self._active: str | None = None  # the job shown as running (until finished)
         self._events: deque[dict] = deque(maxlen=event_limit)
         self._seq = 0
         self._listeners: list = []
-        self._progress_at: dict[str, tuple[float, float]] = {}  # id -> (update, event)
-        self._snapshot: dict = {}
-        self._snap_at = -math.inf
-        self._moved_at = clock()
         self._session_state, self._session_detail = "starting", None
-        self._last_failure: str | None = None
         self._mailbox: queue.Queue = queue.Queue()
         self._wake = threading.Event()
         self._stopping = threading.Event()
-        self._ready = threading.Event()
         self._dead = False  # the body is gone and the mod is bringing it back
-        # the guard runs in the mod; its events are relayed from the bridge
-        self._defending: str | None = None  # the reason, while the guard defends
-        self._sleeping = False  # in bed, or on the way there
-        self._chore = None  # what it does unasked while it has no job
-        self._defense_resting: float = 0.0
-        # the mod events relayed from the bridge (guard, job steps): per stream, the
-        # bridge read and the newest sequence relayed from it
-        self._cursors: dict[str, tuple[object, int]] = {}
-        # the last order the body confirmed, and the clock() it lapses at (None: never)
-        self._tactic: tuple[dict, float | None] = (
-            {"mode": "auto", "active": True},
-            None,
-        )
-        self._team_say_fn = None
-        self._team_status_fn = None
+        # the bridge read and the newest of its events passed on
+        self._cursor: tuple[object, int] = (None, -1)
+        self._tactic: dict | None = None  # the order for the fight last told
         self._session = None
         self._thread: threading.Thread | None = None
 
-    def attach_team(self, *, team_say=None, team_status=None) -> None:
-        """Bind the fleet's team_say / team_status callbacks."""
-        with self._cond:
-            self._team_say_fn = team_say
-            self._team_status_fn = team_status
-
-    def tactic(self) -> dict:
-        """The order the body last said this bot holds, auto once it has lapsed."""
-        with self._cond:
-            snap, lapses = self._tactic
-            if lapses is not None and self.clock() >= lapses:
-                return {"mode": "auto", "active": True}
-            return dict(snap)
-
-    def give_tactic(self, args: dict, issued_by: str | None) -> dict:
-        """Give the order through the body (the team book holds it) and say so."""
-        snap = self._on_worker(lambda s: s.give_directive(**args, issued_by=issued_by))
-        self._holds(snap, always=True)
-        return snap
-
-    def _holds(self, snap: dict, *, always: bool = False) -> None:
-        """The body holds this order now. Said when it is news: the body also tells of
-        the order a caller here has just given."""
-
-        def terms(order):
-            return {k: v for k, v in order.items() if k != "remaining_s"}
-
-        remaining = snap.get("remaining_s")
-        with self._cond:
-            news = always or terms(snap) != terms(self._tactic[0])
-            self._tactic = (
-                snap,
-                None if remaining is None else self.clock() + remaining,
-            )
-            if news:
-                self._emit_locked("tactic", dict(snap))
-
-    def say_raw(self, text: str, to: str | None = None) -> None:
-        """Speak in Minecraft without emitting a public chat_out mirror event."""
-        session = self._session
-        if session is None:
-            raise HostError("The bot is not in the world right now")
-        session.say(text, to)
+    @property
+    def name(self) -> str:
+        return str(self.bot.get("name") or DEFAULT_BOT["name"])
 
     # --- lifecycle --------------------------------------------------------------------
     def start(self) -> None:
@@ -200,7 +146,7 @@ class Host:
         self._thread.start()
 
     def wait_ready(self, timeout: float) -> bool:
-        """True once a session is up (tests and main use it; jobs simply queue)."""
+        """True once a session is up (tests and main use it; jobs wait in the mod)."""
         deadline = time.monotonic() + timeout
         while time.monotonic() < deadline:
             with self._cond:
@@ -210,21 +156,17 @@ class Host:
         return False
 
     def shutdown(self, timeout: float = 30.0, *, keep_builds: bool = False) -> None:
-        """Cancel the job and the queue, stop the worker; it halts the body and
-        despawns it (a logout that saves) before closing memory and the bridge.
-        ``keep_builds``: a build under way is not ended in the mod, only here. The mod
-        sets it aside as the body leaves and goes on with it when the bot is back."""
+        """End what the bot does and stop the worker, which takes the body out (a
+        logout that saves) before it closes the bridge. ``keep_builds``: a build under
+        way is not ended. The mod sets it aside as the body leaves and goes on with it
+        when the bot is back."""
         with self._cond:
             self._keep_body_job = keep_builds and any(
-                spec.lasts and self._jobs[job_id]["state"] == "running"
-                for job_id, (_, spec) in self._sent.items()
+                job["intent"] == "build" and job["state"] == "running"
+                for job in self._jobs.values()
             )
         self._stopping.set()
         with self._cond:
-            why = "the host is stopping"
-            if self._keep_body_job:
-                why += "; the build goes on when the bot is back"
-            self._cancel_all_locked(why)
             self._cond.notify_all()
         self._wake.set()
         if self._thread is not None:
@@ -232,54 +174,56 @@ class Host:
 
     # --- the protocol --------------------------------------------------------------
     def call(self, intent, args, actor, *, key=None) -> dict:
+        """Any order, carried out by the mod. Its answer, or why there is none."""
+        if not isinstance(actor, Actor):
+            return {"ok": False, "error": "actor must be an Actor"}
         try:
-            if not isinstance(actor, Actor):
-                raise ValueError("actor must be an Actor")
-            if intent not in INTENTS:
-                validate(intent, args)  # raises the readable "Unknown intent"
-            if intent not in UNTRUSTED_INTENTS and not authorized(actor):
-                who = actor.name or actor.source
-                return {
-                    "ok": False,
-                    "error": f"Not allowed: {who} may not use {intent}; "
-                    "ask the bot's owner",
-                }
-            boss = False
-            if intent == "attack" and actor.source == "api" and "boss" in (args or {}):
-                # operator-only (O7): a planned boss fight is ordered by the lab's
-                # own API, never by the public attack schema, an MCP tool or chat
-                args = dict(args)
-                boss = args.pop("boss")
-                if type(boss) is not bool:
-                    raise ValueError("boss must be true or false")
-            clean = validate(intent, args)
-            if boss:
-                clean["boss"] = True
-            if intent == "attack" and "player" in clean["target"]:
-                self._check_player_target(clean["target"]["player"], actor)
-            if key is not None and (
-                not isinstance(key, str) or not 1 <= len(key) <= 128
-            ):
-                raise ValueError("key must be a string of 1 to 128 characters")
-            return {"ok": True, "result": self._dispatch(intent, clean, actor, key)}
-        except (ValueError, LookupError, HostError) as error:
-            return {"ok": False, "error": str(error).strip("'\"")}
+            reply = self._order(self.name, intent, args, actor, key)
         except Exception as error:  # noqa: BLE001 - never raise for a bad request
             log.exception("call %s failed", intent)
             return {"ok": False, "error": f"Internal error: {error}"}
+        if intent == "status":
+            if reply.get("error") == UNREACHABLE:
+                reply = {"ok": True, "result": {"bot": self.name}}  # what is known here
+            if reply.get("ok"):
+                reply["result"] = self._with_session(reply["result"])
+        elif reply.get("ok") and isinstance(reply["result"].get("job"), dict):
+            self._take(reply["result"]["job"], overwrite=False)
+        return reply
 
-    def _check_player_target(self, name: str, actor: Actor) -> None:
-        """Hitting a player is stricter than commanding the bot: the bot is never its
-        own target, and only the operator or someone the config names may order it.
-        The owner may name themselves: the target is whoever is named."""
-        if str(self.bot.get("name") or "").lower() == name.lower():
-            raise ValueError("The bot cannot attack itself")
-        if not companion_intents.may_attack_players(actor):
-            who = actor.name or actor.source
-            raise HostError(
-                f"Not allowed: {who} may not attack a player; only the bot's owner "
-                "or an allowlisted player may"
-            )
+    def status(self) -> dict:
+        return self.call("status", {}, OPERATOR)["result"]
+
+    def brief(self) -> dict:
+        """The session's state and the running job, without asking the mod."""
+        with self._cond:
+            running = [j for j in self._jobs.values() if j["state"] == "running"]
+            return {
+                "session": self._session_state,
+                "job": copy.deepcopy(running[-1]) if running else None,
+            }
+
+    def _with_session(self, value: dict) -> dict:
+        """The mod's status with this host's part: how its session is. A session that
+        is not up says more than a body that is not there."""
+        with self._cond:
+            state, detail = self._session_state, self._session_detail
+        said = {
+            "starting": "Starting up: spawning the bot.",
+            "died": "I died; coming back.",
+            "lost": f"Lost the body ({detail}); reconnecting.",
+            "stopped": "Not running.",
+        }.get(state)
+        value = {
+            **value,
+            "bot_id": self.bot.get("id"),
+            "session": state,
+            "session_detail": detail,
+        }
+        if said is not None:
+            value["explanation"] = said
+        value.setdefault("explanation", "The game server does not answer.")
+        return value
 
     def knows(self, job_id: str) -> bool:
         """Whether this host has (or had) the job: a fleet routes by it."""
@@ -287,16 +231,57 @@ class Host:
             return job_id in self._jobs
 
     def wait_job(self, job_id: str, timeout: float) -> dict | None:
+        """The job once it is over, or as it is when ``timeout`` (s) ends. The mod is
+        asked before and after: its word counts, also when an event went missing."""
+
+        def over():
+            return self._stopping.is_set() or (
+                self._jobs.get(job_id, {}).get("state") in TERMINAL_STATES
+            )
+
         with self._cond:
             if job_id not in self._jobs:
                 return None
-            self._cond.wait_for(
-                lambda: job_id not in self._jobs
-                or self._jobs[job_id]["state"] in TERMINAL_STATES,
-                timeout=max(0.0, float(timeout)),
-            )
+            done = over()
+        if not done:
+            self._refresh(job_id)
+            with self._cond:
+                done = self._cond.wait_for(over, timeout=max(0.0, float(timeout)))
+            if not done and timeout > 0:
+                self._refresh(job_id)
+        with self._cond:
             job = self._jobs.get(job_id)
             return copy.deepcopy(job) if job is not None else None
+
+    def _refresh(self, job_id: str) -> None:
+        reply = self._order(self.name, "job_status", {"job_id": job_id}, OPERATOR)
+        if reply.get("ok"):
+            self._take(reply["result"]["job"])
+        elif str(reply.get("error")).startswith("No job"):  # the server restarted
+            with self._cond:
+                job = self._jobs.get(job_id)
+                if job is not None and job["state"] not in TERMINAL_STATES:
+                    job.update(
+                        state="failed",
+                        finished_at=self.clock(),
+                        error="lost: the game server restarted",
+                    )
+                    self._emit_locked("job_finished", copy.deepcopy(job))
+
+    def _take(self, job: dict, *, overwrite: bool = True) -> dict:
+        """Keep the mod's record of a job; without ``overwrite`` only one not yet kept
+        (the events may have brought a later one already)."""
+        job = _whole(job)
+        with self._cond:
+            if overwrite or job["id"] not in self._jobs:
+                self._jobs[job["id"]] = job
+                over = [
+                    i for i, j in self._jobs.items() if j["state"] in TERMINAL_STATES
+                ]
+                for old in over[: max(0, len(self._jobs) - self.job_limit)]:
+                    del self._jobs[old]
+                self._cond.notify_all()
+        return job
 
     def subscribe(self, callback):
         """Register ``callback(event)`` for every emitted event; returns unsubscribe."""
@@ -358,219 +343,10 @@ class Host:
             raise ValueError(f"Unknown event type {type!r}")
         self._emit(type, dict(data))
 
-    def status(self) -> dict:
-        with self._cond:
-            job = self._jobs.get(self._active) if self._active else None
-            value = {
-                "bot": self.bot.get("name"),
-                "bot_id": self.bot.get("id"),
-                "session": self._session_state,
-                "session_detail": self._session_detail,
-                **copy.deepcopy(self._snapshot),
-                "job": copy.deepcopy(job),
-                "queue": [
-                    self._brief(j)
-                    for j in self._jobs.values()
-                    if j["state"] == "queued"
-                ],
-                "last_failure": self._last_failure,
-                "defense": {
-                    "active": self._defending,
-                    "resting": self._defense_resting,
-                },
-                "sleeping": self._sleeping,
-                "tactic": self.tactic(),
-            }
-            value["explanation"] = self._explain(value, job)
-        return value
-
-    # --- requests ------------------------------------------------------------------
-    def _dispatch(self, intent, args, actor, key):
-        if intent == "status":
-            return self.status()
-        if intent == "say":
-            return self._say(args["text"], args["to"])
-        if intent == "team_say":
-            if self._team_say_fn is not None:
-                return self._team_say_fn(args["text"])
-            return self._say(args["text"], None)
-        if intent == "team_status":
-            if self._team_status_fn is not None:
-                return self._team_status_fn()
-            return {
-                "team": None,
-                "arena": None,
-                "mode": None,
-                "members": [],
-                "plan": None,
-                "bot_states": {},
-                "recent_messages": [],
-            }
-        if intent == "tactic":
-            if not args:
-                return {"tactic": self.tactic()}
-            return {"tactic": self.give_tactic(args, actor.name or actor.source)}
-        if intent == "list_places":
-            return {"places": self._on_worker(lambda s: s.list_places())}
-        if intent == "remember_place":
-            return {
-                "place": self._on_worker(
-                    lambda s: s.remember_place(args["name"], args["pos"])
-                )
-            }
-        if intent == "job_status":
-            with self._cond:
-                job = self._jobs.get(args["job_id"])
-                if job is None:
-                    raise HostError(f"No job {args['job_id']}")
-                return {"job": copy.deepcopy(job)}
-        if intent == "stop":
-            return self._stop()
-        if intent == "defense":
-            return {"defense": self._on_worker(lambda s: s.defense_settings(args))}
-        if intent == "log_level":
-            return self._on_worker(lambda s: s.set_log_level(args.get("level")))
-        if intent in JOB_INTENTS:
-            return {"job": self._submit(intent, args, actor, key)}
-        raise HostError(
-            f"{intent} is not served"
-        )  # pragma: no cover - INTENTS cover all
-
-    def _say(self, text, to):
-        session = self._session
-        if session is None:
-            raise HostError("The bot is not in the world right now")
-        session.say(text, to)
-        self._emit("chat_out", {"text": text, "to": to})
-        return {"said": text, "to": to}
-
-    def _submit(self, intent, args, actor, key) -> dict:
-        with self._cond:
-            if key is not None and key in self._keys:
-                return copy.deepcopy(self._jobs[self._keys[key]])
-            replaces = args.get("when", "now") == "now"
-            job = self._new_job_locked(intent, args, actor, key, replaces=replaces)
-            self._unsent.append(job["id"])
-        self._wake.set()
-        return copy.deepcopy(job)
-
-    def _new_job_locked(self, intent, args, actor, key, *, replaces=False) -> dict:
-        """A new queued record. ``replaces``: the mod ends the body's own job when this
-        one starts, so the records before it are cancelled now."""
-        job_id = _new_id()
-        while job_id in self._jobs:
-            job_id = _new_id()
-        if replaces:
-            self._cancel_all_locked(f"replaced by {job_id}")
-        job = {
-            "id": job_id,
-            "intent": intent,
-            "args": args,
-            "actor": actor.to_dict(),
-            "key": key,
-            "state": "queued",
-            "created_at": self.clock(),
-            "started_at": None,
-            "finished_at": None,
-            "progress": {
-                "stage": None,
-                "done": None,
-                "total": None,
-                "detail": None,
-            },
-            "result": None,
-            "error": None,
-        }
-        self._jobs[job_id] = job
-        if key is not None:
-            self._keys[key] = job_id
-        self._emit_locked("job_queued", copy.deepcopy(job))
-        self._prune_locked()
-        return job
-
-    def _stop(self) -> dict:
-        """End the running job and drop the queued ones: the body stands still (the mod
-        ends its jobs, walk and action) and every record is cancelled. A body that
-        cannot be told to stop leaves the records as they are, and says so."""
-        with self._cond:
-            targets = self._open_locked()
-            defending = (
-                self._defending is not None or self._sleeping or self._chore is not None
-            )
-            # told now: once the mod ends its jobs, the worker may record them first
-            running = self._active if self._active in targets else None
-            cancelled = [i for i in targets if i != running]
-        if targets:
-            try:
-                done = self._on_worker(
-                    lambda session: self._halt_jobs(session, targets)
-                )
-            except HostError:
-                raise
-            except Exception as error:  # noqa: BLE001 - nothing was stopped
-                raise HostError(f"Could not stop: {error}") from error
-            with self._cond:
-                self._cancel_all_locked("stopped", only=targets, results=done)
-        if defending:
-            # "stop" in a fight means stand still: the mod's guard rests a while. In
-            # bed it means get up, for the rest of the night.
-            # A stop of a job alone sends nothing.
-            try:
-                resting = self._on_worker(self._stop_guard)
-                with self._cond:
-                    self._defense_resting = resting
-            except Exception as error:  # noqa: BLE001 - the job's stop stands
-                log.warning("could not stop the guard: %s", error)
-        return {"stopped": running, "cancelled": cancelled}
-
-    def _stop_guard(self, session) -> float:
-        defense = session.stop_defense()
-        self._relay_guard(session)
-        if isinstance(defense, dict) and "resting_ticks" in defense:
-            ticks = defense["resting_ticks"] or 0
-            return round(max(0.0, float(ticks)) / 20.0, 1)
-        return float(getattr(session, "defense_resting", 0.0) or 0.0)
-
-    def _open_locked(self) -> list[str]:
-        """The jobs not yet ended, oldest first."""
-        return [i for i, j in self._jobs.items() if j["state"] not in TERMINAL_STATES]
-
-    def _halt_jobs(self, session, job_ids) -> dict[str, dict | None]:
-        """Stop the body, then read what each of these jobs had done by then. The stop
-        stands even when that cannot be read."""
-        session.halt()
-        session.restore_log_level()
-        with self._cond:
-            sent = {i: self._sent[i] for i in job_ids if i in self._sent}
-        done = {}
-        for job_id, (java_id, spec) in sent.items():
-            try:
-                done[job_id] = _spent(spec, session.job_snapshot(java_id))
-            except Exception as error:  # noqa: BLE001 - the stop itself went through
-                log.warning("could not read what job %s had done: %s", job_id, error)
-        return done
-
-    def _cancel_all_locked(self, reason: str, only=None, results=None):
-        """Cancel the jobs not yet ended (of ``only``, if given), each with what it had
-        done (``results``, by job id). Returns (the running job's id or None, the ids of
-        the others). The mod is told separately (a stop) or by the job that replaces
-        them (``replace``)."""
-        running, cancelled = None, []
-        for job_id in self._open_locked():
-            if only is not None and job_id not in only:
-                continue
-            if job_id == self._active:
-                running = job_id
-            else:
-                cancelled.append(job_id)
-            result = (results or {}).get(job_id)
-            self._finish_locked(
-                self._jobs[job_id], "cancelled", result=result, error=reason
-            )
-        return running, cancelled
-
+    # --- the worker's mailbox ---------------------------------------------------------
     def _on_worker(self, fn):
-        """Run ``fn(session)`` on the worker thread (SQLite thread affinity)."""
+        """Run ``fn(session)`` on the worker thread (the bridge has
+        thread affinity)."""
         if threading.current_thread() is self._thread:
             return fn(self._require_session())
         box = {"done": threading.Event()}
@@ -608,7 +384,7 @@ class Host:
             finally:
                 box["done"].set()
 
-    # --- events and job records -----------------------------------------------------
+    # --- events -----------------------------------------------------------------------
     def _emit(self, kind: str, data: dict) -> None:
         with self._cond:
             self._emit_locked(kind, data)
@@ -632,233 +408,100 @@ class Host:
             except Exception:  # noqa: BLE001 - a subscriber never breaks the host
                 log.exception("event listener failed for %s", kind)
 
-    def _finish_locked(self, job, state, *, result=None, error=None) -> None:
-        if job["state"] in TERMINAL_STATES:
-            return  # a stop and the worker's own reading of the mod can meet here
-        job.update(state=state, finished_at=self.clock(), result=result, error=error)
-        if state == "failed":
-            self._last_failure = f"{job['intent']}: {error}"
-        if self._active == job["id"]:
-            self._active = None
-        if job["id"] in self._unsent:
-            self._unsent.remove(job["id"])
-        self._sent.pop(job["id"], None)
-        self._told.pop(job["id"], None)
-        self._progress_at.pop(job["id"], None)
-        self._emit_locked("job_finished", copy.deepcopy(job))
-
-    def _prune_locked(self) -> None:
-        excess = len(self._jobs) - self.job_limit
-        for job_id in [
-            i for i, j in self._jobs.items() if j["state"] in TERMINAL_STATES
-        ][: max(0, excess)]:
-            key = self._jobs.pop(job_id)["key"]
-            self._java_ids.pop(job_id, None)
-            if key is not None and self._keys.get(key) == job_id:
-                del self._keys[key]
-
-    def _progress(
-        self, job_id, stage=None, done=None, total=None, detail=None, step=None
-    ):
-        """A running job's progress (throttled job_progress events), or with ``step``
-        one body step's outcome (a job_step event each, never throttled)."""
-        now = self.clock()
-        with self._cond:
-            job = self._jobs.get(job_id)
-            if job is None or job["state"] != "running":
-                return
-            if step is not None:
-                self._emit_locked(
-                    "job_step", {"id": job_id, "intent": job["intent"], "step": step}
-                )
-                if (stage, done, total, detail) == (None, None, None, None):
-                    return
-            progress = job["progress"]
-            new_stage = stage is not None and stage != progress["stage"]
-            for name, value in (
-                ("stage", stage),
-                ("done", done),
-                ("total", total),
-                ("detail", detail),
-            ):
-                if value is not None:
-                    progress[name] = value
-            _, emitted = self._progress_at.get(job_id, (now, -math.inf))
-            announce = new_stage or now - emitted >= PROGRESS_EVENT_S
-            self._progress_at[job_id] = (now, now if announce else emitted)
-            if announce:
-                self._emit_locked(
-                    "job_progress",
-                    {
-                        "id": job_id,
-                        "intent": job["intent"],
-                        "actor": copy.deepcopy(job["actor"]),
-                        "progress": dict(progress),
-                    },
-                )
-            record = copy.deepcopy(job) if announce else None
-        if record is not None:
-            self._record_progress(record)
-
-    def _record_progress(self, job) -> None:
-        session = self._session
-        if session is None:
-            return
-        try:
-            session.record_progress(job)
-        except Exception as error:  # noqa: BLE001 - progress.json is a convenience
-            log.warning("progress.json not written: %s", error)
-
-    @staticmethod
-    def _brief(job) -> dict:
-        return {
-            "id": job["id"],
-            "intent": job["intent"],
-            "args": copy.deepcopy(job["args"]),
-        }
-
-    def _explain(self, value, job) -> str:
-        state = value["session"]
-        if state == "starting":
-            return "Starting up: spawning the bot."
-        if state == "died":
-            return "I died; coming back."
-        if state == "lost":
-            return f"Lost the body ({value['session_detail']}); reconnecting."
-        if state == "stopped":
-            return "Not running."
-        if self._defending is not None:
-            paused = f" ({job['intent']} paused)" if job is not None else ""
-            return f"Defending: {self._defending}{paused}."
-        if self._sleeping:
-            paused = f" ({job['intent']} paused)" if job is not None else ""
-            return f"Sleeping in a bed until morning{paused}."
-        if self._chore is not None:
-            return f"Looking after the farm: {self._chore}."
-        failure = (
-            f" Last failure: {value['last_failure']}." if value["last_failure"] else ""
-        )
-        if job is None:
-            where = value.get("position")
-            text = "Idle" + (
-                f" at {' '.join(str(math.floor(v)) for v in where)}" if where else ""
-            )
-            queued = f"; {len(value['queue'])} queued" if value["queue"] else ""
-            return f"{text}{queued}.{failure}"
-        progress = job["progress"]
-        stage = progress["stage"] or "starting"
-        counts = ""
-        if progress["total"]:
-            counts = f" {progress['done'] or 0:g}/{progress['total']:g}"
-        updated = self._progress_at.get(job["id"], (job["started_at"] or 0, 0))[0]
-        age = self.clock() - max(updated, self._moved_at)
-        if age > STALL_SECONDS and stage not in QUIET_STAGES:
-            return (
-                f"Stalled on {job['intent']} ({stage}{counts}), no progress for "
-                f"{age:.0f}s;{failure or ' no failure reported.'}"
-            )
-        detail = f" ({progress['detail']})" if progress["detail"] else ""
-        return f"Running {job['intent']}: {stage}{counts}{detail}."
-
-    def _publish(self, snapshot: dict) -> None:
-        session = self._session
-        resting = (
-            float(getattr(session, "defense_resting", 0.0) or 0.0)
-            if session is not None
-            else 0.0
-        )
-        with self._cond:
-            if snapshot.get("position") != self._snapshot.get("position"):
-                self._moved_at = self.clock()
-            self._snapshot = snapshot
-            self._defense_resting = resting
-            self._snap_at = time.monotonic()
-
     def _session_event(self, state: str, detail: str | None = None) -> None:
         with self._cond:
             self._session_state, self._session_detail = state, detail
             self._emit_locked("session", {"state": state, "detail": detail})
 
-    # --- the worker -------------------------------------------------------------------
-    def _fresh(self, session, stream: str, kinds) -> list[dict]:
-        """The bridge's events of ``kinds`` not yet taken for ``stream``, oldest first.
-        The cursor is the events' own ``sequence``: the bridge trims old events, so an
-        index would slip. A new bridge starts the cursor over."""
-        bridge = getattr(session, "bridge", None)
-        if bridge is None:
-            return []
-        read, seq = self._cursors.get(stream, (None, -1))
+    # --- what the mod says ------------------------------------------------------------
+    def _fresh(self, session) -> list[dict]:
+        """The bridge's events not yet passed on, oldest first. The cursor is the
+        events' own ``sequence``: the bridge trims old events, so an index would slip. A
+        new bridge starts it over."""
+        bridge = session.bridge
+        read, seq = self._cursor
         if bridge is not read:
             seq = -1
         fresh = sorted(
             (
                 event
                 for event in list(bridge.events)
-                if event.get("type") in kinds and event.get("sequence", -1) > seq
+                if event.get("type") in RELAYED and event.get("sequence", -1) > seq
             ),
             key=lambda e: e["sequence"],
         )
         if fresh:
             seq = fresh[-1]["sequence"]
-        self._cursors[stream] = (bridge, seq)
+        self._cursor = (bridge, seq)
         return fresh
 
-    def _relay_guard(self, session) -> None:
-        """Re-emit the mod's guard events (``defense``, ``defense_step``,
-        ``defense_end``) as host events, tagged with the running job."""
-        for event in self._fresh(session, "guard", GUARD_EVENTS):
-            self._relay_one(event["type"], dict(event.get("data") or {}))
-        for event in self._fresh(session, "order", (ORDER_EVENT,)):
-            self._holds(dict(event.get("data") or {}))
+    def _relay(self, session) -> None:
+        for event in self._fresh(session):
+            kind, data = event["type"], dict(event.get("data") or {})
+            if kind in GUARD_EVENTS:
+                self._emit(kind, {**data, "job": self._running()})
+            elif kind == "order":
+                if self._mine(data.get("bot")):
+                    self._relay_job(session, data["type"], data["job"])
+            elif kind == "job_step":
+                self._relay_step(data)
+            elif kind == "tactic":
+                self._relay_tactic(data)
+            elif kind == "log_level_set":
+                session.log_level_is(data["level"])
+            elif self._mine(data.get("name")):
+                said = {"text": data["text"], "to": data.get("to")}
+                if kind == "team_said":
+                    said |= {"channel": "team", "team": data["team"]}
+                    said["heard"] = list(data.get("heard") or ())
+                self._emit("chat_out", said)
 
-    def _job_steps(self, session) -> dict[str, list]:
-        """The mod's new ``job_step`` events (a Java job's body steps, an attack's
-        fights), by the mod id of their job. Job events are shared: the bridge holds
-        every body's, and only the jobs this host sent are its own."""
-        steps: dict[str, list] = {}
-        for event in self._fresh(session, "steps", ("job_step",)):
-            data = event.get("data") or {}
-            if data.get("step") is not None:
-                steps.setdefault(data.get("job_id"), []).append(data["step"])
-        return steps
+    def _mine(self, name) -> bool:
+        return str(name).lower() == self.name.lower()
 
-    def _relay_one(self, kind: str, data: dict) -> None:
+    def _running(self) -> str | None:
+        job = self.brief()["job"]
+        return job["id"] if job else None
+
+    def _relay_job(self, session, kind: str, job: dict) -> None:
+        """A job's record changed. Its progress comes as ``{id, intent, args, actor,
+        progress}``; everything else is the whole record."""
+        if kind == "job_progress":
+            told = _whole(job)
+            with self._cond:
+                kept = self._jobs.get(job["id"])
+                if kept is not None:
+                    kept["progress"] = told["progress"]
+                    job = copy.deepcopy(kept)
+                fields = ("id", "intent", "actor", "progress")
+                self._emit_locked(kind, {k: copy.deepcopy(told[k]) for k in fields})
+        else:
+            job = self._take(job)
+            self._emit(kind, copy.deepcopy(job))
+        if kind != "job_queued" and job.get("state") is not None:
+            try:
+                session.record_progress(job)
+            except Exception as error:  # noqa: BLE001 - progress.json is a convenience
+                log.warning("progress.json not written: %s", error)
+
+    def _relay_step(self, data: dict) -> None:
+        """One step of a job's body work. Job events are shared: the bridge holds every
+        body's, and only the jobs of this bot are its own."""
         with self._cond:
-            job_id = self._active
-            self._emit_locked(kind, {**data, "job": job_id})
-            if kind == "defense":
-                self._defending = data.get("reason") or "a threat"
-            elif kind == "defense_end":
-                self._defending = None
-                self._told.pop(job_id, None)  # the job's own stage shows again
-            elif kind == "sleep":
-                self._sleeping = True
-            elif kind == "sleep_end":
-                self._sleeping = False
-                self._told.pop(job_id, None)
-            elif kind == "chore":
-                self._chore = str(data.get("title") or data.get("device"))
-            elif kind == "chore_end":
-                self._chore = None
-        if kind == "chore_end" and data.get("outcome"):
-            self._announce(f"{data.get('title')}: {data['outcome']}")
-        if kind == "sleep":
-            self._announce("going to bed")
-            if job_id is not None:
-                self._progress(job_id, stage="sleeping", detail="in a bed")
-        if kind == "defense":
-            reason = data.get("reason")
-            if reason:
-                self._announce(reason)
-                if job_id is not None:
-                    self._progress(job_id, stage="defending", detail=reason)
+            job = self._jobs.get(data.get("job_id"))
+            if job is None or data.get("step") is None:
+                return
+            step = {"id": job["id"], "intent": job["intent"], "step": data["step"]}
+            self._emit_locked("job_step", step)
 
-    def _announce(self, reason: str) -> None:
-        try:
-            self._say(reason[:1].upper() + reason[1:] + ".", None)
-        except Exception as error:  # noqa: BLE001 - chat is not essential
-            log.warning("could not say: %s", error)
+    def _relay_tactic(self, data: dict) -> None:
+        """Said when it is news: the body tells of an order again when it is renewed."""
+        terms = {k: v for k, v in data.items() if k != "remaining_s"}
+        if terms != self._tactic:
+            self._tactic = terms
+            self._emit("tactic", data)
 
+    # --- the worker -------------------------------------------------------------------
     def _work(self) -> None:
         retry = self.retry_s[0]
         while not self._stopping.is_set():
@@ -875,7 +518,7 @@ class Host:
             except Exception:  # noqa: BLE001 - the worker never dies
                 log.exception("companion worker")
                 self._pause(self.idle_s)
-        self._close_session(despawn=True)
+        self._close_session()
 
     def _pause(self, seconds: float) -> None:
         self._service_mailbox()
@@ -897,22 +540,25 @@ class Host:
             return False
         with self._cond:
             self._session = session
-            self._defending = None  # a new body starts with no fight
-            self._sleeping = False
-            self._chore = None
-            self._defense_resting = 0.0
             self._dead = False
-            self._cursors = {}
+            open_jobs = [
+                i for i, j in self._jobs.items() if j["state"] not in TERMINAL_STATES
+            ]
         self._session_event("ready")
-        self._publish(session.snapshot())
+        for job_id in open_jobs:  # what became of them while nobody listened
+            self._refresh(job_id)
         return True
 
-    def _close_session(self, *, despawn: bool) -> None:
+    def _close_session(self) -> None:
         session, self._session = self._session, None
         if session is not None:
-            if despawn and not self._keep_body_job:
-                self._halt(session)
-            self._close(session, despawn=despawn)
+            if not self._keep_body_job:
+                self.call("stop", {}, OPERATOR)
+            try:
+                self._relay(session)
+            except Exception as error:  # noqa: BLE001 - nothing more to do
+                log.warning("the last events were not read: %s", error)
+            self._close(session, despawn=True)
         with self._cond:
             self._session_state, self._session_detail = "stopped", None
             self._cond.notify_all()
@@ -924,218 +570,38 @@ class Host:
         except Exception as error:  # noqa: BLE001 - nothing more to do
             log.warning("session close failed: %s", error)
 
-    # --- one tick: send what waits, read what the mod did --------------------------
     def _tick(self) -> None:
         session = self._session
         try:
-            snapshot = session.idle()
-            self._publish(snapshot)
-            self._relay_guard(session)
-            if not self._watch_body(session, snapshot):
-                return
-            self._send_pending(session, snapshot)
-            self._watch_jobs(session)
+            state = session.idle()
+            self._relay(session)
+            self._watch_body(session, state)
         except Exception as error:  # noqa: BLE001 - classified below
             if self._health(session) == "lost":
                 self._lose(session, str(error))
             else:
                 log.warning("poll failed (session healthy): %s", error)
 
-    def _watch_body(self, session, snapshot) -> bool:
-        """Report the body's state and the mod's own return of it. False: the mod gave
-        up bringing it back and the session is lost."""
-        state = snapshot.get("body_state")
+    def _watch_body(self, session, state) -> None:
+        """Report the body's state and the mod's own return of it. When the mod gave up
+        bringing it back the session is lost."""
         if state in GONE_STATES and not self._dead:
             self._dead = True
             self._session_event("died", f"body state {state}")
         for notice in session.take_notices():
             if notice["type"] == "companion_respawn_failed":
                 self._lose(session, f"respawn failed: {notice.get('reason')}")
-                return False
+                return
             if not self._dead:  # died and came back between two polls
                 self._session_event("died", "the body died")
             self._dead = False
             self._session_event("ready", "respawned")
-            self._publish(session.snapshot())
             # the mod said it in the world itself; this is only the host's chat log
             if notice.get("text"):
                 self._emit("chat_out", {"text": notice["text"], "to": None})
         if self._dead and state == "ready":
             self._dead = False
             self._session_event("ready", "respawned")
-        return True
-
-    def _send_pending(self, session, snapshot) -> None:
-        """Hand the waiting jobs to the mod, in order, once the body is ready. The mod
-        runs them one after another (``next``) or instead of the running one (``now``);
-        a job it refuses fails here with its reason."""
-        if snapshot.get("body_state") != "ready":
-            return
-        with self._cond:
-            waiting = list(self._unsent)
-        for job_id in waiting:
-            with self._cond:
-                job = self._jobs.get(job_id)
-                if (
-                    job is None
-                    or job["state"] != "queued"
-                    or job_id not in self._unsent
-                ):
-                    continue
-                intent, args = job["intent"], copy.deepcopy(job["args"])
-                actor = Actor.from_dict(job["actor"])
-            when = args.get("when", "now")
-            try:
-                spec = session.prepare(intent, args, actor)
-                java_id = f"{spec.kind}-{secrets.token_hex(6)}"
-                with self._cond:
-                    self._java_ids[job_id] = java_id
-                session.start_job(java_id, spec, when)
-            except JobFailed as failure:
-                self._refuse(session, job_id, when, str(failure))
-                continue
-            except Exception as failure:  # noqa: BLE001 - recorded on the job
-                log.exception("job %s (%s) was not sent", job_id, intent)
-                if self._health(session) == "lost":
-                    raise  # the tick's handler loses the session; the job waits
-                self._refuse(
-                    session, job_id, when, f"{type(failure).__name__}: {failure}"
-                )
-                continue
-            with self._cond:
-                if job_id in self._unsent:
-                    self._unsent.remove(job_id)
-                    self._sent[job_id] = (java_id, spec)
-
-    def _refuse(self, session, job_id, when, error) -> None:
-        """A job that could not be sent fails. The job it was to replace was cancelled
-        when it was submitted; the mod still has it, so the body stands still."""
-        with self._cond:
-            self._finish_locked(self._jobs[job_id], "failed", error=error)
-        self._record_progress(self._record(job_id))
-        if when == "now":
-            self._halt(session)
-
-    def _watch_jobs(self, session) -> None:
-        """Read the mod's snapshot of each job sent: start the record when the mod
-        starts the job, relay its body steps, tell what it does once per change and end
-        the record when the mod ends the job.
-
-        A job's last tick can send a step (an attack's killing blow) after the poll's
-        drain: the mod forwards a tick's job events before it publishes that tick's
-        snapshots, so one more drain after reading an ended snapshot holds every step
-        the job sent, and they land ahead of ``job_finished``."""
-        self._take_up_joined(session)
-        with self._cond:
-            sent = list(self._sent.items())
-        read = [
-            (job_id, java_id, spec, session.job_snapshot(java_id))
-            for job_id, (java_id, spec) in sent
-        ]
-        if any(
-            snapshot is not None and snapshot["status"] not in ("QUEUED", "RUNNING")
-            for *_, snapshot in read
-        ):
-            session.drain_events()
-        steps = self._job_steps(session)
-        for job_id, java_id, spec, snapshot in read:
-            with self._cond:
-                if job_id not in self._sent:  # stopped while it was read
-                    continue
-            if snapshot is None:
-                self._end(
-                    session, job_id, "failed", error="the mod lost track of the job"
-                )
-                continue
-            status = snapshot["status"]
-            if status in ("QUEUED", "PARKED"):  # it waits for its turn, or a body
-                continue
-            self._begin(session, job_id, spec)
-            for step in steps.get(java_id, ()):
-                self._progress(job_id, step=step)
-            state = snapshot.get("state") or {}
-            told = spec.telling(state)
-            if told and told != self._told.get(job_id):
-                self._told[job_id] = told
-                self._progress(job_id, **told)
-            if status != "RUNNING":
-                self._conclude(session, job_id, spec, snapshot)
-
-    def _take_up_joined(self, session) -> None:
-        """A job this body joined that the host did not send is the mod's own (an arena
-        series sends its bots in): it gets a record, so its status, a stop and a wait
-        work like those of any job. One that is over already has nothing to show."""
-        for event in self._fresh(session, "joined", ("job_joined",)):
-            data = event.get("data") or {}
-            java_id = data.get("job_id")
-            if data.get("body") != session.bridge.body_id:
-                continue
-            with self._cond:
-                if java_id in self._java_ids.values():
-                    continue
-            snapshot = session.job_snapshot(java_id)
-            if snapshot is None or snapshot["status"] != "RUNNING":
-                continue
-            spec = companion_jobs.started_by_the_mod(snapshot["kind"])
-            with self._cond:
-                job = self._new_job_locked(spec.kind, {}, Actor("api"), None)
-                self._java_ids[job["id"]] = java_id
-                self._sent[job["id"]] = (java_id, spec)
-
-    def _begin(self, session, job_id, spec) -> None:
-        """The mod started the job: it is the running one."""
-        with self._cond:
-            job = self._jobs[job_id]
-            if job["state"] != "queued":
-                return
-            job.update(state="running", started_at=self.clock())
-            self._active = job_id
-            self._progress_at[job_id] = (self.clock(), -math.inf)
-            self._emit_locked("job_started", copy.deepcopy(job))
-            level = job["args"].get("log")
-        session.job_log_level(level)
-        if spec.notice:
-            self._announce(spec.notice)
-        self._record_progress(self._record(job_id))
-
-    def _conclude(self, session, job_id, spec, snapshot) -> None:
-        """The mod ended the job: its result, or why it ended short of its aim."""
-        status = snapshot["status"]
-        result = error = None
-        state = "succeeded"
-        if status == "CANCELLED":  # a player's /mcb stop reached the mod directly
-            state, error = "cancelled", "stopped"
-            result = _spent(spec, snapshot)
-        else:
-            try:
-                result = session.finish(spec, snapshot)
-                if status != "DONE":  # an end the spec found no fault in
-                    state, result, error = "failed", None, status.lower()
-            except BodyDied as death:
-                state, result, error = "failed", death.result, "died"
-            except JobFailed as failure:
-                state, result, error = "failed", failure.result, str(failure)
-            except Exception as failure:  # noqa: BLE001 - recorded on the job
-                log.exception("job %s did not end well", job_id)
-                state, error = "failed", f"{type(failure).__name__}: {failure}"
-        self._end(session, job_id, state, result=result, error=error)
-
-    def _end(self, session, job_id, state, *, result=None, error=None) -> None:
-        with self._cond:
-            self._finish_locked(self._jobs[job_id], state, result=result, error=error)
-        session.restore_log_level()
-        self._record_progress(self._record(job_id))
-
-    def _record(self, job_id) -> dict:
-        with self._cond:
-            return copy.deepcopy(self._jobs[job_id])
-
-    @staticmethod
-    def _halt(session) -> None:
-        try:
-            session.halt()
-        except Exception as error:  # noqa: BLE001 - best effort
-            log.warning("halt failed: %s", error)
 
     @staticmethod
     def _health(session) -> str:
@@ -1145,18 +611,12 @@ class Host:
             return "lost"
 
     def _lose(self, session, detail) -> None:
-        """The session is gone. The jobs the mod had die with its body (a new session
-        spawns it again); the ones not yet sent wait for it."""
+        """The session is gone; the worker opens another. What became of the jobs the
+        mod had is asked then."""
         self._session_event("lost", str(detail))
         with self._cond:
             if self._session is session:
                 self._session = None
-            for job_id, (_, spec) in list(self._sent.items()):
-                self._finish_locked(
-                    self._jobs[job_id], "failed", error=f"lost the body: {detail}"
-                )
-                if spec.lasts:  # the mod goes on with it: a new record when it does
-                    self._java_ids.pop(job_id, None)
         self._close(session, despawn=False)
 
 
@@ -1307,8 +767,6 @@ def _start_adapters(fleet, settings, token, runtime, *, on_shutdown=None):
 
         on_match = _start_match_follower(fleet, stops)
         chat = companion_chat.ChatLink(fleet, companion_chat.bridge_chat_post())
-        fleet.attach_chat(chat)
-        stops.append(chat.stop)
         lobby = None
         if paths.is_arena_instance(paths.INSTANCE.name):
             lobby = _start_lobby_link(fleet, runtime, stops)
@@ -1404,8 +862,6 @@ def main(argv=None) -> int:
 __all__ = [
     "Host",
     "HostError",
-    "JobFailed",
-    "companion_intents",
     "main",
 ]
 

@@ -1,10 +1,9 @@
-"""In-game /mcb commands -> the dashboard's companion job path.
+"""In-game /mcb commands on a lab server -> the dashboard's companion job path.
 
-The body mod records each /mcb use as a `player_command` event (stop also ends what the
-companions it means are doing in the mod, with no Python or model involved). This loop
-reads those events, applies the owner/allowlist from config/companion.json (empty lists
-let every player in), validates arguments and dispatches. It answers on the lab server,
-which runs no companions: stop is theirs, so it ends nothing here.
+Orders to companions are the mod's own (mcb-core/orders). A lab server runs none: there
+the mod records each /mcb use as a `player_command` event without an `answer`, with
+whether the player may command (`allowed`, from config/companion.json), and this loop
+starts the lab run it asks for. Stop is the companions', so it ends nothing here.
 """
 
 import json
@@ -17,40 +16,11 @@ from mclab import companion_progress, companion_status
 from mclab.paths import ROOT, config, read_json
 from mclab.server import STATE
 
-CONFIG = ROOT / "config/companion.json"
 RUNS = ROOT / "results/companion"
 POLL_SECONDS = 1.0
 NO_COMPANIONS = "No companion is here; stop a lab run from the lab page."
 ITEM = re.compile(r"[a-z0-9_]{1,64}")
 BUILD = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}")
-
-
-def allowed(uuid, name="", *, listed=False):
-    """Who may command the bot. Nobody listed (or no config file): every player in
-    the game. Otherwise only the listed owners and allowlist, each a player UUID or
-    a name (case-insensitive). A config that cannot be read refuses everyone.
-    ``listed``: only someone the config names (an empty list lets nobody in)."""
-    anyone, people = commanders()
-    if anyone:
-        return not listed
-    return bool({str(uuid).lower(), str(name).lower()} & people)
-
-
-def commanders():
-    """``(anyone, people)`` behind ``allowed``: whether every player may command, else
-    the listed uuids and names in lower case (none when the config is unreadable)."""
-    if not CONFIG.is_file():
-        return True, frozenset()
-    try:
-        value = read_json(CONFIG)
-        people = {
-            str(u).lower()
-            for key in ("owners", "allowlist")
-            for u in value.get(key) or []
-        }
-    except (OSError, ValueError, AttributeError, TypeError):
-        return False, frozenset()
-    return not people, frozenset(people - {""})
 
 
 def parse(data):
@@ -104,7 +74,7 @@ def _status(tail, now=None):
 def handle(event, tail=()):
     """The reply for one player_command event. Never raises."""
     data = event.get("data") or {}
-    if not allowed(data.get("player_uuid", ""), data.get("player_name", "")):
+    if data.get("allowed") is not True:
         return "Not allowed."
     try:
         command, args = parse(data)
@@ -171,7 +141,7 @@ def poll(state, fetch=_call, tell=None, now=time.time):
             continue
         event.setdefault("at", now())
         state["tail"].append(event)
-        if event["type"] == "player_command":
+        if event["type"] == "player_command" and "answer" not in event["data"]:
             reply = handle(event, state["tail"])
             data = event["data"]
             send = tell or (lambda u, t: fetch("/tell", {"uuid": u, "text": t}))

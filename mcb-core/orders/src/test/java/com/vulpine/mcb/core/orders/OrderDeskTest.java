@@ -407,6 +407,7 @@ class OrderDeskTest {
         assertEquals(json("{'said':'go','team':'red','delivered_to':['MCBot2','Kid']}"), teamSay("red:mcbot,MCBot2,Kid", "blue:Owner"));
         assertEquals(List.of("MCBot>Kid: [red] go"), world.spoken);
         assertEquals("red/MCBot: go", world.did.getLast());
+        assertEquals(json("{'name':'MCBot','team':'red','text':'go','heard':['MCBot2']}"), world.last("team_said"));
         teamSay("red:MCBot", "blue:Owner");
         assertTrue(world.spoken.isEmpty(), "the other side has a person");
         teamSay("red:MCBot", "blue:MCBot2");

@@ -1,10 +1,10 @@
 package com.vulpine.mcb.core.chat;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.function.LongSupplier;
 
@@ -15,8 +15,6 @@ import java.util.function.LongSupplier;
 public final class ChatDesk {
     /** How long each further bot named in one line waits for the one before it, so it sees what that one took on. */
     public static final long HANDOFF_MS = 8_000;
-    /** How long a tool may take before the model is told it did not answer. */
-    public static final long TOOL_MS = 15_000;
     /** How much room chat the model is shown. */
     public static final int ROOM_CHARS = 1_200;
     static final String STOPPED = "Stopped.";
@@ -41,7 +39,13 @@ public final class ChatDesk {
         /** Gives the bot the order {@code by} called for, until another replaces it. */
         void order(String bot, TeamWord call, String by);
         void teamNote(String team, String sender, String text, String channel);
-        /** Tells the host: {@code chat_tool} asks it to run a tool, {@code chat_turn} is a line for the log. */
+        /** May they give a bot orders? */
+        boolean commands(Speaker who);
+        /** What a model may ask for ({name, description, input_schema}); without {@code trusted}, what anybody may. */
+        JsonArray tools(boolean trusted);
+        /** Has the bot do what its model asked for, for {@code who}: {@code {ok, result}} or {@code {ok, error}}. */
+        JsonObject run(String bot, String intent, JsonObject args, Speaker who);
+        /** Tells the host: {@code chat_turn} is a line for the log. */
         void emit(String type, Map<String, Object> data);
     }
 
@@ -61,17 +65,14 @@ public final class ChatDesk {
     private final World world;
     private final ChatModel model;
     private final LongSupplier clock;
-    private final String launch;
     private final Map<String, Talker> talkers = new LinkedHashMap<>();
-    private ChatSetup setup = new ChatSetup(List.of(), "", false, java.util.Set.of(), null, null);
-    private long calls;
+    private ChatSetup setup = new ChatSetup(List.of(), "");
 
     /** @param clock milliseconds that only go forward */
     public ChatDesk(World world, ChatModel model, LongSupplier clock) {
         this.world = world;
         this.model = model;
         this.clock = clock;
-        launch = "chat-" + Long.toString(clock.getAsLong(), 36) + "-";
     }
 
     /** Takes the host's whole setup. A bot that stays keeps its conversations. */
@@ -93,14 +94,6 @@ public final class ChatDesk {
         before.values().forEach(Talker::close);
     }
 
-    public boolean commands(Speaker who) {
-        return setup.anyone() || commander(who.uuid()) || commander(who.name());
-    }
-
-    private boolean commander(String who) {
-        return who != null && setup.commanders().contains(who.toLowerCase(Locale.ROOT));
-    }
-
     /** Works out what a line means; changes nothing. */
     public Heard route(Speaker who, String text) {
         var all = talkers.values();
@@ -120,7 +113,7 @@ public final class ChatDesk {
         List<String> engaged = !named.isEmpty() || group || all.isEmpty() ? named : List.of(all.iterator().next().id());
         // What is said to the whole side is answered by one of it.
         var addressed = ask ? engaged : group && !side.isEmpty() ? side.subList(0, 1) : mentioned;
-        return new Heard(who, text, channel, team, named, engaged, addressed, null, commands(who) ? stops : List.of());
+        return new Heard(who, text, channel, team, named, engaged, addressed, null, world.commands(who) ? stops : List.of());
     }
 
     private static boolean against(String team, String other) { return team != null && other != null && !team.equals(other); }
@@ -169,16 +162,9 @@ public final class ChatDesk {
             if (team.equals(world.teamOf(talker.name()))) talker.observe(speaker, text, Channel.TEAM);
     }
 
-    /** The host's answer to a {@code chat_tool}; false when nobody waits for it any more. */
-    public boolean toolDone(String callId, JsonObject result) {
-        for (var talker : talkers.values()) if (talker.toolDone(callId, result)) return true;
-        return false;
-    }
-
-    /** A job of a bot ended or got further: worth a line when a player gave it in chat. */
+    /** A job of a bot, by its name, ended or got further: worth a line when a player gave it in chat. */
     public void news(String bot, String type, JsonObject job) {
-        var talker = talkers.get(bot);
-        if (talker != null) talker.news(type, job);
+        for (var talker : talkers.values()) if (talker.name().equalsIgnoreCase(bot)) talker.news(type, job);
     }
 
     public void tick() {
@@ -203,7 +189,6 @@ public final class ChatDesk {
     ChatModel model() { return model; }
     ChatSetup setup() { return setup; }
     long now() { return clock.getAsLong(); }
-    String nextCall() { return launch + ++calls; }
 
     /** "MCBot2 (gather), ...": every bot but this one. */
     String others(Talker self) {

@@ -26,7 +26,8 @@ class ChatDeskTest {
     static final class Fakes implements ChatDesk.World, ChatModel {
         final List<String> said = new ArrayList<>();
         final List<String> stopped = new ArrayList<>();
-        final List<JsonObject> tools = new ArrayList<>();
+        final List<String> tools = new ArrayList<>();
+        final Deque<String> answers = new ArrayDeque<>();
         final List<Map<String, Object>> turns = new ArrayList<>();
         final List<String> notes = new ArrayList<>();
         final Map<String, String> teams = new HashMap<>();
@@ -64,9 +65,19 @@ class ChatDeskTest {
             orders.add(bot + " " + call.mode() + " " + call.target() + " by " + by);
         }
         @Override public void teamNote(String team, String sender, String text, String channel) { notes.add(team + "/" + channel + "/" + sender + ": " + text); }
+        @Override public boolean commands(Speaker who) { return "u-1".equalsIgnoreCase(who.uuid()); }
+        @Override public JsonArray tools(boolean trusted) {
+            var out = new JsonArray();
+            for (String name : trusted ? List.of("status", "list_places", "gather", "stop") : List.of("status", "list_places"))
+                out.add(json("{'name':'" + name + "','description':'','input_schema':{}}"));
+            return out;
+        }
+        @Override public JsonObject run(String bot, String intent, JsonObject args, Speaker who) {
+            tools.add(bot + " " + intent + " " + args + " for " + who.source() + " " + who.name());
+            return answers.isEmpty() ? json("{'ok':true}") : json(answers.poll());
+        }
         @Override public void emit(String type, Map<String, Object> data) {
-            if (type.equals("chat_tool")) tools.add(new com.google.gson.Gson().toJsonTree(data).getAsJsonObject());
-            else if (type.equals("chat_turn")) turns.add(data);
+            if (type.equals("chat_turn")) turns.add(data);
             else fail(type);
         }
         @Override public CompletableFuture<ModelReply> ask(ChatSetup.Endpoint endpoint, JsonArray messages, JsonArray tools) {
@@ -103,9 +114,7 @@ class ChatDeskTest {
     }
 
     static JsonObject setup(String... modes) {
-        var out = json("{'prompt':'PROMPT','commanders':['u-1'],'anyone':false,'untrusted':['status','list_places'],"
-                + "'tools':[{'name':'status','description':'','input_schema':{}},{'name':'list_places','description':'','input_schema':{}},"
-                + "{'name':'gather','description':'','input_schema':{}},{'name':'stop','description':'','input_schema':{}}]}");
+        var out = json("{'prompt':'PROMPT'}");
         var bots = new JsonArray();
         for (int i = 0; i < modes.length; i++) bots.add(bot(i == 0 ? "default" : "mcbot" + (i + 1), i == 0 ? "MCBot" : "MCBot" + (i + 1), modes[i]));
         out.add("bots", bots);
@@ -121,8 +130,6 @@ class ChatDeskTest {
     void ticks(int n) { for (int i = 0; i < n; i++) desk.tick(); }
 
     String system(int ask) { return f.asked.get(ask).get(0).getAsJsonObject().get("content").getAsString(); }
-
-    void answer(int call, String result) { assertTrue(desk.toolDone(f.tools.get(call).get("call_id").getAsString(), json(result))); }
 
     // ---- who a line is for
 
@@ -365,40 +372,12 @@ class ChatDeskTest {
     }
 
     @Test
-    void aStopDropsAnOrderBetweenItsTools() {
-        f.calls("gather", "{}", "gather", "{}");
-        hear(OWNER, "mcbot get wood, then stone");
-        ticks(1);
-        assertEquals(1, f.tools.size());
-        hear(OWNER, "mcbot stop");
-        assertFalse(desk.toolDone(f.tools.getFirst().get("call_id").getAsString(), json("{'ok':true}")));
-        ticks(2);
-        assertEquals(1, f.tools.size(), "the second order is never given");
-    }
-
-    @Test
     void aStopLeavesAStrangersQuestionAlone() {
         f.text("fine");
         hear(KID, "mcbot how are you");
         hear(OWNER, "mcbot stop");
         ticks(2);
         assertEquals(1, f.asked.size());
-    }
-
-    @Test
-    void whoMayCommand() {
-        assertTrue(desk.commands(new Speaker("chat", "x", "U-1", null)));
-        assertFalse(desk.commands(KID));
-        assertFalse(desk.commands(new Speaker("chat", "", "", null)));
-        var setup = setup("talker");
-        setup.addProperty("anyone", true);
-        desk.setup(setup);
-        assertTrue(desk.commands(KID));
-        setup.addProperty("anyone", false);
-        setup.add("commanders", JsonParser.parseString("[\"KID\", \"\"]"));
-        desk.setup(setup);
-        assertTrue(desk.commands(KID), "a name, in any case");
-        assertFalse(desk.commands(new Speaker("chat", "", "", null)));
     }
 
     // ---- the model turn
@@ -435,15 +414,11 @@ class ChatDeskTest {
     void aToolRunsAsTheSpeakerAndItsAnswerGoesBack() {
         f.calls("gather", "{'item':'oak_log','count':16}");
         f.text("On it.");
+        f.answers.add("{'ok':true,'result':{'job':{'id':'j-1'}}}");
         hear(OWNER, "mcbot get wood");
-        ticks(3);
-        var call = f.tools.getFirst();
-        assertEquals("default", call.get("bot").getAsString());
-        assertEquals("gather", call.get("intent").getAsString());
-        assertEquals(16, call.getAsJsonObject("args").get("count").getAsInt());
-        assertEquals("Owner", call.getAsJsonObject("actor").get("name").getAsString());
-        assertEquals("chat", call.getAsJsonObject("actor").get("source").getAsString());
-        answer(0, "{'ok':true,'result':{'job':{'id':'j-1'}}}");
+        assertEquals(List.of(), f.tools);
+        ticks(1);
+        assertEquals(List.of("MCBot gather {\"item\":\"oak_log\",\"count\":16} for chat Owner"), f.tools);
         ticks(3);
         var second = f.asked.get(1);
         assertEquals("assistant", second.get(2).getAsJsonObject().get("role").getAsString());
@@ -451,7 +426,7 @@ class ChatDeskTest {
         assertTrue(second.get(3).getAsJsonObject().get("content").getAsString().contains("j-1"));
         assertEquals(List.of("MCBot: On it."), f.said);
         var turn = f.turns.getLast();
-        assertEquals(List.of(new LinkedHashMap<>(Map.of("name", "gather", "ok", true, "args", call.getAsJsonObject("args")))), turn.get("tool_calls"));
+        assertEquals(List.of(new LinkedHashMap<>(Map.of("name", "gather", "ok", true, "args", json("{'item':'oak_log','count':16}")))), turn.get("tool_calls"));
         assertEquals(2, turn.get("rounds"));
         assertEquals("On it.", turn.get("reply"));
     }
@@ -460,28 +435,11 @@ class ChatDeskTest {
     void toolsRunOneAfterAnother() {
         f.calls("stop", "{}", "gather", "{'item':'x'}");
         f.text("ok");
+        f.answers.add("{'ok':false,'error':'nope'}");
         hear(OWNER, "mcbot stop that and get x");
         ticks(3);
-        assertEquals(1, f.tools.size());
-        answer(0, "{'ok':false,'error':'nope'}");
-        ticks(2);
-        assertEquals("gather", f.tools.get(1).get("intent").getAsString());
-        answer(1, "{'ok':true}");
-        ticks(3);
+        assertEquals(List.of("MCBot stop {} for chat Owner", "MCBot gather {\"item\":\"x\"} for chat Owner"), f.tools);
         assertTrue(f.asked.get(1).get(3).toString().contains("nope"));
-        assertFalse(desk.toolDone("c-unknown", json("{}")));
-    }
-
-    @Test
-    void aToolNobodyAnswersIsGivenUp() {
-        f.calls("gather", "{}");
-        f.text("It failed.");
-        hear(OWNER, "mcbot go");
-        ticks(3);
-        now += ChatDesk.TOOL_MS;
-        ticks(3);
-        assertTrue(f.asked.get(1).get(3).toString().contains("did not answer"));
-        assertEquals(List.of("MCBot: It failed."), f.said);
     }
 
     @Test
@@ -578,11 +536,11 @@ class ChatDeskTest {
     /** A model shown only "On my way." for an old order copies it: it says so again and calls nothing. */
     @Test
     void anOldOrderIsRememberedWithTheToolsItCalled() {
+        f.answers.add("{'ok':true,'job':'j1'}");
         f.calls("gather", "{'item':'oak_log'}");
         f.text("Gathering.", "Sure.");
         hear(OWNER, "MCBot get wood");
         ticks(2);
-        answer(0, "{'ok':true,'job':'j1'}");
         ticks(2);
         hear(OWNER, "MCBot more wood");
         ticks(2);
@@ -690,14 +648,14 @@ class ChatDeskTest {
         f.script.add(slow);
         hear(OWNER, "mcbot hi");
         ticks(2);
-        desk.news("default", "job_finished", job);
+        desk.news("mcbot", "job_finished", job);
         ticks(2);
         assertTrue(f.said.isEmpty(), "after the turn under way");
         slow.complete(reply("hello"));
         ticks(3);
         assertEquals(List.of("MCBot: hello", "MCBot: I'm there!"), f.said);
         desk.setup(setup("external"));
-        desk.news("default", "job_finished", job);
+        desk.news("mcbot", "job_finished", job);
         desk.news("nobody", "job_finished", job);
         ticks(3);
         assertEquals(2, f.said.size());
