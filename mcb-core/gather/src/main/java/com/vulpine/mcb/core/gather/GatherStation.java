@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.world.Cell;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -18,6 +19,8 @@ import java.util.function.Supplier;
  * once the job has one; a body's own table ({@link #local}) is nobody else's business.
  */
 final class GatherStation extends WorkTask {
+    /** From here the places round where it belongs are in sight. */
+    private static final int NEAR = 12;
     private final SupplyLedger supply;
     private final GamePack pack;
     private final String item;
@@ -28,6 +31,10 @@ final class GatherStation extends WorkTask {
     private Cell placed;
     private boolean placing;
     private boolean digging;
+    /** Where it belongs, when that is not where the body is, and the places there; null for by the body. */
+    private Cell by;
+    private Function<Set<Cell>, Optional<Cell>> places;
+    private boolean coming;
 
     private GatherStation(GatherOps ops, SupplyLedger supply, GamePack pack, String item, ClaimKey kind,
                           Supplier<Optional<Cell>> existing, WalkRules rules) {
@@ -49,11 +56,22 @@ final class GatherStation extends WorkTask {
         return new GatherStation(ops, supply, pack, item, null, Optional::empty, rules);
     }
 
+    /** It belongs there, on one of these places; where that cannot be come to or has no place, the body puts it down by itself. */
+    void by(Cell there, Function<Set<Cell>, Optional<Cell>> places) {
+        by = there;
+        this.places = places;
+    }
+
     /** A free spot by the body that no other owner has claimed, now claimed by it. */
     static Optional<Cell> claimSpot(GatherOps ops, SupplyLedger supply, Set<Cell> tried, long tick) {
         Cell feet = ops.body.pose().cell();
+        return claimSpot(ops, supply, taken -> supply.spots().near(feet, feet, taken), tried, tick);
+    }
+
+    private static Optional<Cell> claimSpot(GatherOps ops, SupplyLedger supply, Function<Set<Cell>, Optional<Cell>> places,
+                                            Set<Cell> tried, long tick) {
         while (true) {
-            Cell spot = supply.spots().near(feet, feet, tried).orElse(null);
+            Cell spot = places.apply(tried).orElse(null);
             if (spot == null) return Optional.empty();
             if (!supply.isProtected(spot) && !ops.board.busy(ClaimKey.cell(spot), tick)
                 && ops.board.take(ClaimKey.station(spot), tick)) return Optional.of(spot);
@@ -76,31 +94,7 @@ final class GatherStation extends WorkTask {
     @Override void advance(long tick) {
         if (ops.active()) {
             var result = ops.poll(tick);
-            if (result == null) return;
-            if (result.ok() && placing) {
-                done();
-                return;
-            }
-            if (result.ok() && digging) {
-                digging = false;
-                place(tick);
-                return;
-            }
-            if (result.ok() && ops.board.take(ClaimKey.station(placed), tick)) {
-                place(tick);
-                return;
-            }
-            boolean hindered = !result.ok() && !placing && !digging && Action.hindered(result.reason());
-            // A walk another body, another job's cells or the clock cut short says nothing of the spot: it is asked again.
-            if (!hindered) tried.add(placed);
-            ops.board.release(ClaimKey.station(placed));
-            placed = null;
-            placing = false;
-            digging = false;
-            if (hindered) {
-                defer(result.reason());
-                return;
-            }
+            if (result == null || (coming ? !came(result) : !settled(result, tick))) return;
         }
         placed = existing.get().orElse(null);
         if (placed != null) {
@@ -115,6 +109,16 @@ final class GatherStation extends WorkTask {
             fail("missing_station_item");
             return;
         }
+        if (by != null && ops.body.pose().distanceTo(by) > NEAR) {
+            coming = true;
+            ops.walk(tick, Goal.near(by, 4, 4), by, rules.withPurpose(WalkPurpose.STATION));
+            return;
+        }
+        placed = by == null ? null : claimSpot(ops, supply, places, tried, tick).orElse(null);
+        if (placed != null) {
+            ops.walk(tick, Goal.reachToPlace(placed, item), placed, rules.withPurpose(WalkPurpose.STATION));
+            return;
+        }
         placed = claimSpot(ops, supply, tried, tick).orElse(null);
         // In a shaft or a tunnel the wall is nearer than any open place on another level.
         if ((placed == null || placed.y() != ops.body.pose().cell().y()) && dig(tick, () -> Niche.beside(ops, supply, pack, item, tried, ops.needed()))) return;
@@ -124,6 +128,43 @@ final class GatherStation extends WorkTask {
         // at all the wall is dug by hand too.
         else if (!dig(tick, () -> Niche.beside(ops, supply, pack, item, tried, ops.replaced))
             && !dig(tick, () -> Niche.byHand(ops, supply, pack, item, tried))) fail("no_free_spot");
+    }
+
+    /** The walk to where it belongs ended; false when it is to be asked again. */
+    private boolean came(GatherOps.Result result) {
+        coming = false;
+        if (!result.ok() && Action.hindered(result.reason())) {
+            defer(result.reason());
+            return false;
+        }
+        if (!result.ok()) by = null;
+        return true;
+    }
+
+    /** What was done at the spot ended; true when another spot is to be chosen. */
+    private boolean settled(GatherOps.Result result, long tick) {
+        if (result.ok() && placing) {
+            done();
+            return false;
+        }
+        if (result.ok() && digging) {
+            digging = false;
+            place(tick);
+            return false;
+        }
+        if (result.ok() && ops.board.take(ClaimKey.station(placed), tick)) {
+            place(tick);
+            return false;
+        }
+        boolean hindered = !result.ok() && !placing && !digging && Action.hindered(result.reason());
+        // A walk another body, another job's cells or the clock cut short says nothing of the spot: it is asked again.
+        if (!hindered) tried.add(placed);
+        ops.board.release(ClaimKey.station(placed));
+        placed = null;
+        placing = false;
+        digging = false;
+        if (hindered) defer(result.reason());
+        return !hindered;
     }
 
     private boolean dig(long tick, Supplier<Optional<Niche>> wall) {

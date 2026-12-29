@@ -516,7 +516,10 @@ final class GatherWorker implements Route {
     private Map<String, Integer> spare(List<Container> sources, long tick) {
         var spare = new LinkedHashMap<String, Integer>();
         for (var source : sources) {
+            boolean base = job.request.deliver() && job.chest.inBase(source.cell());
             for (String item : source.contents().keySet()) {
+                // What is to be brought to the base is not carried there from another of its chests.
+                if (base && job.request.wants().keySet().stream().anyMatch(want -> job.wants.fills(want, item))) continue;
                 // What helpers brought is fetched as help (and written off the desk), not taken as stock.
                 int n = job.supply.available(source.cell(), item, body().id(), tick) - helped(source.cell(), item);
                 if (n > 0) spare.merge(item, n, Integer::sum);
@@ -528,21 +531,21 @@ final class GatherWorker implements Route {
 
     /**
      * The chest a job that delivers puts things into (the one it was told of, or the one it chose near home): never a
-     * source, or a body would take back what was delivered. A job that delivers nothing takes from the crew's chest
+     * source, or a body would take back what was delivered; nor is one it filled before. A job that delivers nothing takes from the crew's chest
      * by home like any other (the one it chose for helpers and room is the crew's too).
      */
     private Set<Cell> deliveryChests() {
         var out = new HashSet<Cell>();
         if (!job.request.deliver()) return out;
         if (job.chest.chosen() != null) out.add(job.supply.stock().key(job.chest.chosen()));
+        job.chest.filled().forEach(cell -> out.add(job.supply.stock().key(cell)));
         if (job.request.container() != null) out.add(job.supply.stock().key(job.request.container()));
         return out;
     }
 
     /** What helpers brought into {@code chest} of {@code item} and the job has not fetched yet. */
     private int helped(Cell chest, String item) {
-        Cell chosen = job.chest.chosen();
-        return chosen != null && job.supply.stock().key(chosen).equals(chest) ? Math.max(0, job.help.credit(chosen, item)) : 0;
+        return job.help.credit(cell -> job.supply.stock().key(cell).equals(chest), item);
     }
 
     /**
