@@ -438,6 +438,13 @@ public final class JobHub {
         return true;
     }
 
+    /** {@link Job#part} of the job the body is in. */
+    public void part(String bodyId, String part) {
+        String jobId = jobOfBody.get(bodyId);
+        if (jobId == null) throw new IllegalStateException("no_job: " + bodyId);
+        running.get(jobId).job.part(bodyId, part);
+    }
+
     /** Ends what the body does: its job is cancelled when nobody else is in it, else goes on without it. The job's id. */
     public Optional<String> stop(String bodyId, String why) {
         String jobId = jobOfBody.get(bodyId);

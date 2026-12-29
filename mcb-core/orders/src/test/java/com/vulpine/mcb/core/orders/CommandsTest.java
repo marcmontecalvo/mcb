@@ -59,6 +59,20 @@ class CommandsTest {
     }
 
     @Test
+    void theOthersAreSentToTheBuildThatIsGoingOn() {
+        world.bots.add("Moss");
+        world.at.put("Moss", List.of(1.5, 64.0, 1.5));
+        assertEquals("Can't do that: Nobody is building anything", run("join", "{'bot':'moss'}"));
+        run("build", "{'name':'hut'}");
+        world.jobs.put("j-1", Json.of("kind", "build", "status", "RUNNING", "state", json("{'phase':'site'}")));
+        assertEquals("On the build: Moss (roof).", run("join", "{'bot':'moss','part':'roof'}"));
+        assertEquals("On the build: MCBot, Moss.", run("join", "{'bot':'all'}"));
+        assertTrue(run("join", "{'bot':'Moss','part':'cellar'}").startsWith("Can't do that: part must be one of"));
+        assertEquals("Can't do that: no companion Reed; here: MCBot, Moss", run("join", "{'bot':'Reed'}"));
+        assertTrue(commands.run(KID, "join", json("{'bot':'Moss'}")).startsWith("Can't do that: Not allowed"));
+    }
+
+    @Test
     void anybodyMayStopABot() {
         assertEquals("Stopped MCBot.", commands.run(KID, "stop", json("{}")));
         world.bots.add("Moss");

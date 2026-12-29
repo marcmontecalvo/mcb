@@ -129,6 +129,8 @@ final class Crew {
     final Felling felling = new Felling(this);
     /** The ground the job's own walks dug out round the house: filled in cleanup. */
     final Restores restores;
+    /** Who was asked to take which part. */
+    final Parts parts;
     /** Scaffolding a tower let fall, followed until it is picked up. */
     final Fallen fallen;
     /** Filler items broken during SITE (hill dirt and site cuts), followed until picked up for holes. */
@@ -249,6 +251,7 @@ final class Crew {
     Crew(String jobId, BuildBoard board, BuildContext ctx, BuildOptions options, Map<Phase, TaskSource> sources) {
         this.jobId = jobId;
         this.board = board;
+        this.parts = new Parts(board.template());
         this.ctx = ctx;
         this.options = options;
         this.sources = sources;

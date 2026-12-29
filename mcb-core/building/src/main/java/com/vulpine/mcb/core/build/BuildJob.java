@@ -333,6 +333,15 @@ public final class BuildJob implements Job {
         return Optional.of(routes.computeIfAbsent(bodyId, id -> new DelegatingRoute(() -> workers.get(id))));
     }
 
+    /**
+     * A body is asked to take a part of the build: "north", "south", "east", "west", "upstairs", "downstairs" or "roof"; null
+     * takes the wish back. While nothing of the part is ready the body works where it is needed.
+     */
+    @Override
+    public void part(String bodyId, String part) {
+        crew.parts.wish(bodyId, part == null ? null : Parts.Part.of(part));
+    }
+
     @Override
     public void join(Body body) {
         if (status.terminal() || workers.containsKey(body.id())) return;

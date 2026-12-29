@@ -417,4 +417,93 @@ class OrderDeskTest {
         assertEquals(List.of("MCBot: go"), world.spoken, "one side only");
         assertEquals(json("{'said':'go','team':null,'delivered_to':['public']}"), teamSay("blue:Owner"));
     }
+
+    // ---- several bots on one build
+
+    private void crew() {
+        world.bots.addAll(List.of("Bob", "Carol"));
+        world.at.put("Bob", List.of(5.5, 64.0, 5.5));
+        world.at.put("Carol", List.of(6.5, 64.0, 5.5));
+    }
+
+    private JsonObject help(String bot, String args) { return desk.call(OWNER, bot, "help", json(args), null); }
+
+    private void builds(String id, String parts) {
+        world.jobs.put(id, Json.of("kind", "build", "status", "RUNNING", "state", json("{'phase':'structure','done':3,'total':9,'parts':" + parts + "}")));
+    }
+
+    @Test
+    void aBotHelpsWithTheBuildOfAnother() {
+        crew();
+        assertEquals("Nobody is building anything", Json.text(help("Bob", "{}"), "error"));
+        String id = Json.text(Json.object(ok(OWNER, "build", "{'template':'hut'}"), "job"), "id");
+        assertEquals("MCBot is not building anything", Json.text(help("Bob", "{'whose':'mcbot'}"), "error"), "it has not begun");
+        builds(id, "{'body-MCBot':'the south side','body-Bob':'the roof'}");
+        assertEquals("No bot Dave; here: MCBot, Bob, Carol", Json.text(help("Bob", "{'whose':'Dave'}"), "error"));
+        assertEquals("part must be one of north, south, east, west, upstairs, downstairs, roof, anywhere", Json.text(help("Bob", "{'part':'cellar'}"), "error"));
+
+        var reply = help("Bob", "{'whose':'mcbot','part':'roof'}");
+        assertTrue(Json.yes(reply, "ok"), reply.toString());
+        String mine = Json.text(Json.object(Json.object(reply, "result"), "job"), "id");
+        assertNotEquals(id, mine, "each bot has a record of its own");
+        assertEquals("join Bob " + id + " roof", world.did.getLast());
+        look();
+        assertEquals("running", state(mine));
+        assertEquals("the roof", Json.text(Json.object(job(mine), "progress"), "part"));
+        assertEquals("the south side", Json.text(Json.object(job(id), "progress"), "part"));
+        assertEquals("Running help: structure 3/9 (the roof).", Json.text(Json.object(desk.call(KID, "Bob", "status", json("{}"), null), "result"), "explanation"));
+
+        var again = help("Bob", "{'part':'anywhere'}");
+        assertEquals(mine, Json.text(Json.object(Json.object(again, "result"), "job"), "id"), "another part of the same build is no other job");
+        assertEquals("join Bob " + id + " null", world.did.getLast());
+
+        world.job(id, "DONE", "{'phase':'done','done':9,'total':9}");
+        look();
+        assertEquals("succeeded", state(mine));
+        assertEquals("succeeded", state(id));
+        assertFalse(Json.yes(job(mine), "lead"), "the one that was told to build says so");
+    }
+
+    @Test
+    void aBuildIsGivenToSeveralAtOnce() {
+        crew();
+        String id = Json.text(Json.object(ok(OWNER, "build", "{'template':'hut','part':'north','helpers':['all']}"), "job"), "id");
+        builds(id, "{}");
+        look();
+        assertTrue(world.did.containsAll(List.of("join MCBot " + id + " north", "join Bob " + id + " null", "join Carol " + id + " null")), world.did.toString());
+        assertEquals(id, world.jobOf("Carol"));
+        assertEquals("helpers must be a list of bot names", no(OWNER, "build", "{'template':'hut','helpers':'Bob'}"));
+    }
+
+    @Test
+    void whenTheFirstBotIsStoppedTheOthersGoOnAndOneTellsTheEnd() {
+        crew();
+        String id = Json.text(Json.object(ok(OWNER, "build", "{'template':'hut','helpers':['bob','carol']}"), "job"), "id");
+        builds(id, "{}");
+        look();
+        ok(OWNER, "stop", "{}");
+        world.jobOf.remove("MCBot");
+        look();
+        assertEquals("cancelled", state(id));
+        world.job(id, "DONE", "{'phase':'done','done':9,'total':9}");
+        look();
+        var leads = world.events.stream().filter(e -> "job_finished".equals(Json.text(e, "type"))).map(e -> Json.object(e, "job"))
+            .filter(j -> "succeeded".equals(Json.text(j, "state"))).map(j -> Json.yes(j, "lead")).toList();
+        assertEquals(List.of(false, true), leads, "one of them, once all are through");
+    }
+
+    @Test
+    void aBotTheBuildLetsGoIsOffIt() {
+        crew();
+        String id = Json.text(Json.object(ok(OWNER, "build", "{'template':'hut','helpers':['Bob']}"), "job"), "id");
+        builds(id, "{}");
+        look();
+        world.jobOf.remove("Bob");
+        look();
+        assertEquals(id, world.jobOf("MCBot"));
+        assertTrue(world.told("job_finished").isEmpty(), "it may only have died: it comes back");
+        for (int i = 0; i < 25; i++) look();
+        assertEquals("I am off the build; the others go on", Json.text(world.last("job_finished"), "error"));
+        assertEquals("running", state(id));
+    }
 }

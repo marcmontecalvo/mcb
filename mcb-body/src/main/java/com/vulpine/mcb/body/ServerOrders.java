@@ -144,6 +144,13 @@ final class ServerOrders implements World {
         hub.jobs().begin(job);
     }
 
+    @Override public void join(String bot, String id, String part) { hub.jobs().help(id, body(bot).bodyId(), part); }
+
+    @Override public String bodyId(String bot) {
+        var body = hub.companion(bot);
+        return body == null ? null : body.bodyId();
+    }
+
     @Override public JsonObject job(String id) {
         String snapshot = hub.jobs().snapshotJson(id);
         return snapshot == null ? null : JsonParser.parseString(snapshot).getAsJsonObject();

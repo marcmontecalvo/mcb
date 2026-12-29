@@ -22,6 +22,8 @@ public final class OrderDesk {
     static final int KEEP = 500;
     /** Ticks between two looks at the jobs. */
     private static final int LOOK_EVERY = 5;
+    /** Looks at which a build goes on without its bot before it counts as gone: a death or a change of dimension is over by then. */
+    private static final int LEFT_LOOKS = 20;
     private static final int KEY_MAX = 128;
 
     /** What the desk keeps of one bot. */
@@ -137,6 +139,7 @@ public final class OrderDesk {
     private Order submit(String bot, String intent, JsonObject args, Actor who, String key) {
         String keyed = key == null ? null : same(bot) + " " + key;
         if (keyed != null && keys.containsKey(keyed)) return keys.get(keyed);
+        if (intent.equals("help")) return help(bot, args, who, keyed, key);
         var at = world.position(bot);
         var plan = JobPlans.of(intent, args, who, at == null ? null : JobPlans.cellOf(at), drawings);
         var order = new Order(ids.get(), bot, intent, args, who, key, plan, clock.getAsDouble());
@@ -145,6 +148,57 @@ public final class OrderDesk {
         if (keyed != null) keys.put(keyed, order);
         record(order);
         return order;
+    }
+
+    /**
+     * The bot goes to work on another's build at once, or takes another part of the one it is on. The build stays one job: each bot on
+     * it has a record of its own.
+     */
+    private Order help(String bot, JsonObject args, Actor who, String keyed, String key) {
+        String wanted = Json.text(args, "whose"), part = asked(args), at = world.jobOf(bot);
+        String job = build(bot, wanted);
+        if (!world.ready(bot)) throw Refused.away();
+        reach(() -> world.join(bot, job, part), "help");
+        if (job.equals(at)) {
+            var mine = open(bot).stream().filter(order -> order.job.equals(job)).findFirst().orElse(null);
+            if (mine != null) {
+                mine.args.addProperty("part", part);
+                mine.told = null; // its part shows at the next look
+                return mine;
+            }
+        }
+        var order = new Order(orders.containsKey(job) ? ids.get() : job, job, bot, "help", args, who, key, JobPlans.of("help", args, who, null, drawings), clock.getAsDouble());
+        order.sent = true;
+        open(bot).forEach(before -> finish(before, "cancelled", null, "replaced by " + order.id));
+        if (keyed != null) keys.put(keyed, order);
+        record(order);
+        return order;
+    }
+
+    private static String asked(JsonObject args) {
+        String part = Json.text(args, "part");
+        return Arguments.ANYWHERE.equals(part) ? null : part;
+    }
+
+    /** The build that {@code wanted} is on, or with nobody named the bot's own, else the only one there is. */
+    private String build(String bot, String wanted) {
+        if (wanted != null) {
+            String name = world.bots().stream().filter(wanted::equalsIgnoreCase).findFirst().orElse(null);
+            if (name == null) throw new Refused("No bot " + wanted + "; here: " + String.join(", ", world.bots()));
+            String job = world.jobOf(name);
+            if (!building(job)) throw new Refused(name + " is not building anything");
+            return job;
+        }
+        if (building(world.jobOf(bot))) return world.jobOf(bot);
+        var all = world.bots().stream().map(world::jobOf).filter(this::building).distinct().toList();
+        if (all.isEmpty()) throw new Refused("Nobody is building anything");
+        if (all.size() > 1) throw new Refused("There is more than one build; say whose");
+        return all.getFirst();
+    }
+
+    private boolean building(String job) {
+        var there = job == null ? null : world.job(job);
+        return there != null && "build".equals(Json.text(there, "kind")) && "RUNNING".equals(Json.text(there, "status"));
     }
 
     private void record(Order order) {
@@ -159,16 +213,21 @@ public final class OrderDesk {
         request.addProperty("kind", order.plan.kind());
         if (order.now()) request.addProperty("replace", true);
         else request.addProperty("when", "queue");
+        reach(() -> world.start(order.bot, request), order.plan.kind());
+        order.sent = true;
+    }
+
+    /** What the mod refuses, in words. */
+    private static void reach(Runnable start, String what) {
         try {
-            world.start(order.bot, request);
+            start.run();
         } catch (Refused away) {
             throw away;
         } catch (RuntimeException refused) {
             String why = refused.getMessage() == null ? refused.getClass().getSimpleName() : refused.getMessage();
             int colon = why.indexOf(':');
-            throw new Refused("the " + order.plan.kind() + " was refused: " + (colon < 0 ? why : why.substring(colon + 1).strip()));
+            throw new Refused("the " + what + " was refused: " + (colon < 0 ? why : why.substring(colon + 1).strip()));
         }
-        order.sent = true;
     }
 
     /**
@@ -185,7 +244,7 @@ public final class OrderDesk {
         for (var order : ended) {
             if (order.running()) running = order.id;
             else cancelled.add(order.id);
-            finish(order, "cancelled", spent(order, world.job(order.id)), "stopped");
+            finish(order, "cancelled", spent(order, world.job(order.job)), "stopped");
         }
         return Json.of("stopped", running, "cancelled", cancelled);
     }
@@ -231,11 +290,13 @@ public final class OrderDesk {
     /** A job the game gave the bot itself gets a record too, so that its status, a stop and a wait work like those of any. */
     private void takeUp(String bot) {
         String id = world.jobOf(bot);
-        if (id == null || orders.containsKey(id)) return;
+        if (id == null || orders.values().stream().anyMatch(order -> order.job.equals(id) && order.bot.equalsIgnoreCase(bot))) return;
         var job = world.job(id);
         if (job == null || !"RUNNING".equals(Json.text(job, "status"))) return;
         String kind = Json.text(job, "kind");
-        var order = new Order(id, bot, kind, new JsonObject(), Actor.API, null, JobPlans.given(kind), clock.getAsDouble());
+        boolean taken = orders.containsKey(id); // another bot's: this one was put on it too
+        var order = new Order(taken ? ids.get() : id, id, bot, taken ? "help" : kind, new JsonObject(), Actor.API, null, JobPlans.given(kind),
+                clock.getAsDouble());
         order.sent = true;
         record(order);
     }
@@ -253,7 +314,7 @@ public final class OrderDesk {
     }
 
     private void watch(Order order) {
-        var job = world.job(order.id);
+        var job = world.job(order.job);
         if (job == null) {
             finish(order, "failed", null, "the mod lost track of the job");
             return;
@@ -262,12 +323,37 @@ public final class OrderDesk {
         if (status.equals("QUEUED") || status.equals("PARKED")) return; // it waits for its turn, or for a body
         if (order.queued()) begin(order);
         var state = Json.object(job, "state");
+        if (status.equals("RUNNING") && order.plan.kind().equals("build") && left(order)) return;
         var told = order.plan.telling().apply(state);
+        if (order.plan.kind().equals("build")) told.addProperty("part", BuildPlans.part(state, world.bodyId(order.bot)));
         if (!told.equals(order.told)) {
             order.told = told;
             progress(order, told);
         }
         if (!status.equals("RUNNING")) conclude(order, status, state);
+    }
+
+    /** The build goes on and the bot, back on its feet, is no longer on it: the job let it go. */
+    private boolean left(Order order) {
+        boolean without = world.ready(order.bot) && !order.job.equals(world.jobOf(order.bot));
+        order.without = without ? order.without + 1 : 0;
+        if (order.without < LEFT_LOOKS) return false;
+        finish(order, "failed", null, "I am off the build; the others go on");
+        return true;
+    }
+
+    /** The bots a build was given to besides its own. That one cannot come stops nothing. */
+    private void recruit(Order order) {
+        if (!(order.args.get("helpers") instanceof JsonArray names)) return;
+        boolean all = names.asList().stream().anyMatch(name -> name.getAsString().equalsIgnoreCase(Commands.ALL));
+        for (String bot : world.bots()) {
+            if (bot.equalsIgnoreCase(order.bot) || !all && names.asList().stream().noneMatch(name -> name.getAsString().equalsIgnoreCase(bot))) continue;
+            try {
+                help(bot, Json.of("whose", order.bot, "when", "now"), order.who, null, null);
+            } catch (Refused no) {
+                announce(order.bot, bot + " can't help: " + no.getMessage());
+            }
+        }
     }
 
     private void begin(Order order) {
@@ -280,6 +366,10 @@ public final class OrderDesk {
             order.levelBefore = before;
         });
         if (order.plan.notice() != null) announce(order.bot, order.plan.notice());
+        if (order.intent.equals("build")) {
+            if (asked(order.args) != null) guarded("the part of " + order.bot, () -> world.join(order.bot, order.job, asked(order.args)));
+            recruit(order);
+        }
     }
 
     private void progress(Order order, JsonObject next) {
@@ -293,6 +383,8 @@ public final class OrderDesk {
             finish(order, "cancelled", spent(order, Json.of("state", state)), "stopped");
             return;
         }
+        if (order.helps()) order.lead = orders.values().stream().noneMatch(other -> other != order && other.job.equals(order.job)
+                && (other.open() || other.lead || !other.helps() && !other.cancelled()));
         String why = why(status, state);
         if ("no_bodies".equals(why)) {
             finish(order, "failed", spent(order, Json.of("state", state)), "died");

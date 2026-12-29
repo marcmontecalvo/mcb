@@ -53,6 +53,12 @@ final class FakeWorld implements World {
     }
     @Override public JsonObject job(String id) { return jobs.get(id); }
     @Override public String jobOf(String bot) { return jobOf.get(bot); }
+    @Override public void join(String bot, String id, String part) {
+        if (refusal != null) throw refusal;
+        jobOf.put(bot, id);
+        did.add("join " + bot + " " + id + " " + part);
+    }
+    @Override public String bodyId(String bot) { return "body-" + bot; }
     @Override public void halt(String bot) { did.add("halt " + bot); }
     @Override public Guarding guarding(String bot) { return guarding; }
     @Override public void rest(String bot) { did.add("rest " + bot); }
