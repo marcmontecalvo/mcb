@@ -405,6 +405,12 @@ public final class BodyHub implements AutoCloseable {
                 }
                 if (path.equals("/state")) { respond(exchange, 200, engineFor(query.get("body")).snapshot()); return; }
                 if (path.equals("/players")) { respond(exchange, 200, Map.of("schema_version", 1, "launch_id", launchId, "players", roster)); return; }
+                if (path.equals("/surface")) {
+                    var ground = LiveSurface.answer(server, query);
+                    if (ground == null) respond(exchange, 503, Map.of("error", "server_busy", "launch_id", launchId));
+                    else respond(exchange, 200, ground);
+                    return;
+                }
                 if (path.equals("/events")) {
                     long after = query.containsKey("after") ? Long.parseLong(query.get("after")) : 0;
                     respond(exchange, 200, eventBatch(after, query.get("body")));

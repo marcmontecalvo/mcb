@@ -1,6 +1,7 @@
 """Isolated UI contract fixture: real HTTP/SSE/static assets, no Minecraft workers."""
 
 import argparse
+import base64
 import copy
 import threading
 from http.server import ThreadingHTTPServer
@@ -14,14 +15,109 @@ from mclab import (
     arena_roster,
     arena_scenarios,
     dashboard,
+    dashboard_live,
     dashboard_runs,
     dashboard_suites,
     play_runs,
     server,
 )
+from mclab.dashboard_metrics import compare_data
 from mclab.paths import read_json
 from mclab.run_config import resolve_config
 from mclab.run_launch import validate_launch
+
+
+def fake_players(server):
+    """Two on the lab, one of them a person; nobody can be asked elsewhere."""
+    if server != "lab":
+        return {"server": server, "players": [], "note": f"The {server} server is off."}
+    row = {
+        "dimension": "minecraft:overworld",
+        "mode": "survival",
+        "alive": True,
+        "health": 20.0,
+        "food": 20,
+        "inventory": [{"slot": 0, "item": "iron_sword", "count": 1}],
+    }
+    return {
+        "server": server,
+        "players": [
+            {**row, "name": "Dad_", "bot": False, "position": [100.5, 64.0, -40.2]},
+            {**row, "name": "MCBot", "bot": True, "position": [130.5, 64.0, -20.5]},
+        ],
+        "note": None,
+    }
+
+
+def fake_surface(server, query):
+    """Grass with a pond in the north-west corner, as the mod's /surface answers."""
+    x, z, cells, step = (int(query[k]) for k in ("x", "z", "cells", "step"))
+    grass, water = 1 << 2 | 1, 2 << 2 | 0
+    data = bytes(
+        water if i < cells // 4 and j < cells // 4 else grass
+        for j in range(cells)
+        for i in range(cells)
+    )
+    ground = {
+        "dimension": query["dimension"],
+        "x": x,
+        "z": z,
+        "cells": cells,
+        "step": step,
+        "colors": [0, 0x7FB238, 0x4040FF],
+        "shades": [180, 220, 255],
+        "data": base64.b64encode(data).decode(),
+    }
+    return {"server": server, "ground": ground, "note": None}
+
+
+def finished_runs():
+    """Three gather runs of the same seeds, the second one the fastest."""
+    rows = []
+    for day, ticks in ((1, 400), (2, 200), (3, 300)):
+        name = f"results/gather/2026120{day}T120000/summary.json"
+        summary = {
+            "status": "passed",
+            "seeds": [7],
+            "specs": ["oak"],
+            "attempts": [{"seed": 7, "status": "success", "ticks": ticks}],
+        }
+        rows.append(
+            {
+                "id": name,
+                "path": name,
+                "date": f"2026120{day}T120000",
+                "suite": "gather",
+                "stage": "wood",
+                "body": f"Bot {day}",
+                "status": "passed",
+                "attempted": 1,
+                "statuses": {"success": 1},
+                "median_ticks": ticks,
+                "comparison": compare_data(summary, summary["attempts"]),
+            }
+        )
+    return rows[::-1]
+
+
+def finished_builds():
+    """A house built twice, the second time in half as long again."""
+    house = {"build": "builds/cabin.build.json", "seed": 7}
+    stats = {"result": "done", "state": "ready", "events": 9, "per_minute": 20}
+    return [
+        {
+            **house,
+            "run": "20261205T120000",
+            "previous": "20261204T120000",
+            "stats": {**stats, "total_s": 900, "placed": 300},
+        },
+        {
+            **house,
+            "run": "20261204T120000",
+            "previous": None,
+            "stats": {**stats, "total_s": 600, "placed": 300},
+        },
+    ]
 
 
 def main():
@@ -119,6 +215,8 @@ def main():
             "bot": "MCBot",
             "note": None,
         }
+        dashboard_live.players = fake_players
+        dashboard_live.surface = fake_surface
         server.status = lambda: {"state": "fixture idle"}
         play_runs.server_states = lambda **_: {"play": "stopped", "arena": "stopped"}
         play_runs.where = lambda **_: {
@@ -153,10 +251,10 @@ def main():
                     ]
 
             def history(self):
-                return []
+                return finished_runs()
 
             def builds(self):
-                return []
+                return finished_builds()
 
             def start(self, request):
                 jobs = dashboard_suites.resolve_entries(request["entries"])

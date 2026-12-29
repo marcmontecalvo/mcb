@@ -281,6 +281,18 @@ class TargetPickerTest {
     }
 
     @Test
+    void theEvokerComesBeforeTheVexesItKeepsSending() {
+        // Raid ladder 20261229T175728Z: the evokers died last, with up to 22 of their vexes about.
+        MatchView.Mob evoker = mob("e", 18.5, EVOKER);
+        MatchView.Mob vex = mob("x", 3.5, "minecraft:vex");
+        assertEquals("e", uuid(hunt(match(vex, evoker), "x")));
+        assertEquals("x", uuid(hunt(match(vex, mob("p", 8.5, PILLAGER)), "x"))); // no evoker left: a mob like any other
+        MatchView.Mob brute = mob("v", 6.5, "minecraft:vindicator");
+        assertEquals("v", uuid(hunt(match(mob("x", 4.5, "minecraft:vex"), brute, mob("e", 30.5, EVOKER)), null)));
+        assertEquals("x", uuid(hunt(match(vex, brute, mob("e", 30.5, EVOKER)), null))); // in its face, a vex is still struck first
+    }
+
+    @Test
     void aMobThatIsNotYetInTheBotsFaceLeavesTheCasterToBeShot() {
         assertEquals("e", uuid(hunt(match(mob("e", 5.5, EVOKER), mob("z", 4.5, "minecraft:zombie")), "e")));
         assertEquals("e", uuid(hunt(match(mob("e", 9.5, EVOKER), mob("v", 7.0, "minecraft:vindicator")), "e")));
