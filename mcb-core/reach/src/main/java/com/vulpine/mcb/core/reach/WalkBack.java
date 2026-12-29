@@ -8,6 +8,7 @@ import java.util.Map;
 import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Function;
 
 /**
  * The walks that end in some stands, followed backward until they meet a flood that was cut off. In open country
@@ -21,8 +22,24 @@ import java.util.TreeSet;
 record WalkBack(Cell stand, int cost, boolean limited) {
     private record Node(int cost, Cell cell, Cell stand) {}
 
+    /** What is already known of a cell a search comes to. */
+    enum Known {
+        NOTHING,
+        /** Some walk leads to it: the search is over, its cost unknown. */
+        WALKED_TO,
+        /** No walk leads to it, nor to any cell a walk goes to it from: it is not followed further back. */
+        NOT_FROM_HERE,
+        /** No walk leads to any of the stands. */
+        NEVER
+    }
+
     static WalkBack meet(ReachWorld world, WalkFlood flood, Collection<Cell> stands, int maxDrop, int limit) {
-        return new Search(world, flood, maxDrop, limit).run(stands);
+        return meet(world, flood, stands, maxDrop, limit, c -> Known.NOTHING);
+    }
+
+    /** As the other, asking {@code known} of each cell it comes to; {@link #cost} is -1 for a walk it told of. */
+    static WalkBack meet(ReachWorld world, WalkFlood flood, Collection<Cell> stands, int maxDrop, int limit, Function<Cell, Known> known) {
+        return new Search(world, flood, maxDrop, limit).run(stands, known);
     }
 
     /** Every cell a walk to one of the stands comes by, the stands included; empty when there are more than {@code limit}. */
@@ -46,7 +63,7 @@ record WalkBack(Cell stand, int cost, boolean limited) {
             this.limit = limit;
         }
 
-        WalkBack run(Collection<Cell> stands) {
+        WalkBack run(Collection<Cell> stands, Function<Cell, Known> known) {
             for (Cell s : stands) if (WalkFlood.passable(world, s)) relax(s, 0, s);
             while (!heap.isEmpty()) {
                 if (cost.size() > limit) return new WalkBack(null, -1, true);
@@ -54,7 +71,16 @@ record WalkBack(Cell stand, int cost, boolean limited) {
                 if (top.cost() > cost.get(top.cell())) continue;
                 int forth = flood.cost(top.cell());
                 if (forth >= 0) return new WalkBack(top.stand(), forth + top.cost(), false);
-                before(top);
+                switch (known.apply(top.cell())) {
+                    case NOTHING -> before(top);
+                    case WALKED_TO -> {
+                        return new WalkBack(top.stand(), -1, false);
+                    }
+                    case NOT_FROM_HERE -> { }
+                    case NEVER -> {
+                        return new WalkBack(null, -1, false);
+                    }
+                }
             }
             return new WalkBack(null, -1, false);
         }

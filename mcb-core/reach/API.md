@@ -10,7 +10,7 @@ BreakTask.start). Status per item: `done` (all items implemented and tested).
 | `BlockShapes` (PORT) | `collision(state)`, `outline(state)` -> `List<Box3>`; `sturdy(state, Face, Support)` default from collision | done |
 | `ShapeTable implements BlockShapes` | `vanilla()`, `of(Map collision, Map outline)` (exact entries over vanilla) | done |
 | `BlockTable` | `fromPack(blocksJson, tagsJson, itemsJson)`, `fromPackDir(Path)`; per state: `known item gravity support replaceable fluid liquid fullCube hardness sweptOnPlace toolKinds harvestable(state, tool) breakTicks(state, tool, onGround, inWater) bestTool(state, Inventory) lowestTool(state, Inventory) foothold(item)` | done |
-| `ReachWorld` | `new ReachWorld(WorldView, BlockShapes, BlockTable)`, `with(Map<Cell,String> virtual)`, `state collision outline(c, holdingScaffold) routeFacts(c) standable(feet) swimmable(feet)` | done |
+| `ReachWorld` | `new ReachWorld(WorldView, BlockShapes, BlockTable)`, `with(Map<Cell,String> virtual)`; a fourth argument, an `Effort`, counts the cells read of it and of every world made from it; `state collision outline(c, holdingScaffold) routeFacts(c) standable(feet) swimmable(feet)` | done |
 | `Box3`, `Vec`, `Face` | value types (cell-local boxes, world points, six faces) | done |
 
 `BlockShapes` is the port mcb-body must implement: `getCollisionShape` / `getShape` on
@@ -125,7 +125,7 @@ A walk steps up only with head room over the take-off cell, stands in no closed 
 iron door (its panel is thin enough to stand beside), drops through no block and does not sink through the plate of a
 scaffold that hangs. `WalkFlood.survivableDrop(health)` is the longest fall a body of that health survives, for asking
 whether any way down exists. `Walks` answers whether a walk leads somewhere once given
-scaffolding stands; `Batch.walk` is the walk to a planned stand.
+scaffolding stands, and remembers what it found of the world as it is: use one for all the columns of a plan; `Batch.walk` is the walk to a planned stand.
 In open country `WalkFlood` always hits its limit; `WalkBack` then follows the walks that end in the stands backward, so a
 roof nobody walks up to is known to be out of reach.
 

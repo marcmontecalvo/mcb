@@ -60,6 +60,11 @@ public record FussyReach(WorkReach walks, Map<Cell, Double> stands) implements W
     }
 
     @Override
+    public com.vulpine.mcb.core.reach.Effort effort() {
+        return walks.effort();
+    }
+
+    @Override
     public ReachWorld world() {
         return walks.world();
     }

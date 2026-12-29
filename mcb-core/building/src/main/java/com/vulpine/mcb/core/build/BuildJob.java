@@ -102,6 +102,8 @@ public final class BuildJob implements Job {
     private final List<Map<String, Object>> leftover = new ArrayList<>();
     private final List<Map<String, Object>> unrestored = new ArrayList<>();
     private long idleTicks;
+    /** The tick {@link #idleTicks} counts up to. */
+    private long idleUntil;
     /** What the last {@code job_shortfall} about scaffolding and temporary blocks said. */
     private Map<String, Integer> lacking = Map.of();
     /** The board as it was when the cells set aside were last all looked at again. */
@@ -447,7 +449,10 @@ public final class BuildJob implements Job {
             }
         }
         worked |= crew.deferrals.generation() != generation;
-        idleTicks = worked || workers.isEmpty() ? 0 : idleTicks + 1;
+        // ticks on which one had yet to look whether there is work for it count once it has looked and found none
+        long sure = workers.values().stream().mapToLong(Worker::decidedUntil).min().orElse(tick);
+        idleTicks = worked || workers.isEmpty() ? 0 : idleTicks + Math.max(0, sure - idleUntil);
+        idleUntil = worked ? tick : Math.max(idleUntil, sure);
         if (idleTicks > 0) tellLacking();
         progress(tick);
     }
@@ -630,7 +635,7 @@ public final class BuildJob implements Job {
             end(JobStatus.FAILED, stalledEnd());
         } else if (idleTicks >= BLOCKED_TICKS && !crew.waits.any() && crew.deferrals.onlyNoStance(tick) && !crew.occupiedTarget(shutInBodies(), tick)
             && !crew.waitingForSiteDrops(tick) && !crew.fallen.waiting(tick) && !crew.towerToCome(tick)
-            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && !closeUp() && !raiseAgain() && !retryWaysOut()) {
+            && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && allLooked(tick) && !closeUp() && !raiseAgain() && !retryWaysOut()) {
             SiteTasks.Audit audit = crew.siteAudit(tick);
             if (audit.ready() && !anyShutIn()) {
                 if (!crew.siteScaffolds().isEmpty()) leaveLeftovers(tick);
@@ -755,7 +760,18 @@ public final class BuildJob implements Job {
      */
     private boolean stuck(long tick) {
         return idleTicks >= BLOCKED_TICKS && !crew.waits.any() && !crew.occupiedTarget(shutInBodies(), tick) && !crew.towerToCome(tick)
-            && !crew.fallen.waiting(tick) && workers.values().stream().noneMatch(w -> w.backingOff(tick));
+            && !crew.fallen.waiting(tick) && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && allLooked(tick);
+    }
+
+    /**
+     * Nothing set aside comes back with time, and no body has yet to look at how things are now. One that has looks on
+     * its next tick, paid for or not: what it waits to see may be the work that keeps the job from ending.
+     */
+    private boolean allLooked(long tick) {
+        if (!crew.deferrals.onlyNoStance(tick)) return true;
+        boolean all = true;
+        for (Worker w : workers.values()) all &= w.looked();
+        return all;
     }
 
     static final String SHARE_DONE = "share_done";

@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
+import com.vulpine.mcb.core.reach.Effort;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.SpotRequest;
 import com.vulpine.mcb.core.reach.Verdict;
@@ -57,16 +58,19 @@ public final class ReachWork implements WorkReach {
     private final BlockTable blocks;
     private final int spotLimit;
     private final boolean flying;
+    /** One count for this port and every one made from it. */
+    private final Effort effort;
 
     public ReachWork(WorldView world, BlockShapes shapes, BlockTable blocks) {
         this(world, shapes, blocks, SPOTS);
     }
 
     ReachWork(WorldView world, BlockShapes shapes, BlockTable blocks, int spotLimit) {
-        this(world, shapes, blocks, spotLimit, false);
+        this(world, shapes, blocks, spotLimit, false, new Effort());
     }
 
-    private ReachWork(WorldView world, BlockShapes shapes, BlockTable blocks, int spotLimit, boolean flying) {
+    private ReachWork(WorldView world, BlockShapes shapes, BlockTable blocks, int spotLimit, boolean flying, Effort effort) {
+        this.effort = effort;
         this.flying = flying;
         this.world = world;
         this.shapes = shapes;
@@ -75,13 +79,18 @@ public final class ReachWork implements WorkReach {
     }
 
     private ReachWorld reachWorld() {
-        ReachWorld plain = new ReachWorld(world, shapes, blocks);
+        ReachWorld plain = new ReachWorld(world, shapes, blocks, effort);
         return flying ? plain.flying() : plain;
     }
 
     @Override
     public WorkReach flying() {
-        return flying ? this : new ReachWork(world, shapes, blocks, spotLimit, true);
+        return flying ? this : new ReachWork(world, shapes, blocks, spotLimit, true, effort);
+    }
+
+    @Override
+    public Effort effort() {
+        return effort;
     }
 
     @Override
@@ -154,7 +163,7 @@ public final class ReachWork implements WorkReach {
         return new ReachWork(c -> {
             String s = over.get(c);
             return s != null ? s : world.state(c);
-        }, shapes, blocks, spotLimit, flying);
+        }, shapes, blocks, spotLimit, flying, effort);
     }
 
     @Override

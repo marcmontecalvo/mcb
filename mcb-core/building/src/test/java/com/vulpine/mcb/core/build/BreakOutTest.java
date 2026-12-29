@@ -761,6 +761,11 @@ class BreakOutTest {
         }
 
         @Override
+        public com.vulpine.mcb.core.reach.Effort effort() {
+            return real.effort();
+        }
+
+        @Override
         public com.vulpine.mcb.core.reach.ReachWorld world() {
             return real.world();
         }
