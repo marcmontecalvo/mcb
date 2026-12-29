@@ -71,6 +71,12 @@ DROP = 5  # drop_op: of a kitted stack of 16 cobblestone
 # Seed 42424242's wood is oak (at most 37 oak logs within 40 blocks of a chunk):
 # 64 logs makes two bodies walk for them.
 VEIN_KIT = [{"item": M + "stone_pickaxe", "count": 1}]
+# Who mines ore sets out with a table too, and would fell a tree for one.
+ORE_KIT = [
+    {"item": M + "stone_pickaxe", "count": 1},
+    {"item": M + "crafting_table", "count": 1},
+]
+BARE = {"starter_tools": False, "spare_pickaxes": 0, "carry_logs": 0}  # no outfit
 CASES = {
     "stone_pickaxe": {"want": {"stone_pickaxe": 1}, "timeout": 300},
     "iron_pickaxe": {"want": {"iron_pickaxe": 1}, "timeout": 900},
@@ -100,6 +106,7 @@ CASES = {
         "timeout": 400,
         "kit": [{"item": M + "stone_pickaxe", "count": 1}],
         "food": 2,
+        "extra": BARE,
     },
     # Three uses left: a new pickaxe is made before the iron is mined (#66).
     "worn_pickaxe": {
@@ -114,22 +121,29 @@ CASES = {
     "vein_two": {
         "want": {"raw_iron": 24},
         "timeout": 600,
-        "kit": IRON_KIT,
+        "kit": ORE_KIT,
         "bodies": 2,
-        "extra_kit": VEIN_KIT,
+        "extra_kit": ORE_KIT,
+        "extra": BARE,
         "share": 6,
     },
     "vein_three": {
         "want": {"raw_iron": 24},
         "timeout": 600,
-        "kit": IRON_KIT,
+        "kit": ORE_KIT,
         "bodies": 3,
-        "extra_kit": VEIN_KIT,
+        "extra_kit": ORE_KIT,
+        "extra": BARE,
         "share": 4,
     },
     # Flat ground: a layer off the top and no pit; ore passed on the way (#65).
     "flat_dirt": {"want": {"dirt": 24}, "timeout": 400},
-    "ore_on_the_way": {"want": {"coal": 4}, "timeout": 400, "kit": VEIN_KIT},
+    "ore_on_the_way": {
+        "want": {"coal": 4},
+        "timeout": 400,
+        "kit": ORE_KIT,
+        "extra": BARE,
+    },
     # ores out of sight from the surface: down to their height (GamePack.ores), and
     # back up to the chest. "below": the body was at or under this height.
     "diamond_deep": {
@@ -155,7 +169,7 @@ CASES = {
     "full_inventory": {
         "want": {"cobblestone": 16},
         "timeout": 400,
-        "extra": {"starter_tools": False, "spare_pickaxes": 0, "carry_logs": 0},
+        "extra": BARE,
     },
     "drop_op": {"want": {}, "timeout": 60},
 }
@@ -236,7 +250,8 @@ def scene(name):
     cells = _box("air", xs, range(3), zs) | _box(floor, xs, range(-deep, 0), zs)
     cells |= blocks
     del cells[0, 0, 0], cells[0, 1, 0]
-    return [{"state": s, "offset": list(c)} for c, s in cells.items()]
+    upward = sorted(cells.items(), key=lambda cell: cell[0][1])
+    return [{"state": s, "offset": list(c)} for c, s in upward]
 
 
 def judge_shares(shares, least):

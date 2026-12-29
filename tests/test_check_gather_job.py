@@ -133,6 +133,9 @@ def test_the_scenes_lie_on_a_floor_with_air_over_it():
         assert (0, 0, 0) not in cells and (0, 1, 0) not in cells
         assert (0, -1, 0) in cells
         assert {s for (_, y, _), s in cells.items() if y == 2} == {"minecraft:air"}
+        # from the ground up: a crop laid before its soil drops off
+        heights = [y for _, y, _ in cells]
+        assert heights == sorted(heights)
     assert gj.scene("raw_iron") == []
 
 

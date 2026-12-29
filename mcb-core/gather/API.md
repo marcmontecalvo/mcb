@@ -81,7 +81,7 @@ Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {i
 `job_replacement_missing {body, tool, items}` (`items` {item: reason}; a worn tool's replacement is given up),
 `job_worker_stalled {body, reason}`, `job_wait {body, reason, end, cell}` (a declared wait started or changed; `cell` for `furnace_cooking`;
 `{body, reason: "share_done"}` without `end`, once for each idle stretch, when a body has nothing to take while another body holds a piece, holds off a deposit it would dig past the count because the deposits others sit on still give what the team is short of (state `share_done`, no ended wait), or is done with all it was given (and gave up on nothing) while the job goes on; a new piece or new work re-arms it),
-`job_piece {body, want, kind: deposit|bulk|find, count, deposit}` (a body is given a piece of a raw want: a deposit's side, blocks dug anywhere, or the search for more; told once while it is the same), `job_deposit_done {deposit}` (once: nothing is left of a deposit that was dug),
+`job_piece {body, want, kind: deposit|bulk|find|help, count, deposit}` (a body is given a piece of a raw want: a deposit's side, blocks dug anywhere, the search for more, or half of what another still gathers for its crafts; told once while it is the same), `job_deposit_done {deposit}` (once: nothing is left of a deposit that was dug),
 `job_chest_given_up {cell, reason}`, `job_deposit_found {deposit, kind: vein|tree, item, cells, open}` (once for each
 deposit a scan finds; `cells` is how many it held then), `job_deposit_seat {body, deposit, entry}` (a body sat down on
 a deposit; moving along it says nothing more).
