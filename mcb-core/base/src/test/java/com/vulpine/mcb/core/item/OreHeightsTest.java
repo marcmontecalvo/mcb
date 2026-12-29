@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/** Where the ores of Minecraft 26.3 lie, and which height a body goes to for one. */
+/** Where the ores of Minecraft 26.4.1 lie, and which height a body goes to for one. */
 class OreHeightsTest {
     private static final OreHeights ORES = GamePack.vanilla().ores();
     /** On the grass of a plain, whose rock begins four under it. */
@@ -76,13 +76,16 @@ class OreHeightsTest {
         assertEquals(OptionalInt.empty(), OreHeights.fromJson(null).best(ore("iron"), PLAIN, ROCK));
     }
 
+    /** The share of the overworld's biomes with ores in the rock: all but the ice caves. */
+    private static final double ROCKY = 56 / 57.0;
+
     /** Numbers worked out by hand from the ranges of the game: veins a chunk, times size, times the chance of the height. */
     @Test
     void theAmountIsVeinsTimesSizeTimesTheChanceOfTheHeight() {
         // 10 veins of 9, both rolls 0..40, meeting at 16; 10 of 4 spread evenly over the 137 heights of -64..72
-        assertEquals(10 * 9 / 41.0 + 10 * 4 / 137.0, ORES.at(ore("iron"), 16), 1e-9);
+        assertEquals(ROCKY * (10 * 9 / 41.0 + 10 * 4 / 137.0), ORES.at(ore("iron"), 16), 1e-9);
         // redstone at -59: 4 veins of 8 over -64..15, 8 of 8 with both rolls 0..32 from -96
-        assertEquals(4 * 8 / 80.0 + 8 * 8 * 28 / (33.0 * 33), ORES.at(ore("redstone"), -59), 1e-9);
+        assertEquals(ROCKY * (4 * 8 / 80.0 + 8 * 8 * 28 / (33.0 * 33)), ORES.at(ore("redstone"), -59), 1e-9);
         assertEquals(0, ORES.at(ore("diamond"), 17), 0);
         assertEquals(0, ORES.at(ore("diamond"), -500), 0);
     }

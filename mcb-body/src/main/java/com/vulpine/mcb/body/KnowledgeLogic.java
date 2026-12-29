@@ -221,7 +221,7 @@ final class KnowledgeLogic {
             drop.addProperty("item", item);
             drop.addProperty("min", v[0]);
             drop.addProperty("max", v[1]);
-            if (v[2] < rolls.size()) drop.addProperty("chance", Math.round(1000.0 * v[2] / rolls.size()) / 1000.0);
+            if (v[2] < rolls.size()) drop.addProperty("chance", Math.round(10000.0 * v[2] / rolls.size()) / 10000.0);
             out.add(drop);
         });
         return out;
