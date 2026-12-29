@@ -140,6 +140,8 @@ public final class Pen {
     private boolean passes(Cell c) {
         String state = world.state(c);
         if (state == null || moves == Animal.Moves.SWIMS && !world.liquid(c) || door(state)) return false;
+        String below = world.state(c.offset(0, -1, 0));
+        if (moves == Animal.Moves.WALKS && below != null && door(below)) return false; // nobody climbs over an open gate
         return world.collision(c).stream().allMatch(b -> b.maxY() <= STEP)
             && world.collision(c.offset(0, -1, 0)).stream().allMatch(b -> b.maxY() <= 1);
     }
