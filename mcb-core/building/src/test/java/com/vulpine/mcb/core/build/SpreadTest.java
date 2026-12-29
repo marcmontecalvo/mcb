@@ -1,10 +1,9 @@
 package com.vulpine.mcb.core.build;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -31,6 +30,12 @@ class SpreadTest {
         report(PhaseRun.What.DETAILS_CLEANUP);
     }
 
+    /** From the levelled site to the last scaffold: what a crew's time comes to, wherever a phase ends. */
+    @Test
+    void wholeBuild() throws Exception {
+        report(PhaseRun.What.BUILD);
+    }
+
     private static void report(PhaseRun.What what) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(5);
         try {
@@ -47,19 +52,22 @@ class SpreadTest {
             }
             for (int i = 0; i < CREWS.size(); i++) {
                 List<Long> ticks = new ArrayList<>();
-                int unfinished = 0;
+                List<String> unfinished = new ArrayList<>();
+                long structure = 0;
                 for (Future<PhaseRun.Out> f : runs.get(i)) {
                     PhaseRun.Out o = f.get();
                     ticks.add(o.length());
-                    if (what == PhaseRun.What.STRUCTURE ? !"until_structure".equals(o.job().snapshot().get("stop")) : !o.left().isEmpty()) unfinished++;
+                    structure += ((Number) ((Map<?, ?>) o.job().snapshot().get("milestones")).get("structure_done")).longValue();
+                    boolean done = what == PhaseRun.What.STRUCTURE ? "until_structure".equals(o.job().snapshot().get("stop")) : o.left().isEmpty();
+                    if (!done) unfinished.add(o.setup().dx() + "," + o.setup().dz() + ": " + o.job().snapshot().get("stop") + " " + o.job().snapshot().get("shortfall") + " left " + o.left());
                 }
                 mean[i] = ticks.stream().mapToLong(Long::longValue).average().orElseThrow();
-                out.append(String.format(Locale.ROOT, "[spread] %s bodies=%d mean=%.0f unfinished=%d %s%n",
-                    what.name().toLowerCase(Locale.ROOT), CREWS.get(i), mean[i], unfinished, ticks));
+                out.append(String.format(Locale.ROOT, "[spread] %s bodies=%d mean=%.0f structure_done=%d unfinished=%s %s%n",
+                    what.name().toLowerCase(Locale.ROOT), CREWS.get(i), mean[i], structure / STARTS.length, unfinished, ticks));
             }
             out.append(String.format(Locale.ROOT, "[spread] %s three take %.0f%% of one%n", what.name().toLowerCase(Locale.ROOT), 100 * mean[1] / mean[0]));
             System.out.println(out);
-            assertEquals(CREWS.size(), runs.size());
+            
         } finally {
             pool.shutdownNow();
         }

@@ -665,7 +665,9 @@ final class Scout {
         if (crew.members().size() > 1 && !check.isEmpty()) markPeerReached(work, look, check);
         for (BuildTask t : missing) {
             if (look.peerReached.contains(t.cell())) continue;
-            ScaffoldPlans.Plan own = crew.scaffolding.failedAt(t.cell());
+            // a temporary block may stand where a block of the house comes later: that nobody reaches that one yet is no
+            // word on the plan (of two hoppers face to face each waited for the dirt in the other's cell)
+            ScaffoldPlans.Plan own = t.kind() == BuildTask.Kind.SCAFFOLD ? crew.scaffolding.failedAt(t.cell()) : null;
             if (own != null) crew.deferrals.noStance(own.target(), look.tick);
             if (own != null && own.kind() == ScaffoldPlans.Kind.PROP) crew.scaffolding.failed(own); // another of its sides may do
             if (own != null || !crew.scaffolding.served(t.cell())) setAside(crew, t, look.feet, look.tick, look.self);

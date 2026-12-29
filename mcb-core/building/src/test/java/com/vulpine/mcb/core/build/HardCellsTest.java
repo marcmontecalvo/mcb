@@ -47,6 +47,32 @@ class HardCellsTest {
         done(b, w, cells);
     }
 
+    /**
+     * The dirt goes where the other hopper comes later. A teammate that finds no stand for that hopper, while this body is
+     * still fetching the dirt, says nothing of the plan: it was given up twice that way, and the build with it.
+     */
+    @Test
+    void aTemporaryBlockIsNotGivenUpForTheBlockThatComesInItsPlace() {
+        SimWorld w = ScaffoldingTest.ground();
+        Map<Cell, String> cells = hoppers();
+        BuildJob job = new BuildRig(w, new com.vulpine.mcb.core.sim.Simulation(w).hub()).job(BuildRig.template(cells), BuildOptions.defaults());
+        Crew crew = job.crew();
+        crew.add(BuildJobTest.body("b0", new Cell(-3, 65, 0), "minecraft:hopper", 1));
+        crew.add(BuildJobTest.body("b1", new Cell(-4, 65, 0), "minecraft:dirt", 1));
+        List<Cell> two = cells.entrySet().stream().filter(e -> e.getValue().contains("hopper")).map(Map.Entry::getKey).toList();
+        ScaffoldPlans.Plan prop = new ScaffoldPlans.Plan("b1", two.get(0), List.of(two.get(1)), ScaffoldPlans.Kind.PROP, "minecraft:dirt");
+        crew.scaffolding.add(prop);
+        Scout.Search look = new Scout.Search(crew, new Egress(crew), "b0", new Cell(-3, 65, 0), 1, false, null, 1);
+        BuildTask later = new BuildTask(BuildTask.Kind.PLACE, two.get(1), cells.get(two.get(1)), "minecraft:hopper", Map.of("minecraft:hopper", 1),
+            null, false, 0, false, true, false, false);
+
+        Scout.unreached(crew.work(1), look, List.of(later), Set.of());
+        assertEquals(prop, crew.scaffolding.of("b1"));
+
+        Scout.unreached(crew.work(1), look, List.of(ScaffoldPlans.task(crew, prop, two.get(1))), Set.of());
+        org.junit.jupiter.api.Assertions.assertNull(crew.scaffolding.of("b1"), "nobody reaches the temporary block's own place");
+    }
+
     /** Every side it can point to, into a chest and into a hopper, in a line, in a stack and two and two face to face. */
     @Test
     void hoppersPointWhereThePlanHasThem() {
