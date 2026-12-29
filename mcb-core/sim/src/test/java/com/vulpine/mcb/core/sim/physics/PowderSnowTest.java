@@ -100,9 +100,13 @@ class PowderSnowTest {
     void landingInPowderSnowIsNotHurtAndTheFallIsForgiven() {
         pit(70);
         player = new PlayerPhysics(terrain, .5, 100, .5);
-        run(120, Controls.STOP);
+        run(30, Controls.STOP);
+        while (!player.powderSnow().inPowderSnow()) player.tick(Controls.STOP);
+        double before = player.y();
+        player.tick(Controls.STOP);
+        assertEquals(before - player.y(), player.fallDistance(), 1e-9, "only the tick's own drop is left");
+        run(60, Controls.STOP);
         assertEquals(0, player.takeDamage(), 0);
-        assertEquals(0, player.fallDistance(), 0);
         assertTrue(player.y() < 70);
     }
 

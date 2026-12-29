@@ -58,6 +58,16 @@ class RouteMotorWadingTest {
         assertTrue(out.jump(), "holds jump to rise out of the water: " + out);
     }
 
+    /** 26.4: only a body that holds jump hops out of a fluid (LivingEntity.jumpOutOfFluid), however little it has left to rise. */
+    @Test
+    void aFloatingBodyHoldsJumpUntilItIsOnTheBank() {
+        var g = new RouteGeometry(pond());
+        var motor = new RouteMotor("out", List.of(at(2, 62), at(3, 63), at(4, 63)), SWIM);
+        var out = motor.tick(new RouteMotor.Pose(2.65, 62.9, 0.5, 0, 0, EAST, false, 20, true), g, FallDamage.Body.HEALTHY);
+        assertTrue(motor.active(), String.valueOf(motor.status()));
+        assertTrue(out.forward() > 0 && out.jump(), "presses the bank with jump held: " + out);
+    }
+
     @Test
     void aBankAndBackRoundTripThroughTheWadingStripNeverStopsSwept() {
         var g = new RouteGeometry(pond());

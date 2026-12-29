@@ -216,6 +216,7 @@ public final class ArenaLogicTest {
         check(!ArenaLogic.derived("COMMAND", "minecraft:vex", "minecraft:evoker"), "a command spawn is never derived");
         check(!ArenaLogic.derived("SPAWN_ITEM_USE", "minecraft:vex", "minecraft:evoker"), "a spawn egg is never derived");
         check(ArenaLogic.derived("REINFORCEMENT", "minecraft:zombie", "minecraft:husk"), "zombie reinforcement near a husk");
+        check(ArenaLogic.derived("REINFORCEMENT", "minecraft:zombie", "minecraft:frostbite"), "zombie reinforcement near a frostbite");
         check(ArenaLogic.derived("REINFORCEMENT", "minecraft:zombie", "minecraft:zombie"), "zombie reinforcement near a zombie");
         check(!ArenaLogic.derived("REINFORCEMENT", "minecraft:zombie", "minecraft:skeleton"), "reinforcements come from zombies");
         check(ArenaLogic.derived("TRIGGERED", "minecraft:slime", "minecraft:slime"), "a split slime");

@@ -55,6 +55,11 @@ public final class InputStage {
         return !onGround || inWater || inLava || onClimbable;
     }
 
+    /** Whether this tick's jump key asks for the wings: pressed anew in the air, not on a ladder (LocalPlayer.aiStep). */
+    public static boolean opensWings(boolean jump, boolean heldBefore, boolean onGround, boolean onClimbable) {
+        return jump && !heldBefore && !onGround && !onClimbable;
+    }
+
     /** Whether the body crawls or crouches, which slows its keys (LocalPlayer.isMovingSlowly). */
     public static boolean slow(boolean sneak, boolean crawling) { return sneak || crawling; }
 

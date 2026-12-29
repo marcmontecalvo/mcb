@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "minecraft": "26.3",
+  "minecraft": "26.4.1",
   "server_host": "127.0.0.1",
   "game_port": 25575,
   "bridge_port": 8765,

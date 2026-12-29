@@ -2023,3 +2023,11 @@ model that set a strategy every few seconds, is gone and nothing takes its place
 all of them see, so there is nothing to send, wait for or lose. What was worth keeping of it was that a person could call out to the
 team, and that needs no model: `TeamWord` reads whole-line calls and every bot of the side acts in the same tick. A line that is not
 wholly a call stays talk for a bot's own model, so "focus on the door, Alex" orders nobody about.
+
+### Minecraft 26.4.1, not 26.4 (December 29)
+
+Loader, Fabric API and Carpet all have a build for 26.4.1, the newest patch, so nothing had to wait. What the move changed is in
+[MINECRAFT_26.4.md](MINECRAFT_26.4.md). Every movement scene was recorded again and the simulator was corrected until it replayed all 220
+exactly, rather than keeping old recordings with a wider tolerance: a planner that trusts the simulator needs the game it runs on. The 26.3 data
+pack is gone, because two packs would let a test pass on the wrong game. The two reference pages with 26.3 in their names stay: what they say was
+checked against the new code, and the differences are listed on the new page.

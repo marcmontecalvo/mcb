@@ -1,6 +1,6 @@
 # Movement recordings: the scenario catalogue
 
-Goal: every way the body moves in vanilla 26.3, recorded live tick by tick in the shared script format
+Goal: every way the body moves in vanilla 26.4.1, recorded live tick by tick in the shared script format
 (`MoveScript`, docs/MOVEMENT_RULES.md "One script format") and replayed against `PlayerPhysics`
 (`MoveReplay`), so the simulator's numbers are measured, not only read from the game code. A mismatch is
 fixed in the simulator at its root (the formula or the missing rule), never by widening a tolerance. The

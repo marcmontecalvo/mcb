@@ -4,7 +4,7 @@ package com.vulpine.mcb.body;
  * Measures one wind-charge launch (pure, checked by LiftMeterTest): the greatest height the feet reach above where they
  * left the ground, and the ticks the charge's item cooldown lasts after the throw. One sample ends when the body has
  * thrown, the cooldown is over and the body is on the ground again. The numbers feed
- * {@code knowledge/measured/wind_lift-26.3.json} (scripts/combat-trial.py --measure wind-lift).
+ * {@code knowledge/measured/wind_lift-26.4.1.json} (scripts/combat-trial.py --measure wind-lift).
  */
 final class LiftMeter {
     /** One finished launch. */

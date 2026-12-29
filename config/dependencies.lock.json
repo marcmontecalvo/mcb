@@ -1,43 +1,43 @@
 {
   "schema_version": 1,
-  "minecraft": "26.3",
-  "loader": "0.19.5",
-  "fabric_installer": "1.1.2",
-  "fabric_api": "0.164.0+26.3",
-  "loom": "1.17.21",
-  "gradle": "9.6.0",
+  "minecraft": "26.4.1",
+  "loader": "0.20.1",
+  "fabric_installer": "2.0.1",
+  "fabric_api": "0.170.1+26.4.1",
+  "loom": "1.20.2",
+  "gradle": "9.9.4",
   "jdk_release": "jdk-25.0.4.1+1",
-  "carpet_commit": "c6d48ab48551f28d367cfcce8a948414c2ca5f74",
+  "carpet_commit": "8ecb95a32fc99dab105f1da42a4f0f22af5c1e3f",
   "datapack_version": {
-    "resource_major": 97,
-    "resource_minor": 1,
-    "data_major": 121,
+    "resource_major": 104,
+    "resource_minor": 0,
+    "data_major": 129,
     "data_minor": 0
   },
   "artifacts": {
     "minecraft_server": {
-      "name": "minecraft-server-26.3.jar",
-      "url": "https://piston-data.mojang.com/v1/objects/33680f5f2ac32864d6d7cf5e56a705fdb3e05f4c/server.jar",
-      "sha256": "d052f14d7a173734fba553711e5b570162e2f2a313267ee31a21b975a679be64",
-      "size": 62294556
+      "name": "minecraft-server-26.4.1.jar",
+      "url": "https://piston-data.mojang.com/v1/objects/20079a472e74225dc17f924ae69eb7710b372f58/server.jar",
+      "sha256": "ca9ff6a1b27e603d4abb3660eb00884019675471f8cfe99a4f4659d2c79ffa96",
+      "size": 64187408
     },
     "carpet": {
-      "name": "fabric-carpet-26.3+v260915.jar",
-      "url": "https://github.com/gnembon/fabric-carpet/releases/download/v26.3/fabric-carpet-26.3%2Bv260915.jar",
-      "sha256": "7c40b93e807ed914064176898037117097446c6cc76e6a80a856c8bf7f7659f9",
-      "size": 1541420
+      "name": "fabric-carpet-26.4.1+v261219.jar",
+      "url": "https://github.com/gnembon/fabric-carpet/releases/download/v26.4.1/fabric-carpet-26.4.1%2Bv261219.jar",
+      "sha256": "52e418c67dbc2170f9775cb9ca1a2570177f45876b3e53a54485f26fdcdadfbc",
+      "size": 1723755
     },
     "fabric_api": {
-      "name": "fabric-api-0.164.0+26.3.jar",
-      "url": "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.164.0+26.3/fabric-api-0.164.0+26.3.jar",
-      "sha256": "5a75198715a50a86787658617b03b97da9936d32df04896748c12135ba709de3",
-      "size": 1775592
+      "name": "fabric-api-0.170.1+26.4.1.jar",
+      "url": "https://maven.fabricmc.net/net/fabricmc/fabric-api/fabric-api/0.170.1+26.4.1/fabric-api-0.170.1+26.4.1.jar",
+      "sha256": "f12968c58ba86ada3840f3cab59db7e695974498b7aa85f7b8c759201a1f977b",
+      "size": 1846734
     },
     "fabric_launcher": {
-      "name": "fabric-server-launch.jar",
-      "url": "https://meta.fabricmc.net/v2/versions/loader/26.3/0.19.5/1.1.2/server/jar",
-      "sha256": "0b56ad54d762172e8b8748e467f584f071e4dedecd93dc336cf2c68837e790be",
-      "size": 181838
+      "name": "fabric-server-launch-26.4.1-0.20.1.jar",
+      "url": "https://meta.fabricmc.net/v2/versions/loader/26.4.1/0.20.1/2.0.1/server/jar",
+      "sha256": "4915a5af8af1ee618b7a7efc7d8cb9fb123fa1675e5cc77faea2876d362903ed",
+      "size": 102282
     },
     "jdk": {
       "name": "OpenJDK25U-jdk_x64_windows_hotspot_25.0.4.1_1.zip",
@@ -46,10 +46,10 @@
       "size": 141167264
     },
     "gradle": {
-      "name": "gradle-9.6.0-bin.zip",
-      "url": "https://services.gradle.org/distributions/gradle-9.6.0-bin.zip",
-      "sha256": "bbaeb2fef8710818cf0e261201dab964c572f92b942812df0c3620d62a529a01",
-      "size": 140681093
+      "name": "gradle-9.9.4-bin.zip",
+      "url": "https://services.gradle.org/distributions/gradle-9.9.4-bin.zip",
+      "sha256": "b2e9488498a2495d12f499d55c9a16fc48b1961ef051d384e13276e333de9f9b",
+      "size": 135071037
     },
     "jdk_macos_arm64": {
       "name": "OpenJDK25U-jdk_aarch64_mac_hotspot_25.0.4.1_1.tar.gz",

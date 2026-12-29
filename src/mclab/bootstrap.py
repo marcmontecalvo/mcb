@@ -2,9 +2,9 @@
 
 import hashlib
 import shutil
+import subprocess
 import sys
 import tarfile
-import urllib.request
 import zipfile
 from pathlib import Path
 
@@ -21,14 +21,14 @@ def download(artifact: dict) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     if not path.exists() or sha256(path) != artifact["sha256"]:
         temp = path.with_suffix(path.suffix + ".partial")
-        request = urllib.request.Request(
-            artifact["url"], headers={"User-Agent": "mclab/0.1"}
+        # curl, which Windows and macOS both ship, not urllib: Python takes every root
+        # in the Windows store as it is, and an expired copy of one there made it
+        # refuse GitHub's downloads.
+        subprocess.run(
+            ["curl", "-fsSL", "--retry", "3", "--connect-timeout", "60"]
+            + ["-A", "mclab/0.1", "-o", str(temp), artifact["url"]],
+            check=True,
         )
-        with (
-            urllib.request.urlopen(request, timeout=60) as response,
-            temp.open("wb") as out,
-        ):
-            shutil.copyfileobj(response, out)
         if sha256(temp) != artifact["sha256"]:
             temp.unlink()
             raise ValueError(f"Checksum mismatch for {artifact['name']}")
@@ -82,6 +82,11 @@ def bootstrap() -> dict:
             target = RUNTIME / "toolchains" / ("jdk" if name == jdk_key() else name)
             marker = target / ".sha256"
             if not marker.exists() or marker.read_text() != artifact["sha256"]:
+                # Nothing runs from the unpacked Gradle, so an older one that bootstrap
+                # put there makes way. Servers run from the JDK, and a folder without a
+                # marker is somebody else's.
+                if name == "gradle" and marker.exists():
+                    shutil.rmtree(target)
                 if target.exists():
                     raise RuntimeError(
                         f"Unexpected existing toolchain at {target}; inspect it"
@@ -98,6 +103,12 @@ def bootstrap() -> dict:
             }[name]
             destination = SERVER / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
+            # Fabric loads every jar in mods/, and the older version has another name.
+            prefix = {"carpet": "fabric-carpet-", "fabric_api": "fabric-api-"}.get(name)
+            if prefix:
+                for old in destination.parent.glob(prefix + "*.jar"):
+                    if old != destination:
+                        old.unlink()
             shutil.copyfile(archive, destination)
     properties = SERVER / "server.properties"
     if not properties.exists():

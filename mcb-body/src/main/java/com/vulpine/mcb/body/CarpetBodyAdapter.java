@@ -107,7 +107,7 @@ public final class CarpetBodyAdapter {
     }
 
     private int command(String command) throws Exception {
-        return server.getCommands().getDispatcher().execute(command, server.createCommandSourceStack());
+        return ServerCommand.run(server.createCommandSourceStack(), command);
     }
 
     public int spawn(boolean viaCommand) throws Exception {
@@ -119,7 +119,7 @@ public final class CarpetBodyAdapter {
         command("carpet allowSpawningOfflinePlayers true");
         if (!CarpetSettings.allowSpawningOfflinePlayers) throw new IllegalStateException("offline_fakes_disabled");
         // Seed only this newly allocated lab identity. Cached resolver add() is memory-only
-        // in pinned 26.3; this avoids OldUsersConverter's synchronous Mojang lookup.
+        // in the pinned game; this avoids OldUsersConverter's synchronous Mojang lookup.
         server.services().nameToIdCache().add(NameAndId.createOffline(name));
         // Read before Carpet logs the player in: it saves the mode it is given over the one in the file.
         if (keepState && BodyReset.creative(true, server.getPlayerList().loadPlayerData(NameAndId.createOffline(name))

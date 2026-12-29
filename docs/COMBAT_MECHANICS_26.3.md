@@ -166,12 +166,13 @@ Not yet settled (a trial or a later javap read settles each before its slice bui
 ## 15. Wind-charge self-launch (measured on the play server, Dec 21)
 
 A charge thrown straight down at the body's own feet, on flat stone, peak of the feet above the take-off
-(`knowledge/measured/wind_lift-26.3.json`, 20 launches a row, no spread; `scripts/combat-trial.py --measure wind-lift`):
+(`knowledge/measured/wind_lift-26.4.1.json`, 20 launches a row, no spread; `scripts/combat-trial.py --measure wind-lift`):
 
 | Launch | Peak | Up and down again |
 |---|---|---|
 | Standing | 6.07 blocks | 24 ticks |
-| Jumping (standing or sprinting) | 12.09 blocks | 35 ticks |
+| Jumping | 12.09 blocks | 35 ticks |
+| Jumping out of a sprint | 10.87 blocks (10.77 to 11.08) | 33 to 34 ticks |
 
 The item's cooldown is 10 ticks. The jump's height hangs on the tick of the throw (`--measure wind-timing`; ticks after
 the jump input, negative before it):

@@ -35,6 +35,16 @@ class InputStageTest {
         assertFalse(InputStage.holdsJump(true, false, false, false), "on dry ground");
     }
 
+    /** LocalPlayer.aiStep: only a fresh press in the air asks for the wings; a key still down from the jump does not. */
+    @Test
+    void aFreshJumpPressInMidAirOpensTheWings() {
+        assertTrue(InputStage.opensWings(true, false, false, false), "pressed in mid air");
+        assertFalse(InputStage.opensWings(true, true, false, false), "still held from the jump");
+        assertFalse(InputStage.opensWings(false, false, false, false), "no key");
+        assertFalse(InputStage.opensWings(true, false, true, false), "on the ground it jumps");
+        assertFalse(InputStage.opensWings(true, false, false, true), "on a ladder it climbs");
+    }
+
     @Test
     void aStraightWalkIsTheKeyScale() {
         assertEquals(keyed(1), InputStage.apply(walk(1, 0)).forward(), 1e-9);

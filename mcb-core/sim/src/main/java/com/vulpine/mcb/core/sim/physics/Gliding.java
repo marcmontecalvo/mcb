@@ -27,6 +27,10 @@ public final class Gliding {
 
     static {
         for (int i = 0; i < SIN.length; i++) SIN[i] = (float) Math.sin(i / SCALE);
+        // the quarter turns are exact in the game's table
+        SIN[0] = SIN[32768] = 0;
+        SIN[16384] = 1;
+        SIN[49152] = -1;
     }
 
     private final PlayerPhysics body;
@@ -41,12 +45,13 @@ public final class Gliding {
 
     // --- the game's math
 
+    /** The nearest table entry, the same size for an angle and its opposite. */
     static float sin(double radians) {
-        return SIN[(int) (long) (radians * SCALE) & 65535];
+        return radians >= 0 ? SIN[(int) (long) (radians * SCALE + .5) & 65535] : -SIN[(int) (long) (-radians * SCALE + .5) & 65535];
     }
 
     static float cos(double radians) {
-        return SIN[(int) (long) (radians * SCALE + 16384.0) & 65535];
+        return SIN[(int) (long) (Math.abs(radians) * SCALE + 16384.0 + .5) & 65535];
     }
 
     /** {@code Entity.calculateViewVector}: the unit look direction for a yaw and pitch in degrees (yaw 0 looks along +z, positive pitch down). */
@@ -130,7 +135,7 @@ public final class Gliding {
         body.vx = 0;
         body.vy = RIPTIDE_LIFT;
         body.vz = 0;
-        body.moveByVelocity(false, false);
+        body.moveByVelocity(false);
         boolean blocked = body.y() - from < RIPTIDE_LIFT - 1e-6;
         body.vx = keepX;
         body.vy = blocked ? 0 : keepY;
@@ -160,7 +165,7 @@ public final class Gliding {
         double before = Math.hypot(body.vx, body.vz);
         if (body.vy > STEEP) body.capFallDistance(CAPPED_FALL);
         glide(look);
-        body.moveByVelocity(false, false);
+        body.moveByVelocity(false);
         double after = Math.hypot(body.vx, body.vz);
         if (body.horizontalCollision()) {
             float hurt = (float) ((before - after) * WALL_FACTOR - WALL_FREE);

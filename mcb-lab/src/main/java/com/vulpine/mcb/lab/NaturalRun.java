@@ -134,12 +134,11 @@ final class NaturalRun {
         server.overworld().setRainLevel(0); server.overworld().setThunderLevel(0);
         // Setting a rule to its current value is reported as a failure, so flip it first.
         // The flip itself fails when the rule already holds !mobs; only the final set must succeed.
-        var dispatcher = server.getCommands().getDispatcher();
         try {
-            dispatcher.execute("gamerule minecraft:spawn_mobs " + !mobs, server.createCommandSourceStack());
+            ServerCommand.run(server.createCommandSourceStack(), "gamerule minecraft:spawn_mobs " + !mobs);
         } catch (Exception alreadyFlipped) { /* rule already holds !mobs */ }
         try {
-            dispatcher.execute("gamerule minecraft:spawn_mobs " + mobs, server.createCommandSourceStack());
+            ServerCommand.run(server.createCommandSourceStack(), "gamerule minecraft:spawn_mobs " + mobs);
         } catch (Exception error) { throw new IllegalStateException("spawn_mobs_rule:" + error.getMessage(), error); }
         server.updateMobSpawningFlags();  // the game does so for spawn_monsters only: else monsters wait for a restart
         var area = routeArea();

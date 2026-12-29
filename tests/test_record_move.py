@@ -309,9 +309,9 @@ def test_effects_are_given_only_once_the_body_rests(monkeypatch):
     effects = [{"id": "minecraft:levitation", "amplifier": 0, "seconds": 30}]
     bridge = Settling(("ready", 80.0))
     rm.prepare(bridge, "levitation-1", [990, 80, 988], {"effects": effects}, [], 0)
-    reset, rested, given = calls
-    assert reset["home"] and "effects" not in reset
-    assert rested == "levitation-1"
+    bare, stood, scene, rested, given = calls
+    assert bare["home"] and scene["home"] and "effects" not in {**bare, **scene}
+    assert stood == rested == "levitation-1"
     assert given == {"at": [990, 80, 988], "effects": effects}
 
 
@@ -321,8 +321,24 @@ def test_a_lifted_scene_is_raised_before_the_body_rests(monkeypatch):
     monkeypatch.setattr(rm, "kit", lambda _bridge, **fields: calls.append(fields))
     monkeypatch.setattr(rm, "settle", lambda _bridge, name: calls.append(name))
     rm.prepare(Settling(("ready", 110.0)), "glide-flat", [990, 80, 988], {}, [], 30)
-    assert calls[1] == {"at": [990, 110, 988], "home": True}
-    assert calls[2:] == ["glide-flat"]
+    assert calls[3] == {"at": [990, 110, 988], "home": True}
+    assert calls[4:] == ["glide-flat"]
+
+
+def test_the_body_stands_on_the_bare_floor_before_a_pool_replaces_it(monkeypatch):
+    rm = load()
+    calls = []
+    monkeypatch.setattr(rm, "kit", lambda _bridge, **fields: calls.append(fields))
+    monkeypatch.setattr(rm, "settle", lambda _bridge, name: calls.append(name))
+    pool = [{"state": "minecraft:water", "offset": [0, -1, 0]}]
+    last = [{"state": "minecraft:ice", "offset": [2, -1, 0]}]
+    rm.prepare(
+        Settling(("ready", 79.4)), "pool", [990, 80, 988], {"place": pool}, last, 0
+    )
+    bare, stood, scene, _ = calls
+    assert bare["place"] == [{"state": "minecraft:stone", "offset": [2, -1, 0]}]
+    assert stood == "pool"
+    assert scene["place"] == pool
 
 
 def test_item_actions_are_made_absolute_against_the_start():
@@ -337,3 +353,9 @@ def test_item_actions_are_made_absolute_against_the_start():
     assert out[1]["act"] == "wind_burst:990,79,988"
     assert out[2]["act"] == "rocket:22"
     assert play[1]["act"] == "wind_burst:0,-1,0"
+
+
+def test_one_recorder_plays_every_scene_there_is_a_recording_of():
+    rm = load()
+    recorded = {p.stem for p in (ROOT / "tests/data/moves").glob("*.jsonl")}
+    assert recorded - set(rm.SCENARIOS) == set()

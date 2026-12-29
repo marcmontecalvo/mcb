@@ -38,7 +38,8 @@ WORSE_TTK = (0.25, 1.0)
 # The ladder tiers of design doc section 2, by mob: 0 is a mob it does not list.
 TIERS = {
     **dict.fromkeys(
-        "zombie husk zombie_villager drowned skeleton stray bogged parched spider "
+        "zombie husk zombie_villager drowned frostbite skeleton stray bogged parched "
+        "spider "
         "cave_spider creeper slime magma_cube witch silverfish endermite enderman "
         "phantom".split(),
         1,

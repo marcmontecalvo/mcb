@@ -74,6 +74,17 @@ public final class LiveObservationTest {
         check(LiveBody.stack(4, "minecraft:trident", 1, loyalRow).enchantments()
                 .equals(Map.of("minecraft:loyalty", 3, "minecraft:unbreaking", 2)), "a real Loyalty trident's row reads back");
 
+        // still and flowing fluid are one fluid type to the game since 26.4; the planners tell them apart by name
+        var wet = net.minecraft.world.level.block.Blocks.WATER.defaultBlockState();
+        var hot = net.minecraft.world.level.block.Blocks.LAVA.defaultBlockState();
+        var level = net.minecraft.world.level.block.LiquidBlock.LEVEL;
+        check(PolicySensor.fluid(wet.getFluidState()).equals("minecraft:water"), "a water source is still");
+        check(PolicySensor.fluid(wet.setValue(level, 3).getFluidState()).equals("minecraft:flowing_water"), "water with a level flows");
+        check(PolicySensor.fluid(wet.setValue(level, 8).getFluidState()).equals("minecraft:flowing_water"), "falling water flows");
+        check(PolicySensor.fluid(hot.getFluidState()).equals("minecraft:lava"), "a lava source is still");
+        check(PolicySensor.fluid(hot.setValue(level, 2).getFluidState()).equals("minecraft:flowing_lava"), "lava with a level flows");
+        check(PolicySensor.fluid(net.minecraft.world.level.block.Blocks.STONE.defaultBlockState().getFluidState()).equals("minecraft:empty"), "a dry block has none");
+
         // a mob's movement: blocks a tick to blocks a second
         Entity.Velocity v = LiveEntities.perSecond(new net.minecraft.world.phys.Vec3(0.1, -0.05, 0.25));
         check(Math.abs(v.x() - 2.0) < 1e-9 && Math.abs(v.y() + 1.0) < 1e-9 && Math.abs(v.z() - 5.0) < 1e-9, "velocity per second");

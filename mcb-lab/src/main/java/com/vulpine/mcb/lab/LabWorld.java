@@ -2,7 +2,6 @@ package com.vulpine.mcb.lab;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
@@ -132,19 +131,17 @@ public final class LabWorld {
                     if (level.getBlockState(pos) != want) level.setBlock(pos, want, FLAGS);
                 }
         var source = server.createCommandSourceStack().withSuppressedOutput();
-        var dispatcher = server.getCommands().getDispatcher();
-        setting(dispatcher, source, "setworldspawn " + ox + " " + oy + " " + oz);
-        for (String command : SETTINGS) setting(dispatcher, source, command);
+        setting(source, "setworldspawn " + ox + " " + oy + " " + oz);
+        for (String command : SETTINGS) setting(source, command);
         Path temporary = file.resolveSibling(MARKER + ".tmp");
         Files.writeString(temporary, marker(origin));
         Files.move(temporary, file, StandardCopyOption.REPLACE_EXISTING);
         return true;
     }
 
-    private static void setting(CommandDispatcher<CommandSourceStack> dispatcher, CommandSourceStack source,
-            String command) {
+    private static void setting(CommandSourceStack source, String command) {
         try {
-            dispatcher.execute(command, source);
+            ServerCommand.run(source, command);
         } catch (CommandSyntaxException error) {
             if (!alreadyThere(error))
                 throw new IllegalStateException("lab_world_setting_failed: " + command + ": " + error.getMessage(), error);

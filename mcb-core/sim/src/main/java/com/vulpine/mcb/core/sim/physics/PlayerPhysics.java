@@ -4,6 +4,9 @@ import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.core.body.InputStage;
 import com.vulpine.mcb.core.item.ItemIds;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * A player's motion for one tick of held controls: vanilla's {@code LivingEntity.travel} for a survival
  * player on foot (ground, air, ladders and scaffolding, water), with the body pushing others away. It only
@@ -21,6 +24,8 @@ public final class PlayerPhysics extends Mover {
     private static final double CLIMB = .2, CLIMB_LIMIT = .15f;
     private static final double SWIM = .02f, WATER_DRAG = .8f, WATER_SPRINT_DRAG = .9f, WATER_SINK = GRAVITY / 16, SWIM_UP = .04f, SNEAK_SINK = .04;
     private static final double LAVA_SWIM = .02f, LAVA_DRAG = .5, LAVA_SHALLOW_Y_DRAG = .8f, BANK_HOP = .3f;
+    /** The share of a fall kept by a tick in lava ({@code FlowingFluid.getFallDistanceMultiplier}). */
+    private static final float LAVA_FALL = .5f;
     @Override
     double restingFall() { return -GRAVITY * AIR_DRAG; }
 
@@ -37,10 +42,12 @@ public final class PlayerPhysics extends Mover {
     private int jumpDelay;
     private boolean wasGrounded;
     private boolean inWeb, inBush;
-    /** Entity.baseTick: wasEyeInWater is last tick's eye flag, so a swim starts a tick after the eyes go under. */
-    private boolean eyeUnder, wasEyeUnder, wasWasEyeUnder;
+    /** Whether the eyes were under water when the tick began: the keys, read before it, still see the last tick's. */
+    private boolean eyeUnder;
     /** Cobweb's stuck multiplier (0.25, 0.05, 0.25): the next move is scaled and the velocity then zeroed. */
-    private static final double[] COBWEB = {.25, .05, .25};
+    private static final double[] COBWEB = {.25, .05f, .25};
+    /** How much the game shrinks the body's box to see what it is inside of, and the squared length under which a way counts as none. */
+    private static final double INSIDE = 1e-5, SHORTEST_LEG = 1e-7;
     private static final double[] BERRY_BUSH = {.800000011920929, .75, .800000011920929};
     private double damage, sprinted, swum, fallTaken, hurtTotal;
     /** The height the burst it rides hit it at, {@link #NOWHERE} when it rides none: a fall counts in full. */
@@ -255,7 +262,7 @@ public final class PlayerPhysics extends Mover {
     public void tick(Controls controls) {
         double fromX = x(), fromY = y(), fromZ = z();
         // a body placed inside powder snow is stuck on its very first move (no earlier tick has set it)
-        powder.begin(world().count("minecraft:powder_snow", x(), y(), z(), WIDTH / 2, HEIGHT));
+        powder.begin(world().powderSnowAround(x(), y(), z(), WIDTH / 2, HEIGHT, fallDistance()));
         impulses.apply();
         if (jumpDelay > 0) jumpDelay--;
         // live recordings (head-bump, honey-jump) rejump the tick after landing, however few ticks the hop took: landing ends the delay
@@ -267,26 +274,19 @@ public final class PlayerPhysics extends Mover {
         boolean waterLastTick = inWater();
         waterDepth = world().waterOver(box());
         lavaDepth = world().lavaOver(box());
-        // Entity.baseTick: lava takes half of the fall being carried, every tick in it
-        if (inLava()) fallDistance(fallDistance() * .5);
         potions.beforeTravel();
-        wasWasEyeUnder = wasEyeUnder;
-        wasEyeUnder = eyeUnder;
+        boolean eyeUnderAtKeys = eyeUnder;
         eyeUnder = eyeInWater();
         // the client's input stage: use, sneak and crawl slow the keys, and a sprint ends on a wall, hunger or wading.
-        // It reads the water flag as the last tick left it: a move that ends in water raises it at once
-        // (Entity.checkFallDamage), one that ends out of water only drops it on the next tick's own look
-        boolean wadingAtKeys = waterLastTick || inWater();
+        // The keys are read before the tick looks at the water, so they see what the last tick saw.
         var keys = InputStage.apply(new InputStage.State(controls.forward(), controls.strafe(), sneaking || crouchedByFit, controls.sprint(), crawling || crawledByFit, keysUsing,
-                false, InputStage.sneakSpeed(swiftSneak), food, potions.blind(), false, wadingAtKeys, wasWasEyeUnder, sprinting, horizontalCollision(), swimming));
+                false, InputStage.sneakSpeed(swiftSneak), food, potions.blind(), false, waterLastTick, eyeUnderAtKeys, sprinting, horizontalCollision(), swimming));
         keysUsing = using; // the keys are read before the tick's item use: it slows them from the next tick
         sprinting = keys.sprint();
-        swimming = sprinting && inWater() && (swimming || wasWasEyeUnder);
+        // Entity.updateSwimming: a swim begins with the eyes and the feet's block both in water
+        swimming = sprinting && inWater() && (swimming || eyeUnder && world().waterAt((int) Math.floor(x()), (int) Math.floor(y()), (int) Math.floor(z())));
         // Entity.baseTick pushes a body in flowing fluid before the input stage, so the push is judged on last tick's speed
-        if (!gliding.active()) {
-            if (inWater()) blocks.current(false);
-            else if (inLava()) blocks.current(true);
-        }
+        if (!gliding.active()) blocks.current();
         settleSpeed();
         double forward = keys.forward();
         double strafe = keys.strafe();
@@ -297,17 +297,18 @@ public final class PlayerPhysics extends Mover {
         } else if (inWater()) {
             swim(forward, strafe, controls.jump());
         } else if (inLava()) {
-            wade(forward, strafe);
+            wade(forward, strafe, controls.jump());
         } else {
             walk(forward, strafe, controls.jump());
         }
         gliding.unwind();
-        powder.end(world().count("minecraft:powder_snow", x(), y(), z(), WIDTH / 2, HEIGHT));
+        powder.end(world().powderSnowAround(x(), y(), z(), WIDTH / 2, HEIGHT, fallDistance()));
         // WebBlock.entityInside: a body in a cobweb is stuck for its next move and the fall is forgiven
         inWeb = world().count("minecraft:cobweb", x(), y(), z(), WIDTH / 2, HEIGHT) > 0;
         // SweetBerryBushBlock.entityInside: the same, held less
         inBush = world().count("minecraft:sweet_berry_bush", x(), y(), z(), WIDTH / 2, HEIGHT) > 0;
-        if (inWeb || inBush) forgiveFall();
+        if (inWeb || inBush || passedClimbable(fromX, fromY, fromZ)) forgiveFall();
+        countFall(inWater() || world().waterOver(box()) > 0 ? 0 : inLava() ? LAVA_FALL : 1);
         moved[0] = x() - fromX;
         moved[1] = y() - fromY;
         moved[2] = z() - fromZ;
@@ -356,6 +357,37 @@ public final class PlayerPhysics extends Mover {
         return world().free(Aabb.at(x(), y(), z(), WIDTH, height), stance(false));
     }
 
+    /**
+     * {@code Entity.onInsideBlock}: whether something to climb forgives the fall. The game follows the tick's move one axis at a
+     * time, height first, and asks each block once, on the first of those legs in which the body's box touches it: the fall is
+     * forgiven when the feet's middle goes through the block on that same leg.
+     */
+    private boolean passedClimbable(double fromX, double fromY, double fromZ) {
+        if (fallDistance() == 0) return false;
+        double[] at = {fromX, fromY, fromZ}, to = {x(), y(), z()};
+        boolean zFirst = Math.abs(to[0] - at[0]) < Math.abs(to[2] - at[2]);
+        int[] order = zFirst ? new int[] {1, 2, 0} : new int[] {1, 0, 2};
+        List<Aabb> legs = new ArrayList<>(3);
+        for (int axis : order) {
+            double from = at[axis], way = to[axis] - from;
+            if (way == 0) continue;
+            int step = way < 0 ? -1 : 1;
+            if (way * way >= SHORTEST_LEG) {
+                for (int cell = (int) Math.floor(from), end = (int) Math.floor(to[axis]); ; cell += step) {
+                    at[axis] = cell;
+                    int cx = (int) Math.floor(at[0]), cy = (int) Math.floor(at[1]), cz = (int) Math.floor(at[2]);
+                    Aabb block = new Aabb(cx, cy, cz, cx + 1, cy + 1, cz + 1);
+                    if (world().forgivesFall(cx, cy, cz) && legs.stream().noneMatch(block::intersects)) return true;
+                    if (cell == end) break;
+                }
+            }
+            at[axis] = from;
+            legs.add(box().inflate(-INSIDE, -INSIDE).move(at[0] - to[0], at[1] - to[1], at[2] - to[2]).expand(axis == 0 ? way : 0, axis == 1 ? way : 0, axis == 2 ? way : 0));
+            at[axis] = to[axis];
+        }
+        return false;
+    }
+
     private void settleSpeed() {
         if (vx * vx + vz * vz < STILL * STILL) vx = vz = 0;
         if (Math.abs(vy) < STILL) vy = 0;
@@ -391,7 +423,7 @@ public final class PlayerPhysics extends Mover {
         float speed = (float) (baseSpeed() * potions.speedFactor());
         accelerate(forward, strafe, grounded ? blocks.groundSpeed(speed, GROUND_FRICTION) : sprinting ? AIR_SPRINT : AIR_WALK);
         if (climbing() != null) holdOn();
-        moveByVelocity(false, sneaking);
+        moveByVelocity(sneaking);
         // powder snow is not climbable, but a body in leather boots that started the tick inside it climbs out the same way
         if ((horizontalCollision() || jumpHeld) && (climbing() != null || powder.inPowderSnow() && powder.walksOn())) vy = CLIMB;
         blocks.afterMove();
@@ -420,26 +452,30 @@ public final class PlayerPhysics extends Mover {
         // the footing is read before the move, for the speed and the drag alike
         double drag = potions.waterDrag(sprinting ? WATER_SPRINT_DRAG : WATER_DRAG);
         accelerate(forward, strafe, potions.swimSpeed(SWIM));
-        moveByVelocity(true, false);
+        moveByVelocity(false);
         if (horizontalCollision() && climbing() != null) vy = CLIMB;
         boolean falling = vy <= 0;
         vx *= drag;
         vz *= drag;
         vy *= WATER_DRAG;
         if (!sprinting) vy = falling && Math.abs(vy - .005) >= STILL && Math.abs(vy - WATER_SINK) < STILL ? -STILL : vy - WATER_SINK;
-        // At the bank: a body pressed against it hops out when there is room above.
-        if (horizontalCollision() && climbsOut(vy + .6 - y() + before)) vy = BANK_HOP;
+        hopOut(before, jumping);
         blocks.settle();
     }
 
-    /** {@code LivingEntity.travelInLava}: half the speed is lost each tick (less of the fall where the lava is shallow). */
-    private void wade(double forward, double strafe) {
+    /** {@code LivingEntity.jumpOutOfFluid}: a body pressed against the bank hops out where there is room above, if it swims or holds jump. */
+    private void hopOut(double before, boolean jumping) {
+        if ((jumping || swimming) && horizontalCollision() && climbsOut(vy + .6f - y() + before)) vy = BANK_HOP;
+    }
+
+    /** {@code LivingEntity.travelInLava}: half the speed is lost each tick (less of the fall where the lava was shallow as the tick began). */
+    private void wade(double forward, double strafe, boolean jumping) {
         double before = y();
         boolean falling = vy <= 0;
         accelerate(forward, strafe, LAVA_SWIM);
-        moveByVelocity(false, false);
+        moveByVelocity(false);
         double gravity = potions.fluidGravity(falling);
-        if (world().lavaOver(box()) <= SHALLOW) {
+        if (lavaDepth <= SHALLOW) {
             vx *= LAVA_DRAG;
             vy *= LAVA_SHALLOW_Y_DRAG;
             vz *= LAVA_DRAG;
@@ -450,7 +486,7 @@ public final class PlayerPhysics extends Mover {
             vz *= LAVA_DRAG;
         }
         vy -= gravity / 4;
-        if (horizontalCollision() && climbsOut(vy + .6 - y() + before)) vy = BANK_HOP;
+        hopOut(before, jumping);
         blocks.settle();
     }
 

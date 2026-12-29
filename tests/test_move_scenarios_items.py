@@ -105,7 +105,8 @@ def test_item_use_scenarios_hold_use_with_the_item_in_hand():
         assert any(step.get("use") and step.get("forward") for step in entry["play"])
         # eating needs an empty stomach, or the use never starts
         if item == "minecraft:bread":
-            assert entry["setup"]["food"] < 20
+            # above 14: a hungrier bot eats by itself (Hunger.EAT_AT) before the scene begins
+            assert 14 < entry["setup"]["food"] < 20
 
 
 def test_crawl_scenarios_lower_a_ceiling_over_the_start():

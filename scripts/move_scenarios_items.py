@@ -461,7 +461,8 @@ def using_items():
     def play(**keys):
         return [hold(IDLE), hold(40, use=True, **keys), hold(20, **keys), hold(IDLE)]
 
-    bread = held("minecraft:bread", food=10)
+    # hungry enough to eat, not so hungry that the bot starts its own meal (Hunger.EAT_AT)
+    bread = held("minecraft:bread", food=15)
     out["use-eat-walk"] = scene(bread, play(forward=1))
     out["use-eat-sprint"] = scene(bread, play(forward=1, sprint=True))
     out["use-eat-jump"] = scene(bread, play(forward=1, jump=True))

@@ -4,6 +4,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -31,7 +32,16 @@ public final class PolicySensor {
                 "block",BuiltInRegistries.BLOCK.getKey(state.getBlock()).toString(),
                 "properties",Map.copyOf(properties),"observed_tick",tick,
                 "collision_boxes",collisionBoxes(p.level(),pos),"replaceable",state.canBeReplaced(),
-                "fluid",BuiltInRegistries.FLUID.getKey(state.getFluidState().getType()).toString());
+                "fluid",fluid(state.getFluidState()));
+    }
+
+    /**
+     * The fluid's name as the planners read it: minecraft:flowing_water for water that is not a source. The game had such
+     * types of its own until 26.4, which has one type per fluid and tells a source by its state.
+     */
+    static String fluid(FluidState fluid) {
+        var id=BuiltInRegistries.FLUID.getKey(fluid.getType());
+        return (fluid.isEmpty() || fluid.isSource() ? id : id.withPrefix("flowing_")).toString();
     }
 
     public static List<Map<String,Object>> entities(ServerPlayer p,AwarenessConfig config) {

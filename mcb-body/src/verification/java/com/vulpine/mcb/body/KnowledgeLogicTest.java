@@ -66,6 +66,11 @@ public final class KnowledgeLogicTest {
 
         var rolls = List.of(java.util.Map.of("a", 1, "b", 2), java.util.Map.of("a", 3), java.util.Map.of("a", 2, "b", 1), java.util.Map.of("a", 1));
         check(KnowledgeLogic.varies(rolls) && !KnowledgeLogic.varies(List.of(java.util.Map.of("a", 1), java.util.Map.of("a", 1))), "varies");
+        // gravel's flint: a drop as rare as this one that first shows on the 31st roll is still a drop
+        int[] asked = {0};
+        var rare = KnowledgeLogic.sample(() -> ++asked[0] % 31 == 0 ? java.util.Map.of("flint", 1) : java.util.Map.of("gravel", 1));
+        check(rare.size() == 2000 && KnowledgeLogic.summarize(rare).toString().contains("flint"), "a rare drop is seen " + rare.size());
+        check(KnowledgeLogic.sample(() -> java.util.Map.of("a", 1)).size() == 200, "a sure drop takes fewer rolls");
         var summary = KnowledgeLogic.summarize(rolls);
         check(summary.toString().equals("[{\"item\":\"a\",\"min\":1,\"max\":3},{\"item\":\"b\",\"min\":1,\"max\":2,\"chance\":0.5}]"), "summary " + summary);
 

@@ -1,6 +1,6 @@
 # Arena lobby: game menu, signs and floating board
 
-The arena server's lobby (`Designs.lobby`) is used by kids aged 12 to 16 on **stock Java Edition 26.3
+The arena server's lobby (`Designs.lobby`) is used by kids aged 12 to 16 on **stock Java Edition 26.4.1
 clients**. Nothing may need a client mod and nobody should have to type a command. This doc is the
 contract between the Python lobby (which owns every rule until arena slice 5) and the mod, which words
 and draws every screen, sign and board from the lobby's state and passes clicks back.
@@ -136,7 +136,7 @@ and `width` (40..300, optional). It also has **exactly one** of:
 
 ### How the dialogs behave
 
-- **No `wait_for_response`.** Every dialog's after-action is `none`. A 26.3 server cannot clear the
+- **No `wait_for_response`.** Every dialog's after-action is `none`. A 26.4.1 server cannot clear the
   client's "waiting for response" screen. Every button (`go` and `close` included) sends a click, and
   while a dispatched action waits for its answer, a second action click is ignored.
 - **The click token is under `@t`**, not `t`, so an input keyed `t` can never overwrite it. There are also

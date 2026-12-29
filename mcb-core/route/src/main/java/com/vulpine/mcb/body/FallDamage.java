@@ -93,7 +93,7 @@ public final class FallDamage {
             case "minecraft:slime_block", "minecraft:powder_snow" -> { return 0; }
             case "minecraft:hay_block", "minecraft:honey_block" -> factor = .2;
             // The planner sees only the block id: assume the tip points up (the worse case).
-            case "minecraft:pointed_dripstone" -> { distance += 2.5; factor = 2; }
+            case "minecraft:pointed_dripstone", "minecraft:icicle" -> { distance += 2.5; factor = 2; }
             default -> {
                 // Block.fallOn multiplies the distance by 1 - fallDistanceReduction (0.5 for beds and shelf mushrooms).
                 if (block.endsWith("_bed") || block.equals("minecraft:shelf_mushroom")) distance *= .5;

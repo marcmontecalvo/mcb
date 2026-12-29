@@ -12,7 +12,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.AbstractCauldronBlock;
 import net.minecraft.world.level.block.LiquidBlockContainer;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.FlowingFluid;
 import net.minecraft.world.level.material.Fluids;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -39,14 +39,14 @@ final class BodyBucket {
         var level = player.level();
         var before = level.getBlockState(pos);
         boolean scoop = EMPTY.equals(item);
-        Fluid fluid = LAVA.equals(item) ? Fluids.LAVA : Fluids.WATER;
+        FlowingFluid fluid = LAVA.equals(item) ? Fluids.LAVA : Fluids.WATER;
         boolean into = false;
         if (scoop) {
             if (!before.getFluidState().isSource()) throw new BodyActions.Fail("nothing_to_use");
         } else {
             if (before.getFluidState().isSourceOfType(fluid)) throw new BodyActions.Fail("no_effect");
             into = fluid == Fluids.WATER && before.getBlock() instanceof LiquidBlockContainer block
-                    && block.canPlaceLiquid(player, level, pos, before, fluid);
+                    && block.canPlaceLiquid(player, level, pos, before, fluid.getSource());
             // a torch or a rail is washed away by a bucket: only what a placed block replaces too is poured over
             if (!into && !before.isAir() && !before.canBeReplaced()) throw new BodyActions.Fail("occupied");
         }

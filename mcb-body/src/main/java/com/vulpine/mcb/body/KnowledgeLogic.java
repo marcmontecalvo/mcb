@@ -191,11 +191,23 @@ final class KnowledgeLogic {
     }
 
     // ---- loot roll statistics (blocks and mobs)
+    private static final int ROLLS = 200, MANY_ROLLS = 2000;
 
     /** True when the rolls are not all identical (so more rolls are worth it). */
     static boolean varies(List<Map<String, Integer>> rolls) {
         for (var roll : rolls) if (!roll.equals(rolls.get(0))) return true;
         return false;
+    }
+
+    /**
+     * Rolls enough to know a loot table: 200, and 2000 once two of them differ. The rarest vanilla drop worth knowing (an apple
+     * from leaves, 1 in 200) is missed less than once in 20,000 tries; 20 rolls to start with missed gravel's flint one time in eight.
+     */
+    static List<Map<String, Integer>> sample(java.util.function.Supplier<Map<String, Integer>> one) {
+        var rolls = new java.util.ArrayList<Map<String, Integer>>();
+        while (rolls.size() < ROLLS) rolls.add(one.get());
+        if (varies(rolls)) while (rolls.size() < MANY_ROLLS) rolls.add(one.get());
+        return rolls;
     }
 
     /** Per item: min/max count over the rolls that dropped it, and chance (if under 1) as the share of rolls. */
@@ -209,7 +221,7 @@ final class KnowledgeLogic {
             drop.addProperty("item", item);
             drop.addProperty("min", v[0]);
             drop.addProperty("max", v[1]);
-            if (v[2] < rolls.size()) drop.addProperty("chance", Math.round(1000.0 * v[2] / rolls.size()) / 1000.0);
+            if (v[2] < rolls.size()) drop.addProperty("chance", Math.round(10000.0 * v[2] / rolls.size()) / 10000.0);
             out.add(drop);
         });
         return out;

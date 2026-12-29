@@ -51,11 +51,19 @@ class ProfilesTest {
 
     @Test
     void theUndeadAreTheGamesUndeadTag() {
-        // data/minecraft/tags/entity_type/undead.json of 26.3: #skeletons + #zombies + wither + phantom (the Smite targets)
+        // data/minecraft/tags/entity_type/undead.json of 26.4.1: #skeletons + #zombies + wither + phantom (the Smite targets)
         assertEquals(java.util.Set.of("skeleton", "stray", "wither_skeleton", "skeleton_horse", "bogged", "parched",
                 "zombie_horse", "camel_husk", "zombie", "zombie_villager", "zombified_piglin", "zoglin", "drowned", "husk",
-                "zombie_nautilus", "wither", "phantom").stream().map(n -> M + n).collect(java.util.stream.Collectors.toSet()),
+                "zombie_nautilus", "frostbite", "wither", "phantom").stream().map(n -> M + n).collect(java.util.stream.Collectors.toSet()),
                 Profiles.UNDEAD);
+    }
+
+    @Test
+    void aFrostbiteIsFoughtLikeAZombie() {
+        assertTrue(Profiles.HOSTILE.contains(M + "frostbite"));
+        assertEquals(Profiles.of(M + "zombie").steps(), Profiles.of(M + "frostbite").steps());
+        assertTrue(Profiles.MELEE.contains(M + "frostbite"));
+        assertEquals(.21 * .21 / .454, Profiles.pace(M + "frostbite"), 1e-9);
     }
 
     @Test

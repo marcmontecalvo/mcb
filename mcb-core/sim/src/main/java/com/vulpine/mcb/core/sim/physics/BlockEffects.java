@@ -20,12 +20,12 @@ final class BlockEffects {
     private static final double BLUE_ICE = .989f, ICE = .98f, SLIME = .8f;
     private static final Map<String, Double> SLIPPERINESS = Map.of(
             "minecraft:ice", ICE, "minecraft:packed_ice", ICE, "minecraft:blue_ice", BLUE_ICE, "minecraft:frosted_ice", ICE,
-            "minecraft:slime_block", SLIME);
+            "minecraft:brittle_ice", ICE, "minecraft:slime_block", SLIME);
     private static final Map<String, Double> SPEED = Map.of("minecraft:soul_sand", (double) .4f, "minecraft:honey_block", (double) .4f);
     private static final Map<String, Double> JUMP = Map.of("minecraft:honey_block", .5);
     private static final Set<String> SOUL_SPEED_BLOCKS = Set.of("minecraft:soul_sand", "minecraft:soul_soil");
 
-    private static final double WATER_PUSH = .014, WATER_FLOW_FLOOR = 9.999999747378752E-6, STILL_PUSH = .0045, STILL = .003;
+    private static final double WATER_PUSH = .014, WATER_FLOW_FLOOR = 9.999999747378752E-6, STILL_PUSH = .0045000000000000005, STILL = .003, PUSH_FLOOR = 1.0E-5F;
     /** The overworld's: the Nether's faster lava pushes three times as hard. */
     private static final double LAVA_PUSH = .0023333333333333335;
     private static final double SLIDE_FALL = -.05, SLIDE_START = -.13;
@@ -103,8 +103,25 @@ final class BlockEffects {
         return block.endsWith("_bed") || "minecraft:shelf_mushroom".equals(block) ? .75 : 0;
     }
 
-    /** Called in water or lava each tick, before the move: a flowing fluid pushes the body (EntityFluidInteraction). */
-    void current(boolean lava) {
+    /**
+     * Called in water or lava each tick, before the move: a flowing fluid pushes the body (EntityFluidInteraction). Water and
+     * lava push together, and a small push that would leave the body all but still is raised to {@value #STILL_PUSH}.
+     */
+    void current() {
+        double[] push = body.inWater() ? push(false) : new double[3];
+        if (body.inLava()) {
+            double[] lava = push(true);
+            for (int i = 0; i < 3; i++) push[i] += lava[i];
+        }
+        double length = Math.sqrt(push[0] * push[0] + push[1] * push[1] + push[2] * push[2]);
+        double x = body.vx + push[0], z = body.vz + push[2];
+        double raise = x * x + z * z < STILL * STILL && length > PUSH_FLOOR && length < STILL_PUSH ? STILL_PUSH / length : 1;
+        body.vx += push[0] * raise;
+        body.vy += push[1] * raise;
+        body.vz += push[2] * raise;
+    }
+
+    private double[] push(boolean lava) {
         Aabb box = body.box().inflate(-.001, -.001);
         PhysicsWorld world = body.world();
         double ax = 0, ay = 0, az = 0;
@@ -125,20 +142,9 @@ final class BlockEffects {
                 }
             }
         }
-        if (count == 0 || ax * ax + ay * ay + az * az < WATER_FLOW_FLOOR) return;
-        double push = lava ? LAVA_PUSH : WATER_PUSH;
-        ax = ax / count * push;
-        ay = ay / count * push;
-        az = az / count * push;
-        if (Math.abs(body.vx) < STILL && Math.abs(body.vz) < STILL && Math.sqrt(ax * ax + ay * ay + az * az) < STILL_PUSH) {
-            double len = Math.sqrt(ax * ax + ay * ay + az * az);
-            ax = ax / len * STILL_PUSH;
-            ay = ay / len * STILL_PUSH;
-            az = az / len * STILL_PUSH;
-        }
-        body.vx += ax;
-        body.vy += ay;
-        body.vz += az;
+        if (count == 0 || ax * ax + ay * ay + az * az < WATER_FLOW_FLOOR) return new double[3];
+        double share = 1.0 / count, push = lava ? LAVA_PUSH : WATER_PUSH;
+        return new double[] {ax * share * push, ay * share * push, az * share * push};
     }
 
     /** Called at the end of the tick: what the blocks the body stands on or in do (the game's applyEffectsFromBlocks). */

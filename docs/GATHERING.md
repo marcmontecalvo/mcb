@@ -12,7 +12,7 @@ A gather order says what the team should hold, not what to do. `GatherPlanner` w
 (mine, hunt, shear, craft, smelt, transform) from what the bodies hold now, and plans again as that
 changes. Drops, recipes and tool rules come from the knowledge pack
 ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)), and where to look for a raw item comes from
-`knowledge/sources/vanilla-26.3.json`.
+`knowledge/sources/vanilla-26.4.1.json`.
 
 ## The order
 

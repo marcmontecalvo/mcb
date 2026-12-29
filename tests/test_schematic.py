@@ -464,7 +464,7 @@ def test_the_large_house_is_its_litematic_with_the_woods_swapped():
 
 MANSION = "tests/fixtures/schematics/large-mansion-estate-3d0eda02.litematic"
 MANSION_BUILD = "tests/fixtures/schematics/mansion-large.build.json"
-PACK = "knowledge/26.3-446ec6bbd497"
+PACK = "knowledge/26.4.1-100311144da6"
 
 
 def test_real_mansion_is_its_litematic_as_is():

@@ -437,7 +437,7 @@ public final class RouteMotor {
         boolean ontoPlate = geometry.scaffoldTop(target) && target.y > pose.y + .05 && (pose.grounded
                 || geometry.scaffolding(new Point(Math.floor(pose.x), Math.floor(pose.y), Math.floor(pose.z))));
         boolean jumping = distance <= jumpRange && (pose.inWater
-                ? target.y > pose.y + .2
+                ? target.y > pose.y + (pose.grounded ? .2 : .001) // a floating body hops out only with jump held
                 : ontoPlate || (pose.grounded && target.y > pose.y + .6));
         // Brake only for the route's end or a landing the route turns at; elsewhere arrival
         // (column entry) retargets, as Baritone's PathExecutor does.

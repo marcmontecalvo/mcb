@@ -15,8 +15,8 @@ public class Mover {
     protected double vx, vy, vz;
     private boolean onGround, horizontalCollision;
     private double fallDistance;
-    /** How far up or down the last move went. */
-    private double movedY;
+    /** How far up or down the last move went, and every move since the fall was last counted. */
+    private double movedY, uncounted;
 
     public Mover(PhysicsWorld world, double x, double y, double z, double width, double height, double stepHeight) {
         this.world = world;
@@ -70,6 +70,7 @@ public class Mover {
         resetFall();
         horizontalCollision = false;
         movedY = 0;
+        uncounted = 0;
         onGround = !world.free(box().expand(0, -1e-4, 0), stance(false));
         // one already at rest: without its fall the next move would stand on nothing
         if (onGround) vy = restingFall();
@@ -146,7 +147,7 @@ public class Mover {
     }
 
     /** Moves by the velocity, sliding along what is in the way; a blocked axis loses its speed. */
-    protected final void moveByVelocity(boolean inWater, boolean careful) {
+    protected final void moveByVelocity(boolean careful) {
         double[] stuck = stuck();
         double wantX = vx, wantY = vy, wantZ = vz;
         if (stuck != null) {
@@ -163,32 +164,39 @@ public class Mover {
         // Entity.move: a move cut down to next to nothing leaves the body where it is, but still counts as a collision
         double went = d[0] * d[0] + d[1] * d[1] + d[2] * d[2];
         if (went > 1e-7 || wantX * wantX + wantY * wantY + wantZ * wantZ - went < 1e-7) {
+            double from = y;
             x += d[0];
             y += d[1];
             z += d[2];
+            uncounted += y - from;
         }
-        movedY = d[1];
         boolean hitX = Math.abs(d[0] - wantX) > Aabb.EPSILON, hitZ = Math.abs(d[2] - wantZ) > Aabb.EPSILON;
         boolean hitY = Math.abs(d[1] - wantY) > Aabb.EPSILON;
         horizontalCollision = hitX || hitZ;
         // Entity.move: only a downward move that was stopped stands on something; a move with no fall at all does not
         onGround = hitY && wantY < 0;
         movedY = d[1];
-        // LivingEntity.checkFallDamage looks for water again where the move ended: a fall into water is over there and then
-        if (inWater || world.waterOver(box()) > 0) {
-            resetFall();
-        } else if (d[1] < 0) {
-            fallDistance -= (float) d[1];
-        }
-        if (onGround) {
-            if (fallDistance > 0) landed(fallDistance, world.landedOn(x, y, z));
-            resetFall();
-        }
         if (hitX) vx = 0;
         if (hitZ) vz = 0;
         if (hitY) vy = wantY < 0 ? bounced(wantY, d[1], world.landedOn(x, y, z)) : 0;
         // Entity.move: a stuck body loses all its motion once it has moved
         if (stuck != null) vx = vy = vz = 0;
+    }
+
+    /**
+     * The fall this tick's moves add, counted once the blocks the body is in have had their say
+     * ({@code Entity.updateFallDistanceAndCheckFallDamage}): a web, a ladder or a column forgives what was fallen before the
+     * tick, never the tick's own drop. The fluid it is in then keeps {@code share} of it (water none, lava half), and what
+     * is left lands with it.
+     */
+    protected final void countFall(float share) {
+        if (uncounted < 0) fallDistance -= uncounted;
+        uncounted = 0;
+        if (share == 0) resetFall();
+        else fallDistance *= share;
+        if (!onGround) return;
+        if (fallDistance > 0) landed(fallDistance, world.landedOn(x, y, z));
+        resetFall();
     }
 
     private double[] collide(double dx, double dy, double dz) {

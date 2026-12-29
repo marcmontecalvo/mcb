@@ -64,6 +64,11 @@ class BlockEffectsTest {
     }
 
     @Test
+    void brittleIceSlipsLikeIce() {
+        assertEquals(.2 * (.98f * .91f), afterOneStep("minecraft:brittle_ice"), TOLERANCE);
+    }
+
+    @Test
     void blueIceSlipsAt989() {
         assertEquals(.2 * (.989f * .91f), afterOneStep("minecraft:blue_ice"), TOLERANCE);
     }
@@ -185,7 +190,7 @@ class BlockEffectsTest {
         // HoneyBlock multiplies by the float 0.98F
         assertEquals((-.05 - GRAVITY) * 0.9800000190734863, player.vy(), TOLERANCE);
         assertEquals(.2 * .91 * factor, player.vz(), TOLERANCE);
-        assertEquals(0, player.fallDistance(), TOLERANCE);
+        assertEquals(64 - player.y(), player.fallDistance(), TOLERANCE, "only the tick's own drop is left");
     }
 
     @Test

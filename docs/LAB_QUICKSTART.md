@@ -39,7 +39,7 @@ The dashboard launcher does not itself start Minecraft.
   the resolved configuration and enqueue/start the suite. Inspect live progress
   and history there. Start with a single development run; qualification and
   model trials have separate prerequisites.
-- **Minecraft:** join **127.0.0.1:25575** from an authenticated Java **26.3**
+- **Minecraft:** join **127.0.0.1:25575** from an authenticated Java **26.4.1**
   client on this desktop. The initial course spawn is near **1000,80,1000**;
   natural/build runs use their own worlds/sites. Keep humans out of automated
   fixture/reset regions. No client mods are needed for ordinary observation.

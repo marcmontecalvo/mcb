@@ -69,7 +69,7 @@ def test_the_mcb_attack_command_takes_a_target_and_an_optional_weapon():
     source = MCB_COMMAND.read_text(encoding="utf-8")
     assert 'Commands.literal("attack")' in source
     assert '"target"' in source and '"weapon"' in source
-    assert "suggestPlayers" in source  # tab-completion of online names
+    assert "offer(McbCommand::playerNames)" in source  # online names on Tab
 
 
 def test_the_mcb_defense_command_maps_onto_the_defense_intent_arguments():

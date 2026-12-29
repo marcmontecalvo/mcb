@@ -119,6 +119,26 @@ class ScaffoldingTest {
             .map(d -> d.count() + "@" + d.cell().text()).toList();
     }
 
+    /**
+     * A pillar only a tower finishes and one block of scaffolding between three bodies: that nobody can put a tower up is
+     * asked once, and the shelves across the site go in. Asked again each time the details opened, it closed them again,
+     * and the bodies set out for them and turned back 165 times.
+     */
+    @Test
+    void aTowerNobodyCanPutUpDoesNotCallTheBodiesBackFromTheDetails() {
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int y = 65; y <= 76; y++) house.put(new Cell(0, y, 0), STONE);
+        List<Cell> shelves = java.util.stream.IntStream.range(0, 4).mapToObj(i -> new Cell(14, 65, 8 + 2 * i)).toList();
+        shelves.forEach(c -> house.put(c, "minecraft:bookshelf"));
+        SimWorld w = ground();
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults(), List.of());
+        for (int i = 0; i < 3; i++) b.add("b" + i, new Cell(-3, 65, i), Map.of(STONE, 12, "minecraft:bookshelf", 4, SCAFFOLDING, 1));
+        b.start();
+        var r = b.run(2500);
+        for (Cell c : shelves) assertEquals("minecraft:bookshelf", w.state(c), c.text());
+        assertTrue(r.failures().getOrDefault("cancelled", 0) < 20, r.table());
+    }
+
     @Test
     void aBlockHangingInTheAirGetsScaffoldingToBePlacedAgainst() {
         Map<Cell, String> overhang = new LinkedHashMap<>();

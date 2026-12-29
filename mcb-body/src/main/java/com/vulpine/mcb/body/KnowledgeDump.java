@@ -54,7 +54,8 @@ import java.util.TreeMap;
  */
 final class KnowledgeDump {
     private static final Gson GSON = new Gson();
-    private static final int ROLLS = 20, MANY_ROLLS = 200;
+    /** Every series of rolls starts from the same seed, so a dump repeats itself and two tools that work alike read alike. */
+    private static final long LOOT_SEED = 264;
     private static final List<String> TOOL_KINDS = List.of("pickaxe", "axe", "shovel", "hoe", "sword", "shears");
     private static final List<String> DROP_KINDS = List.of("pickaxe", "axe", "shovel", "hoe");
     /** Drop tiers, lowest first (order matters: an omitted tier means "same as the one below"); value is the tool's item prefix. */
@@ -332,25 +333,33 @@ final class KnowledgeDump {
         return out;
     }
 
-    /** Roll the block's loot table with this tool: 20 rolls, 200 when they vary (K5). */
+    /** Roll the block's loot table with this tool (K5). */
     private JsonArray roll(BlockState state, ItemStack tool) {
         if (state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) return new JsonArray();
         try {
-            var rolls = new ArrayList<Map<String, Integer>>();
-            for (int i = 0; i < ROLLS; i++) rolls.add(blockRoll(state, tool));
-            if (KnowledgeLogic.varies(rolls)) for (int i = ROLLS; i < MANY_ROLLS; i++) rolls.add(blockRoll(state, tool));
-            return KnowledgeLogic.summarize(rolls);
+            var lootKey = state.getBlock().getLootTable();
+            if (lootKey.isEmpty()) return new JsonArray();
+            var lootTable = server.reloadableRegistries().getLootTable(lootKey.get());
+            var params = new LootParams.Builder(level)
+                    .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.ORIGIN, net.minecraft.world.phys.Vec3.ZERO)
+                    .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.TOOL, tool)
+                    .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.BLOCK_STATE, state)
+                    .create(LootContextParamSets.BLOCK);
+            return sampled(lootTable, params);
         } catch (RuntimeException error) {
             dropErrors++;
             return new JsonArray();
         }
     }
 
-    private Map<String, Integer> blockRoll(BlockState state, ItemStack tool) {
-        var perRoll = new TreeMap<String, Integer>();
-        for (var drop : Block.getDrops(state, level, BlockPos.ZERO, null, null, tool))
-            if (!drop.isEmpty()) perRoll.merge(id(drop.getItem()), drop.getCount(), Integer::sum);
-        return perRoll;
+    private static JsonArray sampled(net.minecraft.world.level.storage.loot.LootTable lootTable, LootParams params) {
+        var random = net.minecraft.util.RandomSource.create(LOOT_SEED);
+        return KnowledgeLogic.summarize(KnowledgeLogic.sample(() -> {
+            var perRoll = new TreeMap<String, Integer>();
+            for (var drop : lootTable.getRandomItems(params, random))
+                if (!drop.isEmpty()) perRoll.merge(id(drop.getItem()), drop.getCount(), Integer::sum);
+            return perRoll;
+        }));
     }
 
     // ---- ores
@@ -435,26 +444,20 @@ final class KnowledgeDump {
         return wrap("mobs", table);
     }
 
-    /** Roll the entity's loot table with a player killer (200 rolls). */
+    /** Roll the entity's loot table with a player killer. */
     private JsonArray mobLoot(net.minecraft.world.entity.Mob mob) {
         var key = mob.getLootTable();
         if (key.isEmpty()) return new JsonArray();
         var lootTable = server.reloadableRegistries().getLootTable(key.get());
-        var rolls = new ArrayList<Map<String, Integer>>();
-        for (int i = 0; i < MANY_ROLLS; i++) {
-            var params = new LootParams.Builder(level)
-                    .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.THIS_ENTITY, mob)
-                    .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.ORIGIN, mob.position())
-                    .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.DAMAGE_SOURCE, level.damageSources().playerAttack(killer))
-                    .withOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.ATTACKING_ENTITY, killer)
-                    .withOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.DIRECT_ATTACKING_ENTITY, killer)
-                    .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.LAST_DAMAGE_PLAYER, killer)
-                    .create(LootContextParamSets.ENTITY);
-            var perRoll = new TreeMap<String, Integer>();
-            for (var drop : lootTable.getRandomItems(params)) if (!drop.isEmpty()) perRoll.merge(id(drop.getItem()), drop.getCount(), Integer::sum);
-            rolls.add(perRoll);
-        }
-        return KnowledgeLogic.summarize(rolls);
+        var params = new LootParams.Builder(level)
+                .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.THIS_ENTITY, mob)
+                .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.ORIGIN, mob.position())
+                .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.DAMAGE_SOURCE, level.damageSources().playerAttack(killer))
+                .withOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.ATTACKING_ENTITY, killer)
+                .withOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.DIRECT_ATTACKING_ENTITY, killer)
+                .withParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.LAST_DAMAGE_PLAYER, killer)
+                .create(LootContextParamSets.ENTITY);
+        return sampled(lootTable, params);
     }
 
     private static <T> List<T> sorted(Iterable<T> registry, java.util.function.Function<T, String> key) {
