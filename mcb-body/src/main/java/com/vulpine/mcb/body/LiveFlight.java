@@ -24,6 +24,9 @@ final class LiveFlight {
     /** Whether it still moves the body; a stopped flight does until it is down. */
     boolean driving() { return motor.driving(); }
 
+    /** In the air, and past breaking off. */
+    boolean committed() { return motor.committed(); }
+
     boolean active() { return motor.active(); }
 
     void stop(String reason) { motor.stop(reason); }
