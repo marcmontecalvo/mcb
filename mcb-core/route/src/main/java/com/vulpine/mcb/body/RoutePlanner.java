@@ -25,7 +25,13 @@ public final class RoutePlanner {
         double distance(Node o) { return Math.sqrt(sq(x - o.x) + sq(y - o.y) + sq(z - o.z)); }
     }
     /** status: searching (call again), reached, segment (exit through unknown), incomplete, unreachable. */
-    public record Result(String status, List<Node> route, int expanded, double cost, List<Edit> steps) { }
+    public record Result(String status, List<Node> route, int expanded, double cost, List<Edit> steps, List<Leaped> leaps) {
+        public Result(String status, List<Node> route, int expanded, double cost, List<Edit> steps) {
+            this(status, route, expanded, cost, steps, List.of());
+        }
+    }
+    /** An edge of the route that LeapMotor makes. */
+    public record Leaped(Node source, Node target, Leap kind) { }
     /** One planned edit edge (terrain_steps.StepPlan): blocks to break and to place, in order. */
     /** scaffold: {x, y, z, support distance} of the places made of scaffolding; the rest are solid. */
     public record Edit(Node source, Node target, List<int[]> breaks, List<int[]> places, String kind, List<int[]> scaffold) {
@@ -75,6 +81,13 @@ public final class RoutePlanner {
     private double breakPenalty = 3, placePenalty = 4, toolWearPenalty;
     private final int maxDrop;
     static final double HURT_TICKS_PER_POINT = 40;
+    /**
+     * A launch off a wind charge: standing still, the throw, the rise and the drift onto the ledge (measured in the
+     * simulator, LeapMotorTest), and what a charge is worth: a player keeps them for walls that cost more to climb.
+     */
+    static final double WIND_TICKS = 35, WIND_CHARGE = 80;
+    /** What a landing on poured water takes beyond the walk-off and the fall: lining up, the water back in the bucket, and the risk. */
+    static final double CLUTCH_EXTRA = 45;
     private final boolean sprint;
     // planner_unknown (D3): plan through unknown space; exits priced at this penalty.
     private final double unknownPenalty;
@@ -133,8 +146,19 @@ public final class RoutePlanner {
         this.breakPenalty = breakPenalty; this.placePenalty = placePenalty; this.toolWearPenalty = toolWearPenalty; return this;
     }
     private int maxGap;
-    /** Level gap jumps of 1..maxGap (max 2; width 2 needs sprint), Baritone MovementParkour. */
-    public RoutePlanner withGaps(int maxGap) { this.maxGap = Math.min(maxGap, 2); return this; }
+    /** Level gap jumps of 1..maxGap (max {@link Leap#GAP_MAX}; over 1 needs sprint), Baritone MovementParkour. */
+    public RoutePlanner withGaps(int maxGap) { this.maxGap = Math.min(maxGap, Leap.GAP_MAX); return this; }
+    private int windCharges;
+    private boolean waterBucket;
+    /**
+     * What the body may leave the ground with: wind charges to be lifted onto a ledge by (each launch of the route takes
+     * one), and a water bucket to land on (the same one every time). Water boils away in the Nether: pass false there.
+     */
+    public RoutePlanner withLeaps(int windCharges, boolean waterBucket) {
+        this.windCharges = windCharges;
+        this.waterBucket = waterBucket;
+        return this;
+    }
     private Set<Node> favored = Set.of();
     private Set<List<Node>> excluded = Set.of();
     /** Previous-route favouring (Settings.backtrackCostFavoringCoefficient 0.5) and failed edges. */
@@ -213,6 +237,8 @@ public final class RoutePlanner {
     private final Map<State, Double> costs = new HashMap<>();
     private final Map<State, State> previous = new HashMap<>();
     // Hit points of falls and submerged ticks spent on the best path to each state (see result()).
+    private final Map<State, Leap> leaps = new HashMap<>();  // the leap that reached each state
+    private final Map<State, Integer> thrown = new HashMap<>();  // wind charges the best path to each state takes
     private final Map<State, Double> takenAlong = new HashMap<>(), edgeHp = new HashMap<>(), airUsed = new HashMap<>();
     private final List<State> states = new ArrayList<>();
     // (f, then deeper g first, exit flag, state). Deeper-first ties: with a near-exact dig field every parallel
@@ -333,7 +359,7 @@ public final class RoutePlanner {
     private Flood flood(long deadlineNanos) {
         if (floodVerdict != null) return floodVerdict;
         if (floodQueue == null && (floodVerdict = seedFlood()) != null) return floodVerdict;
-        int reachXZ = Math.max(maxGap, 0) + 1;
+        int reachXZ = Math.max(maxGap, 0) + 1, lift = windCharges > 0 ? Leap.windMax() : 1;
         boolean noBreak = unknownPenalty == 0 && (edits == null || edits.breakCosts.isEmpty());
         var seen = floodSeen;
         var queue = floodQueue;
@@ -342,7 +368,7 @@ public final class RoutePlanner {
             if (++pops % FLOOD_STRIDE == 0 && System.nanoTime() > deadlineNanos) return Flood.PENDING;
             Node p = queue.poll();
             for (int dx = -reachXZ; dx <= reachXZ; dx++) for (int dz = -reachXZ; dz <= reachXZ; dz++) {
-                var hs = potentialStances(p.x + dx, p.z + dz, p.y - 1 - EPS, p.y + maxDrop + EPS);
+                var hs = potentialStances(p.x + dx, p.z + dz, p.y - lift - EPS, p.y + Math.max(maxDrop, waterBucket ? LANDING_MAX : 0) + EPS);
                 if (hs == null) return floodVerdict = Flood.OPEN;
                 for (double h : hs) {
                     // Same column: only a drop from above, or a climbable, links two stances (no place, no pillar).
@@ -351,7 +377,7 @@ public final class RoutePlanner {
                     var q = new Node(p.x + dx, h, p.z + dz);
                     // No way to break and no unknown planning: a walking rise is exactly stepClear (jump room, swept
                     // box); ladders and a drop in the same column are exempt.
-                    if (noBreak && p.y > h + EPS && !(dx == 0 && dz == 0) && !climbable(cell(q.x, (int) Math.floor(h + EPS), q.z))
+                    if (noBreak && p.y > h + EPS && p.y <= h + 1 + EPS && !(dx == 0 && dz == 0) && !climbable(cell(q.x, (int) Math.floor(h + EPS), q.z))
                             && !climbable(cell(p.x, (int) Math.floor(p.y + EPS), p.z)) && !stepClear(q, p)) continue;
                     if (isStart(q)) return floodVerdict = Flood.OPEN;
                     if (!seen.add(q)) continue;
@@ -641,6 +667,8 @@ public final class RoutePlanner {
             shortfall = shortfall == 0 ? needed : Math.min(shortfall, needed);
             return;
         }
+        int charges = thrown.getOrDefault(state, 0) + (move.leap == Leap.WIND ? 1 : 0);
+        if (charges > windCharges) return;
         boolean targetAir = breathableNode(move.target);
         double nextAir;
         if (targetAir) {
@@ -681,6 +709,8 @@ public final class RoutePlanner {
         if (nextState == null || targetAir && total >= costs.getOrDefault(nextState, Double.POSITIVE_INFINITY)) return;
         costs.put(nextState, total); previous.put(nextState, state);
         takenAlong.put(nextState, taken); edgeHp.put(nextState, move.hp); airUsed.put(nextState, nextAir);
+        if (move.leap == null) leaps.remove(nextState); else leaps.put(nextState, move.leap);
+        if (charges == 0) thrown.remove(nextState); else thrown.put(nextState, charges);
         if (edits != null) {
             int d = depth.getOrDefault(state, 0);
             if (move.edit == null) plans.remove(nextState); else { plans.put(nextState, move.edit); d++; }
@@ -929,15 +959,17 @@ public final class RoutePlanner {
     private Result buildResult(String status, List<State> list, double cost) {
         var route = new ArrayList<Node>(list.size());
         var steps = new ArrayList<Edit>();
+        var leaped = new ArrayList<Leaped>();
         for (int i = 0; i < list.size(); i++) {
             var s = list.get(i);
             route.add(s.node);
             if (i > 0) {
                 var edit = plans.get(s);
                 if (edit != null && edit.source.equals(list.get(i - 1).node)) steps.add(edit);
+                if (leaps.containsKey(s)) leaped.add(new Leaped(list.get(i - 1).node, s.node, leaps.get(s)));
             }
         }
-        return new Result(status, route, expanded, cost, steps);
+        return new Result(status, route, expanded, cost, steps, leaped);
     }
 
     // Goal: horizontal disk of the radius at exact standing height, or a region of cells (withRegion).
@@ -1331,6 +1363,11 @@ public final class RoutePlanner {
                 if (risePassable(cx, y, cz)) riseRelax(cx, y, cz, v + WALK * (w + 1), e);
             }
         }
+        // A launch off a wind charge onto s
+        if (windCharges > 0 && supported && digBoth == 0) for (var d : DIRECTIONS) {
+            for (int up = Leap.WIND_MIN; up <= Leap.windMax() && empty(baseCell(x + d[0], y - up + 2, z + d[1])); up++)
+                if (risePassable(x + d[0], y - up, z + d[1])) riseRelax(x + d[0], y - up, z + d[1], v + WIND_TICKS + WIND_CHARGE, e);
+        }
         // 4. Vertical rise in same column: climb, swim, or pillar (c = (x, y-1, z) -> s = (x, y, z))
         if (risePassable(x, y - 1, z)) {
             var cBelow = baseCell(x, y - 1, z);
@@ -1360,12 +1397,14 @@ public final class RoutePlanner {
                 // alone is not offered, exactly as the search refuses its edge; a soft landing the field cannot see
                 // may make the true route cheaper, which the field then overestimates (rare, and only a heuristic).
                 double hp = wetLanding ? 0 : FallDamage.damage(h, null, fall);
-                if (hp > 0 && (harmless || !FallDamage.leaves(fall, hp))) continue;
+                boolean pour = waterBucket && hp > 0 && Leap.survivesMiss(h, null, fall);
+                if (hp > 0 && !pour && (harmless || !FallDamage.leaves(fall, hp))) continue;
                 double dropCost = unknownS && unknownPenalty > 0
                         ? unknownPenalty * (WALK + fallTicks(h))
                         : wetLanding && h > maxDrop
                         ? WALK_OFF + fallTicks(h)
-                        : (h == 1 ? rate : WALK_OFF + Math.max(fallTicks(h), CENTER_AFTER_FALL) + hp * HURT_TICKS_PER_POINT);
+                        : (h == 1 ? rate : WALK_OFF + Math.max(fallTicks(h), CENTER_AFTER_FALL)
+                                + (pour ? Math.min(CLUTCH_EXTRA, harmless ? CLUTCH_EXTRA : hp * HURT_TICKS_PER_POINT) : hp * HURT_TICKS_PER_POINT));
                 for (var d : DIRECTIONS) {
                     int cx = x + d[0], cz = z + d[1];
                     if (risePassable(cx, y + h, cz)) {
@@ -1732,6 +1771,12 @@ public final class RoutePlanner {
             if (cx < fieldX0 || cx > fieldX1 || cz < fieldZ0 || cz > fieldZ1 || width > 1 && !sprint) continue;
             if (fieldGap(x, y, z, d, width)) fieldRelax(cx, y, cz, e[0] + (width + 1) * COST_HEURISTIC, chain, 0);
         }
+        if (windCharges > 0 && supported && sFeet == 0 && sHead == 0) for (var d : DIRECTIONS) {
+            int cx = x + d[0], cz = z + d[1];
+            if (cx < fieldX0 || cx > fieldX1 || cz < fieldZ0 || cz > fieldZ1) continue;
+            for (int up = Leap.WIND_MIN; up <= Leap.windMax() && y - up >= fieldY0 && empty(baseCell(cx, y - up + 2, cz)); up++)
+                if (fieldOpen(cx, y - up, cz) && naturalSupport(cx, y - up, cz)) fieldRelax(cx, y - up, cz, e[0] + WIND_TICKS + WIND_CHARGE, chain, 0);
+        }
         // Steps up: c beside and one below s. A dug one cuts what planEdit cuts: s's body and the cell over it, and
         // the cell the source's jump needs (the source's own head cell + 1 was s's when the stair goes on).
         if (swimOnly) return;
@@ -1910,9 +1955,11 @@ public final class RoutePlanner {
     }
 
     /** hp: hit points the edge costs the body (a fall); the cost already includes their price. */
-    private record Move(Node target, double cost, Edit edit, double hp) {
-        Move(Node target, double cost) { this(target, cost, null, 0); }
-        Move(Node target, double cost, Edit edit) { this(target, cost, edit, 0); }
+    private record Move(Node target, double cost, Edit edit, double hp, Leap leap) {
+        Move(Node target, double cost) { this(target, cost, null, 0, null); }
+        Move(Node target, double cost, Edit edit) { this(target, cost, edit, 0, null); }
+        Move(Node target, double cost, Edit edit, double hp) { this(target, cost, edit, hp, null); }
+        Move(Node target, double cost, Leap leap) { this(target, cost, null, 0, leap); }
     }
 
     /** Hit points a fall from source to target costs this body; 0 for any fall that cannot hurt it. */
@@ -1976,7 +2023,11 @@ public final class RoutePlanner {
                 for (int width = 1; width <= maxGap; width++)
                     if ((width < 2 || sprint) && gap(node, d, width + 1))
                         out.add(new Move(new Node(x + d[0] * (width + 1), y, z + d[1] * (width + 1)),
-                                ticks ? WALK * (width + 1) + (baritoneSearch ? JUMP_PENALTY : 0) : width + 3.5));
+                                ticks ? WALK * (width + 1) + (baritoneSearch ? JUMP_PENALTY : 0) : width + 3.5, Leap.GAP));
+            if (ticks && below != null) {
+                if (windCharges > 0) windJumps(node, d, out);
+                if (waterBucket) clutch(node, d, out);
+            }
             var reached = editReady ? new HashSet<Node>() : null;
             var possible = shapes ? surfaces(x + d[0], z + d[1], y - maxDrop, y + 1) : blockSurfaces(x + d[0], z + d[1], y);
             for (double ty : possible) {
@@ -2037,7 +2088,9 @@ public final class RoutePlanner {
     // --- swimming ---
 
     static boolean dry(Map<String, Object> c) { return "minecraft:empty".equals(c.getOrDefault("fluid", "minecraft:empty")); }
-    private static boolean empty(Map<String, Object> c) {
+    static boolean hazard(Map<String, Object> c) { return HAZARDS.contains(c.get("block")); }
+    static boolean climbs(Map<String, Object> c) { return climbable(c); }
+    static boolean empty(Map<String, Object> c) {
         return c != null && dry(c) && ("minecraft:air".equals(c.get("block")) || List.of().equals(c.get("collision_boxes")));
     }
     private static boolean rung(Map<String, Object> c) { return c != null && HandOpened.isRung(c); }
@@ -2141,6 +2194,27 @@ public final class RoutePlanner {
         if (wetSource == null && wetTarget == null) return 0;
         for (var n : List.of(source, target)) if (!supported(n) && !flowingSurface(n)) return 0;
         return (ticks ? SWIM : 1.8) * multiplier(wetTarget != null ? wetTarget : wetSource);
+    }
+
+    /** Up onto every ledge beside the body that a wind charge at its feet lifts it to. */
+    private void windJumps(Node node, int[] d, List<Move> out) {
+        if (!integral(node.y) || !blockStandable(node)) return;
+        int y = (int) node.y, tx = node.x + d[0], tz = node.z + d[1];
+        for (int rise = 2; rise <= Leap.windMax() && empty(cell(node.x, y + rise, node.z)); rise++) {
+            if (!fullDry(cell(tx, y + rise - 1, tz)) || !empty(cell(tx, y + rise, tz))) continue;
+            if (Leap.winds(this::cell, node.x, y, node.z, d[0], d[1], rise))
+                out.add(new Move(new Node(tx, node.y + rise, tz), WIND_TICKS + WIND_CHARGE, Leap.WIND));
+        }
+    }
+    /** Off the edge onto poured water: only where a landing without it would hurt, and a missed one would not kill. */
+    private void clutch(Node node, int[] d, List<Move> out) {
+        if (!integral(node.y) || !blockStandable(node)) return;
+        int y = (int) node.y, tx = node.x + d[0], tz = node.z + d[1], drop = 0;
+        while (drop < LANDING_MAX && empty(cell(tx, y - drop - 1, tz))) drop++;
+        var target = new Node(tx, node.y - drop, tz);
+        if (drop < Leap.CLUTCH_MIN || fallHp(node, target) <= 0 || edits != null && edits.keeps(tx, y - drop, tz)) return;
+        if (Leap.clutches(this::cell, node.x, y, node.z, d[0], d[1], drop) && Leap.survivesMiss(drop, null, fall))
+            out.add(new Move(target, WALK_OFF + fallTicks(drop) + CLUTCH_EXTRA, Leap.CLUTCH));
     }
 
     /** gap_jump.gap_plan: full-cube take-off and landing, 2-deep hole, clear runway and arc. */
@@ -2467,7 +2541,7 @@ public final class RoutePlanner {
         return false;
     }
     // mclab.navigation.full_cube: any unit box (fluid is already checked by safe()).
-    private static boolean fullCube(Map<String, Object> cell) {
+    static boolean fullCube(Map<String, Object> cell) {
         for (var box : boxes(cell))
             if (at(box, 0) == 0 && at(box, 1) == 0 && at(box, 2) == 0 && at(box, 3) == 1 && at(box, 4) == 1 && at(box, 5) == 1)
                 return true;

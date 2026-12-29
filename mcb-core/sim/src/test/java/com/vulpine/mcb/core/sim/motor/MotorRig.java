@@ -30,7 +30,7 @@ import java.util.TreeMap;
 
 /** One player on motors in a small world, with the least a body needs to have hands. */
 final class MotorRig implements MotorBody, NavTerrain {
-    static final MovePolicy MOVES = new MovePolicy(true, true, true, 3, 2, true, true);
+    static final MovePolicy MOVES = new MovePolicy(true, true, true, 3, 3, true, true);
     static final Set<String> PROTECTED = Set.of("minecraft:gold_block");
     static final StepRules RULES = new StepRules(true, true, true, true, 8, 40, Map.of(), 3, 160, List.of("minecraft:cobblestone"),
         PROTECTED, Set.of(new Cell(50, 64, 50)));
@@ -76,13 +76,15 @@ final class MotorRig implements MotorBody, NavTerrain {
 
     /** Runs until the order ends, at most this many ticks. */
     MotorStatus run(int most) {
-        for (int i = 0; i < most && motors.active(); i++) tick();
+        ticks = 0;
+        for (; ticks < most && motors.active(); ticks++) tick();
         return motors.status();
     }
 
     void tick() {
         held = motors.tick(false);
         pitch = Math.clamp(pitch + motors.tilt(), -90, 90);
+        player.fallBody(fall);
         player.tick(held);
     }
 
@@ -137,6 +139,32 @@ final class MotorRig implements MotorBody, NavTerrain {
     public String strike(String id) {
         strikes.add(id);
         return "";
+    }
+
+    int uses, ticks;
+
+    @Override public boolean carries(String item) { return items.getOrDefault(item, 0) > 0; }
+
+    @Override public boolean cooling(String item) { return false; }
+
+    @Override public void hold(String item) { }
+
+    @Override
+    public boolean use(String item) {
+        if (!carries(item)) return false;
+        if (item.equals(com.vulpine.mcb.core.item.ItemIds.WIND_CHARGE)) {
+            HeldUse.charge(player, pitch);
+            items.merge(item, -1, Integer::sum);
+        } else {
+            Cell at = HeldUse.under(world, player, pitch, item);
+            if (at == null) return false;
+            boolean scoop = item.equals(com.vulpine.mcb.core.item.ItemIds.BUCKET);
+            world.set(at, scoop ? "minecraft:air" : "minecraft:water[level=0]");
+            items.merge(item, -1, Integer::sum);
+            items.merge(scoop ? com.vulpine.mcb.core.item.ItemIds.WATER_BUCKET : com.vulpine.mcb.core.item.ItemIds.BUCKET, 1, Integer::sum);
+        }
+        uses++;
+        return true;
     }
 
     @Override

@@ -569,6 +569,11 @@ final class BodyOps {
             .crosses(eye.x(), eye.y(), eye.z(), hit.x(), hit.y(), hit.z()));
     }
 
+    /** A leap's bucket on the cell under the body: no eye check, the look has met the cell already. */
+    static boolean bucket(SimBody body, Cell cell, String item) {
+        return Buckets.exchange(body, cell, item);
+    }
+
     static boolean motorPlace(SimBody body, Cell cell, String item) {
         Simulation sim = body.sim();
         String state = sim.world().state(cell);

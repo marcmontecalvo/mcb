@@ -22,7 +22,7 @@ final class WalkingMotor implements MotorPort {
     private MotorStatus status = MotorStatus.IDLE;
     private RouteOrder route;
     private StepOrder step;
-    private GapOrder gap;
+    private LeapOrder gap;
     private int stepTicks, gapTicks, nextIndex;
     private int failIndex = -1;
     private String failReason = "", failDetail = "";
@@ -84,12 +84,12 @@ final class WalkingMotor implements MotorPort {
         return "";
     }
 
-    @Override public String startGap(GapOrder order) {
+    @Override public String startLeap(LeapOrder order) {
         clear();
         gap = order;
         gapFromX = body.pose().x();
         gapFromZ = body.pose().z();
-        status = new MotorStatus(MotorStatus.Kind.GAP, order.id(), MotorStatus.State.FOLLOWING, "", 0, List.of(), List.of());
+        status = new MotorStatus(MotorStatus.Kind.LEAP, order.id(), MotorStatus.State.FOLLOWING, "", 0, List.of(), List.of());
         return "";
     }
 

@@ -1,6 +1,6 @@
 package com.vulpine.mcb.body;
 
-import com.vulpine.mcb.core.nav.GapOrder;
+import com.vulpine.mcb.core.nav.LeapOrder;
 import com.vulpine.mcb.core.nav.MotorStatus;
 import com.vulpine.mcb.core.nav.MovePolicy;
 import com.vulpine.mcb.core.nav.RouteOrder;
@@ -77,11 +77,11 @@ public final class MotorOrdersTest {
     }
 
     private static void gaps() {
-        var json = MotorOrders.gap(new GapOrder("nav:gap:1", new Spot(0, 64, 0), new Spot(3, 64, 0), MOVE));
+        var json = MotorOrders.gap(new LeapOrder("nav:gap:1", Leap.GAP, new Spot(0, 64, 0), new Spot(3, 64, 0), MOVE));
         check(json.getAsJsonObject("movement_policy").get("max_gap").getAsInt() == 2, "max gap");
         check(new GapMotor(json).active(), "GapMotor takes a two-wide gap with sprint");
         var walking = new MovePolicy(true, false, true, 3, 1, true, true);
-        refused(() -> new GapMotor(MotorOrders.gap(new GapOrder("g", new Spot(0, 64, 0), new Spot(3, 64, 0), walking))), "gap_permission");
+        refused(() -> new GapMotor(MotorOrders.gap(new LeapOrder("g", Leap.GAP, new Spot(0, 64, 0), new Spot(3, 64, 0), walking))), "leap_permission");
     }
 
     private static void statuses() {
@@ -102,7 +102,7 @@ public final class MotorOrdersTest {
                 "placed_positions", List.of(Map.of("position", List.of(2, 64, 0), "item", "minecraft:cobblestone"))));
         check(step.state() == MotorStatus.State.EDITS_READY && step.broken().equals(List.of(new Cell(1, 64, 0)))
                 && step.placed().equals(List.of(new Cell(2, 64, 0))), "a step's edits are cells");
-        var gap = MotorOrders.status(MotorStatus.Kind.GAP, Map.of("gap_id", "g", "state", "done", "reason", "", "phase", "landed", "width", 1));
+        var gap = MotorOrders.status(MotorStatus.Kind.LEAP, Map.of("leap_id", "g", "state", "done", "reason", "", "phase", "landed", "width", 1));
         check(gap.id().equals("g") && gap.state() == MotorStatus.State.DONE, "a gap");
         check(MotorOrders.status(MotorStatus.Kind.NONE, Map.of()) == MotorStatus.IDLE, "no motor is idle");
     }
