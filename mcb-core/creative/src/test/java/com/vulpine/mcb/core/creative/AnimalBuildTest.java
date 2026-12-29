@@ -114,6 +114,9 @@ class AnimalBuildTest {
             boolean edge = cell.x() == 12 || cell.x() == 16 || cell.z() == 0 || cell.z() == 5 || cell.y() == 5;
             targets.put(cell, edge ? "minecraft:glass" : AIR);
         }
+        targets.put(new Cell(12, 0, 0), "minecraft:grass_block[snowy=false]");
+        targets.put(new Cell(13, 0, 2), "minecraft:grass_block[snowy=false]");
+        targets.put(new Cell(13, 1, 2), "minecraft:dandelion");
         animal("minecraft:bee", new Cell(13, 3, 2), null);
         animal("minecraft:bee", new Cell(14, 2, 3), null);
         animal("minecraft:bee", new Cell(14, 2, 3), null);

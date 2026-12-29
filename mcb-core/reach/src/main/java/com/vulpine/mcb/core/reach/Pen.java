@@ -68,7 +68,7 @@ public final class Pen {
         Cell floor = mount.offset(0, -1, 0);
         String state = world.state(floor);
         return passes(mount) && world.blocks().replaceable(world.state(mount)) && state != null && !world.blocks().replaceable(state)
-            && !world.outline(floor, false).isEmpty();
+            && !world.collision(floor).isEmpty(); // nothing is put down on a flower
     }
 
     /** It has no end within sight: whoever is in there roams free. */

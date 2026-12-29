@@ -67,6 +67,7 @@ public final class BuildBoard implements WorldChanges {
     /** By {@link TemplateCells#kind}. */
     private static final Set<String> GROWS_UP = Set.of("minecraft:sugar_cane", "minecraft:cactus", "minecraft:bamboo", "minecraft:kelp",
         "minecraft:kelp_plant");
+    private static final String GRASS = "minecraft:grass_block", DIRT = "minecraft:dirt";
     private static final String KELP = "minecraft:kelp";
     private final boolean[] airKind;
     private final boolean[] fireKind;
@@ -87,6 +88,8 @@ public final class BuildBoard implements WorldChanges {
     private final Contents contents;
     /** Whose snow lies about. Who is there already is the herd's to know. */
     private final Livestock livestock;
+    /** Grass that was right: a sheep eats it, or it dies under a block, and what is left grows over again or never would. */
+    private final BitSet turf = new BitSet();
     /** The fires that were lit: one that has nothing to keep it burning goes out, and is not lit again. */
     private final BitSet lit = new BitSet();
     /** Right, but to be taken out once ({@link #takeOut}). */
@@ -218,6 +221,8 @@ public final class BuildBoard implements WorldChanges {
             takenOut.clear(i);
         }
         if (v == Verdict.BREAK && grewUp(i, state)) return Verdict.OK;
+        if (v == Verdict.OK && GRASS.equals(States.parse(cells.state(i)).name())) turf.set(i);
+        else if (v == Verdict.BREAK && turf.get(i) && DIRT.equals(States.parse(state).name())) return Verdict.OK;
         if (v == Verdict.BREAK && airKind[cells.kind(i)] && livestock.trail(cells.cell(i), state)) return Verdict.OK;
         if ((v == Verdict.BREAK || v == Verdict.PLACE) && strokes.moved(cells.cell(i), world)) return Verdict.OK;
         if (!fireKind[cells.kind(i)]) return v;
