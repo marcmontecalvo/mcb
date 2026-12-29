@@ -35,6 +35,8 @@ import java.util.function.Supplier;
 final class PurposeTrials {
     /** The same failure twice is the end of it. */
     private static final int TRIES = 2;
+    /** Slots of a hopper cart. */
+    private static final int HOPPER = 5;
 
     /** One body at one machine. */
     private final class Trial {
@@ -85,12 +87,19 @@ final class PurposeTrials {
                 }
                 return;
             }
-            failures = 0;
-            if (turn.act() == Proof.Act.PUT && !turn.items().isEmpty() && inside == null && (body.creative() || rail(turn))) {
+            // a cart that is only put on its track may be off at once: it is not looked for again
+            boolean loads = turn.items().keySet().stream().anyMatch(item -> !item.endsWith("minecart"));
+            if (turn.act() == Proof.Act.PUT && loads && inside == null && (body.creative() || rail(turn))) {
                 // now it knows which slots are free
                 inside = rail(turn) ? done.fixture().map(Fixture::slots).orElse(List.of()) : done.inside().orElse(List.of());
+                if (!rail(turn) && free(turn.cell(), turn.items()) == null) {
+                    inside = null;
+                    failures = 0;
+                    proof.failed(Proof.NO_ROOM);
+                }
                 return;
             }
+            failures = 0;
             inside = null;
             proof.done(held(turn, done));
         }
@@ -136,7 +145,7 @@ final class PurposeTrials {
                 case TAKE -> b.container(c, Body.ContainerOp.WITHDRAW, turn.items());
                 case THROW -> b.drop(turn.items(), c);
                 case HATCH -> b.useBlock(c, turn.items().keySet().iterator().next());
-                case PUT -> !b.creative() ? b.container(c, Body.ContainerOp.DEPOSIT, turn.items()) : inside == null ? b.fill(c, List.of()) : b.fill(c, free(turn.items(), stand(c) ? -1 : 0));
+                case PUT -> !b.creative() ? b.container(c, Body.ContainerOp.DEPOSIT, turn.items()) : inside == null ? b.fill(c, List.of()) : b.fill(c, free(c, turn.items()));
             };
         }
 
@@ -156,7 +165,9 @@ final class PurposeTrials {
             }
             // it rolled on while the body was on its way
             if (cart == null) return ActionHandle.failed("no_cart", "the minecart is not there any more");
-            return b.furnish(new Fixture(cart, turn.cell(), null, null, 0, null, 0, Map.of(), inside == null ? List.of() : free(load, 0)));
+            List<SlotItem> slots = inside == null ? List.of() : free(load, 0, cart.equals("minecraft:hopper_minecart") ? HOPPER : BoxSlots.SINGLE);
+            if (slots == null) return ActionHandle.failed(Proof.NO_ROOM, "the minecart is full");
+            return b.furnish(new Fixture(cart, turn.cell(), null, null, 0, null, 0, Map.of(), slots));
         }
 
         /** A chest is looked into by its lid, which shows both halves of a double one. */
@@ -164,23 +175,25 @@ final class PurposeTrials {
             return BlockState.name(String.valueOf(world.state(c))).endsWith("chest") ? b.container(c, Body.ContainerOp.PEEK, Map.of()) : b.fill(c, List.of());
         }
 
-        private boolean stand(Cell c) {
-            return "minecraft:brewing_stand".equals(BlockState.name(String.valueOf(world.state(c))));
+        private List<SlotItem> free(Cell c, Map<String, Integer> items) {
+            String state = String.valueOf(world.state(c));
+            return free(items, BlockState.name(state).equals("minecraft:brewing_stand") ? -1 : 0, BoxSlots.inside(state));
         }
 
         /**
-         * The items on top of the same, or in slots where nothing is; those a block has too few of are refused by the block itself.
+         * The items on top of the same, or in slots where nothing is; null when there is no room for all of them.
          *
-         * @param first the first slot that takes anything; -1 for a brewing stand, whose last two slots are for what is brewed and what heats it
+         * @param slots how many it has
+         * @param first the first of them that takes anything; -1 for a brewing stand, whose last two slots are for what is brewed and what heats it
          */
-        private List<SlotItem> free(Map<String, Integer> items, int first) {
+        private List<SlotItem> free(Map<String, Integer> items, int first, int slots) {
             Map<Integer, SlotItem> has = new HashMap<>();
             inside.forEach(s -> has.put(s.slot(), s));
             List<SlotItem> out = new ArrayList<>();
             for (var item : items.entrySet()) {
                 int most = GamePack.vanilla().items().stackSize(ItemKey.id(item.getKey())), left = item.getValue();
                 int slot = first >= 0 ? first : item.getKey().equals("minecraft:blaze_powder") ? 4 : ItemKey.id(item.getKey()).endsWith("potion") ? 0 : 3;
-                for (; left > 0 && slot < 2 * BoxSlots.SINGLE; slot++) {
+                for (; left > 0 && slot < slots; slot++) {
                     SlotItem there = has.get(slot);
                     if (there != null && !there.key().equals(item.getKey())) continue;
                     int before = there == null ? 0 : there.count(), more = Math.min(left, most - before);
@@ -190,6 +203,7 @@ final class PurposeTrials {
                     out.add(now);
                     left -= more;
                 }
+                if (left > 0) return null;
             }
             return out;
         }

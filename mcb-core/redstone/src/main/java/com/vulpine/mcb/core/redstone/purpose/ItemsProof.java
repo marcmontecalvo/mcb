@@ -69,6 +69,8 @@ final class ItemsProof extends SwitchProof {
     private int looks;
     private boolean thrown, holds;
     private List<Cell> starts = List.of();
+    private Feed latest;
+    private int full;
     private Supplier<String> flaw = () -> "";
     private Scene riders;
     private List<Cell> track = List.of();
@@ -157,6 +159,13 @@ final class ItemsProof extends SwitchProof {
             // the water is closed in: straight into the hopper under it
             ask(Act.PUT, was.cell().offset(0, -1, 0), was.items(), inside -> feed());
         } else if (was.act() == Act.TAKE) cleared();
+        else if (was.act() == Act.PUT && why.equals(NO_ROOM) && latest.rest > 0) {
+            // it goes in bit by bit, and the bit before is still there
+            if (++full < LOOKS) {
+                feeds.addFirst(latest);
+                watch(patience / LOOKS, () -> false, this::feed);
+            } else end(Verdict.FAILS, "nothing takes the " + said(was.items().keySet().iterator().next()) + " out of what is at " + was.cell().text());
+        }
         else super.missed(was, why);
     }
 
@@ -183,6 +192,7 @@ final class ItemsProof extends SwitchProof {
             useAll(new ArrayDeque<>(starts), () -> watch(patience, () -> false, holds && !switches.isEmpty() ? () -> throwAll(() -> watch(patience / LOOKS, () -> false, this::check)) : this::check));
             return;
         }
+        latest = feed;
         Runnable next = () -> watch(feed.rest, () -> false, this::feed);
         if (!feed.spare) {
             Cell on = track.contains(feed.into) ? CartProof.cart(riders, track, track.getFirst()) : null, into = on == null ? feed.into : on;

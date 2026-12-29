@@ -2157,3 +2157,16 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
 - **Live** (`20261229T175844351534Z`, house-large, three bots, 26.4.1): all 1,227 blocks placed, 49.9 ms a tick from start to end, and no 100 to 200 ticks
   in a row slower than 52 ms, clean-up included. The job then did not end: a book for the chiseled bookshelf at `-147 81 182` found no line of sight
   from any stand the search named, in this run as in the three before it, only there the last try had worked ([ROADMAP.md](ROADMAP.md#building)).
+
+## Bots judge boxes, potions, minecarts and mob farms (December 29, #111)
+
+- **What bots can judge now, too.** Machines that empty shulker boxes and machines that fill them, brewers, minecart lines, and farms that kill mobs. Each is told from its blocks alone and tried for its real job:
+  a box has to come back empty or full, water has to become potions, what goes into a cart has to come out at the other end, and what mobs drop has to come into the chest
+  ([REDSTONE.md](REDSTONE.md#what-a-machine-is-for)).
+- **Our own test machines.** Five small ones of our own design, drawn by `scripts/draw-machines.py`. All five worked in the first GameTest they were put into, and are told right turned and mirrored.
+- **Broken ones.** Ten GameTests take a part out of one of them; each is found out, with what is wrong: "but 2 shulker box with 1 of its 27 slots filled", "but 3 potion of water".
+- **The giant base.** Its two box packers and two box unpackers work. Its two long tracks do not, as drawn: a powered rail lies across one, and on the other the cart stands on a flat rail where it needs a slope. With
+  those two rails put right both carts run and feed the furnaces. The GameTests `baseCarts` and `baseCartsOnWholeTracks` hold both.
+- **Fixed on the way.** A cart that a detector rail is pasted under is noticed only after the rail looks again, as in a saved world. A switch that is gone makes a machine broken, where it was "could not be used" before.
+@@LIVE@@
+- **Tests.** `ProofsTest`, `PurposesTest`, `PurposeTrialsTest`, `FlyThenUseTest`, `PurposeTests`; live `scripts/check-circuits.py --prove [--carry]`.

@@ -185,7 +185,9 @@ def box_filler() -> Drawing:
     d.hopper(2, 1, 2, "east")
     d.hopper(4, 1, 2, "east")
     d.barrel(5, 1, 2, "east")
-    d.stone((3, 2, 1), (3, 2, 3), (4, 2, 1), (4, 2, 3), (5, 2, 2), (4, 3, 2), (2, 2, 1))
+    # walls round the box and the hopper over it, open to the pit behind: the box may jump up when it breaks
+    d.stone((3, 2, 1), (3, 2, 3), (4, 2, 1), (4, 2, 3), (5, 2, 2), (2, 2, 1))
+    d.stone((3, 3, 1), (3, 3, 3), (2, 3, 2), (4, 3, 1), (4, 3, 3), (5, 3, 2))
     d.comparator(3, 2, 0, "north", "subtract")
     d.dust((5, 2, 0), (4, 2, 0))
     d.lit(15, (5, 2, 0), (4, 2, 0))

@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.redstone.purpose.Proof;
 import com.vulpine.mcb.core.redstone.purpose.Scene;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
@@ -215,10 +216,30 @@ class PurposeTrialsTest {
         there = false;
         ScriptedBody body = new ScriptedBody("b1").inventory(new Inventory(Map.of("minecraft:cobblestone", 64, CART, 1), 30));
         assertEquals(true, rides(body).get("works"));
+        // it is put on once, then looked into, then loaded
+        assertEquals(List.of(cart(List.of()), cart(List.of()), cart(List.of(new SlotItem(1, "minecraft:cobblestone", 4)))), calls(body, "furnish", 0));
         there = false;
         Map<?, ?> without = rides(new ScriptedBody("b2").inventory(new Inventory(Map.of("minecraft:cobblestone", 64), 30)));
         assertNull(without.get("works"));
         assertTrue(without.get("saw").toString().contains("nobody carries 1 " + CART), without.toString());
+    }
+
+    /** A hopper that is full: the body looks into it once for each try and does not go on for ever. */
+    @Test
+    void whatIsFullIsLeftAlone() {
+        Cell top = new Cell(0, 66, 90), low = top.offset(0, -2, 0);
+        ScriptedBody body = new ScriptedBody("b1").creative(true);
+        List<SlotItem> full = new ArrayList<>();
+        for (int i = 0; i < 27; i++) full.add(new SlotItem(i, "minecraft:kelp", 64));
+        body.onCall(call -> {
+            if (call.op().equals("fill")) call.handle().filled(null, "", full);
+            else if (call.op().equals("container")) call.handle().transfer(null, "", Map.of(), Map.of());
+            else call.handle().done("");
+        });
+        Map<?, ?> told = tried(body, Map.of(top, CHEST, top.offset(0, -1, 0), HOPPER, low, CHEST), Map.of());
+        assertNull(told.get("works"));
+        assertTrue(told.get("saw").toString().contains(Proof.NO_ROOM), told.toString());
+        assertEquals(1, calls(body, "fill", 0).size());
     }
 
     /** Without a hopper at its side the bottles go into a stand by hand, each into the slot where it belongs. */

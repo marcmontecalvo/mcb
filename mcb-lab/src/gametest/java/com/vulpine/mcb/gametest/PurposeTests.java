@@ -17,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.stream.Stream;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -52,6 +53,11 @@ public final class PurposeTests {
 
     /** Reads what stands there from its drawing, tries it, and compares with what is expected: {@code "door WORKS"}, or {@code "unknown"} for what cannot be tried. */
     private static void tells(GameTestHelper game, String name, Template drawn, boolean pasted, Consumer<Yard> then, String... expected) {
+        List<String> all = List.of(expected).stream().sorted().toList();
+        tells(game, name, drawn, pasted, then, told -> told.stream().map(t -> t.purpose.kind() + (t.proof == null ? "" : " " + t.proof.verdict())).sorted().toList().equals(all));
+    }
+
+    private static void tells(GameTestHelper game, String name, Template drawn, boolean pasted, Consumer<Yard> then, Predicate<List<Told>> right) {
         Yard yard = new Yard(game);
         if (pasted) yard.paste(drawn);
         else yard.build(drawn);
@@ -63,9 +69,8 @@ public final class PurposeTests {
             if (game.getTick() < SETTLE) return;
             if (now[0] == null || now[0].over()) {
                 if (left.isEmpty()) {
-                    List<String> is = told.stream().map(t -> t.purpose.kind() + (t.proof == null ? "" : " " + t.proof.verdict())).sorted().toList();
                     System.out.println("PURPOSE " + name + " " + game.getTick() + " ticks: " + String.join(" | ", told.stream().map(Told::toString).toList()));
-                    if (!is.equals(List.of(expected).stream().sorted().toList())) {
+                    if (!right.test(told)) {
                         for (var d : yard.near(ORIGIN, 60)) System.out.println("LIES " + name + " " + d);
                         for (Cell c : drawn.blocks()) for (var cart : yard.carts(c)) System.out.println("RIDES " + name + " " + c.text() + " " + yard.act(new Proof.Turn(Proof.Act.LOOK, c, Map.of())));
                         for (Cell c : drawn.blocks()) if (yard.holds(c) && !yard.inside(c).isEmpty()) System.out.println("HOLDS " + name + " " + c.text() + " " + yard.inside(c));
@@ -73,8 +78,8 @@ public final class PurposeTests {
                             String was = drawn.cells().get(c), st = yard.state(c);
                             if (!was.equals(st) && !st.contains("furnace") && !st.contains("fence") && !st.contains("pane") && !st.contains("stairs")) System.out.println("NOT " + name + " " + c.text() + " " + was + " is " + st);
                         }
+                        game.fail(name + ": " + told);
                     }
-                    if (!is.equals(List.of(expected).stream().sorted().toList())) game.fail(name + ": " + told);
                     game.succeed();
                     return;
                 }
@@ -86,6 +91,7 @@ public final class PurposeTests {
             if (told.getLast().purpose.slow()) yard.grow(drawn.blocks());
             for (Proof.Turn turn = now[0].turn(); turn != null; turn = now[0].turn()) {
                 if (Set.of(Proof.Act.LOOK, Proof.Act.TAKE, Proof.Act.PUT).contains(turn.act()) && !yard.holds(turn.cell()) && !yard.state(turn.cell()).contains("rail")) now[0].failed("not_a_container");
+                else if (turn.act() == Proof.Act.PUT && !yard.room(turn)) now[0].failed(Proof.NO_ROOM);
                 else now[0].done(yard.act(turn));
             }
             now[0].tick();
@@ -300,9 +306,18 @@ public final class PurposeTests {
         drawn(game, "moss_farm", "farm UNSURE");
     }
 
+    /**
+     * The droppers that lift the empty boxes jam in some places and not in others: in which order dust tells its neighbours of a change depends on where it lies,
+     * and one of them may never hear that its power is gone. So each of the two works, or a box hangs in its elevator.
+     */
     @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
     public void boxUnloader(GameTestHelper game) {
-        drawn(game, "box_unloader", "box unloader WORKS", "box unloader WORKS");
+        Yard yard = new Yard(game);
+        Template drawn = machine("box_unloader");
+        tells(game, "box_unloader", drawn, true, y -> { }, told -> {
+            long hang = drawn.blocks().stream().filter(c -> drawn.cells().get(c).startsWith("minecraft:dropper[facing=up")).filter(c -> yard.inside(c).containsKey("minecraft:shulker_box")).count();
+            return told.size() == 2 && told.stream().allMatch(t -> t.purpose.kind() == Purpose.Kind.UNLOADER) && told.stream().filter(t -> t.proof.verdict() == Proof.Verdict.FAILS).count() == hang;
+        });
     }
 
     /** What the packing room of the giant base has beside its two long tracks. The machine that makes its fuel lies outside of the cut, so it does not run. */

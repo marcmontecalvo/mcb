@@ -325,6 +325,24 @@ class ProofsTest {
         is(Proof.Verdict.FAILS, "the box is still there", run(packs().unless(() -> "the box is still there")));
     }
 
+    /** Nothing takes away what is put in bit by bit. */
+    @Test
+    void aHopperThatStaysFullIsBroken() {
+        ItemsProof proof = new ItemsProof(world, List.of(), List.of(new ItemsProof.Feed(FILTER, false, Map.of(PEBBLE, 5), false, 20)), List.of(new ItemsProof.Wanted(PEBBLE, 5, List.of(LOW), "its chest")), List.of(), 50, "it came");
+        int asked = 0;
+        for (tick = 0; tick < 1_000 && !proof.over(); tick++) {
+            for (Proof.Turn turn = proof.turn(); turn != null; turn = proof.turn()) {
+                if (turn.act() == Proof.Act.PUT) {
+                    asked++;
+                    proof.failed(Proof.NO_ROOM);
+                } else act(proof, turn);
+            }
+            proof.tick();
+        }
+        is(Proof.Verdict.FAILS, "nothing takes the cobblestone out of what is at " + FILTER.text(), proof);
+        assertEquals(4, asked);
+    }
+
     /** What its lever holds back comes out when the lever is put back, and a button starts it. */
     @Test
     void whatALeverHoldsBackIsWaitedFor() {

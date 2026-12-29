@@ -146,7 +146,8 @@ final class Yard implements WorldView, DropView {
         var facts = GamePack.vanilla().blocks();
         List<Cell> order = new ArrayList<>(template.blocks());
         order.sort(Comparator.comparingInt((Cell c) -> cells.get(c).contains("face=ceiling") ? c.y() + 1 : c.y()).thenComparing(c -> facts.of(BlockState.name(cells.get(c))).needsSupport() != null));
-        for (Cell c : order) put(c, cells.get(c));
+        // dust and repeaters go down without power, as from a hand: what is next to them hears it when it comes
+        for (Cell c : order) put(c, cells.get(c).startsWith("minecraft:redstone_wire") ? cells.get(c).replaceFirst("power=\\d+", "power=0") : cells.get(c).startsWith("minecraft:repeater") ? cells.get(c).replace("powered=true", "powered=false") : cells.get(c));
         template.data().forEach((c, data) -> {
             fill(c, data.slots());
             ride(c, data.fixtures());
@@ -242,6 +243,16 @@ final class Yard implements WorldView, DropView {
             if (!stack.isEmpty()) out.add(new SlotItem(i, key(stack), stack.getCount()));
         }
         return out;
+    }
+
+    /** What is to be put in finds as many free slots as it takes. */
+    boolean room(Proof.Turn turn) {
+        if (state(turn.cell()).contains("rail")) return true;
+        Container into = container(turn.cell());
+        int free = 0, need = 0;
+        for (int i = 0; i < into.getContainerSize(); i++) if (into.getItem(i).isEmpty()) free++;
+        for (var item : turn.items().entrySet()) need += Math.ceilDiv(item.getValue(), stack(item.getKey(), 1).getMaxStackSize());
+        return need <= free;
     }
 
     /** Into free slots, no more in one than it takes. */

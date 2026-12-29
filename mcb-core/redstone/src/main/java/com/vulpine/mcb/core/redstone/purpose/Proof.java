@@ -36,6 +36,9 @@ public abstract class Proof {
         UNSURE
     }
 
+    /** Why something could not be put in: what is there holds all it can. */
+    public static final String NO_ROOM = "no_room";
+
     public record Turn(Act act, Cell cell, Map<String, Integer> items) {}
 
     protected final WorldView world;
