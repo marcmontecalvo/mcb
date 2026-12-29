@@ -102,7 +102,8 @@ final class JobNews {
             case "gather" -> {
                 String count = text(args, "count");
                 String note = text(object(job, "result"), "note");
-                yield "Done: gathered " + (count.isEmpty() ? "" : count + " ") + text(args, "item").replaceFirst("^minecraft:", "") + "."
+                yield "Done: gathered " + (count.isEmpty() ? "" : count + " ") + text(args, "item").replaceFirst("^minecraft:", "")
+                    + (text(args, "store").equals("true") ? " and put it in the chests at the base." : ".")
                     + (note.isEmpty() ? "" : " " + note + ".");
             }
             case "build" -> "Finished building " + text(args, "template") + ".";

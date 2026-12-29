@@ -66,7 +66,13 @@ public final class McbCommand {
                                 .then(Commands.argument("count", IntegerArgument.integer(1, 2304)).executes(context ->
                                         run(context.getSource(), "gather", Map.of(
                                                 "item", StringArgument.getString(context, "item"),
-                                                "count", IntegerArgument.getInteger(context, "count")))))))
+                                                "count", IntegerArgument.getInteger(context, "count"))))
+                                        // ... and put it into the chests at the base
+                                        .then(Commands.literal("store").executes(context ->
+                                                run(context.getSource(), "gather", Map.of(
+                                                        "item", StringArgument.getString(context, "item"),
+                                                        "count", IntegerArgument.getInteger(context, "count"),
+                                                        "store", true)))))))
                 .then(Commands.literal("ask")
                         .then(Commands.argument("text", StringArgument.greedyString()).executes(context -> {
                             String text;

@@ -14,7 +14,7 @@ import java.util.function.Supplier;
 /** One body's trips to the job's chest: what it owes there, what it puts away and what it takes of the help. */
 final class Deliveries {
     static final String CHEST = "minecraft:chest";
-    private static final String DELIVER = "deliver", ROOM = "make_room", HELP = "fetch_help", PLACE = "station:delivery";
+    private static final String DELIVER = "deliver", ROOM = "make_room", HELP = "fetch_help", PLACE = "station:delivery", COME_HOME = "come_home";
     static final String THROW = "throw_away";
     private static final Choice NOTHING = new Choice(null, null, null, List.of());
 
@@ -62,6 +62,11 @@ final class Deliveries {
     /** Puts these items into the chest, or places the one held when there is none. */
     Choice deliver(Map<String, Integer> items, long tick) {
         Cell chest = job.chest.current(due(), tick);
+        if (chest == null && job.chest.outOfSight()) {
+            Block rest = chooser.resting(null, COME_HOME, tick);
+            if (rest != null) return new Choice(null, null, null, List.of(rest));
+            return new Choice(new ComeHome(ops, job.chest.base(), job.rules()), COME_HOME, null, List.of());
+        }
         if (chest == null) return placeChest(items.getOrDefault(CHEST, 0), tick);
         // Sized again where it is handed over: a share divided anew on the way is what is delivered, not the old one.
         return trip(helps() ? Delivery.Why.BRING_HELP : Delivery.Why.DELIVER, DELIVER, chest, this::due, tick);

@@ -25,6 +25,7 @@ import com.vulpine.mcb.core.supply.StationSpots;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.FixedCells;
+import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -196,6 +197,14 @@ public final class GatherJob implements Job {
             data.put("open", d.open());
             context.hub().emit(id, "job_deposit_found", data);
         });
+    }
+
+    /** What a look round showed is the whole crew's to know of. Stone is everywhere: nobody needs to be told where. */
+    void saw(List<WorldScan.Found> found) {
+        supply.stock().sightings().note(found.stream().filter(f -> {
+            var source = pack.sources().get(f.block());
+            return source != null && (source.deposit() != DepositKind.BULK || !"underground".equals(source.where()));
+        }).toList(), tick);
     }
 
     /** The body fells the tree of this log: the tree's one seat is its own, whoever had only set out for it. */

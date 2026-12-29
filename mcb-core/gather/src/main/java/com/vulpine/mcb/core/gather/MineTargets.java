@@ -184,8 +184,14 @@ final class MineTargets {
         }
         // With none in view, it waits only for the deposits others work to give what the team is short of: what the
         // others of this job sit on is in hand; a tree another job fells is held, and its logs come free in time.
-        if (valid.isEmpty() && (!pooled || job.shortage(want) == 0)) return Answer.NONE;
+        if (valid.isEmpty() && (!pooled || job.shortage(want) == 0 || !worked(tick))) return Answer.NONE;
         return inHand() ? Answer.IN_HAND : Answer.CLAIMED;
+    }
+
+    /** Another body has a hand on something this one is after: what cannot be taken from here now may come free. */
+    private boolean worked(long tick) {
+        return known.keySet().stream().anyMatch(c -> !free(c, tick)) || job.deposits.deposits().stream()
+            .anyMatch(d -> !Collections.disjoint(d.blocks(), kinds) && d.seats().keySet().stream().anyMatch(body -> !body.equals(me())));
     }
 
     /**
@@ -497,5 +503,6 @@ final class MineTargets {
         truncated = found.size() >= limit;
         found.forEach(f -> known.put(f.cell(), f.block()));
         found.forEach(f -> job.found(f.cell(), f.block()));
+        job.saw(found);
     }
 }

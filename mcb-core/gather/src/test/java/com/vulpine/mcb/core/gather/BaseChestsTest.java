@@ -139,6 +139,40 @@ class BaseChestsTest {
         assertEquals(32, stored(COBBLE));
     }
 
+    /** Too far off to be loaded: the crew's memory says which chest has room. */
+    @Test
+    void aBaseOutOfSightIsKnownFromMemory() {
+        chest(FIRST, Map.of(JUNK, 27));
+        chest(SECOND, Map.of());
+        seen(FIRST, 0);
+        seen(SECOND, 0);
+        for (Cell c : List.of(FIRST, SECOND, new Cell(0, 64, 0))) rig.world.unload(c);
+        bot.give(COBBLE, 32);
+        deliver(Map.of(COBBLE, 32), Map.of("base", List.of(0, 64, 0)));
+        rig.until(() -> walks() == 1);
+        assertTrue(bot.log.contains("goTo " + SECOND.text()), bot.log.toString());
+    }
+
+    /** Nobody makes a chest because he cannot see from here whether there is one at home. */
+    @Test
+    void aBaseOutOfSightNobodyKnowsOfIsGoneToFirst() {
+        rig.bodies.clear();
+        var far = rig.body("far", 90, 0);
+        far.give(COBBLE, 32).give(CHEST, 1);
+        var middle = new Cell(0, 64, 0);
+        rig.world.unload(middle);
+        deliver(Map.of(COBBLE, 32), Map.of("base", List.of(0, 64, 0)));
+        rig.until(() -> far.pose().x() < 20);
+        rig.world.set(middle, "minecraft:air");
+        chest(FIRST, Map.of());
+        assertEquals("done", rig.run(1500).stop(), far.log.toString());
+        assertEquals("goTo " + middle.text(), far.log.getFirst());
+        assertEquals(32, rig.chests.get(FIRST).get(COBBLE));
+        assertEquals(1, far.count(CHEST));
+    }
+
+    private long walks() { return bot.log.stream().filter(l -> l.startsWith("goTo")).count(); }
+
     /** Somebody may have emptied it since: a look costs less than a new chest. */
     @Test
     void aFullChestSeenLongAgoIsLookedIntoBeforeANewOneIsMade() {

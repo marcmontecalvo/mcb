@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldScan;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +20,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Supplier;
+import java.util.stream.Stream;
 
 /**
  * The chests the job puts things into: those by the base, which fill one after the other. The one in use is kept while
@@ -112,12 +114,24 @@ final class DeliveryChest {
         return room ? Rank.ROOM : tick - box.seenTick() >= REFUSE_TICKS ? Rank.FULL_ONCE : Rank.FULL;
     }
 
-    /** The base's chests, the nearest to its middle first, each double chest once. */
+    /** The base is so far off that its chests are not in sight, and the crew knows of none there it could use. */
+    boolean outOfSight() {
+        Cell middle = base.get();
+        return chosen == null && middle != null && context.world().state(middle) == null;
+    }
+
+    /**
+     * The base's chests, the nearest to its middle first, each double chest once: those that are seen, and those the crew
+     * remembers where nothing is loaded.
+     */
     private List<Cell> standing() {
         Cell middle = base.get();
         if (middle == null) return List.of();
         var seen = new TreeSet<Cell>();
-        return context.scan().find(area(middle)).stream().map(WorldScan.Found::cell).filter(c -> seen.add(supply.stock().key(c))).toList();
+        var remembered = supply.stock().containers(this::inBase).stream().map(Container::cell).filter(c -> context.world().state(c) == null);
+        return Stream.concat(context.scan().find(area(middle)).stream().map(WorldScan.Found::cell), remembered)
+            .filter(c -> seen.add(supply.stock().key(c)))
+            .sorted(Comparator.comparingLong(middle::distanceSquared)).toList();
     }
 
     private static WorldScan.Query area(Cell middle) { return new WorldScan.Query(CHESTS, middle, AREA, ABOVE, BELOW, LIMIT); }
