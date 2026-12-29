@@ -107,6 +107,10 @@ public final class BodyHub implements AutoCloseable {
     private final Walks walks;
     /** The companions' chat: who a line is for, stop words and what their models answer; ticked in {@link #preTick}. */
     private final ServerChat chat = new ServerChat(new ChatGame());
+    /** What players, the bots' chat and the host order the companions to do; ticked in {@link #preTick}. */
+    private final ServerOrders orders = new ServerOrders(this);
+    /** A lab server: its /mcb commands start lab runs, which the Python lab service does. */
+    private final boolean labCommands = Boolean.getBoolean("mcb.lab_commands");
     private static final java.lang.reflect.Type JSON_MAP = new com.google.gson.reflect.TypeToken<Map<String, Object>>() { }.getType();
 
     public BodyHub(MinecraftServer server) throws IOException {
@@ -297,6 +301,7 @@ public final class BodyHub implements AutoCloseable {
                     var engine = bodies.get(bodyId);
                     if (engine == null) throw new IllegalStateException("unknown_body: " + bodyId);
                     emit(engine, type, "fabric_start", data);
+                    if (companion(engine)) orders.desk().guard(engine.name(), type, GSON.toJsonTree(data).getAsJsonObject());
                 });
     }
 
@@ -334,7 +339,7 @@ public final class BodyHub implements AutoCloseable {
     }
 
     /** The living player of a held body; null when it has none now. */
-    private ServerPlayer bodyPlayer(String bodyId) {
+    ServerPlayer bodyPlayer(String bodyId) {
         var engine = bodies.get(bodyId);
         var player = engine == null ? null : engine.player();
         return player == null || player.isDeadOrDying() ? null : player;
@@ -467,6 +472,15 @@ public final class BodyHub implements AutoCloseable {
                 }
                 chat.post(JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject());
                 respond(exchange, 202, Map.of("status", "queued", "launch_id", launchId));
+                return;
+            }
+            if (exchange.getRequestMethod().equals("POST") && path.equals("/order")) {
+                var bytes = exchange.getRequestBody().readNBytes(MAX_REQUEST_BYTES + 1);
+                if (bytes.length > MAX_REQUEST_BYTES) {
+                    respond(exchange, 413, Map.of("error", "request_too_large"));
+                    return;
+                }
+                respondJson(exchange, 200, orders.answer(JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject()));
                 return;
             }
             respond(exchange, 404, Map.of("error", "not_found"));
@@ -607,6 +621,7 @@ public final class BodyHub implements AutoCloseable {
             org.slf4j.LoggerFactory.getLogger("mcb-body").error("The guard failed at tick {}", tick, error);
         }
         jobs.tick(tick);
+        orders.desk().tick(); // after the jobs, whose events of this tick are in the log before the records end
         // Navigators after the jobs (a walk a job starts this tick plans now) and before the tails (the motor order
         // a navigator gives this tick takes its first step in this same tick), as nav/API.md asks: tick, then motors.
         walks.tick(tick);
@@ -783,9 +798,9 @@ public final class BodyHub implements AutoCloseable {
     // ---- the world's callbacks (server thread)
 
     /**
-     * A player's /mcb command. Always recorded for the Python service, which owns authority (owner and allowlist).
-     * stop also ends here what the companions it means do ({@link CompanionStop}), so it needs neither Python nor a model;
-     * any other body's work (a lab or build job's) goes on. Returns what to tell the player, or null for the usual answer.
+     * A player's /mcb command: carried out here and now, without Python or a model, and recorded with its {@code answer} for
+     * the log. Any body that is no companion's (a lab or build job's) goes on. On a lab server without companions the command
+     * is the lab service's to answer ({@code allowed}: whether the player may command); null then, for "Sent.".
      */
     static String playerCommand(ServerPlayer player, String sub, Map<String, Object> args) {
         var hub = active;
@@ -795,18 +810,21 @@ public final class BodyHub implements AutoCloseable {
         data.put("player_name", player.getName().getString());
         data.put("command", sub);
         addSender(data, player);
-        var stop = sub.equals("stop") ? CompanionStop.of(hub.companions(), (String) args.get("bot")) : null;
-        if (stop != null) {
-            data.put("stopped", stop.names());
-            data.put("asked", stop.asked());
+        var actor = ServerOrders.actor("command", player);
+        String answer = null;
+        if (sub.equals("ready")) {
+            com.vulpine.mcb.arena.ArenaRuntime.heardReady(player.getName().getString());
+            answer = "Ready.";
+        } else if (hub.labCommands && hub.companionsHere().isEmpty()) {
+            data.put("allowed", hub.orders.authority().commands(actor));
+        } else if (!sub.equals("ask")) {
+            answer = hub.orders.commands().run(actor, sub, GSON.toJsonTree(args).getAsJsonObject());
         }
+        if (answer != null) data.put("answer", answer);
         Runnable emit = () -> hub.emitShared("player_command", "fabric_start", data);
         if (sub.equals("ask")) hub.chat.heard(player, "command", (String) args.get("text"), data, emit);
         else emit.run();
-        if (sub.equals("ready")) com.vulpine.mcb.arena.ArenaRuntime.heardReady(player.getName().getString());
-        if (stop == null) return null;
-        stop.stopped().forEach(companion -> hub.jobs.stop(companion.id(), "player_stop"));
-        return stop.reply();
+        return answer;
     }
 
     PlaceBook places() { return places; }
@@ -832,20 +850,26 @@ public final class BodyHub implements AutoCloseable {
 
     /** A companion is being despawned on purpose: where it stood is kept. */
     void despawning(BodyRuntime engine) {
-        if (companion(engine)) tender.despawning(engine);
+        if (!companion(engine)) return;
+        tender.despawning(engine);
+        orders.desk().gone(engine.name());
     }
 
-    /** The companions with a body here, by the names players know them by. */
-    private List<CompanionStop.Companion> companions() {
-        return bodies.companions().stream()
-                .map(id -> new CompanionStop.Companion(id, bodies.get(id).name()))
-                .filter(companion -> companion.name() != null).toList();
+    /** The companions with a body here, by the names players know them by, the first one first. */
+    List<String> companionsHere() {
+        return bodies.companions().stream().map(id -> bodies.get(id).name()).filter(java.util.Objects::nonNull).toList();
+    }
+
+    /** The companion of that name, in any case; null without one. */
+    BodyRuntime companion(String name) {
+        var body = bodyNamed(name);
+        return body != null && companion(body) ? body : null;
     }
 
     /** The companions' names, for a command's tab completion. */
     static List<String> companionNames() {
         var hub = active;
-        return hub == null ? List.of() : hub.companions().stream().map(CompanionStop.Companion::name).toList();
+        return hub == null ? List.of() : hub.companionsHere();
     }
 
     /**
@@ -890,7 +914,7 @@ public final class BodyHub implements AutoCloseable {
     /** /say: speaks as a body (the one named, else the first; MCB with none), to one online player or to everyone. */
     void say(String text, String to, String speaker) { server.execute(() -> sayNow(text, to, speaker)); }
 
-    private void sayNow(String text, String to, String speaker) {
+    void sayNow(String text, String to, String speaker) {
         String who = CompanionChat.speaker(speaker, bodies.all().stream().map(BodyRuntime::name)
                 .filter(java.util.Objects::nonNull).toList());
         chat.said(who, text, to);
@@ -921,13 +945,18 @@ public final class BodyHub implements AutoCloseable {
             emitShared("bot_said", "fabric_start", Map.of("name", bot, "text", text));
         }
 
-        /** Its job, walk and action end; in a fight or in bed the guard also rests a while. No body: nothing to end here. */
-        @Override public void stop(String bot) {
-            var body = bodyNamed(bot);
-            if (body == null) return;
-            String id = body.bodyId();
-            jobs.stop(id, "player_stop");
-            if (guard.sleeping(id) || guard.onChore(id) || guard.snapshot(id).get("defending") != null) guard.stop(id, server.getTickCount());
+        @Override public void stop(String bot) { orders.desk().stop(bot); }
+
+        @Override public boolean commands(com.vulpine.mcb.core.chat.Speaker who) { return orders.authority().commands(actor(who)); }
+
+        @Override public com.google.gson.JsonArray tools(boolean trusted) { return com.vulpine.mcb.core.orders.Intents.tools(trusted); }
+
+        @Override public JsonObject run(String bot, String intent, JsonObject args, com.vulpine.mcb.core.chat.Speaker who) {
+            return orders.desk().call(actor(who), bot, intent, args, null);
+        }
+
+        private static com.vulpine.mcb.core.orders.Actor actor(com.vulpine.mcb.core.chat.Speaker who) {
+            return new com.vulpine.mcb.core.orders.Actor(who.source(), who.name(), who.uuid(), who.position());
         }
 
         @Override public String job(String bot) {

@@ -405,12 +405,31 @@ surrogate pair). `position` is three doubles at the moment of the message.
 
 **`player_command`** now also carries the sender's `position` (`[x, y, z]` doubles) and
 `dimension` (`minecraft:overworld`, `minecraft:the_nether`, …) beside `player_uuid`,
-`player_name`, `command` and the command's own arguments.
+`player_name`, `command` and the command's own arguments. The mod has carried the command out by then, and `answer` is what it told the
+player. On a server without companions (`-Dmcb.lab_commands=true`, a lab) there is no `answer`: `allowed` says whether the player may
+command, and the lab service does the rest.
 
 **`/mcb ask <text...>`**: greedy string, 1 to 256 characters without control characters.
-Emits `player_command` with `command: "ask"` and `text`. Open to every player like the
-other subcommands; the Python service owns authority. Existing subcommands
-(`status`, `stop`, `goto`, `gather`, `build`) are unchanged.
+Emits `player_command` with `command: "ask"` and `text`. Open to every player; what a bot does for one who may not command it is
+the order desk's to say, as for every other subcommand.
+
+### Orders: `POST /order` (Dec 28, 2026)
+
+One order to a companion ([orders API](../mcb-core/orders/API.md)). Same bearer auth.
+
+```json
+{"bot": "MCBot", "intent": "goto", "args": {"x": 1, "y": 64, "z": 1}, "actor": {"source": "mcp"}, "key": "once"}
+```
+
+`bot` is its name. `actor` has `source` (`mcp`, `api`, `chat`, `command`, `bot`) and, for a player, `name`, `uuid` and `position`. `args` and `key` may be left
+out. The answer comes when the server thread has carried it out, `200 {"ok": true, "result": …}` or `200 {"ok": false, "error": …}`; after 5 seconds
+without one the order is dropped and the error says so. A request that is no order is `400`.
+
+| Event | Data |
+| --- | --- |
+| `order` | `bot`, `type` (`job_queued`, `job_started`, `job_progress`, `job_finished`) and `job`: the whole record, for progress `id`, `intent`, `args`, `actor` and `progress`. What is null is left out |
+| `team_said` | `name`, `team`, `text` and `heard`, the bots on its side: what a bot told its team |
+| `log_level_set` | `level`: how much the bot logs now |
 
 **`POST /say`** (same bearer auth as `/tell`; body up to 4 KiB):
 
@@ -436,14 +455,12 @@ runs on the server thread:
 
 ### The bots' chat: `POST /chat` (Dec 23, 2026)
 
-The mod chats; the companion host sets it up and runs its tools. Same bearer auth. A good message gets
+The mod chats; the companion host sets it up. Same bearer auth. A good message gets
 `202 {"status": …, "launch_id": …}`, a bad one `400`.
 
 | `kind` | Fields | Means |
 | --- | --- | --- |
-| `setup` | `bots`, `prompt`, `anyone`, `commanders`, `tools`, `untrusted` | Who chats and how. Replaces the last one; conversations go on. A bot has `id`, `name`, `soul`, `mode` (`talker`, `external`, `off`), `rounds`, `history`, `room` and `model` (`url`, `model`, `key_env`, `enable_thinking`, `reasoning_effort`, `deadline_ms`) or `model_error` |
-| `tool` | `call_id`, `result` | The answer to a `chat_tool` |
-| `news` | `bot`, `type` (`job_finished`, `job_progress`), `job` | A job a player gave in chat ended or waits |
+| `setup` | `bots`, `prompt` | Who chats and how. Replaces the last one; conversations go on. A bot has `id`, `name`, `soul`, `mode` (`talker`, `external`, `off`), `rounds`, `history`, `room` and `model` (`url`, `model`, `key_env`, `enable_thinking`, `reasoning_effort`, `deadline_ms`) or `model_error` |
 
 The model's key is never on the wire: `key_env` names an environment variable of the server's own process.
 
@@ -452,10 +469,9 @@ a stop word stopped), `team`, and `order` (the mode a call to the team gave its 
 
 | Event | Data |
 | --- | --- |
-| `chat_tool` | `call_id`, `bot`, `intent`, `args`, `actor` (`source`, `name`, `uuid`, `position`): run it and answer with `kind: tool` within 15 s |
 | `chat_turn` | One turn for the log: `bot`, `speaker`, `uuid`, `text`, `authorized`, `model`, `latency_ms`, `rounds`, `tool_calls`, `reply` or `error`; `fast_path: "stop"` for a stop word, `"call"` with `order` and `target` for a call to the team |
 | `tactic` | The order the body holds now, sent whenever it changes, whoever gave or ended it |
-| `bot_said` | `name`, `text`: a line a bot said to everyone in chat |
+| `bot_said` | `name`, `text` and `to`: a line a bot said, to everyone or to one |
 
 **Visible player entities** in `visible_entities` (state and policy) carry `name`.
 

@@ -39,9 +39,6 @@ public final class CompanionChatTest {
         check(rejectsTarget("naïve"), "non-ASCII rejected");
         check(rejectsTarget("x\n"), "trailing newline rejected");
 
-        check(McbCommand.reply("ready").equals("Ready."), "/mcb ready answers Ready.");
-        check(McbCommand.reply("goto").equals("Sent."), "other subs answer Sent.");
-
         check(CompanionChat.speaker("Fennel").equals("Fennel"), "speaker is the body");
         check(CompanionChat.speaker(null).equals("MCB"), "no body: MCB");
         // Several bodies: /say names who speaks; an unknown name never speaks for another body.

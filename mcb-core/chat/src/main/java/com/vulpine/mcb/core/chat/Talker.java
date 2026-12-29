@@ -145,7 +145,7 @@ final class Talker {
             turn = null;
         }
         for (var item : List.copyOf(queue)) {
-            if (item instanceof Question question && desk.commands(question.who)) {
+            if (item instanceof Question question && desk.world().commands(question.who)) {
                 queue.remove(question);
                 dropped(question);
             }
@@ -175,12 +175,6 @@ final class Talker {
     void news(String type, JsonObject job) {
         String line = news.line(type, job);
         if (line != null && answers()) queue.addLast(new News(line));
-    }
-
-    boolean toolDone(String callId, JsonObject result) {
-        if (turn == null || !callId.equals(turn.callId)) return false;
-        turn.toolAnswered(result);
-        return true;
     }
 
     // ---- answering
@@ -253,15 +247,11 @@ final class Talker {
         private long latency;
         private long askedAt;
         private CompletableFuture<ModelReply> asked;
-        /** The tool the host is running, with the answer once it is here. */
-        String callId;
-        private long calledAt;
-        private JsonObject result;
 
         Turn(Question question) {
             this.question = question;
-            trusted = desk.commands(question.who);
-            offered = trusted ? desk.setup().tools() : desk.setup().untrusted();
+            trusted = desk.world().commands(question.who);
+            offered = desk.world().tools(trusted);
             entry = entry(question.who, question.text);
             entry.put("authorized", trusted);
             messages.add(message("system", system()));
@@ -276,7 +266,6 @@ final class Talker {
         boolean advance() {
             try {
                 while (true) {
-                    if (callId != null && !toolReady()) return false;
                     if (!calls.isEmpty()) {
                         call(calls.removeFirst());
                         continue;
@@ -342,30 +331,14 @@ final class Talker {
             return out;
         }
 
-        private ModelReply.Call running;
-
         private void call(ModelReply.Call call) {
-            running = call;
             if (call.error() != null) {
-                ran(failed(call.error()));
+                ran(call, failed(call.error()));
             } else if (offered.asList().stream().noneMatch(t -> t.getAsJsonObject().get("name").getAsString().equals(call.name()))) {
-                ran(failed("tool '" + call.name() + "' is not available"));
+                ran(call, failed("tool '" + call.name() + "' is not available"));
             } else {
-                callId = desk.nextCall();
-                calledAt = desk.now();
-                result = null;
-                desk.world().emit("chat_tool", Map.of("call_id", callId, "bot", id(), "intent", call.name(), "args", call.args(),
-                        "actor", question.who.actor()));
+                ran(call, desk.world().run(name(), call.name(), call.args(), question.who));
             }
-        }
-
-        void toolAnswered(JsonObject answer) { result = answer; }
-
-        private boolean toolReady() {
-            if (result == null && desk.now() - calledAt < ChatDesk.TOOL_MS) return false;
-            callId = null;
-            ran(result == null ? failed("the tool did not answer") : result);
-            return true;
         }
 
         private static JsonObject failed(String why) {
@@ -375,13 +348,13 @@ final class Talker {
             return out;
         }
 
-        private void ran(JsonObject answer) {
+        private void ran(ModelReply.Call call, JsonObject answer) {
             boolean ok = answer.get("ok") != null && answer.get("ok").isJsonPrimitive() && answer.get("ok").getAsBoolean();
             var error = answer.get("error");
-            toolLog.add(record(running.name(), running.args(), ok, error == null || error.isJsonNull() ? null : error.isJsonPrimitive()
+            toolLog.add(record(call.name(), call.args(), ok, error == null || error.isJsonNull() ? null : error.isJsonPrimitive()
                     ? error.getAsString() : error.toString()));
             var out = message("tool", cut(GSON.toJson(answer), RESULT_CHARS));
-            out.addProperty("tool_call_id", running.id());
+            out.addProperty("tool_call_id", call.id());
             messages.add(out);
         }
 

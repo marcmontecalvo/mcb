@@ -1177,6 +1177,7 @@ def test_real_host_relay_settle_and_defend_end_to_end(tmp_path, monkeypatch):
             self._pending = []
             self.resting_ticks = 0
             self.rest_until = 0.0
+            self.active = None
             self.closed = False
 
         def queue_guard(self, kind, **data):
@@ -1204,25 +1205,18 @@ def test_real_host_relay_settle_and_defend_end_to_end(tmp_path, monkeypatch):
         def acknowledge(self, request, kind, timeout=None):
             return next(e for e in reversed(self.events) if e["type"] == kind)
 
-        def envelope(self, op, **fields):
-            self._req_seq += 1
-            return {"op": op, "sequence": self._req_seq, **fields}
-
-        def send_raw(self, payload, lab=None):
-            op = payload["op"]
-            reply = {"request_sequence": payload["sequence"]}
-            if op == "defense_stop":
+        def desk(self, bot, intent, args, actor, key=None):
+            """The mod's order desk, as far as a trial goes: its guard's status, and a
+            stop, after which the guard rests."""
+            if intent == "stop":
                 self.resting_ticks = 6
                 self.rest_until = time.monotonic() + 0.15
                 self.queue_guard("defense_end", end="stopped", steps=0)
-            if op in ("defense_set", "defense_stop"):
-                reply["defense"] = {
-                    "defending": None,
-                    "resting_ticks": self.resting_ticks,
-                    "policy": {"floor_health": 6, "threat_radius": 12},
-                    "enabled": True,
-                }
-            self.events.append({"type": f"{op}_done", "data": reply})
+                self.active = None
+                return {"ok": True, "result": {"stopped": None, "cancelled": []}}
+            assert intent == "status"
+            guard = {"active": self.active, "resting": self.resting_ticks / 20}
+            return {"ok": True, "result": {"bot": bot, "defense": guard}}
 
         def wait(self, predicate, timeout=None):
             assert predicate(self.state())
@@ -1279,7 +1273,6 @@ def test_real_host_relay_settle_and_defend_end_to_end(tmp_path, monkeypatch):
             open_bridge=lambda _folder: bridge,
             make_body=Body,
             awareness=SimpleNamespace(payload=lambda: {"radius": 64}),
-            say_client=SimpleNamespace(say=lambda text, to=None: None),
             spawn_point=lambda: (0, 64, 0),
         )
 
@@ -1299,7 +1292,10 @@ def test_real_host_relay_settle_and_defend_end_to_end(tmp_path, monkeypatch):
         def wait_job(self, job_id, wait=0.0):
             return self.host.wait_job(job_id, wait)
 
-    host = Host(make_session, bot={"name": "MCBot"}, idle_s=0.01)
+    def order(*args):
+        return bridges[0].desk(*args)
+
+    host = Host(make_session, bot={"name": "MCBot"}, order=order, idle_s=0.01)
     host.start()
     try:
         assert host.wait_ready(5)
@@ -1308,11 +1304,8 @@ def test_real_host_relay_settle_and_defend_end_to_end(tmp_path, monkeypatch):
 
         # 1. stop_defense sets resting_ticks -> status().defense.resting > 0;
         # settle() waits until resting reaches 0
-        bridge.queue_guard("defense", action="fight", reason="fighting the zombie")
-        deadline = time.monotonic() + 2.0
-        while host.status()["defense"]["active"] is None:
-            assert time.monotonic() < deadline
-            time.sleep(0.005)
+        bridge.active = "fighting the zombie"
+        assert host.status()["defense"]["active"] == "fighting the zombie"
         host.call("stop", {}, Actor("api"))
         assert host.status()["defense"]["resting"] == pytest.approx(0.3)
         settled, waited = ct.settle(client)

@@ -116,8 +116,8 @@ public final class BodyRuntime implements AutoCloseable {
 
     /** Ops a body in a job still takes from the bridge: they read, keep it alive, or stop it (cancel always works). */
     static final Set<String> JOB_SAFE_OPS = Set.of("heartbeat", "log_level", "cancel_route", "release", "despawn",
-            "dump_knowledge", "region_dump", "gather_plan", "places", "place_set", "place_remove",
-            "team_set", "team_clear", "team_note", "directive", "defense_set", "defense_stop");
+            "dump_knowledge", "region_dump", "gather_plan",
+            "team_set", "team_clear", "team_note", "defense_set", "defense_stop");
     /** Job-issued ops by their sequence: negative, so they never meet a client's (which are positive). */
     private final Map<Long, com.vulpine.mcb.core.body.ActionHandle> jobOps = new HashMap<>();
     private long jobSequence;
@@ -769,8 +769,7 @@ public final class BodyRuntime implements AutoCloseable {
             case "region_dump" -> regionDump(request, sequence);
             case "move_record" -> moveRecord(request, sequence);
             case "gather_plan" -> gatherPlan(request, sequence);
-            case "places", "place_set", "place_remove" -> placeOp(op, request, sequence);
-            case "team_set", "team_clear", "team_note", "directive" -> teamOp(op, request, sequence);
+            case "team_set", "team_clear", "team_note" -> teamOp(op, request, sequence);
             case "defense_set", "defense_stop" -> defenseOp(op, request, sequence);
             case "craft" -> bodyAction("craft", sequence, player -> BodyActions.craft(server, player, request));
             case "furnace" -> bodyAction("furnace", sequence, player -> BodyActions.furnace(server, player, request));
@@ -833,6 +832,21 @@ public final class BodyRuntime implements AutoCloseable {
         }
     }
 
+    /** How much it logs; {@code next}, unless null, changes that, and its bridge hears of it. */
+    String logLevel(String next) {
+        if (next != null) {
+            logLevel = LogLevel.parse(next);
+            emit("log_level_set", "fabric_start", Map.of("level", logLevel.wire()));
+        }
+        return logLevel.wire();
+    }
+
+    /** Changes its guard's settings and keeps them. @throws IllegalArgumentException on a bad value, before anything changes */
+    void defend(Map<String, Object> changes) {
+        hub.guard().policy(bodyId, hub.guard().policy(bodyId).with(changes));
+        hub.defenseChanged(this, changes);
+    }
+
     /** Writes knowledge/&lt;pack_id&gt;/ (one server tick); needs no body. */
     private void dumpKnowledge(JsonObject request, long sequence) {
         try {
@@ -851,17 +865,9 @@ public final class BodyRuntime implements AutoCloseable {
         GatherPlanOp.run(request, sequence, (type, data) -> emit(type, "fabric_start", data));
     }
 
-    /** The body's place book over the bridge ({@link PlaceOps}): its places in the dimension it stands in. */
-    private void placeOp(String op, JsonObject request, long sequence) {
-        var player = body.player();
-        if (player == null) throw new IllegalStateException("body_not_ready");
-        PlaceOps.run(op, request, sequence, hub.places(), bodyId, LiveWorlds.name(player.level()), feet(player),
-                (type, data) -> emit(type, "fabric_start", data));
-    }
-
-    /** The hub's team book over the bridge ({@link TeamOps}); the bot is this body's player name, the tick the server's. */
+    /** The hub's team book over the bridge ({@link TeamOps}); the tick is the server's. */
     private void teamOp(String op, JsonObject request, long sequence) {
-        TeamOps.run(op, request, sequence, hub.teams(), name(), server.getTickCount(),
+        TeamOps.run(op, request, sequence, hub.teams(), server.getTickCount(),
                 (type, data) -> emit(type, "fabric_start", data));
         // What a bot tells its team alone, its team mates among the bots hear.
         var spoken = op.equals("team_note") ? TeamOps.spoken(request) : null;
@@ -893,9 +899,7 @@ public final class BodyRuntime implements AutoCloseable {
                         && !(enabled.isJsonPrimitive() && enabled.getAsJsonPrimitive().isBoolean())) {
                     throw new IllegalArgumentException("enabled must be true or false");
                 }
-                var next = guard.policy(bodyId).with(changes); // throws on a bad value before anything changes
-                guard.policy(bodyId, next);
-                hub.defenseChanged(this, changes);
+                defend(changes);
                 if (enabled != null && !enabled.isJsonNull()) guard.enabled(bodyId, enabled.getAsBoolean());
             }
             var defense = new LinkedHashMap<>(guard.snapshot(bodyId));
@@ -907,7 +911,7 @@ public final class BodyRuntime implements AutoCloseable {
         }
     }
 
-    private static com.vulpine.mcb.core.world.Cell feet(ServerPlayer player) {
+    static com.vulpine.mcb.core.world.Cell feet(ServerPlayer player) {
         var at = player.blockPosition();
         return new com.vulpine.mcb.core.world.Cell(at.getX(), at.getY(), at.getZ());
     }

@@ -21,8 +21,8 @@ import java.util.concurrent.CompletableFuture;
 
 /**
  * /mcb status|stop|ready|goto|gather|build|ask|attack|defense|menu|lobby. Open to every player (permission 0): menu
- * and lobby are the arena lobby's, which knows who may do what; the rest only records the request, and the Python companion
- * service checks authority before acting on anything but stop's cancel.
+ * and lobby are the arena lobby's, the rest are orders to the companions; each knows who may do what ({@link ArenaLobby},
+ * {@link com.vulpine.mcb.core.orders.Commands}).
  */
 public final class McbCommand {
     private static final List<String> TEAMS = com.vulpine.mcb.core.arena.plan.PlanLimits.TEAM_NAMES;
@@ -37,6 +37,8 @@ public final class McbCommand {
     private static final List<String> ALLIED_MOBS = List.of("skeleton", "zombie", "pillager", "vindicator",
             "spider", "witch", "iron_golem", "blaze", "breeze");
 
+    private static final String ALL = com.vulpine.mcb.core.orders.Commands.ALL;
+
     private McbCommand() {}
 
     static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -45,8 +47,8 @@ public final class McbCommand {
                 // /mcb stop [name|all]: companions only; bare it means the only one, and asks when there are several
                 .then(Commands.literal("stop")
                         .executes(context -> run(context.getSource(), "stop", Map.of()))
-                        .then(Commands.literal(CompanionStop.ALL).executes(context ->
-                                run(context.getSource(), "stop", Map.of("bot", CompanionStop.ALL))))
+                        .then(Commands.literal(ALL).executes(context ->
+                                run(context.getSource(), "stop", Map.of("bot", ALL))))
                         .then(Commands.argument("name", StringArgumentType.word())
                                 .suggests((context, builder) ->
                                         SharedSuggestionProvider.suggest(BodyHub.companionNames(), builder))
@@ -87,8 +89,7 @@ public final class McbCommand {
                                         run(context.getSource(), "device", Map.of(
                                                 "name", StringArgumentType.getString(context, "name"),
                                                 "action", StringArgumentType.getString(context, "action")))))))
-                // /mcb attack <player|mob|hostile> [weapon]: one word, which Python resolves to an online player
-                // first, else a mob type; the owner and allowlist check is Python's too.
+                // /mcb attack <player|mob|hostile|arena> [weapon]: one word, an online player's name first, else a kind of mob
                 .then(Commands.literal("attack")
                         .then(Commands.argument("target", StringArgumentType.word())
                                 .suggests(McbCommand::suggestPlayers)
@@ -273,19 +274,11 @@ public final class McbCommand {
         return Commands.argument(name, IntegerArgumentType.integer(-30_000_000, 30_000_000));
     }
 
-    /** The sender's own acknowledgement; a waiting match answers ready itself. */
-    static String reply(String sub) {
-        return switch (sub) {
-            case "ready" -> "Ready.";
-            default -> "Sent.";
-        };
-    }
-
     private static int run(CommandSourceStack source, String sub, Map<String, Object> args) {
         var player = source.getPlayer();
         if (player == null) return 0; // console and command blocks are not players
         String answer = BodyHub.playerCommand(player, sub, args);
-        player.sendSystemMessage(Component.literal(answer != null ? answer : reply(sub)));
+        player.sendSystemMessage(Component.literal(answer != null ? answer : "Sent."));
         return 1;
     }
 

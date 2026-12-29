@@ -1,0 +1,614 @@
+[
+ {
+  "name": "status",
+  "job": false,
+  "anyone": true,
+  "description": "What the bot is doing now: current job and queue, position, health, food, inventory, players in sight and the last failure. Cheap; call it first.",
+  "input_schema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "say",
+  "job": false,
+  "anyone": false,
+  "description": "Say something in game chat as the bot, to everyone or to one player.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 256
+    },
+    "to": {
+     "type": "string",
+     "description": "player name; omit for everyone"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "text"
+   ]
+  }
+ },
+ {
+  "name": "team_say",
+  "job": false,
+  "anyone": false,
+  "description": "Send a short tactical callout or message ONLY to your teammates (whispers human teammates and notifies sibling bots on your team without leaking to enemy teams).",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "text": {
+     "type": "string",
+     "minLength": 1,
+     "maxLength": 256
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "text"
+   ]
+  }
+ },
+ {
+  "name": "team_status",
+  "job": false,
+  "anyone": false,
+  "description": "Read your current team roster, teammates' live targets and directives, active team strategy plan, and recent team messages.",
+  "input_schema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "tactic",
+  "job": false,
+  "anyone": false,
+  "description": "Read or update this bot's live tactical directive WITHOUT cancelling its running job (such as an arena match). Modes: auto (default), focus (focus-fire target), protect (peel for ally), regroup (rally to ally or x/y/z), split (spread onto unclaimed enemies), kite (prefer ranged bow/trident), hold (hold ground near x/y/z or ally), flank (approach target from an off-angle around teammates). No arguments: read current tactic.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "mode": {
+     "type": "string",
+     "enum": [
+      "auto",
+      "focus",
+      "protect",
+      "regroup",
+      "split",
+      "kite",
+      "hold",
+      "flank"
+     ]
+    },
+    "target": {
+     "type": "string",
+     "description": "enemy player name, mob type (e.g. witch) or uuid"
+    },
+    "ally": {
+     "type": "string",
+     "description": "teammate name for protect, regroup or hold"
+    },
+    "x": {
+     "type": "integer",
+     "description": "anchor X"
+    },
+    "y": {
+     "type": "integer",
+     "minimum": -64,
+     "maximum": 320
+    },
+    "z": {
+     "type": "integer",
+     "description": "anchor Z"
+    },
+    "weapon": {
+     "type": "string",
+     "description": "optional preferred held weapon id (e.g. bow, iron_sword)"
+    },
+    "reason": {
+     "type": "string",
+     "maxLength": 160,
+     "description": "short note explaining why"
+    },
+    "ttl_s": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 300,
+     "description": "seconds before reverting to auto (default 25; 0 = until cleared)"
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "list_places",
+  "job": false,
+  "anyone": true,
+  "description": "Named places the bot remembers in this world (home, chests, ...).",
+  "input_schema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "remember_place",
+  "job": false,
+  "anyone": false,
+  "description": "Name a place so goto can use it later. Without x/y/z: where the bot stands.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "lower case, up to 32 chars"
+    },
+    "x": {
+     "type": "integer",
+     "description": "place X"
+    },
+    "y": {
+     "type": "integer",
+     "minimum": -64,
+     "maximum": 320
+    },
+    "z": {
+     "type": "integer",
+     "description": "place Z"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "name"
+   ]
+  }
+ },
+ {
+  "name": "job_status",
+  "job": false,
+  "anyone": false,
+  "description": "State, progress and result of one job by its id.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "job_id": {
+     "type": "string"
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "job_id"
+   ]
+  }
+ },
+ {
+  "name": "stop",
+  "job": false,
+  "anyone": false,
+  "description": "Stop the running job and drop the queue. Always safe; the bot stands still.",
+  "input_schema": {
+   "type": "object",
+   "properties": {},
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "defense",
+  "job": false,
+  "anyone": false,
+  "description": "Read or change how the bot defends itself from hostile mobs (it always does: fights when armed, else hides or goes home). floor_hearts: at or below this health it stops fighting and escapes (default 3). Radii in blocks: threats, allies to stay with, a base to run to. No arguments: read.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "floor_hearts": {
+     "type": "number",
+     "minimum": 0.5,
+     "maximum": 9.5
+    },
+    "threat_radius": {
+     "type": "integer",
+     "minimum": 2,
+     "maximum": 32
+    },
+    "ally_radius": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 64
+    },
+    "base_radius": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 256
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "log_level",
+  "job": false,
+  "anyone": false,
+  "description": "Read or set how much this bot writes to its event log: live (lean: job lifecycle, failures, chat; the default of the play host) or lab (full detail, to debug a task). Takes effect at once, no restart. Logging only: the bot behaves the same. No arguments: read the level.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "level": {
+     "type": "string",
+     "enum": [
+      "lab",
+      "live"
+     ]
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "goto",
+  "job": true,
+  "anyone": false,
+  "description": "Walk to a block position, a named place, or a player (come here). Give exactly one of: x/y/z, place, player.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "integer",
+     "description": "goal X"
+    },
+    "y": {
+     "type": "integer",
+     "minimum": -64,
+     "maximum": 320
+    },
+    "z": {
+     "type": "integer",
+     "description": "goal Z"
+    },
+    "place": {
+     "type": "string",
+     "description": "a name from list_places"
+    },
+    "player": {
+     "type": "string",
+     "description": "walk to this player"
+    },
+    "radius": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 8
+    },
+    "when": {
+     "type": "string",
+     "enum": [
+      "now",
+      "next"
+     ],
+     "description": "now (default): stop the current job and the queue first. next: run after the jobs already queued."
+    },
+    "log": {
+     "type": "string",
+     "enum": [
+      "lab",
+      "live"
+     ],
+     "description": "lab: log this job in full detail (to debug it); live: lean. Default: the bot's level. Logging only; the bot behaves the same."
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "follow",
+  "job": true,
+  "anyone": false,
+  "description": "Keep following a player until stopped or given another job.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "player": {
+     "type": "string"
+    },
+    "distance": {
+     "type": "integer",
+     "minimum": 2,
+     "maximum": 8
+    },
+    "when": {
+     "type": "string",
+     "enum": [
+      "now",
+      "next"
+     ],
+     "description": "now (default): stop the current job and the queue first. next: run after the jobs already queued."
+    },
+    "log": {
+     "type": "string",
+     "enum": [
+      "lab",
+      "live"
+     ],
+     "description": "lab: log this job in full detail (to debug it); live: lean. Default: the bot's level. Logging only; the bot behaves the same."
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "player"
+   ]
+  }
+ },
+ {
+  "name": "guard",
+  "job": true,
+  "anyone": false,
+  "description": "Guard a player, a named place or a position until stopped or given another job: stay beside it, fight hostile mobs that come near it (follow only fights those that threaten the bot) and return to it afterwards. Give exactly one of: player, place, x/y/z.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "player": {
+     "type": "string",
+     "description": "the player to guard"
+    },
+    "place": {
+     "type": "string",
+     "description": "a name from list_places"
+    },
+    "x": {
+     "type": "integer",
+     "description": "post X"
+    },
+    "y": {
+     "type": "integer",
+     "minimum": -64,
+     "maximum": 320
+    },
+    "z": {
+     "type": "integer",
+     "description": "post Z"
+    },
+    "distance": {
+     "type": "integer",
+     "minimum": 2,
+     "maximum": 8
+    },
+    "when": {
+     "type": "string",
+     "enum": [
+      "now",
+      "next"
+     ],
+     "description": "now (default): stop the current job and the queue first. next: run after the jobs already queued."
+    },
+    "log": {
+     "type": "string",
+     "enum": [
+      "lab",
+      "live"
+     ],
+     "description": "lab: log this job in full detail (to debug it); live: lean. Default: the bot's level. Logging only; the bot behaves the same."
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
+  "name": "gather",
+  "job": true,
+  "anyone": false,
+  "description": "Collect an item: mine, chop, craft and smelt as needed until the bot holds `count` of it. Item is a Minecraft id such as oak_log or iron_ingot, or a group tag when any kind will do: #minecraft:logs for wood (any log, the nearest), #minecraft:planks, #minecraft:wool. This is also how to hunt: gather a drop an animal gives (porkchop, beef, mutton, chicken, leather, feather) and the bot finds and kills the animals for it, shooting with a bow while it has arrows.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "item": {
+     "type": "string"
+    },
+    "count": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 2304
+    },
+    "when": {
+     "type": "string",
+     "enum": [
+      "now",
+      "next"
+     ],
+     "description": "now (default): stop the current job and the queue first. next: run after the jobs already queued."
+    },
+    "log": {
+     "type": "string",
+     "enum": [
+      "lab",
+      "live"
+     ],
+     "description": "lab: log this job in full detail (to debug it); live: lean. Default: the bot's level. Logging only; the bot behaves the same."
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "item",
+    "count"
+   ]
+  }
+ },
+ {
+  "name": "build",
+  "job": true,
+  "anyone": false,
+  "description": "Build a saved template (a name from builds/) or a redstone device (repeater_clock, button_dispenser, iron_door, piston_door, item_sorter, sorting_system, sugar_cane_farm, kelp_farm, smelter, combination_lock, push_button_door, item_elevator, piston_door_3x3, piston_door_5x5, piston_door_6x6, piston_door_8x8, floor_door_6x14, railgun), which the bot tries afterwards. Origin x/y/z is the corner block; omit it to build beside the bot. Materials missing are gathered.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "template": {
+     "type": "string"
+    },
+    "x": {
+     "type": "integer",
+     "description": "origin X"
+    },
+    "y": {
+     "type": "integer",
+     "minimum": -64,
+     "maximum": 320
+    },
+    "z": {
+     "type": "integer",
+     "description": "origin Z"
+    },
+    "rotation": {
+     "type": "integer",
+     "enum": [
+      0,
+      90,
+      180,
+      270
+     ]
+    },
+    "when": {
+     "type": "string",
+     "enum": [
+      "now",
+      "next"
+     ],
+     "description": "now (default): stop the current job and the queue first. next: run after the jobs already queued."
+    },
+    "log": {
+     "type": "string",
+     "enum": [
+      "lab",
+      "live"
+     ],
+     "description": "lab: log this job in full detail (to debug it); live: lean. Default: the bot's level. Logging only; the bot behaves the same."
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "template"
+   ]
+  }
+ },
+ {
+  "name": "device",
+  "job": true,
+  "anyone": false,
+  "description": "Run a redstone device the bots built (repeater_clock, button_dispenser, iron_door, piston_door, item_sorter, sorting_system, sugar_cane_farm, kelp_farm, smelter, combination_lock, push_button_door, item_elevator, piston_door_3x3, piston_door_5x5, piston_door_6x6, piston_door_8x8, floor_door_6x14, railgun): the nearest one of that name. `on`/`off` use its lever or button, `open`/`shut` do so for a door (a lock gets its code), `fire` for the railgun; `load` puts in what the bot carries (a sorter's input, a dispenser, ore and coal for a smelter), or only `item`; `empty` takes what a farm or sorter has stored, or only `item`, and with x/y/z puts it into the chest there. If it is not known here, the answer lists those that are.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "device": {
+     "type": "string"
+    },
+    "do": {
+     "type": "string",
+     "enum": [
+      "on",
+      "off",
+      "open",
+      "shut",
+      "load",
+      "empty",
+      "fire"
+     ]
+    },
+    "item": {
+     "type": "string"
+    },
+    "count": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 2304
+    },
+    "x": {
+     "type": "integer",
+     "description": "chest X"
+    },
+    "y": {
+     "type": "integer",
+     "minimum": -64,
+     "maximum": 320
+    },
+    "z": {
+     "type": "integer",
+     "description": "chest Z"
+    },
+    "when": {
+     "type": "string",
+     "enum": [
+      "now",
+      "next"
+     ],
+     "description": "now (default): stop the current job and the queue first. next: run after the jobs already queued."
+    },
+    "log": {
+     "type": "string",
+     "enum": [
+      "lab",
+      "live"
+     ],
+     "description": "lab: log this job in full detail (to debug it); live: lean. Default: the bot's level. Logging only; the bot behaves the same."
+    }
+   },
+   "additionalProperties": false,
+   "required": [
+    "device",
+    "do"
+   ]
+  }
+ },
+ {
+  "name": "attack",
+  "job": true,
+  "anyone": false,
+  "description": "Fight one target on the owner's order, until it dies, you stop it or it can no longer be fought. Give exactly one of: `player` (an online player's name), `mob` (a kind such as zombie or cow: the nearest one seen) or `nearest_hostile` (true: the nearest hostile mob) or `arena` (an arena's name, or true for the one the bot stands in: hunt every wave mob of its match, wherever it is, fighting on to the end). The bot walks or chases into range, picks the tactic and weapon itself (`weapon`: an item id it holds, to use that instead), chases again when the target runs off, and outside an arena still stops at its health floor (see defense). The job's result says how it ended: killed; lost (the target logged out, went to another dimension or cannot be found); invulnerable (a player in creative or spectator mode); for an arena won, lost or stopped; with kills, hits, crits, shots and damage. Only the owner or allowlist may use it; a player may be named only if the owners or allowlist name them.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "player": {
+     "type": "string",
+     "description": "an online player's name"
+    },
+    "mob": {
+     "type": "string",
+     "description": "an entity type such as zombie, skeleton or cow"
+    },
+    "nearest_hostile": {
+     "type": "boolean",
+     "description": "true: the nearest hostile mob in sight"
+    },
+    "arena": {
+     "type": [
+      "string",
+      "boolean"
+     ],
+     "description": "an arena's name, or true for the arena the bot stands in: every wave mob of its match"
+    },
+    "weapon": {
+     "type": "string",
+     "description": "an item id the bot holds, such as iron_sword or bow"
+    },
+    "when": {
+     "type": "string",
+     "enum": [
+      "now",
+      "next"
+     ],
+     "description": "now (default): stop the current job and the queue first. next: run after the jobs already queued."
+    },
+    "log": {
+     "type": "string",
+     "enum": [
+      "lab",
+      "live"
+     ],
+     "description": "lab: log this job in full detail (to debug it); live: lean. Default: the bot's level. Logging only; the bot behaves the same."
+    }
+   },
+   "additionalProperties": false
+  }
+ }
+]
