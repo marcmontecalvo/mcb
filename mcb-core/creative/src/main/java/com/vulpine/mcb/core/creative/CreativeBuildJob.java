@@ -692,13 +692,17 @@ public final class CreativeBuildJob implements Job {
             dirty.addAll(Fittings.over(cell));
             version++;
         }
-        for (Cell cell : fittings.herd(world, pending, dirty.isEmpty() && unloaded.isEmpty(), ticks)) {
-            dirty.add(cell);
-            version++;
-        }
+        boolean read = dirty.isEmpty() && unloaded.isEmpty();
         for (Worker w : crew) {
             if (w.act != null && w.act.action.status() != Action.Status.RUNNING) {
                 settle(w);
+            }
+        }
+        // One that is hatched just now may be there before its body says so: it would count for another.
+        if (crew.stream().allMatch(w -> w.act == null)) {
+            for (Cell cell : fittings.herd(world, pending, read, ticks)) {
+                dirty.add(cell);
+                version++;
             }
         }
         if (!unloaded.isEmpty() && ticks % LOOK_AGAIN == 0) {

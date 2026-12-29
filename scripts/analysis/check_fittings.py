@@ -3,8 +3,9 @@
 Usage: check_fittings.py <world folder> <build file> <x> <y> <z>
 
 Block states are check_house.py's to compare. This reads the containers, signs, exact items, frames, paintings,
-stands and carts from the region files, so the world has to be saved first (a server saves every five minutes and
-when it stops). Which picture a painting shows is the game's choice and only printed.
+stands, carts and animals from the region files, so the world has to be saved first (a server saves every five minutes and
+when it stops). Which picture a painting shows is the game's choice and only printed. Animals walk about, so they are counted
+by kind and color over the whole box.
 """
 
 import base64
@@ -13,6 +14,7 @@ import json
 import struct
 import sys
 import zlib
+from collections import Counter
 from pathlib import Path
 
 from mclab import block_data, entity_data, nbt
@@ -64,6 +66,11 @@ def within(entity: dict, size) -> bool:
     return all(-0.1 <= p <= s for p, s in zip(entity["Pos"], size, strict=True))
 
 
+def herd(entities) -> Counter:
+    """The animals by kind and by what was used on them."""
+    return Counter((e["type"], e.get("item", "")) for e in entities if e.get("alive"))
+
+
 def main() -> int:
     world, path = Path(sys.argv[1]), Path(sys.argv[2])
     origin = tuple(map(int, sys.argv[3:6]))
@@ -89,7 +96,14 @@ def main() -> int:
     found, _ = entity_data.read_entities(
         inside, (0, 0, 0), size, lambda i: build["palette"][raw[i]]
     )
-    for want in entity_data.unpack(build, cells):
+    wanted = entity_data.unpack(build, cells)
+    here = herd(found)
+    for kind, count in sorted(herd(wanted).items()):
+        if here[kind] == count:
+            right += count
+        else:
+            wrong.append((*kind, f"{here[kind]} of {count}"))
+    for want in (e for e in wanted if not e.get("alive")):
         got = [e for e in found if e["cell"] == want["cell"]]
         got = [e for e in got if e.get("facing") == want.get("facing")]
         if want["type"].endswith("painting") and got:
