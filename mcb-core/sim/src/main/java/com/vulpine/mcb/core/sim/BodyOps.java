@@ -220,7 +220,9 @@ final class BodyOps {
         if (blocked(b.sim(), c)) return b.refuse(SimReasons.CANNOT_OPEN, "the chest is blocked at " + c.text());
         String failure = null;
         for (SlotItem s : slots) {
-            String no = b.items().bring(s, box, b.creative());
+            // a shelf's slot takes a click on its own part of the front, seen or not
+            String no = b.reach(c, Goal.Purpose.FILL, String.valueOf(s.slot()));
+            if (no == null) no = b.items().bring(s, box, b.creative());
             if (failure == null) failure = no;
         }
         b.sim().world().furnace(c).ifPresent(f -> f.hold(box));

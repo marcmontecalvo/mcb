@@ -37,12 +37,16 @@ class MaroonedOutsideRoomTest {
 
     /** Wide ground, and a ring of walls {@code height} high round the 3x3 floor at {@code centre} (open above). */
     private static SimWorld shutIn(Cell centre, int height) {
+        return shutIn(centre, height, 2);
+    }
+
+    private static SimWorld shutIn(Cell centre, int height, int far) {
         SimWorld w = new SimWorld();
         w.fill(Box.of(new Cell(-50, 64, -20), new Cell(30, 64, 20)), "minecraft:stone");
         for (int y = 65; y < 65 + height; y++) {
-            for (int dx = -2; dx <= 2; dx++) {
-                for (int dz = -2; dz <= 2; dz++) {
-                    if (Math.max(Math.abs(dx), Math.abs(dz)) == 2) w.set(new Cell(centre.x() + dx, y, centre.z() + dz), STONE);
+            for (int dx = -far; dx <= far; dx++) {
+                for (int dz = -far; dz <= far; dz++) {
+                    if (Math.max(Math.abs(dx), Math.abs(dz)) == far) w.set(new Cell(centre.x() + dx, y, centre.z() + dz), STONE);
                 }
             }
         }
@@ -84,6 +88,24 @@ class MaroonedOutsideRoomTest {
             assertFalse(new WayOut(crew).marooned(new Cell(-20, 65, 1)), phase + " outside");
             assertFalse(new WayOut(crew).marooned(new Cell(5, 65, 5)), phase + " inside");
         }
+    }
+
+    /**
+     * Live, 2026-12-29: a body went into a cave beside the site for a drop and closed the grass over itself. The cave was wide
+     * enough to walk about in, so it did not pass for shut in, and it planned towers on the lawn it could not get to.
+     */
+    @Test
+    void aBodyThatCanWalkAboutButNotToTheSiteIsMaroonedAndComesOut() {
+        SimWorld w = shutIn(FAR, 3, 12);
+        Crew crew = crew(w);
+        crew.phase(Phase.STRUCTURE);
+        assertTrue(new WayOut(crew).marooned(FAR));
+        SimBuild b = new SimBuild(w, BuildRig.template(HOUSE), BuildOptions.defaults(), java.util.List.of());
+        b.add("b0", FAR, Map.of(STONE, 9, SCAFFOLDING, 8));
+        b.start();
+        b.run(3000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(java.util.List.of(), ScaffoldingTest.standing(w), "the column is taken down again");
     }
 
     @Test
@@ -146,6 +168,9 @@ class MaroonedOutsideRoomTest {
         assertTrue(new Egress(crew(w)).shut(FAR), "walk stays within ENCLOSED_BLOCKS (" + r + ")");
 
         w.fill(Box.of(FAR.offset(-r - 1, 0, 0), FAR.offset(-r - 1, 2, 0)), "minecraft:air");
-        assertFalse(new Egress(crew(w)).shut(FAR), "one step past ENCLOSED_BLOCKS leaves the enclosure");
+        assertTrue(new Egress(crew(w)).shut(FAR), "one step past ENCLOSED_BLOCKS leaves the enclosure, but leads nowhere");
+        w.fill(Box.of(new Cell(FAR.x(), 64, FAR.z()), new Cell(-2, 64, FAR.z())), STONE);
+        w.fill(Box.of(FAR, new Cell(-2, 67, FAR.z())), "minecraft:air");
+        assertFalse(new Egress(crew(w)).shut(FAR), "it leads to the site");
     }
 }

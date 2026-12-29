@@ -669,6 +669,7 @@ final class Scout {
             // word on the plan (of two hoppers face to face each waited for the dirt in the other's cell)
             ScaffoldPlans.Plan own = t.kind() == BuildTask.Kind.SCAFFOLD ? crew.scaffolding.failedAt(t.cell()) : null;
             if (own != null) crew.deferrals.noStance(own.target(), look.tick);
+            if (own != null) crew.scaffolding.unstarted(own, crew.board.version());
             if (own != null && own.kind() == ScaffoldPlans.Kind.PROP) crew.scaffolding.failed(own); // another of its sides may do
             if (own != null || !crew.scaffolding.served(t.cell())) setAside(crew, t, look.feet, look.tick, look.self);
         }

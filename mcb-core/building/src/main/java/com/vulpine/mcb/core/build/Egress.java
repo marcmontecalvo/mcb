@@ -37,6 +37,9 @@ final class Egress {
     private final Set<Cell> shut = new HashSet<>();
     /** Cells on a way out that was found. */
     private final Set<Cell> open = new HashSet<>();
+    /** The cell outside the room last asked about, and whether no walk leads from it to the site. */
+    private Cell askedOf;
+    private boolean cutOff;
 
     Egress(Crew crew) {
         this.crew = crew;
@@ -77,17 +80,29 @@ final class Egress {
      */
     boolean shut(Cell feet) {
         if (room.contains(feet)) return !out(feet);
-        return crew.reach().wayOut(feet, Set.of(), past(feet)) == null;
+        return cutOff(feet) || crew.reach().wayOut(feet, Set.of(), past(feet)) == null;
+    }
+
+    /**
+     * A body outside the room that has walked to the end of every walk and come to none that leads to the site: it is in a
+     * cave it went into for a drop, say, and there may be plenty of room in there.
+     */
+    private boolean cutOff(Cell feet) {
+        if (feet.equals(askedOf)) return cutOff;
+        Set<Cell> seen = pocket(feet);
+        askedOf = feet;
+        cutOff = seen != null && seen.stream().noneMatch(room::contains);
+        return cutOff;
     }
 
     /**
      * Where a walk from {@code feet} has to get to for the body to have left: out of the room. Outside it every cell
      * is outside the room, so that question is always answered yes and a body in a pit there was never shut in; it
-     * has to leave the planner's enclosure radius around it instead.
+     * has to leave the planner's enclosure radius around it instead, or to come to the room where it is cut off from it.
      */
     Predicate<Cell> past(Cell feet) {
         if (room.contains(feet)) return c -> !room.contains(c);
-        return c -> WalkFlood.pastEnclosure(feet, c);
+        return cutOff(feet) ? room::contains : c -> WalkFlood.pastEnclosure(feet, c);
     }
 
     /** Every cell the body walks to from {@code from}, itself among them; null when that is more than a walk looks at. */

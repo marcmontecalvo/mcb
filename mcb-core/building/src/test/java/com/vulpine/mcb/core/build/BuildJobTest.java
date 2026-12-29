@@ -158,7 +158,7 @@ class BuildJobTest {
     /**
      * A cell whose place fails the same way every time is not tried forever, nor skipped for good (Python's
      * MAX_CELL_STALLS): the job builds the rest, tries the cell from other stands, at most {@link Deferrals#TRIES} times
-     * from any one, and when nothing works it ends FAILED with the op, the cell and the failure.
+     * from any one, and when nothing works it ends FAILED with the cell and the failure.
      */
     @Test
     void aCellThatAlwaysFailsEndsTheJobNamingIt() {
@@ -182,11 +182,11 @@ class BuildJobTest {
         assertEquals(JobStatus.FAILED, job.status(), String.valueOf(job.snapshot()));
         for (int x : new int[] {0, 1, 3}) assertEquals(PLANKS, world.state(new Cell(x, 65, 0)));
         assertEquals("stalled", job.snapshot().get("stop"));
-        assertTrue(String.valueOf(job.snapshot().get("stall_reason")).contains("placeBlock " + bad.text() + ": out_of_reach"),
+        assertTrue(String.valueOf(job.snapshot().get("stall_reason")).contains(bad.text() + ": out_of_reach"),
             String.valueOf(job.snapshot().get("stall_reason")));
         assertTrue(triesFrom.size() > 1, "another stand is tried: " + triesFrom);
         assertTrue(triesFrom.values().stream().allMatch(n -> n <= Deferrals.TRIES), "the same stand again and again: " + triesFrom);
-        assertTrue(tick < 3 * com.vulpine.mcb.core.job.StallWatch.DEAD_TICKS, "ended at tick " + tick);
+        assertTrue(tick < 2 * com.vulpine.mcb.core.job.StallWatch.DEAD_TICKS, "ended at tick " + tick);
     }
 
     @Test

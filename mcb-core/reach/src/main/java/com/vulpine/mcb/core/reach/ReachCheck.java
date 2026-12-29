@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -254,6 +255,7 @@ public final class ReachCheck {
             case USE_FRONT -> useSide(eye, goal.target(), true);
             case USE_BACK -> useSide(eye, goal.target(), false);
             case HANG -> hangFrom(eye, goal.target(), goal.state());
+            case FILL -> fillFrom(eye, goal.target(), Arrays.stream(goal.state().split(",")).map(Integer::valueOf).toList());
             case PLACE -> placeFrom(eye, goal.target(), goal.state(), sources);
         };
     }

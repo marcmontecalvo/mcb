@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -23,6 +24,8 @@ final class Deferrals {
     static final int TRIES = 2;
     static final long BACKOFF = 200;
     static final long MAX_BACKOFF = 3200;
+    /** Set aside this often for failing, a cell is still tried again while there is other work, but no job waits for it. */
+    static final int LAST_ASIDE = 3;
     /** No stance reaches the cell: look again this soon, or as soon as something near it changes. */
     static final long NO_STANCE_TICKS = 400;
     /**
@@ -159,20 +162,33 @@ final class Deferrals {
     }
 
     /**
-     * Nothing set aside comes back with time alone: every live deferral waits for the world (no stance)
-     * and no stand is being avoided for a cell some stance reaches, so idling longer changes nothing.
+     * Nothing set aside comes back with time alone: every live deferral waits for the world (no stance) or has failed
+     * too often to be waited for ({@link #LAST_ASIDE}), and no stand is being avoided for any other cell, so idling longer
+     * changes nothing.
      */
     boolean onlyNoStance(long tick) {
-        for (Deferral d : active.values()) if (tick < d.until() && !d.reason().equals(NO_STANCE)) return false;
+        for (Deferral d : active.values()) if (tick < d.until() && comesBack(d)) return false;
         for (Map.Entry<Pair, Long> e : avoid.entrySet()) {
-            if (tick < e.getValue() && !stanceless(e.getKey().cell(), tick)) return false;
+            Deferral d = active.get(e.getKey().cell());
+            if (tick < e.getValue() && (d == null || tick >= d.until() || comesBack(d))) return false;
         }
         return true;
     }
 
-    /** Every live deferral is a cell no stance reaches: nothing set aside comes back with time. */
+    /** The first cell nobody waits for any more though a stand may reach it, with why it failed; null when there is none. */
+    String givenUp(long tick) {
+        return active.values().stream().filter(d -> tick < d.until() && !d.reason().equals(NO_STANCE) && !comesBack(d))
+            .min(Comparator.comparing(Deferral::cell)).map(d -> d.cell().text() + ": " + d.reason()).orElse(null);
+    }
+
+    /** It is worth waiting out: neither without a stance nor set aside for failing again and again. */
+    private boolean comesBack(Deferral d) {
+        return !d.reason().equals(NO_STANCE) && repeats.getOrDefault(d.cell(), 0) < LAST_ASIDE;
+    }
+
+    /** Nothing set aside comes back with time. */
     boolean onlyStanceless(long tick) {
-        for (Deferral d : active.values()) if (tick < d.until() && !d.reason().equals(NO_STANCE)) return false;
+        for (Deferral d : active.values()) if (tick < d.until() && comesBack(d)) return false;
         return true;
     }
 
