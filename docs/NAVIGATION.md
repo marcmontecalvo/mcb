@@ -95,12 +95,31 @@ Three route edges leave the ground on purpose. `Leap` (route unit) says what the
 - Once the body has left the ground nothing breaks the leap off. A stop, a new order or a mob's approach is answered after the landing.
 - A leap that fails counts against its edge, as a failed step does, and the walk is planned again.
 
+## Flying
+
+A walk of 128 blocks or more is flown when the body has an elytra and rockets. `FlightPlanner` (route unit) decides, `Flying` (nav) runs the flight as
+one part of the walk, and `GlideMotor` flies it, in the mod and in the simulator alike.
+
+- **When.** Where a walk is planned, and at the end of each stretch of route, so a body that starts under a roof walks out and flies from there.
+  The price is 160 ticks to set out, .75 a block and 40 a rocket, against 3.56 a block on foot. A flight needs a rocket for every 330 blocks and two to
+  spare, an elytra that lasts it with 20 seconds left over, and open sky for the climb. What the owner keeps back is not used, nor are rockets with stars in
+  them, which hurt. Why a body with wings walks is logged once for each reason (`flight_not_taken`).
+- **The way.** It goes as low as clears the ground ahead, and lights the next rocket when the glide would not. It lands as near the goal as
+  it can, and the rest is walked: level ground counts as it is, a slope or a wood 6 blocks worse, water 24. Where trees or hills wall in the nearest place it
+  tries seven others, from higher up after a while, and comes down anywhere after 45 seconds. Ground that is not loaded is never flown into: the body turns back.
+- **Stopping.** A stop or a new order ends the walk at once, and the body lands before it does anything else. In the air it leaves mobs, hunger and
+  urgent stops alone (`Body.aloft`), in a leap as in a flight; the guard and the agenda take it on landing. A walk sent more than 48
+  blocks from where it flies comes down and sets out again.
+- **Failing.** Two flights in one walk that brought it nowhere, and it walks the rest.
+- **What does not help.** A wind charge under a low glide carries a body 41 blocks where none does 33 and a rocket 88; behind a rocket it adds 4 to 124. Turning 45
+  degrees and strafing gains 2% at a sprint on foot and nothing in a glide ([MOVEMENT_MEASUREMENTS.md](MOVEMENT_MEASUREMENTS.md)). So flights use rockets alone.
+
 ## Danger from mobs
 
 A walk goes round the mobs its reflex would back away from (creepers, wardens, ravagers, guardians): each step within that distance of one costs 20 ticks, as seen when the walk is planned. The others cost nothing, for the body fights them where it meets them. What comes nearer on the way is met by the retreat reflex and by combat, when the body can see it: a mob behind a wall is walked past. A mob the walk's own fight finds no way to hit (behind bars, say) is left be for 5 seconds, or until the body is hurt, and the walk goes on. Darkness is not priced either.
 
 ## Not built yet
 
-- Riptide and elytra travel, and one leap flowing into the next: [marcmontecalvo/mcb#118](https://github.com/marcmontecalvo/mcb/issues/118).
+- Riptide travel, and one leap flowing into the next: [marcmontecalvo/mcb#118](https://github.com/marcmontecalvo/mcb/issues/118).
 - Teleport edges such as Waystones, and a chunk-level check that a far goal is reachable.
 - Open movement faults: [#90](https://github.com/marcmontecalvo/mcb/issues/90). The follow course on a real server: [#81](https://github.com/marcmontecalvo/mcb/issues/81).

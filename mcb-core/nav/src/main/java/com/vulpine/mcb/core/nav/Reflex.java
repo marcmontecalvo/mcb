@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.GlideMotor;
 import com.vulpine.mcb.body.LeapMotor;
 import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.body.RouteReflex;
@@ -52,6 +53,7 @@ final class Reflex {
         if (w.phase == Walk.Phase.REFLEX || w.phase == Walk.Phase.FIGHT) return false;
         // A leap that has begun is landed first; the mob is looked at on the ground.
         if (w.kind == Walk.Kind.LEAP && LeapMotor.COMMITTED.equals(env.ports.motor().status().detail())) return false;
+        if (w.kind == Walk.Kind.FLIGHT && GlideMotor.COMMITTED.equals(env.ports.motor().status().detail())) return false;
         List<Map<String, Object>> threats = new ArrayList<>();
         double health = f.body.vitals().health();
         w.unmet.values().removeIf(u -> u.until() <= f.tick || health < u.health());

@@ -40,6 +40,7 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 | Scaffold challenges | Live |
 | Planning spread over ticks, so a search never freezes the server | Live, 22 of 22 |
 | Swimming and diving with a breath budget | Live |
+| Flying: 1,000 blocks by elytra and rockets, landing within a block, and a stop in mid-air | Live, 5 of 5 (`scripts/check-flight.py`) |
 | Follow course | Simulator |
 | Movement physics: 220 live recordings replay exactly in the simulator | Recorded live, replayed in the simulator |
 

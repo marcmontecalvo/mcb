@@ -1,9 +1,11 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.FlightPlanner;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.List;
 
@@ -25,6 +27,7 @@ final class Frame {
     private final Env env;
     private Crowd crowd;
     private Abilities abilities;
+    private FlightPlanner.Wings wings;
 
     Frame(Env env, WalkRules rules, long tick) {
         this.env = env;
@@ -46,6 +49,16 @@ final class Frame {
                 env.ports.terrain().waterBoils());
         }
         return abilities;
+    }
+
+    /** What the body may fly with: an elytra or rockets that are kept back for their owner stay in the bag. */
+    FlightPlanner.Wings wings() {
+        if (wings == null) {
+            var all = env.ports.body().wings();
+            boolean kept = rules.reserved().getOrDefault(ItemIds.ELYTRA, 0) > 0;
+            wings = new FlightPlanner.Wings(kept ? 0 : all.uses(), Math.max(0, all.rockets() - rules.reserved().getOrDefault(ItemIds.ROCKET, 0)));
+        }
+        return wings;
     }
 
     /**

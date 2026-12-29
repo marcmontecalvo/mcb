@@ -218,9 +218,10 @@ final class HubAgenda implements BodyAgenda {
         if (current != null) {
             if (!letGoDone && tick - absenceStart > SHORT_TICKS) letGo(current);
             Ticket urgent = first(Urgency.NOW);
-            if (urgent != null && current.request.urgency() != Urgency.NOW) preempt(urgent, tick);
+            if (urgent != null && current.request.urgency() != Urgency.NOW && !plain.aloft()) preempt(urgent, tick);
             return;
         }
+        if (plain.aloft()) return; // it lands first
         Pause pause = route.declaresBreaks() ? Pause.BUSY : pause();
         Ticket next = route.declaresBreaks() ? first(Urgency.NOW) : admitted(pause);
         if (next != null && heldBy == null && !gone) begin(next, pause, tick, true, true);
