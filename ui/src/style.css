@@ -816,6 +816,7 @@ code {
 .choice .adds,
 .choice .tools {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   align-items: center;
 }
@@ -847,7 +848,8 @@ code {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }
   .choice .adds {
-    grid-column: 2;
+    grid-column: 2 / -1;
+    grid-row: 2;
   }
   .choice .tools {
     grid-column: 3;
@@ -937,14 +939,24 @@ pre.detail {
   justify-content: start;
 }
 
-.live-panel { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
-.live-map { width: 240px; height: 240px; flex: none; }
-.live-map-bg { fill: #10181e; stroke: #273540; }
-.live-map-n { fill: var(--lab-muted); font-size: 10px; }
-.live-map-label { fill: #cfe3ee; font-size: 10px; }
+.live-panel { display: grid; gap: 12px; }
+.live-tools { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; font-size: 13px; }
+.live-tools label { display: flex; align-items: center; gap: 6px; }
+.live-tools select { width: auto; }
+.live-servers { display: flex; flex-wrap: wrap; gap: 6px; }
+.live-body { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.live-map { flex: 0 1 480px; min-width: 0; margin: 0; }
+.live-map-frame { position: relative; aspect-ratio: 1; background: #10181e; border: 1px solid #273540; }
+.live-map-frame > * { position: absolute; inset: 0; width: 100%; height: 100%; }
+.live-ground { image-rendering: pixelated; }
+.live-map figcaption { color: var(--lab-muted); font-size: 12px; margin-top: 6px; }
+.live-map-n, .live-map-label { fill: #fff; stroke: #10181e; stroke-width: 3px; paint-order: stroke; font-size: 13px; }
+.dot-bot, .dot-person { stroke: #10181e; stroke-width: 2px; }
 .dot-bot { fill: #5fb3a8; }
 .dot-person { fill: #f0b34a; }
-.live-table { flex: 1 1 360px; width: auto; border-collapse: collapse; font-size: 12px; }
+.live-players { flex: 1 1 360px; min-width: 0; }
+.position-from { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 12px; }
+.live-table { width: 100%; border-collapse: collapse; font-size: 12px; }
 .live-table th, .live-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid #273540; vertical-align: top; }
 .live-table tr.dead { opacity: 0.55; }
 .design-arena {

@@ -1,6 +1,7 @@
 """Isolated UI contract fixture: real HTTP/SSE/static assets, no Minecraft workers."""
 
 import argparse
+import base64
 import copy
 import threading
 from http.server import ThreadingHTTPServer
@@ -14,6 +15,7 @@ from mclab import (
     arena_roster,
     arena_scenarios,
     dashboard,
+    dashboard_live,
     dashboard_runs,
     dashboard_suites,
     play_runs,
@@ -22,6 +24,50 @@ from mclab import (
 from mclab.paths import read_json
 from mclab.run_config import resolve_config
 from mclab.run_launch import validate_launch
+
+
+def fake_players(server):
+    """Two on the lab, one of them a person; nobody can be asked elsewhere."""
+    if server != "lab":
+        return {"server": server, "players": [], "note": f"The {server} server is off."}
+    row = {
+        "dimension": "minecraft:overworld",
+        "mode": "survival",
+        "alive": True,
+        "health": 20.0,
+        "food": 20,
+        "inventory": [{"slot": 0, "item": "iron_sword", "count": 1}],
+    }
+    return {
+        "server": server,
+        "players": [
+            {**row, "name": "Dad_", "bot": False, "position": [100.5, 64.0, -40.2]},
+            {**row, "name": "MCBot", "bot": True, "position": [130.5, 64.0, -20.5]},
+        ],
+        "note": None,
+    }
+
+
+def fake_surface(server, query):
+    """Grass with a pond in the north-west corner, as the mod's /surface answers."""
+    x, z, cells, step = (int(query[k]) for k in ("x", "z", "cells", "step"))
+    grass, water = 1 << 2 | 1, 2 << 2 | 0
+    data = bytes(
+        water if i < cells // 4 and j < cells // 4 else grass
+        for j in range(cells)
+        for i in range(cells)
+    )
+    ground = {
+        "dimension": query["dimension"],
+        "x": x,
+        "z": z,
+        "cells": cells,
+        "step": step,
+        "colors": [0, 0x7FB238, 0x4040FF],
+        "shades": [180, 220, 255],
+        "data": base64.b64encode(data).decode(),
+    }
+    return {"server": server, "ground": ground, "note": None}
 
 
 def main():
@@ -119,6 +165,8 @@ def main():
             "bot": "MCBot",
             "note": None,
         }
+        dashboard_live.players = fake_players
+        dashboard_live.surface = fake_surface
         server.status = lambda: {"state": "fixture idle"}
         play_runs.server_states = lambda **_: {"play": "stopped", "arena": "stopped"}
         play_runs.where = lambda **_: {

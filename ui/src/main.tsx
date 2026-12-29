@@ -5,7 +5,7 @@ import "@homenet/ui/styles.css";
 import "./style.css";
 import { api, token } from "./api";
 import { Fields, type House, HousesCtx, SchemaCtx, SchemaReloadCtx, WhereCtx } from "./fields";
-import { type Where, fieldText, humanize, optionalLabel } from "./forms";
+import { type Where, fieldText, humanize, optionalLabel, watchFor } from "./forms";
 import { History } from "./History";
 import { KitBuilder } from "./KitBuilder.jsx";
 import { LivePanel } from "./LivePanel";
@@ -844,8 +844,13 @@ function App() {
                     <Card className="panel" title="Where to watch">
                       <WatchCard job={runningJob} where={where} />
                     </Card>
-                    <Card className="panel" title="Players, positions and gear">
-                      <LivePanel />
+                    <Card className="panel" title="Live map">
+                      <LivePanel
+                        states={states}
+                        jobServer={
+                          runningJob ? (watchFor(runningJob, where).server as ServerName) : null
+                        }
+                      />
                     </Card>
                     <Card className="panel" title="Now running">
                       {active.length ? (

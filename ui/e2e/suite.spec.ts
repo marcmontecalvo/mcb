@@ -3,6 +3,13 @@ import { test, expect, type Page } from "@playwright/test";
 const noSideScroll = (page: Page) =>
   page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
 
+/** The players a team has and its room, for a match of red against blue in an arena
+ * that holds eight teams of 32. */
+const teams = (red: number, blue: number) =>
+  [`Red ${red}/32`, `Blue ${blue}/32`]
+    .concat(["Green", "Yellow", "Purple", "Aqua", "Orange", "White"].map((t) => `${t} 0/32`))
+    .join(" · ");
+
 async function pick(page: Page, section: string, mission: string) {
   await page.locator(".pick-card", { hasText: section }).click();
   await page.locator(".pick-card", { hasText: mission }).click();
@@ -78,7 +85,12 @@ test("an arena match: PvP with a friend, then PvE with my own waves", async ({
   await pick(page, "Arenas and combat", "Arena");
   await page.getByLabel("Arena", { exact: true }).selectOption("vault");
   await expect(page.getByText("/tp @s -325 82 -56")).toBeVisible();
-  await expect(page.getByLabel("Game", { exact: true }).locator("option")).toHaveText(["PvE"]);
+  // Every built-in map has starts for teams, so each offers every game.
+  await expect(page.getByLabel("Game", { exact: true }).locator("option")).toHaveText([
+    "PvE",
+    "PvP",
+    "Kill race",
+  ]);
   await page.getByLabel("Arena", { exact: true }).selectOption("duel");
   await expect(page.getByText("Not built yet: the arena server builds it")).toBeVisible();
   await expect(page.getByLabel("Game", { exact: true }).locator("option")).toHaveText([
@@ -97,7 +109,7 @@ test("an arena match: PvP with a friend, then PvE with my own waves", async ({
   await expect(page.locator(".run-item").first()).toContainText("No mob waves");
   await page.getByLabel("New player's Minecraft name").fill("Ann");
   await page.getByRole("button", { name: "+ Add player" }).click();
-  await expect(page.locator(".team-counts")).toHaveText("Red 1/2 · Blue 1/2");
+  await expect(page.locator(".team-counts")).toHaveText(teams(1, 1));
   await page.getByLabel("Ann is an operator").check();
   await expect(page.getByLabel("MCBot is an operator")).toBeDisabled();
   expect(await checked()).toMatchObject({
@@ -113,7 +125,7 @@ test("an arena match: PvP with a friend, then PvE with my own waves", async ({
   // Another bot: "+ Add a bot" names the next free one, puts it on the smaller team
   // and never makes it an operator. Taking it out frees its name again.
   await page.getByRole("button", { name: "+ Add a bot (MCBot2)" }).click();
-  await expect(page.locator(".team-counts")).toHaveText("Red 2/2 · Blue 1/2");
+  await expect(page.locator(".team-counts")).toHaveText(teams(2, 1));
   await expect(page.getByLabel("MCBot2 is an operator")).toBeDisabled();
   expect(await checked()).toMatchObject({
     roster: [
@@ -188,7 +200,7 @@ test("an arena match: pick who is here instead of typing their names", async ({
   const addBot = page.getByRole("button", { name: "+ Add a bot (MCBot2)" });
   const box = async (selector: string) => (await page.locator(selector).boundingBox())!;
   expect((await addBot.boundingBox())!.y).toBeLessThan((await box(".roster-picker")).y);
-  expect((await addBot.boundingBox())!.y).toBeGreaterThan((await box(".roster-rows")).y);
+  expect((await addBot.boundingBox())!.y).toBeGreaterThan((await page.locator(".roster-rows").first().boundingBox())!.y);
   // A label and a pin are kept for next time.
   await page.getByLabel("Label Son_", { exact: true }).click();
   await page.getByLabel("Label for Son_").fill("Son");
@@ -202,9 +214,9 @@ test("an arena match: pick who is here instead of typing their names", async ({
   await page.getByLabel("Son_ will be an operator").check();
   await page.getByLabel("Add Son_ to Blue").click();
   await page.getByLabel("Add Dad_ to Red").click();
-  await expect(page.locator(".team-counts")).toHaveText("Red 2/2 · Blue 1/2");
+  await expect(page.locator(".team-counts")).toHaveText(teams(2, 1));
   await page.getByLabel("Add MCBot2 to Blue").click(); // the online bot, one click too
-  await expect(page.locator(".team-counts")).toHaveText("Red 2/2 · Blue 2/2");
+  await expect(page.locator(".team-counts")).toHaveText(teams(2, 2));
   await expect(picker).toContainText("Everyone listed here is already in the match.");
   await page.getByRole("button", { name: "Check run list" }).click();
   const [job] = (await (await resolving).json()).jobs;
@@ -265,7 +277,7 @@ test("the arena wizard starts from the last match, and one click brings it back"
   // Nothing was chosen, and the wizard already holds last time's match.
   await expect(page.getByLabel("Arena", { exact: true })).toHaveValue("duel");
   await expect(page.getByLabel("Game", { exact: true })).toHaveValue("teams");
-  await expect(page.locator(".team-counts")).toHaveText("Red 1/2 · Blue 1/2");
+  await expect(page.locator(".team-counts")).toHaveText(teams(1, 1));
   await expect(page.getByLabel("Dad_ is an operator")).toBeChecked();
   await expect(page.getByLabel("Dad_ team")).toHaveValue("blue");
   await expect(page.getByText("Same as last time.")).toBeVisible();
@@ -384,4 +396,48 @@ test("create a custom arena kit and manage versioned scenarios with side-swap", 
   await expect(page.getByText(/Created side-swapped scenario/)).toBeVisible();
   expect(await noSideScroll(page)).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test("the live map draws the ground with everyone on it, for each server", async ({
+  page,
+}, info) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await page.getByRole("button", { name: /Live activity/ }).click();
+  await page.getByRole("button", { name: "Lab server", exact: true }).click();
+  const map = page.locator(".live-map");
+  await expect(map.getByText("Dad_")).toBeVisible();
+  await expect(map.getByText("MCBot")).toBeVisible();
+  const colorAt = (part: number) =>
+    page.locator("canvas.live-ground").evaluate((canvas: HTMLCanvasElement, at) => {
+      const spot = Math.floor(canvas.width * at);
+      return [...canvas.getContext("2d")!.getImageData(spot, spot, 1, 1).data];
+    }, part);
+  await expect(page.locator("canvas.live-ground")).toBeVisible();
+  await expect.poll(async () => (await colorAt(0.1))[2]).toBeGreaterThan(150); // the pond
+  expect((await colorAt(0.6))[1]).toBeGreaterThan(140); // the grass
+  await expect(page.locator(".live-table")).toContainText("100, 64, -41");
+  await expect(map.locator("figcaption")).toHaveText("128 blocks across");
+  await page.getByLabel("Follow").selectOption("MCBot");
+  await page.getByLabel("Size").selectOption("512");
+  await expect(map.locator("figcaption")).toHaveText("512 blocks across");
+  await expect(page.locator("canvas.live-ground")).toBeVisible();
+  expect(await noSideScroll(page)).toBe(true);
+  await page.screenshot({ path: info.outputPath("map.png"), fullPage: true });
+  await page.getByRole("button", { name: "Play server", exact: true }).click();
+  await expect(page.getByText("The play server is off.")).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test("a start position is filled in with where I stand", async ({ page }) => {
+  await page.goto("/");
+  await pick(page, "Big jobs", "Gather");
+  await page.getByText("More settings").click();
+  await page.getByRole("button", { name: "Use my position" }).first().click();
+  await expect(page.getByText("Where Dad_ stands now.")).toBeVisible();
+  const resolving = page.waitForResponse((r) => r.url().endsWith("/api/resolve"));
+  await page.getByRole("button", { name: "Check run list" }).click();
+  const [job] = (await (await resolving).json()).jobs;
+  expect(job.run_config.run.start).toEqual([100, 64, -41]);
 });
