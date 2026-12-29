@@ -274,6 +274,7 @@ def test_an_empty_run_starts_with_nothing_but_the_builders_kit_chest(
         creative=False,
         coal="item",
         scaffolding=None,
+        disturb=None,
         start=START,
     )
     build = json.loads(HOUSE.read_text(encoding="utf-8"))
@@ -380,6 +381,7 @@ def test_a_flat_world_run_clears_before_it_lays_the_chests(program, monkeypatch,
         creative=False,
         coal="item",
         scaffolding=None,
+        disturb=None,
         start=FLAT_START,
     )
     schematic, _ = _shut_in_template()
@@ -407,6 +409,7 @@ def test_a_natural_world_run_with_the_bill_is_not_flattened(program, monkeypatch
         creative=False,
         coal="item",
         scaffolding=None,
+        disturb=None,
         start=START,
     )
     build = json.loads(HOUSE.read_text(encoding="utf-8"))
@@ -439,6 +442,7 @@ def test_a_supply_run_stocks_what_the_mods_planner_still_wants(program, monkeypa
         creative=False,
         coal="ore",
         scaffolding=None,
+        disturb=None,
         start=START,
     )
     build = json.loads(HOUSE.read_text(encoding="utf-8"))
@@ -620,6 +624,7 @@ def _run_timing_harness(
         coal="item",
         empty=False,
         scaffolding=None,
+        disturb=None,
         preview=False,
         preview_offset=None,
     )

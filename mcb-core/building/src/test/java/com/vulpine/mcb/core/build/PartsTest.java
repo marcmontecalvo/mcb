@@ -12,7 +12,9 @@ import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,16 +88,16 @@ class PartsTest {
         boolean[] told = {false};
         b.run(j -> {
             told[0] |= String.valueOf(j.snapshot().get("parts")).contains("b2=" + Parts.Part.of(part).words());
+            // of the bodies that placed something this tick the nearest one placed the cell
+            Set<String> now = new HashSet<>();
+            j.stats().forEach((id, s) -> {
+                Integer had = placed.put(id, s.placed);
+                if (s.placed > (had == null ? 0 : had)) now.add(id);
+            });
             for (Map.Entry<Cell, String> e : house().entrySet()) {
-                if (!by.containsKey(e.getKey()) && !BlockState.isAir(e.getValue()) && BlockState.canonical(e.getValue()).equals(w.state(e.getKey()))) {
-                    for (var s : j.stats().entrySet()) {
-                        if (s.getValue().placed > placed.getOrDefault(s.getKey(), 0)) {
-                            placed.merge(s.getKey(), 1, Integer::sum);
-                            by.put(e.getKey(), s.getKey());
-                            break;
-                        }
-                    }
-                }
+                Cell c = e.getKey();
+                if (by.containsKey(c) || BlockState.isAir(e.getValue()) || !BlockState.canonical(e.getValue()).equals(w.state(c))) continue;
+                b.sim.bodies().stream().filter(x -> now.contains(x.id())).min(Comparator.comparingInt(x -> Math.abs(x.feet().x() - c.x()) + Math.abs(x.feet().y() - c.y()) + Math.abs(x.feet().z() - c.z()))).ifPresent(x -> by.put(c, x.id()));
             }
             return false;
         }, 3000);
