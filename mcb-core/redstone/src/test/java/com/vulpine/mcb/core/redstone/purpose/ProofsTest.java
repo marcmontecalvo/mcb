@@ -233,6 +233,16 @@ class ProofsTest {
         is(Proof.Verdict.UNSURE, "there is nothing in it", run(new HandOutProof(world, List.of(A), TOP)));
     }
 
+    @Test
+    void aSwitchThatIsGoneIsBroken() {
+        chests.put(TOP, new HashMap<>(Map.of("minecraft:bread", 1)));
+        closed = Set.of(A);
+        world.set(A, AIR);
+        is(Proof.Verdict.FAILS, "its switch at " + A.text() + " is not there", run(new HandOutProof(world, List.of(A), TOP)));
+        world.set(A, LEVER.formatted(false));
+        is(Proof.Verdict.UNSURE, "could not use the switch at " + A.text() + ": unreachable", run(new HandOutProof(world, List.of(A), TOP)));
+    }
+
     // ---- items on their way
 
     private Proof items(List<ItemsProof.Kept> kept, boolean spare) {

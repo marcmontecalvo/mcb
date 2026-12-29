@@ -325,6 +325,11 @@ lock has power, and the lock of one that is on last. At the end they take out wh
 | `lights` | Switches and lamps, and nothing else | Every lamp has to go on and off |
 | `dispenser` | A switch and a full dispenser or dropper. A cannon is one, too: all its dispensers hold TNT | There has to be less in it afterwards |
 | `item mover` | Nothing but hoppers and droppers from one chest to another, or under water | Four stones have to come out at the other end |
+| `item mover` by minecart | A track over a hopper, with a chest or hopper cart on it or a hopper that loads one | Four stones have to come out of the chest at the other end. Where the hoppers under the track lead to no chest, such as to furnaces, the cart has to come back empty; one that does not leave gets a full load, since some wait for that |
+| `box unloader` | A dispenser puts a shulker box down where a piston breaks it, over a hopper | A box with five stones goes in. The stones have to come into its chest, and the empty box into the chest for boxes |
+| `box loader` | The same with hoppers that fill the box | 27 wooden shovels go in, one for each slot of a box. A full box has to come out: one that is broken too early is told with how many slots it had filled |
+| `brewer` | Hoppers that fill a brewing stand from above and empty it from below | Three bottles of water, a nether wart if no other ingredient is in it, and a blaze powder. Three potions have to come out, and no water. Its levers are thrown first and put back before anybody looks, and its buttons are pressed once all is in |
+| `mob farm` | A campfire over a hopper, lava in the way, or a shaft of 21 blocks, and a chest behind | A creative bot lets six mobs in from their eggs where the water begins, of the kind whose drops are in the chest, else zombies. Some of what they drop has to come into the chest. Without eggs, or where nobody gets in, it waits five minutes for those that come by themselves |
 | `unknown` | None of that. The words of a sign beside it are told, nothing is guessed | Not at all |
 
 - **A doorway** is found by what opens, not in the drawing: where one gets from the cell before the wall to the cell behind it at one moment and not at the other (`Doorway`). A hole
@@ -337,7 +342,10 @@ lock has power, and the lock of one that is on last. At the end they take out wh
   machine, and with `slow: true` they wait for plants: `scripts/check-circuits.py --prove [--slow] --bots 4`. Like `use` it is only done when asked. A companion that has built something says in `machines` what is in it.
 - `PurposeTests` try all our devices without telling their names, twelve machines with a part missing, and pieces of the giant base and the tower (`scripts/cut-build.py` cuts them out). To teach a new kind: a rule in
   `Purposes`, a `Proof`, and a test with one that works and one that does not.
-- **Not known yet:** what loads and unloads shulker boxes, potion brewers, mob farms, and everything that works with minecarts.
+- **Our own machines for this** (`scripts/draw-machines.py` draws them): `box_emptier`, `box_filler`, `brewer`, `cart_line` and `mob_grinder`, each tried whole and with a part missing.
+- **The giant base's packing room** (`base_carts`) has two box loaders that work, and two tracks that feed 44 furnaces each. As drawn no cart leaves on either: on one track a powered rail lies across it, on the other the
+  cart stands on a flat rail where the first has a slope. With those two rails put right both carts run.
+- **Not known yet:** farms that need animals or villagers in them (bees, wool, iron), what a mob spawner is for, and how many mobs come to a farm by themselves.
 
 ## Asking for one
 

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.redstone.purpose;
 
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.List;
@@ -105,6 +106,11 @@ public abstract class Proof {
     }
 
     protected void missed(Turn was, String why) {
+        String is = world.state(was.cell());
+        if (was.act() == Act.USE && is != null && !is.startsWith("minecraft:lever") && !BlockState.name(is).endsWith("_button")) {
+            end(Verdict.FAILS, "its switch at " + was.cell().text() + " is not there");
+            return;
+        }
         String deed = switch (was.act()) {
             case USE -> "use the switch";
             case LOOK -> "look into what is";

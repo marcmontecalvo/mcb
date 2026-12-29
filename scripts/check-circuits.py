@@ -1,11 +1,11 @@
 # ruff: noqa: E501
 """Live check: does the redstone of a finished build do what its drawing recorded?
 
-    MCLAB_INSTANCE=<name> uv run --locked python scripts/check-circuits.py --build <file.build.json> --origin X Y Z [--at X Y Z] [--ticks 100] [--use] [--prove [--slow]] [--bots 4]
+    MCLAB_INSTANCE=<name> uv run --locked python scripts/check-circuits.py --build <file.build.json> --origin X Y Z [--at X Y Z] [--ticks 100] [--use] [--prove [--slow] [--carry ITEM=COUNT ...]] [--bots 4]
 
 A bot stands by the build while a ``check_circuits`` job watches it (docs/REDSTONE.md). Without ``--use`` nothing is
 changed; with it bots use the levers and buttons, and put the levers back. ``--prove``: bots find out whether each machine does
-what it is for, and with ``--slow`` they wait for what has to grow. Prints what each machine is for and how many
+what it is for, and with ``--slow`` they wait for what has to grow; with ``--carry`` they walk, as in survival, and use what they were given. Prints what each machine is for and how many
 rest as drawn, run, differ or were not loaded, and what differs; the whole answer is in ``circuits.json`` of the run folder.
 """
 
@@ -21,6 +21,15 @@ from live_common import kit, results_folder
 
 from mclab import jobs_client
 from mclab.bridge import Bridge
+
+
+def carried(asked: list[str]) -> list[dict]:
+    """``ITEM=COUNT`` as the stacks of a kit; an item may have its data behind it."""
+    out = []
+    for one in asked:
+        item, _, count = one.rpartition("=")
+        out.append({"item": item, "count": int(count)})
+    return out
 
 
 def live_build():
@@ -69,6 +78,12 @@ def main() -> int:
     parser.add_argument(
         "--slow", action="store_true", help="with --prove: wait for plants, too"
     )
+    parser.add_argument(
+        "--carry",
+        nargs="+",
+        metavar="ITEM=COUNT",
+        help="with --prove: the bots stay in survival and have these things, and nothing else",
+    )
     parser.add_argument("--bots", type=int, default=1)
     args = parser.parse_args()
     plan = json.loads(args.build.read_text("utf-8"))
@@ -92,7 +107,15 @@ def main() -> int:
         lab.budget = None
         lab.synchronize()
         for one in crew:
-            kit(lab, player=one.name, gamemode="creative")
+            if args.carry:
+                kit(
+                    lab,
+                    player=one.name,
+                    gamemode="survival",
+                    inventory=carried(args.carry),
+                )
+            else:
+                kit(lab, player=one.name, gamemode="creative")
         lab.close()
     bot = crew[0]
     try:
