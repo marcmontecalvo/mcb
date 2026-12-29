@@ -899,6 +899,8 @@ final class BodyEntity {
         private boolean meleeThreat(ServerPlayer player) {
             for (var e : near) {
                 if (!swings(e) || e instanceof net.minecraft.world.entity.monster.Ravager r && r.getAttackTick() > 0) continue;
+                // a swarm of vexes is always near: behind the shield for each scratch the body would never strike or walk
+                if (e instanceof net.minecraft.world.entity.monster.Vex && !ShieldLogic.outweighs(blow(player, e), player.getHealth())) continue;
                 if (bitesSoon(player, e)) return true;
             }
             return false;

@@ -49,6 +49,7 @@ import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Drop;
 import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.world.Players;
 import java.util.ArrayList;
@@ -136,6 +137,9 @@ public final class AttackJob implements Job {
     /** A teammate this close to the foe is the foe's own entry in the match, not a mate in the splash. */
     static final double FOE_OWN_SPOT = 0.75;
     /** What the planner knows of blocks, shared by every fight. */
+    private static final String TOTEM = "minecraft:totem_of_undying";
+    /** How far off a dropped totem is fetched between waves. */
+    private static final double LOOT_RADIUS = 32;
     private static final Burrow.Knowledge KNOWLEDGE = Burrow.Knowledge.vanilla();
 
     private enum Pending { USE, WALK, FIGHT, HOP, CLIMB, DIG }
@@ -203,6 +207,8 @@ public final class AttackJob implements Job {
     /** The guard has the body: nothing is driven for it. */
     private boolean suspended;
     private Medic medic;
+    /** The dropped totems already gone for. */
+    private final Set<String> fetched = new HashSet<>();
     private final Pursuit pursuit = new Pursuit();
     private final Tally tally;
     /** The body died during this job, a won fight's withering included. */
@@ -585,7 +591,7 @@ public final class AttackJob implements Job {
                 detail = arena + ": the next wave";
                 Action recovered = medic.recover(tick);
                 if (recovered == null) {
-                    waitUntil = tick + WAIT_TICKS;
+                    if (!fetchTotem(match, here)) waitUntil = tick + WAIT_TICKS;
                 } else {
                     hold(recovered, Pending.USE);
                     waitingStage = true;
@@ -1253,6 +1259,30 @@ public final class AttackJob implements Job {
     }
 
     // --- what is seen --------------------------------------------------------------------
+
+    /**
+     * With no foe alive, walks to the nearest totem of undying an evoker dropped, one no live mate stands nearer to.
+     * Each is gone for once: one that cannot be reached is left.
+     */
+    private boolean fetchTotem(MatchView match, Point here) {
+        Drop best = null;
+        double bestGap = Double.POSITIVE_INFINITY;
+        for (Drop d : context.drops().near(here.x(), here.y(), here.z(), LOOT_RADIUS)) {
+            Point at = new Point(d.x(), d.y(), d.z());
+            double gap = here.dist(at);
+            if (!TOTEM.equals(d.item()) || !d.settled() || fetched.contains(d.uuid()) || gap >= bestGap) continue;
+            boolean mates = match.participants().stream().anyMatch(p -> p.alive() && p.at() != null
+                && !me.equalsIgnoreCase(p.name()) && p.at().dist(at) < gap);
+            if (mates) continue;
+            best = d;
+            bestGap = gap;
+        }
+        if (best == null) return false;
+        fetched.add(best.uuid());
+        detail = "picking up a totem";
+        approach(best.cell(), 0, false);
+        return true;
+    }
 
     private List<Entity> sensed(Pose pose) {
         List<Entity> out = new ArrayList<>();

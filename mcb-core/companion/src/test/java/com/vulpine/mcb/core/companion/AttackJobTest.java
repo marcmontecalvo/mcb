@@ -29,6 +29,7 @@ import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.job.JobEvent;
 import com.vulpine.mcb.core.world.Armor;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Drop;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -1537,6 +1538,29 @@ class AttackJobTest {
         assertEquals("eat", bot.calls().getFirst().op());
         rig.ticks(40);
         assertEquals("DONE", rig.status());
+    }
+
+    @Test
+    void betweenWavesItFetchesTheTotemsTheEvokersDropped() {
+        bot.pose(new Pose(0.5, 64, 0.5, 0, 0, true));
+        rig.lying.add(new Drop("d1", M + "emerald", 1, 3.5, 64, 0.5));
+        rig.lying.add(new Drop("d2", M + "totem_of_undying", 1, 9.5, 64, 0.5));
+        walks.add(false); // no way to it: left alone after that
+        views.add(new Match("running", 0));
+        for (int i = 0; i < 6; i++) views.add(new Match("running", 0));
+        views.add(new Match("won", 2));
+        run(target("arena", "vault"));
+        assertEquals(List.of(new Cell(9, 64, 0)), walked().stream().map(Goal.Near::centre).toList());
+    }
+
+    @Test
+    void aTotemAMateIsNearerToIsTheMates() {
+        bot.pose(new Pose(0.5, 64, 0.5, 0, 0, true));
+        rig.lying.add(new Drop("d2", M + "totem_of_undying", 1, 9.5, 64, 0.5));
+        views.add(new Match("running", 0).with(new MatchView.Participant("u-ann", "Ann", null, true, new Point(8.5, 64, 0.5))));
+        views.add(new Match("won", 2));
+        run(target("arena", "vault"));
+        assertTrue(walked().isEmpty());
     }
 
     @Test
