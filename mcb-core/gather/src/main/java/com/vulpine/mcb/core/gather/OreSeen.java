@@ -24,6 +24,8 @@ final class OreSeen {
     private static final int STRIDE = 4;
     /** A vein passed on a long walk is not gone back to from further than this. */
     private static final int BACK = 24;
+    /** So far from where it turned back it is on its way again, also when that leads somewhere new. */
+    private static final int AGAIN = 12;
     /** More ore than lies in the area looked at. */
     private static final int LIMIT = 4096;
     private static final int[][] FACES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
@@ -34,6 +36,10 @@ final class OreSeen {
     private final Set<Deposit> through = new HashSet<>();
     private final Set<String> soughtAfter = new HashSet<>();
     private Cell looked;
+    /** Where it left its own work for ore, and where it turned back from there; null when it is not off for any. */
+    private Cell left, turned;
+    /** What it had mined when it turned back: with more, it is at its own work again. */
+    private int mined;
 
     OreSeen(GatherJob job, GatherOps ops) {
         this.job = job;
@@ -45,6 +51,19 @@ final class OreSeen {
 
     /** The vein is done with: mined, or not to be had. */
     void doneWith(Deposit vein) { through.add(vein.current()); }
+
+    /** The body goes off for ore from here. What it comes by out there is not on its way, or vein would lead to vein. */
+    void leaves() {
+        if (left == null) left = ops.body.pose().cell();
+        turned = null;
+    }
+
+    /** It goes on with its own work. */
+    void turnsBack() {
+        if (left == null || turned != null) return;
+        turned = ops.body.pose().cell();
+        mined = ops.mined;
+    }
 
     /** Looks round when the body has gone on since the last look. */
     void look() {
@@ -64,11 +83,17 @@ final class OreSeen {
 
     private void lookFrom(Cell here) {
         looked = here;
+        if (turned != null && (ops.mined > mined || left.distanceSquared(here) <= 4 || turned.distanceSquared(here) >= AGAIN * AGAIN)) left = turned = null;
         for (var found : job.context.scan().find(new WorldScan.Query(job.deposits.ores(), here, REACH, LEVELS, LEVELS, LIMIT))) {
-            if (!open(found.cell())) continue;
+            if (left != null && !beside(found.cell(), left) || !open(found.cell())) continue;
             job.found(found.cell(), found.block());
             job.deposits.at(found.cell()).filter(d -> d.kind() == DepositKind.VEIN && !wanted(d.item())).ifPresent(seen::add);
         }
+    }
+
+    private static boolean beside(Cell cell, Cell place) {
+        return Math.abs(cell.x() - place.x()) <= REACH && Math.abs(cell.z() - place.z()) <= REACH
+            && Math.abs(cell.y() - place.y()) <= LEVELS;
     }
 
     /** The block shows: nothing solid is against one of its faces. */

@@ -428,10 +428,14 @@ final class GatherWorker implements Route {
     WorkTask oreAside(long tick) {
         if (!job.request.grabOres() || plan == null || hunger.needsFood()) return null;
         var vein = ores.nearest(StepRules.outputs(plan.steps())).orElse(null);
-        if (vein == null || !spareToolFor(vein)) return null;
+        if (vein == null || !spareToolFor(vein)) {
+            ores.turnsBack();
+            return null;
+        }
         if (!StepRules.room(List.of(vein.item()), body().inventory(), job.pack.items())) {
             return (WorkTask) deliveries.roomForOre(plan.steps(), tick).task();
         }
+        ores.leaves();
         return new GrabOre(ops, new MineBlocks(ops, job, OreSeen.step(vein, ops.needed()), job.rules(), vein), vein.item(), got -> grabbed(vein, got));
     }
 

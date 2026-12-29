@@ -68,6 +68,21 @@ class GrabOreTest {
         assertEquals(List.of(), grabs(wilds));
     }
 
+    /** Each vein lies beside the one before, and all but the first a good way from where the body was going. */
+    @Test
+    void oneVeinDoesNotLeadItOnToTheNext() {
+        var wilds = new Wilds();
+        wilds.fill(12, G, 0, 14, G, 0, COAL_ORE);
+        wilds.fill(6, G, 5, 7, G, 5, IRON_ORE);
+        wilds.fill(6, G, 12, 7, G, 12, COPPER_ORE);
+        wilds.fill(6, G, 19, 7, G, 19, IRON_ORE);
+        wilds.body("a", 0, 0, STONE_PICKAXE, 1);
+        start(wilds, Map.of(COAL, 3), Map.of()).run(4000).print("a row of veins").done();
+        assertEquals(2, wilds.left(IRON_ORE), wilds::report);
+        assertEquals(2, wilds.left(COPPER_ORE), wilds::report);
+        assertEquals(1, grabs(wilds).size(), wilds::report);
+    }
+
     /** Nobody sees what lies in the rock. */
     @Test
     void oreWithNoFaceOpenIsNotKnownOf() {
