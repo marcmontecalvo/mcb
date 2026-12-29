@@ -5,7 +5,7 @@ def versions = [
     jacoco: '0.8.14', // first JaCoCo release with official Java 25 class-file support
     // Must equal the Gson Minecraft ships (mcb-body/gradle.lockfile): the mod jar does not
     // bundle Gson, so route compiles against the copy the server provides.
-    gson  : '2.14.0',
+    gson  : '2.15.0',
 ]
 ext.versions = versions
 def golden = file('golden')
