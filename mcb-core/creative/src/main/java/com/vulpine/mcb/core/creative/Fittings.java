@@ -133,6 +133,11 @@ final class Fittings {
         return livestock.there();
     }
 
+    /** This is an animal's cell, and it can be hatched now. */
+    boolean animalAt(Cell cell, Step step) {
+        return step != null && animal(step) && spots != null;
+    }
+
     private static boolean animal(Step step) {
         return step.kind() == Step.Kind.FILL && ANIMAL.equals(step.what());
     }

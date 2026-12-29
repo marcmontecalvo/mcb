@@ -699,7 +699,8 @@ public final class CreativeBuildJob implements Job {
             }
         }
         // One that is hatched just now may be there before its body says so: it would count for another.
-        if (crew.stream().allMatch(w -> w.act == null)) {
+        // And a wall that is opened to get at one is no work left over.
+        if (crew.stream().allMatch(w -> w.act == null && (w.focus == null || !fittings.animalAt(w.focus.cell, pending.get(w.focus.cell))))) {
             for (Cell cell : fittings.herd(world, pending, read, ticks)) {
                 dirty.add(cell);
                 version++;

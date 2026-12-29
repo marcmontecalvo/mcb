@@ -107,6 +107,21 @@ class AnimalBuildTest {
         assertTrue(world.state(squid.feet()).startsWith("minecraft:water"));
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void beesAreHatchedInAHouseThatIsShut(int bodies) {
+        for (Cell cell : Box.of(new Cell(12, 1, 0), new Cell(16, 5, 5))) {
+            boolean edge = cell.x() == 12 || cell.x() == 16 || cell.z() == 0 || cell.z() == 5 || cell.y() == 5;
+            targets.put(cell, edge ? "minecraft:glass" : AIR);
+        }
+        animal("minecraft:bee", new Cell(13, 3, 2), null);
+        animal("minecraft:bee", new Cell(14, 2, 3), null);
+        animal("minecraft:bee", new Cell(14, 2, 3), null);
+        build(bodies);
+        assertEquals(List.of(), job.snapshot().get("animals_left"));
+        assertEquals(3, sim.animals().size());
+    }
+
     @Test
     void theSnowAGolemWalksOverIsLeftAlone() {
         animal(Animal.SNOW_GOLEM, new Cell(4, 1, 4), null);
