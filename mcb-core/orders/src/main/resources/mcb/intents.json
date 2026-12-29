@@ -469,6 +469,31 @@
       270
      ]
     },
+    "part": {
+     "type": "string",
+     "enum": [
+      "north",
+      "south",
+      "east",
+      "west",
+      "upstairs",
+      "downstairs",
+      "roof",
+      "anywhere"
+     ],
+     "description": "which part of the build to work on first; anywhere: where it is needed"
+    },
+    "helpers": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "description": "other bots that build it with this one, by name, or [\"all\"]"
+    },
+    "chests": {
+     "type": "boolean",
+     "description": "true when the player says the materials are in chests here: the bots take them from the chests and barrels within 16 blocks of the player. Without it they only use chests they have opened themselves."
+    },
     "when": {
      "type": "string",
      "enum": [
@@ -490,6 +515,36 @@
    "required": [
     "template"
    ]
+  }
+ },
+ {
+  "name": "help",
+  "job": true,
+  "anyone": false,
+  "description": "Go and work on the build another bot is on, together with it, or take another part of the build you are on. Several bots and players share one build; nobody does a block twice.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "whose": {
+     "type": "string",
+     "description": "the bot whose build it is; omit for your own or the only build there is"
+    },
+    "part": {
+     "type": "string",
+     "enum": [
+      "north",
+      "south",
+      "east",
+      "west",
+      "upstairs",
+      "downstairs",
+      "roof",
+      "anywhere"
+     ],
+     "description": "which part of the build to work on first; anywhere: where it is needed"
+    }
+   },
+   "additionalProperties": false
   }
  },
  {

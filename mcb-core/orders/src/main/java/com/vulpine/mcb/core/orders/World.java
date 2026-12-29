@@ -22,6 +22,9 @@ public interface World {
     /** Where its feet are, or null without a body. */
     List<Double> position(String bot);
 
+    /** The chests, barrels and shulker boxes within so many blocks of a place in the bot's world, nearest first. */
+    JsonArray chests(String bot, List<Double> near, int blocks);
+
     /** What a player asking after it is shown: {@code body_state, position, health, food, inventory, players}; empty without a body. */
     JsonObject look(String bot);
 
@@ -38,6 +41,17 @@ public interface World {
 
     /** The id of the job its body is in, or null. */
     String jobOf(String bot);
+
+    /**
+     * Has the bot work on a build with those already on it: it leaves what it was doing. {@code part} is the part it is asked
+     * to take, null for wherever it is needed; one already on the build only changes its part.
+     *
+     * @throws RuntimeException {@code code: detail}, and then nothing has changed
+     */
+    void join(String bot, String id, String part);
+
+    /** What jobs call its body. Null without one. */
+    String bodyId(String bot);
 
     /** Ends everything its body does or was going to. */
     void halt(String bot);

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.orders;
 
 import com.google.gson.JsonObject;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -21,7 +22,7 @@ public final class Commands {
     }
 
     /**
-     * Carries out {@code /mcb <sub>} and gives the answer. All but stop go to the first bot. (Ask and ready have ways of
+     * Carries out {@code /mcb <sub>} and gives the answer. All but stop and join go to the first bot. (Ask and ready have ways of
      * their own.)
      *
      * @param given what the player typed, by the names of the command's arguments
@@ -44,6 +45,7 @@ public final class Commands {
                 yield started(who, bot, sub, Json.of("device", device, "do", does), does + " " + device);
             }
             case "stop" -> stop(bots, Json.text(given, "bot"));
+            case "join" -> join(who, bots, Json.text(given, "bot"), Json.text(given, "part"));
             case "attack" -> attack(who, bot, Json.text(given, "target"), Json.text(given, "weapon"));
             default -> "Unknown command.";
         };
@@ -60,6 +62,19 @@ public final class Commands {
         if (meant.isEmpty()) return "Can't do that: no companion " + wanted + "; here: " + String.join(", ", bots);
         meant.forEach(desk::stop);
         return "Stopped " + String.join(", ", meant) + ".";
+    }
+
+    /** Sends a bot, or every one, to work on the build that is going on, or to another part of it. */
+    private String join(Actor who, List<String> bots, String wanted, String part) {
+        var meant = wanted.equals(ALL) ? bots : bots.stream().filter(wanted::equalsIgnoreCase).toList();
+        if (meant.isEmpty()) return "Can't do that: no companion " + wanted + "; here: " + String.join(", ", bots);
+        var on = new ArrayList<String>();
+        for (String bot : meant) {
+            var reply = desk.call(who, bot, "help", part == null ? new JsonObject() : Json.of("part", part), null);
+            if (!Json.yes(reply, "ok")) return "Can't do that: " + (meant.size() > 1 ? bot + ": " : "") + Json.text(reply, "error");
+            on.add(bot);
+        }
+        return "On the build: " + String.join(", ", on) + (part == null || part.equals(Arguments.ANYWHERE) ? "." : " (" + part + ").");
     }
 
     /** One word: somebody online first, else hostile (the nearest), else arena (every wave mob of the match), else a kind of mob. */

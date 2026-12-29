@@ -79,13 +79,9 @@ final class Scaffolder {
     static boolean plan(Crew crew, String self, Cell feet, BuildTask target, Inventory inv, Predicate<Cell> mine, boolean marooned, long tick) {
         List<Cell> cells = cells(crew, target, crew.reach(), crew.board.world(), feet, c -> true, tick);
         if (!cells.isEmpty() && mine.test(cells.getFirst())) {
-            boolean down = target.kind() == BuildTask.Kind.BREAK;
             if (obtainable(crew, inv, cells.size())) {
-                ScaffoldPlans.Plan plan = !down ? ScaffoldPlans.Plan.reach(self, target, cells)
-                    : crew.board.scaffolds().containsKey(target.cell())
-                        ? ScaffoldPlans.Plan.down(self, target.cell(), cells)
-                        : ScaffoldPlans.Plan.clear(self, target.cell(), cells);
-                return register(crew, plan, tick);
+                return register(crew, new ScaffoldPlans.Plan(self, target.cell(), cells, ScaffoldPlans.Kind.standFor(crew, target),
+                    ScaffoldPlans.ITEM, target.kind() == BuildTask.Kind.FILL), tick);
             }
             if (crew.fallen.open(tick)) return false; // some of it lies about: picked up first
             if (!marooned && crew.scaffolding.reclaim(crew, cells.getFirst(), target.cell(), cells.size() - most(crew), tick)) return true;

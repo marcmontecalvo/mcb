@@ -48,6 +48,14 @@ final class BuildPlans {
         return new JobPlan("build", payload, BuildPlans::telling, end -> ended(name, origin, end), null, notice);
     }
 
+    /** Work on a build another bot was told to do. How that ended is the other one's to tell. */
+    static JobPlan helping() {
+        return new JobPlan("build", new JsonObject(), BuildPlans::telling, end -> {
+            if (end.why() != null) throw new Refused(fellShort(null, end));
+            return Json.of("placed", Json.has(end.state(), "done") ? end.state().get("done") : Json.tree(0));
+        }, null, null);
+    }
+
     /** One gone on with after a restart: which template it is, and where, is not known here. */
     static JobPlan goneOnWith() {
         return new JobPlan("build", Json.of(JobPlan.LASTS, true), BuildPlans::telling, end -> ended(null, null, end), null, null);
@@ -78,6 +86,9 @@ final class BuildPlans {
         out.addProperty("detail", waits);
         return out;
     }
+
+    /** The part of the build this body has, in words, or null while it has no part of its own. */
+    static String part(JsonObject state, String body) { return body == null ? null : Json.text(Json.object(state, "parts"), body); }
 
     /** What it waits for: each job once, with the cells it holds in the way. */
     private static String waits(JsonObject state) {
@@ -147,7 +158,8 @@ final class BuildPlans {
         }
         var lacks = new TreeMap<String, String>();
         Json.object(end.state(), "shortfall").entrySet().forEach(row -> lacks.put(row.getKey(), row.getValue().getAsInt() + " " + JobPlans.words(row.getKey())));
+        String why = Json.text(end.state(), "stall_reason");
         return "The " + (name == null ? "" : name + " ") + "build stopped: " + end.why()
-                + (lacks.isEmpty() ? "" : " (short of " + String.join(", ", lacks.values()) + ")");
+                + (!lacks.isEmpty() ? " (short of " + String.join(", ", lacks.values()) + ")" : why == null || why.isEmpty() ? "" : " (" + why + ")");
     }
 }

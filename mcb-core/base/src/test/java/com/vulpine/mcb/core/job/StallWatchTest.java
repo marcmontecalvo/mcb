@@ -64,6 +64,17 @@ class StallWatchTest {
     }
 
     @Test
+    void waitingForWorkIsNoStallAndNoDeath() {
+        Walker w = new Walker(0, 1, false);
+        w.watch.progress(0, w.pose());
+        for (; w.tick < 3000; w.tick++) w.watch.waited();
+        assertEquals(Kind.IDLE, w.goTo(FAR).kind());
+        assertEquals(List.of(), w.watch.stalls());
+        for (int i = 0; i < StallWatch.STALL_TICKS; i++, w.tick++) w.watch.waited(); // between two tries that fail
+        assertEquals(Kind.STALL, w.goTo(FAR).kind());
+    }
+
+    @Test
     void aQuickFailedWalkThatGotNearerIsProgress() {
         Walker w = new Walker(3.0, 40, false);
         for (int i = 0; i < 5; i++) assertEquals(Kind.PROGRESS, w.goTo(FARTHER).kind());

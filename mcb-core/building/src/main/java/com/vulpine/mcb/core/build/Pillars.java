@@ -63,10 +63,8 @@ final class Pillars {
         List<Cell> cells = Scaffolder.solid(crew, target, feet, tick);
         String item = cells.isEmpty() ? null : material(crew, inv, cells.size());
         if (item == null) return false;
-        ScaffoldPlans.Kind kind = target.kind() != BuildTask.Kind.BREAK ? ScaffoldPlans.Kind.REACH
-            : crew.board.scaffolds().containsKey(target.cell()) ? ScaffoldPlans.Kind.DOWN : ScaffoldPlans.Kind.CLEAR;
-        return Scaffolder.register(crew,
-            new ScaffoldPlans.Plan(self, target.cell(), cells, kind, item, target.kind() == BuildTask.Kind.FILL), tick);
+        return Scaffolder.register(crew, new ScaffoldPlans.Plan(self, target.cell(), cells, ScaffoldPlans.Kind.standFor(crew, target), item,
+            target.kind() == BuildTask.Kind.FILL), tick);
     }
 
     /** The walk up the body's own pillar, or null when it has none to go up. */

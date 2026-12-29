@@ -32,6 +32,7 @@ class BuildAndTryJobTest {
         @Override public Map<String, Object> snapshot() { return Map.of("phase", "structure", "stop", "", "done", ticks); }
         @Override public void join(Body body) { }
         @Override public void leave(String bodyId) { }
+        @Override public void part(String bodyId, String part) { asked = bodyId + " " + part; }
         @Override public void cancel(String why) { status = JobStatus.CANCELLED; }
         @Override public void suspend(String bodyId, String reason) { }
         @Override public void resume(String bodyId) { }
@@ -42,6 +43,7 @@ class BuildAndTryJobTest {
     private final ScriptedBody body = new ScriptedBody("b1");
     private boolean on;
     private int stood;
+    private static String asked;
 
     private Job run(boolean works) {
         world.set(LEVER, "minecraft:lever[face=floor,facing=north,powered=false]");
@@ -60,6 +62,19 @@ class BuildAndTryJobTest {
             if (t == 9) assertEquals("trying", job.snapshot().get("phase"));
         }
         return job;
+    }
+
+    /** As a companion is told it: a build given by order is always one that is tried. */
+    @Test
+    void aBodyIsGivenAPartOfTheBuildAndNoneOfTheTrial() {
+        Job job = new BuildAndTryJob(new Building(), () -> { }, () -> new TryDeviceJob("b", new Standing(Devices.get("repeater_clock"), new Cell(0, 64, 0), 0, false), world, (x, y, z, r) -> List.of()));
+        job.join(body);
+        job.part("b1", "roof");
+        assertEquals("b1 roof", asked);
+        for (int t = 0; t < 12; t++) job.tick(t);
+        assertEquals("trying", job.snapshot().get("phase"));
+        job.part("b1", "north");
+        assertEquals("b1 roof", asked);
     }
 
     @Test
