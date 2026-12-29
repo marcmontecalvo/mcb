@@ -1,14 +1,30 @@
 package com.vulpine.mcb.body;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
-
 import java.util.Arrays;
 import java.util.List;
-import org.junit.jupiter.api.Test;
 
-class CrowdLogicTest {
+public final class CrowdLogicTest {
+    private static void assertTrue(boolean ok, String what) { if (!ok) throw new AssertionError(what); }
+
+    private static void assertTrue(boolean ok) { assertTrue(ok, "expected true"); }
+
+    private static void assertFalse(boolean ok) { assertTrue(!ok, "expected false"); }
+
+    private static void assertEquals(Object want, Object got) { assertTrue(want.equals(got), "expected " + want + ", got " + got); }
+
+    public static void main(String[] args) {
+        twoInArmsReachMakeACrowdAndOneDoesNot();
+        aCrowdKnockedBackIsStillOne();
+        itBacksAwayFromThemAll();
+        itTurnsOffBeforeTheWallAtItsBack();
+        noOpenWayIsNoHeading();
+        theSwingGoesWhereItTakesTheMost();
+        equalSweepsGoForTheWeakest();
+        nothingInReachIsNoSwing();
+        aMobPastThreeBlocksIsNotSwept();
+        itBacksOffOnlyWhileTheSwordCharges();
+    }
+
     private static int[] room(int cells) {
         int[] out = new int[8];
         Arrays.fill(out, cells);
@@ -19,23 +35,23 @@ class CrowdLogicTest {
         return new CrowdLogic.Foe(x - .3, 0, z - .3, x + .3, 1.95, z + .3, x * x + z * z, inReach, health);
     }
 
-    @Test void twoInArmsReachMakeACrowdAndOneDoesNot() {
+    private static void twoInArmsReachMakeACrowdAndOneDoesNot() {
         assertFalse(CrowdLogic.crowd(List.of(2.0, 9.0), false));
         assertTrue(CrowdLogic.crowd(List.of(2.0, 4.5), false));
     }
 
-    @Test void aCrowdKnockedBackIsStillOne() {
+    private static void aCrowdKnockedBackIsStillOne() {
         assertFalse(CrowdLogic.crowd(List.of(6.0, 6.5), false));
         assertTrue(CrowdLogic.crowd(List.of(6.0, 6.5), true));
         assertFalse(CrowdLogic.crowd(List.of(6.0, 8.0), true));
     }
 
-    @Test void itBacksAwayFromThemAll() {
+    private static void itBacksAwayFromThemAll() {
         // all to the east: due west
         assertEquals(4, CrowdLogic.back(0, 0, List.of(new double[] {3, 0}, new double[] {3, 1}, new double[] {3, -1}), room(5), -1));
     }
 
-    @Test void itTurnsOffBeforeTheWallAtItsBack() {
+    private static void itTurnsOffBeforeTheWallAtItsBack() {
         int[] room = room(5);
         room[4] = 1;
         room[3] = 1;
@@ -43,30 +59,30 @@ class CrowdLogicTest {
         assertTrue(h == 5 || h == 6 || h == 2, "along the wall, not into it: " + h);
     }
 
-    @Test void noOpenWayIsNoHeading() {
+    private static void noOpenWayIsNoHeading() {
         assertEquals(-1, CrowdLogic.back(0, 0, List.of(new double[] {3, 0}), room(0), 2));
     }
 
-    @Test void theSwingGoesWhereItTakesTheMost() {
+    private static void theSwingGoesWhereItTakesTheMost() {
         // one alone to the west, three together to the east: the middle one of the three takes both others
         var foes = List.of(at(-2, 0, true, 5), at(2, -1.4, true, 24), at(2, 0, true, 24), at(2, 1.4, true, 24));
         assertEquals(2, CrowdLogic.swing(foes));
     }
 
-    @Test void equalSweepsGoForTheWeakest() {
+    private static void equalSweepsGoForTheWeakest() {
         assertEquals(1, CrowdLogic.swing(List.of(at(2, 0, true, 24), at(2, 1, true, 6))));
     }
 
-    @Test void nothingInReachIsNoSwing() {
+    private static void nothingInReachIsNoSwing() {
         assertEquals(-1, CrowdLogic.swing(List.of(at(4, 0, false, 24))));
     }
 
-    @Test void aMobPastThreeBlocksIsNotSwept() {
+    private static void aMobPastThreeBlocksIsNotSwept() {
         assertFalse(CrowdLogic.swept(at(2.5, 0, true, 24), at(3.2, 0, false, 24)));
         assertTrue(CrowdLogic.swept(at(2.5, 0, true, 24), at(2.5, 1.2, true, 24)));
     }
 
-    @Test void itBacksOffOnlyWhileTheSwordCharges() {
+    private static void itBacksOffOnlyWhileTheSwordCharges() {
         assertEquals(CrowdLogic.Move.BACK, CrowdLogic.move(8, 2, 0));
         assertEquals(CrowdLogic.Move.HOLD, CrowdLogic.move(0, 3.5, 0));
         assertEquals(CrowdLogic.Move.CLOSE, CrowdLogic.move(0, 3.5, 7));
