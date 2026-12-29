@@ -1,0 +1,415 @@
+package com.vulpine.mcb.core.orders;
+
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.function.BiConsumer;
+import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
+
+/**
+ * Where every order to a companion comes in: a player's {@code /mcb}, a bot's model for a player in chat, and the host for
+ * its API and MCP server. One place decides who may order what, checks the order, starts it as a job and keeps the job's
+ * record. The jobs themselves are the job hub's. Ticked by the server; nothing here waits or starts a thread.
+ */
+public final class OrderDesk {
+    /** Records of finished jobs kept for each bot. */
+    static final int KEEP = 500;
+    /** Ticks between two looks at the jobs. */
+    private static final int LOOK_EVERY = 5;
+    private static final int KEY_MAX = 128;
+
+    /** What the desk keeps of one bot. */
+    private static final class Bot {
+        final String name;
+        List<Double> stood;
+        double moved;
+        String lastFailure;
+        String chore;
+
+        Bot(String name, double now) {
+            this.name = name;
+            moved = now;
+        }
+    }
+
+    private final World world;
+    private final Drawings drawings;
+    private final Supplier<Authority> authority;
+    private final Supplier<String> ids;
+    private final DoubleSupplier clock;
+    private final BiConsumer<String, RuntimeException> onError;
+    private final TeamTalk teamTalk;
+    /** Every order on record by its id, the oldest first. */
+    private final Map<String, Order> orders = new LinkedHashMap<>();
+    /** By bot and key, the order already made for it. */
+    private final Map<String, Order> keys = new HashMap<>();
+    private final Map<String, Bot> bots = new HashMap<>();
+    private long ticks;
+
+    /**
+     * @param ids     new job ids, none twice
+     * @param clock   seconds since 1970
+     * @param onError hears of a fault in here, with what it was about
+     */
+    public OrderDesk(World world, Drawings drawings, Supplier<Authority> authority, Supplier<String> ids, DoubleSupplier clock,
+            BiConsumer<String, RuntimeException> onError) {
+        this.world = world;
+        this.drawings = drawings;
+        this.authority = authority;
+        this.ids = ids;
+        this.clock = clock;
+        this.onError = onError;
+        teamTalk = new TeamTalk(world);
+    }
+
+    // ---- an order
+
+    /**
+     * Carries out one order. Never throws: {@code {ok: true, result}} or {@code {ok: false, error}}, the error in words for
+     * whoever asked. A job's result is {@code {job}}, its record.
+     *
+     * @param key the same key again gives the job already made for it; may be null
+     */
+    public JsonObject call(Actor who, String bot, String intent, JsonObject args, String key) {
+        try {
+            if (!Intents.anyone(intent) && Intents.known(intent) && !authority.get().commands(who))
+                throw new Refused("Not allowed: " + who.label() + " may not use " + intent + "; ask the bot's owner");
+            var given = args == null ? new JsonObject() : args.deepCopy();
+            // A planned boss fight is the operator's own: the lab orders it over the API, never a player or a model.
+            var boss = intent.equals("attack") && who.source().equals("api") ? given.remove("boss") : null;
+            var clean = Arguments.check(intent, given);
+            if (Json.isTrue(boss)) clean.addProperty("boss", true);
+            if (intent.equals("attack")) checkVictim(Json.text(Json.object(clean, "target"), "player"), bot, who);
+            if (key != null && (key.isEmpty() || key.length() > KEY_MAX)) throw new Refused("key must be a string of 1 to " + KEY_MAX + " characters");
+            return Json.of("ok", true, "result", carryOut(bot, intent, clean, who, key));
+        } catch (Refused no) {
+            return Json.of("ok", false, "error", no.getMessage());
+        } catch (RuntimeException broken) {
+            onError.accept(intent + " for " + bot, broken);
+            return Json.of("ok", false, "error", "Internal error: " + broken.getClass().getSimpleName());
+        }
+    }
+
+    /** Hitting a player takes more than commanding the bot: the operator, or somebody the config names. */
+    private void checkVictim(String player, String bot, Actor who) {
+        if (player == null) return;
+        if (player.equalsIgnoreCase(bot)) throw new Refused("The bot cannot attack itself");
+        if (!authority.get().attacksPlayers(who))
+            throw new Refused("Not allowed: " + who.label() + " may not attack a player; only the bot's owner or an allowlisted player may");
+    }
+
+    private JsonObject carryOut(String bot, String intent, JsonObject args, Actor who, String key) {
+        return switch (intent) {
+            case "status" -> status(bot);
+            case "stop" -> stop(bot);
+            case "say" -> say(bot, Json.text(args, "text"), Json.text(args, "to"));
+            case "team_say" -> teamTalk.say(bot, Json.text(args, "text"));
+            case "team_status" -> world.team(bot);
+            case "tactic" -> Json.of("tactic", world.tactic(bot, args.isEmpty() ? null : args, who.label()));
+            case "list_places" -> Json.of("places", world.places(bot));
+            case "remember_place" -> Json.of("place", world.remember(bot, Json.text(args, "name"),
+                    Json.has(args, "pos") ? args.getAsJsonArray("pos") : null));
+            case "defense" -> Json.of("defense", world.defense(bot, args));
+            case "log_level" -> Json.of("level", world.logLevel(bot, Json.text(args, "level")));
+            case "job_status" -> {
+                var order = orders.get(Json.text(args, "job_id"));
+                if (order == null) throw new Refused("No job " + Json.text(args, "job_id"));
+                yield Json.of("job", order.toJson());
+            }
+            default -> Json.of("job", submit(bot, intent, args, who, key).toJson());
+        };
+    }
+
+    private JsonObject say(String bot, String text, String to) {
+        world.speak(bot, text, to);
+        world.emit("bot_said", Json.of("name", bot, "text", text, "to", to));
+        return Json.of("said", text, "to", to);
+    }
+
+    /** A new job. One refused leaves the bot at what it was doing. */
+    private Order submit(String bot, String intent, JsonObject args, Actor who, String key) {
+        String keyed = key == null ? null : same(bot) + " " + key;
+        if (keyed != null && keys.containsKey(keyed)) return keys.get(keyed);
+        var at = world.position(bot);
+        var plan = JobPlans.of(intent, args, who, at == null ? null : JobPlans.cellOf(at), drawings);
+        var order = new Order(ids.get(), bot, intent, args, who, key, plan, clock.getAsDouble());
+        if (world.ready(bot) && (order.now() || waiting(bot).isEmpty())) send(order);
+        if (order.now()) open(bot).forEach(before -> finish(before, "cancelled", null, "replaced by " + order.id));
+        if (keyed != null) keys.put(keyed, order);
+        record(order);
+        return order;
+    }
+
+    private void record(Order order) {
+        orders.put(order.id, order);
+        tell("job_queued", order, order.toJson());
+        prune(order.bot);
+    }
+
+    private void send(Order order) {
+        var request = order.plan.payload().deepCopy();
+        request.addProperty("job_id", order.id);
+        request.addProperty("kind", order.plan.kind());
+        if (order.now()) request.addProperty("replace", true);
+        else request.addProperty("when", "queue");
+        try {
+            world.start(order.bot, request);
+        } catch (Refused away) {
+            throw away;
+        } catch (RuntimeException refused) {
+            String why = refused.getMessage() == null ? refused.getClass().getSimpleName() : refused.getMessage();
+            int colon = why.indexOf(':');
+            throw new Refused("the " + order.plan.kind() + " was refused: " + (colon < 0 ? why : why.substring(colon + 1).strip()));
+        }
+        order.sent = true;
+    }
+
+    /**
+     * Ends all a bot does and was going to: {@code {stopped: the running job, cancelled: [the others]}}. In a fight it means
+     * stand still, and in bed get up, so the guard leaves it be for a while too.
+     */
+    public JsonObject stop(String bot) {
+        var ended = open(bot);
+        var guarding = world.guarding(bot);
+        world.halt(bot);
+        if (guarding.busy()) world.rest(bot);
+        String running = null;
+        var cancelled = new JsonArray();
+        for (var order : ended) {
+            if (order.running()) running = order.id;
+            else cancelled.add(order.id);
+            finish(order, "cancelled", spent(order, world.job(order.id)), "stopped");
+        }
+        return Json.of("stopped", running, "cancelled", cancelled);
+    }
+
+    /** A bot was taken out for good: what it still had to do ends with it. */
+    public void gone(String bot) {
+        open(bot).stream().filter(order -> !order.sent).forEach(order -> finish(order, "cancelled", null, "the bot left"));
+        bots.remove(same(bot));
+    }
+
+    // ---- while the jobs run
+
+    public void tick() {
+        if (ticks++ % LOOK_EVERY != 0) return;
+        for (String bot : world.bots()) {
+            guarded("the jobs of " + bot, () -> {
+                look(bot);
+                takeUp(bot);
+                sendWaiting(bot);
+            });
+        }
+        for (var order : orders.values().stream().filter(order -> order.open() && order.sent).toList())
+            guarded("job " + order.id, () -> watch(order));
+    }
+
+    private void guarded(String what, Runnable work) {
+        try {
+            work.run();
+        } catch (RuntimeException broken) {
+            onError.accept(what, broken);
+        }
+    }
+
+    private void look(String name) {
+        var bot = bot(name);
+        var at = world.position(name);
+        if (at != null && !at.equals(bot.stood)) {
+            bot.stood = at;
+            bot.moved = clock.getAsDouble();
+        }
+    }
+
+    /** A job the game gave the bot itself gets a record too, so that its status, a stop and a wait work like those of any. */
+    private void takeUp(String bot) {
+        String id = world.jobOf(bot);
+        if (id == null || orders.containsKey(id)) return;
+        var job = world.job(id);
+        if (job == null || !"RUNNING".equals(Json.text(job, "status"))) return;
+        String kind = Json.text(job, "kind");
+        var order = new Order(id, bot, kind, new JsonObject(), Actor.API, null, JobPlans.given(kind), clock.getAsDouble());
+        order.sent = true;
+        record(order);
+    }
+
+    /** What came while the bot had no body it could use. */
+    private void sendWaiting(String bot) {
+        if (!world.ready(bot)) return;
+        for (var order : waiting(bot)) {
+            try {
+                send(order);
+            } catch (Refused no) {
+                finish(order, "failed", null, no.getMessage());
+            }
+        }
+    }
+
+    private void watch(Order order) {
+        var job = world.job(order.id);
+        if (job == null) {
+            finish(order, "failed", null, "the mod lost track of the job");
+            return;
+        }
+        String status = Json.text(job, "status");
+        if (status.equals("QUEUED") || status.equals("PARKED")) return; // it waits for its turn, or for a body
+        if (order.queued()) begin(order);
+        var state = Json.object(job, "state");
+        var told = order.plan.telling().apply(state);
+        if (!told.equals(order.told)) {
+            order.told = told;
+            progress(order, told);
+        }
+        if (!status.equals("RUNNING")) conclude(order, status, state);
+    }
+
+    private void begin(Order order) {
+        order.begin(clock.getAsDouble());
+        tell("job_started", order, order.toJson());
+        String level = Json.text(order.args, "log");
+        if (level != null) guarded("the log level of " + order.bot, () -> {
+            String before = world.logLevel(order.bot, null);
+            world.logLevel(order.bot, level);
+            order.levelBefore = before;
+        });
+        if (order.plan.notice() != null) announce(order.bot, order.plan.notice());
+    }
+
+    private void progress(Order order, JsonObject next) {
+        if (!order.advance(next, clock.getAsDouble())) return;
+        var data = Json.of("id", order.id, "intent", order.intent, "args", order.args, "actor", order.who.toJson(), "progress", order.progress());
+        tell("job_progress", order, data.deepCopy());
+    }
+
+    private void conclude(Order order, String status, JsonObject state) {
+        if (status.equals("CANCELLED")) { // by a stop, or by what took the body from it
+            finish(order, "cancelled", spent(order, Json.of("state", state)), "stopped");
+            return;
+        }
+        String why = why(status, state);
+        if ("no_bodies".equals(why)) {
+            finish(order, "failed", spent(order, Json.of("state", state)), "died");
+            return;
+        }
+        try {
+            var at = world.position(order.bot);
+            var result = order.plan.ending().apply(new JobPlan.End(state, why, at == null ? null : JobPlans.cellOf(at)));
+            if (why == null) finish(order, "succeeded", result, null);
+            else finish(order, "failed", null, why);
+        } catch (Refused shortOf) {
+            finish(order, "failed", spent(order, Json.of("state", state)), shortOf.getMessage());
+        }
+    }
+
+    /** Why a job that is over did not reach its aim, or null when it did. */
+    static String why(String status, JsonObject state) {
+        if (status.equals("DONE")) return null;
+        for (String key : List.of("reason", "stop", "error")) {
+            String why = Json.text(state, key);
+            if (why != null && !why.isEmpty()) return why;
+        }
+        return status.toLowerCase(Locale.ROOT);
+    }
+
+    private static JsonObject spent(Order order, JsonObject job) {
+        return order.plan.spent() == null || job == null || !order.sent ? null : order.plan.spent().apply(Json.object(job, "state"));
+    }
+
+    private void finish(Order order, String how, JsonObject result, String error) {
+        order.end(how, result, error, clock.getAsDouble());
+        if (how.equals("failed")) bot(order.bot).lastFailure = order.intent + ": " + error;
+        if (order.levelBefore != null) guarded("the log level of " + order.bot, () -> world.logLevel(order.bot, order.levelBefore));
+        tell("job_finished", order, order.toJson());
+    }
+
+    /** The host hears of every step of a job; the bot itself of those a player gave it. */
+    private void tell(String type, Order order, JsonObject data) {
+        world.emit("order", Json.of("bot", order.bot, "type", type, "job", data));
+        if (order.who.player() && (type.equals("job_progress") || type.equals("job_finished"))) world.news(order.bot, type, data);
+    }
+
+    // ---- what the guard does with the body meanwhile
+
+    /** A guard's event ({@code defense}, {@code sleep}, {@code chore} and their ends): the bot says why it leaves its job. */
+    public void guard(String bot, String type, JsonObject data) {
+        guarded("the guard of " + bot, () -> {
+            var running = open(bot).stream().filter(Order::running).findFirst().orElse(null);
+            switch (type) {
+                case "defense" -> {
+                    String reason = Json.text(data, "reason");
+                    if (reason != null && !reason.isEmpty()) interrupted(bot, running, reason, "defending", reason);
+                }
+                case "sleep" -> interrupted(bot, running, "going to bed", "sleeping", "in a bed");
+                case "defense_end", "sleep_end" -> { if (running != null) running.told = null; } // its own stage shows again
+                case "chore" -> bot(bot).chore = Json.has(data, "title") ? Json.text(data, "title") : Json.text(data, "device");
+                case "chore_end" -> {
+                    String outcome = Json.text(data, "outcome");
+                    if (outcome != null && !outcome.isEmpty()) announce(bot, Json.text(data, "title") + ": " + outcome);
+                }
+                default -> { }
+            }
+        });
+    }
+
+    private void interrupted(String bot, Order running, String said, String stage, String detail) {
+        announce(bot, said);
+        if (running != null) progress(running, Json.of("stage", stage, "detail", detail));
+    }
+
+    /** Says a sentence to everybody. That nobody hears it stops nothing. */
+    private void announce(String bot, String text) {
+        String line = Character.toUpperCase(text.charAt(0)) + text.substring(1) + ".";
+        try {
+            say(bot, line.length() <= Arguments.SAY_MAX ? line : line.substring(0, Arguments.SAY_MAX - 3) + "...", null);
+        } catch (Refused away) {
+            // It has no body to speak with.
+        }
+    }
+
+    // ---- how it is
+
+    private JsonObject status(String name) {
+        var bot = bot(name);
+        var out = Json.of("bot", name);
+        world.look(name).entrySet().forEach(row -> out.add(row.getKey(), row.getValue()));
+        var running = open(name).stream().filter(Order::running).findFirst().orElse(null);
+        var queue = new JsonArray();
+        open(name).stream().filter(Order::queued).forEach(order -> queue.add(order.brief()));
+        var guarding = world.guarding(name);
+        out.add("job", running == null ? null : running.toJson());
+        out.add("queue", queue);
+        out.addProperty("last_failure", bot.lastFailure);
+        out.add("defense", Json.of("active", guarding.defending(), "resting", guarding.resting()));
+        out.addProperty("sleeping", guarding.sleeping());
+        out.add("tactic", world.position(name) == null ? null : world.tactic(name, null, null));
+        out.addProperty("explanation", new Explained(running, queue.size(), guarding, bot.chore, bot.lastFailure, world.position(name), bot.moved)
+                .at(clock.getAsDouble()));
+        return out;
+    }
+
+    // ---- the records
+
+    private Bot bot(String name) { return bots.computeIfAbsent(same(name), key -> new Bot(name, clock.getAsDouble())); }
+
+    private static String same(String name) { return name.toLowerCase(Locale.ROOT); }
+
+    private List<Order> open(String bot) {
+        return orders.values().stream().filter(order -> order.open() && order.bot.equalsIgnoreCase(bot)).toList();
+    }
+
+    private List<Order> waiting(String bot) { return open(bot).stream().filter(order -> !order.sent).toList(); }
+
+    private void prune(String bot) {
+        var over = new ArrayList<>(orders.values().stream().filter(order -> !order.open() && order.bot.equalsIgnoreCase(bot)).toList());
+        for (var old : over.subList(0, Math.max(0, over.size() - KEEP))) {
+            orders.remove(old.id);
+            keys.values().remove(old);
+        }
+    }
+}

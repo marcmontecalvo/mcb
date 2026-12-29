@@ -1,0 +1,5 @@
+// What players, a bot's model and the host may order a companion to do: who may, what the order means as a job, its
+// record and the words for how it goes (API.md). Gson is the server's copy at run time: see versions.gson in ../build.gradle.
+dependencies {
+    api "com.google.code.gson:gson:${rootProject.versions.gson}"
+}
