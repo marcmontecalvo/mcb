@@ -343,6 +343,7 @@ lock has power, and the lock of one that is on last. At the end they take out wh
 - `PurposeTests` try all our devices without telling their names, twelve machines with a part missing, and pieces of the giant base and the tower (`scripts/cut-build.py` cuts them out). To teach a new kind: a rule in
   `Purposes`, a `Proof`, and a test with one that works and one that does not.
 - **Our own machines for this** (`scripts/draw-machines.py` draws them): `box_emptier`, `box_filler`, `brewer`, `cart_line` and `mob_grinder`, each tried whole and with a part missing.
+- **In survival** a bot tries a machine with what it carries, and says what it lacks: `scripts/check-circuits.py --prove --carry minecraft:cobblestone=16`. It has no eggs, so of a mob farm it waits for mobs that come.
 - **The giant base's packing room** (`base_carts`) has two box loaders that work, and two tracks that feed 44 furnaces each. As drawn no cart leaves on either: on one track a powered rail lies across it, on the other the
   cart stands on a flat rail where the first has a slope. With those two rails put right both carts run.
 - **Not known yet:** farms that need animals or villagers in them (bees, wool, iron), what a mob spawner is for, and how many mobs come to a farm by themselves.

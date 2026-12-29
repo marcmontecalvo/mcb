@@ -2168,5 +2168,13 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
 - **The giant base.** Its two box packers and two box unpackers work. Its two long tracks do not, as drawn: a powered rail lies across one, and on the other the cart stands on a flat rail where it needs a slope. With
   those two rails put right both carts run and feed the furnaces. The GameTests `baseCarts` and `baseCartsOnWholeTracks` hold both.
 - **Fixed on the way.** A cart that a detector rail is pasted under is noticed only after the rail looks again, as in a saved world. A switch that is gone makes a machine broken, where it was "could not be used" before.
-@@LIVE@@
+- **Live, creative** (instance `judge`, 26.4.1). Two bots built each of our five machines and one bot found that it works: box emptier `20261229T185727807857Z`, box filler `20261229T201452410824Z`, brewer
+  `20261229T185956879139Z`, minecart line `20261229T190113293648Z`, mob grinder `20261229T185850117796Z` (six zombies, six rotten flesh). All five broken copies were called broken (`20261229T190211892093Z`, `20261229T190951277171Z` and the runs between).
+- **Live, survival.** With `--carry` a walking bot found the minecart line (`20261229T201410036522Z`), the box emptier (`20261229T201858714482Z`) and the brewer (`20261229T202308435290Z`) to work.
+- **Live, the giant base.** Four bots built its packing room, 14,490 of 14,495 blocks; water from the cut edge washes the other five away. One bot tried it (`20261229T195249144717Z`): both box packers and the smelter work, and no cart leaves on the
+  two long tracks, as in the GameTests. Its fuel machine lies outside of the cut, and five of its lamp switches could not be reached.
+- **Faults found by trying.** A bot looked into a full hopper again and again without end; it now stops after four tries and says so. Survival bots did not know a bottle of water or a filled box among what they carry. A lever that somebody left on was turned
+  off where it should have been on. Our box filler lost one box in a hundred over its wall, and has a higher one now: 480 runs of it and the emptier without a loss.
+- **The base's box elevator** jams in some places: a dropper never hears that its power is gone, and the empty box hangs in it. The GameTest `boxUnloader` holds the verdict against what hangs there.
+- **Left.** Farms that need animals or villagers in them, spawners, and a whole base in one go. No trial says how many mobs come to a farm by themselves.
 - **Tests.** `ProofsTest`, `PurposesTest`, `PurposeTrialsTest`, `FlyThenUseTest`, `PurposeTests`; live `scripts/check-circuits.py --prove [--carry]`.
