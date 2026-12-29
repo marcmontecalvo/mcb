@@ -89,18 +89,11 @@ What is left: less done by command, above all the springs that are scooped out o
 Bots also run what they built when asked ([#116](https://github.com/marcmontecalvo/mcb/issues/116), done): they switch, load and empty it. An idle bot empties a farm
 near it by itself when the chest fills up, and finishes the delivery when something comes between.
 
-## Gathering
-
-| Next | Issue |
-|---|---|
-| Work pool steps 8, 8b and 9, and vein sharing by several bodies live | [#65](https://github.com/marcmontecalvo/mcb/issues/65) |
-
 ## Navigation and movement
 
 | Next | Issue |
 |---|---|
 | Riptide as a way to travel, elytra travel, then chains; needs the movement measurements in [MOVEMENT_MEASUREMENTS.md](MOVEMENT_MEASUREMENTS.md) | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
-| Older gather planner and report items, ported when touched | [#90](https://github.com/marcmontecalvo/mcb/issues/90) |
 
 One copy of the step motor: the mod's `StepMotor` uses Minecraft types, and `sim.motor` repeats its
 rules in plain Java. Move it into `route` on pure types behind a port (`MotorScene`: block facts, line

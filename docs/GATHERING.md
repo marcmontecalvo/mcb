@@ -135,11 +135,12 @@ default; checks that measure only the wanted work turn it off.
   its plan is after. Ore it went out for itself before is not taken this way later. Not logs, bulk or animals. Ore
   closed in by rock is not known of: a player does not see it either.
 - **Where:** within 8 blocks sideways and 4 up or down of the body, looked at every 4 blocks it goes. A vein passed on a
-  long walk is gone back to from at most 24 blocks. Off for ore, it takes only what lies as near to where it left its
-  own work: one vein does not lead it on to the next.
+  long walk is gone back to from at most 16 blocks. Off for ore, it measures both from where it left its own work:
+  one vein does not lead it on to the next.
 - **When:** before the body walks off to its next blocks, once all in reach is broken and picked up, and between two
   pieces of work. It takes the whole vein, then goes back; the deposit it works stays its own meanwhile. A vein is one
-  body's. A starving body leaves it.
+  body's. A starving body leaves it, and so does one whose teammates have nothing left to do but wait for
+  the rest of the order.
 - **Tools:** the lowest tool that will do. The vein is left when that tool has not the uses for it beside what the plan
   wears, or is one the plan spares.
 - **Full pack:** what was dug through and is neither wanted nor kit is thrown away first. Ore is never thrown away for

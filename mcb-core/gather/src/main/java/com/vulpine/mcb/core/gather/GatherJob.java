@@ -381,6 +381,12 @@ public final class GatherJob implements Job {
         return wants.shortage(request.wants(), carried()).getOrDefault(want, 0);
     }
 
+    /** Another body has nothing left to do but wait until the rest of the order is there. */
+    boolean waitedFor(String body) {
+        return workers.values().stream().anyMatch(w -> !w.body().id().equals(body) && (w.settled() || pool.idles(w.body().id())))
+            && !wants.shortage(request.wants(), carried()).isEmpty();
+    }
+
     private List<String> rawWants() { return request.wants().keySet().stream().filter(this::raw).toList(); }
 
     /** The want is brought in from the world as it is: a body is no better placed for it than another. */

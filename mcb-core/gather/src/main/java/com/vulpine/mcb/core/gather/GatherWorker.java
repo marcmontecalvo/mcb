@@ -422,11 +422,11 @@ final class GatherWorker implements Route {
     /**
      * What there is to do about ore the body came by, at a point where it has nothing in hand: the nearest vein mined
      * out, or room made for it first by throwing away what was dug through. Null when no vein is to be had: none was
-     * seen, no tool it can spare gets it, or its pack is full of what is kept. Nothing is looked at before the body
+     * seen, no tool it can spare gets it, its pack is full of what is kept, or others wait for what it is after. Nothing is looked at before the body
      * has a plan, which says what it is after itself and what its tools are needed for.
      */
     WorkTask oreAside(long tick) {
-        if (!job.request.grabOres() || plan == null || hunger.needsFood()) return null;
+        if (!job.request.grabOres() || plan == null || hunger.needsFood() || job.waitedFor(body().id())) return null;
         var vein = ores.nearest(StepRules.outputs(plan.steps())).orElse(null);
         if (vein == null || !spareToolFor(vein)) {
             ores.turnsBack();

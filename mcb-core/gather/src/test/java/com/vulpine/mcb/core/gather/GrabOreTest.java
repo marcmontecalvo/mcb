@@ -83,6 +83,23 @@ class GrabOreTest {
         assertEquals(1, grabs(wilds).size(), wilds::report);
     }
 
+    /** One block of coal is all there is to do, so the other body waits for it: it is brought first. */
+    @Test
+    void oreIsNotGrabbedWhileAnotherWaitsForTheRestOfTheOrder() {
+        var wilds = new Wilds();
+        wilds.put(18, G, 0, COAL_ORE);
+        var a = wilds.body("a", 0, 0, STONE_PICKAXE, 1);
+        wilds.body("b", -6, 0, STONE_PICKAXE, 1);
+        start(wilds, Map.of(COAL, 1), Map.of("explore_cap", 0)).until(
+            () -> wilds.sim.hub().events(0).stream().anyMatch(e -> e.type().equals("job_wait") && "b".equals(e.data().get("body"))), 200);
+        // Its coal goes, so it is at a clean point beside iron, with other coal further on.
+        int x = a.pose().cell().x() + 3;
+        assertTrue(x < 14, "still on its way");
+        wilds.fill(x, G, 5, x + 1, G, 5, IRON_ORE).put(18, G, 0, "minecraft:air").put(22, G, 0, COAL_ORE);
+        wilds.run(4000).print("one waits").done();
+        assertEquals(Wilds.c(22, G, 0), wilds.broken.get("a").getFirst(), wilds.broken::toString);
+    }
+
     /** Nobody sees what lies in the rock. */
     @Test
     void oreWithNoFaceOpenIsNotKnownOf() {

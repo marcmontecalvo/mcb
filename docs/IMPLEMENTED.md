@@ -2079,3 +2079,19 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   brittle ice is slippery.
 - **Data pack** `26.4.1-100311144da6`. The dump rolls each loot table 200 times, 2000 when the rolls differ, from one seed. It took 20 equal
   rolls for proof before and so lost flint from gravel and saplings from leaves by chance.
+
+## Gathering: crops, worn tools, ore on the way, helping (December 29)
+
+- **Crops (#63).** A hungry body with no animal closer harvests a ripe field, sows it again and eats. Sweet berries, glow berries and hay
+  bales are not taken for food.
+- **Worn tools (#66).** What is at hand for a replacement is counted after the wants and the plan's other crafts, a replacement whose
+  material is held is made before the worn tool works on, a job does not end between the two, and the chat says what could not be replaced.
+- **Flat ground (#65).** Dirt and the like come from a bank or off the top in a layer, never as a pit, and grass counts as dirt.
+- **Ore on the way (#65).** Taken along by default (`grab_ores`), only where a face of it shows, and only near where the body left its work.
+- **Helping (#65).** A piece of the pool, given last, also to a body that comes free in the middle of a job.
+- **Tests.** `HarvestTest`, `ReplacementPlanTest`, `ReplacementWaitTest`, `WrapUpTest`, `SurfaceDigTest`, `GrabOreTest`, `HelpPieceTest`,
+  `DepositSeatsTest`; for the reports `WorkerStatsTest` (#90).
+- **Live**, on an own 26.4.1 server, `check-gather-job.py`: `ripe_field` (food 2 to 17, two crops cut and sown again), `worn_pickaxe`, `flat_dirt` (24, no
+  pit), `ore_on_the_way`, `vein_two` (24 iron as 17 and 7) and `vein_three` (14, 6 and 4). LIVE_REST
+- **Found live.** A body off for ore went on from vein to vein and stayed away from its iron for two minutes. One vein no longer leads to the next.
+- **Not shown live.** Helping: the simulator has it, no live case does.

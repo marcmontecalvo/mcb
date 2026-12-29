@@ -23,7 +23,7 @@ final class OreSeen {
     /** It looks again once it has gone this far: every place on its way is within a look. */
     private static final int STRIDE = 4;
     /** A vein passed on a long walk is not gone back to from further than this. */
-    private static final int BACK = 24;
+    private static final int BACK = 16;
     /** So far from where it turned back it is on its way again, also when that leads somewhere new. */
     private static final int AGAIN = 12;
     /** More ore than lies in the area looked at. */
@@ -77,7 +77,8 @@ final class OreSeen {
         lookFrom(here);
         seen.removeIf(d -> d.mergedInto != null || through.contains(d) || wanted(d.item()) || d.finished());
         String me = ops.body.id();
-        return seen.stream().filter(d -> !planned.contains(d.item()) && d.seats().keySet().stream().allMatch(me::equals) && away(d, here) <= (long) BACK * BACK)
+        Cell way = left == null ? here : left;
+        return seen.stream().filter(d -> !planned.contains(d.item()) && d.seats().keySet().stream().allMatch(me::equals) && away(d, way) <= BACK * BACK)
             .min(Comparator.<Deposit>comparingLong(d -> away(d, here)).thenComparingInt(d -> d.age));
     }
 

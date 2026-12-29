@@ -52,6 +52,9 @@ final class WorkPool {
         if (helps(body)) quotas.merge(body, sent.getOrDefault(held.get(body).want(), 0), (left, n) -> Math.max(0, left - n));
     }
 
+    /** Whether the body has said that there is nothing for it to take. */
+    boolean idles(String body) { return idle.contains(body); }
+
     /** The body's help is done, or no longer asked for. */
     void endHelp(String body) {
         if (quotas.remove(body) != null) held.remove(body);
