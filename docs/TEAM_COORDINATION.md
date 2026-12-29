@@ -74,7 +74,11 @@ On hard, Minecraft 26.4.1. `raid-ladder` is twelve waves of 10 to 100 raiders, e
 | Four, `raid-stocked` | `raid-ladder` | 3 of 3 | 12, 12, 12 | 595, 654, 630 |
 | Three, `raid-stocked` | `raid-ladder` | 0 of 3 | 10, 11, 11 | 687, 815, 796 |
 | Four, `raid-diamond` (no medic) | `raid-ladder` | 0 of 2 | 4, 4 | 243, 164 |
-@SMALL@
+| Three, `raid` | `raid-gauntlet` (ten waves of 7 to 15) | 3 of 3 | 10, 10, 10 | 407, 385, 383 |
+| Two, `raid` (vanguard, medic) | `vault-raid` (six waves of 3 to 13) | 3 of 3 | 6, 6, 6 | 199, 177, 172 |
+| Three, `raid-iron` | `vault-raid` | 0 of 8 | 3.6 on average, 3.8 with the code before | 54 to 197 |
+| Two, `raid-iron` | `vault-raid` | 0 of 6 | 2.5 on average, 2.3 with the code before | 36 to 99 |
+
 `raid-stocked` is `raid` (netherite, Protection IV, Sharpness V) with 64 golden apples each instead of 6. Four bots are two
 vanguards, a striker and a medic; the fifth is a striker. No bot died in the six wins, but totems of undying from the evokers
 saved them again and again: the lowest health was under 0.4 in all six.
