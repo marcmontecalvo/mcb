@@ -227,17 +227,17 @@ def test_a_failing_adapter_does_not_stop_the_others(tmp_path, monkeypatch):
 def test_the_arena_host_serves_the_mods_lobby(tmp_path, monkeypatch):
     import types as pytypes
 
-    from mclab import arena_lobby_link, arena_lobby_match, paths
+    from mclab import arena_lobby_link, paths
 
-    log, links, played = [], [], []
+    log, links = [], []
     _fake_adapters(monkeypatch, log)
     monkeypatch.setattr(
         paths, "INSTANCE", pytypes.SimpleNamespace(name="arena"), raising=False
     )
 
     class Link:
-        def __init__(self, fleet, runtime, *, play):
-            self.fleet, self.runtime, self.play = fleet, runtime, play
+        def __init__(self, fleet, runtime):
+            self.fleet, self.runtime = fleet, runtime
             links.append(self)
 
         def start(self):
@@ -250,20 +250,12 @@ def test_the_arena_host_serves_the_mods_lobby(tmp_path, monkeypatch):
             log.append("link woken")
 
     monkeypatch.setattr(arena_lobby_link, "LobbyLink", Link)
-    monkeypatch.setattr(
-        arena_lobby_match,
-        "play",
-        lambda config, *, runtime: played.append((config, runtime))
-        or {"winner": "red"},
-    )
     stops = companion_host._start_adapters(
         FakeFleet("fleet"), {"companion_port": 8777}, "tok", tmp_path
     )
     (link,) = links
     assert (link.fleet, link.runtime) == ("fleet", tmp_path)
     assert "link started" in log
-    assert link.play({"map": "duel"}) == {"winner": "red"}
-    assert played == [({"map": "duel"}, tmp_path)]
     on_wanted, looked = next(e for e in log if e[0] == "ingress")[4:6]
     assert looked == "look for fleet"
     on_wanted()

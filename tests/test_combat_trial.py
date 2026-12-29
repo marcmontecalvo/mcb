@@ -5,6 +5,7 @@ import json
 import pytest
 
 from mclab import combat_trial as ct
+from mclab import paths
 
 M = "minecraft:"
 
@@ -1055,6 +1056,19 @@ def test_weapons_and_armor_take_their_own_material():
     }
     # bow, trident and shield have no material
     assert ct.kit("bow+trident+shield", tier="golden") == ct.kit("bow+trident+shield")
+
+
+def test_the_labs_kits_are_the_lobbys_loadouts():
+    """The mod makes its own (core.arena.lobby.Loadout); LoadoutTest reads this file."""
+    recorded = paths.ROOT / "mcb-core/golden/arena/loadouts.json"
+    for case in json.loads(recorded.read_text(encoding="utf-8"))["cases"]:
+        asked = {"tier": case["tier"], "armor": case["armor"]}
+        if "give" in case:
+            assert ct.kit(case["parts"], **asked) == case["give"], case["parts"]
+        else:
+            with pytest.raises(ValueError) as refusal:
+                ct.kit(case["parts"], **asked)
+            assert str(refusal.value) == case["refused"]
 
 
 def test_a_material_the_item_does_not_come_in_is_refused():

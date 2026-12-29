@@ -175,12 +175,17 @@ class HostRunner:
 
 
 KITS_FILE = "arena-kits.json"
+MATCHES_DIR = "matches"
 
 
-def kit_flags() -> list[str]:
-    """Where the arena mod keeps the kit library (ArenaKits.open): one file for every
-    instance, so the kits built in the dashboard are the ones every match resolves."""
-    return [f"-Dmcb.arena.kits={SHARED_RUNTIME / KITS_FILE}"]
+def arena_flags() -> list[str]:
+    """Where the arena mod keeps its files. The kit library (ArenaKits.open) is one file
+    for every instance, so the kits built in the dashboard are the ones every match
+    resolves; the lobby's match records (ArenaStage.folder) are the instance's own."""
+    return [
+        f"-Dmcb.arena.kits={SHARED_RUNTIME / KITS_FILE}",
+        f"-Dmcb.arena.matches={RUNTIME / MATCHES_DIR}",
+    ]
 
 
 def order_flags(settings: dict) -> list[str]:
@@ -221,7 +226,7 @@ def main() -> None:
                 f"-Dmclab.launch_id={state['launch_id']}",
                 f"-Dmclab.bridge_token={state['token']}",
                 f"-Dmclab.bridge_port={settings['bridge_port']}",
-                *kit_flags(),
+                *arena_flags(),
                 *order_flags(settings),
                 *lab_flags,
                 *instance_flag(INSTANCE.name),

@@ -1,7 +1,6 @@
 package com.vulpine.mcb.core.arena.lobby;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -15,8 +14,10 @@ import org.junit.jupiter.api.Test;
 
 class LobbyHostTest {
     private double now = 1000;
+    private final FakeStage stage = new FakeStage();
+    private int matches;
     private final LobbyHost host = new LobbyHost("L1", List.of(new LobbyMap("crossroads", List.of("red", "blue"), 4, 16)),
-        List.of("zombies"), new FakeShelf(new LinkedHashMap<>()), () -> now);
+        FakeStage.presets(), new FakeShelf(new LinkedHashMap<>()), stage, () -> "g" + ++matches, () -> now);
 
     private static JsonObject json(String text) { return JsonParser.parseString(text.replace('\'', '"')).getAsJsonObject(); }
 
@@ -109,29 +110,41 @@ class LobbyHostTest {
 
     /** Ann and Ben ready up and the countdown runs out. */
     private void start() {
-        host.lobby().act("Ann", json("{'action':'join','team':'red'}"), false);
-        host.lobby().act("Ben", json("{'action':'join','team':'blue'}"), false);
-        host.lobby().act("Ann", json("{'action':'ready'}"), false);
-        host.lobby().act("Ben", json("{'action':'ready'}"), false);
+        join();
         after(LobbyRounds.COUNTDOWN + 1);
         assertTrue(host.lobby().running());
     }
 
-    @Test void aMatchIsHandedOutUntilTakenAndEndsWithItsResults() {
-        report("{'bots':[]}");
+    private void join() {
+        host.lobby().act("Ann", json("{'action':'join','team':'red'}"), false);
+        host.lobby().act("Ben", json("{'action':'join','team':'blue'}"), false);
+        host.lobby().act("Ann", json("{'action':'ready'}"), false);
+        host.lobby().act("Ben", json("{'action':'ready'}"), false);
+    }
+
+    @Test void aMatchIsPlayedByTheServerWithoutAHostAndEndsWithItsResults() {
         start();
-        var match = report("{'lobby':'L1','bots':[]}").getAsJsonObject("match");
-        assertEquals("L1-1", match.get("id").getAsString());
-        assertEquals("crossroads", match.getAsJsonObject("config").get("map").getAsString());
-        assertTrue(report("{'lobby':'L1','bots':[]}").has("match"));
-        assertFalse(report("{'lobby':'L1','bots':[],'match':'L1-1'}").has("match"));
-        assertFalse(host.complete("L0-1", json("{'winner':'red'}")));
+        assertEquals("g1", stage.series.get("id").getAsString());
+        assertNull(host.waiting(), "the host has nothing to do with it");
+        after(LobbyHost.GONE + 1);
         assertTrue(host.lobby().running());
-        assertTrue(host.complete("L1-1", json("{'winner':'red','outcome':'won'}")));
+        stage.ends("{'outcome':'won','winner':'red'}");
+        after(1);
         assertEquals(LobbyState.Phase.RECAP, state().phase());
-        assertFalse(host.fail("L1-1", "late"));
-        report("{'lobby':'L1','bots':[]}");
+        assertEquals("red", host.lobby().snapshot().getAsJsonObject("last_recap").get("winner").getAsString());
+        after(1);
         assertEquals(LobbyState.Phase.RECAP, state().phase());
+    }
+
+    @Test void theNextMatchIsANewOne() {
+        start();
+        stage.ends("{'outcome':'won','winner':'red'}");
+        after(1);
+        stage.now = json("{'state':'running','rows':[]}");
+        for (var name : List.of("Ann", "Ben")) host.lobby().act(name, json("{'action':'rematch'}"), false);
+        after(LobbyRounds.COUNTDOWN + 1);
+        assertTrue(host.lobby().running());
+        assertEquals("g2", stage.series.get("id").getAsString());
     }
 
     private void failed(String why) {
@@ -139,38 +152,11 @@ class LobbyHostTest {
         assertEquals(why, host.lobby().snapshot().get("last_start_error").getAsString());
     }
 
-    @Test void aMatchThatCannotRunReopensTheLobby() {
-        report("{'bots':[]}");
-        start();
-        assertTrue(host.fail("L1-1", "no such map"));
-        failed("no such map");
-    }
-
-    @Test void aRestartedHostHasLostItsMatch() {
-        report("{'bots':[]}");
-        start();
-        report("{'lobby':'L1','bots':[],'match':'L1-1'}");
-        report("{'bots':[]}");
-        failed("the companion host lost the match");
-    }
-
-    @Test void aSilentHostEndsTheMatch() {
-        report("{'bots':[]}");
-        start();
-        report("{'lobby':'L1','bots':[],'match':'L1-1'}");
-        after(LobbyHost.GONE);
-        assertTrue(host.lobby().running());
-        after(1);
-        failed("the companion host stopped during the match");
-    }
-
-    @Test void aMatchNeedsAHost() {
-        host.lobby().act("Ann", json("{'action':'join','team':'red'}"), false);
-        host.lobby().act("Ben", json("{'action':'join','team':'blue'}"), false);
-        host.lobby().act("Ann", json("{'action':'ready'}"), false);
-        host.lobby().act("Ben", json("{'action':'ready'}"), false);
+    @Test void aMatchThatCannotRunReopensTheLobbyWithTheReason() {
+        stage.refuseStart = FakeStage.refused("arena_busy: crossroads");
+        join();
         after(LobbyRounds.COUNTDOWN + 1);
-        failed("the companion host isn't running");
+        failed("arena_busy: crossroads");
     }
 
     @Test void aReportThatMakesNoSenseIsRefused() {

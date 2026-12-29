@@ -1,5 +1,5 @@
-"""Arena matches, measured (scripts/arena-hunt.py, a lobby match): one series of the
-same match, played by the mod.
+"""Arena matches, measured (scripts/arena-hunt.py): one series of the same match, played
+by the mod.
 
 The mod's series driver (``core.arena.series``, the ``arena_series`` op) waits for the
 players, dresses everyone, starts each match, sends the bots ``attack {arena}``,

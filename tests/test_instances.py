@@ -895,16 +895,20 @@ def test_a_play_supervisor_runs_the_host_not_the_companion_service(
     assert not any(a.startswith("-Dmclab.lab_port") for a in command)
     assert not any(a.startswith("-Dmclab.origin") for a in command)
     assert "-Dmclab.instance=play" in command
-    assert supervisor.kit_flags()[0] in command  # the arena mod's kit library
+    assert set(supervisor.arena_flags()) <= set(command)  # the arena mod's files
     assert ("tick", True) in events
     assert events[-1] == ("stop",)
     assert ("service",) not in events
 
 
-def test_every_instance_shares_one_kit_library_file():
-    (flag,) = supervisor.kit_flags()
-    assert flag == f"-Dmcb.arena.kits={paths.RUNTIME / 'arena-kits.json'}"
-    assert supervisor.KITS_FILE == "arena-kits.json"
+def test_every_instance_shares_one_kit_library_and_keeps_its_own_match_records(
+    monkeypatch, tmp_path
+):
+    monkeypatch.setattr(supervisor, "RUNTIME", tmp_path / "arena-x")
+    assert supervisor.arena_flags() == [
+        f"-Dmcb.arena.kits={paths.RUNTIME / 'arena-kits.json'}",
+        f"-Dmcb.arena.matches={tmp_path / 'arena-x' / 'matches'}",
+    ]
 
 
 def test_the_lab_supervisor_is_unchanged(monkeypatch, tmp_path):

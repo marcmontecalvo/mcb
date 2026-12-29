@@ -200,7 +200,8 @@ Live check: two clients make a game on crossroads with the dashboard closed, rea
   (`golden/arena/lobby_rules.json.gz`, `LobbyRulesGoldenTest`).
 - The wave presets (`arenas/waves`) ship in the mod like the starter kits.
 - The match itself was still run by `arena_hunt.py`, called by `arena_lobby_match.play` in the companion host, until
-  slice 6.
+  slice 6. The companion host went on asking for the series until December 28 (protocol 16), when the mod took that over
+  and `complete`, `fail` and `arena_lobby_match.py` went.
 
 Known from slice 4: the results' "Length" is Python's wall clock around the match (20s for a match of 0:17), so the
 recap takes the match's own `duration_ticks`; the lobby must keep following its bots while it waits (a bot that comes
@@ -224,8 +225,8 @@ As built:
   [ARENA_RUNTIME.md](../ARENA_RUNTIME.md#series). Rows and notes are read by number from `status`, so a slow or
   restarted reader loses nothing while the server is up.
 - `core.arena.series` replays recorded Python rows and summaries (`golden/arena/series_rows.json.gz`, `SeriesGoldenTest`).
-- Every start is a series: the dashboard, `scripts/arena-hunt.py`, `mcplay arena start` and lobby matches
-  (`mclab.arena_series`, 350 lines for 1,240).
+- Every start is a series: the dashboard, `scripts/arena-hunt.py` and `mcplay arena start` (`mclab.arena_series`, 350
+  lines for 1,240), and lobby matches (in the mod since December 28).
 - The companion host takes up attack jobs the mod started itself, and its team captain follows the match by asking
   the mod (`arena_match_follower.py`) in place of `POST /teams/match-snapshot`.
 - The length is the match's own ticks, as slice 4 asked.

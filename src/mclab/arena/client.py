@@ -67,10 +67,12 @@ OPS = (
 # draws the lobby's menus, signs, floating board and sidebar from the state, and keeps
 # the hosts' settings drafts; arena_board is gone.
 # 14: arena_lobby replaces arena_lobby_view: the lobby's state, rules and countdown run
-# in the mod; the companion host reports its bots and takes orders and the match to run.
+# in the mod; the companion host reports its bots and takes orders.
 # 15: arena_series (start, status, stop): the mod plays a series of matches with its
 # bots and measures it; arena_lobby's fleet answer tells the match being hunted.
-PROTOCOL = 15
+# 16: the mod runs the lobby's matches too: arena_lobby loses complete, fail and the
+# fleet report's match.
+PROTOCOL = 16
 RESPAWN_MODES = ("elimination", "player", "team")
 MAX_RESPAWNS = 99
 UPDATE_MOD = "stop the arena server, run `mcarena mod-install`, then start it again"
@@ -612,8 +614,8 @@ class ArenaClient:
     # -- the lobby
     def lobby(self, do: str, **fields) -> dict:
         """The lobby (``core.arena.lobby.LobbyCalls``): ``do`` is ``state``, ``act``
-        (one player's action), or the companion host's ``fleet``, ``complete`` and
-        ``fail`` (``mclab.arena_lobby_link``)."""
+        (one player's action), or the companion host's ``fleet``
+        (``mclab.arena_lobby_link``)."""
         return self.call("arena_lobby", do=do, **fields)
 
     # -- the world and its players

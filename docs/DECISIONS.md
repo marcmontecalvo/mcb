@@ -1776,9 +1776,21 @@ From Fixes #10–#25 across live 2-bot and 3-bot `house-large` qualification ([I
 - **The captain asks for the match itself** on an event, on the arena and play servers alike. Before, the script pushed
   snapshots over HTTP (`/teams/match-snapshot`, removed), so a match nobody scripted had no captain.
 - **What stays in Python.** Which names are bots and starting the missing ones (the fleet lives there), weapons written as
-  combat trials, the results file, and the LLM captain.
+  combat trials, and the results file of a scripted series. (The lobby's own match needs none of it: next entry.)
 - **Rejected.** Keeping `mcplay arena start` as a bare `arena_start` (a second way to start, without the ready wait and with
   bots standing idle); a series stored on disk (a restarted server has no match to go on with).
+
+## The mod starts and plays the lobby's match (December 28)
+
+- **Why.** The mod played the match, but the companion host had to ask for it: a game between two people needed a Python
+  process that did nothing in it, and a host that died ended the match in the lobby while it went on in the arena.
+- **Decision.** `LobbyMatch` takes the settings from the countdown to the results: it builds the arena if needed, starts a
+  series of one match through the same `arena_series` desk as every other caller, and writes the record.
+- **The lobby's loadouts are Java's (`Loadout`), the lab's trial kits stay Python's** (`combat_trial.kit`), since the trials
+  are a lab tool. One recorded file (`golden/arena/loadouts.json`) holds both to the same items. The mob ladder's `E` and
+  `I` kits are not loadouts: no lobby menu offers them.
+- **Rejected.** A second way to start a match, past the series desk (two sets of rules for waiting, kits and ends); keeping
+  the Python path as a fallback.
 
 ## Protected cells in a build's site (December 3, changed December 23)
 

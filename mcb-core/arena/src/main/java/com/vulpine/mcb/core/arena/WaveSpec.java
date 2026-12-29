@@ -74,6 +74,17 @@ public record WaveSpec(Map<String, Integer> mobs, int delayTicks, Integer mobCap
         return new WaveSpec(mobs, delay, cap);
     }
 
+    /** The wave as {@link #parse} reads it. */
+    public JsonObject json() {
+        var out = new JsonObject();
+        var named = new JsonObject();
+        mobs.forEach(named::addProperty);
+        out.add("mobs", named);
+        out.addProperty("delay_ticks", delayTicks);
+        if (mobCap != null) out.addProperty("mob_cap", mobCap);
+        return out;
+    }
+
     private static int whole(JsonElement value, String where, int least, int most) {
         if (value.isJsonPrimitive() && value.getAsJsonPrimitive().isNumber()) {
             double number = value.getAsDouble();

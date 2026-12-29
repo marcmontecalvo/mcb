@@ -1281,16 +1281,16 @@ are the mod's. The bots waited 8 s between matches, as people readying up do: th
 
 - **What it does.** Seats, host, settings, ready check, countdown and results are kept and decided by the arena mod. A
   click, a sign or `/mcb lobby` is answered in the same tick; the dashboard can be closed. The companion host is needed only
-  for what it runs: bots and the match itself.
+  for its bots (the match moved into the mod on December 28, see the last section).
 - **Where.** `core.arena.lobby.Lobby` and its parts, `LobbyHost` (the exchange with the companion host), `LobbyCalls` (the
   op `arena_lobby`, protocol 14); mcb-body `ArenaLobby`. Python: `arena_lobby_link.py` (reports bots, carries out
-  orders), `arena_lobby_match.py` (runs one match), `arena_lobby_api.py` (the dashboard's proxy). The exchange is in
+  orders), `arena_lobby_api.py` (the dashboard's proxy). The exchange is in
   [ARENA_RUNTIME.md](ARENA_RUNTIME.md#the-lobby).
 - **Deleted.** `arena_lobby.py` (3,107 lines), `arena_lobby_view.py`, `arena_kit_directory.py`, their tests, the op
   `arena_lobby_view`, and the ingress's lobby wiring.
 - **Tests.** `LobbyRulesGoldenTest` replays 4,517 recorded steps of the Python lobby and compares the state and the
   answer after each; `LobbyHostTest`, `LobbyCallsTest`, `LobbyAnswerTest`, `BotNamesTest`; `test_arena_lobby_link`,
-  `test_arena_lobby_match`, `test_arena_lobby_api`. Parity row 68.
+  `test_arena_lobby_api`. Parity row 68.
 - **Checked live (December 20) with two real clients** on the offline copy of the arena server, no dashboard running: menus,
   signs and ready answered at once; a duel to the death, results, Play Again; two bots added from the menu; a 2v2 with
   them. The companion host was killed in the lobby: seats and ready were kept, the menu said which bot it waited for, and
@@ -2051,3 +2051,18 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   model from both, the control API, a zombie fought off in the middle of a job, a companion host killed while a build ran, and that build going
   on after the server was stopped and started. Then a two against two arena match, with a team call and a tactic given meanwhile.
 - **Found live.** A host that had just been restarted did not know the build under way and ended it when the server stopped. It asks now.
+
+## The mod starts the lobby's match (December 28)
+
+- **What it does.** From the countdown to the results screen a lobby match needs no Python: the mod builds the arena if it does not
+  stand yet, plays a series of one match and writes the record to the instance's `matches` folder. The companion host is asked for bots
+  only, and the dashboard's Start is the same action as the one in the game. How: [ARENA_RUNTIME.md](ARENA_RUNTIME.md#the-lobby).
+- **Where.** `core.arena.lobby`: `LobbyMatch`, `LobbySeries`, `Loadout`, `MatchStage`; mcb-body `ArenaStage`. Protocol 16.
+- **Deleted.** `arena_lobby_match.py`, its tests, the match half of `arena_lobby_link.py`, and `arena_lobby`'s `complete` and `fail`.
+- **Tests.** `LobbyMatchTest`, `LoadoutTest`, `LobbyHostTest`, `LobbyCallsTest`, `ArenaStageTest`; `test_arena_lobby_link`,
+  `test_the_labs_kits_are_the_lobbys_loadouts`. Parity row 220.
+- **Live (December 28),** on an own arena server, started from its dashboard: a duel of two bots on `crossroads` and mob waves on `vault`,
+  both arenas built for the match; a match with a library kit whose companion host was killed after 4 s and which still ended with its results;
+  and a match with nobody but players in the lobby's seats (two idle bodies stood in for them), started with the host down.
+- **Not shown.** No person has played one yet. A host that comes back in the middle of a match takes its bots up anew, which takes them
+  out of that match, as before.
