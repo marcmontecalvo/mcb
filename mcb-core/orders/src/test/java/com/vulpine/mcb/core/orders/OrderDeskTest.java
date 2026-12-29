@@ -75,6 +75,7 @@ class OrderDeskTest {
         assertTrue(Json.yes(world.started.getLast(), "boss"));
         ok(Actor.API, "attack", "{'mob':'wither','boss':false}");
         assertFalse(world.started.getLast().has("boss"));
+        assertEquals("boss must be true or false", no(Actor.API, "attack", "{'mob':'wither','boss':'yes'}"));
         assertTrue(no(OWNER, "attack", "{'mob':'wither','boss':true}").contains("'boss'"));
         assertTrue(no(new Actor("mcp", null, null, null), "attack", "{'mob':'wither','boss':true}").contains("'boss'"));
     }

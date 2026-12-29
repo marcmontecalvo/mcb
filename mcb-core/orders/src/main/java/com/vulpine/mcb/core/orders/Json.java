@@ -29,9 +29,9 @@ final class Json {
 
     static boolean yes(JsonObject from, String key) { return isTrue(from.get(key)); }
 
-    static boolean isTrue(JsonElement value) {
-        return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean() && value.getAsBoolean();
-    }
+    static boolean isTrue(JsonElement value) { return isBoolean(value) && value.getAsBoolean(); }
+
+    static boolean isBoolean(JsonElement value) { return value != null && value.isJsonPrimitive() && value.getAsJsonPrimitive().isBoolean(); }
 
     static JsonObject object(JsonObject from, String key) { return from.get(key) instanceof JsonObject value ? value : new JsonObject(); }
 

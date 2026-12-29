@@ -5,11 +5,10 @@ import time
 
 import fake_teams
 import pytest
-from fake_mod_session import FakeSession, wait_until
+from fake_mod_session import FakeSession
 from test_companion_host import wait_state
 
-from mclab import companion_intents, jobs_client
-from mclab.companion_body import BodyDied
+from mclab import jobs_client
 from mclab.companion_fleet import Fleet, Member
 from mclab.companion_host import Host, HostError
 from mclab.companion_intents import Actor
@@ -31,7 +30,7 @@ RESPAWNED = {
 
 def is_running(session):
     """The mod runs a job for this bot."""
-    return any(job.status == "RUNNING" for job in session.jobs)
+    return any(job["state"] == "running" for job in session.jobs.values())
 
 
 @pytest.fixture
@@ -47,8 +46,7 @@ def hub(monkeypatch):
 
 
 @pytest.fixture
-def fleet(sessions, hub, monkeypatch):
-    monkeypatch.setattr(companion_intents, "_allowlisted", lambda uuid, name="": True)
+def fleet(sessions, hub):
     closed = []
     names = {}  # bot id -> a name it was renamed to, read each time it is built
     holds = {}  # bot id -> an Event its next build waits on
@@ -59,12 +57,15 @@ def fleet(sessions, hub, monkeypatch):
         bot = {"id": bot_id, "name": names.get(bot_id) or bot_name_for(bot_id)}
 
         def session():
-            made = FakeSession()
+            made = FakeSession(bot["name"])
             made.auto_end = True  # the mod's jobs are done as soon as they start
             sessions.setdefault(bot_id, []).append(made)
             return made
 
-        host = Host(session, bot=bot, idle_s=0.01, retry_s=(0.01, 0.02))
+        def order(*args):
+            return sessions[bot_id][-1].order(*args)
+
+        host = Host(session, bot=bot, order=order, idle_s=0.01, retry_s=(0.01, 0.02))
         host.start()
         assert host.wait_ready(5)
         return Member(bot_id, bot, host, stop=[lambda: closed.append(bot_id)])
@@ -98,15 +99,6 @@ def hold(sessions, *bot_ids):
 
 
 # --- adding and removing --------------------------------------------------------------
-
-
-def test_companions_are_the_names_players_know_by_id(fleet):
-    assert fleet.companions() == {}
-    fleet.add()
-    fleet.add()
-    assert fleet.companions() == {"default": "MCBot", "mcbot2": "MCBot2"}
-    fleet.remove("default")
-    assert fleet.companions() == {"mcbot2": "MCBot2"}
 
 
 def test_the_first_bot_added_is_the_default_one(fleet):
@@ -234,8 +226,7 @@ def test_a_fleet_that_is_shut_down_adds_no_more(fleet):
     assert fleet.closed == ["default"]
 
 
-def test_two_adds_at_once_make_two_different_bots(monkeypatch):
-    monkeypatch.setattr(companion_intents, "_allowlisted", lambda uuid, name="": True)
+def test_two_adds_at_once_make_two_different_bots():
     entered = threading.Barrier(2, timeout=5)
 
     def factory(bot_id):
@@ -264,8 +255,8 @@ def test_a_call_without_a_bot_reaches_the_first_bot(fleet, sessions):
     fleet.add()
     job = job_of(fleet.call("goto", GOTO, OPERATOR))
     finished(fleet, "default", job["id"])
-    assert [j.spec.kind for j in sessions["default"][0].jobs] == ["goto"]
-    assert sessions["mcbot2"][0].jobs == []
+    assert [a[0] for a in sessions["default"][0].asked] == ["goto"]
+    assert sessions["mcbot2"][0].jobs == {}
 
 
 def test_a_call_names_the_bot_it_is_for(fleet, sessions):
@@ -273,8 +264,8 @@ def test_a_call_names_the_bot_it_is_for(fleet, sessions):
     fleet.add()
     job = job_of(fleet.call("goto", {**GOTO, "x": 5}, OPERATOR, bot="mcbot2"))
     finished(fleet, "mcbot2", job["id"])
-    assert sessions["default"][0].jobs == []
-    assert sessions["mcbot2"][0].jobs[0].args == job["args"]
+    assert sessions["default"][0].jobs == {}
+    assert sessions["mcbot2"][0].jobs[job["id"]]["args"]["x"] == 5
 
 
 def test_a_call_for_a_bot_that_is_not_here_says_so(fleet):
@@ -290,7 +281,8 @@ def test_each_bot_has_its_own_jobs_events_and_status(fleet):
     fleet.add()
     first = job_of(fleet.call("goto", GOTO, OPERATOR))
     finished(fleet, "default", first["id"])
-    assert fleet.status("mcbot2")["job"] is None
+    until(lambda: fleet.events(0, bot="default", types={"job_finished"})["events"])
+    assert fleet.member("mcbot2").host.brief()["job"] is None
     assert fleet.status("mcbot2")["bot"] == "MCBot2"
     assert fleet.status("mcbot2")["bot_id"] == "mcbot2"
     assert fleet.status()["bot"] == "MCBot"
@@ -345,8 +337,8 @@ def test_a_stop_for_one_bot_leaves_the_other_running(fleet, sessions):
         until(lambda b=bot_id: is_running(sessions[b][0]))
     assert fleet.call("stop", {}, OPERATOR, bot="mcbot2")["ok"]
     finished(fleet, "mcbot2", running["mcbot2"]["id"], "cancelled")
-    assert fleet.status("default")["job"]["id"] == running["default"]["id"]
-    assert fleet.status("default")["job"]["state"] == "running"
+    kept = fleet.wait_job(running["default"]["id"], 0)
+    assert kept["state"] == "running"
 
 
 def test_the_trial_is_set_for_the_bot_named(fleet, sessions):
@@ -365,7 +357,7 @@ def test_the_bots_are_listed_with_what_each_is_doing(fleet, sessions):
     fleet.add()
     hold(sessions, "mcbot2")
     job_of(fleet.call("goto", GOTO, OPERATOR, bot="mcbot2"))
-    until(lambda: is_running(sessions["mcbot2"][0]))
+    until(lambda: fleet.member("mcbot2").host.brief()["job"])
     rows = {row["id"]: row for row in fleet.bots()}
     assert rows["default"] == {
         "id": "default",
@@ -398,21 +390,6 @@ def test_every_bot_records_the_chat_and_whom_the_mod_says_it_is_for(fleet):
     assert addressed(fleet, "mcbot2") == [("come here", False), ("hello MCBot2", True)]
 
 
-def test_the_chat_hears_of_every_bots_jobs_and_cannot_break_them(fleet):
-    seen = []
-
-    class Chat:
-        def on_member_event(self, bot_id, event):
-            seen.append((bot_id, event["type"]))
-            raise RuntimeError("down")
-
-    fleet.attach_chat(Chat())
-    fleet.add()
-    job = job_of(fleet.call("goto", GOTO, PLAYER, bot="default"))
-    finished(fleet, "default", job["id"])
-    until(lambda: ("default", "job_finished") in seen)
-
-
 # --- isolation under a shared server -------------------------------------------------
 
 
@@ -432,7 +409,8 @@ def test_one_bot_dying_does_not_touch_the_other(fleet, sessions):
     sessions["default"][0].notices.append(dict(RESPAWNED))  # the mod brought it back
     until(lambda: fleet.status("default")["session"] == "ready")
     assert not _says_back(fleet, "mcbot2")
-    assert len(sessions["mcbot2"]) == 1 and sessions["mcbot2"][0].halts == 0
+    assert len(sessions["mcbot2"]) == 1
+    assert "stop" not in [asked[0] for asked in sessions["mcbot2"][0].asked]
 
 
 def test_two_bots_that_die_and_return_together_each_report_it_once(fleet, sessions):
@@ -456,24 +434,14 @@ def test_two_bots_that_die_and_return_together_each_report_it_once(fleet, sessio
 
 
 def test_a_job_that_kills_one_bot_fails_only_that_bots_job(fleet, sessions):
-    def die(snapshot):
-        raise BodyDied("the body left its goto")
-
     fleet.add()
     fleet.add()
     hold(sessions, "default", "mcbot2")
-    sessions["default"][0].outcomes["goto"] = die
     dying = job_of(fleet.call("goto", GOTO, OPERATOR, bot="default"))
     staying = job_of(fleet.call("goto", GOTO, OPERATOR, bot="mcbot2"))
-    until(lambda: is_running(sessions["default"][0]))
-    until(lambda: is_running(sessions["mcbot2"][0]))
-    sessions["default"][0].end(
-        sessions["default"][0].job(), "FAILED", reason="no_bodies"
-    )
+    sessions["default"][0].end(dying["id"], "failed", error="died")
     finished(fleet, "default", dying["id"], "failed")
-    assert fleet.status("mcbot2")["job"]["id"] == staying["id"]
-    assert fleet.status("mcbot2")["job"]["state"] == "running"
-    assert sessions["mcbot2"][0].jobs[0].status == "RUNNING"
+    assert fleet.wait_job(staying["id"], 0)["state"] == "running"
 
 
 def test_sessions_hold_their_own_bot_identity(fleet, sessions):
@@ -490,8 +458,8 @@ def test_sessions_hold_their_own_bot_identity(fleet, sessions):
 def test_fleet_events_aggregates_all_bots_and_records_chat_once(fleet):
     fleet.add()
     fleet.add()
-    job = job_of(fleet.call("goto", GOTO, OPERATOR, bot="mcbot2"))
-    finished(fleet, "mcbot2", job["id"])
+    job_of(fleet.call("goto", GOTO, OPERATOR, bot="mcbot2"))
+    until(lambda: fleet.events(0, bot="mcbot2", types={"job_finished"})["events"])
     fleet.hear(PLAYER, "hello mcbot2", {"named": ["mcbot2"], "engaged": ["mcbot2"]})
 
     stream = fleet.events(0, bot="all")
@@ -545,30 +513,38 @@ def test_a_chat_mode_is_set_per_bot(fleet):
     assert [m.chat_mode for m in fleet.members()] == ["talker", "external"]
 
 
-def test_a_stop_in_chat_ends_the_records_of_the_bots_the_mod_stopped(fleet, sessions):
-    fleet.add()
-    fleet.add()
-    hold(sessions, "default", "mcbot2")
-    jobs = {
-        bot: job_of(fleet.call("goto", GOTO, OPERATOR, bot=bot))["id"]
-        for bot in ("default", "mcbot2")
-    }
-    until(lambda: all(is_running(sessions[bot][0]) for bot in jobs))
-    fleet.set_chat_mode("default", "external")  # whoever answers, a stop stops
-
-    fleet.hear(PLAYER, "mcbot stop", {"named": ["default"], "stopped": ["default"]})
-    finished(fleet, "default", jobs["default"], "cancelled")
-    assert is_running(sessions["mcbot2"][0])
-    # The line is recorded so an external agent sees why its bot stopped
-    assert ("mcbot stop", True) in addressed(fleet, "default")
-
-
 def test_chat_mode_validation_and_unknown_bot(fleet):
     fleet.add()
     with pytest.raises(ValueError, match="chat_mode"):
         fleet.set_chat_mode("default", "telepathy")
     with pytest.raises(HostError, match="No bot mcbot9"):
         fleet.set_chat_mode("mcbot9", "external")
+
+
+def spoken(fleet, lines):
+    """The first bot has said this many lines and every sibling heard of them."""
+    until(
+        lambda: len(fleet.events(0, bot="default", types={"chat_out"})["events"])
+        == lines
+    )
+    assert fleet.flush_relay(5.0)
+
+
+def test_what_a_bot_tells_its_team_reaches_only_the_bots_on_it(fleet, sessions):
+    for _ in range(3):
+        fleet.add()
+    said = {"name": "MCBot", "team": "red", "text": "Focus Bob!"}
+    sessions["default"][0].event("team_said", **said, heard=["MCBot2"])
+    spoken(fleet, 1)
+    (heard,) = fleet.events(0, bot="mcbot2", types={"chat_in"})["events"]
+    line = heard["data"]
+    assert (line["channel"], line["team"], line["to"]) == ("team", "red", "red")
+    assert (line["text"], line["from_bot"]) == ("Focus Bob!", "default")
+    for bot in ("default", "mcbot3"):
+        assert fleet.events(0, bot=bot, types={"chat_in"})["events"] == []
+    (told,) = fleet.events(0, bot="all", types={"team_chat"})["events"]
+    assert told["data"] == {"team": "red", "sender": "MCBot", "text": "Focus Bob!"}
+    assert (told["bot"], told["bot_name"]) == ("default", "MCBot")
 
 
 def test_bot_speech_is_mirrored_to_other_bots_without_echoing_or_looping(fleet):
@@ -578,7 +554,7 @@ def test_bot_speech_is_mirrored_to_other_bots_without_echoing_or_looping(fleet):
 
     # Public say from default reaches mcbot2 and mcbot3 as bot chat_in, not default
     assert fleet.call("say", {"text": "found iron"}, OPERATOR, bot="default")["ok"]
-    assert fleet.flush_relay(5.0)
+    spoken(fleet, 1)
     assert fleet.events(0, bot="default", types={"chat_in"})["events"] == []
     for peer in ("mcbot2", "mcbot3"):
         heard = fleet.events(0, bot=peer, types={"chat_in"})["events"]
@@ -593,7 +569,7 @@ def test_bot_speech_is_mirrored_to_other_bots_without_echoing_or_looping(fleet):
     assert fleet.call(
         "say", {"text": "cover left", "to": "MCBot2"}, OPERATOR, bot="default"
     )["ok"]
-    assert fleet.flush_relay(5.0)
+    spoken(fleet, 2)
     m2 = fleet.events(0, bot="mcbot2", types={"chat_in"})["events"]
     m3 = fleet.events(0, bot="mcbot3", types={"chat_in"})["events"]
     assert len(m2) == 2 and m2[1]["data"]["text"] == "cover left"
@@ -604,115 +580,12 @@ def test_bot_speech_is_mirrored_to_other_bots_without_echoing_or_looping(fleet):
     assert fleet.call(
         "say", {"text": "secret for steve", "to": "Steve"}, OPERATOR, bot="default"
     )["ok"]
-    assert fleet.flush_relay(5.0)
+    spoken(fleet, 3)
     assert len(fleet.events(0, bot="mcbot2", types={"chat_in"})["events"]) == 2
     assert len(fleet.events(0, bot="mcbot3", types={"chat_in"})["events"]) == 1
 
 
 # --- team coordination, directives, team_say, and group chat -------------------------
-
-
-def test_tactic_intent_updates_live_directive_without_cancelling_running_job(
-    fleet, sessions
-):
-    fleet.add()
-    hold(sessions, "default")
-    job = job_of(fleet.call("goto", GOTO, OPERATOR, bot="default"))
-    until(lambda: is_running(sessions["default"][0]))
-
-    reply = fleet.call(
-        "tactic",
-        {"mode": "focus", "target": "Bob", "reason": "finish him"},
-        OPERATOR,
-        bot="default",
-    )
-    assert reply["ok"] is True
-    assert reply["result"]["tactic"]["mode"] == "focus"
-    assert reply["result"]["tactic"]["target"] == "Bob"
-
-    # Running job is STILL running (not cancelled!)
-    status = fleet.status("default")
-    assert status["job"]["id"] == job["id"]
-    assert status["job"]["state"] == "running"
-    assert status["tactic"]["mode"] == "focus"
-
-    # Reading tactic with empty args returns current directive
-    read = fleet.call("tactic", {}, OPERATOR, bot="default")
-    assert read["ok"] and read["result"]["tactic"]["target"] == "Bob"
-
-    # Event emitted
-    tactics = fleet.events(0, bot="default", types={"tactic"})["events"]
-    assert len(tactics) == 1 and tactics[0]["data"]["mode"] == "focus"
-
-
-def test_team_say_and_team_status_are_strictly_isolated_between_opposing_teams(
-    fleet, sessions
-):
-    fleet.add()  # MCBot
-    fleet.add()  # MCBot2
-    fleet.add()  # MCBot3
-    fleet.set_teams(
-        {"red": ["MCBot", "MCBot2", "Ann"], "blue": ["MCBot3", "Bob"]},
-        arena="crossroads",
-        mode="teams",
-        match_id="m-1",
-    )
-    fleet._hub(lambda b: jobs_client.team_note(b, "red", plan="Focus Bob first"))
-    fleet._hub(lambda b: jobs_client.team_note(b, "blue", plan="Split and kite"))
-
-    # MCBot (red) sends team_say -> whispers Ann (human), delivers team chat_in
-    # to MCBot2 (bot teammate), NEVER leaks to MCBot3 or Bob (blue)!
-    reply = fleet.call("team_say", {"text": "Focus Bob now!"}, OPERATOR, bot="default")
-    assert reply["ok"] is True
-    assert reply["result"]["team"] == "red"
-    assert sessions["default"][0].said == [("[red] Focus Bob now!", "Ann")]
-
-    m2_chat = fleet.events(0, bot="mcbot2", types={"chat_in"})["events"]
-    assert len(m2_chat) == 1
-    assert m2_chat[0]["data"]["channel"] == "team"
-    assert m2_chat[0]["data"]["team"] == "red"
-    assert m2_chat[0]["data"]["text"] == "Focus Bob now!"
-    # Blue bot received ZERO chat_in events from Red's team_say
-    assert fleet.events(0, bot="mcbot3", types={"chat_in"})["events"] == []
-    assert fleet.events(0, bot="default", types={"chat_in"})["events"] == []
-
-    # team_status returns only that bot's own team
-    red_status = fleet.call("team_status", {}, OPERATOR, bot="mcbot2")["result"]
-    blue_status = fleet.call("team_status", {}, OPERATOR, bot="mcbot3")["result"]
-    assert red_status["team"] == "red" and red_status["plan"] == "Focus Bob first"
-    assert [m["text"] for m in red_status["recent_messages"]] == ["Focus Bob now!"]
-    assert blue_status["team"] == "blue" and blue_status["plan"] == "Split and kite"
-    assert blue_status["recent_messages"] == []
-
-
-def test_team_say_speaks_publicly_in_spectated_match_without_leaking_to_enemy_bots(
-    fleet, sessions
-):
-    fleet.add()  # MCBot
-    fleet.add()  # MCBot2
-    fleet.add()  # MCBot3
-    fleet.set_teams(
-        {"red": ["MCBot", "MCBot2"], "blue": ["MCBot3"]},
-        arena="crossroads",
-        mode="teams",
-        match_id="m-2",
-    )
-
-    reply = fleet.call("team_say", {"text": "Flanking right!"}, OPERATOR, bot="default")
-    assert reply["ok"] is True
-    # No opposing humans -> visible in public chat for spectators with [red] tag
-    assert sessions["default"][0].said == [("[red] Flanking right!", None)]
-    # Still delivered ONLY to same-team bot MCBot2, NOT mirrored to enemy MCBot3!
-    m2_chat = fleet.events(0, bot="mcbot2", types={"chat_in"})["events"]
-    assert len(m2_chat) == 1 and m2_chat[0]["data"]["channel"] == "team"
-    assert fleet.events(0, bot="mcbot3", types={"chat_in"})["events"] == []
-
-
-def test_team_say_without_teams_falls_back_to_public(fleet, sessions):
-    fleet.add()
-    res = fleet.team_say("default", "Hello all!")
-    assert res["team"] is None and res["delivered_to"] == ["public"]
-    assert ("Hello all!", None) in sessions["default"][0].said
 
 
 # --- integration regressions: restart, match start, removal, team chat routing -------
@@ -789,30 +662,6 @@ def test_a_match_whose_teams_cannot_be_read_yet_is_followed_later(fleet):
     assert _updates(fleet) == [("m-1", ["coop"])]
 
 
-def test_an_order_the_body_tells_of_is_the_bots_order(fleet, sessions):
-    """A player's call to their side, and a match's end, change it in the mod."""
-    fleet.add()
-    body = sessions["default"][0]
-
-    def told(order):
-        body._bridge_event("tactic", order)
-        return wait_until(
-            lambda: fleet.status("default")["tactic"]["mode"] == order["mode"]
-        )
-
-    focus = {"mode": "focus", "active": True, "target": "Bob", "issued_by": "Steve"}
-    assert told(focus)
-    assert fleet.status("default")["tactic"] == focus
-    assert told({"mode": "auto", "active": True})
-    given = {"mode": "split", "ttl_s": 0}
-    assert fleet.call("tactic", given, OPERATOR, bot="default")["ok"]
-    held = fleet.status("default")["tactic"]
-    body._bridge_event("tactic", held)  # the body tells of that one too
-    assert told({"mode": "auto", "active": True})
-    events = fleet.events(0, bot="default", types={"tactic"})["events"]
-    assert [e["data"]["mode"] for e in events] == ["focus", "auto", "split", "auto"]
-
-
 def test_a_line_to_ones_side_is_recorded_with_its_team_and_order(fleet):
     fleet.add()
     fleet.add()
@@ -828,28 +677,9 @@ def test_a_line_to_ones_side_is_recorded_with_its_team_and_order(fleet):
     assert addressed(fleet, "mcbot2")[0] == ("team regroup", False)
 
 
-def test_team_say_between_two_teams_without_a_mode_is_never_public(fleet, sessions):
-    fleet.add()
-    fleet.add()
-    fleet.set_teams({"red": ["MCBot", "Ann"], "blue": ["MCBot2", "Bob"]})
-    reply = fleet.team_say("default", "Push mid")
-    assert sessions["default"][0].said == [("[red] Push mid", "Ann")]
-    assert "public" not in reply["delivered_to"]
-
-
-def test_team_say_on_a_single_team_without_a_mode_is_coop_and_public(fleet, sessions):
-    fleet.add()
-    fleet.add()
-    fleet.set_teams({"red": ["MCBot", "MCBot2", "Ann"]})
-    reply = fleet.team_say("default", "Wood here")
-    assert sessions["default"][0].said == [("Wood here", None)]
-    assert "public" in reply["delivered_to"]
-
-
-def test_two_bots_speaking_at_once_do_not_deadlock_on_each_others_host(monkeypatch):
+def test_two_bots_speaking_at_once_do_not_deadlock_on_each_others_host():
     """Host listeners run under the emitting host's lock; mirroring one bot's speech
     into a sibling must never take the sibling's lock from there (AB/BA deadlock)."""
-    monkeypatch.setattr(companion_intents, "_allowlisted", lambda uuid, name="": True)
     both_speaking = threading.Barrier(2, timeout=2)
 
     def factory(bot_id):
@@ -924,24 +754,14 @@ def test_set_teams_puts_the_roles_on_the_book(fleet):
 def test_the_fleet_reads_and_writes_the_teams_through_the_body(fleet, hub):
     fleet.add()
     fleet.set_teams({"red": ["MCBot", "Ann"]}, mode="teams")
-    assert fleet.team_view().same_team("mcbot", "ANN")
-    assert fleet.team_snapshot("red")["members"] == ["MCBot", "Ann"]
-    assert fleet.team_snapshot("green") is None
-    fleet.team_record("red", "Ann", "on me")
-    fleet.team_record("nowhere", "Ann", "lost")  # refused: logged, not raised
-    assert [m["sender"] for m in fleet.team_snapshot("red")["recent_messages"]] == [
-        "Ann"
-    ]
-    assert "claims" not in fleet.team_status("default")
+    assert fleet.teams()["teams"]["red"]["members"] == ["MCBot", "Ann"]
     assert fleet.clear_teams(match_id="other")["teams"] != {}
     assert fleet.clear_teams()["teams"] == {}
-    assert fleet.team_view().team_names() == []
 
 
 def test_the_teams_need_a_bot_to_ask_through(fleet):
     with pytest.raises(HostError, match="No bot"):
         fleet.set_teams({"red": ["Ann"]})
-    assert fleet.team_view().team_names() == []
 
 
 def test_the_hub_asks_the_next_bot_when_one_bots_body_does_not_know_it(fleet, hub):

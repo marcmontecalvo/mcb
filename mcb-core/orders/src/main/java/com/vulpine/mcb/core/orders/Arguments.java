@@ -1,9 +1,7 @@
 package com.vulpine.mcb.core.orders;
 
 import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
-import com.google.gson.JsonPrimitive;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -205,7 +203,7 @@ final class Arguments {
 
     /** One foe: a player by name, the nearest mob of a kind, the nearest hostile, or every wave mob of an arena's match. */
     private void attack() {
-        if (has("nearest_hostile") && !isBoolean(from.get("nearest_hostile"))) throw new Refused("nearest_hostile must be true or false");
+        if (has("nearest_hostile") && !Json.isBoolean(from.get("nearest_hostile"))) throw new Refused("nearest_hostile must be true or false");
         var forms = new ArrayList<JsonObject>();
         if (has("player")) forms.add(Json.of("player", player("player")));
         if (has("mob")) forms.add(Json.of("mob", mob()));
@@ -215,8 +213,6 @@ final class Arguments {
         out.add("target", forms.getFirst());
         put("weapon", weapon());
     }
-
-    private static boolean isBoolean(JsonElement value) { return value instanceof JsonPrimitive p && p.isBoolean(); }
 
     private String mob() {
         String kind = id(said("mob"), "mob must be an entity type such as zombie or cow");

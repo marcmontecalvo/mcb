@@ -83,6 +83,7 @@ public final class OrderDesk {
             var given = args == null ? new JsonObject() : args.deepCopy();
             // A planned boss fight is the operator's own: the lab orders it over the API, never a player or a model.
             var boss = intent.equals("attack") && who.source().equals("api") ? given.remove("boss") : null;
+            if (boss != null && !Json.isBoolean(boss)) throw new Refused("boss must be true or false");
             var clean = Arguments.check(intent, given);
             if (Json.isTrue(boss)) clean.addProperty("boss", true);
             if (intent.equals("attack")) checkVictim(Json.text(Json.object(clean, "target"), "player"), bot, who);

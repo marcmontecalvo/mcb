@@ -8,6 +8,7 @@ import time
 
 import fake_teams
 import pytest
+from fake_mod_session import FakeSession, wait_until
 
 from mclab import companion_intents, mcb_mcp
 from mclab.companion_api import ApiUnavailable, serve
@@ -814,28 +815,32 @@ def test_cli_flags_parse_instance_bot_and_claim_chat(monkeypatch):
     )
 
 
+def heard(fleet, bot):
+    """What a sibling said has reached this bot's stream."""
+
+    def lines():
+        chat = fleet.events(0, bot=bot, types={"chat_in"})["events"]
+        return [e for e in chat if e["data"]["actor"]["source"] == "bot"]
+
+    assert wait_until(lines)
+
+
 def test_end_to_end_fleet_chat_and_per_bot_mcp_agents(monkeypatch):
     """Real Fleet + real HTTP Control API + fleet commander MCP + per-bot MCP."""
-    from fake_mod_session import FakeSession
-
     from mclab.companion_api import ApiClient
     from mclab.companion_fleet import Fleet, Member
     from mclab.companion_host import Host
     from mclab.companion_intents import Actor
     from mclab.companion_names import bot_name_for
 
-    monkeypatch.setattr(companion_intents, "_allowlisted", lambda uuid, name="": True)
     fake_teams.install(monkeypatch)  # the body's team book
 
     def make_member(bot_id):
         bot = {"id": bot_id, "name": bot_name_for(bot_id)}
 
-        def make_session():
-            sess = FakeSession()
-            sess.auto_end = True  # the mod's goto is done as soon as it starts
-            return sess
-
-        host = Host(make_session, bot=bot, idle_s=0.01, retry_s=(0.01, 0.02))
+        mod = FakeSession(bot["name"])
+        mod.auto_end = True  # the mod's goto is done as soon as it starts
+        host = Host(lambda: mod, bot=bot, order=mod.order, idle_s=0.01)
         host.start()
         assert host.wait_ready(5)
         return Member(bot_id, bot, host)
@@ -882,6 +887,7 @@ def test_end_to_end_fleet_chat_and_per_bot_mcp_agents(monkeypatch):
             )["result"]["isError"]
             is False
         )
+        heard(fleet, "default")
         bot1_chat = rpc(
             commander,
             "tools/call",
@@ -936,27 +942,19 @@ def test_end_to_end_fleet_chat_and_per_bot_mcp_agents(monkeypatch):
 
 
 def test_end_to_end_two_agents_play_on_one_team(monkeypatch):
-    from fake_mod_session import FakeSession
-
-    from mclab import companion_api, companion_intents
+    from mclab import companion_api
     from mclab.companion_fleet import Fleet, Member
     from mclab.companion_host import Host
     from mclab.companion_names import bot_name_for
 
-    monkeypatch.setattr(companion_intents, "_allowlisted", lambda u, n="": True)
-    fake_teams.install(monkeypatch)  # the body's team book
-    sessions = {}
+    teams = fake_teams.install(monkeypatch)  # the body's team book
 
     def factory(bot_id):
         bot = {"id": bot_id, "name": bot_name_for(bot_id)}
 
-        def make_session():
-            s = FakeSession()
-            s.auto_end = True
-            sessions.setdefault(bot_id, []).append(s)
-            return s
-
-        host = Host(make_session, bot=bot, idle_s=0.01)
+        mod = FakeSession(bot["name"])
+        mod.teams = teams
+        host = Host(lambda: mod, bot=bot, order=mod.order, idle_s=0.01)
         host.start()
         assert host.wait_ready(5)
         return Member(bot_id, bot, host, stop=[])
@@ -997,6 +995,7 @@ def test_end_to_end_two_agents_play_on_one_team(monkeypatch):
         line = {"bot": "default", "text": "Focusing MCBot3!"}
         rpc(commander, "tools/call", {"name": "team_say", "arguments": line})
 
+        heard(fleet, "mcbot2")
         # MCBot2 (external) reads team_chat from MCBot via read_chat!
         chat2 = rpc(bot2_agent, "tools/call", {"name": "read_chat"})["result"][
             "structuredContent"
