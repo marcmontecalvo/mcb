@@ -352,10 +352,11 @@ final class PlanExpansion {
 
     private GatherStep.Gather miningStep(String item, int n, Block block, int count, Tool tool) {
         var standIns = new ArrayList<List<String>>();
-        // The same ore in deepslate gives the same: deep down there is no other.
-        if (block.deposit() == DepositKind.VEIN) {
+        // The same ore in deepslate gives the same: deep down there is no other. So does grass, which lies over the dirt.
+        boolean ground = GatherSources.ground(model.pack, block.block());
+        if (block.deposit() == DepositKind.VEIN || ground) {
             for (Block twin : model.sources.blocks.getOrDefault(item, List.of())) {
-                if (twin.deposit() == DepositKind.VEIN && !twin.block().equals(block.block())
+                if ((ground ? GatherSources.ground(model.pack, twin.block()) : twin.deposit() == DepositKind.VEIN) && !twin.block().equals(block.block())
                     && java.util.Objects.equals(twin.kind(), block.kind()) && twin.rank() <= block.rank()) standIns.add(List.of(item, twin.block()));
             }
         }

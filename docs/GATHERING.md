@@ -42,6 +42,9 @@ new deposit is begun while the work in hand already covers what is missing.
 | Tree | One tree | One body, and it always comes down whole |
 | Bulk | Stone, its variants, deepslate, dirt, grass, sand, red sand, gravel, moss, clay and sugar cane | Any number of bodies. Stops at the count |
 
+Ground is not pitted: a block with an open side (a bank, a slope, the edge of what was dug) is worth 12 blocks more of a walk
+than one whose taking leaves a hole, and on flat ground a layer comes off the top. Dirt is taken from grass blocks as well.
+
 A field is cut plant by plant like bulk, but only what is ripe, and the body sows again what it cut.
 
 `"deposit": "vein"` or `"tree"` in the sources file sets the kind. Nether gold, nether quartz and

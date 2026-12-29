@@ -97,6 +97,12 @@ final class GatherSources {
         return source != null && FIELD.equals(source.where());
     }
 
+    /** What the ground is made of where a body walks: dirt, grass, sand and the like, no flower and no reed. */
+    static boolean ground(GamePack pack, String block) {
+        var source = pack.sources().get(block);
+        return source != null && "surface".equals(source.where()) && pack.blocks().of(block).fullCube();
+    }
+
     /** A field is far to look for and is not searched for once it is seen; the others are priced by what is usual. */
     private static double search(GamePack pack, String block, Set<String> known) {
         var source = pack.sources().get(block);

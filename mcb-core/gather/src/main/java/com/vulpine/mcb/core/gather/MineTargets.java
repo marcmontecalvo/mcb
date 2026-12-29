@@ -46,6 +46,8 @@ final class MineTargets {
      */
     static final int CANDIDATES = 8;
     private static final int LOCAL_RADIUS = 24;
+    /** Blocks of flat ground looked at for a bank to dig instead: 18 or so blocks round the body. */
+    private static final int BANK_LIMIT = 4096;
     private final GatherOps ops;
     private final GatherJob job;
     private final Set<String> kinds;
@@ -141,7 +143,13 @@ final class MineTargets {
             var valid = known.keySet().stream().filter(c -> valid(c) && !felledBy(fellers, c, tick)).toList();
             // A deposit nobody works is taken wherever it is known: the scan shows what is round the body only.
             var reachable = Stream.concat(valid.stream(), unworked(valid, fellers, tick).stream()).toList();
-            var open = Candidates.byYield(reachable, here, need).stream().filter(c -> !anothers(c) && free(c, tick)).toList();
+            var open = Candidates.byYield(reachable, here, need, this::pits).stream().filter(c -> !anothers(c) && free(c, tick)).toList();
+            // The nearest blocks of flat ground are a few steps of it: a bank a little further is looked for.
+            if (!open.isEmpty() && truncated && limit < BANK_LIMIT && pits(open.getFirst())) {
+                limit = BANK_LIMIT;
+                scan(here, tick);
+                continue;
+            }
             if (!open.isEmpty() && !inHand()) return take(open, here, need, tick);
             if (!open.isEmpty()) return join(left, here, need, tick) ? Answer.SEATED : Answer.IN_HAND;
             if (scanned == tick) return nothingFree(valid, left, here, need, tick);
@@ -201,7 +209,9 @@ final class MineTargets {
         var ranked = !roomy.isEmpty() ? roomy : !apart.isEmpty() ? apart : open;
         var deposit = job.deposits.at(ranked.getFirst()).orElse(null);
         if (deposit == null) {
-            chosen = best(ranked.stream().filter(c -> job.deposits.at(c).isEmpty()).toList());
+            // Of flat ground one block is opened, and the layer goes on from its sides.
+            chosen = pits(ranked.getFirst()) ? List.of(ranked.getFirst())
+                : best(ranked.stream().filter(c -> job.deposits.at(c).isEmpty() && !pits(c)).toList());
             claims = chosen;
             job.takeSeat(me(), chosen.getFirst());
             if (want != null) job.pool.given(me(), new WorkPool.Piece(want, WorkPool.Kind.BULK, null), need);
@@ -412,8 +422,19 @@ final class MineTargets {
         long far = (long) distance * distance;
         if (own != null) return side(own, tick).stream().filter(c -> c.distanceSquared(here) <= far).toList();
         if (inHand()) return List.of();
-        return known.keySet().stream().filter(c -> c.distanceSquared(here) <= far && !anothers(c) && valid(c) && free(c, tick))
-            .toList();
+        return known.keySet().stream()
+            .filter(c -> c.distanceSquared(here) <= far && !anothers(c) && valid(c) && free(c, tick) && (!pits(c) || chosen.contains(c))).toList();
+    }
+
+    /** The block is ground a body walks on, and taking it would leave a hole in it. */
+    private boolean pits(Cell cell) {
+        var world = job.context.world();
+        String state = world.state(cell);
+        return state != null && GatherSources.ground(job.pack, BlockState.name(state)) && Candidates.pits(world, this::solid, cell);
+    }
+
+    private boolean solid(String state) {
+        return !BlockState.isAir(state) && job.pack.blocks().of(BlockState.name(state)).fullCube();
     }
 
     /** The live block is still one this body, on no deposit, may take from where it stands. */
