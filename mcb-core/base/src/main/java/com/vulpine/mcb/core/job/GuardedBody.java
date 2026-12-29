@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
@@ -117,6 +118,12 @@ final class GuardedBody implements Body {
     public Action furnish(Fixture want) {
         Action no = refused("furnish");
         return no != null ? no : plain.get().furnish(want);
+    }
+
+    @Override
+    public Action hatch(Animal want, Cell spot) {
+        Action no = refused("hatch");
+        return no != null ? no : plain.get().hatch(want, spot);
     }
 
     @Override

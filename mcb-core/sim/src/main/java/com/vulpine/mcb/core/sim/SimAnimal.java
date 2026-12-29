@@ -45,18 +45,29 @@ public final class SimAnimal extends SimCreature {
     private Face heading;
     private boolean sheared, baby;
     private int panic, unhurt;
+    private final Set<String> treated = new TreeSet<>();
 
     SimAnimal(String id, String type, Cell feet, long seed) {
-        this.id = id;
-        this.type = ItemIds.namespaced(type);
-        facts = PackLoot.animal(this.type);
+        this(id, ItemIds.namespaced(type), feet, seed, PackLoot.animal(ItemIds.namespaced(type)));
         if (facts == null || !facts.get("passive").getAsBoolean()) {
             throw new IllegalArgumentException("not a passive animal: " + type);
         }
+    }
+
+    /** One of any kind: a golem or a squid stays where it is and drops nothing. */
+    static SimAnimal any(String id, String type, Cell feet, long seed) {
+        JsonObject known = PackLoot.animal(type);
+        return new SimAnimal(id, type, feet, seed, known != null && known.get("passive").getAsBoolean() ? known : null);
+    }
+
+    private SimAnimal(String id, String type, Cell feet, long seed, JsonObject facts) {
+        this.id = id;
+        this.type = type;
+        this.facts = facts;
         x = feet.x() + .5;
         y = feet.y();
         z = feet.z() + .5;
-        health = facts.get("health").getAsDouble();
+        health = facts == null ? 10 : facts.get("health").getAsDouble();
         random = new Random(seed);
     }
 
@@ -68,6 +79,12 @@ public final class SimAnimal extends SimCreature {
     /** The cell its feet are in. */
     public Cell feet() { return new Cell((int) Math.floor(x), (int) Math.floor(y + TOUCH), (int) Math.floor(z)); }
 
+    /** What was used on it: a dye, or the bone it was tamed with. */
+    void treated(String item) {
+        treated.removeIf(t -> t.endsWith("_dye") && item.endsWith("_dye"));
+        treated.add(item.endsWith("_dye") ? item : Entity.TAMED);
+    }
+
     /** Scenario setup: not grown yet. */
     public SimAnimal baby() {
         baby = true;
@@ -77,6 +94,7 @@ public final class SimAnimal extends SimCreature {
     void tick(Simulation sim, long tick) {
         if (panic > 0) panic--;
         if (unhurt > 0) unhurt--;
+        if (facts == null) return;
         if (to == null && falls(sim.world())) return;
         if (to == null && (panic > 0 || tick % STROLL_EVERY == 0)) to = next(sim);
         if (to != null) walk(panic > 0 ? RUN : STROLL);
@@ -133,7 +151,7 @@ public final class SimAnimal extends SimCreature {
     Vec at() { return new Vec(x, y, z); }
 
     Entity entity() {
-        Set<String> traits = new TreeSet<>();
+        Set<String> traits = new TreeSet<>(treated);
         if (baby) traits.add(Entity.BABY);
         if (!sheared && !baby && given(SHEARS) != null) traits.add(Entity.SHEARABLE);
         return new Entity(id, type, x, y, z, size()[0], size()[1], null, false, false, traits);
@@ -152,7 +170,7 @@ public final class SimAnimal extends SimCreature {
     }
 
     Map<String, Integer> killed() {
-        if (baby) return Map.of();
+        if (baby || facts == null) return Map.of();
         var drops = PackLoot.roll(facts.getAsJsonArray("killed_by_player"), random);
         if (sheared) drops.remove(WOOL);
         return drops;
@@ -160,6 +178,7 @@ public final class SimAnimal extends SimCreature {
 
     /** The row of what this item takes from the animal, or null. */
     private JsonObject given(String item) {
+        if (facts == null) return null;
         for (var row : facts.getAsJsonArray("interactions")) {
             var interaction = row.getAsJsonObject();
             if (interaction.get("item").getAsString().equals(item)) return interaction;

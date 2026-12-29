@@ -45,6 +45,7 @@ public final class Simulation {
     private final Map<String, SimBody> bodies = new LinkedHashMap<>();
     private final List<SimHuman> humans = new ArrayList<>();
     private final Map<String, SimAnimal> animals = new LinkedHashMap<>();
+    private int hatched;
     private final Map<String, SimMob> mobs = new LinkedHashMap<>();
     private final Set<String> jobIds = new LinkedHashSet<>();
     private final Metrics metrics = new Metrics();
@@ -170,6 +171,14 @@ public final class Simulation {
         if (!rules.standable(world, feet) || occupant(feet).isPresent()) {
             throw new IllegalArgumentException("no standing space: " + feet.text());
         }
+        animals.put(id, animal);
+        return animal;
+    }
+
+    /** One out of a spawn egg, a golem or a squid too. */
+    SimAnimal hatched(String type, Cell feet) {
+        String id = "hatched-" + ++hatched;
+        var animal = SimAnimal.any(id, type, feet, hatched);
         animals.put(id, animal);
         return animal;
     }

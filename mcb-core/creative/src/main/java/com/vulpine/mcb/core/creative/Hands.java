@@ -77,7 +77,7 @@ final class Hands {
             case USE -> Step.strikes(step, world.state(cell)) ? check.placeFrom(eye, cell, FIRE, Set.of()).ok()
                     : step.pours() && world.blocks().replaceable(world.state(cell)) ? check.placeFrom(eye, cell, step.puts(), Set.of()).ok()
                     : swings(cell, eye) && turns(step, cell, eye) && check.useFrom(eye, cell).ok();
-            case FILL -> fittings.reached(world, check, eye, cell, step).ok();
+            case FILL -> fittings.reached(world, check, places, eye, cell, step).ok();
             case PLACE -> places.placeFrom(eye, cell, step.what(), Set.of()).ok();
             default -> false;
         };

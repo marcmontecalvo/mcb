@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.body;
 
+import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
@@ -111,6 +112,7 @@ public final class ScriptedBody implements Body {
 
     @Override public Action fill(Cell c, List<SlotItem> slots) { return record("fill", c, slots); }
     @Override public Action furnish(Fixture want) { return record("furnish", want); }
+    @Override public Action hatch(Animal want, Cell spot) { return record("hatch", want, spot); }
     @Override public Action furnace(Cell c, FurnaceOrder order) { return record("furnace", c, order); }
     @Override public Action craft(String recipe, int times, Cell table) { return record("craft", recipe, times, table); }
 

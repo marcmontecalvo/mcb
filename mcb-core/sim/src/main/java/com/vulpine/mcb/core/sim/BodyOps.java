@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.item.ItemIds;
@@ -17,7 +18,9 @@ import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.reach.DoorHinge;
 import com.vulpine.mcb.core.reach.DoorSwitches;
 import com.vulpine.mcb.core.reach.Face;
+import com.vulpine.mcb.core.reach.Pen;
 import com.vulpine.mcb.core.reach.ReachCheck;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.sim.physics.Aabb;
 import com.vulpine.mcb.core.tend.Dials;
@@ -508,6 +511,17 @@ final class BodyOps {
         if (id == null || b.sim().creature(id) != null) return null;
         boolean player = b.sim().bodies().stream().anyMatch(o -> o.id().equals(id)) || b.sim().humans().stream().anyMatch(h -> h.id().equals(id));
         return player ? SimReasons.NOT_ALLOWED : SimReasons.NOT_FOUND;
+    }
+
+    /** An egg on the floor of the spot, and then what is used on the animal. */
+    static ActionHandle hatch(SimBody b, Animal want, Cell spot) {
+        ReachWorld world = b.sim().reachWorld();
+        String why = b.reach(Pen.mount(world, spot), Goal.Purpose.PLACE, "minecraft:stone");
+        if (why != null) return b.refuse(why, "cannot reach the floor at " + spot.text());
+        if (!b.creative() && !b.items().remove(want.egg(), 1)) return b.refuse(SimReasons.MISSING_ITEM, want.egg());
+        SimAnimal animal = b.sim().hatched(want.type(), spot);
+        if (want.item() != null) animal.treated(want.item());
+        return b.completed("hatched " + want.type() + " at " + spot.text());
     }
 
     static ActionHandle useEntity(SimBody b, String id, String requested) {

@@ -447,6 +447,8 @@ public final class CreativeBuildJob implements Job {
         out.put("phase", status.terminal() ? "done" : "building");
         out.put("elapsed_ticks", ticks);
         out.put("other_pictures", fittings.otherPictures());
+        out.put("animals", fittings.animalsThere());
+        out.put("animals_left", fittings.animalsLeft());
         out.putAll(progress.report());
         Map<String, Object> bodies = new LinkedHashMap<>();
         workers.forEach((bodyId, w) -> bodies.put(bodyId, Map.of("state", doing(w), "placed", w.placed,
@@ -690,6 +692,10 @@ public final class CreativeBuildJob implements Job {
             dirty.addAll(Fittings.over(cell));
             version++;
         }
+        for (Cell cell : fittings.herd(world, pending, dirty.isEmpty() && unloaded.isEmpty(), ticks)) {
+            dirty.add(cell);
+            version++;
+        }
         for (Worker w : crew) {
             if (w.act != null && w.act.action.status() != Action.Status.RUNNING) {
                 settle(w);
@@ -873,6 +879,11 @@ public final class CreativeBuildJob implements Job {
     }
 
     private void giveUp(Cell cell, String why) {
+        if (fittings.leave(cell, pending.get(cell), why)) {
+            dirty.add(cell);
+            closing = false;
+            return;
+        }
         failed.put(cell, why);
         pending.remove(cell);
         basins.changed(cell, ticks);
@@ -951,7 +962,7 @@ public final class CreativeBuildJob implements Job {
                 reset.remove(cell);
             }
             Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes)
-                    || Patina.aged(want, have) || itsOwn(cell, have) || strokes.moved(cell, view)
+                    || Patina.aged(want, have) || fittings.trail(cell, want, have) || itsOwn(cell, have) || strokes.moved(cell, view)
                     ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
             if (step.kind() == Step.Kind.DONE) {
                 step = fittings.next(cell, have);
