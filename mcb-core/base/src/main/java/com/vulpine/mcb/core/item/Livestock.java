@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.item;
 
 import com.vulpine.mcb.core.job.CellLists;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
 import com.vulpine.mcb.core.world.EntityView;
@@ -140,6 +141,19 @@ public final class Livestock {
     private static double square(Entity e, Cell at) {
         double dx = e.x() - at.x() - .5, dy = e.y() - at.y(), dz = e.z() - at.z() - .5;
         return dx * dx + dy * dy + dz * dz;
+    }
+
+    /** The snow a golem leaves where it walks is none of the build's to clear: it would only come back. */
+    public boolean trail(Cell c, String have) {
+        if (have == null || !have.startsWith("minecraft:snow[") || !"1".equals(BlockState.property(have, "layers"))) return false;
+        for (List<Head> all : heads.values()) {
+            for (Head h : all) {
+                Cell home = h.want.cell();
+                if (h.want.type().equals(Animal.SNOW_GOLEM) && Math.abs(home.x() - c.x()) <= PEN && Math.abs(home.y() - c.y()) <= PEN
+                    && Math.abs(home.z() - c.z()) <= PEN) return true;
+            }
+        }
+        return false;
     }
 
     /** For the saved job: how many of each cell's animals came ({@code there}), and which living ones they are ({@code counted}). */

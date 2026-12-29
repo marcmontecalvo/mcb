@@ -164,9 +164,10 @@ the others stand by (`com.vulpine.mcb.core.build.herd`). The build file says who
   waits for one that falls behind, opens the gate again from inside, shuts it, and takes the lead along for the next.
 - **Breeding.** With two grown ones in the pen and food in the chests, more are bred.
 - **Colors and pets.** A sheep is dyed, and a wolf or a cat that was somebody's is tamed. Coats, spots and climates are the game's choice.
-- **Golems** are built from their blocks in the pen: a snow golem from two snow blocks and a carved pumpkin, an iron golem from four iron blocks and one.
+- **Golems** are built from their blocks in the pen: a snow golem from two snow blocks and a carved pumpkin, an iron golem from four iron blocks and one. The blocks
+  are laid out on the floor, which wakes a golem as well as standing up: from the floor nobody sees the top of a standing one, where the pumpkin goes.
 - **Whom nobody can bring** is left to the owner and named with its cell and the reason (`animals_left` in the snapshot, event
-  `job_animals_left`). The build is `DONE` all the same.
+  `job_animals_left`; a companion names them in `left_for_you`). The build is `DONE` all the same.
 
 | Reason | Meaning |
 |---|---|

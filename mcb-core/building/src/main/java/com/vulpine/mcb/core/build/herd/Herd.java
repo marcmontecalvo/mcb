@@ -76,7 +76,7 @@ public final class Herd {
         ReachWorld world = yard.reach().get();
         Map<Animal, Pen> pens = new HashMap<>();
         stock.look(yard.entities(), (want, at) -> pens.computeIfAbsent(want, w -> Pen.of(world, w, Livestock.PEN)).holds(at));
-        for (Animal want : stock.lacking().stream().sorted(Comparator.comparing(Animal::built)).toList()) {
+        for (Animal want : stock.lacking().stream().sorted(Comparator.comparing(Animal::built).thenComparing(a -> a.type().equals(Animal.SNOW_GOLEM))).toList()) {
             String why = plan(want, pens.computeIfAbsent(want, w -> Pen.of(world, w, Livestock.PEN)), world, body, tick);
             if (errand != null) {
                 wanted = want;
@@ -120,7 +120,12 @@ public final class Herd {
         String tool = has(body, Animal.LEAD, 1, tick) ? Animal.LEAD : want.feed().stream().filter(f -> has(body, f, 1, tick)).findFirst().orElse(null);
         if (tool == null) return "no_lead";
         Optional<Entity> found = around(want, pen, world);
-        if (found.isEmpty()) return "none_near";
+        if (found.isEmpty()) {
+            tell.accept(Map.of("animal", want.type(), "cell", want.cell().text(), "by", "search", "result", "none_near", "seen",
+                yard.entities().near(want.cell(), SEARCH).stream().filter(e -> e.type().equals(want.type())).map(e -> e.cell().text() + " " + e.traits()
+                    + (pen.holds(e.cell()) ? " in the pen" : "") + (stock.counted(e) ? " counted" : "") + (stubborn.contains(e.uuid()) ? " stubborn" : "")).toList()));
+            return "none_near";
+        }
         int treat = want.treat(found.get()) ? treats(want, body, tick) : 0;
         errand = new BringAnimal(yard, body, pen, stock, want, found.get(), tool, treat);
         return "";
@@ -154,11 +159,19 @@ public final class Herd {
     private String golem(Animal want, Pen pen, ReachWorld world, Body body, long tick) {
         Map<String, Integer> items = BuildGolem.items(want);
         if (!yard.ledger().cannotGet(body.id(), items, tick).isEmpty()) return "missing_blocks";
+        List<Entity> near = yard.entities().near(want.cell(), Livestock.PEN);
         Optional<Map<Cell, String>> layout = pen.cells().stream().flatMap(c -> WAYS.stream().filter(way -> fits(want, c, way, world))
-            .map(way -> want.blocks(c, way.dx, way.dz))).findFirst();
+            .map(way -> want.blocks(c, way.dx, way.dz))).filter(l -> near.stream().noneMatch(e -> e.bodyId() == null && l.keySet().stream().anyMatch(c -> over(e, c))))
+            .findFirst();
         if (layout.isEmpty()) return "no_room";
         errand = new BuildGolem(yard, body, pen, stock, want, layout.get());
         return "";
+    }
+
+    /** The animal stands in the cell, or reaches into it. */
+    private static boolean over(Entity e, Cell c) {
+        double wide = e.width() / 2 + .5;
+        return Math.abs(e.x() - c.x() - .5) < wide && Math.abs(e.z() - c.z() - .5) < wide && Math.abs(e.y() - c.y()) < 1;
     }
 
     /** Its blocks go into air on a floor, and beside an iron golem's head and foot there is nothing. */

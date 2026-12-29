@@ -191,7 +191,7 @@ abstract class PenWork implements Task {
     // ---- the way out
 
     /** The errand is done, or failed for {@code why}: out of the pen, and its gates shut. */
-    final boolean leave(String why) {
+    boolean leave(String why) {
         again();
         if (fetch != null) fetch.cancel();
         fetch = null;

@@ -114,6 +114,20 @@ class AnimalsSimTest {
     }
 
     @Test
+    void theSnowAGolemLeavesIsNotSweptUpForEver() {
+        wants(Animal.SNOW_GOLEM, 2, 2, null);
+        store.putAll(Map.of("minecraft:snow_block", 2, "minecraft:carved_pumpkin", 1));
+        build(1);
+        built.start();
+        built.sim.runUntil(s -> {
+            if (!s.animals().isEmpty() && s.tick() % 5 == 0) world.set(new Cell(4, 65, 4), "minecraft:snow[layers=1]");
+            return built.job.status().terminal();
+        }, 4000);
+        assertEquals(JobStatus.DONE, built.job.status());
+        assertEquals("minecraft:snow[layers=1]", world.state(new Cell(4, 65, 4)));
+    }
+
+    @Test
     void whomNobodyCanBringIsNamedAndTheBuildIsDone() {
         wants(COW, 2, 2, null);
         wants("minecraft:pig", 4, 2, null);

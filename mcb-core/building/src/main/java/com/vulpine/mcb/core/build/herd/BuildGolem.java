@@ -19,6 +19,7 @@ import java.util.stream.Collectors;
 final class BuildGolem extends PenWork {
     private final Livestock stock;
     private final List<Map.Entry<Cell, String>> blocks;
+    private static final int REFUSED = 6;
     private int next, refused;
 
     BuildGolem(Yard yard, Body body, Pen pen, Livestock stock, Animal want, Map<Cell, String> layout) {
@@ -61,7 +62,16 @@ final class BuildGolem extends PenWork {
         if (done == null) return false;
         boolean last = next == blocks.size() - 1;
         // the last block is gone the moment it stands, and the body may call that a failure
-        if (done.status() == Action.Status.FAILED && !last && ++refused >= 3) return leave(done.reason());
+        if (done.status() == Action.Status.FAILED && !last) {
+            if (++refused >= REFUSED) return leave(done.reason());
+            // somebody walks through there: in a moment it is free again
+            then(t -> {
+                if (waited(t) < 20) return false;
+                then(this::go);
+                return true;
+            });
+            return true;
+        }
         if (done.status() == Action.Status.DONE) next++;
         if (last) then(this::wakes);
         else then(this::go);

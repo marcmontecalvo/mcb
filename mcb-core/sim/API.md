@@ -60,7 +60,8 @@ sampled. Same inputs, same run: no wall clock, no unseeded randomness, ordered c
   `fight(order)`: a running op as live: it walks at the target, strikes when the blow is charged (weapon damage and speed
   from the pack, wear, hunger), and ends with the target dead or past the radius, the body too weak, the time up or no way
   there; `fight()` is the report. An order without a target ends at once: the body does not look for one. Only a `SimMob` strikes back. `SNIPE` (arrows) is
-  `not_simulated`. `useEntity`: shears a sheep, milks a cow;
+  `not_simulated`. `useEntity`: shears a sheep, milks a cow, puts a lead on or takes it off (null item), feeds (two that were fed have a young one), dyes, tames
+  a wolf (one bone). An animal follows the body that leads it, or that holds its food; a carved pumpkin wakes a golem. `hatch` is the creative spawn egg;
   `not_found`, `out_of_reach`, `no_line_of_sight`, `missing_item`, `no_effect` (shorn already, the wrong item or animal).
   `fill` brings single slots to what is asked, `inside()` is what
   the block holds after, also when some slot failed. `write` does one side of a sign (`Action.sign()` is what it says after):

@@ -147,7 +147,7 @@ final class FullReplan {
         });
         Set<Cell> pending = new HashSet<>();
         for (PlaceCell c : out) pending.add(c.cell());
-        Fallback fallback = Fallbacks.first(out, pending::contains,givenUp, stock, unbuilt, f.reserved, world, board.facts());
+        Fallback fallback = Fallbacks.first(out, pending::contains,givenUp, stock, unbuilt, f.footless(), world, board.facts());
         Map<Zone, Fallback> zoneFallbacks = zoneFallbacks(out, pending, givenUp, stock, unbuilt);
         return new Plan(board.version(), br.breaks(), uses, out, pours.pours(), pours.scoops(), List.of(), List.of(), !shortfall.isEmpty(), lowest, zoneLowest, givenUp, br.sealedBlockers(),
             othersLeft, structureLeft, structureZones, remaining, unbuilt, shortfall, fallback, zoneFallbacks);
@@ -239,7 +239,7 @@ final class FullReplan {
             // case, it ran only when nothing at all could be placed.
             List<PlaceCell> stuck = new ArrayList<>(list.size());
             for (PlaceCell c : list) if (!besidePlaceable(c.cell(), placeable)) stuck.add(c);
-            Fallback fb = Fallbacks.first(stuck, pending::contains,givenUp, stock, unbuilt, facts.reserved, board.world(), board.facts());
+            Fallback fb = Fallbacks.first(stuck, pending::contains,givenUp, stock, unbuilt, facts.footless(), board.world(), board.facts());
             if (fb != null) out.put(zone, fb);
         });
         return out;

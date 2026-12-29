@@ -1,6 +1,6 @@
 """Writes tests/fixtures/schematics/farmyard.build.json: a build with animals (#110).
 
-A row of fenced pens on grass, a glass house with bees over flowers and a pool of squid:
+A row of fenced pens on grass, a glass house with a door and bees over flowers and a pool of squid:
 what `mclab schematic convert` gives for a schematic with animals in it, small enough to
 build live in a minute or two.
 """
@@ -16,6 +16,7 @@ SIZE = (21, 7, 17)
 GRASS = "minecraft:grass_block[snowy=false]"
 GATE = "minecraft:oak_fence_gate[facing=north,in_wall=false,open=false,powered=false]"
 WATER = "minecraft:water[level=0]"
+DOOR = "minecraft:oak_door[facing=north,half={},hinge=left,open=false,powered=false]"
 STONE, GLASS = "minecraft:stone_bricks", "minecraft:glass"
 # north-west corner of each pen (6 by 7, 4 by 5 inside), and who lives in it:
 # (kind, x and z in the pen, item)
@@ -71,6 +72,8 @@ def farmyard() -> Schematic:
             for y in range(1, 5):
                 edge = x in (12, 16) or z in (9, 15) or y == 4
                 grid[x, y, z] = GLASS if edge else AIR
+    for y, half in ((1, "lower"), (2, "upper")):
+        grid[14, y, 9] = DOOR.format(half)
     grid[14, 1, 11] = "minecraft:dandelion"
     grid[13, 1, 13] = "minecraft:cornflower"
     # the pool: 2 x 5 of water, 2 deep, in a basin on the ground

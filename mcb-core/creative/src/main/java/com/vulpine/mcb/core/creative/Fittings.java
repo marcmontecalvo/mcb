@@ -21,7 +21,6 @@ import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldView;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -59,8 +58,6 @@ final class Fittings {
     private final Map<Cell, Integer> held = new HashMap<>();
     /** Signs waxed with other words: nothing changes those, so they are taken down and put up again. */
     private final Set<Cell> redo = new HashSet<>();
-    /** Where snow golems live. */
-    private final List<Cell> snowy = new ArrayList<>();
 
     Fittings(Map<Cell, CellData> data, Map<Cell, String> targets, WorldView view, BlockTable table, EntityView entities) {
         this.data = data;
@@ -70,7 +67,6 @@ final class Fittings {
         this.entities = entities;
         this.contents = new Contents(data);
         this.livestock = new Livestock(data);
-        data.values().forEach(d -> d.animals().stream().filter(a -> a.type().equals(Animal.SNOW_GOLEM)).forEach(a -> snowy.add(a.cell())));
         data.values().forEach(d -> d.fixtures().forEach(f -> held.merge(f.support(), 1, Integer::sum)));
     }
 
@@ -142,10 +138,9 @@ final class Fittings {
         return step.kind() == Step.Kind.FILL && ANIMAL.equals(step.what());
     }
 
-    /** The snow a golem leaves behind it is none of the build's to clear: it would only come back. */
+    /** Air with a golem's snow in it is right. */
     boolean trail(Cell cell, String want, String have) {
-        return !snowy.isEmpty() && BlockState.isAir(want) && have.startsWith("minecraft:snow[") && "1".equals(BlockState.property(have, "layers"))
-                && snowy.stream().anyMatch(home -> Box.of(home, home).grow(Livestock.PEN).contains(cell));
+        return BlockState.isAir(want) && livestock.trail(cell, have);
     }
 
     /** What is next where the block is right. */

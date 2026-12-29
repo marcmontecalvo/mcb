@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.Livestock;
+import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.Pen;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Brings one animal home as a player does: on a lead, or behind food it likes in the hand. The body waits for one that falls
@@ -25,7 +27,10 @@ final class BringAnimal extends PenWork {
     /** A lead snaps at 12 blocks and pulls from 6; an animal follows food for 10. */
     private static final double BEHIND = 6, CAUGHT_UP = 3.5;
     /** How far past the gate the body stands: it still reaches the gate, and an animal stops two blocks from it. */
-    private static final double DEEP = 3.5;
+    private static final double DEEP = 3.8;
+    /** Close enough behind the body to follow it through a gate in one go, and how often it is fetched there again. */
+    private static final double AT_HEEL = 3.2;
+    private static final int ENTRIES = 4;
     /** How long it may take to catch up, and how often it may fall behind. */
     private static final int WAIT = 160, STOPS = 40;
 
@@ -33,7 +38,8 @@ final class BringAnimal extends PenWork {
     private final String tool;
     private final Map<String, Integer> take = new LinkedHashMap<>();
     private Entity animal;
-    private int stops, caught;
+    private int stops, caught, entries;
+    private boolean gateOpened;
 
     /** @param tool {@link Animal#LEAD}, or the food it follows; the crew has it, and what is used on the animal when {@code treat} */
     BringAnimal(Yard yard, Body body, Pen pen, Livestock stock, Animal want, Entity animal, String tool, int treat) {
@@ -100,6 +106,14 @@ final class BringAnimal extends PenWork {
             then(this::waitForIt);
             return true;
         }
+        Set<Cell> front = gateOpened || pen.holds(body.pose().cell()) ? Set.of() : front(e);
+        if (!front.isEmpty()) {
+            Action walk = once(() -> body.goTo(Goal.standOn(front), yard.rules().apply(tick)));
+            if (walk == null) return false;
+            if (walk.status() == Action.Status.FAILED) return leave(walk.reason());
+            then(this::atTheGate);
+            return true;
+        }
         Optional<Cell> inside = inside(e);
         if (inside.isEmpty()) return leave("no_room");
         Action walk = once(() -> body.goTo(Goal.standOn(inside.get()), yard.rules().apply(tick)));
@@ -117,6 +131,34 @@ final class BringAnimal extends PenWork {
         // straight behind the gate: an animal takes a body two blocks off for near enough, a wall between them or not
         return stands.stream().min(Comparator.comparingDouble(c -> Math.abs(Math.sqrt(c.distanceSquared(gate.get())) - DEEP)
             + Math.min(Math.abs(c.x() - gate.get().x()), Math.abs(c.z() - gate.get().z()))));
+    }
+
+    /** Right before the gate, outside: there the body waits until the animal is at its heels. */
+    private Set<Cell> front(Entity e) {
+        Set<Cell> out = new TreeSet<>();
+        Optional<Cell> gate = gate(e);
+        if (gate.isEmpty()) return out;
+        for (Face f : Face.values()) {
+            Cell beside = f.step(gate.get());
+            if (f.horizontal() && !pen.holds(beside) && yard.reach().get().standable(beside)) out.add(beside);
+        }
+        return out;
+    }
+
+    /** With the animal close by, the gate is opened by hand: one that is opened walking through is shut again behind the body. */
+    private boolean atTheGate(long tick) {
+        Entity e = seen();
+        if (e == null) return leave("animal_gone");
+        if (lost(e)) return catchAgain();
+        if (distance(e) > AT_HEEL && waited(tick) < WAIT) return false;
+        Optional<Cell> gate = gate(e);
+        if (gate.isPresent() && shut(gate.get()) && waited(tick) < 2 * WAIT) {
+            if (once(() -> body.useBlock(gate.get(), null)) != null) again();
+            return false;
+        }
+        gateOpened = true;
+        then(this::home);
+        return true;
     }
 
     /** The gate it is to come in by: the one nearest to where it stands. */
@@ -163,8 +205,47 @@ final class BringAnimal extends PenWork {
         if (gate.isPresent() && shut(gate.get())) {
             if (once(() -> body.useBlock(gate.get(), null)) != null) again();
         }
-        return waited(tick) >= WAIT && leave("does_not_come_in");
+        if (waited(tick) < WAIT) return false;
+        // it stands at the fence beside the gate: out again, and in with it at the heels
+        if (++entries >= ENTRIES || gate.isEmpty()) return leave("does_not_come_in");
+        again();
+        then(this::backOut);
+        return true;
     }
+
+    private boolean backOut(long tick) {
+        Entity e = seen();
+        if (e == null) return leave("animal_gone");
+        Action walk = once(() -> body.goTo(Goal.standOn(front(e)), yard.rules().apply(tick)));
+        if (walk == null) return false;
+        if (walk.status() == Action.Status.FAILED) return leave(walk.reason());
+        gateOpened = false;
+        then(this::atTheGate);
+        return true;
+    }
+
+    /** The lead comes off first and is picked up: it is for the next animal, which may come more readily. */
+    @Override
+    boolean leave(String why) {
+        Entity e = seen();
+        if (why.isEmpty() || givingUp || !leads() || e == null || lost(e)) return super.leave(why);
+        givingUp = true;
+        again();
+        then(tick -> {
+            Entity now = seen();
+            if (now != null && !lost(now) && waited(tick) < 100) {
+                if (distance(now) > TOUCH) {
+                    if (once(() -> body.goTo(Goal.near(now.cell(), 2, 2), yard.rules().apply(tick))) != null) again();
+                } else if (once(() -> body.useEntity(now.uuid(), null)) != null) again();
+                return false;
+            }
+            pickUp(tick);
+            return waited(tick) >= 160 && super.leave(why);
+        });
+        return true;
+    }
+
+    private boolean givingUp;
 
     private boolean shut(Cell gate) {
         String state = yard.reach().get().state(gate);

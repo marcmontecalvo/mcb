@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.scaffold.SealedAir;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.Contents;
+import com.vulpine.mcb.core.item.Livestock;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
@@ -84,6 +85,8 @@ public final class BuildBoard implements WorldChanges {
     /** The template cells whose block is one a worker of the job placed and nobody has changed for another since. */
     private final Set<Cell> laid = new HashSet<>();
     private final Contents contents;
+    /** Whose snow lies about. Who is there already is the herd's to know. */
+    private final Livestock livestock;
     /** The fires that were lit: one that has nothing to keep it burning goes out, and is not lit again. */
     private final BitSet lit = new BitSet();
     /** Right, but to be taken out once ({@link #takeOut}). */
@@ -99,6 +102,7 @@ public final class BuildBoard implements WorldChanges {
         this.facts = facts;
         this.world = world;
         this.strokes = new Strokes(template.cells());
+        this.livestock = new Livestock(template.data());
         this.watch = watch;
         cells = template.cells();
         int n = cells.size(), kinds = cells.kinds().size();
@@ -214,6 +218,7 @@ public final class BuildBoard implements WorldChanges {
             takenOut.clear(i);
         }
         if (v == Verdict.BREAK && grewUp(i, state)) return Verdict.OK;
+        if (v == Verdict.BREAK && airKind[cells.kind(i)] && livestock.trail(cells.cell(i), state)) return Verdict.OK;
         if ((v == Verdict.BREAK || v == Verdict.PLACE) && strokes.moved(cells.cell(i), world)) return Verdict.OK;
         if (!fireKind[cells.kind(i)]) return v;
         if (v == Verdict.OK) lit.set(i);

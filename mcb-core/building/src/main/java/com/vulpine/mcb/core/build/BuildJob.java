@@ -718,7 +718,7 @@ public final class BuildJob implements Job {
             : structureLeft || held ? Phase.STRUCTURE
             : unfinished && !keepCleaning ? Phase.DETAILS
             : keepCleaning || cleanupLeft(tick) ? Phase.CLEANUP : Phase.DONE;
-        enter(now);
+        enter(now == Phase.DONE && crew.herd.open() ? Phase.ANIMALS : now);
         if (!open && !milestones.containsKey("structure_done")) {
             milestones.put("structure_done", tick);
             ctx.hub().emit(id, "job_milestone", Map.of("name", "structure_done", "tick", tick));
@@ -735,6 +735,7 @@ public final class BuildJob implements Job {
             else {
                 List<Map<String, Object>> left = crew.herd.stock().left();
                 if (!left.isEmpty()) ctx.hub().emit(id, "job_animals_left", Map.of("animals", left));
+                enter(Phase.DONE);
                 end(JobStatus.DONE, "done");
             }
         }

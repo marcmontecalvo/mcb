@@ -42,14 +42,14 @@ class FarmyardSimTest {
         store(world, chests, load);
         SimBuild b = new SimBuild(world, farm, BuildOptions.defaults(), chests);
         for (int i = 0; i < bodies; i++) b.add("b" + i, new Cell(i, 64, 0), Map.of("minecraft:diamond_shovel", 1, "minecraft:diamond_pickaxe", 1, "minecraft:diamond_axe", 1));
-        String[] kinds = {"cow", "cow", "sheep", "sheep", "chicken", "chicken", "horse", "wolf", "bee", "bee"};
-        for (int i = 0; i < kinds.length; i++) if (!kinds[i].equals("bee")) b.sim.addAnimal(kinds[i] + i, "minecraft:" + kinds[i], new Cell(-8 - 3 * (i % 4), 64, 8 + 3 * (i / 4)), i);
+        String[] kinds = {"cow", "cow", "sheep", "sheep", "chicken", "chicken", "horse", "wolf"};
+        for (int i = 0; i < kinds.length; i++) b.sim.addAnimal(kinds[i] + i, "minecraft:" + kinds[i], new Cell(-8 - 3 * (i % 4), 64, 8 + 3 * (i / 4)), i);
         b.start();
         b.run(30000);
         assertEquals(JobStatus.DONE, b.job.status(), () -> "after " + b.sim.tick() + ": " + b.job.snapshot());
         List<String> left = ((List<?>) b.job.snapshot().get("animals_left")).stream().map(o -> ((Map<?, ?>) o).get("type") + " " + ((Map<?, ?>) o).get("reason")).toList();
-        // the glass house has no door, and nobody leads a squid
-        assertEquals(List.of("minecraft:bee no_gate", "minecraft:bee no_gate", "minecraft:squid comes_by_itself_or_in_a_bucket", "minecraft:squid comes_by_itself_or_in_a_bucket"), left);
+        // no bees live round here, and nobody leads a squid
+        assertEquals(List.of("minecraft:bee none_near", "minecraft:bee none_near", "minecraft:squid comes_by_itself_or_in_a_bucket", "minecraft:squid comes_by_itself_or_in_a_bucket"), left);
         assertEquals(13, b.job.snapshot().get("animals"));
     }
 
