@@ -35,13 +35,22 @@ public final class ReachWorld {
      */
     private final Map<String, Map<String, Object>> described;
     private final Map<Cell, Boolean> stands = new HashMap<>();
+    private final Map<Cell, Boolean> hangs = new HashMap<>();
     private final Map<Cell, Boolean> swims = new HashMap<>();
     private final Map<Cell, Double> floors = new HashMap<>();
     private RouteGeometry geometry;
     /** A body that flies (creative) hangs in any open cell; it needs no floor under its feet. */
     private final boolean flying;
+    /** Counts what is read of this world and of every world made from it. */
+    private final Effort effort;
 
     public ReachWorld(WorldView view, BlockShapes shapes, BlockTable blocks) {
+        this(view, shapes, blocks, new Effort());
+    }
+
+    /** One whose reads count as {@code effort}. */
+    public ReachWorld(WorldView view, BlockShapes shapes, BlockTable blocks, Effort effort) {
+        this.effort = effort;
         this.view = view;
         this.shapes = shapes;
         this.blocks = blocks;
@@ -52,6 +61,7 @@ public final class ReachWorld {
     }
 
     private ReachWorld(ReachWorld plain, Map<Cell, String> virtual, boolean flying) {
+        this.effort = plain.effort;
         this.view = plain.view;
         this.shapes = plain.shapes;
         this.blocks = plain.blocks;
@@ -78,7 +88,13 @@ public final class ReachWorld {
 
     /** A known cell with no collision and a known, collision-free cell over it. */
     private boolean hangs(Cell feet) {
-        return open(feet) && open(feet.offset(0, 1, 0));
+        // a flyer's flood asks this of every cell of the air some ten times over
+        if (plain != this && !virtual.containsKey(feet) && !virtual.containsKey(feet.offset(0, 1, 0))) return plain.hangs(feet);
+        Boolean known = hangs.get(feet);
+        if (known != null) return known;
+        boolean hang = open(feet) && open(feet.offset(0, 1, 0));
+        hangs.put(feet, hang);
+        return hang;
     }
 
     private boolean open(Cell c) {
@@ -87,6 +103,7 @@ public final class ReachWorld {
 
     /** Canonical state, or null when the cell is not loaded. */
     public String state(Cell c) {
+        effort.add();
         if (plain != this) {
             String there = virtual.get(c);
             return there != null || virtual.containsKey(c) ? there : plain.state(c);

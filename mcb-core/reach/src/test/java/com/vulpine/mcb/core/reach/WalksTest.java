@@ -48,6 +48,40 @@ class WalksTest {
         assertTrue(walks(90).reaches(new Cell(80, 64, 80), Map.of()));
     }
 
+    /** Live, 2026-12-29: a tower plan asked of 249 columns in turn, each a search to the limit, and held the server 5 s. */
+    @Test
+    void aHundredColumnsInOpenCountryCostLittleMoreThanOne() {
+        assertTrue(reads(90, 100, true) < 3 * reads(90, 1, true));
+    }
+
+    @Test
+    void aHundredColumnsWithNoWayUpCostLittleMoreThanOne() {
+        assertTrue(reads(60, 100, false) < 3 * reads(60, 1, false));
+    }
+
+    /** What it takes to ask of {@code n} columns far off, on the ground or on a wide platform no walk leads to. */
+    private static long reads(int field, int n, boolean ground) {
+        MemoryWorld w = new MemoryWorld().fill(new Box(new Cell(-field, 63, -field), new Cell(field, 63, field)), STONE)
+            .fill(new Box(new Cell(20, 75, 20), new Cell(59, 75, 59)), STONE);
+        Effort effort = new Effort();
+        Walks walks = new Walks(ReachFixtures.world(w, effort), new Cell(0, 64, 0), 3);
+        int low = ground ? 64 : 76, off = ground ? 65 : 25;
+        for (int i = 0; i < n; i++) {
+            int x = off + i % 10 * 2, z = off + i / 10 * 2;
+            assertEquals(ground, walks.reaches(new Cell(x, low + 4, z), column(x, z, low, low + 3)));
+        }
+        return effort.reads();
+    }
+
+    @Test
+    void whatWasFoundOfOneColumnDoesNotHideTheWayAnotherOpens() {
+        Walks walks = walks(20);
+        assertFalse(walks.reaches(ON_TOP, Map.of()));
+        assertFalse(walks.reaches(new Cell(6, 73, 6), column(6, 6, 71, 72)));
+        assertTrue(walks.reaches(ON_TOP, column(4, 6, 64, 70)));
+        assertFalse(walks.reaches(ON_TOP, column(3, 6, 64, 70)), "a step short of the platform");
+    }
+
     @Test
     void theCellsAWalkToAStandComesFromAreItsPlatform() {
         assertEquals(16, walks(20).before(List.of(ON_TOP)).size());
