@@ -161,13 +161,17 @@ the others stand by (`com.vulpine.mcb.core.build.herd`). The build file says who
 - **Who is there already counts.** Each living animal in the pen counts for one that is drawn. Once there, it is done for good.
 - **On a lead, or behind food.** The body looks for the nearest grown one within 64 blocks that is nobody's: no name, no lead, not
   tamed, not fenced in. It leads it home, or without a lead holds food it follows (cow, mooshroom, sheep, goat, pig, chicken, rabbit, bee). It
-  waits for one that falls behind, opens the gate again from inside, shuts it, and takes the lead along for the next.
+  waits for one that falls behind, stops before the gate until the animal is at its heels, opens the gate and goes in, shuts it once the animal is in, and
+  takes the lead along for the next.
 - **Breeding.** With two grown ones in the pen and food in the chests, more are bred.
 - **Colors and pets.** A sheep is dyed, and a wolf or a cat that was somebody's is tamed. Coats, spots and climates are the game's choice.
 - **Golems** are built from their blocks in the pen: a snow golem from two snow blocks and a carved pumpkin, an iron golem from four iron blocks and one. The blocks
   are laid out on the floor, which wakes a golem as well as standing up: from the floor nobody sees the top of a standing one, where the pumpkin goes.
 - **Whom nobody can bring** is left to the owner and named with its cell and the reason (`animals_left` in the snapshot, event
   `job_animals_left`; a companion names them in `left_for_you`). The build is `DONE` all the same.
+
+- **Snow** that a snow golem leaves within 24 blocks of its cell is not cleared away. **A gate** that is drawn shut is right either way round: whoever
+  opens it from behind turns it.
 
 | Reason | Meaning |
 |---|---|
