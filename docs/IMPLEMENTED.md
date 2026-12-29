@@ -2185,3 +2185,10 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
 - **Tests.** `WalksTest.openCountryIsOutOfReachForABodyThatHasSeenAllOfItsCave`,
   `MaroonedOutsideRoomTest.aBodyThatCanWalkAboutButNotToTheSiteIsMaroonedAndComesOut`,
   `SoundStandTest.aTowerNobodyGotToTheFootOfIsNotPlannedAgainWhileNoBlockChanges`. Parity row 233.
+- **Live**, house-large with this code, 1,227 of 1,227 blocks each time and every job ended by itself:
+
+  | Bots | Seconds | Site / structure / details (ticks) | Run |
+  |---|---|---|---|
+  | 1 | 966 | 2,623 / 9,168 / 7,251 | `20261229T191209224517Z` |
+  | 3 | 527 | 1,045 / 5,437 / 4,010 | `20261229T193058238976Z` |
+  | 3, before the cave fix | 512 | 1,033 / 4,596 / 4,590 | `20261229T182715064941Z` |
