@@ -4,7 +4,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.vulpine.mcb.core.build.rules.Materials;
+import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.build.testing.BuildRig;
+import com.vulpine.mcb.core.build.testing.Facts;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.sim.SimWorld;
@@ -12,13 +15,18 @@ import com.vulpine.mcb.core.tend.TurningRails;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** Rails come to lie as they are drawn, with no more of them than are drawn. */
@@ -72,6 +80,40 @@ class RailSimTest {
     void railsLieAsTheyAreDrawn(int bodies) {
         tracks();
         assertLaid(build(bodies));
+    }
+
+    /**
+     * The two cart stops of the giant base ({@code scripts/cut-build.py} cuts them out at 94 2 90 to 99 6 97 and at 94 2 119 to 99 6 126). Their rails lie on
+     * glass, which goes in after what is behind it, so the glass must not wait for rails that wait for the ones on it. One rail of the first is drawn as no
+     * rail can lie.
+     */
+    @ParameterizedTest
+    @CsvSource({"cart_stop_a, '4,66,4'", "cart_stop_b, ''"})
+    void theCartStopsOfTheGiantBaseStand(String name, String never) throws IOException {
+        Template stop = Template.parse(Files.readAllBytes(Path.of("src/test/resources/" + name + ".build.json")), new Cell(0, 65, 0));
+        TreeMap<String, Integer> items = new TreeMap<>();
+        stop.cells().forEach((c, state) -> Materials.cost(state, stop.data().get(c), Facts.vanilla()).forEach((item, n) -> items.merge(item, n, Integer::sum)));
+        items.replaceAll((item, n) -> item.endsWith("rail") ? n : Math.min(64, n + 3));
+        items.putAll(Map.of("minecraft:hopper_minecart", 2, "minecraft:dirt", 128, "minecraft:white_carpet", 9, "minecraft:glow_ink_sac", 4, "minecraft:white_dye", 4));
+        List<Cell> chests = new ArrayList<>();
+        Map<String, Integer> in = new LinkedHashMap<>();
+        for (String item : items.keySet()) {
+            in.put(item, items.get(item));
+            if (in.size() < 5 && !item.equals(items.lastKey())) continue;
+            chests.add(new Cell(-5, 65, 2 * chests.size() - 8));
+            w.putContainer(chests.getLast(), "minecraft:chest", in);
+            in = new LinkedHashMap<>();
+        }
+        chests.add(new Cell(-7, 65, 0));
+        w.putContainer(chests.getLast(), "minecraft:chest", Map.of("minecraft:white_stained_glass", 128));
+        SimBuild b = new SimBuild(w, stop, BuildOptions.defaults(), chests);
+        for (int i = 0; i < 3; i++) {
+            b.add("b" + i, new Cell(-3, 65, 2 * i), Map.of("minecraft:iron_pickaxe", 1, "minecraft:iron_axe", 1, "minecraft:iron_shovel", 1, "minecraft:scaffolding", 40));
+        }
+        b.start();
+        b.run(8000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals(never == null || never.isEmpty() ? List.of() : List.of(never), b.job.snapshot().get("bent_rails"));
     }
 
     @Test

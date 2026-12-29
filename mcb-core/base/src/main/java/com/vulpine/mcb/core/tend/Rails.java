@@ -84,7 +84,8 @@ public final class Rails {
     /** What belongs in the cell would turn a rail the wrong way, or be turned, if it went in now. */
     public boolean early(Cell cell) {
         Slope over = tops.get(cell);
-        if (over != null && !settled(over)) return true;
+        // while the slope is to come out the old one still stands there
+        if (over != null && (!settled(over) || lifting(over.rail))) return true;
         Integer mine = rank.get(cell);
         if (mine == null) return false;
         if (lifting(cell)) return true;

@@ -165,10 +165,9 @@ class RailsTest {
         Rails rails = new Rails(plan, world);
         assertEquals(List.of(slope), rails.bent());
         assertEquals(Set.of(slope, top), Set.copyOf(rails.wrong()));
-        lift(slope);
-        assertTrue(rails.early(slope));
-        assertNull(rails.helper(top));
         world.set(top, AIR);
+        assertTrue(rails.early(top), "the wrong slope still stands");
+        lift(slope);
         build(rails);
         stands();
     }
