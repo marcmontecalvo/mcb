@@ -15,8 +15,7 @@ desk.tick();                                        // once a server tick
 | Call | When |
 |---|---|
 | `said(name, text, to)`, `teamSaid(team, name, text)` | A bot spoke, by whatever way: the others heard it |
-| `toolDone(callId, result)` | The answer to a `chat_tool` event |
-| `news(bot, type, job)` | A job given in chat ended or waits (`JobNews` words it) |
+| `news(bot, type, job)` | A job given in chat ended or waits (`JobNews` words it); `bot` is its name |
 | `close()` | Gives up every answer under way |
 
 ## Rules
@@ -26,7 +25,7 @@ desk.tick();                                        // once a server tick
   talker bot of that side inside `hear`, with no model; one of them answers (`chat_turn` with `fast_path: "call"`).
 - A bot has one turn at a time. Bots called together answer one after another, each hearing the one before; one that takes over
   8 s no longer holds up the next.
-- A tool that is not answered in 15 s has failed, and the model is told so. A turn has at most `rounds` rounds of tools.
-- A speaker who may not command gets the `untrusted` tools only. The host checks again when it runs one.
+- A tool runs at once (`World.run`, the order desk of the `orders` unit). A turn has at most `rounds` rounds of tools.
+- A speaker who may not command gets only the tools anybody may use. The desk checks again when it runs one.
 - Past exchanges go back to the model whole: the question, the tools it called, their results and the reply.
 - `ChatModel.ask` returns at once with a future; a failure is a `ModelError` whose text holds neither the answer nor the key.

@@ -5,9 +5,9 @@ This page describes how a companion bot is run, told what to do, talked to, and 
 ## Principles
 
 - **A model picks tasks, never motor actions.** Its latency never sits in the movement loop.
-- **One validated path.** The MCP server, the in-game chat, the `/mcb` command and the HTTP API are thin adapters over one call: `Host.call(intent, args, actor)`. The arguments are checked in one place, `companion_intents.py`.
+- **One validated path.** The MCP server, the in-game chat, the `/mcb` command and the HTTP API all order at one desk in the mod, `OrderDesk.call(actor, bot, intent, args, key)` ([mcb-core/orders](../mcb-core/orders/API.md)). It decides who may, checks the arguments, starts the job and keeps its record.
 - **`stop` is code.** Stop words are recognized before any model is asked, and a stop never waits behind other work.
-- **Jobs run in the mod.** The mod's `JobQueue` runs, queues, replaces and stops jobs. Python sends requests and reads snapshots.
+- **Jobs run in the mod.** The mod's `JobQueue` runs, queues, replaces and stops jobs. Python passes orders on and hears what comes of them.
 - **Abilities and self-defence are always on.** Settings tune them. They are not an off switch.
 
 ## Parts
@@ -15,12 +15,13 @@ This page describes how a companion bot is run, told what to do, talked to, and 
 | Part | Where | Does |
 |---|---|---|
 | Play server | `config/instances/play.json`, files in `runtime/instances/play/` | A normal world with `mcb-body` only. Game port 25565 (open to the LAN, online mode), bridge 8775, supervisor 8776, companion host 8777 |
+| Orders | `mcb-core/orders`, `ServerOrders` and `McbCommand` (mod) | Who may order what, `/mcb`, every order as a job, the job records and the answers |
 | Companion host | `companion_host.py` | One process for the fleet. Holds each bot's session, the event log and the control API |
-| Session | `companion_session.py`, `companion_jobs.py` | Spawns the body and turns a validated intent into a Java job |
+| Session | `companion_session.py` | Spawns the body and hears what the mod says of it |
 | Keeper and guard | `CompanionKeeper` (mod), `GuardLayer` and `Defender` (companion unit) | Death, respawn and self-defence |
 | Chat | `mcb-core/chat`, `ServerChat` and `HttpChatModel` (mod) | Answers players in chat with a model |
-| Chat link | `companion_chat.py` | Tells the mod who chats and how, runs the tools a model asks for, writes the chat log |
-| Ingress | `companion_ingress.py` | Takes chat and `/mcb` commands from the game |
+| Chat link | `companion_chat.py` | Tells the mod who chats and how, writes the chat log |
+| Ingress | `companion_ingress.py` | Puts what players say, and who joins and leaves, on the event stream |
 | MCP server | `mcb_mcp.py` | Lets an outside agent drive the bots |
 
 Start it from the repo root:
@@ -33,7 +34,7 @@ The supervisor starts the companion host and restarts it if it dies. The Minecra
 
 The mod keeps a companion's position, its `death` place and its guard settings in `mcb-companions.json` in the world. A spawn uses the kept position, then the configured spawn point, then the world spawn. The mod respawns a dead companion itself (`body_respawned`). If that fails it reports `companion_respawn_failed` and the host opens a new session.
 
-A build goes on after a restart ([BUILDING.md](BUILDING.md#after-a-restart)). When the server stops, the host ends every job but a build, which the mod keeps. When the bot is back the host takes the build up under a new job id; the old one reads `cancelled` with "the build goes on when the bot is back". Removing or restarting a single bot ends its build.
+A build goes on after a restart ([BUILDING.md](BUILDING.md#after-a-restart)). When the server stops, the host ends every job but a build, which the mod keeps. When the bot is back the build goes on under the same job id. Removing or restarting a single bot ends its build.
 
 ## Intents
 
@@ -46,7 +47,20 @@ A build goes on after a restart ([BUILDING.md](BUILDING.md#after-a-restart)). Wh
 
 A job takes `when`. `now` replaces the running and queued jobs, and `next` queues behind them. `stop` ends the job, drops the queue and releases the body, but keeps the session.
 
-Every call carries an actor, which says where it came from: `mcp`, `api`, `chat`, `command` or `bot`. Chat and command speakers are checked against the owner and allowlist in `config/companion.json`. Anyone else gets only `status` and `list_places`. Naming a player as an attack target needs the owner or someone on the allowlist.
+Every call carries an actor, which says where it came from: `mcp`, `api`, `chat`, `command` or `bot`. Chat and command speakers are checked against the owner and allowlist in `config/companion.json`; an edit counts at once. Anyone else gets only `status` and `list_places`, and `/mcb stop`, which is open to every player. Naming a player as an attack target needs the owner or someone on the allowlist.
+
+A bot whose host died stays in the world and takes `/mcb` and chat orders. The supervisor starts the host again, and it takes up what the bot is at.
+
+| `/mcb` | Does |
+|---|---|
+| `status` | What the first bot is doing, in a line |
+| `stop [name\|all]` | Ends all a bot does; without a name the only one |
+| `goto <x> <y> <z>`, `gather <item> <count>`, `build <name>`, `device <name> <action>` | The job of that name |
+| `attack <player\|mob\|hostile\|arena> [weapon]` | Fights: a word that is somebody online means them |
+| `defense [floor <hearts>\|radius <blocks>]` | Shows or changes the guard's settings |
+| `ask <text>` | Says it to the bot without naming it |
+
+All but `stop` go to the first bot.
 
 ## Control API
 
@@ -74,7 +88,7 @@ The mod does the chatting ([mcb-core/chat/API.md](../mcb-core/chat/API.md)). A b
 
 Any other line goes to the model with the intents as tools. The backend is the bot's `roles.talker` in `bots/<id>/bot.json`, looked up in `config/backends.json`, and any OpenAI-compatible server with tool calling works. The bot's character is `bots/<id>/SOUL.md` and the shared prompt is `prompts/companion-talker-v1.md`. The model is called on a background thread with a deadline, never on the server tick. A tool call runs with the speaker's permissions, so the model cannot do more than the person asking. A reply is at most two lines, and a job started from chat gets a one-line message when it ends.
 
-The companion host sends the mod this setup, and sends it again when any of it changes or the server restarts. Until it has, no bot chats. Tools still run through the host's `Host.call`, so with the host down a bot talks but says its tools failed. The wire is in [BRIDGE_PROTOCOL.md](BRIDGE_PROTOCOL.md#the-bots-chat-post-chat-dec-23-2026). Every turn is logged in `results/companion-talker/<date>.jsonl` (the other bots': `results/companion-host/<id>/companion-talker/`).
+The companion host sends the mod this setup, and sends it again when any of it changes or the server restarts. Until it has, no bot chats. After that the host may be down: the bots that are in go on chatting and taking orders. The wire is in [BRIDGE_PROTOCOL.md](BRIDGE_PROTOCOL.md#the-bots-chat-post-chat-dec-23-2026). Every turn is logged in `results/companion-talker/<date>.jsonl` (the other bots': `results/companion-host/<id>/companion-talker/`).
 
 ## Self-defence
 

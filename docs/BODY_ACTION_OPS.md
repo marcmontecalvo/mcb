@@ -438,20 +438,17 @@ Request: `{"pos":[x,y,z], "fixture":{"type":"minecraft:item_frame", "cell":[x,y,
 without: `no_room` (the game refused it), `no_support_face`, `out_of_reach` (three blocks), `no_line_of_sight`.
 Live check: `scripts/check-furnish.py`.
 
-### Places: `places`, `place_set`, `place_remove`
-The body's place book (`PlaceBook` in `mcb-core/companion`, served by `PlaceOps`), per body and dimension.
-The body files its own `home` (provenance `spawn` at the first spawn) and `death` (provenance `died`).
-`places` -> `_done {places:[{name, kind, position:[x,y,z], provenance}]}`. `place_set {name, pos?}` stores a
-place (the body's feet cell without `pos`; kind `place`, provenance `named`; a new set replaces the name) ->
-`_done {place}`. `place_remove {name}` -> `_done {removed:bool}`. A bad name or `pos` -> `_failed` with
-`reason` and `detail`. A goto job's `{place:name}` target is looked up in the same book (`unknown_place`).
+### Places
+The place book (`PlaceBook` in `mcb-core/companion`) is per body and dimension. The body files its own `home` (provenance `spawn` at the
+first spawn) and `death` (provenance `died`); the intents `remember_place` and `list_places` name and list the rest
+([orders](../mcb-core/orders/API.md)). A goto job's `{place:name}` target is looked up in the same book (`unknown_place`).
 
-### Teams and orders: `team_set`, `team_clear`, `team_note`, `directive`, `GET /teams`
+### Teams: `team_set`, `team_clear`, `team_note`, `GET /teams`
 The hub-wide team book (`TeamBook` and `Directive` in `mcb-core/combat`, served by `TeamOps`); the team member key is the player name. Each op replies `<op>_done` (with `request_sequence`) or `<op>_failed` with `reason` and `detail`.
 - `team_set {teams:{name:[members]}, arena?, mode?, match_id?, solo?:[team], roles?:{member:role}}` replaces every team (and its plans, strategies, notes and claims) -> `_done {snapshot}`. A member on two teams, or a `solo` name that is no team -> `bad_request`.
-- `team_clear {match_id?}` -> `_done {cleared, snapshot}`; with a `match_id` that is not the current match nothing is cleared. Orders given to bodies are left alone (the fleet resets them with `directive {mode:"auto"}`).
+- `team_clear {match_id?}` -> `_done {cleared, snapshot}`; with a `match_id` that is not the current match nothing is cleared. Orders given to bodies are left alone.
 - `team_note {team, plan? | strategy?:{mode, focus?, leader?} | message?, by?, sender?, channel?}` -> `_done {strategy?}` (the kept strategy). Unknown team -> `not_found`; nothing to set, a bad strategy mode or a leader off the team -> `bad_request`.
-- `directive {mode?, target?, ally?, pos?, weapon?, reason?, ttl_s?, issued_by?}` is this body's tactical order (`focus protect regroup split kite hold flank auto`). With `mode` it gives the order (`auto` clears it), without it just reads. `_done {directive:{mode, active, ...fields, remaining_s}}`; `ttl_s` 0 never expires, past its expiry it reads `auto`. An order whose `weapon` nothing can wield adds `weapon_dropped:true` (the attack job ignores that weapon). A body with no player yet -> `body_not_ready`.
+- A bot's order for the fight (`focus protect regroup split kite hold flank auto`) is given and read with the `tactic` intent. It lasts 25 s, `ttl_s` 0 until it is replaced, and reads `auto` once over. A `weapon` nothing can wield is left out and told with `weapon_dropped`.
 - Target claims are written by the Java `attack` job itself (there is no claim op).
 - `GET /teams` -> `{arena, mode, match_id, teams:{name: snapshot}}`; `?team=<name>` one snapshot (404 `unknown_team`); `?bot=<player>` that player's team snapshot plus `claims` of its teammates. A snapshot: `team, arena, mode, match_id, members, plan, plan_by, solo, roles, strategy, bot_states, recent_messages`.
 

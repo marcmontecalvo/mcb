@@ -18,8 +18,9 @@ tick. Python sends an objective, such as "walk there" or "build this", and watch
 
 Python keeps only these jobs:
 
-- **Host and APIs:** `companion_host.py`, `companion_session.py`, `companion_chat.py` (the host's half of chat),
-  `companion_intents.py`, `companion_api.py`, `mcb_mcp.py`.
+- **Host and APIs:** `companion_host.py`, `companion_session.py`, `companion_orders.py` (its line to the mod's order desk),
+  `companion_chat.py` (the bots' chat profiles), `companion_api.py`, `mcb_mcp.py`. They put the bots in and pass orders on;
+  who may order what, and what an order means, is the mod's.
 - **Job clients:** `jobs_client.py` and `job_driver.py` start Java jobs and watch them.
 - **Lab tooling:** server control, launch records, batteries, digests, pruning and the dashboard.
 - **Build inputs:** templates and schematics (`build_plan.py`, `schematic.py`), checkpoints and views.
@@ -46,6 +47,7 @@ Each unit with an `API.md` documents its public classes there.
 | `combat` | base, route, reach | `TeamBook`, `TargetPicker` and the fight deciders |
 | `companion` | base, combat, reach | Attack, follow and other companion jobs |
 | `arena` | base | Arena rules |
+| `orders` | none | Who may order a bot what, each order as a job, its record and its answers ([API](../mcb-core/orders/API.md)) |
 | `chat` | none | The bots' chat: who a line is for, stop words, the model's turns, what a bot says |
 | `sim` | nav | A simulated world for tests. Never in the mod jar |
 | `golden` | none | Reference files that tests compare against |
@@ -109,7 +111,8 @@ Python talks to the mod over local HTTP. The main operations are:
 |---|---|
 | Walk | `goto`, which ends as `goto_done` or `goto_failed` |
 | Jobs | `job_start`, `job_join`, `job_leave`, `job_cancel`; `GET /jobs` to watch |
-| Teams and places | `team_set`, `place_set`; `GET /teams` |
+| Orders to a companion | `POST /order`; `order` events |
+| Teams | `team_set`; `GET /teams` |
 | State | `GET /state` |
 
 Read `/state` to look at a bot. Never poll `/policy` and discard the answer: a batch served there counts as delivered
