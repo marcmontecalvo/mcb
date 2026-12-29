@@ -996,6 +996,9 @@ Amended the same day, closing four ways a bot could stay stuck or the job end wr
 - **The end of a job does not wait out an avoid time.** When it would otherwise end with a bot shut in, the failed
   break-outs are brought back at once: each once on the ground as it is, and again whenever the ground has changed since.
   A block that went out and back as it was is no change. This is tied to what changed, not to a timer or a failure count.
+  Since December 29 the same holds for a fall and a walk out by the bot's own planner.
+- **A break-out outlives its breaker** (December 29). When the breaker leaves the job, a bot behind the same blocks that can take the
+  rest out goes on with it. When none can, it is over and each finds its own way, rather than waiting for the job to fall idle.
 - **A bot in the breaker's way helps.** Behind another's break-out, standing on its block or on the only spot to break it
   from, a bot breaks the block itself if it can and may, else makes room.
 - **A way whose walk failed gives way to the next one,** down to the break-out. A fall whose walk failed on the ground as

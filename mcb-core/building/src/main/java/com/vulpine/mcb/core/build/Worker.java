@@ -1144,6 +1144,13 @@ final class Worker implements Route {
         return shut;
     }
 
+    /** Shut in and idle: the walks out that failed are tried again ({@link ShutIn#retry}). */
+    boolean retryWayOut(boolean changed) {
+        if (busy() || !shutIn() || !shutIn.retry(changed)) return false;
+        idleWork = null; // it decides again though nothing else has changed
+        return true;
+    }
+
     /** Holds the zone it works (only if nobody else does); lets go of the one it leaves. */
     private void holdZone(Zone z, long tick) {
         if (z.equals(zone)) return;

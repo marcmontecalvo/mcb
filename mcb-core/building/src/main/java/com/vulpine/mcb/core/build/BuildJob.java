@@ -607,11 +607,16 @@ public final class BuildJob implements Job {
     }
 
     /**
-     * Nobody can do anything, but a body is shut in and a way out through the job's blocks that failed is only waiting
-     * out its time: it is tried now ({@link BreakOuts#retry}).
+     * Nobody can do anything, but a body is shut in and a way out failed: a fall or a walk ({@link ShutIn#retry}), or
+     * one through the job's blocks that is only waiting out its time ({@link BreakOuts#retry}). It is tried now.
      */
     private boolean retryWaysOut() {
-        if (!anyShutIn() || !crew.breakOuts.retry(tick)) return false;
+        if (!anyShutIn()) return false;
+        boolean changed = crew.breakOuts.groundChanged();
+        boolean again = false;
+        for (Worker w : workers.values()) again |= w.retryWayOut(changed);
+        again |= crew.breakOuts.retry(tick);
+        if (!again) return false;
         idleTicks = 0;
         return true;
     }

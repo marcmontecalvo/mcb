@@ -53,7 +53,9 @@ ordinary missing cells. Another body standing on one of them walks off it, as of
 A body behind another's break-out whose next block is still in, and who stands on it or on the only spot the other
 could break it from, breaks it itself if it can and may, and otherwise walks somewhere else behind the blocks. A set of
 blocks that failed is left for `Deferrals.AVOID_TICKS`; when the job would otherwise end with a body still shut in, it
-is tried again at once, once on the ground as it is and once more each time the ground has changed since. Events:
+is tried again at once, once on the ground as it is and once more each time the ground has changed since; so is a fall
+or a planner walk out that failed. When the breaker leaves the job with a block still in, one who is shut in behind it
+and can take the rest out goes on with the same break-out; when none can, each looks for a way of its own. Events:
 `job_break_out` {body, cells}, `job_shut_in` {body, cell, why} when nothing may be broken. A walk to a stand the body
 is walled off from blames nothing.
 Scaffolding that would do but is not to be had is in `shortfall` and told as `job_shortfall`. The footholds a walk puts

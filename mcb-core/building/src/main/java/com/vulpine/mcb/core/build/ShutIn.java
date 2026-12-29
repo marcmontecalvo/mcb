@@ -52,8 +52,10 @@ final class ShutIn {
     private final Set<List<Object>> looked = new HashSet<>();
     /** Of those, the falls whose walk failed: they are no way out, so a block may be broken in spite of them. */
     private final Set<List<Object>> fellShort = new HashSet<>();
-    /** The fall it set out on last, as {@link #looked} knows it. */
-    private List<Object> dropping;
+    /** The fall or the planner's walk out it set out on last, as {@link #looked} knows it; null on any other walk. */
+    private List<Object> trying;
+    /** Of the walks out looked for, those that failed; and of these, the ones {@link #retry} has brought back. */
+    private final Set<List<Object>> failed = new HashSet<>(), retried = new HashSet<>();
     /** The host was told that nothing gets this body out. */
     private boolean told;
     /** The cell it last walked to in order to break from there. */
@@ -69,7 +71,25 @@ final class ShutIn {
     void free() {
         looked.clear();
         fellShort.clear();
+        failed.clear();
+        retried.clear();
         told = false;
+    }
+
+    /**
+     * Nothing else is left to happen: the walks out that failed are tried again, as {@link BreakOuts#retry} does with
+     * the ways through the job's blocks. Each comes back once on the ground as it is, and once more whenever the ground
+     * has {@code changed} since, the ground outside the pocket too; false when there is none to bring back.
+     */
+    boolean retry(boolean changed) {
+        if (changed) retried.clear();
+        failed.removeAll(retried);
+        if (failed.isEmpty()) return false;
+        looked.removeAll(failed);
+        fellShort.removeAll(failed);
+        retried.addAll(failed);
+        failed.clear();
+        return true;
     }
 
     /** A fall the body survives leads out and has not been tried as things are: it builds no column meanwhile. */
@@ -89,7 +109,7 @@ final class ShutIn {
         if (!looked.add(how)) return null;
         List<Cell> way = fall(egress, feet);
         if (way == null) return null;
-        dropping = how;
+        trying = how;
         return new Move(Goal.standOn(way.getLast()), crew.walkRules(tick), Leg.DROP, "drop down and out");
     }
 
@@ -103,9 +123,12 @@ final class ShutIn {
      * as things are.
      */
     private Move look(Egress egress, Cell feet, Set<Cell> pocket, long tick) {
-        if (!looked.add(tried(Look.WALK, pocket))) return null;
+        List<Object> how = tried(Look.WALK, pocket);
+        if (!looked.add(how)) return null;
         Set<Cell> exits = egress.exits(feet, pocket);
-        return exits.isEmpty() ? null : new Move(Goal.standOn(exits), crew.walkRules(tick), Leg.LOOK, "look for a way out");
+        if (exits.isEmpty()) return null;
+        trying = how;
+        return new Move(Goal.standOn(exits), crew.walkRules(tick), Leg.LOOK, "look for a way out");
     }
 
     /** The cells the body is shut in with ({@link Egress#trap}), unless it is on its way up its own column. */
@@ -133,6 +156,7 @@ final class ShutIn {
 
     /** The next thing to do on the way out of the body's own break-out. */
     Step carryOut(BreakOuts.Hold hold, long tick) {
+        trying = null;
         Cell feet = body.pose().cell();
         for (Cell c : hold.blocks) {
             Verdict now = crew.board.verdict(c);
@@ -225,11 +249,13 @@ final class ShutIn {
 
     /**
      * An escape walk failed. A fall that did is no way out as things are, so the next one is taken; the walk through
-     * the job's own blocks, or to them, is given up. A walk that only looked has nothing to undo.
+     * the job's own blocks, or to them, is given up. A walk that only looked has nothing to undo. What failed is
+     * kept for {@link #retry}.
      */
     void failed(Leg leg, long tick) {
+        if (trying != null) failed.add(trying);
         switch (leg) {
-            case DROP -> fellShort.add(dropping);
+            case DROP -> fellShort.add(trying);
             case STAND, EXIT -> giveUp(tick);
             case LOOK -> { }
         }
@@ -242,6 +268,7 @@ final class ShutIn {
      * {@code move} stands.
      */
     Step stuck(boolean marooned, Scout.Move move, long tick) {
+        trying = null;
         Cell feet = body.pose().cell();
         BreakOuts.Hold other = crew.breakOuts.around(feet);
         if (other != null) {

@@ -28,6 +28,8 @@ final class BreakOuts {
         /** A cell outside that the way comes to. */
         final Cell exit;
         private boolean out;
+        /** Its breaker is no longer of the crew. */
+        private boolean left;
 
         private Hold(String breaker, Set<Cell> inside, List<Cell> blocks, Cell exit) {
             this.breaker = breaker;
@@ -79,7 +81,7 @@ final class BreakOuts {
     /** The break-out the body is on its way out by, or null. */
     Hold of(String body) {
         Hold h = holds.get(body);
-        return h == null || h.out ? null : h;
+        return h == null || h.out || h.left ? null : h;
     }
 
     /** Another's break-out that a body with its feet in {@code feet} is behind, or null. */
@@ -124,13 +126,18 @@ final class BreakOuts {
         if (Objects.equals(first == null ? was : first, now)) since.remove(c);
     }
 
+    /** The ground is other than it was when {@link #retry} was last asked. */
+    boolean groundChanged() {
+        return !since.isEmpty();
+    }
+
     /**
      * Nothing else is left to happen: the ways still waiting out their time are tried again now. Each is brought back
      * once on the ground as it is, and once more whenever the ground has changed since; false when there is none to
      * bring back, so waiting or asking again would change nothing.
      */
     boolean retry(long tick) {
-        if (!since.isEmpty()) {
+        if (groundChanged()) {
             retried.clear();
             since.clear();
         }
@@ -150,15 +157,42 @@ final class BreakOuts {
         return true;
     }
 
-    /** The body left the job: its blocks go back once nobody is behind them. */
+    /** The body left the job: {@link #review} says what becomes of its break-out. */
     void gone(String body) {
         Hold h = holds.get(body);
-        if (h != null) h.out = true;
+        if (h != null) h.left = true;
+    }
+
+    /**
+     * The breaker left the job. With the way open, its blocks go back once nobody is behind them. With a block still in,
+     * one who is shut in behind it and can break it goes on with the break-out; when none can, it is over, and each
+     * looks for a way of its own.
+     */
+    private void handOver(Hold h, long tick) {
+        h.left = false;
+        List<Cell> in = h.blocks.stream().filter(c -> crew.board.verdict(c) != Verdict.PLACE).toList();
+        List<Body> behind = crew.members().values().stream().filter(m -> h.inside.contains(m.pose().cell())).toList();
+        if (in.isEmpty() || behind.isEmpty()) {
+            h.out = true;
+            return;
+        }
+        holds.remove(h.breaker);
+        version++;
+        behind.stream().filter(m -> !holds.containsKey(m.id()) && in.stream().allMatch(c -> takes(m, c, tick))).findFirst()
+            .ifPresent(m -> holds.put(m.id(), new Hold(m.id(), h.inside, h.blocks, h.exit)));
+    }
+
+    /** The body may and can break the block, now or once whoever stands on it has made room. */
+    private boolean takes(Body body, Cell c, long tick) {
+        boolean stoodOn = crew.members().values().stream().anyMatch(m -> m.pose().cell().offset(0, -1, 0).equals(c));
+        return stoodOn ? crew.board.placedByJob(c) && crew.reach().harvests(crew.board.world().state(c), body.inventory().counts().keySet())
+            : BreakOut.breakable(crew, body, c, tick);
     }
 
     /** Ends the break-outs whose body is out with nobody behind it, and those a block would not come out of. */
     void review(long tick) {
         if (holds.isEmpty()) return;
+        for (Hold h : List.copyOf(holds.values())) if (h.left && !h.out) handOver(h, tick);
         for (Hold h : new ArrayList<>(holds.values())) {
             Body b = crew.members().get(h.breaker);
             if (!h.out && b != null && b.pose().onGround() && !h.inside.contains(b.pose().cell())) h.out = true;

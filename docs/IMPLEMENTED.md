@@ -2079,3 +2079,10 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   brittle ice is slippery.
 - **Data pack** `26.4.1-100311144da6`. The dump rolls each loot table 200 times, 2000 when the rolls differ, from one seed. It took 20 equal
   rolls for proof before and so lost flint from gravel and saplings from leaves by chance.
+
+## A walled-in bot does not wait for one that left (December 29, #67)
+
+- **The breaker leaves.** A bot behind another's break-out goes on with it when the other leaves the job, or finds a way of its own when it
+  cannot break those blocks. It used to wait until the whole job had nothing to do.
+- **A second try.** A fall or a walk out that failed is tried once more before the job ends for it, as a break-out was already.
+- **Where.** `BreakOuts.handOver`, `ShutIn.retry`, `BuildJob.retryWaysOut`. **Tests.** `BreakOutTest` (five new). Parity rows 227 and 228.
