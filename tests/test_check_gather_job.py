@@ -35,6 +35,12 @@ NAMES = (
     "raw_iron_three",
     "oak_log_two",
     "deliver_chest",
+    "ripe_field",
+    "worn_pickaxe",
+    "vein_two",
+    "vein_three",
+    "flat_dirt",
+    "ore_on_the_way",
     "diamond_deep",
     "redstone_deep",
     "full_inventory",
@@ -117,6 +123,61 @@ def test_the_full_inventory_kit_leaves_exactly_one_slot_free():
     dirt = [s for s in kit if s["item"] == "minecraft:dirt"]
     assert all(s["count"] == 64 for s in dirt)
     assert 1 + len(dirt) == 35  # 36 slots: one pickaxe, 34 dirt stacks, one free
+
+
+def test_the_scenes_lie_on_a_floor_with_air_over_it():
+    for name in gj.SCENES:
+        cells = {tuple(p["offset"]): p["state"] for p in gj.scene(name)}
+        assert len(cells) == len(gj.scene(name)), "each cell once"
+        # the body stands in the scene and its own cells are not named
+        assert (0, 0, 0) not in cells and (0, 1, 0) not in cells
+        assert (0, -1, 0) in cells
+        assert {s for (_, y, _), s in cells.items() if y == 2} == {"minecraft:air"}
+    assert gj.scene("raw_iron") == []
+
+
+def test_the_vein_of_the_sharing_cases_is_more_than_one_walk_takes():
+    for name in ("vein_two", "vein_three"):
+        ore = [p for p in gj.scene(name) if p["state"] == "minecraft:iron_ore"]
+        assert len(ore) == gj.CASES[name]["want"]["raw_iron"] == 24
+
+
+def test_a_shared_vein_needs_work_of_every_body():
+    assert gj.judge_shares([12, 12], 4)[0]
+    assert not gj.judge_shares([22, 2], 4)[0]
+
+
+def test_a_field_passes_when_the_body_ate_and_sowed_again():
+    ripe = "minecraft:carrots[age=7]"
+    before = [[0, 0, 0, ripe], [1, 0, 0, ripe]]
+    sown = [[0, 0, 0, "minecraft:carrots[age=0]"], [1, 0, 0, ripe]]
+    bare = [[0, 0, 0, "minecraft:air"], [1, 0, 0, ripe]]
+    assert gj.judge_field(before, sown, 2, 8)[0]
+    assert not gj.judge_field(before, bare, 2, 8)[0], "not sown again"
+    assert not gj.judge_field(before, before, 2, 8)[0], "ate something else"
+    assert not gj.judge_field(before, sown, 2, 2)[0], "still starving"
+
+
+def test_a_layer_is_no_pit_and_a_hole_is():
+    dirt = "minecraft:dirt"
+    flat = [[x, y, z, dirt] for x in range(5) for y in (-1, 0, 1) for z in range(5)]
+    layer = [c for c in flat if not (c[1] == 1 and c[0] in (1, 2, 3) and c[2] == 2)]
+    assert gj.judge_ground(layer)[0]
+    hole = [c for c in flat if not (c[0] == c[2] == 2 and c[1] >= 0)]
+    assert not gj.judge_ground(hole)[0]
+
+
+def test_a_grab_passes_on_the_ore_and_the_event():
+    told = [event("job_ore_grabbed", 9, item="minecraft:raw_iron", count=3)]
+    held = [{"minecraft:raw_iron": 3}]
+    assert gj.judge_grab(told, held)[0]
+    assert not gj.judge_grab([], held)[0]
+    assert not gj.judge_grab(told, [{}])[0]
+
+
+def test_the_worn_pickaxe_has_three_uses_left():
+    kit = gj.kit_inventory("worn_pickaxe")
+    assert kit[0]["item"] == 'minecraft:stone_pickaxe{"minecraft:damage":128}'
 
 
 def test_the_full_inventory_case_walls_the_body_in_dirt():
@@ -212,6 +273,9 @@ def test_fast_qualification_skips_the_long_gather_jobs():
         "raw_iron_two",
         "raw_iron_three",
         "oak_log_two",
+        "worn_pickaxe",
+        "vein_two",
+        "vein_three",
     }
     for name in NAMES:
         assert (f"gather-job-{name}" in FAST_EXCLUDE) == (name in slow)
@@ -325,6 +389,19 @@ def test_lay_returns_the_cells_it_replaced(monkeypatch):
     undo = gj.lay(FakeBridge(), [68, 71, -64], place)
     assert undo == [{"state": "minecraft:grass_block", "offset": [2, 0, 0]}]
     assert server.kits == [{"at": [68, 71, -64], "place": place}]
+
+
+def test_a_scene_goes_in_pieces_one_kit_can_place(monkeypatch):
+    place = gj.scene("vein_two")
+    server = FakeServer(
+        monkeypatch,
+        cells=[[*(p["offset"]), "minecraft:stone"] for p in place],
+    )
+    undo = gj.lay(FakeBridge(), [0, 0, 0], place)
+    assert [c["state"] for c in undo] == ["minecraft:stone"] * len(place)
+    sent = [k["place"] for k in server.kits]
+    assert max(map(len, sent)) <= gj.MAX_PLACE
+    assert [c for piece in sent for c in piece] == place
 
 
 def test_a_pickaxe_case_starts_one_job_and_reads_the_inventory(monkeypatch):

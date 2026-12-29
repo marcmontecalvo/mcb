@@ -66,6 +66,7 @@ GROUND = {
     "andesite", "clay", "coarse_dirt", "deepslate", "diorite", "dirt", "granite",
     "grass_block", "gravel", "podzol", "sand", "sandstone", "stone", "tuff",
 }  # fmt: skip
+MAX_PLACE = 64  # what one kit places at most (LabKit)
 DROP = 5  # drop_op: of a kitted stack of 16 cobblestone
 # Seed 42424242's wood is oak (at most 37 oak logs within 40 blocks of a chunk):
 # 64 logs makes two bodies walk for them.
@@ -93,6 +94,42 @@ CASES = {
     },
     "oak_log_two": {"want": {"oak_log": 64}, "timeout": 600, "bodies": 2},
     "deliver_chest": {"want": {"cobblestone": 32}, "timeout": 400, "chest": True},
+    # A starving body beside a ripe field: it harvests, eats and sows again (#63).
+    "ripe_field": {
+        "want": {"cobblestone": 8},
+        "timeout": 400,
+        "kit": [{"item": M + "stone_pickaxe", "count": 1}],
+        "food": 2,
+    },
+    # Three uses left: a new pickaxe is made before the iron is mined (#66).
+    "worn_pickaxe": {
+        "want": {"raw_iron": 6},
+        "timeout": 900,
+        "kit": [
+            {"item": M + 'stone_pickaxe{"minecraft:damage":128}', "count": 1},
+            {"item": M + "oak_log", "count": 16},
+        ],
+    },
+    # A vein of 24, bigger than one walk takes, shared from its sides (#65).
+    "vein_two": {
+        "want": {"raw_iron": 24},
+        "timeout": 600,
+        "kit": IRON_KIT,
+        "bodies": 2,
+        "extra_kit": VEIN_KIT,
+        "share": 6,
+    },
+    "vein_three": {
+        "want": {"raw_iron": 24},
+        "timeout": 600,
+        "kit": IRON_KIT,
+        "bodies": 3,
+        "extra_kit": VEIN_KIT,
+        "share": 4,
+    },
+    # Flat ground: a layer off the top and no pit; ore passed on the way (#65).
+    "flat_dirt": {"want": {"dirt": 24}, "timeout": 400},
+    "ore_on_the_way": {"want": {"coal": 4}, "timeout": 400, "kit": VEIN_KIT},
     # ores out of sight from the surface: down to their height (GamePack.ores), and
     # back up to the chest. "below": the body was at or under this height.
     "diamond_deep": {
@@ -162,6 +199,80 @@ def dirt_shell():
     cells = [(dx, dy, dz) for dx, dz in sides for dy in (0, 1)]
     cells += [(0, 2, 0), (0, -1, 0)]
     return [{"state": M + "dirt", "offset": list(c)} for c in cells]
+
+
+def _box(state, xs, ys, zs):
+    return {(x, y, z): M + state for x in xs for y in ys for z in zs}
+
+
+VEIN = _box("iron_ore", range(8, 14), range(2), range(2))
+SCENES = {  # what the floor is of, how deep, and what stands on it
+    "ripe_field": (
+        "stone",
+        2,
+        _box("farmland[moisture=7]", range(4, 7), [-1], range(1, 4))
+        | _box("carrots[age=7]", range(4, 7), [0], range(1, 4))
+        | {(5, -1, 2): M + "water", (5, 0, 2): M + "air"},
+    ),
+    "vein_two": ("stone", 1, VEIN),
+    "vein_three": ("stone", 1, VEIN),
+    "flat_dirt": ("dirt", 3, {}),
+    "ore_on_the_way": (
+        "stone",
+        1,
+        _box("coal_ore", range(12, 16), [0], [0])
+        | _box("iron_ore", range(6, 9), [0], [4]),
+    ),
+}
+
+
+def scene(name):
+    """What is laid round the body before the case: an even floor with air over it,
+    so the terrain of the start decides nothing, and the case's own blocks on it."""
+    if name not in SCENES:
+        return []
+    floor, deep, blocks = SCENES[name]
+    xs, zs = range(-6, 17), range(-5, 8)
+    cells = _box("air", xs, range(3), zs) | _box(floor, xs, range(-deep, 0), zs)
+    cells |= blocks
+    del cells[0, 0, 0], cells[0, 1, 0]
+    return [{"state": s, "offset": list(c)} for c, s in cells.items()]
+
+
+def judge_shares(shares, least):
+    return min(shares) >= least, f"least_share={min(shares)}/{least}"
+
+
+def judge_field(before, after, food_before, food_after):
+    """The body ate of the field and left none of it bare."""
+    crop = M + "carrots"
+    now = {tuple(c[:3]): c[3] for c in after}
+    cut = [c for c in before if c[3].startswith(crop) and now.get(tuple(c[:3])) != c[3]]
+    bare = [c for c in cut if not now.get(tuple(c[:3]), "").startswith(crop)]
+    ok = bool(cut) and not bare and food_after > food_before
+    return ok, (
+        f"harvested={len(cut)} not_sown={len(bare)} food={food_before}->{food_after}"
+    )
+
+
+def judge_ground(cells):
+    """No column lies two or more under all four round it: nothing to fall into."""
+    top = ground(cells)
+    pits = [
+        [x, y, z]
+        for (x, z), y in top.items()
+        if all(
+            top.get((x + dx, z + dz), y) - y >= 2
+            for dx, dz in ((1, 0), (-1, 0), (0, 1), (0, -1))
+        )
+    ]
+    return not pits, f"pits={pits}"
+
+
+def judge_grab(events, inventories):
+    told = [e for e in events if e.get("type") == "job_ore_grabbed"]
+    got = held(inventories, "raw_iron")
+    return bool(told) and got >= 3, f"grabbed={len(told)} raw_iron={got}"
 
 
 def payload(name, chest, vision=None):
@@ -287,6 +398,11 @@ def blind_start(cells, start):
 # -- live driver ----------------------------------------------------------------
 
 
+def put(bridge, start, place):
+    for i in range(0, len(place), MAX_PLACE):
+        kit(bridge, at=start, place=place[i : i + MAX_PLACE])
+
+
 def lay(bridge, start, place):
     """Place ``place`` round ``start``; return the kit entries that undo it."""
     cells = [[start[i] + p["offset"][i] for i in range(3)] for p in place]
@@ -295,7 +411,7 @@ def lay(bridge, start, place):
     before = {
         tuple(c[:3]): c[3] for c in jobs_client.region_dump(bridge, [lo, hi])["cells"]
     }
-    kit(bridge, at=start, place=place)
+    put(bridge, start, place)
     return [
         {"state": before[tuple(c)], "offset": p["offset"]}
         for c, p in zip(cells, place, strict=True)
@@ -373,6 +489,13 @@ def run_case(name, bridge, body, folder, args, started, final=False):
             settle(bridge)
         if name == "full_inventory":
             undo = lay(bridge, start, dirt_shell())
+        if name in SCENES:
+            undo = lay(bridge, start, scene(name))
+        crops = [at(start, 4, 0, 1), at(start, 6, 0, 3)]
+        if name == "ripe_field":
+            field = jobs_client.region_dump(bridge, crops)["cells"]
+        if "food" in case:
+            kit(bridge, food=case["food"])
         if case.get("chest"):
             undo = lay(bridge, start, [{"state": M + "chest", "offset": list(CHEST)}])
             chest = [start[i] + CHEST[i] for i in range(3)]
@@ -446,6 +569,22 @@ def run_case(name, bridge, body, folder, args, started, final=False):
             detail += f" vision={vision} nearest_ore={evidence['nearest_ore']}"
         if extras:
             detail += f" shares={shares(found, next(iter(case['want'])))}"
+        more = None
+        if "share" in case:
+            more = judge_shares(shares(found, "raw_iron"), case["share"])
+        elif name == "ripe_field":
+            after = jobs_client.region_dump(bridge, crops)["cells"]
+            evidence["field"] = [field, after]
+            more = judge_field(
+                field, after, case["food"], body.observe()["body"]["food"]
+            )
+        elif name == "flat_dirt":
+            box = [at(start, -6, -3, -5), at(start, 16, 2, 7)]
+            more = judge_ground(jobs_client.region_dump(bridge, box)["cells"])
+        elif name == "ore_on_the_way":
+            more = judge_grab(events, found)
+        if more is not None:
+            ok, detail = ok and more[0], f"{detail} {more[1]}"
         if name == "full_inventory":
             evidence["thrown"] = thrown(bridge.events[seen:])
             detail += " " + thrown_text(evidence["thrown"])
@@ -454,7 +593,7 @@ def run_case(name, bridge, body, folder, args, started, final=False):
     finally:
         try:
             if undo:
-                kit(bridge, at=start, place=undo)
+                put(bridge, start, undo)
         finally:
             close_extras(extras)
 
