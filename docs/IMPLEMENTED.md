@@ -2097,3 +2097,25 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
 - **Where.** `Pillars`, `Scaffolder.solid`, `ScaffoldPlans.Plan.solid`, `Stock.takenBack`. **Tests.** `PillarTowerTest`,
   `SiteJobTest.aHighFloatingLeafIsClearedFromADirtPillarWhereThereIsNoScaffolding`. Parity row 229.
 - **Live.** `two-pillars` with two bots and `--scaffolding 0`: 24 of 24, in 69 s, nothing left standing (`20261229T154125012053Z`).
+
+## Large house: details from the whole house, and a build that gave up (December 29, #58)
+
+- **Details.** A bot picks its next stand for furniture and clean-up from the whole house. In the simulator, over eight starts: one bot 5,320 → 4,358
+  ticks, three bots 3,639 → 3,011. What else was tried: [DECISIONS.md](DECISIONS.md).
+- **A temporary block is not given up for the block that comes in its place.** Of two hoppers face to face, one goes in against a block of dirt in the
+  other's cell. A teammate that found no stand for the other hopper ended that plan, twice, and the job ended short of dirt it had in hand.
+- **The reference site moved** to `-158 76 172`: Minecraft 26.4 raised the ground at `-24 64 56`, the bots stood one block above the start, and the job
+  looked for every chest one block too low and went mining instead. `run-build.py` now refuses a start that is not on the ground.
+- **New event** `job_tower`: every tower, pillar or temporary block a bot plans, with what it is for.
+- **Tests.** `HardCellsTest.aTemporaryBlockIsNotGivenUpForTheBlockThatComesInItsPlace`, `test_a_start_inside_the_ground_is_refused`; bench `SpreadTest`.
+- **Live**, house-large at the new site, all 1,227 blocks right each time:
+
+  | Bots | Code | Seconds | Site / structure / details (ticks) | Run |
+  |---|---|---|---|---|
+  | 1 | before | 1,047 | 2,623 / 9,204 / 9,119 | `20261229T163847666875Z` |
+  | 1 | after | 958 | 2,623 / 9,196 / 7,348 | `20261229T160510237522Z` |
+  | 3 | after | 623 | 1,033 / 6,104 / 5,266 | `20261229T160510237529Z` |
+  | 3 | after | 554 | 1,033 / 5,270 / 4,677 | `20261229T165236820303Z` |
+
+  The three-bot run of the code before ended in its clean-up when the server froze ([ROADMAP.md](ROADMAP.md#building)), so whether three bots got faster
+  is shown in the simulator only. The two hoppers' fix is in the last run alone.

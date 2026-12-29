@@ -2034,3 +2034,16 @@ Loader, Fabric API and Carpet all have a build for 26.4.1, the newest patch, so 
 exactly, rather than keeping old recordings with a wider tolerance: a planner that trusts the simulator needs the game it runs on. The 26.3 data
 pack is gone, because two packs would let a test pass on the wrong game. The two reference pages with 26.3 in their names stay: what they say was
 checked against the new code, and the differences are listed on the new page.
+
+### Large-house speed: what did not help (December 29, #58)
+
+Judged by `SpreadTest`: house-large from eight start positions, one bot and three, since the start alone moves a run by a third. From the
+levelled site to the last scaffold three bots take 53% of one bot's ticks in the simulator.
+
+- **Kept: the details are picked from the whole house.** The best stand of all zones, not of the zone that ranks first: 18% fewer ticks for
+  one bot in the details and clean-up, 17% for three. The same for the structure made one bot 10 to 15% slower, so the walls still go up wing by wing.
+- **Scaffold columns up the outside where the walk up is long** (24 to 50 steps): no gain for three bots, 2 to 4% either way for one.
+- **Furnishing finished rooms while the roof goes up,** by bots with nothing else to do: 6 to 17% slower for three bots, 10% for one. The
+  structure ended 800 to 1,500 ticks later, more than the details after it got shorter.
+- **Leaving a walking teammate the cells it is going to reach:** no gain (2 to 4% slower).
+- **Other weights** for how many blocks a stand is worth, for zones others hold and for the smallest share of a layer: none better.

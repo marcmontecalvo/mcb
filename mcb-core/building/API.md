@@ -133,6 +133,7 @@ Events (`job_` prefix, in the hub list): `job_phase {phase}`, `job_milestone {na
 `job_worker_stalled {body, reason}`, `job_shortfall {items}`, `job_special_items {items}` (once, at the start: the items with data of their own the template needs), `job_site_blocked {cells, count}` (before any work: what must not be touched in the site), `job_foreign {cell, state}`,
 `job_chest_unreachable {chests}` (a blocked build could not reach these chests and has not read them since; reported alongside `job_shortfall` for missing materials),
 `job_waiting {on, stamp, cells}` (once per new wait or changed stamp: the build waits on job `on` for those cells),
+`job_tower {body, for, kind, item, foot, blocks, scaffolding, chests_unread}` (a tower, bridge, pillar or temporary block is planned for a cell; `scaffolding` is the most any one body could get hold of),
 `job_no_stance {cell, refusals}` (a cell is first set aside because no stand reaches it; `refusals` as above),
 `job_wait {body, reason: "furnace_cooking", end, cell}` (an idle body waits on a crew furnace cooking what the job
 still lacks, ready at tick `end`; once per body, furnace and batch, the same shape the gather job reports),
