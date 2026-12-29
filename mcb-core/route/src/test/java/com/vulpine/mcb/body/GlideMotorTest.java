@@ -20,17 +20,22 @@ class GlideMotorTest {
     /** The height of the ground's surface (the y feet stand at) in a column; {@link Skyline#UNKNOWN} when not loaded. */
     interface Ground { int top(int x, int z); }
 
-    /** One flier over made-up ground that is stone up to its surface, or water where {@link #sea} says so. */
-    private static final boolean TRACE = Boolean.getBoolean("glide.trace");
+    interface Wet { boolean at(int x, int z); }
 
-    static final class Rig implements GlideMotor.Hands {
+    /** One flier over made-up ground that is stone up to its surface, or water where {@link #sea} says so. */
+    private static final boolean TRACE = System.getenv("GLIDE_TRACE") != null;
+
+    static final class Rig implements GlideMotor.Hands, Skyline {
         final Ground ground;
         final PlayerPhysics player;
         final Random rolls = new Random(5);
         int rockets = 20, lit, ticks, sea = Integer.MIN_VALUE, strength = 1;
         boolean wings = true;
+        /** Columns that end in water besides those as low as the sea. */
+        Wet wet = (x, z) -> false;
         /** The ground farther from the body than this is not loaded. */
         double loaded = 160;
+        long spent, slowest;
         double pitch, highest, least = 1e9;
         GlideMotor motor;
 
@@ -44,10 +49,12 @@ class GlideMotorTest {
         String state(Cell c) {
             int top = ground.top(c.x(), c.z());
             if (c.y() >= top) return "minecraft:air";
-            return top <= sea ? "minecraft:water[level=0]" : "minecraft:stone";
+            return fluid(c.x(), c.z()) ? "minecraft:water[level=0]" : "minecraft:stone";
         }
 
-        int top(int x, int z) {
+        @Override public boolean fluid(int x, int z) { return ground.top(x, z) <= sea || wet.at(x, z); }
+
+        @Override public int top(int x, int z) {
             return Math.hypot(x - player.x(), z - player.z()) > loaded ? Skyline.UNKNOWN : ground.top(x, z);
         }
 
@@ -66,8 +73,12 @@ class GlideMotorTest {
 
         void tick() {
             var p = player;
+            long began = System.nanoTime();
             var in = motor.tick(new GlideMotor.Body(p.x(), p.y(), p.z(), p.vx(), p.vy(), p.vz(), p.yaw(), pitch, p.onGround(), p.inWater(),
-                    p.gliding().flying()), this::top, this::cell, this);
+                    p.gliding().flying()), this, this::cell, this);
+            long took = System.nanoTime() - began;
+            spent += took;
+            slowest = Math.max(slowest, took);
             if (TRACE) System.out.printf("trace %d %s y%.1f x%.1f z%.1f vy%.2f v%.2f pitch %.0f->%.0f lit %d%n", ticks, motor.status().get("phase"), p.y(), p.x(), p.z(), p.vy(), Math.hypot(p.vx(), p.vz()), pitch, pitch + in.tilt(), lit);
             pitch = Math.clamp(pitch + in.tilt(), -90, 90);
             p.pitch(pitch);

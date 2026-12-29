@@ -11,4 +11,7 @@ public interface Skyline {
 
     /** The first y over the highest block of the column that stops a body or holds a fluid; {@link #UNKNOWN} when not loaded. */
     int top(int x, int z);
+
+    /** The column ends in a fluid: a body sinks into it, and a shore as high as its surface is a wall then. */
+    default boolean fluid(int x, int z) { return false; }
 }

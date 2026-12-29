@@ -34,6 +34,13 @@ public final class Columns implements Skyline, WorldChanges {
         return known;
     }
 
+    @Override
+    public boolean fluid(int x, int z) {
+        int top = top(x, z);
+        var cell = top == UNKNOWN || top == BOTTOM ? null : facts.cell(x, top - 1, z);
+        return cell != null && ((List<?>) cell.get("collision_boxes")).isEmpty();
+    }
+
     private int scan(int x, int z) {
         for (int y = HIGHEST; y >= BOTTOM; y--) {
             String state = world.state(new Cell(x, y, z));

@@ -1,5 +1,6 @@
 package com.vulpine.mcb.body;
 
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -60,13 +61,17 @@ public final class GlideMotor {
     /** Blocks a body surely glides for each block of height, with some left to steer by. */
     private static final double REACH = 7, SKIM = 2;
     private static final int LAST_LOOK = 20;
+    /** How many places round the goal are looked at for a way down, and how long a body goes round them before it takes any ground. */
+    private static final int PLACES = 8, NEAR_TICKS = 900;
+    /** This near a body goes round its landing. After so long without a way down it climbs: from low over trees and hills few open. */
+    private static final int ROUND_ABOUT = 130, BEST_TICKS = 240, LOW_TICKS = 120, UPWARDS = 5;
     /** From how far a body at the height of the landing can still float to it: its speed throws it up some twenty blocks first. */
     private static final double FLOATS = 80;
     /** How far round the goal the body looks for a landing. */
     private static final int LANDING_RADIUS = 24, LANDING_WIDE = 64;
     /** A way down is taken once it ends this near the landing, and given up when it is off by more than this for a while. */
     private static final double TAKE = 2.6, LOST = 9;
-    private static final int LOST_TICKS = 8, MISSES = 2, LOOK_EVERY = 10, SEARCH_EVERY = 3;
+    private static final int LOST_TICKS = 8, MISSES = 4, LOOK_EVERY = 10, SEARCH_EVERY = 3;
     /** A drop off an edge that is worth opening the wings again for. */
     private static final double DROP = 3;
     /** A flight that comes to rest farther from its landing than this has not arrived. */
@@ -87,6 +92,9 @@ public final class GlideMotor {
     private boolean worn, over, away, pressed;
     private double launchYaw, launchPitch = Double.NaN, expectX = Double.NaN, expectY, expectZ, fromX, fromZ;
     private LandingSites.Site site;
+    /** The places to land at round the goal, the best first, and which was looked at last for a way down. */
+    private List<LandingSites.Site> places = List.of();
+    private int looked, near;
     private Descent descent;
 
     /** goal: the cell the body wants to be at; rockets: how many it may light. */
@@ -252,10 +260,15 @@ public final class GlideMotor {
         if (site != null) {
             double high = g.y - site.y();
             if (burn == 0 && since % SEARCH_EVERY == 0 && far < 14 * high + 30) {
-                double[] look = descend(Descent.to(g, site, sky));
-                if (look == null && far < 2.5 * high + 15) look = descend(Descent.afloat(g, site, sky));
+                // The best place for a while, then the others in between, for trees may wall it in.
+                var place = cut || near < BEST_TICKS || looked % 2 == 0 || places.isEmpty() ? site : places.get(looked / 2 % places.size());
+                looked++;
+                double[] look = descend(Descent.to(g, place, sky), place);
+                if (look == null && far < 2.5 * high + 15) look = descend(Descent.afloat(g, place, sky), place);
                 if (look != null) return look;
             }
+            if (!cut && far < ROUND_ABOUT && ++near > NEAR_TICKS) land("no_landing");
+            if (site == null) return keepUp(g, yaw, far, sky, hands);
             // Over the landing and too high for any way down: round it and lower, until there is one.
             if (far < high * 1.2 + 10) away = true;
             else if (far > high * 3 + 40) away = false;
@@ -269,8 +282,9 @@ public final class GlideMotor {
     }
 
     /** Sets out on the way down when it ends on the landing; the look for it, or null. */
-    private double[] descend(Descent way) {
+    private double[] descend(Descent way, LandingSites.Site place) {
         if (way == null || way.off() >= TAKE) return null;
+        site = place;
         go(Phase.APPROACH);
         away = false;
         descent = way;
@@ -281,11 +295,13 @@ public final class GlideMotor {
     private void choose(Glide g, LandingSites sites, Skyline sky) {
         if (sky.top((int) Math.floor(gx), (int) Math.floor(gz)) == Skyline.UNKNOWN) return;
         boolean here = Math.hypot(gx - g.x, gz - g.z) < LANDING_WIDE;
-        var found = sites.near(gx, gy, gz, LANDING_RADIUS);
-        if (found == null && here) found = sites.near(gx, gy, gz, LANDING_WIDE);
+        var found = sites.near(gx, gy, gz, LANDING_RADIUS, PLACES);
+        if (found.isEmpty() && here) found = sites.near(gx, gy, gz, LANDING_WIDE, PLACES);
         // Better ground may lie where nothing is loaded yet: the body is far enough off to wait for it.
-        if (found != null && (here || !sites.unknown())) site = found;
-        else if (found == null && here && !sites.unknown()) land("no_landing");
+        if (!found.isEmpty() && (here || !sites.unknown())) {
+            places = found;
+            site = found.getFirst();
+        } else if (found.isEmpty() && here && !sites.unknown()) land("no_landing");
     }
 
     /** Glides on, or climbs on a rocket when the ground ahead comes too near. */
@@ -299,13 +315,13 @@ public final class GlideMotor {
         boolean low = on.end() == GlidePath.End.DOWN || on.end() == GlidePath.End.WALL || on.margin() < CLEAR;
         if (burn == 0 && low && !reaches(g, far, on)) {
             // Rather than another rocket this near the landing: its speed throws the body up, and it floats down from there.
-            double[] look = site == null || far > 2.5 * (g.y - site.y()) + FLOATS ? null : descend(Descent.afloat(g, site, sky));
+            double[] look = site == null || far > 2.5 * (g.y - site.y()) + FLOATS ? null : descend(Descent.afloat(g, site, sky), site);
             if (look != null) return look;
             if (hands.rockets() > 0 && hands.light()) burning();
             else if (hands.rockets() == 0) land("flight_out_of_rockets");
         }
         if (burn == 0) return new double[] {yaw, low ? stretch(g, yaw, sky) : glide(g)};
-        double up = climb(g, yaw, burn, 0, CLIMBS.length, far, gy, sky);
+        double up = climb(g, yaw, burn, near > LOW_TICKS ? UPWARDS : 0, CLIMBS.length, far, gy, sky);
         return new double[] {yaw, Double.isNaN(up) ? CLIMBS[CLIMBS.length - 1] : up};
     }
 
@@ -385,7 +401,7 @@ public final class GlideMotor {
         if (!still && since < STILL_BY) return Input.STOP;
         if (!why.isEmpty()) return fail(why, hands);
         off(hands);
-        if (active() && Math.hypot(b.x() - site.x() - .5, b.z() - site.z() - .5) > ARRIVED) stop("flight_landed_short");
+        if (active() && Math.hypot(b.x() - site.x() - .5, b.z() - site.z() - .5) > (b.inWater() ? 2 : 1) * ARRIVED) stop("flight_landed_short");
         else if (active()) state = "done";
         return Input.STOP;
     }

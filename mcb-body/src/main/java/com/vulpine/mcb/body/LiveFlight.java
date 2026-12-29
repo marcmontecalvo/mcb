@@ -42,9 +42,17 @@ final class LiveFlight {
 
     /** The level's own heightmap of what stops a body or holds a fluid; a chunk that is not loaded is not known. */
     static Skyline sky(ServerLevel level) {
-        return (x, z) -> {
-            var chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
-            return chunk == null ? Skyline.UNKNOWN : chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, x & 15, z & 15) + 1;
+        return new Skyline() {
+            @Override public int top(int x, int z) {
+                var chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+                return chunk == null ? UNKNOWN : chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, x & 15, z & 15) + 1;
+            }
+
+            /** The one map counts fluids and the other does not: where they differ the column ends in one. */
+            @Override public boolean fluid(int x, int z) {
+                var chunk = level.getChunkSource().getChunkNow(x >> 4, z >> 4);
+                return chunk != null && chunk.getHeight(Heightmap.Types.MOTION_BLOCKING, x & 15, z & 15) > chunk.getHeight(Heightmap.Types.OCEAN_FLOOR, x & 15, z & 15);
+            }
         };
     }
 
