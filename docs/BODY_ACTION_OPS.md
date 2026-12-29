@@ -23,7 +23,7 @@ under `interact_reach`; these ops never walk.
 
 ## Wave 2 (built and live-checked: `scripts/check-placement.py`, `scripts/check-crafting.py`)
 
-Common refusals of all three ops: `body_not_ready`, `route_active` (a route, step, gap or reflex
+Common refusals of all three ops: `body_not_ready`, `route_active` (a route, step, leap or reflex
 follower is running), `busy` (a `break_block` is in progress), `invalid_pos`.
 Every `_failed` carries `request_sequence`, `reason` and `inventory`.
 
@@ -140,7 +140,7 @@ Notes on built behaviour (differences from the first contract text):
   only at full strength (above 0.9). Where a crit is possible they jump so that the cooldown is full as the
   fall starts, and strike on the way down (x1.5; `CombatLogic.melee`, facts in `COMBAT_MECHANICS_26.3.md`).
   Weapon choice: best sword, else axe, by durability.
-- A finished walk does not leave the ops blocked: `route_active` means a goto's route, step or gap
+- A finished walk does not leave the ops blocked: `route_active` means a goto's route, step or leap
   follower is running now.
 - `container` deposits/withdraws by quick-move for whole stacks and by pick up, one-by-one place and put back
   for partial counts. Without `items`, `deposit` moves every inventory stack that is not damageable, food or a
@@ -662,7 +662,7 @@ the watch when the job ends.
 ## `goto` (the Java navigator, admin)
 
 Walks one body to a goal with mcb-core's `Navigator` (mcb-core/nav/API.md): it plans one search over every
-standing spot the goal has (those it would have to dig out included), follows with the route / step / gap motors, replans on block changes, and ends with nav's reason
+standing spot the goal has (those it would have to dig out included), follows with the route / step / leap motors, replans on block changes, and ends with nav's reason
 code. Python: `mclab.jobs_client.goto` (`send_goto` + `wait_goto`); live check: `scripts/check-goto.py`.
 
 Request: `{op:"goto", goal, policy?}`.
