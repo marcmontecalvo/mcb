@@ -2135,3 +2135,6 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
 - **Tests.** `PaceTest` (without the limit its crew reads 316,000 cells a tick, with it 47,000, and the job ends either way),
   `WalksTest.aHundredColumnsInOpenCountryCostLittleMoreThanOne`, `.aHundredColumnsWithNoWayUpCostLittleMoreThanOne`. `SpreadTest`: three bots take
   7,129 ticks for the house, 7,039 before, over eight starts that differ by 1,900 among themselves. Parity row 231.
+- **Live** (`20261229T175844351534Z`, house-large, three bots, 26.4.1): all 1,227 blocks placed, 49.9 ms a tick from start to end, and no 100 to 200 ticks
+  in a row slower than 52 ms, clean-up included. The job then did not end: a book for the chiseled bookshelf at `-147 81 182` found no line of sight
+  from any stand the search named, in this run as in the three before it, only there the last try had worked ([ROADMAP.md](ROADMAP.md#building)).
