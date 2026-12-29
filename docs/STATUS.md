@@ -31,6 +31,8 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 | Gathering in Java, scenarios G1-G10 | Live and simulator |
 | One pool of work, with deposits shared between bodies | Live |
 | A starving body hunts for game | Simulator |
+| Bringing the haul to the chests at the base, making another when they are full | Live |
+| Going to where the crew saw a resource before exploring | Live |
 
 ## Navigation and movement
 

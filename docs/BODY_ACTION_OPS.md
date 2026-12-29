@@ -576,10 +576,11 @@ server tick count, for job and direct observations alike.
 - **`crew_assign`** `{body, crew}`: `_done` `{body, crew}`. Failures: `bad_request`, `unknown_body`,
   `body_not_ready`, `in_job` (`detail` `<body> is in <job>`). The body's reservations in its old crew are released.
 - **`GET /crews`**: `{schema_version, launch_id, crews:[{crew, dimension, containers:[{cell:"x,y,z", contents:{},
-  seen_by, seen_tick}], members:{<body>:{item:count}}, reservations:[{body, cell, item, count, expires}]}]}`, one
+  seen_by, seen_tick}], members:{<body>:{item:count}}, reservations:[{body, cell, item, count, expires}],
+  sightings:[{block, cell, count, seen_tick}]}]}` (where the crew saw what can be gathered), one
   entry per crew and dimension with a stock or members. Published on the server thread like `/jobs`.
-- **Saved** in the world folder as `mcb-crews.json` (`{crews:{<crew>:{<dimension>:[{cell, contents, seen_by, single?, other?}]}}}`;
-  seen containers only) after every world save and when the server stops, written to `mcb-crews.json.tmp` and then
+- **Saved** in the world folder as `mcb-crews.json` (`{crews:{<crew>:{<dimension>:[{cell, contents, seen_by, single?, other?}]}},
+  sightings:{<crew>:{<dimension>:[{block, cells, count}]}}}`; seen containers only; a file without `sightings` loads too) after every world save and when the server stops, written to `mcb-crews.json.tmp` and then
   moved. Loaded when the server starts (a loaded container has `seen_tick` 0). An unreadable file is moved to
   `mcb-crews.json.broken` and logged; the server starts with empty crews.
 
