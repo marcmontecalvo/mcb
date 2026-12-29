@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Spots;
 import com.vulpine.mcb.core.reach.Stand;
+import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Map;
 import java.util.Set;
@@ -34,6 +35,11 @@ final class ReachSurroundings implements Stances, Sight {
         world = w;
         spots = null;
         return NavFacts.reader(w, keepShut);
+    }
+
+    @Override
+    public boolean sees(Vec from, Vec to) {
+        return world.sees(from, to);
     }
 
     @Override

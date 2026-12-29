@@ -713,4 +713,23 @@ class NavigatorWalkTest {
         assertEquals(GoToAction.UNREACHABLE, walk.reason());
         assertNull(walk.outcome().spot());
     }
+
+    /** The feet are half a block under the stance (it was a slab, say): the centring fails and the walk is planned again. */
+    @Test
+    void aStanceTheFeetAreNotLevelWithDoesNotHoldTheWalkUp() {
+        NavRig rig = NavRig.scripted().floor(0, 12, 0, 0, 64);
+        rig.stances.spots = List.of(SPOT, new Cell(7, 64, 0));
+        GoToAction walk = rig.goTo(breakTarget(rig, 9));
+        rig.tick();
+        rig.body.at(7.5, 63.5, 0.5).onGround(true);
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 8, List.of(), List.of());
+        rig.tick();
+        assertEquals(1, centrings(rig));
+        rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.NEEDS_REPLAN, "route_no_progress", 1, List.of(), List.of());
+        rig.body.at(7.5, 64, 0.5);
+        rig.tick();
+        assertEquals(Action.Status.RUNNING, walk.status(), walk.detail());
+        assertEquals(2, rig.count("plan_accepted"), "on to the other stand");
+        assertEquals("8,64,0", rig.named("plan_accepted").get(1).fields().get("goal"));
+    }
 }

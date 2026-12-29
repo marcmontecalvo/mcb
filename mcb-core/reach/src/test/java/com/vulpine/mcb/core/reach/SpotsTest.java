@@ -273,4 +273,13 @@ class SpotsTest {
         var r = SpotRequest.of(placeAt(target), FROM);
         assertEquals(spots.find(r), spots.find(r));
     }
+
+    /** Feet in a shut trapdoor's cell are no clean stand either, whatever the walk to it costs. */
+    @Test
+    void aSpotWithCleanFeetOutranksOneStandingOnATrapdoor() {
+        var world = ReachFixtures.world(flat().set(FROM, "minecraft:oak_trapdoor[facing=north,half=bottom,open=false,powered=false,waterlogged=false]"));
+        assertFalse(Stands.cleanFeet(world, FROM));
+        assertTrue(Stands.ORDER.compare(new Stands.Ranked(FROM.offset(1, 0, 0), 5, 25, true, false, 0),
+            new Stands.Ranked(FROM, 0, 0, Stands.cleanFeet(world, FROM), false, 0)) < 0);
+    }
 }

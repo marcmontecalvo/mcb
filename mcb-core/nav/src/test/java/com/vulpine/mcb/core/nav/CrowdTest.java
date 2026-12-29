@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.nav;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.body.RoutePlanner;
@@ -44,10 +45,12 @@ class CrowdTest {
     }
 
     @Test
-    void hostilesAreTheReflexsBusinessNotACrowdCost() {
+    void aHostileThatIsFoughtCostsNothingAndOneTheBodyBacksAwayFromCostsWhereItWould() {
+        assertTrue(crowd(entity("minecraft:zombie", 3.5, 64, 2.5)).stanceCosts().isEmpty());
         Crowd c = crowd(entity("minecraft:zombie", 3.5, 64, 2.5), entity("minecraft:creeper", 5.5, 64, 2.5));
         assertTrue(c.occupied().isEmpty());
-        assertTrue(c.stanceCosts().isEmpty());
+        assertEquals(Crowd.BACK_OFF_COST, c.stanceCosts().get(RoutePlanner.key(8, 64, 2)));
+        assertNull(c.stanceCosts().get(RoutePlanner.key(9, 64, 2)), "four blocks off it is let be");
         assertFalse(c.blocks(new Node(2, 64, 2), new Node(4, 64, 2)));
     }
 

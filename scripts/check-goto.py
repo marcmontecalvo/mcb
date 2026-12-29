@@ -29,6 +29,8 @@ Cases (default policy):
   hill_ladder_down (back down, drops decided by health);
 - gap_3 (a moat 3 wide that nothing may be placed in: a sprint jump), wind_cliff (a sheer 6-high cliff: up on
   one wind charge, no block placed), water_landing (off a 20-high tower: onto water from the bucket, taken back);
+- creeper (one stands on the line, walled in: round it, with no backing away), creeper_corridor (it is
+  behind the wall of a corridor: past it);
 - roof_descent: a ledge 5 above a lower roof, which is 4 above the ground; goal on the ground.
 Restricted cases (the restriction is what they check):
 - gap_2_no_edits: gap_2 with the moat's cells protected: only a jump gets across;
@@ -92,7 +94,7 @@ CASES = (
     "flat_20", "near_wide", "near_blocked", "steps", "reach_break", "reach_close", "reach_place", "gap_2", "gap_2_no_edits", "gap_3", "pillar_or_bridge",
     "door", "iron_door_button", "iron_door_lever", "iron_door_plate", "iron_door_far_side",
     "hatch_top", "hatch_lid", "hatch_iron", "sealed_protected", "crossing", "hill_walk", "hill_cut", "hill_cut_protected", "hill_place",
-    "hill_place_reserved", "hill_water", "hill_water_deep", "hill_ladder", "wind_cliff", "water_landing", "roof_descent", "roof_hurt_wait",
+    "hill_place_reserved", "hill_water", "hill_water_deep", "hill_ladder", "wind_cliff", "water_landing", "creeper", "creeper_corridor", "roof_descent", "roof_hurt_wait",
 )  # fmt: skip
 REFUSED = (
     "unreachable",
@@ -808,6 +810,43 @@ def main(argv=None) -> int:
                 # higher than the kit clears: taken down by hand
                 kit(first, at=cell((8, 0, 0)), home=True)
                 kit(first, at=origin, place=[{"state": AIR, "offset": list(c)} for c, _ in tall])  # fmt: skip
+
+            # a creeper on the line, walled in so that the body's guard does not see it and take over: the walk
+            # goes round it far enough off that its own reflex never backs away
+            def creeper(z):
+                before[0] = len(first.events)
+                kit(first, at=origin, summon=[{"entity": "minecraft:creeper", "offset": [8, 0, z]}])  # fmt: skip
+
+            def undisturbed(outcome):
+                if problem := at_goal((16, 0, 0), edits=False)(outcome):
+                    return problem
+                met = [e["type"] for e in first.events[before[0] :] if e["type"].startswith("reflex_")]  # fmt: skip
+                return f"the walk was broken off: {met}" if met else None
+
+            before = [0]
+            cage = [
+                c
+                for c in box(range(7, 10), range(3), range(-1, 2))
+                if c[0] not in ((8, 0, 0), (8, 1, 0))
+            ]
+            case(
+                "creeper",
+                cage,
+                stand((16, 0, 0)),
+                prepare=lambda: creeper(0),
+                verify=undisturbed,
+            )
+            # the same one behind the wall of a corridor that leads past it: no way round, and none is needed
+            lane = box(range(2, 15), range(3), (-1, 1)) + box(range(7, 10), range(3), (3,))  # fmt: skip
+            lane += box((7, 9), range(3), (2,)) + [((8, 2, 2), STONE)]
+            lane += box((2,), range(3), [z for z in range(-9, 10) if z])
+            case(
+                "creeper_corridor",
+                lane,
+                stand((16, 0, 0)),
+                prepare=lambda: creeper(2),
+                verify=undisturbed,
+            )
 
             # a ledge 5 above a lower roof (stand y 9 and 4), the roof 4 above the ground: two drops, 4 and 5
             # blocks; the goal is on the ground past the roof. Default walk, so the cheapest safe way down
