@@ -1,22 +1,14 @@
 package com.vulpine.mcb.core.chat;
 
-import com.google.gson.JsonArray;
-import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 
 /**
  * Who chats here and how: the host's whole say, sent again whenever any of it changes.
- *
- * @param commanders who may give orders, by uuid or name in lower case; {@code anyone} lets everybody
- * @param tools      what the model may ask for ({name, description, input_schema})
- * @param untrusted  the tools somebody who may not command still gets
  */
-public record ChatSetup(List<Bot> bots, String prompt, boolean anyone, Set<String> commanders, JsonArray tools, JsonArray untrusted) {
+public record ChatSetup(List<Bot> bots, String prompt) {
     /** Where a bot's model is. The key itself is never sent: {@code keyEnv} names the server's variable that holds it. */
     public record Endpoint(String url, String model, String keyEnv, Boolean thinking, String effort, long deadlineMs) {}
 
@@ -32,13 +24,7 @@ public record ChatSetup(List<Bot> bots, String prompt, boolean anyone, Set<Strin
         try {
             var bots = new ArrayList<Bot>();
             for (var bot : from.getAsJsonArray("bots")) bots.add(bot(bot.getAsJsonObject()));
-            var tools = from.getAsJsonArray("tools");
-            var open = strings(from.getAsJsonArray("untrusted"), false);
-            var untrusted = new JsonArray();
-            for (var tool : tools)
-                if (open.contains(tool.getAsJsonObject().get("name").getAsString())) untrusted.add(tool);
-            return new ChatSetup(List.copyOf(bots), from.get("prompt").getAsString(), from.get("anyone").getAsBoolean(),
-                    strings(from.getAsJsonArray("commanders"), true), tools, untrusted);
+            return new ChatSetup(List.copyOf(bots), from.get("prompt").getAsString());
         } catch (IllegalStateException | ClassCastException | NullPointerException | UnsupportedOperationException error) {
             throw new IllegalArgumentException("not a chat setup", error);
         }
@@ -58,15 +44,6 @@ public record ChatSetup(List<Bot> bots, String prompt, boolean anyone, Set<Strin
         return new Endpoint(from.get("url").getAsString(), from.get("model").getAsString(), text(from, "key_env", null),
                 thinking == null || thinking.isJsonNull() ? null : thinking.getAsBoolean(),
                 text(from, "reasoning_effort", null), number(from, "deadline_ms", 20_000));
-    }
-
-    private static Set<String> strings(JsonArray from, boolean lower) {
-        var out = new HashSet<String>();
-        for (JsonElement value : from) {
-            String text = value.getAsString();
-            if (!text.isEmpty()) out.add(lower ? text.toLowerCase(Locale.ROOT) : text);
-        }
-        return Set.copyOf(out);
     }
 
     private static String text(JsonObject from, String key, String otherwise) {

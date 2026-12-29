@@ -188,6 +188,20 @@ def arena_flags() -> list[str]:
     ]
 
 
+def order_flags(settings: dict) -> list[str]:
+    """What the mod's order desk reads itself: who may command, and the saved builds. A
+    server without companions leaves its /mcb commands to the lab service."""
+    from mclab.dashboard_runs import SCHEMATIC_DIRS
+
+    builds = os.pathsep.join(str(ROOT / folder) for folder in SCHEMATIC_DIRS)
+    lab = [] if "companion" in settings else ["-Dmcb.lab_commands=true"]
+    return [
+        f"-Dmcb.companion.config={ROOT / 'config/companion.json'}",
+        f"-Dmcb.builds={builds}",
+        *lab,
+    ]
+
+
 def main() -> None:
     settings = config()
     state = read_json(STATE)
@@ -213,6 +227,7 @@ def main() -> None:
                 f"-Dmclab.bridge_token={state['token']}",
                 f"-Dmclab.bridge_port={settings['bridge_port']}",
                 *arena_flags(),
+                *order_flags(settings),
                 *lab_flags,
                 *instance_flag(INSTANCE.name),
                 "-jar",

@@ -175,33 +175,6 @@ def gather_plan(
     return {key: data[key] for key in ("tasks", "missing", "cost", "surplus")}
 
 
-def places(bridge: Bridge, *, timeout: float = OP_TIMEOUT_S) -> list[dict]:
-    """The body's named places in its dimension, by name: each ``{name, kind,
-    position, provenance}``. ``home`` and ``death`` are the body's own; the rest are
-    shared by every body of the world."""
-    return _call(bridge, "places", timeout)[0]["places"]
-
-
-def place_set(
-    bridge: Bridge,
-    name: str,
-    pos: list[int] | None = None,
-    *,
-    timeout: float = OP_TIMEOUT_S,
-) -> dict:
-    """Name ``pos`` (the body's feet cell when None), replacing a place of that name;
-    returns the stored place."""
-    fields: dict = {"name": name}
-    if pos is not None:
-        fields["pos"] = list(pos)
-    return _call(bridge, "place_set", timeout, **fields)[0]["place"]
-
-
-def place_remove(bridge: Bridge, name: str, *, timeout: float = OP_TIMEOUT_S) -> bool:
-    """Forget the place ``name``; whether there was one."""
-    return bool(_call(bridge, "place_remove", timeout, name=name)[0]["removed"])
-
-
 def teams(bridge: Bridge, *, team: str | None = None, bot: str | None = None) -> dict:
     """``GET /teams``: every team (``{arena, mode, match_id, teams: {name: team}}``),
     one team by ``team``, or the team ``bot`` is on (a bot on no team reads
@@ -277,15 +250,6 @@ def team_note(
         if value is not None:
             fields[key] = value
     return _call(bridge, "team_note", timeout, **fields)[0]
-
-
-def directive(bridge: Bridge, *, timeout: float = OP_TIMEOUT_S, **order) -> dict:
-    """The body's tactical order. With ``mode`` (and ``target``, ``ally``, ``pos``,
-    ``weapon``, ``reason``, ``ttl_s``, ``issued_by``) it gives one; with none it
-    reads. Either way: ``{mode, active, ...fields, remaining_s}``; past its expiry
-    the order reads ``auto``. ``mode`` auto clears it."""
-    fields = {key: value for key, value in order.items() if value is not None}
-    return _call(bridge, "directive", timeout, **fields)[0]["directive"]
 
 
 def defense_set(bridge: Bridge, *, timeout: float = OP_TIMEOUT_S, **settings) -> dict:

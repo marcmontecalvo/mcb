@@ -5,12 +5,9 @@ docs/COMBAT.md, "Ordered fights")."""
 import re
 from pathlib import Path
 
-from test_companion_ingress import BOT, FakeHost, Source
-
 from mclab import companion_intents as intents
 from mclab import mcb_mcp
-from mclab.companion_ingress import Ingress
-from mclab.companion_intents import INTENTS, JOB_INTENTS, UNTRUSTED_INTENTS, Actor
+from mclab.companion_intents import INTENTS, JOB_INTENTS
 
 MCB_COMMAND = (
     Path(__file__).parents[1]
@@ -20,7 +17,7 @@ COMBAT_ACTIONS = ("attack", "defense", "gather")  # hunting is gather of a drop
 
 
 def mcb_subcommands() -> set[str]:
-    """The sub names /mcb sends to Python (``run(.., "sub", ..)``, ``send("sub")``)."""
+    """The orders /mcb gives (``run(.., "sub", ..)``, ``send("sub")``)."""
     source = MCB_COMMAND.read_text(encoding="utf-8")
     return set(re.findall(r'run\(context\.getSource\(\), "(\w+)"', source)) | set(
         re.findall(r'\bsend\("(\w+)"\)', source)
@@ -30,7 +27,8 @@ def mcb_subcommands() -> set[str]:
 def test_every_intent_has_an_mcp_tool_with_the_same_schema():
     tools = {t["name"]: t for t in mcb_mcp._tools()}
     assert set(INTENTS) <= set(tools)
-    for name, (_, properties, required) in INTENTS.items():
+    for name, wanted in INTENTS.items():
+        properties, required = wanted["properties"], wanted.get("required", ())
         schema = tools[name]["inputSchema"]
         # the MCP server adds bot routing on every intent tool and an idempotency key
         # on job tools (in fleet mode; pinned-bot mode omits bot)
@@ -39,27 +37,18 @@ def test_every_intent_has_an_mcp_tool_with_the_same_schema():
         assert set(schema.get("required", ())) == set(required)
         assert tools[name]["description"]
     pinned = {t["name"]: t for t in mcb_mcp._tools(pinned_bot="mcbot2")}
-    for name, (_, properties, _) in INTENTS.items():
+    for name, wanted in INTENTS.items():
         extra = {"key"} if name in JOB_INTENTS else set()
-        assert set(pinned[name]["inputSchema"]["properties"]) == set(properties) | extra
-
-
-def test_a_trusted_chat_model_gets_every_intent_a_stranger_only_the_safe_ones():
-    assert {t["name"] for t in intents.tool_schemas(trusted=True)} == set(INTENTS)
-    safe = {t["name"] for t in intents.tool_schemas(trusted=False)}
-    assert safe == set(UNTRUSTED_INTENTS)
-    assert not set(COMBAT_ACTIONS) & safe
+        given = set(pinned[name]["inputSchema"]["properties"])
+        assert given == set(wanted["properties"]) | extra
 
 
 def test_the_combat_actions_are_intents_a_job_or_a_setting():
     assert set(COMBAT_ACTIONS) <= set(INTENTS)
     assert {"attack", "gather"} <= JOB_INTENTS and "defense" not in JOB_INTENTS
-    assert "attack" not in UNTRUSTED_INTENTS and "defense" not in UNTRUSTED_INTENTS
 
 
 def test_hunting_is_a_gather_of_a_drop_and_every_surface_says_so():
-    description = INTENTS["gather"][0]
-    assert "porkchop" in description
     tools = {t["name"]: t for t in mcb_mcp._tools()}
     assert "porkchop" in tools["gather"]["description"]
 
@@ -76,24 +65,6 @@ def test_trial_is_on_no_surface():
     assert "trial" not in MCB_COMMAND.read_text(encoding="utf-8").lower()
 
 
-def test_every_mcb_subcommand_is_handled_by_the_ingress():
-    subs = mcb_subcommands()
-    wanted = {"status", "stop", "ready", "goto", "gather", "build", "ask", "attack"}
-    assert wanted | {"defense"} <= subs
-    for sub in sorted(subs):
-        host = FakeHost()
-        ingress = Ingress(host, Source(), bot=BOT)
-        ingress._command(Actor("command", "Owner", "u-1", None), {"command": sub})
-        assert "Unknown command." not in [text for _, text in host.tells()], sub
-
-
-def test_mcb_ready_is_left_to_the_waiting_match():
-    host = FakeHost()
-    ingress = Ingress(host, Source(), bot=BOT)
-    ingress._command(Actor("command", "Owner", "u-1", None), {"command": "ready"})
-    assert host.tells() == []  # the mod said "Ready."; the match's wait answers
-
-
 def test_the_mcb_attack_command_takes_a_target_and_an_optional_weapon():
     source = MCB_COMMAND.read_text(encoding="utf-8")
     assert 'Commands.literal("attack")' in source
@@ -105,4 +76,4 @@ def test_the_mcb_defense_command_maps_onto_the_defense_intent_arguments():
     source = MCB_COMMAND.read_text(encoding="utf-8")
     for key in ("floor_hearts", "threat_radius"):
         assert f'"{key}"' in source
-        assert key in INTENTS["defense"][1]
+        assert key in INTENTS["defense"]["properties"]

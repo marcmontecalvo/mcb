@@ -1990,6 +1990,16 @@ tool call (the host's poll), small beside the model. A stop word needs no host: 
 stay the host's files and are sent whole when they change, so the mod reads no config of its own and holds no key: it is told the name of
 an environment variable. A bot chats only after the host has set it up, and there is no fallback in Python.
 
+### Orders are decided in the mod (December 28)
+
+This replaces "their tools stay behind the host's gate" above. The intents and their permission check are still in one place, now
+`mcb-core/orders`: the reason to keep them in Python was not to have two copies, and moving them whole leaves one. `/mcb` and chat work while the
+Python host is down, a chat model's tool runs in the tick it is asked for, and a player gets the answer to a command as the reply to it.
+The mod reads config/companion.json itself (the supervisor passes the path) and keeps the records of the jobs, so a job has one id
+everywhere and a build keeps its own over a restart. An order that is refused, a mistyped template for one, no longer ends what the
+bot was doing: the job is made before the old one is let go. Who may do what is as it was. That includes `/mcb stop`, which any player
+may use: the mod always stopped the bot before Python looked at who asked.
+
 ### The Atom chat model thinks a little (December 23)
 
 `atom-qwen-chat` is Qwen4-35B-A3B on vLLM at port 8000 and needs no key. It answers 400 to `enable_thinking: false`, so the

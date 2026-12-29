@@ -20,7 +20,7 @@ the same facts, so they fit together without a word.
 
 The team book (`TeamBook`) holds each team's members, roles, strategy, plan, chat, claims and whether it plays
 solo. It lives in the mod, one per server, in memory. The mod fills it when a match starts and clears it after.
-Python reads it through `GET /teams` ([`team_view.py`](../src/mclab/team_view.py)).
+Python reads it through `GET /teams`.
 
 ## Rules that hold
 

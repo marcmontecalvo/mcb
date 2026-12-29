@@ -1,13 +1,10 @@
-"""The play instance's chat and /mcb input: body-bridge events -> host calls.
+"""What the play instance's host hears of the game: the body bridge's shared events.
 
-``Ingress`` polls the body bridge's ``/events`` with its own cursor (never
-replaying commands from before it started) and turns each ``player_command`` into
-a host call, replying to the commanding player with a short tell. Each
-``player_chat`` and ``/mcb ask`` goes to ``host.hear`` with what the mod made of it:
-the bots' chat itself is in the mod, and its own events go to the ``ChatLink``.
-Replies go out as the operator-level ``api`` actor; the command itself runs as the
-player (``command`` actor) so the host applies
-authority. Docs: COMPANION.md, "Intents" and "Chat".
+``Ingress`` polls the bridge's ``/events`` with its own cursor (never replaying what is
+older than itself). The mod carries out what players say and order (``/mcb``, chat);
+here each ``player_chat`` and ``/mcb ask`` goes to ``host.hear`` with what the mod made
+of it, for the event stream an outside agent reads, the bots' chat turns go to the
+``ChatLink``'s log, and who joins and leaves is noted. Docs: COMPANION.md, "Chat".
 """
 
 import json
@@ -16,13 +13,10 @@ import urllib.error
 import urllib.request
 
 from mclab.companion_chat import CHAT_EVENTS
-from mclab.companion_intents import SAY_MAX, Actor
+from mclab.companion_intents import Actor
 
 HEAD = 2**62  # past any sequence: the bridge answers with its latest
 MAX_BATCH_BYTES = 8_388_608
-TELL_ACTOR = Actor("api")
-
-FLUSH_S = 2.0
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -93,74 +87,21 @@ def _position(data):
     return None
 
 
-def _int(value):
-    return value if type(value) is int else None
-
-
-def _describe(intent, args):
-    if intent == "goto":
-        return f"goto {args['x']} {args['y']} {args['z']}"
-    if intent == "gather":
-        return f"gather {args['count']} {args['item']}"
-    if intent == "attack":
-        arena = args.get("arena")
-        who = (
-            args.get("player")
-            or args.get("mob")
-            or ("the nearest hostile" if args.get("nearest_hostile") else None)
-            or ("every wave mob in the arena" if arena is True else None)
-            or (f"every wave mob in {arena}" if arena else "?")
-        )
-        with_ = f" with {args['weapon']}" if args.get("weapon") else ""
-        return f"attack {who}{with_}"
-    if intent == "device":
-        return f"{args['do']} {args['device']}"
-    return f"build {args['template']}"
-
-
-HOSTILE_WORDS = frozenset({"hostile", "hostiles", "nearest_hostile", "nearest-hostile"})
-
-
-def _defense_text(settings):
-    """The defence settings, as one line a player reads in chat."""
-    hearts = settings.get("floor_hearts", settings.get("floor_health", 0) / 2)
-    return (
-        f"Defence: fall back below {hearts:g} hearts, threats within "
-        f"{settings.get('threat_radius')} blocks, allies within "
-        f"{settings.get('ally_radius')}, base within {settings.get('base_radius')}."
-    )
-
-
-def _companion(here, wanted):
-    """The id of the companion a player means, by its name or id in any case."""
-    if not isinstance(wanted, str):
-        return None
-    wanted = wanted.casefold()
-    for bot_id, name in here.items():
-        if wanted in (bot_id.casefold(), name.casefold()):
-            return bot_id
-    return None
-
-
 class Ingress:
     def __init__(
         self,
         host,
         events_source,
         *,
-        bot=None,
         chat=None,
         poll_s=0.25,
         players=None,
         on_lobby_wanted=None,
         on_match=None,
     ):
-        """``host`` may be a ``Fleet`` (several bots): then ``/mcb stop`` reaches the
-        companions it names, and the other commands reach the first bot, which is also
-        the one that tells the player the outcome. ``chat`` is the ``ChatLink``. A bot
-        asked for work in chat waits for this poll, so it is a short one."""
+        """``chat`` is the ``ChatLink``."""
         self.host, self.source, self.chat = host, events_source, chat
-        self.bot, self.poll_s = bot, poll_s
+        self.poll_s = poll_s
         self.players = players  # () -> online player names, or None when unknown
         # called when the mod's lobby has work for this host (LobbyLink.wake)
         self.on_lobby_wanted = on_lobby_wanted
@@ -286,177 +227,9 @@ class Ingress:
             return
         source = "command" if kind == "player_command" else "chat"
         actor = Actor(source, name, data.get("player_uuid"), _position(data))
-        if kind == "player_chat":
-            text = data.get("text")
-            if isinstance(text, str) and text:
-                self._heard(actor, text, data, "public")
-            return
-        self._command(actor, data)
-
-    def _heard(self, actor, text, data, channel):
-        if data.get("stopped") and self.chat is not None:
-            # An order asked for before the stop is given first, so the stop ends it.
-            self.chat.flush(FLUSH_S)
-        self.host.hear(actor, text, data, channel=channel)
-
-    def _tell(self, actor, text):
-        try:
-            self.host.call(
-                "say",
-                {"text": " ".join(text.split())[:SAY_MAX], "to": actor.name},
-                TELL_ACTOR,
-            )
-        except Exception:
-            pass
-
-    def _command(self, actor, data):
-        sub = data.get("command")
-        if sub == "ask":
-            text = data.get("text")
-            if isinstance(text, str) and text:
-                self._heard(actor, text, data, "ask")
-            return
-        if sub == "status":
-            return self._run_intent(actor, "status", {}, self._explain)
-        if sub == "stop":
-            return self._stop_companions(actor, data)
-        if sub == "goto":
-            coords = [_int(data.get(axis)) for axis in "xyz"]
-            if None in coords:
-                return self._tell(actor, "Can't do that: goto needs x, y and z.")
-            args = dict(zip("xyz", coords, strict=True))
-            return self._run_intent(actor, "goto", args, self._started)
-        if sub == "gather":
-            item, count = data.get("item"), _int(data.get("count"))
-            if not isinstance(item, str) or count is None:
-                return self._tell(
-                    actor, "Can't do that: gather needs an item and a count."
-                )
-            args = {"item": item, "count": count}
-            return self._run_intent(actor, "gather", args, self._started)
-        if sub == "build":
-            template = data.get("name")
-            if not isinstance(template, str):
-                return self._tell(actor, "Can't do that: build needs a name.")
-            return self._run_intent(
-                actor, "build", {"template": template}, self._started
-            )
-        if sub == "device":
-            name, do = data.get("name"), data.get("action")
-            if not isinstance(name, str) or not isinstance(do, str):
-                return self._tell(
-                    actor, "Can't do that: device needs a name and what to do."
-                )
-            args = {"device": name, "do": do}
-            return self._run_intent(actor, "device", args, self._started)
-        if sub == "attack":
-            return self._attack(actor, data)
-        if sub == "ready":  # the mod's ready checks hear it
-            return None
-        if sub == "defense":
-            return self._defense(actor, data)
-        self._tell(actor, "Unknown command.")
-
-    def _attack(self, actor, data):
-        """``/mcb attack <word> [weapon]``: the word is an online player's name first,
-        else hostile (the nearest one), else arena (every wave mob of the match the
-        bot stands in), else a mob type. The host checks who may."""
-        word, weapon = data.get("target"), data.get("weapon")
-        if not isinstance(word, str) or not word.strip():
-            return self._tell(actor, "Can't do that: attack needs a target.")
-        word = word.strip()
-        online = self.online_player(word)
-        if online is not None:
-            args = {"player": online}
-        elif word.lower() in HOSTILE_WORDS:
-            args = {"nearest_hostile": True}
-        elif word.lower() == "arena":  # every wave mob of the match the bot is in
-            args = {"arena": True}
-        else:
-            args = {"mob": word}
-        if isinstance(weapon, str) and weapon:
-            args["weapon"] = weapon
-        return self._run_intent(actor, "attack", args, self._started)
-
-    def online_player(self, word):
-        """The online player ``word`` names (case-insensitive), else None."""
-        try:
-            names = self.players() if self.players is not None else None
-        except Exception:
-            names = None
-        return next((n for n in names or () if n.lower() == word.lower()), None)
-
-    def _defense(self, actor, data):
-        args = {}
-        for key in ("floor_hearts", "threat_radius"):
-            value = data.get(key)
-            if value is None:
-                continue
-            if isinstance(value, bool) or not isinstance(value, (int, float)):
-                return self._tell(actor, f"Can't do that: {key} must be a number.")
-            args[key] = value
-        return self._run_intent(actor, "defense", args, self._defense_reply)
-
-    @staticmethod
-    def _defense_reply(result, args, intent):
-        return _defense_text(result.get("defense") or {})
-
-    def _stop_companions(self, actor, data):
-        """``/mcb stop [name|all]``, for companions only. The game has already ended
-        what those it named (``stopped``) were doing and said so; this ends their jobs
-        here. Bare, it means the only companion: with several it asks which."""
-        companions = getattr(self.host, "companions", None)
-        if companions is None:  # a host of one bot
-            return self._run_intent(actor, "stop", {}, lambda r, a, i: "Stopped.")
-        if data.get("asked"):  # the game asked the player which one
-            return
-        here, stopped = companions(), data.get("stopped") or []
-        wanted = data.get("bot")
-        if wanted is None and len(stopped) == 1:
-            wanted = stopped[0]
-        if not here:
-            return self._tell(actor, "Can't do that: no companion is here")
-        if wanted is None and len(here) > 1:
-            names = "|".join(here.values())
-            return self._tell(
-                actor, f"Which companion? /mcb stop <{names}> or /mcb stop all."
-            )
-        if wanted == "all":
-            bot, names = "all", list(here.values())
-        else:
-            bot = next(iter(here)) if wanted is None else _companion(here, wanted)
-            if bot is None:
-                return self._tell(
-                    actor,
-                    f"Can't do that: no companion {wanted}; "
-                    f"here: {', '.join(here.values())}",
-                )
-            names = [here[bot]]
-        told = None if stopped else f"Stopped {', '.join(names)}."
-        self._run_intent(actor, "stop", {}, lambda r, a, i: told, route={"bot": bot})
-
-    def _run_intent(self, actor, intent, args, describe, *, route=None):
-        """Run it and tell the player how it went; ``describe`` may say None when they
-        already know that it did."""
-        try:
-            result = self.host.call(intent, args, actor, **(route or {}))
-        except Exception:
-            return self._tell(actor, "Something went wrong.")
-        if result.get("ok"):
-            text = describe(result.get("result") or {}, args, intent)
-            if text is not None:
-                self._tell(actor, text)
-        else:
-            self._tell(actor, f"Can't do that: {result.get('error') or 'failed'}")
-
-    @staticmethod
-    def _explain(result, args, intent):
-        text = result.get("explanation")
-        return text if isinstance(text, str) and text else "Status is not available."
-
-    @staticmethod
-    def _started(result, args, intent):
-        shown = _describe(intent, args)
-        job = result.get("job")
-        job_id = job.get("id") if isinstance(job, dict) else None
-        return f"Started job {job_id}: {shown}" if job_id else f"Started: {shown}"
+        asked = kind == "player_command"
+        if asked and data.get("command") != "ask":
+            return  # an order: the mod has carried it out and answered
+        text = data.get("text")
+        if isinstance(text, str) and text:
+            self.host.hear(actor, text, data, channel="ask" if asked else "public")

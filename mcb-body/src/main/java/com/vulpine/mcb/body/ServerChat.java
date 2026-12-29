@@ -13,7 +13,7 @@ import org.slf4j.LoggerFactory;
 
 /**
  * The bots' chat in the live game: puts what players and bots say to the {@link ChatDesk} and does what it asks. The
- * Python host sets it up and runs the tools (POST /chat, docs/BRIDGE_PROTOCOL.md). A fault here is logged and never
+ * Python host sets it up (POST /chat, docs/BRIDGE_PROTOCOL.md). A fault here is logged and never
  * reaches the game's own chat. Server thread, except {@link #post}.
  */
 final class ServerChat implements AutoCloseable {
@@ -31,30 +31,15 @@ final class ServerChat implements AutoCloseable {
         desk = new ChatDesk(game, model, () -> System.nanoTime() / 1_000_000);
     }
 
-    /**
-     * One POST /chat: {@code setup} replaces who chats and how, {@code tool} answers a {@code chat_tool} event,
-     * {@code news} is a job record worth a line. @throws RuntimeException for a bad one, before anything changes
-     */
+    /** One POST /chat: who chats and how, in place of the last. @throws RuntimeException for a bad one, before anything changes */
     void post(JsonObject request) {
-        switch (request.get("kind").getAsString()) {
-            case "setup" -> {
-                var setup = ChatSetup.parse(request);
-                game.onServerThread(() -> desk.setup(setup));
-            }
-            case "tool" -> {
-                String call = request.get("call_id").getAsString();
-                var result = request.getAsJsonObject("result");
-                game.onServerThread(() -> desk.toolDone(call, result));
-            }
-            case "news" -> {
-                String bot = request.get("bot").getAsString();
-                String type = request.get("type").getAsString();
-                var job = request.getAsJsonObject("job");
-                game.onServerThread(() -> guarded("news", () -> desk.news(bot, type, job)));
-            }
-            default -> throw new IllegalArgumentException("unknown_kind");
-        }
+        if (!request.get("kind").getAsString().equals("setup")) throw new IllegalArgumentException("unknown_kind");
+        var setup = ChatSetup.parse(request);
+        game.onServerThread(() -> desk.setup(setup));
     }
+
+    /** A job given in chat ended or got further: worth a line. */
+    void news(String bot, String type, JsonObject job) { guarded("news", () -> desk.news(bot, type, job)); }
 
     /**
      * A player's line: {@code emit} records it with what it means ({@code data} gains the bots it is for and those it
@@ -114,12 +99,7 @@ final class ServerChat implements AutoCloseable {
             out.put("health", body.get("health"));
             out.put("food", body.get("food"));
             var items = new LinkedHashMap<String, Integer>();
-            if (body.get("inventory") instanceof List<?> stacks) {
-                for (var stack : stacks) {
-                    if (stack instanceof Map<?, ?> held && held.get("item") instanceof String item && held.get("count") instanceof Integer count)
-                        items.merge(item.startsWith("minecraft:") ? item.substring(10) : item, count, Integer::sum);
-                }
-            }
+            BodyLook.counts(body.get("inventory")).forEach((item, count) -> items.put(item.startsWith("minecraft:") ? item.substring(10) : item, count));
             out.put("inventory", items);
             out.put("visible_entities", snapshot.get("visible_entities"));
         }

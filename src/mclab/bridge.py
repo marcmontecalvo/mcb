@@ -72,14 +72,10 @@ BODY_OPS = frozenset(
         "fill",
         "write",
         "furnish",
-        "places",
-        "place_set",
-        "place_remove",
-        # the team book (mcb-core/combat): teams, notes, directive
+        # the team book (mcb-core/combat): teams, notes
         "team_set",
         "team_clear",
         "team_note",
-        "directive",
         # the arena runtime's ops (com.vulpine.mcb.arena; docs/ARENA_RUNTIME.md)
         "arena_build",
         "arena_remove",

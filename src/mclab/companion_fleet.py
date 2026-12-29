@@ -29,7 +29,6 @@ from mclab.companion_intents import Actor
 from mclab.companion_names import bot_id_for
 from mclab.companion_protocol import CHAT_MODES, EVENT_TYPES
 from mclab.jobs_client import JobError
-from mclab.team_view import TeamsView
 
 log = logging.getLogger(__name__)
 
@@ -103,7 +102,6 @@ class Fleet:
         self._seq = 0
         # The teams live in the body hub (its TeamBook); the fleet asks for them there.
         self._followed: str | None = None  # the arena match follow_match is in
-        self._chat = None
         # Cross-host delivery (one bot's speech into its siblings) runs on one relay
         # thread, in order. Host listeners fire while the emitting host holds its own
         # lock, so delivering into a sibling from there would take two host locks in
@@ -112,11 +110,6 @@ class Fleet:
         self._relay: deque[Callable[[], None]] = deque()
         self._relay_busy = False
         self._relay_thread: threading.Thread | None = None
-
-    def attach_chat(self, chat) -> None:
-        """``chat`` (a ``ChatLink``) hears of every bot's jobs: the mod's chat says how
-        a job given in chat ended. Called under a host's lock, so it must not wait."""
-        self._chat = chat
 
     # --- who is here ----------------------------------------------------------------
     def ids(self) -> list[str]:
@@ -136,10 +129,6 @@ class Fleet:
                 raise HostError(f"{bot_id} is restarting; ask again in a moment")
             return self._members[bot_id]
 
-    def companions(self) -> dict[str, str]:
-        """The name players know each companion by, under its id, in order."""
-        return {member.id: member.name for member in self._snapshot()}
-
     def bots(self) -> list[dict]:
         rows = []
         with self._lock:
@@ -148,7 +137,7 @@ class Fleet:
             status = (
                 {"session": "restarting"}
                 if member.id in restarting
-                else member.host.status()
+                else member.host.brief()
             )
             job = status.get("job")
             rows.append(
@@ -174,11 +163,6 @@ class Fleet:
 
     def _attach_locked(self, member: Member) -> None:
         self._detach_locked(member.id)
-        if hasattr(member.host, "attach_team"):
-            member.host.attach_team(
-                team_say=lambda text, bid=member.id: self.team_say(bid, text),
-                team_status=lambda bid=member.id: self.team_status(bid),
-            )
         if hasattr(member.host, "subscribe"):
             self._unsub[member.id] = member.host.subscribe(
                 lambda event, m=member: self._on_member_event(m, event)
@@ -219,14 +203,12 @@ class Fleet:
             return  # Fleet.hear already emits player chat once; bot speech is chat_out
         data = copy.deepcopy(event.get("data") or {})
         self._emit_fleet(kind, data, bot=member.id, bot_name=member.name)
+        if kind == "chat_out" and data.get("channel") == "team":
+            said = {"team": data["team"], "sender": member.name, "text": data["text"]}
+            self._emit_fleet("team_chat", said, bot=member.id, bot_name=member.name)
         if kind == "chat_out":
             # Never touch a sibling host from here: this runs under member's host lock.
             self._enqueue_relay(lambda: self._mirror_bot_speech(member, data))
-        if self._chat is not None:
-            try:
-                self._chat.on_member_event(member.id, event)
-            except Exception:  # noqa: BLE001 - chat is a convenience
-                log.exception("telling the chat of %s's job failed", member.id)
 
     def _enqueue_relay(self, deliver: Callable[[], None]) -> None:
         """Queue a cross-host delivery for the relay thread (started on first use)."""
@@ -270,20 +252,22 @@ class Fleet:
 
     def _mirror_bot_speech(self, speaker: Member, data: dict) -> None:
         """Deliver one bot's speech to sibling bots' event streams (never back to
-        itself). Team-channel
-        messages are delivered directly by ``team_say`` and skipped here. Runs on the
-        relay thread, never under a host lock."""
-        if data.get("channel") == "team":
-            return
+        itself); what it told its team only to the bots on it. Runs on the relay
+        thread, never under a host lock."""
         text = data.get("text")
         if not isinstance(text, str) or not text:
             return
         to = data.get("to")
         actor = Actor("bot", name=speaker.name).to_dict()
+        heard = {str(name).lower() for name in data.get("heard") or ()}
         for other in self._member_list:
             if other.id == speaker.id:
                 continue
-            if to is None:
+            if data.get("channel") == "team":
+                if other.name.lower() not in heard:
+                    continue
+                channel = "team"
+            elif to is None:
                 channel = "bot"
             elif isinstance(to, str) and to.lower() in (
                 other.name.lower(),
@@ -300,7 +284,8 @@ class Fleet:
                         "text": text,
                         "channel": channel,
                         "from_bot": speaker.id,
-                        "to": to,
+                        "to": data.get("team") if channel == "team" else to,
+                        **({"team": data["team"]} if channel == "team" else {}),
                     },
                 )
             except Exception:  # noqa: BLE001 - one sibling never breaks another
@@ -633,125 +618,6 @@ class Fleet:
     def teams(self) -> dict:
         return self._hub(lambda bridge: jobs_client.teams(bridge))
 
-    def team_view(self) -> TeamsView:
-        """Who is on which team right now; empty while the body cannot say."""
-        try:
-            return TeamsView(self.teams())
-        except (HostError, JobError):
-            log.warning("the teams could not be read; treating as none", exc_info=True)
-            return TeamsView()
-
-    def team_snapshot(self, team: str) -> dict | None:
-        """One team's snapshot, or None when there is no such team."""
-        try:
-            return self._hub(lambda bridge: jobs_client.teams(bridge, team=team))
-        except JobError as error:
-            if error.reason == "unknown_team":
-                return None
-            raise
-
-    def team_status(self, bot: str | None = None) -> dict:
-        member = self.member(bot)
-        return self._hub(lambda bridge: jobs_client.teams(bridge, bot=member.name))
-
-    def team_record(
-        self, team: str, sender: str, text: str, *, channel: str = "team"
-    ) -> None:
-        """Write a line to the team's blackboard, where its bots' chat hears it too; a
-        refusal is logged, not raised."""
-        try:
-            self._hub(
-                lambda bridge: jobs_client.team_note(
-                    bridge, team, message=text, sender=sender, channel=channel
-                )
-            )
-        except (HostError, JobError):
-            log.warning(
-                "recording a %s line for %s failed", channel, team, exc_info=True
-            )
-
-    def team_say(
-        self,
-        bot_id: str | None,
-        text: str,
-        *,
-        public_if_spectated: bool = True,
-    ) -> dict:
-        """Speak ONLY to ``bot_id``'s team: whispers human teammates, delivers private
-        ``channel='team'`` chat_in to same-team bots, never leaks to enemy teams.
-        In co-op or spectated all-bot matches (no opposing humans), speaks publicly."""
-        speaker = self.member(bot_id)
-        view = self.team_view()
-        team = view.team_of(speaker.name)
-        if team is None:
-            reply = speaker.host.call("say", {"text": text, "to": None}, Actor("api"))
-            if not reply.get("ok"):
-                raise HostError(reply.get("error") or "say failed")
-            return {"said": text, "team": None, "delivered_to": ["public"]}
-
-        self.team_record(team, speaker.name, text, channel="team")
-        self._emit_fleet(
-            "team_chat",
-            {"team": team, "sender": speaker.name, "text": text},
-            bot=speaker.id,
-            bot_name=speaker.name,
-        )
-        speaker.host.note(
-            "chat_out",
-            {"text": text, "to": None, "channel": "team", "team": team},
-        )
-
-        delivered: list[str] = []
-        actor = Actor("bot", name=speaker.name).to_dict()
-        bot_names_lower = {m.name.lower() for m in self._member_list}
-        for other in self._member_list:
-            if other.id == speaker.id:
-                continue
-            if not view.same_team(speaker.name, other.name):
-                continue
-            try:
-                other.host.note(
-                    "chat_in",
-                    {
-                        "actor": actor,
-                        "text": text,
-                        "channel": "team",
-                        "team": team,
-                        "from_bot": speaker.id,
-                        "to": team,
-                    },
-                )
-                delivered.append(other.name)
-            except Exception:  # noqa: BLE001
-                log.exception(
-                    "delivering team chat from %s to %s failed", speaker.id, other.id
-                )
-
-        human_teammates = [
-            m
-            for m in view.teammates_of(speaker.name)
-            if m.lower() not in bot_names_lower
-        ]
-        opposing_humans = [
-            m for m in view.enemies_of(speaker.name) if m.lower() not in bot_names_lower
-        ]
-        # Co-op only with a single team: two or more teams are opponents whatever the
-        # mode says, so speaking publicly would hand the plan to the enemy.
-        is_coop = len(view.team_names()) <= 1
-        if is_coop:
-            speaker.host.say_raw(text, None)
-            delivered.append("public")
-        elif human_teammates:
-            tagged = f"[{team}] {text}"
-            for human in human_teammates:
-                speaker.host.say_raw(tagged, human)
-                delivered.append(human)
-        elif not opposing_humans and public_if_spectated:
-            speaker.host.say_raw(f"[{team}] {text}", None)
-            delivered.append("public")
-
-        return {"said": text, "team": team, "delivered_to": delivered}
-
     # --- chat ----------------------------------------------------------------------
     def members(self) -> list[Member]:
         return self._snapshot()
@@ -759,9 +625,8 @@ class Fleet:
     def hear(self, actor, text, route=None, *, channel: str = "public") -> None:
         """A line of chat, with what the mod made of it (``route``, the event's data:
         ``named`` and ``engaged`` bots, the speaker's ``team``, the ``order`` it gave
-        their side, ``stopped``). It is recorded on the fleet and on every bot. The mod
-        has answered it, given the order or stopped the bots already; here the stopped
-        ones' own records end too."""
+        their side). It is recorded on the fleet and on every bot. The mod has answered
+        it, given the order or stopped the bots already."""
         route = route or {}
         text = str(text)
         named = list(route.get("named") or ())
@@ -777,14 +642,6 @@ class Fleet:
                 )
             except Exception:  # noqa: BLE001 - one bot's failure is not the others'
                 log.exception("recording chat_in on %s failed", member.id)
-        stopped = set(route.get("stopped") or ())
-        for member in members:
-            if member.id not in stopped:
-                continue
-            try:
-                member.host.call("stop", {}, actor)
-            except Exception:  # noqa: BLE001
-                log.exception("ending the stopped work of %s failed", member.id)
 
 
 __all__ = [

@@ -20,22 +20,21 @@ import java.util.function.BiConsumer;
  * <ul>
  * <li>{@code team_set {teams: {name: [members]}, arena?, mode?, match_id?, solo?, roles?}} replaces every team;
  * <li>{@code team_clear {match_id?}} clears them (with a match id, only that match's);
- * <li>{@code team_note {team, plan? | strategy? {mode, focus?, leader?} | message?, by?, sender?, channel?}};
- * <li>{@code directive {mode?, target?, ally?, pos?, weapon?, reason?, ttl_s?, issued_by?}} gives this body an order,
- *     or with no {@code mode} just reads it;
+ * <li>{@code team_note {team, plan? | strategy? {mode, focus?, leader?} | message?, by?, sender?, channel?}}.
  * </ul>
- * Replies {@code <op>_done}, or {@code <op>_failed} ({@code reason} code, {@code detail}). One server tick.
+ * Replies {@code <op>_done}, or {@code <op>_failed} ({@code reason} code, {@code detail}). One server tick. A bot's order
+ * for the fight comes by the order desk ({@link #direct}).
  */
 final class TeamOps {
     private TeamOps() {}
 
-    static final List<String> OPS = List.of("team_set", "team_clear", "team_note", "directive");
+    static final List<String> OPS = List.of("team_set", "team_clear", "team_note");
 
     private static final Gson GSON = new Gson();
     private static final java.lang.reflect.Type OBJECT = new TypeToken<Map<String, Object>>() { }.getType();
 
-    /** {@code bot} is this body's player name (the team members' key), null while it has none; {@code tick} the server's. */
-    static void run(String op, JsonObject request, long sequence, TeamBook book, String bot, long tick,
+    /** {@code tick} is the server's. */
+    static void run(String op, JsonObject request, long sequence, TeamBook book, long tick,
                     BiConsumer<String, Map<String, Object>> emit) {
         try {
             Map<String, Object> args = GSON.fromJson(request, OBJECT);
@@ -47,25 +46,6 @@ final class TeamOps {
                     reply.put("snapshot", book.snapshotAll(tick));
                 }
                 case "team_note" -> note(book, args, reply);
-                case "directive" -> {
-                    if (bot == null) throw new IllegalArgumentException("body_not_ready");
-                    String weapon = text(args, "weapon");
-                    boolean droppedWeapon = args.get("mode") != null && weapon != null
-                            && com.vulpine.mcb.core.combat.Weapons.of(weapon).isEmpty();
-                    if (args.get("mode") != null) {
-                        Map<String, Object> parsedArgs = args;
-                        if (droppedWeapon) {
-                            parsedArgs = new LinkedHashMap<>(args);
-                            parsedArgs.remove("weapon");
-                        }
-                        book.direct(bot, Directive.parse(parsedArgs, text(args, "issued_by"), book.nowMs()));
-                    }
-                    reply.put("directive", book.directive(bot).toMap(book.nowMs()));
-                    // A weapon the attack job cannot wield is not honoured; say so rather than keep it quietly.
-                    if (droppedWeapon) {
-                        reply.put("weapon_dropped", true);
-                    }
-                }
                 default -> throw new IllegalArgumentException("unknown_op: " + op);
             }
             reply.put("request_sequence", sequence);
@@ -77,6 +57,23 @@ final class TeamOps {
                     "reason", colon < 0 ? message : message.substring(0, colon),
                     "detail", colon < 0 ? "" : message.substring(colon + 1).strip()));
         }
+    }
+
+    /**
+     * Gives the bot the order in {@code args} (none without a {@code mode}) and tells the one it holds now. A weapon the
+     * attack job cannot wield is not honoured: {@code weapon_dropped} says so rather than keep it quietly.
+     */
+    static Map<String, Object> direct(TeamBook book, String bot, Map<String, Object> args, String by) {
+        String weapon = text(args, "weapon");
+        boolean dropped = args.get("mode") != null && weapon != null && com.vulpine.mcb.core.combat.Weapons.of(weapon).isEmpty();
+        if (args.get("mode") != null) {
+            var order = new LinkedHashMap<>(args);
+            if (dropped) order.remove("weapon");
+            book.direct(bot, Directive.parse(order, by, book.nowMs()));
+        }
+        var held = new LinkedHashMap<>(book.directive(bot).toMap(book.nowMs()));
+        if (dropped) held.put("weapon_dropped", true);
+        return held;
     }
 
     /** A line said to one team alone. */

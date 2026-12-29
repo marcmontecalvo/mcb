@@ -101,9 +101,6 @@ class Adapter:
 class FakeFleet(str):
     """Compares as its name, so a test can say whom an adapter was given."""
 
-    def attach_chat(self, chat):
-        self.chat = chat
-
 
 def _fake_adapters(monkeypatch, log, *, fail=()):
     import sys
@@ -202,7 +199,7 @@ def test_adapters_are_wired_and_the_handshake_written(tmp_path, monkeypatch):
     handshake = json.loads((tmp_path / "companion-host.json").read_text())
     assert handshake["port"] == 8777 and handshake["token"] == "tok"
     assert handshake["pid"] > 0
-    assert len(stops) == 4
+    assert len(stops) == 3
 
 
 def test_a_failing_adapter_does_not_stop_the_others(tmp_path, monkeypatch):
@@ -224,7 +221,7 @@ def test_a_failing_adapter_does_not_stop_the_others(tmp_path, monkeypatch):
         ("start", "ingress"),
     ]
     assert not (tmp_path / "companion-host.json").exists()
-    assert len(stops) == 3
+    assert len(stops) == 2
 
 
 def test_the_arena_host_serves_the_mods_lobby(tmp_path, monkeypatch):
@@ -263,7 +260,7 @@ def test_the_arena_host_serves_the_mods_lobby(tmp_path, monkeypatch):
     assert looked == "look for fleet"
     on_wanted()
     assert log[-1] == "link woken"
-    assert len(stops) == 5
+    assert len(stops) == 4
     for stop in stops:
         stop()
     assert "link stopped" in log and "follower stopped" in log

@@ -2034,3 +2034,35 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
 - **Not shown.** Every match was won by the hunters, so this says how fast, not whether. No person has played against the pack yet. The runner hits
   little with its bow.
 - **Tests.** `PackTest`, `KiteTest`, `TargetPickerTest`, `TeamBookTest`, `AttackJobTest`, `TeamWordTest`, `ChatDeskTest`, `test_companion_fleet.py`.
+
+## Orders to the bots, in the mod (December 28)
+
+- **What it does.** `/mcb`, the chat models' tools, the control API and MCP order at one desk: who may, the arguments, the job, its record,
+  its progress, its end in words, what the bot says of it, and the lines a bot says to its team alone. How:
+  [COMPANION.md](COMPANION.md#intents), [orders API](../mcb-core/orders/API.md).
+- **Where.** `mcb-core/orders` (`OrderDesk`, `Commands`, `Arguments`, `Authority`, `JobPlans`, `BuildPlans`; the list of intents is
+  `mcb/intents.json`), mcb-body `ServerOrders`, `SavedBuilds`, `BodyLook`. Wire: `POST /order` and the event `order`.
+- **Deleted.** `companion_jobs.py`, `special_items.py`, `team_view.py`, the checks in `companion_intents.py`, the allowlist in
+  `companion_service.py`, the job records in `companion_host.py`, the `/mcb` half of `companion_ingress.py`, the tools and news of
+  `companion_chat.py`, and the ops `places`, `place_set`, `place_remove` and `directive`.
+- **Tests.** `ArgumentsTest`, `AuthorityTest`, `JobPlansTest`, `OrderDeskTest`, `CommandsTest`, `BodyLookTest`, `SavedBuildsTest`, `ChatDeskTest`;
+  `test_companion_host.py`, `test_companion_orders.py`.
+- **Live.** On an own server with two scripted players, one of them on the allowlist: every `/mcb` command from both, chat orders with the usual
+  model from both, the control API, a zombie fought off in the middle of a job, a companion host killed while a build ran, and that build going
+  on after the server was stopped and started. Then a two against two arena match, with a team call and a tactic given meanwhile.
+- **Found live.** A host that had just been restarted did not know the build under way and ended it when the server stopped. It asks now.
+
+## The mod starts the lobby's match (December 28)
+
+- **What it does.** From the countdown to the results screen a lobby match needs no Python: the mod builds the arena if it does not
+  stand yet, plays a series of one match and writes the record to the instance's `matches` folder. The companion host is asked for bots
+  only, and the dashboard's Start is the same action as the one in the game. How: [ARENA_RUNTIME.md](ARENA_RUNTIME.md#the-lobby).
+- **Where.** `core.arena.lobby`: `LobbyMatch`, `LobbySeries`, `Loadout`, `MatchStage`; mcb-body `ArenaStage`. Protocol 16.
+- **Deleted.** `arena_lobby_match.py`, its tests, the match half of `arena_lobby_link.py`, and `arena_lobby`'s `complete` and `fail`.
+- **Tests.** `LobbyMatchTest`, `LoadoutTest`, `LobbyHostTest`, `LobbyCallsTest`, `ArenaStageTest`; `test_arena_lobby_link`,
+  `test_the_labs_kits_are_the_lobbys_loadouts`. Parity row 220.
+- **Live (December 28),** on an own arena server, started from its dashboard: a duel of two bots on `crossroads` and mob waves on `vault`,
+  both arenas built for the match; a match with a library kit whose companion host was killed after 4 s and which still ended with its results;
+  and a match with nobody but players in the lobby's seats (two idle bodies stood in for them), started with the host down.
+- **Not shown.** No person has played one yet. A host that comes back in the middle of a match takes its bots up anew, which takes them
+  out of that match, as before.

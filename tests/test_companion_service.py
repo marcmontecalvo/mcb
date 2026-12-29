@@ -10,10 +10,7 @@ OWNER = "11111111-1111-1111-1111-111111111111"
 
 
 @pytest.fixture
-def calls(monkeypatch, tmp_path):
-    config = tmp_path / "companion.json"
-    config.write_text(json.dumps({"owners": [OWNER], "allowlist": []}))
-    monkeypatch.setattr(svc, "CONFIG", config)
+def calls(monkeypatch):
     log = {"start": []}
     monkeypatch.setattr(svc, "_start", lambda request: log["start"].append(request))
     monkeypatch.setattr(svc, "_status", lambda tail: "status line")
@@ -22,6 +19,7 @@ def calls(monkeypatch, tmp_path):
 
 def event(sequence, command, uuid=OWNER, **args):
     data = {"player_uuid": uuid, "player_name": "p", "command": command, **args}
+    data.setdefault("allowed", uuid == OWNER)  # the mod knows who may command
     return {"sequence": sequence, "type": "player_command", "data": data}
 
 
@@ -29,50 +27,6 @@ def test_unauthorized_is_refused(calls):
     assert svc.handle(event(1, "build", uuid="x", name="house")) == "Not allowed."
     assert svc.handle(event(1, "stop", uuid="x")) == "Not allowed."
     assert calls == {"start": []}
-
-
-def test_an_empty_config_lets_every_player_command_the_bot(calls):
-    # Nobody listed: everyone in the game may talk to the bot and give it orders.
-    svc.CONFIG.write_text(json.dumps({"owners": [], "allowlist": []}))
-    assert svc.handle(event(1, "status", uuid="x")) == "status line"
-    svc.CONFIG.write_text("{}")
-    assert svc.handle(event(1, "status", uuid="x")) == "status line"
-
-
-def test_a_missing_config_lets_every_player_command_the_bot(calls, tmp_path):
-    svc.CONFIG = tmp_path / "absent.json"
-    assert svc.handle(event(1, "status", uuid="x")) == "status line"
-
-
-def test_a_broken_config_refuses_everyone(calls):
-    svc.CONFIG.write_text("{not json")
-    assert svc.handle(event(1, "status")) == "Not allowed."
-
-
-def test_a_listed_player_name_is_allowed_like_a_uuid(calls):
-    svc.CONFIG.write_text(json.dumps({"owners": [], "allowlist": ["Steve"]}))
-    allowed = event(1, "status", uuid="x")
-    allowed["data"]["player_name"] = "steve"
-    assert svc.handle(allowed) == "status line"
-    assert svc.handle(event(1, "status", uuid="x")) == "Not allowed."
-
-
-def test_listed_only_counts_someone_the_config_names(calls, tmp_path):
-    # hitting a player is stricter than commanding the bot: an empty config lets every
-    # player command it but names nobody, so nobody counts as listed
-    svc.CONFIG.write_text(json.dumps({"owners": [], "allowlist": []}))
-    assert svc.allowed("x", "steve") and not svc.allowed("x", "steve", listed=True)
-    svc.CONFIG.write_text("{}")
-    assert not svc.allowed("x", "steve", listed=True)
-    svc.CONFIG = tmp_path / "absent.json"
-    assert svc.allowed("x", "steve") and not svc.allowed("x", "steve", listed=True)
-    svc.CONFIG = tmp_path / "named.json"
-    svc.CONFIG.write_text(json.dumps({"owners": [OWNER], "allowlist": ["Steve"]}))
-    assert svc.allowed(OWNER, "p", listed=True)
-    assert svc.allowed("x", "steve", listed=True)
-    assert not svc.allowed("x", "alex", listed=True)
-    svc.CONFIG.write_text("{not json")
-    assert not svc.allowed(OWNER, "p", listed=True)
 
 
 def test_the_shipped_config_names_the_owner():
