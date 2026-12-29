@@ -146,8 +146,11 @@ def test_the_vein_of_the_sharing_cases_is_more_than_one_walk_takes():
 
 
 def test_a_shared_vein_needs_work_of_every_body():
-    assert gj.judge_shares([12, 12], 4)[0]
-    assert not gj.judge_shares([22, 2], 4)[0]
+    def state(*mined):
+        return {"bodies": {str(i): {"mined": n} for i, n in enumerate(mined)}}
+
+    assert gj.judge_shares(state(7, 9, 8), 4)[0]
+    assert not gj.judge_shares(state(22, 2), 4)[0]
 
 
 def test_a_field_passes_when_the_body_ate_and_sowed_again():

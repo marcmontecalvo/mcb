@@ -124,7 +124,7 @@ CASES = {
         "kit": ORE_KIT,
         "bodies": 2,
         "extra_kit": ORE_KIT,
-        "extra": BARE,
+        "extra": {**BARE, "grab_ores": False},
         "share": 6,
     },
     "vein_three": {
@@ -133,7 +133,7 @@ CASES = {
         "kit": ORE_KIT,
         "bodies": 3,
         "extra_kit": ORE_KIT,
-        "extra": BARE,
+        "extra": {**BARE, "grab_ores": False},
         "share": 4,
     },
     # Flat ground: a layer off the top and no pit; ore passed on the way (#65).
@@ -254,8 +254,10 @@ def scene(name):
     return [{"state": s, "offset": list(c)} for c, s in upward]
 
 
-def judge_shares(shares, least):
-    return min(shares) >= least, f"least_share={min(shares)}/{least}"
+def judge_shares(state, least):
+    """Goes by the blocks each body mined: a drop goes to whoever stands nearest."""
+    mined = [b["mined"] for b in state["bodies"].values()]
+    return min(mined) >= least, f"mined={mined} least={least}"
 
 
 def judge_field(before, after, food_before, food_after):
@@ -586,7 +588,7 @@ def run_case(name, bridge, body, folder, args, started, final=False):
             detail += f" shares={shares(found, next(iter(case['want'])))}"
         more = None
         if "share" in case:
-            more = judge_shares(shares(found, "raw_iron"), case["share"])
+            more = judge_shares(last["state"], case["share"])
         elif name == "ripe_field":
             after = jobs_client.region_dump(bridge, crops)["cells"]
             evidence["field"] = [field, after]

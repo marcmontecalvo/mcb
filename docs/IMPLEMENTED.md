@@ -2092,7 +2092,8 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
 - **Tests.** `HarvestTest`, `ReplacementPlanTest`, `ReplacementWaitTest`, `WrapUpTest`, `SurfaceDigTest`, `GrabOreTest`, `HelpPieceTest`,
   `DepositSeatsTest`; for the reports `WorkerStatsTest` (#90).
 - **Live**, on an own 26.4.1 server, `check-gather-job.py`: `ripe_field` (food 2 to 17, two crops cut and sown again), `worn_pickaxe`, `flat_dirt` (24, no
-  pit), `ore_on_the_way`, `vein_two` (24 iron as 17 and 7) and `vein_three` (14, 6 and 4). The standard
+  pit), `ore_on_the_way`, `vein_two` (24 ore, mined 12 and 12) and `vein_three` (8, 7 and 9;
+  the share is counted in blocks mined, since a drop goes to whoever stands nearest). The standard
   cases passed too: stone and iron pickaxe, raw iron with one, two and three bots and out of sight, 64 logs, the chest, the full pack.
 - **Found live.** A body off for ore went on from vein to vein and stayed away from its iron for two minutes. One vein no longer leads to the
   next. In another run two bots waited 100 s for the last iron while the third took copper and coal: that ore is now left while others wait.
