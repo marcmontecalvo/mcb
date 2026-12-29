@@ -25,6 +25,10 @@ API and Gradle by itself.
 - **A fall is counted after the move.** The tick's drop is added once the blocks the body is in have had their say, so a web,
   ladder, bubble column or honey wall leaves that tick's own drop, not 0. Water in the way forgives everything, as before.
   Lava halves the whole distance at the end of each tick, the tick's own drop included.
+- **A ladder or vine forgives a fall later.** The game follows a move one axis at a time, height first, and asks a block once, on
+  the first leg on which the box touches it. The fall is forgiven only if the feet's middle enters the block on that leg, so a
+  body that drifts into a ladder from the side keeps its fall until the next tick, when it holds on.
+- **Lava counts as deep (over 0.4) by where the tick began**, not by where the move ended, so the first tick under slows less.
 - **Swimming starts a tick sooner**, on the tick the eyes are under (and the feet's block is water). A sprint ends in water on
   what the last tick saw.
 - **Water and lava currents add up**, and a small push on a body all but still is raised to 0.0045 judged on the speed after
