@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.Spots;
+import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
@@ -82,6 +83,10 @@ final class MineBlocks extends WorkTask {
     /** Where ripe crops were cut, and which: sown again before the body leaves the field. */
     private final Map<Cell, String> cut = new LinkedHashMap<>();
     private Sow sowing;
+    /** What the body does amid the work: ore it came by, taken along; null when nothing. */
+    private Task aside;
+    /** The one vein it mines, or null; then nothing else is taken along. */
+    private final Deposit only;
     /** Refused blocks to try again from another stance, oldest first. */
     private final Map<Cell, Refusal> refused = new LinkedHashMap<>();
     /** What a walk under way goes to break again, or null for a walk to new blocks. */
@@ -93,13 +98,17 @@ final class MineBlocks extends WorkTask {
     /** The tick each block waited for is waited for until, however often the way closes again. */
     private final Map<Cell, Long> waitEnds = new HashMap<>();
 
-    MineBlocks(GatherOps ops, GatherJob job, GatherStep.Gather step, WalkRules rules) {
+    MineBlocks(GatherOps ops, GatherJob job, GatherStep.Gather step, WalkRules rules) { this(ops, job, step, rules, null); }
+
+    /** Mines out one vein that is no want of the job. */
+    MineBlocks(GatherOps ops, GatherJob job, GatherStep.Gather step, WalkRules rules, Deposit only) {
         super(ops);
+        this.only = only;
         this.job = job;
         this.tools = new ToolPolicy(job.pack);
         this.step = step;
         this.rules = rules;
-        this.targets = new MineTargets(ops, job, step.sources(), job.rawWant(step.outputs()).orElse(null));
+        this.targets = new MineTargets(ops, job, step.sources(), only == null ? job.rawWant(step.outputs()).orElse(null) : null, only);
         this.targetCount = held() + step.itemCount();
         // What sinks is neither got nor walked to; the worker keeps it for when it floats up.
         this.watch = new DropWatch(job.context.drops(), step.outputs(), job::reach, ops.sunk, job.strays);
@@ -110,6 +119,10 @@ final class MineBlocks extends WorkTask {
         if (felling != null && !felled(tick)) return;
         if (drops != null && !collected(tick)) return;
         if (sowing != null && !sown(tick)) return;
+        if (aside != null) {
+            if (aside.tick(tick) == Status.RUNNING) return;
+            asideEnded(tick);
+        }
         look(tick);
         if (phase != Phase.CHOOSE) {
             var result = ops.poll(tick);
@@ -364,13 +377,14 @@ final class MineBlocks extends WorkTask {
             return;
         }
         if (retry(tick)) return;
+        if (only == null && aside(tick)) return;
         switch (targets.next(tick, targetCount - held())) {
             case FOUND -> walk(tick);
             // Whoever else chooses in this tick sees the seat, so each walk claims blocks of its own side only.
             case SEATED -> ops.waiting(tick, "taking_side");
             // Nothing is left of its side: the piece of work is done, and what else is wanted is for the next plan.
             case SPENT -> {
-                if (job.pool.finishing(ops.body.id()) && collectingAll(tick)) return;
+                if ((only != null || job.pool.finishing(ops.body.id())) && collectingAll(tick)) return;
                 watch.leaveStrays();
                 done();
             }
@@ -426,6 +440,22 @@ final class MineBlocks extends WorkTask {
             return true;
         }
         return false;
+    }
+
+    /** Before the body walks off it takes along the ore it came by; true when that is under way. */
+    private boolean aside(long tick) {
+        var worker = job.worker(ops.body.id());
+        aside = worker == null ? null : worker.oreAside(tick);
+        if (aside == null) return false;
+        letGo(c -> false);
+        if (aside.tick(tick) != Status.RUNNING) asideEnded(tick);
+        return true;
+    }
+
+    private void asideEnded(long tick) {
+        var worker = job.worker(ops.body.id());
+        if (worker != null) worker.asideEnded(aside, tick);
+        aside = null;
     }
 
     private void walk(long tick) {
@@ -496,7 +526,7 @@ final class MineBlocks extends WorkTask {
         }
         var source = job.pack.sources().get(targets.block(cell));
         crop = source == null || source.seed() == null ? null : targets.block(cell);
-        job.takeSeat(ops.body.id(), cell);
+        targets.takeSeat(cell);
         targets.working(cell, targetCount - held());
         job.deposits.breaking(cell, ops.body.id());
         // A hand does not wear out: breaking by it, no tool of this task's is there to be gone.
@@ -528,6 +558,7 @@ final class MineBlocks extends WorkTask {
         if (drops != null) drops.cancel();
         if (felling != null) felling.cancel();
         if (sowing != null) sowing.cancel();
+        if (aside != null) aside.cancel();
         // What came out of its breaks and was not brought in is the job's: another body may finish the tree or the vein.
         watch.leaveStrays();
         super.cancel();

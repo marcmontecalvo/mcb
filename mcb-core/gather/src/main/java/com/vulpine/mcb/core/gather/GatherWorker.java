@@ -43,7 +43,7 @@ import java.util.stream.Stream;
 /** One body's share of the job: what it does next, until its wants are had or cannot be. Also its body's route. */
 final class GatherWorker implements Route {
     private static final String EAT = "eat", EXPLORE = "explore", COLLECT = "collect", PREFETCH = "chest_trip",
-        FURNACE_COOKING = "furnace_cooking", FLOATED = "collect_floated", STRAYS = "collect_strays", FOOD_TRIP = "food_trip";
+        FURNACE_COOKING = "furnace_cooking", FLOATED = "collect_floated", STRAYS = "collect_strays", GRAB = "grab_ore", FOOD_TRIP = "food_trip";
     /** A drop that sank and floated up again is fetched from no further off. */
     private static final double FLOATED_WITHIN = 16;
     /** A body this far under home is down a mine (Python's CLIMB_MIN). */
@@ -69,6 +69,7 @@ final class GatherWorker implements Route {
     private final StepChooser chooser;
     final UsefulWork useful = new UsefulWork();
     private final Deliveries deliveries;
+    private final OreSeen ores;
     private final Map<String, String> lost = new LinkedHashMap<>();
     /** The worn tools whose replacement search has given up on: they are worn out on the work instead. */
     private final Set<String> unreplaceable = new HashSet<>();
@@ -111,6 +112,7 @@ final class GatherWorker implements Route {
         hunger = new Hunger(body, job.pack.items());
         chooser = new StepChooser(job, ops, search, hunger);
         deliveries = new Deliveries(job, ops, chooser);
+        ores = new OreSeen(job, ops);
         foodSources = List.of((b, tick) -> {
             var fetch = job.supply.fetchFood(b);
             return fetch == null ? null : fetch.withoutCrafting();
@@ -308,6 +310,7 @@ final class GatherWorker implements Route {
         // Followed every tick: one that floats up is found where it got to.
         ops.sunk.look(tick, body().pose());
         useful.tick(tick, body().pose().cell(), ops.declaredTicks);
+        if (job.request.grabOres()) ores.look();
         // A plain walk is a break: a stop that is waiting does not wait for the walk's end.
         if (task instanceof WorkTask work && work.walking() && breakAt(Pause.BREAK, tick)) return;
         // The last pickaxe broke on a long way through rock: the walk stops, and another is made before it goes on.
@@ -342,6 +345,8 @@ final class GatherWorker implements Route {
             boolean satisfied = open.entrySet().stream().allMatch(e -> share.filled().getOrDefault(e.getKey(), 0) >= e.getValue());
             var kept = job.furnaces.keptBy(body().id());
             if (open.isEmpty() && kept.isEmpty() && !owes) {
+                // What it delivers is in the chest by now: ore taken along after that would stay behind in its pack.
+                if (!deliveries.required() && grab(tick)) return;
                 settle();
                 return;
             }
@@ -352,6 +357,7 @@ final class GatherWorker implements Route {
             }
             if (digUses(ops.needed()) == 0 && wantsPickaxe() && makePickaxe(new ArrayList<>(), tick, false)) return;
             if (collect(kept, blocks, tick)) return;
+            if (grab(tick)) return;
             boolean chestWanted = false;
             if (owes && (satisfied || body().inventory().freeSlots() == 0)) {
                 if (begin(tick, deliveries.deliver(share.items(), tick), blocks)) return;
@@ -396,6 +402,67 @@ final class GatherWorker implements Route {
         if (begin(tick, chooser.choose(plan.steps(), open, tick), blocks)) return true;
         boolean full = blocks.stream().anyMatch(b -> b.why() == Why.FULL);
         return full && begin(tick, deliveries.makeRoom(open, plan.steps(), tick), blocks) || explore(blocks, tick);
+    }
+
+    private boolean grab(long tick) {
+        WorkTask next = oreAside(tick);
+        if (next == null) return false;
+        begin(tick, next instanceof ThrowAway ? Deliveries.THROW : GRAB, next, null);
+        return true;
+    }
+
+    /**
+     * What there is to do about ore the body came by, at a point where it has nothing in hand: the nearest vein mined
+     * out, or room made for it first by throwing away what was dug through. Null when no vein is to be had: none was
+     * seen, no tool it can spare gets it, or its pack is full of what is kept. Nothing is looked at before the body
+     * has a plan, which says what it is after itself and what its tools are needed for.
+     */
+    WorkTask oreAside(long tick) {
+        if (!job.request.grabOres() || plan == null || hunger.needsFood()) return null;
+        var vein = ores.nearest(StepRules.outputs(plan.steps())).orElse(null);
+        if (vein == null || !spareToolFor(vein)) return null;
+        if (!StepRules.room(List.of(vein.item()), body().inventory(), job.pack.items())) {
+            return (WorkTask) deliveries.roomForOre(plan.steps(), tick).task();
+        }
+        return new GrabOre(ops, new MineBlocks(ops, job, OreSeen.step(vein, ops.needed()), job.rules(), vein), vein.item(), got -> grabbed(vein, got));
+    }
+
+    /** What {@link #oreAside} gave ended amid other work: a throw that did not work out is not tried again at once. */
+    void asideEnded(Task aside, long tick) {
+        if (aside instanceof ThrowAway && !aside.reason().isEmpty()) chooser.failed(Deliveries.THROW, aside.reason(), tick);
+    }
+
+    /**
+     * Whether the lowest tool that gets the vein has the uses for all of it beside those the plan wears: nobody spends
+     * on coal the pickaxe his diamonds need.
+     */
+    private boolean spareToolFor(Deposit vein) {
+        var tools = new ToolPolicy(job.pack);
+        var held = body().inventory();
+        String tool = null;
+        for (String block : vein.blocks()) {
+            var choice = tools.breaking(block, "hand", held);
+            if (!choice.able()) return false;
+            tool = choice.tool();
+        }
+        if (tool == null || ops.needed().contains(tool)) return false;
+        int planned = 0;
+        for (GatherStep next : plan.steps()) {
+            if (next instanceof GatherStep.Gather mine && tool.equals(tools.breaking(mine.block(), mine.minTier(), held, mine.hold().barred()).tool())) {
+                planned += mine.count();
+            }
+        }
+        return ToolPolicy.heldUses(held, tools.tool(tool)) >= planned + vein.workable().size();
+    }
+
+    private void grabbed(Deposit vein, int count) {
+        // Out of room is no fault of the vein: what is left of it is taken once there is some.
+        if (StepRules.room(List.of(vein.item()), body().inventory(), job.pack.items())) ores.doneWith(vein);
+        vein.unseat(body().id());
+        if (count == 0) return;
+        deliveries.grabbed(vein.item(), count);
+        useful.gained(job.now(), body().inventory().counts());
+        job.context.hub().emit(job.id(), "job_ore_grabbed", Map.of("body", body().id(), "deposit", vein.id(), "item", vein.item(), "count", count));
     }
 
     private static Set<String> barred(GatherPlanner.Plan plan) {
@@ -888,6 +955,7 @@ final class GatherWorker implements Route {
         task = next;
         taskKey = key;
         step = work;
+        if (work instanceof GatherStep.Gather) ores.after(StepRules.outputs(work));
         feeding = false;
         failedOps = ops.failedOps;
         dug = digUses(ops.spared) > 0;

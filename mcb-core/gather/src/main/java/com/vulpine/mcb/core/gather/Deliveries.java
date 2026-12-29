@@ -14,7 +14,8 @@ import java.util.function.Supplier;
 /** One body's trips to the job's chest: what it owes there, what it puts away and what it takes of the help. */
 final class Deliveries {
     static final String CHEST = "minecraft:chest";
-    private static final String DELIVER = "deliver", ROOM = "make_room", HELP = "fetch_help", PLACE = "station:delivery", THROW = "throw_away";
+    private static final String DELIVER = "deliver", ROOM = "make_room", HELP = "fetch_help", PLACE = "station:delivery";
+    static final String THROW = "throw_away";
     private static final Choice NOTHING = new Choice(null, null, null, List.of());
 
     private final GatherJob job;
@@ -24,6 +25,8 @@ final class Deliveries {
     /** What the body held when it joined. */
     private final Map<String, Integer> brought;
     private Map<String, Integer> wanted = Map.of();
+    /** Ore taken along that the body still has: no want, but kept, and delivered with the wants. */
+    private final Map<String, Integer> grabbed = new TreeMap<>();
 
     Deliveries(GatherJob job, GatherOps ops, StepChooser chooser) {
         this.job = job;
@@ -73,7 +76,16 @@ final class Deliveries {
         if (helps()) return job.wants.share(remaining(), counts).items();
         var all = new LinkedHashMap<String, Integer>();
         job.request.wants().keySet().forEach(want -> all.put(want, Integer.MAX_VALUE));
-        return job.wants.share(all, counts).items();
+        var items = new LinkedHashMap<>(job.wants.share(all, counts).items());
+        grabbed.forEach((item, n) -> {
+            int held = Math.min(n, counts.getOrDefault(item, 0));
+            if (held > 0) items.putIfAbsent(item, held);
+        });
+        return items;
+    }
+
+    void grabbed(String item, int count) {
+        if (count > 0) grabbed.merge(item, count, Integer::sum);
     }
 
     /** Puts away what the job has no use for; where there is no chest, throws away what came in unwanted. */
@@ -88,14 +100,28 @@ final class Deliveries {
     }
 
     private Choice throwAway(List<GatherStep> steps, long tick) {
-        if (unwanted(steps).isEmpty()) return NOTHING;
-        Block rest = chooser.resting(null, THROW, tick);
-        if (rest != null) return new Choice(null, null, null, List.of(rest));
-        return new Choice(new ThrowAway(ops, () -> unwanted(steps), job::reach, job.rules()), THROW, null, List.of());
+        // Ore taken along goes only when nothing else that is no use is left to go: the wants come before it.
+        return unwanted(steps).isEmpty() ? throwing(() -> uselessWithOre(steps), tick) : throwing(() -> unwanted(steps), tick);
     }
 
-    /** What came in with the work and is of no use to any body of the job, where its going makes room. */
+    /** Throws away what was dug through and is of no use, never ore, so that ore has room; nothing when there is none. */
+    Choice roomForOre(List<GatherStep> steps, long tick) { return throwing(() -> unwanted(steps), tick); }
+
+    private Choice throwing(Supplier<Map<String, Integer>> items, long tick) {
+        if (items.get().isEmpty()) return NOTHING;
+        Block rest = chooser.resting(null, THROW, tick);
+        if (rest != null) return new Choice(null, null, null, List.of(rest));
+        return new Choice(new ThrowAway(ops, items, job::reach, job.rules()), THROW, null, List.of());
+    }
+
+    /** What came in with the work and is of no use to any body of the job, where its going makes room; no ore taken along. */
     Map<String, Integer> unwanted(List<GatherStep> steps) {
+        var out = uselessWithOre(steps);
+        out.keySet().removeAll(grabbed.keySet());
+        return out;
+    }
+
+    private Map<String, Integer> uselessWithOre(List<GatherStep> steps) {
         var wants = new LinkedHashMap<>(job.request.wants());
         wants.putAll(remaining());
         var items = job.pack.items();
@@ -158,6 +184,7 @@ final class Deliveries {
     }
 
     private void book(Delivery.Why why, Cell chest, Map<String, Integer> moved) {
+        if (why != Delivery.Why.FETCH_HELP) moved.forEach((item, n) -> grabbed.computeIfPresent(item, (i, had) -> had > n ? had - n : null));
         switch (why) {
             case FETCH_HELP -> job.help.fetched(chest, moved);
             case BRING_HELP -> job.help.delivered(ops.body.id(), chest, moved);

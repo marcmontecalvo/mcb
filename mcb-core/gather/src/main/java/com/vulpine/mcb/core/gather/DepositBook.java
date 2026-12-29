@@ -42,6 +42,7 @@ final class DepositBook {
     private final Supplier<Cell> localHome;
     /** The blocks that make deposits; every other block is bulk. */
     private final Map<String, Source> sources = new TreeMap<>();
+    private final Set<String> ores;
     /** Every deposit there has been, oldest first; those merged away answer for the one they became. */
     private final List<Deposit> made = new ArrayList<>();
     private final Map<String, Deposit> byId = new HashMap<>();
@@ -63,6 +64,8 @@ final class DepositBook {
             .filter(b -> b.deposit() != DepositKind.BULK)
             .forEach(b -> sources.merge(b.block(), new Source(b.deposit(), item, b.yield()),
                 (was, is) -> is.perBlock() > was.perBlock() ? is : was)));
+        ores = sources.entrySet().stream().filter(e -> e.getValue().form() == DepositKind.VEIN).map(Map.Entry::getKey)
+            .collect(Collectors.toUnmodifiableSet());
     }
 
     /**
@@ -88,6 +91,9 @@ final class DepositBook {
         }
         return Optional.of(fill(cell, source));
     }
+
+    /** The blocks that lie in veins and are no logs. */
+    Set<String> ores() { return ores; }
 
     /** The deposits, oldest first. */
     List<Deposit> deposits() { return made.stream().filter(d -> d.mergedInto == null).toList(); }

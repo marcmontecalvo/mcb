@@ -69,7 +69,13 @@ final class MineTargets {
     /** The raw want of the request these blocks are for: the team's, so its pieces are told to the pool. */
     private final String want;
 
-    MineTargets(GatherOps ops, GatherJob job, Collection<String> kinds, String want) {
+    /** The one vein these blocks are of, or null: a body that takes ore along keeps to that ({@link GrabOre}). */
+    private final Deposit only;
+
+    MineTargets(GatherOps ops, GatherJob job, Collection<String> kinds, String want) { this(ops, job, kinds, want, null); }
+
+    MineTargets(GatherOps ops, GatherJob job, Collection<String> kinds, String want, Deposit only) {
+        this.only = only;
         this.ops = ops;
         this.job = job;
         this.want = want;
@@ -137,6 +143,7 @@ final class MineTargets {
             if (dug) return Answer.SPENT;
             left.add(own);
         }
+        if (only != null) return !only.finished() && left.isEmpty() && sit(only.current(), here, need, tick) ? Answer.FOUND : Answer.SPENT;
         while (true) {
             units.clear();
             var fellers = fellers(tick);
@@ -231,7 +238,7 @@ final class MineTargets {
         deposit.workable().stream().filter(c -> !takable(c, tick)).forEach(barred::add);
         var entry = deposit.entry(me(), here, barred, claimant(tick));
         if (entry.isEmpty()) return false;
-        job.takeSeat(me(), entry.get());
+        takeSeat(entry.get());
         var side = side(deposit, tick);
         if (side.isEmpty()) {
             deposit.unseat(me());
@@ -280,12 +287,19 @@ final class MineTargets {
         var ranked = Candidates.byYield(side, coming ? seat.anchor() : here, need);
         chosen = deposit.kind() == DepositKind.TREE ? best(ranked) : ranked.stream().limit(CANDIDATES).toList();
         claims = deposit.kind() == DepositKind.TREE ? chosen : chosen.subList(0, 1);
-        if (seat.started()) job.takeSeat(me(), chosen.getFirst());
+        if (seat.started()) takeSeat(chosen.getFirst());
+    }
+
+    /** Sits down at this block, for a vein taken along without getting up from the deposit it works. */
+    void takeSeat(Cell cell) {
+        if (only == null) job.takeSeat(me(), cell);
+        else job.alsoTakeSeat(me(), cell);
     }
 
     /** The deposit this body is on, if it is one of the blocks it is after. */
     private Optional<Deposit> seated() {
-        return job.deposits.seatOf(me()).filter(d -> !Collections.disjoint(d.blocks(), kinds));
+        return job.deposits.deposits().stream().filter(d -> d.seats().containsKey(me()) && !Collections.disjoint(d.blocks(), kinds)
+            && (only == null || d == only.current())).findFirst();
     }
 
     /** The blocks of its side of the deposit that this body may take now. */
@@ -421,7 +435,7 @@ final class MineTargets {
         var own = seated().orElse(null);
         long far = (long) distance * distance;
         if (own != null) return side(own, tick).stream().filter(c -> c.distanceSquared(here) <= far).toList();
-        if (inHand()) return List.of();
+        if (inHand() || only != null) return List.of();
         return known.keySet().stream()
             .filter(c -> c.distanceSquared(here) <= far && !anothers(c) && valid(c) && free(c, tick) && (!pits(c) || chosen.contains(c))).toList();
     }

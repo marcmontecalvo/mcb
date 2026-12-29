@@ -23,6 +23,7 @@ changes. Drops, recipes and tool rules come from the knowledge pack
 | `explore_cap` | 64 | How far to explore (0 to 64) |
 | `vision_radius` | 32 | How far a body looks for blocks (1 to 64) |
 | `finish_deposits` | true | Mine out a vein once it is begun, even past the count |
+| `grab_ores` | true | Mine ore that is passed on the way, though nobody asked for it |
 | `deliver` | | A chest to bring the result to |
 | `protected_cells` | | Blocks that must not be touched |
 | `keep` | | Items that must not be spent |
@@ -118,28 +119,25 @@ server it is an order to a companion ([COMPANION.md](COMPANION.md)).
 - Helping another body stays the pool's last piece of work, and `share_done` keeps its name.
 - Ore passed on the way is taken by default (below).
 
-## Decided, not built
+## Ore on the way
 
-Both are in [#65](https://github.com/marcmontecalvo/mcb/issues/65).
+A body that comes by ore it is not looking for mines it, as a player would (`OreSeen`, `GrabOre`). `grab_ores` is on by
+default; checks that measure only the wanted work turn it off.
 
-**Helping as a piece of the pool.** Help between bodies still runs beside the pool, in `HelpDesk`.
-
-**Ore on the way, `grab_ores`.** A body that comes across ore it is not looking for mines it, as a
-person would. The option is on by default; speed tests that measure only the wanted work turn it off.
-
-- **What counts:** any vein the body can mine with a tool it holds and that is not already wanted. Not
-  logs, bulk or animals.
-- **Where:** within 8 blocks sideways and 4 up or down of the body or of the stands on its current walk,
-  as seen by the scans it already makes. That is ore it passes, not ore it would travel for. The reach
-  is to be measured when this is built.
-- **When:** after the current break or at the end of the current walk. The body takes the whole vein,
-  then goes back to what it was doing. Another body joins only if the ore is wanted.
-- **Tools:** the lowest tool that will do. It is skipped when the uses left on that tool are needed for
-  the body's own work.
-- **Full pack:** blocks dug through that are neither wanted nor kit are thrown away first. Ore is never
-  thrown away for them.
-- **Counting:** what is grabbed does not count toward the order. It is kept, and delivered with the rest.
-  The event is `ore_grabbed {body, deposit, item, count}`.
+- **What counts:** a vein with an open face, which the body can mine with a tool it holds, that no want and no step of
+  its plan is after. Ore it went out for itself before is not taken this way later. Not logs, bulk or animals. Ore
+  closed in by rock is not known of: a player does not see it either.
+- **Where:** within 8 blocks sideways and 4 up or down of the body, looked at every 4 blocks it goes. A vein passed on a
+  long walk is gone back to from at most 24 blocks.
+- **When:** before the body walks off to its next blocks, once all in reach is broken and picked up, and between two
+  pieces of work. It takes the whole vein, then goes back; the deposit it works stays its own meanwhile. A vein is one
+  body's. A starving body leaves it.
+- **Tools:** the lowest tool that will do. The vein is left when that tool has not the uses for it beside what the plan
+  wears, or is one the plan spares.
+- **Full pack:** what was dug through and is neither wanted nor kit is thrown away first. Ore is never thrown away for
+  that, only for a want when nothing else is left to go.
+- **Counting:** it does not count toward the order. It is kept, and delivered with the rest. The event is
+  `job_ore_grabbed {body, deposit, item, count}`.
 
 ## Known limits
 

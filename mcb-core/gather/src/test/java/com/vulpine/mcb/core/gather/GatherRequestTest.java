@@ -31,6 +31,14 @@ class GatherRequestTest {
     }
 
     @Test
+    void oreOnTheWayIsGrabbedUnlessTurnedOff() {
+        assertTrue(read(Map.of()).grabOres());
+        assertFalse(read(Map.of("grab_ores", false)).grabOres());
+        var error = assertThrows(IllegalArgumentException.class, () -> read(Map.of("grab_ores", 1)));
+        assertTrue(error.getMessage().contains("grab_ores"), error.getMessage());
+    }
+
+    @Test
     void whatABuildKeepsMayBeSpecialItemsAndHundredsOfKinds() {
         var keep = new java.util.ArrayList<Object>(java.util.List.of("oak_planks", "minecraft:blue_banner{\"minecraft:banner_patterns\":[]}"));
         for (int i = 0; i < 900; i++) keep.add("minecraft:kind_" + i);

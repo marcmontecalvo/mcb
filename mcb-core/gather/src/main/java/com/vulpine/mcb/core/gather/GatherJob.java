@@ -204,6 +204,12 @@ public final class GatherJob implements Job {
     void takeSeat(String body, Cell cell) {
         var there = deposits.at(cell);
         deposits.deposits().stream().filter(d -> there.orElse(null) != d).forEach(d -> d.unseat(body));
+        alsoTakeSeat(body, cell);
+    }
+
+    /** The same for a vein it takes along amid other work: the seat it has there stays its own meanwhile. */
+    void alsoTakeSeat(String body, Cell cell) {
+        var there = deposits.at(cell);
         there.ifPresent(d -> {
             boolean seated = d.seats().containsKey(body);
             if (!d.seat(body, cell) || seated) return;
