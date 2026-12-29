@@ -21,6 +21,8 @@ class JobNewsTest {
     @Test
     void howAJobEnded() {
         assertEquals("Done: gathered 16 oak_log.", ended("gather", "{'item':'minecraft:oak_log','count':16}", "succeeded", null));
+        assertEquals("Done: gathered 16 redstone. My iron pickaxe is worn out.", news.line("job_finished", json("{'id':'j1','actor':{'source':'chat'},"
+                + "'intent':'gather','args':{'item':'redstone','count':16},'state':'succeeded','result':{'note':'My iron pickaxe is worn out'}}")));
         assertEquals("Done: gathered dirt.", ended("gather", "{'item':'dirt'}", "succeeded", null));
         assertEquals("Finished building house.", ended("build", "{'template':'house'}", "succeeded", null));
         assertEquals("I'm there!", ended("goto", "{}", "succeeded", null));

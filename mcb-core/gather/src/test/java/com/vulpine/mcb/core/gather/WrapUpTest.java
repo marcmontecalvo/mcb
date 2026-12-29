@@ -385,6 +385,16 @@ class WrapUpTest {
         assertEquals(1, bot.count(TABLE));
     }
 
+    /** An axe whose last uses are for work that waits for its replacement is not worn on a table either. */
+    @Test
+    void anAxeBeingReplacedIsNotWhatTakesTheCraftingTableUpAgain() {
+        bot.give("minecraft:oak_planks", 3).give("minecraft:stick", 2).give(TABLE, 1).give("minecraft:stone_axe", 1);
+        ops.replaced = java.util.Set.of("minecraft:stone_axe", "minecraft:wooden_axe");
+        var task = craft(ledger());
+        finishOff(task, tickUntilAsked(task, "craft"));
+        assertEquals(java.util.List.of(com.vulpine.mcb.core.body.Body.BARE_HAND), bot.brokeWith);
+    }
+
     @Test
     void theCraftingTableIsTakenUpByHandWhileEveryAxeHeldIsSpared() {
         bot.give("minecraft:oak_planks", 3).give("minecraft:stick", 2).give(TABLE, 1).give("minecraft:stone_axe", 1);
@@ -412,6 +422,36 @@ class WrapUpTest {
         assertTrue(rig.hub.claims().keysOf("bot", rig.now).isEmpty());
         assertEquals(1, bot.count(LOG));
         assertEquals(0, bot.asked("place"));
+    }
+
+    /** The best axe held is what a body takes by itself; the plan's lowest one breaks the block as it changed it. */
+    @Test
+    void aTransformedBlockIsBrokenWithTheLowestToolNotTheBest() {
+        bot.give("minecraft:stone_axe", 1).give("minecraft:diamond_axe", 1).give(LOG, 1);
+        assertEquals(java.util.List.of("minecraft:stone_axe"), transformed());
+    }
+
+    @Test
+    void aTransformedBlockIsBrokenByHandRatherThanWithAnAxeThatIsBeingReplaced() {
+        bot.give("minecraft:stone_axe", 1).give(LOG, 1);
+        ops.replaced = java.util.Set.of("minecraft:stone_axe");
+        assertEquals(java.util.List.of(com.vulpine.mcb.core.body.Body.BARE_HAND), transformed());
+    }
+
+    @Test
+    void anAxeTheStepMayNotWearNeitherChangesTheBlockNorBreaksIt() {
+        bot.give("minecraft:stone_axe", 1).give("minecraft:diamond_axe", 1).give(LOG, 1);
+        ops.spared = java.util.Set.of("minecraft:stone_axe");
+        assertEquals(java.util.List.of("minecraft:diamond_axe"), transformed());
+        assertEquals(java.util.List.of("minecraft:diamond_axe"), bot.usedWith);
+    }
+
+    /** What the block was broken with, once the log is stripped and brought in. */
+    private java.util.List<String> transformed() {
+        var step = planned(GatherStep.Transform.class, "minecraft:stripped_oak_log", Map.of("minecraft:stone_axe", 1, LOG, 1));
+        var task = new TransformBlocks(ops, step, context(), ledger(), new ToolPolicy(rig.pack), WalkRules.OPEN);
+        finishOff(task, tickUntilAsked(task, "place " + LOG));
+        return bot.brokeWith;
     }
 
     @Test

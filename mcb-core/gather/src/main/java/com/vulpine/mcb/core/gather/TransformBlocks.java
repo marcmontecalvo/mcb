@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.JobContext;
 import com.vulpine.mcb.core.supply.SupplyLedger;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.HashSet;
 import java.util.List;
@@ -67,7 +68,7 @@ final class TransformBlocks extends WorkTask {
                 ops.start(tick, "place_transform", cell, () -> ops.body.placeBlock(cell, step.input()));
             }
             case PLACE -> {
-                String tool = tools.lowest(step.toolKind(), 0, ops.body.inventory());
+                String tool = tool();
                 if (tool == null) fail("missing_tool");
                 else {
                     phase = Phase.USE;
@@ -76,7 +77,10 @@ final class TransformBlocks extends WorkTask {
             }
             case USE -> {
                 phase = Phase.BREAK;
-                ops.start(tick, "break_transform", cell, () -> ops.body.breakBlock(cell));
+                String block = BlockState.name(supply.world().state(cell));
+                // Left to itself a body takes the best tool it holds, and the last uses of one being replaced with it.
+                String breaker = tools.breaking(block, "hand", ops.body.inventory(), ops.needed()).tool();
+                ops.start(tick, "break_transform", cell, () -> ops.body.breakBlock(cell, breaker));
             }
             case BREAK -> {
                 phase = Phase.COLLECT;
@@ -104,12 +108,19 @@ final class TransformBlocks extends WorkTask {
         super.cancel();
     }
 
+    /** The tool that changes the block: the lowest that no other step spares, or one of those when there is no other. */
+    private String tool() {
+        var held = ops.body.inventory();
+        String free = tools.lowest(step.toolKind(), 0, held, ops.spared);
+        return free != null ? free : tools.lowest(step.toolKind(), 0, held);
+    }
+
     private void choose(long tick) {
         if (last) {
             stopShort();
             return;
         }
-        if (!ops.body.inventory().has(step.input(), 1) || tools.lowest(step.toolKind(), 0, ops.body.inventory()) == null) {
+        if (!ops.body.inventory().has(step.input(), 1) || tool() == null) {
             fail("missing_transform_input");
             return;
         }

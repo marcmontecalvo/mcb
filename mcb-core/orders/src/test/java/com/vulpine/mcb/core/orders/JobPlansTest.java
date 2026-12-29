@@ -127,6 +127,12 @@ class JobPlansTest {
         assertEquals(json("{'item':'minecraft:oak_log','held':4,'gathered':3,'tasks':2}"), done(gather, "{'have':{'minecraft:oak_log':4},'plan':[{},{}]}"));
         assertEquals("I have 1/4 oak log; gathering stopped (missing: no_source_in_view)",
                 fails(gather, "{'have':{'minecraft:oak_log':1},'stop':'missing','missing':[{'reason':'no_source_in_view'},{'reason':'no_source_in_view'}]}"));
+        String worn = "'missing':[{'item':'minecraft:raw_iron','reason':'no_source_in_view','replaces':'minecraft:iron_pickaxe'},"
+                + "{'item':'minecraft:oak_log','reason':'no_reachable_source','replaces':'minecraft:iron_pickaxe'}]";
+        assertEquals(json("{'item':'minecraft:oak_log','held':4,'gathered':3,'tasks':0,'note':'My iron pickaxe is worn out and I found no raw iron or oak log for a new one'}"),
+                done(gather, "{'have':{'minecraft:oak_log':4}," + worn + "}"));
+        assertEquals("I have 1/4 oak log; gathering stopped (missing). My iron pickaxe is worn out and I found no raw iron or oak log for a new one",
+                fails(gather, "{'have':{'minecraft:oak_log':1},'stop':'missing'," + worn + "}"));
         assertEquals("I have 0/4 logs; gathering stopped (stalled)", fails(plan("gather", "{'item':'wood','count':4}"), "{'stop':'stalled'}"));
     }
 

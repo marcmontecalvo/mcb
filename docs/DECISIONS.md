@@ -945,6 +945,15 @@ Owner's rule, in the Java gather planner (`Replacements`; offline only).
   work's own shortfall if the tool breaks first. A new assignment looks again; a tool that is gone is planned for as
   for any body.
 
+- **What is at hand is counted from the whole pack** (#66, December 29): held ingots or a held furnace mean less to mine, and
+  what another planned craft uses, or an earlier replacement, does not count. When all of it is at hand and other work waits
+  for the new tool, everything mined with that kind waits too, so it is made first. No lesser tool is made for material nobody
+  needs.
+- **A job whose wants are met is done**, also when its tool broke on the last block. Nothing is left to do with a new one; the next
+  job makes it if it needs it.
+- **The worn tool is spared by hand work too** (#66): a block changed by a tool (a stripped log), a crafting table taken up and what stands in
+  front of a block are broken with the lowest other tool, or by hand.
+
 ## FOUND.md pass (December 2, 2026)
 
 Offline gates only; every item is listed in `migration/HANDOFF_2026-12-01.md` 5.3 (git history), and the

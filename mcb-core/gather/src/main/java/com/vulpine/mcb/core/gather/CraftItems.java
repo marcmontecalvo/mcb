@@ -71,7 +71,7 @@ final class CraftItems extends WorkTask {
                 if (local == null) endCraft();
                 else {
                     phase = Phase.RECOVER;
-                    String tool = new ToolPolicy(pack).breaking("minecraft:crafting_table", "hand", ops.body.inventory(), ops.spared).tool();
+                    String tool = new ToolPolicy(pack).breaking("minecraft:crafting_table", "hand", ops.body.inventory(), ops.needed()).tool();
                     ops.start(tick, "recover_crafting_table", table, () -> ops.body.breakBlock(table, tool));
                 }
             }

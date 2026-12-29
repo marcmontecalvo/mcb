@@ -44,7 +44,9 @@ final class JobNews {
         return switch (intent) {
             case "gather" -> {
                 String count = text(args, "count");
-                yield "Done: gathered " + (count.isEmpty() ? "" : count + " ") + text(args, "item").replaceFirst("^minecraft:", "") + ".";
+                String note = text(object(job, "result"), "note");
+                yield "Done: gathered " + (count.isEmpty() ? "" : count + " ") + text(args, "item").replaceFirst("^minecraft:", "") + "."
+                    + (note.isEmpty() ? "" : " " + note + ".");
             }
             case "build" -> "Finished building " + text(args, "template") + ".";
             case "goto" -> "I'm there!";

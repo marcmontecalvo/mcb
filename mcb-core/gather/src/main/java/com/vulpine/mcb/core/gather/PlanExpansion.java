@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BiFunction;
+import java.util.stream.Stream;
 
 final class PlanExpansion {
     private final CostModel model;
@@ -49,17 +50,17 @@ final class PlanExpansion {
     static PlanExpansion settle(CostModel model, Map<String, Integer> targets, Map<String, Set<String>> groups,
                                 Set<String> flexible, Map<String, Integer> ceilings,
                                 Map<String, List<Making>> fromStock,
-                                BiFunction<Map<String, Integer>, Map<String, Map<String, Integer>>, Replacements> replacing) {
+                                BiFunction<Map<String, Integer>, Replacements.Work, Replacements> replacing) {
         var tools = new LinkedHashMap<String, Integer>();
-        Map<String, Map<String, Integer>> work = Map.of();
+        var work = Replacements.Work.NONE;
         // Re-price after adding tool crafts. A plan that consumes all its spare uses needs another pass.
         for (int pass = 0; ; pass++) {
             var replacements = replacing.apply(tools, work);
             var graph = new PlanGraph(model, ceilings, replacements, fromStock);
             var expansion = new PlanExpansion(model, graph, targets, groups, flexible, tools, replacements);
             expansion.expand();
-            // The first pass makes no tool, so what it mines is the work's own.
-            if (pass == 0) work = expansion.work();
+            // The first pass makes no tool, so what it mines and uses is the work's own.
+            if (pass == 0) work = new Replacements.Work(expansion.work(), Replacements.used(expansion.planned()));
             var required = expansion.requiredTools();
             if (pass == 7 || required.entrySet().stream().allMatch(e -> e.getValue() <= tools.getOrDefault(e.getKey(), 0))) {
                 return expansion;
@@ -175,12 +176,17 @@ final class PlanExpansion {
     }
 
     List<GatherStep.Gather> mining() {
-        return steps.values().stream().flatMap(List::stream).filter(GatherStep.Gather.class::isInstance)
+        return planned().filter(GatherStep.Gather.class::isInstance)
             .map(GatherStep.Gather.class::cast).toList();
     }
 
+    /** Every planned step, in no order. */
+    Stream<GatherStep> planned() {
+        return steps.values().stream().flatMap(List::stream);
+    }
+
     boolean smelts() {
-        return steps.values().stream().flatMap(List::stream).anyMatch(GatherStep.Smelt.class::isInstance);
+        return planned().anyMatch(GatherStep.Smelt.class::isInstance);
     }
 
     /** What is mined with each kind of tool, and how many. */

@@ -251,7 +251,18 @@ final class MineBlocks extends WorkTask {
         if (state == null || job.kept(cell) || ops.board.busy(ClaimKey.cell(cell), tick)) return false;
         String block = BlockState.name(state);
         if (block.equals("minecraft:air") || job.pack.blocks().of(block).hardness() < 0) return false;
-        return tools.breaking(block, "hand", ops.body.inventory(), step.hold().barred()).able();
+        return tools.breaking(block, "hand", ops.body.inventory(), sparedInTheWay()).able();
+    }
+
+    /**
+     * The tools that what is in the way of the block is not dug with: those this step may not wear, and any other being
+     * replaced that the block itself is not mined with.
+     */
+    private Set<String> sparedInTheWay() {
+        var spared = new HashSet<>(ops.replaced);
+        if (target != null && targets.block(target) != null) spared.remove(tools.breaking(targets.block(target), step.minTier(), ops.body.inventory(), step.hold().barred()).tool());
+        spared.addAll(step.hold().barred());
+        return spared;
     }
 
     private void clear(long tick, Cell blocker) {
@@ -259,7 +270,7 @@ final class MineBlocks extends WorkTask {
         ops.board.take(ClaimKey.cell(blocker), tick);
         clearing = blocker;
         String block = BlockState.name(job.context.world().state(blocker));
-        var choice = tools.breaking(block, "hand", ops.body.inventory(), step.hold().barred());
+        var choice = tools.breaking(block, "hand", ops.body.inventory(), sparedInTheWay());
         phase = Phase.BREAK;
         ops.start(tick, "break_block", blocker, () -> ops.body.breakBlock(blocker, choice.tool()));
     }
