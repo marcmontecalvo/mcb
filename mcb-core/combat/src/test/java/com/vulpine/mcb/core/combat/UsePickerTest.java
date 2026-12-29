@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.world.Armor;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
@@ -556,6 +557,24 @@ class UsePickerTest {
     @Test
     void aFoeThatShootsDoesNotStopASlowHeal() {
         assertTrue(UsePicker.outlasts(3, List.of(foe("pillager", 1), foe("player", 1))));
+    }
+
+    @Test
+    void goodArmorMakesTimeToEatAmongVexes() {
+        // Raid ladder on hard, 20261229T18: a vex took 1.5 a hit and a vindicator 2.5 through netherite with Protection IV,
+        // and the bots died with most of their golden apples uneaten.
+        Armor netherite = new Armor(20, 12, 16);
+        assertEquals(1.5, Profiles.blow("minecraft:vex", netherite), 0.1);
+        assertEquals(2.5, Profiles.blow("minecraft:vindicator", netherite), 0.1);
+        assertEquals(Profiles.blow("minecraft:vex"), Profiles.blow("minecraft:vex", Armor.NONE));
+        List<Foe> swarm = List.of(foe("vex", 1), foe("vex", -1), foe("vex", 2));
+        assertFalse(UsePicker.outlasts(8, swarm));
+        assertTrue(UsePicker.outlasts(8, swarm, netherite));
+        Held stack = new Held(2, M + "golden_apple", 16, null, List.of(), 4);
+        assertNull(decide(body(8), List.of(stack), swarm));
+        assertEquals("heal", decide(body(8).wearing(netherite), List.of(stack), swarm).reason());
+        assertEquals(UsePicker.HEAL_AT, UsePicker.fightFloor(body(20).wearing(netherite), List.of(stack), swarm, 0));
+        assertEquals(0, UsePicker.fightFloor(body(20), List.of(stack), swarm, 0));
     }
 
     // --- the fight floor ------------------------------------------------------------

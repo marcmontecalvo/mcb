@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.world.Armor;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -175,7 +176,16 @@ public final class UsePicker {
     }
 
     /** The bot's own state: its vitals (health, hunger, absorption, fire, effects) and where it stands. */
-    public record Self(Vitals vitals, Point at) {
+    public record Self(Vitals vitals, Point at, Armor worn) {
+        /** Armor not known. */
+        public Self(Vitals vitals, Point at) {
+            this(vitals, at, Armor.NONE);
+        }
+
+        public Self wearing(Armor armor) {
+            return new Self(vitals, at, armor);
+        }
+
         /** From the parts; the effects by id. */
         public Self(double health, Point at, int food, double saturation, double absorption, int fireTicks,
                 Map<String, Vitals.Effect> effects) {
@@ -356,7 +366,7 @@ public final class UsePicker {
 
     private static Use heal(Self body, List<Held> items, List<Foe> foes, double near) {
         if (body.health() > HEAL_AT) return null;
-        if (!outlasts(body.health() + body.absorption(), foes)) {
+        if (!outlasts(body.health() + body.absorption(), foes, body.worn())) {
             return first(
                     () -> splashSelf(items, INSTANT_HEALTH, "heal"),
                     () -> body.active(REGENERATION) ? null : splashSelf(items, REGENERATION, "heal"));
@@ -574,16 +584,21 @@ public final class UsePicker {
      * eating or drinking among these foes. Each foe hits once a second from when it is in reach. A hit shields the
      * body from the next for half a second, so no more than two foes' hits land in full: the two that cost most.
      */
-    static boolean outlasts(double health, List<Foe> foes) {
-        double lost = foes.stream().mapToDouble(UsePicker::hits).boxed()
+    static boolean outlasts(double health, List<Foe> foes, Armor worn) {
+        double lost = foes.stream().mapToDouble(f -> hits(f, worn)).boxed()
                 .sorted(Comparator.reverseOrder()).limit(2).mapToDouble(d -> d).sum();
         return lost < health;
     }
 
+    /** The same, the armor worn not known. */
+    static boolean outlasts(double health, List<Foe> foes) {
+        return outlasts(health, foes, Armor.NONE);
+    }
+
     /** What one foe's hits cost while the body stands {@link #USE_TICKS}. */
-    private static double hits(Foe foe) {
+    private static double hits(Foe foe, Armor worn) {
         double arrival = Math.max(0, foe.distance() - MELEE_REACH) / CHARGE_SPEED * 20;
-        return arrival > USE_TICKS ? 0 : Profiles.blow(foe.type()) * (1 + Math.floor((USE_TICKS - arrival) / HIT_TICKS));
+        return arrival > USE_TICKS ? 0 : Profiles.blow(foe.type(), worn) * (1 + Math.floor((USE_TICKS - arrival) / HIT_TICKS));
     }
 
     /** Something held heals: a healing potion of any kind, regeneration, or a golden apple. */
@@ -603,7 +618,7 @@ public final class UsePicker {
         boolean splash = items.stream().anyMatch(h -> SPLASH.equals(h.item())
                 && (h.effect(INSTANT_HEALTH) != null || h.effect(REGENERATION) != null));
         List<Foe> inReach = foes.stream().map(f -> new Foe(f.uuid(), f.type(), f.at(), 0, f.velocity())).toList();
-        if (!splash && !outlasts(HEAL_AT, inReach)) return floor;
+        if (!splash && !outlasts(HEAL_AT, inReach, body.worn())) return floor;
         return Math.max(Math.max(floor, Math.min(HEAL_AT, (int) Math.ceil(body.health()) - 2)), 0);
     }
 }

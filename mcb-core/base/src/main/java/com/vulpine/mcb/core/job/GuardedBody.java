@@ -53,6 +53,7 @@ final class GuardedBody implements Body {
     @Override public boolean winged() { return plain.get().winged(); }
     @Override public boolean creative() { return plain.get().creative(); }
     @Override public int fallProtection() { return plain.get().fallProtection(); }
+    @Override public com.vulpine.mcb.core.world.Armor armor() { return plain.get().armor(); }
     @Override public boolean footedToBreak() { return plain.get().footedToBreak(); }
     @Override public Inventory inventory() { return plain.get().inventory(); }
     @Override public Vitals vitals() { return plain.get().vitals(); }

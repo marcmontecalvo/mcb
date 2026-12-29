@@ -71,7 +71,7 @@ public final class Medic {
         if (body.busy()) return null;
         List<Held> items = Held.of(body.inventory(), facts);
         if (items.isEmpty()) return null;
-        Self me = Self.of(body.vitals(), body.pose());
+        Self me = Self.of(body.vitals(), body.pose()).wearing(body.armor());
         Use next = UsePicker.decide(me, items, UsePicker.ranged(foes, me.at()), marks.active(now), friends);
         if (next == null || refused.getOrDefault(Key.of(next), Long.MIN_VALUE) > now) return null;
         pending = start(next);
@@ -169,7 +169,7 @@ public final class Medic {
 
     /** The health a fight breaks off at: {@link UsePicker#fightFloor} for what is held now, against these foes. */
     public int fightFloor(List<Foe> foes, int floor) {
-        return UsePicker.fightFloor(Self.of(body.vitals(), body.pose()), Held.of(body.inventory(), facts), foes, floor);
+        return UsePicker.fightFloor(Self.of(body.vitals(), body.pose()).wearing(body.armor()), Held.of(body.inventory(), facts), foes, floor);
     }
 
     /**
