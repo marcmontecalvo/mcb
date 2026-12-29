@@ -40,8 +40,16 @@ public final class ReachWorld {
     private RouteGeometry geometry;
     /** A body that flies (creative) hangs in any open cell; it needs no floor under its feet. */
     private final boolean flying;
+    /** Counts what is read of this world and of every world made from it. */
+    private final Effort effort;
 
     public ReachWorld(WorldView view, BlockShapes shapes, BlockTable blocks) {
+        this(view, shapes, blocks, new Effort());
+    }
+
+    /** One whose reads count as {@code effort}. */
+    public ReachWorld(WorldView view, BlockShapes shapes, BlockTable blocks, Effort effort) {
+        this.effort = effort;
         this.view = view;
         this.shapes = shapes;
         this.blocks = blocks;
@@ -52,6 +60,7 @@ public final class ReachWorld {
     }
 
     private ReachWorld(ReachWorld plain, Map<Cell, String> virtual, boolean flying) {
+        this.effort = plain.effort;
         this.view = plain.view;
         this.shapes = plain.shapes;
         this.blocks = plain.blocks;
@@ -87,6 +96,7 @@ public final class ReachWorld {
 
     /** Canonical state, or null when the cell is not loaded. */
     public String state(Cell c) {
+        effort.add();
         if (plain != this) {
             String there = virtual.get(c);
             return there != null || virtual.containsKey(c) ? there : plain.state(c);
