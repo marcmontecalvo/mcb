@@ -86,6 +86,29 @@ class DeferralsTest {
         assertFalse(deferrals.onlyStanceless(10), "a failure comes back with time");
     }
 
+    /** Live, 2026-12-29: a finished house waited for one book whose click failed at every try, set aside longer each time. */
+    @Test
+    void aCellSetAsideForTheSameFailureAgainAndAgainDoesNotKeepTheJobWaiting() {
+        long tick = 0;
+        for (int aside = 1; aside <= Deferrals.LAST_ASIDE; aside++) {
+            assertTrue(aside == 1 || !deferrals.onlyNoStance(tick), "it is tried again: " + aside);
+            for (int i = 0; i < Deferrals.TRIES; i++) deferrals.failed(CELL, "no_line_of_sight", tick);
+            deferrals.avoid(CELL, STAND, tick);
+            if (aside < Deferrals.LAST_ASIDE) {
+                assertFalse(deferrals.onlyNoStance(tick + 1));
+                assertFalse(deferrals.onlyStanceless(tick + 1));
+                tick += Deferrals.MAX_BACKOFF;
+                deferrals.active(tick);
+                deferrals.avoid(CELL, STAND, tick);
+            }
+        }
+        assertTrue(deferrals.onlyNoStance(tick + 1));
+        assertTrue(deferrals.onlyStanceless(tick + 1));
+        deferrals.failed(new Cell(7, 70, 7), "out_of_reach", tick);
+        deferrals.failed(new Cell(7, 70, 7), "out_of_reach", tick);
+        assertFalse(deferrals.onlyNoStance(tick + 1), "another cell still comes back");
+    }
+
     /** An avoided stand of a cell no stance reaches anyway gives nothing back when its time is up. */
     @Test
     void anAvoidedStandOfAStancelessCellDoesNotKeepTheJobWaiting() {

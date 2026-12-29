@@ -2063,6 +2063,27 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
   structure ended 800 to 1,500 ticks later, more than the details after it got shorter.
 - **Leaving a walking teammate the cells it is going to reach:** no gain (2 to 4% slower).
 - **Other weights** for how many blocks a stand is worth, for zones others hold and for the smallest share of a layer: none better.
+- **Sending a body that waits to where the next work opens:** the structure took as long (4,959 ticks against 4,955), the details 23% longer. Three bots
+  took 58% of one bot's time against 54%.
+- **Whole floors instead of parts of the ground for the details,** so that each bot carries its floor's items and stays on it: 24% longer details for
+  three bots, 58% of one bot's time, and one of the eight builds left a scaffold standing.
+
+**Where the limit is** (simulator, mean of eight starts, bot-ticks from the levelled site to the last scaffold):
+
+| | One bot | Three bots together | More |
+|---|---|---|---|
+| Walking | 11,029 | 16,570 | 5,541 |
+| Placing, breaking, chests, eating | 2,092 | 2,151 | 59 |
+| Waiting | 102 | 2,531 | 2,429 |
+| Share of one bot's time | 100% | 54% | |
+
+- A third needs three bots that together walk no further than one does and never wait. Without the waiting they would take 47%; with one bot's walking and the
+  waiting they have, 40%.
+- **Walking.** Each bot has to get up to each floor itself: 28 climbs of three blocks and more in the structure for three bots, 20 for one, at some 140
+  ticks each. A layer cut in three is also done from more stands: 153 walks on one level against 116, each a sixth longer.
+- **Waiting.** In 95% of it, everything that can be placed now is a teammate's, who is walking to it or carries what it takes. A layer of this house is small (21 by 14), and its last
+  blocks are too few for three.
+- **It is real distance.** In 270 live walks of one bot it stood still for 5% of the time.
 
 ## A full raid (December 29, #82)
 

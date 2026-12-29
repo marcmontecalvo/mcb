@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.FussyReach;
@@ -106,5 +107,31 @@ class SoundStandTest {
             new Cell(3, 68, 3), SOUND,
             new Cell(7, 69, 0), SOUND));
         assertEquals(List.of(new Cell(7, 65, 0), new Cell(7, 66, 0), new Cell(7, 67, 0), new Cell(7, 68, 0)), cells);
+    }
+
+    /**
+     * Live, 2026-12-29: a body in a cave had some forty towers on the lawn to choose from and got to the foot of none. Each foot
+     * was set aside for 400 ticks, so by the time it had been through them all the first was open again.
+     */
+    @Test
+    void aTowerNobodyGotToTheFootOfIsNotPlannedAgainWhileNoBlockChanges() {
+        SimWorld w = ScaffoldingTest.ground();
+        BuildJob job = new BuildRig(w, new Simulation(w).hub())
+            .job(BuildRig.template(new LinkedHashMap<>(Map.of(TARGET, CHAIN, new Cell(-6, 65, -6), ScaffoldingTest.STONE))),
+                BuildOptions.defaults());
+        w.listen(job.changes());
+        Crew crew = job.crew();
+        Map<Cell, Double> stands = Map.of(new Cell(3, 69, 2), SOUND, new Cell(2, 69, 1), SOUND, new Cell(4, 69, 1), SOUND);
+        java.util.function.Supplier<List<Cell>> plan =
+            () -> Scaffolder.cells(crew, task(), new FussyReach(crew.reach(), stands), w, new Cell(-3, 65, 0), c -> true, 0);
+        List<Cell> first = plan.get();
+        java.util.Set<List<Cell>> seen = new java.util.HashSet<>();
+        for (List<Cell> cells = first; !cells.isEmpty(); cells = plan.get()) {
+            assertTrue(seen.add(cells), "planned twice: " + cells);
+            crew.scaffolding.unstarted(ScaffoldPlans.Plan.reach("b0", TARGET, cells), crew.board.version());
+        }
+        assertEquals(3, seen.size(), "every other was looked for: " + seen);
+        w.set(new Cell(-6, 65, -5), ScaffoldingTest.STONE);
+        assertEquals(first, plan.get());
     }
 }

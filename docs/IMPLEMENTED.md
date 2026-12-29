@@ -2156,7 +2156,42 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   7,129 ticks for the house, 7,039 before, over eight starts that differ by 1,900 among themselves. Parity row 231.
 - **Live** (`20261229T175844351534Z`, house-large, three bots, 26.4.1): all 1,227 blocks placed, 49.9 ms a tick from start to end, and no 100 to 200 ticks
   in a row slower than 52 ms, clean-up included. The job then did not end: a book for the chiseled bookshelf at `-147 81 182` found no line of sight
-  from any stand the search named, in this run as in the three before it, only there the last try had worked ([ROADMAP.md](ROADMAP.md#building)).
+  from any stand the search named, in this run as in the three before it, only there the last try had worked (next section).
+
+## A shelf is filled from where its slots are in view (December 29)
+
+- **The fault.** A click on a chiseled bookshelf fills the slot it lands on, a sixth of the front. The builders asked for a stand from which any part of the
+  shelf is in view, went from one to the next when the click for a slot failed, and in one run (`20261229T175844351534Z`) none was left: the finished house
+  waited for one book. The creative builders already asked for each slot (`ReachCheck.fillFrom`).
+- **Now** a fill asks for the slots it still has to fill (`Goal.Purpose.FILL`), and the simulator refuses a slot that is not in view, as the game does.
+- **A job does not wait for a cell that keeps failing.** Set aside for the third time (`Deferrals.LAST_ASIDE`) it is tried again only while there is other
+  work. With nothing else left the job ends `stalled` and names the cell and the failure.
+- **Tests.** `FillSimTest.aShelfIsFilledFromAStandThatSeesTheSlotsThatAreLeft`,
+  `DeferralsTest.aCellSetAsideForTheSameFailureAgainAndAgainDoesNotKeepTheJobWaiting`, `BuildJobTest.aCellThatAlwaysFailsEndsTheJobNamingIt`. Parity row 232.
+- **Live**, house-large, three bots (`20261229T182715064941Z`): all four shelves filled at the first try (3 or 4 failed clicks in each run before), 1,227 of
+  1,227 blocks, 512 s.
+
+## A bot in a cave beside the site comes back to it (December 29)
+
+- **The fault** (`20261229T183715397551Z`, one bot, 26.4.1). With all 1,227 blocks placed the bot dug into a cave under the lawn for a dropped block, and put the grass
+  back over itself. The cave was wide enough to walk about in, so it did not count as shut in. It planned one tower on the lawn after the other, some forty,
+  and got to the foot of none. Each foot is set aside for 400 ticks; since decisions are paid for (above) a round of them takes longer than that, and
+  the job never ended.
+- **A tower is planned only where the bot can walk to.** Where all its own walks were followed to their ends, `Walks.reaches` answers by them. It used to
+  answer "too far to say" for any open country the search from the other side ran into.
+- **Shut in** is also a body outside the site's room that has walked to the end of every walk and come to none that leads to the room (`Egress.cutOff`). It
+  leaves as any shut-in body does.
+- **A tower nobody gets to the foot of** is not planned again until a block changes (`ScaffoldPlans.unstarted`).
+- **Tests.** `WalksTest.openCountryIsOutOfReachForABodyThatHasSeenAllOfItsCave`,
+  `MaroonedOutsideRoomTest.aBodyThatCanWalkAboutButNotToTheSiteIsMaroonedAndComesOut`,
+  `SoundStandTest.aTowerNobodyGotToTheFootOfIsNotPlannedAgainWhileNoBlockChanges`. Parity row 233.
+- **Live**, house-large with this code, 1,227 of 1,227 blocks each time and every job ended by itself:
+
+  | Bots | Seconds | Site / structure / details (ticks) | Run |
+  |---|---|---|---|
+  | 1 | 966 | 2,623 / 9,168 / 7,251 | `20261229T191209224517Z` |
+  | 3 | 527 | 1,045 / 5,437 / 4,010 | `20261229T193058238976Z` |
+  | 3, before the cave fix | 512 | 1,033 / 4,596 / 4,590 | `20261229T182715064941Z` |
 
 ## A full raid is cleared (December 29, #82)
 
@@ -2164,7 +2199,7 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   none dead at the end. Three bots reach 10 or 11 waves (6 before). `raid-gauntlet` with three in `raid`: 3 of 3. `vault-raid` with two: 3 of 3.
   Lesser gear does not do it: four in diamond clear 4 waves. Every run: [TEAM_COORDINATION.md](TEAM_COORDINATION.md#the-full-raid-december-29-2026).
 - **What changed:** sweeping hits at a crowd, evokers before their vexes, totems of undying in the off hand at low health and fetched between
-  waves, golden apples eaten in time. How it goes about it: [COMBAT.md](COMBAT.md). Parity rows 232 to 236.
+  waves, golden apples eaten in time. How it goes about it: [COMBAT.md](COMBAT.md). Parity rows 234 to 238.
 - **Tests:** `CrowdLogicTest`, `TotemLogicTest`, `ShieldLogicTest`, `FightLogicTest`, `TargetPickerTest`, `UsePickerTest`, `AttackJobTest`,
   `SeriesDriverTest`.
 - **Limit:** totems of undying carry the wins; the lowest health was under 0.4 in all six. Only the vault was played.

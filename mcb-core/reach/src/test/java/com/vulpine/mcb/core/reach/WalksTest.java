@@ -73,6 +73,21 @@ class WalksTest {
         return effort.reads();
     }
 
+    /** Live, 2026-12-29: from a cave under the lawn every column up on the lawn passed for one it could climb. */
+    @Test
+    void openCountryIsOutOfReachForABodyThatHasSeenAllOfItsCave() {
+        MemoryWorld w = new MemoryWorld().fill(new Box(new Cell(-90, 60, -90), new Cell(90, 69, 90)), STONE)
+            .fill(new Box(new Cell(-3, 64, -3), new Cell(3, 66, 3)), "minecraft:air");
+        Walks walks = new Walks(ReachFixtures.world(w), new Cell(0, 64, 0), 3);
+        assertTrue(walks.reaches(new Cell(2, 65, 2), column(2, 2, 64, 64)), "in the cave");
+        assertFalse(walks.reaches(new Cell(5, 70, 5), Map.of()));
+        assertFalse(walks.reaches(new Cell(5, 74, 5), column(5, 5, 70, 73)));
+        w.fill(new Box(new Cell(1, 67, 1), new Cell(1, 70, 1)), "minecraft:air");
+        walks = new Walks(ReachFixtures.world(w), new Cell(0, 64, 0), 3);
+        assertFalse(walks.reaches(new Cell(5, 70, 5), Map.of()));
+        assertTrue(walks.reaches(new Cell(5, 70, 5), column(1, 1, 64, 69)), "up a shaft in its roof");
+    }
+
     @Test
     void whatWasFoundOfOneColumnDoesNotHideTheWayAnotherOpens() {
         Walks walks = walks(20);

@@ -123,6 +123,9 @@ final class ScaffoldPlans {
     private final Set<Cell> towered = new HashSet<>();
     /** Distinct tower/bridge cell lists already built to completion for each target (not repeated on retry). */
     private final Map<Cell, Set<List<Cell>>> tried = new HashMap<>();
+    /** By target, the plans nobody got to a cell of, all found on the board of {@link #unstartedOn}. */
+    private final Map<Cell, Set<List<Cell>>> unstarted = new HashMap<>();
+    private long unstartedOn;
     /** Most recent completed tower/bridge cells per target, checked for collapse on {@link #retryFallen}. */
     private final Map<Cell, List<Cell>> lastTower = new HashMap<>();
     /** Targets and the bodies that could put nothing up for them: not asked again until the world or the stock changes. */
@@ -273,6 +276,21 @@ final class ScaffoldPlans {
     void failed(Plan p) {
         tried.computeIfAbsent(p.target(), k -> new HashSet<>()).add(List.copyOf(p.cells()));
         version++;
+    }
+
+    /**
+     * No stand reaches a cell of the plan with the board at {@code version}: while no block changes it is not made again.
+     * The cell itself is only set aside for a time, and a crew that has forty such towers to choose from would go round
+     * them for ever.
+     */
+    void unstarted(Plan p, long version) {
+        if (version != unstartedOn) unstarted.clear();
+        unstartedOn = version;
+        unstarted.computeIfAbsent(p.target(), k -> new HashSet<>()).add(List.copyOf(p.cells()));
+    }
+
+    boolean unstarted(Cell target, List<Cell> cells, long version) {
+        return version == unstartedOn && unstarted.getOrDefault(target, Set.of()).contains(cells);
     }
 
     /** The walk up a solid stand ended: it stands for its target, or it is not to be tried again. */
