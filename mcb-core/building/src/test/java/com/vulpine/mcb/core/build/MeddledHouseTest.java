@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.sim.Simulation;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
@@ -25,7 +26,7 @@ class MeddledHouseTest {
     static IntStream seeds() {
         String asked = System.getProperty("meddled.seeds");
         // in the tenth a body on a tower has its head where the one with the last chain has to stand
-        return asked == null ? IntStream.of(1, 10) : IntStream.rangeClosed(1, Integer.parseInt(asked));
+        return asked == null ? IntStream.of(1, 10) : Arrays.stream(asked.split(",")).mapToInt(Integer::parseInt);
     }
 
     @ParameterizedTest

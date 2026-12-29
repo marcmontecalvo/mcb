@@ -319,6 +319,25 @@ class HardCellsTest {
         done(b, w, cells);
     }
 
+    /** A tower planned on what a walk had put up to climb by is given up when that has come down: its scaffolding would fall and be lost. */
+    @Test
+    void aTowerWithNothingUnderItAnyMoreIsGivenUp() {
+        SimWorld w = ScaffoldingTest.ground();
+        Map<Cell, String> cells = Map.of(new Cell(0, 72, 0), PLANKS);
+        BuildJob job = new BuildRig(w, new com.vulpine.mcb.core.sim.Simulation(w).hub()).job(BuildRig.template(cells), BuildOptions.defaults());
+        Crew crew = job.crew();
+        crew.add(BuildJobTest.body("b0", new Cell(-3, 65, 0), SCAFFOLDING, 20));
+        Cell foot = new Cell(1, 67, 0);
+        w.set(foot, SCAFFOLDING + "[bottom=false,distance=0,waterlogged=false]");
+        List<Cell> tower = List.of(foot.offset(0, 1, 0), foot.offset(0, 2, 0));
+        for (boolean standing : new boolean[] {true, false}) {
+            for (int y = 65; y <= 67; y++) w.set(new Cell(1, y, 0), standing ? SCAFFOLDING + "[bottom=false,distance=0,waterlogged=false]" : "minecraft:air");
+            crew.scaffolding.add(ScaffoldPlans.Plan.reach("b0", new Cell(0, 72, 0), tower));
+            assertEquals(standing ? 1 : 0, crew.scaffolding.tasks(crew, 1).size(), "standing: " + standing);
+        }
+        org.junit.jupiter.api.Assertions.assertNull(crew.scaffolding.of("b0"));
+    }
+
     /** The only stand for the last block is under a teammate that has nothing to do and nothing to place: it makes room, near or far. */
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(ints = {-2, -60})

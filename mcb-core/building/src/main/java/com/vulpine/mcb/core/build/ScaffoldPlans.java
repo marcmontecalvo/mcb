@@ -2,6 +2,8 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.build.scaffold.ScaffoldGame;
+import com.vulpine.mcb.core.build.scaffold.Towers;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.job.ClaimKey;
@@ -446,7 +448,7 @@ final class ScaffoldPlans {
             for (Cell c : p.cells()) {
                 String s = crew.board.world().state(c);
                 if (p.stands(s)) continue;
-                if (s == null || !States.REPLACEABLE.contains(States.parse(s).name()) || setAside(crew, p, c, tick)) {
+                if (s == null || !States.REPLACEABLE.contains(States.parse(s).name()) || setAside(crew, p, c, tick) || !held(crew, p, c)) {
                     blocked = true;
                 }
                 next = c;
@@ -474,6 +476,15 @@ final class ScaffoldPlans {
         out.addAll(reclaim.tasks(crew, live ? crew.heldScaffolds(tick) : Set.of(), tick));
         if (live && !reclaim.live()) version++;
         return out;
+    }
+
+    /**
+     * The scaffolding would stay where it is put. A tower planned on top of what a walk had put up to climb by has nothing under
+     * it once that is taken down again: the plan is for a world that is gone.
+     */
+    private static boolean held(Crew crew, Plan p, Cell c) {
+        if (!p.item().equals(ITEM)) return true;
+        return Towers.scaffoldDistance(c, Openings.over(crew.board.world(), Map.of(c, ITEM)), crew.board.facts()) < ScaffoldGame.UNSTABLE;
     }
 
     /** A temporary block goes where no stand reaches the template's block: that is why it is put there. */
