@@ -724,8 +724,7 @@ final class Scout {
             && !crew.supplies.canTrade(look.assignment, t, other)) return false;
         ScaffoldPlans.Plan climb = crew.scaffolding.of(other.id());
         if (climb != null && look.egress.shut(other.pose().cell()) && !climb.cells().contains(t.cell())) return false;
-        if (crew.phase() == Phase.SITE && t.kind() == BuildTask.Kind.BREAK
-            && !crew.canBreak(other.inventory(), t.cell())) return false;
+        if (t.kind() == BuildTask.Kind.BREAK && !crew.canBreak(other.inventory(), t.cell())) return false;
         if (t.kind() == BuildTask.Kind.USE && crew.doorwayBusy(t.cell(), other.id())) return false;
         if (t.kind() == BuildTask.Kind.BREAK && crew.scaffoldBusy(t.cell(), other.id())) return false;
         return t.kind() != BuildTask.Kind.SCAFFOLD || crew.scaffolding.ownerOf(t.cell()) == null

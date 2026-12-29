@@ -147,7 +147,8 @@ final class BuildPlans {
         }
         var lacks = new TreeMap<String, String>();
         Json.object(end.state(), "shortfall").entrySet().forEach(row -> lacks.put(row.getKey(), row.getValue().getAsInt() + " " + JobPlans.words(row.getKey())));
+        String why = Json.text(end.state(), "stall_reason");
         return "The " + (name == null ? "" : name + " ") + "build stopped: " + end.why()
-                + (lacks.isEmpty() ? "" : " (short of " + String.join(", ", lacks.values()) + ")");
+                + (!lacks.isEmpty() ? " (short of " + String.join(", ", lacks.values()) + ")" : why == null || why.isEmpty() ? "" : " (" + why + ")");
     }
 }

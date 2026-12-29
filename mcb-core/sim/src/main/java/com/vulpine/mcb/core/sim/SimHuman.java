@@ -79,7 +79,8 @@ public final class SimHuman {
     /**
      * Every {@code everyTicks} ticks, puts one of {@code wrongStates} (seeded random) into a
      * template cell (seeded random), whatever it holds. A state equal to the template's at that
-     * cell is never used; with no other state left the step is logged as skipped.
+     * cell is never used; with no other state left, or a body in the cell, the step is logged as skipped. Air among
+     * the states breaks blocks. Like {@link #helpful} it stops once the person has left the world.
      */
     public static SimHuman clumsy(String id, Cell feet, long seed, Map<Cell, String> template, List<String> wrongStates,
                                   long everyTicks) {
@@ -139,7 +140,7 @@ public final class SimHuman {
     /** Runs the steps due at {@code tick} (called by {@link Simulation#step()}). */
     void tick(long tick, Simulation sim) {
         for (Step s : script.getOrDefault(tick, List.of())) run(s, tick, sim);
-        if (every > 0 && tick % every == 0 && !template.isEmpty()) randomStep(tick, sim);
+        if (every > 0 && here() && tick % every == 0 && !template.isEmpty()) randomStep(tick, sim);
     }
 
     private void randomStep(long tick, Simulation sim) {
@@ -151,7 +152,9 @@ public final class SimHuman {
                 log(tick, "swap", cell, "skipped no_wrong_state");
                 return;
             }
-            run(new Swap(cell, options.get(random.nextInt(options.size()))), tick, sim);
+            String wrong = options.get(random.nextInt(options.size()));
+            if (!BlockState.isAir(wrong) && sim.occupant(cell).isPresent()) log(tick, "swap", cell, "skipped occupied"); // the game refuses it
+            else run(new Swap(cell, wrong), tick, sim);
             return;
         }
         List<Cell> missing = cells.stream().filter(c -> !template.get(c).equals(sim.world().state(c))).toList();

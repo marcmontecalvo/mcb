@@ -692,7 +692,7 @@ public final class BuildJob implements Job {
         // such a job stays in its structure while a body is still on its way out of it, or a batch it cooked is ready
         // to collect (what still cooks is the next phase's to collect: handOver)
         boolean held = untilStructure && !open && (holdsTheEnd() || crew.smelting.ready(tick));
-        boolean unfinished = !plan.finished() || crew.board.count(Verdict.UNKNOWN) != 0 || crew.breakOuts.live();
+        boolean unfinished = !plan.finished() || crew.board.count(Verdict.UNKNOWN) != 0 || crew.breakOuts.live() || crew.wrongLeft(tick);
         boolean towersUp = abandoned && !crew.board.scaffolds().isEmpty();
         // Only doors a body walked through are open: in the clean-up they are the last thing to shut, not a reason to go back
         // to the details (and shut a door in the face of a body on its way out, who then opens it again).
@@ -824,7 +824,8 @@ public final class BuildJob implements Job {
             ctx.hub().emit(id, "job_chest_unreachable", Map.of("chests", unreachable.stream().map(Cell::text).toList()));
         }
         ctx.ledger().reportShortfall(plan.shortfall(), tick);
-        String failing = gatherFailed != null ? null : crew.deferrals.givenUp(tick);
+        String failing = crew.toolless().entrySet().stream().map(e -> e.getKey().text() + ": " + e.getValue()).findFirst()
+            .orElse(gatherFailed != null ? null : crew.deferrals.givenUp(tick));
         if (failing != null) {
             stallReason = failing;
             end(JobStatus.FAILED, "stalled");

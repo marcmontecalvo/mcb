@@ -332,9 +332,9 @@ final class Supplies {
         return spare >= FOOTHOLD_LOW ? null : spare;
     }
 
-    /** The tool the site's breaks need and no body carries: one body goes for it, from the chests or the crafting table. */
+    /** The tool the breaks need and no body carries: one body goes for it, from the chests or the crafting table. */
     private Map<String, Integer> tool(Body body) {
-        String tool = crew.siteTool();
+        String tool = crew.wantedTool();
         return tool == null || body.inventory().has(tool, 1) ? Map.of() : Map.of(tool, 1);
     }
 

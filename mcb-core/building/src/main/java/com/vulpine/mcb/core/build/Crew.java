@@ -135,7 +135,10 @@ final class Crew {
     final Fallen siteDrops;
     private final SiteTasks site;
     private SiteTasks.Result siteResult;
-    private String siteTool;
+    /** The tool the breaks need, nobody carries and somebody can get. */
+    private String wantedTool;
+    /** The breaks left out because nobody has or can get the tool, with what each needs. */
+    private Map<Cell, String> toolless = Map.of();
     private final Map<String, Body> members = new LinkedHashMap<>();
     private final Set<String> borrowers = new HashSet<>();
     /** Bodies under way (see {@link #moving(String, boolean)}). */
@@ -758,6 +761,11 @@ final class Crew {
             all.addAll(planned);
             pool = new Pool(pool.version(), all, pool.needs(), pool.needScaffoldItem());
         }
+        if (phase != Phase.SITE) {
+            Map<Cell, String> before = toolless;
+            pool = withTools(pool, tick);
+            if (abandoned && toolless.isEmpty()) toolless = before; // its pool has the towers alone: why it ends is still to be told
+        }
         Set<Cell> poolCells = new HashSet<>();
         for (BuildTask t : pool.tasks()) poolCells.add(t.cell());
         boolean siting = phase == Phase.SITE;
@@ -782,6 +790,11 @@ final class Crew {
         if (!restoreNeed.isEmpty()) {
             Map<String, Integer> all = new LinkedHashMap<>(need);
             restoreNeed.forEach((item, n) -> all.merge(item, n, Integer::sum));
+            need = all;
+        }
+        if (!siting && wantedTool != null) {
+            Map<String, Integer> all = new LinkedHashMap<>(need);
+            all.merge(wantedTool, 1, Math::max);
             need = all;
         }
         ledger().setNeed(need);
@@ -857,11 +870,27 @@ final class Crew {
     }
 
     /**
-     * The tool a body should go and get so that the site's breaks can be done, or null: some body carries what every
-     * such break needs, or there is no such break. Meaningful while the phase is SITE.
+     * The tool a body should go and get so that the breaks can be done, or null: some body carries what every such break
+     * needs, or there is no such break.
      */
-    String siteTool() {
-        return phase == Phase.SITE ? siteTool : null;
+    String wantedTool() {
+        return wantedTool;
+    }
+
+    /** The blocks that stand because nobody has the tool for them or can get it: cell -> "needs minecraft:...". */
+    Map<Cell, String> toolless() {
+        return toolless;
+    }
+
+    /**
+     * A block stands where the template wants another or none, and is only set aside: the plan leaves out what is set aside,
+     * so it calls such a house finished. What is left of the scaffolding is told of by itself.
+     */
+    boolean wrongLeft(long tick) {
+        for (Cell c : deferrals.active(tick)) {
+            if (board.verdict(c) == Verdict.BREAK && !board.scaffolds().containsKey(c)) return true;
+        }
+        return false;
     }
 
     /** The body can break the block in the cell with what it carries (the bare hand where that harvests it). */
@@ -873,16 +902,30 @@ final class Crew {
     /**
      * A break the hand does not do needs a tool (the body refuses it {@code wrong_tool} without). Where some body
      * carries one it is that body's; where none does, the tool is to be got from the chests or made from what the crew
-     * has ({@link #siteTool}); where nobody can get it the break leaves the pool and the site is blocked on it, with the
-     * tool named, so the job ends with the reason instead of offering the cell again and again.
+     * has ({@link #wantedTool}); where nobody can get it the break leaves the pool, with the tool named, so the job ends
+     * with the reason instead of offering the cell again and again. A site is blocked on it.
      */
     private SiteTasks.Result withTools(SiteTasks.Result r, long tick) {
-        siteTool = null;
-        if (members.isEmpty()) return r;
+        Pool pool = withTools(r.pool(), tick);
+        if (toolless.isEmpty() && wantedTool == null) return r;
+        Map<String, Integer> need = new LinkedHashMap<>(r.need());
+        if (wantedTool != null) need.merge(wantedTool, 1, Math::max);
+        Map<Cell, String> blocked = new LinkedHashMap<>(r.audit().blocked());
+        blocked.putAll(toolless);
+        SiteTasks.Audit audit = toolless.isEmpty() ? r.audit()
+            : new SiteTasks.Audit(SiteTasks.Stop.BLOCKED, blocked, r.audit().open(), r.audit().unknown());
+        boolean borrowing = r.borrowing() && pool.tasks().stream().anyMatch(t -> t.kind() == BuildTask.Kind.BREAK);
+        return new SiteTasks.Result(pool, audit, need, r.plan(), r.trees(), borrowing, r.collectDrops());
+    }
+
+    private Pool withTools(Pool pool, long tick) {
+        wantedTool = null;
+        toolless = Map.of();
+        if (members.isEmpty()) return pool;
         boolean unopened = ledger().containers().stream().anyMatch(c -> !c.known());
         List<BuildTask> kept = new ArrayList<>();
-        Map<Cell, String> blocked = null;
-        for (BuildTask t : r.pool().tasks()) {
+        Map<Cell, String> none = new LinkedHashMap<>();
+        for (BuildTask t : pool.tasks()) {
             List<String> tools = t.kind() == BuildTask.Kind.BREAK ? Tools.harvesting(reach(), board.world().state(t.cell())) : List.of();
             if (tools.isEmpty() || members.values().stream().anyMatch(b -> Tools.carries(b.inventory(), tools))) {
                 kept.add(t);
@@ -891,20 +934,13 @@ final class Crew {
             String get = obtainable(tools, unopened, tick);
             if (get != null) {
                 kept.add(t);
-                if (siteTool == null) siteTool = get;
+                if (wantedTool == null) wantedTool = get;
                 continue;
             }
-            if (blocked == null) blocked = new LinkedHashMap<>(r.audit().blocked());
-            blocked.put(t.cell(), "needs " + tools.getFirst());
+            none.put(t.cell(), "needs " + tools.getFirst());
         }
-        if (blocked == null && siteTool == null) return r;
-        Map<String, Integer> need = new LinkedHashMap<>(r.need());
-        if (siteTool != null) need.merge(siteTool, 1, Math::max);
-        Pool pool = new Pool(r.pool().version(), kept, r.pool().needs(), r.pool().needScaffoldItem());
-        SiteTasks.Audit audit = blocked == null ? r.audit()
-            : new SiteTasks.Audit(SiteTasks.Stop.BLOCKED, blocked, r.audit().open(), r.audit().unknown());
-        boolean borrowing = r.borrowing() && kept.stream().anyMatch(t -> t.kind() == BuildTask.Kind.BREAK);
-        return new SiteTasks.Result(pool, audit, need, r.plan(), r.trees(), borrowing, r.collectDrops());
+        toolless = none;
+        return none.isEmpty() ? pool : new Pool(pool.version(), kept, pool.needs(), pool.needScaffoldItem());
     }
 
     private boolean anyEmptyForFill(Map<String, Integer> stock) {
