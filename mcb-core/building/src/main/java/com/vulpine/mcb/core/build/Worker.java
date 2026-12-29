@@ -643,6 +643,7 @@ final class Worker implements Route {
      */
     private boolean walkCutOff() {
         if (walk == null || abandoned || wayVersion == crew.board.version()) return false;
+        if (Pillars.climbed(crew, id, walk.spot().stand()) != null) return false; // no walk leads up there: it is built on the way
         Cell feet = body.pose().cell();
         if (!feet.equals(startPose.cell())) return false;
         wayVersion = crew.board.version();
@@ -730,7 +731,7 @@ final class Worker implements Route {
         boolean more = work.pool().tasks().stream()
             .anyMatch(t -> !wayDown(t) && !crew.deferrals.deferred(t.cell(), tick) && !crew.guarded().contains(t.cell()));
         // a fall it survives comes before scaffolding; it is taken once nothing is left to do in here (ShutIn.stuck)
-        if (marooned && again && !shutIn.falls() && ScaffoldMoves.climbOut(crew, id, feet, body.inventory(), tick)) {
+        if (marooned && again && Pillars.down(crew, body, tick) == null && !shutIn.falls() && ScaffoldMoves.climbOut(crew, id, feet, body.inventory(), tick)) {
             return decide(tick, false);
         }
         List<BuildTask> open = open(work, tick);
@@ -1036,7 +1037,9 @@ final class Worker implements Route {
         op = StallWatch.WALK;
         begin(tick, "walk " + w.spot().stand().text() + " for " + w.covers().size());
         stats.state = "walking";
-        action = body.goTo(Goal.standOn(w.spot().stand()), crew.walkRules(tick).withPurpose(WalkPurpose.BUILD));
+        WalkRules rules = crew.walkRules(tick);
+        if (Pillars.climbed(crew, id, w.spot().stand()) != null) rules = Pillars.rules(crew, body.inventory(), rules);
+        action = body.goTo(Goal.standOn(w.spot().stand()), rules.withPurpose(WalkPurpose.BUILD));
         if (action.status().terminal()) settle(tick);
         return WorkerStats.Use.WALK;
     }
@@ -1144,6 +1147,13 @@ final class Worker implements Route {
         return shut;
     }
 
+    /** Shut in and idle: the walks out that failed are tried again ({@link ShutIn#retry}). */
+    boolean retryWayOut(boolean changed) {
+        if (busy() || !shutIn() || !shutIn.retry(changed)) return false;
+        idleWork = null; // it decides again though nothing else has changed
+        return true;
+    }
+
     /** Holds the zone it works (only if nobody else does); lets go of the one it leaves. */
     private void holdZone(Zone z, long tick) {
         if (z.equals(zone)) return;
@@ -1186,6 +1196,8 @@ final class Worker implements Route {
                 arrived = body.pose();
                 reached = walk;
             }
+            ScaffoldPlans.Plan pillar = Pillars.climbed(crew, id, target);
+            if (pillar != null && (ok || !abandoned)) Pillars.settle(crew, pillar, ok, tick);
             if (!ok && abandoned) {
                 crew.claims().release(ClaimKey.stand(target), id);
             } else if (!ok) {

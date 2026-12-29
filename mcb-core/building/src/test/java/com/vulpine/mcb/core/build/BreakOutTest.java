@@ -242,6 +242,92 @@ class BreakOutTest {
         room.assertFinished();
     }
 
+    /** Work outside that takes a body of its own a long while: the job is never idle meanwhile. */
+    private static void workOutside(Room room) {
+        room.world.fill(Box.of(new Cell(-24, 64, -24), new Cell(30, 64, 30)), STONE); // ground past the bigger site
+        for (int z = -10; z <= 16; z++) for (int y = 65; y <= 66; y++) room.template.put(new Cell(-10, y, z), PLANKS);
+    }
+
+    private static Body outsider(Room room) {
+        Body outside = room.build.add("b2", new Cell(-12, 65, -12), Map.of(PLANKS, 60));
+        room.build.sim.hub().join(BuildRig.JOB, outside);
+        return outside;
+    }
+
+    private static boolean workLeft(Room room) {
+        return room.template.entrySet().stream()
+            .anyMatch(e -> e.getKey().x() == -10 && !room.world.state(e.getKey()).equals(e.getValue()));
+    }
+
+    @Test
+    void whenTheBreakerLeavesTheOneBehindTheBlocksGoesOnWithItsBreakOut() {
+        Room room = longRoom().roofed(14);
+        workOutside(room);
+        room.start(Map.of());
+        outsider(room);
+        room.build.run(job -> !room.events("job_break_out").isEmpty(), 1000);
+        assertEquals(1, room.events("job_break_out").size(), String.valueOf(room.build.job.snapshot()));
+        room.build.sim.hub().join(BuildRig.JOB, room.build.add("b1", new Cell(4, 65, 3), Map.of()));
+        room.build.sim.hub().leave(BuildRig.JOB, "b0");
+        assertEquals(List.of(), room.broken, "it left before the block was out");
+        room.build.run(job -> !room.broken.isEmpty() || !workLeft(room), 3000);
+        assertEquals(List.of(TOP), room.broken, "not once all else was done: " + room.build.job.snapshot());
+        assertTrue(workLeft(room));
+        assertEquals(1, room.events("job_break_out").size(), "the same break-out");
+        room.build.run(4000);
+        room.assertFinished();
+    }
+
+    @Test
+    void whenTheBreakerLeavesOneThatCannotBreakItsBlocksFindsItsOwnWay() {
+        Cell far = new Cell(0, 66, 1);
+        Map<Cell, String> walls = ring(BEDROCK, 2, 14);
+        walls.put(new Cell(14, 66, 3), STONE); // near the breaker, and it takes a pickaxe
+        walls.put(far, "minecraft:grass_block"); // like the stone it takes a spare to put back
+        Room room = new Room(walls, Set.of()).roofed(14);
+        room.begin = new Cell(9, 65, 3);
+        workOutside(room);
+        room.start(Map.of(PICKAXE, 1, STONE, 1, "minecraft:grass_block", 1));
+        outsider(room);
+        room.build.run(job -> !room.events("job_break_out").isEmpty(), 1000);
+        assertEquals(1, room.events("job_break_out").size(), String.valueOf(room.build.job.snapshot()));
+        room.build.sim.hub().join(BuildRig.JOB, room.build.add("b1", new Cell(3, 65, 3), Map.of(STONE, 1, "minecraft:grass_block", 1)));
+        room.build.sim.hub().leave(BuildRig.JOB, "b0");
+        room.build.run(job -> !room.broken.isEmpty() || !workLeft(room), 3000);
+        assertEquals(List.of(far), room.broken, String.valueOf(room.build.job.snapshot()));
+        assertTrue(workLeft(room));
+        assertEquals(2, room.events("job_break_out").size());
+    }
+
+    @Test
+    void aDropWhoseWalkOnceFailedIsTriedAgainRatherThanEndingTheJob() {
+        Scripted s = Scripted.ledge(BEDROCK);
+        int[] tries = s.failsOffTheLedge(2); // the fall, and then the same way by its own planner
+        s.run(3000);
+        assertEquals(JobStatus.DONE, s.job.status(), String.valueOf(s.job.snapshot()));
+        assertTrue(tries[0] >= 1);
+    }
+
+    @Test
+    void aPlannerWalkOutThatOnceFailedIsTriedAgainRatherThanEndingTheJob() {
+        Scripted s = Scripted.closedRing();
+        int[] tries = s.failsOutOfTheRing(1);
+        s.run(3000);
+        assertEquals(JobStatus.DONE, s.job.status(), String.valueOf(s.job.snapshot()));
+        assertEquals(List.of(), s.events("job_break_out"));
+        assertTrue(tries[0] >= 1);
+    }
+
+    @Test
+    void aWalkOutThatAlwaysFailsEndsTheJobOnceItHasBeenTriedAgain() {
+        Scripted s = Scripted.closedRing();
+        int[] tries = s.failsOutOfTheRing(Integer.MAX_VALUE);
+        s.run(5000);
+        assertEquals(JobStatus.FAILED, s.job.status(), String.valueOf(s.job.snapshot()));
+        assertEquals(2, tries[0], "once, and once more when the job would have ended");
+        assertEquals(1, s.events("job_shut_in").size(), "told once");
+    }
+
     /** What may stand in the one place the room could be left by. */
     enum Forbidden { IRON_DOOR, CHEST, PROTECTED, ANOTHER_JOBS, NOT_PLACED_BY_THE_JOB, NO_SPARE_TO_PUT_BACK }
 
@@ -436,7 +522,7 @@ class BreakOutTest {
 
     @Test
     void aDropWhoseWalkFailsFallsThroughToABlockBeingBroken() {
-        Scripted s = Scripted.ledge();
+        Scripted s = Scripted.ledge(PLANKS);
         s.fails = (body, walk) -> !Scripted.onTheLedge(walk) && s.events("job_break_out").isEmpty();
         s.run(2000);
         assertEquals(JobStatus.DONE, s.job.status(), String.valueOf(s.job.snapshot()));
@@ -483,6 +569,28 @@ class BreakOutTest {
                 world.set(TOP, PLANKS);
                 return true;
             };
+        }
+
+        /** The first {@code times} walks out of the ring fail; returns how many have. */
+        int[] failsOutOfTheRing(int times) {
+            int[] failed = {0};
+            fails = (body, walk) -> inRing(body.pose().cell()) && !inRing(goal(walk)) && failed[0] < times && ++failed[0] > 0;
+            return failed;
+        }
+
+        /** The first {@code times} walks down from the ledge fail; returns how many have. */
+        int[] failsOffTheLedge(int times) {
+            int[] failed = {0};
+            fails = (body, walk) -> !onTheLedge(walk) && failed[0] < times && ++failed[0] > 0;
+            return failed;
+        }
+
+        /** One body in a ring of bedrock: only its own planner may know a way out. */
+        static Scripted closedRing() {
+            Scripted s = new Scripted();
+            s.body("b0", new Cell(3, 65, 3), Puppet.items(PLANKS, 8));
+            s.start(BreakOutTest.ring(BEDROCK, 3), Map.of(), r -> r);
+            return s;
         }
 
         ScriptedBody body(String id, Cell feet, Inventory items) {
@@ -539,7 +647,7 @@ class BreakOutTest {
          * A room five blocks over the ground: open on one side, where a fall leads down, and on the other a wall of
          * the job's planks with steps behind it.
          */
-        static Scripted ledge() {
+        static Scripted ledge(String wall) {
             Scripted s = new Scripted();
             Map<Cell, String> walls = new LinkedHashMap<>();
             Map<Cell, String> ground = new LinkedHashMap<>();
@@ -547,7 +655,7 @@ class BreakOutTest {
                 for (int z = 1; z <= 4; z++) {
                     ground.put(new Cell(x, 69, z), STONE);
                     if (x == 0 || x == 4 || z == 4) {
-                        for (int y = 70; y <= 71; y++) walls.put(new Cell(x, y, z), x == 4 && z < 4 ? PLANKS : BEDROCK);
+                        for (int y = 70; y <= 71; y++) walls.put(new Cell(x, y, z), x == 4 && z < 4 ? wall : BEDROCK);
                     }
                 }
             }

@@ -24,20 +24,28 @@ import java.util.TreeMap;
  * order, claims and supply alone allow.
  */
 final class PhaseRun {
-    enum What { SITE, STRUCTURE, DETAILS, DETAILS_CLEANUP, DETAILS_NO_POTS }
+    enum What { SITE, STRUCTURE, DETAILS, DETAILS_CLEANUP, DETAILS_NO_POTS, BUILD }
 
-    /** @param walkSpeed blocks per tick; 0 keeps the measured one */
-    record Setup(What what, int bodies, double walkSpeed, long maxTicks) {
+    /**
+     * @param walkSpeed blocks per tick; 0 keeps the measured one
+     * @param dx,dz     how far from the stage's own start the bodies begin: one run says little, since who gets where
+     *                  first changes all that comes after it
+     */
+    record Setup(What what, int bodies, double walkSpeed, long maxTicks, int dx, int dz) {
         static Setup of(What what, int bodies) {
-            return new Setup(what, bodies, 0, what == What.DETAILS_CLEANUP ? BuildBenchTest.DETAIL_CAP : BuildBenchTest.MAX_TICKS);
+            return new Setup(what, bodies, 0, what == What.DETAILS_CLEANUP ? BuildBenchTest.DETAIL_CAP : BuildBenchTest.MAX_TICKS, 0, 0);
         }
 
         Setup walking(double blocksPerTick) {
-            return new Setup(what, bodies, blocksPerTick, maxTicks);
+            return new Setup(what, bodies, blocksPerTick, maxTicks, dx, dz);
         }
 
         Setup cap(long ticks) {
-            return new Setup(what, bodies, walkSpeed, ticks);
+            return new Setup(what, bodies, walkSpeed, ticks, dx, dz);
+        }
+
+        Setup from(int dx, int dz) {
+            return new Setup(what, bodies, walkSpeed, maxTicks, dx, dz);
         }
 
         String name() {
@@ -67,8 +75,8 @@ final class PhaseRun {
     /** As {@link #run(Setup)}, with {@code probe} told of every tick after the recorder. */
     static Out run(Setup setup, java.util.function.BiConsumer<Simulation, BuildJob> probe) {
         boolean site = setup.what() == What.SITE;
-        boolean structure = setup.what() == What.STRUCTURE;
-        Stage s = StageBench.stage(site || structure ? StageBench.SITE_READY : StageBench.STRUCTURE_DONE);
+        boolean structure = setup.what() == What.STRUCTURE, build = setup.what() == What.BUILD;
+        Stage s = StageBench.stage(site || structure || build ? StageBench.SITE_READY : StageBench.STRUCTURE_DONE);
         SimWorld world = s.world();
         StageBench.yard(world);
         Template t = StageBench.template(s);
@@ -86,7 +94,7 @@ final class PhaseRun {
             if (!SimItems.toolClass(item).equals("hand") || SimItems.isFood(item)) kit.put(item, n);
             else materials.put(item, n);
         });
-        if (setup.what() == What.DETAILS_CLEANUP) materials.merge("minecraft:oak_slab", 1, Integer::sum);
+        if (setup.what() == What.DETAILS_CLEANUP || build) materials.merge("minecraft:oak_slab", 1, Integer::sum);
         List<Cell> chests = StageBench.stock(world, materials);
         SimCosts costs = setup.walkSpeed() > 0 ? SimCosts.measured().withWalkSpeed(setup.walkSpeed()) : SimCosts.measured();
         Simulation sim = new Simulation(world, costs, ReachRules.measured());
@@ -104,7 +112,7 @@ final class PhaseRun {
             for (int dx = -r; dx <= r && spots.size() < setup.bodies(); dx++) {
                 for (int dz = -r; dz <= r && spots.size() < setup.bodies(); dz++) {
                     if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
-                    Cell c = s.start().offset(dx, 0, dz);
+                    Cell c = s.start().offset(setup.dx() + dx, 0, setup.dz() + dz);
                     if (rules.standable(world, c) && job.board().index(c) < 0 && (area == null || !area.contains(c)) && !spots.contains(c)) spots.add(c);
                 }
             }
@@ -117,7 +125,7 @@ final class PhaseRun {
             ticks.sample(sim, job);
             probe.accept(sim, job);
             if (job.status().terminal()) return true;
-            return setup.what() == What.DETAILS_CLEANUP && BuildBenchTest.allDone(job);
+            return (setup.what() == What.DETAILS_CLEANUP || build) && BuildBenchTest.allDone(job);
         }, setup.maxTicks());
         return new Out(setup, r, job, ticks, List.copyOf(sim.bodies()), (System.nanoTime() - t0) / 1_000_000);
     }

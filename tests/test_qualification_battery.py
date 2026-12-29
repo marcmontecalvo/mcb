@@ -150,14 +150,14 @@ def test_every_check_runs_a_script_that_exists():
 
 
 def test_site_fill_runs_the_java_build_to_its_site_over_the_pond():
-    """Small-house's site at this start and seed holds a natural pond (the Java
-    port's LiveSitePondTest is the same pond offline): the site phase fills it."""
+    """Small-house's site at this start and seed reaches into a natural pond (the
+    Java port's LiveSitePondTest is that pond offline): the site phase fills it."""
     cmd, _ = load_script().CHECKS["site-fill"]
     assert cmd[0] == "scripts/run-build.py"
     assert cmd[cmd.index("--until") + 1] == "site"
     assert cmd[cmd.index("--seed") + 1] == "31415926"
     i = cmd.index("--start")
-    assert cmd[i + 1 : i + 4] == ["-24", "64", "56"]
+    assert cmd[i + 1 : i + 4] == ["-29", "64", "56"]
     assert "--supply" in cmd
 
 

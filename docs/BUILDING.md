@@ -71,7 +71,7 @@ a stand that covers its part of the build. If there is no such stand, it fetches
 ahead, then waits.
 
 Bridges, towers and temporary blocks are used only when nothing else can be done
-([SCAFFOLDING.md](SCAFFOLDING.md)). A cell that has been closed in is reached by taking out a neighbour
+([SCAFFOLDING.md](SCAFFOLDING.md)). Without scaffolding a builder pillars up on spare dirt or cobble and digs itself down again. A cell that has been closed in is reached by taking out a neighbour
 and putting it back. A body that has shut itself in walks out, or breaks out through at most two of the
 build's own blocks, which are then placed again.
 

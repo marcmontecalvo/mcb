@@ -45,7 +45,7 @@ final class Fallbacks {
             if (reason != GateReason.FLOATING && reason != GateReason.BELOW) continue;
             String item = null;
             for (String i : SCAFFOLD_ITEMS) {
-                if (stock.count(i) > unbuilt.getOrDefault(i, 0)) {
+                if (stock.count(i) > unbuilt.getOrDefault(i, 0) && stock.takenBack(i)) {
                     item = i;
                     break;
                 }

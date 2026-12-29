@@ -64,7 +64,7 @@ constraints, and capability metadata.
   "run": {
     "test": "gather",
     "seed": 1337,
-    "start": [-24, 64, 56],
+    "start": [-158, 76, 172],
     "show_markers": false,
     "vision_radius": 32
   },

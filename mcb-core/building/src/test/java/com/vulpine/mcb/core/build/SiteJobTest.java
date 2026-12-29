@@ -728,7 +728,26 @@ class SiteJobTest {
     }
 
     @Test
-    void aHighFloatingLeafWithNoScaffoldingAnywhereEndsSiteBlocked() {
+    void aHighFloatingLeafWithNothingToClimbOnEndsSiteBlocked() {
+        SimWorld w = ground();
+        Cell leaf = new Cell(1, 72, 1);
+        w.set(leaf, LEAVES);
+        Map<Cell, String> house = new LinkedHashMap<>();
+        for (int x = 0; x <= 2; x++) for (int z = 0; z <= 2; z++) house.put(new Cell(x, 65, z), "minecraft:oak_planks");
+        house.put(new Cell(0, 73, 0), "minecraft:oak_planks");
+        SimBuild b = new SimBuild(w, BuildRig.template(house), BuildOptions.defaults().withUntil(BuildOptions.UNTIL_SITE), List.of());
+        b.add("b0", new Cell(-3, 65, 1), Map.of("minecraft:wooden_axe", 1, "minecraft:wooden_shovel", 1));
+        b.start();
+        b.run(1500);
+        assertEquals(JobStatus.FAILED, b.job.status(), String.valueOf(b.job.snapshot()));
+        assertEquals("site_blocked", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertTrue(b.job.now() < 1500, "ended promptly: " + b.job.now());
+        assertEquals(LEAVES, w.state(leaf));
+        assertTrue(b.job.shortfall().containsKey("minecraft:scaffolding"), String.valueOf(b.job.snapshot()));
+    }
+
+    @Test
+    void aHighFloatingLeafIsClearedFromADirtPillarWhereThereIsNoScaffolding() {
         SimWorld w = ground();
         Cell leaf = new Cell(1, 72, 1);
         w.set(leaf, LEAVES);
@@ -739,11 +758,12 @@ class SiteJobTest {
         b.add("b0", new Cell(-3, 65, 1), KIT);
         b.start();
         b.run(1500);
-        assertEquals(JobStatus.FAILED, b.job.status(), String.valueOf(b.job.snapshot()));
-        assertEquals("site_blocked", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
-        assertTrue(b.job.now() < 1500, "ended promptly: " + b.job.now());
-        assertEquals(LEAVES, w.state(leaf));
-        assertTrue(b.job.shortfall().containsKey("minecraft:scaffolding"), String.valueOf(b.job.snapshot()));
+        assertEquals("until_site", b.job.snapshot().get("stop"), String.valueOf(b.job.snapshot()));
+        assertEquals("minecraft:air", w.state(leaf));
+        assertTrue(b.job.board().scaffolds().isEmpty(), "the pillar is gone: " + b.job.board().scaffolds());
+        for (int y = 65; y <= 73; y++) for (int x = -5; x <= 7; x++) for (int z = -5; z <= 7; z++) {
+            assertEquals("minecraft:air", w.state(new Cell(x, y, z)), x + "," + y + "," + z);
+        }
     }
 
     @Test
