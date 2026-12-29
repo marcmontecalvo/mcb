@@ -127,20 +127,26 @@ class AnimalBuildTest {
 
     @Test
     void theSnowAGolemWalksOverIsLeftAlone() {
+        String grass = "minecraft:grass_block[snowy=false]";
+        for (Cell cell : Box.of(new Cell(0, 0, 0), new Cell(8, 0, 8))) targets.put(cell, grass);
         animal(Animal.SNOW_GOLEM, new Cell(4, 1, 4), null);
-        world.listen((cell, before, after) -> { });
+        for (int x = 1; x < 8; x++) animal(COW, new Cell(x, 1, 2), null);
         start(1);
-        boolean[] snowed = {false};
+        int[] snowed = {0};
         sim.runUntil(s -> {
-            if (!snowed[0] && !sim.animals().isEmpty()) {
-                snowed[0] = true;
-                world.set(new Cell(5, 1, 4), "minecraft:snow[layers=1]");
+            // another one was there before and walks along, tick by tick, and the grass under the snow turns white
+            if (!sim.animals().isEmpty() && snowed[0] < 35) {
+                Cell at = new Cell(1 + snowed[0] % 7, 1, 3 + snowed[0]++ / 7);
+                world.set(at, "minecraft:snow[layers=1]");
+                world.set(at.offset(0, -1, 0), grass.replace("false", "true"));
             }
             return job.status().terminal();
         }, 4000);
         assertEquals(JobStatus.DONE, job.status());
-        assertEquals("minecraft:snow[layers=1]", world.state(new Cell(5, 1, 4)));
+        assertEquals("minecraft:snow[layers=1]", world.state(new Cell(5, 1, 5)));
+        assertEquals(8, job.snapshot().get("animals"));
         assertEquals(Map.of(), job.snapshot().get("failed"));
+        assertEquals(List.of(), job.snapshot().get("animals_left"));
     }
 
     @Test

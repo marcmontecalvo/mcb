@@ -95,11 +95,12 @@ final class Fittings {
      * cells of those that are there. While anything else is {@code pending} nothing is known of them.
      */
     List<Cell> herd(ReachWorld world, Layers pending, boolean read, long ticks) {
-        if (livestock.none() || !read || pending.isEmpty() || !pending.cells().stream().allMatch(c -> animal(pending.get(c)))) {
+        if (livestock.none() || pending.isEmpty() || !pending.cells().stream().allMatch(c -> animal(pending.get(c)))) {
             spots = null;
             return List.of();
         }
-        if (spots != null && ticks % LOOK_TICKS != 1) {
+        // a snow golem that walks about changes a block every few ticks: what is known stays known meanwhile
+        if (!read || spots != null && ticks % LOOK_TICKS != 1) {
             return List.of();
         }
         Map<Animal, Pen> pens = new HashMap<>();
@@ -243,7 +244,9 @@ final class Fittings {
             return null;
         }
         if (animal(step)) {
-            return spots == null ? "animals_last" : spot(cell) == null ? "no_room" : null;
+            boolean snows = livestock.lacking(cell) != null && livestock.lacking(cell).type().equals(Animal.SNOW_GOLEM);
+            return spots == null || snows && livestock.lacking().stream().anyMatch(a -> !a.type().equals(Animal.SNOW_GOLEM)) ? "animals_last"
+                    : spot(cell) == null ? "no_room" : null;
         }
         if (last(cell, step)) {
             return quiet.getAsBoolean() ? null : "runs_out";
