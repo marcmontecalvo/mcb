@@ -41,9 +41,13 @@ A build goes on after a restart ([BUILDING.md](BUILDING.md#after-a-restart)). Wh
 | Kind | Intents |
 |---|---|
 | Instant | `status`, `job_status`, `list_places`, `remember_place`, `say`, `team_say`, `team_status`, `tactic`, `defense`, `log_level`, `stop` |
-| Jobs | `goto`, `follow`, `guard`, `gather`, `build`, `device`, `attack` |
+| Jobs | `goto`, `follow`, `guard`, `gather`, `build`, `help`, `device`, `attack` |
 
 `guard` keeps the bot beside a player, a named place or a position. It goes for hostile mobs that come near its post, then returns to it; `follow` fights only what threatens the bot itself. Neither ends by itself.
+
+**Several bots on one build.** `build` takes `helpers` (names, or `["all"]`), and `help` sends a bot to a build that is under way. Both take a `part`: `north`, `south`, `east`, `west`, `upstairs`, `downstairs` or `roof`. It is a wish: the bot does what is ready of it first and helps elsewhere until then. Each bot has a record of its own. When the bot that was told to build is stopped, the others go on and one of them says when the build is finished. The parts are not kept over a server restart; the build is.
+
+**Your chests.** A bot takes materials only from chests it has opened before. Say that they are in the chests here (`chests: true`) and the build uses the chests, barrels and shulker boxes within 16 blocks of you. With none there the order is refused.
 
 A job takes `when`. `now` replaces the running and queued jobs, and `next` queues behind them. `stop` ends the job, drops the queue and releases the body, but keeps the session.
 
@@ -56,6 +60,7 @@ A bot whose host died stays in the world and takes `/mcb` and chat orders. The s
 | `status` | What the first bot is doing, in a line |
 | `stop [name\|all]` | Ends all a bot does; without a name the only one |
 | `goto <x> <y> <z>`, `gather <item> <count>`, `build <name>`, `device <name> <action>` | The job of that name |
+| `join <bot\|all> [part]` | Sends a bot to the build that is under way, or gives it another part of it |
 | `attack <player\|mob\|hostile\|arena> [weapon]` | Fights: a word that is somebody online means them |
 | `defense [floor <hearts>\|radius <blocks>]` | Shows or changes the guard's settings |
 | `ask <text>` | Says it to the bot without naming it |
@@ -87,6 +92,8 @@ The host listens on the companion port. The port, token and pid are in the runti
 The mod does the chatting ([mcb-core/chat/API.md](../mcb-core/chat/API.md)). A bot answers a line that names it (or `@name`), the player it is in conversation with, and `/mcb ask`. A line that is only a stop word (`stop`, `halt`, `cancel`, `wait`, `freeze`, `enough`) is handled in code, in the tick it arrives, with no model and no Python. It also drops what the bot was still thinking about.
 
 Any other line goes to the model with the intents as tools. The backend is the bot's `roles.talker` in `bots/<id>/bot.json`, looked up in `config/backends.json`, and any OpenAI-compatible server with tool calling works. The bot's character is `bots/<id>/SOUL.md` and the shared prompt is `prompts/companion-talker-v1.md`. The model is called on a background thread with a deadline, never on the server tick. A tool call runs with the speaker's permissions, so the model cannot do more than the person asking. A reply is at most two lines, and a job started from chat gets a one-line message when it ends.
+
+Of a build ordered in chat the bots say more: each which part it takes, once a stage; the one that was told to build, when the ground is ready, when a quarter, a half and three quarters stand (from 200 blocks on), what it waits for, and the end. A bot that is asked for a part that cannot be built yet says what it does until then, and speaks up when it gets there.
 
 The companion host sends the mod this setup, and sends it again when any of it changes or the server restarts. Until it has, no bot chats. After that the host may be down: the bots that are in go on chatting and taking orders. The wire is in [BRIDGE_PROTOCOL.md](BRIDGE_PROTOCOL.md#the-bots-chat-post-chat-dec-23-2026). Every turn is logged in `results/companion-talker/<date>.jsonl` (the other bots': `results/companion-host/<id>/companion-talker/`).
 

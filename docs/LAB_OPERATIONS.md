@@ -128,6 +128,11 @@ The reference large build is `tests/fixtures/schematics/house-large.build.json`,
 `build:house-large@-158,76,172#31415926` (`--start -158 76 172 --seed 31415926 --supply`). Up to Minecraft 26.3 it was `--start -24 64 56`;
 26.4 made a hillside there, so times from before cannot be compared with times from after. A start that is not on the ground is refused.
 `--scaffolding 0` gives a run no scaffolding at all, only a stack of dirt in the first chest: `two-pillars` is the build to check pillars with.
+`--disturb SEED` meddles with a live build as a careless person would: every 8 seconds a block goes missing, turns into cobblestone,
+or cobblestone appears where air belongs, away from the bodies, until 40 are done or nine tenths stand. The chests hold the spares, the
+edits are in `<run>/disturbed.json`, and the build has to end with every block right. The simulator does the same in `MeddledHouseTest`.
+`scripts/check-build-together.py` gives the orders of a shared build as chat does: build with a helper, a third bot sent to the roof, the
+first one stopped, and what the bots say.
 
 ## Qualifier ladder
 

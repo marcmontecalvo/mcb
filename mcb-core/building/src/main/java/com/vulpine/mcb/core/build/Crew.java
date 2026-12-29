@@ -911,7 +911,7 @@ final class Crew {
         for (Cell c : deferrals.active(tick)) {
             if (board.verdict(c) == Verdict.BREAK && !board.scaffolds().containsKey(c)) return true;
         }
-        return phase != Phase.SITE && !toolless.isEmpty();
+        return phase != Phase.SITE && toolless.keySet().stream().anyMatch(c -> !board.scaffolds().containsKey(c));
     }
 
     /** Somebody at work can break the block in the cell with what they carry. */
@@ -1111,7 +1111,7 @@ final class Crew {
         for (BuildTask t : source.tasks(whole(), board, c -> false, false, this::towered).tasks()) {
             // a scaffold to put up is no reason for one; somebody else's block in the drawing's way is, up a wall or walled in
             if (t.kind() != BuildTask.Kind.SCAFFOLD && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)
-                && (t.kind() != BuildTask.Kind.BREAK || harvestable(t.cell()))) out.add(t);
+                && (t.kind() != BuildTask.Kind.BREAK || board.scaffolds().containsKey(t.cell()) || harvestable(t.cell()))) out.add(t);
         }
         return out;
     }

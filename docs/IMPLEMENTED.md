@@ -2192,3 +2192,31 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   | 1 | 966 | 2,623 / 9,168 / 7,251 | `20261229T191209224517Z` |
   | 3 | 527 | 1,045 / 5,437 / 4,010 | `20261229T193058238976Z` |
   | 3, before the cave fix | 512 | 1,033 / 4,596 / 4,590 | `20261229T182715064941Z` |
+
+## Several bots and a person on one build (December 29, #78)
+
+- **Orders.** "Build X with Ben", "Cid, take the roof" and `/mcb join <bot|all> [part]` put bots on one build ([COMPANION.md](COMPANION.md#intents)). The part is
+  a wish: its bot does what is ready of it first (`Parts`). The bots say in chat which part they take, how far the build is and when it is done. When the
+  bot that was told to build is stopped, the others finish and one of them says so.
+- **Chests.** "The materials are in the chests here" lets the build use the chests within 16 blocks of the player. Without a word a bot uses only chests it has
+  opened itself: one that was told to build beside two full chests went to look for trees.
+- **What a person does to the build,** and what was wrong with it:
+  - A wrong block took a tool nobody carried: it is fetched or made now, and no house with a wrong block in it is called finished.
+  - Builders waiting for each other were taken off as stalled. Waiting is a stall only when something has failed since the last block.
+  - A wrong block up a wall got no tower, and one the crew had built round stayed. It gets a tower, or comes out through a block beside it.
+  - A wrong block nobody can take out held up the trapdoors and the flower pots. Nothing waits for it, and the job ends naming it and the tool.
+  - An idle bot stood on the only stand for the last blocks (or had its head in it) while the one that carried them was far away. It is asked to move.
+  - A tower planned on the footholds of a walk was put up after those had come down, and all scaffolding fell with it.
+- **Tests.** `CrewAndPersonTest` (a person who helps, misplaces, stands in the way, takes from the chest, and a hole blown in it: one, three and four
+  bodies, six seeds each), `MeddledHouseTest` (the large house, four bodies, 40 blocks broken, replaced or added on the way), `HardCellsTest`, `PartsTest`,
+  `OrderDeskTest`, `JobNewsTest`. Parity rows 234 to 237.
+- **Live**, house-large, four bots, 26.4.1:
+
+  | | Seconds | Right | Run |
+  |---|---|---|---|
+  | `--disturb 1`, before the last four faults were fixed | 456 | 1,225 of 1,227 | `20261229T201724213980Z` |
+  | `--disturb 1`, 29 blocks meddled with | 564 | 1,227 of 1,227 | `20261229T212541511951Z` |
+  | undisturbed | @@T | @@R of 1,227 | `@@RUN` |
+
+  `scripts/check-build-together.py` passed 9 of 9 (`20261229T215005719390Z`).
+- **Not done yet.** Marc building with four bots in the game. The parts bots were asked for are not kept over a server restart.
