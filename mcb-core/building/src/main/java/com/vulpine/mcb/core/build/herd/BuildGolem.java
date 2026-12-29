@@ -84,6 +84,11 @@ final class BuildGolem extends PenWork {
     }
 
     @Override
+    boolean stays() {
+        return true;
+    }
+
+    @Override
     void succeeded() {
         stock.came(want, yard.entities(), blocks.getFirst().getKey());
     }

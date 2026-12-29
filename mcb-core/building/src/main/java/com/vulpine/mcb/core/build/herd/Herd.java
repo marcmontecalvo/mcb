@@ -92,7 +92,7 @@ public final class Herd {
         String why = errand.reason();
         tell.accept(Map.of("animal", wanted.type(), "cell", wanted.cell().text(), "by", errand.getClass().getSimpleName(), "result", why.isEmpty() ? "done" : why));
         if (!why.isEmpty() && !why.equals("cancelled")) {
-            if (errand instanceof BringAnimal bring) stubborn.add(bring.uuid());
+            if (errand instanceof BringAnimal bring && !why.equals(PenWork.SLIPPED_OUT)) stubborn.add(bring.uuid());
             if (failed.merge(wanted, 1, Integer::sum) >= TRIES) stock.leave(wanted, why);
         }
         errand = null;
@@ -125,6 +125,10 @@ public final class Herd {
                 yard.entities().near(want.cell(), SEARCH).stream().filter(e -> e.type().equals(want.type())).map(e -> e.cell().text() + " " + e.traits()
                     + (pen.holds(e.cell()) ? " in the pen" : "") + (stock.counted(e) ? " counted" : "") + (stubborn.contains(e.uuid()) ? " stubborn" : "")).toList()));
             return "none_near";
+        }
+        // a horse is wider than a gate
+        if (found.get().width() > 1 && !pen.open() && pen.gates().stream().noneMatch(a -> pen.gates().stream().anyMatch(b -> a.distanceSquared(b) == 1))) {
+            return "gate_too_narrow";
         }
         int treat = want.treat(found.get()) ? treats(want, body, tick) : 0;
         errand = new BringAnimal(yard, body, pen, stock, want, found.get(), tool, treat);

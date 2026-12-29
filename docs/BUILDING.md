@@ -161,8 +161,8 @@ the others stand by (`com.vulpine.mcb.core.build.herd`). The build file says who
 - **Who is there already counts.** Each living animal in the pen counts for one that is drawn. Once there, it is done for good.
 - **On a lead, or behind food.** The body looks for the nearest grown one within 64 blocks that is nobody's: no name, no lead, not
   tamed, not fenced in. It leads it home, or without a lead holds food it follows (cow, mooshroom, sheep, goat, pig, chicken, rabbit, bee). It
-  waits for one that falls behind, stops before the gate until the animal is at its heels, opens the gate and goes in, shuts it once the animal is in, and
-  takes the lead along for the next.
+  waits for one that falls behind, stops before the gate until the animal is at its heels, opens the gate and goes in, shuts it once the animal is in, takes it on to the
+  far end, so that it does not stand in the way out, and takes the lead along for the next.
 - **Breeding.** With two grown ones in the pen and food in the chests, more are bred.
 - **Colors and pets.** A sheep is dyed, and a wolf or a cat that was somebody's is tamed. Coats, spots and climates are the game's choice.
 - **Golems** are built from their blocks in the pen: a snow golem from two snow blocks and a carved pumpkin, an iron golem from four iron blocks and one. The blocks
@@ -177,7 +177,7 @@ the others stand by (`com.vulpine.mcb.core.build.herd`). The build file says who
 |---|---|
 | `none_near` | nobody's animal of that kind within 64 blocks |
 | `no_lead` | no lead in the chests nor the parts for one (five string make two), and no food it follows |
-| `no_gate`, `no_room` | the pen is shut without a gate or door; there is no room at the cell |
+| `no_gate`, `gate_too_narrow`, `no_room` | the pen is shut without a gate or door; a horse, a donkey or a camel needs a double one; there is no room at the cell |
 | `missing_blocks` | the golem's blocks |
 | `yours_to_bring` | no lead takes it there: a skeleton horse (only a lightning storm's trap has one), a villager, a turtle |
 | `comes_by_itself_or_in_a_bucket` | squid, fish and the like |

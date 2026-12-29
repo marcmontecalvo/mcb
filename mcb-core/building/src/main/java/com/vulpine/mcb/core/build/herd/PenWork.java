@@ -29,6 +29,8 @@ abstract class PenWork implements Task {
     static final double TOUCH = 2.4;
     /** Where its eyes are, of its height. */
     private static final double EYES = .85;
+    /** It got out again past the body: that one may be fetched once more. */
+    static final String SLIPPED_OUT = "slipped_out";
     /** Uses of an item on one animal; each takes a tick, and one bone in three tames. */
     private static final int MOST_GIVEN = 40;
     /** The longest errand: five minutes. It is told as {@code took_too_long}. */
@@ -64,7 +66,10 @@ abstract class PenWork implements Task {
     /** The first step. */
     abstract Step first();
 
-    /** What the errand was for has come about: the last thing before the body leaves the pen. */
+    /** With the body out and the gates shut the animal is in the pen still. */
+    abstract boolean stays();
+
+    /** What the errand was for has come about, and the body is out of the pen. */
     abstract void succeeded();
 
     @Override
@@ -195,10 +200,8 @@ abstract class PenWork implements Task {
         again();
         if (fetch != null) fetch.cancel();
         fetch = null;
-        if (why.isEmpty()) {
-            worked = true;
-            succeeded();
-        } else reason = why;
+        if (why.isEmpty()) worked = true;
+        else reason = why;
         leaving = true;
         then(this::putFoodAway);
         return true;
@@ -252,6 +255,11 @@ abstract class PenWork implements Task {
     }
 
     private boolean end() {
+        if (worked && !stays()) {
+            worked = false;
+            reason = SLIPPED_OUT;
+        }
+        if (worked) succeeded();
         status = worked ? Status.DONE : Status.FAILED;
         then(t -> false);
         return true;
@@ -268,6 +276,7 @@ abstract class PenWork implements Task {
         again();
         if (fetch != null) fetch.cancel();
         // what came about before the body was called away stays so
+        if (worked) succeeded();
         status = worked ? Status.DONE : Status.FAILED;
         reason = "cancelled";
     }

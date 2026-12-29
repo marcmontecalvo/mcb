@@ -82,6 +82,11 @@ final class BreedPair extends PenWork {
     }
 
     @Override
+    boolean stays() {
+        return yard.now(young).filter(e -> pen.holds(e.cell())).isPresent();
+    }
+
+    @Override
     void succeeded() {
         stock.came(want, yard.entities(), young.cell());
     }

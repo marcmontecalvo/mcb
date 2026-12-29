@@ -31,14 +31,18 @@ final class BringAnimal extends PenWork {
     /** Close enough behind the body to follow it through a gate in one go, and how often it is fetched there again. */
     private static final double AT_HEEL = 3.2;
     private static final int ENTRIES = 4;
+    /** How long the body may take to get back to one it gives up, for the lead. */
+    private static final int UNTIE = 300;
+    /** How far into a pen it is taken, and how long that may take. */
+    private static final int DEEPEST = 8, FAR_END = 100;
     /** How long it may take to catch up, and how often it may fall behind. */
-    private static final int WAIT = 160, STOPS = 40;
+    private static final int WAIT = 160, STOPS = 40, BACK = 4;
 
     private final Livestock stock;
     private final String tool;
     private final Map<String, Integer> take = new LinkedHashMap<>();
     private Entity animal;
-    private int stops, caught, entries;
+    private int stops, back, caught, entries;
     private boolean gateOpened;
 
     /** @param tool {@link Animal#LEAD}, or the food it follows; the crew has it, and what is used on the animal when {@code treat} */
@@ -151,8 +155,8 @@ final class BringAnimal extends PenWork {
         if (e == null) return leave("animal_gone");
         if (lost(e)) return catchAgain();
         if (distance(e) > AT_HEEL && waited(tick) < WAIT) return false;
-        Optional<Cell> gate = gate(e);
-        if (gate.isPresent() && shut(gate.get()) && waited(tick) < 2 * WAIT) {
+        Optional<Cell> gate = shutGate(e);
+        if (gate.isPresent() && waited(tick) < 2 * WAIT) {
             if (once(() -> body.useBlock(gate.get(), null)) != null) again();
             return false;
         }
@@ -174,7 +178,10 @@ final class BringAnimal extends PenWork {
             then(this::home);
             return true;
         }
-        return waited(tick) >= WAIT && leave("does_not_follow");
+        if (waited(tick) < WAIT) return false;
+        if (++back > BACK) return leave("does_not_follow");
+        then(upTo(this::seen, () -> this::home)); // something is in its way: from where it stands it finds another
+        return true;
     }
 
     /** The lead came off on the way: it lies there, and the crew may have another. */
@@ -201,13 +208,13 @@ final class BringAnimal extends PenWork {
             return true;
         }
         // the body shut the gate behind it as it came in, as it always does
-        Optional<Cell> gate = gate(e);
-        if (gate.isPresent() && shut(gate.get())) {
+        Optional<Cell> gate = shutGate(e);
+        if (gate.isPresent()) {
             if (once(() -> body.useBlock(gate.get(), null)) != null) again();
         }
         if (waited(tick) < WAIT) return false;
         // it stands at the fence beside the gate: out again, and in with it at the heels
-        if (++entries >= ENTRIES || gate.isEmpty()) return leave("does_not_come_in");
+        if (++entries >= ENTRIES || gate(e).isEmpty()) return leave("does_not_come_in");
         again();
         then(this::backOut);
         return true;
@@ -233,19 +240,30 @@ final class BringAnimal extends PenWork {
         again();
         then(tick -> {
             Entity now = seen();
-            if (now != null && !lost(now) && waited(tick) < 100) {
+            if (now != null && !lost(now) && waited(tick) < UNTIE) {
                 if (distance(now) > TOUCH) {
                     if (once(() -> body.goTo(Goal.near(now.cell(), 2, 2), yard.rules().apply(tick))) != null) again();
                 } else if (once(() -> body.useEntity(now.uuid(), null)) != null) again();
                 return false;
             }
-            pickUp(tick);
-            return waited(tick) >= 160 && super.leave(why);
+            again();
+            then(later -> {
+                pickUp(later);
+                return waited(later) >= 60 && super.leave(why);
+            });
+            return true;
         });
         return true;
     }
 
     private boolean givingUp;
+
+    /** A gate on its way in that is shut: both halves of a double one for an animal that is too wide for one. */
+    private Optional<Cell> shutGate(Entity e) {
+        Optional<Cell> gate = gate(e);
+        if (gate.isEmpty() || shut(gate.get()) || e.width() <= 1) return gate.filter(this::shut);
+        return pen.gates().stream().filter(c -> c.distanceSquared(gate.get()) == 1 && shut(c)).findFirst();
+    }
 
     private boolean shut(Cell gate) {
         String state = yard.reach().get().state(gate);
@@ -264,6 +282,21 @@ final class BringAnimal extends PenWork {
         if (!open.isEmpty() && waited(tick) < 40) {
             if (once(() -> body.useBlock(open.iterator().next(), null)) != null) again();
             return false;
+        }
+        then(this::deeper);
+        return true;
+    }
+
+    /** On to the far end with it: right behind the gate it would stand in the way out, and be pushed through. */
+    private boolean deeper(long tick) {
+        Entity e = seen();
+        if (e == null) return leave("animal_gone");
+        Optional<Cell> gate = gate(e);
+        if (gate.isPresent() && waited(tick) < FAR_END) {
+            Optional<Cell> end = pen.cells().stream().filter(yard.reach().get()::standable).filter(c -> c.distanceSquared(gate.get()) <= DEEPEST * DEEPEST)
+                .max(Comparator.comparingLong((Cell c) -> c.distanceSquared(gate.get())).thenComparing(Comparator.reverseOrder()));
+            if (end.isPresent() && once(() -> body.goTo(Goal.standOn(end.get()), yard.rules().apply(tick))) == null) return false;
+            if (distance(e) > AT_HEEL) return false;
         }
         if (leads()) then(upTo(this::seen, () -> this::untie));
         else then(treat(this::seen, () -> this::finish));
@@ -302,6 +335,12 @@ final class BringAnimal extends PenWork {
         if (lead.isEmpty()) return;
         Cell at = new Cell((int) Math.floor(lead.get().x()), (int) Math.floor(lead.get().y() + .1), (int) Math.floor(lead.get().z()));
         if (once(() -> body.goTo(Goal.near(at, 0, 1), yard.rules().apply(tick))) != null) again();
+    }
+
+    @Override
+    boolean stays() {
+        Entity e = seen();
+        return e != null && pen.holds(e.cell());
     }
 
     @Override
