@@ -30,7 +30,8 @@ public final class Walks {
 
     /**
      * Some walk leads to {@code to} once the {@code built} blocks stand. A search cut off before it knew counts as
-     * one: far across open country is not out of reach.
+     * one: far across open country is not out of reach. A body whose own walks were all followed to their ends (it is in
+     * a room, or a cave) is told no more than what they come to.
      *
      * <p>A plan asks this of a hundred columns, and all but the few cells beside each are the same world. What a walk
      * leads to in that world is found out once: the search from the top of a column goes on only until it is past the
@@ -51,11 +52,14 @@ public final class Walks {
             }
             return WalkBack.Known.NOTHING;
         });
-        return back.stand() != null || back.limited();
+        if (back.stand() != null || !back.limited() || flood().limited()) return back.stand() != null || back.limited();
+        WalkFlood then = WalkFlood.from(world.with(built), from, maxDrop, WalkFlood.LIMIT);
+        return then.cost(to) >= 0 || then.limited();
     }
 
     /** Some walk leads to {@code to} in the world with nothing built, or it is too far to say that none does. */
     private boolean asItIs(Cell to) {
+        if (!flood().limited()) return flood().cost(to) >= 0;
         Boolean known = walkedTo.get(to);
         if (known != null) return known;
         Set<Cell> seen = new HashSet<>();

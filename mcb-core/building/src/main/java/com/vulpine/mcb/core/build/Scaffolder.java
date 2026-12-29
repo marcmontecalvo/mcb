@@ -237,7 +237,7 @@ final class Scaffolder {
             if (cells.isEmpty()) continue;
             int score = score(node);
             boolean better = score > best.score() || score == best.score() && cells.size() < best.cells().size();
-            if (!better || crew.scaffolding.tried(pos, cells) || !ways.to(node, cells)) continue;
+            if (!better || tried(cells) || !ways.to(node, cells)) continue;
             best = new Choice(cells, score);
             if (score == SOUND && cells.size() == 1) break;
         }
@@ -281,12 +281,16 @@ final class Scaffolder {
         if (column.isEmpty() || column.stream().anyMatch(tower::contains)) return List.of();
         List<Cell> out = new ArrayList<>(column);
         out.addAll(tower);
-        return !crew.scaffolding.tried(pos, out) && ways.to(tower.getLast().offset(0, 1, 0), out) ? out : List.of();
+        return !tried(out) && ways.to(tower.getLast().offset(0, 1, 0), out) ? out : List.of();
+    }
+
+    private boolean tried(List<Cell> cells) {
+        return crew.scaffolding.tried(pos, cells) || crew.scaffolding.unstarted(pos, cells, crew.board.version());
     }
 
     /** None of the cells is set aside or already tried for this target: one nobody could put up or that failed is skipped. */
     private boolean open(List<Cell> cells) {
-        return !crew.scaffolding.tried(pos, cells) && cells.stream().noneMatch(c -> crew.deferrals.deferred(c, tick));
+        return !tried(cells) && cells.stream().noneMatch(c -> crew.deferrals.deferred(c, tick));
     }
 
     /**
