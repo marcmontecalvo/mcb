@@ -85,6 +85,12 @@ final class LiveSense implements BodySense, EntityView {
     }
 
     @Override
+    public FlightPlanner.Wings wings() {
+        var p = runtime.player();
+        return p == null ? FlightPlanner.Wings.NONE : LiveFlight.wings(p);
+    }
+
+    @Override
     public List<Entity> near(double x, double y, double z, double radius) {
         var self = runtime.player();
         if (self == null) return List.of();

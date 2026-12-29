@@ -33,6 +33,7 @@ CHECKS_WITH_FLAGS = {
     "companion-jobs",  # --only
     "companion-wading",
     "gather-job",  # --only, --start, --seed, --timeout
+    "flight",  # --only, --times
     "goto",  # --only (the battery's hill-* checks)
     "natural-ops",
     "record-move",  # --only, --start, --radius

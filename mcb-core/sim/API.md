@@ -90,7 +90,7 @@ lag. People teleport.
 
 ## Other units
 - Standing, passing and reach come only through `SimRules`; the sim does what reach says even where vanilla differs.
-- `sim.motor` repeats the rules of the mod's `StepMotor` (`LeapMotor` is the real one, with `HeldUse` for its hands). One shared copy in `route` is planned
+- `sim.motor` repeats the rules of the mod's `StepMotor` (`LeapMotor` and `GlideMotor` are the real ones, with `HeldUse` for their hands; `Columns` is the heightmap flights read). One shared copy in `route` is planned
   (`docs/ROADMAP.md`, "Navigation and movement"); until then a rule changed in one is changed in the other.
 
 Notes: a falling block stops at y=-64 in a world with nothing below; `SimWorld.rest(Function)` says what an unset cell is;

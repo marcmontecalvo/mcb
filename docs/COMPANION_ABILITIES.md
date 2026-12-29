@@ -39,7 +39,7 @@ Minecraft's own guides describe [survival, creative and combat](https://www.mine
 | Food, hunger and healing | Partial; `eat` op, gather executor can call it; no global auto-eat toggle found | Real use consumes food over ticks; hunger and inventory gate it. Prove continuous task survival, food acquisition, starvation and interruption. [Ops](BODY_ACTION_OPS.md), [gather unit](../mcb-core/gather/API.md). |
 | Damage, fire, lava, suffocation and fall safety | Partial; route hazard costs, drops by health | Avoidance is not immunity or full survival. Known liquid and falling-block restrictions were added after deaths; unknown terrain and other damage sources remain. [Roadmap](ROADMAP.md). |
 | Sleep, respawn, death recovery, status effects | Missing as end-to-end tasks; no switches found | Generic use is not proof of bed/sleep orchestration or inventory recovery. Add health/effect decisions and tests. |
-| Creative flight, elytra, rockets | Missing; no flight switch | Add separate game-mode and elytra controls, physics, safety, equipment and landing tests. |
+| Elytra, rockets | Any walk of 128 blocks or more, when faster ([NAVIGATION.md](NAVIGATION.md) "Flying") | Live 5/5 flights of 1,000 blocks (`check-flight.py`) |
 | Boats, minecarts, horses and other mounts | Missing as navigation tasks; no switch | Generic entity interaction does not establish mounting, steering, dismounting or transport routing. |
 
 ## Building and world interaction
@@ -110,7 +110,7 @@ Stable IDs identify individual tracking items; the category tables above retain 
 | MOV-14 | Minecart/rail transport | no | no | None found; requires track routing and mount control. |
 | MOV-15 | Mount and steer animal | no | no | None found; distinguish entity interaction from riding. |
 | MOV-16 | Creative flight | no | no | None found; requires explicit mode and flight controls. |
-| MOV-17 | Elytra glide, rockets, landing | no | no | None found; equipment and flight safety needed. |
+| MOV-17 | Elytra glide, rockets, landing | yes | yes | Live 5/5 flights of 1,000 blocks and a stop in mid-air (`check-flight.py`). |
 | MOV-18 | Follow named player | yes | limited | Java job kind `follow` ([API](../mcb-core/companion/API.md)); last-seen behavior, not full escort. |
 | MOV-19 | Observe and avoid dynamic threats | yes | limited | `mob_coefficient`, `mob_radius`, `hazard_penalty`, `flee`; failed night acceptance. |
 | INT-01 | Open wooden door while routing | yes | limited | `use_doors` is captured per route (**CAP-02**); live requalification remains. [BuildingMoves](../mcb-body/src/main/java/com/vulpine/mcb/body/BuildingMoves.java). |

@@ -92,16 +92,28 @@ final class DiveTask implements BodyEntity.Task {
     static void putOn(ServerPlayer player) {
         if (wornElytra(player) != null) return;
         var inv = player.getInventory();
+        int i = bestElytra(player);
+        if (i < 0) throw new BodyActions.Fail("no_elytra");
+        var on = player.getItemBySlot(EquipmentSlot.CHEST).copy();
+        var elytra = inv.getItem(i).copy();
+        player.setItemSlot(EquipmentSlot.CHEST, elytra);
+        inv.setItem(i, on);
+        player.containerMenu.broadcastChanges();
+    }
+
+    /** The slot of the carried elytra that lasts longest; -1 with none. */
+    static int bestElytra(ServerPlayer player) {
+        int best = -1;
         for (int i = 0; i < 36; i++) {
-            if (!BodyGear.id(inv.getItem(i)).equals(ELYTRA)) continue;
-            var on = player.getItemBySlot(EquipmentSlot.CHEST).copy();
-            var elytra = inv.getItem(i).copy();
-            player.setItemSlot(EquipmentSlot.CHEST, elytra);
-            inv.setItem(i, on);
-            player.containerMenu.broadcastChanges();
-            return;
+            var stack = player.getInventory().getItem(i);
+            if (BodyGear.id(stack).equals(ELYTRA) && (best < 0 || uses(stack) > uses(player.getInventory().getItem(best)))) best = i;
         }
-        throw new BodyActions.Fail("no_elytra");
+        return best;
+    }
+
+    /** Seconds of gliding an elytra has left: the last point of its durability does not fly. */
+    static int uses(ItemStack elytra) {
+        return elytra.isDamageableItem() ? elytra.getMaxDamage() - elytra.getDamageValue() - 1 : Integer.MAX_VALUE;
     }
 
     /** The elytra comes off for a chestplate if one is carried, else into the pack; a smash needs a body that is not gliding. */

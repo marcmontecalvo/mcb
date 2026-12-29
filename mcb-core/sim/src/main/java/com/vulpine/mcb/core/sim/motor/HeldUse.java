@@ -1,10 +1,12 @@
 package com.vulpine.mcb.core.sim.motor;
 
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.sim.physics.Gliding;
 import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.random.RandomGenerator;
 
 /** What a leap uses straight under the body: a wind charge thrown down, a bucket poured on the ground or filled from it. */
 public final class HeldUse {
@@ -12,7 +14,15 @@ public final class HeldUse {
     public static final int CHARGE_COOLDOWN = 10;
     private static final double REACH = 4.5, STEEP = 85;
 
+    /** What a new elytra lasts, a second of gliding each. */
+    public static final int ELYTRA_USES = 432;
+
     private HeldUse() { }
+
+    /** How long a plain rocket burns. */
+    public static int fuse(RandomGenerator random) {
+        return Gliding.rocketLifetime(1, random.nextInt(6), random.nextInt(7));
+    }
 
     /** Throws a charge along the look. */
     public static void charge(PlayerPhysics player, double pitch) {
