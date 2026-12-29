@@ -344,8 +344,16 @@ lock has power, and the lock of one that is on last. At the end they take out wh
   `Purposes`, a `Proof`, and a test with one that works and one that does not.
 - **Our own machines for this** (`scripts/draw-machines.py` draws them): `box_emptier`, `box_filler`, `brewer`, `cart_line` and `mob_grinder`, each tried whole and with a part missing.
 - **In survival** a bot tries a machine with what it carries, and says what it lacks: `scripts/check-circuits.py --prove --carry minecraft:cobblestone=16`. It has no eggs, so of a mob farm it waits for mobs that come.
-- **The giant base's packing room** (`base_carts`) has two box loaders that work, and two tracks that feed 44 furnaces each. As drawn no cart leaves on either: on one track a powered rail lies across it, on the other the
-  cart stands on a flat rail where the first has a slope. With those two rails put right both carts run.
+- **The giant base's packing room** (`base_carts`) has two box loaders that work, and two tracks that feed 44 furnaces each. In the original drawing no cart leaves on either. Pasted into a GameTest with two rails put right, both run.
+- **Two rails corrected in the base's drawing** (December 29), in `dome-base.build.json` and `dome-base-only.build.json`. The litematic is as it came, and a new conversion of it lacks the correction (`CORRECTED` in `tests/test_schematic.py` holds it):
+
+  | Cell | Original | Now |
+  |---|---|---|
+  | 97 4 94 | `powered_rail` across the track, `east_west` | `north_south` |
+  | 97 4 121 | `detector_rail`, flat, `north_south` | `ascending_north` |
+
+- **Bots still lay these tracks wrong.** The game gives a rail its slope from the rail above it, and here a chest stands there: both detector rails come out flat, whatever the drawing says. Rails side by side also bend towards each other as they
+  go down, and neither the builders nor `--check` compare a rail's shape. Seen live on both stops, built from the corrected drawing. A base that bots build needs that solved before its carts run.
 - **Not known yet:** farms that need animals or villagers in them (bees, wool, iron), what a mob spawner is for, and how many mobs come to a farm by themselves.
 
 ## Asking for one
