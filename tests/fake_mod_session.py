@@ -78,9 +78,11 @@ class FakeSession:
                 return {"ok": False, "error": f"No job {args['job_id']}"}
             result = {"job": copy.deepcopy(job)}
         elif intent == "status":
+            runs = [job for job in self.jobs.values() if job["state"] == "running"]
             result = {
                 "bot": self.name,
                 "health": 20.0,
+                "job": copy.deepcopy(runs[0]) if runs else None,
                 "explanation": "Idle at 0 64 0.",
             }
         elif intent == "stop":

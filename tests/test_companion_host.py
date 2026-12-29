@@ -323,6 +323,15 @@ def test_a_build_goes_on_later_when_everything_stops(make, mod):
     assert "stop" not in [asked[0] for asked in mod.asked]
 
 
+def test_a_host_that_was_restarted_knows_the_build_under_way(make, mod):
+    mod.deaf = True  # its events are older than the new host's bridge
+    mod.order("MCBot", "build", {"template": "hut"}, PLAYER)
+    host = make()
+    assert host.wait_ready(5) and wait_until(lambda: host.brief()["job"])
+    host.shutdown(timeout=5, keep_builds=True)
+    assert "stop" not in [asked[0] for asked in mod.asked]
+
+
 def test_any_other_job_ends_when_everything_stops(make, mod):
     assert _shut_down(make, mod, "follow", True, player="Steve") == "cancelled"
 

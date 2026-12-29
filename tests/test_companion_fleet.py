@@ -255,7 +255,7 @@ def test_a_call_without_a_bot_reaches_the_first_bot(fleet, sessions):
     fleet.add()
     job = job_of(fleet.call("goto", GOTO, OPERATOR))
     finished(fleet, "default", job["id"])
-    assert [a[0] for a in sessions["default"][0].asked] == ["goto"]
+    assert [j["intent"] for j in sessions["default"][0].jobs.values()] == ["goto"]
     assert sessions["mcbot2"][0].jobs == {}
 
 

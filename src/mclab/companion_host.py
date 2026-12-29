@@ -547,7 +547,15 @@ class Host:
         self._session_event("ready")
         for job_id in open_jobs:  # what became of them while nobody listened
             self._refresh(job_id)
+        self._take_up()
         return True
+
+    def _take_up(self) -> None:
+        """What the bot is at already, as when only this host was restarted."""
+        reply = self._order(self.name, "status", {}, OPERATOR)
+        job = reply["result"].get("job") if reply.get("ok") else None
+        if job is not None:
+            self._take(job)
 
     def _close_session(self) -> None:
         session, self._session = self._session, None
