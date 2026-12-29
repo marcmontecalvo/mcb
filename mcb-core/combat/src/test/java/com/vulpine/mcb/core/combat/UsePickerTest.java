@@ -231,6 +231,33 @@ class UsePickerTest {
         assertEquals(M + "golden_apple", use.item());
     }
 
+    private static List<Foe> crowd(double nearest) {
+        return java.util.stream.IntStream.range(0, UsePicker.CROWD).mapToObj(i -> foe("vindicator", nearest + i)).toList();
+    }
+
+    @Test
+    void aGoldenAppleIsEatenBeforeACrowdArrives() {
+        Held stack = new Held(2, M + "golden_apple", 16, null, List.of(), 4);
+        Use use = decide(body(20), List.of(BEEF, stack), crowd(12));
+        assertEquals(M + "golden_apple", use.item());
+        assertEquals("buff", use.reason());
+        assertNull(decide(body(20), List.of(BEEF, stack), crowd(5))); // on it already
+        assertNull(decide(body(20), List.of(BEEF, stack), List.of(foe("vindicator", 12)))); // one is no crowd
+        assertNull(decide(body(20), List.of(BEEF, GAPPLE), crowd(12))); // the last few are for healing
+        Self shielded = new Self(20, HERE, 20, 5, 4, 0, Map.of());
+        assertNull(decide(shielded, List.of(BEEF, stack), crowd(12))); // the last one still works
+    }
+
+    @Test
+    void withApplesToSpareItHealsSoonerInALull() {
+        Held stack = new Held(2, M + "golden_apple", 16, null, List.of(), 4);
+        Use use = decide(body(13), List.of(BEEF, stack), List.of(foe("vindicator", 12)));
+        assertEquals(M + "golden_apple", use.item());
+        assertNull(decide(body(13), List.of(BEEF, stack), List.of(foe("vindicator", 3))));
+        assertNull(decide(body(13), List.of(BEEF, GAPPLE), List.of(foe("vindicator", 12))));
+        assertNull(decide(body(16), List.of(BEEF, stack), List.of(foe("vindicator", 12))));
+    }
+
     @Test
     void aGoldenAppleIsNotEatenAgainWhileItsRegenerationRuns() {
         Self b = body(8, running("regeneration", 1, 60));

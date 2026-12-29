@@ -37,6 +37,8 @@ import java.util.function.Supplier;
  * <li><b>buff</b>: strength for a group or a brute coming, swiftness against archers, fire resistance against fire
  *     mobs: drunk while they are still {@link #DRINK_CLEAR} away, else splashed on itself while none is within its
  *     splash.
+ * <li><b>apple</b>: with golden apples to spare ({@link #APPLE_RESERVE}) and no foe within {@link #DRINK_CLEAR}, one is
+ *     eaten before a crowd arrives, or at {@link #TOP_UP_AT} in a lull.
  * <li><b>feed</b>: no foe around: eat the best plain food when hungry or hurt (a golden apple is kept for a fight).
  * </ol>
  * {@link #fightFloor} is the health a fight breaks off at so the bot can heal.
@@ -73,6 +75,12 @@ public final class UsePicker {
     public static final double DRINK_CLEAR = 7.0;
     /** No foe this near: out of the fight, food does the healing. */
     public static final double QUIET = 16.0;
+    /** Golden apples kept back for {@link #HEAL_AT}; those over it are eaten ahead of a crowd and in a lull. */
+    static final int APPLE_RESERVE = 2;
+    /** This many foes coming are a crowd, worth an apple's two hearts of absorption and its regeneration beforehand. */
+    static final int CROWD = 5;
+    /** With apples to spare one is eaten at this health while every foe is {@link #DRINK_CLEAR} off. */
+    static final int TOP_UP_AT = 14;
     /** Foes this near are coming: drink for them. */
     public static final double BUFF_RANGE = 16.0;
     /** A splash reaches an entity within 4 blocks of where it breaks. */
@@ -506,6 +514,16 @@ public final class UsePicker {
         return null;
     }
 
+    /** An apple from the stock over {@link #APPLE_RESERVE}, while no foe is near: before a crowd, or hurt in a lull. */
+    private static Use spareApple(Self body, List<Held> items, List<Foe> foes) {
+        if (foes.isEmpty() || foes.get(0).distance() < DRINK_CLEAR) return null;
+        if (items.stream().filter(h -> GOLDEN_APPLES.contains(h.item())).mapToInt(Held::count).sum() <= APPLE_RESERVE) return null;
+        boolean crowd = foes.stream().filter(f -> f.distance() <= QUIET + DRINK_CLEAR).count() >= CROWD;
+        if (!crowd && body.health() > TOP_UP_AT) return null;
+        Use apple = goldenApple(items, body);
+        return apple == null ? null : new Use(Kind.EAT, apple.item(), body.health() > TOP_UP_AT ? "buff" : "heal");
+    }
+
     private static Use buff(Self body, List<Held> items, List<Foe> foes) {
         List<Foe> coming = foes.stream().filter(f -> f.distance() <= BUFF_RANGE).toList();
         if (coming.isEmpty()) return null;
@@ -546,6 +564,7 @@ public final class UsePicker {
                 () -> body.food() <= SPRINT_FOOD && near >= CLOSE ? eat(items, "hungry") : null,
                 () -> throwAt(items, foes, marks, friends, body.at()),
                 () -> buff(body, items, foes),
+                () -> spareApple(body, items, foes),
                 () -> near > QUIET && body.food() < FULL_FOOD && (body.health() < 20 || body.food() < EAT_BELOW)
                         ? eat(items, "feed") : null);
     }
