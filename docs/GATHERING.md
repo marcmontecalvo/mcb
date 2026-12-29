@@ -23,6 +23,7 @@ changes. Drops, recipes and tool rules come from the knowledge pack
 | `explore_cap` | 64 | How far to explore (0 to 64) |
 | `vision_radius` | 32 | How far a body looks for blocks (1 to 64) |
 | `finish_deposits` | true | Mine out a vein once it is begun, even past the count |
+| `grab_ores` | true | Mine ore that is passed on the way, though nobody asked for it |
 | `deliver` | | A chest to bring the result to |
 | `protected_cells` | | Blocks that must not be touched |
 | `keep` | | Items that must not be spent |
@@ -42,6 +43,11 @@ new deposit is begun while the work in hand already covers what is missing.
 | Tree | One tree | One body, and it always comes down whole |
 | Bulk | Stone, its variants, deepslate, dirt, grass, sand, red sand, gravel, moss, clay and sugar cane | Any number of bodies. Stops at the count |
 
+Ground is not pitted: a block with an open side (a bank, a slope, the edge of what was dug) is worth 12 blocks more of a walk
+than one whose taking leaves a hole, and on flat ground a layer comes off the top. Dirt is taken from grass blocks as well.
+
+A field is cut plant by plant like bulk, but only what is ripe, and the body sows again what it cut.
+
 `"deposit": "vein"` or `"tree"` in the sources file sets the kind. Nether gold, nether quartz and
 ancient debris have no source entry yet.
 
@@ -54,6 +60,13 @@ Crafted wants are divided in whole crafts among the bodies that can make them, t
 a body already owns, is making, or holds the parts for stays its own. When a body runs out of work and
 another has crafts it has not begun, the rest is divided again. A body with nothing left to do while the
 others work says `share_done` once.
+
+## Food
+
+A hungry body with nothing to eat looks round. It takes the cheapest food in view: an animal, or a ripe field of wheat (for bread),
+carrots, potatoes, beetroots or melons. When it is too hurt to hunt it harvests. With neither in view it fetches food from a
+chest or a teammate, and then searches ring by ring for game. Fields are not searched for: they stand where somebody sowed
+them. Berries and hay bales are not used as food.
 
 ## Tools and drops
 
@@ -106,28 +119,34 @@ server it is an order to a companion ([COMPANION.md](COMPANION.md)).
 - Helping another body stays the pool's last piece of work, and `share_done` keeps its name.
 - Ore passed on the way is taken by default (below).
 
-## Decided, not built
+## Helping
 
-Both are in [#65](https://github.com/marcmontecalvo/mcb/issues/65).
+A body with nothing else to do is given help as its piece (`WorkPool.Kind.HELP`): half of the first thing another has
+still to gather for its crafts, brought by way of a chest. It is the last thing offered: at the start to a body with no
+share, later to one that comes free when no whole craft can be moved to it and at least 8 are still to be gathered. What
+the team wants raw is everybody's already and takes no help. `HelpDesk` keeps what of it lies in which chest.
 
-**Helping as a piece of the pool.** Help between bodies still runs beside the pool, in `HelpDesk`.
+## Ore on the way
 
-**Ore on the way, `grab_ores`.** A body that comes across ore it is not looking for mines it, as a
-person would. The option is on by default; speed tests that measure only the wanted work turn it off.
+A body that comes by ore it is not looking for mines it, as a player would (`OreSeen`, `GrabOre`). `grab_ores` is on by
+default; checks that measure only the wanted work turn it off.
 
-- **What counts:** any vein the body can mine with a tool it holds and that is not already wanted. Not
-  logs, bulk or animals.
-- **Where:** within 8 blocks sideways and 4 up or down of the body or of the stands on its current walk,
-  as seen by the scans it already makes. That is ore it passes, not ore it would travel for. The reach
-  is to be measured when this is built.
-- **When:** after the current break or at the end of the current walk. The body takes the whole vein,
-  then goes back to what it was doing. Another body joins only if the ore is wanted.
-- **Tools:** the lowest tool that will do. It is skipped when the uses left on that tool are needed for
-  the body's own work.
-- **Full pack:** blocks dug through that are neither wanted nor kit are thrown away first. Ore is never
-  thrown away for them.
-- **Counting:** what is grabbed does not count toward the order. It is kept, and delivered with the rest.
-  The event is `ore_grabbed {body, deposit, item, count}`.
+- **What counts:** a vein with an open face, which the body can mine with a tool it holds, that no want and no step of
+  its plan is after. Ore it went out for itself before is not taken this way later. Not logs, bulk or animals. Ore
+  closed in by rock is not known of: a player does not see it either.
+- **Where:** within 8 blocks sideways and 4 up or down of the body, looked at every 4 blocks it goes. A vein passed on a
+  long walk is gone back to from at most 16 blocks. Off for ore, it measures both from where it left its own work:
+  one vein does not lead it on to the next.
+- **When:** before the body walks off to its next blocks, once all in reach is broken and picked up, and between two
+  pieces of work. It takes the whole vein, then goes back; the deposit it works stays its own meanwhile. A vein is one
+  body's. A starving body leaves it, and so does one whose teammates have nothing left to do but wait for
+  the rest of the order.
+- **Tools:** the lowest tool that will do. The vein is left when that tool has not the uses for it beside what the plan
+  wears, or is one the plan spares.
+- **Full pack:** what was dug through and is neither wanted nor kit is thrown away first. Ore is never thrown away for
+  that, only for a want when nothing else is left to go.
+- **Counting:** it does not count toward the order. It is kept, and delivered with the rest. The event is
+  `job_ore_grabbed {body, deposit, item, count}`.
 
 ## Known limits
 

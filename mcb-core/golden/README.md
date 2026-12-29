@@ -147,7 +147,7 @@ Recorded by `gen_gather.py` (deleted, see the top); seed prefix
 
 | File | Cases | Python |
 |---|---|---|
-| `gather/plan.json` | `cases`: 174 (hand cases + seeded) with `targets, inventory, stations, known, prefer, food, starter, kit` in and `tasks, missing, cost, surplus` out; `schedules`: 24 `{groups, deps, order}` | `mclab.gather_plan.plan(...)`, `_schedule`; the counts, chances, margins and costs of the 20 cases with gravel, flint, leather or feathers were worked out again by the Java planner for the 26.4.1 pack, whose chances come from more rolls |
+| `gather/plan.json` | `cases`: 174 (hand cases + seeded) with `targets, inventory, stations, known, prefer, food, starter, kit` in and `tasks, missing, cost, surplus` out; `schedules`: 24 `{groups, deps, order}` | `mclab.gather_plan.plan(...)`, `_schedule`; the counts, chances, margins and costs of the 20 cases with gravel, flint, leather or feathers were worked out again by the Java planner for the 26.4.1 pack, whose chances come from more rolls. `bread` has a plan since December 29: wheat is a source once fields are known (#63); and dirt is taken from grass blocks as well (#65) |
 | `gather/helpers.json` | `margin` 36, `food_needed` 42, `pickaxe_for` 7, `harvest_rank` 1270 rows (+ `harvest_rank_unlisted`), `kit` 40, `pick_tool` 60, `hunt` 120 | `margin_for`, `food_needed`, `gather_options.harvest_rank / pick_tool`, `gather_kit.kit_targets`, `hunt_weapon` + `tactic` |
 | `gather/candidates.json` | `worlds`: 24 seeded 7x7x7 worlds (`sealed`, `floored`, `buried`, `by_yield`); `ranges`: 60 rows (`near`, `seen`) | `gather_plan._sealed`, `_floored`, `buried_tops`, `_by_yield`, `_near`, `_seen_near` |
 

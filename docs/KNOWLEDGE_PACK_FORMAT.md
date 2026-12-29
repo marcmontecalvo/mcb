@@ -131,7 +131,7 @@ of rolls has `"chance": p`. Only blocks with an item or a non-empty drop appear.
 
 ### `foods-26.4.1.json` (hand-written, `knowledge/sources/`)
 `{"schema": 1, "foods": {"minecraft:cooked_beef": {"nutrition": 8, "saturation": 12.8}, ...}}`,
-covering 16 vanilla foods. Read by the mod's `GamePack`; `mobs.json`
+covering 19 vanilla foods. Read by the mod's `GamePack`; `mobs.json`
 is read from the pack root when present.
 
 ### `sources.json` (hand-written for vanilla; not produced by the dump)
@@ -144,6 +144,15 @@ Mobs are listed here too, with `"where": "mob"`, e.g.
   "minecraft:iron_ore": {"where": "underground", "y": [-64, 72]},
   "minecraft:sand": {"where": "surface", "near": "water"}}}
 ```
+A crop names what the drop table cannot say, because the dump only breaks a block in its first state:
+```json
+"minecraft:wheat": {"where": "field", "biomes": "village", "ripe": {"age": "7"},
+   "gives": [{"item": "minecraft:wheat", "min": 1, "max": 1}], "seed": "minecraft:wheat_seeds"}
+```
+- `where: field`: somebody sowed it. The planner prices a field as far away until one is seen, and never takes it as a
+  stand-in for another block.
+- `ripe`: the state it must have to be harvested. `gives`: what it drops then. `seed`: the item sown again in its place.
+
 Blocks to look for in the world. The gathering planner treats any block listed
 here (or present in the bot's map memory) as gatherable.
 

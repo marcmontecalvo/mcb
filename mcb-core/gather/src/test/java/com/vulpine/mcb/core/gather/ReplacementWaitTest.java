@@ -107,6 +107,31 @@ class ReplacementWaitTest {
         assertTrue(wilds.held(DIAMOND) >= 6, wilds::report);
     }
 
+    /** Ingots in the pack are the new pickaxe: it is made at once, no lesser one is, and the job gets both its wants. */
+    @Test
+    void ingotsInThePackMakeTheReplacementWithNoLesserPickaxe() {
+        var wilds = new Wilds();
+        wilds.fill(4, Wilds.GROUND, 0, 7, Wilds.GROUND, 1, DIAMOND_ORE).fill(4, Wilds.GROUND, -4, 7, Wilds.GROUND, -3, "minecraft:stone");
+        var body = wilds.body("a", 0, 0, IRON_PICK, 1, TABLE, 1, LOG, 4, "minecraft:iron_ingot", 3);
+        wear(body, IRON_PICK, 250, 3);
+        only(wilds, Map.of(DIAMOND, 6, COBBLE, 5)).run(30_000).print("ingots in the pack").done();
+        assertTrue(wilds.held(DIAMOND) >= 6 && wilds.held(COBBLE) >= 5, wilds::report);
+        assertEquals(0, wilds.held(WOODEN_PICK) + wilds.held(STONE_PICK), wilds::report);
+        assertEquals(0, wilds.held("minecraft:iron_ingot"), wilds::report);
+    }
+
+    /** With the wants met there is no work left for a new pickaxe: the job is done, and the next one makes it if it needs it. */
+    @Test
+    void aPickaxeThatBreaksOnTheLastBlockIsNotMadeAgain() {
+        var wilds = stone();
+        var body = wilds.body("a", 0, 0, STONE_PICK, 1, TABLE, 1, LOG, 4);
+        wear(body, STONE_PICK, 131, 5);
+        only(wilds, Map.of(COBBLE, 5)).run(30_000).print("breaks on the last block").done();
+        assertEquals(5, wilds.held(COBBLE), wilds::report);
+        assertEquals(0, wilds.held(STONE_PICK), wilds::report);
+        assertEquals(List.of(), wilds.state().get("missing"), wilds::report);
+    }
+
     /** A body beside sixteen stone blocks laid on the surface. */
     private static Wilds stone() {
         var wilds = new Wilds();

@@ -50,6 +50,8 @@ vision_radius:  1..64 (default 32)          block search radius around the body
 finish_deposits: bool (default true)        a body that has begun a vein or tree mines it out after the team
                                             holds the count; false = everything stops at the count (a tree
                                             begun still comes down whole). Not a boolean = rejected
+grab_ores:      bool (default true)         ore passed on the way that nobody wants is mined, kept and delivered
+                                            too (job_ore_grabbed). Not a boolean = rejected
 deliver:        {container: [x,y,z]|null}   present = deposit the wanted items into that chest
                                             (null: nearest chest within 24 of home, else place one);
                                             a full or destroyed chest is given up for another
@@ -79,7 +81,7 @@ Events: `job_phase {phase}`, `job_step_done {step, body, kind}`, `job_missing {i
 `job_replacement_missing {body, tool, items}` (`items` {item: reason}; a worn tool's replacement is given up),
 `job_worker_stalled {body, reason}`, `job_wait {body, reason, end, cell}` (a declared wait started or changed; `cell` for `furnace_cooking`;
 `{body, reason: "share_done"}` without `end`, once for each idle stretch, when a body has nothing to take while another body holds a piece, holds off a deposit it would dig past the count because the deposits others sit on still give what the team is short of (state `share_done`, no ended wait), or is done with all it was given (and gave up on nothing) while the job goes on; a new piece or new work re-arms it),
-`job_piece {body, want, kind: deposit|bulk|find, count, deposit}` (a body is given a piece of a raw want: a deposit's side, blocks dug anywhere, or the search for more; told once while it is the same), `job_deposit_done {deposit}` (once: nothing is left of a deposit that was dug),
+`job_piece {body, want, kind: deposit|bulk|find|help, count, deposit}` (a body is given a piece of a raw want: a deposit's side, blocks dug anywhere, the search for more, or half of what another still gathers for its crafts; told once while it is the same), `job_deposit_done {deposit}` (once: nothing is left of a deposit that was dug),
 `job_chest_given_up {cell, reason}`, `job_deposit_found {deposit, kind: vein|tree, item, cells, open}` (once for each
 deposit a scan finds; `cells` is how many it held then), `job_deposit_seat {body, deposit, entry}` (a body sat down on
 a deposit; moving along it says nothing more).
@@ -150,7 +152,10 @@ a deposit; moving along it says nothing more).
   the ground the walk ends (`pickaxe_worn_out`, not a failure) and another is made from what is at hand.
 - A station's niche is dug by hand when no tool is held, and before the last uses of a tool that is awaiting its new copy.
 - Search: one record for the job (`Searched`) of where anybody looked: no body goes where another has been or is on its
-  way. A hungry body without food hunts what it sees and goes on working when there is nothing.
+  way. A hungry body without food hunts the animals and harvests the ripe fields it sees, the cheapest food first
+  (`GatherWorker.feed`), fetches food when it sees neither, then searches for game, and goes on working when there is nothing.
+- Fields (`"where": "field"`): only ripe plants are cut (`MineTargets.ripe`), and the body sows the cells it cut again
+  with the seed it holds (`Sow`, one try a cell) before the step ends.
 
 ## Which block
 

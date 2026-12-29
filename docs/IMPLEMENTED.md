@@ -200,7 +200,7 @@ before a live run.
 - Tools are fetched for breaks.
 - A builder restocks through a real gather errand, and towers come down on abandon.
 
-- Hunger (P1-5): a hungry builder or gatherer eats, fetches food from a crew chest or a teammate, else ends `no_food` on the 2nd miss. A gatherer with no animal in view and no food to fetch also searches ring by ring for game, then hunts (#63). An idle body standing on another's stand or route steps aside.
+- Hunger (P1-5): a hungry builder or gatherer eats, fetches food from a crew chest or a teammate, else ends `no_food` on the 2nd miss. A gatherer with no animal in view and no food to fetch also searches ring by ring for game, then hunts (#63). It harvests ripe fields in view as well, the cheapest food first, and sows them again (`HarvestTest`, Dec 29). An idle body standing on another's stand or route steps aside.
 - Food along (#23, Dec 6): a builder at the chests for materials also takes food up to 16, as a player would. Food never starts or lengthens a trip and never counts as a shortfall. The dead `SupplyLedger.topups` was removed (scaffolding top-ups live in `ScaffoldMoves`).
 
 - Goto a walking player (P1-9, #20, Dec 6): beside a seen player counts once they have stayed there a second (`GotoJob.SETTLE_TICKS`), so a player who sets off as the body gets there is walked after to where they stop. Places and a last-seen spot still count at once. Live: end gap 2.9, furthest 4.3 (run 20261206T130958925415Z). Since Dec 22 (#55) the second starts again whenever the player changes cell: one setting off slowly stayed within reach for the whole second, and the bot stopped 16.7 blocks short (run 20261222T213646700257Z). Live after the fix: end gap 2.9, furthest 4.3 (run 20261222T220528797395Z).
@@ -2079,6 +2079,25 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   brittle ice is slippery.
 - **Data pack** `26.4.1-100311144da6`. The dump rolls each loot table 200 times, 2000 when the rolls differ, from one seed. It took 20 equal
   rolls for proof before and so lost flint from gravel and saplings from leaves by chance.
+
+## Gathering: crops, worn tools, ore on the way, helping (December 29)
+
+- **Crops (#63).** A hungry body with no animal closer harvests a ripe field, sows it again and eats. Sweet berries, glow berries and hay
+  bales are not taken for food.
+- **Worn tools (#66).** What is at hand for a replacement is counted after the wants and the plan's other crafts, a replacement whose
+  material is held is made before the worn tool works on, a job does not end between the two, and the chat says what could not be replaced.
+- **Flat ground (#65).** Dirt and the like come from a bank or off the top in a layer, never as a pit, and grass counts as dirt.
+- **Ore on the way (#65).** Taken along by default (`grab_ores`), only where a face of it shows, and only near where the body left its work.
+- **Helping (#65).** A piece of the pool, given last, also to a body that comes free in the middle of a job.
+- **Tests.** `HarvestTest`, `ReplacementPlanTest`, `ReplacementWaitTest`, `WrapUpTest`, `SurfaceDigTest`, `GrabOreTest`, `HelpPieceTest`,
+  `DepositSeatsTest`; for the reports `WorkerStatsTest` (#90).
+- **Live**, on an own 26.4.1 server, `check-gather-job.py`: `ripe_field` (food 2 to 17, two crops cut and sown again), `worn_pickaxe`, `flat_dirt` (24, no
+  pit), `ore_on_the_way`, `vein_two` (24 ore, mined 12 and 12) and `vein_three` (8, 7 and 9;
+  the share is counted in blocks mined, since a drop goes to whoever stands nearest). The standard
+  cases passed too: stone and iron pickaxe, raw iron with one, two and three bots and out of sight, 64 logs, the chest, the full pack.
+- **Found live.** A body off for ore went on from vein to vein and stayed away from its iron for two minutes. One vein no longer leads to the
+  next. In another run two bots waited 100 s for the last iron while the third took copper and coal: that ore is now left while others wait.
+- **Not shown live.** Helping: the simulator has it, no live case does.
 
 ## A walled-in bot does not wait for one that left (December 29, #67)
 

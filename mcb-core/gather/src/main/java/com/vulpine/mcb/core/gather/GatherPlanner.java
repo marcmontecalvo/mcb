@@ -75,9 +75,16 @@ public final class GatherPlanner {
     private record Expanded(PlanExpansion expansion, List<GatherStep> steps) {}
 
     private final GamePack pack;
+    private final Set<String> game = new LinkedHashSet<>();
+    private final Set<String> fields = new LinkedHashSet<>();
 
     public GatherPlanner(GamePack pack) {
         this.pack = Objects.requireNonNull(pack);
+        var sources = new GatherSources(pack, Set.of());
+        for (String food : pack.items().foods()) {
+            sources.animals.getOrDefault(food, List.of()).forEach(animal -> game.add(animal.type()));
+        }
+        pack.sources().keySet().stream().filter(block -> GatherSources.field(pack, block)).forEach(fields::add);
     }
 
     public Plan plan(Map<String, Integer> wishes, Inventory inventory, Options options) {
@@ -234,10 +241,6 @@ public final class GatherPlanner {
         return lacking;
     }
 
-    static int foodNeeded(double estimatedTicks, double currentFood) {
-        return Math.max(0, (int) Math.ceil(estimatedTicks / 80 - Math.max(0, currentFood - 6) - CostModel.EPS));
-    }
-
     private Missing addFood(Map<String, Integer> wants, CostModel model) {
         var items = pack.items();
         if (items.foods().isEmpty()) return new Missing("food", "no food table");
@@ -249,6 +252,12 @@ public final class GatherPlanner {
         wants.merge(food, model.inventory.count(food) + Math.ceilDiv(points, items.nutrition(food)), Integer::sum);
         return null;
     }
+
+    /** The animals that give food, whether raw or for the furnace. */
+    Set<String> game() { return game; }
+
+    /** The ripe crops that give food, as they are or for a craft: what is sown and cut, and melons. */
+    Set<String> fields() { return fields; }
 
     /** What there is to eat, what feeds at the least cost first. */
     List<String> foods(Inventory held, Options options) { return foods(new CostModel(pack, held, options)).toList(); }

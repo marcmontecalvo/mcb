@@ -32,6 +32,9 @@ FAST_EXCLUDE = (
     "gather-job-raw_iron_two",
     "gather-job-raw_iron_three",
     "gather-job-oak_log_two",
+    "gather-job-worn_pickaxe",
+    "gather-job-vein_two",
+    "gather-job-vein_three",
 )
 SLOW_FRACTION = 0.75  # a check this close to its timeout is kept even when it passed
 

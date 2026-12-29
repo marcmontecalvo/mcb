@@ -45,6 +45,8 @@ final class ActingBody implements Body {
     final List<String> log = new ArrayList<>();
     /** The tool each break was asked with, in order; null where the body was left to pick. */
     final List<String> brokeWith = new ArrayList<>();
+    /** What it was told to use on a block, one per use. */
+    final List<String> usedWith = new ArrayList<>();
     /** Every fight it was ordered to. */
     final List<FightOrder> fights = new ArrayList<>();
     final Set<Cell> unreachable = new HashSet<>();
@@ -235,6 +237,7 @@ final class ActingBody implements Body {
 
     @Override
     public Action useBlock(Cell c, String item) {
+        usedWith.add(item);
         return start("use " + c.text(), after(1, () ->
             rig.world.set(c, rig.world.state(c).replace("minecraft:", "minecraft:stripped_"))));
     }
