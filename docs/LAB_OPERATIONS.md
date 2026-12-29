@@ -126,6 +126,7 @@ small-house and the gather-job-* cases.
 
 The reference large build is `tests/fixtures/schematics/house-large.build.json`, key
 `build:house-large@-24,64,56#31415926` (`--start -24 64 56 --seed 31415926 --supply`).
+`--scaffolding 0` gives a run no scaffolding at all, only a stack of dirt in the first chest: `two-pillars` is the build to check pillars with.
 
 ## Qualifier ladder
 

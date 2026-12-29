@@ -51,6 +51,8 @@ OFFSETS = [(-2 - x, 0, -z) for z in range(4) for x in range(2)]
 BIN_TOOLS = [{"item": "minecraft:scaffolding", "count": 64}] * 2 + [
     {"item": "minecraft:shulker_box", "count": 2}
 ]
+# without any scaffolding: what to pillar up on instead
+BIN_DIRT = [{"item": "minecraft:dirt", "count": 64}]
 CARRIED_FOOD = {"item": "minecraft:cooked_beef", "count": 16}
 # how far the lab kit's clear reaches from the start (LabKit.MAX_RADIUS, MAX_HEIGHT)
 KIT_CLEAR_RADIUS, KIT_CLEAR_HEIGHT = 24, 16
@@ -139,9 +141,9 @@ def kit_stock(bridge, args, build, knowledge, *, clear: list[int] | None = None)
     else:
         stock = materials_of(build, knowledge)
     tools = tool_stacks()
-    if args.scaffolding is not None:
+    if args.scaffolding:
         tools.append({"item": "minecraft:scaffolding", "count": args.scaffolding})
-    special = BIN_TOOLS if args.scaffolding is None else []
+    special = {None: BIN_TOOLS, 0: BIN_DIRT}.get(args.scaffolding, [])
     bins = supply_bins(stock, knowledge, reserved=4 if special else 0)
     chests, place = [], []
     for i, items in enumerate(bins):
@@ -586,7 +588,11 @@ def main() -> int:
         action="store_true",
         help="every body builds in creative mode (flies, free blocks, instant breaks)",
     )
-    parser.add_argument("--scaffolding", type=int)
+    parser.add_argument(
+        "--scaffolding",
+        type=int,
+        help="scaffolding each body starts with, instead of the stacks in the first chest; 0: none at all, but a stack of dirt there",
+    )
     parser.add_argument(
         "--show-markers",
         action=argparse.BooleanOptionalAction,

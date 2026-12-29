@@ -287,6 +287,30 @@ def test_an_empty_run_starts_with_nothing_but_the_builders_kit_chest(
     assert chests == [[START[0] - 2, START[1], START[2]]]
 
 
+def test_a_run_without_scaffolding_finds_dirt_to_climb_on(program, monkeypatch):
+    """--scaffolding 0: none in hand and none in the chests, a stack of dirt instead."""
+    import argparse
+    import json
+
+    from mclab.knowledge import load_vanilla_pack
+
+    bridge = _kit_program(program, monkeypatch)
+    args = argparse.Namespace(
+        empty=False, supply=False, creative=False, scaffolding=0, start=START
+    )
+    pillars = ROOT / "tests/fixtures/schematics/two-pillars.build.json"
+    build = json.loads(pillars.read_text(encoding="utf-8"))
+    program["kit_stock"](bridge, args, build, load_vanilla_pack())
+
+    (fields,) = bridge.kits
+    given = fields["inventory"] + [
+        stack for chest in fields["place"] for stack in chest["contents"]
+    ]
+    items = {stack["item"]: stack["count"] for stack in given}
+    assert "minecraft:scaffolding" not in items
+    assert items["minecraft:dirt"] == 64
+
+
 def test_a_creative_run_lays_no_chests(program, monkeypatch):
     """A creative body needs no stock, and a mansion's would not fit the chests."""
     import argparse

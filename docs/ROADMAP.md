@@ -22,7 +22,6 @@ Issues live at `https://github.com/marcmontecalvo/mcb/issues/<number>`.
 |---|---|
 | Large-house speed: three bodies take about 44% of the one-body time (613 s against 1,402 s, best 584 s), and the goal is a third. Most of it is walking between stands. Ideas: compound drop pickups, fewer replans at water edges, direct hand-off between bodies and fuller chest visits. Runs vary widely, so it takes several samples | [#58](https://github.com/marcmontecalvo/mcb/issues/58) |
 | Several bodies and a person on one build: scripted-human and disturbance runs, claims and progress told in chat, four bodies and a person, build orders called out in chat | [#78](https://github.com/marcmontecalvo/mcb/issues/78) |
-| Dirt and cobble pillar towers have no building-level tests | [#96](https://github.com/marcmontecalvo/mcb/issues/96) |
 | A base chest cluster with capacity, and a table of resource sightings | [#80](https://github.com/marcmontecalvo/mcb/issues/80) |
 
 **Next body-agenda slices** ([design](design/BODY_AGENDA_2026-12-18.md)): meals, pickups, and the

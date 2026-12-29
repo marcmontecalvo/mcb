@@ -2086,3 +2086,14 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   cannot break those blocks. It used to wait until the whole job had nothing to do.
 - **A second try.** A fall or a walk out that failed is tried once more before the job ends for it, as a break-out was already.
 - **Where.** `BreakOuts.handOver`, `ShutIn.retry`, `BuildJob.retryWaysOut`. **Tests.** `BreakOutTest` (five new). Parity rows 227 and 228.
+
+## Towers of dirt or cobble where there is no scaffolding (December 29, #96)
+
+- **What it does.** A bot with no scaffolding to be had pillars up on spare dirt, cobble or netherrack, works from the top and digs itself
+  down again. How: [SCAFFOLDING.md](SCAFFOLDING.md). A cell above the navigator's own footholds ended the job for want of scaffolding.
+- **Why it holds now.** An earlier try placed the pillar like scaffolding, from beside it, and had no way to take it down. Here the bot
+  that went up takes it down from under itself, so the clean-up only sees what the ground reaches.
+- **Also fixed.** Cobble was put beside a floating block by a crew without a pickaxe, which then stood before it until the stall rule ended the job.
+- **Where.** `Pillars`, `Scaffolder.solid`, `ScaffoldPlans.Plan.solid`, `Stock.takenBack`. **Tests.** `PillarTowerTest`,
+  `SiteJobTest.aHighFloatingLeafIsClearedFromADirtPillarWhereThereIsNoScaffolding`. Parity row 229.
+- **Live.** `two-pillars` with two bots and `--scaffolding 0`: 24 of 24, in 69 s, nothing left standing (`20261229T154125012053Z`).

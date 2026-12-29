@@ -58,7 +58,10 @@ or a planner walk out that failed. When the breaker leaves the job with a block 
 and can take the rest out goes on with the same break-out; when none can, each looks for a way of its own. Events:
 `job_break_out` {body, cells}, `job_shut_in` {body, cell, why} when nothing may be broken. A walk to a stand the body
 is walled off from blames nothing.
-Scaffolding that would do but is not to be had is in `shortfall` and told as `job_shortfall`. The footholds a walk puts
+With no scaffolding to be had, a body that can do the task goes up on a pillar of spare foothold blocks (`Pillars`; a plan whose
+item is not scaffolding, `Plan.solid`): one walk of its owner puts it up, and shut in on top of it with nothing left to do the
+body digs out the block under its feet before any other way out. `Stock.takenBack` keeps blocks no tool brings back out of temporary use.
+Scaffolding that would do but is not to be had, with nothing to pillar on, is in `shortfall` and told as `job_shortfall`. The footholds a walk puts
 up belong to the job like its own scaffolds. A body that already carries things for later loads no more of them.
 After details, `CleanupTasks` (roots, top
 first) takes down every scaffold, shared by all bodies; indoor strays go before details. A worker the
