@@ -81,7 +81,8 @@ class HardCellsTest {
         Map<Cell, String> cells = hoppers();
         BuildJob job = new BuildRig(w, new com.vulpine.mcb.core.sim.Simulation(w).hub()).job(BuildRig.template(cells), BuildOptions.defaults());
         Crew crew = job.crew();
-        w.listen(crew.board);
+        List<Runnable> seen = new java.util.ArrayList<>(); // on a server the board hears of a change a tick later
+        w.listen((c, was, now) -> seen.add(() -> crew.board.onChange(c, was, now)));
         crew.add(BuildJobTest.body("b1", new Cell(-4, 65, 0), "minecraft:dirt", 1));
         List<Cell> two = cells.entrySet().stream().filter(e -> e.getValue().contains("hopper")).map(Map.Entry::getKey).toList();
         crew.scaffolding.add(new ScaffoldPlans.Plan("b1", two.get(0), List.of(two.get(1)), ScaffoldPlans.Kind.PROP, "minecraft:dirt"));
@@ -89,6 +90,8 @@ class HardCellsTest {
         w.set(two.get(1), "minecraft:dirt");
         w.set(two.get(0), cells.get(two.get(0)));
         crew.scaffolding.add(new ScaffoldPlans.Plan("b1", new Cell(9, 65, 9), List.of(new Cell(9, 65, 8)), ScaffoldPlans.Kind.PROP, "minecraft:dirt"));
+        crew.scaffolding.tasks(crew, 1);
+        seen.forEach(Runnable::run);
         assertTrue(crew.scaffolding.tasks(crew, 2).stream().anyMatch(t -> t.kind() == BuildTask.Kind.BREAK && t.cell().equals(two.get(1))));
     }
 
