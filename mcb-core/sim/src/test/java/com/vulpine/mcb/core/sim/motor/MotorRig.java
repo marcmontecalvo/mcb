@@ -84,6 +84,7 @@ final class MotorRig implements MotorBody, NavTerrain {
     void tick() {
         held = motors.tick(false);
         pitch = Math.clamp(pitch + motors.tilt(), -90, 90);
+        player.pitch(pitch);
         player.fallBody(fall);
         player.tick(held);
     }
@@ -166,6 +167,27 @@ final class MotorRig implements MotorBody, NavTerrain {
         uses++;
         return true;
     }
+
+    @Override
+    public boolean wear() {
+        player.gliding().equipElytra(carries("minecraft:elytra"));
+        return player.gliding().elytra();
+    }
+
+    @Override public void shed() { player.gliding().equipElytra(false); }
+
+    @Override public int rockets() { return items.getOrDefault("minecraft:firework_rocket", 0); }
+
+    @Override
+    public boolean light() {
+        if (rockets() == 0 || !player.gliding().rocket(27)) return false;
+        items.merge("minecraft:firework_rocket", -1, Integer::sum);
+        return true;
+    }
+
+    private final Columns columns = new Columns(this);
+
+    @Override public int top(int x, int z) { return columns.top(x, z); }
 
     @Override
     public void toggle(Cell door) {

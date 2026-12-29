@@ -25,10 +25,10 @@ import java.util.TreeSet;
  * change it, the Navigator settles it.
  */
 final class Walk {
-    enum Phase { START, PLAN, FOLLOW, REFLEX, HEAL, BREATHE, FIGHT }
+    enum Phase { START, PLAN, FOLLOW, REFLEX, HEAL, BREATHE, FIGHT, FLY }
 
-    /** What the motor was last given: nothing, a window of the route, a centring, a step, a leap or a retreat. */
-    enum Kind { NONE, ROUTE, CENTRE, STEP, LEAP, RETREAT }
+    /** What the motor was last given: nothing, a window of the route, a centring, a step, a leap, a retreat or a flight. */
+    enum Kind { NONE, ROUTE, CENTRE, STEP, LEAP, RETREAT, FLIGHT }
 
     final GoToAction action;
     /** Another place once the walk was redirected. */
@@ -167,6 +167,13 @@ final class Walk {
     int airNeeded;
     long breatheEmitAt;
     int breatheSubmergedTicks;
+
+    // Flying: how far the goal was and where it was when the flight set out, and the flights that got nowhere.
+    double flownFrom;
+    Cell flownTo;
+    int flightsFailed;
+    /** Why a body with wings walked last; named once. */
+    String grounded = "";
 
     // Fighting back: the body's fight in progress, and how many fights in a row ran out of time.
     Action fight;

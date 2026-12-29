@@ -44,14 +44,16 @@ final class Following {
     private final Env env;
     private final Breathing breathing;
     private final Prefetching prefetching;
+    private final Flying flying;
     /** The step order the motor is working on and how many blocks it had edited when last read. */
     private String stepOrder = "";
     private int stepEdits;
 
-    Following(Env env, Breathing breathing, Prefetching prefetching) {
+    Following(Env env, Breathing breathing, Prefetching prefetching, Flying flying) {
         this.env = env;
         this.breathing = breathing;
         this.prefetching = prefetching;
+        this.flying = flying;
     }
 
     void tick(Walk w, Frame f) {
@@ -80,6 +82,8 @@ final class Following {
 
     private void next(Walk w, Frame f) {
         if (toolsChanged(w, f)) return;
+        // Out from under the trees or the rock by now, perhaps.
+        if (w.index > 0 && flying.begin(w, f)) return;
         if (refillBeforeDive(w, f, w.index)) return;
         switch (w.feed.next(w.index)) {
             case RouteFeed.Walk walk -> {

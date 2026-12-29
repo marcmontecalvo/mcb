@@ -100,6 +100,16 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
   at once, along the look. `committed()`: the body has left the ground, or its water is still out; `stop` then ends the order, and `driving()` stays
   true until it has landed. Status: `leap_id`, `kind`, `state`, `reason`, `phase`, `detail` (`committed`).
 
+## FlightPlanner, GlideMotor
+- `FlightPlanner.choose(x, y, z, goal, Wings(uses, rockets), Skyline) -> Choice(rockets, ticks, why)`: whether a body standing there flies to a far
+  place; `fly()` when `why` is empty, else near, no_elytra, elytra_worn_out, few_rockets, dearer or no_sky.
+- `Skyline.top(x, z)`: the y over the highest block or fluid of a column, `UNKNOWN` where nothing is loaded.
+- `GlideMotor(id, goal, rockets)`, `tick(Body, Skyline, Reader, Hands) -> Input(turn, tilt, jump)`: takes off, climbs over what is in the way, glides and
+  lands on ground near the goal. `Hands` puts the elytra on and off and lights a rocket. `stop` ends the order at once; `driving()` stays true until the
+  body is down, and `committed()` says so. Status: `flight_id`, `state`, `reason`, `phase`, `rockets`, `ticks`, `landing`, `detail`.
+- `Glide` is the game's gliding step, which the simulator's `Gliding` runs too; `GlidePath` rolls it over a `Skyline`; `Descent` chooses the way down;
+  `LandingSites` says where a body may come down (dry whole blocks under open sky, nothing that hurts, nothing unknown).
+
 ## FightSwim
 - `static boolean floats(RouteGeometry, RouteMotor.Pose)`: in water over its head, where a fighting body holds jump.
 - `static RouteMotor.Point next(RouteGeometry, Pose, int dx, int dz)`: the stance one cell on for a floating body (open

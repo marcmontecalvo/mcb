@@ -1,8 +1,10 @@
 package com.vulpine.mcb.core.sim.motor;
 
+import com.vulpine.mcb.body.GlideMotor;
 import com.vulpine.mcb.body.LeapMotor;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.body.RouteMotor;
+import com.vulpine.mcb.core.nav.FlightOrder;
 import com.vulpine.mcb.core.nav.LeapOrder;
 import com.vulpine.mcb.core.nav.MotorPort;
 import com.vulpine.mcb.core.nav.MotorStatus;
@@ -20,8 +22,8 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * nav's {@link MotorPort} over a simulated player: the real {@link RouteMotor} for walking, and the real {@link LeapMotor},
- * and a driver with the mod's StepMotor rules for terrain edits. One order runs at a time. Ticked
+ * nav's {@link MotorPort} over a simulated player: the real {@link RouteMotor} for walking, the real {@link LeapMotor} and
+ * {@link GlideMotor}, and a driver with the mod's StepMotor rules for terrain edits. One order runs at a time. Ticked
  * after the navigator and before the player's physics, as in the mod.
  */
 public final class SimMotors implements MotorPort {
@@ -36,7 +38,9 @@ public final class SimMotors implements MotorPort {
     private List<Cell> cells = List.of();
     private StepDriver step;
     private LeapMotor leap;
-    private double leapTilt;
+    private GlideMotor flight;
+    /** What a leap or a flight tilts the view by this tick. */
+    private double airTilt;
     private Set<Cell> shut = Set.of();
 
     /** keepShut: the running walk's doors to leave shut, read when an order starts. */
@@ -89,11 +93,19 @@ public final class SimMotors implements MotorPort {
         return "";
     }
 
-    /** The new order replaces the running one. */
+    @Override
+    public String startFlight(FlightOrder order) {
+        begin(MotorStatus.Kind.FLIGHT, order.id());
+        flight = new GlideMotor(order.id(), point(order.target()), order.rockets());
+        return "";
+    }
+
+    /** The new order replaces the running one; a leap or a flight too far gone to break off comes down first. */
     private void begin(MotorStatus.Kind started, String orderId) {
         route = null;
         step = null;
         if (leap != null && !leap.committed()) leap = null;
+        if (flight != null && flight.active()) flight.stop("replaced");
         kind = started;
         id = orderId;
         shut = keepShut.get();
@@ -112,6 +124,7 @@ public final class SimMotors implements MotorPort {
         }
         if (step != null && step.active()) step.stop(reason);
         if (leap != null && leap.driving()) leap.stop(reason);
+        if (flight != null && flight.active()) flight.stop(reason);
     }
 
     @Override
@@ -125,8 +138,8 @@ public final class SimMotors implements MotorPort {
             }
             case STEP -> new MotorStatus(kind, id, step.active() ? MotorStatus.State.FOLLOWING : step.ready() ? MotorStatus.State.EDITS_READY
                 : MotorStatus.State.NEEDS_REPLAN, step.failure(), 0, step.placed(), step.broken());
-            case LEAP -> {
-                var raw = leap.status();
+            case LEAP, FLIGHT -> {
+                var raw = kind == MotorStatus.Kind.LEAP ? leap.status() : flight.status();
                 yield new MotorStatus(kind, id, state(String.valueOf(raw.get("state"))), String.valueOf(raw.get("reason")), 0, List.of(), List.of(),
                     String.valueOf(raw.get("detail")));
             }
@@ -143,7 +156,8 @@ public final class SimMotors implements MotorPort {
 
     /** An order is under way, or a leap too far gone to break off is coming down. */
     public boolean active() {
-        return (route != null && route.active()) || (step != null && step.active()) || (leap != null && leap.driving());
+        return (route != null && route.active()) || (step != null && step.active()) || (leap != null && leap.driving())
+            || (flight != null && flight.driving());
     }
 
     /** What the body holds this tick; handsBusy: it is mining or using something and must not be pulled off it. */
@@ -154,6 +168,7 @@ public final class SimMotors implements MotorPort {
         if (route != null) doors.switchNear(cells.subList(Math.min((Integer) route.status().get("next_index"), cells.size()), cells.size()), shut);
         // Powder snow is a floor under leather boots, as the plan saw it.
         RouteGeometry.Reader facts = com.vulpine.mcb.body.PowderSnowFloor.of(NavFacts.reader(terrain, shut), body.condition().frost().leatherBoots(), body.condition().frost().inPowderSnow());
+        if (flying()) return fly(facts);
         if (leap != null && leap.driving()) return leap(facts);
         if (step != null) return step.tick(facts);
         RouteMotor.Input in = route.tick(pose(), new RouteGeometry(facts), body.condition().fall());
@@ -162,7 +177,7 @@ public final class SimMotors implements MotorPort {
 
     /** Degrees the view tilts this tick: a step aims at its work, everything else levels it. */
     public double tilt() {
-        return step != null && step.active() ? step.tilt() : leap != null && leap.driving() ? leapTilt : RouteMotor.levelPitch(body.pitch());
+        return step != null && step.active() ? step.tilt() : flying() || leap != null && leap.driving() ? airTilt : RouteMotor.levelPitch(body.pitch());
     }
 
     /** With nothing running, a body whose head is under water (or left afloat by its route) swims up. */
@@ -188,8 +203,21 @@ public final class SimMotors implements MotorPort {
         var c = body.condition();
         LeapMotor.Input in = leap.tick(new LeapMotor.Body(p.x(), p.y(), p.z(), p.vx(), p.vy(), p.vz(), p.yaw(), body.pitch(), p.onGround(),
             p.inWater(), c.food(), c.fall()), facts, body);
-        leapTilt = in.tilt();
+        airTilt = in.tilt();
         return leap.driving() ? new Controls(in.forward(), in.turn(), in.jump(), in.sprint(), false) : Controls.STOP;
+    }
+
+    /** A leap or a flight has the body in the air. */
+    public boolean aloft() { return leap != null && leap.committed() || flight != null && flight.committed(); }
+
+    private boolean flying() { return flight != null && flight.driving(); }
+
+    private Controls fly(RouteGeometry.Reader facts) {
+        PlayerPhysics p = body.physics();
+        GlideMotor.Input in = flight.tick(new GlideMotor.Body(p.x(), p.y(), p.z(), p.vx(), p.vy(), p.vz(), p.yaw(), body.pitch(), p.onGround(),
+            p.inWater(), p.gliding().flying()), terrain, facts, body);
+        airTilt = in.tilt();
+        return Controls.STOP.withTurn(in.turn()).withJump(in.jump());
     }
 
     private static RouteMotor.Point point(Spot s) { return new RouteMotor.Point(s.x(), s.y(), s.z()); }

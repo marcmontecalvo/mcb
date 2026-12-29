@@ -26,6 +26,7 @@ public final class Navigator implements WorldChanges {
     private final Healing healing;
     private final Breathing breathing;
     private final Following following;
+    private final Flying flying;
     private final Prefetching prefetching;
     private final Reflex reflex;
     private Walk walk;
@@ -46,9 +47,10 @@ public final class Navigator implements WorldChanges {
         this.env = new Env(bodyId, Objects.requireNonNull(ports, "ports"), stances, sight);
         this.healing = new Healing(env);
         this.breathing = new Breathing(env);
-        this.planning = new Planning(env, healing, breathing);
+        this.flying = new Flying(env);
+        this.planning = new Planning(env, healing, breathing, flying);
         this.prefetching = new Prefetching(env, planning);
-        this.following = new Following(env, breathing, prefetching);
+        this.following = new Following(env, breathing, prefetching, flying);
         this.reflex = new Reflex(env);
     }
 
@@ -153,8 +155,8 @@ public final class Navigator implements WorldChanges {
         // Editing or gap-jumping in place, and waiting for a plan, are not "stuck". Waiting for a landing is:
         // a body that never comes down is a real stall.
         w.clock.pauseStuck((w.phase == Walk.Phase.PLAN && !w.airborne) || w.kind == Walk.Kind.STEP || w.kind == Walk.Kind.LEAP);
-        // Waiting for health, refilling/surfacing for breath, and fighting off attacks are nobody's stall.
-        if (w.phase == Walk.Phase.HEAL || w.phase == Walk.Phase.BREATHE || w.phase == Walk.Phase.FIGHT) w.clock.hold(f.tick);
+        // Waiting for health, refilling/surfacing for breath, and fighting off attacks are nobody's stall, and a flight has a clock of its own.
+        if (w.phase == Walk.Phase.HEAL || w.phase == Walk.Phase.BREATHE || w.phase == Walk.Phase.FIGHT || w.phase == Walk.Phase.FLY) w.clock.hold(f.tick);
         Cell focus = w.ends.focus();
         String why = w.clock.update(f.tick, f.pose, focus, focus == null ? 0 : f.pose.distanceTo(focus));
         if (!why.isEmpty()) {
@@ -171,6 +173,7 @@ public final class Navigator implements WorldChanges {
                 case HEAL -> healing.tick(w, f);
                 case BREATHE -> breathing.tick(w, f);
                 case FIGHT -> reflex.fightTick(w, f);
+                case FLY -> flying.tick(w, f);
                 case START -> throw new IllegalStateException("walk not started");
             }
             if (!w.again) return;

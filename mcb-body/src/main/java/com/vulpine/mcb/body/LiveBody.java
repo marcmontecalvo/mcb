@@ -78,6 +78,9 @@ final class LiveBody implements Body {
     }
 
     @Override
+    public boolean aloft() { return runtime.aloft(); }
+
+    @Override
     public boolean winged() {
         var p = runtime.player();
         return p != null && (DiveTask.wornElytra(p) != null || BodyEntity.carried(p, DiveTask.ELYTRA) != null);

@@ -116,6 +116,33 @@ class BodyAgendaTest {
     }
 
     @Test
+    void aNowStopPostedInMidAirStartsOnLanding() {
+        Action walk = body.goTo(Goal.near(new Cell(900, 64, 9), 1));
+        body.aloft(true);
+        StopTicket defend = post("defend", "z", Urgency.NOW, new Script(5));
+        tick(40);
+        assertEquals(StopTicket.State.PENDING, defend.state());
+        assertEquals(Action.Status.RUNNING, walk.status());
+        body.aloft(false);
+        tick(1);
+        assertEquals(StopTicket.State.RUNNING, defend.state());
+    }
+
+    @Test
+    void aNowStopInMidAirLeavesTheLowerOneThatFliesTheBody() {
+        StopTicket eat = post("eat", "a", Urgency.AT_BREAK, new Script(90));
+        agenda.atBreak(Pause.IDLE, 1);
+        tick(1);
+        body.aloft(true);
+        StopTicket defend = post("defend", "z", Urgency.NOW, new Script(5));
+        tick(3);
+        assertEquals(List.of(StopTicket.State.RUNNING, StopTicket.State.PENDING), List.of(eat.state(), defend.state()));
+        body.aloft(false);
+        tick(1);
+        assertEquals(StopTicket.State.RUNNING, defend.state());
+    }
+
+    @Test
     void aNowStopPreemptsALowerOneThatRuns() {
         Script slow = new Script(50);
         Script fast = new Script(2);

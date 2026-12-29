@@ -30,6 +30,8 @@ final class ScriptedMotor implements MotorPort {
 
     @Override public String startLeap(LeapOrder order) { return take(order); }
 
+    @Override public String startFlight(FlightOrder order) { return take(order); }
+
     @Override public String strike(String uuid) {
         strikes.add(uuid);
         return strikeResult;

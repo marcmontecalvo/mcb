@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.sim.physics.PhysicsWorld;
+import com.vulpine.mcb.core.sim.motor.Columns;
 import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Players;
@@ -255,7 +256,34 @@ public final class Simulation {
 
     private static double squared(double d) { return d * d; }
 
-    private record Terrain(SimWorld world, BlockShapes shapes, BlockTable blocks) implements NavTerrain {}
+    private static final class Terrain implements NavTerrain {
+        private final SimWorld world;
+        private final BlockShapes shapes;
+        private final BlockTable blocks;
+        private Columns columns;
+
+        Terrain(SimWorld world, BlockShapes shapes, BlockTable blocks) {
+            this.world = world;
+            this.shapes = shapes;
+            this.blocks = blocks;
+        }
+
+        @Override public SimWorld world() { return world; }
+        @Override public BlockShapes shapes() { return shapes; }
+        @Override public BlockTable blocks() { return blocks; }
+
+        /** Read from the first body with wings on, which most worlds never have. */
+        @Override
+        public int top(int x, int z) { return columns().top(x, z); }
+
+        @Override
+        public boolean fluid(int x, int z) { return columns().fluid(x, z); }
+
+        private Columns columns() {
+            if (columns == null) world.listen(columns = new Columns(this));
+            return columns;
+        }
+    }
 
     Metrics metrics() { return metrics; }
 

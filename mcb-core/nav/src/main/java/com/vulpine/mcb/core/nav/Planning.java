@@ -31,11 +31,13 @@ final class Planning {
     private final Env env;
     private final Healing healing;
     private final Breathing breathing;
+    private final Flying flying;
 
-    Planning(Env env, Healing healing, Breathing breathing) {
+    Planning(Env env, Healing healing, Breathing breathing, Flying flying) {
         this.env = env;
         this.healing = healing;
         this.breathing = breathing;
+        this.flying = flying;
     }
 
     void tick(Walk w, Frame f) {
@@ -90,7 +92,7 @@ final class Planning {
         }
     }
 
-    /** False when the walk ended instead (the body is already where it wanted to be, or has nowhere to stand). */
+    /** False when the walk ended instead (the body is already where it wanted to be, or has nowhere to stand) or takes to the air. */
     private boolean begin(Walk w, Frame f) {
         w.dropPrefetch("replanned"); // a search from where the body is supersedes one from where it was headed
         if (env.settled(w.goal, f)) {
@@ -106,6 +108,7 @@ final class Planning {
             noStand(w, f);
             return false;
         }
+        if (flying.begin(w, f)) return false;
         if (w.inStages && !w.unstaged && steep(w, f) && stage(w, f)) return true;
         PlanRequests.PlanInput in = fromHere(w, f);
         take(w, in, PlanRequests.build(in));

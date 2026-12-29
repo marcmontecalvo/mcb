@@ -16,4 +16,7 @@ public final class ItemIds {
     public static String namespaced(String id) {
         return id.indexOf(':') < 0 ? "minecraft:" + id : id;
     }
+    public static final String ELYTRA = "minecraft:elytra";
+    /** A firework rocket. */
+    public static final String ROCKET = "minecraft:firework_rocket";
 }

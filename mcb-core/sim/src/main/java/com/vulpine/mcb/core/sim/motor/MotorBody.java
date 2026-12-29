@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.sim.motor;
 
+import com.vulpine.mcb.body.GlideMotor;
 import com.vulpine.mcb.body.LeapMotor;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.nav.Condition;
@@ -7,7 +8,7 @@ import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
 import com.vulpine.mcb.core.world.Cell;
 
 /** The body a set of motors drives: what they read of it, and what they make its hands do. */
-public interface MotorBody extends LeapMotor.Hands {
+public interface MotorBody extends LeapMotor.Hands, GlideMotor.Hands {
     PlayerPhysics physics();
 
     /** Degrees, positive looking down. */
