@@ -58,13 +58,24 @@ public final class GlideMotor {
     /** The climb that carries a rocket farthest, and the flattest to leave the ground on. */
     private static final int STEEP = 4, LAUNCH_FLATTEST = 2;
     /** Blocks a body surely glides for each block of height, with some left to steer by. */
-    private static final double REACH = 7;
+    private static final double REACH = 7, SKIM = 2;
+    private static final int LAST_LOOK = 20;
+    /** From how far a body at the height of the landing can still float to it: its speed throws it up some twenty blocks first. */
+    private static final double FLOATS = 80;
     /** How far round the goal the body looks for a landing. */
     private static final int LANDING_RADIUS = 24, LANDING_WIDE = 64;
     /** A way down is taken once it ends this near the landing, and given up when it is off by more than this for a while. */
     private static final double TAKE = 2.6, LOST = 9;
-    private static final int LOST_TICKS = 8, MISSES = 2, LOOK_EVERY = 10;
-    private static final double ALIGNED = 1, STILL = .03, MAX_TURN = 60, HOLD_TURN = 8;
+    private static final int LOST_TICKS = 8, MISSES = 2, LOOK_EVERY = 10, SEARCH_EVERY = 3;
+    /** A drop off an edge that is worth opening the wings again for. */
+    private static final double DROP = 3;
+    /** A flight that comes to rest farther from its landing than this has not arrived. */
+    private static final double ARRIVED = 6;
+    private static final double ALIGNED = 1, STILL = .03, MAX_TURN = 60;
+    /** The turn a body circles with: its motion follows the look by a tenth a tick, so this is a circle of some 25 blocks. */
+    private static final double HOLD_TURN = 45;
+    /** How a body that is too high goes round its landing: a little outward, nose down while there is this much height. */
+    private static final double ROUND = 105, DIVE = 35, ROUND_LOW = 20;
 
     private final String id;
     private final double gx, gy, gz;
@@ -72,7 +83,7 @@ public final class GlideMotor {
     private String state = "following", reason = "", why = "";
     private int ticks, since, lit, burn, held, lost, misses;
     private boolean worn, over, away, pressed;
-    private double launchYaw, launchPitch = Double.NaN, expectX = Double.NaN, expectY, expectZ;
+    private double launchYaw, launchPitch = Double.NaN, expectX = Double.NaN, expectY, expectZ, fromX, fromZ;
     private LandingSites.Site site;
     private Descent descent;
 
@@ -115,7 +126,11 @@ public final class GlideMotor {
         since++;
         if (phase == Phase.READY) return ready(b, sky, hands);
         if (phase == Phase.RISE) return rise(b, hands);
-        if (phase == Phase.DOWN) return down(b, hands);
+        if (phase == Phase.DOWN) {
+            // Slid off an edge: the wings are still on, so it flies on from there.
+            if (!b.grounded() && !b.inWater() && b.y() - sky.top((int) Math.floor(b.x()), (int) Math.floor(b.z())) > DROP) go(Phase.CRUISE);
+            else return down(b, hands);
+        }
         if (b.grounded() || b.inWater()) {
             go(Phase.DOWN);
             return down(b, hands);
@@ -148,6 +163,8 @@ public final class GlideMotor {
 
     /** The way up: as straight at the goal and as low as leaves the ground clear. False when there is none. */
     private boolean launch(Body b, Skyline sky) {
+        fromX = b.x();
+        fromZ = b.z();
         var from = new Glide(b.x(), b.y() + 1.1, b.z(), 0, 0, 0);
         double toGoal = Glide.yaw(gx - b.x(), gz - b.z());
         for (double turn : LAUNCH_TURNS) {
@@ -200,27 +217,38 @@ public final class GlideMotor {
 
     private double[] cruise(Glide g, LandingSites sites, Skyline sky, Hands hands) {
         boolean cut = !active() || !why.isEmpty();
-        if (cut && site == null && burn == 0) site = Descent.anywhere(g, sites, sky);
+        if (cut && burn == 0 && (site == null || since % LOOK_EVERY == 0)) site = Descent.anywhere(g, sites, sky);
         if (!cut && (site == null || since % LOOK_EVERY == 0)) choose(g, sites, sky);
-        double tx = site == null ? gx : site.x() + .5, tz = site == null ? gz : site.z() + .5;
+        // Given up with nothing to land on in sight: back the way it came, where it knows there is ground.
+        boolean back = cut && site == null && hands.rockets() > 0;
+        double tx = back ? fromX : site == null ? gx : site.x() + .5, tz = back ? fromZ : site == null ? gz : site.z() + .5;
         double far = Math.hypot(tx - g.x, tz - g.z), yaw = Glide.yaw(tx - g.x, tz - g.z);
         if (site != null) {
             double high = g.y - site.y();
-            if (burn == 0 && far < 14 * high + 30) {
-                var way = Descent.to(g, site, sky);
-                if (way != null && way.off() < TAKE) {
-                    go(Phase.APPROACH);
-                    away = false;
-                    descent = way;
-                    return new double[] {way.yaw(), way.pitch()};
-                }
+            if (burn == 0 && since % SEARCH_EVERY == 0 && far < 14 * high + 30) {
+                double[] look = descend(Descent.to(g, site, sky));
+                if (look == null && far < 2.5 * high + 15) look = descend(Descent.afloat(g, site, sky));
+                if (look != null) return look;
             }
-            // Over the landing and too high for any way down: out again, far enough for one.
+            // Over the landing and too high for any way down: round it and lower, until there is one.
             if (far < high * 1.2 + 10) away = true;
-            else if (far > high * 4 + 50) away = false;
-            if (away) yaw += 180;
+            else if (far > high * 3 + 40) away = false;
+            if (away) {
+                yaw += ROUND;
+                var dive = GlidePath.roll(g, yaw, (f, t) -> DIVE, burn, AHEAD, sky);
+                if (burn == 0 && high > ROUND_LOW && dive.end() == GlidePath.End.ALOFT && dive.margin() > ROUND_LOW) return new double[] {yaw, DIVE};
+            }
         }
         return keepUp(g, yaw, far, sky, hands);
+    }
+
+    /** Sets out on the way down when it ends on the landing; the look for it, or null. */
+    private double[] descend(Descent way) {
+        if (way == null || way.off() >= TAKE) return null;
+        go(Phase.APPROACH);
+        away = false;
+        descent = way;
+        return new double[] {way.yaw(), way.pitch()};
     }
 
     /** The landing nearest the goal, once the ground there is known. */
@@ -244,6 +272,9 @@ public final class GlideMotor {
         }
         boolean low = on.end() == GlidePath.End.DOWN || on.end() == GlidePath.End.WALL || on.margin() < CLEAR;
         if (burn == 0 && low && !reaches(g, far, on)) {
+            // Rather than another rocket this near the landing: its speed throws the body up, and it floats down from there.
+            double[] look = site == null || far > 2.5 * (g.y - site.y()) + FLOATS ? null : descend(Descent.afloat(g, site, sky));
+            if (look != null) return look;
             if (hands.rockets() > 0 && hands.light()) burning();
             else if (hands.rockets() == 0) land("flight_out_of_rockets");
         }
@@ -252,10 +283,10 @@ public final class GlideMotor {
         return new double[] {yaw, Double.isNaN(up) ? CLIMBS[CLIMBS.length - 1] : up};
     }
 
-    /** The ground that comes near is the landing's own: the way down to it is looked for next. */
+    /** The body can glide to the landing from here: the way down is looked for a while yet before a rocket takes it up again. */
     private boolean reaches(Glide g, double far, GlidePath.Outcome on) {
         if (site == null || far > REACH * (g.y - site.y())) return false;
-        return on.end() == GlidePath.End.ALOFT || on.end() == GlidePath.End.DOWN && Math.abs(on.ground() - site.y()) <= 2;
+        return on.end() == GlidePath.End.ALOFT && on.margin() > SKIM || on.ticks() > LAST_LOOK;
     }
 
     /**
@@ -323,11 +354,13 @@ public final class GlideMotor {
     }
 
     private Input down(Body b, Hands hands) {
-        boolean still = b.inWater() || b.grounded() && Math.hypot(b.vx(), b.vz()) < STILL * 2;
+        // The tick a body touches down in leaves it hanging for one more.
+        boolean still = b.inWater() || since > 2 && b.grounded() && Math.hypot(b.vx(), b.vz()) < STILL * 2;
         if (!still && since < STILL_BY) return Input.STOP;
         if (!why.isEmpty()) return fail(why, hands);
         off(hands);
-        if (active()) state = "done";
+        if (active() && Math.hypot(b.x() - site.x() - .5, b.z() - site.z() - .5) > ARRIVED) stop("flight_landed_short");
+        else if (active()) state = "done";
         return Input.STOP;
     }
 

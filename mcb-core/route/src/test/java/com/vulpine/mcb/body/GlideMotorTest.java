@@ -21,7 +21,7 @@ class GlideMotorTest {
     interface Ground { int top(int x, int z); }
 
     /** One flier over made-up ground that is stone up to its surface, or water where {@link #sea} says so. */
-    private static final boolean TRACE = Boolean.valueOf("true");
+    private static final boolean TRACE = Boolean.getBoolean("glide.trace");
 
     static final class Rig implements GlideMotor.Hands {
         final Ground ground;
@@ -118,10 +118,154 @@ class GlideMotorTest {
     void aFlightLandsWithinTwoBlocksWhicheverWayAndHoweverFarItGoes() {
         for (int[] to : new int[][] {{150, 0}, {-200, 40}, {30, 260}, {0, -500}, {500, 0}, {353, 353}, {-700, 700}, {1000, 0}}) {
             Rig rig = new Rig(FLAT).to(to[0], to[1]).run(4000);
-            System.out.printf("flight %d,%d: off %.2f %s%n", to[0], to[1], rig.off(to[0], to[1]), rig.told());
             rig.lands();
             assertEquals("done", rig.motor.status().get("state"), rig.told());
             assertTrue(rig.off(to[0], to[1]) <= 2, rig.told());
         }
+    }
+
+    @Test
+    void aMountainInTheWayIsFlownOver() {
+        for (int high : new int[] {30, 60, 110}) {
+            Ground mountain = (x, z) -> 64 + (int) Math.max(0, high - Math.abs(x - 250) * .9);
+            Rig rig = new Rig(mountain).to(500, 0).run(4000);
+            rig.lands();
+            assertEquals("done", rig.motor.status().get("state"), rig.told());
+            assertTrue(rig.off(500, 0) <= 2, rig.told());
+        }
+    }
+
+    @Test
+    void aCliffRisingOutOfTheGroundIsFlownOver() {
+        Ground cliff = (x, z) -> x > 200 && x < 320 ? 124 : 64;
+        Rig rig = new Rig(cliff).to(450, 0).run(4000);
+        rig.lands();
+        assertEquals("done", rig.motor.status().get("state"), rig.told());
+        assertTrue(rig.off(450, 0) <= 2, rig.told());
+    }
+
+    @Test
+    void roughCountryIsFlownOverAndLandedOnWithoutAScratch() {
+        for (int seed = 0; seed < 12; seed++) {
+            double a = seed * .7, b = seed * 1.3;
+            Ground hills = (x, z) -> 80 + (int) Math.round(14 * Math.sin(x / 31.0 + a) * Math.cos(z / 27.0 + b) + 6 * Math.sin(x / 11.0 + b) + 18 * Math.sin((x + z) / 90.0 + a));
+            Rig rig = new Rig(hills).to(600, -350).run(5000);
+            rig.lands();
+            assertEquals("done", rig.motor.status().get("state"), rig.told());
+            assertTrue(rig.lit <= 7, rig.told());
+            String at = (String) rig.motor.status().get("landing");
+            String[] site = at.split(",");
+            assertTrue(rig.off(Integer.parseInt(site[0]), Integer.parseInt(site[2])) <= 2.5, rig.told());
+            assertTrue(rig.off(600, -350) <= 27, rig.told());
+        }
+    }
+
+    @Test
+    void aStopInMidAirAnswersAtOnceAndLandsFirst() {
+        for (int at : new int[] {8, 20, 40, 90, 150, 300, 335}) {
+            Rig rig = new Rig(FLAT).to(500, 0).run(at);
+            assertFalse(rig.player.onGround(), rig.told());
+            rig.motor.stop("job_cancelled");
+            assertFalse(rig.motor.active());
+            assertEquals("job_cancelled", rig.motor.status().get("reason"));
+            assertEquals(GlideMotor.COMMITTED, rig.motor.status().get("detail"));
+            assertTrue(rig.motor.driving());
+            rig.run(1500);
+            rig.lands();
+            assertEquals("", rig.motor.status().get("detail"), rig.told());
+            assertEquals("job_cancelled", rig.motor.status().get("reason"));
+        }
+    }
+
+    @Test
+    void aStopBeforeTheJumpTakesTheWingsOffAndStays() {
+        Rig rig = new Rig(FLAT).to(500, 0).run(2);
+        rig.motor.stop("job_cancelled");
+        rig.run(20);
+        rig.lands();
+        assertEquals(0, rig.lit);
+        assertTrue(Math.hypot(rig.player.x() - .5, rig.player.z() - .5) < .1, rig.told());
+    }
+
+    @Test
+    void withTheRocketsSpentItComesDownOnTheWayAndSaysSo() {
+        Rig rig = new Rig(FLAT).to(1500, 0);
+        rig.rockets = 1;
+        rig.run(4000).lands();
+        assertEquals("needs_replan", rig.motor.status().get("state"));
+        assertEquals("flight_out_of_rockets", rig.motor.status().get("reason"));
+        assertTrue(rig.player.x() > 200, rig.told());
+    }
+
+    @Test
+    void overTheSeaItComesDownInTheWaterWhenThereIsNothingElse() {
+        Rig rig = new Rig((x, z) -> x < 20 || x > 2000 ? 64 : 63);
+        rig.sea = 63;
+        rig.rockets = 1;
+        rig.to(2100, 0).run(4000);
+        assertTrue(rig.player.inWater(), rig.told());
+        assertEquals(0, rig.player.hurt());
+        assertEquals("flight_out_of_rockets", rig.motor.status().get("reason"));
+    }
+
+    @Test
+    void aGoalInTheSeaIsLandedByOnTheNearestShore() {
+        Rig rig = new Rig((x, z) -> x < 480 ? 64 : 63);
+        rig.sea = 63;
+        rig.to(495, 0).run(4000).lands();
+        assertEquals("done", rig.motor.status().get("state"), rig.told());
+        assertTrue(rig.player.x() < 480 && rig.player.x() > 474, rig.told());
+    }
+
+    @Test
+    void withNoLandingNearTheGoalItSaysSoAndComesDownWhereItCan() {
+        Rig rig = new Rig((x, z) -> x < 300 ? 64 : 64 + (Math.floorMod(x, 2) + Math.floorMod(z, 2)) * 2).to(500, 0).run(5000);
+        assertFalse(rig.motor.driving());
+        assertEquals("no_landing", rig.motor.status().get("reason"), rig.told());
+    }
+
+    @Test
+    void groundThatNeverLoadsIsNotFlownInto() {
+        Rig rig = new Rig((x, z) -> x > 300 ? Skyline.UNKNOWN : 64);
+        rig.motor = new GlideMotor("f", new RouteMotor.Point(600, 64, 0));
+        rig.run(5000);
+        rig.lands();
+        assertEquals("flight_unloaded", rig.motor.status().get("reason"), rig.told());
+        assertTrue(rig.player.x() < 300, rig.told());
+    }
+
+    @Test
+    void itDoesNotSetOutWithoutWingsRocketsSkyOrGround() {
+        Rig bare = new Rig(FLAT).to(500, 0);
+        bare.wings = false;
+        bare.run(100);
+        assertEquals("flight_no_elytra", bare.motor.status().get("reason"));
+
+        Rig empty = new Rig(FLAT).to(500, 0);
+        empty.rockets = 0;
+        empty.run(100);
+        assertEquals("flight_no_rocket", empty.motor.status().get("reason"));
+
+        Rig shut = new Rig((x, z) -> Math.abs(x) + Math.abs(z) > 0 ? 200 : 64).to(500, 0);
+        shut.run(100);
+        assertEquals("flight_no_sky", shut.motor.status().get("reason"));
+        for (Rig rig : List.of(bare, empty, shut)) {
+            assertFalse(rig.motor.driving());
+            assertEquals(0, rig.lit);
+            assertTrue(rig.player.onGround());
+        }
+
+        var motor = new GlideMotor("f", new RouteMotor.Point(500, 64, 0));
+        motor.tick(new GlideMotor.Body(.5, 90, .5, 0, -.5, 0, 0, 0, false, false, false), bare::top, bare::cell, bare);
+        assertEquals("flight_ground", motor.status().get("reason"));
+    }
+
+    @Test
+    void aFlightThatIsNotDownInTimeLandsWhereItIsAndSaysSo() {
+        Rig rig = new Rig(FLAT).to(200_000, 0);
+        rig.rockets = 200;
+        rig.run(GlideMotor.LAND_TICKS + 1500);
+        rig.lands();
+        assertEquals("no_landing", rig.motor.status().get("reason"), rig.told());
     }
 }
