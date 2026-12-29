@@ -33,7 +33,7 @@ public final class MotorOrdersTest {
     public static void main(String[] args) {
         routes();
         steps();
-        gaps();
+        leaps();
         statuses();
         System.out.println("MotorOrders: " + checks + " checks passed");
     }
@@ -76,12 +76,12 @@ public final class MotorOrdersTest {
         check(MotorOrders.step(scaffold).getAsJsonObject("plan").getAsJsonArray("scaffold").size() == 1, "scaffold cells go along");
     }
 
-    private static void gaps() {
-        var json = MotorOrders.gap(new LeapOrder("nav:gap:1", Leap.GAP, new Spot(0, 64, 0), new Spot(3, 64, 0), MOVE));
-        check(json.getAsJsonObject("movement_policy").get("max_gap").getAsInt() == 2, "max gap");
-        check(new GapMotor(json).active(), "GapMotor takes a two-wide gap with sprint");
+    private static void leaps() {
+        check(MotorOrders.leap(new LeapOrder("nav:leap:1", Leap.GAP, new Spot(0, 64, 0), new Spot(3, 64, 0), MOVE)).active(), "a two-wide gap with sprint");
+        check(MotorOrders.leap(new LeapOrder("nav:leap:2", Leap.WIND, new Spot(0, 64, 0), new Spot(1, 70, 0), MOVE)).active(), "a launch onto a ledge");
+        check(MotorOrders.leap(new LeapOrder("nav:leap:3", Leap.CLUTCH, new Spot(0, 84, 0), new Spot(0, 64, -1), MOVE)).active(), "a landing on water");
         var walking = new MovePolicy(true, false, true, 3, 1, true, true);
-        refused(() -> new GapMotor(MotorOrders.gap(new LeapOrder("g", Leap.GAP, new Spot(0, 64, 0), new Spot(3, 64, 0), walking))), "leap_permission");
+        refused(() -> MotorOrders.leap(new LeapOrder("g", Leap.GAP, new Spot(0, 64, 0), new Spot(3, 64, 0), walking)), "leap_permission");
     }
 
     private static void statuses() {
@@ -102,8 +102,8 @@ public final class MotorOrdersTest {
                 "placed_positions", List.of(Map.of("position", List.of(2, 64, 0), "item", "minecraft:cobblestone"))));
         check(step.state() == MotorStatus.State.EDITS_READY && step.broken().equals(List.of(new Cell(1, 64, 0)))
                 && step.placed().equals(List.of(new Cell(2, 64, 0))), "a step's edits are cells");
-        var gap = MotorOrders.status(MotorStatus.Kind.LEAP, Map.of("leap_id", "g", "state", "done", "reason", "", "phase", "landed", "width", 1));
-        check(gap.id().equals("g") && gap.state() == MotorStatus.State.DONE, "a gap");
+        var gap = MotorOrders.status(MotorStatus.Kind.LEAP, Map.of("leap_id", "g", "state", "done", "reason", "", "phase", "flight", "detail", "committed"));
+        check(gap.id().equals("g") && gap.state() == MotorStatus.State.DONE && gap.detail().equals(LeapMotor.COMMITTED), "a leap");
         check(MotorOrders.status(MotorStatus.Kind.NONE, Map.of()) == MotorStatus.IDLE, "no motor is idle");
     }
 }

@@ -10,13 +10,13 @@ import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import org.junit.jupiter.api.Test;
 
-/** A body walks a one-wide strip of powder snow in leather boots, and the planner refuses it without them. */
+/** A body walks a one-wide strip of powder snow, too long to jump, in leather boots, and the planner refuses it without them. */
 class PowderSnowWalkTest {
     private static Simulation strip() {
         var world = new SimWorld().fill(new Box(new Cell(-1, 0, -1), new Cell(12, 0, 1)), "minecraft:stone")
             .fill(new Box(new Cell(-1, 1, -1), new Cell(12, 3, -1)), "minecraft:stone")
             .fill(new Box(new Cell(-1, 1, 1), new Cell(12, 3, 1)), "minecraft:stone")
-            .fill(new Box(new Cell(4, 0, 0), new Cell(6, 0, 0)), "minecraft:powder_snow");
+            .fill(new Box(new Cell(4, 0, 0), new Cell(7, 0, 0)), "minecraft:powder_snow");
         return new Simulation(world);
     }
 

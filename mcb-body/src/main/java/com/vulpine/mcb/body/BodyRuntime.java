@@ -511,15 +511,15 @@ public final class BodyRuntime implements AutoCloseable {
     }
 
     private void tickLeap() {
-        if (leapMotor == null || !leapMotor.active()) return;
+        if (leapMotor == null || !leapMotor.driving()) return;
         if (body == null || !readyState.equals("ready") || body.player() == null || !body.player().isAlive()) {
             cancelRoute("body_not_ready"); if(body!=null) body.release(); return;
         }
         var previous=leapMotor.status();
         try {
             openDoors(body.player());
-            var controls=leapMotor.tick(body.player(),server.getTickCount(),motorReader(body.player()));
-            if(leapMotor.active()) { body.controls(controls); expiryTick=server.getTickCount()+2; }
+            var controls=LiveHands.leap(leapMotor,body.player(),server.getTickCount(),motorReader(body.player()));
+            if(leapMotor.driving()) { body.controls(controls); expiryTick=server.getTickCount()+2; }
             else { body.release(); expiryTick=-1; }
             if(!previous.get("state").equals(leapMotor.status().get("state"))
                     || !previous.get("phase").equals(leapMotor.status().get("phase")))
@@ -546,7 +546,7 @@ public final class BodyRuntime implements AutoCloseable {
                 && RouteMotor.mayTread(readyState, body.player().isInWater())
                 && scheduled.isEmpty() && (ours || expiryTick < 0)
                 && (recorder == null || !recorder.playing())
-                && (stepMotor == null || !stepMotor.active()) && (leapMotor == null || !leapMotor.active())) {
+                && (stepMotor == null || !stepMotor.active()) && (leapMotor == null || !leapMotor.driving())) {
             var p = body.player();
             boolean busy = breakTask != null || actionTask != null;
             RouteGeometry geometry = p.isUnderWater() || !busy ? new RouteGeometry(localReader(p)) : null;
@@ -591,7 +591,7 @@ public final class BodyRuntime implements AutoCloseable {
                 && scheduled.isEmpty() && (ours || expiryTick < 0)
                 && breakTask == null && actionTask == null
                 && (recorder == null || !recorder.playing())
-                && (stepMotor == null || !stepMotor.active()) && (leapMotor == null || !leapMotor.active())) {
+                && (stepMotor == null || !stepMotor.active()) && (leapMotor == null || !leapMotor.driving())) {
             var p = body.player();
             var feet = p.blockPosition();
             var decision = EntombedLogic.decide((x, y, z) -> entombedKind(p, x, y, z),
@@ -632,7 +632,7 @@ public final class BodyRuntime implements AutoCloseable {
                 && scheduled.isEmpty() && (ours || expiryTick < 0)
                 && breakTask == null && (actionTask == null || actionTask instanceof ConsumeTask)
                 && (recorder == null || !recorder.playing())
-                && (stepMotor == null || !stepMotor.active()) && (leapMotor == null || !leapMotor.active())) {
+                && (stepMotor == null || !stepMotor.active()) && (leapMotor == null || !leapMotor.driving())) {
             var p = body.player();
             var clouds = CloudLogic.leaving(p.getX(), p.getY(), p.getZ(), BodyClouds.harmful(p), ours);
             boolean jump = false, sprint = true;
