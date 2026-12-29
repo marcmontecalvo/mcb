@@ -24,7 +24,8 @@ Cases (default policy):
 - crossing: two bodies swap ends of a lane, both walking at once;
 - hill_walk (1-high steps up a 3-high hill, walking is the cheapest way), hill_cut (a sheer 3-high mesa,
   a pickaxe held), hill_place (a sheer 2-high mesa, cobblestone held; blocks spent == blocks placed),
-  hill_water (an island in a 3-wide pool: swim), hill_ladder (up a 5-high tower by its ladder) and
+  hill_water (an island in a 3-wide pool: swim, all its air back after it), hill_water_deep (a
+  dive to the bottom of that pool, 3 deep, and out), hill_ladder (up a 5-high tower by its ladder) and
   hill_ladder_down (back down, drops decided by health);
 - roof_descent: a ledge 5 above a lower roof, which is 4 above the ground; goal on the ground.
 Restricted cases (the restriction is what they check):
@@ -62,6 +63,7 @@ from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
 
 CASE_TIMEOUT_S = 60
+REFILL_TICKS = 80  # 300 air at 4 a tick
 UNREACHABLE_WALL_S = 15
 UNREACHABLE_TICKS = 300
 DESPAWN_S = 10  # the despawned event comes within a few server ticks
@@ -86,7 +88,7 @@ CASES = (
     "flat_20", "near_wide", "near_blocked", "steps", "reach_break", "reach_close", "reach_place", "gap_2", "gap_2_no_edits", "pillar_or_bridge",
     "door", "iron_door_button", "iron_door_lever", "iron_door_plate", "iron_door_far_side",
     "hatch_top", "hatch_lid", "hatch_iron", "sealed_protected", "crossing", "hill_walk", "hill_cut", "hill_cut_protected", "hill_place",
-    "hill_place_reserved", "hill_water", "hill_ladder", "roof_descent", "roof_hurt_wait",
+    "hill_place_reserved", "hill_water", "hill_water_deep", "hill_ladder", "roof_descent", "roof_hurt_wait",
 )  # fmt: skip
 REFUSED = (
     "unreachable",
@@ -679,12 +681,44 @@ def main(argv=None) -> int:
             # one block is all the climb needs; the other 15 are reserved
             hill_place("hill_place_reserved", reserve={COBBLE: 15}, most_spent=1)
 
+            def breathing(goal_offset):
+                """At the goal unhurt, and with all its air back within the time the game takes to refill it."""
+                reached = at_goal(goal_offset, edits=False)
+
+                def verify(outcome):
+                    if problem := reached(outcome):
+                        return problem
+                    if outcome.get("damage"):
+                        return f"hurt on the way: {outcome['damage']}"
+
+                    def air():
+                        body = first.state()["body"]
+                        return body["air"], body["max_air"]
+
+                    for _ in range(REFILL_TICKS // 5):
+                        now, full = air()
+                        if now >= full:
+                            return None
+                        first.ticks(5)
+                    now, full = air()
+                    return f"air {now} of {full} after {REFILL_TICKS} ticks"
+
+                return verify
+
             # a 3x3 island at x 10..12 in a pool 3 wide and 2 deep: too far to jump, nothing to place: swim
             case(
                 "hill_water",
                 moat(11, 1, 3, 2, WATER),
                 stand((11, 0, 0)),
-                verify=at_goal((11, 0, 0), edits=False),
+                verify=breathing((11, 0, 0)),
+            )
+            # the same pool 3 deep: a dive to its bottom, then the walk out from there
+            case(
+                "hill_water_deep",
+                moat(11, 1, 3, 3, WATER),
+                stand((11, 0, 0)),
+                prepare=lambda: walk(first, stand((8, -3, 0)), timeout=CASE_TIMEOUT_S),
+                verify=breathing((11, 0, 0)),
             )
 
             # a sheer 5-high tower with a ladder up its near face; up it, then back down (a 5-high drop

@@ -388,6 +388,7 @@ public final class CarpetBodyAdapter {
                 Map.entry("yaw", player.getYRot()), Map.entry("pitch", player.getXRot()),
                 Map.entry("on_ground", player.onGround()), Map.entry("health", player.getHealth()),
                 Map.entry("food", player.getFoodData().getFoodLevel()),
+                Map.entry("air", player.getAirSupply()), Map.entry("max_air", player.getMaxAirSupply()),
                 Map.entry("saturation", player.getFoodData().getSaturationLevel()),
                 Map.entry("absorption", player.getAbsorptionAmount()),
                 Map.entry("effects", BodyPotion.activeEffects(player)),

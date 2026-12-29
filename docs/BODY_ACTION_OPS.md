@@ -385,7 +385,7 @@ the slot or aim changes.
 A body spawned with `extended_observation` (the companion's) also reports `effects` (its active effects, each
 `{"id": "minecraft:regeneration", "amplifier": 0, "duration": ticks}`, duration -1 for infinite), `absorption`
 (float, health points of absorption: 2 per heart), `saturation` (float food saturation) and `fire_ticks` (remaining
-burning ticks, 0 when not burning). The frozen course observation does not carry them.
+burning ticks, 0 when not burning). `/state` also gives `air` and `max_air` in ticks (300 when full). The frozen course observation does not carry them.
 
 ### `container`
 Chests, barrels, shulker boxes, hoppers, dispensers and droppers. Request:
