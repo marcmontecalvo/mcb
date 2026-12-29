@@ -734,9 +734,27 @@ final class BodyEntity {
                 if (!(e instanceof net.minecraft.world.entity.monster.Vex v) || !v.isCharging() || v.getTarget() != player) continue;
                 Vec3 to = player.getEyePosition().subtract(v.position());
                 double closing = to.lengthSqr() < 1e-6 ? 0 : v.getDeltaMovement().dot(to.normalize());
-                if (ShieldLogic.chargeDue(gap(player, v), closing)) best = nearer(player, best, v);
+                if (ShieldLogic.chargeDue(gap(player, v), closing) && ShieldLogic.outweighs(blow(player, v), player.getHealth()))
+                    best = nearer(player, best, v);
             }
             return best;
+        }
+
+        /** What a mob's blow costs the body now: its attack at this difficulty, after armor and its enchantments. */
+        private static double blow(ServerPlayer player, LivingEntity mob) {
+            var level = player.level();
+            var source = level.damageSources().mobAttack(mob);
+            float raw = (float) mob.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE);
+            raw = switch (level.getDifficulty()) {
+                case PEACEFUL -> 0;
+                case EASY -> Math.min(raw / 2 + 1, raw);
+                case NORMAL -> raw;
+                case HARD -> raw * 1.5f;
+            };
+            float worn = net.minecraft.world.damagesource.CombatRules.getDamageAfterAbsorb(player, raw, source, player.getArmorValue(),
+                    (float) player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS));
+            return net.minecraft.world.damagesource.CombatRules.getDamageAfterMagicAbsorb(worn,
+                    EnchantmentHelper.getDamageProtection(level, player, source));
         }
 
         /** Whether a walker is near enough to land its blow on a body standing behind the shield for a vex: that one is moved off from. */

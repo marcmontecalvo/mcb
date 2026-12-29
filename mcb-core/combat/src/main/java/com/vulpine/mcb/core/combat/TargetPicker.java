@@ -44,6 +44,11 @@ public final class TargetPicker {
      * at 12 comes before a pillager at 8 and a vindicator already at 2 before an evoker at 15.
      */
     public static final Map<String, Double> THREAT = Map.of("minecraft:evoker", 3.0, "minecraft:witch", 2.5);
+    /**
+     * A vex while an evoker lives: more come as fast as they are killed, and they die by themselves, so the evoker is
+     * gone for past them. With no evoker left a vex weighs like any other mob.
+     */
+    static final double SUMMONED = 0.25;
 
     /** Two seconds: a fresh pick is not weighed against the others. */
     public static final int HOLD_TICKS = 40;
@@ -63,6 +68,8 @@ public final class TargetPicker {
     public static final double HOLD_ENGAGE_RADIUS = 16.0;
 
     private static final String MINECRAFT = "minecraft:";
+    private static final String EVOKER = "minecraft:evoker";
+    private static final String VEX = "minecraft:vex";
 
     private TargetPicker() {}
 
@@ -324,7 +331,8 @@ public final class TargetPicker {
             called = named;
         }
         Set<String> callsFor = called;
-        ToDoubleFunction<Row> weight = row -> THREAT.getOrDefault(row.type(), 1.0)
+        boolean summoner = mobs.stream().anyMatch(m -> EVOKER.equals(m.type()) && !stuck.contains(m.uuid()));
+        ToDoubleFunction<Row> weight = row -> (summoner && VEX.equals(row.type()) ? SUMMONED : THREAT.getOrDefault(row.type(), 1.0))
                 * (callsFor.contains(row.uuid()) ? FOCUS_WEIGHT : 1.0) * weights.of(row.uuid());
         List<Row> open = new ArrayList<>();
         for (Row m : mobs) if (!stuck.contains(m.uuid())) open.add(m);
@@ -407,6 +415,7 @@ public final class TargetPicker {
      * back on what is hitting it: an enemy player within {@link #PRESS_GAP} while {@code pick} is further than
      * {@link #KEEP_FAR}; a mob that fights hand to hand within {@link #MELEE_PRESS}
      * (a heavy one within {@link Profiles#pressRange}, unless {@code pick} comes to blows too) while {@code pick} is further and not that near.
+     * A vex does not call the bot off the evoker that sends it.
      */
     private static Row guard(Row pick, List<Row> mobs, ToDoubleFunction<Row> gap) {
         if (gap.applyAsDouble(pick) <= MELEE_PRESS) return pick;
@@ -414,6 +423,7 @@ public final class TargetPicker {
         List<Row> brutes = new ArrayList<>();
         for (Row m : mobs) {
             if (m != pick && !PLAYER.equals(m.type()) && !Profiles.RANGED.contains(m.type())
+                    && !(EVOKER.equals(pick.type()) && VEX.equals(m.type()))
                     && gap.applyAsDouble(m) <= (closing ? MELEE_PRESS : Math.max(MELEE_PRESS, Profiles.pressRange(m.type())))
                     && gap.applyAsDouble(m) < gap.applyAsDouble(pick)) {
                 brutes.add(m);
