@@ -35,7 +35,8 @@ public final class Commands {
             case "status" -> answer(who, bot, sub, given, result -> Json.text(result, "explanation"));
             case "defense" -> answer(who, bot, sub, given, result -> settings(Json.object(result, "defense")));
             case "goto" -> started(who, bot, sub, given, "goto " + given.get("x") + " " + given.get("y") + " " + given.get("z"));
-            case "gather" -> started(who, bot, sub, given, "gather " + given.get("count") + " " + Json.text(given, "item"));
+            case "gather" -> started(who, bot, sub, given, "gather " + given.get("count") + " " + Json.text(given, "item")
+                    + (Json.yes(given, "store") ? " for the base" : ""));
             case "build" -> {
                 String template = Json.text(given, "name");
                 yield started(who, bot, sub, Json.of("template", template), "build " + template);

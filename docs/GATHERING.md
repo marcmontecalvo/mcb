@@ -24,7 +24,7 @@ changes. Drops, recipes and tool rules come from the knowledge pack
 | `vision_radius` | 32 | How far a body looks for blocks (1 to 64) |
 | `finish_deposits` | true | Mine out a vein once it is begun, even past the count |
 | `grab_ores` | true | Mine ore that is passed on the way, though nobody asked for it |
-| `deliver` | | A chest to bring the result to |
+| `deliver` | | Bring the result to the base: `container` names a chest, `base` a place; with neither it is home |
 | `protected_cells` | | Blocks that must not be touched |
 | `keep` | | Items that must not be spent |
 | `starter_tools` | true | Make the tools the job needs |
@@ -98,6 +98,28 @@ entries were checked against the 26.3 server jar on December 23).
 - The way up is walked in stages too. What is broken out of a gap too low to stand in is dug out.
 
 These heights are for the overworld. In other dimensions a body looks round where it is.
+
+## Where some was seen before
+
+What a look round shows is kept for the crew (`Sightings`): one record for each kind of block and each 16 blocks of the
+world, 32 places a kind, saved with the world. Ore that is passed with an open face counts too; stone does not, it is everywhere.
+
+- A body that sees none of what it needs goes to the nearest such place before it explores, and to an ore's own height only when it
+  knows of none. It goes up to four times `explore_cap` from home (256 blocks by default, 0 with a cap of 0).
+- Ore deep down is dug to as in the section above, with a pickaxe that lasts.
+- Bodies of one job do not go to the same place. One is gone to once in a job; when nothing is left there it is forgotten.
+
+## The chests at the base
+
+The chests and barrels within 24 blocks of the base (6 up, 12 down) are one store (`DeliveryChest`).
+
+- They fill one after the other, the nearest to the middle first. What does not fit goes into the next.
+- A chest the crew knows to be full is not walked to. After a minute it is worth a look again, before a new one is made.
+- When none has room the body makes a chest. It goes at the end of the row the others stand in, so that every front stays free. The first of
+  all goes by the middle of the base.
+- A base too far off to be seen is known from the crew's memory; when nobody knows of a chest there, the body goes home first.
+- What was delivered is not taken back out, and what lies in the base already does not count as brought.
+- A chest to make room with, when nothing is to be delivered, still goes down where the body works.
 
 ## How a job ends
 

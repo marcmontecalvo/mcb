@@ -248,4 +248,21 @@ class CrewsTest {
         back.set(A, "minecraft:air");
         assertTrue(stock.containers().isEmpty(), "what it knows is judged by the world now");
     }
+
+    @Test
+    void whatWasSeenInTheWildIsSavedForEachCrewAndShown() {
+        worlds.get(OVERWORLD).unload(new Cell(90, 64, 0)).unload(new Cell(1, 64, 0));
+        crews.stock("red", OVERWORLD).sightings().note(List.of(new com.vulpine.mcb.core.world.WorldScan.Found(new Cell(90, 64, 0), "minecraft:oak_log")), 40);
+        Map<String, Object> saved = crews.save();
+        var again = new Crews(worlds::get);
+        again.stock("all", OVERWORLD).sightings().note(List.of(new com.vulpine.mcb.core.world.WorldScan.Found(new Cell(1, 64, 0), "minecraft:sand")), 40);
+        again.load(saved);
+        assertTrue(again.stock("all", OVERWORLD).sightings().all().isEmpty(), "what is loaded replaces what was known");
+        assertEquals(new Cell(90, 64, 0), again.stock("red", OVERWORLD).sightings().all().getFirst().cell());
+        assertEquals(saved, again.save());
+        var shown = again.snapshot(0).stream().filter(c -> c.get("crew").equals("red")).findFirst().orElseThrow();
+        assertEquals(List.of(Map.of("block", "minecraft:oak_log", "cell", "90,64,0", "count", 1, "seen_tick", 0L)), shown.get("sightings"));
+        assertThrows(IllegalArgumentException.class, () -> again.load(Map.of("crews", Map.of(), "sightings", "nope")));
+        assertEquals(saved, again.save(), "a file that cannot be read changes nothing");
+    }
 }

@@ -133,6 +133,7 @@ or cobblestone appears where air belongs, away from the bodies, until 40 are don
 edits are in `<run>/disturbed.json`, and the build has to end with every block right. The simulator does the same in `MeddledHouseTest`.
 `scripts/check-build-together.py` gives the orders of a shared build as chat does: build with a helper, a third bot sent to the roof, the
 first one stopped, and what the bots say.
+`scripts/check-base-chests.py` has a companion store coal in a base whose only chest is full, from a vein it can only remember.
 
 ## Qualifier ladder
 

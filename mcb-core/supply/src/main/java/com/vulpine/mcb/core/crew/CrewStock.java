@@ -64,6 +64,7 @@ public final class CrewStock {
     private final List<Reservation> reservations = new ArrayList<>();
     private final CrewStations stations = new CrewStations(this::world);
     private final CrewFurnaces furnaces = new CrewFurnaces(this::world);
+    private final Sightings sightings = new Sightings(this::world);
     /** Counts the times a container was added to the stock or removed from it, however it came about. */
     private long cells;
 
@@ -79,6 +80,9 @@ public final class CrewStock {
 
     /** The crew's furnaces and what cooks in them. */
     public CrewFurnaces furnaces() { return furnaces; }
+
+    /** Where the crew has seen what can be gathered. */
+    public Sightings sightings() { return sightings; }
 
     /** Changes whenever a container is added or removed (not when one is seen again): lets a reader keep what it derived. */
     public long cellsVersion() { return cells; }

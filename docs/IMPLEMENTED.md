@@ -2281,3 +2281,17 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
 
   `scripts/check-build-together.py` passed 9 of 9 (`20261229T215005719390Z`).
 - **Not done yet.** Marc building with four bots in the game. The parts bots were asked for are not kept over a server restart.
+
+## The chests at the base and the memory of resources (December 29, #80)
+
+- **Base chests.** What a gather delivers fills the chests at the base one after the other. A full one the crew knows of is not walked to, and a new
+  one stands in the row of the others ([GATHERING.md](GATHERING.md#the-chests-at-the-base)).
+- **Resources seen.** What a look shows is remembered per crew and saved in `mcb-crews.json`; a body goes there before it explores
+  ([GATHERING.md](GATHERING.md#where-some-was-seen-before)). Python had this until its gatherer was deleted (parity row 245).
+- **Order.** `gather` with `store: true`, `/mcb gather <item> <count> store`.
+- **Also fixed.** A body standing on top of the only log in sight, with nothing under it, waited for ever as if another had claimed it.
+- **Tests.** `BaseChestsTest`, `RememberedSourcesTest`, `RememberedInTheWildsTest` (simulator: a grove 100 blocks off, a vein 44 down, a haul into
+  a full base), `SightingsTest`, `CrewsTest`, `OrderDeskTest`, `CommandsTest`, `JobNewsTest`.
+- **Live**, 26.4.1: `scripts/check-base-chests.py` 7 of 7 (`20261229T230534347746Z`). Told to store twelve coal, the bot walked 62 blocks to a vein it had
+  seen from elsewhere, came back, found the only chest full, made one beside it and put 16 coal in; the next haul went straight into that chest.
+- **Limits.** Chests are not sorted by item. Animals are not remembered, they walk off. Two crews at one base do not know of each other's full chests.

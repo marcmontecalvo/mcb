@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.item.SourceFacts.DepositKind;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldScan;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -85,11 +86,15 @@ final class OreSeen {
     private void lookFrom(Cell here) {
         looked = here;
         if (turned != null && (ops.mined > mined || left.distanceSquared(here) <= 4 || turned.distanceSquared(here) >= AGAIN * AGAIN)) left = turned = null;
+        var open = new ArrayList<WorldScan.Found>();
         for (var found : job.context.scan().find(new WorldScan.Query(job.deposits.ores(), here, REACH, LEVELS, LEVELS, LIMIT))) {
-            if (left != null && !beside(found.cell(), left) || !open(found.cell())) continue;
+            if (!open(found.cell())) continue;
+            open.add(found);
+            if (left != null && !beside(found.cell(), left)) continue;
             job.found(found.cell(), found.block());
             job.deposits.at(found.cell()).filter(d -> d.kind() == DepositKind.VEIN && !wanted(d.item())).ifPresent(seen::add);
         }
+        job.saw(open);
     }
 
     private static boolean beside(Cell cell, Cell place) {
