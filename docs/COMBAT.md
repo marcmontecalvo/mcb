@@ -180,5 +180,22 @@ result to `results/companion/trials/<stamp>.json`: win rate, time to kill, damag
 The operation under it is `trial`, in [BODY_ACTION_OPS.md](BODY_ACTION_OPS.md), and only an operator can
 call it. A plain trial refuses bosses.
 
+`scripts/check-wind-mace.py` measures the wind-charge launch into a mace smash, bot against bot, on a server of
+its own. On December 29, 2026 (26.4.1, iron armor, flat ground, the bot ordered to use the mace or left to choose):
+
+| Target | Plain mace: first launch hits / kills | Density IV, Wind Burst II mace: hits / kills | Leaving the ground to the blow |
+|---|---|---|---|
+| Stands still | 14 / 14 of 14 | 14 / 14 of 14 | 1.70 s, 1.15 s |
+| Fights back, sword and shield | 28 / 28 of 28 | 28 / 3 of 28 (17.5 of its 20 health) | 1.70 s, 1.08 s |
+| Holds its shield up at the attacker | 0 of 10, all blocked | 0 of 10, all blocked | |
+| Runs away | 0 of 22 | 0 of 22 | |
+
+A runner is 4.0 blocks off at the launch and 5.8 at the landing (medians): the launch goes straight up from a stand.
+The enchanted mace is launched from a stand (6 blocks up, not 12): against a fighter the blow comes after 3.1 blocks of
+fall, less than the 3.57 `Tactics.smash` prices, and leaves it 2.5 health. No miss cost any health on the flat. In 44 arena matches the breacher kit launched in 47 of its 49 matches, 97 times: 68
+hit, 15 ended because the bot died first, 7 missed and 7 were cut off in the air by the 60-tick look at a player,
+which waits for a dive or a Riptide rise (`FightLogic.endReason`) but not for a wind launch. `smash_log` reads
+`dealt` 0 for a blow that kills a bot, which is back with full health at once.
+
 A combat change is compared with the same trials before and after. A result from one fight is not
 evidence, because the game's rolls differ each time.
