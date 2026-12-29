@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.reach.Walks;
 import com.vulpine.mcb.core.reach.Work;
 import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.Collection;
@@ -109,8 +110,9 @@ public final class ReachWork implements WorkReach {
             case USE -> t.strikes() ? Work.place(t.cell(), "minecraft:fire[age=0]") : t.bucket() && world.blocks().replaceable(world.state(t.cell()))
                 ? Work.place(t.cell(), t.leaves()) : Work.use(t.cell());
             case PLACE, SCAFFOLD -> Work.place(t.cell(), t.state());
-            // words go on the side they are for; what a sign says is read from either
-            case FILL -> t.fixture() != null ? hang(world, t.fixture()) : t.sign() == null || t.sign().text() == null ? Work.use(t.cell())
+            // a shelf's slot is filled by a click on its own part of the front; words go on the side they are for; what a sign says is read from either
+            case FILL -> t.fixture() != null ? hang(world, t.fixture()) : !t.slots().isEmpty() ? Work.fill(t.cell(), t.slots().stream().map(SlotItem::slot).toList())
+                : t.sign() == null || t.sign().text() == null ? Work.use(t.cell())
                 : Work.useSide(t.cell(), t.sign().front());
         };
     }

@@ -82,7 +82,7 @@ public final class ReachRules implements SimRules {
     }
 
     private String reach(WorldView world, Vec eye, Cell target, Goal.Purpose purpose, String state, double distance, double arm) {
-        String placing = purpose == Goal.Purpose.HANG ? state : purpose != Goal.Purpose.PLACE ? null : state == null ? PROBE : state;
+        String placing = purpose == Goal.Purpose.HANG || purpose == Goal.Purpose.FILL ? state : purpose != Goal.Purpose.PLACE ? null : state == null ? PROBE : state;
         Goal.Reach goal = new Goal.Reach(target, purpose, placing, Set.of(), distance);
         Verdict verdict = new ReachCheck(world(world), arm).check(eye, goal, Set.of());
         if (verdict.ok()) return null;

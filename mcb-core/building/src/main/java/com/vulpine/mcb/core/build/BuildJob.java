@@ -824,6 +824,12 @@ public final class BuildJob implements Job {
             ctx.hub().emit(id, "job_chest_unreachable", Map.of("chests", unreachable.stream().map(Cell::text).toList()));
         }
         ctx.ledger().reportShortfall(plan.shortfall(), tick);
+        String failing = gatherFailed != null ? null : crew.deferrals.givenUp(tick);
+        if (failing != null) {
+            stallReason = failing;
+            end(JobStatus.FAILED, "stalled");
+            return;
+        }
         end(JobStatus.FAILED, gatherFailed != null ? "gather_failed" : crew.live().isEmpty() ? "blocked" : "tnt_would_go_off");
     }
 

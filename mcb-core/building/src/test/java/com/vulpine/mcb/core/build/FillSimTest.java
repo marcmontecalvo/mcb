@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
@@ -71,6 +72,23 @@ class FillSimTest {
     void everySlotGetsItsItem() {
         storeroom();
         done(build(1, SUPPLIES));
+    }
+
+    /**
+     * A shelf in a corner: from the side a body comes from, only part of the front is in view, and a book goes into the slot
+     * the click lands on. Live, 2026-12-29: every stand that saw some of the shelf was tried in turn, and then the finished
+     * house waited for one book for good.
+     */
+    @Test
+    void aShelfIsFilledFromAStandThatSeesTheSlotsThatAreLeft() {
+        Cell shelf = new Cell(2, 65, 2);
+        List<SlotItem> books = new ArrayList<>();
+        for (int i = 0; i < 6; i++) books.add(new SlotItem(i, "minecraft:book", 1));
+        holds(shelf, "minecraft:chiseled_bookshelf[facing=north]", books);
+        for (int y = 65; y <= 66; y++) for (int z = 0; z <= 1; z++) cells.put(new Cell(1, y, z), PLANKS);
+        SimBuild b = build(1, Map.of(PLANKS, 4, "minecraft:chiseled_bookshelf", 1, "minecraft:book", 6));
+        done(b);
+        assertFalse(String.valueOf(b.job.snapshot().get("bodies")).contains("no_line_of_sight"), String.valueOf(b.job.snapshot()));
     }
 
     @Test
