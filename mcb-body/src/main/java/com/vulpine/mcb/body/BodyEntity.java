@@ -616,6 +616,7 @@ final class BodyEntity {
                 else if ("unreachable".equals(call)) { stopDraw(player); return "unreachable"; }
             }
             if (dodgeFangs(player)) return null;
+            if (sweepCrowd(player, target)) return null;
             switch (tactic.style()) {
                 case "snipe" -> {
                     if (brace(player)) return null;
@@ -757,6 +758,112 @@ final class BodyEntity {
             }
             if (!close) braced = 0;
             return null;
+        }
+
+        /** Fighting a crowd (CrowdLogic): since when the sword is full with nobody in reach, the way back held, ticks and swings of it. */
+        private boolean crowded;
+        private int crowdReady, crowdWay = -1, crowdTicks, crowdSwings;
+
+        /**
+         * Several hand-to-hand mobs near and a Sweeping Edge sword carried: back away from them all while it charges and
+         * sweep the bunch (CrowdLogic). True while it does; a hunt, a flight, a stand-off and a creeper near are not for it.
+         */
+        private boolean sweepCrowd(ServerPlayer player, LivingEntity target) {
+            boolean was = crowded;
+            crowded = false;
+            String style = tactic.style();
+            if (flying != null || smashing == Smash.LAUNCH || smashing == Smash.AIR || smashing == Smash.FLY
+                    || style.equals("hunt") || style.equals("kite") || style.equals("hit_and_back")
+                    || target instanceof net.minecraft.world.entity.player.Player) return false;
+            var distances = new java.util.ArrayList<Double>();
+            var mobs = new java.util.ArrayList<double[]>();
+            var foes = new java.util.ArrayList<LivingEntity>();
+            LivingEntity nearest = null;
+            for (var e : near) {
+                double d = player.distanceTo(e);
+                if (e instanceof net.minecraft.world.entity.monster.Creeper && d <= CrowdLogic.KEEP) return false;
+                if (d <= CrowdLogic.NEAR) foes.add(e);
+                if (!Profiles.presses(typeId(e)) || !swings(e) || Math.abs(e.getY() - player.getY()) > 2) continue;
+                distances.add(d);
+                mobs.add(new double[] {e.getX(), e.getZ()});
+                if (nearest == null || d < player.distanceTo(nearest)) nearest = e;
+            }
+            if (!CrowdLogic.crowd(distances, was)) return false;
+            String sword = sweeper(player);
+            if (sword == null) return false;
+            crowded = true;
+            crowdTicks++;
+            if (!was) { crowdReady = 0; crowdWay = -1; }
+            stopDraw(player);
+            air = null;
+            chase = null;
+            leaping = false;
+            noPathSince = -1;
+            holdWeapon(player, sword);
+            var biter = biting(player);
+            if (biter != null) {  // a ravager's bite is still met behind the shield
+                aim(player, biter);
+                guard(player, false, true);
+                return true;
+            }
+            lowerShield(player);
+            var boxes = new java.util.ArrayList<CrowdLogic.Foe>();
+            for (var e : foes) {
+                var b = e.getBoundingBox();
+                boxes.add(new CrowdLogic.Foe(b.minX, b.minY, b.minZ, b.maxX, b.maxY, b.maxZ, player.distanceToSqr(e),
+                        inReach(player, e), e.getHealth()));
+            }
+            float scale = player.getAttackStrengthScale(0.5f);
+            int at = CrowdLogic.swing(boxes);
+            if (scale > CombatLogic.STRONG && at >= 0) {
+                crowdReady = 0;
+                crowdSwings++;
+                aim(player, foes.get(at));
+                player.setSprinting(false);
+                strike(player, foes.get(at));
+                return true;
+            }
+            crowdReady = scale > CombatLogic.STRONG ? crowdReady + 1 : 0;
+            aim(player, nearest);
+            switch (CrowdLogic.move(scale > CombatLogic.STRONG ? 0 : ticksToFull(player, scale), player.distanceTo(nearest), crowdReady)) {
+                case BACK -> backFrom(player, mobs);
+                case CLOSE -> walk(player, nearest, 1);
+                case HOLD -> { }
+            }
+            return true;
+        }
+
+        /** One step back from the crowd, facing it; with no way open the body stands. */
+        private void backFrom(ServerPlayer player, java.util.List<double[]> mobs) {
+            if (!player.onGround()) { if (crowdWay >= 0) forward = -1; return; }
+            var steps = FightLogic.steps(geometry(player), player.getFoodData().getFoodLevel(), params.anchor(), params.leash());
+            int[] room = new int[EscapeLogic.DX.length];
+            for (int h = 0; h < room.length; h++) {
+                if (stepCode(player, EscapeLogic.DX[h], EscapeLogic.DZ[h]) != 1) continue;
+                room[h] = FightLogic.room(player.getX(), player.getY(), player.getZ(), EscapeLogic.DX[h], EscapeLogic.DZ[h],
+                        CrowdLogic.ROOM, steps);
+            }
+            crowdWay = CrowdLogic.back(player.getX(), player.getZ(), mobs, room, crowdWay);
+            if (crowdWay < 0) return;
+            BodyBuild.aim(player, FightLogic.yaw(-EscapeLogic.DX[crowdWay], -EscapeLogic.DZ[crowdWay]), 0);
+            forward = -1;
+        }
+
+        /** The carried sword with the most Sweeping Edge, or null with none: without it a sweep does 1 damage. */
+        private static String sweeper(ServerPlayer player) {
+            var sweeping = player.level().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+                    .get(net.minecraft.world.item.enchantment.Enchantments.SWEEPING_EDGE).orElse(null);
+            if (sweeping == null) return null;
+            var inv = player.getInventory();
+            String best = null;
+            int most = 0;
+            for (int i = 0; i < 36; i++) {
+                var stack = inv.getItem(i);
+                if (stack.isEmpty() || !stack.is(net.minecraft.tags.ItemTags.SWORDS)) continue;
+                int level = EnchantmentHelper.getItemEnchantmentLevel(sweeping, stack);
+                if (level > most) { most = level; best = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(); }
+            }
+            return best;
         }
 
         private static boolean shielded(ServerPlayer player) {
@@ -1930,6 +2037,7 @@ final class BodyEntity {
             if (packTicks > 0) out.put("pack_ticks", packTicks);
             if (leaps > 0) out.put("leaps", leaps);
             if (kiteTurns > 0) out.put("kite_turns", kiteTurns);
+            if (crowdTicks > 0) { out.put("crowd_ticks", crowdTicks); out.put("crowd_swings", crowdSwings); }
             pusher.report(out);
             if (!lanceMoves.isEmpty()) out.put("lance", new LinkedHashMap<>(lanceMoves));
             if (tridentThrows > 0) { out.put("throws", tridentThrows); out.put("throw_returns", tridentReturns); }

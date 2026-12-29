@@ -323,6 +323,18 @@ final class FightLogic {
                 new RouteMotor.Pose(x + .5, y, z + .5, 0, 0, yaw(dx, dz), true, food), x + dx, y, z + dz, anchor, leash);
     }
 
+    /** Open cells in a row along (dx, dz) from the feet, at most {@code most}. */
+    static int room(double px, double py, double pz, int dx, int dz, int most, Steps steps) {
+        int x = (int) Math.floor(px), z = (int) Math.floor(pz);
+        double y = Math.rint(py * 2) / 2;
+        for (int n = 0; n < most; n++) {
+            Double next = steps.next(x, y, z, dx, dz);
+            if (next == null) return n;
+            x += dx; z += dz; y = next;
+        }
+        return most;
+    }
+
     /**
      * Whether the straight walk from the stance at start {x, feet y, z} is open all the way to the target's column
      * (dominant axis first, as the fight steps), within `most` steps.
