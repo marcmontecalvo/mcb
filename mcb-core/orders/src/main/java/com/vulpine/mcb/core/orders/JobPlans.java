@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.orders;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.vulpine.mcb.core.orders.JobPlan.End;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
@@ -161,14 +162,31 @@ final class JobPlans {
                 },
                 end -> {
                     int have = held(end.state());
+                    String worn = unreplaced(end.state());
                     if (end.why() == null) {
-                        return Json.of("item", item, "held", have, "gathered", have - Math.max(0, had[0]), "tasks", tasks(end.state()));
+                        var result = Json.of("item", item, "held", have, "gathered", have - Math.max(0, had[0]), "tasks", tasks(end.state()));
+                        if (!worn.isEmpty()) result.addProperty("note", worn);
+                        return result;
                     }
                     var reasons = new LinkedHashSet<String>();
-                    Json.objects(end.state(), "missing").forEach(row -> reasons.add(Json.text(row, "reason")));
+                    Json.objects(end.state(), "missing").forEach(row -> {
+                        if (!Json.has(row, "replaces")) reasons.add(Json.text(row, "reason"));
+                    });
                     throw new Refused("I have " + have + "/" + count + " " + words(item) + "; gathering stopped (" + end.why()
-                            + (reasons.isEmpty() ? "" : ": " + String.join(", ", reasons)) + ")");
+                            + (reasons.isEmpty() ? "" : ": " + String.join(", ", reasons)) + ")" + (worn.isEmpty() ? "" : ". " + worn));
                 }, null, null);
+    }
+
+    /** What to say of the worn tools a gather could not make again, whether or not it got what it was after; empty for none. */
+    private static String unreplaced(JsonObject state) {
+        var lacks = new LinkedHashMap<String, Set<String>>();
+        Json.objects(state, "missing").forEach(row -> {
+            if (Json.has(row, "replaces")) {
+                lacks.computeIfAbsent(words(Json.text(row, "replaces")), tool -> new LinkedHashSet<>()).add(words(Json.text(row, "item")));
+            }
+        });
+        return lacks.entrySet().stream().map(worn -> "My " + worn.getKey() + " is worn out and I found no "
+                + String.join(" or ", worn.getValue()) + " for a new one").collect(Collectors.joining(". "));
     }
 
     private static int held(JsonObject state) {

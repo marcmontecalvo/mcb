@@ -945,6 +945,15 @@ Owner's rule, in the Java gather planner (`Replacements`; offline only).
   work's own shortfall if the tool breaks first. A new assignment looks again; a tool that is gone is planned for as
   for any body.
 
+- **What is at hand is counted from the whole pack** (#66, December 29): held ingots or a held furnace mean less to mine, and
+  what another planned craft uses, or an earlier replacement, does not count. When all of it is at hand and other work waits
+  for the new tool, everything mined with that kind waits too, so it is made first. No lesser tool is made for material nobody
+  needs.
+- **A job whose wants are met is done**, also when its tool broke on the last block. Nothing is left to do with a new one; the next
+  job makes it if it needs it.
+- **The worn tool is spared by hand work too** (#66): a block changed by a tool (a stripped log), a crafting table taken up and what stands in
+  front of a block are broken with the lowest other tool, or by hand.
+
 ## FOUND.md pass (December 2, 2026)
 
 Offline gates only; every item is listed in `migration/HANDOFF_2026-12-01.md` 5.3 (git history), and the
@@ -2034,6 +2043,13 @@ Loader, Fabric API and Carpet all have a build for 26.4.1, the newest patch, so 
 exactly, rather than keeping old recordings with a wider tolerance: a planner that trusts the simulator needs the game it runs on. The 26.3 data
 pack is gone, because two packs would let a test pass on the wrong game. The two reference pages with 26.3 in their names stay: what they say was
 checked against the new code, and the differences are listed on the new page.
+
+### Ore on the way is what a player would see and pass (December 29, #65)
+
+The rule was "ore passed on the way is taken". It was built narrower in two ways. Only ore with an open face counts, since a player does not know
+of ore inside the rock. And once a body has left its work for a vein, only ore as near to that place counts: live, each vein
+showed the next one, and a body that had found its iron came back to it two minutes later. Ore passed at the very end is still taken, so an
+order can finish a little later than its last block; `grab_ores: false` turns that off.
 
 ### Large-house speed: what did not help (December 29, #58)
 

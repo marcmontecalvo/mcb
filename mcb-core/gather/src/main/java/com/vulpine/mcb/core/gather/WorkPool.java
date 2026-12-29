@@ -12,8 +12,11 @@ import java.util.Set;
  * anywhere, or the search for more, and the want stops when the team holds the count.
  */
 final class WorkPool {
-    /** A deposit's side, blocks dug anywhere, or the search for a deposit. */
-    enum Kind { DEPOSIT, BULK, FIND }
+    /**
+     * A deposit's side, blocks dug anywhere, the search for a deposit, or part of what another body's crafts take: the
+     * last is for a body there is nothing else for.
+     */
+    enum Kind { DEPOSIT, BULK, FIND, HELP }
 
     /** What a body works: the want, the kind, and the deposit (none for the others). */
     record Piece(String want, Kind kind, String deposit) {}
@@ -24,7 +27,40 @@ final class WorkPool {
     private final Set<String> idle = new HashSet<>();
     private final Set<String> finished = new HashSet<>();
 
+    /** How much of its item each helper has still to bring. */
+    private final Map<String, Integer> quotas = new HashMap<>();
+
     WorkPool(GatherJob job) { this.job = job; }
+
+    /** The body is to bring this much of the item for the others. */
+    void help(String body, String item, int count) {
+        quotas.put(body, count);
+        given(body, new Piece(item, Kind.HELP, null), count);
+    }
+
+    /** What this body is asked to gather for others; empty for one with work of its own. */
+    Map<String, Integer> quotaOf(String body) { return helps(body) ? Map.of(held.get(body).want(), quotas.get(body)) : Map.of(); }
+
+    boolean helps(String body) { return quotas.containsKey(body); }
+
+    /** How much of the item helpers have still to bring. */
+    int outstanding(String item) {
+        return quotas.entrySet().stream().filter(q -> held.get(q.getKey()).want().equals(item)).mapToInt(Map.Entry::getValue).sum();
+    }
+
+    void helped(String body, Map<String, Integer> sent) {
+        if (helps(body)) quotas.merge(body, sent.getOrDefault(held.get(body).want(), 0), (left, n) -> Math.max(0, left - n));
+    }
+
+    /** Whether the body has said that there is nothing for it to take. */
+    boolean idles(String body) { return idle.contains(body); }
+
+    /** The body's help is done, or no longer asked for. */
+    void endHelp(String body) {
+        if (quotas.remove(body) != null) held.remove(body);
+    }
+
+    void endHelp() { java.util.Set.copyOf(quotas.keySet()).forEach(this::endHelp); }
 
     /** The body takes the piece, told once while it is the same. */
     void given(String body, Piece piece, int count) {
@@ -82,13 +118,14 @@ final class WorkPool {
         return piece != null && finishing(body, piece.want());
     }
 
-    /** The body's piece is done with; a search stays until the body is given another. */
+    /** The body's piece is done with; a search stays until the body is given another, and help until it is brought. */
     void release(String body) {
         var piece = held.get(body);
-        if (piece != null && piece.kind() != Kind.FIND) held.remove(body);
+        if (piece != null && piece.kind() != Kind.FIND && piece.kind() != Kind.HELP) held.remove(body);
     }
 
     void left(String body) {
+        quotas.remove(body);
         held.remove(body);
         idle.remove(body);
     }

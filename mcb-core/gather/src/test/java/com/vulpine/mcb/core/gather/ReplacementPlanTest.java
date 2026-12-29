@@ -155,14 +155,14 @@ class ReplacementPlanTest {
         assertTrue(walk.end().get(COBBLE) >= 20, plan.toString());
     }
 
-    /** Three over the want are the replacement's, one short of that are not. */
+    /** Three over the want are the replacement's. One short is the one block the worn pickaxe still mines; two are not. */
     @ParameterizedTest
-    @CsvSource({"23, true", "22, false"})
-    void onlyCobbleOverTheWantIsOnHandForTheReplacement(int held, boolean onHand) {
+    @CsvSource({"23, true", "22, true", "21, false"})
+    void onlyCobbleOverTheWantIsOnHandForTheReplacement(int held, boolean supplied) {
         var wants = Map.of(COBBLE, 20);
         var inventory = new Inventory(Map.of(COBBLE, held, STONE_PICK, 1, TABLE, 1), 30, Map.of(STONE_PICK, List.of(1)));
         var replacements = decide(wants, inventory, Map.of(STONE_PICK, 1));
-        assertEquals(onHand ? Set.of() : Set.of(STONE_PICK), replacements.of(COBBLE).barred());
+        assertEquals(supplied ? Set.of() : Set.of(STONE_PICK), replacements.of(COBBLE).barred());
     }
 
     /** With the replacement's three over the want, it is crafted from them and nothing is mined for it. */
@@ -179,12 +179,12 @@ class ReplacementPlanTest {
 
     /** Two replacements cannot both be made of the same stock. */
     @ParameterizedTest
-    @ValueSource(ints = {0, 1})
+    @ValueSource(ints = {0, 2})
     void whatOneReplacementTakesFromStockIsNotOnHandForTheNext(int shortBy) {
         var bare = new CostModel(GamePack.vanilla(), new Inventory(Map.of(), 30), GatherPlanner.Options.DEFAULT);
         var have = new HashMap<String, Integer>();
         for (String pick : List.of(IRON_PICK, STONE_PICK)) {
-            bare.chain(bare.toolPolicy.tool(pick)).mined().forEach((item, count) -> have.merge(item, count, Integer::sum));
+            bare.chain(bare.toolPolicy.tool(pick), Map.of()).mined().forEach((item, count) -> have.merge(item, count, Integer::sum));
         }
         have.merge(COBBLE, -shortBy, Integer::sum);
         have.putAll(Map.of(IRON_PICK, 1, STONE_PICK, 1));
@@ -199,12 +199,47 @@ class ReplacementPlanTest {
     private static Replacements decide(Map<String, Integer> wants, Inventory inventory, Map<String, Integer> make) {
         var model = new CostModel(GamePack.vanilla(), inventory, GatherPlanner.Options.DEFAULT,
             HeldStock.of(wants, List.of(), inventory));
-        return Replacements.decide(model, make, wants.keySet(), Map.of());
+        return Replacements.decide(model, make, wants.keySet(), Replacements.Work.NONE);
     }
 
     private static List<GatherStep.Gather> gathers(GatherPlanner.Plan plan, String item) {
         return plan.steps().stream().filter(s -> s instanceof GatherStep.Gather g && g.item().equals(item))
             .map(GatherStep.Gather.class::cast).toList();
+    }
+
+    // What is on hand for the replacement, and what the rest of the plan does until it is crafted.
+
+    /**
+     * Three uses left and all of the new pickaxe in the pack, as ingots or as raw iron and a furnace: no lesser one is made
+     * to mine what is not needed, and the diamonds wait for the craft.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"minecraft:coal", COBBLE, "minecraft:lapis_lazuli"})
+    void withTheReplacementsMaterialInThePackNoLesserToolIsMadeForIt(String also) {
+        for (var made : List.of(Map.of(IRON, 3), Map.of(RAW_IRON, 3, "minecraft:furnace", 1))) {
+            var have = new HashMap<>(Map.of(IRON_PICK, 1, TABLE, 1, LOG, 20));
+            have.putAll(made);
+            var plan = plan(Map.of(DIAMOND, 20, also, 10), have, IRON_PICK, 3, withTable());
+            assertEquals(List.of(), plan.missing(), plan.toString());
+            walk(plan, have, IRON_PICK);
+            if (!"minecraft:coal".equals(also)) assertEquals(IRON_PICK, gather(plan, also).hold().awaits(), have + ": " + plan);
+            assertTrue(plan.steps().stream().allMatch(s -> s.hold().barred().isEmpty()), have + ": " + plan);
+            assertEquals(0, crafted(plan, WOODEN_PICK) + crafted(plan, STONE_PICK), have + ": " + plan);
+            assertEquals(IRON_PICK, gather(plan, DIAMOND).hold().awaits(), have + ": " + plan);
+        }
+    }
+
+    /** Eight held cobble are the furnace's that is asked for, not the replacement's as well. */
+    @ParameterizedTest
+    @CsvSource({"8, false", "9, false", "11, true"})
+    void whatAnotherCraftUsesIsNotOnHandForTheReplacement(int held, boolean onHand) {
+        var have = Map.of(STONE_PICK, 1, TABLE, 1, LOG, 20, COBBLE, held);
+        var plan = plan(Map.of("minecraft:furnace", 1, RAW_IRON, 5), have, STONE_PICK, 1, withTable());
+        assertEquals(List.of(), plan.missing(), plan.toString());
+        assertEquals(1, crafted(plan, STONE_PICK), plan.toString());
+        assertEquals(onHand ? 0 : 1, gathers(plan, COBBLE).stream()
+            .filter(g -> g.hold().barred().contains(STONE_PICK)).count(), plan.toString());
+        assertEquals(0, walk(plan, have, STONE_PICK).wornUses(), plan.toString());
     }
 
     // The tool mines its own replacement's material.

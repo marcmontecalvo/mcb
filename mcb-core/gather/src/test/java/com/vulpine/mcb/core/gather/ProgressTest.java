@@ -225,7 +225,8 @@ class ProgressTest {
     void oneScanServesManyBlocks() {
         bot.give(PICKAXE, 1);
         for (int x = 3; x < 9; x++) for (int z = 0; z < 6; z++) rig.put(x, 64, z, STONE);
-        rig.start(Map.of("want", Map.of(COBBLE, 30)));
+        // Without the small looks round for ore on the way: this counts the scans for the wanted work.
+        rig.start(Map.of("want", Map.of(COBBLE, 30), "grab_ores", false));
         assertEquals("done", rig.run(3000).stop());
         assertTrue(rig.scans.size() <= 6, "scans " + rig.scans.size());
     }

@@ -8,6 +8,8 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
+import java.util.function.ToDoubleFunction;
 
 final class Candidates {
     static final int PATCH = 6;
@@ -56,15 +58,39 @@ final class Candidates {
         }).sorted(Comparator.comparingDouble(p -> Math.abs(p.y() - centre.y()) + horizontal(p, centre))).toList();
     }
 
-    static List<Cell> byYield(List<Cell> cells, Cell from, int need) {
-        if (need <= 1) return cells.stream().sorted(Comparator.comparingLong(from::distanceSquared)).toList();
+    /** Nearest first, and what has more of the same about it before what stands alone. */
+    static List<Cell> byYield(List<Cell> cells, Cell from, int need) { return byYield(cells, from, need, cell -> false); }
+
+    /** The same, where a cell that {@code pits} counts as {@link #DETOUR} further off. */
+    static List<Cell> byYield(List<Cell> cells, Cell from, int need, Predicate<Cell> pits) {
+        ToDoubleFunction<Cell> away = c -> Math.sqrt(c.distanceSquared(from)) + (pits.test(c) ? DETOUR : 0);
+        if (need <= 1) return ranked(cells, away);
         Map<Cell, List<Cell>> patches = new HashMap<>();
         for (Cell cell : cells) patches.computeIfAbsent(patch(cell), ignored -> new ArrayList<>()).add(cell);
         Map<Cell, Double> score = new HashMap<>();
         for (Cell cell : cells) {
-            score.put(cell, Math.sqrt(cell.distanceSquared(from)) / nearby(cell, patches, need));
+            score.put(cell, away.applyAsDouble(cell) / nearby(cell, patches, need));
         }
         return cells.stream().sorted(Comparator.comparingDouble(score::get)).toList();
+    }
+
+    private static List<Cell> ranked(List<Cell> cells, ToDoubleFunction<Cell> away) {
+        var far = new HashMap<Cell, Double>();
+        cells.forEach(cell -> far.put(cell, away.applyAsDouble(cell)));
+        return cells.stream().sorted(Comparator.comparingDouble(far::get)).toList();
+    }
+
+    /**
+     * Taking this block leaves a hole: solid blocks stand on all four sides of it. One in a bank, on a slope or beside
+     * what was dug already is open to a side, so flat ground goes layer by layer.
+     */
+    static boolean pits(WorldView world, Predicate<String> solid, Cell cell) {
+        for (int[] face : FACES) {
+            if (face[1] != 0) continue;
+            String state = world.state(cell.offset(face[0], 0, face[2]));
+            if (state != null && !solid.test(state)) return false;
+        }
+        return true;
     }
 
     static Cell patch(Cell cell) {

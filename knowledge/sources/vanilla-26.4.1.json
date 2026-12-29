@@ -284,6 +284,80 @@
    "where": "surface",
    "biomes": "flower_forest"
   },
+  "minecraft:wheat": {
+   "where": "field",
+   "biomes": "village",
+   "ripe": {
+    "age": "7"
+   },
+   "gives": [
+    {
+     "item": "minecraft:wheat",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "minecraft:wheat_seeds",
+     "min": 1,
+     "max": 4
+    }
+   ],
+   "seed": "minecraft:wheat_seeds"
+  },
+  "minecraft:carrots": {
+   "where": "field",
+   "biomes": "village",
+   "ripe": {
+    "age": "7"
+   },
+   "gives": [
+    {
+     "item": "minecraft:carrot",
+     "min": 2,
+     "max": 5
+    }
+   ],
+   "seed": "minecraft:carrot"
+  },
+  "minecraft:potatoes": {
+   "where": "field",
+   "biomes": "village",
+   "ripe": {
+    "age": "7"
+   },
+   "gives": [
+    {
+     "item": "minecraft:potato",
+     "min": 2,
+     "max": 5
+    }
+   ],
+   "seed": "minecraft:potato"
+  },
+  "minecraft:beetroots": {
+   "where": "field",
+   "biomes": "village",
+   "ripe": {
+    "age": "3"
+   },
+   "gives": [
+    {
+     "item": "minecraft:beetroot",
+     "min": 1,
+     "max": 1
+    },
+    {
+     "item": "minecraft:beetroot_seeds",
+     "min": 1,
+     "max": 4
+    }
+   ],
+   "seed": "minecraft:beetroot_seeds"
+  },
+  "minecraft:melon": {
+   "where": "field",
+   "biomes": "jungle"
+  },
   "minecraft:cow": {
    "where": "mob",
    "biomes": "grassland"

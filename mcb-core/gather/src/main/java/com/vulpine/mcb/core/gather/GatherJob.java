@@ -46,6 +46,8 @@ public final class GatherJob implements Job {
     private static final String TABLE = Station.CRAFTING_TABLE.block();
     /** Further than this a new table costs less than the way to the old one. */
     private static final int TABLE_NEAR = 16;
+    /** Of so much of an item half is worth a body going for it, and to the chest with it, once the work is under way. */
+    private static final int WORTH_A_TRIP = 8;
     public static final String KIND = "gather";
     /** How far from home a crew's chest still counts as this job's store: further, a body goes and gets it itself. */
     static final int CHEST_RANGE = 64;
@@ -204,6 +206,12 @@ public final class GatherJob implements Job {
     void takeSeat(String body, Cell cell) {
         var there = deposits.at(cell);
         deposits.deposits().stream().filter(d -> there.orElse(null) != d).forEach(d -> d.unseat(body));
+        alsoTakeSeat(body, cell);
+    }
+
+    /** The same for a vein it takes along amid other work: the seat it has there stays its own meanwhile. */
+    void alsoTakeSeat(String body, Cell cell) {
+        var there = deposits.at(cell);
         there.ifPresent(d -> {
             boolean seated = d.seats().containsKey(body);
             if (!d.seat(body, cell) || seated) return;
@@ -269,7 +277,6 @@ public final class GatherJob implements Job {
         heldWhenLeft.put(bodyId, Map.copyOf(worker.body().inventory().counts()));
         furnaces.left(bodyId);
         pool.left(bodyId);
-        help.left(bodyId);
         searched.there(bodyId);
         supply.untrack(bodyId);
         reassess = true;
@@ -286,7 +293,6 @@ public final class GatherJob implements Job {
         parked.put(bodyId, new Parked(worker.body(), worker.snapshot()));
         furnaces.left(bodyId);
         pool.left(bodyId);
-        help.left(bodyId);
         searched.there(bodyId);
         reassess = true;
     }
@@ -340,7 +346,7 @@ public final class GatherJob implements Job {
         if (!reassess && lacking().isEmpty()) {
             workers.values().stream().filter(w -> !w.settled() && !w.finishing()).forEach(w -> w.reassign(Map.of()));
         }
-        if (!reassess && workers.values().stream().allMatch(w -> w.settled() || help.helps(w.body().id()))) {
+        if (!reassess && workers.values().stream().allMatch(w -> w.settled() || pool.helps(w.body().id()))) {
             if (lacking().isEmpty()) end(JobStatus.DONE, "done");
             else {
                 context.hub().emit(id, "job_missing", Map.of("items", missing()));
@@ -373,6 +379,12 @@ public final class GatherJob implements Job {
     int shortage(String want) {
         // Together with the other wants: a group and its member are not both filled by the same logs.
         return wants.shortage(request.wants(), carried()).getOrDefault(want, 0);
+    }
+
+    /** Another body has nothing left to do but wait until the rest of the order is there. */
+    boolean waitedFor(String body) {
+        return workers.values().stream().anyMatch(w -> !w.body().id().equals(body) && (w.settled() || pool.idles(w.body().id())))
+            && !wants.shortage(request.wants(), carried()).isEmpty();
     }
 
     private List<String> rawWants() { return request.wants().keySet().stream().filter(this::raw).toList(); }
@@ -477,11 +489,11 @@ public final class GatherJob implements Job {
         // A chest is chosen up front for what is delivered and for helpers to fill; a body alone that delivers
         // nothing looks for one only when it needs room, and meanwhile takes from the crew's chest by home.
         if (request.deliver() || workers.size() > 1) chest.current(home, tick);
-        help.clearQuotas();
+        pool.endHelp();
         furnaces.adopt(workers.keySet().iterator().next());
         var allocation = allocation();
         allocation.forEach((body, want) -> workers.get(body).assign(want));
-        if (chest.chosen() != null) assignHelp(allocation);
+        offerHelp(workers.values().stream().filter(w -> allocation.get(w.body().id()).isEmpty()).toList(), 2);
         reassess = false;
     }
 
@@ -508,7 +520,7 @@ public final class GatherJob implements Job {
      * others are to deliver or what they hold has changed.
      */
     private void reoffer() {
-        var free = workers.values().stream().filter(w -> w.settled() && w.lost().isEmpty() && !help.helps(w.body().id())).toList();
+        var free = workers.values().stream().filter(w -> w.settled() && w.lost().isEmpty() && !pool.helps(w.body().id())).toList();
         var key = new ArrayList<Object>();
         workers.values().forEach(w -> Collections.addAll(key, w.body().id(), w.settled(), w.owed(), wants.shortage(request.wants(), owned(w.body()))));
         // The team holding all that is wanted leaves nothing to offer: the shares are being wrapped up.
@@ -518,25 +530,36 @@ public final class GatherJob implements Job {
         }
         offered = key;
         var allocation = allocation();
-        // Only a whole craft moved to a free body is worth it: its crafted share would grow.
+        // Only a whole craft moved to a free body is worth it: its crafted share would grow. Else it helps with one.
         if (free.stream().noneMatch(w -> allocation.get(w.body().id()).entrySet().stream()
-            .anyMatch(e -> !raw(e.getKey()) && e.getValue() > w.share().getOrDefault(e.getKey(), 0)))) return;
+            .anyMatch(e -> !raw(e.getKey()) && e.getValue() > w.share().getOrDefault(e.getKey(), 0)))) {
+            offerHelp(free, WORTH_A_TRIP);
+            return;
+        }
         context.hub().emit(id, "job_reoffer", Map.of("free", free.stream().map(w -> w.body().id()).toList(), "shares", allocation));
         allocation.forEach((body, want) -> workers.get(body).reassign(want));
     }
 
-    private void assignHelp(Map<String, Map<String, Integer>> allocation) {
-        var idle = allocation.entrySet().stream().filter(e -> e.getValue().isEmpty()).map(e -> workers.get(e.getKey())).iterator();
+    /**
+     * Gives each of these bodies, which have nothing else to do, half of the first thing another has still to gather for
+     * its crafts, when that is at least {@code least}. It goes by a chest, so without one there is no help, and what the
+     * team wants raw is everybody's already.
+     */
+    private void offerHelp(List<GatherWorker> free, int least) {
+        if (free.isEmpty() || chest.chosen() == null) return;
+        var idle = free.iterator();
         for (var owner : workers.values()) {
             if (!idle.hasNext()) break;
-            if (allocation.get(owner.body().id()).isEmpty()) continue;
-            var plan = owner.planFor(allocation.get(owner.body().id()), owner.body().inventory());
+            if (free.contains(owner) || owner.settled() || pool.helps(owner.body().id()) || owner.owed().isEmpty()) continue;
+            var plan = owner.planFor(owner.owed(), owner.body().inventory());
             var raw = plan.steps().stream().filter(GatherStep.Gather.class::isInstance)
-                .map(GatherStep.Gather.class::cast).filter(s -> s.itemCount() > 1
+                .map(GatherStep.Gather.class::cast).filter(s -> s.itemCount() >= least
                     && !planner.members(s.item()).isEmpty()).findFirst().orElse(null);
-            if (raw == null || planner.members(raw.item()).stream().anyMatch(request.wants()::containsKey)) continue;
+            if (raw == null || pool.outstanding(raw.item()) > 0
+                || planner.members(raw.item()).stream().anyMatch(request.wants()::containsKey)) continue;
             var helper = idle.next();
-            help.quota(helper.body().id(), raw.item(), Math.max(1, raw.itemCount() / 2));
+            pool.help(helper.body().id(), raw.item(), Math.max(1, raw.itemCount() / 2));
+            helper.helpOut();
         }
     }
 

@@ -89,7 +89,8 @@ final class ToolPolicy {
         return lowest(kind, minimum, inventory, List.of());
     }
 
-    private String lowest(String kind, int minimum, Inventory inventory, Collection<String> barred) {
+    /** The same, of the tools that are not {@code barred}. */
+    String lowest(String kind, int minimum, Inventory inventory, Collection<String> barred) {
         if (kind == null) return null;
         return inventory.counts().keySet().stream().filter(item -> !barred.contains(item)).map(this::tool)
             .filter(Objects::nonNull).filter(t -> t.kind().equals(kind) && t.rank() >= minimum)

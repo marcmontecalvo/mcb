@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 
 record GatherRequest(Map<String, Integer> wants, Cell home, int exploreCap, int visionRadius,
                      Set<String> keep, boolean deliver, Cell container, boolean starter, GatherPlanner.Kit kit,
-                     Set<Cell> protectedCells, boolean finishDeposits, Map<String, Integer> reserve) {
+                     Set<Cell> protectedCells, boolean finishDeposits, boolean grabOres, Map<String, Integer> reserve) {
     /** As many as the largest template a build takes. */
     private static final int MAX_PROTECTED = 32_768;
     /** More kinds of item than the game has: a large build keeps hundreds (the dome 862). */
@@ -55,10 +55,11 @@ record GatherRequest(Map<String, Integer> wants, Cell home, int exploreCap, int 
         Object value = payload.getOrDefault("starter_tools", true);
         if (!(value instanceof Boolean starter)) throw JobPayload.bad("starter_tools");
         if (!(payload.getOrDefault("finish_deposits", true) instanceof Boolean finish)) throw JobPayload.bad("finish_deposits");
+        if (!(payload.getOrDefault("grab_ores", true) instanceof Boolean grab)) throw JobPayload.bad("grab_ores");
         return new GatherRequest(Collections.unmodifiableMap(wants), home, bounded(payload, "explore_cap", 64, 0, 64),
             bounded(payload, "vision_radius", 32, 1, 64), keep, payload.get("deliver") != null, container, starter,
             new GatherPlanner.Kit(bounded(payload, "spare_pickaxes", 3, 0, 64), bounded(payload, "carry_logs", 16, 0, 2304)),
-            cells(payload, "protected_cells", MAX_PROTECTED), finish,
+            cells(payload, "protected_cells", MAX_PROTECTED), finish, grab,
             reserve(payload.get("reserve")));
     }
 

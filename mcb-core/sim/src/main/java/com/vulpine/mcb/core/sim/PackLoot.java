@@ -5,6 +5,7 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.item.Loot;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.world.BlockState;
 import java.io.IOException;
@@ -32,6 +33,8 @@ final class PackLoot {
         String block = BlockState.name(state);
         if (BlockState.isAir(block) || blocks.liquid(state)) return Map.of();
         if (block.endsWith("_door") && "upper".equals(BlockState.property(state, "half"))) return Map.of();
+        var source = GamePack.vanilla().sources().get(block);
+        if (source != null && source.crop() != null && source.ripe(state)) return roll(source.gives(), random);
         ItemFacts.Tool facts = tool == null ? null : ItemFacts.vanilla().tool(tool);
         if (facts != null && facts.kind().equals("shears") && (block.endsWith("_leaves") || block.equals("minecraft:vine")
             || block.equals("minecraft:cobweb") || block.endsWith("grass") || block.endsWith("fern"))) return Map.of(block, 1);
@@ -64,6 +67,14 @@ final class PackLoot {
     static double saturation(String food) {
         JsonObject data = Data.FOODS.getAsJsonObject(food);
         return data == null ? 0 : data.get("saturation").getAsDouble();
+    }
+
+    private static Map<String, Integer> roll(List<Loot> gives, RandomGenerator random) {
+        Map<String, Integer> out = new LinkedHashMap<>();
+        for (Loot loot : gives) {
+            if (random.nextDouble() < loot.chance()) out.merge(loot.item(), random.nextInt(loot.min(), loot.max() + 1), Integer::sum);
+        }
+        return out;
     }
 
     static Map<String, Integer> roll(JsonArray entries, RandomGenerator random) {

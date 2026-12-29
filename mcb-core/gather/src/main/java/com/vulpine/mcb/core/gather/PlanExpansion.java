@@ -16,6 +16,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.BiFunction;
+import java.util.stream.Stream;
 
 final class PlanExpansion {
     private final CostModel model;
@@ -49,17 +50,17 @@ final class PlanExpansion {
     static PlanExpansion settle(CostModel model, Map<String, Integer> targets, Map<String, Set<String>> groups,
                                 Set<String> flexible, Map<String, Integer> ceilings,
                                 Map<String, List<Making>> fromStock,
-                                BiFunction<Map<String, Integer>, Map<String, Map<String, Integer>>, Replacements> replacing) {
+                                BiFunction<Map<String, Integer>, Replacements.Work, Replacements> replacing) {
         var tools = new LinkedHashMap<String, Integer>();
-        Map<String, Map<String, Integer>> work = Map.of();
+        var work = Replacements.Work.NONE;
         // Re-price after adding tool crafts. A plan that consumes all its spare uses needs another pass.
         for (int pass = 0; ; pass++) {
             var replacements = replacing.apply(tools, work);
             var graph = new PlanGraph(model, ceilings, replacements, fromStock);
             var expansion = new PlanExpansion(model, graph, targets, groups, flexible, tools, replacements);
             expansion.expand();
-            // The first pass makes no tool, so what it mines is the work's own.
-            if (pass == 0) work = expansion.work();
+            // The first pass makes no tool, so what it mines and uses is the work's own.
+            if (pass == 0) work = new Replacements.Work(expansion.work(), Replacements.used(expansion.planned()));
             var required = expansion.requiredTools();
             if (pass == 7 || required.entrySet().stream().allMatch(e -> e.getValue() <= tools.getOrDefault(e.getKey(), 0))) {
                 return expansion;
@@ -175,12 +176,17 @@ final class PlanExpansion {
     }
 
     List<GatherStep.Gather> mining() {
-        return steps.values().stream().flatMap(List::stream).filter(GatherStep.Gather.class::isInstance)
+        return planned().filter(GatherStep.Gather.class::isInstance)
             .map(GatherStep.Gather.class::cast).toList();
     }
 
+    /** Every planned step, in no order. */
+    Stream<GatherStep> planned() {
+        return steps.values().stream().flatMap(List::stream);
+    }
+
     boolean smelts() {
-        return steps.values().stream().flatMap(List::stream).anyMatch(GatherStep.Smelt.class::isInstance);
+        return planned().anyMatch(GatherStep.Smelt.class::isInstance);
     }
 
     /** What is mined with each kind of tool, and how many. */
@@ -346,10 +352,11 @@ final class PlanExpansion {
 
     private GatherStep.Gather miningStep(String item, int n, Block block, int count, Tool tool) {
         var standIns = new ArrayList<List<String>>();
-        // The same ore in deepslate gives the same: deep down there is no other.
-        if (block.deposit() == DepositKind.VEIN) {
+        // The same ore in deepslate gives the same: deep down there is no other. So does grass, which lies over the dirt.
+        boolean ground = GatherSources.ground(model.pack, block.block());
+        if (block.deposit() == DepositKind.VEIN || ground) {
             for (Block twin : model.sources.blocks.getOrDefault(item, List.of())) {
-                if (twin.deposit() == DepositKind.VEIN && !twin.block().equals(block.block())
+                if ((ground ? GatherSources.ground(model.pack, twin.block()) : twin.deposit() == DepositKind.VEIN) && !twin.block().equals(block.block())
                     && java.util.Objects.equals(twin.kind(), block.kind()) && twin.rank() <= block.rank()) standIns.add(List.of(item, twin.block()));
             }
         }
@@ -357,7 +364,9 @@ final class PlanExpansion {
             for (String alt : new TreeSet<>(alternatives.getOrDefault(item, Set.of()))) {
                 if (alt.equals(item)) continue;
                 for (Block option : model.sources.blocks.getOrDefault(alt, List.of())) {
-                    if (java.util.Objects.equals(option.kind(), block.kind()) && option.rank() <= block.rank() && !option.required()) {
+                    if (java.util.Objects.equals(option.kind(), block.kind()) && option.rank() <= block.rank() && !option.required()
+                        // Nobody cuts a farmer's beetroots because poppies are asked for.
+                        && !GatherSources.field(model.pack, option.block())) {
                         standIns.add(List.of(alt, option.block()));
                         break;
                     }

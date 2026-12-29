@@ -64,6 +64,18 @@
   "minecraft:cooked_salmon": {
    "nutrition": 6,
    "saturation": 9.6
+  },
+  "minecraft:potato": {
+   "nutrition": 1,
+   "saturation": 0.6
+  },
+  "minecraft:beetroot": {
+   "nutrition": 1,
+   "saturation": 1.2
+  },
+  "minecraft:melon_slice": {
+   "nutrition": 2,
+   "saturation": 1.2
   }
  }
 }
