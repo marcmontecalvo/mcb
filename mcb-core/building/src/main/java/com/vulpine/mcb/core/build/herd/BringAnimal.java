@@ -33,7 +33,7 @@ final class BringAnimal extends PenWork {
     private final String tool;
     private final Map<String, Integer> take = new LinkedHashMap<>();
     private Entity animal;
-    private int stops, caught, given;
+    private int stops, caught;
 
     /** @param tool {@link Animal#LEAD}, or the food it follows; the crew has it, and what is used on the animal when {@code treat} */
     BringAnimal(Yard yard, Body body, Pen pen, Livestock stock, Animal want, Entity animal, String tool, int treat) {
@@ -185,7 +185,7 @@ final class BringAnimal extends PenWork {
             return false;
         }
         if (leads()) then(upTo(this::seen, () -> this::untie));
-        else then(this::treat);
+        else then(treat(this::seen, () -> this::finish));
         return true;
     }
 
@@ -193,30 +193,13 @@ final class BringAnimal extends PenWork {
         Entity e = seen();
         if (e == null) return leave("animal_gone");
         if (lost(e)) {
-            then(this::treat);
+            then(treat(this::seen, () -> this::finish));
             return true;
         }
         Action done = once(() -> body.useEntity(e.uuid(), null));
         if (done == null) return false;
         again();
         return waited(tick) > WAIT && leave("lead_stays_on");
-    }
-
-    private boolean treat(long tick) {
-        Entity e = seen();
-        if (e == null) return leave("animal_gone");
-        if (!want.treat(e) || body.inventory().count(want.item()) == 0 || given > 40) {
-            then(this::finish);
-            return true;
-        }
-        if (distance(e) > TOUCH) {
-            then(upTo(this::seen, () -> this::treat));
-            return true;
-        }
-        if (once(() -> body.useEntity(e.uuid(), want.item())) == null) return false;
-        given++;
-        again();
-        return false;
     }
 
     /** The lead is for the next one. */

@@ -99,13 +99,20 @@ final class Leads {
     /** A carved pumpkin on the right blocks wakes a golem: they are gone and it stands there. */
     static void golem(Simulation sim, Cell head) {
         if (!"minecraft:carved_pumpkin".equals(BlockState.name(sim.world().state(head)))) return;
-        Cell foot = head.offset(0, -2, 0);
-        for (String type : List.of(Animal.SNOW_GOLEM, Animal.IRON_GOLEM)) {
-            Map<Cell, String> blocks = new Animal(type, foot, null).blocks(foot);
-            if (!blocks.entrySet().stream().allMatch(e -> BlockState.name(e.getValue()).equals(BlockState.name(sim.world().state(e.getKey()))))) continue;
-            blocks.keySet().forEach(c -> sim.world().set(c, BlockState.AIR));
-            sim.hatched(type, foot);
-            return;
+        for (Face way : Face.values()) {
+            if (!way.horizontal()) continue;
+            Cell foot = head.offset(-2 * way.dx, 0, -2 * way.dz);
+            for (String type : List.of(Animal.SNOW_GOLEM, Animal.IRON_GOLEM)) {
+                Map<Cell, String> blocks = new Animal(type, foot, null).blocks(foot, way.dx, way.dz);
+                if (!blocks.entrySet().stream().allMatch(e -> BlockState.name(e.getValue()).equals(name(sim.world().state(e.getKey()))))) continue;
+                blocks.keySet().forEach(c -> sim.world().set(c, BlockState.AIR));
+                sim.hatched(type, foot);
+                return;
+            }
         }
+    }
+
+    private static String name(String state) {
+        return state == null ? "" : BlockState.name(state);
     }
 }

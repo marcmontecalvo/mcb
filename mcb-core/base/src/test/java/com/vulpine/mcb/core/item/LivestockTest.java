@@ -131,10 +131,11 @@ class LivestockTest {
         assertFalse(new Animal("minecraft:skeleton_horse", HERE, null).led());
         assertEquals(List.of("minecraft:wheat"), new Animal(COW, HERE, null).feed());
         assertEquals(List.of(), new Animal("minecraft:horse", HERE, null).feed());
-        assertEquals(3, new Animal(Animal.SNOW_GOLEM, HERE, null).blocks(HERE).size());
-        var iron = new ArrayList<>(new Animal(Animal.IRON_GOLEM, HERE, null).blocks(HERE).values());
+        assertEquals(3, new Animal(Animal.SNOW_GOLEM, HERE, null).blocks(HERE, 0, 1).size());
+        var iron = new ArrayList<>(new Animal(Animal.IRON_GOLEM, HERE, null).blocks(HERE, 1, 0).values());
         assertEquals(5, iron.size());
         assertTrue(iron.getLast().startsWith("minecraft:carved_pumpkin"), "the pumpkin goes on last");
-        assertEquals(Map.of(), new Animal(COW, HERE, null).blocks(HERE));
+        assertEquals(Map.of(), new Animal(COW, HERE, null).blocks(HERE, 1, 0));
+        assertFalse(new Animal(COW, HERE, null).built());
     }
 }

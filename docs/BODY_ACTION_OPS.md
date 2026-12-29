@@ -445,7 +445,7 @@ Request: `{"pos":[x,y,z], "type":"minecraft:sheep", "item":"minecraft:red_dye"}`
 `_done`: `{"pos", "entity", "type", "given"}`; `given` is false when the item did not take or the animal was out of reach.
 `_failed`: `no_egg`, `missing_item` (a survival body has none), `no_support_face`, `out_of_reach`, `no_line_of_sight`,
 `no_effect` (the game let none come).
-Live check: `scripts/check-hatch.py`.
+Live check: a creative run of `farmyard.build.json` (`scripts/make-farmyard.py`), compared by `scripts/analysis/check_fittings.py`.
 
 ### Places
 The place book (`PlaceBook` in `mcb-core/companion`) is per body and dimension. The body files its own `home` (provenance `spawn` at the

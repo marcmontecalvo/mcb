@@ -53,7 +53,7 @@ reported. A finished build stays owned, so later jobs do not dig into it, until 
 
 ## Phases
 
-A build goes through `materials`, `site`, `structure`, `details` and `cleanup`.
+A build goes through `materials`, `site`, `structure`, `details`, `cleanup` and, with animals in it, `animals`.
 
 1. **Materials** counts what the template needs against what the crew holds.
 2. **Site** takes down whole trees, cuts and fills the ground, and clears leaves. Once it has passed it
@@ -149,7 +149,35 @@ What hangs or stands in the build is in the same file, each thing with its cell 
   named in the snapshot (`other_pictures`); the job does not try again.
 - **Carts.** A cart that stood there already is looked into before anything is fetched for it. Once seen on its rail it is
   done for good, since it may roll away.
-- **Not built.** Loose items on the ground, animals and golems.
+- **Not built.** Loose items on the ground.
+
+## Animals and golems
+
+They come when all else is done (phase `animals`): an animal in a pen with a gap walks off. One body brings them one at a time,
+the others stand by (`com.vulpine.mcb.core.build.herd`). The build file says who lives where
+([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)); an animal belongs in the pen, room or pool round its cell (`Pen` in
+`mcb-core/reach`), not on the cell.
+
+- **Who is there already counts.** Each living animal in the pen counts for one that is drawn. Once there, it is done for good.
+- **On a lead, or behind food.** The body looks for the nearest grown one within 64 blocks that is nobody's: no name, no lead, not
+  tamed, not fenced in. It leads it home, or without a lead holds food it follows (cow, mooshroom, sheep, goat, pig, chicken, rabbit, bee). It
+  waits for one that falls behind, opens the gate again from inside, shuts it, and takes the lead along for the next.
+- **Breeding.** With two grown ones in the pen and food in the chests, more are bred.
+- **Colors and pets.** A sheep is dyed, and a wolf or a cat that was somebody's is tamed. Coats, spots and climates are the game's choice.
+- **Golems** are built from their blocks in the pen: a snow golem from two snow blocks and a carved pumpkin, an iron golem from four iron blocks and one.
+- **Whom nobody can bring** is left to the owner and named with its cell and the reason (`animals_left` in the snapshot, event
+  `job_animals_left`). The build is `DONE` all the same.
+
+| Reason | Meaning |
+|---|---|
+| `none_near` | nobody's animal of that kind within 64 blocks |
+| `no_lead` | no lead in the chests nor the parts for one (five string make two), and no food it follows |
+| `no_gate`, `no_room` | the pen is shut without a gate or door; there is no room at the cell |
+| `missing_blocks` | the golem's blocks |
+| `yours_to_bring` | no lead takes it there: a skeleton horse (only a lightning storm's trap has one), a villager, a turtle |
+| `comes_by_itself_or_in_a_bucket` | squid, fish and the like |
+| `not_treated` | it came, without its color or untamed |
+| anything else | what went wrong the second time (`does_not_follow`, `does_not_come_in`, a walk's reason) |
 
 ## Fire, portals, candles and plants
 
@@ -215,8 +243,7 @@ record; the build goes by the world. `scripts/check-build-resume.py` stops and t
 
 ## Not supported yet
 
-- **Animals and golems** are not built ([#110](https://github.com/marcmontecalvo/mcb/issues/110))
-  ([ROADMAP.md](ROADMAP.md#big-builds)).
+- **An animal's name, saddle, armor and chest**, and bees moved in their hive: a plain animal is brought, a bee on a lead.
 - **Redstone timing** ([ROADMAP.md](ROADMAP.md#redstone)). Repeaters, comparators and levers are set by hand, levers last
   ([REDSTONE.md](REDSTONE.md#how-the-builders-treat-a-circuit)); nobody waits for what power decides.
 - **Other schematic formats**, `.schem` and `.nbt`.

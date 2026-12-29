@@ -74,6 +74,7 @@ public final class SimAnimal extends SimCreature {
         z = feet.z() + .5;
         health = facts == null ? 10 : facts.get("health").getAsDouble();
         random = new Random(seed);
+        if (type.equals("minecraft:sheep")) treated.add("minecraft:white_dye"); // as most are
     }
 
     public String id() { return id; }

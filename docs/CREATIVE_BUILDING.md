@@ -146,6 +146,9 @@ A build file carries these ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)
   A trapdoor that lies across the stand, or across its way down, is opened until the stand is there, then shut over it.
 - **Paintings** show the drawn picture: a creative body takes the painting of that very picture (`minecraft:painting/variant`). Where that
   one has no room it hangs a plain one, and the game picks. Another picture than drawn is named in the snapshot (`other_pictures`).
+- **Animals and golems** are hatched from their spawn eggs when nothing else is left (`Livestock`, `Pen`): a sheep is dyed and a pet tamed in the
+  same step. Who is in the pen already counts. A bee or a squid is hatched on the floor under its cell. One that finds no room is named in
+  `animals_left` and fails nothing. The snow a golem leaves behind it is let be.
 - A dig goes round filled containers and walls with something on them where it can. What it does take out is filled again.
 
 ## After a restart
@@ -260,4 +263,4 @@ the median and 5.4 ms at p95, and on the half-built tower 3.1 and 5.2 ms (`BigCr
 ## Not supported
 
 - Lily pads, and cauldrons that are only partly full. Both are reported in `failed`.
-- Animals and golems, and what the converter flags (posed stands, invisible frames), as in survival.
+- What the converter flags (posed stands, invisible frames, an animal's name or saddle), as in survival.

@@ -169,7 +169,7 @@ Stable IDs identify individual tracking items; the category tables above retain 
 | ENT-01 | Attack eligible passive animal | yes | limited | `attack_entity`; passive-only policy, reach and cooldown, live stationary-animal fixture. |
 | ENT-02 | Attack hostile mob or defend player | no | no | Passive attack refuses other targets; no hostile-combat workflow. |
 | ENT-03 | Shear sheep or milk cow | yes | limited | `use_entity` with item; stationary lab animals tested, moving cases needed. |
-| ENT-04 | Breed, tame or lead animals | limited | no | Generic use may interact; prerequisites and multi-step orchestration unverified. Animals for builds: #110. |
+| ENT-04 | Breed, tame or lead animals | limited | limited | A build job leads, lures, breeds, dyes and tames for its pens ([BUILDING.md](BUILDING.md#animals-and-golems)); no order of its own. |
 | ENT-05 | Trade with villager | limited | no | Generic interaction is not a trading menu implementation. |
 | ENT-06 | Bow, crossbow, trident or thrown items | no | no | No supported ranged-attack workflow found. |
 | ENT-07 | Cooperate with another bot/player | limited | no | Follow exists; no coordinated task allocation or shared logistics. |

@@ -29,6 +29,8 @@ abstract class PenWork implements Task {
     static final double TOUCH = 2.4;
     /** Where its eyes are, of its height. */
     private static final double EYES = .85;
+    /** Uses of an item on one animal; each takes a tick, and one bone in three tames. */
+    private static final int MOST_GIVEN = 40;
     /** The longest errand: five minutes. It is told as {@code took_too_long}. */
     private static final long LONGEST = 6000;
 
@@ -47,6 +49,7 @@ abstract class PenWork implements Task {
     private long since = -1;
     private long began = -1;
     private boolean leaving;
+    private int given;
     private boolean worked;
     private Status status = Status.RUNNING;
     private String reason = "";
@@ -149,6 +152,26 @@ abstract class PenWork implements Task {
             again();
             if (++goes[0] <= 12) return false;
             return leave(walk.status() == Action.Status.FAILED ? walk.reason() : "out_of_reach");
+        };
+    }
+
+    /** Uses {@link Animal#item} on it until that has done its work or is used up, and then does {@code next}. */
+    final Step treat(Supplier<Entity> animal, Supplier<Step> next) {
+        return tick -> {
+            Entity e = animal.get();
+            if (e == null) return leave("animal_gone");
+            if (!want.treat(e) || body.inventory().count(want.item()) == 0 || given > MOST_GIVEN) {
+                then(next.get());
+                return true;
+            }
+            if (distance(e) > TOUCH || !sees(e)) {
+                then(upTo(animal, () -> treat(animal, next)));
+                return true;
+            }
+            if (once(() -> body.useEntity(e.uuid(), want.item())) == null) return false;
+            given++;
+            again();
+            return false;
         };
     }
 

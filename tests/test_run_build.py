@@ -107,6 +107,7 @@ def test_the_crews_furnaces_go_from_the_stage_to_each_phase_as_its_chests_do(
         bots=2,
         resume=None,
         creative=False,
+        animals=False,
     )
     resumed = {"scaffolds": [], "furnaces": [[-14, 65, 0]]}
 
@@ -165,6 +166,7 @@ def test_a_creative_run_is_one_job_of_the_creative_builder(
         bots=1,
         resume=None,
         creative=True,
+        animals=False,
     )
 
     rows = program["drive"](

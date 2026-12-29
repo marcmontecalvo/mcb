@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.item.Livestock;
 import com.vulpine.mcb.core.reach.Pen;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -19,14 +20,17 @@ final class BreedPair extends PenWork {
     private final Livestock stock;
     private final List<Entity> pair;
     private final String food;
+    private final Map<String, Integer> take = new LinkedHashMap<>();
     private int fed, missed;
     private Entity young;
 
-    BreedPair(Yard yard, Body body, Pen pen, Livestock stock, Animal want, List<Entity> pair, String food) {
+    BreedPair(Yard yard, Body body, Pen pen, Livestock stock, Animal want, List<Entity> pair, String food, int treat) {
         super(yard, body, pen, want);
         this.stock = stock;
         this.pair = new ArrayList<>(pair);
         this.food = food;
+        take.put(food, 2);
+        if (treat > 0) take.put(want.item(), treat);
     }
 
     List<String> uuids() {
@@ -36,7 +40,7 @@ final class BreedPair extends PenWork {
     @Override
     Step first() {
         return tick -> {
-            Boolean got = fetched(Map.of(food, 2), tick);
+            Boolean got = fetched(take, tick);
             if (got == null) return false;
             if (!got) return leave("missing_item");
             then(upTo(this::next, () -> this::feed));
@@ -68,7 +72,11 @@ final class BreedPair extends PenWork {
         for (Entity e : yard.entities().near(pair.getFirst().cell(), Livestock.PEN)) {
             if (!e.type().equals(want.type()) || !e.has(Entity.BABY) || stock.counted(e) || !pen.holds(e.cell())) continue;
             young = e;
-            return leave("");
+            then(treat(() -> {
+                yard.now(young).ifPresent(now -> young = now);
+                return young;
+            }, () -> t -> leave("")));
+            return true;
         }
         return waited(tick) >= WAIT && leave("does_not_breed");
     }

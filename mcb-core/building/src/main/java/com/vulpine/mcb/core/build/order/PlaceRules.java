@@ -508,7 +508,7 @@ public final class PlaceRules {
     }
 
     private Fallback fallback(List<PlaceCell> waiting, Stock stock, Map<String, Integer> unbuilt) {
-        return Fallbacks.first(waiting, c -> list.at(c) != null, hold.cells, stock, unbuilt, table.facts.reserved,
+        return Fallbacks.first(waiting, c -> list.at(c) != null, hold.cells, stock, unbuilt, table.facts.footless(),
             board.world(), board.facts());
     }
 }

@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.Livestock;
 import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.Pen;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.world.BlockState;
@@ -33,6 +34,7 @@ public final class Herd {
     private static final int TRIES = 2;
     /** One bone in three tames a wolf. */
     private static final int BONES = 8;
+    private static final List<Face> WAYS = List.of(Face.SOUTH, Face.EAST, Face.NORTH, Face.WEST);
 
     private final Livestock stock;
     private final Yard yard;
@@ -74,7 +76,7 @@ public final class Herd {
         ReachWorld world = yard.reach().get();
         Map<Animal, Pen> pens = new HashMap<>();
         stock.look(yard.entities(), (want, at) -> pens.computeIfAbsent(want, w -> Pen.of(world, w, Livestock.PEN)).holds(at));
-        for (Animal want : stock.lacking().stream().sorted(Comparator.comparing((Animal a) -> !a.blocks(a.cell()).isEmpty())).toList()) {
+        for (Animal want : stock.lacking().stream().sorted(Comparator.comparing(Animal::built)).toList()) {
             String why = plan(want, pens.computeIfAbsent(want, w -> Pen.of(world, w, Livestock.PEN)), world, body, tick);
             if (errand != null) {
                 wanted = want;
@@ -99,7 +101,7 @@ public final class Herd {
     /** Sets {@link #errand}, or says why nobody can bring it. */
     private String plan(Animal want, Pen pen, ReachWorld world, Body body, long tick) {
         if (pen.cells().isEmpty()) return "no_room";
-        if (!want.blocks(want.cell()).isEmpty()) return golem(want, pen, world, body, tick);
+        if (want.built()) return golem(want, pen, world, body, tick);
         if (want.moves() == Animal.Moves.SWIMS) return "comes_by_itself_or_in_a_bucket";
         if (!want.led()) return "yours_to_bring";
         if (!pen.open() && pen.gates().isEmpty()) return "no_gate";
@@ -108,10 +110,10 @@ public final class Herd {
             List<Entity> pair = yard.entities().near(want.cell(), Livestock.PEN).stream()
                 .filter(e -> e.type().equals(want.type()) && !e.has(Entity.BABY) && pen.holds(e.cell()) && tick - bred.getOrDefault(e.uuid(), -RESTS) >= RESTS)
                 .limit(2).toList();
-            // the color of the young is chance, and it is dyed like any other only when it is brought
-            if (pair.size() == 2 && want.item() == null) {
+            if (pair.size() == 2) {
                 pair.forEach(e -> bred.put(e.uuid(), tick));
-                errand = new BreedPair(yard, body, pen, stock, want, pair, food.get());
+                errand = new BreedPair(yard, body, pen, stock, want, pair, food.get(),
+                    pair.stream().anyMatch(want::treat) ? treats(want, body, tick) : 0);
                 return "";
             }
         }
@@ -119,10 +121,16 @@ public final class Herd {
         if (tool == null) return "no_lead";
         Optional<Entity> found = around(want, pen, world);
         if (found.isEmpty()) return "none_near";
-        int treat = !want.treat(found.get()) ? 0 : want.item().endsWith("_dye") ? 1 : BONES;
-        if (treat > 0 && !has(body, want.item(), treat, tick)) treat = 0;
+        int treat = want.treat(found.get()) ? treats(want, body, tick) : 0;
         errand = new BringAnimal(yard, body, pen, stock, want, found.get(), tool, treat);
         return "";
+    }
+
+    /** How much of what is used on the animal is taken along: one dye, and as many bones as there are up to {@link #BONES}. */
+    private int treats(Animal want, Body body, long tick) {
+        int n = want.item().endsWith("_dye") ? 1 : BONES;
+        while (n > 0 && !has(body, want.item(), n, tick)) n--;
+        return n;
     }
 
     private boolean has(Body body, String item, int count, long tick) {
@@ -146,17 +154,22 @@ public final class Herd {
     private String golem(Animal want, Pen pen, ReachWorld world, Body body, long tick) {
         Map<String, Integer> items = BuildGolem.items(want);
         if (!yard.ledger().cannotGet(body.id(), items, tick).isEmpty()) return "missing_blocks";
-        Optional<Cell> spot = pen.cells().stream().filter(c -> fits(want, c, world)).findFirst();
-        if (spot.isEmpty()) return "no_room";
-        errand = new BuildGolem(yard, body, pen, stock, want, spot.get());
+        Optional<Map<Cell, String>> layout = pen.cells().stream().flatMap(c -> WAYS.stream().filter(way -> fits(want, c, way, world))
+            .map(way -> want.blocks(c, way.dx, way.dz))).findFirst();
+        if (layout.isEmpty()) return "no_room";
+        errand = new BuildGolem(yard, body, pen, stock, want, layout.get());
         return "";
     }
 
-    /** Its blocks go into air, and an iron golem's arms have air under and over them. */
-    private static boolean fits(Animal want, Cell at, ReachWorld world) {
-        if (world.collision(at.offset(0, -1, 0)).isEmpty()) return false;
-        Set<Cell> free = new HashSet<>(want.blocks(at).keySet());
-        if (want.type().equals(Animal.IRON_GOLEM)) for (int x = -1; x <= 1; x += 2) for (int y = 0; y <= 2; y += 2) free.add(at.offset(x, y, 0));
+    /** Its blocks go into air on a floor, and beside an iron golem's head and foot there is nothing. */
+    private static boolean fits(Animal want, Cell at, Face way, ReachWorld world) {
+        Set<Cell> free = new HashSet<>(want.blocks(at, way.dx, way.dz).keySet());
+        for (Cell c : free) if (world.collision(c.offset(0, -1, 0)).isEmpty()) return false;
+        if (want.type().equals(Animal.IRON_GOLEM)) {
+            for (int along = 0; along <= 2; along += 2) {
+                for (int side = -1; side <= 1; side += 2) free.add(at.offset(along * way.dx + side * way.dz, 0, along * way.dz + side * way.dx));
+            }
+        }
         return free.stream().allMatch(c -> world.state(c) != null && BlockState.isAir(world.state(c)));
     }
 }

@@ -15,6 +15,7 @@ import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
 import java.util.BitSet;
 import java.util.Collections;
 import java.util.HashMap;
@@ -31,6 +32,7 @@ final class CellFacts {
     final int size;
     /** Template cells that are not air: no scaffold column may pass through them. */
     final Set<Cell> reserved;
+    private Set<Cell> footless;
     private final BuildBoard board;
     private final Template template;
     private final TemplateCells cells;
@@ -179,6 +181,15 @@ final class CellFacts {
     }
 
     /** Template air the finished shell closes in; only needed once a scaffold stands in a template cell. */
+    /**
+     * Where no column goes up beside a floating cell: the template's blocks, and the air the finished shell closes in. One in
+     * there is a foothold about to be sealed in ({@link BreakRules}): it came out at once and went up again, for ever.
+     */
+    Set<Cell> footless() {
+        if (footless == null) footless = board.sealedAir().isEmpty() ? reserved : FixedCells.with(reserved, board.sealedAir());
+        return footless;
+    }
+
     Set<Cell> sealedAir() {
         return board.sealedAir();
     }

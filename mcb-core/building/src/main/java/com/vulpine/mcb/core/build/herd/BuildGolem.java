@@ -13,25 +13,24 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
-/** Puts a golem's blocks up where it is to live, the pumpkin last: that wakes it. */
+/** Lays a golem's blocks out where it is to live, the pumpkin last: that wakes it. */
 final class BuildGolem extends PenWork {
     private final Livestock stock;
-    private final Cell spot;
     private final List<Map.Entry<Cell, String>> blocks;
     private int next, refused;
 
-    BuildGolem(Yard yard, Body body, Pen pen, Livestock stock, Animal want, Cell spot) {
+    BuildGolem(Yard yard, Body body, Pen pen, Livestock stock, Animal want, Map<Cell, String> layout) {
         super(yard, body, pen, want);
         this.stock = stock;
-        this.spot = spot;
-        this.blocks = new ArrayList<>(want.blocks(spot).entrySet());
+        this.blocks = new ArrayList<>(layout.entrySet());
     }
 
     /** The items it takes. */
     static Map<String, Integer> items(Animal want) {
         Map<String, Integer> out = new LinkedHashMap<>();
-        want.blocks(want.cell()).values().forEach(state -> out.merge(BlockState.name(state), 1, Integer::sum));
+        want.blocks(want.cell(), 1, 0).values().forEach(state -> out.merge(BlockState.name(state), 1, Integer::sum));
         return out;
     }
 
@@ -48,7 +47,7 @@ final class BuildGolem extends PenWork {
 
     private boolean go(long tick) {
         Map.Entry<Cell, String> block = blocks.get(next);
-        Set<Cell> free = want.blocks(spot).keySet();
+        Set<Cell> free = blocks.stream().map(Map.Entry::getKey).collect(Collectors.toSet());
         Action walk = once(() -> body.goTo(new Goal.Reach(block.getKey(), Goal.Purpose.PLACE, block.getValue(), free), yard.rules().apply(tick)));
         if (walk == null) return false;
         if (walk.status() == Action.Status.FAILED) return leave(walk.reason());
@@ -70,12 +69,12 @@ final class BuildGolem extends PenWork {
     }
 
     private boolean wakes(long tick) {
-        if (yard.entities().near(spot, 4).stream().anyMatch(e -> want.like(e) && !stock.counted(e))) return leave("");
+        if (yard.entities().near(blocks.getFirst().getKey(), 4).stream().anyMatch(e -> want.like(e) && !stock.counted(e))) return leave("");
         return waited(tick) >= 20 && leave("golem_does_not_wake");
     }
 
     @Override
     void succeeded() {
-        stock.came(want, yard.entities(), spot);
+        stock.came(want, yard.entities(), blocks.getFirst().getKey());
     }
 }

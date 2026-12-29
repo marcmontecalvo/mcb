@@ -54,6 +54,7 @@ _ANIMALS = set(
     wolf""".split()
 )
 _TAMED_WITH = {"wolf": "minecraft:bone", "cat": "minecraft:cod"}
+_TO_TAME = 8
 _WHITE = "minecraft:white_dye"
 _DYES = """white orange magenta light_blue yellow lime pink gray light_gray cyan purple
 blue brown green red black""".split()
@@ -207,7 +208,8 @@ def entity_materials(entity: dict) -> Counter:
     if entity.get("alive"):
         items = Counter(_GOLEMS.get(entity["type"], {}))
         if entity.get("item", _WHITE) != _WHITE:
-            items[entity["item"]] += 1
+            tames = entity["item"] in _TAMED_WITH.values()  # one time in three
+            items[entity["item"]] += _TO_TAME if tames else 1
         return items
     items = Counter([entity["type"]])
     if "item" in entity:

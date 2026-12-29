@@ -18,7 +18,7 @@ public record Animal(String type, Cell cell, String item) {
     public enum Moves { WALKS, FLIES, SWIMS }
 
     public static final String SNOW_GOLEM = "minecraft:snow_golem", IRON_GOLEM = "minecraft:iron_golem", LEAD = "minecraft:lead";
-    private static final String CARVED = "minecraft:carved_pumpkin";
+    private static final String CARVED = "minecraft:carved_pumpkin", SNOW = "minecraft:snow_block", IRON = "minecraft:iron_block";
     private static final Set<String> FLIERS = Set.of("minecraft:allay", "minecraft:bee", "minecraft:happy_ghast", "minecraft:parrot");
     private static final Set<String> SWIMMERS = Set.of("minecraft:axolotl", "minecraft:cod", "minecraft:dolphin", "minecraft:glow_squid",
         "minecraft:nautilus", "minecraft:pufferfish", "minecraft:salmon", "minecraft:squid", "minecraft:tadpole", "minecraft:tropical_fish");
@@ -60,13 +60,23 @@ public record Animal(String type, Cell cell, String item) {
         return FEED.getOrDefault(type, List.of());
     }
 
-    /** The blocks a survival player builds it from, the one it stands on first; empty for an animal. */
-    public Map<Cell, String> blocks(Cell at) {
-        String head = CARVED + "[facing=north]";
+    /** A survival player builds it from blocks. */
+    public boolean built() {
+        return type.equals(SNOW_GOLEM) || type.equals(IRON_GOLEM);
+    }
+
+    /**
+     * The blocks a survival player builds it from, in the order they go down, the pumpkin last; empty for an animal. It is laid
+     * out on the floor from {@code at} one way ({@code dx}, {@code dz}), which wakes it as well as standing up: of one that
+     * stands nobody on the floor sees the top, where the pumpkin goes.
+     */
+    public Map<Cell, String> blocks(Cell at, int dx, int dz) {
+        Cell middle = at.offset(dx, 0, dz), head = at.offset(2 * dx, 0, 2 * dz);
+        // it looks at whoever puts it down from past the end
+        String pumpkin = CARVED + "[facing=" + (dx > 0 ? "east" : dx < 0 ? "west" : dz > 0 ? "south" : "north") + "]";
         return switch (type) {
-            case SNOW_GOLEM -> ordered(at, "minecraft:snow_block", at.offset(0, 1, 0), "minecraft:snow_block", at.offset(0, 2, 0), head);
-            case IRON_GOLEM -> ordered(at, "minecraft:iron_block", at.offset(0, 1, 0), "minecraft:iron_block", at.offset(1, 1, 0), "minecraft:iron_block",
-                at.offset(-1, 1, 0), "minecraft:iron_block", at.offset(0, 2, 0), head);
+            case SNOW_GOLEM -> ordered(at, SNOW, middle, SNOW, head, pumpkin);
+            case IRON_GOLEM -> ordered(at, IRON, middle, IRON, middle.offset(dz, 0, dx), IRON, middle.offset(-dz, 0, -dx), IRON, head, pumpkin);
             default -> Map.of();
         };
     }

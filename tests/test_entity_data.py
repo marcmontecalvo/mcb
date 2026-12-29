@@ -253,6 +253,9 @@ def test_animals_take_a_golems_blocks_a_dye_and_one_lead_for_all():
     assert entity_materials(alive("sheep", item="minecraft:red_dye")) == {
         "minecraft:red_dye": 1
     }
+    assert entity_materials(alive("wolf", item="minecraft:bone")) == {
+        "minecraft:bone": 8
+    }
     assert lead_for([alive("cow"), alive("pig")]) == {"minecraft:lead": 1}
     assert lead_for([alive("squid"), alive("snow_golem")]) == {}
     assert lead_for(THINGS[:4]) == {}
