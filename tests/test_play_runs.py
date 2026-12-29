@@ -1375,3 +1375,14 @@ def test_the_arena_role_follows_the_arena_instance_while_the_ui_keeps_saying_are
     assert pr.instance_for("play") == "play"
     assert pr.server_for("arena") == "arena"
     assert pr._env("arena")["MCLAB_INSTANCE"] == "arena-dash"
+
+
+def test_the_lab_address_is_the_instance_this_dashboard_runs_on(tmp_path, monkeypatch):
+    from mclab import paths
+
+    paths.write_json(tmp_path / "config/lab.json", {"game_port": 25575})
+    paths.write_json(tmp_path / "config/instances/mine.json", {"game_port": 25595})
+    monkeypatch.setattr(paths, "INSTANCE", paths.instance_paths("lab", tmp_path))
+    assert pr.servers(tmp_path)["lab"]["address"] == "127.0.0.1:25575"
+    monkeypatch.setattr(paths, "INSTANCE", paths.instance_paths("mine", tmp_path))
+    assert pr.servers(tmp_path)["lab"]["address"] == "127.0.0.1:25595"

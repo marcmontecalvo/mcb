@@ -996,11 +996,10 @@ def servers(root: Path = ROOT, *, lan_ip=None) -> dict:
     for name, label in SERVER_LABELS.items():
         address = lan_address = None
         try:
-            config = json.loads(
-                paths.instance_paths(
-                    instance_for(name), root=root
-                ).config_file.read_text("utf-8")
-            )
+            # The lab is the instance this dashboard runs its missions on.
+            instance = paths.INSTANCE.name if name == "lab" else instance_for(name)
+            where_it_is = paths.instance_paths(instance, root=root)
+            config = json.loads(where_it_is.config_file.read_text("utf-8"))
             host = config.get("server_host") or "127.0.0.1"
             address = f"{host}:{config['game_port']}"
             ip = lan_ip() if config.get("lan") is True else None
@@ -1107,78 +1106,6 @@ def online_players(*, client=None, root: Path = ROOT) -> dict:
         )
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         out["note"] = f"Couldn't ask the arena server who is online: {error!r}"
-    return out
-
-
-def _carried(state: dict) -> list[dict] | None:
-    """What a body carries, from its ``/state`` inventory: slot, item (no namespace),
-    count and the damage a tool or armour has taken. None when the state has none."""
-    stacks = state.get("inventory")
-    if not isinstance(stacks, list):
-        return None
-    out = []
-    for stack in stacks:
-        if not isinstance(stack, dict) or not isinstance(stack.get("item"), str):
-            continue
-        entry = {
-            "slot": stack.get("slot"),
-            "item": stack["item"].removeprefix("minecraft:"),
-            "count": stack.get("count", 1),
-        }
-        if isinstance(stack.get("damage"), int):
-            entry["damage"] = stack["damage"]
-        out.append(entry)
-    return out
-
-
-def arena_live(*, client=None, root: Path = ROOT) -> dict:
-    """The arena server's players for the live panel: where each one is, ``alive`` and
-    ``mode``, and for a bot also ``health``, ``food`` and what it carries (read from the
-    bridge's ``/state``, which a read never consumes). People first, then bots, each
-    by name. ``note`` says why the list is empty when the server cannot be asked;
-    never an error."""
-    from mclab.arena.client import ArenaError
-
-    out: dict = {"players": [], "note": None}
-    try:
-        client = client or _arena_client(root)
-        rows = []
-        for p in sorted(client.online().values(), key=lambda p: p["name"].lower()):
-            if not _PLAYER.fullmatch(p["name"]):
-                continue
-            row = {
-                "name": p["name"],
-                "bot": p.get("fake") is True or bot_names().is_bot(p["name"]),
-                "position": p.get("position"),
-                "dimension": p.get("dimension"),
-                "mode": p.get("mode"),
-                "alive": p.get("alive", True),
-                "health": None,
-                "food": None,
-                "inventory": None,
-            }
-            # the server roster carries every player's health, food and inventory
-            row["health"] = p.get("health")
-            row["food"] = p.get("food")
-            row["inventory"] = _carried(p)
-            if row["bot"] and row["health"] is None:
-                try:
-                    state = client.transport.get(f"/state?body={p['name']}")
-                except ArenaError:
-                    state = {}
-                row["health"] = state.get("health")
-                row["food"] = state.get("food")
-                row["inventory"] = _carried(state)
-            rows.append(row)
-        out["players"] = sorted(rows, key=lambda r: r["bot"])
-    except ArenaError as error:
-        out["note"] = (
-            "The arena server is not running. Start it to see the match."
-            if error.reason == "server_not_running"
-            else f"Couldn't ask the arena server about the match: {error}"
-        )
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
-        out["note"] = f"Couldn't ask the arena server about the match: {error!r}"
     return out
 
 

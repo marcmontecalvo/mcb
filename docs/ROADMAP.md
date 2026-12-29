@@ -130,7 +130,6 @@ facts about the world that every bot can read.
 
 | Next | Issue |
 |---|---|
-| The live panel for the lab and play servers, terrain on the map, "Use my position" on the build form; then `/legacy` can go | [#83](https://github.com/marcmontecalvo/mcb/issues/83) |
 | Durable run comparison | [#84](https://github.com/marcmontecalvo/mcb/issues/84), deferred |
 | The rest of the docs clean-up | [#97](https://github.com/marcmontecalvo/mcb/issues/97) |
 

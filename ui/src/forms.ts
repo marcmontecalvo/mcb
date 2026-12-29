@@ -181,13 +181,16 @@ export type Where = {
 // mclab.play_runs.FAMILY_SERVER: the game server each family of run drives
 const SERVER: Record<string, string> = { arena: "arena", combat: "play" };
 
+/** The server a family of missions runs on. */
+export const serverOf = (family: string): string => SERVER[family] || "lab";
+
 /** Where to watch a job: the server to join (from this PC and from another one
  * on the network), for an arena the command that stands you in its spectator
  * box, and the human players a match waits on to type /mcb ready. */
 export function watchFor(job: Rec, where: Where) {
   const run = ((job.run_config as Rec | undefined)?.run as Rec | undefined) || {};
   const family = String(run.test || job.kind || "");
-  const server = SERVER[family] || "lab";
+  const server = serverOf(family);
   const arena = typeof run.arena === "string" ? run.arena : null;
   const known = arena ? where.arenas?.[arena] : undefined;
   const humans =

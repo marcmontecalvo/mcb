@@ -17,6 +17,7 @@ import {
   nextBotName,
   rosterOf,
   rosterProblems,
+  serverOf,
   teamCounts,
   humanize,
   joinChoices,
@@ -26,9 +27,11 @@ import {
   toggleChoice,
   type WaveMob,
 } from "./forms";
+import { Button } from "@homenet/ui";
 import { api } from "./api";
 import { DesignArena } from "./DesignArena";
 import { type GearKind, gearOf, gearSubjects, pruneGear, withKit } from "./gear";
+import { dimensionLabel, feetCell, type Live, type LivePlayer, positionChoices } from "./live";
 import { RosterPicker, useRosterBook } from "./RosterPicker";
 import {
   type Current,
@@ -125,11 +128,59 @@ function JsonInput({
   );
 }
 
+/** Fills a position in with where somebody stands on the mission's server: the only
+ * person there at once, else a button for each player. */
+function PositionFrom({ server, use }: { server: string; use: (cell: number[]) => void }) {
+  const [players, setPlayers] = useState<LivePlayer[]>([]);
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const take = (p: LivePlayer) => {
+    use(feetCell(p.position!));
+    setPlayers([]);
+    setNote(`Where ${p.name} stands now${elsewhere(p)}.`);
+  };
+  const elsewhere = (p: LivePlayer) =>
+    p.dimension && p.dimension !== "minecraft:overworld"
+      ? `, in the ${dimensionLabel(p.dimension).replace(/^the /, "")}`
+      : "";
+  async function ask() {
+    setBusy(true);
+    setPlayers([]);
+    setNote("");
+    try {
+      const live = await api<Live>(`/api/live?server=${encodeURIComponent(server)}`);
+      const { only, choices } = positionChoices(live.players);
+      if (only) take(only);
+      else if (choices.length) setPlayers(choices);
+      else setNote(live.note || `Join the ${server} server first, then stand on the spot.`);
+    } catch (e) {
+      setNote((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="position-from">
+      <Button variant="secondary" disabled={busy} onClick={ask}>
+        Use my position
+      </Button>
+      {players.map((p) => (
+        <Button key={p.name} variant="secondary" onClick={() => take(p)}>
+          {p.name}
+          {p.bot ? " (bot)" : ""}
+        </Button>
+      ))}
+      <span role="status">{note}</span>
+    </div>
+  );
+}
+
 function PositionInput({
   id,
   title,
   help,
   value,
+  server,
   onChange,
   validity,
 }: {
@@ -137,6 +188,7 @@ function PositionInput({
   title: string;
   help?: string;
   value: Json;
+  server: string;
   onChange: (v: Json) => void;
   validity: Validity;
 }) {
@@ -174,6 +226,14 @@ function PositionInput({
       ) : (
         help && <small>{help}</small>
       )}
+      <PositionFrom
+        server={server}
+        use={(cell) => {
+          setParts(cell.map(String));
+          validity(id, true);
+          onChange(cell);
+        }}
+      />
     </fieldset>
   );
 }
@@ -916,6 +976,7 @@ export function Fields({
         title={title}
         help={help}
         value={effective}
+        server={serverOf(family)}
         onChange={(v) => change(path, v)}
         validity={validity}
       />
