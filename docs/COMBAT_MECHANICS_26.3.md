@@ -166,7 +166,7 @@ Not yet settled (a trial or a later javap read settles each before its slice bui
 ## 15. Wind-charge self-launch (measured on the play server, Dec 21)
 
 A charge thrown straight down at the body's own feet, on flat stone, peak of the feet above the take-off
-(`knowledge/measured/wind_lift-26.3.json`, 20 launches a row, no spread; `scripts/combat-trial.py --measure wind-lift`):
+(`knowledge/measured/wind_lift-26.4.1.json`, 20 launches a row, no spread; `scripts/combat-trial.py --measure wind-lift`):
 
 | Launch | Peak | Up and down again |
 |---|---|---|

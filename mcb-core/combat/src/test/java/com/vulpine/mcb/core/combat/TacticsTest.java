@@ -639,7 +639,7 @@ class TacticsTest {
     private static final Point AT = new Point(0.5, 64, 0.5);
 
     /** A body with room to rise {@code peak} blocks on a wind charge, a target beside it, no teammate near. */
-    /** How high a wind charge lifts a jumping body, as measured on play (knowledge/measured/wind_lift-26.3.json). */
+    /** How high a wind charge lifts a jumping body, as measured on play (knowledge/measured/wind_lift-26.4.1.json). */
     private static final double WIND_PEAK = WindLift.vanilla().peak(Lift.WIND);
 
     private static Scene lifted(double peak) {

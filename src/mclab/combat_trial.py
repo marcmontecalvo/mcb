@@ -1330,7 +1330,7 @@ def _track(row, cell, streak, stopped, limit, echo) -> None:
 # --- measuring the wind-charge self-launch (COMBAT_ABILITIES §3.2) -------------------
 # The mace opens a fight from the top of a wind-charge launch. How high each way of
 # launching lifts the body, and how long the charge's cooldown lasts, is not known:
-# knowledge/measured/wind_lift-26.3.json holds estimates until this fills it from live
+# knowledge/measured/wind_lift-26.4.1.json holds estimates until this fills it from live
 # throws (the body's ``wind_lift`` op, one launch per call, through the trial route).
 WIND_METHODS = ("stand", "jump", "sprint_jump")  # mcb-core route WindLift.Method keys
 WIND_TIMINGS = tuple(range(-3, 5))  # ticks from the jump to the throw, both ways

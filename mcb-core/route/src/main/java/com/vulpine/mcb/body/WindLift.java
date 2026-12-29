@@ -14,7 +14,7 @@ import java.util.Map;
 
 /**
  * How high a wind charge thrown at the body's own feet lifts it, per way of launching, and how long the charge's item
- * cooldown lasts. The committed table ({@code knowledge/measured/wind_lift-26.3.json}) is written by
+ * cooldown lasts. The committed table ({@code knowledge/measured/wind_lift-26.4.1.json}) is written by
  * {@code scripts/combat-trial.py --measure wind-lift}; a table of estimates says {@link #measured()} is false.
  *
  * @param measured whether the numbers come from live throws

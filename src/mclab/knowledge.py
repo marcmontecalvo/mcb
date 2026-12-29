@@ -68,4 +68,4 @@ def load_pack(path: str | Path) -> Knowledge:
 
 def load_vanilla_pack() -> Knowledge:
     """The committed vanilla pack."""
-    return load_pack(KNOWLEDGE / "26.3-446ec6bbd497")
+    return load_pack(KNOWLEDGE / "26.4.1-100311144da6")

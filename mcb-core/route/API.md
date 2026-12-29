@@ -110,7 +110,7 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
   is behind the body.
 - `PowderSnowFloor.of(Reader, leatherBoots[, inside])`: the planner's view of powder snow; leather boots stand on it.
 - `WindLift`: how high a wind charge launch lifts a body, by method, with its cooldown. The numbers are measured
-  (`knowledge/measured/wind_lift-26.3.json`).
+  (`knowledge/measured/wind_lift-26.4.1.json`).
 
 Not public (no core caller): `TerrainPlanner`,
 `RouteMotor`'s constructor and tick, `RoutePlanner.search` / `withInteraction` / `withAvoidStances`.

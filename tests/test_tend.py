@@ -10,7 +10,7 @@ from mclab.schematic import state_materials
 
 COSTS = json.loads(Path("tests/fixtures/tend-costs.json").read_text(encoding="utf-8"))
 PACK = json.loads(
-    Path("knowledge/26.3-446ec6bbd497/blocks.json").read_text(encoding="utf-8")
+    Path("knowledge/26.4.1-100311144da6/blocks.json").read_text(encoding="utf-8")
 )["blocks"]
 
 

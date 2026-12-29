@@ -8,22 +8,22 @@ dependencies {
 
 // The game's item, block and recipe data, straight from the tracked knowledge pack: one copy in the repo.
 // A new game version changes this one name.
-def gamePack = '../../knowledge/26.3-446ec6bbd497'
+def gamePack = '../../knowledge/26.4.1-100311144da6'
 tasks.named('processResources') {
     from(file(gamePack)) {
         include 'items.json', 'tags.json', 'recipes.json', 'blocks.json', 'drops.json', 'mobs.json', 'ores.json'
         into 'com/vulpine/mcb/core/item/pack'
     }
-    from(file('../../knowledge/sources/foods-26.3.json')) {
+    from(file('../../knowledge/sources/foods-26.4.1.json')) {
         rename { 'foods.json' }
         into 'com/vulpine/mcb/core/item/pack'
     }
     // The two files written by hand for this game version, named as a pack folder names them.
-    from(file('../../knowledge/sources/vanilla-26.3.json')) {
+    from(file('../../knowledge/sources/vanilla-26.4.1.json')) {
         rename { 'sources.json' }
         into 'com/vulpine/mcb/core/item/pack'
     }
-    from(file('../../knowledge/transforms/vanilla-26.3.json')) {
+    from(file('../../knowledge/transforms/vanilla-26.4.1.json')) {
         rename { 'transforms.json' }
         into 'com/vulpine/mcb/core/item/pack'
     }

@@ -104,7 +104,7 @@ Fully expanded (nested tags resolved).
 ```
 Tool keys mean "the correct tool kind for this block at that tier" (`hand` = empty
 hand). A missing key means "same as the next lower tier". `min`/`max` come from
-simulating the loot table many times (no fortune); a drop seen in fewer than 100%
+rolling the loot table 200 times, 2000 when the rolls differ (no fortune, one fixed seed); a drop seen in fewer than 100%
 of rolls has `"chance": p`. Only blocks with an item or a non-empty drop appear.
 
 ### `mobs.json` (produced by the dump; added Nov 1, still schema 1)
@@ -121,7 +121,7 @@ of rolls has `"chance": p`. Only blocks with an item or a non-empty drop appear.
                        "min": 1, "max": 3, "per_color": true}]}}}
 ```
 - `killed_by_player`: the entity's loot table rolled with a player killer and an
-  empty hand, no looting (200 rolls; `chance` when not every roll dropped it).
+  empty hand, no looting (200 rolls, 2000 when they differ; `chance` when not every roll dropped it).
 - `interactions`: hand-checked list for vanilla (shearing sheep and mooshrooms,
   milking, bowls on mooshrooms); `per_color` means the wool matches the sheep's
   colour.
@@ -129,7 +129,7 @@ of rolls has `"chance": p`. Only blocks with an item or a non-empty drop appear.
   `passive: true` are hunting targets (Marc, Nov 1: animals are allowed; hostile
   mobs are a separate question).
 
-### `foods-26.3.json` (hand-written, `knowledge/sources/`)
+### `foods-26.4.1.json` (hand-written, `knowledge/sources/`)
 `{"schema": 1, "foods": {"minecraft:cooked_beef": {"nutrition": 8, "saturation": 12.8}, ...}}`,
 covering 16 vanilla foods. Read by the mod's `GamePack`; `mobs.json`
 is read from the pack root when present.

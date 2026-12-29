@@ -16,7 +16,7 @@ never an MCP tool), so the mod's request sequence stays the host's.
 
 --measure wind-lift launches the bot on flat ground by a wind charge at its feet
 (standing, jumping and sprint-jumping, --repeat times each) and rewrites
-knowledge/measured/wind_lift-26.3.json from the peak heights and the charge cooldown
+knowledge/measured/wind_lift-26.4.1.json from the peak heights and the charge cooldown
 it saw: the table the mace-opener planner reads. It runs no mob trial.
 --measure wind-timing prints how high the jump launch goes for each number of ticks
 between the jump and the throw (WindLogic.THROW_AFTER_JUMP is set from it).
@@ -79,7 +79,7 @@ def _sha() -> str | None:
     return done.stdout.strip() or None
 
 
-WIND_TABLE = ROOT / "knowledge" / "measured" / "wind_lift-26.3.json"
+WIND_TABLE = ROOT / "knowledge" / "measured" / "wind_lift-26.4.1.json"
 
 
 def measure(args) -> int:

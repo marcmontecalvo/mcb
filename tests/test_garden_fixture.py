@@ -26,7 +26,7 @@ from mclab.schematic import (
 )
 
 FIXTURE = ROOT / "tests/fixtures/schematics/garden.build.json"
-KNOWLEDGE = ROOT / "knowledge/26.3-446ec6bbd497/blocks.json"
+KNOWLEDGE = ROOT / "knowledge/26.4.1-100311144da6/blocks.json"
 AIR = "minecraft:air"
 SIDES = ("east", "north", "south", "up", "west")
 SIZE = (17, 8, 12)

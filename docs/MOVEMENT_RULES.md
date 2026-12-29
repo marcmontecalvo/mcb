@@ -117,7 +117,7 @@ First live replay found the key scale applied twice (every moving script 0.98x t
 
 ## Block-only recordings (Dec 21)
 
-Live-recorded on 26.3 and replayed at 0.001 with 0 diffs (`tests/data/moves/*.jsonl`, run by `MoveReplayTest`). Root causes found:
+Live-recorded on 26.4.1 and replayed at 0.001 with 0 diffs (`tests/data/moves/*.jsonl`, run by `MoveReplayTest`). Root causes found:
 
 - Ground push on slippery blocks: `Entity.getFrictionInfluencedSpeed` scales by `0.21600002 / blockFriction^3` using the block's own friction (ice 0.98, slime 0.8), not friction times the air factor 0.91. Normal blocks (0.6) keep the plain speed.
 - Jump delay resets on landing: a body that lands has `jumpDelay` 0, so a held jump fires on the first grounded tick.
