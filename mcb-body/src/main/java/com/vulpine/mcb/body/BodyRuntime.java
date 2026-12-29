@@ -389,7 +389,11 @@ public final class BodyRuntime implements AutoCloseable {
     /** The recorder's playlist, when one runs: held for this tick as a motor would (docs/MOVEMENT_RULES.md, script format). */
     private void tickRecorder() {
         if (recorder == null || !recorder.playing() || body == null || body.player() == null) return;
+        var before = body.held();
         var held = recorder.next();
+        // A playlist is raw keys, and a fresh jump in the air opens a player's wings. Carpet's held jump never asks for them.
+        if (com.vulpine.mcb.core.body.InputStage.opensWings(held.jump(), before.jump(), body.player().onGround(), body.player().onClimbable()))
+            body.player().tryToStartFallFlying();
         int tick = server.getTickCount();
         body.controls(new Controls("move_record", tick - 1, tick, tick + 2, 1, held.forward(), held.strafe(), held.turn(), held.tilt(),
                 held.jump(), held.sneak(), held.sprint(), false, false, held.use(), false, 0));

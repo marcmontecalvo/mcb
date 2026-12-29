@@ -61,8 +61,9 @@ final class MoveRecorder {
         world.cover(cell(player));
         var v = player.getDeltaMovement();
         var p = player.position();
+        String game = net.minecraft.SharedConstants.getCurrentVersion().name();
         var begin = new MoveScript.Start(p.x, p.y, p.z, player.getYRot(), player.onGround(), v.x, v.y, v.z, player.getXRot());
-        var header = new MoveScript.Header("26.3", "26.3", 0L, begin, List.of(), request.has("note") ? request.get("note").getAsString() : null, gear(player), setup(player));
+        var header = new MoveScript.Header(game, game, 0L, begin, List.of(), request.has("note") ? request.get("note").getAsString() : null, gear(player), setup(player));
         return new MoveRecorder(header, Path.of(file), playlist, world);
     }
 
