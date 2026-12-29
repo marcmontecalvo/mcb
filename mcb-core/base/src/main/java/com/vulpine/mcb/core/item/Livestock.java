@@ -118,8 +118,11 @@ public final class Livestock {
     public void came(Animal want, EntityView view, Cell at) {
         for (Head h : heads.getOrDefault(want.cell(), List.of())) {
             if (!h.open() || !h.want.equals(want)) continue;
-            nearest(view, want, at, 4, (w, cell) -> true).ifPresent(e -> counted.add(e.uuid()));
-            h.there = true;
+            Optional<Entity> done = nearest(view, want, at, 4, (w, cell) -> true);
+            done.ifPresent(e -> counted.add(e.uuid()));
+            boolean plain = done.isEmpty() && view.near(at, 4).stream().anyMatch(e -> want.treat(e) && !counted(e));
+            if (plain) h.left = "not_treated"; // it is there, without its color or untamed
+            else h.there = true;
             return;
         }
     }

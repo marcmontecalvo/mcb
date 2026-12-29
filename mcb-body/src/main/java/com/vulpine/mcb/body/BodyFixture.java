@@ -74,10 +74,7 @@ final class BodyFixture {
 
     /** The point to click: on the side of the block behind the cell it is put up in, close enough to reach the thing too. */
     private static BlockHitResult hit(ServerPlayer player, Fixture want, BlockPos pos) {
-        var state = player.level().getBlockState(pos);
-        // as ReachWorld.opensToFloor has it
-        Cell at = want.mount(state.getShape(player.level(), pos).toAabbs().stream()
-                .allMatch(b -> b.maxX <= BESIDE_STAND || b.minX >= 1 - BESIDE_STAND || b.maxZ <= BESIDE_STAND || b.minZ >= 1 - BESIDE_STAND));
+        Cell at = want.mount(opensToFloor(player, pos, player.level().getBlockState(pos)));
         Direction side = Direction.byName(want.side());
         BlockPos behind = new BlockPos(at.x(), at.y(), at.z()).relative(side.getOpposite());
         if (player.level().getBlockState(behind).isAir()) throw new BodyActions.Fail("no_support_face");
@@ -87,6 +84,12 @@ final class BodyFixture {
         var near = hits.stream().filter(h -> h.getLocation().distanceTo(eye) <= REACH)
                 .min(java.util.Comparator.comparingDouble(h -> h.getLocation().distanceToSqr(eye)));
         return near.orElseThrow(() -> new BodyActions.Fail(hits.isEmpty() && stats[0] > 0 ? "no_line_of_sight" : "out_of_reach"));
+    }
+
+    /** As ReachWorld.opensToFloor has it. */
+    static boolean opensToFloor(ServerPlayer player, BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
+        return state.getShape(player.level(), pos).toAabbs().stream()
+                .allMatch(b -> b.maxX <= BESIDE_STAND || b.minX >= 1 - BESIDE_STAND || b.maxZ <= BESIDE_STAND || b.minZ >= 1 - BESIDE_STAND);
     }
 
     /** The thing just put up; null when the game refused it: no room, or somebody stands in the way. */
