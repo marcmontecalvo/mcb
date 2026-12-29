@@ -50,7 +50,8 @@ public final class Profiles {
      * hurt by healing, and take Smite.
      */
     public static final Set<String> UNDEAD = names("zombie husk drowned zombie_villager skeleton stray wither_skeleton bogged "
-            + "parched phantom zombified_piglin zoglin wither skeleton_horse zombie_horse camel_husk zombie_nautilus");
+            + "parched phantom zombified_piglin zoglin wither skeleton_horse zombie_horse camel_husk zombie_nautilus "
+            + "frostbite");
     /** Immune to fire: a Fire Aspect burn adds nothing against these. */
     public static final Set<String> FIRE_IMMUNE = names("blaze ghast magma_cube wither wither_skeleton strider zombified_piglin "
             + "ender_dragon");
@@ -64,7 +65,7 @@ public final class Profiles {
     /** Hit hard enough that one well inside a splash is worth a potion. */
     public static final Set<String> BRUTES = names("vindicator ravager evoker piglin_brute wither_skeleton");
     /** Mobs that close in to fight. */
-    public static final Set<String> MELEE = names("zombie husk drowned zombie_villager vindicator ravager piglin_brute "
+    public static final Set<String> MELEE = names("zombie husk drowned zombie_villager frostbite vindicator ravager piglin_brute "
             + "wither_skeleton zombified_piglin spider cave_spider silverfish endermite hoglin zoglin vex slime magma_cube "
             + "enderman piglin");
     /** Melee mobs whose one hit costs so much that they are met before they are in reach (see {@link #pressRange}). */
@@ -79,7 +80,7 @@ public final class Profiles {
             Map.entry(M + "zombie_villager", 0.23), Map.entry(M + "zombified_piglin", 0.28), Map.entry(M + "vindicator", 0.35),
             Map.entry(M + "piglin_brute", 0.35), Map.entry(M + "piglin", 0.35), Map.entry(M + "ravager", 0.3),
             Map.entry(M + "spider", 0.3), Map.entry(M + "cave_spider", 0.3), Map.entry(M + "hoglin", 0.3),
-            Map.entry(M + "zoglin", 0.3), Map.entry(M + "enderman", 0.45));
+            Map.entry(M + "zoglin", 0.3), Map.entry(M + "enderman", 0.45), Map.entry(M + "frostbite", 0.21));
     private static final double DEFAULT_SPEED = 0.25;
 
     /** How fast a mob closes on foot over flat ground, in blocks per tick. */
@@ -108,8 +109,8 @@ public final class Profiles {
             squid 10 glow_squid 10 turtle 30 frog 10 armadillo 12 camel 32 sniffer 14""");
     // a slime or magma cube is taken at its biggest common size; "player" is a commanded attack (no armour counted)
     private static final Map<String, Double> MOB_HEALTH = pairs("""
-            zombie 20 husk 20 drowned 20 zombie_villager 20 spider 16 cave_spider 12 silverfish 8 endermite 8 slime 16
-            magma_cube 16 witch 26 vindicator 24 hoglin 40 zoglin 40 piglin_brute 50 wither_skeleton 20 breeze 30 vex 14
+            zombie 20 husk 20 drowned 20 zombie_villager 20 frostbite 24 spider 16 cave_spider 12
+            silverfish 8 endermite 8 slime 16 magma_cube 16 witch 26 vindicator 24 hoglin 40 zoglin 40 piglin_brute 50 wither_skeleton 20 breeze 30 vex 14
             evoker 24 skeleton 20 stray 20 bogged 16 pillager 24 enderman 40 creeper 20 illusioner 32 ravager 100 player 20""");
 
     private Profiles() {
@@ -133,7 +134,7 @@ public final class Profiles {
         put(out, new Profile(Step.MELEE, Step.SNIPE), "silverfish endermite slime magma_cube witch");
         // a mace smash from a ledge: first against the brutes and the zombie groups (they walk to the foot of any drop and
         // a smash one-shots them), after plain melee for the rest (they are small, quick, or armored enough to be a trade)
-        put(out, new Profile(Step.SMASH, Step.MELEE, Step.SNIPE), "zombie husk drowned zombie_villager vindicator");
+        put(out, new Profile(Step.SMASH, Step.MELEE, Step.SNIPE), "zombie husk drowned zombie_villager frostbite vindicator");
         put(out, new Profile(Step.MELEE, Step.SMASH, Step.SNIPE), "spider cave_spider hoglin zoglin piglin_brute wither_skeleton player");
         // the breeze deflects arrows; a vex is too small and quick to shoot
         put(out, new Profile(Step.MELEE), "breeze vex");

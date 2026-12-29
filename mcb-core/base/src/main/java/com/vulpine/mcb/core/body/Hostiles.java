@@ -8,7 +8,7 @@ import java.util.stream.Collectors;
 public final class Hostiles {
     /** Full entity type ids. */
     public static final Set<String> HOSTILE = Arrays.stream((
-            "zombie husk drowned zombie_villager skeleton stray bogged creeper spider "
+            "zombie husk drowned zombie_villager frostbite skeleton stray bogged creeper spider "
             + "cave_spider witch slime magma_cube phantom pillager vindicator evoker "
             + "ravager vex silverfish endermite blaze ghast hoglin zoglin piglin_brute "
             + "wither_skeleton guardian elder_guardian breeze warden").split(" "))

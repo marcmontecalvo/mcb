@@ -142,7 +142,8 @@ public final class ArenaLogic {
     /** Which spawn reasons a child type may have, and which wave mob types may be its parent. */
     public record Rule(Set<String> reasons, Set<String> parents) {}
 
-    private static final Set<String> ZOMBIES = Set.of("minecraft:zombie", "minecraft:husk", "minecraft:drowned", "minecraft:zombie_villager");
+    private static final Set<String> ZOMBIES = Set.of("minecraft:zombie", "minecraft:husk", "minecraft:drowned", "minecraft:zombie_villager",
+            "minecraft:frostbite");
     private static final Set<String> RAIDERS = Set.of("minecraft:pillager", "minecraft:vindicator", "minecraft:evoker",
             "minecraft:ravager", "minecraft:witch");
     private static final Map<String, List<Rule>> RULES = new LinkedHashMap<>();

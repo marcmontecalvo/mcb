@@ -114,7 +114,7 @@ POTIONS = (
 LOYALTY = 3  # a thrown trident flies back: Loyalty III, the quickest return
 # Undead that burn by day get a helmet so a day trial is a fight, not a sunburn.
 BURNS = frozenset(
-    "zombie skeleton stray bogged zombie_villager drowned phantom".split()
+    "zombie skeleton stray bogged zombie_villager drowned phantom frostbite".split()
 )
 # An animal and the raw drop a player would ask for: the hunt runs through gather.
 ANIMAL_DROPS = {
@@ -130,6 +130,7 @@ ANIMALS = "Animals (hunted for food)"
 MOBS = {
     **dict.fromkeys(
         ("zombie", "husk", "drowned", "skeleton", "stray", "bogged", "spider",
+         "frostbite",
          "cave_spider", "creeper", "witch", "pillager", "vindicator"),
         "Hostile",
     ),
