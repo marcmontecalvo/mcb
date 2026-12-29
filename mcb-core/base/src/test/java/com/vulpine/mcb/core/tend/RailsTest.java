@@ -157,16 +157,31 @@ class RailsTest {
     }
 
     @Test
-    void aSlopeWhoseUpperEndIsTakenIsLeftAsItIs() {
-        Cell slope = draw(0, 0, 0, "powered_rail", "ascending_east");
-        Cell top = new Cell(1, 65, 0);
+    void whatTheDrawingHasOverASlopeComesOutWithIt() {
+        Cell slope = draw(0, 0, 0, "powered_rail", "ascending_east"), top = new Cell(1, 65, 0);
         plan.put(top, "minecraft:stone");
         lay(slope, plan.get(slope));
         world.set(top, "minecraft:stone");
         Rails rails = new Rails(plan, world);
         assertEquals(List.of(slope), rails.bent());
-        assertTrue(rails.wrong().isEmpty());
+        assertEquals(Set.of(slope, top), Set.copyOf(rails.wrong()));
+        lift(slope);
+        assertTrue(rails.early(slope));
         assertNull(rails.helper(top));
+        world.set(top, AIR);
+        build(rails);
+        stands();
+    }
+
+    @Test
+    void aSlopeUnderSomethingThatIsNotDrawnIsLeftAsItIs() {
+        Cell slope = draw(0, 0, 0, "powered_rail", "ascending_east");
+        lay(slope, plan.get(slope));
+        world.set(new Cell(1, 65, 0), "minecraft:stone");
+        Rails rails = new Rails(plan, world);
+        assertEquals(List.of(slope), rails.bent());
+        assertTrue(rails.wrong().isEmpty());
+        assertNull(rails.helper(new Cell(1, 65, 0)));
     }
 
     @Test
@@ -176,6 +191,7 @@ class RailsTest {
         assertEquals(Set.of(lone), rails.never());
         lay(lone, plan.get(lone));
         assertEquals(List.of(lone), rails.bent());
+        assertTrue(rails.amiss().isEmpty());
         assertTrue(rails.wrong().isEmpty());
     }
 }

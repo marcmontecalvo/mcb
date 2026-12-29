@@ -41,6 +41,7 @@ public final class Rails {
     private final List<List<Cell>> beds = new ArrayList<>();
     /** The rails that no order lays as they are drawn. */
     private final Set<Cell> never = new TreeSet<>();
+    private final Set<Cell> parts = new TreeSet<>();
     /** To be taken out before any goes down again. */
     private final Set<Cell> lifting = new TreeSet<>();
 
@@ -52,6 +53,8 @@ public final class Rails {
             if (RailBed.rail(state) && BlockState.property(state, "shape") != null) all.add(cell);
         });
         while (!all.isEmpty()) arrange(bed(all));
+        parts.addAll(rank.keySet());
+        tops.keySet().stream().filter(plan::containsKey).forEach(parts::add);
     }
 
     public boolean none() {
@@ -60,9 +63,7 @@ public final class Rails {
 
     /** All rails, and what waits for a slope. */
     public Set<Cell> parts() {
-        Set<Cell> out = new TreeSet<>(rank.keySet());
-        tops.keySet().stream().filter(plan::containsKey).forEach(out::add);
-        return out;
+        return Collections.unmodifiableSet(parts);
     }
 
     /** The rails in an order in which they can be laid one by one. */
@@ -86,8 +87,7 @@ public final class Rails {
         if (over != null && !settled(over)) return true;
         Integer mine = rank.get(cell);
         if (mine == null) return false;
-        lifting.removeIf(c -> !stands(c));
-        if (lifting.stream().anyMatch(c -> near(c, cell))) return true;
+        if (lifting(cell)) return true;
         Slope slope = slopes.get(cell);
         if (slope != null && !stands(slope.top)) return true;
         for (Cell c : round(cell)) {
@@ -105,8 +105,7 @@ public final class Rails {
     public String helper(Cell cell) {
         Slope slope = tops.get(cell);
         if (slope == null || stands(slope.rail) || occupied(slope)) return null;
-        lifting.removeIf(c -> !stands(c));
-        if (lifting.stream().anyMatch(c -> near(c, slope.rail))) return null;
+        if (lifting(slope.rail)) return null;
         int mine = rank.get(slope.rail);
         for (Cell at : List.of(slope.rail, cell)) {
             for (Cell c : round(at)) {
@@ -117,6 +116,12 @@ public final class Rails {
         return BlockState.name(plan.get(slope.spare == null ? slope.rail : slope.spare)) + "[shape=" + along(plan.get(slope.rail)) + ",waterlogged=false]";
     }
 
+    /** Something near the cell is still to come out. */
+    private boolean lifting(Cell cell) {
+        lifting.removeIf(c -> tops.containsKey(c) ? !occupied(tops.get(c)) : !stands(c));
+        return lifting.stream().anyMatch(c -> near(c, cell));
+    }
+
     /** The slope that a rail in that cell helps. */
     public Cell helped(Cell top) {
         Slope slope = tops.get(top);
@@ -124,8 +129,8 @@ public final class Rails {
     }
 
     /**
-     * What has to come out and go in again where all rails stand and one of them lies the wrong way: that one and those that were laid after it. A slope
-     * whose upper end is taken stays as it is.
+     * What has to come out and go in again where all rails stand and one of them lies the wrong way: that one and those that were laid after it,
+     * and what the drawing has at the upper end of a slope among them. Where something else has come to stand there the slope stays as it is.
      */
     public List<Cell> wrong() {
         Set<Cell> out = new TreeSet<>();
@@ -133,7 +138,12 @@ public final class Rails {
             if (!bed.stream().allMatch(this::stands)) continue;
             int first = -1;
             for (int i = 0; i < bed.size() && first < 0; i++) if (bent(bed.get(i)) && !shut(bed.get(i))) first = i;
-            if (first >= 0) bed.subList(first, bed.size()).stream().filter(c -> !shut(c)).forEach(out::add);
+            if (first < 0) continue;
+            for (Cell c : bed.subList(first, bed.size())) {
+                if (shut(c)) continue;
+                out.add(c);
+                if (slopes.containsKey(c) && occupied(slopes.get(c))) out.add(slopes.get(c).top);
+            }
         }
         lifting.addAll(out);
         return List.copyOf(out);
@@ -144,6 +154,11 @@ public final class Rails {
         return rank.keySet().stream().filter(c -> stands(c) && !lies(c)).sorted().toList();
     }
 
+    /** Those of them that can be laid as they are drawn. */
+    public List<Cell> amiss() {
+        return bent().stream().filter(this::bent).toList();
+    }
+
     private boolean bent(Cell c) {
         return !lies(c) && !never.contains(c);
     }
@@ -151,7 +166,7 @@ public final class Rails {
     /** It is a slope that cannot be laid any more. */
     private boolean shut(Cell c) {
         Slope slope = slopes.get(c);
-        return slope != null && occupied(slope);
+        return slope != null && occupied(slope) && BlockState.isAir(plan.getOrDefault(slope.top, BlockState.AIR));
     }
 
     private boolean occupied(Slope slope) {

@@ -21,6 +21,8 @@ import com.vulpine.mcb.core.tend.HangingVines;
 import com.vulpine.mcb.core.tend.Latches;
 import com.vulpine.mcb.core.tend.Machines;
 import com.vulpine.mcb.core.tend.Power;
+import com.vulpine.mcb.core.tend.RailBed;
+import com.vulpine.mcb.core.tend.Rails;
 import com.vulpine.mcb.core.tend.Strokes;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
@@ -316,6 +318,7 @@ public final class CreativeBuildJob implements Job {
     private final Latches latches;
     private final Pulses pulses;
     private final Machines machines;
+    private final Rails rails;
     private final Strokes strokes;
     /** What needs a pulse has had it. */
     private boolean pulsed;
@@ -363,6 +366,7 @@ public final class CreativeBuildJob implements Job {
         this.latches = new Latches(this.targets, view);
         this.pulses = new Pulses(this.targets, view);
         this.machines = new Machines(this.targets, latches);
+        this.rails = new Rails(this.targets, view);
         this.strokes = new Strokes(this.targets);
         this.fittings = new Fittings(data, this.targets, view, table, entities);
         this.pending = new Layers(lights::last);
@@ -446,6 +450,7 @@ public final class CreativeBuildJob implements Job {
         out.put("stop", status == JobStatus.DONE ? "done" : reason);
         out.put("phase", status.terminal() ? "done" : "building");
         out.put("elapsed_ticks", ticks);
+        out.put("bent_rails", rails.bent().stream().map(CreativeBuildJob::key).toList());
         out.put("other_pictures", fittings.otherPictures());
         out.putAll(progress.report());
         Map<String, Object> bodies = new LinkedHashMap<>();
@@ -568,6 +573,9 @@ public final class CreativeBuildJob implements Job {
                     forgive(face.step(cell));
                 }
             }
+            if (RailBed.rail(before) || RailBed.rail(after) || rails.tops().contains(cell)) {
+                railed(cell, after);
+            }
             if (!news(cell, before, after)) {
                 return;
             }
@@ -582,6 +590,19 @@ public final class CreativeBuildJob implements Job {
                 forgive(face.step(cell));
             }
         };
+    }
+
+    /** The next rail may go in now, and the one that helps a slope go up or come down. */
+    private void railed(Cell cell, String after) {
+        for (Cell top : rails.tops()) {
+            if (top.equals(cell) && !targets.containsKey(top) && RailBed.rail(after)) {
+                restore.putIfAbsent(top, BlockState.AIR);
+            }
+            dirty.add(top);
+        }
+        latchSince.clear(); // it goes on
+        version++;
+        rails.parts().forEach(this::forgive);
     }
 
     private void forgive(Cell cell) {
@@ -891,7 +912,7 @@ public final class CreativeBuildJob implements Job {
         if (pulses.at(cell)) {
             return Pulses.POWER;
         }
-        String want = null;
+        String want = rails.helper(cell);
         for (Worker w : workers.values()) {
             if (want == null && w.focus != null) {
                 want = w.focus.overlay.get(cell);
@@ -965,7 +986,7 @@ public final class CreativeBuildJob implements Job {
                 case DONE -> {
                     failed.remove(cell);
                     aided.remove(cell); // another's dig may take it out again
-                    if (workers.values().stream().allMatch(w -> w.focus == null)) {
+                    if (workers.values().stream().allMatch(w -> w.focus == null) && rails.helper(cell) == null) {
                         restore.remove(cell);
                     }
                 }
@@ -1029,7 +1050,7 @@ public final class CreativeBuildJob implements Job {
             aside();
         } else if (basins.rising(basins.pouring(pending).filter(c -> Basins.FILLS.equals(waitsFor(c))).toList(), ticks)) {
             w.rest = ticks + REST;
-        } else if (!(latches.none() && machines.none()) && quiet() && pending.cells().stream().anyMatch(c -> LATCH.equals(waitsFor(c)))) {
+        } else if (!(latches.none() && machines.none() && rails.none()) && quiet() && pending.cells().stream().anyMatch(c -> LATCH.equals(waitsFor(c)))) {
             w.rest = ticks + 2;
         } else if (!pending.isEmpty() && !closing) {
             closing = true;
@@ -1986,7 +2007,8 @@ public final class CreativeBuildJob implements Job {
 
     /** Filler that stands there for a while sets nothing off. */
     private boolean early(Cell cell, Step step) {
-        return !step.what().equals(Detour.FILLER) && (latches.early(cell) || machines.early(cell) && !freed.contains(cell));
+        return !step.what().equals(Detour.FILLER) && (latches.early(cell) || rails.helper(cell) == null && rails.early(cell)
+                || machines.early(cell) && !freed.contains(cell));
     }
 
     String focusOf(String id) {
@@ -2439,11 +2461,12 @@ public final class CreativeBuildJob implements Job {
             restedAt = ticks + RESTS;
             return;
         }
-        if (!latches.none() && resets < MAX_RESETS) {
+        if (!(latches.none() && rails.none()) && resets < MAX_RESETS) {
             if (ticks < restedAt) {
                 return;
             }
-            List<Cell> wrong = latches.wrong();
+            List<Cell> wrong = new ArrayList<>(latches.wrong());
+            wrong.addAll(rails.wrong());
             if (!wrong.isEmpty()) {
                 resetLatches(wrong);
                 return;
@@ -2474,6 +2497,7 @@ public final class CreativeBuildJob implements Job {
             }
         }
         unloaded.all().forEach(cell -> failed.put(cell, "unloaded"));
+        rails.amiss().forEach(cell -> failed.putIfAbsent(cell, "rail_lies_wrong"));
         if (failed.isEmpty()) {
             finish(JobStatus.DONE, null);
         } else {
