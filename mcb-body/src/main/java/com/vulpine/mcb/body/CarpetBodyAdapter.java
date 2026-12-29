@@ -107,7 +107,7 @@ public final class CarpetBodyAdapter {
     }
 
     private int command(String command) throws Exception {
-        return server.getCommands().getDispatcher().execute(command, server.createCommandSourceStack());
+        return ServerCommand.run(server.createCommandSourceStack(), command);
     }
 
     public int spawn(boolean viaCommand) throws Exception {
