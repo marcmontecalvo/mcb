@@ -230,7 +230,7 @@ final class Crew {
     /** Held back until nobody had anything else to do. */
     private final Set<Cell> freed = new HashSet<>();
     /** Ticks a latch waits with nothing else to do, and ticks the circuits have to come to rest. */
-    private static final int LATCH_WAIT = 40, LATCH_REST = 30, MAX_RESETS = 3, RAIL_WAIT = 200;
+    private static final int LATCH_WAIT = 40, LATCH_REST = 30, MAX_RESETS = 3, RAIL_WAIT = 55;
     private long restedAt = -1;
     private int resets, relays;
     /** How often in a row bone meal has done nothing for a plant that stands. */
@@ -1160,7 +1160,7 @@ final class Crew {
             Set<String> lacking = work(tick).plan().shortfall().keySet();
             for (Cell c : heldBack) {
                 if (idleTicks >= (machines.early(c) ? LATCH_WAIT : LATCH_WAIT + LATCH_REST / 2) && !machines.settling(c) && !toCome(c, lacking)
-                    && !(rails.early(c) && (rails.toCome(lacking) || idleTicks < RAIL_WAIT && rails.goOn(tick) || phase == Phase.STRUCTURE))) freed.add(c);
+                    && !(rails.early(c) && (rails.toCome(lacking) || idleTicks < RAIL_WAIT && rails.goOn(tick)))) freed.add(c);
             }
         }
         relay();

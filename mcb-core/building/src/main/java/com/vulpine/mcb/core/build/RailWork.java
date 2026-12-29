@@ -42,6 +42,7 @@ final class RailWork {
 
     /** Sees to it that somebody puts one up where it is needed now: the nearest body with nothing of its own to put up, or one that carries it. */
     void help(long tick) {
+        if (crew.abandoned()) return;
         for (Cell top : rails.tops()) {
             String state = rails.helper(top);
             Cell slope = rails.helped(top);
@@ -61,12 +62,6 @@ final class RailWork {
         }
     }
 
-    /** A rail is still to stand there for a slope that is not in yet. */
-    boolean needs(Cell c) {
-        Cell slope = rails.helped(c);
-        return slope != null && !RailBed.rail(crew.board.world().state(slope));
-    }
-
     private boolean floored(Cell c) {
         String below = crew.board.world().state(c.offset(0, -1, 0));
         return below != null && crew.board.facts().of(States.parse(below).name()).fullCube();
@@ -78,10 +73,13 @@ final class RailWork {
         return own != null && RailBed.rail(own.item()) && body.inventory().count(own.item()) == 0 ? own.item() : null;
     }
 
-    /** One of them can go in as things are, or a helper goes up: the others wait for that, and not in vain. */
+    /**
+     * One of them can go in as things are, a helper goes up, or a temporary block where one is needed comes out as soon as it has
+     * done its work: the others wait for that, and not in vain.
+     */
     boolean goOn(long tick) {
         return rails.parts().stream().anyMatch(c -> crew.board.verdict(c) == Verdict.PLACE && !crew.deferrals.deferred(c, tick) && !rails.early(c))
-            || rails.tops().stream().anyMatch(crew.scaffolding::holds);
+            || rails.tops().stream().anyMatch(top -> crew.scaffolding.holds(top) || crew.board.scaffolds().containsKey(top));
     }
 
     /** A rail that others wait for is still to be gotten. */

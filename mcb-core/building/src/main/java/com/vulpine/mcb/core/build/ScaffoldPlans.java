@@ -367,7 +367,9 @@ final class ScaffoldPlans {
     }
 
     void add(Plan p) {
-        byOwner.put(p.owner(), p);
+        Plan before = byOwner.put(p.owner(), p);
+        // its target went in a tick after its face, and the body is at the next already: the block still has to come out
+        if (before != null && before.kind() == Kind.PROP) props.add(before);
         if (p.out()) ways.addAll(p.cells());
         version++;
     }
@@ -434,6 +436,7 @@ final class ScaffoldPlans {
         for (Plan p : List.copyOf(byOwner.values())) {
             boolean givenUp = crew.abandoned() && (p.kind() == Kind.REACH || p.kind() == Kind.PROP || p.kind() == Kind.PULSE || p.kind() == Kind.PICK);
             if (!crew.members().containsKey(p.owner()) || p.done(crew) || givenUp) {
+                if (p.kind() == Kind.PROP && !givenUp) props.add(p);
                 drop(p.owner());
                 continue;
             }

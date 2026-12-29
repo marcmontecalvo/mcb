@@ -99,23 +99,23 @@ class RailSimTest {
         assertTrue(put.stream().noneMatch(p -> p.startsWith("DONE") || p.startsWith("CLEANUP")), put.toString());
     }
 
-    /** The cart stop of the giant base: a hopper leads into the chest over the slope, and with nothing else to click it needs a block there. */
+    /**
+     * The cart stop of the giant base: a hopper leads into the chest over the slope. It is built with the walls, before any rail, and
+     * the chest has to wait for the slope, so the hopper gets a block to click there that is out of the way again when the rail comes.
+     */
     @Test
-    void noBlockIsPutWhereASlopeNeedsItsRail() {
+    void aHopperIntoTheChestOverASlopeWaitsForNeither() {
         tracks();
-        Cell hopper = new Cell(-1, 67, 8);
-        cells.put(hopper, "minecraft:hopper[enabled=true,facing=east]");
-        w.putContainer(new Cell(-4, 65, -6), "minecraft:chest", Map.of("minecraft:hopper", 1, "minecraft:dirt", 8));
+        cells.put(new Cell(-1, 67, 8), "minecraft:hopper[enabled=true,facing=east]");
+        w.putContainer(new Cell(-4, 65, -6), "minecraft:chest", Map.of("minecraft:hopper", 1));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST, new Cell(-4, 65, -6)));
         List<String> over = new ArrayList<>();
         w.listen((c, was, now) -> { if (c.equals(DRAWN_CHEST)) over.add(BlockState.name(now)); });
-        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST, new Cell(-4, 65, -6)));
         b.add("b0", new Cell(-6, 65, -2), Map.of());
         b.start();
-        assertTrue(b.job.crew().rails.needs(DRAWN_CHEST) && !b.job.crew().rails.needs(hopper));
         b.run(12000);
         assertLaid(b);
-        assertFalse(b.job.crew().rails.needs(DRAWN_CHEST), "the slope is in");
-        assertEquals("minecraft:powered_rail", over.getFirst(), over.toString());
+        assertEquals(1, over.stream().filter("minecraft:chest"::equals).count(), over.toString());
     }
 
     @Test
