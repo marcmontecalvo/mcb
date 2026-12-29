@@ -18,6 +18,7 @@ import com.vulpine.mcb.core.redstone.CheckCircuitsJob;
 import com.vulpine.mcb.core.redstone.DeviceBook;
 import com.vulpine.mcb.core.redstone.RunDeviceJob;
 import com.vulpine.mcb.core.redstone.TryDeviceJob;
+import com.vulpine.mcb.core.redstone.purpose.Scene;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -133,7 +134,7 @@ public final class BodyHub implements AutoCloseable {
             job.hold(plan.bounds());
             var check = new CheckCircuitsJob(request.id(), plan.cells(), job.world(), CheckCircuitsJob.ticks(request.payload())).telling(plan.data());
             if (CheckCircuitsJob.asks(request.payload(), "use")) check.usingSwitches(blocks(job));
-            if (CheckCircuitsJob.asks(request.payload(), "prove")) check.proving(job.drops(), CheckCircuitsJob.asks(request.payload(), "slow"), blocks(job));
+            if (CheckCircuitsJob.asks(request.payload(), "prove")) check.proving(new Scene(job.world(), job.drops(), job.entities()), CheckCircuitsJob.asks(request.payload(), "slow"), blocks(job));
             return check;
         });
         jobHub.register(GatherJob.KIND, gather);

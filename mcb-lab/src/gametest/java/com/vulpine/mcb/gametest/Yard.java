@@ -1,6 +1,12 @@
 package com.vulpine.mcb.gametest;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import com.mojang.serialization.JsonOps;
 import com.vulpine.mcb.core.build.rules.Template;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.redstone.purpose.Proof;
@@ -8,20 +14,29 @@ import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import com.vulpine.mcb.core.world.DropView;
+import com.vulpine.mcb.core.world.Entity;
+import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponentPatch;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.Container;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.ChestBlock;
@@ -32,6 +47,23 @@ import net.minecraft.world.phys.AABB;
 /** The piece of world one GameTest has, seen as mcb-core sees a world. Cells count from the corner of the test's structure. */
 final class Yard implements WorldView, DropView {
     private final GameTestHelper game;
+    /** Who walks or rides there. */
+    final EntityView riders = new EntityView() {
+        @Override
+        public List<Entity> near(double x, double y, double z, double radius) {
+            List<Entity> out = new ArrayList<>();
+            for (LivingEntity e : game.getLevel().getEntitiesOfClass(LivingEntity.class, AABB.ofSize(game.absoluteVec(new net.minecraft.world.phys.Vec3(x, y, z)), 2 * radius, 2 * radius, 2 * radius), LivingEntity::isAlive)) {
+                var at = game.relativeVec(e.position());
+                out.add(new Entity(e.getStringUUID(), type(e), at.x, at.y, at.z, e.getBbWidth(), e.getBbHeight(), null, e instanceof Player, false));
+            }
+            return out;
+        }
+
+        @Override
+        public List<Fixture> fixtures(Cell c) {
+            return carts(c).stream().map(cart -> new Fixture(type(cart), c, null, null, 0, null, 0, Map.of(), List.of())).toList();
+        }
+    };
 
     Yard(GameTestHelper game) {
         this.game = game;
@@ -88,6 +120,26 @@ final class Yard implements WorldView, DropView {
         return out.toString();
     }
 
+    private static String type(net.minecraft.world.entity.Entity e) {
+        return BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString();
+    }
+
+    List<AbstractMinecart> carts(Cell c) {
+        BlockPos at = game.absolutePos(pos(c));
+        return game.getLevel().getEntitiesOfClass(AbstractMinecart.class, new AABB(at).inflate(.5), cart -> cart.isAlive() && cart.blockPosition().equals(at));
+    }
+
+    /** The cart on that rail; one of {@code type} is put there when there is none. */
+    private AbstractMinecart cart(Cell c, String type) {
+        if (!carts(c).isEmpty()) return carts(c).getFirst();
+        if (type.isEmpty()) throw new IllegalStateException("no cart at " + c.text());
+        var cart = (AbstractMinecart) BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(type)).create(game.getLevel(), EntitySpawnReason.SPAWN_ITEM_USE);
+        var at = game.absoluteVec(new net.minecraft.world.phys.Vec3(c.x() + .5, c.y() + .0625, c.z() + .5));
+        cart.setPos(at.x, at.y, at.z);
+        game.getLevel().addFreshEntity(cart);
+        return cart;
+    }
+
     /** Builds a template from the bottom up, what stands or hangs on another block after the rest of its layer or of the one over it, and fills what holds something. */
     void build(Template template) {
         Map<Cell, String> cells = template.cells();
@@ -95,7 +147,14 @@ final class Yard implements WorldView, DropView {
         List<Cell> order = new ArrayList<>(template.blocks());
         order.sort(Comparator.comparingInt((Cell c) -> cells.get(c).contains("face=ceiling") ? c.y() + 1 : c.y()).thenComparing(c -> facts.of(BlockState.name(cells.get(c))).needsSupport() != null));
         for (Cell c : order) put(c, cells.get(c));
-        template.data().forEach((c, data) -> fill(c, data.slots()));
+        template.data().forEach((c, data) -> {
+            fill(c, data.slots());
+            ride(c, data.fixtures());
+        });
+    }
+
+    private void ride(Cell c, List<Fixture> fixtures) {
+        for (Fixture f : fixtures) if (f.cart()) cart(c, f.type());
     }
 
     /**
@@ -110,12 +169,15 @@ final class Yard implements WorldView, DropView {
             for (Cell c : template.blocks()) {
                 var state = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, cells.get(c), false).blockState();
                 game.getLevel().setBlock(game.absolutePos(pos(c)), state, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE | Block.UPDATE_SUPPRESS_DROPS | Block.UPDATE_SKIP_ON_PLACE);
+                // a rail with a cart on it looks again and again whether it is still there, and what is in it
+                if (state.is(net.minecraft.world.level.block.Blocks.DETECTOR_RAIL)) game.getLevel().scheduleTick(game.absolutePos(pos(c)), state.getBlock(), 20);
             }
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
             throw new IllegalArgumentException(e);
         }
         template.data().forEach((c, data) -> {
             if (game.getLevel().getBlockEntity(game.absolutePos(pos(c))) instanceof Container) fill(c, data.slots());
+            ride(c, data.fixtures());
         });
     }
 
@@ -145,16 +207,26 @@ final class Yard implements WorldView, DropView {
                 turn.items().forEach((item, n) -> game.getLevel().addFreshEntity(new ItemEntity(game.getLevel(), at.x, at.y, at.z, stack(item, n), 0, 0, 0)));
                 return List.of();
             }
-            case PUT -> turn.items().forEach((item, n) -> {
-                Container into = container(c);
-                int free = 0;
-                while (!into.getItem(free).isEmpty()) free++;
-                into.setItem(free, stack(item, n));
-            });
+            case HATCH -> {
+                // as an egg used on top of the block
+                turn.items().forEach((item, n) -> BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(item.replace("_spawn_egg", ""))).spawn(game.getLevel(), game.absolutePos(pos(c.offset(0, 1, 0))), EntitySpawnReason.SPAWN_ITEM_USE));
+                return List.of();
+            }
+            case PUT -> {
+                Map<String, Integer> items = new TreeMap<>(turn.items());
+                Container into;
+                if (state(c).contains("rail")) {
+                    String type = items.keySet().stream().filter(item -> item.endsWith("minecart")).findFirst().orElse("");
+                    items.remove(type);
+                    into = (Container) cart(c, type);
+                } else into = container(c);
+                items.forEach((item, n) -> put(into, item, n));
+                if (state(c).contains("rail")) return List.of();
+            }
             case TAKE -> turn.items().forEach((item, n) -> {
                 int left = n;
                 for (ItemStack stack : container(c)) {
-                    if (left == 0 || !BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(item)) continue;
+                    if (left == 0 || stack.isEmpty() || !key(stack).equals(item)) continue;
                     int some = Math.min(left, stack.getCount());
                     stack.shrink(some);
                     left -= some;
@@ -164,16 +236,54 @@ final class Yard implements WorldView, DropView {
             case LOOK -> { }
         }
         List<SlotItem> out = new ArrayList<>();
-        Container box = container(c);
+        Container box = state(c).contains("rail") ? (Container) cart(c, "") : container(c);
         for (int i = 0; i < box.getContainerSize(); i++) {
             ItemStack stack = box.getItem(i);
-            if (!stack.isEmpty()) out.add(new SlotItem(i, BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), stack.getCount()));
+            if (!stack.isEmpty()) out.add(new SlotItem(i, key(stack), stack.getCount()));
         }
         return out;
     }
 
-    private static ItemStack stack(String item, int count) {
-        return new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(item)), count);
+    /** Into free slots, no more in one than it takes. */
+    private void put(Container into, String item, int count) {
+        int left = count;
+        for (int slot = 0; left > 0; slot++) {
+            ItemStack some = stack(item, 1);
+            if (!into.getItem(slot).isEmpty() || !into.canPlaceItem(slot, some)) continue;
+            some.setCount(Math.min(left, into.getMaxStackSize(some)));
+            left -= some.getCount();
+            into.setItem(slot, some);
+        }
+        into.setChanged();
+    }
+
+    private ItemStack stack(String key, int count) {
+        int brace = key.indexOf('{');
+        ItemStack out = new ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(brace < 0 ? key : key.substring(0, brace))), count);
+        if (brace < 0) return out;
+        var nbt = JsonOps.INSTANCE.convertTo(NbtOps.INSTANCE, JsonParser.parseString(key.substring(brace)));
+        out.applyComponents(DataComponentPatch.CODEC.parse(game.getLevel().registryAccess().createSerializationContext(NbtOps.INSTANCE), nbt).getOrThrow());
+        return out;
+    }
+
+    /** The stack's name with what is special about it, as the bodies of mcb-body name it. */
+    private String key(ItemStack stack) {
+        String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).toString();
+        var patch = stack.getComponentsPatch();
+        if (patch.isEmpty()) return id;
+        return id + sorted(DataComponentPatch.CODEC.encodeStart(game.getLevel().registryAccess().createSerializationContext(JsonOps.INSTANCE), patch).getOrThrow());
+    }
+
+    private static JsonElement sorted(JsonElement e) {
+        if (e.isJsonArray()) {
+            JsonArray out = new JsonArray();
+            e.getAsJsonArray().forEach(one -> out.add(sorted(one)));
+            return out;
+        }
+        if (!e.isJsonObject()) return e;
+        JsonObject out = new JsonObject();
+        for (String name : new TreeSet<>(e.getAsJsonObject().keySet())) out.add(name, sorted(e.getAsJsonObject().get(name)));
+        return out;
     }
 
     /** Both halves of a double chest. */

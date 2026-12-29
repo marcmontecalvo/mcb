@@ -17,14 +17,16 @@ public abstract class Proof {
     public enum Act {
         /** Use the switch there. */
         USE,
-        /** Open it and tell what is in it. */
+        /** Open it and tell what is in it. Where a rail is: the cart on it. */
         LOOK,
-        /** Put the items into free slots of it. */
+        /** Put the items into free slots of it. Where a rail is: into the cart on it, which is put there first when it is among the items. */
         PUT,
         /** Take the items out. */
         TAKE,
         /** Throw the items into that cell. */
-        THROW
+        THROW,
+        /** Use the egg on top of that block: what hatches stands on it. */
+        HATCH
     }
 
     public enum Verdict {
@@ -109,6 +111,7 @@ public abstract class Proof {
             case PUT -> "put anything into what is";
             case TAKE -> "take anything out of what is";
             case THROW -> "throw anything in";
+            case HATCH -> "let anything out on what is";
         };
         end(Verdict.UNSURE, "could not " + deed + " at " + was.cell().text() + ": " + why);
     }

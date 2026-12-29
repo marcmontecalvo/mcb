@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.ScriptedBody;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.redstone.purpose.Scene;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
@@ -68,7 +69,7 @@ class PurposeTrialsTest {
     }
 
     private CheckCircuitsJob job(boolean slow) {
-        return new CheckCircuitsJob("c", plan, world, 40).telling(Map.of()).proving((x, y, z, r) -> List.of(), slow, null);
+        return new CheckCircuitsJob("c", plan, world, 40).telling(Map.of()).proving(new Scene(world, (x, y, z, r) -> List.of(), (x, y, z, r) -> List.of()), slow, null);
     }
 
     private static Map<?, ?> row(CheckCircuitsJob job, String is, int x) {

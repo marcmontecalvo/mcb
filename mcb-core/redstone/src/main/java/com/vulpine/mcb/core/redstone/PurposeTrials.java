@@ -1,23 +1,28 @@
 package com.vulpine.mcb.core.redstone;
 
 import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.creative.FlyThenUse;
+import com.vulpine.mcb.core.item.BoxSlots;
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.GamePack;
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.job.WalkThenAct;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.redstone.purpose.Proof;
 import com.vulpine.mcb.core.redstone.purpose.Purpose;
+import com.vulpine.mcb.core.redstone.purpose.Scene;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
-import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
-import java.util.HashSet;
+import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -30,7 +35,6 @@ import java.util.function.Supplier;
 final class PurposeTrials {
     /** The same failure twice is the end of it. */
     private static final int TRIES = 2;
-    private static final int SLOTS = 64, STACK = 64;
 
     /** One body at one machine. */
     private final class Trial {
@@ -47,7 +51,7 @@ final class PurposeTrials {
         Trial(Body body, int which) {
             this.body = body;
             this.which = which;
-            this.proof = purposes.get(which).trial().begin(world, drops);
+            this.proof = purposes.get(which).trial().begin(scene);
         }
 
         /** False when it is over. */
@@ -82,8 +86,9 @@ final class PurposeTrials {
                 return;
             }
             failures = 0;
-            if (turn.act() == Proof.Act.PUT && body.creative() && inside == null) {
-                inside = done.inside().orElse(List.of()); // now it knows which slots are free
+            if (turn.act() == Proof.Act.PUT && !turn.items().isEmpty() && inside == null && (body.creative() || rail(turn))) {
+                // now it knows which slots are free
+                inside = rail(turn) ? done.fixture().map(Fixture::slots).orElse(List.of()) : done.inside().orElse(List.of());
                 return;
             }
             inside = null;
@@ -91,7 +96,8 @@ final class PurposeTrials {
         }
 
         private List<SlotItem> held(Proof.Turn turn, Action done) {
-            if (turn.act() == Proof.Act.USE || turn.act() == Proof.Act.THROW) return List.of();
+            if (turn.act() == Proof.Act.USE || turn.act() == Proof.Act.THROW || turn.act() == Proof.Act.HATCH) return List.of();
+            if (rail(turn)) return done.fixture().map(Fixture::slots).orElse(List.of());
             if (done.inside().isPresent()) return done.inside().get();
             List<SlotItem> out = new ArrayList<>();
             done.items().forEach((item, n) -> {
@@ -102,7 +108,7 @@ final class PurposeTrials {
 
         /** What a body in survival would have to carry and does not. */
         private String lacks(Proof.Turn turn) {
-            if (body.creative() || turn.act() != Proof.Act.PUT && turn.act() != Proof.Act.THROW) return null;
+            if (body.creative() || turn.act() == Proof.Act.USE || turn.act() == Proof.Act.LOOK || turn.act() == Proof.Act.TAKE) return null;
             return turn.items().entrySet().stream().filter(e -> body.inventory().count(e.getKey()) < e.getValue()).map(e -> e.getValue() + " " + e.getKey()).findFirst().orElse(null);
         }
 
@@ -110,9 +116,12 @@ final class PurposeTrials {
             boolean thrown = turn.act() == Proof.Act.THROW, flies = body.creative() && blocks != null;
             Function<Body, Action> act = b -> hand = deed(b, turn);
             if (flies) {
+                // an egg is used on top of the block, so the body looks into the cell over it
+                if (turn.act() == Proof.Act.HATCH) return new FlyThenUse(body, turn.cell().offset(0, 1, 0), blocks, act).over();
                 FlyThenUse way = new FlyThenUse(body, turn.cell(), blocks, act);
-                return thrown ? way.over() : way;
+                return thrown ? way.over() : rail(turn) ? way.near() : way;
             }
+            if (rail(turn)) return new WalkThenAct(body, new Goal.Reach(turn.cell().offset(0, 1, 0), Goal.Purpose.HANG, "up", Set.of()), rules, act);
             // what is thrown into water over a hopper is thrown from where one gets at that hopper
             Cell at = thrown ? turn.cell().offset(0, -1, 0) : turn.cell();
             return new WalkThenAct(body, Goal.reachToUse(at, Set.of()), rules, act);
@@ -120,13 +129,34 @@ final class PurposeTrials {
 
         private Action deed(Body b, Proof.Turn turn) {
             Cell c = turn.cell();
+            if (rail(turn)) return ride(b, turn);
             return switch (turn.act()) {
                 case USE -> b.useBlock(c, null);
                 case LOOK -> look(b, c);
                 case TAKE -> b.container(c, Body.ContainerOp.WITHDRAW, turn.items());
                 case THROW -> b.drop(turn.items(), c);
-                case PUT -> !b.creative() ? b.container(c, Body.ContainerOp.DEPOSIT, turn.items()) : inside == null ? b.fill(c, List.of()) : b.fill(c, free(turn.items()));
+                case HATCH -> b.useBlock(c, turn.items().keySet().iterator().next());
+                case PUT -> !b.creative() ? b.container(c, Body.ContainerOp.DEPOSIT, turn.items()) : inside == null ? b.fill(c, List.of()) : b.fill(c, free(turn.items(), stand(c) ? -1 : 0));
             };
+        }
+
+        private boolean rail(Proof.Turn turn) {
+            return (turn.act() == Proof.Act.PUT || turn.act() == Proof.Act.LOOK) && BlockState.name(String.valueOf(world.state(turn.cell()))).endsWith("rail");
+        }
+
+        /** Into the cart that stands there; one that is among the items is put there first. */
+        private Action ride(Body b, Proof.Turn turn) {
+            Map<String, Integer> load = new LinkedHashMap<>(turn.items());
+            List<Fixture> there = scene.entities().fixtures(turn.cell());
+            String cart = there == null ? null : there.stream().filter(Fixture::cart).map(Fixture::type).findFirst().orElse(null);
+            for (String item : turn.items().keySet()) {
+                if (!item.endsWith("minecart")) continue;
+                load.remove(item);
+                if (cart == null) cart = item;
+            }
+            // it rolled on while the body was on its way
+            if (cart == null) return ActionHandle.failed("no_cart", "the minecart is not there any more");
+            return b.furnish(new Fixture(cart, turn.cell(), null, null, 0, null, 0, Map.of(), inside == null ? List.of() : free(load, 0)));
         }
 
         /** A chest is looked into by its lid, which shows both halves of a double one. */
@@ -134,20 +164,32 @@ final class PurposeTrials {
             return BlockState.name(String.valueOf(world.state(c))).endsWith("chest") ? b.container(c, Body.ContainerOp.PEEK, Map.of()) : b.fill(c, List.of());
         }
 
-        /** The items on top of the same, or in slots where nothing is; those a block has too few of are refused by the block itself. */
-        private List<SlotItem> free(Map<String, Integer> items) {
-            Set<Integer> taken = new HashSet<>();
-            inside.forEach(s -> taken.add(s.slot()));
+        private boolean stand(Cell c) {
+            return "minecraft:brewing_stand".equals(BlockState.name(String.valueOf(world.state(c))));
+        }
+
+        /**
+         * The items on top of the same, or in slots where nothing is; those a block has too few of are refused by the block itself.
+         *
+         * @param first the first slot that takes anything; -1 for a brewing stand, whose last two slots are for what is brewed and what heats it
+         */
+        private List<SlotItem> free(Map<String, Integer> items, int first) {
+            Map<Integer, SlotItem> has = new HashMap<>();
+            inside.forEach(s -> has.put(s.slot(), s));
             List<SlotItem> out = new ArrayList<>();
-            int slot = 0;
             for (var item : items.entrySet()) {
-                SlotItem same = inside.stream().filter(s -> s.key().equals(item.getKey()) && s.count() + item.getValue() <= STACK).findFirst().orElse(null);
-                if (same != null) {
-                    out.add(new SlotItem(same.slot(), same.key(), same.count() + item.getValue()));
-                    continue;
+                int most = GamePack.vanilla().items().stackSize(ItemKey.id(item.getKey())), left = item.getValue();
+                int slot = first >= 0 ? first : item.getKey().equals("minecraft:blaze_powder") ? 4 : ItemKey.id(item.getKey()).endsWith("potion") ? 0 : 3;
+                for (; left > 0 && slot < 2 * BoxSlots.SINGLE; slot++) {
+                    SlotItem there = has.get(slot);
+                    if (there != null && !there.key().equals(item.getKey())) continue;
+                    int before = there == null ? 0 : there.count(), more = Math.min(left, most - before);
+                    if (more <= 0) continue;
+                    SlotItem now = new SlotItem(slot, item.getKey(), before + more);
+                    has.put(slot, now);
+                    out.add(now);
+                    left -= more;
                 }
-                while (slot < SLOTS && taken.contains(slot)) slot++;
-                out.add(new SlotItem(slot++, item.getKey(), item.getValue()));
             }
             return out;
         }
@@ -155,8 +197,8 @@ final class PurposeTrials {
 
     private final List<Purpose> purposes;
     private final WalkRules rules;
+    private final Scene scene;
     private final WorldView world;
-    private final DropView drops;
     private final Supplier<ReachWorld> blocks;
     private final List<Integer> waiting = new ArrayList<>();
     private final Map<Integer, Proof> proofs = new LinkedHashMap<>();
@@ -167,11 +209,11 @@ final class PurposeTrials {
      * @param slow   it waits for what has to grow, too
      * @param blocks the world as a flying body reads it
      */
-    PurposeTrials(List<Purpose> purposes, Set<Cell> plan, WorldView world, DropView drops, boolean slow, Supplier<ReachWorld> blocks) {
+    PurposeTrials(List<Purpose> purposes, Set<Cell> plan, Scene scene, boolean slow, Supplier<ReachWorld> blocks) {
         this.purposes = purposes;
         this.rules = WalkRules.OPEN.withProtected(plan);
-        this.world = world;
-        this.drops = drops;
+        this.scene = scene;
+        this.world = scene.world();
         this.blocks = blocks;
         for (int i = 0; i < purposes.size(); i++) if (purposes.get(i).trial() != null && (slow || !purposes.get(i).slow())) waiting.add(i);
     }

@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.redstone.purpose;
 
+import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayDeque;
@@ -12,6 +13,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
+import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 /**
  * Puts something in and looks where it comes out: each item in its own chests, or smelted, or just at the other end. What is in the
@@ -24,16 +28,27 @@ final class ItemsProof extends SwitchProof {
      * @param into the block, or the water that takes it along
      * @param thrown it is thrown into the water
      * @param spare  only when there is nothing in it yet
+     * @param rest   ticks until the next thing goes in
      */
-    record Feed(Cell into, boolean thrown, Map<String, Integer> items, boolean spare) {}
+    record Feed(Cell into, boolean thrown, Map<String, Integer> items, boolean spare, int rest) {
+        Feed(Cell into, boolean thrown, Map<String, Integer> items, boolean spare) {
+            this(into, thrown, items, spare, 0);
+        }
+    }
 
     /**
      * What has to have come.
      *
+     * @param item   in words
+     * @param is     whether an item is what is wanted
      * @param places it may be in any of them
      * @param where  the same in words
      */
-    record Wanted(String item, int count, Collection<Cell> places, String where) {}
+    record Wanted(String item, Predicate<String> is, int count, Collection<Cell> places, String where) {
+        Wanted(String item, int count, Collection<Cell> places, String where) {
+            this(Boxes.said(item), item::equals, count, places, where);
+        }
+    }
 
     /** What has to stay where it is: a filter that lets go of its item sorts nothing any more. */
     record Kept(Cell place, String item) {}
@@ -52,6 +67,12 @@ final class ItemsProof extends SwitchProof {
     /** Where nobody got to: what is there nobody knows. */
     private final Map<Cell, String> hidden = new LinkedHashMap<>();
     private int looks;
+    private boolean thrown, holds;
+    private List<Cell> starts = List.of();
+    private Supplier<String> flaw = () -> "";
+    private Scene riders;
+    private List<Cell> track = List.of();
+    private String cart = "";
 
     /**
      * @param switches the levers it runs by, thrown while it is tried; none when it runs by itself
@@ -67,6 +88,32 @@ final class ItemsProof extends SwitchProof {
         this.good = good;
     }
 
+    /** Its levers keep things in it while they are thrown: they are put back before anybody looks what came out. */
+    ItemsProof holding() {
+        holds = true;
+        return this;
+    }
+
+    /** Buttons that set it off once everything is in it. */
+    ItemsProof startedBy(List<Cell> buttons) {
+        starts = List.copyOf(buttons);
+        return this;
+    }
+
+    /** What is wrong with it although everything came; empty for nothing. */
+    ItemsProof unless(Supplier<String> flaw) {
+        this.flaw = flaw;
+        return this;
+    }
+
+    /** What goes in where a rail is goes into the cart on {@code track}, wherever that is; one of {@code type} is put on when there is none. */
+    ItemsProof riding(Scene riders, List<Cell> track, String type) {
+        this.riders = riders;
+        this.track = List.copyOf(track);
+        cart = type;
+        return this;
+    }
+
     private Set<Cell> places() {
         Set<Cell> out = new LinkedHashSet<>();
         wanted.forEach(w -> out.addAll(w.places));
@@ -76,7 +123,7 @@ final class ItemsProof extends SwitchProof {
 
     @Override
     protected void begin() {
-        look(new ArrayDeque<>(places()), had, () -> throwAll(new ArrayDeque<>(switches), this::feed));
+        look(new ArrayDeque<>(places()), had, () -> throwAll(this::ride));
     }
 
     private void look(Deque<Cell> places, Map<Cell, Map<String, Integer>> into, Runnable then) {
@@ -113,25 +160,39 @@ final class ItemsProof extends SwitchProof {
         else super.missed(was, why);
     }
 
-    private void throwAll(Deque<Cell> levers, Runnable then) {
-        if (levers.isEmpty()) then.run();
-        else use(levers.poll(), () -> throwAll(levers, then));
+    /** Throws its levers, or puts them back. */
+    private void throwAll(Runnable then) {
+        thrown = !thrown;
+        useAll(new ArrayDeque<>(switches), then);
+    }
+
+    private void useAll(Deque<Cell> all, Runnable then) {
+        if (all.isEmpty()) then.run();
+        else use(all.poll(), () -> useAll(all, then));
+    }
+
+    /** Without a cart nothing moves on a track: somebody puts one on. */
+    private void ride() {
+        if (track.isEmpty() || CartProof.cart(riders, track, track.getFirst()) != null) feed();
+        else ask(Act.PUT, track.getFirst(), Map.of(cart, 1), inside -> feed());
     }
 
     private void feed() {
         Feed feed = feeds.poll();
         if (feed == null) {
-            watch(patience, () -> false, this::check);
+            useAll(new ArrayDeque<>(starts), () -> watch(patience, () -> false, holds && !switches.isEmpty() ? () -> throwAll(() -> watch(patience / LOOKS, () -> false, this::check)) : this::check));
             return;
         }
+        Runnable next = () -> watch(feed.rest, () -> false, this::feed);
         if (!feed.spare) {
-            ask(feed.thrown ? Act.THROW : Act.PUT, feed.into, feed.items, inside -> feed());
+            Cell on = track.contains(feed.into) ? CartProof.cart(riders, track, track.getFirst()) : null, into = on == null ? feed.into : on;
+            ask(feed.thrown ? Act.THROW : Act.PUT, into, feed.items, inside -> next.run());
             return;
         }
         looking = this::feed;
         ask(Act.LOOK, feed.into, Map.of(), inside -> {
             if (!inside.isEmpty()) feed();
-            else ask(Act.PUT, feed.into, feed.items, now -> feed());
+            else ask(Act.PUT, feed.into, feed.items, now -> next.run());
         });
     }
 
@@ -141,9 +202,10 @@ final class ItemsProof extends SwitchProof {
         look(new ArrayDeque<>(places()), has, () -> {
             List<String> missing = new ArrayList<>();
             for (Wanted w : wanted) {
-                int came = came(w.item, w.places);
+                int came = came(w);
                 if (came >= w.count) continue;
-                missing.add(came + " of " + w.count + " " + said(w.item) + " came into " + w.where);
+                String other = other(w);
+                missing.add(came + " of " + w.count + " " + w.item + " came into " + w.where + (other.isEmpty() ? "" : ", but " + other));
             }
             for (Kept k : kept) {
                 int was = had.getOrDefault(k.place, Map.of()).getOrDefault(k.item, 0), is = was + gain(k.place, k.item);
@@ -152,7 +214,9 @@ final class ItemsProof extends SwitchProof {
                 return;
             }
             if (missing.isEmpty()) {
-                clear(gains(), () -> end(Verdict.WORKS, good));
+                String wrong = flaw.get();
+                if (!wrong.isEmpty()) clear(gains(), () -> end(Verdict.FAILS, wrong));
+                else clear(gains(), () -> end(Verdict.WORKS, good));
             } else if (++looks < LOOKS) {
                 watch(patience, () -> false, this::check);
             } else {
@@ -163,10 +227,26 @@ final class ItemsProof extends SwitchProof {
         });
     }
 
-    private int came(String item, Collection<Cell> places) {
+    private int came(Wanted w) {
         int n = 0;
-        for (Cell c : places) if (!full(c, item)) n += gain(c, item);
+        for (Cell c : w.places) for (String item : items(c)) if (w.is.test(item) && !full(c, item)) n += gain(c, item);
         return n;
+    }
+
+    /** What was or is in it. */
+    private Set<String> items(Cell c) {
+        Set<String> out = new LinkedHashSet<>(had.getOrDefault(c, Map.of()).keySet());
+        out.addAll(has.getOrDefault(c, Map.of()).keySet());
+        return out;
+    }
+
+    /** What came of the same kind of item and is not what was wanted: a box that is half full, a bottle nothing was brewed in. */
+    private String other(Wanted w) {
+        Map<String, Integer> out = new TreeMap<>();
+        for (Cell c : w.places) {
+            for (String item : items(c)) if (ItemKey.exact(item) && !w.is.test(item) && gain(c, item) > 0) out.merge(Boxes.said(item), gain(c, item), Integer::sum);
+        }
+        return String.join(" and ", out.entrySet().stream().map(e -> e.getValue() + " " + e.getKey()).toList());
     }
 
     /** A filter that is not full yet keeps what it gets; one that is has to pass it on. */
@@ -184,7 +264,7 @@ final class ItemsProof extends SwitchProof {
         for (Cell c : places()) {
             if (!Set.of("chest", "trapped_chest", "barrel").contains(Drawing.bare(String.valueOf(world.state(c))))) continue;
             Map<String, Integer> more = new LinkedHashMap<>();
-            for (Wanted w : wanted) if (w.places.contains(c) && gain(c, w.item) > 0) more.put(w.item, gain(c, w.item));
+            for (Wanted w : wanted) if (w.places.contains(c)) for (String item : items(c)) if (w.is.test(item) && gain(c, item) > 0) more.put(item, gain(c, item));
             if (!more.isEmpty()) out.add(Map.entry(c, more));
         }
         return out;
@@ -196,7 +276,10 @@ final class ItemsProof extends SwitchProof {
     /** Takes that out again, and sets the levers back. */
     private void clear(Deque<Map.Entry<Cell, Map<String, Integer>>> gains, Runnable then) {
         left = gains;
-        after = () -> throwAll(new ArrayDeque<>(switches), then);
+        after = () -> {
+            if (thrown) throwAll(then);
+            else then.run();
+        };
         cleared();
     }
 
