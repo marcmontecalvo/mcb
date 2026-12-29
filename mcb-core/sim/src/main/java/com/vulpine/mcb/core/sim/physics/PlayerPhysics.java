@@ -4,6 +4,9 @@ import com.vulpine.mcb.body.FallDamage;
 import com.vulpine.mcb.core.body.InputStage;
 import com.vulpine.mcb.core.item.ItemIds;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * A player's motion for one tick of held controls: vanilla's {@code LivingEntity.travel} for a survival
  * player on foot (ground, air, ladders and scaffolding, water), with the body pushing others away. It only
@@ -42,7 +45,9 @@ public final class PlayerPhysics extends Mover {
     /** Whether the eyes were under water when the tick began: the keys, read before it, still see the last tick's. */
     private boolean eyeUnder;
     /** Cobweb's stuck multiplier (0.25, 0.05, 0.25): the next move is scaled and the velocity then zeroed. */
-    private static final double[] COBWEB = {.25, .05, .25};
+    private static final double[] COBWEB = {.25, .05f, .25};
+    /** How much the game shrinks the body's box to see what it is inside of, and the squared length under which a way counts as none. */
+    private static final double INSIDE = 1e-5, SHORTEST_LEG = 1e-7;
     private static final double[] BERRY_BUSH = {.800000011920929, .75, .800000011920929};
     private double damage, sprinted, swum, fallTaken, hurtTotal;
     /** The height the burst it rides hit it at, {@link #NOWHERE} when it rides none: a fall counts in full. */
@@ -257,7 +262,7 @@ public final class PlayerPhysics extends Mover {
     public void tick(Controls controls) {
         double fromX = x(), fromY = y(), fromZ = z();
         // a body placed inside powder snow is stuck on its very first move (no earlier tick has set it)
-        powder.begin(world().count("minecraft:powder_snow", x(), y(), z(), WIDTH / 2, HEIGHT));
+        powder.begin(world().powderSnowAround(x(), y(), z(), WIDTH / 2, HEIGHT, fallDistance()));
         impulses.apply();
         if (jumpDelay > 0) jumpDelay--;
         // live recordings (head-bump, honey-jump) rejump the tick after landing, however few ticks the hop took: landing ends the delay
@@ -297,7 +302,7 @@ public final class PlayerPhysics extends Mover {
             walk(forward, strafe, controls.jump());
         }
         gliding.unwind();
-        powder.end(world().count("minecraft:powder_snow", x(), y(), z(), WIDTH / 2, HEIGHT));
+        powder.end(world().powderSnowAround(x(), y(), z(), WIDTH / 2, HEIGHT, fallDistance()));
         // WebBlock.entityInside: a body in a cobweb is stuck for its next move and the fall is forgiven
         inWeb = world().count("minecraft:cobweb", x(), y(), z(), WIDTH / 2, HEIGHT) > 0;
         // SweetBerryBushBlock.entityInside: the same, held less
@@ -352,15 +357,35 @@ public final class PlayerPhysics extends Mover {
         return world().free(Aabb.at(x(), y(), z(), WIDTH, height), stance(false));
     }
 
-    /** {@code Entity.onInsideBlock}: whether the feet's way this tick, height first, led through something to climb. */
+    /**
+     * {@code Entity.onInsideBlock}: whether something to climb forgives the fall. The game follows the tick's move one axis at a
+     * time, height first, and asks each block once, on the first of those legs in which the body's box touches it: the fall is
+     * forgiven when the feet's middle goes through the block on that same leg.
+     */
     private boolean passedClimbable(double fromX, double fromY, double fromZ) {
-        int step = y() < fromY ? -1 : 1;
-        for (int cell = (int) Math.floor(fromY), end = (int) Math.floor(y()); ; cell += step) {
-            if (world().climbable(fromX, cell, fromZ) != null) return true;
-            if (cell == end) break;
+        if (fallDistance() == 0) return false;
+        double[] at = {fromX, fromY, fromZ}, to = {x(), y(), z()};
+        boolean zFirst = Math.abs(to[0] - at[0]) < Math.abs(to[2] - at[2]);
+        int[] order = zFirst ? new int[] {1, 2, 0} : new int[] {1, 0, 2};
+        List<Aabb> legs = new ArrayList<>(3);
+        for (int axis : order) {
+            double from = at[axis], way = to[axis] - from;
+            if (way == 0) continue;
+            int step = way < 0 ? -1 : 1;
+            if (way * way >= SHORTEST_LEG) {
+                for (int cell = (int) Math.floor(from), end = (int) Math.floor(to[axis]); ; cell += step) {
+                    at[axis] = cell;
+                    int cx = (int) Math.floor(at[0]), cy = (int) Math.floor(at[1]), cz = (int) Math.floor(at[2]);
+                    Aabb block = new Aabb(cx, cy, cz, cx + 1, cy + 1, cz + 1);
+                    if (world().forgivesFall(cx, cy, cz) && legs.stream().noneMatch(block::intersects)) return true;
+                    if (cell == end) break;
+                }
+            }
+            at[axis] = from;
+            legs.add(box().inflate(-INSIDE, -INSIDE).move(at[0] - to[0], at[1] - to[1], at[2] - to[2]).expand(axis == 0 ? way : 0, axis == 1 ? way : 0, axis == 2 ? way : 0));
+            at[axis] = to[axis];
         }
-        boolean zFirst = Math.abs(x() - fromX) < Math.abs(z() - fromZ);
-        return world().climbable(zFirst ? fromX : x(), y(), zFirst ? z() : fromZ) != null || climbing() != null;
+        return false;
     }
 
     private void settleSpeed() {
@@ -443,14 +468,14 @@ public final class PlayerPhysics extends Mover {
         if ((jumping || swimming) && horizontalCollision() && climbsOut(vy + .6f - y() + before)) vy = BANK_HOP;
     }
 
-    /** {@code LivingEntity.travelInLava}: half the speed is lost each tick (less of the fall where the lava is shallow). */
+    /** {@code LivingEntity.travelInLava}: half the speed is lost each tick (less of the fall where the lava was shallow as the tick began). */
     private void wade(double forward, double strafe, boolean jumping) {
         double before = y();
         boolean falling = vy <= 0;
         accelerate(forward, strafe, LAVA_SWIM);
         moveByVelocity(false);
         double gravity = potions.fluidGravity(falling);
-        if (world().lavaOver(box()) <= SHALLOW) {
+        if (lavaDepth <= SHALLOW) {
             vx *= LAVA_DRAG;
             vy *= LAVA_SHALLOW_Y_DRAG;
             vz *= LAVA_DRAG;

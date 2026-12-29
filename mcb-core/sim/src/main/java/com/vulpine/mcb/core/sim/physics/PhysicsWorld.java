@@ -25,7 +25,7 @@ public final class PhysicsWorld {
     private static final double ABOVE = 1e-5;
     private static final String POWDER_SNOW = "minecraft:powder_snow";
     /** PowderSnowBlock's shape for a falling body (0.9 high) and the fall it takes to get it. */
-    private static final Box3 FALLING_SNOW = Box3.px(0, 0, 0, 16, 14.4, 16);
+    private static final Box3 FALLING_SNOW = new Box3(0, 0, 0, 1, .9f, 1);
     private static final double FALL_THROUGH = 2.5;
 
     private final WorldView view;
@@ -87,6 +87,12 @@ public final class PhysicsWorld {
         return stance.boots && stance.feet > y + 1 - ABOVE && !stance.descending ? List.of(Box3.FULL) : List.of();
     }
 
+    /** Whether going through this block forgives a fall as climbing does (an open trapdoor over a ladder does not). */
+    boolean forgivesFall(int x, int y, int z) {
+        String state = view.state(new Cell(x, y, z));
+        return state != null && CLIMBABLE.contains(BlockState.name(state));
+    }
+
     /** The block a body at these feet can climb, by name, or null. */
     String climbable(double x, double y, double z) {
         String state = view.state(new Cell(floor(x), floor(y), floor(z)));
@@ -130,6 +136,15 @@ public final class PhysicsWorld {
                     if (state != null && BlockState.name(state).equals(block)) found++;
                 }
         return found;
+    }
+
+    /**
+     * How many cells of powder snow the box is inside of. Past a fall of 2.5 blocks the snow is only as high as the shape the
+     * body lands on ({@code PowderSnowBlock.getEntityInsideCollisionShape}), so standing on that is not being in it.
+     */
+    int powderSnowAround(double x, double y, double z, double halfWidth, double height, double fall) {
+        double gap = fall > FALL_THROUGH ? 1 - FALLING_SNOW.maxY() : 0;
+        return count(POWDER_SNOW, x, y + gap, z, halfWidth, height - gap);
     }
 
     /** The block whose top the feet rest on (vanilla's getOnPos), by name; null where nothing is loaded. */
