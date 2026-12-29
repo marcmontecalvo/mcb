@@ -79,6 +79,7 @@ def farmyard() -> Schematic:
             for y in range(1, 4):
                 edge = x in (17, 20) or z in (1, 7) or y == 1
                 grid[x, y, z] = STONE if edge else WATER
+            grid[x, 0, z] = "minecraft:dirt"  # grass does not last under stone
     animals = [
         (kind, x0 + x, 1, z0 + z, item)
         for (x0, z0), them in PENS

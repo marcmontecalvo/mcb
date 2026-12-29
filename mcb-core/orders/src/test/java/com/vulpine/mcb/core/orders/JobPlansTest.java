@@ -224,6 +224,15 @@ class JobPlansTest {
     }
 
     @Test
+    void theAnimalsNobodyBroughtAreNamedAfterwards() {
+        shelf.hut = json("{'materials':{'minecraft:oak_planks':1}}");
+        var out = done(plan("build", "{'template':'hut'}"), "{'done':1,'animals_left':[{'type':'minecraft:bee','cell':'1,2,3','reason':'no_gate'},"
+                + "{'type':'minecraft:bee','cell':'1,2,4','reason':'no_gate'},{'type':'minecraft:skeleton_horse','cell':'1,2,5','reason':'yours_to_bring'}]}");
+        assertEquals("2 bee, 1 skeleton horse", Json.text(out, "left_for_you"));
+        assertEquals(3, out.getAsJsonArray("animals_left").size());
+    }
+
+    @Test
     void aSpecialItemReadsAsWords() {
         assertEquals("oak log", SpecialItems.describe("minecraft:oak_log"));
         assertEquals("patterned blue banner", SpecialItems.describe("minecraft:blue_banner{\"minecraft:banner_patterns\":[]}"));
