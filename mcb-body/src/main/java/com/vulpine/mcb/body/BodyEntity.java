@@ -589,7 +589,10 @@ final class BodyEntity {
             if (crystal != null) return shootCrystal(player);
             if (pressed(candidates, entities)) { stopDraw(player); return "pressed"; }
             if (diedAt != null && flying == null && FightLogic.casterLeft(candidates, reach, params.neverEngage())) { stopDraw(player); return "done"; }
-            var pick = FightLogic.pick(requested == null ? null : requested.toString(), candidates, reach, params.neverEngage());
+            String asked = requested == null ? null : requested.toString();
+            boolean scratch = entities.values().stream().noneMatch(e -> e instanceof net.minecraft.world.entity.monster.Vex
+                    && ShieldLogic.outweighs(blow(player, e), player.getHealth()));
+            var pick = FightLogic.pick(asked, FightLogic.pastVexes(asked, candidates, scratch), reach, params.neverEngage());
             if (pick == null && struck != null) pick = FightLogic.unfinished(struck.toString(), candidates, params.neverEngage());
             // a flight up is the fight's own: the foe is out of sight and range from there, and the flight holds it
             boolean held = flying != null && flyTarget != null && flyTarget.isAlive();

@@ -200,6 +200,16 @@ final class FightLogic {
         return nearest(mobs, Math.min(radius, MAX_REACH), neverEngage);
     }
 
+    /**
+     * The mobs to pick from when an evoker is the one asked for: without its vexes while their blow is a scratch
+     * ({@code scratch}). Each one struck costs the draw, and the evoker sends three more.
+     */
+    static List<Mob> pastVexes(String requested, List<Mob> mobs, boolean scratch) {
+        if (!scratch || requested == null
+                || mobs.stream().noneMatch(m -> m.uuid().equals(requested) && "minecraft:evoker".equals(m.type()))) return mobs;
+        return mobs.stream().filter(m -> !"minecraft:vex".equals(m.type())).toList();
+    }
+
     private static Mob nearest(List<Mob> mobs, double radius, Set<String> neverEngage) {
         Mob best = null;
         for (var mob : mobs) {
