@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.item.CellData;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
@@ -495,6 +496,30 @@ class CreativeBuildJobTest {
         for (int i = 1; i < bodies; i++) body("Bob" + i, HOME.offset(0, 0, 3 * i));
         build(4000);
         assertLaid();
+    }
+
+    /** It leaves as soon as its rails let it: on half a track, or one without its power, it would stop for good. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aCartComesWhenAllElseIsDone(boolean tnt) {
+        tracks();
+        Cell slope = new Cell(0, 2, 7);
+        targets.put(new Cell(3, 2, 6), "minecraft:redstone_torch[lit=true]");
+        targets.put(new Cell(3, 2, 5), "minecraft:lever[face=floor,facing=north,powered=true]");
+        if (tnt) {
+            want(Box.of(new Cell(12, 1, 0), new Cell(12, 1, 0)), STONE);
+            targets.put(new Cell(12, 2, 0), "minecraft:tnt[unstable=false]");
+        }
+        data.put(slope, new CellData(List.of(), null, null, List.of(new Fixture("minecraft:minecart", slope, null, null, 0, null, 0, Map.of(), List.of()))));
+        body("Ada", HOME);
+        body("Bob", HOME.offset(0, 0, 3));
+        start();
+        sim.runUntil(s -> job.status().terminal() || !world.hung(slope).isEmpty(), 6000);
+        targets.forEach((cell, state) -> assertTrue(state.contains("tnt") || BlockMatch.matches(state, world.state(cell)), cell + " " + world.state(cell)));
+        run(2000);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(1, world.hung(slope).size());
+        assertBuilt();
     }
 
     @Test

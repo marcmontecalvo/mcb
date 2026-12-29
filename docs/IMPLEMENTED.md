@@ -2234,6 +2234,8 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   18 blocks and was emptied by the hoppers under the track. The build ended as failed for five torches at the edge of the cut, where the water of the next room ran out.
 - Live, survival: crews of three and two bots built the two cart stops (106 and 100 blocks) and the small cart line from chests with exactly the rails that are drawn. Each rail went in once and lies as drawn, but the one that cannot. `check-circuits.py --prove`
   found the line to work.
+- In a second creative room one cart stood halfway along its track. It had been put on its stop before the rest of the track lay and had power, left at once and came to a stop. Creative builders now put carts on last, as survival crews do
+  (`CreativeBuildJobTest.aCartComesWhenAllElseIsDone`).
 - Faults of the survival crew found on the way, none of them about rails alone. A temporary block that gives a face to click was forgotten when the crew looked in the tick before the board heard of it, or when its body planned the next one at once, and stood
   until the clean-up (`HardCellsTest`). Glass waited for rails behind it that waited for the rail on that glass, and the build ended as `blocked` (`RailSimTest.theCartStopsOfTheGiantBaseStand`).
 - **Left.** Rails that have to come out again over a hopper fall into it, and the crew is then short of them. The order is there so that none has to.

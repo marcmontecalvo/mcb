@@ -1958,6 +1958,9 @@ public final class CreativeBuildJob implements Job {
         if (Step.throwsLever(step, wanted(cell)) && !quiet()) {
             return "others_first";
         }
+        if (fittings.cart(cell, step) && (!quiet() || pending.cells().stream().anyMatch(this::beforeCarts))) {
+            return "others_first";
+        }
         String fitting = fittings.waitsFor(cell, step, pending, this::quiet);
         if (fitting != null) {
             return fitting;
@@ -2069,12 +2072,17 @@ public final class CreativeBuildJob implements Job {
         return pending.cells().stream().allMatch(cell -> open.contains(cell) || turnOf(cell) > 0);
     }
 
-    /** What the cell comes after: 0 for nothing, 1 for the hoppers and levers once all is built, 2 for what is lit after those. */
+    private boolean beforeCarts(Cell cell) {
+        Step step = pending.get(cell);
+        return step.kind() != Step.Kind.FILL && !lights.last(cell) && !Machines.tnt(step.what());
+    }
+
+    /** What the cell comes after: 0 for nothing, 1 for the hoppers and levers once all is built, 2 for what is lit after those, and carts. */
     private int turnOf(Cell cell) {
-        if (lights.last(cell)) {
+        Step step = pending.get(cell);
+        if (lights.last(cell) || fittings.cart(cell, step)) {
             return 2;
         }
-        Step step = pending.get(cell);
         return fittings.last(cell, step) || step.kind() == Step.Kind.PLACE && (early(cell, step) || Machines.tnt(step.what())) || Step.throwsLever(step, wanted(cell)) ? 1 : 0;
     }
 
