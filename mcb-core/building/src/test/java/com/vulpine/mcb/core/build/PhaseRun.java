@@ -26,18 +26,26 @@ import java.util.TreeMap;
 final class PhaseRun {
     enum What { SITE, STRUCTURE, DETAILS, DETAILS_CLEANUP, DETAILS_NO_POTS }
 
-    /** @param walkSpeed blocks per tick; 0 keeps the measured one */
-    record Setup(What what, int bodies, double walkSpeed, long maxTicks) {
+    /**
+     * @param walkSpeed blocks per tick; 0 keeps the measured one
+     * @param dx,dz     how far from the stage's own start the bodies begin: one run says little, since who gets where
+     *                  first changes all that comes after it
+     */
+    record Setup(What what, int bodies, double walkSpeed, long maxTicks, int dx, int dz) {
         static Setup of(What what, int bodies) {
-            return new Setup(what, bodies, 0, what == What.DETAILS_CLEANUP ? BuildBenchTest.DETAIL_CAP : BuildBenchTest.MAX_TICKS);
+            return new Setup(what, bodies, 0, what == What.DETAILS_CLEANUP ? BuildBenchTest.DETAIL_CAP : BuildBenchTest.MAX_TICKS, 0, 0);
         }
 
         Setup walking(double blocksPerTick) {
-            return new Setup(what, bodies, blocksPerTick, maxTicks);
+            return new Setup(what, bodies, blocksPerTick, maxTicks, dx, dz);
         }
 
         Setup cap(long ticks) {
-            return new Setup(what, bodies, walkSpeed, ticks);
+            return new Setup(what, bodies, walkSpeed, ticks, dx, dz);
+        }
+
+        Setup from(int dx, int dz) {
+            return new Setup(what, bodies, walkSpeed, maxTicks, dx, dz);
         }
 
         String name() {
@@ -104,7 +112,7 @@ final class PhaseRun {
             for (int dx = -r; dx <= r && spots.size() < setup.bodies(); dx++) {
                 for (int dz = -r; dz <= r && spots.size() < setup.bodies(); dz++) {
                     if (Math.max(Math.abs(dx), Math.abs(dz)) != r) continue;
-                    Cell c = s.start().offset(dx, 0, dz);
+                    Cell c = s.start().offset(setup.dx() + dx, 0, setup.dz() + dz);
                     if (rules.standable(world, c) && job.board().index(c) < 0 && (area == null || !area.contains(c)) && !spots.contains(c)) spots.add(c);
                 }
             }
