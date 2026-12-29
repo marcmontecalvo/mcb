@@ -105,6 +105,10 @@ public final class UsePicker {
     private static final int USE_TICKS = 32;
     /** Ticks between one mob's melee hits. */
     private static final int HIT_TICKS = 20;
+    /** A vex flies through its target and has to come round again: in a raid a whole swarm lands about one hit in 24 ticks. */
+    private static final int VEX_HIT_TICKS = 40;
+    /** How long a golden apple's own regeneration runs. */
+    private static final int APPLE_REGENERATION = 100;
     /** A charging foe stops this near the bot. */
     public static final double MELEE_REACH = 1.0;
     /** No harmful splash while a flyer is this near. */
@@ -325,7 +329,9 @@ public final class UsePicker {
     }
 
     private static Use goldenApple(List<Held> items, Self body) {
-        if (body.active(REGENERATION) || body.absorption() > 0) return null; // one is already working
+        var healing = body.vitals().effect(REGENERATION);
+        // one is already working; a totem's regeneration runs far longer than an apple's, and its hearts are soon gone
+        if (body.absorption() > 0 || healing != null && healing.ticksLeft() <= APPLE_REGENERATION) return null;
         return items.stream().filter(h -> GOLDEN_APPLES.contains(h.item()))
                 .max(Comparator.<Held>comparingInt(h -> h.item().equals(M + "enchanted_golden_apple") ? 1 : 0)
                         .thenComparingInt(h -> -h.slot()))
@@ -598,7 +604,8 @@ public final class UsePicker {
     /** What one foe's hits cost while the body stands {@link #USE_TICKS}. */
     private static double hits(Foe foe, Armor worn) {
         double arrival = Math.max(0, foe.distance() - MELEE_REACH) / CHARGE_SPEED * 20;
-        return arrival > USE_TICKS ? 0 : Profiles.blow(foe.type(), worn) * (1 + Math.floor((USE_TICKS - arrival) / HIT_TICKS));
+        int again = "minecraft:vex".equals(foe.type()) ? VEX_HIT_TICKS : HIT_TICKS;
+        return arrival > USE_TICKS ? 0 : Profiles.blow(foe.type(), worn) * (1 + Math.floor((USE_TICKS - arrival) / again));
     }
 
     /** Something held heals: a healing potion of any kind, regeneration, or a golden apple. */

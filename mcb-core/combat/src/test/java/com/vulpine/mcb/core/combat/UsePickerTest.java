@@ -267,6 +267,26 @@ class UsePickerTest {
         assertEquals(M + "strong_healing", use.potion());
     }
 
+    /** Raid ladder 20261229T1843: 130 seconds at 2 to 12 health with apples in the pack, after a totem's 45 seconds of regeneration. */
+    @Test
+    void aTotemsRegenerationDoesNotKeepItFromAnApple() {
+        var totem = running("regeneration", 1, 800);
+        Use use = decide(body(8, totem), List.of(GAPPLE), List.of(foe("zombie", 2)));
+        assertEquals(M + "golden_apple", use.item());
+        Self covered = new Self(8, HERE, 20, 5, 4, 0, totem);
+        assertNull(decide(covered, List.of(GAPPLE), List.of(foe("zombie", 2))), "its absorption hearts still hold");
+    }
+
+    /** The same raids: over 1053 fights a swarm of vexes cost a bot 1.2 health in the time an apple takes, nine times in ten. */
+    @Test
+    void aVexIsSlowToHitAgain() {
+        Armor netherite = new Armor(20, 12, 16);
+        List<Foe> swarm = List.of(foe("vex", 1), foe("vex", -1), foe("vex", 2));
+        assertTrue(UsePicker.outlasts(4, swarm, netherite));
+        assertFalse(UsePicker.outlasts(2.5, swarm, netherite));
+        assertFalse(UsePicker.outlasts(4, List.of(foe("vindicator", 1), foe("vindicator", 2)), netherite));
+    }
+
     @Test
     void hurtWithTheFoesAtADistanceDrinksAndKeepsTheSplash() {
         Use use = decide(body(8), List.of(HEAL, SPLASH_HEAL), List.of(foe("pillager", 12)));

@@ -338,17 +338,16 @@ final class MatchRun {
         row = out;
     }
 
-    /** What the first bot to say it says, else what the match does. */
+    /** The most any bot saw, for one that died early missed the later waves; what the match says when no bot does. */
     private void fromJobs(String key, String matchKey, JsonObject out) {
+        com.google.gson.JsonElement most = null;
         for (var f : fighters) {
             for (var life : f.lives()) {
-                if (Json.get(life.result(), key) != null) {
-                    out.add(key, life.result().get(key));
-                    return;
-                }
+                var seen = Json.get(life.result(), key);
+                if (seen != null && (most == null || seen.getAsInt() > most.getAsInt())) most = seen;
             }
         }
-        out.add(key, Json.get(match, matchKey));
+        out.add(key, most != null ? most : Json.get(match, matchKey));
     }
 
     private void botRows(JsonObject out, String outcome) {
