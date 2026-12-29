@@ -56,7 +56,7 @@ public final class GlideMotor {
     private static final double CLEAR = 7;
     private static final double[] CLIMBS = {-4, -12, -20, -30, -40, -50, -62, -75, -88}, LAUNCH_TURNS = {0, 30, -30, 60, -60, 100, -100, 140, -140, 180};
     /** The climb that carries a rocket farthest, and the flattest to leave the ground on. */
-    private static final int STEEP = 4, LAUNCH_FLATTEST = 2;
+    private static final int STEEP = 4, LAUNCH_FLATTEST = 2, LAUNCH_STEEPEST = 7;
     /** Blocks a body surely glides for each block of height, with some left to steer by. */
     private static final double REACH = 7, SKIM = 2;
     private static final int LAST_LOOK = 20;
@@ -78,6 +78,8 @@ public final class GlideMotor {
     private static final double ROUND = 105, DIVE = 35, ROUND_LOW = 20;
 
     private final String id;
+    private final int budget;
+    private final RouteMotor.Point goal;
     private final double gx, gy, gz;
     private Phase phase = Phase.READY;
     private String state = "following", reason = "", why = "";
@@ -87,9 +89,11 @@ public final class GlideMotor {
     private LandingSites.Site site;
     private Descent descent;
 
-    /** goal: the middle of the cell the body wants to be at. */
-    public GlideMotor(String id, RouteMotor.Point goal) {
+    /** goal: the cell the body wants to be at; rockets: how many it may light. */
+    public GlideMotor(String id, RouteMotor.Point goal, int rockets) {
+        this.budget = rockets;
         this.id = id;
+        this.goal = goal;
         gx = goal.x() + .5;
         gy = goal.y();
         gz = goal.z() + .5;
@@ -121,7 +125,8 @@ public final class GlideMotor {
     }
 
     /** One tick; the hands act at once, the input is for the body's next move. */
-    public Input tick(Body b, Skyline sky, RouteGeometry.Reader world, Hands hands) {
+    public Input tick(Body b, Skyline sky, RouteGeometry.Reader world, Hands body) {
+        var hands = new Budget(body);
         ticks++;
         since++;
         if (phase == Phase.READY) return ready(b, sky, hands);
@@ -146,13 +151,35 @@ public final class GlideMotor {
         return new Input(turn(b, look[0]), Math.clamp(look[1] - b.pitch(), -MAX_TURN, MAX_TURN), false);
     }
 
+    /** The body's hands, which light no more rockets than the order allows. */
+    private final class Budget implements Hands {
+        private final Hands body;
+
+        Budget(Hands body) { this.body = body; }
+
+        @Override public boolean wear() { return body.wear(); }
+
+        @Override public void shed() { body.shed(); }
+
+        @Override public int rockets() { return Math.min(body.rockets(), budget - lit); }
+
+        @Override public boolean light() { return rockets() > 0 && body.light(); }
+    }
+
     // --- off the ground
 
     private Input ready(Body b, Skyline sky, Hands hands) {
         if (!active()) return off(hands);
         if (!b.grounded()) return fail("flight_ground", hands);
         if (since > READY_BY) return fail("flight_not_ready", hands);
-        if (Double.isNaN(launchPitch) && !launch(b, sky)) return fail("flight_no_sky", hands);
+        if (Double.isNaN(launchPitch)) {
+            double[] up = launch(b.x(), b.y(), b.z(), goal, sky);
+            if (up == null) return fail("flight_no_sky", hands);
+            launchYaw = up[0];
+            launchPitch = up[1];
+            fromX = b.x();
+            fromZ = b.z();
+        }
         if (hands.rockets() < 1) return fail("flight_no_rocket", hands);
         if (!worn && !(worn = hands.wear())) return fail("flight_no_elytra", hands);
         double turn = turn(b, launchYaw), tilt = launchPitch - b.pitch();
@@ -161,20 +188,19 @@ public final class GlideMotor {
         return new Input(turn, tilt, true);
     }
 
-    /** The way up: as straight at the goal and as low as leaves the ground clear. False when there is none. */
-    private boolean launch(Body b, Skyline sky) {
-        fromX = b.x();
-        fromZ = b.z();
-        var from = new Glide(b.x(), b.y() + 1.1, b.z(), 0, 0, 0);
-        double toGoal = Glide.yaw(gx - b.x(), gz - b.z());
-        for (double turn : LAUNCH_TURNS) {
-            double pitch = climb(from, toGoal + turn, Glide.ROCKET_TICKS, LAUNCH_FLATTEST, Math.hypot(gx - b.x(), gz - b.z()), gy, sky);
-            if (Double.isNaN(pitch)) continue;
-            launchYaw = toGoal + turn;
-            launchPitch = pitch;
-            return true;
+    /**
+     * The way up from here, as straight at the goal and as low as leaves the ground clear: the yaw and the pitch of it. Null
+     * when there is none, under a roof or among trees.
+     */
+    static double[] launch(double x, double y, double z, RouteMotor.Point goal, Skyline sky) {
+        var from = new Glide(x, y + 1.1, z, 0, 0, 0);
+        double dx = goal.x() + .5 - x, dz = goal.z() + .5 - z, toGoal = Glide.yaw(dx, dz);
+        // Straight up beside a wall is only for a body that has no other way out.
+        for (int steepest : new int[] {LAUNCH_STEEPEST, CLIMBS.length}) for (double turn : LAUNCH_TURNS) {
+            double pitch = climb(from, toGoal + turn, Glide.ROCKET_TICKS, LAUNCH_FLATTEST, steepest, Math.hypot(dx, dz), goal.y(), sky);
+            if (!Double.isNaN(pitch)) return new double[] {toGoal + turn, pitch};
         }
-        return false;
+        return null;
     }
 
     private Input rise(Body b, Hands hands) {
@@ -279,7 +305,7 @@ public final class GlideMotor {
             else if (hands.rockets() == 0) land("flight_out_of_rockets");
         }
         if (burn == 0) return new double[] {yaw, low ? stretch(g, yaw, sky) : glide(g)};
-        double up = climb(g, yaw, burn, 0, far, gy, sky);
+        double up = climb(g, yaw, burn, 0, CLIMBS.length, far, gy, sky);
         return new double[] {yaw, Double.isNaN(up) ? CLIMBS[CLIMBS.length - 1] : up};
     }
 
@@ -293,9 +319,9 @@ public final class GlideMotor {
      * The climb to hold while a rocket burns: the flattest from which the body glides the rest of a short way, on a long one
      * the one that carries farthest, steeper where the ground asks for it. NaN when none keeps clear of the ground.
      */
-    private static double climb(Glide g, double yaw, int burn, int flattest, double far, double floor, Skyline sky) {
+    private static double climb(Glide g, double yaw, int burn, int flattest, int steepest, double far, double floor, Skyline sky) {
         double carries = Double.NaN;
-        for (int i = flattest; i < CLIMBS.length; i++) {
+        for (int i = flattest; i < steepest; i++) {
             var up = GlidePath.roll(g, yaw, climb(CLIMBS[i], burn), burn, burn + AFTER_BURN, sky);
             boolean open = up.end() == GlidePath.End.ALOFT || up.end() == GlidePath.End.UNKNOWN;
             if (!open || up.at().y - g.y < CLEAR && up.margin() < CLEAR) continue;

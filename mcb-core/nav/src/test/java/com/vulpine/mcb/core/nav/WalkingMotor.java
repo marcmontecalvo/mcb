@@ -93,6 +93,9 @@ final class WalkingMotor implements MotorPort {
         return "";
     }
 
+    /** It has no wings: a test of flights scripts its motor. */
+    @Override public String startFlight(FlightOrder order) { return "no_flights"; }
+
     /** Walks through entities, so a hit changes nothing here: it lands. */
     @Override public String strike(String uuid) { return ""; }
 

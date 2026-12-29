@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.Skyline;
 import com.vulpine.mcb.core.reach.BlockShapes;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.world.WorldView;
@@ -21,5 +22,13 @@ public interface NavTerrain {
     /** Water poured here is gone at once, as in the Nether. */
     default boolean waterBoils() {
         return false;
+    }
+
+    /**
+     * How high the ground, a roof, a tree or a fluid reaches in this column, as {@link Skyline#top}; not known here, and
+     * then nobody flies.
+     */
+    default int top(int x, int z) {
+        return Skyline.UNKNOWN;
     }
 }

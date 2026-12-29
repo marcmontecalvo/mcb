@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.sim;
 
+import com.vulpine.mcb.body.FlightPlanner;
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.FightOrder;
@@ -22,6 +23,7 @@ import com.vulpine.mcb.core.sim.physics.Aabb;
 import com.vulpine.mcb.core.sim.physics.Controls;
 import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.List;
 
 /** Binds the real navigator to one simulated player's senses, hands and motor controls. */
 final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
@@ -32,12 +34,15 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
     private final Navigator navigator;
     private final SimMotors motors;
     private double pitch;
+    /** How long each rocket burns. */
+    private final java.util.random.RandomGenerator fuses;
 
     BodyTravel(SimBody body, Cell feet, BodyHealth health) {
         this.body = body;
         this.health = health;
         Simulation sim = body.sim();
         physics = new PlayerPhysics(sim.physics(), feet.x() + .5, feet.y(), feet.z() + .5);
+        fuses = new java.util.Random(body.id().hashCode());
         digger = new Digger(physics, sim.world(), sim.terrain().blocks());
         motors = new SimMotors(this, sim.terrain(), () -> navigator().rules().keepShut());
         navigator = new Navigator(body.id(), new NavPorts(motors, this, sim.terrain(),
@@ -85,6 +90,7 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
         var controls = motors.tick(handsBusy);
         pitch = Math.clamp(pitch + motors.tilt(), -90, 90);
         dress();
+        physics.pitch(pitch);
         physics.fallBody(condition().fall());
         physics.tick(controls);
         health.tick(physics);
@@ -127,6 +133,29 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
         }
         Cell at = HeldUse.under(body.sim().world(), physics, pitch, item);
         return at != null && BodyOps.bucket(body, at, item);
+    }
+
+    /** The wings stay in the bag here; the physics is told that they are on. */
+    @Override
+    public boolean wear() {
+        physics.gliding().equipElytra(carries(ItemIds.ELYTRA));
+        return physics.gliding().elytra();
+    }
+
+    @Override public void shed() { physics.gliding().equipElytra(false); }
+    @Override public int rockets() { return body.items().count(ItemIds.ROCKET); }
+
+    @Override
+    public boolean light() {
+        if (!carries(ItemIds.ROCKET) || !physics.gliding().rocket(HeldUse.fuse(fuses))) return false;
+        body.items().remove(ItemIds.ROCKET, 1);
+        return true;
+    }
+
+    @Override
+    public FlightPlanner.Wings wings() {
+        int uses = carries(ItemIds.ELYTRA) ? inventory().uses().getOrDefault(ItemIds.ELYTRA, List.of()).stream().mapToInt(n -> n).max().orElse(HeldUse.ELYTRA_USES) : 0;
+        return new FlightPlanner.Wings(uses, rockets());
     }
 
     @Override

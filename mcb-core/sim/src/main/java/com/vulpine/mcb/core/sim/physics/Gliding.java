@@ -40,7 +40,7 @@ public final class Gliding {
     static double[] look(double yaw, double pitch) { return Glide.look(yaw, pitch); }
 
     /** {@code FireworkRocketEntity}: ten ticks per level of flight duration plus two rolls (0 to 5 and 0 to 6). */
-    static int rocketLifetime(int flightDuration, int rollA, int rollB) {
+    public static int rocketLifetime(int flightDuration, int rollA, int rollB) {
         return 10 * (flightDuration + 1) + rollA + rollB;
     }
 

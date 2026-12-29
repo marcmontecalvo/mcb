@@ -1,5 +1,6 @@
 package com.vulpine.mcb.body;
 
+import com.vulpine.mcb.core.nav.FlightOrder;
 import com.vulpine.mcb.core.nav.LeapOrder;
 import com.vulpine.mcb.core.nav.MotorPort;
 import com.vulpine.mcb.core.nav.MotorStatus;
@@ -15,8 +16,8 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * nav's {@link MotorPort} over one body's motor slots: the navigator's orders become the same RouteMotor, StepMotor
- * and LeapMotor the bridge's follow ops run ({@link MotorOrders}), ticked by the body's tail after the navigator.
+ * nav's {@link MotorPort} over one body's motor slots: the navigator's orders become the same RouteMotor, StepMotor,
+ * LeapMotor and GlideMotor the bridge's follow ops run ({@link MotorOrders}), ticked by the body's tail after the navigator.
  * The motors read nav's own facts ({@link NavFacts}) so they judge the same cells the planner did, and open doors
  * except the ones the walk keeps shut. No decisions here.
  */
@@ -72,6 +73,14 @@ final class LiveMotors implements MotorPort {
             return refused.getMessage();
         }
         kind = MotorStatus.Kind.LEAP;
+        return "";
+    }
+
+    @Override
+    public String startFlight(FlightOrder order) {
+        var shut = keepShut.get();
+        runtime.walkFlight(MotorOrders.flight(order), () -> NavFacts.reader(terrain, shut), positions(shut));
+        kind = MotorStatus.Kind.FLIGHT;
         return "";
     }
 

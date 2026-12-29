@@ -27,7 +27,7 @@ class GlideMotorTest {
         final Ground ground;
         final PlayerPhysics player;
         final Random rolls = new Random(5);
-        int rockets = 20, lit, ticks, sea = Integer.MIN_VALUE;
+        int rockets = 20, lit, ticks, sea = Integer.MIN_VALUE, strength = 1;
         boolean wings = true;
         /** The ground farther from the body than this is not loaded. */
         double loaded = 160;
@@ -60,7 +60,7 @@ class GlideMotorTest {
         }
 
         Rig to(int x, int z) {
-            motor = new GlideMotor("f", new RouteMotor.Point(x, ground.top(x, z), z));
+            motor = new GlideMotor("f", new RouteMotor.Point(x, ground.top(x, z), z), 1000);
             return this;
         }
 
@@ -105,7 +105,7 @@ class GlideMotorTest {
         @Override public int rockets() { return rockets; }
 
         @Override public boolean light() {
-            if (rockets == 0 || !player.gliding().rocket(20 + rolls.nextInt(6) + rolls.nextInt(7))) return false;
+            if (rockets == 0 || !player.gliding().rocket(10 * (strength + 1) + rolls.nextInt(6) + rolls.nextInt(7))) return false;
             rockets--;
             lit++;
             return true;
@@ -132,6 +132,18 @@ class GlideMotorTest {
             rig.lands();
             assertEquals("done", rig.motor.status().get("state"), rig.told());
             assertTrue(rig.off(500, 0) <= 2, rig.told());
+        }
+    }
+
+    @Test
+    void rocketsOfMorePowderCarryItAsSafely() {
+        Ground mountain = (x, z) -> 64 + (int) Math.max(0, 60 - Math.abs(x - 250) * .9);
+        for (int strength : new int[] {2, 3}) for (Ground ground : List.of(FLAT, mountain)) for (int far : new int[] {150, 500, 1000}) {
+            Rig rig = new Rig(ground);
+            rig.strength = strength;
+            rig.to(far == 150 && ground == mountain ? 420 : far, 0).run(4000);
+            rig.lands();
+            assertEquals("done", rig.motor.status().get("state"), rig.told());
         }
     }
 
@@ -227,7 +239,7 @@ class GlideMotorTest {
     @Test
     void groundThatNeverLoadsIsNotFlownInto() {
         Rig rig = new Rig((x, z) -> x > 300 ? Skyline.UNKNOWN : 64);
-        rig.motor = new GlideMotor("f", new RouteMotor.Point(600, 64, 0));
+        rig.motor = new GlideMotor("f", new RouteMotor.Point(600, 64, 0), 1000);
         rig.run(5000);
         rig.lands();
         assertEquals("flight_unloaded", rig.motor.status().get("reason"), rig.told());
@@ -255,7 +267,7 @@ class GlideMotorTest {
             assertTrue(rig.player.onGround());
         }
 
-        var motor = new GlideMotor("f", new RouteMotor.Point(500, 64, 0));
+        var motor = new GlideMotor("f", new RouteMotor.Point(500, 64, 0), 1000);
         motor.tick(new GlideMotor.Body(.5, 90, .5, 0, -.5, 0, 0, 0, false, false, false), bare::top, bare::cell, bare);
         assertEquals("flight_ground", motor.status().get("reason"));
     }

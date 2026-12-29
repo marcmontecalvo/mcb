@@ -13,6 +13,7 @@ final class FakeBody implements BodySense {
 
     private Pose pose;
     private Condition condition = Condition.STILL;
+    private com.vulpine.mcb.body.FlightPlanner.Wings wings = com.vulpine.mcb.body.FlightPlanner.Wings.NONE;
     private Inventory inventory = Inventory.empty(36);
 
     FakeBody(double x, double y, double z) {
@@ -33,6 +34,13 @@ final class FakeBody implements BodySense {
     @Override public Condition condition() { return condition; }
 
     @Override public Inventory inventory() { return inventory; }
+
+    @Override public com.vulpine.mcb.body.FlightPlanner.Wings wings() { return wings; }
+
+    FakeBody wings(int uses, int rockets) {
+        wings = new com.vulpine.mcb.body.FlightPlanner.Wings(uses, rockets);
+        return this;
+    }
 
     FakeBody at(double x, double y, double z) {
         pose = new Pose(x, y, z, pose.yaw(), pose.pitch(), pose.onGround());

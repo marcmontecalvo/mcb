@@ -2,6 +2,7 @@ package com.vulpine.mcb.body;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.nav.FlightOrder;
 import com.vulpine.mcb.core.nav.LeapOrder;
 import com.vulpine.mcb.core.nav.MotorStatus;
 import com.vulpine.mcb.core.nav.RouteOrder;
@@ -82,6 +83,10 @@ final class MotorOrders {
                 order.policy().maxGap());
     }
 
+    static GlideMotor flight(FlightOrder order) {
+        return new GlideMotor(order.id(), point(order.target()), order.rockets());
+    }
+
     private static RouteMotor.Point point(Spot s) { return new RouteMotor.Point(s.x(), s.y(), s.z()); }
 
     /** A motor slot's status map; {@code kind} NONE (nothing in the slot nav ordered) is IDLE. */
@@ -91,6 +96,7 @@ final class MotorOrders {
             case ROUTE -> "route_id";
             case STEP -> "step_id";
             case LEAP -> "leap_id";
+            case FLIGHT -> "flight_id";
             case NONE -> throw new IllegalStateException();
         }));
         var state = switch (String.valueOf(status.get("state"))) {
