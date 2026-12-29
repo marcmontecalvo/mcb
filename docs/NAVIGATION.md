@@ -104,9 +104,11 @@ one part of the walk, and `GlideMotor` flies it, in the mod and in the simulator
   The price is 160 ticks to set out, .75 a block and 40 a rocket, against 3.56 a block on foot. A flight needs a rocket for every 330 blocks and two to
   spare, an elytra that lasts it with 20 seconds left over, and open sky for the climb. What the owner keeps back is not used, nor are rockets with stars in
   them, which hurt. Why a body with wings walks is logged once for each reason (`flight_not_taken`).
-- **The way.** It goes as low as clears the ground ahead, and lights the next rocket when the glide would not. It lands on dry, whole ground that it can see, as near
-  the goal as there is any, and the rest is walked. Ground that is not loaded is never flown into: the body turns back.
-- **Stopping.** A stop or a new order ends the walk at once, and the body lands before it does anything else. Mobs are ignored in the air. A walk sent more than 48
+- **The way.** It goes as low as clears the ground ahead, and lights the next rocket when the glide would not. It lands as near the goal as
+  it can, and the rest is walked: level ground counts as it is, a slope or a wood 6 blocks worse, water 24. Where trees or hills wall in the nearest place it
+  tries seven others, from higher up after a while, and comes down anywhere after 45 seconds. Ground that is not loaded is never flown into: the body turns back.
+- **Stopping.** A stop or a new order ends the walk at once, and the body lands before it does anything else. In the air it leaves mobs, hunger and
+  urgent stops alone (`Body.aloft`), in a leap as in a flight; the guard and the agenda take it on landing. A walk sent more than 48
   blocks from where it flies comes down and sets out again.
 - **Failing.** Two flights in one walk that brought it nowhere, and it walks the rest.
 - **What does not help.** A wind charge under a low glide carries a body 41 blocks where none does 33 and a rocket 88; behind a rocket it adds 4 to 124. Turning 45

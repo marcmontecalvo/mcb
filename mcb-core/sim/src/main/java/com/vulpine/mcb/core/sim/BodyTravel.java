@@ -52,6 +52,8 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
 
     Navigator navigator() { return navigator; }
 
+    boolean aloft() { return motors.aloft(); }
+
     @Override public PlayerPhysics physics() { return physics; }
     @Override public double pitch() { return pitch; }
     @Override public Condition condition() { return health.condition(physics).withFrost(frost()); }

@@ -207,12 +207,15 @@ public final class SimMotors implements MotorPort {
         return leap.driving() ? new Controls(in.forward(), in.turn(), in.jump(), in.sprint(), false) : Controls.STOP;
     }
 
+    /** A leap or a flight has the body in the air. */
+    public boolean aloft() { return leap != null && leap.committed() || flight != null && flight.committed(); }
+
     private boolean flying() { return flight != null && flight.driving(); }
 
     private Controls fly(RouteGeometry.Reader facts) {
         PlayerPhysics p = body.physics();
         GlideMotor.Input in = flight.tick(new GlideMotor.Body(p.x(), p.y(), p.z(), p.vx(), p.vy(), p.vz(), p.yaw(), body.pitch(), p.onGround(),
-            p.inWater(), p.gliding().flying()), terrain::top, facts, body);
+            p.inWater(), p.gliding().flying()), terrain, facts, body);
         airTilt = in.tilt();
         return Controls.STOP.withTurn(in.turn()).withJump(in.jump());
     }

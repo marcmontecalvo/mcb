@@ -12,7 +12,7 @@ import com.vulpine.mcb.core.world.WorldView;
  * {@code ReachWorld(world, shapes, blocks)} per tick, so they cannot disagree about a block.
  * mcb-body: the server level, its {@code BlockShapes} adapter, and the KnowledgeDump pack.
  */
-public interface NavTerrain {
+public interface NavTerrain extends Skyline {
     WorldView world();
 
     BlockShapes shapes();
@@ -24,10 +24,8 @@ public interface NavTerrain {
         return false;
     }
 
-    /**
-     * How high the ground, a roof, a tree or a fluid reaches in this column, as {@link Skyline#top}; not known here, and
-     * then nobody flies.
-     */
+    /** Not known here, and then nobody flies. */
+    @Override
     default int top(int x, int z) {
         return Skyline.UNKNOWN;
     }

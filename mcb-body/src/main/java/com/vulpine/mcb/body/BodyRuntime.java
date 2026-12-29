@@ -545,6 +545,9 @@ public final class BodyRuntime implements AutoCloseable {
         }
     }
 
+    /** A walk's leap or flight has the body in the air: it lands before anything else takes it. */
+    boolean aloft() { return leapMotor != null && leapMotor.committed() || flight != null && flight.committed(); }
+
     private boolean flying() { return flight != null && flight.driving(); }
 
     private void tickFlight() {

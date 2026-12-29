@@ -23,6 +23,7 @@ public final class ScriptedBody implements Body {
     private final List<Call> calls = new ArrayList<>();
     private Pose pose = new Pose(0.5, 64, 0.5, 0, 0, true);
     private boolean inWater;
+    private boolean aloft;
     private Inventory inventory = Inventory.empty(36);
     private Vitals vitals = Vitals.FULL;
     private ActionHandle running;
@@ -47,6 +48,11 @@ public final class ScriptedBody implements Body {
     @Override
     public boolean creative() {
         return creative;
+    }
+
+    public ScriptedBody aloft(boolean aloft) {
+        this.aloft = aloft;
+        return this;
     }
 
     public ScriptedBody inWater(boolean inWater) {
@@ -82,6 +88,7 @@ public final class ScriptedBody implements Body {
     @Override public String id() { return id; }
     @Override public Pose pose() { return pose; }
     @Override public boolean inWater() { return inWater; }
+    @Override public boolean aloft() { return aloft; }
     @Override public Inventory inventory() { return inventory; }
     @Override public Vitals vitals() { return vitals; }
 

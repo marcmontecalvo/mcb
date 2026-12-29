@@ -265,9 +265,14 @@ public final class Simulation {
 
         /** Read from the first body with wings on, which most worlds never have. */
         @Override
-        public int top(int x, int z) {
+        public int top(int x, int z) { return columns().top(x, z); }
+
+        @Override
+        public boolean fluid(int x, int z) { return columns().fluid(x, z); }
+
+        private Columns columns() {
             if (columns == null) world.listen(columns = new Columns(this));
-            return columns.top(x, z);
+            return columns;
         }
     }
 

@@ -136,6 +136,20 @@ class GuardLayerTest {
 
     /** The zombie is 18 blocks from the bot, out of its own threat radius, and 3 from the player it guards. */
     @Test
+    void aThreatInMidAirIsMetOnLanding() {
+        walk();
+        rig.ticks(2);
+        zombie(5.5);
+        bot.aloft(true);
+        tick(5);
+        assertFalse(rig.hub.suspended("bot"));
+        assertTrue(types().isEmpty(), types().toString());
+        bot.aloft(false);
+        tick(1);
+        assertTrue(rig.hub.suspended("bot"));
+    }
+
+    @Test
     void aGuardFightsWhatThreatensItsWard() {
         rig.steve(15.5).start("guard", Map.of("target", Map.of("player", "Steve"), "distance", 3));
         rig.ticks(2);

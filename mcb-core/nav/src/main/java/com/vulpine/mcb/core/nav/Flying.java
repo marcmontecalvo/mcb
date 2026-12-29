@@ -55,11 +55,6 @@ final class Flying {
         return true;
     }
 
-    /** Whether the flight is past breaking off: it lands first. */
-    boolean committed(Walk w) {
-        return w.kind == Walk.Kind.FLIGHT && GlideMotor.COMMITTED.equals(env.ports.motor().status().detail());
-    }
-
     void tick(Walk w, Frame f) {
         MotorStatus s = env.ports.motor().status();
         if (!s.id().equals(w.orderId)) {
