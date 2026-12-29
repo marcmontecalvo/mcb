@@ -70,8 +70,8 @@ On hard, Minecraft 26.4.1. `raid-ladder` is twelve waves of 10 to 100 raiders, e
 
 | Bots and gear | Raid | Won | Waves cleared | Seconds |
 |---|---|---|---|---|
-| Five, `raid-stocked` | `raid-ladder` | 3 of 3 | 12, 12, 12 | 624, 590, 528 |
-| Four, `raid-stocked` | `raid-ladder` | 3 of 3 | 12, 12, 12 | 595, 654, 630 |
+| Five, `raid-stocked` | `raid-ladder` | 4 of 4 | 12 each time | 624, 590, 529, 555 |
+| Four, `raid-stocked` | `raid-ladder` | 4 of 4 | 12 each time | 595, 654, 630, 618 |
 | Three, `raid-stocked` | `raid-ladder` | 0 of 3 | 10, 11, 11 | 687, 815, 796 |
 | Four, `raid-diamond` (no medic) | `raid-ladder` | 0 of 2 | 4, 4 | 243, 164 |
 | Three, `raid` | `raid-gauntlet` (ten waves of 7 to 15) | 3 of 3 | 10, 10, 10 | 407, 385, 383 |
@@ -80,8 +80,8 @@ On hard, Minecraft 26.4.1. `raid-ladder` is twelve waves of 10 to 100 raiders, e
 | Two, `raid-iron` | `vault-raid` | 0 of 6 | 2.5 on average, 2.3 with the code before | 36 to 99 |
 
 `raid-stocked` is `raid` (netherite, Protection IV, Sharpness V) with 64 golden apples each instead of 6. Four bots are two
-vanguards, a striker and a medic; the fifth is a striker. No bot died in the six wins, but totems of undying from the evokers
-saved them again and again: the lowest health was under 0.4 in all six.
+vanguards, a striker and a medic; the fifth is a striker. One bot died in the eight wins (one of five, in the last wave), but totems of undying from the evokers
+saved them again and again: the lowest health was under 0.4 in all eight.
 
 Three bots with `raid` cleared 6 waves of the ladder at the start of that day. What each step brought, three bots each time:
 
@@ -101,7 +101,7 @@ settle a difference of one wave.
 Waves are counted from each record's `wave_times`: until `MatchRun.fromJobs` was fixed that day, `waves_cleared` was what the bot listed
 first had seen, too few when it died early. The rows of December 23 may be a wave or more short for the same reason.
 
-Records: `results/companion/arena/`, labels `base-ladder3`, `c1` to `c8`, `d1-*` and `d2-pair`, on the machine that ran them.
+Records: `results/companion/arena/`, labels `base-ladder3`, `c1` to `c8`, `d1-*`, `d2-pair`, `e-*`, `f-four` and `f-five`, on the machine that ran them.
 
 ## Live results, December 23, 2026
 
