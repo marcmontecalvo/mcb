@@ -1,6 +1,8 @@
 package com.vulpine.mcb.core.sim.physics;
 
+import com.vulpine.mcb.body.Glide;
 import java.util.Arrays;
+import java.util.function.Consumer;
 
 /**
  * Elytra flight, firework-rocket boosts and Riptide: the 26.3 game's {@code LivingEntity.updateFallFlyingMovement},
@@ -8,30 +10,16 @@ import java.util.Arrays;
  * {@link PlayerPhysics}: {@link #watch} runs at the start of each tick, {@link #tick} replaces the walk or swim while
  * {@link #active}.
  *
- * <p>The game's own sine table ({@code Mth.sin}, a float table with 65536 steps) is used, so a look vector and a pitch
- * come out as the server computes them.
+ * <p>The flight itself is {@link Glide}, which the motor that flies looks ahead with too.
  */
 public final class Gliding {
-    private static final double SCALE = 10430.378350470453;
-    private static final float[] SIN = new float[65536];
-    static final float RADIANS = 0.017453292f;
-    private static final double DRAG_H = .99f, DRAG_V = .98f;
-    private static final double GRAVITY = .08, LIFT = .1, CLIMB_LOSS = .04, TURN = .1;
+    static final float RADIANS = Glide.RADIANS;
     /** A wall hit at more than this much lost speed hurts, ten times over ({@code handleFallFlyingCollisions}). */
     private static final double WALL_FREE = 3, WALL_FACTOR = 10;
     /** A glide that is not steep counts at most this much of its fall ({@code Entity.checkFallDistanceAccumulation}). */
     private static final double STEEP = -.5, CAPPED_FALL = 1;
-    private static final double ROCKET_PULL = 1.5, ROCKET_SHARE = .5, ROCKET_PUSH = .1;
     public static final int SPIN_TICKS = 20;
     private static final double RIPTIDE_LIFT = 1.1999999284744263;
-
-    static {
-        for (int i = 0; i < SIN.length; i++) SIN[i] = (float) Math.sin(i / SCALE);
-        // the quarter turns are exact in the game's table
-        SIN[0] = SIN[32768] = 0;
-        SIN[16384] = 1;
-        SIN[49152] = -1;
-    }
 
     private final PlayerPhysics body;
     private boolean elytra, flying, jumpHeld;
@@ -43,24 +31,13 @@ public final class Gliding {
         this.body = body;
     }
 
-    // --- the game's math
+    // --- the game's math (Glide)
 
-    /** The nearest table entry, the same size for an angle and its opposite. */
-    static float sin(double radians) {
-        return radians >= 0 ? SIN[(int) (long) (radians * SCALE + .5) & 65535] : -SIN[(int) (long) (-radians * SCALE + .5) & 65535];
-    }
+    static float sin(double radians) { return Glide.sin(radians); }
 
-    static float cos(double radians) {
-        return SIN[(int) (long) (Math.abs(radians) * SCALE + 16384.0 + .5) & 65535];
-    }
+    static float cos(double radians) { return Glide.cos(radians); }
 
-    /** {@code Entity.calculateViewVector}: the unit look direction for a yaw and pitch in degrees (yaw 0 looks along +z, positive pitch down). */
-    static double[] look(double yaw, double pitch) {
-        float p = (float) pitch * RADIANS;
-        float y = -(float) yaw * RADIANS;
-        float cp = cos(p);
-        return new double[] {sin(y) * cp, -sin(p), cos(y) * cp};
-    }
+    static double[] look(double yaw, double pitch) { return Glide.look(yaw, pitch); }
 
     /** {@code FireworkRocketEntity}: ten ticks per level of flight duration plus two rolls (0 to 5 and 0 to 6). */
     static int rocketLifetime(int flightDuration, int rollA, int rollB) {
@@ -164,7 +141,7 @@ public final class Gliding {
         double[] look = look(body.yaw(), body.pitch());
         double before = Math.hypot(body.vx, body.vz);
         if (body.vy > STEEP) body.capFallDistance(CAPPED_FALL);
-        glide(look);
+        fly(g -> g.steer(look, body.pitch()));
         body.moveByVelocity(false);
         double after = Math.hypot(body.vx, body.vz);
         if (body.horizontalCollision()) {
@@ -173,44 +150,15 @@ public final class Gliding {
         }
         // The rocket is its own entity and ticks after its rider: its pull shows in the velocity now and in the
         // position next tick.
-        for (int left : rockets) boost();
+        for (int left : rockets) fly(g -> g.pull(look));
         rockets = Arrays.stream(rockets).map(left -> left - 1).filter(left -> left > 0).toArray();
     }
 
-    /** {@code updateFallFlyingMovement}: gravity eased by the lift of the wings, a climb that trades speed for height, then speed turned toward the look. */
-    private void glide(double[] look) {
-        float pitch = (float) body.pitch() * RADIANS;
-        double lookH = Math.sqrt(look[0] * look[0] + look[2] * look[2]);
-        double moveH = Math.sqrt(body.vx * body.vx + body.vz * body.vz);
-        double lean = Math.cos(pitch); // vanilla takes the exact cosine here, not the table's
-        double cosSq = lean * lean;
-        double x = body.vx, y = body.vy + GRAVITY * (-1 + cosSq * .75), z = body.vz;
-        if (y < 0 && lookH > 0) {
-            double f = y * -LIFT * cosSq;
-            x += look[0] * f / lookH;
-            y += f;
-            z += look[2] * f / lookH;
-        }
-        if (pitch < 0 && lookH > 0) {
-            double f = moveH * -sin(pitch) * CLIMB_LOSS;
-            x += -look[0] * f / lookH;
-            y += f * 3.2;
-            z += -look[2] * f / lookH;
-        }
-        if (lookH > 0) {
-            x += (look[0] / lookH * moveH - x) * TURN;
-            z += (look[2] / lookH * moveH - z) * TURN;
-        }
-        body.vx = x * DRAG_H;
-        body.vy = y * DRAG_V;
-        body.vz = z * DRAG_H;
-    }
-
-    /** {@code FireworkRocketEntity.tick}: the rider is pulled toward 1.5 times the look. */
-    private void boost() {
-        double[] look = look(body.yaw(), body.pitch());
-        body.vx += look[0] * ROCKET_PUSH + (look[0] * ROCKET_PULL - body.vx) * ROCKET_SHARE;
-        body.vy += look[1] * ROCKET_PUSH + (look[1] * ROCKET_PULL - body.vy) * ROCKET_SHARE;
-        body.vz += look[2] * ROCKET_PUSH + (look[2] * ROCKET_PULL - body.vz) * ROCKET_SHARE;
+    private void fly(Consumer<Glide> change) {
+        var motion = new Glide(0, 0, 0, body.vx, body.vy, body.vz);
+        change.accept(motion);
+        body.vx = motion.vx;
+        body.vy = motion.vy;
+        body.vz = motion.vz;
     }
 }
