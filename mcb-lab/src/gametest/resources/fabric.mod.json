@@ -5,6 +5,7 @@
   "name": "MCB GameTests",
   "description": "Checks in the real game what no simulator of ours runs: redstone and what it moves.",
   "environment": "*",
-  "entrypoints": {"fabric-gametest": ["com.vulpine.mcb.gametest.RedstoneBasics", "com.vulpine.mcb.gametest.Bench", "com.vulpine.mcb.gametest.FlyingMachines", "com.vulpine.mcb.gametest.DeviceTests", "com.vulpine.mcb.gametest.DoorSpeed", "com.vulpine.mcb.gametest.PurposeTests", "com.vulpine.mcb.gametest.RailgunShots"]},
+  "entrypoints": {"fabric-gametest": ["com.vulpine.mcb.gametest.RedstoneBasics", "com.vulpine.mcb.gametest.Bench", "com.vulpine.mcb.gametest.FlyingMachines", "com.vulpine.mcb.gametest.DeviceTests", "com.vulpine.mcb.gametest.DoorSpeed", "com.vulpine.mcb.gametest.PurposeTests",
+      "com.vulpine.mcb.gametest.RailTests", "com.vulpine.mcb.gametest.RailgunShots"]},
   "depends": {"fabricloader": "0.20.1", "minecraft": "26.4.1", "java": ">=25", "fabric-api": "*"}
 }

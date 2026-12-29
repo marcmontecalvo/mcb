@@ -726,6 +726,7 @@ public final class BuildJob implements Job {
         if (untilStructure && !open && !held) end(JobStatus.DONE, "until_structure");
         else if (now == Phase.DONE) {
             if (crew.latchesLeft(tick)) idleTicks = 0;
+            else if (!crew.rails.amiss().isEmpty()) end(JobStatus.FAILED, "rails_lie_wrong");
             else end(JobStatus.DONE, "done");
         }
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, stalledEnd());

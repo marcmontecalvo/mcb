@@ -372,7 +372,9 @@ final class ScaffoldPlans {
     }
 
     void add(Plan p) {
-        byOwner.put(p.owner(), p);
+        Plan before = byOwner.put(p.owner(), p);
+        // its target went in a tick after its face, and the body is at the next already: the block still has to come out
+        if (before != null && before.kind() == Kind.PROP) props.add(before);
         if (p.out()) ways.addAll(p.cells());
         version++;
     }
@@ -439,6 +441,7 @@ final class ScaffoldPlans {
         for (Plan p : List.copyOf(byOwner.values())) {
             boolean givenUp = crew.abandoned() && (p.kind() == Kind.REACH || p.kind() == Kind.PROP || p.kind() == Kind.PULSE || p.kind() == Kind.PICK);
             if (!crew.members().containsKey(p.owner()) || p.done(crew) || givenUp) {
+                if (p.kind() == Kind.PROP && !givenUp) props.add(p);
                 drop(p.owner());
                 continue;
             }
@@ -495,7 +498,8 @@ final class ScaffoldPlans {
     /** The temporary blocks whose targets are in: the lowest of each comes out and the rest falls with it. */
     private List<BuildTask> takenBack(Crew crew) {
         List<BuildTask> out = new ArrayList<>();
-        props.removeIf(p -> p.cells().stream().noneMatch(crew.board.scaffolds()::containsKey));
+        // the world has a block a tick before the board does
+        props.removeIf(p -> p.cells().stream().noneMatch(c -> crew.board.scaffolds().containsKey(c) || p.stands(crew.board.world().state(c))));
         for (Plan p : props) {
             if (crew.board.verdict(p.target()) != Verdict.OK) continue;
             p.cells().stream().filter(crew.board.scaffolds()::containsKey).findFirst().ifPresent(c ->

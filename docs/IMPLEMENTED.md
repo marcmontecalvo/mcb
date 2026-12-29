@@ -2224,6 +2224,25 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
 - **Left.** Farms that need animals or villagers in them, spawners, and a whole base in one go. No trial says how many mobs come to a farm by themselves.
 - **Tests.** `ProofsTest`, `PurposesTest`, `PurposeTrialsTest`, `FlyThenUseTest`, `PurposeTests`; live `scripts/check-circuits.py --prove [--carry]`.
 
+## Bots lay rails as they are drawn (December 29, #111)
+
+How a rail lies follows from those beside it, so a builder that puts them down in any order gets bends between two tracks and flat rails where a slope is drawn. Both builders now lay them in an order worked out beforehand (`Rails`),
+put a rail over a slope for a moment where a chest stands in the end, and take out and lay again what still lies wrong. How it works: [REDSTONE.md](REDSTONE.md#rails).
+
+- Rules: `RailBed` against the game itself in `RailTests` (`mcb-lab`), 64 patches of random rails, each compared after every step. Of the 155 rails of the giant base's packing room one is drawn as no rail can lie (98 4 94).
+- Simulator: `RailsTest`, `RailBedTest`, `CreativeBuildJobTest` and `RailSimTest`: tracks side by side, slopes against a chest and against nothing, wrong rails that stood there before, one and three bodies, and in survival with exactly the rails that are drawn.
+- Live, creative: six bots built the packing room (28 x 15 x 50, 5,048 blocks) in 6.2 minutes. 154 of 155 rails lie as drawn, both slopes under a chest among them. `check-circuits.py --prove` then ran both long tracks: each cart left its stop, ran up to
+  18 blocks and was emptied by the hoppers under the track. The build ended as failed for five torches at the edge of the cut, where the water of the next room ran out.
+- Live, survival: crews of three and two bots built the two cart stops (106 and 100 blocks) and the small cart line from chests with exactly the rails that are drawn. Each rail went in once and lies as drawn, but the one that cannot. `check-circuits.py --prove`
+  found the line to work.
+- In a second creative room one cart stood halfway along its track. It had been put on its stop before the rest of the track lay and had power, left at once and came to a stop. Creative builders now put carts on last, as survival crews do
+  (`CreativeBuildJobTest.aCartComesWhenAllElseIsDone`), and in a third room both long tracks ran again.
+- Faults of the survival crew found on the way, none of them about rails alone. A temporary block that gives a face to click was forgotten when the crew looked in the tick before the board heard of it, or when its body planned the next one at once, and stood
+  until the clean-up (`HardCellsTest`). Glass waited for rails behind it that waited for the rail on that glass, and the build ended as `blocked` (`RailSimTest.theCartStopsOfTheGiantBaseStand`).
+- **Left.** Rails that have to come out again over a hopper fall into it, and the crew is then short of them. The order is there so that none has to.
+  One crew of three did not finish the second stop: a body stood on the rim of a hopper, the walk took it to be inside and called it boxed in (`128,-59,922`, run `20261229T222835519843Z`). That is a fault of walking, not of rails, and not fixed here.
+- The old Python had no rule for this: it turned a rail's shape with the building and laid it like any block.
+
 ## A full raid is cleared (December 29, #82)
 
 - **Live on hard:** `raid-ladder`, twelve waves of 10 to 100 raiders, won 4 of 4 with four bots and 4 of 4 with five, all in `raid-stocked`,

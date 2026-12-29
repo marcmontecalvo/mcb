@@ -79,7 +79,7 @@ in creative and in survival. The GameTest harness [#112](https://github.com/marc
 
 - more farms than sugar cane and kelp ([#115](https://github.com/marcmontecalvo/mcb/issues/115), its first set is done);
 - a schematic's machines are compared with the drawing, and bots tell what most of them are for and whether they do that
-  ([REDSTONE.md](REDSTONE.md#what-a-machine-is-for), [#111](https://github.com/marcmontecalvo/mcb/issues/111)). Shulker boxes, potions, minecarts and mob farms are among them since December 29. What is left: farms with animals or villagers in them, a whole base in one go, and rails that the builders lay with the slope and bend they are drawn with;
+  ([REDSTONE.md](REDSTONE.md#what-a-machine-is-for), [#111](https://github.com/marcmontecalvo/mcb/issues/111)). Shulker boxes, potions, minecarts and mob farms are among them since December 29, and rails are laid as they are drawn. What is left: farms with animals or villagers in them, and a whole base in one go;
 - the model of what powers what, as the others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114).
 
 A **world eater** digs a 1,000 by 1,000 hole down to bedrock ([REDSTONE.md](REDSTONE.md#the-world-eater)). It gets through an ordinary world with a sea in it as well.

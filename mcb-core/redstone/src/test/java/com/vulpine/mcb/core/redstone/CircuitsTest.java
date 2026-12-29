@@ -59,6 +59,15 @@ class CircuitsTest {
     }
 
     @Test
+    void aRailThatLiesAnotherWayIsNamed() {
+        String rail = "minecraft:powered_rail[powered=true,shape=%s,waterlogged=false]";
+        drawn(A, LEVER.formatted(true));
+        drawn(B, rail.formatted("ascending_east"));
+        world.set(B, rail.formatted("east_west"));
+        assertEquals(List.of(new Circuits.Difference(B, "shape=ascending_east", "shape=east_west")), watched(40).machines().getFirst().differences());
+    }
+
+    @Test
     void howStrongDustIsDoesNotMatterAsLongAsItIsOn() {
         drawn(B, DUST.formatted(9));
         world.set(B, DUST.formatted(3));

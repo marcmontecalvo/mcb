@@ -157,7 +157,9 @@ class StatesGoldenTest {
 
             assertEquals(r.get("is_structure").getAsBoolean(), States.isStructure(state), at + " is_structure");
             assertEquals(r.get("is_detail").getAsBoolean(), States.isDetail(state), at + " is_detail");
-            assertEquals(r.get("place_state").getAsString(), States.placeState(state), at + " place_state");
+            // Python asked for the bend and the slope of a rail, which no click gives
+            boolean bends = ident.endsWith("rail") && !bs.property("shape").matches("north_south|east_west");
+            if (!bends) assertEquals(r.get("place_state").getAsString(), States.placeState(state), at + " place_state");
         }
         var ignored = new TreeSet<>(strings(r.getAsJsonArray("ignored_properties")));
         // Python filled nothing: what use changes (#106) came later. StatesTest covers it.
@@ -191,6 +193,11 @@ class StatesGoldenTest {
             if (inUse(ident).contains(row.get(0).getAsString()) || firstHalf) {
                 assertTrue(States.same(state, current), at + " same " + current);
                 assertEquals(Verdict.OK, States.classify(state, current, false), at + " classify " + current);
+                continue;
+            }
+            // Python took a rail out that lay another way than drawn, and laid it the same way again (#111): the order of the rails sees to it now
+            if (ident.endsWith("rail") && row.get(0).getAsString().equals("shape")) {
+                assertTrue(States.same(state, current), at + " same " + current);
                 continue;
             }
             assertEquals(row.get(3).getAsBoolean(), States.same(state, current), at + " same " + current);
