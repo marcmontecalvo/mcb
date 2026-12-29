@@ -2157,3 +2157,14 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
 - **Live** (`20261229T175844351534Z`, house-large, three bots, 26.4.1): all 1,227 blocks placed, 49.9 ms a tick from start to end, and no 100 to 200 ticks
   in a row slower than 52 ms, clean-up included. The job then did not end: a book for the chiseled bookshelf at `-147 81 182` found no line of sight
   from any stand the search named, in this run as in the three before it, only there the last try had worked ([ROADMAP.md](ROADMAP.md#building)).
+
+## A full raid is cleared (December 29, #82)
+
+- **Live on hard:** `raid-ladder`, twelve waves of 10 to 100 raiders, won 3 of 3 with four bots and 3 of 3 with five, all in `raid-stocked`,
+  none dead at the end. Three bots reach 10 or 11 waves (6 before). `raid-gauntlet` with three in `raid`: 3 of 3. `vault-raid` with two: 3 of 3.
+  Lesser gear does not do it: four in diamond clear 4 waves. Every run: [TEAM_COORDINATION.md](TEAM_COORDINATION.md#the-full-raid-december-29-2026).
+- **What changed:** sweeping hits at a crowd, evokers before their vexes, totems of undying in the off hand at low health and fetched between
+  waves, golden apples eaten in time. How it goes about it: [COMBAT.md](COMBAT.md). Parity rows 232 to 236.
+- **Tests:** `CrowdLogicTest`, `TotemLogicTest`, `ShieldLogicTest`, `FightLogicTest`, `TargetPickerTest`, `UsePickerTest`, `AttackJobTest`,
+  `SeriesDriverTest`.
+- **Limit:** totems of undying carry the wins; the lowest health was under 0.4 in all six. Only the vault was played.
