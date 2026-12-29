@@ -2170,3 +2170,18 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   `DeferralsTest.aCellSetAsideForTheSameFailureAgainAndAgainDoesNotKeepTheJobWaiting`, `BuildJobTest.aCellThatAlwaysFailsEndsTheJobNamingIt`. Parity row 232.
 - **Live**, house-large, three bots (`20261229T182715064941Z`): all four shelves filled at the first try (3 or 4 failed clicks in each run before), 1,227 of
   1,227 blocks, 512 s.
+
+## A bot in a cave beside the site comes back to it (December 29)
+
+- **The fault** (`20261229T183715397551Z`, one bot, 26.4.1). With all 1,227 blocks placed the bot dug into a cave under the lawn for a dropped block, and put the grass
+  back over itself. The cave was wide enough to walk about in, so it did not count as shut in. It planned one tower on the lawn after the other, some forty,
+  and got to the foot of none. Each foot is set aside for 400 ticks; since decisions are paid for (above) a round of them takes longer than that, and
+  the job never ended.
+- **A tower is planned only where the bot can walk to.** Where all its own walks were followed to their ends, `Walks.reaches` answers by them. It used to
+  answer "too far to say" for any open country the search from the other side ran into.
+- **Shut in** is also a body outside the site's room that has walked to the end of every walk and come to none that leads to the room (`Egress.cutOff`). It
+  leaves as any shut-in body does.
+- **A tower nobody gets to the foot of** is not planned again until a block changes (`ScaffoldPlans.unstarted`).
+- **Tests.** `WalksTest.openCountryIsOutOfReachForABodyThatHasSeenAllOfItsCave`,
+  `MaroonedOutsideRoomTest.aBodyThatCanWalkAboutButNotToTheSiteIsMaroonedAndComesOut`,
+  `SoundStandTest.aTowerNobodyGotToTheFootOfIsNotPlannedAgainWhileNoBlockChanges`. Parity row 233.
