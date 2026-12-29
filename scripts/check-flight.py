@@ -5,6 +5,9 @@
   unhurt, and the walk ends there.
 - stop: a goto stopped in mid-air is over at once, and the body still comes down on dry ground unhurt.
 - kept: with the rockets kept back for their owner, the same far walk starts on foot.
+On the lab's flat world the body starts on the plain far under the platform. --seed runs in a fresh copy of that
+natural world instead, from its spawn: over hills, trees and water a landing is as near as there is open ground, so
+there the far case only wants each flight to end in one, unhurt, within 48 blocks.
 Run on the server MCLAB_INSTANCE names. Exit 0 only if no case failed.
 """
 
@@ -21,10 +24,10 @@ from live_common import (
     open_bridge,
     record_crash,
     results_folder,
-    spawn_ready,
 )
 
 from mclab import jobs_client
+from mclab.companion_body import companion_world
 from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
 
@@ -32,6 +35,8 @@ CASES = ("far", "stop", "kept")
 FAR = 1000
 LANDS_WITHIN = 4.0
 ROCKETS = 32
+PLAIN = [1300.5, -60, 1000.5]  # the flat world's ground, clear of the lab's platform
+ROUGH_WITHIN = 48.0
 FLIGHT_S = 120
 HIGH = 15  # blocks over the start: well off the ground
 KIT = [
@@ -44,16 +49,19 @@ def options(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--only", nargs="+", choices=CASES, help="run only these cases")
     parser.add_argument("--times", type=int, default=5, help="flights of the far case")
+    parser.add_argument("--seed", type=int, help="fly in this natural world")
     return parser.parse_args(argv)
 
 
-def check_flight(finished: list[dict], hurt: float) -> str | None:
+def check_flight(
+    finished: list[dict], hurt: float, within: float = LANDS_WITHIN
+) -> str | None:
     """What was wrong with a far walk's flight, from its flight_finished events and the health it cost."""
     if len(finished) != 1:
         return f"{len(finished)} flights"
     if finished[0].get("state") != "done":
         return f"flight {finished[0].get('state')} {finished[0].get('reason')}"
-    if float(finished[0]["left"]) > LANDS_WITHIN:
+    if float(finished[0]["left"]) > within:
         return f"landed {finished[0]['left']} off"
     return f"hurt {hurt}" if hurt > 0 else None
 
@@ -79,7 +87,8 @@ def main(argv=None) -> int:
             }
         )
 
-    with exclusive_arena():
+    within = LANDS_WITHIN if args.seed is None else ROUGH_WITHIN
+    with exclusive_arena(), companion_world(args.seed):
         bridge = open_bridge(folder)
 
         def health() -> float:
@@ -99,16 +108,18 @@ def main(argv=None) -> int:
         def far(goal):
             kit(bridge, inventory=KIT)
             since, before, started = len(bridge.events), health(), time.monotonic()
-            outcome = jobs_client.goto(
-                bridge, jobs_client.near(goal, 2), timeout=FLIGHT_S
-            )["outcome"]
+            if args.seed is None:
+                jobs_client.goto(bridge, jobs_client.near(goal, 2), timeout=FLIGHT_S)
+            else:  # how high the ground is there nobody knows yet: the walk ends with the flight
+                jobs_client.send_goto(bridge, jobs_client.near(goal, 2))
+                bridge.wait(lambda _s: seen("flight_finished", since), timeout=FLIGHT_S)
+                bridge.send("cancel_route")
             finished = seen("flight_finished", since)
             line(
                 "far",
-                check_flight(finished, before - health()),
+                check_flight(finished, before - health(), within),
                 left=finished[0]["left"] if finished else None,
                 rockets=ROCKETS - rockets(),
-                ticks=outcome.get("ticks"),
                 wall_s=round(time.monotonic() - started, 1),
             )
 
@@ -166,7 +177,9 @@ def main(argv=None) -> int:
             line("kept", "it flew" if seen("flight_started", since) else None)
 
         try:
-            spawn_ready(bridge)
+            place = {"position": PLAIN} if args.seed is None else {"companion": True}
+            bridge.send("spawn", **place)
+            bridge.wait(lambda s: s["state"] == "ready", timeout=60)
             home = feet_cell(bridge.state())
             away = [home[0] + FAR, home[1], home[2]]
             if "kept" in wanted:
