@@ -1005,6 +1005,9 @@ Amended the same day, closing four ways a bot could stay stuck or the job end wr
 - **The end of a job does not wait out an avoid time.** When it would otherwise end with a bot shut in, the failed
   break-outs are brought back at once: each once on the ground as it is, and again whenever the ground has changed since.
   A block that went out and back as it was is no change. This is tied to what changed, not to a timer or a failure count.
+  Since December 29 the same holds for a fall and a walk out by the bot's own planner.
+- **A break-out outlives its breaker** (December 29). When the breaker leaves the job, a bot behind the same blocks that can take the
+  rest out goes on with it. When none can, it is over and each finds its own way, rather than waiting for the job to fall idle.
 - **A bot in the breaker's way helps.** Behind another's break-out, standing on its block or on the only spot to break it
   from, a bot breaks the block itself if it can and may, else makes room.
 - **A way whose walk failed gives way to the next one,** down to the break-out. A fall whose walk failed on the ground as
@@ -2047,3 +2050,16 @@ The rule was "ore passed on the way is taken". It was built narrower in two ways
 of ore inside the rock. And once a body has left its work for a vein, only ore as near to that place counts: live, each vein
 showed the next one, and a body that had found its iron came back to it two minutes later. Ore passed at the very end is still taken, so an
 order can finish a little later than its last block; `grab_ores: false` turns that off.
+
+### Large-house speed: what did not help (December 29, #58)
+
+Judged by `SpreadTest`: house-large from eight start positions, one bot and three, since the start alone moves a run by a third. From the
+levelled site to the last scaffold three bots take 53% of one bot's ticks in the simulator.
+
+- **Kept: the details are picked from the whole house.** The best stand of all zones, not of the zone that ranks first: 18% fewer ticks for
+  one bot in the details and clean-up, 17% for three. The same for the structure made one bot 10 to 15% slower, so the walls still go up wing by wing.
+- **Scaffold columns up the outside where the walk up is long** (24 to 50 steps): no gain for three bots, 2 to 4% either way for one.
+- **Furnishing finished rooms while the roof goes up,** by bots with nothing else to do: 6 to 17% slower for three bots, 10% for one. The
+  structure ended 800 to 1,500 ticks later, more than the details after it got shorter.
+- **Leaving a walking teammate the cells it is going to reach:** no gain (2 to 4% slower).
+- **Other weights** for how many blocks a stand is worth, for zones others hold and for the smallest share of a layer: none better.

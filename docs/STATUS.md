@@ -16,7 +16,7 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 | Water, lava, contents, signs, frames, paintings, stands and carts in creative (`fitted-room`) | Live, 62 s with one body, 29 s with three |
 | `small-house`, one body | Live |
 | A build goes on after a server stop or crash, survival and creative ([BUILDING.md](BUILDING.md#after-a-restart)) | Live on `small-house`, and with ten creative bodies on `house-large`; larger builds in tests only |
-| `house-large`, one, two and three bodies: 1,227 of 1,227 details, nothing wrong | Live. One body about 1,757 s, two 748-849 s, three 666-790 s |
+| `house-large`, one, two and three bodies: 1,227 of 1,227 details, nothing wrong | Live. On the 26.4 site one body 958 s, three 554-623 s. Up to 26.3 one body about 1,757 s, two 748-849 s, three 666-790 s |
 | Footholds, picking up fallen scaffolding, filling yard holes, removing dirt left by tree felling | Live |
 | Shares, peer hand-offs and the body agenda | Live |
 | Mansion (81,981 blocks) in creative, ten bodies: every block right | Live, 11:47 (19:13 before the bodies placed in flight) |

@@ -80,6 +80,16 @@ final class ScaffoldPlans {
             return kind == Kind.OUT;
         }
 
+        /** A stand of plain blocks: its owner goes up on it itself, nobody puts it up from beside it ({@link Pillars}). */
+        boolean solid() {
+            return !item.equals(ITEM) && (kind == Kind.REACH || kind == Kind.DOWN || kind == Kind.CLEAR);
+        }
+
+        /** Where a body on top of it stands. */
+        Cell top() {
+            return cells.getLast().offset(0, 1, 0);
+        }
+
         private boolean done(Crew crew) {
             return switch (kind) {
                 case OUT, PULSE -> false;
@@ -265,6 +275,22 @@ final class ScaffoldPlans {
         version++;
     }
 
+    /** The walk up a solid stand ended: it stands for its target, or it is not to be tried again. */
+    void climbed(Plan p, boolean up) {
+        if (up) {
+            finished(p.target(), p.cells());
+            standing.add(p);
+        } else {
+            failed(p);
+        }
+        drop(p.owner());
+    }
+
+    /** As many stands as are tried for one target were tried for this one and did not serve it. */
+    boolean triedOften(Cell target) {
+        return tried.getOrDefault(target, Set.of()).size() >= MAX_TOWER_RETRIES;
+    }
+
     /** True when this exact cell sequence was already built and finished for {@code target}, or could not be. */
     boolean tried(Cell target, List<Cell> cells) {
         return tried.getOrDefault(target, Set.of()).contains(cells);
@@ -304,6 +330,7 @@ final class ScaffoldPlans {
         }
         boolean dropped = standing.removeIf(p -> {
             if (!p.cells().contains(c) || p.stands(now)) return false;
+            if (p.solid()) return true; // dug out by the body that is done up there: that is no new question
             towered.remove(p.target());
             tried.remove(p.target());
             lastTower.remove(p.target());
@@ -392,6 +419,7 @@ final class ScaffoldPlans {
                 drop(p.owner());
                 continue;
             }
+            if (p.solid()) continue; // its owner's walk puts it up
             Cell next = null;
             boolean blocked = false;
             for (Cell c : p.cells()) {

@@ -44,6 +44,13 @@ never refused.
   taking every scaffold down (`scaffold.Cleanup`). A checkpoint lists the scaffolds still
   standing (`build_checkpoint.scaffolds_of`), so a resumed job takes them down too.
 
+- **No scaffolding to be had** (`Pillars`): when neither the bots nor the chests have enough, and no idle tower makes it up, a bot
+  that carries what the cell takes goes up on a pillar of dirt, cobble or netherrack, as a player would. It walks to the foot and
+  its own planner puts the blocks under its feet. The pillar grows with the work. Once nothing is left to do up there it digs
+  out the block it stands on, one by one, until it can step off, so it neither falls nor leaves the pillar behind. Only blocks the
+  house does not need count, and only those its tools bring back: cobble takes a pickaxe. After two pillars that did not serve
+  a cell it is left to the others or reported.
+
 ## Known gaps (watch for these live)
 
 - A pillar jumped up on scaffolding is only scaffolding at its first block: the next block

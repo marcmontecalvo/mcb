@@ -46,9 +46,12 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
 IRON = ["scripts/run-gather.py", "--start", "68", "71", "-64", "--iron"]
 IRON += ["--seed", "42424242"]
-# the small house on its natural seed: the site holds a pond the site job fills
-SMALL_HOUSE = ["scripts/run-build.py", "--start", "-24", "64", "56", "--supply"]
+# the small house on its natural seed, on flat ground
+SMALL_HOUSE = ["scripts/run-build.py", "--start", "-158", "76", "172", "--supply"]
 SMALL_HOUSE += ["--seed", "31415926"]
+# the same world, at the edge of a pond the site job fills
+POND_SITE = ["scripts/run-build.py", "--start", "-29", "64", "56", "--supply"]
+POND_SITE += ["--seed", "31415926"]
 
 # name: (arguments after ``python``, timeout in seconds). The modes are fixed here
 # because a small house run without --supply is a different, unscaffolded job.
@@ -101,7 +104,7 @@ CHECKS: dict[str, tuple[list[str], int]] = {
     "animals": (["scripts/check-animals.py"], 600),
     "natural-ops": (["scripts/check-natural-ops.py"], 300),
     # the mod's site job alone: clear, fill and level the site, then stop
-    "site-fill": ([*SMALL_HOUSE, "--until", "site"], 900),
+    "site-fill": ([*POND_SITE, "--until", "site"], 900),
     # Same seed and start: the full vision radius against a short one, which has to
     # go looking for ore. The limit is the two jobs' own plus five minutes.
     "iron-xray": (IRON, 1500),

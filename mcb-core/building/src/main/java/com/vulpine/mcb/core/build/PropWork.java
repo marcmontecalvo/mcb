@@ -60,13 +60,15 @@ final class PropWork {
     boolean plan(String self, BuildTask t, Inventory inv, long tick) {
         Plan plan = crew.work(tick).plan();
         ScaffoldPlans.Plan best = null;
+        boolean tried = false;
         for (Cell c : cells(t)) {
             if (crew.bodyIn(c, null)) continue;
             ScaffoldPlans.Plan p = prop(self, t.cell(), c, inv, plan);
+            tried |= p != null && crew.scaffolding.tried(t.cell(), p.cells());
             if (p != null && !crew.scaffolding.tried(t.cell(), p.cells()) && (best == null || p.cells().size() < best.cells().size())) best = p;
         }
         if (best != null) return Scaffolder.register(crew, best, tick);
-        crew.scaffolding.lacks(ItemIds.DIRT, 1);
+        if (!tried) crew.scaffolding.lacks(ItemIds.DIRT, 1); // one that was put up and did not help is no want of dirt
         crew.scaffolding.settle(t.cell(), self);
         return false;
     }

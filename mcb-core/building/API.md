@@ -53,10 +53,15 @@ ordinary missing cells. Another body standing on one of them walks off it, as of
 A body behind another's break-out whose next block is still in, and who stands on it or on the only spot the other
 could break it from, breaks it itself if it can and may, and otherwise walks somewhere else behind the blocks. A set of
 blocks that failed is left for `Deferrals.AVOID_TICKS`; when the job would otherwise end with a body still shut in, it
-is tried again at once, once on the ground as it is and once more each time the ground has changed since. Events:
+is tried again at once, once on the ground as it is and once more each time the ground has changed since; so is a fall
+or a planner walk out that failed. When the breaker leaves the job with a block still in, one who is shut in behind it
+and can take the rest out goes on with the same break-out; when none can, each looks for a way of its own. Events:
 `job_break_out` {body, cells}, `job_shut_in` {body, cell, why} when nothing may be broken. A walk to a stand the body
 is walled off from blames nothing.
-Scaffolding that would do but is not to be had is in `shortfall` and told as `job_shortfall`. The footholds a walk puts
+With no scaffolding to be had, a body that can do the task goes up on a pillar of spare foothold blocks (`Pillars`; a plan whose
+item is not scaffolding, `Plan.solid`): one walk of its owner puts it up, and shut in on top of it with nothing left to do the
+body digs out the block under its feet before any other way out. `Stock.takenBack` keeps blocks no tool brings back out of temporary use.
+Scaffolding that would do but is not to be had, with nothing to pillar on, is in `shortfall` and told as `job_shortfall`. The footholds a walk puts
 up belong to the job like its own scaffolds. A body that already carries things for later loads no more of them.
 After details, `CleanupTasks` (roots, top
 first) takes down every scaffold, shared by all bodies; indoor strays go before details. A worker the
@@ -128,6 +133,7 @@ Events (`job_` prefix, in the hub list): `job_phase {phase}`, `job_milestone {na
 `job_worker_stalled {body, reason}`, `job_shortfall {items}`, `job_special_items {items}` (once, at the start: the items with data of their own the template needs), `job_site_blocked {cells, count}` (before any work: what must not be touched in the site), `job_foreign {cell, state}`,
 `job_chest_unreachable {chests}` (a blocked build could not reach these chests and has not read them since; reported alongside `job_shortfall` for missing materials),
 `job_waiting {on, stamp, cells}` (once per new wait or changed stamp: the build waits on job `on` for those cells),
+`job_tower {body, for, kind, item, foot, blocks, scaffolding, chests_unread}` (a tower, bridge, pillar or temporary block is planned for a cell; `scaffolding` is the most any one body could get hold of),
 `job_no_stance {cell, refusals}` (a cell is first set aside because no stand reaches it; `refusals` as above),
 `job_wait {body, reason: "furnace_cooking", end, cell}` (an idle body waits on a crew furnace cooking what the job
 still lacks, ready at tick `end`; once per body, furnace and batch, the same shape the gather job reports),

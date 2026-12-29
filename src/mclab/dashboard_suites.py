@@ -144,7 +144,8 @@ PLAIN = {
 }
 
 
-HOUSE_START = [-24, 64, 56]
+# flat ground of the 26.4 world; the old [-24, 64, 56] is inside a hillside there
+HOUSE_START = [-158, 76, 172]
 HOUSE_SEED = 31415926
 # The few fields a mission shows up front, by family; "seeds" and "repetitions"
 # are the per-entry controls. Everything else sits under "More settings".

@@ -2092,6 +2092,48 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
 - **Tests.** `HarvestTest`, `ReplacementPlanTest`, `ReplacementWaitTest`, `WrapUpTest`, `SurfaceDigTest`, `GrabOreTest`, `HelpPieceTest`,
   `DepositSeatsTest`; for the reports `WorkerStatsTest` (#90).
 - **Live**, on an own 26.4.1 server, `check-gather-job.py`: `ripe_field` (food 2 to 17, two crops cut and sown again), `worn_pickaxe`, `flat_dirt` (24, no
-  pit), `ore_on_the_way`, `vein_two` (24 iron as 17 and 7) and `vein_three` (14, 6 and 4). LIVE_REST
-- **Found live.** A body off for ore went on from vein to vein and stayed away from its iron for two minutes. One vein no longer leads to the next.
+  pit), `ore_on_the_way`, `vein_two` (24 iron as 17 and 7) and `vein_three` (14, 6 and 4). The standard
+  cases passed too: stone and iron pickaxe, raw iron with one, two and three bots and out of sight, 64 logs, the chest, the full pack.
+- **Found live.** A body off for ore went on from vein to vein and stayed away from its iron for two minutes. One vein no longer leads to the
+  next. In another run two bots waited 100 s for the last iron while the third took copper and coal: that ore is now left while others wait.
 - **Not shown live.** Helping: the simulator has it, no live case does.
+
+## A walled-in bot does not wait for one that left (December 29, #67)
+
+- **The breaker leaves.** A bot behind another's break-out goes on with it when the other leaves the job, or finds a way of its own when it
+  cannot break those blocks. It used to wait until the whole job had nothing to do.
+- **A second try.** A fall or a walk out that failed is tried once more before the job ends for it, as a break-out was already.
+- **Where.** `BreakOuts.handOver`, `ShutIn.retry`, `BuildJob.retryWaysOut`. **Tests.** `BreakOutTest` (five new). Parity rows 227 and 228.
+
+## Towers of dirt or cobble where there is no scaffolding (December 29, #96)
+
+- **What it does.** A bot with no scaffolding to be had pillars up on spare dirt, cobble or netherrack, works from the top and digs itself
+  down again. How: [SCAFFOLDING.md](SCAFFOLDING.md). A cell above the navigator's own footholds ended the job for want of scaffolding.
+- **Why it holds now.** An earlier try placed the pillar like scaffolding, from beside it, and had no way to take it down. Here the bot
+  that went up takes it down from under itself, so the clean-up only sees what the ground reaches.
+- **Also fixed.** Cobble was put beside a floating block by a crew without a pickaxe, which then stood before it until the stall rule ended the job.
+- **Where.** `Pillars`, `Scaffolder.solid`, `ScaffoldPlans.Plan.solid`, `Stock.takenBack`. **Tests.** `PillarTowerTest`,
+  `SiteJobTest.aHighFloatingLeafIsClearedFromADirtPillarWhereThereIsNoScaffolding`. Parity row 229.
+- **Live.** `two-pillars` with two bots and `--scaffolding 0`: 24 of 24, in 69 s, nothing left standing (`20261229T154125012053Z`).
+
+## Large house: details from the whole house, and a build that gave up (December 29, #58)
+
+- **Details.** A bot picks its next stand for furniture and clean-up from the whole house. In the simulator, over eight starts: one bot 5,320 → 4,358
+  ticks, three bots 3,639 → 3,011. What else was tried: [DECISIONS.md](DECISIONS.md).
+- **A temporary block is not given up for the block that comes in its place.** Of two hoppers face to face, one goes in against a block of dirt in the
+  other's cell. A teammate that found no stand for the other hopper ended that plan, twice, and the job ended short of dirt it had in hand.
+- **The reference site moved** to `-158 76 172`: Minecraft 26.4 raised the ground at `-24 64 56`, the bots stood one block above the start, and the job
+  looked for every chest one block too low and went mining instead. `run-build.py` now refuses a start that is not on the ground.
+- **New event** `job_tower`: every tower, pillar or temporary block a bot plans, with what it is for.
+- **Tests.** `HardCellsTest.aTemporaryBlockIsNotGivenUpForTheBlockThatComesInItsPlace`, `test_a_start_inside_the_ground_is_refused`; bench `SpreadTest`.
+- **Live**, house-large at the new site, all 1,227 blocks right each time:
+
+  | Bots | Code | Seconds | Site / structure / details (ticks) | Run |
+  |---|---|---|---|---|
+  | 1 | before | 1,047 | 2,623 / 9,204 / 9,119 | `20261229T163847666875Z` |
+  | 1 | after | 958 | 2,623 / 9,196 / 7,348 | `20261229T160510237522Z` |
+  | 3 | after | 623 | 1,033 / 6,104 / 5,266 | `20261229T160510237529Z` |
+  | 3 | after | 554 | 1,033 / 5,270 / 4,677 | `20261229T165236820303Z` |
+
+  The three-bot run of the code before ended in its clean-up when the server froze ([ROADMAP.md](ROADMAP.md#building)), so whether three bots got faster
+  is shown in the simulator only. The two hoppers' fix is in the last run alone.

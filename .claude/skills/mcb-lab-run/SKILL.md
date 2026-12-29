@@ -12,7 +12,7 @@ All commands run from the repo root (`D:\mcb`, or a worktree under `D:/mcb-wt/`)
 Use **`--inspect`** on run-build.py. The world must survive the run.
 
 ```powershell
-uv run --locked python scripts/run-build.py --start -24 64 56 --supply --seed 31415926 `
+uv run --locked python scripts/run-build.py --start -158 76 172 --supply --seed 31415926 `
   --build tests/fixtures/schematics/house-large.build.json --inspect
 ```
 
