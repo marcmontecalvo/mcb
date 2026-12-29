@@ -8,10 +8,18 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.item.CellData;
+import com.vulpine.mcb.core.item.Fixture;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.redstone.purpose.Proof;
+import com.vulpine.mcb.core.redstone.purpose.Scene;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Entity;
+import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.MemoryWorld;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -68,7 +76,7 @@ class PurposeTrialsTest {
     }
 
     private CheckCircuitsJob job(boolean slow) {
-        return new CheckCircuitsJob("c", plan, world, 40).telling(Map.of()).proving((x, y, z, r) -> List.of(), slow, null);
+        return new CheckCircuitsJob("c", plan, world, 40).telling(Map.of()).proving(new Scene(world, (x, y, z, r) -> List.of(), (x, y, z, r) -> List.of()), slow, null);
     }
 
     private static Map<?, ?> row(CheckCircuitsJob job, String is, int x) {
@@ -141,5 +149,158 @@ class PurposeTrialsTest {
     void whatARequestSaysIsRead() {
         assertTrue(CheckCircuitsJob.asks(Map.of("prove", true), "prove"));
         assertThrows(IllegalArgumentException.class, () -> CheckCircuitsJob.asks(Map.of("prove", "yes"), "prove"));
+    }
+
+    // ---- carts, potions and mobs: what a body does for them
+
+    private static final Cell RAIL = new Cell(0, 65, 30), CHEST_AT = new Cell(0, 64, 31);
+    private static final String CART = "minecraft:hopper_minecart";
+    private final List<SlotItem> aboard = new ArrayList<>(List.of(new SlotItem(0, "minecraft:kelp", 3)));
+    private boolean there = true;
+
+    private static Fixture cart(List<SlotItem> load) {
+        return new Fixture(CART, RAIL, null, null, 0, null, 0, Map.of(), load);
+    }
+
+    private final EntityView riders = new EntityView() {
+        @Override
+        public List<Entity> near(double x, double y, double z, double radius) {
+            return List.of();
+        }
+
+        @Override
+        public List<Fixture> fixtures(Cell c) {
+            return there && c.equals(RAIL) ? List.of(cart(List.of())) : List.of();
+        }
+    };
+
+    private Map<?, ?> tried(ScriptedBody body, Map<Cell, String> blocks, Map<Cell, CellData> data) {
+        blocks.forEach(world::set);
+        CheckCircuitsJob job = new CheckCircuitsJob("c", blocks, world, 5).telling(data).proving(new Scene(world, (x, y, z, r) -> List.of(), riders), false, null);
+        job.join(body);
+        for (int t = 0; t < 20_000 && !job.status().terminal(); t++) job.tick(t);
+        assertEquals(JobStatus.DONE, job.status());
+        return (Map<?, ?>) ((List<?>) job.snapshot().get("purposes")).getFirst();
+    }
+
+    /** A cart over a hopper over a chest; what is put into it comes into the chest. */
+    private Map<?, ?> rides(ScriptedBody body) {
+        Map<String, Integer> chest = new LinkedHashMap<>();
+        body.onCall(call -> {
+            if (call.op().equals("furnish")) {
+                there = true;
+                Fixture want = (Fixture) call.args().getFirst();
+                for (SlotItem s : want.slots()) chest.merge(s.key(), s.count(), Integer::sum);
+                call.handle().furnished(null, "", cart(aboard));
+            } else if (call.op().equals("container")) call.handle().transfer(null, "", chest, Map.of());
+            else call.handle().done("");
+        });
+        return tried(body, Map.of(RAIL, "minecraft:rail[shape=north_south,waterlogged=false]", RAIL.offset(0, -1, 0), "minecraft:hopper[enabled=true,facing=south]", CHEST_AT, CHEST),
+            Map.of(RAIL, new CellData(List.of(), null, null, List.of(cart(List.of())))));
+    }
+
+    private static List<Object> calls(ScriptedBody body, String op, int arg) {
+        return body.calls().stream().filter(c -> c.op().equals(op)).map(c -> c.args().get(arg)).toList();
+    }
+
+    @Test
+    void aCartIsLoadedWhereItHasRoom() {
+        ScriptedBody body = new ScriptedBody("b1").inventory(new Inventory(Map.of("minecraft:cobblestone", 64), 30));
+        assertEquals(true, rides(body).get("works"));
+        // first it looks inside, then it fills a slot where nothing is yet
+        assertEquals(List.of(cart(List.of()), cart(List.of(new SlotItem(1, "minecraft:cobblestone", 4)))), calls(body, "furnish", 0));
+    }
+
+    @Test
+    void aCartIsBroughtAlongWhereNoneIs() {
+        there = false;
+        ScriptedBody body = new ScriptedBody("b1").inventory(new Inventory(Map.of("minecraft:cobblestone", 64, CART, 1), 30));
+        assertEquals(true, rides(body).get("works"));
+        // it is put on once, then looked into, then loaded
+        assertEquals(List.of(cart(List.of()), cart(List.of()), cart(List.of(new SlotItem(1, "minecraft:cobblestone", 4)))), calls(body, "furnish", 0));
+        there = false;
+        Map<?, ?> without = rides(new ScriptedBody("b2").inventory(new Inventory(Map.of("minecraft:cobblestone", 64), 30)));
+        assertNull(without.get("works"));
+        assertTrue(without.get("saw").toString().contains("nobody carries 1 " + CART), without.toString());
+    }
+
+    private static Inventory.Stack stack(int slot, String item, String data, int count) {
+        return new Inventory.Stack(slot, item, count, null, List.of(), Map.of(), data, 0);
+    }
+
+    /** In survival a bottle of water has to be one, and a box with something in it is not put in for an empty one. */
+    @Test
+    void whatIsCarriedIsTheVeryThing() {
+        String water = "{\"minecraft:potion_contents\":{\"potion\":\"minecraft:water\"}}", other = "{\"minecraft:potion_contents\":{\"potion\":\"minecraft:healing\"}}";
+        Cell stand = new Cell(0, 65, 50);
+        Map<Cell, String> brewer = Map.of(stand, "minecraft:brewing_stand[has_bottle_0=false,has_bottle_1=false,has_bottle_2=false]", stand.offset(0, 1, 0), HOPPER, stand.offset(0, -1, 0), HOPPER, stand.offset(0, -2, 0), CHEST);
+        for (String data : List.of(water, other)) {
+            ScriptedBody body = new ScriptedBody("b1").inventory(new Inventory(Map.of("minecraft:potion", 3, "minecraft:blaze_powder", 1, "minecraft:nether_wart", 1), 30, Map.of(),
+                List.of(stack(0, "minecraft:potion", data, 3), stack(1, "minecraft:blaze_powder", "", 1), stack(2, "minecraft:nether_wart", "", 1))));
+            body.onCall(call -> {
+                if (call.op().equals("container")) call.handle().transfer(null, "", Map.of(), Map.of());
+                else if (call.op().equals("fill")) call.handle().filled(null, "", List.of());
+                else call.handle().done("");
+            });
+            Map<?, ?> told = tried(body, brewer, Map.of());
+            assertEquals(data.equals(other), told.get("saw").toString().contains("nobody carries 3 minecraft:potion{"), told.toString());
+        }
+    }
+
+    /** A hopper that is full: the body looks into it once for each try and does not go on for ever. */
+    @Test
+    void whatIsFullIsLeftAlone() {
+        Cell top = new Cell(0, 66, 90), low = top.offset(0, -2, 0);
+        ScriptedBody body = new ScriptedBody("b1").creative(true);
+        List<SlotItem> full = new ArrayList<>();
+        for (int i = 0; i < 27; i++) full.add(new SlotItem(i, "minecraft:kelp", 64));
+        body.onCall(call -> {
+            if (call.op().equals("fill")) call.handle().filled(null, "", full);
+            else if (call.op().equals("container")) call.handle().transfer(null, "", Map.of(), Map.of());
+            else call.handle().done("");
+        });
+        Map<?, ?> told = tried(body, Map.of(top, CHEST, top.offset(0, -1, 0), HOPPER, low, CHEST), Map.of());
+        assertNull(told.get("works"));
+        assertTrue(told.get("saw").toString().contains(Proof.NO_ROOM), told.toString());
+        assertEquals(1, calls(body, "fill", 0).size());
+    }
+
+    /** Without a hopper at its side the bottles go into a stand by hand, each into the slot where it belongs. */
+    @Test
+    void aStandIsFilledSlotBySlot() {
+        Cell stand = new Cell(0, 65, 50), low = stand.offset(0, -2, 0);
+        ScriptedBody body = new ScriptedBody("b1").creative(true);
+        Map<String, Integer> chest = new LinkedHashMap<>();
+        body.onCall(call -> {
+            if (call.op().equals("fill")) {
+                call.handle().filled(null, "", List.of());
+                if (call.args().getFirst().equals(stand.offset(0, 1, 0)) && !((List<?>) call.args().get(1)).isEmpty()) chest.put("minecraft:potion{\"minecraft:potion_contents\":{\"potion\":\"minecraft:awkward\"}}", 3);
+            } else if (call.op().equals("container")) call.handle().transfer(null, "", chest, Map.of());
+            else call.handle().done("");
+        });
+        Map<?, ?> told = tried(body, Map.of(stand, "minecraft:brewing_stand[has_bottle_0=false,has_bottle_1=false,has_bottle_2=false]", stand.offset(0, 1, 0), HOPPER, stand.offset(0, -1, 0), HOPPER, low, CHEST), Map.of());
+        assertEquals("brewer", told.get("is"));
+        assertEquals(true, told.get("works"), told.toString());
+        List<Object> filled = calls(body, "fill", 1);
+        String water = "minecraft:potion{\"minecraft:potion_contents\":{\"potion\":\"minecraft:water\"}}";
+        assertTrue(filled.contains(List.of(new SlotItem(4, "minecraft:blaze_powder", 1))), filled.toString());
+        assertTrue(filled.contains(List.of(new SlotItem(0, water, 1), new SlotItem(1, water, 1), new SlotItem(2, water, 1))), filled.toString());
+    }
+
+    @Test
+    void mobsAreLetInWithTheirEggs() {
+        Cell source = new Cell(0, 65, 70), fire = new Cell(1, 64, 70);
+        ScriptedBody body = new ScriptedBody("b1").creative(true);
+        Map<String, Integer> chest = new LinkedHashMap<>();
+        body.onCall(call -> {
+            if (call.op().equals("useBlock")) chest.merge("minecraft:bone", 1, Integer::sum);
+            if (call.op().equals("container")) call.handle().transfer(null, "", chest, Map.of());
+            else call.handle().done("");
+        });
+        Map<?, ?> told = tried(body, Map.of(source, "minecraft:water[level=0]", source.offset(0, -1, 0), "minecraft:stone", fire, "minecraft:campfire[facing=north,lit=true,signal_fire=false,waterlogged=false]",
+            fire.offset(0, 1, 0), "minecraft:water[level=1]", fire.offset(0, -1, 0), HOPPER, fire.offset(0, -2, 0), CHEST), Map.of(fire.offset(0, -2, 0), new CellData(List.of(new SlotItem(0, "minecraft:bone", 5)), null, null)));
+        assertEquals("mob farm", told.get("is"), told.toString());
+        assertEquals(true, told.get("works"), told.toString());
+        assertEquals(6, body.calls().stream().filter(c -> c.op().equals("useBlock") && c.args().equals(List.of(source.offset(0, -1, 0), "minecraft:skeleton_spawn_egg"))).count(), body.calls().toString());
     }
 }

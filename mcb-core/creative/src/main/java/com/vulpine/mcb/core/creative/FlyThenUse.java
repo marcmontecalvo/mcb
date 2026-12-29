@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.creative;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
@@ -36,6 +37,8 @@ public final class FlyThenUse implements Task {
     private Set<Cell> clear = Set.of();
     /** It only has to get over the target and see down into it, for what it lets fall there. */
     private boolean over;
+    /** It has to get at what is on top of the target, too. */
+    private boolean near;
     private Stage stage = Stage.SEARCHING;
     private FlyPath.Searching search;
     /** The search takes doors for open. */
@@ -67,6 +70,12 @@ public final class FlyThenUse implements Task {
     /** It goes over the target, which may be water, instead of to where it could click it. */
     public FlyThenUse over() {
         over = true;
+        return this;
+    }
+
+    /** It goes close to the target's top, for something that stands or rides on it: that is not reached from as far as a block. */
+    public FlyThenUse near() {
+        near = true;
         return this;
     }
 
@@ -119,9 +128,14 @@ public final class FlyThenUse implements Task {
             if (shut(world.state(cell)) || shut(world.state(cell.offset(0, 1, 0)))) continue;
             if (clear.contains(cell) || clear.contains(cell.offset(0, 1, 0))) continue;
             Vec eye = ReachCheck.eyeAt(cell);
-            if (Hands.distance(eye, target) <= ReachCheck.REACH + 1 && air.fits(cell) && check.useFrom(eye, target).ok()) out.add(cell);
+            if (Hands.distance(eye, target) <= ReachCheck.REACH + 1 && air.fits(cell) && gets(check, eye)) out.add(cell);
         }
         return out;
+    }
+
+    private boolean gets(ReachCheck check, Vec eye) {
+        if (!near) return check.useFrom(eye, target).ok();
+        return check.check(eye, new Goal.Reach(target.offset(0, 1, 0), Goal.Purpose.HANG, "up", Set.of()), Set.of()).ok();
     }
 
     /** As far as the first door that is shut, or all the way. */

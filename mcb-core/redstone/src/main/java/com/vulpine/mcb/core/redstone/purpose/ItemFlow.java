@@ -12,7 +12,8 @@ import java.util.Set;
 
 /**
  * Where items go in a drawing, from one block with slots to the next: hoppers push into what they face and pull out of what is over
- * them, droppers push or throw, and what lies or floats over a hopper is taken in. Both halves of a double chest are one.
+ * them, droppers push or throw, and what lies or floats over a hopper is taken in. Both halves of a double chest are one, and so is a track:
+ * what gets into a cart on it may come out wherever a hopper is under its rails.
  */
 final class ItemFlow {
     /** Cells that are looked at to see where something that is thrown may come to lie. */
@@ -38,15 +39,21 @@ final class ItemFlow {
     /** Notes what goes in and out of it, and gives the blocks at the other ends. */
     private Set<Cell> round(Cell c) {
         Set<Cell> all = new LinkedHashSet<>();
+        if (drawing.rail(c)) {
+            for (Cell rail : drawing.track(c)) station(c, rail, all);
+            all.remove(c);
+            return all;
+        }
         for (Cell half : drawing.halves(c)) {
             String name = drawing.name(half);
             Cell front = drawing.front(half), over = half.offset(0, 1, 0), under = half.offset(0, -1, 0);
             if (pushes(name)) {
-                if (drawing.holds(front)) link(c, drawing.whole(front), all);
+                if (drawing.holds(front) || drawing.rail(front)) link(c, drawing.whole(front), all);
                 else if (!name.equals("hopper")) takers(List.of(front)).forEach(taker -> link(c, taker, all));
             }
-            if (name.equals("hopper") && drawing.holds(over)) link(drawing.whole(over), c, all);
+            if (name.equals("hopper") && (drawing.holds(over) || drawing.rail(over))) link(drawing.whole(over), c, all);
             if (drawing.name(under).equals("hopper")) link(c, under, all);
+            if (drawing.rail(under) && takesIn(under)) link(c, drawing.whole(under), all);
             for (String way : Drawing.WAYS) {
                 Cell near = Drawing.beside(half, way);
                 if (pushes(drawing.name(near)) && drawing.front(near).equals(half)) link(near, c, all);
@@ -54,6 +61,22 @@ final class ItemFlow {
         }
         all.remove(c);
         return all;
+    }
+
+    /** What fills or empties a cart on that rail. */
+    private void station(Cell track, Cell rail, Set<Cell> ends) {
+        Cell under = rail.offset(0, -1, 0), over = rail.offset(0, 1, 0);
+        if (drawing.name(under).equals("hopper")) link(track, under, ends);
+        if (drawing.holds(over) && takesIn(rail)) link(drawing.whole(over), track, ends);
+        for (String way : Drawing.WAYS) {
+            Cell near = Drawing.beside(rail, way);
+            if (pushes(drawing.name(near)) && drawing.front(near).equals(rail)) link(near, track, ends);
+        }
+    }
+
+    /** A cart with a hopper runs there, which takes in what lies on the track or is in a chest over it. */
+    private boolean takesIn(Cell rail) {
+        return drawing.track(rail).stream().anyMatch(c -> "minecraft:hopper_minecart".equals(drawing.cart(c)));
     }
 
     private static boolean pushes(String name) {
@@ -109,6 +132,7 @@ final class ItemFlow {
             if (drawing.name(under).equals("hopper")) found.add(under);
             // a hopper also takes in what lies on mud or soul sand over it, which is not quite a block high
             else if (Set.of("mud", "soul_sand", "farmland", "dirt_path").contains(drawing.name(under)) && drawing.name(under.offset(0, -1, 0)).equals("hopper")) found.add(under.offset(0, -1, 0));
+            for (Cell low : List.of(c, under, under.offset(0, -1, 0))) if (drawing.rail(low) && takesIn(low)) found.add(drawing.whole(low));
             boolean wet = drawing.wet(c);
             for (String way : Drawing.WAYS) {
                 Cell to = Drawing.beside(c, way);

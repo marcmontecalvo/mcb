@@ -1,0 +1,4 @@
+usage: check-circuits.py [-h] --build BUILD --origin ORIGIN ORIGIN ORIGIN
+                         [--at AT AT AT] [--ticks TICKS] [--use] [--prove]
+                         [--slow] [--bots BOTS]
+check-circuits.py: error: argument --origin: invalid int value: 'x'

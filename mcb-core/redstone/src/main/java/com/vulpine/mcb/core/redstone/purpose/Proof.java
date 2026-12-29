@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.redstone.purpose;
 
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.List;
@@ -17,14 +18,16 @@ public abstract class Proof {
     public enum Act {
         /** Use the switch there. */
         USE,
-        /** Open it and tell what is in it. */
+        /** Open it and tell what is in it. Where a rail is: the cart on it. */
         LOOK,
-        /** Put the items into free slots of it. */
+        /** Put the items into free slots of it. Where a rail is: into the cart on it, which is put there first when it is among the items. */
         PUT,
         /** Take the items out. */
         TAKE,
         /** Throw the items into that cell. */
-        THROW
+        THROW,
+        /** Use the egg on top of that block: what hatches stands on it. */
+        HATCH
     }
 
     public enum Verdict {
@@ -32,6 +35,9 @@ public abstract class Proof {
         /** Nobody can tell: it could not be tried, or what it does is something else than was thought. */
         UNSURE
     }
+
+    /** Why something could not be put in: what is there holds all it can. */
+    public static final String NO_ROOM = "no_room";
 
     public record Turn(Act act, Cell cell, Map<String, Integer> items) {}
 
@@ -103,12 +109,18 @@ public abstract class Proof {
     }
 
     protected void missed(Turn was, String why) {
+        String is = world.state(was.cell());
+        if (was.act() == Act.USE && is != null && !is.startsWith("minecraft:lever") && !BlockState.name(is).endsWith("_button")) {
+            end(Verdict.FAILS, "its switch at " + was.cell().text() + " is not there");
+            return;
+        }
         String deed = switch (was.act()) {
             case USE -> "use the switch";
             case LOOK -> "look into what is";
             case PUT -> "put anything into what is";
             case TAKE -> "take anything out of what is";
             case THROW -> "throw anything in";
+            case HATCH -> "let anything out on what is";
         };
         end(Verdict.UNSURE, "could not " + deed + " at " + was.cell().text() + ": " + why);
     }

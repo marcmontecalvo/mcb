@@ -1,13 +1,19 @@
 package com.vulpine.mcb.core.redstone.purpose;
 
 import com.vulpine.mcb.core.item.CellData;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.reach.ShapeTable;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 /** A build's blocks and what is in them, read the way the game's redstone and hoppers do. */
 final class Drawing {
@@ -18,6 +24,7 @@ final class Drawing {
 
     private final Map<Cell, String> plan;
     private final Map<Cell, CellData> data;
+    private final Map<Cell, List<Cell>> tracks = new HashMap<>();
 
     Drawing(Map<Cell, String> plan, Map<Cell, CellData> data) {
         this.plan = plan;
@@ -80,8 +87,65 @@ final class Drawing {
         return FURNACES.contains(name(c));
     }
 
-    /** One cell for both halves of a double chest: the left one's. */
+    boolean rail(Cell c) {
+        return rail(state(c));
+    }
+
+    static boolean rail(String state) {
+        return state != null && (bare(state).equals("rail") || bare(state).endsWith("_rail"));
+    }
+
+    /** All rails that hang together with this one, the first of them for each of them; empty for anything else. */
+    List<Cell> track(Cell c) {
+        if (!rail(c)) return List.of();
+        List<Cell> known = tracks.get(c);
+        if (known != null) return known;
+        Set<Cell> all = new TreeSet<>(List.of(c));
+        Deque<Cell> next = new ArrayDeque<>(all);
+        while (!next.isEmpty()) for (Cell end : ends(next.poll())) if (all.add(end)) next.add(end);
+        List<Cell> track = List.copyOf(all);
+        track.forEach(r -> tracks.put(r, track));
+        return track;
+    }
+
+    /** The rails that a cart comes to from this one, or that lead to it: one that is drawn across the track turns when it is built. */
+    private List<Cell> ends(Cell c) {
+        List<Cell> out = new ArrayList<>();
+        for (String way : List.of("north", "south", "west", "east")) {
+            for (int up = -1; up <= 1; up++) {
+                Cell near = beside(c, way).offset(0, up, 0);
+                if (rail(near) && (leads(c, way, up) || leads(near, opposite(way), -up))) out.add(near);
+            }
+        }
+        return out;
+    }
+
+    /** A cart that leaves that rail on that side comes out {@code up} blocks higher. */
+    private boolean leads(Cell c, String way, int up) {
+        String shape = String.valueOf(property(c, "shape"));
+        if (shape.equals("ascending_" + way)) return up == 1;
+        return up <= 0 && (shape.equals("ascending_" + opposite(way)) || !shape.startsWith("ascending") && shape.contains(way));
+    }
+
+    private static String opposite(String way) {
+        return switch (way) {
+            case "north" -> "south";
+            case "south" -> "north";
+            case "west" -> "east";
+            default -> "west";
+        };
+    }
+
+    /** The kind of cart that holds something and stands on that rail; null for none. */
+    String cart(Cell c) {
+        CellData in = data.get(c);
+        if (in == null) return null;
+        return in.fixtures().stream().map(Fixture::type).filter(type -> type.equals("minecraft:chest_minecart") || type.equals("minecraft:hopper_minecart")).findFirst().orElse(null);
+    }
+
+    /** One cell for all of it: the left half's of a double chest, the first rail's of a track, whose carts hold something. */
     Cell whole(Cell c) {
+        if (rail(c)) return track(c).getFirst();
         if (!"right".equals(property(c, "type")) || !name(c).endsWith("chest")) return c;
         // the left half is on the counter-clockwise side as one looks at the front
         Cell other = switch (String.valueOf(property(c, "facing"))) {
