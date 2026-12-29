@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.build.scaffold.Towers;
 import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.FixedCells;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -206,14 +207,28 @@ final class Egress {
         List<Cell> feet = new ArrayList<>(here);
         if (feet.size() == 1) return List.of(); // a body does not build where it stands, and there is nowhere else
         feet.sort(Comparator.comparingLong(from::distanceSquared).thenComparing(Comparator.naturalOrder()));
+        Set<Cell> reserved = FixedCells.copyOf(crew.reserved()).but(toPour(feet), Set.of());
         for (int high = 1; high <= Towers.MAX_TOWER; high++) {
             for (Cell foot : feet) {
                 Cell top = foot.offset(0, high, 0);
-                List<Cell> column = Towers.column(top, crew.board.world(), crew.board.facts(), crew.reserved());
+                List<Cell> column = Towers.column(top, crew.board.world(), crew.board.facts(), reserved);
                 if (column.size() == high && leaves(top, here) && frees(from, column)) return column;
             }
         }
         return List.of();
+    }
+
+    /** The cells over these that are to hold water or lava: a column stands there as well as in air, and is gone before it is poured. */
+    private Set<Cell> toPour(List<Cell> feet) {
+        Set<Cell> out = new HashSet<>();
+        for (Cell foot : feet) {
+            for (int up = 0; up <= Towers.MAX_TOWER; up++) {
+                Cell c = foot.offset(0, up, 0);
+                int i = crew.board.index(c);
+                if (i >= 0 && States.FLUIDS.contains(States.parse(crew.board.target(i)).name())) out.add(c);
+            }
+        }
+        return out;
     }
 
     /**
