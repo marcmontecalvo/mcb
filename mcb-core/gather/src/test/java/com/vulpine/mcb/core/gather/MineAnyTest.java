@@ -25,12 +25,14 @@ class MineAnyTest {
     private final ScriptedBody body = new ScriptedBody("bot");
 
     /** A job whose bodies answer when the test says so. */
-    private void start(int want, ScriptedBody... others) {
+    private void start(int want, ScriptedBody... others) { start(want, 0, 32, others); }
+
+    private void start(int want, int exploreCap, int vision, ScriptedBody... others) {
         var bodies = new ArrayList<com.vulpine.mcb.core.body.Body>(List.of(body));
         bodies.addAll(List.of(others));
         rig.hub.register(GatherJob.KIND, GatherJob.factory(rig.pack, ReachFixtures::world));
-        rig.hub.start(new JobRequest("g", GatherJob.KIND, Map.of("want", Map.of(SAND, want), "starter_tools", false, "explore_cap", 0)),
-            rig, bodies);
+        rig.hub.start(new JobRequest("g", GatherJob.KIND, Map.of("want", Map.of(SAND, want), "starter_tools", false, "explore_cap", exploreCap,
+            "vision_radius", vision)), rig, bodies);
     }
 
     private static Goal.ReachAny walk(ScriptedBody body) {
@@ -57,6 +59,22 @@ class MineAnyTest {
         var nearest = new HashSet<Cell>();
         for (int x = 6; x < 6 + MineTargets.CANDIDATES; x++) nearest.add(new Cell(x, 64, 0));
         assertEquals(Goal.reachToBreakAny(nearest), walk());
+    }
+
+    @Test
+    void aBlockBeyondTheVisionRadiusIsNotSeen() {
+        rig.put(15, 64, 0, SAND);
+        start(1, 64, 10);
+        rig.until(() -> walks() > 0);
+        assertFalse(body.calls().getLast().args().getFirst() instanceof Goal.ReachAny, "it looks further on: " + body.calls());
+    }
+
+    @Test
+    void aBlockWithinTheVisionRadiusIsWalkedTo() {
+        rig.put(15, 64, 0, SAND);
+        start(1, 64, 20);
+        rig.until(() -> walks() > 0);
+        assertEquals(Goal.reachToBreakAny(Set.of(new Cell(15, 64, 0))), walk());
     }
 
     @Test

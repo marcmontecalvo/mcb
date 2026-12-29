@@ -241,10 +241,6 @@ public final class GatherPlanner {
         return lacking;
     }
 
-    static int foodNeeded(double estimatedTicks, double currentFood) {
-        return Math.max(0, (int) Math.ceil(estimatedTicks / 80 - Math.max(0, currentFood - 6) - CostModel.EPS));
-    }
-
     private Missing addFood(Map<String, Integer> wants, CostModel model) {
         var items = pack.items();
         if (items.foods().isEmpty()) return new Missing("food", "no food table");
