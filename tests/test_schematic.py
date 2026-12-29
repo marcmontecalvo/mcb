@@ -357,6 +357,35 @@ def unpacked(build):
     return {**build, "blocks": cells}
 
 
+# Two rails of the base are drawn so that no cart leaves its stop (docs/REDSTONE.md).
+# They are corrected in the build files, not in the litematic: the cell, what the
+# litematic has there and what the files have.
+CORRECTED = {
+    (97, 4, 94): (
+        "minecraft:powered_rail[powered=true,shape=east_west,waterlogged=false]",
+        "minecraft:powered_rail[powered=true,shape=north_south,waterlogged=false]",
+    ),
+    (97, 4, 121): (
+        "minecraft:detector_rail[powered=true,shape=north_south,waterlogged=false]",
+        "minecraft:detector_rail[powered=true,shape=ascending_north,waterlogged=false]",
+    ),
+}
+
+
+def corrected(build):
+    """A fresh conversion of the base, unpacked, with its two rails put right."""
+    build = unpacked(build)
+    sx, _, sz = build["size"]
+    cells, palette = bytearray(build["blocks"]), list(build["palette"])
+    for (x, y, z), (was, now) in CORRECTED.items():
+        at = 2 * ((y * sz + z) * sx + x)
+        assert palette[int.from_bytes(cells[at : at + 2], "little")] == was
+        if now not in palette:
+            palette.append(now)
+        cells[at : at + 2] = palette.index(now).to_bytes(2, "little")
+    return {**build, "blocks": bytes(cells), "palette": palette}
+
+
 def test_the_dome_without_its_hill_is_a_quarter_of_the_blocks():
     """The survival base dome stands on a hill saved with it. Left out by itself, only
     the base is built; what touches it or it stands on stays."""
@@ -365,7 +394,7 @@ def test_the_dome_without_its_hill_is_a_quarter_of_the_blocks():
     fresh = schematic.convert(
         f"{FIXTURES}/survival-base-dome-26fd94ff.litematic", knowledge=PACK
     )
-    assert unpacked({**fresh, "name": "Survival base dome"}) == unpacked(build)
+    assert corrected({**fresh, "name": "Survival base dome"}) == unpacked(build)
     assert build["ground"] == 14
     schem = schematic.from_build_json(build)
     with open(f"{FIXTURES}/dome-base.build.json", encoding="utf-8") as f:
@@ -375,7 +404,7 @@ def test_the_dome_without_its_hill_is_a_quarter_of_the_blocks():
     assert sum(n for s, n in used.items() if s not in (AIR, terrain.VOID)) == 206310
     assert schem.data == whole.data and schem.entities == whole.entities
     for left, was in zip(schem.cells, whole.cells, strict=True):
-        assert left == was or schem.palette[left] == terrain.VOID
+        assert schem.palette[left] in (whole.palette[was], terrain.VOID)
 
 
 FIXTURES = "tests/fixtures/schematics"
@@ -517,7 +546,8 @@ def test_real_big_builds_are_their_litematics_with_ids_upgraded(
     source, build_file, name, size, blocks, sources, chains
 ):
     """Saved in 1.21.5 (DataVersion 4325): converted as they are, but for the one id
-    the game renamed since (chain, now iron_chain). Only the name was set by hand."""
+    the game renamed since (chain, now iron_chain). Only the name was set by hand,
+    and two rails of the base."""
     litematic = f"tests/fixtures/schematics/{source}.litematic"
     with open(
         f"tests/fixtures/schematics/{build_file}.build.json", encoding="utf-8"
@@ -525,7 +555,8 @@ def test_real_big_builds_are_their_litematics_with_ids_upgraded(
         build = json.load(f)
     fresh = schematic.convert(litematic, knowledge=PACK, ground="keep")
     assert build["name"] == name
-    assert unpacked({**fresh, "name": name}) == unpacked(build)
+    ours = corrected if build_file == "dome-base" else unpacked
+    assert ours({**fresh, "name": name}) == unpacked(build)
 
     schem = schematic.from_build_json(build)
     assert list(schem.size) == size
