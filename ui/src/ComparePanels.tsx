@@ -145,6 +145,12 @@ export function CompareBuild({ build, builds }: { build: Build; builds: Build[] 
           ))}
         </select>
       </label>
+      {build.start && (
+        <p>
+          Started at {build.start.join(", ")}
+          {build.seed == null ? " in the flat lab world" : `, seed ${build.seed}`}.
+        </p>
+      )}
       {base && base.build !== build.build && <p className="warn">These are different houses.</p>}
       {base && (
         <p className={`verdict ${judged.level}`}>

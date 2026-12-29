@@ -28,8 +28,7 @@ The launcher loads the ignored `.env` when present and opens
 `http://127.0.0.1:8770/`. Use `--no-browser` to print the URL or `--port 8771` to
 select a port. The direct entry point is `uv run --locked python -m
 mclab.dashboard`; pass `--env-file .env` when launching directly with model
-credentials. Without a built `ui/dist`, `/` falls back to the previous page;
-`/legacy` explicitly serves that page when the React app is built. See
+credentials. Without a built `ui/dist`, `/` says how to build it. See
 [ui/README.md](../ui/README.md) for build, test, and UI contribution instructions.
 
 ### Choosing a mission (Run something)
@@ -52,7 +51,7 @@ A server opened to the LAN (`"lan": true`) also shows the address another PC on
 the network joins at. A match that names people says to type `/mcb ready` once
 in the game: it waits for everyone named (see ARENA_RUNTIME.md "Waiting for
 players"). The lab is a flat test world on its own port, so joining it to watch an arena
-shows an empty world. **History & builds** lists results (when, what, who,
+shows an empty world. Under it is **the live map** (below). **History & builds** lists results (when, what, who,
 outcome, median time; a row opens its `summary.json`) and house builds.
 
 Fields read hints from `/api/schema` (`mclab.play_runs.decorate_schema`), so a
@@ -73,6 +72,34 @@ history rows, where to watch), unit-tested in `forms.test.ts`.
 returned value as the cleanup, and `window.scrollTo` returns a Promise in current
 Chrome, which unmounted the whole app on the first tab switch (the blank Live
 activity and History pages).
+
+### The live map
+
+**Live activity** shows the ground around the players from above, north up, with everyone on
+it, and a table of where each one stands (the block their feet are in), health, food, what they
+wear and what they carry. It opens on the server of the running job, else on one that is
+running; the three buttons switch between the lab, play and arena servers. **Follow** keeps one
+player in the middle, **Size** sets how much is shown (64 to 2048 blocks; Fit holds everybody),
+**World** picks the dimension when players are in several, and the pointer reads the block's x
+and z. The Nether is seen from head height, since it has a roof; **Look under roofs** does the
+same anywhere, for caves and buildings.
+
+- The players come from `GET /api/live?server=lab|play|arena` (`mclab.dashboard_live`), every
+  2 s: the body bridge's `/players`. The ground comes from `GET /api/surface?server=...`, every
+  5 s: the bridge's `/surface?dimension=&x=&z=&cells=&step=[&y=]`. Neither touches `/policy`,
+  and a page that is not in view asks nothing.
+- `/surface` paints only chunks that are loaded and loads none, so the map is blank where nobody
+  is near. It answers a byte a cell, the game's own map colour and shade (`SurfaceMap`, painted
+  on the server thread by `LiveSurface`), at most 256 x 256 cells up to 16 blocks apart: about
+  10 ms. With `y` it looks down from that height.
+- "lab" is the instance the dashboard itself runs on (`MCLAB_INSTANCE`), "arena" the one named by
+  `MCLAB_ARENA_INSTANCE`. A server whose mod is older than December 29 shows its players without
+  the ground, and the page says so.
+
+Every position field (**Start**, an arena's corner, a combat spot) has **Use my position**: it
+fills in where you stand on that mission's server, or offers the names when several people are
+there (only bots: the bots). It is the position in the world that server runs now, so for a
+mission on a natural seed it only fits while that world is loaded.
 
 ### Catalog, configuration, and queue
 
@@ -219,20 +246,17 @@ the script and then stops its match on the arena server (`mcarena arena stop`),
 so no mobs are left running and the players go back to the lobby. Positions (`corner`, `spot`, like `start`) are fields with
 `"format": "position"` in `/api/schema` and show as X Y Z boxes.
 
-## Legacy dashboard page
+## Running the dashboard
 
-The rest of this document preserves the previous dashboard's operation,
-configuration, comparisons, companion jobs, and evidence references. Those
-controls are available at `/legacy`; use the React interface instructions above
-for the current root page. Historical proof links and run references remain here
-for audit and prune retention.
+The page that came before the React app (`/legacy`) was removed on December 29, 2026; what it
+alone could do is on the History page.
 
 Running the launcher again opens the existing dashboard and exits successfully.
 It does not start another UI server or interrupt an active session. `--no-browser`
 prints the existing URL instead. The running UI's port is recorded in
 `runtime/dashboard-ui.json` so reopening also works with a custom port.
 
-### Legacy dashboard: stopping or restarting
+### Stopping or restarting
 
 Click **Shut down dashboard** to stop the dashboard's HTTP server and release its
 process/lock. The page displays a stopped message. Run `scripts/lab-ui.ps1` again
@@ -260,15 +284,7 @@ A real launch-ID mismatch still invalidates the attempt, with the endpoint and
 expected/received IDs in the error. New sessions load the current runner code;
 an already running test worker does not reload it mid-batch.
 
-## Legacy dashboard: run operation
-
-1. Use **Start lab** if the lab server is stopped. It waits for the existing
-   server status to report protocol-ready `running`. Existing installation,
-   properties and EULA checks apply.
-2. Fill in the companion job form (below), then **Start session**. This page only starts
-   companion jobs; courses, the battery and arena/combat runs start from the React
-   interface. The course, natural-terrain, Baritone and model-smoke forms were deleted
-   with the Python navigation engine.
+## How a session runs
 
 Current source installation and arena locks are enforced by the original runners.
 Do not exceed the server's retained-body limit; the UI does not silently restart
@@ -289,7 +305,7 @@ to reconnect. A worker that exited before completion is marked interrupted;
 inspect its console log and lab state. A runner/cleanup error stops the queue;
 ordinary task failures remain results and do not trigger automatic retries.
 
-## Legacy dashboard: configuration and evidence
+## Configuration and evidence
 
 ### Original files and session records
 
@@ -315,26 +331,26 @@ store. The launch script passes credentials through the process environment.
 History reads `results/<suite>/<run>/summary.json` without scanning archived
 source trees. It retains unreadable, failed, invalid and incomplete records.
 Historical natural summaries containing several entrants appear as separate
-comparison rows, all linking to the unchanged original summary. Select two to
-four rows for a human-readable table of completion/failure counts, successful
+comparison rows, all linking to the unchanged original summary. Tick two to
+four rows on the History page and press **Compare** for a table of completion/failure counts, successful
 completion time, recorded HP lost, deaths, blocks broken, confirmed placements,
 inventory use and environmental measurements. Partial measurements show their
 coverage; unavailable values say `Not recorded`. Game seconds are ticks divided
 by 20, while recorded real elapsed time is shown separately. Failure durations
 are excluded from successful completion timing but retained in total attempt time.
 
-Expand **Per-attempt results** for individual route/condition/repetition or seed
+Open **Each attempt** for individual route/condition/repetition or seed
 comparisons, and **Recorded setup** for readable configuration fields. Confirmed
 placements, server counts and inventory-use estimates stay separate. A lower
 time or health value is highlighted only when recorded tasks match, all attempts
 succeeded and complete measurements are available. These are diagnostics, not a
 declaration of equivalent awareness or qualification. Different configurations
 stay separate; there is no automatic pooling of cohorts. Original JSON remains
-available from each run's detail button, outside the comparison table.
+available by opening the run's row, with a download link.
 
-## Legacy dashboard: companion jobs
+## Gather, build and check jobs
 
-Run type **Companion** starts one of the standalone scripts that drive the lab
+The lab missions start one of the standalone scripts that drive the lab
 server through `mclab.bridge.Bridge`: the live checks (`scripts/check-crafting.py`,
 `check-placement.py`, `check-animals.py`, `check-containers.py`; only scripts that
 exist are offered), **Gather** (`run-gather.py`, optional iron pickaxe) or
@@ -345,9 +361,8 @@ exist are offered), **Gather** (`run-gather.py`, optional iron pickaxe) or
   dropdown of `tests/fixtures/schematics/*.build.json`, `builds/*.build.json` and
   `results/companion/*/*.build.json`) and a **world**: a saved natural seed
   (`runtime/natural/natural-<seed>/`, passed as `--seed`) or the flat lab world
-  (no `--seed`; nothing to gather there, so tick **Stock supply chests**). The
-  form shows the last run of the chosen build with a **Use** button that copies
-  its start and seed. **Stock supply chests** is `--supply`, with the coal form
+  (no `--seed`; nothing to gather there, so tick **Stock supply chests**). An opened
+  row under **House builds** on the History page shows that run's start and seed. **Stock supply chests** is `--supply`, with the coal form
   (`--coal item|block|ore`) beside it. Under *Placement and inspection*: offsets
   dx/dz, rotation 0/90/180/270, `--margin` (0-16, default 1) and `--inspect`
   (the body stays until a file named `STOP` appears in the run folder, or Kill
@@ -357,12 +372,12 @@ exist are offered), **Gather** (`run-gather.py`, optional iron pickaxe) or
   `<run folder>/MARKERS` flips them; the dashboard has no control for them yet.) The worker writes what it started the run with to
   `launch.json` in the run folder.
   Every input is validated server-side; build and schematic paths must resolve
-  inside those folders. There is no "Use my position" button: the lab server's state does
-  not expose player positions (the arena server's do, in the Live activity panel), so read X Y Z from F3.
+  inside those folders. **Use my position** fills the start in from where you stand (see
+  "The live map").
 - **Convert schematic.** Choose a `.litematic` from `tests/fixtures/schematics/`
   or `builds/`; the dashboard runs the `mclab schematic convert` code in process,
   writes `builds/<name>.build.json` and shows the material list and flags. The
-  new file is selected in the build dropdown.
+  new file is then in the build dropdown.
 - **Rules.** Companion jobs use the same session worker as course runs: one
   active session, Stop after batch, Kill now. If the lab server is stopped when
   a session starts, the session boots it first (a `server-start` setup job named
@@ -387,15 +402,15 @@ exist are offered), **Gather** (`run-gather.py`, optional iron pickaxe) or
   worker when the script exits), else `progress.json`'s `job`, else
   `build.json` / `gather-*.json`; older folders read "companion check".
 
-### Legacy dashboard: house-build stats and comparison
+### House-build stats and comparison
 
 The **House builds** section lists every `results/companion/<run>/` that has a
 `build.json`, checkpoints or a `progress.json` with job `build`, whether or not
 it wrote `summary.json` (a killed run does not). Each row is compared with the
 previous run of the same build file; clicking a row opens the full comparison,
-and the baseline can be changed to any other build run. A red banner or cell
-means worse by 10% or more: result, total time, building time, blocks per
-minute, longest wait without a successful edit and stalls. Incomplete plans can
+and it can be compared with any other earlier build run. A red cell
+means worse by 10% or more. The verdict goes by the result, the total time and
+the blocks per minute. Incomplete plans can
 also reflect insufficient known terrain, so they are not labeled search-limit failures.
 
 `src/mclab/build_stats.py` computes the numbers (also
@@ -431,7 +446,8 @@ Log activity is not proof that a build is still working: an inspection may keep
 the log active after the result is recorded. The dashboard has no reliable
 inspection-wait marker or graceful finish control. Cache versions that cannot be
 recomputed after log pruning are shown as unavailable rather than current stats.
-### Legacy dashboard: progress hook
+
+### Progress hook
 
 `src/mclab/companion_progress.py`: `write_progress(folder, job=None, stage=None,
 done=None, total=None, detail=None)` atomically replaces `<folder>/progress.json`
@@ -439,13 +455,13 @@ as `{"job", "stage", "done", "total", "detail", "updated_at"}`; `write_job(folde
 job)` writes `job.json` as `{"job": name}`. Both ignore I/O errors and never
 raise. The dashboard polls them every 3 s; scripts need not call either.
 
-## Legacy dashboard: extending
+## Extending
 
 `src/mclab/dashboard_runs.py` discovers original inputs, validates selections and
 adapts them to runner calls. Add a body or stage there and expose its supported
-options in `dashboard.html`. `dashboard.py` owns the local HTTP server and worker
+options through `/api/schema` (`ui/README.md`). `dashboard.py` owns the local HTTP server and worker
 session lifecycle. `dashboard_metrics.py` derives comparison measurements and
-coverage from those original summaries. Keep new body configuration in the body's existing config
+coverage from those original summaries; `ui/src/compare.ts` lays them side by side. Keep new body configuration in the body's existing config
 system, and keep evaluator outcomes in the existing lab evidence format.
 
 The service binds only `127.0.0.1`, validates the Host and mutation Origin, and

@@ -208,6 +208,7 @@ export type Build = {
   run: string;
   build?: string | null;
   seed?: number | null;
+  start?: number[] | null;
   previous?: string | null;
   stats: BuildStats;
 };
