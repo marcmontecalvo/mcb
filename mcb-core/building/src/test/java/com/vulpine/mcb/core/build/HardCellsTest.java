@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.vulpine.mcb.core.Golden;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
@@ -108,6 +109,30 @@ class HardCellsTest {
         b.start();
         b.run(3000);
         done(b, w, cells);
+    }
+
+    /**
+     * The chain under a gable that a live run answered no_spot for (GoldenRunSpotsTest: its only stands were on scaffolding
+     * that had fallen): the job puts up scaffolding of its own, hangs the chain and takes the scaffolding down.
+     */
+    @Test
+    void aChainUnderAGableIsHungFromTheJobsOwnScaffolding() {
+        SimWorld w = ScaffoldingTest.ground();
+        Map<Cell, String> template = new LinkedHashMap<>();
+        for (var row : Golden.files().json("reach/house_details_t4856.json.gz").getAsJsonObject().getAsJsonArray("cells")) {
+            var r = row.getAsJsonArray();
+            Cell c = new Cell(r.get(0).getAsInt(), r.get(1).getAsInt(), r.get(2).getAsInt());
+            String state = r.get(3).getAsString().startsWith(SCAFFOLDING) ? "minecraft:air" : r.get(3).getAsString();
+            w.set(c, state);
+            if (c.y() >= 64 && !state.equals("minecraft:air")) template.put(c, state); // the house as it stands
+        }
+        for (int x = -40; x <= 12; x++) for (int z = 44; z <= 80; z++) for (int y = 60; y < 64; y++) w.set(new Cell(x, y, z), STONE);
+        template.put(new Cell(-6, 75, 63), "minecraft:iron_chain[axis=y,waterlogged=false]");
+        SimBuild b = new SimBuild(w, BuildRig.template(template), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(-8, 69, 61), Map.of("minecraft:iron_chain", 1, SCAFFOLDING, 40));
+        b.start();
+        b.run(3000);
+        done(b, w, template);
     }
 
     /** With no scaffolding for it the job says how much it is short of. */
