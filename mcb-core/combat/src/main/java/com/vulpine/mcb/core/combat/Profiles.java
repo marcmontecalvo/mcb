@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.combat;
 
 import com.vulpine.mcb.core.body.Hostiles;
+import com.vulpine.mcb.core.world.Armor;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashMap;
@@ -93,6 +94,19 @@ public final class Profiles {
     public static double blow(String type) {
         if (!MELEE.contains(type)) return 0;
         return HEAVY.contains(type) ? 10 : HARD.contains(type) ? 5 : 2.5;
+    }
+
+    /** What a hit of these takes on hard before any armor; one not listed is judged by {@link #blow(String)} alone. */
+    private static final Map<String, Double> RAW = Map.of(M + "vindicator", 19.5, M + "piglin_brute", 19.5, M + "ravager", 18.0,
+            M + "vex", 13.5, M + "zombie", 4.5, M + "husk", 4.5, M + "zombie_villager", 4.5);
+
+    /** As {@link #blow(String)}, less where the armor worn is known to stop more than iron does. */
+    public static double blow(String type, Armor worn) {
+        double rough = blow(type);
+        Double raw = RAW.get(type);
+        if (raw == null || rough == 0) return rough;
+        double left = Weapons.reduceByArmor(raw, worn, 0) * (1 - Math.min(20, worn.protection()) / 25);
+        return Math.min(rough, left);
     }
 
     /** Mobs that hurt from range and keep their distance. */

@@ -41,10 +41,18 @@ final class ShieldLogic {
 
     /**
      * Whether a charging vex `gap` blocks off, closing at `closing` a tick, is on the body before a later raise
-     * blocks. It strikes on contact from any side, and two of its hits outweigh any strike given up to meet it.
+     * blocks. It strikes on contact from any side. Only a blow that {@link #outweighs} the strike given up is met.
      */
     static boolean chargeDue(double gap, double closing) {
         return gap <= Math.max(0, closing) * RAISE_TICKS + VEX_THRUST * RAISE_TICKS * (RAISE_TICKS + 1) / 2;
+    }
+
+    /** The share of the health left that a blow must cost to be worth the shield: dropping a draw or a swing costs a second. */
+    static final double WORTH_SHIELD = .2;
+
+    /** Whether a blow that costs `blow` after armor is worth meeting behind the shield, at `health`. */
+    static boolean outweighs(double blow, double health) {
+        return blow >= health * WORTH_SHIELD;
     }
 
     /** Whether a ready strike goes now: not while a bite is due, which the shield meets first. */

@@ -246,6 +246,22 @@ class SeriesDriverTest {
         assertEquals(List.of("attack MCBot", "attack MCBot2"), field.calls.subList(field.calls.size() - 2, field.calls.size()));
     }
 
+    /** Raid ladder 20261229T182826: the bot listed first died in wave 10, and the raid was recorded a wave short. */
+    @Test
+    void theWavesClearedAreTheTeamsNotTheFirstDeadBots() {
+        field.bot("MCBot2");
+        series("'match':{'name':'pit','mode':'waves','waves':[{},{},{}],'participants':['MCBot','MCBot2']},'bots':['MCBot','MCBot2']");
+        seconds(2);
+        field.over("MCBot", Field.Job.FAILED, "died", "{'waves_cleared':1,'waves':3}");
+        field.over("MCBot2", Field.Job.FAILED, "died", "{'waves_cleared':2,'waves':3}");
+        field.match.addProperty("state", "lost");
+        field.match.addProperty("wave_index", 2);
+        seconds(2);
+        assertEquals("finished", state());
+        assertEquals(2, rows().getFirst().get("waves_cleared").getAsInt());
+        assertEquals(3, rows().getFirst().get("waves").getAsInt());
+    }
+
     @Test
     void aBotThatNeverSettlesIsRefusedWithItsReason() {
         field.startMoves = true;

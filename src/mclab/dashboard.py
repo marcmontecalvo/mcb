@@ -608,16 +608,6 @@ def handler(dashboard):
         def trusted_host(self):
             return self.headers.get("Host") == f"127.0.0.1:{self.server.server_port}"
 
-        def legacy_page(self):
-            html = (
-                Path(__file__).with_name("dashboard.html").read_text(encoding="utf-8")
-            )
-            return self.reply(
-                200,
-                html.replace("__TOKEN__", token).encode(),
-                "text/html; charset=utf-8",
-            )
-
         def static_asset(self, relative):
             try:
                 dist = UI_DIST.resolve()
@@ -681,8 +671,7 @@ def handler(dashboard):
                         return self.reply(
                             503,
                             b"The React dashboard is not built. Run `cd ui && "
-                            b"npm run build`, then restart the dashboard. "
-                            b"The legacy interface remains available at /legacy.\n",
+                            b"npm run build`, then reload this page.\n",
                             "text/plain; charset=utf-8",
                         )
                     html = index.read_text(encoding="utf-8")
@@ -691,8 +680,6 @@ def handler(dashboard):
                         html.replace("__TOKEN__", token).encode(),
                         "text/html; charset=utf-8",
                     )
-                if parsed.path == "/legacy":
-                    return self.legacy_page()
                 if parsed.path.startswith("/assets/"):
                     relative = unquote(parsed.path.removeprefix("/assets/"))
                     return self.static_asset(relative)
@@ -730,10 +717,14 @@ def handler(dashboard):
                     from mclab import play_runs
 
                     return self.reply(200, play_runs.online_players())
-                if parsed.path == "/api/arena/live":
-                    from mclab import play_runs
+                if parsed.path in ("/api/live", "/api/surface"):
+                    from mclab import dashboard_live
 
-                    return self.reply(200, play_runs.arena_live())
+                    asked = {k: v[-1] for k, v in parse_qs(parsed.query).items()}
+                    server_name = asked.pop("server", "")
+                    if parsed.path == "/api/live":
+                        return self.reply(200, dashboard_live.players(server_name))
+                    return self.reply(200, dashboard_live.surface(server_name, asked))
                 if parsed.path == "/api/arenas/design":
                     from mclab import arena_design_api
 

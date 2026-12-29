@@ -8,9 +8,9 @@ import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.redstone.purpose.Purpose;
 import com.vulpine.mcb.core.redstone.purpose.Purposes;
+import com.vulpine.mcb.core.redstone.purpose.Scene;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
-import com.vulpine.mcb.core.world.DropView;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -42,7 +42,7 @@ public final class CheckCircuitsJob implements Job {
     private SwitchTrials trials;
     private List<Purpose> purposes = List.of();
     private PurposeTrials proofs;
-    private DropView drops;
+    private Scene scene;
     private boolean proving, slow, used;
     private JobStatus status = JobStatus.RUNNING;
     private String reason = "";
@@ -74,8 +74,8 @@ public final class CheckCircuitsJob implements Job {
     }
 
     /** The bodies then find out whether they do that. {@code slow}: also where something has to grow first. */
-    public CheckCircuitsJob proving(DropView drops, boolean slow, Supplier<ReachWorld> blocks) {
-        this.drops = drops;
+    public CheckCircuitsJob proving(Scene scene, boolean slow, Supplier<ReachWorld> blocks) {
+        this.scene = scene;
         this.slow = slow;
         this.blocks = blocks;
         proving = true;
@@ -131,7 +131,7 @@ public final class CheckCircuitsJob implements Job {
             if (trials.tick(bodies, suspended, tick)) return;
             used = true;
         }
-        if (proving && proofs == null) proofs = new PurposeTrials(purposes, cells(), world, drops, slow, blocks);
+        if (proving && proofs == null) proofs = new PurposeTrials(purposes, cells(), scene, slow, blocks);
         if (proofs == null || !proofs.tick(bodies, suspended, tick)) end(JobStatus.DONE, "");
     }
 

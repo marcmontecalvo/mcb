@@ -48,6 +48,11 @@ public interface Body {
         return 0;
     }
 
+    /** What the body wears against a mob's blow; {@link com.vulpine.mcb.core.world.Armor#NONE} when not known. */
+    default com.vulpine.mcb.core.world.Armor armor() {
+        return com.vulpine.mcb.core.world.Armor.NONE;
+    }
+
     /**
      * Held well enough to break or use from where it is: on ground, or in water. The walk's arrival asks the same, so
      * a walk that ends afloat is never one the work then refuses to start from. Placing still needs ground.

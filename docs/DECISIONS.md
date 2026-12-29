@@ -2085,3 +2085,12 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
   blocks are too few for three.
 - **It is real distance.** In 270 live walks of one bot it stood still for 5% of the time.
 
+## A full raid (December 29, #82)
+
+- **A totem comes up at low health instead of being held all the time.** The off hand has one place, and the shield is worth more while
+  the body is healthy. The line follows the armor worn.
+- **Kits still carry no totem beside a shield** (the kit check refuses it). The bots take theirs from the evokers they kill.
+- **Vexes are passed over only while an evoker lives and their blow is a scratch.** In iron they still come first when they are in the face.
+- **Eating is judged by the armor worn, and a vex by the pace measured** (one hit in 40 ticks each) instead of the pace of a walker.
+- **The count of bots is the lever for the last wave.** Three bots stop at 10 or 11 waves through three rounds of fixes; a fourth won
+  at the first try, with no change to the code.

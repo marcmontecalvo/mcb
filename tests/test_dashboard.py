@@ -15,21 +15,6 @@ from mclab import dashboard_runs as runs
 from mclab.paths import read_json, write_json
 
 
-def test_old_page_offers_only_what_the_lab_can_launch():
-    """Every id the script reads exists, and every setup button is planned."""
-    import re
-
-    html = Path(ui.__file__).with_name("dashboard.html").read_text("utf-8")
-    ids = set(re.findall(r'\bid="([a-z-]+)"', html))
-    read = set(re.findall(r"\$\('([a-z-]+)'\)", html))
-    assert read <= ids | {"use-last"}
-    setups = set(re.findall(r'data-setup="([a-z-]+)"', html))
-    assert setups == {"server-start"}
-    for operation in setups:
-        assert runs.plan({"kind": "setup", "operation": operation})
-    assert "baritone-launch" not in html and "natural-options" not in html
-
-
 @pytest.fixture
 def workspace(tmp_path, monkeypatch):
     # Child-process fakes must not replace git/provenance's subprocess.Popen.
@@ -317,9 +302,7 @@ def test_http_rejects_foreign_origins_hosts_and_arbitrary_files(workspace, monke
             return response.status, response.read()
 
         try:
-            # Page assets use the installed package, not the test workspace.
-            status, html = request("GET", "/legacy")
-            assert status == 200
+            assert request("GET", "/legacy")[0] == 404  # the classic page is gone
             status, schema_body = request("GET", "/api/schema")
             assert status == 200
             assert json.loads(schema_body)["schema_version"] == 5
@@ -327,8 +310,7 @@ def test_http_rejects_foreign_origins_hosts_and_arbitrary_files(workspace, monke
                 request("GET", "/api/schema", headers={"Host": "evil.example"})[0]
                 == 403
             )
-            token = html.decode().split("const token='")[1].split("'")[0]
-            assert "__TOKEN__" not in html.decode()
+            token = http.RequestHandlerClass.token
             assert request("POST", "/api/start", "{}", {"X-UI-Token": token})[0] == 403
             headers = {
                 "X-UI-Token": token,
@@ -387,9 +369,7 @@ def test_shutdown_requires_local_token_and_stops_http_server(workspace):
         thread.start()
         connection = HTTPConnection("127.0.0.1", http.server_port, timeout=3)
         try:
-            connection.request("GET", "/legacy")
-            response = connection.getresponse()
-            token = response.read().decode().split("const token='")[1].split("'")[0]
+            token = http.RequestHandlerClass.token
             origin = f"http://127.0.0.1:{http.server_port}"
             for headers in (
                 {"Origin": origin},

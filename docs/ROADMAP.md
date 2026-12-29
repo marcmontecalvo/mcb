@@ -80,7 +80,7 @@ in creative and in survival. The GameTest harness [#112](https://github.com/marc
 
 - more farms than sugar cane and kelp ([#115](https://github.com/marcmontecalvo/mcb/issues/115), its first set is done);
 - a schematic's machines are compared with the drawing, and bots tell what most of them are for and whether they do that
-  ([REDSTONE.md](REDSTONE.md#what-a-machine-is-for), [#111](https://github.com/marcmontecalvo/mcb/issues/111)). What is left: machines for shulker boxes, potions and mobs, and those with minecarts;
+  ([REDSTONE.md](REDSTONE.md#what-a-machine-is-for), [#111](https://github.com/marcmontecalvo/mcb/issues/111)). Shulker boxes, potions, minecarts and mob farms are among them since December 29. What is left: farms with animals or villagers in them, a whole base in one go, and rails that the builders lay with the slope and bend they are drawn with;
 - the model of what powers what, as the others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114).
 
 A **world eater** digs a 1,000 by 1,000 hole down to bedrock ([REDSTONE.md](REDSTONE.md#the-world-eater)). It gets through an ordinary world with a sea in it as well.
@@ -111,7 +111,6 @@ edges after wading became a walk.
 | Bosses: Warden and Elder Guardian (the Wither and the Ender Dragon are done with one bot). Then every fight with two, four and eight bodies ([mob ladder](design/MOB_LADDER_2026-12-18.md)) | |
 | Remaining combat abilities ([design](design/COMBAT_ABILITIES_2026-12-18.md)): the glide boost while chasing | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
 | Enchantments not priced yet: Quick Charge and the other crossbow ones, Punch, Knockback, Infinity, Channeling, Thorns, Respiration, Aqua Affinity | |
-| Night and shelter: the ordered attack check, the raid ladder up to a full wave | [#82](https://github.com/marcmontecalvo/mcb/issues/82) |
 | Arena: a 2v2 with a person on each side, a look at the team skins in game | [#86](https://github.com/marcmontecalvo/mcb/issues/86) |
 
 Later: a kite for a lone spear against a group, and the bow after a spear charge.
@@ -130,7 +129,6 @@ facts about the world that every bot can read.
 
 | Next | Issue |
 |---|---|
-| The live panel for the lab and play servers, terrain on the map, "Use my position" on the build form; then `/legacy` can go | [#83](https://github.com/marcmontecalvo/mcb/issues/83) |
 | Durable run comparison | [#84](https://github.com/marcmontecalvo/mcb/issues/84), deferred |
 | The rest of the docs clean-up | [#97](https://github.com/marcmontecalvo/mcb/issues/97) |
 

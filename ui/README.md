@@ -12,8 +12,7 @@ uv run --locked python -m mclab.dashboard
 ```
 
 The dashboard serves `ui/dist` at `/`, injects its local UI token, and serves the
-bundled `/assets` files. `/legacy` keeps the existing dashboard available. Without
-a frontend build, `/` explains the build step and `/legacy` remains available.
+bundled `/assets` files. Without a frontend build, `/` explains the build step.
 The dashboard's loopback,
 Host, Origin and token rules apply to the new app as well.
 

@@ -1478,6 +1478,14 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   nothing in the same run.
 - **Not run live.** These are simulator and unit tests; no live mansion build has been made with it.
 
+## The live map, and the end of /legacy (December 29, B6, #83)
+
+- **The live map.** Live activity shows the ground from above with every player on it, for the lab, play and arena server (it was dots on an empty square, for the arena server only). The mod's `GET /surface` paints the loaded chunks in the game's map colours (`SurfaceMap`, `LiveSurface`); `mclab.dashboard_live` serves `/api/live` and `/api/surface`. See LAB_UI.md "The live map".
+- **Use my position** on every position field: the start of a gather or build run, an arena's corner, a combat spot.
+- **`/legacy` is gone.** What only it could do is on the History page: two to four runs side by side, and a house build against an earlier run (`ui/src/compare.ts`).
+- **Found on the way.** The header gave the default lab's address when the dashboard ran on another instance. On a phone the eight team buttons under Who's here ran off the screen, and three browser tests still expected two teams of two (since `c6e5a944`).
+- **Verified.** `SurfaceMapTest`, `tests/test_dashboard_live.py`, `ui/src/live.test.ts`, `ui/src/compare.test.ts`, all browser tests on both screen sizes. Live on an instance of its own: the placement mission followed on the map, a natural world (256 x 256 blocks in 13 ms) and the Nether.
+
 ## Lab dashboard parity with /legacy (B6)
 
 - **Stop an inspection hold.** A run started with `--inspect` or `--stage` holds the world until `<run folder>/STOP` exists. The live view shows "Stop and release the world" while the run's stage is `staged` or `inspection`; it posts `/api/release`, which accepts only a folder directly under `results/companion` whose progress is in a hold stage, and writes `STOP`.
@@ -2193,6 +2201,39 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   | 3 | 527 | 1,045 / 5,437 / 4,010 | `20261229T193058238976Z` |
   | 3, before the cave fix | 512 | 1,033 / 4,596 / 4,590 | `20261229T182715064941Z` |
 
+## Bots judge boxes, potions, minecarts and mob farms (December 29, #111)
+
+- **What bots can judge now, too.** Machines that empty shulker boxes and machines that fill them, brewers, minecart lines, and farms that kill mobs. Each is told from its blocks alone and tried for its real job:
+  a box has to come back empty or full, water has to become potions, what goes into a cart has to come out at the other end, and what mobs drop has to come into the chest
+  ([REDSTONE.md](REDSTONE.md#what-a-machine-is-for)).
+- **Our own test machines.** Five small ones of our own design, drawn by `scripts/draw-machines.py`. All five worked in the first GameTest they were put into, and are told right turned and mirrored.
+- **Broken ones.** Ten GameTests take a part out of one of them; each is found out, with what is wrong: "but 2 shulker box with 1 of its 27 slots filled", "but 3 potion of water".
+- **The giant base.** Its two box packers and two box unpackers work. Its two long tracks do not, as drawn: a powered rail lies across one, and on the other the cart stands on a flat rail where it needs a slope. With
+  those two rails put right both carts run and feed the furnaces. The GameTests `baseCarts` and `baseCartsOnWholeTracks` hold both.
+- **Fixed on the way.** A cart that a detector rail is pasted under is noticed only after the rail looks again, as in a saved world. A switch that is gone makes a machine broken, where it was "could not be used" before.
+- **Live, creative** (instance `judge`, 26.4.1). Two bots built each of our five machines and one bot found that it works: box emptier `20261229T185727807857Z`, box filler `20261229T201452410824Z`, brewer
+  `20261229T185956879139Z`, minecart line `20261229T190113293648Z`, mob grinder `20261229T185850117796Z` (six zombies, six rotten flesh). All five broken copies were called broken (`20261229T190211892093Z`, `20261229T190951277171Z` and the runs between).
+- **Live, survival.** With `--carry` a walking bot found the minecart line (`20261229T201410036522Z`), the box emptier (`20261229T201858714482Z`) and the brewer (`20261229T202308435290Z`) to work.
+- **Live, the giant base.** Four bots built its packing room, 14,490 of 14,495 blocks; water from the cut edge washes the other five away. One bot tried it (`20261229T195249144717Z`): both box packers and the smelter work, and no cart leaves on the
+  two long tracks, as in the GameTests. Its fuel machine lies outside of the cut, and five of its lamp switches could not be reached.
+- **Faults found by trying.** A bot looked into a full hopper again and again without end; it now stops after four tries and says so. Survival bots did not know a bottle of water or a filled box among what they carry. A lever that somebody left on was turned
+  off where it should have been on. Our box filler lost one box in a hundred over its wall, and has a higher one now: 480 runs of it and the emptier without a loss.
+- **The base's box elevator** jams in some places: a dropper never hears that its power is gone, and the empty box hangs in it. The GameTest `boxUnloader` holds the verdict against what hangs there.
+- **The base's box packers** lose a box now and then, about one in 40 trials in GameTests: it jumps over the piston that breaks it and lies beside the hopper, as ours did. The verdict then says where it lies.
+- **Left.** Farms that need animals or villagers in them, spawners, and a whole base in one go. No trial says how many mobs come to a farm by themselves.
+- **Tests.** `ProofsTest`, `PurposesTest`, `PurposeTrialsTest`, `FlyThenUseTest`, `PurposeTests`; live `scripts/check-circuits.py --prove [--carry]`.
+
+## A full raid is cleared (December 29, #82)
+
+- **Live on hard:** `raid-ladder`, twelve waves of 10 to 100 raiders, won 4 of 4 with four bots and 4 of 4 with five, all in `raid-stocked`,
+  one bot dead in the eight. Three bots reach 10 or 11 waves (6 before). `raid-gauntlet` with three in `raid`: 3 of 3. `vault-raid` with two: 3 of 3.
+  Lesser gear does not do it: four in diamond clear 4 waves. Every run: [TEAM_COORDINATION.md](TEAM_COORDINATION.md#the-full-raid-december-29-2026).
+- **What changed:** sweeping hits at a crowd, evokers before their vexes, totems of undying in the off hand at low health and fetched between
+  waves, golden apples eaten in time. How it goes about it: [COMBAT.md](COMBAT.md). Parity rows 234 to 238.
+- **Tests:** `CrowdLogicTest`, `TotemLogicTest`, `ShieldLogicTest`, `FightLogicTest`, `TargetPickerTest`, `UsePickerTest`, `AttackJobTest`,
+  `SeriesDriverTest`.
+- **Limit:** totems of undying carry the wins; the lowest health was under 0.4 in all eight. Only the vault was played.
+
 ## Several bots and a person on one build (December 29, #78)
 
 - **Orders.** "Build X with Ben", "Cid, take the roof" and `/mcb join <bot|all> [part]` put bots on one build ([COMPANION.md](COMPANION.md#intents)). The part is
@@ -2209,7 +2250,7 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   - A tower planned on the footholds of a walk was put up after those had come down, and all scaffolding fell with it.
 - **Tests.** `CrewAndPersonTest` (a person who helps, misplaces, stands in the way, takes from the chest, and a hole blown in it: one, three and four
   bodies, six seeds each), `MeddledHouseTest` (the large house, four bodies, 40 blocks broken, replaced or added on the way), `HardCellsTest`, `PartsTest`,
-  `OrderDeskTest`, `JobNewsTest`. Parity rows 234 to 237.
+  `OrderDeskTest`, `JobNewsTest`. Parity rows 239 to 242.
 - **Live**, house-large, four bots, 26.4.1:
 
   | | Seconds | Right | Run |

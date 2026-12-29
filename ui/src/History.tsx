@@ -3,6 +3,8 @@ import { useEffect, useState } from "react";
 import { Badge, Button, Card } from "@homenet/ui";
 import { api } from "./api";
 import { buildRow, conversionText, resultRow, type Conversion } from "./forms";
+import { type Build, buildChange, MAX_RUNS, type Run } from "./compare";
+import { CompareBuild, CompareRuns } from "./ComparePanels";
 import { DesignArena } from "./DesignArena";
 import { Scenarios } from "./Scenarios.jsx";
 
@@ -24,7 +26,10 @@ function Detail({ path }: { path: string }) {
   return (
     <>
       <p>
-        File: <code>{path}</code>
+        File: <code>{path}</code>{" "}
+        <a href={`/api/detail?path=${encodeURIComponent(path)}`} download={path.replaceAll("/", "-")}>
+          Download
+        </a>
       </p>
       <pre className="detail">{JSON.stringify(value, null, 2)}</pre>
     </>
@@ -88,14 +93,17 @@ function ConvertSchematic() {
 export function History() {
   const [view, setView] = useState<"results" | "scenarios">("results");
   const [results, setResults] = useState<Rec[] | null>(null);
-  const [builds, setBuilds] = useState<Rec[] | null>(null);
+  const [builds, setBuilds] = useState<Build[] | null>(null);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [comparing, setComparing] = useState(false);
+  const [openBuild, setOpenBuild] = useState("");
   const [error, setError] = useState("");
   const [filter, setFilter] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [open, setOpen] = useState("");
   const load = () => {
     setError("");
-    Promise.all([api<Rec[]>("/api/results"), api<Rec[]>("/api/builds")]).then(
+    Promise.all([api<Rec[]>("/api/results"), api<Build[]>("/api/builds")]).then(
       ([r, b]) => {
         setResults(r);
         setBuilds(b);
@@ -113,6 +121,12 @@ export function History() {
         .toLowerCase()
         .includes(filter.toLowerCase()),
     );
+  const idOf = (r: Rec) => String(r.id || r.path);
+  const chosen = (results || []).filter((r) => picked.includes(idOf(r)));
+  const pick = (id: string) => {
+    setPicked(picked.includes(id) ? picked.filter((p) => p !== id) : [...picked, id]);
+    setComparing(false);
+  };
   return (
     <div className="history">
       <div className="history-tools">
@@ -134,7 +148,7 @@ export function History() {
       ) : (
         <>
           {error && <p className="field-error">{error}</p>}
-      <Card className="panel" title="Results" description="Every finished run, newest first. Click a row for its full summary.">
+      <Card className="panel" title="Results" description="Every finished run, newest first. Click a row for its full summary, or tick two to four to compare them.">
         <div className="history-tools">
           <input
             aria-label="Filter results"
@@ -148,6 +162,13 @@ export function History() {
           <Button variant="secondary" onClick={load}>
             Refresh
           </Button>
+          <Button
+            variant="secondary"
+            disabled={chosen.length < 2}
+            onClick={() => setComparing(true)}
+          >
+            Compare{chosen.length ? ` (${chosen.length})` : ""}
+          </Button>
         </div>
         {results === null ? (
           <p>Loading…</p>
@@ -158,6 +179,7 @@ export function History() {
             <table>
               <thead>
                 <tr>
+                  <th aria-label="Compare" />
                   <th>When</th>
                   <th>What</th>
                   <th>Who</th>
@@ -167,7 +189,7 @@ export function History() {
               </thead>
               <tbody>
                 {rows.slice(0, shown).map((r) => {
-                  const id = String(r.raw.id || r.path);
+                  const id = idOf(r.raw);
                   return [
                     <tr
                       key={id}
@@ -175,9 +197,22 @@ export function History() {
                       tabIndex={0}
                       onClick={() => setOpen(open === id ? "" : id)}
                       onKeyDown={(e) => {
-                        if (e.key === "Enter") setOpen(open === id ? "" : id);
+                        if (e.key === "Enter" && e.target === e.currentTarget)
+                          setOpen(open === id ? "" : id);
                       }}
                     >
+                      <td onClick={(e) => e.stopPropagation()}>
+                        <input
+                          type="checkbox"
+                          aria-label={`Compare ${r.what} of ${when(r.when)}`}
+                          checked={picked.includes(id)}
+                          disabled={
+                            !r.raw.comparison ||
+                            (!picked.includes(id) && picked.length >= MAX_RUNS)
+                          }
+                          onChange={() => pick(id)}
+                        />
+                      </td>
                       <td>{when(r.when)}</td>
                       <td>{r.what || "—"}</td>
                       <td>{String(r.raw.body ?? "")}</td>
@@ -191,7 +226,7 @@ export function History() {
                     </tr>,
                     open === id && (
                       <tr key={id + ":detail"} className="detail-row">
-                        <td colSpan={5}>
+                        <td colSpan={6}>
                           <Detail path={r.path} />
                         </td>
                       </tr>
@@ -208,7 +243,17 @@ export function History() {
           </Button>
         )}
       </Card>
-      <Card className="panel" title="House builds" description="Each build run with how long it took and how many blocks went down.">
+      {comparing && chosen.length > 1 && (
+        <CompareRuns
+          runs={chosen as Run[]}
+          heads={chosen.map((r) => ({
+            title: String(r.body || resultRow(r).what),
+            note: when(resultRow(r).when),
+          }))}
+          close={() => setComparing(false)}
+        />
+      )}
+      <Card className="panel" title="House builds" description="Each build run against the run before it of the same house; red got worse by 10% or more. Click a row to compare them.">
         {builds === null ? (
           <p>Loading…</p>
         ) : builds.length === 0 ? (
@@ -224,21 +269,40 @@ export function History() {
                   <th>Result</th>
                   <th>Time</th>
                   <th>Blocks placed</th>
+                  <th>Against the run before</th>
                 </tr>
               </thead>
               <tbody>
                 {builds.slice(0, PAGE).map((b) => {
-                  const r = buildRow(b);
-                  return (
-                    <tr key={r.run}>
+                  const r = buildRow(b as unknown as Rec);
+                  const change = buildChange(b, builds);
+                  const toggle = () => setOpenBuild(openBuild === b.run ? "" : b.run);
+                  return [
+                    <tr
+                      key={r.run}
+                      className={"clickable" + (openBuild === b.run ? " open" : "")}
+                      tabIndex={0}
+                      onClick={toggle}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") toggle();
+                      }}
+                    >
                       <td>{when(r.when)}</td>
                       <td>{r.house}</td>
                       <td>{String(b.seed ?? "—")}</td>
                       <td>{r.result}</td>
                       <td>{r.time || "—"}</td>
                       <td>{r.placed || "—"}</td>
-                    </tr>
-                  );
+                      <td className={change.tone || undefined}>{change.text}</td>
+                    </tr>,
+                    openBuild === b.run && (
+                      <tr key={r.run + ":compare"} className="detail-row">
+                        <td colSpan={7}>
+                          <CompareBuild build={b} builds={builds} />
+                        </td>
+                      </tr>
+                    ),
+                  ];
                 })}
               </tbody>
             </table>
