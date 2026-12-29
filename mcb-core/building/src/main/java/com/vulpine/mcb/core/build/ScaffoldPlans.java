@@ -43,7 +43,14 @@ final class ScaffoldPlans {
         /** A stand to clear an overhead site cell that no ground stand reaches; it is kept until that cell is gone. */
         CLEAR,
         /** A stand to pick up what lies out of reach and the build is short of; it is kept until that is gone. */
-        PICK
+        PICK;
+
+        /** A wrong block of the house is worked on from the one stand till the right one is in. */
+        static Kind standFor(Crew crew, BuildTask target) {
+            if (target.kind() != BuildTask.Kind.BREAK) return REACH;
+            if (crew.board.scaffolds().containsKey(target.cell())) return DOWN;
+            return crew.phase() == Phase.SITE ? CLEAR : REACH;
+        }
     }
 
     /** @param filling the target is a container that stands already: the stand is for its items (REACH) */
@@ -66,10 +73,6 @@ final class ScaffoldPlans {
 
         static Plan down(String owner, Cell target, List<Cell> cells) {
             return new Plan(owner, target, cells, Kind.DOWN, ITEM);
-        }
-
-        static Plan clear(String owner, Cell target, List<Cell> cells) {
-            return new Plan(owner, target, cells, Kind.CLEAR, ITEM);
         }
 
         static Plan out(String owner, List<Cell> column) {

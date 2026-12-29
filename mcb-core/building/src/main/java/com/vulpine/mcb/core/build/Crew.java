@@ -311,6 +311,16 @@ final class Crew {
         return out;
     }
 
+    /**
+     * All the site still lacks is that wrong blocks come out from between what already stands of the house (one that is put
+     * right again): the build takes them out through a block beside them ({@link Openings}), which the site does not do.
+     */
+    boolean onlyWalledIn(long tick) {
+        Set<Cell> left = siteBlocked().keySet();
+        return !left.isEmpty() && left.stream().allMatch(c -> board.index(c) >= 0 && board.verdict(c) == Verdict.BREAK
+            && deferrals.stanceless(c, tick) && harvestable(c));
+    }
+
     /** What stands in the site and must not be touched ({@link SitePlan#inTheWay}). */
     SitePlan.InTheWay inTheWay() {
         return SitePlan.inTheWay(site.site(), board.template(), board.world(), guarded(), ownInSite());
@@ -706,6 +716,9 @@ final class Crew {
             && workRestores == restores.version() && workLying.equals(lying) && workAnyEmpty == anyEmpty && workReserve.equals(reserve)) {
             return work;
         }
+        // no work waits for a wrong block that nobody can take out: the trapdoors are opened and the pots filled without it
+        Map<Cell, String> stuck = phase == Phase.SITE ? Map.of() : stuck(tick);
+        deferred.addAll(stuck.keySet());
         // first: it drops the plans that are done, and the pool rests on what is left of them
         List<BuildTask> planned = scaffolding.tasks(this, tick);
         Plan plan = rules.plan(obtainable(stock), deferred, board.scaffolds().keySet());
@@ -767,6 +780,11 @@ final class Crew {
         if (phase != Phase.SITE) {
             Map<Cell, String> before = toolless;
             pool = withTools(pool, tick);
+            if (!stuck.isEmpty()) {
+                Map<Cell, String> all = new LinkedHashMap<>(stuck);
+                all.putAll(toolless);
+                toolless = all;
+            }
             if (abandoned && toolless.isEmpty()) toolless = before; // its pool has the towers alone: why it ends is still to be told
         }
         Set<Cell> poolCells = new HashSet<>();
@@ -886,14 +904,19 @@ final class Crew {
     }
 
     /**
-     * A block stands where the template wants another or none, and is only set aside: the plan leaves out what is set aside,
-     * so it calls such a house finished. What is left of the scaffolding is told of by itself.
+     * A block stands where the template wants another or none, and is only set aside or not to be taken out: the plan leaves
+     * those out, so it calls such a house finished. What is left of the scaffolding is told of by itself.
      */
     boolean wrongLeft(long tick) {
         for (Cell c : deferrals.active(tick)) {
             if (board.verdict(c) == Verdict.BREAK && !board.scaffolds().containsKey(c)) return true;
         }
-        return false;
+        return phase != Phase.SITE && !toolless.isEmpty();
+    }
+
+    /** Somebody at work can break the block in the cell with what they carry. */
+    private boolean harvestable(Cell c) {
+        return members.values().stream().anyMatch(b -> canBreak(b.inventory(), c));
     }
 
     /** The body can break the block in the cell with what it carries (the bare hand where that harvests it). */
@@ -921,26 +944,47 @@ final class Crew {
         return new SiteTasks.Result(pool, audit, need, r.plan(), r.trees(), borrowing, r.collectDrops());
     }
 
+    /** The wrong blocks of the house that nobody has, or gets, the tool for, with the tool. */
+    private Map<Cell, String> stuck(long tick) {
+        if (members.isEmpty() || board.count(Verdict.BREAK) == 0) return Map.of();
+        boolean unopened = unopened();
+        Map<Cell, String> out = new LinkedHashMap<>();
+        for (Cell c : board.cells(Verdict.BREAK)) {
+            if (harvestable(c)) continue;
+            List<String> tools = Tools.harvesting(reach(), board.world().state(c));
+            if (obtainable(tools, unopened, tick) == null) out.put(c, needs(tools));
+        }
+        return out;
+    }
+
+    private static String needs(List<String> tools) {
+        return "needs " + tools.getFirst();
+    }
+
+    private boolean unopened() {
+        return ledger().containers().stream().anyMatch(c -> !c.known());
+    }
+
     private Pool withTools(Pool pool, long tick) {
         wantedTool = null;
         toolless = Map.of();
         if (members.isEmpty()) return pool;
-        boolean unopened = ledger().containers().stream().anyMatch(c -> !c.known());
+        boolean unopened = unopened();
         List<BuildTask> kept = new ArrayList<>();
         Map<Cell, String> none = new LinkedHashMap<>();
         for (BuildTask t : pool.tasks()) {
-            List<String> tools = t.kind() == BuildTask.Kind.BREAK ? Tools.harvesting(reach(), board.world().state(t.cell())) : List.of();
-            if (tools.isEmpty() || members.values().stream().anyMatch(b -> Tools.carries(b.inventory(), tools))) {
+            if (t.kind() != BuildTask.Kind.BREAK || harvestable(t.cell())) {
                 kept.add(t);
                 continue;
             }
+            List<String> tools = Tools.harvesting(reach(), board.world().state(t.cell()));
             String get = obtainable(tools, unopened, tick);
             if (get != null) {
                 kept.add(t);
                 if (wantedTool == null) wantedTool = get;
                 continue;
             }
-            none.put(t.cell(), "needs " + tools.getFirst());
+            none.put(t.cell(), needs(tools));
         }
         toolless = none;
         return none.isEmpty() ? pool : new Pool(pool.version(), kept, pool.needs(), pool.needScaffoldItem());
@@ -1065,9 +1109,9 @@ final class Crew {
         if (source == null) return new ArrayList<>();
         List<BuildTask> out = new ArrayList<>();
         for (BuildTask t : source.tasks(whole(), board, c -> false, false, this::towered).tasks()) {
-            // a scaffold to put up is no reason for one
-            boolean placing = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.USE || t.kind() == BuildTask.Kind.FILL;
-            if ((placing || board.scaffolds().containsKey(t.cell())) && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)) out.add(t);
+            // a scaffold to put up is no reason for one; somebody else's block in the drawing's way is, up a wall or walled in
+            if (t.kind() != BuildTask.Kind.SCAFFOLD && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)
+                && (t.kind() != BuildTask.Kind.BREAK || harvestable(t.cell()))) out.add(t);
         }
         return out;
     }
@@ -1079,8 +1123,7 @@ final class Crew {
         Set<Cell> keep = ownInSite();
         List<BuildTask> out = new ArrayList<>();
         for (BuildTask t : site.stancelessBreaks(board.world(), keep, candidates, felling::open)) {
-            List<String> tools = Tools.harvesting(reach(), board.world().state(t.cell()));
-            if (tools.isEmpty() || members.values().stream().anyMatch(b -> Tools.carries(b.inventory(), tools))) {
+            if (harvestable(t.cell())) {
                 out.add(t);
             }
         }

@@ -462,7 +462,10 @@ final class Scout {
                 // who stands in the way is asked to step aside
                 clear.spots().stream().min(Comparator.comparingDouble(WorkReach.Spot::walk)).ifPresent(near -> {
                     List<Cell> way = crew.reach().wayOut(feet, Set.of(), c -> c.equals(near.stand()));
-                    if (way != null) crew.want(self, new HashSet<>(way));
+                    // from far off no way is named: the stand itself is what has to be free, of a head on the ladder under it too
+                    Set<Cell> free = new HashSet<>(way != null ? way : List.of(near.stand()));
+                    free.addAll(crew.bodiesOn(self, List.of(near.stand())));
+                    crew.want(self, free);
                 });
             }
             unreached(work, look, tasks, reached);

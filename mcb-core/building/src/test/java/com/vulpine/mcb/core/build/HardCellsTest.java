@@ -274,6 +274,70 @@ class HardCellsTest {
         b.run(3000);
         done(b, w, cells);
     }
+
+    private static final String COBBLE = "minecraft:cobblestone", PICKAXE = "minecraft:iron_pickaxe";
+
+    /** Somebody else's block up a wall is taken out from a tower, as the right one is put in from one. */
+    @Test
+    void aWrongBlockUpAWallIsTakenOutFromATower() {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int y = 65; y <= 76; y++) cells.put(new Cell(0, y, 0), PLANKS);
+        swapped(cells, new Cell(0, 75, 0), Map.of(PLANKS, 2, SCAFFOLDING, 40, PICKAXE, 1));
+    }
+
+    /** One the crew has since built round is reached through a block taken out for it, whether a block or air belongs there. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {PLANKS, "minecraft:air"})
+    void aWrongBlockEnclosedOnEverySideIsTakenOutThroughAnother(String belongs) {
+        Map<Cell, String> cells = cube(PLANKS);
+        Cell core = new Cell(0, 66, 0);
+        cells.put(core, belongs);
+        swapped(cells, core, Map.of(PLANKS, 2, PICKAXE, 1));
+    }
+
+    /** A house that is put right again may have had it from the start: site prep leaves it to the build. */
+    @Test
+    void aWrongBlockEnclosedFromTheStartDoesNotBlockTheSite() {
+        Map<Cell, String> cells = cube(PLANKS);
+        SimWorld w = ScaffoldingTest.ground();
+        cells.forEach(w::set);
+        w.set(new Cell(0, 66, 0), COBBLE);
+        SimBuild b = ScaffoldingTest.build(w, cells, Map.of(PLANKS, 1, PICKAXE, 1), BuildOptions.defaults());
+        b.run(3000);
+        done(b, w, cells);
+    }
+
+    /** Built but for one block at a distance; {@code wrong} turns into cobblestone when the ground is done, and is put right. */
+    private static void swapped(Map<Cell, String> cells, Cell wrong, Map<String, Integer> items) {
+        SimWorld w = ScaffoldingTest.ground();
+        cells.forEach(w::set);
+        cells.put(new Cell(8, 65, 0), PLANKS);
+        SimBuild b = ScaffoldingTest.build(w, cells, items, BuildOptions.defaults());
+        b.run(j -> j.crew().phase() == Phase.STRUCTURE, 1000);
+        w.set(wrong, COBBLE);
+        b.run(6000);
+        done(b, w, cells);
+    }
+
+    /** The only stand for the last block is under a teammate that has nothing to do and nothing to place: it makes room, near or far. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {-2, -60})
+    void aBodyWithNothingToDoLeavesTheOnlyStandToTheOneThatHasTheBlock(int from) {
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = 1; x <= 6; x++) cells.put(new Cell(x, 64 + x, 0), STONE);
+        cells.put(new Cell(6, 77, 0), STONE);
+        SimWorld w = ScaffoldingTest.ground();
+        w.fill(com.vulpine.mcb.core.world.Box.of(new Cell(-90, 64, -90), new Cell(-13, 64, 90)), STONE);
+        cells.forEach(w::set);
+        cells.put(new Cell(6, 76, 0), PLANKS); // in reach from the top step alone
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("b0", new Cell(6, 71, 0), Map.of());
+        b.add("b1", new Cell(from, 65, 0), Map.of(PLANKS, 1));
+        b.start();
+        b.run(2000);
+        done(b, w, cells);
+    }
+
     /** What a body puts up on a walk of its own is the job's too: it comes down again, and is no block of somebody else's. */
     @Test
     void theFootholdsOfAWalkAreScaffoldsOfTheJob() {

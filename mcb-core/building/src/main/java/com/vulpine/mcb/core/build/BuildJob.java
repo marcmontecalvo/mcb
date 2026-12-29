@@ -646,7 +646,7 @@ public final class BuildJob implements Job {
             && !crew.waitingForSiteDrops(tick) && !crew.fallen.waiting(tick) && !crew.towerToCome(tick)
             && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && allLooked(tick) && !closeUp() && !raiseAgain() && !retryWaysOut()) {
             SiteTasks.Audit audit = crew.siteAudit(tick);
-            if (audit.ready() && !anyShutIn()) {
+            if ((audit.ready() || crew.onlyWalledIn(tick) && !BuildOptions.UNTIL_SITE.equals(crew.options.until())) && !anyShutIn()) {
                 if (!crew.siteScaffolds().isEmpty()) leaveLeftovers(tick);
                 siteReady = true;
                 milestones.put("site_ready", tick);
