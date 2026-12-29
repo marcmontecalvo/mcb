@@ -2232,10 +2232,12 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
 - Simulator: `RailsTest`, `RailBedTest`, `CreativeBuildJobTest` and `RailSimTest`: tracks side by side, slopes against a chest and against nothing, wrong rails that stood there before, one and three bodies, and in survival with exactly the rails that are drawn.
 - Live, creative: six bots built the packing room (28 x 15 x 50, 5,048 blocks) in 6.2 minutes. 154 of 155 rails lie as drawn, both slopes under a chest among them. `check-circuits.py --prove` then ran both long tracks: each cart left its stop, ran up to
   18 blocks and was emptied by the hoppers under the track. The build ended as failed for five torches at the edge of the cut, where the water of the next room ran out.
-- Live, survival: three bots built each of the two cart stops (106 and 100 blocks) and the small cart line from chests with exactly the rails that are drawn. Every rail lies as drawn but the one that cannot, and `check-circuits.py --prove` found the line to work.
+- Live, survival: crews of three and two bots built the two cart stops (106 and 100 blocks) and the small cart line from chests with exactly the rails that are drawn. Each rail went in once and lies as drawn, but the one that cannot. `check-circuits.py --prove`
+  found the line to work.
 - Faults of the survival crew found on the way, none of them about rails alone. A temporary block that gives a face to click was forgotten when the crew looked in the tick before the board heard of it, or when its body planned the next one at once, and stood
   until the clean-up (`HardCellsTest`). Glass waited for rails behind it that waited for the rail on that glass, and the build ended as `blocked` (`RailSimTest.theCartStopsOfTheGiantBaseStand`).
 - **Left.** Rails that have to come out again over a hopper fall into it, and the crew is then short of them. The order is there so that none has to.
+  One crew of three did not finish the second stop: a body stood on the rim of a hopper, the walk took it to be inside and called it boxed in (`128,-59,922`, run `20261229T222835519843Z`). That is a fault of walking, not of rails, and not fixed here.
 - The old Python had no rule for this: it turned a rail's shape with the building and laid it like any block.
 
 ## A full raid is cleared (December 29, #82)
