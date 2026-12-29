@@ -218,6 +218,14 @@ final class GatherWorker implements Route {
         settled = false;
     }
 
+    /** Done with its own, it was given help to bring for another: it is at work again, its share as it was. */
+    void helpOut() {
+        chooser.reset();
+        idleUntil = 0;
+        job.pool.working(body().id());
+        settled = false;
+    }
+
     /** The plan for these wants, from what the body holds and what the crew's chests can spare it. */
     GatherPlanner.Plan planFor(Map<String, Integer> wants, Inventory held) {
         return job.planner.plan(wants, held, new GatherPlanner.Options(job.stations(body()), Set.of(), null, 0,
@@ -1074,7 +1082,7 @@ final class GatherWorker implements Route {
         settled = true;
         job.pool.release(body().id());
         job.deposits.unseat(body().id());
-        if (!lost.isEmpty()) job.help.left(body().id());
+        job.pool.endHelp(body().id());
         ops.wait = lost.isEmpty() ? "done" : lost.values().iterator().next();
     }
 

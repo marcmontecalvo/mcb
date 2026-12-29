@@ -148,7 +148,7 @@ final class StepChooser {
 
     /** What others are still bringing of this step, when they bring it for this body. */
     private int helped(GatherStep.Gather mine) {
-        return job.help.helps(ops.body.id()) ? 0 : job.help.outstanding(mine.item());
+        return job.pool.helps(ops.body.id()) ? 0 : job.pool.outstanding(mine.item());
     }
 
     private GatherStation station(Station kind) {

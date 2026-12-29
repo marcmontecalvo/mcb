@@ -278,6 +278,20 @@ class DepositSeatsTest {
         assertTrue(walk(c).stream().noneMatch(claimed("a")::contains), claimed("a") + " and " + walk(c));
     }
 
+    /** Six blocks twenty off are worth less to it than four beside it. */
+    @Test
+    void aBodyThatJoinsGoesByHowFarTheVeinIsToo() {
+        line(14, 19, 0, IRON_ORE);
+        line(-14, -11, 0, IRON_ORE);
+        var a = miner("a", 12.5, 2.5);
+        var b = miner("b", -9.5, 2.5);
+        var c = miner("c", -8.5, -2.5);
+        start(Map.of(RAW, 96), a, b, c);
+        untilTold(a, b, c);
+        assertEquals(Set.of("a"), deposit(at(14, 0)).seats().keySet());
+        assertEquals(Set.of("b", "c"), deposit(at(-14, 0)).seats().keySet());
+    }
+
     @Test
     void aSeatedBodyTakesItsDepositsBlocksBeyondItsView() {
         var vein = line(5, 11, 0, IRON_ORE);

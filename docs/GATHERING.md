@@ -119,6 +119,13 @@ server it is an order to a companion ([COMPANION.md](COMPANION.md)).
 - Helping another body stays the pool's last piece of work, and `share_done` keeps its name.
 - Ore passed on the way is taken by default (below).
 
+## Helping
+
+A body with nothing else to do is given help as its piece (`WorkPool.Kind.HELP`): half of the first thing another has
+still to gather for its crafts, brought by way of a chest. It is the last thing offered: at the start to a body with no
+share, later to one that comes free when no whole craft can be moved to it and at least 8 are still to be gathered. What
+the team wants raw is everybody's already and takes no help. `HelpDesk` keeps what of it lies in which chest.
+
 ## Ore on the way
 
 A body that comes by ore it is not looking for mines it, as a player would (`OreSeen`, `GrabOre`). `grab_ores` is on by

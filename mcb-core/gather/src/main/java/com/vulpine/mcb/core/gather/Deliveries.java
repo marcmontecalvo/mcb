@@ -46,7 +46,7 @@ final class Deliveries {
 
     Map<String, Integer> owed() { return job.wants.shortage(wanted, delivered); }
 
-    private boolean helps() { return job.help.helps(ops.body.id()); }
+    private boolean helps() { return job.pool.helps(ops.body.id()); }
 
     /** Whether what the body gathers belongs in a chest. */
     boolean required() { return job.request.deliver() || helps(); }
@@ -54,7 +54,7 @@ final class Deliveries {
     /** The share not yet delivered. */
     Map<String, Integer> remaining() {
         if (!helps()) return owed();
-        var quota = new LinkedHashMap<>(job.help.quotaOf(ops.body.id()));
+        var quota = new LinkedHashMap<>(job.pool.quotaOf(ops.body.id()));
         quota.values().removeIf(n -> n <= 0);
         return quota;
     }
@@ -187,7 +187,10 @@ final class Deliveries {
         if (why != Delivery.Why.FETCH_HELP) moved.forEach((item, n) -> grabbed.computeIfPresent(item, (i, had) -> had > n ? had - n : null));
         switch (why) {
             case FETCH_HELP -> job.help.fetched(chest, moved);
-            case BRING_HELP -> job.help.delivered(ops.body.id(), chest, moved);
+            case BRING_HELP -> {
+                job.help.delivered(chest, moved);
+                job.pool.helped(ops.body.id(), moved);
+            }
             case DELIVER -> {
                 moved.forEach((item, n) -> delivered.merge(item, n, Integer::sum));
                 job.delivered(moved);
