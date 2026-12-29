@@ -58,6 +58,8 @@ final class ItemsProof extends SwitchProof {
     private static final int FULL = 41;
     /** How often it is looked for, each time after as long a wait. */
     private static final int LOOKS = 4;
+    /** Blocks within which a box comes to lie. */
+    private static final int FAR = 8;
 
     private final Deque<Feed> feeds;
     private final List<Wanted> wanted;
@@ -76,6 +78,7 @@ final class ItemsProof extends SwitchProof {
     private int full;
     private Supplier<String> flaw = () -> "";
     private Scene riders;
+    private Supplier<String> lost = () -> "";
     private List<Cell> track = List.of();
     private String cart = "";
 
@@ -96,6 +99,12 @@ final class ItemsProof extends SwitchProof {
     /** Its levers keep things in it while they are thrown: they are put back before anybody looks what came out. */
     ItemsProof holding() {
         holds = true;
+        return this;
+    }
+
+    /** Where a shulker box lies round {@code at} that missed its hopper is told when not everything came. */
+    ItemsProof losing(Scene scene, Cell at) {
+        lost = () -> scene.drops().near(at, FAR).stream().filter(d -> Boxes.box(d.item())).findFirst().map(d -> "; a shulker box lies at " + d.cell().text()).orElse("");
         return this;
     }
 
@@ -240,7 +249,7 @@ final class ItemsProof extends SwitchProof {
                 watch(patience, () -> false, this::check);
             } else {
                 boolean blind = wanted.stream().anyMatch(w -> w.places.stream().anyMatch(hidden::containsKey));
-                String saw = String.join("; ", missing) + (blind ? "; nobody could look into " + String.join(" and ", hidden.keySet().stream().map(Cell::text).toList()) : "");
+                String saw = String.join("; ", missing) + lost.get() + (blind ? "; nobody could look into " + String.join(" and ", hidden.keySet().stream().map(Cell::text).toList()) : "");
                 clear(gains(), () -> end(blind ? Verdict.UNSURE : Verdict.FAILS, saw));
             }
         });

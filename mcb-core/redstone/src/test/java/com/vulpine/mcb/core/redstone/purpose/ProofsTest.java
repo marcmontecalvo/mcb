@@ -321,6 +321,9 @@ class ProofsTest {
         assertEquals(Map.of(), chests.get(LOW)); // the box was taken out again
         each = () -> turns(TOP, PEBBLE, LOW, Boxes.holding(PEBBLE, 3));
         is(Proof.Verdict.FAILS, "0 of 1 full shulker box came into its chest, but 1 shulker box with 1 of its 27 slots filled", run(packs()));
+        lying.add(new Drop("box", FULL_BOX, 1, 6.5, 66, 5.5));
+        each = () -> { };
+        is(Proof.Verdict.FAILS, "0 of 1 full shulker box came into its chest; a shulker box lies at " + LOW.offset(1, 0, 0).text(), run(packs().losing(scene(), LOW)));
         each = () -> turns(TOP, PEBBLE, LOW, FULL_BOX);
         is(Proof.Verdict.FAILS, "the box is still there", run(packs().unless(() -> "the box is still there")));
     }

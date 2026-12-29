@@ -98,6 +98,15 @@ public final class PurposeTests {
         });
     }
 
+    /**
+     * As expected, but that a box loader may lose its box: which way one jumps when it is broken is chance, and once in some 40 times it misses the water that
+     * takes it away in the giant base. Then it lies there, and the trial has to say so.
+     */
+    private static Predicate<List<Told>> orLoses(String... expected) {
+        List<String> all = List.of(expected).stream().sorted().toList();
+        return told -> told.stream().map(t -> t.purpose.kind() + (t.proof == null ? "" : " " + (t.purpose.kind() == Purpose.Kind.LOADER && t.proof.saw().contains("a shulker box lies at") ? Proof.Verdict.WORKS : t.proof.verdict()))).sorted().toList().equals(all);
+    }
+
     private static void device(GameTestHelper game, String id, String expected) {
         tells(game, id, DeviceTests.drawn(Devices.get(id, Map.of()), ORIGIN, 0), false, yard -> { }, expected);
     }
@@ -331,7 +340,7 @@ public final class PurposeTests {
     /** One of its long tracks has a rail drawn across it, and the other a flat rail where its cart should stand on a slope: no cart leaves. */
     @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
     public void baseCarts(GameTestHelper game) {
-        drawn(game, "base_carts", with(BASE, "item mover FAILS", "item mover FAILS"));
+        tells(game, "base_carts", machine("base_carts"), true, yard -> { }, orLoses(with(BASE, "item mover FAILS", "item mover FAILS")));
     }
 
     /** With those two rails as they are when a player lays them, both carts run. */
@@ -340,7 +349,7 @@ public final class PurposeTests {
         tells(game, "base_carts repaired", machine("base_carts"), true, yard -> {
             yard.put(ORIGIN.offset(17, 4, 6), "minecraft:powered_rail[powered=true,shape=north_south,waterlogged=false]");
             yard.put(ORIGIN.offset(17, 4, 33), "minecraft:detector_rail[powered=false,shape=ascending_north,waterlogged=false]");
-        }, with(BASE, "item mover WORKS", "item mover WORKS"));
+        }, orLoses(with(BASE, "item mover WORKS", "item mover WORKS")));
     }
 
     /** One of our own machines ({@code scripts/draw-machines.py}) with other blocks in some of its cells, which count from the drawing's corner. */

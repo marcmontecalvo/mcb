@@ -361,7 +361,7 @@ public final class Purposes {
             int patience = SLACK + HOP * (SORTED + past.size() + flow.before(List.of(boxes)).size());
             add(Purpose.Kind.UNLOADER, what, because, false, scene -> new ItemsProof(scene.world(), levers(), List.of(new Feed(boxes, false, Map.of(Boxes.holding(item, SORTED), 1), false)), wanted, List.of(), patience,
                 "it took " + SORTED + " " + Proof.said(item) + " out of a box and " + (put.isEmpty() ? "broke the box" : "put the empty box away"))
-                .unless(() -> put.isEmpty() && String.valueOf(scene.world().state(at)).contains("shulker_box") ? "the empty box is not broken" : ""));
+                .unless(() -> put.isEmpty() && String.valueOf(scene.world().state(at)).contains("shulker_box") ? "the empty box is not broken" : "").losing(scene, at));
         }
 
         private void loader(Cell at, List<Cell> fills, Cell boxes, List<Cell> put, int past) {
@@ -378,7 +378,7 @@ public final class Purposes {
             }
             int patience = SLACK + HOP * (BoxSlots.SINGLE + flow.before(fills).size() + past);
             add(Purpose.Kind.LOADER, what, because, false, scene -> new ItemsProof(scene.world(), levers(), feeds, List.of(new Wanted("full shulker box", Boxes::full, 1, put, "the chest for them")), List.of(), patience,
-                "it filled all " + BoxSlots.SINGLE + " slots of a box and put it away"));
+                "it filled all " + BoxSlots.SINGLE + " slots of a box and put it away").losing(scene, at));
         }
 
         // ---- potions

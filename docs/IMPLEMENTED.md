@@ -2211,5 +2211,6 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
 - **Faults found by trying.** A bot looked into a full hopper again and again without end; it now stops after four tries and says so. Survival bots did not know a bottle of water or a filled box among what they carry. A lever that somebody left on was turned
   off where it should have been on. Our box filler lost one box in a hundred over its wall, and has a higher one now: 480 runs of it and the emptier without a loss.
 - **The base's box elevator** jams in some places: a dropper never hears that its power is gone, and the empty box hangs in it. The GameTest `boxUnloader` holds the verdict against what hangs there.
+- **The base's box packers** lose a box now and then, about one in 40 trials in GameTests: it jumps over the piston that breaks it and lies beside the hopper, as ours did. The verdict then says where it lies.
 - **Left.** Farms that need animals or villagers in them, spawners, and a whole base in one go. No trial says how many mobs come to a farm by themselves.
 - **Tests.** `ProofsTest`, `PurposesTest`, `PurposeTrialsTest`, `FlyThenUseTest`, `PurposeTests`; live `scripts/check-circuits.py --prove [--carry]`.
