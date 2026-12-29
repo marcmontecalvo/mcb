@@ -128,4 +128,47 @@ class RouteGeometryTest {
         assertEquals(true, deepFloor(3).safe(deepPose(), target, -60, .6, true, 3));
         assertEquals(false, deepFloor(2).safe(deepPose(), target, -60, .6, true, 3));
     }
+
+    private static Map<String, Object> block(String id, List<List<Double>> boxes, String fluid) {
+        return Map.of("block", id, "fluid", fluid, "collision_boxes", boxes);
+    }
+
+    private static boolean stands(Map<String, Object> floor) {
+        var world = new TestWorld(-3, 3, 60, 70, -3, 3);
+        return new RouteGeometry((x, y, z) -> x == 0 && y == 63 && z == 0 ? floor : world.cell(x, y, z)).standable(new RouteMotor.Point(0, 64, 0));
+    }
+
+    /** What a build or a walk may stand on: a top level with the cell's, a stair's upper half too, and no fence. */
+    @Test
+    void aStairCarriesABodyAndAFenceDoesNot() {
+        String dry = "minecraft:empty";
+        assertEquals(true, stands(block("minecraft:stone", List.of(List.of(0., 0., 0., 1., 1., 1.)), dry)));
+        assertEquals(true, stands(block("minecraft:oak_stairs", List.of(List.of(0., 0., 0., 1., .5, 1.), List.of(.5, .5, 0., 1., 1., 1.)), dry)));
+        assertEquals(false, stands(block("minecraft:oak_fence", List.of(List.of(.375, 0., .375, .625, 1.5, .625)), dry)));
+        assertEquals(false, stands(block("minecraft:air", List.of(), dry)));
+    }
+
+    /** A body off its cell's centre is stopped by the thin block beside it that it would clear from the centre, and by a cell nobody knows. */
+    @Test
+    void anOffCentreBodyMeetsWhatIsBesideIt() {
+        var world = new TestWorld(-3, 3, 60, 70, -3, 3).fill("minecraft:stone", -3, 3, 60, 63, -3, 3);
+        var pane = block("minecraft:glass_pane", List.of(List.of(0., 0., .4375, .5625, 1., .5625)), "minecraft:empty");
+        var beside = new RouteGeometry((x, y, z) -> x == 1 && y == 64 && z == 0 ? pane : world.cell(x, y, z));
+        assertEquals(true, beside.clear(.5, .5, 64, 65.8));
+        assertEquals(false, beside.clear(.8, .5, 64, 65.8));
+        var edge = new RouteGeometry(world);
+        assertEquals(true, edge.clear(3.5, .5, 64, 65.8));
+        assertEquals(false, edge.clear(3.8, .5, 64, 65.8), "unknown is not open");
+    }
+
+    @Test
+    void onlyDryCellsAreEmptyAndOnlyDryWholeBoxesAreFullCubes() {
+        var whole = List.of(List.of(0., 0., 0., 1., 1., 1.));
+        assertEquals(true, RoutePlanner.empty(block("minecraft:air", List.of(), "minecraft:empty")));
+        assertEquals(false, RoutePlanner.empty(block("minecraft:water", List.of(), "minecraft:water")));
+        assertEquals(false, RoutePlanner.empty(null));
+        assertEquals(true, RoutePlanner.fullDry(block("minecraft:stone", whole, "minecraft:empty")));
+        assertEquals(false, RoutePlanner.fullDry(block("minecraft:stone_slab", List.of(List.of(0., 0., 0., 1., .5, 1.)), "minecraft:empty")));
+        assertEquals(false, RoutePlanner.fullDry(block("minecraft:oak_leaves", whole, "minecraft:water")));
+    }
 }

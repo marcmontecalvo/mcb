@@ -13,6 +13,13 @@ public final class BodyRuntimeTest {
         check(!BodyRuntime.staleQueued(5999, 5999 + BodyRuntime.STALE_QUEUED_TICKS), "fresh up to the limit");
         check(BodyRuntime.staleQueued(5999, 6000 + BodyRuntime.STALE_QUEUED_TICKS), "older than the limit is stale");
         check(BodyRuntime.STALE_QUEUED_TICKS == 40, "two seconds of game time at 20 TPS");
+        check(BodyRuntime.exactInt(new com.google.gson.JsonPrimitive(4), "n") == 4 && BodyRuntime.exactInt(new com.google.gson.JsonPrimitive(4.0), "n") == 4, "whole numbers");
+        for (var bad : new com.google.gson.JsonPrimitive[] {new com.google.gson.JsonPrimitive(1.5), new com.google.gson.JsonPrimitive(true),
+                new com.google.gson.JsonPrimitive("4"), new com.google.gson.JsonPrimitive(3e9)}) {
+            String why = "";
+            try { BodyRuntime.exactInt(bad, "n"); } catch (IllegalArgumentException e) { why = e.getMessage(); }
+            check(why.equals("n"), "no whole number: " + bad);
+        }
         // The watchdog judges after the inbox drain: a heartbeat queued during the long tick is contact.
         long ms = 1_000_000L;
         check(!BodyRuntime.watchdogDue(2_100 * ms, 2_250 * ms), "a heartbeat queued in a long tick keeps the route");

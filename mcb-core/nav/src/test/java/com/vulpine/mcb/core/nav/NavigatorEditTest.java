@@ -422,4 +422,19 @@ class NavigatorEditTest {
         }
         assertTrue(dropped, "the let-go was handed to the route motor");
     }
+
+    /** Straight up on solid ground the first block goes down at once: nothing is walked or planned again first. */
+    @Test
+    void aSolidPillarTowerStartsAtOnce() {
+        NavRig rig = NavRig.walking().floor(0, 0, 0, 0, 64);
+        rig.body.inventory(new com.vulpine.mcb.core.body.Inventory(java.util.Map.of("minecraft:cobblestone", 8), 20));
+        GoToAction walk = rig.goTo(NavRig.standOn(0, 68, 0));
+        rig.tick();
+        assertEquals(1, rig.motor.steps.size());
+        assertEquals("pillar", rig.motor.steps.get(0).kind());
+        rig.run(walk, 900);
+        assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+        assertEquals(1, rig.count("plan_accepted"));
+        assertEquals(4, rig.motor.steps.size());
+    }
 }

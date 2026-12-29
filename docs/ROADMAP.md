@@ -103,7 +103,7 @@ near it by itself when the chest fills up, and finishes the delivery when someth
 | Next | Issue |
 |---|---|
 | Riptide as a way to travel, elytra travel, then chains; needs the movement measurements in [MOVEMENT_MEASUREMENTS.md](MOVEMENT_MEASUREMENTS.md) | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
-| Older planner, walk and report items, ported when touched | [#90](https://github.com/marcmontecalvo/mcb/issues/90) |
+| Older gather planner and report items, ported when touched | [#90](https://github.com/marcmontecalvo/mcb/issues/90) |
 
 One copy of the step motor: the mod's `StepMotor` uses Minecraft types, and `sim.motor` repeats its
 rules in plain Java. Move it into `route` on pure types behind a port (`MotorScene`: block facts, line

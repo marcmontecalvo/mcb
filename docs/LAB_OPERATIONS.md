@@ -120,7 +120,7 @@ The dashboard follows one arena server for its live arena panel: set `MCLAB_AREN
 | Full data prune | `uv run --locked python -m mclab.prune [--apply]` | minutes (ledger VACUUM) |
 
 Battery checks (`--list` prints each command): wading, wading-trapped, vine-escape, scaffold,
-scaffold-challenges, hill-default, hill-restricted, roof, hill-water, hill-ladder, animals,
+scaffold-challenges, hill-default, hill-restricted, roof, hill-water, hill-ladder, leaps, animals,
 natural-ops, site-fill (`run-build.py --until site`), iron-xray, iron-mine, iron-raw,
 small-house and the gather-job-* cases.
 
@@ -148,7 +148,7 @@ everything.
 Path map (touched path → Q2 fast subset):
 
 - `mcb-body/**`, `mcb-core/**`, `companion_body.py`, `companion_session.py`,
-  `jobs_client.py`, `bridge.py` → hill-default, hill-water, hill-ladder, wading,
+  `jobs_client.py`, `bridge.py` → hill-default, hill-water, hill-ladder, leaps, wading,
   wading-trapped, scaffold
 - `gather_*` → natural-ops, animals
 - `build_*.py`, `multi_build*.py`, `scripts/run-build.py`, `mcb-core/building/**`,

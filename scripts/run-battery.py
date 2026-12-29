@@ -74,6 +74,19 @@ CHECKS: dict[str, tuple[list[str], int]] = {
         ],
         600,
     ),
+    # off the ground: a long gap, a wind charge, a landing on water; and past a creeper
+    "leaps": (
+        [
+            "scripts/check-goto.py",
+            "--only",
+            "gap_3",
+            "wind_cliff",
+            "water_landing",
+            "creeper",
+            "creeper_corridor",
+        ],
+        600,
+    ),
     # drops by health (roof_hurt_wait leaves the body hurt: it runs last)
     "roof": (
         ["scripts/check-goto.py", "--only", "roof_descent", "roof_hurt_wait"],

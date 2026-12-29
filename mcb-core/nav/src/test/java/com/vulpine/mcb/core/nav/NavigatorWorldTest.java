@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.List;
@@ -129,5 +130,47 @@ class NavigatorWorldTest {
         List<NavRig.Event> first = scenario(), second = scenario();
         assertTrue(first.size() > 5);
         assertEquals(first, second);
+    }
+
+    /** Near enough and the walk stops to back away from a creeper: the way round it is the shorter one. */
+    @Test
+    void aCreeperOnTheLineIsWalkedRoundAndAZombieIsNot() {
+        for (String type : new String[] {"minecraft:creeper", "minecraft:zombie"}) {
+            NavRig rig = NavRig.walking().floor(0, 24, -8, 8, 64);
+            rig.entities.add(new Entity("m", type, 8.5, 64, 0.5, .6, 1.8, null, false, false));
+            GoToAction walk = rig.goTo(NavRig.standOn(24, 64, 0));
+            rig.tick();
+            RouteOrder first = rig.motor.routes.get(0);
+            double nearest = first.points().stream().mapToDouble(p -> Math.hypot(p.x() - 8, p.z())).min().orElseThrow();
+            if (type.endsWith("creeper")) assertTrue(nearest >= 4, "keeps out of its reach: " + nearest);
+            else assertEquals(0, nearest, "a zombie is fought where it is met");
+            assertEquals(Action.Status.RUNNING, walk.status());
+        }
+    }
+
+    /** In a corridor there is no way round: the creeper's ground is dear, not closed. */
+    @Test
+    void aCreeperInACorridorIsStillWalkedUpTo() {
+        NavRig rig = NavRig.walking().floor(0, 24, 0, 0, 64);
+        rig.entities.add(new Entity("m", "minecraft:creeper", 12.5, 64, 0.5, .6, 1.8, null, false, false));
+        rig.goTo(NavRig.standOn(24, 64, 0));
+        rig.tick();
+        assertEquals(1, rig.motor.routes.size());
+    }
+
+    /** A corridor past a creeper shut in behind its wall: live, a walk backed away from one and came on again for a minute. */
+    @Test
+    void aCreeperBehindAWallIsWalkedPast() {
+        for (boolean shut : new boolean[] {true, false}) {
+            NavRig rig = NavRig.reaching().floor(0, 24, -1, 3, 64);
+            rig.world.fill(new Box(new Cell(0, 64, -1), new Cell(24, 66, -1)), "minecraft:bedrock");
+            rig.world.fill(new Box(new Cell(0, 64, 1), new Cell(24, 66, 1)), "minecraft:bedrock");
+            if (!shut) rig.world.fill(new Box(new Cell(7, 64, 1), new Cell(9, 66, 1)), "minecraft:air");
+            rig.entities.add(new Entity("m", "minecraft:creeper", 8.5, 64, 2.5, .6, 1.7, null, false, false));
+            GoToAction walk = rig.goTo(NavRig.standOn(24, 64, 0));
+            for (int i = 0; i < 300 && walk.status() == Action.Status.RUNNING; i++) rig.tick();
+            if (shut) assertEquals(Action.Status.DONE, walk.status(), walk.detail());
+            assertEquals(shut, rig.count("reflex_retreat") == 0);
+        }
     }
 }

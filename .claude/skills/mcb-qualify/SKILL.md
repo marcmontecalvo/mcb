@@ -20,7 +20,7 @@ bodies after 32 qualification spawns.
 ## Path map: touched paths → Q2 fast subset
 
 - `mcb-body/**`, `mcb-core/**`, `companion_body.py`, `companion_session.py`, `jobs_client.py`, `bridge.py`
-  → `hill-default hill-water hill-ladder wading wading-trapped scaffold` (the hill-* checks run `scripts/check-goto.py --only hill_walk hill_cut hill_place`,
+  → `hill-default hill-water hill-ladder leaps wading wading-trapped scaffold` (the hill-* checks run `scripts/check-goto.py --only hill_walk hill_cut hill_place`,
   `hill_water`, `hill_ladder` (which also runs `hill_ladder_down`): one Java `goto` each)
 - `gather_*` → `natural-ops animals` (iron-* are Q3)
 - `mcb-core/gather/**`, `job_driver.py` → `gather-job-stone_pickaxe gather-job-deliver_chest gather-job-full_inventory gather-job-drop_op`

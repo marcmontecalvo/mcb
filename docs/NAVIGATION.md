@@ -42,9 +42,11 @@ Limits that apply to every walk:
 
 A walk that does not arrive ends with one reason: `unreachable`, `no_spot`, `no_progress`, `stuck`, `body_in_way`, `cells_taken`, `deadline`, `cancelled` or `refused`.
 
+A placed block counts once the world shows it, not once the item has left the bag (`EditCheck`): the world is what the next step stands on.
+
 ## Terrain
 
-The planner reads the live world through `NavTerrain` and `WorldView`. An unloaded cell reads as unknown. No terrain snapshot is uploaded for planning.
+The planner reads the live world through `NavTerrain` and `WorldView`. An unloaded cell reads as unknown, also one the body has seen before: a walk back plans to the loaded edge and on from there as more loads, so nothing is remembered. No terrain snapshot is uploaded for planning.
 
 A body never stands in or on lava, fire, soul fire, cactus, berry bushes, magma, campfires, bubble columns or wither roses. Powder snow is walkable only in leather boots.
 
@@ -95,7 +97,7 @@ Three route edges leave the ground on purpose. `Leap` (route unit) says what the
 
 ## Danger from mobs
 
-Mobs do not affect route choice today. `RoutePlanner` has terms for nearby hazards and mob avoidance, but walks pass neutral values for them. A body handles a hostile through the retreat reflex and through combat. A mob the walk's own fight finds no way to hit (behind bars, say) is left be for 5 seconds, or until the body is hurt, and the walk goes on. Darkness is not priced either.
+A walk goes round the mobs its reflex would back away from (creepers, wardens, ravagers, guardians): each step within that distance of one costs 20 ticks, as seen when the walk is planned. The others cost nothing, for the body fights them where it meets them. What comes nearer on the way is met by the retreat reflex and by combat, when the body can see it: a mob behind a wall is walked past. A mob the walk's own fight finds no way to hit (behind bars, say) is left be for 5 seconds, or until the body is hurt, and the walk goes on. Darkness is not priced either.
 
 ## Not built yet
 
