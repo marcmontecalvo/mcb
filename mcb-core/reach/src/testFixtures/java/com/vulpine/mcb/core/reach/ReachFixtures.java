@@ -26,4 +26,9 @@ public final class ReachFixtures {
     public static ReachWorld world(WorldView view) {
         return new ReachWorld(view, ShapeTable.vanilla(), blocks());
     }
+
+    /** The same with its reads counted. */
+    public static ReachWorld world(WorldView view, Effort effort) {
+        return new ReachWorld(view, ShapeTable.vanilla(), blocks(), effort);
+    }
 }

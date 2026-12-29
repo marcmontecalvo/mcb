@@ -22,8 +22,20 @@ public final class MeteredReach implements WorkReach {
     private long ways;
     private long wayNanos;
 
+    private int burden;
+
+    /** From now on every spot search reads this many cells more: however hard a question is, a crew must live with it. */
+    public void burden(int cells) {
+        burden = cells;
+    }
+
     public MeteredReach(WorldView world) {
         real = new ReachWork(world, ShapeTable.vanilla(), BlockTable.vanilla());
+    }
+
+    @Override
+    public com.vulpine.mcb.core.reach.Effort effort() {
+        return real.effort();
     }
 
     @Override
@@ -45,6 +57,8 @@ public final class MeteredReach implements WorkReach {
     public Spots spots(Cell from, Collection<BuildTask> tasks, Set<Cell> taken) {
         long t0 = System.nanoTime();
         floods++;
+        var extra = real.world();
+        for (int i = 0; i < burden; i++) extra.state(from);
         try {
             return real.spots(from, tasks, taken);
         } finally {
