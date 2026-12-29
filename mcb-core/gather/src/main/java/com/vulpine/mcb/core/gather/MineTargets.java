@@ -86,6 +86,25 @@ final class MineTargets {
      * is broken.
      */
     List<Cell> claims() { return claims; }
+    /**
+     * Whether there is anything here to take, as far as the body sees: the look is widened until there is or all of it
+     * was looked at.
+     */
+    boolean inView(long tick) {
+        while (nearest(tick) == Double.POSITIVE_INFINITY) {
+            if (!truncated) return false;
+            limit = (int) Math.min(Integer.MAX_VALUE, (long) limit * 4);
+            centre = null;
+        }
+        return true;
+    }
+
+    /** A crop is worth breaking only when it is ripe; anything else always is. */
+    private boolean ripe(String block, String state) {
+        var source = job.pack.sources().get(block);
+        return source == null || source.ripe(state);
+    }
+
     /** The kind of block that stands there. */
     String block(Cell cell) { return BlockState.name(job.context.world().state(cell)); }
     boolean anyRejected() { return !rejected.isEmpty(); }
@@ -283,7 +302,7 @@ final class MineTargets {
      */
     private boolean takable(Cell cell, long tick) {
         String state = job.context.world().state(cell);
-        return state != null && kinds.contains(BlockState.name(state)) && (!local || Candidates.near(cell, job.home()))
+        return state != null && kinds.contains(BlockState.name(state)) && ripe(BlockState.name(state), state) && (!local || Candidates.near(cell, job.home()))
             && Candidates.floored(job.context.world(), cell, ops.body.pose().cell()) && free(cell, tick);
     }
 
@@ -407,7 +426,7 @@ final class MineTargets {
         if (local && !Candidates.near(cell, job.home())) return false;
         if (underground ? !local && !Candidates.seenNear(cell, here, here.y(), radius) : cell.y() < here.y() - 12) return false;
         String current = job.context.world().state(cell);
-        return current != null && BlockState.name(current).equals(kind)
+        return current != null && BlockState.name(current).equals(kind) && ripe(kind, current)
             && Candidates.sealed(job.context.world(), cell, !underground)
             && Candidates.floored(job.context.world(), cell, here);
     }

@@ -140,6 +140,33 @@ class GatherFactsTest {
         assertTrue(thrown.getMessage().contains("a:ore"), thrown.getMessage());
     }
 
+    @Test
+    void aCropSaysWhenItIsRipeWhatItGivesThenAndWhatIsSown() {
+        var carrots = PACK.sources().get("minecraft:carrots");
+        assertEquals("field", carrots.where());
+        assertTrue(carrots.ripe("minecraft:carrots[age=7]"));
+        assertFalse(carrots.ripe("minecraft:carrots[age=6]"));
+        assertEquals(List.of(new Loot("minecraft:carrot", 2, 5, 1)), carrots.gives());
+        assertEquals("minecraft:carrot", carrots.seed());
+        assertEquals("minecraft:wheat_seeds", PACK.sources().get("minecraft:wheat").seed());
+        assertTrue(PACK.sources().get("minecraft:beetroots").ripe("minecraft:beetroots[age=3]"));
+        var melon = PACK.sources().get("minecraft:melon");
+        assertTrue(melon.ripe("minecraft:melon"));
+        assertNull(melon.seed());
+        assertEquals(List.of(), melon.gives(), "what the drop table says of it holds");
+    }
+
+    /** What a field gives is food, and it is known as such. */
+    @Test
+    void whatFieldsGiveIsFood() {
+        for (String food : List.of("carrot", "potato", "beetroot", "melon_slice", "bread", "baked_potato")) {
+            assertTrue(PACK.items().isFood("minecraft:" + food), food);
+        }
+        assertEquals(2, PACK.items().nutrition("minecraft:melon_slice"));
+        assertEquals(1, PACK.items().nutrition("minecraft:potato"));
+        assertEquals(1, PACK.items().nutrition("minecraft:beetroot"));
+    }
+
     private static DepositKind deposit(String id) {
         return PACK.sources().get(id).deposit();
     }

@@ -150,7 +150,10 @@ a deposit; moving along it says nothing more).
   the ground the walk ends (`pickaxe_worn_out`, not a failure) and another is made from what is at hand.
 - A station's niche is dug by hand when no tool is held, and before the last uses of a tool that is awaiting its new copy.
 - Search: one record for the job (`Searched`) of where anybody looked: no body goes where another has been or is on its
-  way. A hungry body without food hunts what it sees and goes on working when there is nothing.
+  way. A hungry body without food hunts the animals and harvests the ripe fields it sees, the cheapest food first
+  (`GatherWorker.feed`), fetches food when it sees neither, then searches for game, and goes on working when there is nothing.
+- Fields (`"where": "field"`): only ripe plants are cut (`MineTargets.ripe`), and the body sows the cells it cut again
+  with the seed it holds (`Sow`, one try a cell) before the step ends.
 
 ## Which block
 

@@ -357,7 +357,9 @@ final class PlanExpansion {
             for (String alt : new TreeSet<>(alternatives.getOrDefault(item, Set.of()))) {
                 if (alt.equals(item)) continue;
                 for (Block option : model.sources.blocks.getOrDefault(alt, List.of())) {
-                    if (java.util.Objects.equals(option.kind(), block.kind()) && option.rank() <= block.rank() && !option.required()) {
+                    if (java.util.Objects.equals(option.kind(), block.kind()) && option.rank() <= block.rank() && !option.required()
+                        // Nobody cuts a farmer's beetroots because poppies are asked for.
+                        && !GatherSources.field(model.pack, option.block())) {
                         standIns.add(List.of(alt, option.block()));
                         break;
                     }

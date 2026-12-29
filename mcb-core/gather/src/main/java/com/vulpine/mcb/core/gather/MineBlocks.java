@@ -68,6 +68,8 @@ final class MineBlocks extends WorkTask {
     private long appear;
     private int gain;
     private Cell target;
+    /** The crop {@link #target} is, or null. */
+    private String crop;
     /** The blocks a walk claimed that are still this body's: all of them under way, then those in reach of the stand. */
     private List<Cell> walked = List.of();
     /** Where this body works, or most likely will: others go elsewhere if they can. */
@@ -77,6 +79,9 @@ final class MineBlocks extends WorkTask {
     private CollectDrops drops;
     private Predicate<Drop> worth;
     private FellTree felling;
+    /** Where ripe crops were cut, and which: sown again before the body leaves the field. */
+    private final Map<Cell, String> cut = new LinkedHashMap<>();
+    private Sow sowing;
     /** Refused blocks to try again from another stance, oldest first. */
     private final Map<Cell, Refusal> refused = new LinkedHashMap<>();
     /** What a walk under way goes to break again, or null for a walk to new blocks. */
@@ -104,6 +109,7 @@ final class MineBlocks extends WorkTask {
     @Override void advance(long tick) {
         if (felling != null && !felled(tick)) return;
         if (drops != null && !collected(tick)) return;
+        if (sowing != null && !sown(tick)) return;
         look(tick);
         if (phase != Phase.CHOOSE) {
             var result = ops.poll(tick);
@@ -119,7 +125,7 @@ final class MineBlocks extends WorkTask {
             fail("inventory_full");
         } else if (last || outOfTool || !finishing && (gain + unseen >= targetCount || broken >= step.count())) {
             letGo(c -> false);
-            if (!collecting(tick, held() < targetCount)) done();
+            if (!collecting(tick, held() < targetCount) && !sow(tick)) done();
         } else choose(tick);
     }
 
@@ -171,6 +177,7 @@ final class MineBlocks extends WorkTask {
         if (clearing != null) return cleared(result);
         if (result.ok()) {
             refused.remove(target);
+            if (crop != null) cut.put(target, crop);
             broken++;
             ops.mined++;
             unseen++;
@@ -310,6 +317,20 @@ final class MineBlocks extends WorkTask {
 
     static boolean closeBy(Cell cell, Pose body) { return DropWatch.closeBy(cell, body); }
 
+    private boolean sown(long tick) {
+        if (sowing.tick(tick) == Status.RUNNING) return false;
+        sowing = null;
+        return true;
+    }
+
+    /** Sows again what was cut since the last time; true when the tick is used up. */
+    private boolean sow(long tick) {
+        if (cut.isEmpty()) return false;
+        sowing = new Sow(ops, job.context.world(), cut, rules);
+        cut.clear();
+        return !sown(tick);
+    }
+
     private boolean felled(long tick) {
         if (felling.tick(tick) == Status.RUNNING) return false;
         broken += felling.broken();
@@ -349,7 +370,9 @@ final class MineBlocks extends WorkTask {
             }
             // Its share is done while the others' deposits cover the rest: asked again, it takes what they leave short.
             case IN_HAND -> defer(GatherJob.SHARE_DONE);
-            case NONE -> fail(targets.anyRejected() ? "no_reachable_source" : "no_source_in_view");
+            case NONE -> {
+                if (!sow(tick)) fail(targets.anyRejected() ? "no_reachable_source" : "no_source_in_view");
+            }
         }
     }
 
@@ -460,6 +483,8 @@ final class MineBlocks extends WorkTask {
             toolGone();
             return;
         }
+        var source = job.pack.sources().get(targets.block(cell));
+        crop = source == null || source.seed() == null ? null : targets.block(cell);
         job.takeSeat(ops.body.id(), cell);
         targets.working(cell, targetCount - held());
         job.deposits.breaking(cell, ops.body.id());
@@ -491,6 +516,7 @@ final class MineBlocks extends WorkTask {
     @Override public void cancel() {
         if (drops != null) drops.cancel();
         if (felling != null) felling.cancel();
+        if (sowing != null) sowing.cancel();
         // What came out of its breaks and was not brought in is the job's: another body may finish the tree or the vein.
         watch.leaveStrays();
         super.cancel();

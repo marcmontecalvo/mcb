@@ -42,6 +42,8 @@ new deposit is begun while the work in hand already covers what is missing.
 | Tree | One tree | One body, and it always comes down whole |
 | Bulk | Stone, its variants, deepslate, dirt, grass, sand, red sand, gravel, moss, clay and sugar cane | Any number of bodies. Stops at the count |
 
+A field is cut plant by plant like bulk, but only what is ripe, and the body sows again what it cut.
+
 `"deposit": "vein"` or `"tree"` in the sources file sets the kind. Nether gold, nether quartz and
 ancient debris have no source entry yet.
 
@@ -54,6 +56,13 @@ Crafted wants are divided in whole crafts among the bodies that can make them, t
 a body already owns, is making, or holds the parts for stays its own. When a body runs out of work and
 another has crafts it has not begun, the rest is divided again. A body with nothing left to do while the
 others work says `share_done` once.
+
+## Food
+
+A hungry body with nothing to eat looks round. It takes the cheapest food in view: an animal, or a ripe field of wheat (for bread),
+carrots, potatoes, beetroots or melons. When it is too hurt to hunt it harvests. With neither in view it fetches food from a
+chest or a teammate, and then searches ring by ring for game. Fields are not searched for: they stand where somebody sowed
+them. Berries and hay bales are not used as food.
 
 ## Tools and drops
 

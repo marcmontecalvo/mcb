@@ -12,8 +12,6 @@ public final class Hunger {
     /** At or below this a body does not start a hunt. */
     public static final int WEAK_HEALTH = 6;
     public static final int FOOD_POINTS = 16;
-    /** How many kinds of food are thought of. */
-    public static final int FOODS = 6;
     /** At or below this a body that holds food eats it. */
     public static final int EAT_AT = 14;
     /** At or below this a body with no food goes looking for some. */
