@@ -44,7 +44,7 @@ final class NavRig {
         final MotorPort inner;
         final List<RouteOrder> routes = new ArrayList<>();
         final List<StepOrder> steps = new ArrayList<>();
-        final List<GapOrder> gaps = new ArrayList<>();
+        final List<LeapOrder> gaps = new ArrayList<>();
         final List<String> cancels = new ArrayList<>();
         final List<String> strikes = new ArrayList<>();
 
@@ -56,7 +56,7 @@ final class NavRig {
 
         @Override public String startStep(StepOrder o) { steps.add(o); return inner.startStep(o); }
 
-        @Override public String startGap(GapOrder o) { gaps.add(o); return inner.startGap(o); }
+        @Override public String startLeap(LeapOrder o) { gaps.add(o); return inner.startLeap(o); }
 
         @Override public String strike(String uuid) { strikes.add(uuid); return inner.strike(uuid); }
 
@@ -348,7 +348,7 @@ final class NavRig {
         String id = switch (last) {
             case RouteOrder r -> r.id();
             case StepOrder s -> s.id();
-            case GapOrder g -> g.id();
+            case LeapOrder g -> g.id();
             default -> throw new IllegalStateException();
         };
         scripted.status = new MotorStatus(kind, id, state, reason, nextIndex, placed, broken);

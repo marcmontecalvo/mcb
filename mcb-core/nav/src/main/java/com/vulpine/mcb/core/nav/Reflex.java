@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.LeapMotor;
 import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.body.RouteReflex;
 import com.vulpine.mcb.core.body.Action;
@@ -7,6 +8,8 @@ import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Hostiles;
 import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.reach.ReachCheck;
+import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,6 +38,9 @@ final class Reflex {
     /** A mob the fight found no way to hit is left be for this long (5 s). */
     static final int UNMET_TICKS = 100;
 
+    /** Where a mob's eyes are, as a share of its height. */
+    private static final double MOB_EYE = 0.85;
+
     private final Env env;
 
     Reflex(Env env) {
@@ -44,6 +50,8 @@ final class Reflex {
     /** Fights or backs off when a hostile is within range of a standing body; true when one started or the walk ended on a refusal. */
     boolean check(Walk w, Frame f) {
         if (w.phase == Walk.Phase.REFLEX || w.phase == Walk.Phase.FIGHT) return false;
+        // A leap that has begun is landed first; the mob is looked at on the ground.
+        if (w.kind == Walk.Kind.LEAP && LeapMotor.COMMITTED.equals(env.ports.motor().status().detail())) return false;
         List<Map<String, Object>> threats = new ArrayList<>();
         double health = f.body.vitals().health();
         w.unmet.values().removeIf(u -> u.until() <= f.tick || health < u.health());
@@ -52,9 +60,9 @@ final class Reflex {
         boolean backOff = false;
         for (Entity e : f.entities) {
             if (!Hostiles.isHostile(e.type())) continue;
-            threats.add(Map.of("type", e.type(), "position", List.of(e.x(), e.y(), e.z())));
             double d = Math.sqrt(Math.pow(e.x() - f.pose.x(), 2) + Math.pow(e.y() - f.pose.y(), 2) + Math.pow(e.z() - f.pose.z(), 2));
-            if (!RouteReflex.close(e.type(), d) || w.unmet.containsKey(e.uuid())) continue;
+            if (!RouteReflex.close(e.type(), d) || w.unmet.containsKey(e.uuid()) || !sees(f, e)) continue;
+            threats.add(Map.of("type", e.type(), "position", List.of(e.x(), e.y(), e.z())));
             backOff |= BACK_OFF.contains(e.type());
             if (d < nearestDistance) {
                 nearest = e;
@@ -64,6 +72,11 @@ final class Reflex {
         if (nearest == null || !f.pose.onGround()) return false;
         if (!backOff && health > FightOrder.DEFAULT_FLOOR) return fight(w, nearest, nearestDistance, health);
         return retreat(w, f, threats);
+    }
+
+    /** A mob behind a wall neither gets at the body nor blows up at it: a walk that backed away from one never got past. */
+    private boolean sees(Frame f, Entity e) {
+        return env.sight.sees(ReachCheck.eye(f.pose), new Vec(e.x(), e.y() + e.height() * MOB_EYE, e.z()));
     }
 
     private boolean fight(Walk w, Entity nearest, double distance, double health) {

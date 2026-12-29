@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.body.FallDamage;
+import com.vulpine.mcb.body.Leap;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.PowderSnowFloor;
@@ -101,7 +102,8 @@ final class PlanRequests {
         RoutePlanner planner = new RoutePlanner(PowderSnowFloor.of(in.reader(), in.body().frost().leatherBoots(), in.body().frost().inPowderSnow()), in.start(), goal, in.target().radius(), RoutePlanner.LANDING_MAX, sprint, 2.0)
             .withMoves(true, true)
             .withClimb(true)
-            .withGaps(sprint ? 2 : 1)
+            .withGaps(sprint ? Leap.GAP_MAX : 1)
+            .withLeaps(in.abilities().windCharges(), in.abilities().waterBucket())
             .withPolicy(true, true, true, true, true, edits ? 4 : 1)
             .withSurvival(0, 1, 8, List.of())
             .withFalls(in.body().fall(), in.rules().noFallDamage())

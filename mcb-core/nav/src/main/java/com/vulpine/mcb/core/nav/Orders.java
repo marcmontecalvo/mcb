@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.Leap;
 import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.WalkRules;
@@ -26,7 +27,7 @@ final class Orders {
         boolean sprint = PlanRequests.sprint(body);
         // The motor re-checks the drop against the body's health at step-off (route_drop_hurts), so this
         // is only the landing-scan depth, decided by the same rule the plan used.
-        return new MovePolicy(true, sprint, true, PlanRequests.dropDepth(body, rules), sprint ? 2 : 1, true, true);
+        return new MovePolicy(true, sprint, true, PlanRequests.dropDepth(body, rules), sprint ? Leap.GAP_MAX : 1, true, true);
     }
 
     static RouteOrder route(String id, List<Spot> points, WalkRules rules, Condition body) {
@@ -56,8 +57,8 @@ final class Orders {
             cells(e.scaffold()), exit, step, abilities.tools());
     }
 
-    static GapOrder gap(String id, Node from, Node to, WalkRules rules, Condition body) {
-        return new GapOrder(id, spot(from), spot(to), move(rules, body));
+    static LeapOrder leap(String id, Leap kind, Node from, Node to, WalkRules rules, Condition body) {
+        return new LeapOrder(id, kind, spot(from), spot(to), move(rules, body));
     }
 
     /** "x,y,z" for logs; a half-block height keeps its fraction. */

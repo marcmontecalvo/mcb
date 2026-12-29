@@ -84,11 +84,29 @@ class GoldenRunSpotsTest {
         assertFalse(spots(w, Goal.reachToBreak(new Cell(-8, 69, 61)), new Cell(-12, 69, 63)).isEmpty());
     }
 
+    /**
+     * Run 20261130T133257608468Z tick 4856: the iron chain at (-6,75,63), under the planks of the gable, answered no_spot
+     * while this world gives four stands. All four are on two scaffolding columns in the air outside the gable: their feet
+     * were already gone, and the replay that made this world leaves out scaffolding that collapses. In the game they had
+     * fallen, so no_spot was right: the job has to put up scaffolding of its own (HardCellsTest).
+     */
     @Test
-    void aHangingChainHasAStandingSpot() {
-        // tick 4856: iron_chain at (-6,75,63) hangs from the planks above (-6,76,63)
+    void theOnlyStandsOfTheGableChainAreOnScaffoldingThatHadFallen() {
         var w = load("reach/house_details_t4856.json.gz");
-        assertFalse(place(w, new Cell(-6, 75, 63), CHAIN, new Cell(-8, 69, 61)).isEmpty());
+        Cell target = new Cell(-6, 75, 63), from = new Cell(-8, 69, 61);
+        var spots = place(w, target, CHAIN, from);
+        assertFalse(spots.isEmpty());
+        for (int z : new int[] {60, 66}) {
+            int top = 72, y = top;
+            while (scaffold(w, new Cell(-5, y, z))) w.set(new Cell(-5, y--, z), "minecraft:air");
+            assertTrue(y < top, "a column stood there in the replay");
+            assertTrue(w.state(new Cell(-5, y, z)).equals("minecraft:air"), "nothing carried it: " + w.state(new Cell(-5, y, z)));
+        }
+        assertTrue(place(w, target, CHAIN, from).isEmpty());
+    }
+
+    private static boolean scaffold(MemoryWorld w, Cell c) {
+        return w.state(c).startsWith("minecraft:scaffolding");
     }
 
     @Test

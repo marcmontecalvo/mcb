@@ -343,7 +343,7 @@ These are route-planner edges, each an item or a technique a player uses to move
 
 | Move | A player does it when | Mechanics | Where | Live check |
 |---|---|---|---|---|
-| **Sprint-jump gap of 3** (now max 2, `RoutePlanner.withGaps`) | a 3-wide gap is shorter than the way round | sprint jump reaches ~4 blocks flat in vanilla; check in `PlayerPhysics` | `RoutePlanner` gap edge, `GapMotor` | 10 runs over a 3-gap course, 10 crossings, no falls |
+| **Sprint-jump gap of 3** (done December 29) | a 3-wide gap is shorter than the way round | sprint jump reaches ~4 blocks flat in vanilla; check in `PlayerPhysics` | `RoutePlanner` gap edge, `GapMotor` | 10 runs over a 3-gap course, 10 crossings, no falls |
 | **Water-bucket clutch** | a long drop (cliff, ravine) beats the stairs down; not in the Nether | water placed on the landing cell 1–3 ticks before impact cancels fall damage; picked back up | `RoutePlanner` `CLUTCH` drop edge priced below `FallDamage`; `StepMotor` executes; extends the fall-damage-aware descent rule | 10 drops of 20 blocks, no damage, bucket back each time |
 | **Wind-charge jump** | a wall or ledge, no blocks to spare or no time | §3.3 | `WIND_JUMP` edge | §3.3 |
 | **Riptide launch** | rain or water | §3.4 | `RIPTIDE` edge | §3.4 |

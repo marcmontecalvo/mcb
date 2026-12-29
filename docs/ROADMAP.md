@@ -99,16 +99,14 @@ near it by itself when the chest fills up, and finishes the delivery when someth
 
 | Next | Issue |
 |---|---|
-| Launches, 3-gaps and water clutches as route edges, then chains; needs the movement measurements in [MOVEMENT_MEASUREMENTS.md](MOVEMENT_MEASUREMENTS.md) | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
-| Known open faults: a chain that once failed `no_spot` live and not offline, `hill_water` without an air check, a reach goal that ignores the caller's distance, two reach requests | [#90](https://github.com/marcmontecalvo/mcb/issues/90) |
-| Older planner, walk and report items, ported when touched | [#90](https://github.com/marcmontecalvo/mcb/issues/90) |
+| Riptide as a way to travel, elytra travel, then chains; needs the movement measurements in [MOVEMENT_MEASUREMENTS.md](MOVEMENT_MEASUREMENTS.md) | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
+| Older gather planner and report items, ported when touched | [#90](https://github.com/marcmontecalvo/mcb/issues/90) |
 
-One copy of the step and gap motors: the mod's `StepMotor` and `GapMotor` use Minecraft types, and
-`sim.motor` repeats their rules in plain Java. Move them into `route` on pure types behind a port
-(`MotorScene`: block facts, line of sight, falling blocks, items and best tool, pose), which the mod
-and the simulator both implement. Start from the simulator's classes, comparing each rule with the
-mod's; `GapMotor` first, then `StepMotor` by kind of step. The mod's motor tests move along and run on
-both, then the simulator's copy is deleted.
+One copy of the step motor: the mod's `StepMotor` uses Minecraft types, and `sim.motor` repeats its
+rules in plain Java. Move it into `route` on pure types behind a port (`MotorScene`: block facts, line
+of sight, falling blocks, items and best tool, pose), which the mod and the simulator both implement,
+as `LeapMotor` was. Start from the simulator's classes, comparing each rule with the mod's, by kind of
+step. The mod's motor tests move along and run on both, then the simulator's copy is deleted.
 
 Not yet measured live since their fixes: route stops for `world_changed`, and swept stops at pond
 edges after wading became a walk.
@@ -118,7 +116,7 @@ edges after wading became a walk.
 | Next | Issue |
 |---|---|
 | Bosses: Warden and Elder Guardian (the Wither and the Ender Dragon are done with one bot). Then every fight with two, four and eight bodies ([mob ladder](design/MOB_LADDER_2026-12-18.md)) | |
-| Remaining combat abilities ([design](design/COMBAT_ABILITIES_2026-12-18.md)): the glide boost while chasing, wind jumps in routes | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
+| Remaining combat abilities ([design](design/COMBAT_ABILITIES_2026-12-18.md)): the glide boost while chasing | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
 | Enchantments not priced yet: Quick Charge and the other crossbow ones, Punch, Knockback, Infinity, Channeling, Thorns, Respiration, Aqua Affinity | |
 | Night and shelter: the ordered attack check, the raid ladder up to a full wave | [#82](https://github.com/marcmontecalvo/mcb/issues/82) |
 | Arena: a 2v2 with a person on each side, a look at the team skins in game | [#86](https://github.com/marcmontecalvo/mcb/issues/86) |

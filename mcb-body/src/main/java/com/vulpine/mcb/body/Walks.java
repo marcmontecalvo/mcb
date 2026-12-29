@@ -111,6 +111,13 @@ final class Walks implements AutoCloseable {
         @Override public WorldView world() { return world; }
         @Override public BlockShapes shapes() { return LiveShapes.INSTANCE; }
         @Override public BlockTable blocks() { return table(); }
+
+        @Override
+        public boolean waterBoils() {
+            var p = runtime.player();
+            return p != null && p.level().environmentAttributes()
+                    .getValue(net.minecraft.world.attribute.EnvironmentAttributes.WATER_EVAPORATES, p.blockPosition());
+        }
     }
 
     /** The knowledge pack's block table, built once per server from the live registries. */

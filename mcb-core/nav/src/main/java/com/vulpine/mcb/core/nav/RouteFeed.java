@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.Leap;
 import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.world.Cell;
@@ -12,7 +13,7 @@ import java.util.Set;
 
 /**
  * A planned route and what to hand the motors next: a window of ordinary edges for RouteMotor,
- * an edit step for StepMotor, a straight gap for GapMotor. The motors take one kind of order
+ * an edit step for StepMotor, a leap for LeapMotor. The motors take one kind of order
  * each, so the route is cut where the kind changes.
  */
 final class RouteFeed {
@@ -23,7 +24,7 @@ final class RouteFeed {
 
     record Edit(RoutePlanner.Edit edit, int from) implements Next { }
 
-    record Jump(Spot source, Spot target, int from) implements Next { }
+    record Jump(Leap kind, Spot source, Spot target, int from) implements Next { }
 
     /**
      * The planner chose an edge no motor can follow (straight up more than a block): reported to
@@ -91,13 +92,14 @@ final class RouteFeed {
         Node a = nodes.get(index), b = nodes.get(index + 1);
         RoutePlanner.Edit edit = pending(a, b);
         if (edit != null) return new Edit(edit, index);
-        if (isGap(a, b)) return new Jump(spot(a), spot(b), index);
+        Leap leap = leap(a, b);
+        if (leap != null) return new Jump(leap, spot(a), spot(b), index);
         List<Spot> points = new ArrayList<>();
         points.add(spot(a));
         int to = index;
         while (to < nodes.size() - 1 && points.size() < RouteOrder.MAX_POINTS) {
             Node from = nodes.get(to), next = nodes.get(to + 1);
-            if (pending(from, next) != null || isGap(from, next)) break;
+            if (pending(from, next) != null || leap(from, next) != null) break;
             if (!ordinary(from, next)) break;
             points.add(spot(next));
             to++;
@@ -174,7 +176,7 @@ final class RouteFeed {
         List<Node> kept = nodes.subList(0, last + 1);
         List<RoutePlanner.Edit> steps = result.steps().stream()
             .filter(e -> kept.contains(e.source()) && kept.contains(e.target())).toList();
-        RouteFeed cut = new RouteFeed(new RoutePlanner.Result("cut", kept, result.expanded(), result.cost(), steps));
+        RouteFeed cut = new RouteFeed(new RoutePlanner.Result("cut", kept, result.expanded(), result.cost(), steps, result.leaps()));
         for (RoutePlanner.Edit e : steps) {
             if (done.contains(List.of(e.source(), e.target()))) cut.markDone(e);
         }
@@ -209,10 +211,16 @@ final class RouteFeed {
         return done.contains(key) ? null : edits.get(key);
     }
 
-    /** A level straight jump over one or two open cells: 2..3 apart on one axis. */
+    /** How the body leaves the ground on this edge: as the planner says, and any level straight jump is a gap; null when it does not. */
+    private Leap leap(Node a, Node b) {
+        for (RoutePlanner.Leaped l : result.leaps()) if (l.source().equals(a) && l.target().equals(b)) return l.kind();
+        return isGap(a, b) ? Leap.GAP : null;
+    }
+
+    /** A level straight jump over open cells, 2 or more apart on one axis. */
     private static boolean isGap(Node a, Node b) {
         int dx = Math.abs(b.x() - a.x()), dz = Math.abs(b.z() - a.z());
-        return Math.abs(a.y() - b.y()) < LEVEL && (dx == 0 || dz == 0) && dx + dz >= 2 && dx + dz <= 3;
+        return Math.abs(a.y() - b.y()) < LEVEL && (dx == 0 || dz == 0) && dx + dz >= 2 && dx + dz <= Leap.GAP_MAX + 1;
     }
 
     /**

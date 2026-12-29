@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.item;
 /** Item and block ids more than one unit names. Ids are namespaced everywhere in mcb-core. */
 public final class ItemIds {
     public static final String SCAFFOLDING = "minecraft:scaffolding";
+    public static final String WIND_CHARGE = "minecraft:wind_charge", WATER_BUCKET = "minecraft:water_bucket", BUCKET = "minecraft:bucket";
     public static final String DIRT = "minecraft:dirt";
     public static final String SHULKER_BOX = "minecraft:shulker_box";
     public static final String CRAFTING_TABLE = "minecraft:crafting_table";

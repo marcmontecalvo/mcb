@@ -33,7 +33,7 @@ Baritone would be reconsidered as the motor only if MCB clearly lost a natural-t
 Limits that apply to every walk:
 
 - At most 64 breaks and 64 placements, and a support stack of at most 3 blocks.
-- Gaps of 2 blocks when sprinting, 1 otherwise. Sprinting needs more than 6 food.
+- Gaps of 3 blocks when sprinting, 1 otherwise. Sprinting needs more than 6 food.
 - Cells that belong to another job are never edited.
 - Other bodies and stands claimed by them are costs, not walls. A claimed stand costs 200 ticks.
 - A cloud that hurts (dragon's breath) costs 40 ticks a step. One the plan did not know of on the next eight steps makes
@@ -42,9 +42,11 @@ Limits that apply to every walk:
 
 A walk that does not arrive ends with one reason: `unreachable`, `no_spot`, `no_progress`, `stuck`, `body_in_way`, `cells_taken`, `deadline`, `cancelled` or `refused`.
 
+A placed block counts once the world shows it, not once the item has left the bag (`EditCheck`): the world is what the next step stands on.
+
 ## Terrain
 
-The planner reads the live world through `NavTerrain` and `WorldView`. An unloaded cell reads as unknown. No terrain snapshot is uploaded for planning.
+The planner reads the live world through `NavTerrain` and `WorldView`. An unloaded cell reads as unknown, also one the body has seen before: a walk back plans to the loaded edge and on from there as more loads, so nothing is remembered. No terrain snapshot is uploaded for planning.
 
 A body never stands in or on lava, fire, soul fire, cactus, berry bushes, magma, campfires, bubble columns or wither roses. Powder snow is walkable only in leather boots.
 
@@ -75,12 +77,30 @@ A body never stands in or on lava, fire, soul fire, cactus, berry bushes, magma,
 - A trapdoor over anything else is as before: one at the top of its cell is opened on the way, one at the bottom is a floor.
 - Into a ladder's column from beside it the motor slows down: the open leaf leaves a hole hardly wider than the body.
 
+## Leaving the ground
+
+Three route edges leave the ground on purpose. `Leap` (route unit) says what the ground must be for each; the planner asks it when it plans one and
+`LeapMotor` asks it again before the body leaves the ground. The mod and the simulator run the same motor.
+
+| Edge | When it is there | Price |
+|---|---|---|
+| Gap | A straight, level gap of 1 to 3 open cells with a run-up of one block and 3 blocks to land on | The run, plus a jump |
+| Wind charge | A ledge 2 to 11 blocks up in the next column, open air above the body and the ledge, no door, button, lever, bell or candle within 2 blocks, and a charge the owner has not kept back | 35 ticks, and 80 for the charge: a wall of 3 or more is worth one, stairs a few steps off are not taken for one |
+| Water landing | A drop of 4 to 20 blocks that would hurt, onto a whole block under plain air, with a water bucket in the bag, where water does not boil away, and only when the body would live through a pour that misses | The fall, and 45 ticks |
+
+- A standing throw lifts a body 6.07 blocks and one with a jump 12.09, so ledges up to 5 take the first and the rest the second. The landing on the
+  ledge costs no health: the burst forgives the fall above where the body stood.
+- The water goes down two ticks before the landing and is back in the bucket before it can run out to the sides.
+- Each launch on a route takes one charge, and a route takes no more than the body holds.
+- Once the body has left the ground nothing breaks the leap off. A stop, a new order or a mob's approach is answered after the landing.
+- A leap that fails counts against its edge, as a failed step does, and the walk is planned again.
+
 ## Danger from mobs
 
-Mobs do not affect route choice today. `RoutePlanner` has terms for nearby hazards and mob avoidance, but walks pass neutral values for them. A body handles a hostile through the retreat reflex and through combat. A mob the walk's own fight finds no way to hit (behind bars, say) is left be for 5 seconds, or until the body is hurt, and the walk goes on. Darkness is not priced either.
+A walk goes round the mobs its reflex would back away from (creepers, wardens, ravagers, guardians): each step within that distance of one costs 20 ticks, as seen when the walk is planned. The others cost nothing, for the body fights them where it meets them. What comes nearer on the way is met by the retreat reflex and by combat, when the body can see it: a mob behind a wall is walked past. A mob the walk's own fight finds no way to hit (behind bars, say) is left be for 5 seconds, or until the body is hurt, and the walk goes on. Darkness is not priced either.
 
 ## Not built yet
 
-- Launches, 3-block gaps and water-bucket landings: [marcmontecalvo/mcb#118](https://github.com/marcmontecalvo/mcb/issues/118).
+- Riptide and elytra travel, and one leap flowing into the next: [marcmontecalvo/mcb#118](https://github.com/marcmontecalvo/mcb/issues/118).
 - Teleport edges such as Waystones, and a chunk-level check that a far goal is reachable.
 - Open movement faults: [#90](https://github.com/marcmontecalvo/mcb/issues/90). The follow course on a real server: [#81](https://github.com/marcmontecalvo/mcb/issues/81).

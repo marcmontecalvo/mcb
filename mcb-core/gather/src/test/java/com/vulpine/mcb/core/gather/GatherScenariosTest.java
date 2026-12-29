@@ -94,7 +94,9 @@ class GatherScenariosTest {
     void g3ThreeBodiesMineStoneApart() {
         var one = quarry(1);
         quarry(2);
-        speedup(one, quarry(3), 2.2);
+        // The last deposit is shared, as in the ore below, so how long they are close hangs on where the count runs out:
+        // for 330 to 390 blocks 0 to 280 ticks of some 2100, and 263 of 2415 for 390 whatever gap a walk jumps.
+        speedup(one, quarry(3), 2.2, 6);
     }
 
     private static Wilds veins(int bodies) {

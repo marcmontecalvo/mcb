@@ -166,7 +166,7 @@ public final class RouteMotor {
         int maxDrop = integer(fields, "max_drop");
         // Gaps and edits have separate executors; ordinary routes cannot imply them.
         int maxGap=integer(fields, "max_gap");
-        if(maxGap<0 || maxGap>2)
+        if(maxGap<0 || maxGap>Leap.GAP_MAX)
             throw new IllegalArgumentException("native_route_unsupported_movement_policy");
         var policy = new Policy(bool(fields, "allow_diagonals"), bool(fields, "allow_sprint"), bool(fields, "allow_shapes"), maxDrop,
                 bool(fields, "allow_swim"), hasClimb && bool(fields, "allow_climb"));

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.body.RouteGeometry;
+import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Set;
 
@@ -12,4 +13,9 @@ import java.util.Set;
  */
 interface Sight {
     RouteGeometry.Reader facts(Set<Cell> keepShut);
+
+    /** Whether nothing solid lies between two points, in the world {@link #facts} last read. */
+    default boolean sees(Vec from, Vec to) {
+        return true;
+    }
 }

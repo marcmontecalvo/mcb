@@ -1,6 +1,6 @@
 package com.vulpine.mcb.body;
 
-import com.vulpine.mcb.core.nav.GapOrder;
+import com.vulpine.mcb.core.nav.LeapOrder;
 import com.vulpine.mcb.core.nav.MotorPort;
 import com.vulpine.mcb.core.nav.MotorStatus;
 import com.vulpine.mcb.core.nav.NavFacts;
@@ -16,7 +16,7 @@ import java.util.function.Supplier;
 
 /**
  * nav's {@link MotorPort} over one body's motor slots: the navigator's orders become the same RouteMotor, StepMotor
- * and GapMotor the bridge's follow ops run ({@link MotorOrders}), ticked by the body's tail after the navigator.
+ * and LeapMotor the bridge's follow ops run ({@link MotorOrders}), ticked by the body's tail after the navigator.
  * The motors read nav's own facts ({@link NavFacts}) so they judge the same cells the planner did, and open doors
  * except the ones the walk keeps shut. No decisions here.
  */
@@ -63,15 +63,15 @@ final class LiveMotors implements MotorPort {
     }
 
     @Override
-    public String startGap(GapOrder order) {
+    public String startLeap(LeapOrder order) {
         try {
-            var motor = new GapMotor(MotorOrders.gap(order));
+            var motor = MotorOrders.leap(order);
             var shut = keepShut.get();
-            runtime.walkGap(motor, () -> NavFacts.reader(terrain, shut), positions(shut));
+            runtime.walkLeap(motor, () -> NavFacts.reader(terrain, shut), positions(shut));
         } catch (IllegalArgumentException refused) {
             return refused.getMessage();
         }
-        kind = MotorStatus.Kind.GAP;
+        kind = MotorStatus.Kind.LEAP;
         return "";
     }
 

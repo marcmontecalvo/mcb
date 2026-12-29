@@ -6,7 +6,8 @@ head under the oak leaves of the next column, and failed the same rise 25 times
 (RouteMotor vertical climbs now keep the body inside the column; repeat failures
 are banned longer each time). The body swims from the pond's shallow shelf into
 the deep water beside the vines, then must reach the canopy top the vines lead
-to, without placing blocks.
+to, without placing blocks. Minecraft 26.4 grew other trees there, so the place is
+now the nearest pond like it: 2 deep, vines hanging free from the edge of a canopy.
 No teleport after spawn; normal session/world cleanup preserves the lab.
 """
 
@@ -25,10 +26,10 @@ from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
 
 SEED = 31415926
-SPAWN = (-16, 62, 70)  # the shallow shelf of the same pond (a standable spawn)
-POND = (-13, 63, 76)  # afloat in the 2-deep water beside the vines
-VINES = [(-14, y, 76) for y in range(63, 68)]
-GOAL = (-15, 68, 75)  # on the oak leaves the vines climb to
+SPAWN = (-44, 62, 111)  # the shallow shelf of the same pond (a standable spawn)
+POND = (-42, 63, 112)  # afloat in the 2-deep water beside the vines
+VINES = [(-41, y, 112) for y in range(63, 67)]
+GOAL = (-40, 67, 112)  # on the oak leaves the vines climb to
 LEGS = (("swim_in", POND), ("vine_escape", GOAL))
 
 
