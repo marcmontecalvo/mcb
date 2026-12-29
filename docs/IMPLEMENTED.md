@@ -2066,3 +2066,15 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   and a match with nobody but players in the lobby's seats (two idle bodies stood in for them), started with the host down.
 - **Not shown.** No person has played one yet. A host that comes back in the middle of a match takes its bots up anew, which takes them
   out of that match, as before.
+
+## Minecraft 26.4.1 (December 29)
+
+- **What it is.** The lab, the mod, the simulator and the data pack are on 26.4.1. What the game changed for the bots:
+  [MINECRAFT_26.4.md](MINECRAFT_26.4.md).
+- **Upgrade.** `mclab bootstrap` takes an older Carpet, Fabric API and Gradle away before it puts the new ones in
+  (`tests/test_bootstrap_upgrade.py`).
+- **Simulator.** All 220 movement scenes were recorded again on a 26.4.1 server and replay exactly. One recorder plays every scene.
+- **Bots.** They hold jump until they are out of the water, fight a Frostbite as a zombie, and know that icicles hurt like dripstone and
+  brittle ice is slippery.
+- **Data pack** `26.4.1-100311144da6`. The dump rolls each loot table 200 times, 2000 when the rolls differ, from one seed. It took 20 equal
+  rolls for proof before and so lost flint from gravel and saplings from leaves by chance.
