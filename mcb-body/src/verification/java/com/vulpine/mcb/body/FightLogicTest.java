@@ -30,6 +30,7 @@ public final class FightLogicTest {
     }
 
     public static void main(String[] args) {
+        pastItsVexes();
         // its own splash names itself apart from a witch's (live run 20261124T040230Z could not tell them)
         check(FightLogic.hurtKey("minecraft:splash_potion", true).equals("self:minecraft:splash_potion"), "own");
         check(FightLogic.hurtKey("minecraft:splash_potion", false).equals("minecraft:splash_potion"), "foe's");
@@ -409,5 +410,21 @@ public final class FightLogicTest {
         // west and east too: every heading is checked along its own way, not one fixed facing
         check(FightLogic.chase(start, -6.5, 62, -6.5, 2.5, steps, FightLogic.CHASE_NODES) != null, "north-west");
         check(FightLogic.chase(start, 6.5, 63, 3.5, 2.5, steps, FightLogic.CHASE_NODES) != null, "south-east on the ice");
+    }
+
+    /** Raid ladder 20261229T1829: a vex within 3 blocks took the bow off the evoker each time, 230 ticks for each evoker. */
+    private static void pastItsVexes() {
+        var evoker = new FightLogic.Mob("e", "minecraft:evoker", 15, 0, true);
+        var vex = new FightLogic.Mob("x", "minecraft:vex", 1.5, 0, true);
+        var brute = new FightLogic.Mob("v", "minecraft:vindicator", 2.5, 0, true);
+        var none = java.util.Set.<String>of();
+        var mobs = java.util.List.of(evoker, vex);
+        check(FightLogic.pick("e", FightLogic.pastVexes("e", mobs, true), 32, none).uuid().equals("e"), "a scratch: the evoker");
+        check(FightLogic.pick("e", FightLogic.pastVexes("e", mobs, false), 32, none).uuid().equals("x"), "a blow that hurts: the vex first");
+        check(FightLogic.pick("e", FightLogic.pastVexes("e", java.util.List.of(evoker, vex, brute), true), 32, none).uuid().equals("v"),
+                "a vindicator in the face still comes first");
+        check(FightLogic.pastVexes("x", mobs, true).equals(mobs), "a vex asked for is fought");
+        check(FightLogic.pastVexes(null, mobs, true).equals(mobs), "no one asked for: whoever is near");
+        check(FightLogic.pastVexes("e", java.util.List.of(vex), true).size() == 1, "the evoker gone: its vexes are fought");
     }
 }

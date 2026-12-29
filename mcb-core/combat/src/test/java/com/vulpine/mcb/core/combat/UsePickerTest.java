@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.world.Armor;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
@@ -231,12 +232,59 @@ class UsePickerTest {
         assertEquals(M + "golden_apple", use.item());
     }
 
+    private static List<Foe> crowd(double nearest) {
+        return java.util.stream.IntStream.range(0, UsePicker.CROWD).mapToObj(i -> foe("vindicator", nearest + i)).toList();
+    }
+
+    @Test
+    void aGoldenAppleIsEatenBeforeACrowdArrives() {
+        Held stack = new Held(2, M + "golden_apple", 16, null, List.of(), 4);
+        Use use = decide(body(20), List.of(BEEF, stack), crowd(12));
+        assertEquals(M + "golden_apple", use.item());
+        assertEquals("buff", use.reason());
+        assertNull(decide(body(20), List.of(BEEF, stack), crowd(5))); // on it already
+        assertNull(decide(body(20), List.of(BEEF, stack), List.of(foe("vindicator", 12)))); // one is no crowd
+        assertNull(decide(body(20), List.of(BEEF, GAPPLE), crowd(12))); // the last few are for healing
+        Self shielded = new Self(20, HERE, 20, 5, 4, 0, Map.of());
+        assertNull(decide(shielded, List.of(BEEF, stack), crowd(12))); // the last one still works
+    }
+
+    @Test
+    void withApplesToSpareItHealsSoonerInALull() {
+        Held stack = new Held(2, M + "golden_apple", 16, null, List.of(), 4);
+        Use use = decide(body(13), List.of(BEEF, stack), List.of(foe("vindicator", 12)));
+        assertEquals(M + "golden_apple", use.item());
+        assertNull(decide(body(13), List.of(BEEF, stack), List.of(foe("vindicator", 3))));
+        assertNull(decide(body(13), List.of(BEEF, GAPPLE), List.of(foe("vindicator", 12))));
+        assertNull(decide(body(16), List.of(BEEF, stack), List.of(foe("vindicator", 12))));
+    }
+
     @Test
     void aGoldenAppleIsNotEatenAgainWhileItsRegenerationRuns() {
         Self b = body(8, running("regeneration", 1, 60));
         Use use = decide(b, List.of(HEAL, GAPPLE), List.of(foe("zombie", 2)));
         assertEquals(Kind.DRINK, use.kind());
         assertEquals(M + "strong_healing", use.potion());
+    }
+
+    /** Raid ladder 20261229T1843: 130 seconds at 2 to 12 health with apples in the pack, after a totem's 45 seconds of regeneration. */
+    @Test
+    void aTotemsRegenerationDoesNotKeepItFromAnApple() {
+        var totem = running("regeneration", 1, 800);
+        Use use = decide(body(8, totem), List.of(GAPPLE), List.of(foe("zombie", 2)));
+        assertEquals(M + "golden_apple", use.item());
+        Self covered = new Self(8, HERE, 20, 5, 4, 0, totem);
+        assertNull(decide(covered, List.of(GAPPLE), List.of(foe("zombie", 2))), "its absorption hearts still hold");
+    }
+
+    /** The same raids: over 1053 fights a swarm of vexes cost a bot 1.2 health in the time an apple takes, nine times in ten. */
+    @Test
+    void aVexIsSlowToHitAgain() {
+        Armor netherite = new Armor(20, 12, 16);
+        List<Foe> swarm = List.of(foe("vex", 1), foe("vex", -1), foe("vex", 2));
+        assertTrue(UsePicker.outlasts(4, swarm, netherite));
+        assertFalse(UsePicker.outlasts(2.5, swarm, netherite));
+        assertFalse(UsePicker.outlasts(4, List.of(foe("vindicator", 1), foe("vindicator", 2)), netherite));
     }
 
     @Test
@@ -529,6 +577,24 @@ class UsePickerTest {
     @Test
     void aFoeThatShootsDoesNotStopASlowHeal() {
         assertTrue(UsePicker.outlasts(3, List.of(foe("pillager", 1), foe("player", 1))));
+    }
+
+    @Test
+    void goodArmorMakesTimeToEatAmongVexes() {
+        // Raid ladder on hard, 20261229T18: a vex took 1.5 a hit and a vindicator 2.5 through netherite with Protection IV,
+        // and the bots died with most of their golden apples uneaten.
+        Armor netherite = new Armor(20, 12, 16);
+        assertEquals(1.5, Profiles.blow("minecraft:vex", netherite), 0.1);
+        assertEquals(2.5, Profiles.blow("minecraft:vindicator", netherite), 0.1);
+        assertEquals(Profiles.blow("minecraft:vex"), Profiles.blow("minecraft:vex", Armor.NONE));
+        List<Foe> swarm = List.of(foe("vex", 1), foe("vex", -1), foe("vex", 2));
+        assertFalse(UsePicker.outlasts(8, swarm));
+        assertTrue(UsePicker.outlasts(8, swarm, netherite));
+        Held stack = new Held(2, M + "golden_apple", 16, null, List.of(), 4);
+        assertNull(decide(body(8), List.of(stack), swarm));
+        assertEquals("heal", decide(body(8).wearing(netherite), List.of(stack), swarm).reason());
+        assertEquals(UsePicker.HEAL_AT, UsePicker.fightFloor(body(20).wearing(netherite), List.of(stack), swarm, 0));
+        assertEquals(0, UsePicker.fightFloor(body(20), List.of(stack), swarm, 0));
     }
 
     // --- the fight floor ------------------------------------------------------------

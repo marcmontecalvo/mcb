@@ -1353,7 +1353,7 @@ def test_bad_roles_are_refused(arenas, run):
 def test_the_schema_offers_roles_and_presets(arenas):
     props = config_schema()["properties"]["run"]["properties"]
     assert props["player_roles"]["format"] == "role_map"
-    presets = {"raid", "raid-iron", "raid-diamond", "raid-mobility"}
+    presets = {"raid", "raid-iron", "raid-diamond", "raid-mobility", "raid-stocked"}
     assert set(props["role_preset"]["enum"]) >= presets
 
 

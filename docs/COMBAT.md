@@ -94,11 +94,28 @@ A shield blocks five ticks after it is raised, and a raised one slows the body. 
 when a melee mob will be in reach before a later raise would work, and lowers it the tick a strike is
 ready. A ravager is the exception: its bite is met with the shield, and the strike comes in the opening
 after it. A charging vex is met the same way, bow in hand or not, unless a vindicator or another walker is near
-enough to hit the bot while it stands there.
+enough to hit the bot while it stands there, or its blow would cost less than a fifth of the health left. Through
+netherite with Protection IV a vex takes 1.5, and a swarm would otherwise hold the shield up for good.
 
 An evoker's fangs go through armor and shields, so `FangLogic` steps the bot off their line before they
 bite. When the foe a fight was for is dead and an evoker is still out of reach, the fight ends, so the
-bot takes its bow to the evoker instead of chasing it by hand.
+bot takes its bow to the evoker instead of chasing it by hand. While an evoker lives its vexes count a quarter of any other
+mob, and one in the bot's face does not call it off the evoker: more come as fast as they are killed.
+
+### Totems
+
+A totem of undying saves only a body that holds it as it dies. `TotemLogic` puts a carried one in the off hand when health
+falls to what one heavy blow would take through the armor worn (at least four hearts), and brings the shield back once
+health is two hearts over that. A totem somebody else put there stays. Between the waves of an arena match a bot walks to
+the totems that evokers dropped within 32 blocks, unless a teammate is nearer.
+
+### A crowd
+
+With two or more melee mobs on it, a bot that carries a sword stops hopping for critical hits and fights the whole crowd
+(`CrowdLogic`): it backs toward open ground, so they line up in front of it, and each time the sword is full it stands
+still for a sweep that hits everything beside the target. It leaves this again when fewer than two are near. It does not
+do so against players, in a hunt, while kiting or with a creeper close by. Sweeping Edge matters here: at level III each
+other mob takes three quarters of the blow.
 
 ## Food and potions
 
@@ -113,7 +130,10 @@ wins:
 5. Throw a harmful potion that breaks at least 5 blocks from the bot and 4.5 from a friend, and that is
    worth it for the foes it reaches.
 6. Drink a buff while the foes are near but at least 7 blocks off.
-7. Eat to a full bar.
+7. With more than two golden apples and no foe within 7 blocks, eat one before a crowd of five arrives, or at 14 health.
+8. Eat to a full bar.
+
+Whether there is time to eat with mobs about is judged by what their hits cost through the armor worn.
 
 ## Escaping
 

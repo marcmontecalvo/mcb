@@ -89,6 +89,15 @@ final class LiveBody implements Body {
                 ? (int) EnchantmentHelper.getDamageProtection(level, p, level.damageSources().fall()) : 0;
     }
 
+    @Override
+    public com.vulpine.mcb.core.world.Armor armor() {
+        var p = runtime.player();
+        if (p == null || !(p.level() instanceof ServerLevel level)) return com.vulpine.mcb.core.world.Armor.NONE;
+        return new com.vulpine.mcb.core.world.Armor(p.getArmorValue(),
+                p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS),
+                EnchantmentHelper.getDamageProtection(level, p, level.damageSources().generic()));
+    }
+
     /** As {@link #pose}: a body whose player is gone keeps what it last had. */
     @Override
     public Vitals vitals() {

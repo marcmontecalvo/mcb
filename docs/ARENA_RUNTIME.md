@@ -373,7 +373,7 @@ them. Python holds none of the rules: the dashboard and the lobby ask the mod.
   reroll_on_respawn?, seed?}`; `mode` is `uniform` (`kit`, default fighter), `team_kits`,
   `class_picker`, `everyone_random` or `player_choice`; `"random"` as a kit id rolls from `pool`
   (default: every library kit). `roles` is `{players: {name: role}, preset?}`; roles are `vanguard`,
-  `striker` and `medic`, the preset is a bundled name (`raid`, `raid-diamond`, `raid-iron`, `raid-mobility` (elytra + rockets, mace + wind charges, Riptide, pearls, Lunge spear); default
+  `striker` and `medic`, the preset is a bundled name (`raid`, `raid-diamond`, `raid-iron`, `raid-mobility` (elytra + rockets, mace + wind charges, Riptide, pearls, Lunge spear), `raid-stocked` (the raid kit with 64 golden apples each); default
   `raid`), and a role player's kit is `role:<role>`. The mod validates every kit and the roles
   first (`invalid_kit` with `issues`, `invalid_roles`, `unknown_preset`, `invalid_mode`,
   `invalid_choice`, `invalid_seed` for a negative seed), then dresses

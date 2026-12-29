@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.item.ItemFacts;
+import com.vulpine.mcb.core.world.Armor;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -37,6 +38,8 @@ import java.util.function.Supplier;
  * <li><b>buff</b>: strength for a group or a brute coming, swiftness against archers, fire resistance against fire
  *     mobs: drunk while they are still {@link #DRINK_CLEAR} away, else splashed on itself while none is within its
  *     splash.
+ * <li><b>apple</b>: with golden apples to spare ({@link #APPLE_RESERVE}) and no foe within {@link #DRINK_CLEAR}, one is
+ *     eaten before a crowd arrives, or at {@link #TOP_UP_AT} in a lull.
  * <li><b>feed</b>: no foe around: eat the best plain food when hungry or hurt (a golden apple is kept for a fight).
  * </ol>
  * {@link #fightFloor} is the health a fight breaks off at so the bot can heal.
@@ -73,6 +76,12 @@ public final class UsePicker {
     public static final double DRINK_CLEAR = 7.0;
     /** No foe this near: out of the fight, food does the healing. */
     public static final double QUIET = 16.0;
+    /** Golden apples kept back for {@link #HEAL_AT}; those over it are eaten ahead of a crowd and in a lull. */
+    static final int APPLE_RESERVE = 2;
+    /** This many foes coming are a crowd, worth an apple's two hearts of absorption and its regeneration beforehand. */
+    static final int CROWD = 5;
+    /** With apples to spare one is eaten at this health while every foe is {@link #DRINK_CLEAR} off. */
+    static final int TOP_UP_AT = 14;
     /** Foes this near are coming: drink for them. */
     public static final double BUFF_RANGE = 16.0;
     /** A splash reaches an entity within 4 blocks of where it breaks. */
@@ -96,6 +105,10 @@ public final class UsePicker {
     private static final int USE_TICKS = 32;
     /** Ticks between one mob's melee hits. */
     private static final int HIT_TICKS = 20;
+    /** A vex flies through its target and has to come round again: in a raid a whole swarm lands about one hit in 24 ticks. */
+    private static final int VEX_HIT_TICKS = 40;
+    /** How long a golden apple's own regeneration runs. */
+    private static final int APPLE_REGENERATION = 100;
     /** A charging foe stops this near the bot. */
     public static final double MELEE_REACH = 1.0;
     /** No harmful splash while a flyer is this near. */
@@ -167,7 +180,16 @@ public final class UsePicker {
     }
 
     /** The bot's own state: its vitals (health, hunger, absorption, fire, effects) and where it stands. */
-    public record Self(Vitals vitals, Point at) {
+    public record Self(Vitals vitals, Point at, Armor worn) {
+        /** Armor not known. */
+        public Self(Vitals vitals, Point at) {
+            this(vitals, at, Armor.NONE);
+        }
+
+        public Self wearing(Armor armor) {
+            return new Self(vitals, at, armor);
+        }
+
         /** From the parts; the effects by id. */
         public Self(double health, Point at, int food, double saturation, double absorption, int fireTicks,
                 Map<String, Vitals.Effect> effects) {
@@ -307,7 +329,9 @@ public final class UsePicker {
     }
 
     private static Use goldenApple(List<Held> items, Self body) {
-        if (body.active(REGENERATION) || body.absorption() > 0) return null; // one is already working
+        var healing = body.vitals().effect(REGENERATION);
+        // one is already working; a totem's regeneration runs far longer than an apple's, and its hearts are soon gone
+        if (body.absorption() > 0 || healing != null && healing.ticksLeft() <= APPLE_REGENERATION) return null;
         return items.stream().filter(h -> GOLDEN_APPLES.contains(h.item()))
                 .max(Comparator.<Held>comparingInt(h -> h.item().equals(M + "enchanted_golden_apple") ? 1 : 0)
                         .thenComparingInt(h -> -h.slot()))
@@ -348,7 +372,7 @@ public final class UsePicker {
 
     private static Use heal(Self body, List<Held> items, List<Foe> foes, double near) {
         if (body.health() > HEAL_AT) return null;
-        if (!outlasts(body.health() + body.absorption(), foes)) {
+        if (!outlasts(body.health() + body.absorption(), foes, body.worn())) {
             return first(
                     () -> splashSelf(items, INSTANT_HEALTH, "heal"),
                     () -> body.active(REGENERATION) ? null : splashSelf(items, REGENERATION, "heal"));
@@ -506,6 +530,16 @@ public final class UsePicker {
         return null;
     }
 
+    /** An apple from the stock over {@link #APPLE_RESERVE}, while no foe is near: before a crowd, or hurt in a lull. */
+    private static Use spareApple(Self body, List<Held> items, List<Foe> foes) {
+        if (foes.isEmpty() || foes.get(0).distance() < DRINK_CLEAR) return null;
+        if (items.stream().filter(h -> GOLDEN_APPLES.contains(h.item())).mapToInt(Held::count).sum() <= APPLE_RESERVE) return null;
+        boolean crowd = foes.stream().filter(f -> f.distance() <= QUIET + DRINK_CLEAR).count() >= CROWD;
+        if (!crowd && body.health() > TOP_UP_AT) return null;
+        Use apple = goldenApple(items, body);
+        return apple == null ? null : new Use(Kind.EAT, apple.item(), body.health() > TOP_UP_AT ? "buff" : "heal");
+    }
+
     private static Use buff(Self body, List<Held> items, List<Foe> foes) {
         List<Foe> coming = foes.stream().filter(f -> f.distance() <= BUFF_RANGE).toList();
         if (coming.isEmpty()) return null;
@@ -546,6 +580,7 @@ public final class UsePicker {
                 () -> body.food() <= SPRINT_FOOD && near >= CLOSE ? eat(items, "hungry") : null,
                 () -> throwAt(items, foes, marks, friends, body.at()),
                 () -> buff(body, items, foes),
+                () -> spareApple(body, items, foes),
                 () -> near > QUIET && body.food() < FULL_FOOD && (body.health() < 20 || body.food() < EAT_BELOW)
                         ? eat(items, "feed") : null);
     }
@@ -555,16 +590,22 @@ public final class UsePicker {
      * eating or drinking among these foes. Each foe hits once a second from when it is in reach. A hit shields the
      * body from the next for half a second, so no more than two foes' hits land in full: the two that cost most.
      */
-    static boolean outlasts(double health, List<Foe> foes) {
-        double lost = foes.stream().mapToDouble(UsePicker::hits).boxed()
+    static boolean outlasts(double health, List<Foe> foes, Armor worn) {
+        double lost = foes.stream().mapToDouble(f -> hits(f, worn)).boxed()
                 .sorted(Comparator.reverseOrder()).limit(2).mapToDouble(d -> d).sum();
         return lost < health;
     }
 
+    /** The same, the armor worn not known. */
+    static boolean outlasts(double health, List<Foe> foes) {
+        return outlasts(health, foes, Armor.NONE);
+    }
+
     /** What one foe's hits cost while the body stands {@link #USE_TICKS}. */
-    private static double hits(Foe foe) {
+    private static double hits(Foe foe, Armor worn) {
         double arrival = Math.max(0, foe.distance() - MELEE_REACH) / CHARGE_SPEED * 20;
-        return arrival > USE_TICKS ? 0 : Profiles.blow(foe.type()) * (1 + Math.floor((USE_TICKS - arrival) / HIT_TICKS));
+        int again = "minecraft:vex".equals(foe.type()) ? VEX_HIT_TICKS : HIT_TICKS;
+        return arrival > USE_TICKS ? 0 : Profiles.blow(foe.type(), worn) * (1 + Math.floor((USE_TICKS - arrival) / again));
     }
 
     /** Something held heals: a healing potion of any kind, regeneration, or a golden apple. */
@@ -584,7 +625,7 @@ public final class UsePicker {
         boolean splash = items.stream().anyMatch(h -> SPLASH.equals(h.item())
                 && (h.effect(INSTANT_HEALTH) != null || h.effect(REGENERATION) != null));
         List<Foe> inReach = foes.stream().map(f -> new Foe(f.uuid(), f.type(), f.at(), 0, f.velocity())).toList();
-        if (!splash && !outlasts(HEAL_AT, inReach)) return floor;
+        if (!splash && !outlasts(HEAL_AT, inReach, body.worn())) return floor;
         return Math.max(Math.max(floor, Math.min(HEAL_AT, (int) Math.ceil(body.health()) - 2)), 0);
     }
 }

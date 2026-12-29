@@ -54,6 +54,7 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 | Not counted yet: crossbow enchantments, Punch, Knockback, Infinity, Channeling | Not built |
 | Lancer against skirmisher | Live. Lunges in, then draws a sword: 9 of 20 (0 of 14 with only a spear) |
 | Bots on one team: shared target, help for a dying mate, medic | Live. With a medic it beat the same bots on their own in the raid ladder, without one it did not ([TEAM_COORDINATION.md](TEAM_COORDINATION.md)) |
+| A full raid: twelve waves of 10 to 100 raiders on hard | Live. Four and five bots in netherite with a stack of golden apples each won 4 of 4; three bots reach 10 or 11 waves, four in diamond 4 ([table](TEAM_COORDINATION.md#the-full-raid-december-29-2026)) |
 | Two against two | Live, 34 fights, none stuck. No proven edge for the team rules |
 | Wither | Live. 8 of 9, then 4 of 4 after the fix |
 | Ender Dragon | One bot won 4 of 4 on the real End island, Hard, kit E (December 23) |

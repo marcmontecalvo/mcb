@@ -641,7 +641,7 @@ def _check_roster(roster: list[dict] | None) -> None:
 
 KIT_MAPS = ("team_kits", "player_kits")
 ROLE_NAMES = ("vanguard", "striker", "medic")
-ROLE_PRESETS = ("raid", "raid-iron", "raid-diamond", "raid-mobility")
+ROLE_PRESETS = ("raid", "raid-iron", "raid-diamond", "raid-mobility", "raid-stocked")
 _KIT_ID = re.compile(r"[a-z0-9_:\-]{1,64}")
 
 

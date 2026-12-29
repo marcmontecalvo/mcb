@@ -200,6 +200,16 @@ final class FightLogic {
         return nearest(mobs, Math.min(radius, MAX_REACH), neverEngage);
     }
 
+    /**
+     * The mobs to pick from when an evoker is the one asked for: without its vexes while their blow is a scratch
+     * ({@code scratch}). Each one struck costs the draw, and the evoker sends three more.
+     */
+    static List<Mob> pastVexes(String requested, List<Mob> mobs, boolean scratch) {
+        if (!scratch || requested == null
+                || mobs.stream().noneMatch(m -> m.uuid().equals(requested) && "minecraft:evoker".equals(m.type()))) return mobs;
+        return mobs.stream().filter(m -> !"minecraft:vex".equals(m.type())).toList();
+    }
+
     private static Mob nearest(List<Mob> mobs, double radius, Set<String> neverEngage) {
         Mob best = null;
         for (var mob : mobs) {
@@ -321,6 +331,18 @@ final class FightLogic {
     static Steps steps(RouteGeometry geometry, int food, double[] anchor, int leash) {
         return (x, y, z, dx, dz) -> stance(geometry,
                 new RouteMotor.Pose(x + .5, y, z + .5, 0, 0, yaw(dx, dz), true, food), x + dx, y, z + dz, anchor, leash);
+    }
+
+    /** Open cells in a row along (dx, dz) from the feet, at most {@code most}. */
+    static int room(double px, double py, double pz, int dx, int dz, int most, Steps steps) {
+        int x = (int) Math.floor(px), z = (int) Math.floor(pz);
+        double y = Math.rint(py * 2) / 2;
+        for (int n = 0; n < most; n++) {
+            Double next = steps.next(x, y, z, dx, dz);
+            if (next == null) return n;
+            x += dx; z += dz; y = next;
+        }
+        return most;
     }
 
     /**

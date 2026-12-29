@@ -366,6 +366,8 @@ public final class BodyRuntime implements AutoCloseable {
         if (body != null && body.player() != null && body.player().isAlive()) {
             BuildingMoves.closeBehind(body.player());
             if (ironDoors != null) switched("put_back", ironDoors.behind(body.player()));
+            var offhand = totem.tick(body.player());
+            if (offhand != null) emit("off_hand", "fabric_start", Map.of("item", offhand, "health", body.player().getHealth()));
         }
         tickRoute(); tickStep(); tickLeap();
         tickBreak();
@@ -375,6 +377,7 @@ public final class BodyRuntime implements AutoCloseable {
         tellOrder();
     }
 
+    private final BodyTotem totem = new BodyTotem();
     private com.vulpine.mcb.core.combat.Directive order = com.vulpine.mcb.core.combat.Directive.AUTO;
 
     /** Says ({@code tactic}) what order this bot holds whenever that changes: by its host, a player's call, a match's end or its own time. */

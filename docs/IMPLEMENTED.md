@@ -2222,3 +2222,14 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
 - **The base's box packers** lose a box now and then, about one in 40 trials in GameTests: it jumps over the piston that breaks it and lies beside the hopper, as ours did. The verdict then says where it lies.
 - **Left.** Farms that need animals or villagers in them, spawners, and a whole base in one go. No trial says how many mobs come to a farm by themselves.
 - **Tests.** `ProofsTest`, `PurposesTest`, `PurposeTrialsTest`, `FlyThenUseTest`, `PurposeTests`; live `scripts/check-circuits.py --prove [--carry]`.
+
+## A full raid is cleared (December 29, #82)
+
+- **Live on hard:** `raid-ladder`, twelve waves of 10 to 100 raiders, won 4 of 4 with four bots and 4 of 4 with five, all in `raid-stocked`,
+  one bot dead in the eight. Three bots reach 10 or 11 waves (6 before). `raid-gauntlet` with three in `raid`: 3 of 3. `vault-raid` with two: 3 of 3.
+  Lesser gear does not do it: four in diamond clear 4 waves. Every run: [TEAM_COORDINATION.md](TEAM_COORDINATION.md#the-full-raid-december-29-2026).
+- **What changed:** sweeping hits at a crowd, evokers before their vexes, totems of undying in the off hand at low health and fetched between
+  waves, golden apples eaten in time. How it goes about it: [COMBAT.md](COMBAT.md). Parity rows 234 to 238.
+- **Tests:** `CrowdLogicTest`, `TotemLogicTest`, `ShieldLogicTest`, `FightLogicTest`, `TargetPickerTest`, `UsePickerTest`, `AttackJobTest`,
+  `SeriesDriverTest`.
+- **Limit:** totems of undying carry the wins; the lowest health was under 0.4 in all eight. Only the vault was played.

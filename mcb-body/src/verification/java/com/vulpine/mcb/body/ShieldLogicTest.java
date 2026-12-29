@@ -25,6 +25,12 @@ public final class ShieldLogicTest {
         // no threat: the shield comes down (blocking walks at a fifth of the speed)
         check(ShieldLogic.act(true, true, false, false) == Act.LOWER, "clear: lower");
         check(ShieldLogic.act(true, false, false, false) == Act.NONE, "clear: nothing");
+        // a vex's charge is met only where its blow hurts: 1.5 a hit through netherite with Protection IV, 6 and more
+        // through iron. A draw or a swing dropped for the first is a dead evoker's worth of time given away.
+        check(!ShieldLogic.outweighs(1.5, 20), "a scratch");
+        check(ShieldLogic.outweighs(6, 20), "a real blow");
+        check(!ShieldLogic.outweighs(1.5, 10), "a scratch at half health: strike on");
+        check(ShieldLogic.outweighs(1.5, 5), "a scratch counts at low health");
         // a ravager's bite is due from the end of its last one's recovery: the shield is met with it, not a strike
         check(ShieldLogic.biteDue(0, 0, 0, 0), "ready to bite");
         check(!ShieldLogic.biteDue(10, 0, 0, 0), "just bit: the opening");
