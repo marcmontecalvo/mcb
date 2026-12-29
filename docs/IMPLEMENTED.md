@@ -2156,4 +2156,17 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   7,129 ticks for the house, 7,039 before, over eight starts that differ by 1,900 among themselves. Parity row 231.
 - **Live** (`20261229T175844351534Z`, house-large, three bots, 26.4.1): all 1,227 blocks placed, 49.9 ms a tick from start to end, and no 100 to 200 ticks
   in a row slower than 52 ms, clean-up included. The job then did not end: a book for the chiseled bookshelf at `-147 81 182` found no line of sight
-  from any stand the search named, in this run as in the three before it, only there the last try had worked ([ROADMAP.md](ROADMAP.md#building)).
+  from any stand the search named, in this run as in the three before it, only there the last try had worked (next section).
+
+## A shelf is filled from where its slots are in view (December 29)
+
+- **The fault.** A click on a chiseled bookshelf fills the slot it lands on, a sixth of the front. The builders asked for a stand from which any part of the
+  shelf is in view, went from one to the next when the click for a slot failed, and in one run (`20261229T175844351534Z`) none was left: the finished house
+  waited for one book. The creative builders already asked for each slot (`ReachCheck.fillFrom`).
+- **Now** a fill asks for the slots it still has to fill (`Goal.Purpose.FILL`), and the simulator refuses a slot that is not in view, as the game does.
+- **A job does not wait for a cell that keeps failing.** Set aside for the third time (`Deferrals.LAST_ASIDE`) it is tried again only while there is other
+  work. With nothing else left the job ends `stalled` and names the cell and the failure.
+- **Tests.** `FillSimTest.aShelfIsFilledFromAStandThatSeesTheSlotsThatAreLeft`,
+  `DeferralsTest.aCellSetAsideForTheSameFailureAgainAndAgainDoesNotKeepTheJobWaiting`, `BuildJobTest.aCellThatAlwaysFailsEndsTheJobNamingIt`. Parity row 232.
+- **Live**, house-large, three bots (`20261229T182715064941Z`): all four shelves filled at the first try (3 or 4 failed clicks in each run before), 1,227 of
+  1,227 blocks, 512 s.
