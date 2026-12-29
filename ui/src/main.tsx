@@ -475,7 +475,6 @@ function App() {
               <div className="rail-bottom">
                 <span className={"dot " + (connected ? "online" : "")} />
                 {connected ? "Live connection" : "Reconnecting"}
-                <a href="/legacy">Open classic dashboard ↗</a>
               </div>
             </aside>
             <main>

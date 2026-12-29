@@ -5,9 +5,9 @@ const noSideScroll = (page: Page) =>
 
 /** The players a team has and its room, for a match of red against blue in an arena
  * that holds eight teams of 32. */
-const teams = (red: number, blue: number) =>
-  [`Red ${red}/32`, `Blue ${blue}/32`]
-    .concat(["Green", "Yellow", "Purple", "Aqua", "Orange", "White"].map((t) => `${t} 0/32`))
+const teams = (red: number, blue: number, green = 0) =>
+  [`Red ${red}/32`, `Blue ${blue}/32`, `Green ${green}/32`]
+    .concat(["Yellow", "Purple", "Aqua", "Orange", "White"].map((t) => `${t} 0/32`))
     .join(" · ");
 
 async function pick(page: Page, section: string, mission: string) {
@@ -122,16 +122,16 @@ test("an arena match: PvP with a friend, then PvE with my own waves", async ({
       { name: "Ann", team: "blue", op: true },
     ],
   });
-  // Another bot: "+ Add a bot" names the next free one, puts it on the smaller team
+  // Another bot: "+ Add a bot" names the next free one, puts it on the smallest team
   // and never makes it an operator. Taking it out frees its name again.
   await page.getByRole("button", { name: "+ Add a bot (MCBot2)" }).click();
-  await expect(page.locator(".team-counts")).toHaveText(teams(2, 1));
+  await expect(page.locator(".team-counts")).toHaveText(teams(1, 1, 1));
   await expect(page.getByLabel("MCBot2 is an operator")).toBeDisabled();
   expect(await checked()).toMatchObject({
     roster: [
       { name: "MCBot", team: "red", op: false },
       { name: "Ann", team: "blue", op: true },
-      { name: "MCBot2", team: "red", op: false },
+      { name: "MCBot2", team: "green", op: false },
     ],
   });
   await page.getByRole("button", { name: "Remove MCBot2" }).click();
@@ -337,7 +337,7 @@ test("every tab renders after switching back and forth", async ({ page }) => {
     await page.getByRole("button", { name: /Live activity/ }).click();
     await expect(page.getByRole("heading", { name: "Where to watch" })).toBeVisible();
     await page.getByRole("button", { name: /History & builds/ }).click();
-    await expect(page.getByText("No results yet.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "House builds" })).toBeVisible();
     await page.getByRole("button", { name: /Run something/ }).click();
     await expect(page.getByRole("heading", { name: "What do you want to test?" })).toBeVisible();
   }
@@ -440,4 +440,32 @@ test("a start position is filled in with where I stand", async ({ page }) => {
   await page.getByRole("button", { name: "Check run list" }).click();
   const [job] = (await (await resolving).json()).jobs;
   expect(job.run_config.run.start).toEqual([100, 64, -41]);
+});
+
+test("finished runs and house builds are compared on the History page", async ({ page }, info) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await page.getByRole("button", { name: /History & builds/ }).click();
+  const compare = page.getByRole("button", { name: /^Compare/ });
+  await expect(compare).toBeDisabled();
+  await page.getByRole("checkbox", { name: /^Compare Gather/ }).nth(0).check();
+  await expect(compare).toBeDisabled(); // one run is nothing to compare
+  await page.getByRole("checkbox", { name: /^Compare Gather/ }).nth(1).check();
+  await compare.click();
+  const time = page.getByRole("row", { name: /^Median time of the successes/ });
+  await expect(time).toContainText("15 game s");
+  await expect(time.locator("td.better")).toContainText("10 game s");
+  await page.getByText("Each attempt").click();
+  await expect(page.getByText("Seed 7")).toBeVisible();
+  await page.getByRole("button", { name: "Close comparison" }).click();
+  await expect(time).toHaveCount(0);
+  const slower = page.getByRole("row", { name: /15 min 0 s/ }).first();
+  await expect(slower.locator("td.worse")).toContainText("Total time: 15 min 0 s, was 10 min 0 s");
+  await slower.click();
+  await expect(page.getByText("Worse than the earlier run")).toBeVisible();
+  await expect(page.locator(".build-compare")).toContainText("(+50%)");
+  expect(await noSideScroll(page)).toBe(true);
+  await page.screenshot({ path: info.outputPath("compare.png"), fullPage: true });
+  expect(errors).toEqual([]);
 });

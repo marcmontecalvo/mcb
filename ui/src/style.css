@@ -979,3 +979,13 @@ pre.detail {
   grid-column: 1 / -1;
   justify-self: start;
 }
+
+/* Comparisons on the History page. */
+.history td.better, .verdict.better b { color: #7ddba3; }
+.history td.worse, .verdict.worse b { color: #ff9d8a; }
+.compare td, .compare th { vertical-align: top; }
+.compare tbody th { font-weight: 400; white-space: normal; }
+.compare tbody th.group { font-weight: 600; padding-top: 14px; }
+.compare small, .verdict small { display: block; color: var(--lab-muted); font-weight: 400; }
+.build-compare { display: grid; gap: 10px; min-width: 0; }
+.build-compare select { width: auto; max-width: 100%; }

@@ -21,6 +21,7 @@ from mclab import (
     play_runs,
     server,
 )
+from mclab.dashboard_metrics import compare_data
 from mclab.paths import read_json
 from mclab.run_config import resolve_config
 from mclab.run_launch import validate_launch
@@ -68,6 +69,55 @@ def fake_surface(server, query):
         "data": base64.b64encode(data).decode(),
     }
     return {"server": server, "ground": ground, "note": None}
+
+
+def finished_runs():
+    """Three gather runs of the same seeds, the second one the fastest."""
+    rows = []
+    for day, ticks in ((1, 400), (2, 200), (3, 300)):
+        name = f"results/gather/2026120{day}T120000/summary.json"
+        summary = {
+            "status": "passed",
+            "seeds": [7],
+            "specs": ["oak"],
+            "attempts": [{"seed": 7, "status": "success", "ticks": ticks}],
+        }
+        rows.append(
+            {
+                "id": name,
+                "path": name,
+                "date": f"2026120{day}T120000",
+                "suite": "gather",
+                "stage": "wood",
+                "body": f"Bot {day}",
+                "status": "passed",
+                "attempted": 1,
+                "statuses": {"success": 1},
+                "median_ticks": ticks,
+                "comparison": compare_data(summary, summary["attempts"]),
+            }
+        )
+    return rows[::-1]
+
+
+def finished_builds():
+    """A house built twice, the second time in half as long again."""
+    house = {"build": "builds/cabin.build.json", "seed": 7}
+    stats = {"result": "done", "state": "ready", "events": 9, "per_minute": 20}
+    return [
+        {
+            **house,
+            "run": "20261205T120000",
+            "previous": "20261204T120000",
+            "stats": {**stats, "total_s": 900, "placed": 300},
+        },
+        {
+            **house,
+            "run": "20261204T120000",
+            "previous": None,
+            "stats": {**stats, "total_s": 600, "placed": 300},
+        },
+    ]
 
 
 def main():
@@ -201,10 +251,10 @@ def main():
                     ]
 
             def history(self):
-                return []
+                return finished_runs()
 
             def builds(self):
-                return []
+                return finished_builds()
 
             def start(self, request):
                 jobs = dashboard_suites.resolve_entries(request["entries"])

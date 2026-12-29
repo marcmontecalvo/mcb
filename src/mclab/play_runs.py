@@ -996,11 +996,10 @@ def servers(root: Path = ROOT, *, lan_ip=None) -> dict:
     for name, label in SERVER_LABELS.items():
         address = lan_address = None
         try:
-            config = json.loads(
-                paths.instance_paths(
-                    instance_for(name), root=root
-                ).config_file.read_text("utf-8")
-            )
+            # The lab is the instance this dashboard runs its missions on.
+            instance = paths.INSTANCE.name if name == "lab" else instance_for(name)
+            where_it_is = paths.instance_paths(instance, root=root)
+            config = json.loads(where_it_is.config_file.read_text("utf-8"))
             host = config.get("server_host") or "127.0.0.1"
             address = f"{host}:{config['game_port']}"
             ip = lan_ip() if config.get("lan") is True else None
