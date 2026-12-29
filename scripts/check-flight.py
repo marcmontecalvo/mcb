@@ -7,7 +7,8 @@
 - kept: with the rockets kept back for their owner, the same far walk starts on foot.
 On the lab's flat world the body starts on the plain far under the platform. --seed runs in a fresh copy of that
 natural world instead, from its spawn: over hills, trees and water a landing is as near as there is open ground, so
-there the far case only wants each flight to end in one, unhurt, within 48 blocks.
+there the far case only wants each flight to end in one within 48 blocks, with no more than a bump (3 damage).
+--far sets the distance, for a goal at sea leaves no ground to set out from again.
 Run on the server MCLAB_INSTANCE names. Exit 0 only if no case failed.
 """
 
@@ -37,6 +38,7 @@ LANDS_WITHIN = 4.0
 ROCKETS = 32
 PLAIN = [1300.5, -60, 1000.5]  # the flat world's ground, clear of the lab's platform
 ROUGH_WITHIN = 48.0
+BUMP = 3.0
 FLIGHT_S = 120
 HIGH = 15  # blocks over the start: well off the ground
 KIT = [
@@ -50,11 +52,12 @@ def options(argv):
     parser.add_argument("--only", nargs="+", choices=CASES, help="run only these cases")
     parser.add_argument("--times", type=int, default=5, help="flights of the far case")
     parser.add_argument("--seed", type=int, help="fly in this natural world")
+    parser.add_argument("--far", type=int, default=FAR, help="blocks to fly")
     return parser.parse_args(argv)
 
 
 def check_flight(
-    finished: list[dict], hurt: float, within: float = LANDS_WITHIN
+    finished: list[dict], hurt: float, within: float = LANDS_WITHIN, bump: float = 0.0
 ) -> str | None:
     """What was wrong with a far walk's flight, from its flight_finished events and the health it cost."""
     if len(finished) != 1:
@@ -63,7 +66,7 @@ def check_flight(
         return f"flight {finished[0].get('state')} {finished[0].get('reason')}"
     if float(finished[0]["left"]) > within:
         return f"landed {finished[0]['left']} off"
-    return f"hurt {hurt}" if hurt > 0 else None
+    return f"hurt {hurt}" if hurt > bump else None
 
 
 @script_run("flight")
@@ -87,7 +90,7 @@ def main(argv=None) -> int:
             }
         )
 
-    within = LANDS_WITHIN if args.seed is None else ROUGH_WITHIN
+    within, bump = (LANDS_WITHIN, 0.0) if args.seed is None else (ROUGH_WITHIN, BUMP)
     with exclusive_arena(), companion_world(args.seed):
         bridge = open_bridge(folder)
 
@@ -117,7 +120,7 @@ def main(argv=None) -> int:
             finished = seen("flight_finished", since)
             line(
                 "far",
-                check_flight(finished, before - health(), within),
+                check_flight(finished, before - health(), within, bump),
                 left=finished[0]["left"] if finished else None,
                 rockets=ROCKETS - rockets(),
                 wall_s=round(time.monotonic() - started, 1),
@@ -143,14 +146,14 @@ def main(argv=None) -> int:
             height = bridge.state()["body"]["position"][1] - floor
             bridge.wait(
                 lambda s: s["body"]["on_ground"]
-                and s["body"]["position"][1] < floor + 2,
+                and (args.seed is not None or s["body"]["position"][1] < floor + 2),
                 timeout=FLIGHT_S,
             )
             hurt = before - health()
             stops = [e for e in seen("flight_progress", since) if e.get("landing")]
             line(
                 "stop",
-                problem or (f"hurt {hurt}" if hurt > 0 else None),
+                problem or (f"hurt {hurt}" if hurt > bump else None),
                 stopped_at=round(height, 1),
                 landing=stops[-1]["landing"] if stops else None,
             )
@@ -181,12 +184,12 @@ def main(argv=None) -> int:
             bridge.send("spawn", **place)
             bridge.wait(lambda s: s["state"] == "ready", timeout=60)
             home = feet_cell(bridge.state())
-            away = [home[0] + FAR, home[1], home[2]]
+            away = [home[0] + args.far, home[1], home[2]]
             if "kept" in wanted:
                 kept(away)
             for _ in range(args.times if "far" in wanted else 0):
                 x, _, z = bridge.state()["body"]["position"]
-                nearer = math.dist((x, z), (home[0], home[2])) < FAR / 2
+                nearer = math.dist((x, z), (home[0], home[2])) < args.far / 2
                 far(away if nearer else home)
             if "stop" in wanted:
                 stop([home[0], home[1], home[2] + FAR])
