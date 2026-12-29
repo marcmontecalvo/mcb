@@ -91,17 +91,12 @@ def test_root_serves_built_index_with_same_token_and_assets(tmp_path, monkeypatc
         assert body == b"console.log('ready')"
 
 
-def test_missing_build_is_explicit_and_legacy_remains_available(monkeypatch, tmp_path):
+def test_missing_build_is_explicit(monkeypatch, tmp_path):
     monkeypatch.setattr(dashboard, "UI_DIST", tmp_path / "not-built")
-    with local_dashboard() as (base, _, handler):
+    with local_dashboard() as (base, _, _):
         status, _, body = get(base, "/")
         assert status == 503
         assert b"npm run build" in body
-        assert b"/legacy" in body
-        legacy_status, _, legacy = get(base, "/legacy")
-        assert legacy_status == 200
-        assert b"__TOKEN__" not in legacy
-        assert handler.token.encode() in legacy
 
 
 def test_static_asset_path_rejects_traversal_and_symlink_escape(tmp_path, monkeypatch):
@@ -143,7 +138,9 @@ def test_get_rejects_non_loopback_host_header():
     with local_dashboard() as (_, server, _):
         connection = http.client.HTTPConnection("127.0.0.1", server.server_port)
         try:
-            connection.request("GET", "/legacy", headers={"Host": "dashboard.local"})
+            connection.request(
+                "GET", "/api/schema", headers={"Host": "dashboard.local"}
+            )
             assert connection.getresponse().status == 403
         finally:
             connection.close()

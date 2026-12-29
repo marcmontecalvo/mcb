@@ -95,8 +95,7 @@ npm --prefix ui run build
 Setup generates C1 and builds/installs mods. It is not daily startup: do not
 rerun it against an active run. It does not build the frontend, which is why
 the npm steps are separate. If ui/dist is absent, the root page reports the missing build (HTTP 503);
-build the React app to get the current interface. The older interface remains
-available explicitly at http://127.0.0.1:8770/legacy.
+build the React app to get the interface.
 
 First Minecraft launch requires EULA acceptance. Read the EULA linked from
 [README.md](../README.md); if you accept it, use server start --accept-eula.

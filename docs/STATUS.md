@@ -80,7 +80,8 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 
 | What | Proven |
 |---|---|
-| React page: run forms, live arena panel, schematic conversion, deleting runs, ending an inspection | Live |
+| React page: run forms, schematic conversion, deleting runs, ending an inspection | Live |
 | Several lab servers side by side (`MCLAB_INSTANCE`) | Live |
 | `mclab qual --fast` | Live, 16 of 16 |
-| The old page at `/legacy` | Still served |
+| The live map: the ground and the players of the lab, play or arena server | Live on the lab server (flat, natural and Nether); play and arena by tests |
+| Comparing finished runs and house builds on the History page | Tests |

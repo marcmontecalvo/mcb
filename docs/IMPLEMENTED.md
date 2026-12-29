@@ -1478,6 +1478,14 @@ at again for 200 ticks. The ability is always on and priced, not toggled.
   nothing in the same run.
 - **Not run live.** These are simulator and unit tests; no live mansion build has been made with it.
 
+## The live map, and the end of /legacy (December 29, B6, #83)
+
+- **The live map.** Live activity shows the ground from above with every player on it, for the lab, play and arena server (it was dots on an empty square, for the arena server only). The mod's `GET /surface` paints the loaded chunks in the game's map colours (`SurfaceMap`, `LiveSurface`); `mclab.dashboard_live` serves `/api/live` and `/api/surface`. See LAB_UI.md "The live map".
+- **Use my position** on every position field: the start of a gather or build run, an arena's corner, a combat spot.
+- **`/legacy` is gone.** What only it could do is on the History page: two to four runs side by side, and a house build against an earlier run (`ui/src/compare.ts`).
+- **Found on the way.** The header gave the default lab's address when the dashboard ran on another instance. On a phone the eight team buttons under Who's here ran off the screen, and three browser tests still expected two teams of two (since `c6e5a944`).
+- **Verified.** `SurfaceMapTest`, `tests/test_dashboard_live.py`, `ui/src/live.test.ts`, `ui/src/compare.test.ts`, all browser tests on both screen sizes. Live on an instance of its own: the placement mission followed on the map, a natural world (256 x 256 blocks in 13 ms) and the Nether.
+
 ## Lab dashboard parity with /legacy (B6)
 
 - **Stop an inspection hold.** A run started with `--inspect` or `--stage` holds the world until `<run folder>/STOP` exists. The live view shows "Stop and release the world" while the run's stage is `staged` or `inspection`; it posts `/api/release`, which accepts only a folder directly under `results/companion` whose progress is in a hold stage, and writes `STOP`.
