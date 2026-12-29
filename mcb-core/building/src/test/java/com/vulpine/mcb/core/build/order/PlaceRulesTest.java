@@ -85,12 +85,15 @@ class PlaceRulesTest {
         for (Cell c : Box.of(new Cell(2, 1, 2), new Cell(6, 4, 6))) {
             cells.put(c, c.x() == 2 || c.x() == 6 || c.z() == 2 || c.z() == 6 || c.y() == 4 ? glass : "minecraft:air");
         }
-        Set<Cell> foot = new HashSet<>();
-        for (int z = 2; z <= 6; z++) for (int x = 2; x <= 6; x++) foot.add(new Cell(x, 1, z));
-        Plan p = plan(foot, Set.of());
+        for (Cell c : Box.of(new Cell(2, 0, 2), new Cell(6, 0, 6))) cells.put(c, STONE); // the floor closes it below
+        // all but a gap in the west wall, whose edges are set aside: its middle has nothing beside it
+        Set<Cell> aside = new HashSet<>();
+        for (int y = 1; y <= 3; y++) for (int z = 3; z <= 5; z++) aside.add(new Cell(2, y, z));
+        cells.forEach((c, state) -> { if (!aside.contains(c)) world.set(c, state); });
+        aside.remove(new Cell(2, 2, 4));
+        Plan p = plan(aside, Set.of());
         List<Fallback> all = new ArrayList<>(p.zoneFallbacks().values());
-        all.add(p.fallback());
-        assertFalse(all.isEmpty());
+        assertFalse(all.isEmpty(), "a column is wanted");
         for (Fallback f : all) assertFalse(cells.containsKey(f.cell()), "a column inside, at " + f.cell());
     }
 
