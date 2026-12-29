@@ -22,6 +22,9 @@ public interface World {
     /** Where its feet are, or null without a body. */
     List<Double> position(String bot);
 
+    /** The chests, barrels and shulker boxes within so many blocks of a place in the bot's world, nearest first. */
+    JsonArray chests(String bot, List<Double> near, int blocks);
+
     /** What a player asking after it is shown: {@code body_state, position, health, food, inventory, players}; empty without a body. */
     JsonObject look(String bot);
 

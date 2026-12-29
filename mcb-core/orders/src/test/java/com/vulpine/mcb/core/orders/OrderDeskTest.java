@@ -476,6 +476,18 @@ class OrderDeskTest {
     }
 
     @Test
+    void theMaterialsAreInTheChestsThePlayerStandsBy() {
+        assertEquals("I see no chest within 16 blocks of you", no(OWNER, "build", "{'template':'hut','chests':true}"));
+        assertTrue(world.started.isEmpty());
+        world.chests = json("{'c':[[5,64,5],[6,64,5]]}").getAsJsonArray("c");
+        ok(OWNER, "build", "{'template':'hut','chests':true}");
+        assertEquals(world.chests, world.started.getLast().get("supply_chests"));
+        ok(OWNER, "build", "{'template':'hut','chests':false}");
+        assertFalse(world.started.getLast().has("supply_chests"), "nobody's chests are emptied without a word");
+        assertEquals("chests must be true or false", no(OWNER, "build", "{'template':'hut','chests':'yes'}"));
+    }
+
+    @Test
     void whenTheFirstBotIsStoppedTheOthersGoOnAndOneTellsTheEnd() {
         crew();
         String id = Json.text(Json.object(ok(OWNER, "build", "{'template':'hut','helpers':['bob','carol']}"), "job"), "id");

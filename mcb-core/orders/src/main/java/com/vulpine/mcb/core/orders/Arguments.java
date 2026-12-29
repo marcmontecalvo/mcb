@@ -188,6 +188,10 @@ final class Arguments {
         String part = part();
         if (part != null) put("part", part);
         if (has("helpers")) out.add("helpers", helpers());
+        if (has("chests")) {
+            if (!from.get("chests").isJsonPrimitive() || !from.getAsJsonPrimitive("chests").isBoolean()) throw new Refused("chests must be true or false");
+            if (from.get("chests").getAsBoolean()) put("chests", true);
+        }
     }
 
     /** Where in a build to work; "anywhere" is no part. */

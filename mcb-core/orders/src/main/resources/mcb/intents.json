@@ -490,6 +490,10 @@
      },
      "description": "other bots that build it with this one, by name, or [\"all\"]"
     },
+    "chests": {
+     "type": "boolean",
+     "description": "true when the player says the materials are in chests here: the bots take them from the chests and barrels within 16 blocks of the player. Without it they only use chests they have opened themselves."
+    },
     "when": {
      "type": "string",
      "enum": [

@@ -77,10 +77,29 @@ class JobNewsTest {
     void aHelperSaysOnlyWhatIsItsOwn() {
         assertEquals("I'll take the roof.", goes("help", "structure", "the roof", 400, 1227));
         assertNull(goes("help", "structure", "the roof", 700, 1227));
+        assertNull(goes("help", "cleanup", "the south side", 1227, 1227));
         assertNull(ended("help", "{}", "succeeded", null));
         assertEquals("The build is finished.", news.line("job_finished", json("{'id':'b2','actor':{'source':'chat'},'intent':'help','state':'succeeded','lead':true}")));
         assertNull(ended("help", "{}", "failed", "The build stopped: blocked"));
         assertEquals("I am off the build; the others go on.", ended("help", "{}", "failed", "I am off the build; the others go on"));
+    }
+
+    private String asked(String asked, String stage, String part) {
+        return news.line("job_progress", json("{'id':'h1','intent':'help','actor':{'source':'chat'},'args':{'part':'" + asked + "'},'progress':{'stage':'" + stage
+                + "','detail':'','part':'" + part + "','done':100,'total':360}}"));
+    }
+
+    /** Asked to take the roof while the walls go up, it helps there, and says so again when the roof's turn has come. */
+    @Test
+    void aBotThatIsAskedForAPartSaysWhenItGetsToIt() {
+        assertEquals("I'll take the roof when it can be built. Until then I help with the north-east corner.", asked("roof", "structure", "the north-east corner"));
+        assertNull(asked("roof", "structure", "the south side"));
+        assertEquals("I'll take the roof.", asked("roof", "structure", "the roof"));
+        assertNull(asked("roof", "structure", "the middle"));
+        assertNull(asked("roof", "details", "the roof"));
+        news.line("job_finished", json("{'id':'h1','actor':{'source':'chat'},'intent':'help','state':'succeeded'}"));
+        assertEquals("I'll take the north side.", asked("north", "structure", "the north side"));
+        assertEquals("I'll take upstairs.", asked("upstairs", "structure", "upstairs"), "asked for another part meanwhile");
     }
 
     @Test

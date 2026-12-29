@@ -26,6 +26,7 @@ from live_common import (
 
 from mclab import jobs_client
 from mclab.bridge import Bridge
+from mclab.companion_chat import bridge_chat_post
 from mclab.companion_intents import Actor
 from mclab.companion_orders import order_line
 from mclab.paths import ROOT, SERVER
@@ -72,7 +73,7 @@ class Check:
         self.order = order_line()
         owners = json.loads((ROOT / "config/companion.json").read_text())["owners"]
         # a player who may command: what they say in chat reaches the desk like this
-        self.player = Actor("chat", name="Owner", uuid=owners[0])
+        self.owner = owners[0]
         self.log = SERVER / "logs/latest.log"
         self.log_start = self.log.stat().st_size
         self.shares: dict[str, set] = {}
@@ -85,6 +86,9 @@ class Check:
         self.lab = open_bridge(self.folder)
         self.lab.budget = None
         self.origin = feet_cell(spawn_ready(self.lab))
+        self.player = Actor(
+            "chat", name="Owner", uuid=self.owner, position=tuple(self.origin)
+        )
         kit(self.lab, at=self.origin, home=True, clear=CLEAR)
         chest = [
             {
@@ -111,6 +115,9 @@ class Check:
             )
             bridge.wait(lambda s: s.get("body_state") == "ready", timeout=40)
             kit(self.lab, player=name, inventory=TOOLS, gamemode="survival")
+        # a voice, as the companion host gives them, without a model behind it
+        voices = [{"id": n, "name": n, "mode": "talker"} for n in self.names]
+        bridge_chat_post()({"kind": "setup", "bots": voices, "prompt": ""})
 
     def ask(self, bot, intent, **args) -> dict:
         reply = self.order(bot, intent, args, self.player)
@@ -151,7 +158,9 @@ class Check:
         ann, ben, cid = self.names
         body = {name: self.bots[name].body_id for name in self.names}
         x, y, z = at(self.origin, *HOUSE)
-        reply = self.ask(ann, "build", template=TEMPLATE, x=x, y=y, z=z, helpers=[ben])
+        reply = self.ask(
+            ann, "build", template=TEMPLATE, x=x, y=y, z=z, helpers=[ben], chests=True
+        )
         self.record("the order is taken", reply["ok"], reply)
         if not reply["ok"]:
             return
@@ -176,7 +185,8 @@ class Check:
 
         reply = self.ask(ann, "stop")
         left = self.until(
-            lambda s: body[ann] not in s["state"].get("bodies", {})
+            lambda s: s["state"].get("bodies", {}).get(body[ann], {}).get("state")
+            == "left"
             or s["status"] != "RUNNING",
             30,
         )

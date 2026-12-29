@@ -25,6 +25,7 @@ final class FakeWorld implements World {
     final Map<String, List<String>> teams = new LinkedHashMap<>();
     Guarding guarding = new Guarding(null, false, false, 0);
     boolean ready = true;
+    JsonArray chests = new JsonArray();
     RuntimeException refusal;
     String level = "live";
 
@@ -43,6 +44,10 @@ final class FakeWorld implements World {
     @Override public List<String> players() { return online; }
     @Override public boolean ready(String bot) { return ready && at.containsKey(bot); }
     @Override public List<Double> position(String bot) { return at.get(bot); }
+    @Override public JsonArray chests(String bot, List<Double> near, int blocks) {
+        did.add("chests " + near + " " + blocks);
+        return chests;
+    }
     @Override public JsonObject look(String bot) { return at.containsKey(bot) ? json("{'health':20}") : new JsonObject(); }
     @Override public void start(String bot, JsonObject request) {
         if (refusal != null) throw refusal;

@@ -25,6 +25,8 @@ public final class OrderDesk {
     /** Looks at which a build goes on without its bot before it counts as gone: a death or a change of dimension is over by then. */
     private static final int LEFT_LOOKS = 20;
     private static final int KEY_MAX = 128;
+    /** Blocks round the player in which "the chests here" are. */
+    private static final int CHESTS_WITHIN = 16;
 
     /** What the desk keeps of one bot. */
     private static final class Bot {
@@ -135,6 +137,13 @@ public final class OrderDesk {
         return Json.of("said", text, "to", to);
     }
 
+    /** The chests a player means by "the materials are in the chests here": those round the player, or round the bot when nobody knows where that is. */
+    private JsonArray shown(String bot, List<Double> near) {
+        var chests = near == null ? new JsonArray() : world.chests(bot, near, CHESTS_WITHIN);
+        if (chests.isEmpty()) throw new Refused("I see no chest within " + CHESTS_WITHIN + " blocks of you");
+        return chests;
+    }
+
     /** A new job. One refused leaves the bot at what it was doing. */
     private Order submit(String bot, String intent, JsonObject args, Actor who, String key) {
         String keyed = key == null ? null : same(bot) + " " + key;
@@ -142,6 +151,7 @@ public final class OrderDesk {
         if (intent.equals("help")) return help(bot, args, who, keyed, key);
         var at = world.position(bot);
         var plan = JobPlans.of(intent, args, who, at == null ? null : JobPlans.cellOf(at), drawings);
+        if (Json.yes(args, "chests")) plan.payload().add("supply_chests", shown(bot, who.position() != null ? who.position() : at));
         var order = new Order(ids.get(), bot, intent, args, who, key, plan, clock.getAsDouble());
         if (world.ready(bot) && (order.now() || waiting(bot).isEmpty())) send(order);
         if (order.now()) open(bot).forEach(before -> finish(before, "cancelled", null, "replaced by " + order.id));

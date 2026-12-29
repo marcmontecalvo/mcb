@@ -16,6 +16,8 @@ final class JobNews {
     private static final int WORTH_COUNTING = 200;
     private static final Map<String, String> STAGES = Map.of("structure", "The ground is ready. I'm putting up the walls.",
         "details", "Walls and roof are up. Doors, lights and furniture are next.", "cleanup", "Everything is in place. I'm taking the scaffolding down.");
+    /** The stages in which each bot has a part of its own; what is left after them is not worth telling apart. */
+    private static final Set<String> SHARED = Set.of("site", "structure", "details");
     private static final String[] QUARTERS = {"", "A quarter", "Half", "Three quarters"};
 
     /** Per running job, what was already said: each once, let go when the job ends. */
@@ -51,9 +53,28 @@ final class JobNews {
                 lines.add(QUARTERS[quarter] + " done: " + text(progress, "done") + " of " + text(progress, "total") + " blocks.");
             }
         }
-        // the ground is shared out anew every so often: once a stage is enough to know who is where
-        if (!part.isEmpty() && !stage.equals("waiting") && first(id, "part " + stage)) lines.add("I'll take " + part + ".");
+        if (!part.isEmpty() && SHARED.contains(stage)) {
+            String asked = asked(text(object(job, "args"), "part"));
+            if (asked == null) {
+                // the ground is shared out anew every so often: once a stage is enough to know who is where
+                if (first(id, "part " + stage)) lines.add("I'll take " + part + ".");
+            } else if (part.equals(asked)) {
+                if (first(id, "asked " + asked)) lines.add("I'll take " + asked + ".");
+            } else if (!said.getOrDefault(id, Set.of()).contains("asked " + asked) && first(id, "before " + asked)) {
+                lines.add("I'll take " + asked + " when it can be built. Until then I help with " + part + ".");
+            }
+        }
         return lines.isEmpty() ? null : String.join(" ", lines);
+    }
+
+    /** The part a player named, as the build calls it; null for none. */
+    private static String asked(String part) {
+        return switch (part) {
+            case "north", "south", "east", "west" -> "the " + part + " side";
+            case "roof" -> "the roof";
+            case "upstairs", "downstairs" -> part;
+            default -> null;
+        };
     }
 
     /** The quarters of the build that stand, 0 to 3; 0 for a small one. */
