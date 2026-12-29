@@ -126,6 +126,25 @@ final class ServerOrders implements World {
         return player == null ? null : List.of(player.getX(), player.getY(), player.getZ());
     }
 
+    @Override public JsonArray chests(String bot, List<Double> near, int blocks) {
+        var level = present(bot).level();
+        var here = net.minecraft.core.BlockPos.containing(near.get(0), near.get(1), near.get(2));
+        var found = new java.util.ArrayList<net.minecraft.core.BlockPos>();
+        for (int x = here.getX() - blocks >> 4; x <= here.getX() + blocks >> 4; x++) for (int z = here.getZ() - blocks >> 4; z <= here.getZ() + blocks >> 4; z++) {
+            var chunk = level.getChunkSource().getChunkNow(x, z);
+            if (chunk == null) continue;
+            chunk.getBlockEntities().forEach((pos, entity) -> {
+                boolean chest = entity instanceof net.minecraft.world.level.block.entity.ChestBlockEntity || entity instanceof net.minecraft.world.level.block.entity.BarrelBlockEntity
+                        || entity instanceof net.minecraft.world.level.block.entity.ShulkerBoxBlockEntity;
+                if (chest && pos.distSqr(here) <= (double) blocks * blocks) found.add(pos.immutable());
+            });
+        }
+        found.sort(java.util.Comparator.comparingDouble((net.minecraft.core.BlockPos pos) -> pos.distSqr(here)).thenComparing(java.util.Comparator.naturalOrder()));
+        var out = new JsonArray();
+        for (var pos : found.subList(0, Math.min(found.size(), BuildJobs.MAX_CHESTS))) out.add(GSON.toJsonTree(List.of(pos.getX(), pos.getY(), pos.getZ())));
+        return out;
+    }
+
     @Override public JsonObject look(String bot) {
         var body = hub.companion(bot);
         return body == null ? new JsonObject() : GSON.toJsonTree(BodyLook.of(body.snapshot())).getAsJsonObject();
@@ -142,6 +161,13 @@ final class ServerOrders implements World {
         Map<String, Object> job = GSON.fromJson(request, JSON_MAP);
         job.put("bodies", List.of(body(bot).bodyId()));
         hub.jobs().begin(job);
+    }
+
+    @Override public void join(String bot, String id, String part) { hub.jobs().help(id, body(bot).bodyId(), part); }
+
+    @Override public String bodyId(String bot) {
+        var body = hub.companion(bot);
+        return body == null ? null : body.bodyId();
     }
 
     @Override public JsonObject job(String id) {

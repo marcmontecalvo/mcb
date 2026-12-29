@@ -22,6 +22,9 @@ public final class Intents {
 
     private Intents() {}
 
+    /** What a player can call the parts of a build. */
+    public static java.util.List<String> parts() { return Arguments.PARTS; }
+
     static boolean known(String intent) { return ALL.containsKey(intent); }
 
     static boolean job(String intent) { return known(intent) && ALL.get(intent).job(); }

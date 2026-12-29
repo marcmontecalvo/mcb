@@ -12,6 +12,7 @@ import math
 import os
 import sys
 import time
+from collections import Counter
 from functools import partial
 from pathlib import Path
 
@@ -28,6 +29,7 @@ from mclab import (
     run_digest,
 )
 from mclab.build_debug import place_preview, preview_cells
+from mclab.build_disturb import Disturber
 from mclab.companion_body import (
     companion_world,
     end_session,
@@ -115,7 +117,15 @@ def supply_bins(stock: dict[str, int], knowledge, *, reserved=4) -> list[list[di
     raise ValueError(f"The supply fixture needs more than {used} slots")
 
 
-def kit_stock(bridge, args, build, knowledge, *, clear: list[int] | None = None):
+def kit_stock(
+    bridge,
+    args,
+    build,
+    knowledge,
+    *,
+    clear: list[int] | None = None,
+    spare: dict[str, int] | None = None,
+):
     """Kit the body and lay out the chests west and north of the start (the house
     stands east and south of it). Returns the chest cells and the kitted tools.
 
@@ -152,6 +162,7 @@ def kit_stock(bridge, args, build, knowledge, *, clear: list[int] | None = None)
         stock = build_supply.supply_contents(build, knowledge, args.coal, planner)
     else:
         stock = materials_of(build, knowledge)
+    stock = dict(Counter(stock) + Counter(spare or {}))
     tools = tool_stacks()
     if args.scaffolding:
         tools.append({"item": "minecraft:scaffolding", "count": args.scaffolding})
@@ -322,6 +333,7 @@ def drive(
     setup_s: float | None = None,
     runs: dict | None = None,
     timings: dict | None = None,
+    meddler: Disturber | None = None,
 ):
     runs = {} if runs is None else runs
     timings = {} if timings is None else timings
@@ -362,7 +374,9 @@ def drive(
         started = time.monotonic()
         jobs_client.start_job(bridge, job_id, kind, body_ids, phase=phase, **payload)
         try:
-            result = build_lab.watch(bridge, job_id, progress, deadline=deadline)
+            result = build_lab.watch(
+                bridge, job_id, progress, deadline=deadline, meddle=meddler
+            )
         except BaseException:
             try:
                 jobs_client.cancel_job(bridge, job_id, "driver_cancelled")
@@ -377,6 +391,8 @@ def drive(
             build_lab.report(runs, timings, sys.argv[1:], setup_s=setup_s),
         )
         passed = build_lab.passed(phase, result)
+        if meddler is not None:
+            ck.save(folder / "disturbed.json", {"edits": meddler.log})
         rows.append(
             {
                 "case": f"{phase} job",
@@ -429,6 +445,15 @@ def run(args, config, parser):
                 bridge = open_bridge(folder)
                 body = None
                 extras = []
+                bodies = []
+                meddler = None
+                if args.disturb is not None:
+                    meddler = Disturber(
+                        template,
+                        args.disturb,
+                        partial(kit, bridge),
+                        lambda: [each.position() for each in bodies],
+                    )
                 try:
                     body = start_session(
                         bridge,
@@ -457,7 +482,12 @@ def run(args, config, parser):
                     else:
                         # a natural seed is a fresh snapshot copy; the flat world is not
                         chests, tools = kit_stock(
-                            bridge, args, schematic, knowledge, clear=ground
+                            bridge,
+                            args,
+                            schematic,
+                            knowledge,
+                            clear=ground,
+                            spare=meddler.spare() if meddler else None,
                         )
                     if args.stage:
                         save_preview(bridge, body, folder, template, args)
@@ -489,7 +519,7 @@ def run(args, config, parser):
                             kit(bridge, gamemode="creative")
                             for extra in extras:
                                 kit(bridge, player=extra.name, gamemode="creative")
-                        bodies = [body, *(extra.body for extra in extras)]
+                        bodies[:] = [body, *(extra.body for extra in extras)]
                         ids = [
                             bridge.body_id,
                             *(extra.bridge.body_id for extra in extras),
@@ -516,6 +546,7 @@ def run(args, config, parser):
                                 setup_s=setup_s,
                                 runs=runs,
                                 timings=timings,
+                                meddler=meddler,
                             )
                         )
                         for each in bridges:
@@ -613,6 +644,13 @@ def main() -> int:
         action=argparse.BooleanOptionalAction,
         help="in-game markers: a green ring at each body's stance, a yellow outline "
         "round its work block; create or delete <run folder>/MARKERS to flip them",
+    )
+    parser.add_argument(
+        "--disturb",
+        type=int,
+        metavar="SEED",
+        help="while the crew builds, a script breaks, replaces and adds blocks as a "
+        "careless person would; the build must still end with every block right",
     )
     parser.add_argument("--preview", action="store_true")
     parser.add_argument("--preview-offset", nargs=3, type=int)

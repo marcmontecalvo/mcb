@@ -256,6 +256,7 @@ final class Worker implements Route {
         crew.moving(id, walking());
         crew.active(id, busy() && !away);
         stats.count(use);
+        if (use == WorkerStats.Use.IDLE) stall.waited();
         if (owesThought && !outOfWork) return use;
         if (use == WorkerStats.Use.IDLE) {
             idleTicks++;
@@ -979,7 +980,7 @@ final class Worker implements Route {
             // a scaffold a busy peer is on or climbing is not pulled down from under it
             if (t.kind() == BuildTask.Kind.BREAK && crew.scaffoldBusy(t.cell(), id)) continue;
             // a block the hand does not break is for a body that carries the tool (or gets it); the rest never try it
-            if (siting && t.kind() == BuildTask.Kind.BREAK && !crew.canBreak(body.inventory(), t.cell())) continue;
+            if (t.kind() == BuildTask.Kind.BREAK && !crew.canBreak(body.inventory(), t.cell())) continue;
             out.add(t);
         }
         if (siting && crew.siteBorrowing()) {
@@ -1141,7 +1142,7 @@ final class Worker implements Route {
         WorkerStats.Use use = fell.tick(tick);
         Fell.Ended e = fell.ended();
         if (e != null) {
-            judgeOp(tick, e.op(), e.target(), e.ok(), null);
+            judgeOp(tick, e.op(), e.target(), e.ok(), false, null);
             startTick = tick;
             startPose = body.pose();
         }
@@ -1232,6 +1233,8 @@ final class Worker implements Route {
         Action a = action;
         action = null;
         boolean ok = a.status() == Action.Status.DONE;
+        // called off because somebody else, a person say, did what it was for or closed the way: no failure of this body
+        boolean calledOff = abandoned && !ok;
         Cell target;
         if (op.equals(StallWatch.WALK)) {
             target = walk.spot().stand();
@@ -1271,7 +1274,7 @@ final class Worker implements Route {
             ok = out.ok();
             task = null;
         }
-        judgeOp(tick, op, target, ok, a.status() == Action.Status.DONE ? null : a.reason());
+        judgeOp(tick, op, target, ok, calledOff, a.status() == Action.Status.DONE ? null : a.reason());
     }
 
     /**
@@ -1333,12 +1336,12 @@ final class Worker implements Route {
     }
 
     private void judge(long tick, Cell target, boolean ok) {
-        judgeOp(tick, op, target, ok, null);
+        judgeOp(tick, op, target, ok, false, null);
     }
 
     /** {@code failure}: the failed op's own reason, named in a stop (null when it succeeded or gave none). */
-    private void judgeOp(long tick, String name, Cell target, boolean ok, String failure) {
-        StallWatch.Verdict v = stall.check(tick, name, target, ok, false, failure, startTick, startPose, body.pose());
+    private void judgeOp(long tick, String name, Cell target, boolean ok, boolean calledOff, String failure) {
+        StallWatch.Verdict v = stall.check(tick, name, target, ok, calledOff, failure, startTick, startPose, body.pose());
         if (v.kind() == StallWatch.Kind.STALL || v.kind() == StallWatch.Kind.STOP) stats.stalled();
         // A worker has no recovery of its own: trying other cells and stands (the avoid pairs) is
         // what it already did before the watch ran out, so a stop reason ends it.

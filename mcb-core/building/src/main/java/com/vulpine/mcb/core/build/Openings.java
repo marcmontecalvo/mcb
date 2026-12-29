@@ -25,8 +25,8 @@ import java.util.function.Predicate;
 
 /**
  * The block taken out for a cell that what is already built shuts in on every side: no stand and no scaffolding
- * reaches it, whatever else is built. One of its six neighbours comes out, the cell goes in through the gap, and the
- * neighbour goes back in by the ordinary rules. One at a time, and only when there is nothing else to do: until then
+ * reaches it, whatever else is built. One of its six neighbours comes out, the cell goes in through the gap (after the wrong
+ * block that somebody put there has come out of it), and the neighbour goes back in by the ordinary rules. One at a time, and only when there is nothing else to do: until then
  * a cell may still come within reach by itself. The block comes out only if its item is there to put it back with, if
  * nothing hangs on it, and if the cell can be placed (and both cells reached) once it is out.
  */
@@ -164,7 +164,7 @@ final class Openings {
 
     /** True when a block is now to come out for {@code t}, which no scaffolding by anybody reaches. */
     boolean make(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
-        boolean opens = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.FILL;
+        boolean opens = t.kind() == BuildTask.Kind.PLACE || t.kind() == BuildTask.Kind.FILL || wrong(t);
         if (now != null || !opens || inReach.contains(t.cell()) || crew.scaffolding.any()) return false;
         if (crew.scaffolding.pending(t.cell(), crew.members().keySet())) return false;
         if (!quiet(crew.work(tick).pool(), crew.board, t.structure())) return false;
@@ -177,6 +177,11 @@ final class Openings {
         now = new Opening(t.cell(), way.block(), t.kind() == BuildTask.Kind.FILL);
         version++;
         return true;
+    }
+
+    /** Another block stands where the drawing has this cell, or where it has air. */
+    private boolean wrong(BuildTask t) {
+        return t.kind() == BuildTask.Kind.BREAK && crew.board.template().cells().get(t.cell()) != null && !crew.board.scaffolds().containsKey(t.cell());
     }
 
     private Way way(String self, Cell feet, BuildTask t, Inventory inv, long tick) {
@@ -221,8 +226,12 @@ final class Openings {
         WorldView world = crew.board.world();
         WorldView out = over(world, Map.of(n, BlockState.AIR));
         String back = States.placeState(crew.board.template().cells().get(n));
-        boolean stands = t.kind() == BuildTask.Kind.FILL;
-        String in = stands ? world.state(t.cell()) : t.state();
+        String in = switch (t.kind()) {
+            case FILL -> world.state(t.cell());
+            case BREAK -> States.placeState(crew.board.template().cells().get(t.cell()));
+            default -> t.state();
+        };
+        boolean stands = t.kind() == BuildTask.Kind.FILL || BlockState.isAir(in);
         if (!stands && !goesIn(t.cell(), in, out, facts)
             || !goesIn(n, back, over(world, Map.of(n, BlockState.AIR, t.cell(), in)), facts)) return false;
         for (int[] d : FACES) {

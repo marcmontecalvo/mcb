@@ -51,6 +51,8 @@ final class Snapshot {
         Map<String, Object> bodies = new LinkedHashMap<>();
         job.stats().forEach((id, s) -> bodies.put(id, s.snapshot()));
         m.put("bodies", bodies);
+        // which part of the build each body has, in words a player understands
+        m.put("parts", crew.supplies.parts());
         m.put("shortfall", job.shortfall());
         // what only the owner can bring: all of it, what is not in its place yet, and what cannot stand without it
         m.put("special_items", crew.specials.wanted());

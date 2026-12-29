@@ -333,6 +333,15 @@ public final class BuildJob implements Job {
         return Optional.of(routes.computeIfAbsent(bodyId, id -> new DelegatingRoute(() -> workers.get(id))));
     }
 
+    /**
+     * A body is asked to take a part of the build: "north", "south", "east", "west", "upstairs", "downstairs" or "roof"; null
+     * takes the wish back. While nothing of the part is ready the body works where it is needed.
+     */
+    @Override
+    public void part(String bodyId, String part) {
+        crew.parts.wish(bodyId, part == null ? null : Parts.Part.of(part));
+    }
+
     @Override
     public void join(Body body) {
         if (status.terminal() || workers.containsKey(body.id())) return;
@@ -637,7 +646,7 @@ public final class BuildJob implements Job {
             && !crew.waitingForSiteDrops(tick) && !crew.fallen.waiting(tick) && !crew.towerToCome(tick)
             && workers.values().stream().noneMatch(w -> w.backingOff(tick)) && allLooked(tick) && !closeUp() && !raiseAgain() && !retryWaysOut()) {
             SiteTasks.Audit audit = crew.siteAudit(tick);
-            if (audit.ready() && !anyShutIn()) {
+            if ((audit.ready() || crew.onlyWalledIn(tick) && !BuildOptions.UNTIL_SITE.equals(crew.options.until())) && !anyShutIn()) {
                 if (!crew.siteScaffolds().isEmpty()) leaveLeftovers(tick);
                 siteReady = true;
                 milestones.put("site_ready", tick);
@@ -692,7 +701,7 @@ public final class BuildJob implements Job {
         // such a job stays in its structure while a body is still on its way out of it, or a batch it cooked is ready
         // to collect (what still cooks is the next phase's to collect: handOver)
         boolean held = untilStructure && !open && (holdsTheEnd() || crew.smelting.ready(tick));
-        boolean unfinished = !plan.finished() || crew.board.count(Verdict.UNKNOWN) != 0 || crew.breakOuts.live();
+        boolean unfinished = !plan.finished() || crew.board.count(Verdict.UNKNOWN) != 0 || crew.breakOuts.live() || crew.wrongLeft(tick);
         boolean towersUp = abandoned && !crew.board.scaffolds().isEmpty();
         // Only doors a body walked through are open: in the clean-up they are the last thing to shut, not a reason to go back
         // to the details (and shut a door in the face of a body on its way out, who then opens it again).
@@ -824,7 +833,8 @@ public final class BuildJob implements Job {
             ctx.hub().emit(id, "job_chest_unreachable", Map.of("chests", unreachable.stream().map(Cell::text).toList()));
         }
         ctx.ledger().reportShortfall(plan.shortfall(), tick);
-        String failing = gatherFailed != null ? null : crew.deferrals.givenUp(tick);
+        String failing = crew.toolless().entrySet().stream().map(e -> e.getKey().text() + ": " + e.getValue()).findFirst()
+            .orElse(gatherFailed != null ? null : crew.deferrals.givenUp(tick));
         if (failing != null) {
             stallReason = failing;
             end(JobStatus.FAILED, "stalled");

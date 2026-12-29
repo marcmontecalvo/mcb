@@ -22,6 +22,9 @@ final class Arguments {
     private static final int MAX_TTL_S = 300;
     private static final List<String> TACTICS = List.of("auto", "focus", "protect", "regroup", "split", "kite", "hold", "flank");
     private static final List<String> DEVICE_DOES = List.of("on", "off", "open", "shut", "load", "empty", "fire");
+    /** What the build job takes, and no part at all. */
+    static final String ANYWHERE = "anywhere";
+    static final List<String> PARTS = List.of("north", "south", "east", "west", "upstairs", "downstairs", "roof", ANYWHERE);
     private static final List<String> LOG_LEVELS = List.of("lab", "live");
     /** Words a player says for a group of items. "wood" is any log, whichever is closest. */
     private static final Map<String, String> GROUPS = Map.of("wood", "#minecraft:logs", "log", "#minecraft:logs",
@@ -67,6 +70,7 @@ final class Arguments {
             case "follow" -> { put("player", player("player")); put("distance", whole("distance", 2, 8, 3)); }
             case "gather" -> { put("item", item()); put("count", whole("count", 1, MAX_COUNT, 0)); }
             case "build" -> build();
+            case "help" -> { put("whose", has("whose") ? player("whose") : null); put("part", part()); }
             case "device" -> device();
             case "attack" -> attack();
             default -> { } // status, list_places, team_status, stop: nothing to say
@@ -181,6 +185,32 @@ final class Arguments {
         Integer rotation = whole("rotation", 0, 270, 0);
         if (rotation % 90 != 0) throw new Refused("rotation must be 0, 90, 180 or 270");
         put("rotation", rotation);
+        String part = part();
+        if (part != null) put("part", part);
+        if (has("helpers")) out.add("helpers", helpers());
+        if (has("chests")) {
+            if (!from.get("chests").isJsonPrimitive() || !from.getAsJsonPrimitive("chests").isBoolean()) throw new Refused("chests must be true or false");
+            if (from.get("chests").getAsBoolean()) put("chests", true);
+        }
+    }
+
+    /** Where in a build to work; "anywhere" is no part. */
+    private String part() {
+        if (!has("part")) return null;
+        String part = said("part");
+        if (!PARTS.contains(part)) throw new Refused("part must be one of " + String.join(", ", PARTS));
+        return part;
+    }
+
+    /** The bots that are to help, by name; "all" for every other one. */
+    private JsonArray helpers() {
+        if (!(from.get("helpers") instanceof JsonArray names) || names.size() > 16) throw new Refused("helpers must be a list of bot names");
+        var out = new JsonArray();
+        for (var name : names) {
+            String said = name.isJsonPrimitive() ? name.getAsString() : null;
+            out.add(match(said, PLAYER, "helpers", "a list of bot names, or [\"all\"]"));
+        }
+        return out;
     }
 
     private void device() {

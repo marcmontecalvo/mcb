@@ -23,10 +23,10 @@ def test_every_intent_has_a_tool_schema_with_a_description():
 
 
 def test_job_intents_and_instant_intents():
-    jobs = {"goto", "follow", "guard", "gather", "build", "device", "attack"}
+    jobs = {"goto", "follow", "guard", "gather", "build", "device", "attack", "help"}
     assert ci.JOB_INTENTS == jobs
     assert ci.INSTANT_INTENTS == set(ci.INTENTS) - jobs
-    for name in jobs:
+    for name in jobs - {"help"}:  # it joins a job that is under way
         assert {"when", "log"} <= set(ci.INTENTS[name]["properties"])
 
 

@@ -462,7 +462,10 @@ final class Scout {
                 // who stands in the way is asked to step aside
                 clear.spots().stream().min(Comparator.comparingDouble(WorkReach.Spot::walk)).ifPresent(near -> {
                     List<Cell> way = crew.reach().wayOut(feet, Set.of(), c -> c.equals(near.stand()));
-                    if (way != null) crew.want(self, new HashSet<>(way));
+                    // from far off no way is named: the stand itself is what has to be free, of a head on the ladder under it too
+                    Set<Cell> free = new HashSet<>(way != null ? way : List.of(near.stand()));
+                    free.addAll(crew.bodiesOn(self, List.of(near.stand())));
+                    crew.want(self, free);
                 });
             }
             unreached(work, look, tasks, reached);
@@ -724,8 +727,7 @@ final class Scout {
             && !crew.supplies.canTrade(look.assignment, t, other)) return false;
         ScaffoldPlans.Plan climb = crew.scaffolding.of(other.id());
         if (climb != null && look.egress.shut(other.pose().cell()) && !climb.cells().contains(t.cell())) return false;
-        if (crew.phase() == Phase.SITE && t.kind() == BuildTask.Kind.BREAK
-            && !crew.canBreak(other.inventory(), t.cell())) return false;
+        if (t.kind() == BuildTask.Kind.BREAK && !crew.canBreak(other.inventory(), t.cell())) return false;
         if (t.kind() == BuildTask.Kind.USE && crew.doorwayBusy(t.cell(), other.id())) return false;
         if (t.kind() == BuildTask.Kind.BREAK && crew.scaffoldBusy(t.cell(), other.id())) return false;
         return t.kind() != BuildTask.Kind.SCAFFOLD || crew.scaffolding.ownerOf(t.cell()) == null

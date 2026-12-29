@@ -82,6 +82,8 @@ final class Supplies {
     private record NoWay(long until, List<Object> stores) {}
 
     private Assignment assignment;
+    /** The parts asked for, and those of them with something ready to do. */
+    private Map<String, Parts.Part> wishes = Map.of(), live = Map.of();
     /** What the assignment was made from: the work itself (never changed, so the same object is the same work) and the rest. */
     private Crew.Work assigned;
     private List<Object> key;
@@ -105,7 +107,25 @@ final class Supplies {
 
     /** Whose part the cell is in, or null. */
     String owner(Cell c) {
-        return regions.owner(Column.of(c));
+        return crew.parts.owner(c, regions.owner(Column.of(c)), live);
+    }
+
+    /** The part of the build each body at work has, in words; empty while one body has it all. */
+    Map<String, String> parts() {
+        Map<String, String> out = new LinkedHashMap<>();
+        if (assigned == null) return out;
+        Map<String, Map<Column, Integer>> ground = new HashMap<>();
+        assigned.left().forEach((column, n) -> {
+            String owner = regions.owner(column);
+            if (owner != null) ground.computeIfAbsent(owner, k -> new HashMap<>()).put(column, n);
+        });
+        for (String id : crew.members().keySet()) {
+            if (!onSite(id)) continue;
+            Parts.Part asked = live.get(id);
+            String words = asked != null ? asked.words() : crew.members().size() < 2 ? null : crew.parts.words(ground.getOrDefault(id, Map.of()));
+            if (words != null) out.put(id, words);
+        }
+        return out;
     }
 
     /** Who pays for which cell, worked out again when anything it depends on changed. */
@@ -119,7 +139,11 @@ final class Supplies {
         });
         boolean cut = regions.update(at, work.left(), crew.phase(), tick);
         Map<String, Integer> stored = crew.ledger().stored();
-        List<Object> now = List.of(purses, Map.copyOf(underway), Map.copyOf(stored), unopened());
+        if (work != assigned || !crew.parts.wishes().equals(wishes)) {
+            wishes = crew.parts.wishes();
+            live = crew.parts.live(work.pool().tasks().stream().filter(t -> !t.reachOnly()).map(BuildTask::cell).toList(), at.keySet());
+        }
+        List<Object> now = List.of(purses, Map.copyOf(underway), Map.copyOf(stored), unopened(), live);
         if (assignment != null && !cut && work == assigned && now.equals(key)) return assignment;
         Map<String, Map<String, Integer>> spoken = new LinkedHashMap<>();
         purses.forEach((id, held) -> {
@@ -332,9 +356,9 @@ final class Supplies {
         return spare >= FOOTHOLD_LOW ? null : spare;
     }
 
-    /** The tool the site's breaks need and no body carries: one body goes for it, from the chests or the crafting table. */
+    /** The tool the breaks need and no body carries: one body goes for it, from the chests or the crafting table. */
     private Map<String, Integer> tool(Body body) {
-        String tool = crew.siteTool();
+        String tool = crew.wantedTool();
         return tool == null || body.inventory().has(tool, 1) ? Map.of() : Map.of(tool, 1);
     }
 

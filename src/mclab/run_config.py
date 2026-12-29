@@ -59,6 +59,7 @@ class RunSettings:
     bots: int = 1  # bodies building the same house at once (multi_build)
     max_minutes: float | None = None  # with bots > 1: cancel every job after this
     scaffolding: int | None = None
+    disturb: int | None = None  # seed of the scripted meddler (build_disturb)
     iron: bool = False
     raw_iron: int | None = None
     # the mod's gather job (job kind ``gather``), with its own bounds and defaults
@@ -323,6 +324,7 @@ def resolve_config(
         "bots",
         "max_minutes",
         "scaffolding",
+        "disturb",
         "origin",
         "show_markers",
     )
@@ -539,6 +541,7 @@ def config_schema() -> dict:
         "bots",
         "max_minutes",
         "scaffolding",
+        "disturb",
         "origin",
         "show_markers",
     ):

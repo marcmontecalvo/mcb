@@ -2,6 +2,8 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.build.rules.States;
 import com.vulpine.mcb.core.build.rules.Verdict;
+import com.vulpine.mcb.core.build.scaffold.ScaffoldGame;
+import com.vulpine.mcb.core.build.scaffold.Towers;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.job.ClaimKey;
@@ -43,7 +45,14 @@ final class ScaffoldPlans {
         /** A stand to clear an overhead site cell that no ground stand reaches; it is kept until that cell is gone. */
         CLEAR,
         /** A stand to pick up what lies out of reach and the build is short of; it is kept until that is gone. */
-        PICK
+        PICK;
+
+        /** A wrong block of the house is worked on from the one stand till the right one is in. */
+        static Kind standFor(Crew crew, BuildTask target) {
+            if (target.kind() != BuildTask.Kind.BREAK) return REACH;
+            if (crew.board.scaffolds().containsKey(target.cell())) return DOWN;
+            return crew.phase() == Phase.SITE ? CLEAR : REACH;
+        }
     }
 
     /** @param filling the target is a container that stands already: the stand is for its items (REACH) */
@@ -66,10 +75,6 @@ final class ScaffoldPlans {
 
         static Plan down(String owner, Cell target, List<Cell> cells) {
             return new Plan(owner, target, cells, Kind.DOWN, ITEM);
-        }
-
-        static Plan clear(String owner, Cell target, List<Cell> cells) {
-            return new Plan(owner, target, cells, Kind.CLEAR, ITEM);
         }
 
         static Plan out(String owner, List<Cell> column) {
@@ -443,7 +448,7 @@ final class ScaffoldPlans {
             for (Cell c : p.cells()) {
                 String s = crew.board.world().state(c);
                 if (p.stands(s)) continue;
-                if (s == null || !States.REPLACEABLE.contains(States.parse(s).name()) || setAside(crew, p, c, tick)) {
+                if (s == null || !States.REPLACEABLE.contains(States.parse(s).name()) || setAside(crew, p, c, tick) || !held(crew, p, c)) {
                     blocked = true;
                 }
                 next = c;
@@ -471,6 +476,15 @@ final class ScaffoldPlans {
         out.addAll(reclaim.tasks(crew, live ? crew.heldScaffolds(tick) : Set.of(), tick));
         if (live && !reclaim.live()) version++;
         return out;
+    }
+
+    /**
+     * The scaffolding would stay where it is put. A tower planned on top of what a walk had put up to climb by has nothing under
+     * it once that is taken down again: the plan is for a world that is gone.
+     */
+    private static boolean held(Crew crew, Plan p, Cell c) {
+        if (!p.item().equals(ITEM)) return true;
+        return Towers.scaffoldDistance(c, Openings.over(crew.board.world(), Map.of(c, ITEM)), crew.board.facts()) < ScaffoldGame.UNSTABLE;
     }
 
     /** A temporary block goes where no stand reaches the template's block: that is why it is put there. */

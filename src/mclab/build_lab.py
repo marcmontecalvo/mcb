@@ -127,8 +127,9 @@ def checkpoint(bridge, bodies, chests, box, metadata, snapshot, *, stage=None):
     }
 
 
-def watch(bridge, job_id: str, progress, *, deadline=None) -> dict:
-    """Read snapshots and keep the lab session alive while its job runs."""
+def watch(bridge, job_id: str, progress, *, deadline=None, meddle=None) -> dict:
+    """Read snapshots and keep the lab session alive while its job runs. ``meddle`` is
+    called with each state of the running job (build_disturb)."""
     while True:
         bridge.state()
         snapshot = jobs_client.job_snapshot(bridge, job_id)
@@ -150,6 +151,8 @@ def watch(bridge, job_id: str, progress, *, deadline=None) -> dict:
             jobs_client.cancel_job(bridge, job_id, "time_limit")
             snapshot = jobs_client.job_snapshot(bridge, job_id)
             return {**snapshot, "state": {**snapshot["state"], "stop": "time_limit"}}
+        if meddle is not None:
+            meddle(state)
         time.sleep(0.25)
 
 
