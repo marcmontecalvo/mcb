@@ -32,6 +32,7 @@ the plain one: its own cells (also one made unknown) are answered before the pla
 | | `breakFrom(eye, target)`, `useFrom(eye, target)`, `placeFrom(eye, target, state, sources)`, `check(eye, Goal.Reach, sources)` -> `Verdict` | done |
 | | `fillFrom(eye, target, slots)`: a use from where each of those slots of a chiseled bookshelf is seen | done |
 | | `Goal.Purpose.USE_FRONT` / `USE_BACK`: a use that also has to come from in front of that side of a sign (its yaw, 90 degrees either way) | done |
+| | `Goal.Purpose.FILL` (`Work.fill(cell, slots)`): a use from where each of the slots its `state` names ("0,1,4") is in view; it differs from USE for a chiseled bookshelf only (`ReachCheck.fillFrom`) | done |
 | | `Goal.Purpose.HANG` (`Work.hang(cell, side)`): a click on that side of the block behind the cell, from within `HANG_REACH=3` | done |
 | `Verdict(ok, reason, Click click, Vec hit)` | reasons = executor reasons (`out_of_reach`, `no_line_of_sight`, `state_unreachable`, `no_support_face`, `occupied`, ...) + `unknown`, `unplaceable`, `crowded`, `avoided` | done |
 | `Click(source, face, hit, sneak)` | the click BodyBuild.place would make | done |

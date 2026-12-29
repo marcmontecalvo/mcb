@@ -55,7 +55,11 @@ class UseSidesTest {
         var world = new MemoryWorld().fill(new Box(new Cell(-5, 60, -5), new Cell(5, 70, 5)), "minecraft:air")
             .set(AT, "minecraft:chiseled_bookshelf[facing=south]");
         if (wall != null) world.set(wall, "minecraft:stone");
-        return new ReachCheck(ReachFixtures.world(world)).fillFrom(eye, AT, Arrays.stream(slots).boxed().toList()).reason();
+        var check = new ReachCheck(ReachFixtures.world(world));
+        var asked = Arrays.stream(slots).boxed().toList();
+        String reason = check.fillFrom(eye, AT, asked).reason();
+        assertEquals(reason, check.check(eye, Work.fill(AT, asked).goal(), Set.of()).reason(), "the goal says the same");
+        return reason;
     }
 
     /** Slots count from the top left as one looks at the front: here west is left. */
