@@ -358,6 +358,11 @@ class ProofsTest {
         ItemsProof brews = new ItemsProof(world, List.of(A), List.of(new ItemsProof.Feed(TOP, false, Map.of(Boxes.water(), 3), false)), List.of(new ItemsProof.Wanted("brewed potions", Boxes::brewed, 3, List.of(LOW), "its chest")), List.of(), 80, "it brews");
         is(Proof.Verdict.WORKS, "it brews", run(brews.holding().startedBy(List.of(B))));
         assertTrue(!on(A));
+        // somebody left the lever on: it is not turned the wrong way round, and is on again afterwards
+        world.set(A, LEVER.formatted(true));
+        each = () -> moves(TOP, LOW);
+        is(Proof.Verdict.WORKS, "it came", run(new ItemsProof(world, List.of(A), List.of(new ItemsProof.Feed(TOP, false, Map.of(PEBBLE, 4), false)), List.of(new ItemsProof.Wanted(PEBBLE, 4, List.of(LOW), "its chest")), List.of(), 50, "it came")));
+        assertTrue(on(A));
     }
 
     @Test

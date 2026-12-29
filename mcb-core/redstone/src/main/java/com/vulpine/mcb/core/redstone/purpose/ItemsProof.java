@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.redstone.purpose;
 
 import com.vulpine.mcb.core.item.ItemKey;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayDeque;
@@ -67,7 +68,9 @@ final class ItemsProof extends SwitchProof {
     /** Where nobody got to: what is there nobody knows. */
     private final Map<Cell, String> hidden = new LinkedHashMap<>();
     private int looks;
-    private boolean thrown, holds;
+    private boolean holds;
+    /** The levers that were on already. */
+    private final Set<Cell> found = new LinkedHashSet<>();
     private List<Cell> starts = List.of();
     private Feed latest;
     private int full;
@@ -125,7 +128,10 @@ final class ItemsProof extends SwitchProof {
 
     @Override
     protected void begin() {
-        look(new ArrayDeque<>(places()), had, () -> throwAll(this::ride));
+        look(new ArrayDeque<>(places()), had, () -> {
+            found.addAll(switches.stream().filter(this::on).toList());
+            set(true, this::ride);
+        });
     }
 
     private void look(Deque<Cell> places, Map<Cell, Map<String, Integer>> into, Runnable then) {
@@ -169,10 +175,13 @@ final class ItemsProof extends SwitchProof {
         else super.missed(was, why);
     }
 
-    /** Throws its levers, or puts them back. */
-    private void throwAll(Runnable then) {
-        thrown = !thrown;
-        useAll(new ArrayDeque<>(switches), then);
+    /** Sets its levers to on or off; somebody may have left one that way already. */
+    private void set(boolean on, Runnable then) {
+        useAll(new ArrayDeque<>(switches.stream().filter(c -> on(c) != on).toList()), then);
+    }
+
+    private boolean on(Cell lever) {
+        return "true".equals(BlockState.property(String.valueOf(world.state(lever)), "powered"));
     }
 
     private void useAll(Deque<Cell> all, Runnable then) {
@@ -189,7 +198,7 @@ final class ItemsProof extends SwitchProof {
     private void feed() {
         Feed feed = feeds.poll();
         if (feed == null) {
-            useAll(new ArrayDeque<>(starts), () -> watch(patience, () -> false, holds && !switches.isEmpty() ? () -> throwAll(() -> watch(patience / LOOKS, () -> false, this::check)) : this::check));
+            useAll(new ArrayDeque<>(starts), () -> watch(patience, () -> false, holds && !switches.isEmpty() ? () -> set(false, () -> watch(patience / LOOKS, () -> false, this::check)) : this::check));
             return;
         }
         latest = feed;
@@ -286,10 +295,8 @@ final class ItemsProof extends SwitchProof {
     /** Takes that out again, and sets the levers back. */
     private void clear(Deque<Map.Entry<Cell, Map<String, Integer>>> gains, Runnable then) {
         left = gains;
-        after = () -> {
-            if (thrown) throwAll(then);
-            else then.run();
-        };
+        // as they were
+        after = () -> useAll(new ArrayDeque<>(switches.stream().filter(c -> on(c) != found.contains(c)).toList()), then);
         cleared();
     }
 

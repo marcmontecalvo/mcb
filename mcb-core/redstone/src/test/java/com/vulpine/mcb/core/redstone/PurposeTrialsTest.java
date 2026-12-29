@@ -224,6 +224,29 @@ class PurposeTrialsTest {
         assertTrue(without.get("saw").toString().contains("nobody carries 1 " + CART), without.toString());
     }
 
+    private static Inventory.Stack stack(int slot, String item, String data, int count) {
+        return new Inventory.Stack(slot, item, count, null, List.of(), Map.of(), data, 0);
+    }
+
+    /** In survival a bottle of water has to be one, and a box with something in it is not put in for an empty one. */
+    @Test
+    void whatIsCarriedIsTheVeryThing() {
+        String water = "{\"minecraft:potion_contents\":{\"potion\":\"minecraft:water\"}}", other = "{\"minecraft:potion_contents\":{\"potion\":\"minecraft:healing\"}}";
+        Cell stand = new Cell(0, 65, 50);
+        Map<Cell, String> brewer = Map.of(stand, "minecraft:brewing_stand[has_bottle_0=false,has_bottle_1=false,has_bottle_2=false]", stand.offset(0, 1, 0), HOPPER, stand.offset(0, -1, 0), HOPPER, stand.offset(0, -2, 0), CHEST);
+        for (String data : List.of(water, other)) {
+            ScriptedBody body = new ScriptedBody("b1").inventory(new Inventory(Map.of("minecraft:potion", 3, "minecraft:blaze_powder", 1, "minecraft:nether_wart", 1), 30, Map.of(),
+                List.of(stack(0, "minecraft:potion", data, 3), stack(1, "minecraft:blaze_powder", "", 1), stack(2, "minecraft:nether_wart", "", 1))));
+            body.onCall(call -> {
+                if (call.op().equals("container")) call.handle().transfer(null, "", Map.of(), Map.of());
+                else if (call.op().equals("fill")) call.handle().filled(null, "", List.of());
+                else call.handle().done("");
+            });
+            Map<?, ?> told = tried(body, brewer, Map.of());
+            assertEquals(data.equals(other), told.get("saw").toString().contains("nobody carries 3 minecraft:potion{"), told.toString());
+        }
+    }
+
     /** A hopper that is full: the body looks into it once for each try and does not go on for ever. */
     @Test
     void whatIsFullIsLeftAlone() {

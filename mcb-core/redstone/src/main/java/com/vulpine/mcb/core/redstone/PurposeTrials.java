@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.ActionHandle;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.creative.FlyThenUse;
 import com.vulpine.mcb.core.item.BoxSlots;
@@ -30,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 
 /** Bodies find out whether the machines of a build do what they are for ({@link Proof}), one body to a machine. */
 final class PurposeTrials {
@@ -118,7 +120,9 @@ final class PurposeTrials {
         /** What a body in survival would have to carry and does not. */
         private String lacks(Proof.Turn turn) {
             if (body.creative() || turn.act() == Proof.Act.USE || turn.act() == Proof.Act.LOOK || turn.act() == Proof.Act.TAKE) return null;
-            return turn.items().entrySet().stream().filter(e -> body.inventory().count(e.getKey()) < e.getValue()).map(e -> e.getValue() + " " + e.getKey()).findFirst().orElse(null);
+            // a bottle of water is not just any potion, and a box with somebody's things in it is no empty one
+            Inventory bag = body.inventory(), carried = bag.keyed(bag.stacks().stream().map(Inventory.Stack::key).collect(Collectors.toSet()));
+            return turn.items().entrySet().stream().filter(e -> carried.count(e.getKey()) < e.getValue()).map(e -> e.getValue() + " " + e.getKey()).findFirst().orElse(null);
         }
 
         private Task way(Proof.Turn turn) {
