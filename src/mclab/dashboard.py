@@ -730,10 +730,14 @@ def handler(dashboard):
                     from mclab import play_runs
 
                     return self.reply(200, play_runs.online_players())
-                if parsed.path == "/api/arena/live":
-                    from mclab import play_runs
+                if parsed.path in ("/api/live", "/api/surface"):
+                    from mclab import dashboard_live
 
-                    return self.reply(200, play_runs.arena_live())
+                    asked = {k: v[-1] for k, v in parse_qs(parsed.query).items()}
+                    server_name = asked.pop("server", "")
+                    if parsed.path == "/api/live":
+                        return self.reply(200, dashboard_live.players(server_name))
+                    return self.reply(200, dashboard_live.surface(server_name, asked))
                 if parsed.path == "/api/arenas/design":
                     from mclab import arena_design_api
 
