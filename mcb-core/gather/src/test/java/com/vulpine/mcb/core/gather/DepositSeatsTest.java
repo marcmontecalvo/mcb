@@ -286,7 +286,7 @@ class DepositSeatsTest {
         var a = miner("a", 12.5, 2.5);
         var b = miner("b", -9.5, 2.5);
         var c = miner("c", -8.5, -2.5);
-        start(Map.of(RAW, 96), a, b, c);
+        start(Map.of(RAW, 96), 0, Map.of("home", List.of(0, 64, 0)), a, b, c);
         untilTold(a, b, c);
         assertEquals(Set.of("a"), deposit(at(14, 0)).seats().keySet());
         assertEquals(Set.of("b", "c"), deposit(at(-14, 0)).seats().keySet());
