@@ -152,7 +152,7 @@ public final class Navigator implements WorldChanges {
         w.ends.renew(env, f.tick);
         // Editing or gap-jumping in place, and waiting for a plan, are not "stuck". Waiting for a landing is:
         // a body that never comes down is a real stall.
-        w.clock.pauseStuck((w.phase == Walk.Phase.PLAN && !w.airborne) || w.kind == Walk.Kind.STEP || w.kind == Walk.Kind.GAP);
+        w.clock.pauseStuck((w.phase == Walk.Phase.PLAN && !w.airborne) || w.kind == Walk.Kind.STEP || w.kind == Walk.Kind.LEAP);
         // Waiting for health, refilling/surfacing for breath, and fighting off attacks are nobody's stall.
         if (w.phase == Walk.Phase.HEAL || w.phase == Walk.Phase.BREATHE || w.phase == Walk.Phase.FIGHT) w.clock.hold(f.tick);
         Cell focus = w.ends.focus();

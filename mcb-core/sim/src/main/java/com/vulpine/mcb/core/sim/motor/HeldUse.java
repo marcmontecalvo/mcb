@@ -1,0 +1,44 @@
+package com.vulpine.mcb.core.sim.motor;
+
+import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.sim.physics.PlayerPhysics;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.WorldView;
+
+/** What a leap uses straight under the body: a wind charge thrown down, a bucket poured on the ground or filled from it. */
+public final class HeldUse {
+    /** Ticks before the next wind charge (knowledge/measured/wind_lift). */
+    public static final int CHARGE_COOLDOWN = 10;
+    private static final double REACH = 4.5, STEEP = 85;
+
+    private HeldUse() { }
+
+    /** Throws a charge along the look. */
+    public static void charge(PlayerPhysics player, double pitch) {
+        player.pitch(pitch);
+        player.throwWindCharge();
+    }
+
+    /**
+     * The cell a bucket acts on with the eyes straight over it: for a full one the open cell over the first block down,
+     * for an empty one the first source down. Null when the look is not down, or nothing is in reach.
+     */
+    public static Cell under(WorldView world, PlayerPhysics player, double pitch, String bucket) {
+        if (pitch < STEEP) return null;
+        double eye = player.y() + player.eye();
+        boolean scoop = ItemIds.BUCKET.equals(bucket);
+        int x = (int) Math.floor(player.x()), z = (int) Math.floor(player.z());
+        for (int y = (int) Math.floor(eye); eye - (y + 1) <= REACH; y--) {
+            Cell c = new Cell(x, y, z);
+            String state = world.state(c);
+            if (state == null) return null;
+            if (BlockState.isAir(state)) continue;
+            boolean water = BlockState.name(state).equals("minecraft:water");
+            if (water && !scoop) continue;
+            if (water) return "0".equals(BlockState.property(state, "level")) ? c : null;
+            return scoop ? null : c.offset(0, 1, 0);
+        }
+        return null;
+    }
+}

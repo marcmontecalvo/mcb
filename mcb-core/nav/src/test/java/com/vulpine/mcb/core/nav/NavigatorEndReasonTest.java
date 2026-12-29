@@ -151,9 +151,9 @@ class NavigatorEndReasonTest {
         rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 3, List.of(), List.of());
         rig.tick();
         assertEquals(1, rig.motor.gaps.size());
-        rig.report(MotorStatus.Kind.GAP, MotorStatus.State.NEEDS_REPLAN, "native_gap_deadline", 0, List.of(), List.of());
+        rig.report(MotorStatus.Kind.LEAP, MotorStatus.State.NEEDS_REPLAN, "leap_deadline", 0, List.of(), List.of());
         rig.tick();
-        stall(rig, walk, MotorStatus.Kind.GAP, 1500);
+        stall(rig, walk, MotorStatus.Kind.LEAP, 1500);
         assertEquals(GoToAction.DEADLINE, walk.reason(), walk.detail());
     }
 

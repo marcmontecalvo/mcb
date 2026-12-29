@@ -17,4 +17,9 @@ public interface NavTerrain {
     BlockShapes shapes();
 
     BlockTable blocks();
+
+    /** Water poured here is gone at once, as in the Nether. */
+    default boolean waterBoils() {
+        return false;
+    }
 }

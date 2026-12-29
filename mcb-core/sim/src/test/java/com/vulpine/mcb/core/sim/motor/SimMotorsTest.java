@@ -1,10 +1,11 @@
 package com.vulpine.mcb.core.sim.motor;
 
+import com.vulpine.mcb.body.Leap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.vulpine.mcb.core.nav.GapOrder;
+import com.vulpine.mcb.core.nav.LeapOrder;
 import com.vulpine.mcb.core.nav.MotorStatus;
 import com.vulpine.mcb.core.nav.MovePolicy;
 import com.vulpine.mcb.core.nav.Spot;
@@ -137,7 +138,7 @@ class SimMotorsTest {
         for (int width = 1; width <= 2; width++) {
             MotorRig jumper = new MotorRig().floor(-4, 0).floor(width + 1, width + 6).settle();
             for (int x = 1; x <= width; x++) jumper.world.fill(new Box(new Cell(x, 60, -4), new Cell(x, 63, 4)), "minecraft:air");
-            assertEquals("", jumper.motors.startGap(new GapOrder("g", at(0), at(width + 1), MotorRig.MOVES)));
+            assertEquals("", jumper.motors.startLeap(new LeapOrder("g", Leap.GAP, at(0), at(width + 1), MotorRig.MOVES)));
             MotorStatus status = jumper.run(130);
             assertEquals("", status.reason());
             assertEquals(MotorStatus.State.DONE, status.state());
@@ -148,23 +149,23 @@ class SimMotorsTest {
     @Test
     void gapsTheBodyMayNotOrCannotJumpAreRefused() {
         MovePolicy walkOnly = new MovePolicy(true, false, true, 3, 2, true, true);
-        assertEquals("gap_permission", rig.motors.startGap(new GapOrder("g", at(0), at(3), walkOnly)));
+        assertEquals("leap_permission", rig.motors.startLeap(new LeapOrder("g", Leap.GAP, at(0), at(3), walkOnly)));
         rig.floor(-4, 8).settle();
-        rig.motors.startGap(new GapOrder("g", at(0), at(2), MotorRig.MOVES));
-        assertEquals("native_gap_geometry_changed_or_unknown", rig.run(5).reason());
+        rig.motors.startLeap(new LeapOrder("g", Leap.GAP, at(0), at(2), MotorRig.MOVES));
+        assertEquals("leap_geometry_changed_or_unknown", rig.run(5).reason());
         for (int x = 1; x <= 2; x++) rig.world.fill(new Box(new Cell(x, 60, -4), new Cell(x, 63, 4)), "minecraft:air");
         rig.food = 6;
-        rig.motors.startGap(new GapOrder("g", at(0), at(3), MotorRig.MOVES));
-        assertEquals("native_gap_food", rig.run(5).reason());
+        rig.motors.startLeap(new LeapOrder("g", Leap.GAP, at(0), at(3), MotorRig.MOVES));
+        assertEquals("leap_food", rig.run(5).reason());
         rig.food = 20;
         rig.player.place(.5, 65, .5);
-        rig.motors.startGap(new GapOrder("g", at(0), at(3), MotorRig.MOVES));
-        assertEquals("native_gap_runway_ground", rig.run(2).reason());
+        rig.motors.startLeap(new LeapOrder("g", Leap.GAP, at(0), at(3), MotorRig.MOVES));
+        assertEquals("leap_ground", rig.run(2).reason());
         rig.player.place(.5, 64, 2.5);
-        rig.motors.startGap(new GapOrder("g", at(0), at(3), MotorRig.MOVES));
-        assertEquals("native_gap_displaced_or_fell", rig.run(2).reason());
+        rig.motors.startLeap(new LeapOrder("g", Leap.GAP, at(0), at(3), MotorRig.MOVES));
+        assertEquals("leap_displaced", rig.run(2).reason());
         rig.player.place(.5, 64, .5);
-        rig.motors.startGap(new GapOrder("g", at(0), at(3), MotorRig.MOVES));
+        rig.motors.startLeap(new LeapOrder("g", Leap.GAP, at(0), at(3), MotorRig.MOVES));
         rig.motors.cancel("stop");
         assertEquals("stop", rig.motors.status().reason());
     }

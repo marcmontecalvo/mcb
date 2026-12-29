@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.nav;
 
+import com.vulpine.mcb.body.Leap;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -81,7 +82,7 @@ class FixturesTest {
         motor.refusal = "route_edge_permission";
         assertEquals("route_edge_permission", motor.startRoute(route(new Spot(0, 64, 0), new Spot(1, 64, 0))));
         assertEquals("", motor.startRoute(route(new Spot(0, 64, 0), new Spot(1, 64, 0))));
-        assertEquals("", motor.startGap(new GapOrder("g", new Spot(0, 64, 0), new Spot(2, 64, 0), MOVE)));
+        assertEquals("", motor.startLeap(new LeapOrder("g", Leap.GAP, new Spot(0, 64, 0), new Spot(2, 64, 0), MOVE)));
         assertEquals(3, motor.orders.size());
         motor.cancel("x");
         assertEquals(List.of("x"), motor.cancels);
@@ -172,14 +173,14 @@ class FixturesTest {
     void walkingMotorFliesAGapInSixTicksAndCancelReportsTheReason() {
         FakeBody body = new FakeBody(0.5, 64, 0.5);
         WalkingMotor motor = new WalkingMotor(floor(), body);
-        motor.startGap(new GapOrder("g", new Spot(0, 64, 0), new Spot(3, 64, 0), MOVE));
+        motor.startLeap(new LeapOrder("g", Leap.GAP, new Spot(0, 64, 0), new Spot(3, 64, 0), MOVE));
         for (int i = 0; i < WalkingMotor.GAP_TICKS - 1; i++) motor.tick();
         assertEquals(MotorStatus.State.FOLLOWING, motor.status().state());
         motor.tick();
         assertEquals(MotorStatus.State.DONE, motor.status().state());
         assertEquals(3.5, body.pose().x(), 1e-9);
 
-        motor.startGap(new GapOrder("g2", new Spot(3, 64, 0), new Spot(5, 64, 0), MOVE));
+        motor.startLeap(new LeapOrder("g2", Leap.GAP, new Spot(3, 64, 0), new Spot(5, 64, 0), MOVE));
         motor.cancel("cancelled");
         assertEquals(MotorStatus.State.NEEDS_REPLAN, motor.status().state());
         assertEquals("cancelled", motor.status().reason());

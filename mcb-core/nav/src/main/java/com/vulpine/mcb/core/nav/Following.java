@@ -22,7 +22,7 @@ import java.util.TreeSet;
 
 /**
  * Walks the planned route through the motors: hands over one order at a time (a window of
- * walking, a step, a gap, a centring), reads the motor's verdict back, and turns it into the
+ * walking, a step, a leap, a centring), reads the motor's verdict back, and turns it into the
  * next order, a replan with the failing edge excluded, or arrival.
  */
 final class Following {
@@ -71,7 +71,7 @@ final class Following {
             case ROUTE -> route(w, f, s);
             case CENTRE -> centre(w, f, s);
             case STEP -> step(w, f, s);
-            case GAP -> gap(w, f, s);
+            case LEAP -> leap(w, f, s);
             default -> throw new IllegalStateException("following with " + w.kind);
         }
     }
@@ -104,10 +104,10 @@ final class Following {
                 edit(w, f, e.edit(), e.from());
             }
             case RouteFeed.Jump j -> {
-                GapOrder order = Orders.gap(env.id("gap"), w.feed.node(j.from()), w.feed.node(j.from() + 1), w.rules, f.body);
-                String refusal = env.ports.motor().startGap(order);
+                LeapOrder order = Orders.leap(env.id("leap"), j.kind(), w.feed.node(j.from()), w.feed.node(j.from() + 1), w.rules, f.body);
+                String refusal = env.ports.motor().startLeap(order);
                 if (refusal.isEmpty()) {
-                    w.order(Walk.Kind.GAP, order.id());
+                    w.order(Walk.Kind.LEAP, order.id());
                     w.from = j.from();
                 } else {
                     refused(w, f, refusal, j.from(), j.from() + 1);
@@ -577,7 +577,7 @@ final class Following {
         return reason.equals("route_swept_geometry_unknown_or_unsafe") || reason.equals("route_target_unknown_or_changed");
     }
 
-    /** A motor that ran out of its time ("route_step_deadline", "native_step_deadline", "native_gap_deadline"). */
+    /** A motor that ran out of its time ("route_step_deadline", "native_step_deadline", "leap_deadline"). */
     private static boolean deadline(String reason) {
         return reason.endsWith("_deadline");
     }
@@ -694,9 +694,9 @@ final class Following {
         w.advanced(f.tick);
     }
 
-    private void gap(Walk w, Frame f, MotorStatus s) {
+    private void leap(Walk w, Frame f, MotorStatus s) {
         if (s.state() == MotorStatus.State.FOLLOWING) return;
-        env.emit("native_gap_finished", "gap_id", s.id(), "state", s.state().name().toLowerCase(java.util.Locale.ROOT),
+        env.emit("leap_finished", "leap_id", s.id(), "state", s.state().name().toLowerCase(java.util.Locale.ROOT),
             "reason", s.reason());
         if (s.state() == MotorStatus.State.DONE) {
             w.edges.walked(w.feed.node(w.from), w.feed.node(w.from + 1));

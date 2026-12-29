@@ -1,8 +1,9 @@
 package com.vulpine.mcb.core.sim.motor;
 
+import com.vulpine.mcb.body.LeapMotor;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.body.RouteMotor;
-import com.vulpine.mcb.core.nav.GapOrder;
+import com.vulpine.mcb.core.nav.LeapOrder;
 import com.vulpine.mcb.core.nav.MotorPort;
 import com.vulpine.mcb.core.nav.MotorStatus;
 import com.vulpine.mcb.core.nav.NavFacts;
@@ -19,8 +20,8 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * nav's {@link MotorPort} over a simulated player: the real {@link RouteMotor} for walking, and drivers with
- * the mod's StepMotor and GapMotor rules for terrain edits and gap jumps. One order runs at a time. Ticked
+ * nav's {@link MotorPort} over a simulated player: the real {@link RouteMotor} for walking, and the real {@link LeapMotor},
+ * and a driver with the mod's StepMotor rules for terrain edits. One order runs at a time. Ticked
  * after the navigator and before the player's physics, as in the mod.
  */
 public final class SimMotors implements MotorPort {
@@ -34,7 +35,8 @@ public final class SimMotors implements MotorPort {
     /** The cells of the running route. */
     private List<Cell> cells = List.of();
     private StepDriver step;
-    private GapDriver gap;
+    private LeapMotor leap;
+    private double leapTilt;
     private Set<Cell> shut = Set.of();
 
     /** keepShut: the running walk's doors to leave shut, read when an order starts. */
@@ -75,11 +77,12 @@ public final class SimMotors implements MotorPort {
     }
 
     @Override
-    public String startGap(GapOrder order) {
+    public String startLeap(LeapOrder order) {
         try {
-            var driver = new GapDriver(order, body);
-            begin(MotorStatus.Kind.GAP, order.id());
-            gap = driver;
+            var driver = new LeapMotor(order.id(), order.kind(), point(order.source()), point(order.target()), order.policy().sprint(),
+                order.policy().maxGap());
+            begin(MotorStatus.Kind.LEAP, order.id());
+            leap = driver;
         } catch (IllegalArgumentException refused) {
             return refused.getMessage();
         }
@@ -90,7 +93,7 @@ public final class SimMotors implements MotorPort {
     private void begin(MotorStatus.Kind started, String orderId) {
         route = null;
         step = null;
-        gap = null;
+        if (leap != null && !leap.committed()) leap = null;
         kind = started;
         id = orderId;
         shut = keepShut.get();
@@ -108,7 +111,7 @@ public final class SimMotors implements MotorPort {
             route.release();
         }
         if (step != null && step.active()) step.stop(reason);
-        if (gap != null && gap.active()) gap.stop(reason);
+        if (leap != null && leap.driving()) leap.stop(reason);
     }
 
     @Override
@@ -122,8 +125,11 @@ public final class SimMotors implements MotorPort {
             }
             case STEP -> new MotorStatus(kind, id, step.active() ? MotorStatus.State.FOLLOWING : step.ready() ? MotorStatus.State.EDITS_READY
                 : MotorStatus.State.NEEDS_REPLAN, step.failure(), 0, step.placed(), step.broken());
-            case GAP -> new MotorStatus(kind, id, gap.active() ? MotorStatus.State.FOLLOWING : gap.done() ? MotorStatus.State.DONE
-                : MotorStatus.State.NEEDS_REPLAN, gap.failure(), 0, List.of(), List.of());
+            case LEAP -> {
+                var raw = leap.status();
+                yield new MotorStatus(kind, id, state(String.valueOf(raw.get("state"))), String.valueOf(raw.get("reason")), 0, List.of(), List.of(),
+                    String.valueOf(raw.get("detail")));
+            }
         };
     }
 
@@ -135,8 +141,9 @@ public final class SimMotors implements MotorPort {
         };
     }
 
+    /** An order is under way, or a leap too far gone to break off is coming down. */
     public boolean active() {
-        return (route != null && route.active()) || (step != null && step.active()) || (gap != null && gap.active());
+        return (route != null && route.active()) || (step != null && step.active()) || (leap != null && leap.driving());
     }
 
     /** What the body holds this tick; handsBusy: it is mining or using something and must not be pulled off it. */
@@ -147,15 +154,15 @@ public final class SimMotors implements MotorPort {
         if (route != null) doors.switchNear(cells.subList(Math.min((Integer) route.status().get("next_index"), cells.size()), cells.size()), shut);
         // Powder snow is a floor under leather boots, as the plan saw it.
         RouteGeometry.Reader facts = com.vulpine.mcb.body.PowderSnowFloor.of(NavFacts.reader(terrain, shut), body.condition().frost().leatherBoots(), body.condition().frost().inPowderSnow());
+        if (leap != null && leap.driving()) return leap(facts);
         if (step != null) return step.tick(facts);
-        if (gap != null) return gap.tick(facts);
         RouteMotor.Input in = route.tick(pose(), new RouteGeometry(facts), body.condition().fall());
         return route.active() ? new Controls(in.forward(), in.yaw(), in.jump(), in.sprint(), in.sneak()) : Controls.STOP;
     }
 
     /** Degrees the view tilts this tick: a step aims at its work, everything else levels it. */
     public double tilt() {
-        return step != null && step.active() ? step.tilt() : RouteMotor.levelPitch(body.pitch());
+        return step != null && step.active() ? step.tilt() : leap != null && leap.driving() ? leapTilt : RouteMotor.levelPitch(body.pitch());
     }
 
     /** With nothing running, a body whose head is under water (or left afloat by its route) swims up. */
@@ -175,6 +182,17 @@ public final class SimMotors implements MotorPort {
         RouteMotor.Surface way = RouteMotor.surface(pose, pose.y() + PlayerPhysics.EYE, geometry);
         return new Controls(way.forward(), way.yaw(), way.jump(), false, way.sneak());
     }
+
+    private Controls leap(RouteGeometry.Reader facts) {
+        PlayerPhysics p = body.physics();
+        var c = body.condition();
+        LeapMotor.Input in = leap.tick(new LeapMotor.Body(p.x(), p.y(), p.z(), p.vx(), p.vy(), p.vz(), p.yaw(), body.pitch(), p.onGround(),
+            p.inWater(), c.food(), c.fall()), facts, body);
+        leapTilt = in.tilt();
+        return leap.driving() ? new Controls(in.forward(), in.turn(), in.jump(), in.sprint(), false) : Controls.STOP;
+    }
+
+    private static RouteMotor.Point point(Spot s) { return new RouteMotor.Point(s.x(), s.y(), s.z()); }
 
     private RouteMotor.Pose pose() {
         PlayerPhysics p = body.physics();

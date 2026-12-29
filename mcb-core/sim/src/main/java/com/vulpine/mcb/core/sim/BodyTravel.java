@@ -13,7 +13,9 @@ import com.vulpine.mcb.core.nav.NavPorts;
 import com.vulpine.mcb.core.nav.Navigator;
 import com.vulpine.mcb.core.nav.PlanBudget;
 import com.vulpine.mcb.core.nav.BodySense;
+import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.sim.motor.Digger;
+import com.vulpine.mcb.core.sim.motor.HeldUse;
 import com.vulpine.mcb.core.sim.motor.MotorBody;
 import com.vulpine.mcb.core.sim.motor.SimMotors;
 import com.vulpine.mcb.core.sim.physics.Aabb;
@@ -106,6 +108,25 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
     @Override
     public boolean put(Cell cell, String item) {
         return BodyOps.motorPlace(body, cell, item);
+    }
+
+    private long chargeReady;
+
+    @Override public boolean carries(String item) { return body.items().count(item) > 0; }
+    @Override public boolean cooling(String item) { return item.equals(ItemIds.WIND_CHARGE) && body.sim().tick() < chargeReady; }
+    @Override public void hold(String item) { }
+
+    @Override
+    public boolean use(String item) {
+        if (!carries(item) || cooling(item)) return false;
+        if (item.equals(ItemIds.WIND_CHARGE)) {
+            HeldUse.charge(physics, pitch);
+            body.items().remove(item, 1);
+            chargeReady = body.sim().tick() + HeldUse.CHARGE_COOLDOWN;
+            return true;
+        }
+        Cell at = HeldUse.under(body.sim().world(), physics, pitch, item);
+        return at != null && BodyOps.bucket(body, at, item);
     }
 
     @Override

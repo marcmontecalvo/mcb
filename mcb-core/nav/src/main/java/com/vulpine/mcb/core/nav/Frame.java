@@ -42,7 +42,8 @@ final class Frame {
     /** What the body can do now, from the live inventory; read when a plan or an order needs it. */
     Abilities abilities() {
         if (abilities == null) {
-            abilities = Abilities.of(env.ports.terrain().blocks(), env.ports.body().inventory(), rules.reserved());
+            abilities = Abilities.of(env.ports.terrain().blocks(), env.ports.body().inventory(), rules.reserved(),
+                env.ports.terrain().waterBoils());
         }
         return abilities;
     }

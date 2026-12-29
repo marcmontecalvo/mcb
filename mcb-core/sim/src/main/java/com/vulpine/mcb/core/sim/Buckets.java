@@ -49,6 +49,13 @@ final class Buckets {
         return placed.with("waterlogged", String.valueOf(wet));
     }
 
+    /** Empties or fills the held bucket at a cell the look has met; false when nothing changed. */
+    static boolean exchange(SimBody b, Cell c, String item) {
+        String now = b.sim().world().state(c);
+        if (now == null || !isBucket(item)) return false;
+        return (EMPTY.equals(item) ? scoop(b, c, now) : pour(b, c, now, item, (sim, at) -> true)).status() == com.vulpine.mcb.core.body.Action.Status.DONE;
+    }
+
     private static ActionHandle pour(SimBody b, Cell c, String now, String item, BiPredicate<Simulation, Cell> against) {
         String fluid = FLUID_OF.get(item);
         if (source(now, fluid) || fluid.equals(WATER) && waterSource(now)) {

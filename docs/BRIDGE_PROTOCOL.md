@@ -77,10 +77,10 @@ The mod plans and executes a walk; a client sends one `goto`
 planner once sent (`follow_route`, `follow_step`, `follow_gap`, `plan_route`, `planner_map` and the rest)
 are gone; old event logs still hold them, so the analysis scripts still read them.
 
-`cancel_route` takes no extra fields. It stops the walk, its edits and any gap jump, releases the
+`cancel_route` takes no extra fields. It stops the walk, its edits and any leap that has not left the ground, releases the
 inputs, and is acknowledged with `route_cancelled`.
 
-`/state` shows the motors as `route_follower`, `step_follower` and `gap_follower`: the current order,
+`/state` shows the motors as `route_follower`, `step_follower` and `leap_follower`: the current order,
 its progress, its state and the reason it failed.
 
 ## Transport and thread boundary
@@ -314,7 +314,7 @@ Death/disconnect, bounds/pit, tick limit and controller watchdog cannot score su
 Authenticated GET `/policy` returns the latest observation (schema 1) and consumes
 nothing: identity (`launch_id`, `run_id`, `episode_id`, `body_id`), `tick`, `state`,
 filtered self state (`body`), `awareness` and `visible_entities`, `resources`, and with
-`extended_observation` the route, step and gap followers. No manifest, target
+`extended_observation` the route, step and leap followers. No manifest, target
 coordinates, safe route, expected answer or evaluator drop identity enters it. Poll
 `/state` to wait for a run state.
 

@@ -28,7 +28,7 @@ final class ScriptedMotor implements MotorPort {
 
     @Override public String startStep(StepOrder order) { return take(order); }
 
-    @Override public String startGap(GapOrder order) { return take(order); }
+    @Override public String startLeap(LeapOrder order) { return take(order); }
 
     @Override public String strike(String uuid) {
         strikes.add(uuid);

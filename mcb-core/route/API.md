@@ -81,7 +81,8 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
 - `CutRule(Reader, EditPolicy).allows(x, y, z)`: may a step of a walk under this policy dig this cell. One rule for the
   planner and for the reach unit's stands to dig out.
 - builders: `withMoves(swim, extra)`, `withClimb`, `withSurvival(hazard, mobCoefficient, mobRadius, threats)`,
-  `withPolicy(ticks, baritoneSearch, baritoneDiagonal, diagonals, shapes, heuristicWeight)`, `withGaps(maxGap)`,
+  `withPolicy(ticks, baritoneSearch, baritoneDiagonal, diagonals, shapes, heuristicWeight)`, `withGaps(maxGap)` (up to `Leap.GAP_MAX` = 3),
+  `withLeaps(windCharges, waterBucket)` (edges off the ground, below; each launch takes a charge),
   `withHistory(favored, excluded edges [source,target])`, `withEdits(EditPolicy)`,
   `withStanceCosts(Map<Long,Double>)` (new: extra ticks for standing in a cell, key = `key(x, floor(y), z)`;
   other bodies and their claimed stands are costs, not walls).
@@ -91,6 +92,13 @@ same package, still sees all of it). Public for `nav` and `reach`; all `done`.
   breakBudget, placeBudget, placeSupply, Set<Long> protectedCells, protectedBlocks, material, materials,
   Map<Long,Double> extraCosts, scaffoldSupply, Kept others)`; without `others` nothing is kept but `protectedCells`. `others` is asked when the search
   gets to a cell: no edit cuts it, builds in it, or loosens a falling block that rests in it.
+
+## Leap, LeapMotor
+- `enum Leap { GAP, WIND, CLUTCH }`: the edges that leave the ground, and what the ground must be for them (`winds`, `clutches`; the planner and the
+  motor ask the same). `Result.leaps()` lists the route's as `Leaped(source, target, kind)`. `launch(rise)` is the gentlest `WindLift.Method` onto a ledge.
+- `LeapMotor(id, kind, source, target, sprint, maxGap)`, `tick(Body, Reader, Hands) -> Input(forward, turn, tilt, jump, sprint)`. `Hands` uses an item
+  at once, along the look. `committed()`: the body has left the ground, or its water is still out; `stop` then ends the order, and `driving()` stays
+  true until it has landed. Status: `leap_id`, `kind`, `state`, `reason`, `phase`, `detail` (`committed`).
 
 ## FightSwim
 - `static boolean floats(RouteGeometry, RouteMotor.Pose)`: in water over its head, where a fighting body holds jump.

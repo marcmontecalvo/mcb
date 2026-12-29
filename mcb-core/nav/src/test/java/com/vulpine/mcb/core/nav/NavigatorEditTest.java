@@ -317,17 +317,17 @@ class NavigatorEditTest {
     }
 
     @Test
-    void aGapIsJumpedWithGapOrdersAndTheWalkContinuesAfterIt() {
+    void aGapIsJumpedWithLeapOrdersAndTheWalkContinuesAfterIt() {
         NavRig rig = NavRig.walking().floor(0, 3, 0, 0, 64).floor(6, 10, 0, 0, 64);
         GoToAction walk = rig.goTo(NavRig.standOn(9, 64, 0));
         rig.run(walk, 600);
         assertEquals(Action.Status.DONE, walk.status(), walk.detail());
         assertEquals(1, rig.motor.gaps.size());
-        GapOrder gap = rig.motor.gaps.get(0);
+        LeapOrder gap = rig.motor.gaps.get(0);
         assertEquals(new Spot(3, 64, 0), gap.source());
         assertEquals(new Spot(6, 64, 0), gap.target());
-        NavRig.Event finished = rig.named("native_gap_finished").get(0);
-        assertEquals(gap.id(), finished.fields().get("gap_id"));
+        NavRig.Event finished = rig.named("leap_finished").get(0);
+        assertEquals(gap.id(), finished.fields().get("leap_id"));
         assertEquals("done", finished.fields().get("state"));
     }
 
@@ -339,36 +339,36 @@ class NavigatorEditTest {
         rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 3, List.of(), List.of());
         rig.tick();
         assertEquals(1, rig.motor.gaps.size());
-        rig.report(MotorStatus.Kind.GAP, MotorStatus.State.NEEDS_REPLAN, "native_gap_deadline", 0, List.of(), List.of());
+        rig.report(MotorStatus.Kind.LEAP, MotorStatus.State.NEEDS_REPLAN, "leap_deadline", 0, List.of(), List.of());
         rig.tick();
         assertEquals(Action.Status.RUNNING, walk.status());
-        assertEquals("needs_replan", rig.named("native_gap_finished").get(0).fields().get("state"));
-        assertEquals("native_gap_deadline", rig.named("native_gap_finished").get(0).fields().get("reason"));
+        assertEquals("needs_replan", rig.named("leap_finished").get(0).fields().get("state"));
+        assertEquals("leap_deadline", rig.named("leap_finished").get(0).fields().get("reason"));
         assertEquals(1, (int) rig.named("plan_accepted").get(1).fields().get("excluded"));
     }
 
     @Test
-    void aGapOrderTheMotorRefusesEndsRefusedOnlyWhenNoOtherWayIsLeft() {
+    void aLeapOrderTheMotorRefusesEndsRefusedOnlyWhenNoOtherWayIsLeft() {
         NavRig rig = NavRig.scripted().floor(0, 3, 0, 0, 64).floor(6, 10, 0, 0, 64);
         GoToAction walk = rig.goTo(NavRig.standOn(9, 64, 0));
         rig.tick();
         rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 3, List.of(), List.of());
-        rig.scripted.refusal = "gap_permission";
+        rig.scripted.refusal = "leap_permission";
         rig.scripted.always = true;
         for (int i = 0; i < 10 && walk.status() == Action.Status.RUNNING; i++) rig.tick();
         assertEquals(GoToAction.REFUSED, walk.reason(), walk.detail());
-        assertEquals("gap_permission", rig.named("order_refused").get(0).fields().get("reason"));
+        assertEquals("leap_permission", rig.named("order_refused").get(0).fields().get("reason"));
         assertTrue(rig.named("order_refused").size() >= 2, "tried again once the exclusion was lifted");
-        assertTrue(walk.detail().contains("gap_permission"), walk.detail());
+        assertTrue(walk.detail().contains("leap_permission"), walk.detail());
     }
 
     @Test
-    void aGapOrderTheMotorRefusesOnceIsReplannedAndTriedAgain() {
+    void aLeapOrderTheMotorRefusesOnceIsReplannedAndTriedAgain() {
         NavRig rig = NavRig.scripted().floor(0, 3, 0, 0, 64).floor(6, 10, 0, 0, 64);
         GoToAction walk = rig.goTo(NavRig.standOn(9, 64, 0));
         rig.tick();
         rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 3, List.of(), List.of());
-        rig.scripted.refusal = "gap_permission";
+        rig.scripted.refusal = "leap_permission";
         rig.tick();
         assertEquals(Action.Status.RUNNING, walk.status(), walk.detail());
         assertEquals(1, rig.count("order_refused"));
@@ -381,7 +381,7 @@ class NavigatorEditTest {
         rig.tick();
         rig.report(MotorStatus.Kind.ROUTE, MotorStatus.State.DONE, "", 3, List.of(), List.of());
         rig.tick();
-        rig.report(MotorStatus.Kind.GAP, MotorStatus.State.FOLLOWING, "", 0, List.of(), List.of());
+        rig.report(MotorStatus.Kind.LEAP, MotorStatus.State.FOLLOWING, "", 0, List.of(), List.of());
         for (int i = 0; i < 20; i++) rig.tick();
         assertEquals(Action.Status.RUNNING, walk.status());
         assertEquals(1, rig.motor.gaps.size());

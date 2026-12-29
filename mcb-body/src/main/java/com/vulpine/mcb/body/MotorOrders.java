@@ -2,7 +2,7 @@ package com.vulpine.mcb.body;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
-import com.vulpine.mcb.core.nav.GapOrder;
+import com.vulpine.mcb.core.nav.LeapOrder;
 import com.vulpine.mcb.core.nav.MotorStatus;
 import com.vulpine.mcb.core.nav.RouteOrder;
 import com.vulpine.mcb.core.nav.Spot;
@@ -76,19 +76,13 @@ final class MotorOrders {
         return out;
     }
 
-    static JsonObject gap(GapOrder order) {
-        var plan = new JsonObject();
-        plan.add("source", cell(order.source().cell()));
-        plan.add("target", cell(order.target().cell()));
-        var policy = new JsonObject();
-        policy.addProperty("max_gap", order.policy().maxGap());
-        policy.addProperty("allow_sprint", order.policy().sprint());
-        var out = new JsonObject();
-        out.addProperty("gap_id", order.id());
-        out.add("plan", plan);
-        out.add("movement_policy", policy);
-        return out;
+    /** Throws the constructor's IllegalArgumentException, as {@link #route}. */
+    static LeapMotor leap(LeapOrder order) {
+        return new LeapMotor(order.id(), order.kind(), point(order.source()), point(order.target()), order.policy().sprint(),
+                order.policy().maxGap());
     }
+
+    private static RouteMotor.Point point(Spot s) { return new RouteMotor.Point(s.x(), s.y(), s.z()); }
 
     /** A motor slot's status map; {@code kind} NONE (nothing in the slot nav ordered) is IDLE. */
     static MotorStatus status(MotorStatus.Kind kind, Map<String, Object> status) {
@@ -96,7 +90,7 @@ final class MotorOrders {
         String id = String.valueOf(status.get(switch (kind) {
             case ROUTE -> "route_id";
             case STEP -> "step_id";
-            case GAP -> "gap_id";
+            case LEAP -> "leap_id";
             case NONE -> throw new IllegalStateException();
         }));
         var state = switch (String.valueOf(status.get("state"))) {

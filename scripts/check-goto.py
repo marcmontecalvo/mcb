@@ -24,8 +24,11 @@ Cases (default policy):
 - crossing: two bodies swap ends of a lane, both walking at once;
 - hill_walk (1-high steps up a 3-high hill, walking is the cheapest way), hill_cut (a sheer 3-high mesa,
   a pickaxe held), hill_place (a sheer 2-high mesa, cobblestone held; blocks spent == blocks placed),
-  hill_water (an island in a 3-wide pool: swim), hill_ladder (up a 5-high tower by its ladder) and
+  hill_water (an island in a 3-wide pool: swim, all its air back after it), hill_water_deep (a
+  dive to the bottom of that pool, 3 deep, and out), hill_ladder (up a 5-high tower by its ladder) and
   hill_ladder_down (back down, drops decided by health);
+- gap_3 (a moat 3 wide that nothing may be placed in: a sprint jump), wind_cliff (a sheer 6-high cliff: up on
+  one wind charge, no block placed), water_landing (off a 20-high tower: onto water from the bucket, taken back);
 - roof_descent: a ledge 5 above a lower roof, which is 4 above the ground; goal on the ground.
 Restricted cases (the restriction is what they check):
 - gap_2_no_edits: gap_2 with the moat's cells protected: only a jump gets across;
@@ -62,6 +65,9 @@ from mclab.recorder import exclusive_arena
 from mclab.run_launch import script_run
 
 CASE_TIMEOUT_S = 60
+TOWER = 20
+CHARGE, WATER_BUCKET = "minecraft:wind_charge", "minecraft:water_bucket"
+REFILL_TICKS = 80  # 300 air at 4 a tick
 UNREACHABLE_WALL_S = 15
 UNREACHABLE_TICKS = 300
 DESPAWN_S = 10  # the despawned event comes within a few server ticks
@@ -83,10 +89,10 @@ AIR = "minecraft:air"
 LADDER = "minecraft:ladder[facing=west]"
 PICKAXE = {"item": "minecraft:diamond_pickaxe", "count": 1}
 CASES = (
-    "flat_20", "near_wide", "near_blocked", "steps", "reach_break", "reach_close", "reach_place", "gap_2", "gap_2_no_edits", "pillar_or_bridge",
+    "flat_20", "near_wide", "near_blocked", "steps", "reach_break", "reach_close", "reach_place", "gap_2", "gap_2_no_edits", "gap_3", "pillar_or_bridge",
     "door", "iron_door_button", "iron_door_lever", "iron_door_plate", "iron_door_far_side",
     "hatch_top", "hatch_lid", "hatch_iron", "sealed_protected", "crossing", "hill_walk", "hill_cut", "hill_cut_protected", "hill_place",
-    "hill_place_reserved", "hill_water", "hill_ladder", "roof_descent", "roof_hurt_wait",
+    "hill_place_reserved", "hill_water", "hill_water_deep", "hill_ladder", "wind_cliff", "water_landing", "roof_descent", "roof_hurt_wait",
 )  # fmt: skip
 REFUSED = (
     "unreachable",
@@ -99,6 +105,9 @@ REFUSED = (
 def options(argv):
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--only", nargs="+", choices=CASES, help="run only these cases")
+    parser.add_argument(
+        "--times", type=int, default=1, help="run each single-walk case this many times"
+    )
     return parser.parse_args(argv)
 
 
@@ -203,6 +212,10 @@ def main(argv=None) -> int:
             verify(outcome) -> problem text or None. policy None is the default walk."""
             if name.removesuffix("_down") not in wanted:
                 return
+            for _ in range(args.times):
+                once(name, blocks, goal, inventory, policy, verify, prepare, timeout)
+
+        def once(name, blocks, goal, inventory, policy, verify, prepare, timeout):
             try:
                 lay(blocks, inventory)
                 if prepare:
@@ -378,6 +391,16 @@ def main(argv=None) -> int:
                 policy=jobs_client.walk_policy(
                     protected=[cell(c) for c, _ in moat_cells]
                 ),
+                verify=at_goal((10, 0, 0), edits=False),
+            )
+
+            # a moat 3 wide, nothing may be placed in it: the longest sprint jump
+            wide = moat(10, 1, 3, 2, AIR)
+            case(
+                "gap_3",
+                wide,
+                stand((10, 0, 0)),
+                policy=jobs_client.walk_policy(protected=[cell(c) for c, _ in wide]),
                 verify=at_goal((10, 0, 0), edits=False),
             )
 
@@ -679,12 +702,44 @@ def main(argv=None) -> int:
             # one block is all the climb needs; the other 15 are reserved
             hill_place("hill_place_reserved", reserve={COBBLE: 15}, most_spent=1)
 
+            def breathing(goal_offset):
+                """At the goal unhurt, and with all its air back within the time the game takes to refill it."""
+                reached = at_goal(goal_offset, edits=False)
+
+                def verify(outcome):
+                    if problem := reached(outcome):
+                        return problem
+                    if outcome.get("damage"):
+                        return f"hurt on the way: {outcome['damage']}"
+
+                    def air():
+                        body = first.state()["body"]
+                        return body["air"], body["max_air"]
+
+                    for _ in range(REFILL_TICKS // 5):
+                        now, full = air()
+                        if now >= full:
+                            return None
+                        first.ticks(5)
+                    now, full = air()
+                    return f"air {now} of {full} after {REFILL_TICKS} ticks"
+
+                return verify
+
             # a 3x3 island at x 10..12 in a pool 3 wide and 2 deep: too far to jump, nothing to place: swim
             case(
                 "hill_water",
                 moat(11, 1, 3, 2, WATER),
                 stand((11, 0, 0)),
-                verify=at_goal((11, 0, 0), edits=False),
+                verify=breathing((11, 0, 0)),
+            )
+            # the same pool 3 deep: a dive to its bottom, then the walk out from there
+            case(
+                "hill_water_deep",
+                moat(11, 1, 3, 3, WATER),
+                stand((11, 0, 0)),
+                prepare=lambda: walk(first, stand((8, -3, 0)), timeout=CASE_TIMEOUT_S),
+                verify=breathing((11, 0, 0)),
             )
 
             # a sheer 5-high tower with a ladder up its near face; up it, then back down (a 5-high drop
@@ -712,6 +767,47 @@ def main(argv=None) -> int:
                          **({"reason": "wrong_result", "detail": problem} if problem else {}))  # fmt: skip
                 except Exception as error:  # noqa: BLE001
                     fail("hill_ladder_down", error)
+
+            def holding(goal_offset, item, count):
+                """At the goal, nothing placed or broken, unhurt, with this many of the item left."""
+                reached = at_goal(goal_offset, edits=False)
+
+                def verify(outcome):
+                    if problem := reached(outcome):
+                        return problem
+                    if outcome.get("damage"):
+                        return f"hurt on the way: {outcome['damage']}"
+                    left = inventory_count(first.state(), item)
+                    return None if left == count else f"{left} {item} left"
+
+                return verify
+
+            # a sheer 6-high cliff, wind charges and cobblestone held: one charge, no block placed
+            case(
+                "wind_cliff",
+                box(range(6, 9), range(6), range(-2, 3)),
+                stand((7, 6, 0)),
+                inventory=[
+                    {"item": CHARGE, "count": 3},
+                    {"item": COBBLE, "count": 32},
+                ],
+                verify=holding((7, 6, 0), CHARGE, 2),
+            )
+
+            # off a tower 20 high with a water bucket: no damage, and the water back in the bucket
+            tall = [((0, h, 0), STONE) for h in range(TOWER)]
+            if "water_landing" in wanted:
+                case(
+                    "water_landing",
+                    tall,
+                    stand((8, 0, 0)),
+                    inventory=[{"item": WATER_BUCKET, "count": 1}],
+                    prepare=lambda: teleport((0, TOWER, 0)),
+                    verify=holding((8, 0, 0), WATER_BUCKET, 1),
+                )
+                # higher than the kit clears: taken down by hand
+                kit(first, at=cell((8, 0, 0)), home=True)
+                kit(first, at=origin, place=[{"state": AIR, "offset": list(c)} for c, _ in tall])  # fmt: skip
 
             # a ledge 5 above a lower roof (stand y 9 and 4), the roof 4 above the ground: two drops, 4 and 5
             # blocks; the goal is on the ground past the roof. Default walk, so the cheapest safe way down

@@ -19,10 +19,12 @@ import java.util.Set;
  * after a cut; tools: block -> the carried tool that cuts it best (absent = hand); materials:
  * items the walk may place as footholds, most spendable first; solids / scaffolding: how many of
  * each it may spend; reserve: how many of each item it may spend are kept back for the owner
- * (an item wholly kept back is in neither materials nor reserve: no step places it).
+ * (an item wholly kept back is in neither materials nor reserve: no step places it); windCharges: how many it may throw
+ * at its feet to get up a wall; waterBucket: it may land on water it pours.
  */
 record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, Map<String, String> tools,
-                 List<String> materials, int solids, int scaffolding, Map<String, Integer> reserve) {
+                 List<String> materials, int solids, int scaffolding, Map<String, Integer> reserve,
+                 int windCharges, boolean waterBucket) {
     /**
      * The blocks a walk may cut through: {@link TerrainBlocks#BREAKABLE}, the one list the step motor's tool table is
      * built from too (see there for why it reaches past natural terrain).
@@ -44,6 +46,11 @@ record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, 
     }
 
     static Abilities of(BlockTable blocks, Inventory inventory, Map<String, Integer> reserved) {
+        return of(blocks, inventory, reserved, false);
+    }
+
+    /** waterBoils: poured water does not stay where the body is. */
+    static Abilities of(BlockTable blocks, Inventory inventory, Map<String, Integer> reserved, boolean waterBoils) {
         Map<String, Double> breaks = new LinkedHashMap<>(), falls = new LinkedHashMap<>();
         Map<String, String> tools = new LinkedHashMap<>();
         Inventory work = without(inventory, reserved);
@@ -74,7 +81,13 @@ record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, 
         // The stack we hold most of goes first so one stack runs out last.
         materials.sort(Comparator.comparingInt((String m) -> -spendable.get(m)).thenComparing(Comparator.naturalOrder()));
         int solids = spendable.values().stream().mapToInt(Integer::intValue).sum();
-        return new Abilities(breaks, falls, tools, materials, solids, scaffolding, keep);
+        return new Abilities(breaks, falls, tools, materials, solids, scaffolding, keep, spare(inventory, reserved, ItemIds.WIND_CHARGE),
+            !waterBoils && spare(inventory, reserved, ItemIds.WATER_BUCKET) > 0);
+    }
+
+    /** How many of the item the body holds beyond what is kept back for its owner. */
+    private static int spare(Inventory inventory, Map<String, Integer> reserved, String item) {
+        return Math.max(0, inventory.counts().getOrDefault(item, 0) - reserved.getOrDefault(item, 0));
     }
 
     /** The inventory less the items of which all are to be left: a tool that is kept for its work digs no way. */
@@ -91,9 +104,9 @@ record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, 
         return blocks.foothold(item);
     }
 
-    /** The same body where nothing is to be dug or placed. */
+    /** The same body where nothing is to be dug or placed; a leap leaves the ground as it was. */
     Abilities onFoot() {
-        return new Abilities(Map.of(), Map.of(), tools, List.of(), 0, 0, Map.of());
+        return new Abilities(Map.of(), Map.of(), tools, List.of(), 0, 0, Map.of(), windCharges, waterBucket);
     }
 
     boolean mayBreak() {
