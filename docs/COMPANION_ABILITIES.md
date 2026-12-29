@@ -162,7 +162,7 @@ Stable IDs identify individual tracking items; the category tables above retain 
 | ENV-08 | Weather, time, light and hostile spawning | limited | no | Threat observations and costs exist; no complete weather/shelter/light management. |
 | ENV-09 | Beds, sleep and spawn point | limited | no | Generic use exists; no verified sleep/spawn and dimension safety workflow. |
 | ENV-10 | Respawn anchors and dimension-specific respawn | limited | no | No supported charge/use/safety workflow; generic use is not proof. |
-| ENV-11 | Totem and emergency offhand survival | no | no | No dedicated offhand or totem management. |
+| ENV-11 | Totem and emergency offhand survival | yes | yes | `TotemLogic`: a carried totem comes into the off hand at low health and the shield returns after; live in raids, December 29. |
 | ENV-12 | Dimension portals and return | no | no | No dimension-aware travel planning or task continuity found. |
 | ENV-13 | Chunk boundaries and unloaded space | limited | limited | Sensor never force-loads; unknown is not air. Long-range recovery remains bounded. |
 | ENV-14 | World border, height, protection | limited | limited | `place_block` and other interactions check permissions/limits; test server-specific protection and refusals. |

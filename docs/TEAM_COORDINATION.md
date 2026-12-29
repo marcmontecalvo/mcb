@@ -64,6 +64,41 @@ The order holds until the next call or the end of the match. A line with a bot's
 `medic`. Role kits are in `arenas/kits/raid*.json`. Without roles the call, the help for a dying mate and the
 spreading out still work; only the role preferences and the medic's heals need them.
 
+## The full raid, December 29, 2026
+
+On hard, Minecraft 26.4.1. `raid-ladder` is twelve waves of 10 to 100 raiders, each wave in the vault at once.
+
+| Bots and gear | Raid | Won | Waves cleared | Seconds |
+|---|---|---|---|---|
+| Five, `raid-stocked` | `raid-ladder` | 3 of 3 | 12, 12, 12 | 624, 590, 528 |
+| Four, `raid-stocked` | `raid-ladder` | 3 of 3 | 12, 12, 12 | 595, 654, 630 |
+| Three, `raid-stocked` | `raid-ladder` | 0 of 3 | 10, 11, 11 | 687, 815, 796 |
+| Four, `raid-diamond` (no medic) | `raid-ladder` | 0 of 2 | 4, 4 | 243, 164 |
+@SMALL@
+`raid-stocked` is `raid` (netherite, Protection IV, Sharpness V) with 64 golden apples each instead of 6. Four bots are two
+vanguards, a striker and a medic; the fifth is a striker. No bot died in the six wins, but totems of undying from the evokers
+saved them again and again: the lowest health was under 0.4 in all six.
+
+Three bots with `raid` cleared 6 waves of the ladder at the start of that day. What each step brought, three bots each time:
+
+| Step | Waves cleared |
+|---|---|
+| Main as it was | 6, 6 |
+| Sweeping hits at a crowd | 6, 6, 6 |
+| Evokers before their vexes, no shield for a scratch | 5, 7, 6 |
+| Totems held when low, and fetched between waves | 9, 10 (the third was cut off by a server restart, past 10) |
+| `raid-stocked`, and apples eaten ahead of a crowd and in a lull | 10, 10, 10 |
+| The bow kept on the evoker past its vexes | 10, 11, 11 |
+| Apples under a totem's regeneration, a vex's pace as measured | 10, 11, 11 |
+
+The last two steps do not show in the waves of three bots; the wave of 100 stops them either way. Three tries a row cannot
+settle a difference of one wave.
+
+Waves are counted from each record's `wave_times`: until `MatchRun.fromJobs` was fixed that day, `waves_cleared` was what the bot listed
+first had seen, too few when it died early. The rows of December 23 may be a wave or more short for the same reason.
+
+Records: `results/companion/arena/`, labels `base-ladder3`, `c1` to `c8`, `d1-*` and `d2-pair`, on the machine that ran them.
+
 ## Live results, December 23, 2026
 
 On hard, three bots in netherite, `raid-ladder` in the vault, the arms in turn on the same server. Every match ends
