@@ -329,6 +329,8 @@ public final class CreativeBuildJob implements Job {
     /** Repeaters that come out and go in again, for they remember the wrong signal. */
     private final Set<Cell> reset = new HashSet<>();
     private int resets;
+    /** A rail has come or gone or turned since they were looked at. */
+    private boolean laid = true;
     /** When the latches are looked at: the circuits have come to rest by then. */
     private long restedAt;
     private static final int LATCH_WAIT = 40, RESTS = 30, MAX_RESETS = 3;
@@ -601,6 +603,7 @@ public final class CreativeBuildJob implements Job {
             dirty.add(top);
         }
         latchSince.clear(); // it goes on
+        laid = true;
         version++;
         rails.parts().forEach(this::forgive);
     }
@@ -725,6 +728,14 @@ public final class CreativeBuildJob implements Job {
             }
         }
         refresh();
+        if (laid && resets < MAX_RESETS) {
+            // as soon as all of theirs are in: later a cart stands on them
+            laid = false;
+            List<Cell> wrong = rails.wrong();
+            if (!wrong.isEmpty()) {
+                resetLatches(wrong);
+            }
+        }
         if (!machines.none()) {
             machines.look(cell -> {
                 Step step = pending.get(cell);
@@ -2461,12 +2472,11 @@ public final class CreativeBuildJob implements Job {
             restedAt = ticks + RESTS;
             return;
         }
-        if (!(latches.none() && rails.none()) && resets < MAX_RESETS) {
+        if (!latches.none() && resets < MAX_RESETS) {
             if (ticks < restedAt) {
                 return;
             }
-            List<Cell> wrong = new ArrayList<>(latches.wrong());
-            wrong.addAll(rails.wrong());
+            List<Cell> wrong = latches.wrong();
             if (!wrong.isEmpty()) {
                 resetLatches(wrong);
                 return;

@@ -61,6 +61,12 @@ final class RailWork {
         }
     }
 
+    /** A rail is still to stand there for a slope that is not in yet. */
+    boolean needs(Cell c) {
+        Cell slope = rails.helped(c);
+        return slope != null && !RailBed.rail(crew.board.world().state(slope));
+    }
+
     private boolean floored(Cell c) {
         String below = crew.board.world().state(c.offset(0, -1, 0));
         return below != null && crew.board.facts().of(States.parse(below).name()).fullCube();
@@ -72,14 +78,16 @@ final class RailWork {
         return own != null && RailBed.rail(own.item()) && body.inventory().count(own.item()) == 0 ? own.item() : null;
     }
 
+    /** One of them can go in as things are, or a helper goes up: the others wait for that, and not in vain. */
+    boolean goOn(long tick) {
+        return rails.parts().stream().anyMatch(c -> crew.board.verdict(c) == Verdict.PLACE && !crew.deferrals.deferred(c, tick) && !rails.early(c))
+            || rails.tops().stream().anyMatch(crew.scaffolding::holds);
+    }
+
     /** A rail that others wait for is still to be gotten. */
     boolean toCome(Set<String> lacking) {
         return !lacking.isEmpty() && rails.parts().stream().anyMatch(c -> crew.board.verdict(c) != Verdict.OK
             && Materials.uses(crew.board.template().cells().get(c), crew.board.facts()).stream().anyMatch(lacking::contains));
-    }
-
-    boolean none() {
-        return rails.none();
     }
 
     List<Cell> wrong() {

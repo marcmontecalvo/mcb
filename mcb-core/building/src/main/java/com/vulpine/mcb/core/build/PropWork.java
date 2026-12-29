@@ -53,6 +53,7 @@ final class PropWork {
         Set<Cell> out = new LinkedHashSet<>(Props.propCells(t.cell(), t.state(), world, facts));
         // with nothing beside it to put a block against, a column from the ground still gives the face
         for (Cell c : Props.spots(t.cell(), t.state(), world, facts)) if (!column(c).isEmpty()) out.add(c);
+        out.removeIf(crew.rails::needs); // a rail has to stand there for a slope
         return List.copyOf(out);
     }
 

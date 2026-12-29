@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
@@ -11,6 +12,7 @@ import com.vulpine.mcb.core.tend.TurningRails;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,6 +72,50 @@ class RailSimTest {
     void railsLieAsTheyAreDrawn(int bodies) {
         tracks();
         assertLaid(build(bodies));
+    }
+
+    @Test
+    void aWallOverASlopeWaitsForIt() {
+        tracks();
+        cells.put(DRAWN_CHEST, STONE);
+        assertLaid(build(2));
+        assertEquals(STONE, w.state(DRAWN_CHEST));
+    }
+
+    /** What a cart stands on cannot be taken out: rails that lie wrong are laid again before any cart comes. */
+    @Test
+    void railsAreRightBeforeACartStandsOnThem() {
+        tracks();
+        for (Cell c : List.of(new Cell(0, 65, 5), new Cell(1, 65, 5))) w.set(c, STONE);
+        w.set(new Cell(0, 66, 5), "minecraft:rail[shape=east_west,waterlogged=false]");
+        w.set(new Cell(1, 66, 5), "minecraft:powered_rail[shape=east_west,waterlogged=false]");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST));
+        List<String> put = new ArrayList<>();
+        w.listen((c, was, now) -> { if (c.equals(new Cell(0, 66, 5))) put.add(b.job.crew().phase() + " " + BlockState.name(now)); });
+        b.add("b0", new Cell(-6, 65, -2), Map.of());
+        b.start();
+        b.run(12000);
+        assertLaid(b);
+        assertTrue(put.stream().noneMatch(p -> p.startsWith("DONE") || p.startsWith("CLEANUP")), put.toString());
+    }
+
+    /** The cart stop of the giant base: a hopper leads into the chest over the slope, and with nothing else to click it needs a block there. */
+    @Test
+    void noBlockIsPutWhereASlopeNeedsItsRail() {
+        tracks();
+        Cell hopper = new Cell(-1, 67, 8);
+        cells.put(hopper, "minecraft:hopper[enabled=true,facing=east]");
+        w.putContainer(new Cell(-4, 65, -6), "minecraft:chest", Map.of("minecraft:hopper", 1, "minecraft:dirt", 8));
+        List<String> over = new ArrayList<>();
+        w.listen((c, was, now) -> { if (c.equals(DRAWN_CHEST)) over.add(BlockState.name(now)); });
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(CHEST, new Cell(-4, 65, -6)));
+        b.add("b0", new Cell(-6, 65, -2), Map.of());
+        b.start();
+        assertTrue(b.job.crew().rails.needs(DRAWN_CHEST) && !b.job.crew().rails.needs(hopper));
+        b.run(12000);
+        assertLaid(b);
+        assertFalse(b.job.crew().rails.needs(DRAWN_CHEST), "the slope is in");
+        assertEquals("minecraft:powered_rail", over.getFirst(), over.toString());
     }
 
     @Test

@@ -272,6 +272,19 @@ The rules are `Dials` in `mcb-core/base`, for the creative and the survival buil
   over it (survival; the creative builder digs its way in).
 - What power decides (a lit lamp, a piston's arm, a locked repeater) is not the builder's business, and `try_device` looks at that afterwards.
 
+## Rails
+
+Nobody chooses how a rail lies. It joins the rails beside it that have an end free, and climbs only towards one that is a block higher. So it depends on the order in which they go down, and both builders keep to one (`Rails` in `mcb-core/base`):
+
+- **The order is worked out before the first rail goes in.** `RailBed` has the game's rules, and `Rails` lays each group of rails in it in up to 80 orders until all lie as drawn. Two tracks side by side are laid one after the other, not criss-cross. A rail waits until those before it are in.
+- **A slope with no rail at its upper end** gets one for a moment, as a player would do it: a rail goes up there, the slope is laid and turns up to it, and the rail comes out again. The slope stays. What is drawn there, a chest at the cart stops of the giant base, waits until then.
+  That rail is the last one of the group, so a survival crew needs no more rails than are drawn. Only a slope that is alone takes one more.
+- **At the end every rail is looked at.** One that lies wrong comes out with those laid after it, and they go in again, up to three times. `bent_rails` in the result names all that still lie another way. The build then fails: `rail_lies_wrong` for that cell in creative, and `rails_lie_wrong` in survival.
+- **A rail that no order lays as drawn** (a bend with nothing to bend it) is laid all the same and named in `bent_rails`, and the build does not fail for it.
+- `check_circuits` and `live-build.py --check` compare how a rail lies.
+
+`RailTests` in `mcb-lab` lays 64 patches of random rails in the game and compares each rail with `RailBed` after every step. After a game update it tells whether the rules changed.
+
 ## The redstone of a schematic
 
 A schematic shows its machines at one moment: which lamps were lit, which pistons out. Once a build has come to rest, `Circuits` compares
@@ -352,8 +365,7 @@ lock has power, and the lock of one that is on last. At the end they take out wh
   | 97 4 94 | `powered_rail` across the track, `east_west` | `north_south` |
   | 97 4 121 | `detector_rail`, flat, `north_south` | `ascending_north` |
 
-- **Bots still lay these tracks wrong.** The game gives a rail its slope from the rail above it, and here a chest stands there: both detector rails come out flat, whatever the drawing says. Rails side by side also bend towards each other as they
-  go down, and neither the builders nor `--check` compare a rail's shape. Seen live on both stops, built from the corrected drawing. A base that bots build needs that solved before its carts run.
+- **Bots lay these tracks as they are drawn** ([below](#rails)). One rail of the base cannot be: 98 4 94 is drawn as a slope up to the other track, right beside the powered rail that was corrected. It lies flat, and the carts do not need it.
 - **Not known yet:** farms that need animals or villagers in them (bees, wool, iron), what a mob spawner is for, and how many mobs come to a farm by themselves.
 
 ## Asking for one

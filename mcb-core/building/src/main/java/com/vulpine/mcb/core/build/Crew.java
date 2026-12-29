@@ -230,9 +230,9 @@ final class Crew {
     /** Held back until nobody had anything else to do. */
     private final Set<Cell> freed = new HashSet<>();
     /** Ticks a latch waits with nothing else to do, and ticks the circuits have to come to rest. */
-    private static final int LATCH_WAIT = 40, LATCH_REST = 30, MAX_RESETS = 3;
+    private static final int LATCH_WAIT = 40, LATCH_REST = 30, MAX_RESETS = 3, RAIL_WAIT = 200;
     private long restedAt = -1;
-    private int resets;
+    private int resets, relays;
     /** How often in a row bone meal has done nothing for a plant that stands. */
     private final Map<Cell, Integer> fruitless = new HashMap<>();
     private final Set<Cell> barren = new HashSet<>();
@@ -1160,9 +1160,10 @@ final class Crew {
             Set<String> lacking = work(tick).plan().shortfall().keySet();
             for (Cell c : heldBack) {
                 if (idleTicks >= (machines.early(c) ? LATCH_WAIT : LATCH_WAIT + LATCH_REST / 2) && !machines.settling(c) && !toCome(c, lacking)
-                    && !(rails.early(c) && rails.toCome(lacking))) freed.add(c);
+                    && !(rails.early(c) && (rails.toCome(lacking) || idleTicks < RAIL_WAIT && rails.goOn(tick) || phase == Phase.STRUCTURE))) freed.add(c);
             }
         }
+        relay();
         Set<Cell> early = new HashSet<>();
         machines.look(c -> board.verdict(c) == Verdict.PLACE || board.verdict(c) == Verdict.BREAK, c -> board.verdict(c) != Verdict.OK, tick);
         boolean only = board.count(Verdict.PLACE) == tnt.stream().filter(c -> board.verdict(c) == Verdict.PLACE).count()
@@ -1205,17 +1206,27 @@ final class Crew {
 
     /**
      * All is built: true while the locked repeaters are still looked at, once the circuits are at rest, and one that
-     * remembers the wrong signal comes out again, or what locks it does. So do the rails that lie wrong, and go in in their order.
+     * remembers the wrong signal comes out again, or what locks it does.
      */
     boolean latchesLeft(long tick) {
-        if (latches.none() && rails.none() || resets >= MAX_RESETS) return false;
+        if (relay()) return true;
+        if (latches.none() || resets >= MAX_RESETS) return false;
         if (restedAt < 0) restedAt = tick + LATCH_REST;
         if (tick < restedAt) return true;
         restedAt = -1;
-        List<Cell> wrong = new ArrayList<>(latches.wrong());
-        wrong.addAll(rails.wrong());
+        List<Cell> wrong = latches.wrong();
         if (wrong.isEmpty()) return false;
         resets++;
+        board.takeOut(wrong);
+        return true;
+    }
+
+    /** Rails that lie wrong when all of theirs are in come out at once and go in in their order: later a cart stands on them. */
+    private boolean relay() {
+        if (relays >= MAX_RESETS) return false;
+        List<Cell> wrong = rails.wrong();
+        if (wrong.isEmpty()) return false;
+        relays++;
         freed.removeAll(rails.parts());
         board.takeOut(wrong);
         return true;
