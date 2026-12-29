@@ -44,6 +44,7 @@ final class SavedBuild {
         out.put("lit", bits(board.litFires()));
         out.put("barren", CellLists.flat(crew.barren()));
         out.put("contents", board.contents().save());
+        out.put("animals", crew.herd.stock().save());
         Furnaces furnaces = crew.ledger().furnaces();
         out.put("furnaces", CellLists.flat(furnaces.cells()));
         List<Object> batches = new ArrayList<>();
@@ -78,6 +79,7 @@ final class SavedBuild {
         crew.restoreBarren(CellLists.cells(saved.get("barren"), "barren"));
         board.contents().restore(CellLists.map(saved.get("contents"), "contents"),
             c -> board.verdict(c) == Verdict.OK || board.verdict(c) == Verdict.UNKNOWN);
+        if (saved.get("animals") != null) crew.herd.stock().restore(CellLists.map(saved.get("animals"), "animals"));
         CellLists.cells(saved.get("furnaces"), "furnaces").forEach(crew.ledger().furnaces()::note);
         CellLists.cells(saved.get("crafting_table"), "crafting_table")
             .forEach(c -> crew.ledger().noteStation(Recipe.Station.CRAFTING_TABLE, c));

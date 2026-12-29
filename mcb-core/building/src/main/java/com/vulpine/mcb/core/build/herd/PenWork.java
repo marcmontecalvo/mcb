@@ -1,0 +1,251 @@
+package com.vulpine.mcb.core.build.herd;
+
+import com.vulpine.mcb.core.body.Action;
+import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Pose;
+import com.vulpine.mcb.core.item.Animal;
+import com.vulpine.mcb.core.job.Task;
+import com.vulpine.mcb.core.reach.Face;
+import com.vulpine.mcb.core.reach.Pen;
+import com.vulpine.mcb.core.reach.ReachCheck;
+import com.vulpine.mcb.core.reach.Vec;
+import com.vulpine.mcb.core.supply.Fetch;
+import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Entity;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.function.Supplier;
+
+/**
+ * One body's errand in a pen, one step after the other. However it ends, the body goes out and shuts the gates behind it
+ * that the build has shut: whoever is in the pen already stays there.
+ */
+abstract class PenWork implements Task {
+    /** From where a body reaches an animal: three blocks from the eye to its box. */
+    static final double TOUCH = 2.4;
+    /** Where its eyes are, of its height. */
+    private static final double EYES = .85;
+    /** The longest errand: five minutes. It is told as {@code took_too_long}. */
+    private static final long LONGEST = 6000;
+
+    /** One step: called every tick until it says it is over. */
+    interface Step {
+        boolean over(long tick);
+    }
+
+    final Yard yard;
+    final Body body;
+    final Pen pen;
+    final Animal want;
+    private Action act;
+    private Fetch fetch;
+    private Step step;
+    private long since = -1;
+    private long began = -1;
+    private boolean leaving;
+    private boolean worked;
+    private Status status = Status.RUNNING;
+    private String reason = "";
+
+    PenWork(Yard yard, Body body, Pen pen, Animal want) {
+        this.yard = yard;
+        this.body = body;
+        this.pen = pen;
+        this.want = want;
+    }
+
+    /** The first step. */
+    abstract Step first();
+
+    /** What the errand was for has come about: the last thing before the body leaves the pen. */
+    abstract void succeeded();
+
+    @Override
+    public final Status tick(long tick) {
+        if (status != Status.RUNNING) return status;
+        if (began < 0) {
+            began = tick;
+            then(first());
+        }
+        if (tick - began > LONGEST && !leaving) leave("took_too_long");
+        // a step that is over names the next one: several may pass in one tick
+        for (int i = 0; i < 8 && status == Status.RUNNING; i++) {
+            Step now = step;
+            if (since < 0) since = tick;
+            if (!now.over(tick) && step == now) break;
+            if (step == now) throw new IllegalStateException("a step ended without a next one");
+        }
+        return status;
+    }
+
+    final boolean running() {
+        return status == Status.RUNNING;
+    }
+
+    final void then(Step next) {
+        step = next;
+        since = -1;
+        act = null;
+    }
+
+    /** Ticks since the step began. */
+    final long waited(long tick) {
+        return since < 0 ? 0 : tick - since;
+    }
+
+    // ---- what a step is made of
+
+    /** The step's one action: started when there is none, and its outcome once it has settled; null while it runs. */
+    final Action once(Supplier<Action> start) {
+        if (act == null) act = start.get();
+        return act.status() == Action.Status.RUNNING ? null : act;
+    }
+
+    final boolean acting() {
+        return act != null && act.status() == Action.Status.RUNNING;
+    }
+
+    /** Lets the step start another action. */
+    final void again() {
+        if (acting()) body.cancel();
+        act = null;
+    }
+
+    /** The items are in the pack, from the crew's chests or crafted out of what is in them; null while the body is on it. */
+    final Boolean fetched(Map<String, Integer> want, long tick) {
+        if (want.entrySet().stream().allMatch(e -> body.inventory().count(e.getKey()) >= e.getValue())) {
+            fetch = null;
+            return true;
+        }
+        if (fetch == null) fetch = yard.ledger().fetch(body, want);
+        if (fetch.tick(tick) == Status.RUNNING) return null;
+        fetch = null;
+        return want.entrySet().stream().allMatch(e -> body.inventory().count(e.getKey()) >= e.getValue());
+    }
+
+    final double distance(Entity e) {
+        Pose p = body.pose();
+        double dx = e.x() - p.x(), dy = e.y() - p.y(), dz = e.z() - p.z();
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /** Goes up to an animal that may walk on meanwhile, and then does {@code next}; {@code gone} when it cannot. */
+    final Step upTo(Supplier<Entity> animal, Supplier<Step> next) {
+        int[] goes = {0};
+        return tick -> {
+            Entity e = animal.get();
+            if (e == null) return leave("animal_gone");
+            if (distance(e) <= TOUCH && sees(e)) {
+                again();
+                then(next.get());
+                return true;
+            }
+            Action walk = once(() -> body.goTo(beside(e), yard.rules().apply(tick)));
+            if (walk == null) return false;
+            again();
+            if (++goes[0] <= 12) return false;
+            return leave(walk.status() == Action.Status.FAILED ? walk.reason() : "out_of_reach");
+        };
+    }
+
+    private boolean sees(Entity e) {
+        return yard.reach().get().sees(ReachCheck.eye(body.pose()), new Vec(e.x(), e.y() + e.height() * EYES, e.z()));
+    }
+
+    /** Next to it; inside the pen for one that is in it, not at the other side of the fence. */
+    private Goal beside(Entity e) {
+        Set<Cell> stands = new TreeSet<>();
+        if (pen.holds(e.cell())) {
+            for (Cell c : pen.cells()) if (c.distanceSquared(e.cell()) <= 4 && yard.reach().get().standable(c)) stands.add(c);
+        }
+        return stands.isEmpty() ? Goal.near(e.cell(), 2, 2) : Goal.standOn(stands);
+    }
+
+    // ---- the way out
+
+    /** The errand is done, or failed for {@code why}: out of the pen, and its gates shut. */
+    final boolean leave(String why) {
+        again();
+        if (fetch != null) fetch.cancel();
+        fetch = null;
+        if (why.isEmpty()) {
+            worked = true;
+            succeeded();
+        } else reason = why;
+        leaving = true;
+        then(this::putFoodAway);
+        return true;
+    }
+
+    /** With food in the hand they would all follow the body out. */
+    private boolean putFoodAway(long tick) {
+        Optional<String> other = body.inventory().counts().keySet().stream().filter(i -> !want.feed().contains(i)).findFirst();
+        if (other.isPresent() && body.inventory().counts().keySet().stream().anyMatch(want.feed()::contains)
+            && once(() -> body.equip(other.get())) == null) return false;
+        then(this::out);
+        return true;
+    }
+
+    /** The gates that stand open and are drawn shut. */
+    final Set<Cell> open() {
+        Set<Cell> out = new TreeSet<>();
+        for (Cell gate : pen.gates()) {
+            String want = yard.target().apply(gate), now = yard.reach().get().state(gate);
+            if (want != null && now != null && "false".equals(BlockState.property(want, "open")) && "true".equals(BlockState.property(now, "open"))) out.add(gate);
+        }
+        return out;
+    }
+
+    private boolean out(long tick) {
+        Set<Cell> open = open();
+        if (open.isEmpty()) return end();
+        if (pen.holds(body.pose().cell()) || open.contains(body.pose().cell())) {
+            Set<Cell> outside = new TreeSet<>();
+            for (Cell gate : open) {
+                for (Face f : Face.values()) {
+                    Cell beside = f.step(gate);
+                    if (f.horizontal() && !pen.holds(beside) && yard.reach().get().standable(beside)) outside.add(beside);
+                }
+            }
+            if (!outside.isEmpty()) {
+                Action walk = once(() -> body.goTo(Goal.standOn(outside), yard.rules().apply(tick)));
+                if (walk == null) return false;
+            }
+        }
+        then(this::shut);
+        return true;
+    }
+
+    private boolean shut(long tick) {
+        Set<Cell> open = open();
+        if (open.isEmpty() || waited(tick) > 100) return end();
+        Cell gate = open.iterator().next();
+        if (once(() -> body.useBlock(gate, null)) != null) again();
+        return false;
+    }
+
+    private boolean end() {
+        status = worked ? Status.DONE : Status.FAILED;
+        then(t -> false);
+        return true;
+    }
+
+    @Override
+    public final String reason() {
+        return status == Status.FAILED ? reason : "";
+    }
+
+    @Override
+    public final void cancel() {
+        if (status != Status.RUNNING) return;
+        again();
+        if (fetch != null) fetch.cancel();
+        // what came about before the body was called away stays so
+        status = worked ? Status.DONE : Status.FAILED;
+        reason = "cancelled";
+    }
+}

@@ -97,6 +97,7 @@ final class BodyOps {
         }
         Tending.joined(sim.world(), c, state);
         if (!b.creative()) b.items().remove(item, count); // creative blocks are free
+        Leads.golem(sim, c);
         return b.completed("placed " + state + " at " + c.text());
     }
 
@@ -529,9 +530,19 @@ final class BodyOps {
         if (animal == null) return b.refuse(SimReasons.NOT_FOUND, id);
         String no = touches(b, animal);
         if (no != null) return b.refuse(no, id);
+        if (animal.holder() == b) {
+            animal.lead(null);
+            b.sim().world().drop(animal.feet(), Map.of(Animal.LEAD, 1), b.items());
+            return b.completed("took the lead off " + id);
+        }
+        if (requested == null) return b.refuse(SimReasons.NO_EFFECT, "a bare hand on " + id);
         String item = ItemIds.namespaced(requested);
         if (b.items().count(item) == 0) return b.refuse(SimReasons.MISSING_ITEM, item);
         b.hold(item);
+        if (Leads.used(b, animal, item)) {
+            b.items().remove(item, 1);
+            return b.completed("used " + item + " on " + id);
+        }
         Map<String, Integer> given = animal.use(item);
         if (given.isEmpty()) return b.refuse(SimReasons.NO_EFFECT, item + " on " + id);
         if (item.equals(SHEARS)) {

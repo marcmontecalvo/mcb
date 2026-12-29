@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.reach;
 
 import com.vulpine.mcb.core.item.Animal;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -12,12 +13,14 @@ import java.util.Set;
 
 /**
  * Where an animal that stands in a cell can get to: the pen, the room or the pool it is in. One that walks steps up and
- * down one block, drops further and passes no fence, wall or shut gate; one that flies goes through all open air, and one
- * that swims through water only.
+ * down one block, drops further and passes no fence, wall, gate or door, whether that is open now or not; one that flies
+ * goes through all open air, and one that swims through water only.
  */
 public final class Pen {
     /** Cells looked at: a pasture without a fence has no end. */
     private static final int MOST = 6000;
+    /** More than a player fences in: 24 by 24. */
+    private static final int ROAMS = 576;
     /** What a foot gets over without a jump: a slab, a snow layer, a carpet. */
     private static final double STEP = .5;
 
@@ -68,13 +71,36 @@ public final class Pen {
             && !world.outline(floor, false).isEmpty();
     }
 
+    /** It has no end within sight: whoever is in there roams free. */
+    public boolean open() {
+        return cells.size() >= ROAMS;
+    }
+
+    /** The gates and doors of it that a hand opens. */
+    public Set<Cell> gates() {
+        Set<Cell> out = new LinkedHashSet<>();
+        for (Cell c : cells) {
+            for (Face f : Face.values()) {
+                Cell beside = f.step(c);
+                String state = world.state(beside);
+                if (f.horizontal() && state != null && door(state) && !state.startsWith("minecraft:iron_")) out.add(beside);
+            }
+        }
+        return out;
+    }
+
+    private static boolean door(String state) {
+        String name = BlockState.name(state);
+        return name.endsWith("_gate") || name.endsWith("_door");
+    }
+
     private void flood(int radius) {
         ArrayDeque<Cell> open = new ArrayDeque<>();
         add(open, moves == Animal.Moves.WALKS ? fall(from, radius) : from);
         while (!open.isEmpty() && cells.size() < MOST) {
             Cell c = open.poll();
             for (Cell next : steps(c, radius)) {
-                if (Math.abs(next.x() - from.x()) <= radius && Math.abs(next.y() - from.y()) <= radius && Math.abs(next.z() - from.z()) <= radius) add(open, next);
+                if (next != null && Math.abs(next.x() - from.x()) <= radius && Math.abs(next.y() - from.y()) <= radius && Math.abs(next.z() - from.z()) <= radius) add(open, next);
             }
         }
     }
@@ -112,7 +138,8 @@ public final class Pen {
 
     /** An animal fits in there: nothing higher than a slab is in it, nor does a fence or a wall reach up into it. */
     private boolean passes(Cell c) {
-        if (world.state(c) == null || moves == Animal.Moves.SWIMS && !world.liquid(c)) return false;
+        String state = world.state(c);
+        if (state == null || moves == Animal.Moves.SWIMS && !world.liquid(c) || door(state)) return false;
         return world.collision(c).stream().allMatch(b -> b.maxY() <= STEP)
             && world.collision(c.offset(0, -1, 0)).stream().allMatch(b -> b.maxY() <= 1);
     }

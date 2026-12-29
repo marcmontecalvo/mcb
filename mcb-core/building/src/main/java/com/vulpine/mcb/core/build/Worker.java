@@ -98,6 +98,8 @@ final class Worker implements Route {
     private Map<String, Integer> restockWant = Map.of();
     private Map<String, Integer> restockHad = Map.of();
     private Restocked restocked;
+    /** An animal it brings to a finished build ({@link com.vulpine.mcb.core.build.herd.Herd}). */
+    private Task chore;
     /** A trip to the furnaces ({@link Smelting}): loading what the house will need, or collecting what cooked. */
     private Task smelt;
     private Stow stow;
@@ -192,6 +194,21 @@ final class Worker implements Route {
         idleAvoids = Set.of();
     }
 
+    /** Sends a body with nothing in flight to bring an animal. */
+    void chore(Task animal) {
+        chore = animal;
+        stats.state = "bringing animals";
+        stats.task = null;
+        reached = null;
+        idleWork = null;
+        idleAvoids = Set.of();
+    }
+
+    private void endChore(String why) {
+        if (chore != null) chore.cancel(why);
+        chore = null;
+    }
+
     /** The errand that ended since this was last asked, once; null while none did. */
     Restocked takeRestocked() {
         Restocked r = restocked;
@@ -225,7 +242,7 @@ final class Worker implements Route {
 
     /** Something is in flight (an action or a fetch). */
     boolean busy() {
-        return away || restock != null || meals.active() || action != null || fetch != null || stow != null || survey != null
+        return away || restock != null || chore != null || meals.active() || action != null || fetch != null || stow != null || survey != null
             || fell != null || pickUp != null || smelt != null;
     }
 
@@ -333,7 +350,7 @@ final class Worker implements Route {
      * or on the foothold it puts up on the way is no place to leave a body.
      */
     private boolean plainWalk() {
-        if (away || restock != null || smelt != null || survey != null || stow != null || pickUp != null || meals.active()) return false;
+        if (away || restock != null || chore != null || smelt != null || survey != null || stow != null || pickUp != null || meals.active()) return false;
         if (fell != null) return fell.walking();
         if (action != null) {
             if (action.status() != Action.Status.RUNNING || leg != null || walk == null || !StallWatch.WALK.equals(op)) return false;
@@ -366,6 +383,7 @@ final class Worker implements Route {
         meals.cancel(why);
         if (restock != null) restock.cancel(why);
         restock = null;
+        endChore(why);
         crew.supplies.away(id, false);
         if (smelt != null) smelt.cancel(why);
         smelt = null;
@@ -451,6 +469,15 @@ final class Worker implements Route {
             restocked = new Restocked(restockWant, r == Task.Status.DONE && gained, why);
             back();
             if (gained) stall.progress(tick, body.pose());
+        }
+        if (chore != null) {
+            if (chore.tick(tick) == Task.Status.RUNNING) {
+                renew(tick);
+                return WorkerStats.Use.FETCH;
+            }
+            chore = null;
+            stats.state = "idle";
+            stall.progress(tick, body.pose());
         }
         if (smelt != null) {
             Task.Status s = smelt.tick(tick);
@@ -543,6 +570,11 @@ final class Worker implements Route {
                 return retire(tick);
             }
             case FREE -> { }
+        }
+        // somebody brings an animal in: whoever shut the gates meanwhile would shut it out
+        if (!midCell && crew.herd.busy()) {
+            stats.state = "idle";
+            return WorkerStats.Use.IDLE;
         }
         if (!midCell) {
             // what fell is the crew's to pick up as a player would: before it despawns, in passing (decide), and
@@ -686,6 +718,7 @@ final class Worker implements Route {
         meals.cancel();
         if (restock != null) restock.cancel();
         restock = null;
+        endChore(state);
         crew.supplies.away(id, false);
         if (smelt != null) smelt.cancel();
         smelt = null;

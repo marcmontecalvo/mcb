@@ -32,6 +32,8 @@ import com.vulpine.mcb.core.item.GamePack;
 import com.vulpine.mcb.core.item.ItemKey;
 import com.vulpine.mcb.core.item.Loot;
 import com.vulpine.mcb.core.item.Recipe;
+import com.vulpine.mcb.core.build.herd.Herd;
+import com.vulpine.mcb.core.build.herd.Yard;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.ClaimTable;
 import com.vulpine.mcb.core.job.HandoffSite;
@@ -120,6 +122,8 @@ final class Crew {
     /** The rules {@link #whole} asks: its own, because rules update the plan they last made. */
     private final PlaceRules wholeRules;
     final SpecialItems specials;
+    /** Who brings the animals and golems, once all else stands. */
+    final Herd herd;
     private boolean specialsLeft;
     private final WantKeeper wantKeeper = new WantKeeper();
     private final ZoneKeeper zoneKeeper = new ZoneKeeper();
@@ -267,6 +271,9 @@ final class Crew {
         late.addAll(machines.waiting());
         late.addAll(tnt);
         this.specials = new SpecialItems(board);
+        this.herd = new Herd(board.template().data(), new Yard(ctx.entities(), ctx.drops(), ctx.ledger(), () -> reach().world(),
+            c -> board.index(c) < 0 ? null : board.target(board.index(c)), this::walkRules),
+            told -> ctx.hub().emit(jobId, "job_animal", told));
         this.others = cell -> ctx.hub().ownedByOther(jobId, ctx.dimension(), cell);
         // the site is not a TaskSource: its tasks depend on the job's stock and deferrals, which a source is not given
         this.site = new SiteTasks(board.template(), options.margin(), reservedNow, board::changedSince);

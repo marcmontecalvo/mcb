@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.sim;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.Vec;
@@ -26,7 +27,7 @@ public final class SimAnimal extends SimCreature {
     private static final String SHEARS = "minecraft:shears", WOOL = "minecraft:white_wool";
     /** Blocks a tick: a stroll and a panicked run. */
     private static final double STROLL = .1, RUN = .2;
-    private static final int STROLL_EVERY = 20, PANIC = 100;
+    private static final int STROLL_EVERY = 20, PANIC = 100, LOVE = 600, RESTS = 6000;
     /** Ticks after a hit in which only a harder one counts, and only by the difference. */
     private static final int UNHURT = 10;
     private static final double FALL = .35, TOUCH = 1e-6;
@@ -45,6 +46,10 @@ public final class SimAnimal extends SimCreature {
     private Face heading;
     private boolean sheared, baby;
     private int panic, unhurt;
+    /** Ticks left in which it looks for a mate, and until it can again. */
+    private int love, rests;
+    /** Whose lead it is on; null for nobody's. */
+    private SimBody holder;
     private final Set<String> treated = new TreeSet<>();
 
     SimAnimal(String id, String type, Cell feet, long seed) {
@@ -85,6 +90,29 @@ public final class SimAnimal extends SimCreature {
         treated.add(item.endsWith("_dye") ? item : Entity.TAMED);
     }
 
+    SimBody holder() { return holder; }
+
+    void lead(SimBody by) {
+        holder = by;
+        to = null;
+    }
+
+    boolean grown() { return !baby; }
+
+    /** Fed: it looks for a mate. False when it bred just now, or is not grown. */
+    boolean fed() {
+        if (baby || rests > 0 || love > 0) return false;
+        love = LOVE;
+        return true;
+    }
+
+    boolean loves() { return love > 0; }
+
+    void bred() {
+        love = 0;
+        rests = RESTS;
+    }
+
     /** Scenario setup: not grown yet. */
     public SimAnimal baby() {
         baby = true;
@@ -94,7 +122,19 @@ public final class SimAnimal extends SimCreature {
     void tick(Simulation sim, long tick) {
         if (panic > 0) panic--;
         if (unhurt > 0) unhurt--;
+        if (love > 0) love--;
+        if (rests > 0) rests--;
         if (facts == null) return;
+        if (holder != null && !Leads.holds(this, holder)) {
+            sim.world().drop(feet(), Map.of(Animal.LEAD, 1), holder.items());
+            holder = null;
+        }
+        SimBody ahead = holder != null ? holder : Leads.tempted(sim, this);
+        if (ahead != null && to == null && !falls(sim.world())) to = Leads.toward(sim, this, ahead);
+        if (ahead != null) {
+            if (to != null) walk(RUN);
+            return;
+        }
         if (to == null && falls(sim.world())) return;
         if (to == null && (panic > 0 || tick % STROLL_EVERY == 0)) to = next(sim);
         if (to != null) walk(panic > 0 ? RUN : STROLL);
@@ -153,6 +193,7 @@ public final class SimAnimal extends SimCreature {
     Entity entity() {
         Set<String> traits = new TreeSet<>(treated);
         if (baby) traits.add(Entity.BABY);
+        if (holder != null) traits.add(Entity.LEASHED);
         if (!sheared && !baby && given(SHEARS) != null) traits.add(Entity.SHEARABLE);
         return new Entity(id, type, x, y, z, size()[0], size()[1], null, false, false, traits);
     }

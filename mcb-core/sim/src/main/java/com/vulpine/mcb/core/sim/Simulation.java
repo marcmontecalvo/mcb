@@ -266,6 +266,7 @@ public final class Simulation {
         tick++;
         for (SimHuman h : humans) h.tick(tick, this);
         for (SimAnimal animal : animals()) animal.tick(this, tick);
+        Leads.breed(this);
         for (SimMob mob : mobs()) mob.tick(this, tick);
         hub.tick(tick);
         for (SimBody b : bodies.values()) b.tick(tick);
