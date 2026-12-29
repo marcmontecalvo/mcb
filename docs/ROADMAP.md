@@ -24,7 +24,6 @@ Issues live at `https://github.com/marcmontecalvo/mcb/issues/<number>`.
 | Single decisions of a build crew still take up to half a second in the simulator (a stand search over the whole house: eight floods of 2,500 cells for each of up to eight zones). They no longer follow each other every tick ([IMPLEMENTED.md](IMPLEMENTED.md), December 29), so a tick is late now and then | |
 | The 6x6 piston door hangs on the order one bot builds in: when it waited five ticks at tick 6,523 it later walled in `6 79 4`, and the job ended 6 blocks short. Seen in the simulator with a pause put in; a meal or a fight could do the same | |
 | Several bots and a person on one build: Marc builds the large house with four bots in the game. The orders, the chat lines and the runs with a scripted meddler are done ([IMPLEMENTED.md](IMPLEMENTED.md), December 29) | [#78](https://github.com/marcmontecalvo/mcb/issues/78) |
-| A base chest cluster with capacity, and a table of resource sightings | [#80](https://github.com/marcmontecalvo/mcb/issues/80) |
 
 **Next body-agenda slices** ([design](design/BODY_AGENDA_2026-12-18.md)): meals, pickups, and the
 guard as stops on the agenda. Until the guard is a stop it holds the agenda

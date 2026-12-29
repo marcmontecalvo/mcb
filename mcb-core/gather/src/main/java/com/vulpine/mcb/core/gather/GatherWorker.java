@@ -11,6 +11,7 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.crew.CrewStock.Container;
+import com.vulpine.mcb.core.crew.Sightings;
 import com.vulpine.mcb.core.gather.StepChooser.Block;
 import com.vulpine.mcb.core.gather.StepChooser.Why;
 import com.vulpine.mcb.core.item.Recipe.Station;
@@ -55,6 +56,8 @@ final class GatherWorker implements Route {
     /** This much ground over a body, and it is down a mine that it digs its way out of. */
     private static final int DEEP = 16;
     private static final String OVERWORLD = "minecraft:overworld";
+    /** How many times as far as it explores a body goes to a place where a source was seen. */
+    private static final int REMEMBERED = 4;
     /** The highest block there can be in the overworld. */
     private static final int SKY = 319;
     /** An ore's height is at least this far under the top of the ground (Python's SURFACE_MARGIN). */
@@ -92,6 +95,9 @@ final class GatherWorker implements Route {
     private int failedOps;
     /** The chests as they were known when the last chest trip started, and when one brought nothing. */
     private List<Container> tried, fruitless;
+    /** The place its crew saw a source at that it is on the way to, null for none; and those it has been to, or could not get to. */
+    private Cell recalled;
+    private final Set<Cell> been = new HashSet<>();
     /** The floated drop being fetched; null when none is. */
     private String fetching;
     /** A stop has the body: nothing is driven, judged or counted until it is back. */
@@ -369,6 +375,7 @@ final class GatherWorker implements Route {
             boolean chestWanted = false;
             if (owes && (satisfied || body().inventory().freeSlots() == 0)) {
                 if (begin(tick, deliveries.deliver(share.items(), tick), blocks)) return;
+                // None is made before the ones at the base are seen, unless there is no way there.
                 chestWanted = job.chest.chosen() == null;
             }
             if (work(open, chestWanted, kept, blocks, tick)) return;
@@ -516,7 +523,10 @@ final class GatherWorker implements Route {
     private Map<String, Integer> spare(List<Container> sources, long tick) {
         var spare = new LinkedHashMap<String, Integer>();
         for (var source : sources) {
+            boolean base = job.request.deliver() && job.chest.inBase(source.cell());
             for (String item : source.contents().keySet()) {
+                // What is to be brought to the base is not carried there from another of its chests.
+                if (base && job.request.wants().keySet().stream().anyMatch(want -> job.wants.fills(want, item))) continue;
                 // What helpers brought is fetched as help (and written off the desk), not taken as stock.
                 int n = job.supply.available(source.cell(), item, body().id(), tick) - helped(source.cell(), item);
                 if (n > 0) spare.merge(item, n, Integer::sum);
@@ -528,21 +538,21 @@ final class GatherWorker implements Route {
 
     /**
      * The chest a job that delivers puts things into (the one it was told of, or the one it chose near home): never a
-     * source, or a body would take back what was delivered. A job that delivers nothing takes from the crew's chest
+     * source, or a body would take back what was delivered; nor is one it filled before. A job that delivers nothing takes from the crew's chest
      * by home like any other (the one it chose for helpers and room is the crew's too).
      */
     private Set<Cell> deliveryChests() {
         var out = new HashSet<Cell>();
         if (!job.request.deliver()) return out;
         if (job.chest.chosen() != null) out.add(job.supply.stock().key(job.chest.chosen()));
+        job.chest.filled().forEach(cell -> out.add(job.supply.stock().key(cell)));
         if (job.request.container() != null) out.add(job.supply.stock().key(job.request.container()));
         return out;
     }
 
     /** What helpers brought into {@code chest} of {@code item} and the job has not fetched yet. */
     private int helped(Cell chest, String item) {
-        Cell chosen = job.chest.chosen();
-        return chosen != null && job.supply.stock().key(chosen).equals(chest) ? Math.max(0, job.help.credit(chosen, item)) : 0;
+        return job.help.credit(cell -> job.supply.stock().key(cell).equals(chest), item);
     }
 
     /**
@@ -676,22 +686,20 @@ final class GatherWorker implements Route {
             missing.sort(Comparator.comparing((Block b) -> !underground(b.step())));
         }
         for (Block block : missing) {
-            WalkRules digging = null;
-            if (search.nextAtHeight(block.key())) {
-                // What cooks for a minute is taken along: nobody comes back up a hundred blocks for three ingots.
-                if (job.furnaces.keptBy(body().id()).stream().anyMatch(b -> b.readyTick - tick <= SOON)) return false;
-                var spared = kept(block.step());
-                if (digUses(spared) < DIG_USES) {
-                    var needs = new ArrayList<Block>();
-                    if (makePickaxe(needs, tick, true)) return true;
-                    blocks.addAll(needs);
-                    if (needs.stream().anyMatch(b -> b.why() == Why.WAIT || b.why() == Why.FAILED)) return false;
-                    // No other to be had: it digs with what it has, or not at all.
-                    if (digUses(spared) == 0) spared = Set.of();
-                    if (digUses(spared) == 0) search.staysUp(block.key());
-                }
-                digging = job.rules().withReserved(GatherOps.all(spared));
+            Cell known = remembered(block.step());
+            boolean below = known != null && underground(block.step()) && known.y() < body().pose().cell().y() - CLIMB_MIN;
+            Way way = below || known == null && search.nextAtHeight(block.key()) ? wayDown(block, blocks, tick) : Way.OPEN;
+            if (way == Way.BEGUN) return true;
+            if (way == Way.WAIT) return false;
+            if (known != null && way != Way.NONE) {
+                search.toldOf(known);
+                recalled = known;
+                // Beside it: the top of a trunk is no place to look from.
+                Cell to = underground(block.step()) ? known : job.reach().surfaceNear(known.offset(1, 0, 0));
+                begin(tick, EXPLORE, new Explore(ops, known, to, below ? digging(block) : job.rules()), null);
+                return true;
             }
+            if (way == Way.NONE) search.staysUp(block.key());
             Cell point = search.next(List.of(block.key())).orElse(null);
             if (point == null) continue;
             Cell to = point;
@@ -699,10 +707,45 @@ final class GatherWorker implements Route {
                 boolean here = underground(block.step()) && !search.hadHeight(block.key());
                 to = job.reach().surfaceNear(here ? new Cell(point.x(), body().pose().cell().y(), point.z()) : point);
             }
-            begin(tick, EXPLORE, new Explore(ops, point, to, digging != null && search.atHeight(point) ? digging : job.rules()), null);
+            begin(tick, EXPLORE, new Explore(ops, point, to, search.atHeight(point) ? digging(block) : job.rules()), null);
             return true;
         }
         return false;
+    }
+
+    /**
+     * The nearest place where the crew has seen what the step mines, which nobody of the job is on the way to and this
+     * body has not been to for it; null for none. It lies no further from home than {@link #REMEMBERED} times as far as
+     * the job explores: a player who knows of a wood goes there before he looks behind every hill.
+     */
+    private Cell remembered(GatherStep step) {
+        if (!(step instanceof GatherStep.Gather mine) || mine.sources().isEmpty()) return null;
+        long far = (long) REMEMBERED * job.request.exploreCap();
+        Cell home = job.home();
+        return job.supply.stock().sightings().nearest(Set.copyOf(mine.sources()), body().pose().cell(), c -> !been.contains(c)
+            && !search.another(c) && !job.kept(c) && Math.hypot((double) c.x() - home.x(), (double) c.z() - home.z()) <= far)
+            .map(Sightings.Sighting::cell).orElse(null);
+    }
+
+    /** What a body does about a way that is dug: it is ready for it, works on a pickaxe, waits, or has nothing to dig with. */
+    private enum Way { OPEN, BEGUN, WAIT, NONE }
+
+    private Way wayDown(Block block, List<Block> blocks, long tick) {
+        // What cooks for a minute is taken along: nobody comes back up a hundred blocks for three ingots.
+        if (job.furnaces.keptBy(body().id()).stream().anyMatch(b -> b.readyTick - tick <= SOON)) return Way.WAIT;
+        if (digUses(kept(block.step())) >= DIG_USES) return Way.OPEN;
+        var needs = new ArrayList<Block>();
+        if (makePickaxe(needs, tick, true)) return Way.BEGUN;
+        blocks.addAll(needs);
+        if (needs.stream().anyMatch(b -> b.why() == Why.WAIT || b.why() == Why.FAILED)) return Way.WAIT;
+        // No other to be had: it digs with what it has, or not at all.
+        return digUses(Set.of()) == 0 ? Way.NONE : Way.OPEN;
+    }
+
+    /** The rules of a way that is dug for this step: the pickaxes for the ore itself are spared, unless there is no other. */
+    private WalkRules digging(Block block) {
+        var spared = kept(block.step());
+        return job.rules().withReserved(GatherOps.all(digUses(spared) == 0 ? Set.of() : spared));
     }
 
     /** The worn tools the plan makes a new one of before their work goes on: what they have left is for that. */
@@ -999,10 +1042,12 @@ final class GatherWorker implements Route {
             else if (explore.deferred()) search.kept();
             else if (explore.onTheWay()) search.onTheWay();
             else {
+                if (recalled != null) been.add(recalled);
                 search.moved(explore.place(), explore.arrived());
                 // What was missed may be in view from here, and so may what a replacement takes.
                 unreplaceable.clear();
             }
+            recalled = null;
         }
         if (completed instanceof Delivery delivery) gained = deliveries.settle(delivery, tick);
         if (completed instanceof FoodTrip && !done && !stopped) hunger.giveUp();

@@ -25,6 +25,9 @@ public interface World {
     /** The chests, barrels and shulker boxes within so many blocks of a place in the bot's world, nearest first. */
     JsonArray chests(String bot, List<Double> near, int blocks);
 
+    /** The middle of its base in the world it is in: the place named base, else its home; null when it has neither. */
+    JsonArray base(String bot);
+
     /** What a player asking after it is shown: {@code body_state, position, health, food, inventory, players}; empty without a body. */
     JsonObject look(String bot);
 

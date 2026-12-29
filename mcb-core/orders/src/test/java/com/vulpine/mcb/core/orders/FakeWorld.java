@@ -26,6 +26,7 @@ final class FakeWorld implements World {
     Guarding guarding = new Guarding(null, false, false, 0);
     boolean ready = true;
     JsonArray chests = new JsonArray();
+    JsonArray base;
     RuntimeException refusal;
     String level = "live";
 
@@ -48,6 +49,7 @@ final class FakeWorld implements World {
         did.add("chests " + near + " " + blocks);
         return chests;
     }
+    @Override public JsonArray base(String bot) { return base; }
     @Override public JsonObject look(String bot) { return at.containsKey(bot) ? json("{'health':20}") : new JsonObject(); }
     @Override public void start(String bot, JsonObject request) {
         if (refusal != null) throw refusal;

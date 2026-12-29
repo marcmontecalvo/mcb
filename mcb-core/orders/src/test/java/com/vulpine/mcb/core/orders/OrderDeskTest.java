@@ -488,6 +488,18 @@ class OrderDeskTest {
     }
 
     @Test
+    void whatIsToBePutAwayGoesToTheBase() {
+        assertEquals("I have no base here. Name one: remember_place base", no(OWNER, "gather", "{'item':'dirt','count':4,'store':true}"));
+        assertTrue(world.started.isEmpty());
+        world.base = json("{'c':[5,64,-5]}").getAsJsonArray("c");
+        ok(OWNER, "gather", "{'item':'dirt','count':4,'store':true}");
+        assertEquals(json("{'base':[5,64,-5]}"), world.started.getLast().get("deliver"));
+        ok(OWNER, "gather", "{'item':'dirt','count':4,'store':false}");
+        assertFalse(world.started.getLast().has("deliver"), "a bot keeps what nobody told it to put away");
+        assertEquals("store must be true or false", no(OWNER, "gather", "{'item':'dirt','count':4,'store':1}"));
+    }
+
+    @Test
     void whenTheFirstBotIsStoppedTheOthersGoOnAndOneTellsTheEnd() {
         crew();
         String id = Json.text(Json.object(ok(OWNER, "build", "{'template':'hut','helpers':['bob','carol']}"), "job"), "id");

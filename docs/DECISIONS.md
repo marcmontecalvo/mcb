@@ -2094,3 +2094,13 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
 - **Eating is judged by the armor worn, and a vex by the pace measured** (one hit in 40 ticks each) instead of the pace of a walker.
 - **The count of bots is the lever for the last wave.** Three bots stop at 10 or 11 waves through three rounds of fixes; a fourth won
   at the first try, with no change to the code.
+
+## The base is where its chests are (December 29, #80)
+
+- **No list of base chests is kept.** The chests round the base's place are the store, whoever put them there, and the crew's memory says what they
+  hold. A list would have to be mended whenever a person moves a chest.
+- **First fit, not sorted.** Filling the nearest first costs no extra walk. Sorting by item can come when somebody misses it.
+- **What is remembered is a place, not blocks.** Python kept every block it saw. One record for 16 blocks is enough to walk to, and 32 a kind keep the
+  file small.
+- **A known place comes before exploring, also one further off than the search goes.** A player who knows of a wood walks to it.
+- **A bot stores only when it is told to.** Whoever asks a bot for 16 logs usually wants them handed over.

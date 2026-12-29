@@ -68,7 +68,7 @@ final class Arguments {
             case "goto" -> { target(); put("radius", whole("radius", 1, 8, 2)); }
             case "guard" -> { target(); put("distance", whole("distance", 2, 8, 3)); }
             case "follow" -> { put("player", player("player")); put("distance", whole("distance", 2, 8, 3)); }
-            case "gather" -> { put("item", item()); put("count", whole("count", 1, MAX_COUNT, 0)); }
+            case "gather" -> { put("item", item()); put("count", whole("count", 1, MAX_COUNT, 0)); flag("store"); }
             case "build" -> build();
             case "help" -> { put("whose", has("whose") ? player("whose") : null); put("part", part()); }
             case "device" -> device();
@@ -188,10 +188,14 @@ final class Arguments {
         String part = part();
         if (part != null) put("part", part);
         if (has("helpers")) out.add("helpers", helpers());
-        if (has("chests")) {
-            if (!from.get("chests").isJsonPrimitive() || !from.getAsJsonPrimitive("chests").isBoolean()) throw new Refused("chests must be true or false");
-            if (from.get("chests").getAsBoolean()) put("chests", true);
-        }
+        flag("chests");
+    }
+
+    /** One that is off unless it is said. */
+    private void flag(String key) {
+        if (!has(key)) return;
+        if (!from.get(key).isJsonPrimitive() || !from.getAsJsonPrimitive(key).isBoolean()) throw new Refused(key + " must be true or false");
+        if (from.get(key).getAsBoolean()) put(key, true);
     }
 
     /** Where in a build to work; "anywhere" is no part. */
