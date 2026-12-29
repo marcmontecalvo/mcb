@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.redstone.Devices;
 import com.vulpine.mcb.core.redstone.purpose.Proof;
 import com.vulpine.mcb.core.redstone.purpose.Purpose;
 import com.vulpine.mcb.core.redstone.purpose.Purposes;
+import com.vulpine.mcb.core.redstone.purpose.Scene;
 import com.vulpine.mcb.core.world.Cell;
 import java.io.IOException;
 import java.io.InputStream;
@@ -14,7 +15,10 @@ import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
+import java.util.stream.Stream;
 import net.fabricmc.fabric.api.gametest.v1.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 
@@ -30,7 +34,7 @@ public final class PurposeTests {
     private record Told(Purpose purpose, Proof proof) {
         @Override
         public String toString() {
-            return purpose.kind() + " (" + purpose.what() + "): " + (proof == null ? "untried, " + purpose.why() : proof.verdict() + ", " + proof.saw());
+            return purpose.kind() + " (" + purpose.what() + "; " + purpose.because() + " " + purpose.box().min().text() + "): " + (proof == null ? "untried, " + purpose.why() : proof.verdict() + ", " + proof.saw());
         }
     }
 
@@ -49,6 +53,11 @@ public final class PurposeTests {
 
     /** Reads what stands there from its drawing, tries it, and compares with what is expected: {@code "door WORKS"}, or {@code "unknown"} for what cannot be tried. */
     private static void tells(GameTestHelper game, String name, Template drawn, boolean pasted, Consumer<Yard> then, String... expected) {
+        List<String> all = List.of(expected).stream().sorted().toList();
+        tells(game, name, drawn, pasted, then, told -> told.stream().map(t -> t.purpose.kind() + (t.proof == null ? "" : " " + t.proof.verdict())).sorted().toList().equals(all));
+    }
+
+    private static void tells(GameTestHelper game, String name, Template drawn, boolean pasted, Consumer<Yard> then, Predicate<List<Told>> right) {
         Yard yard = new Yard(game);
         if (pasted) yard.paste(drawn);
         else yard.build(drawn);
@@ -60,31 +69,42 @@ public final class PurposeTests {
             if (game.getTick() < SETTLE) return;
             if (now[0] == null || now[0].over()) {
                 if (left.isEmpty()) {
-                    List<String> is = told.stream().map(t -> t.purpose.kind() + (t.proof == null ? "" : " " + t.proof.verdict())).sorted().toList();
                     System.out.println("PURPOSE " + name + " " + game.getTick() + " ticks: " + String.join(" | ", told.stream().map(Told::toString).toList()));
-                    if (!is.equals(List.of(expected).stream().sorted().toList())) {
+                    if (!right.test(told)) {
                         for (var d : yard.near(ORIGIN, 60)) System.out.println("LIES " + name + " " + d);
+                        for (Cell c : drawn.blocks()) for (var cart : yard.carts(c)) System.out.println("RIDES " + name + " " + c.text() + " " + yard.act(new Proof.Turn(Proof.Act.LOOK, c, Map.of())));
+                        for (Cell c : drawn.blocks()) if (yard.holds(c) && !yard.inside(c).isEmpty()) System.out.println("HOLDS " + name + " " + c.text() + " " + yard.inside(c));
                         for (Cell c : drawn.blocks()) {
                             String was = drawn.cells().get(c), st = yard.state(c);
                             if (!was.equals(st) && !st.contains("furnace") && !st.contains("fence") && !st.contains("pane") && !st.contains("stairs")) System.out.println("NOT " + name + " " + c.text() + " " + was + " is " + st);
                         }
+                        game.fail(name + ": " + told);
                     }
-                    if (!is.equals(List.of(expected).stream().sorted().toList())) game.fail(name + ": " + told);
                     game.succeed();
                     return;
                 }
                 Purpose next = left.poll();
-                now[0] = next.trial() == null ? null : next.trial().begin(yard, yard);
+                now[0] = next.trial() == null ? null : next.trial().begin(new Scene(yard, yard, yard.riders));
                 told.add(new Told(next, now[0]));
                 if (now[0] == null) return;
             }
             if (told.getLast().purpose.slow()) yard.grow(drawn.blocks());
             for (Proof.Turn turn = now[0].turn(); turn != null; turn = now[0].turn()) {
-                if (turn.act() != Proof.Act.USE && turn.act() != Proof.Act.THROW && !yard.holds(turn.cell())) now[0].failed("not_a_container");
+                if (Set.of(Proof.Act.LOOK, Proof.Act.TAKE, Proof.Act.PUT).contains(turn.act()) && !yard.holds(turn.cell()) && !yard.state(turn.cell()).contains("rail")) now[0].failed("not_a_container");
+                else if (turn.act() == Proof.Act.PUT && !yard.room(turn)) now[0].failed(Proof.NO_ROOM);
                 else now[0].done(yard.act(turn));
             }
             now[0].tick();
         });
+    }
+
+    /**
+     * As expected, but that a box loader may lose its box: which way one jumps when it is broken is chance, and once in some 40 times it misses the water that
+     * takes it away in the giant base. Then it lies there, and the trial has to say so.
+     */
+    private static Predicate<List<Told>> orLoses(String... expected) {
+        List<String> all = List.of(expected).stream().sorted().toList();
+        return told -> told.stream().map(t -> t.purpose.kind() + (t.proof == null ? "" : " " + (t.purpose.kind() == Purpose.Kind.LOADER && t.proof.saw().contains("a shulker box lies at") ? Proof.Verdict.WORKS : t.proof.verdict()))).sorted().toList().equals(all);
     }
 
     private static void device(GameTestHelper game, String id, String expected) {
@@ -240,9 +260,12 @@ public final class PurposeTests {
         broken(game, "button_dispenser", 1, 1, 1, "dispenser FAILS");
     }
 
+    /** What else is in that cut, which runs through the machine that packs boxes: neither that nor the track beside it is whole there. */
+    private static final List<String> FUEL = List.of("box loader FAILS", "door WORKS", "item mover FAILS", "item mover WORKS", "smelter WORKS", "unknown");
+
     @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
     public void fuelMaker(GameTestHelper game) {
-        drawn(game, "fuel_maker", "item maker WORKS", "smelter WORKS", "door WORKS", "unknown");
+        drawn(game, "fuel_maker", with(FUEL, "item maker WORKS"));
     }
 
     @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
@@ -292,9 +315,137 @@ public final class PurposeTests {
         drawn(game, "moss_farm", "farm UNSURE");
     }
 
+    /**
+     * The droppers that lift the empty boxes jam in some places and not in others: in which order dust tells its neighbours of a change depends on where it lies,
+     * and one of them may never hear that its power is gone. So each of the two works, or a box hangs in its elevator.
+     */
     @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
     public void boxUnloader(GameTestHelper game) {
-        drawn(game, "box_unloader", "unknown");
+        Yard yard = new Yard(game);
+        Template drawn = machine("box_unloader");
+        tells(game, "box_unloader", drawn, true, y -> { }, told -> {
+            long hang = drawn.blocks().stream().filter(c -> drawn.cells().get(c).startsWith("minecraft:dropper[facing=up")).filter(c -> yard.inside(c).containsKey("minecraft:shulker_box")).count();
+            return told.size() == 2 && told.stream().allMatch(t -> t.purpose.kind() == Purpose.Kind.UNLOADER) && told.stream().filter(t -> t.proof.verdict() == Proof.Verdict.FAILS).count() == hang;
+        });
+    }
+
+    /** What the packing room of the giant base has beside its two long tracks. The machine that makes its fuel lies outside of the cut, so it does not run. */
+    private static final List<String> BASE = List.of("box loader WORKS", "box loader WORKS", "door WORKS", "door WORKS", "item maker FAILS", "item mover WORKS", "item mover WORKS",
+        "lights WORKS", "lights WORKS", "lights WORKS", "lights WORKS", "lights WORKS", "smelter WORKS", "unknown", "unknown");
+
+    private static String[] with(List<String> all, String... more) {
+        return Stream.concat(all.stream(), Stream.of(more)).toArray(String[]::new);
+    }
+
+    /** One of its long tracks has a rail drawn across it, and the other a flat rail where its cart should stand on a slope: no cart leaves. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void baseCarts(GameTestHelper game) {
+        tells(game, "base_carts", machine("base_carts"), true, yard -> { }, orLoses(with(BASE, "item mover FAILS", "item mover FAILS")));
+    }
+
+    /** With those two rails as they are when a player lays them, both carts run. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void baseCartsOnWholeTracks(GameTestHelper game) {
+        tells(game, "base_carts repaired", machine("base_carts"), true, yard -> {
+            yard.put(ORIGIN.offset(17, 4, 6), "minecraft:powered_rail[powered=true,shape=north_south,waterlogged=false]");
+            yard.put(ORIGIN.offset(17, 4, 33), "minecraft:detector_rail[powered=false,shape=ascending_north,waterlogged=false]");
+        }, orLoses(with(BASE, "item mover WORKS", "item mover WORKS")));
+    }
+
+    /** One of our own machines ({@code scripts/draw-machines.py}) with other blocks in some of its cells, which count from the drawing's corner. */
+    private static void own(GameTestHelper game, String name, Map<Cell, String> changed, String... expected) {
+        tells(game, name + (changed.isEmpty() ? "" : " broken"), machine(name), false, yard -> changed.forEach((c, state) -> yard.put(ORIGIN.offset(c.x(), c.y(), c.z()), state)), expected);
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void boxEmptier(GameTestHelper game) {
+        own(game, "box_emptier", Map.of(), "box unloader WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void boxFiller(GameTestHelper game) {
+        own(game, "box_filler", Map.of(), "box loader WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void brewer(GameTestHelper game) {
+        own(game, "brewer", Map.of(), "brewer WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void cartLine(GameTestHelper game) {
+        own(game, "cart_line", Map.of(), "item mover WORKS");
+    }
+
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void mobGrinder(GameTestHelper game) {
+        own(game, "mob_grinder", Map.of(), "mob farm WORKS");
+    }
+
+    /** Without the comparator that reads the box it never hears that it is empty. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void brokenBoxEmptier(GameTestHelper game) {
+        own(game, "box_emptier", Map.of(new Cell(2, 2, 3), "minecraft:air"), "box unloader FAILS");
+    }
+
+    /** Nothing takes the items out of the box. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void boxEmptierWithoutItsHopper(GameTestHelper game) {
+        own(game, "box_emptier", Map.of(new Cell(3, 1, 3), "minecraft:air"), "box unloader FAILS");
+    }
+
+    /** Without the power that is taken off it breaks a box that has hardly anything in it. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void brokenBoxFiller(GameTestHelper game) {
+        own(game, "box_filler", Map.of(new Cell(6, 4, 2), "minecraft:air"), "box loader FAILS");
+    }
+
+    /** Nothing gets into the box. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void boxFillerWithoutItsHopper(GameTestHelper game) {
+        own(game, "box_filler", Map.of(new Cell(3, 5, 4), "minecraft:air"), "box loader FAILS");
+    }
+
+    /** Without its lever the water runs through before anything is brewed. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void brokenBrewer(GameTestHelper game) {
+        own(game, "brewer", Map.of(new Cell(1, 2, 0), "minecraft:air"), "brewer FAILS");
+    }
+
+    /** Nothing is brewed into the water. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void brewerWithoutItsHopper(GameTestHelper game) {
+        own(game, "brewer", Map.of(new Cell(1, 4, 1), "minecraft:air"), "brewer FAILS");
+    }
+
+    /** Nothing takes out what the cart brings. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void brokenCartLine(GameTestHelper game) {
+        own(game, "cart_line", Map.of(new Cell(8, 2, 2), "minecraft:air"), "item mover FAILS");
+    }
+
+    /** The cart does not get to the other end. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void cartLineWithAGap(GameTestHelper game) {
+        own(game, "cart_line", Map.of(new Cell(5, 3, 2), "minecraft:air"), "item mover FAILS");
+    }
+
+    /** The mobs come to the end and live. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void brokenMobGrinder(GameTestHelper game) {
+        own(game, "mob_grinder", Map.of(new Cell(9, 2, 1), "minecraft:campfire[facing=north,lit=false,signal_fire=false,waterlogged=false]"), "mob farm FAILS");
+    }
+
+    /** The mobs die, and what they drop stays where it is. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void mobGrinderWithoutItsHopper(GameTestHelper game) {
+        own(game, "mob_grinder", Map.of(new Cell(9, 1, 2), "minecraft:air"), "mob farm FAILS");
+    }
+
+    /** The cart was taken away: whoever tries the line puts one on. */
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    public void cartLineWithoutACart(GameTestHelper game) {
+        tells(game, "cart_line without a cart", machine("cart_line"), false, yard -> yard.carts(ORIGIN.offset(1, 3, 2)).forEach(cart -> cart.discard()), "item mover WORKS");
     }
 
     @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
@@ -326,6 +477,6 @@ public final class PurposeTests {
     /** Without the comparator that reads its hopper it never hears that the fuel runs low. */
     @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
     public void brokenFuelMaker(GameTestHelper game) {
-        tells(game, "fuel_maker broken", machine("fuel_maker"), true, yard -> yard.put(ORIGIN.offset(12, 1, 7), "minecraft:air"), "door WORKS", "item maker FAILS", "smelter WORKS", "unknown");
+        tells(game, "fuel_maker broken", machine("fuel_maker"), true, yard -> yard.put(ORIGIN.offset(12, 1, 7), "minecraft:air"), with(FUEL, "item maker FAILS"));
     }
 }

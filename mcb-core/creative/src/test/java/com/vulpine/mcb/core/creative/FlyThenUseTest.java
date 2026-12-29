@@ -80,6 +80,17 @@ class FlyThenUseTest {
         assertTrue(at.y() > water.y() && Math.abs(at.x() - water.x()) + Math.abs(at.z() - water.z()) <= 1, at.text());
     }
 
+    /** A cart is reached from three blocks, not from as far as a block. */
+    @Test
+    void itGoesCloseToWhatRidesOnSomething() {
+        Cell rail = new Cell(-8, 1, 8);
+        world.set(rail, "minecraft:rail[shape=north_south,waterlogged=false]");
+        FlyThenUse task = new FlyThenUse(body, rail, () -> new ReachWorld(world, ShapeTable.vanilla(), BlockTable.vanilla()), b -> b.useBlock(LEVER, null)).near();
+        for (int t = 0; t < 600 && task.act() == null && task.tick(t) == Task.Status.RUNNING; t++) sim.step();
+        var eye = com.vulpine.mcb.core.reach.ReachCheck.eye(body.pose());
+        assertTrue(Math.hypot(Math.hypot(eye.x() - rail.x() - .5, eye.z() - rail.z() - .5), eye.y() - rail.y()) <= 3.6, body.pose().toString());
+    }
+
     @Test
     void itFliesInThroughAnOpenDoorway() {
         world.fill(Box.of(DOOR, DOOR.offset(0, 1, 0)), AIR);

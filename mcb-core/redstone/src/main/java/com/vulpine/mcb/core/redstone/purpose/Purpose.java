@@ -2,8 +2,6 @@ package com.vulpine.mcb.core.redstone.purpose;
 
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
-import com.vulpine.mcb.core.world.DropView;
-import com.vulpine.mcb.core.world.WorldView;
 import java.util.List;
 
 /**
@@ -19,7 +17,7 @@ import java.util.List;
 public record Purpose(Kind kind, String what, List<String> because, Box box, boolean slow, Trying trial, String why) {
     public enum Kind {
         DOOR("door"), LIGHTS("lights"), SORTER("item sorter"), SMELTER("smelter"), FARM("farm"), MAKER("item maker"), MOVER("item mover"),
-        DISPENSER("dispenser"),
+        DISPENSER("dispenser"), UNLOADER("box unloader"), LOADER("box loader"), BREWER("brewer"), MOB_FARM("mob farm"),
         /** Nothing in the drawing says what it does. */
         UNKNOWN("unknown");
 
@@ -38,7 +36,7 @@ public record Purpose(Kind kind, String what, List<String> because, Box box, boo
     /** Begins a trial in the world where the drawing was built. */
     @FunctionalInterface
     public interface Trying {
-        Proof begin(WorldView world, DropView drops);
+        Proof begin(Scene scene);
     }
 
     public Purpose {
