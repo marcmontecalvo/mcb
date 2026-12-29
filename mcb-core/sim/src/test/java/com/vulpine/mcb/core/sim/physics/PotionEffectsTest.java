@@ -107,7 +107,7 @@ class PotionEffectsTest {
         run(20, Controls.STOP);
         double before = player.box().minY();
         run(1, Controls.STOP);
-        assertEquals((float) (before - player.box().minY()), player.fallDistance(), 0);
+        assertEquals(before - player.box().minY(), player.fallDistance(), 0);
         assertTrue(player.fallDistance() > 0, "still falling");
     }
 

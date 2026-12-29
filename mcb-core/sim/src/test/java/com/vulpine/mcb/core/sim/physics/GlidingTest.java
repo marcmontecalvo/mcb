@@ -40,6 +40,19 @@ class GlidingTest {
     // --- the look vector (Entity.calculateViewVector through Mth's sine table)
 
     @Test
+    void theSineTableIsSymmetricAndExactAtTheQuarterTurns() {
+        assertEquals(1, Gliding.sin(Math.PI / 2));
+        assertEquals(0, Gliding.sin(Math.PI));
+        assertEquals(0, Gliding.cos(Math.PI / 2));
+        assertEquals(-1, Gliding.cos(Math.PI));
+        for (double angle = .01; angle < 7; angle += .37) {
+            assertEquals(-Gliding.sin(angle), Gliding.sin(-angle));
+            assertEquals(Gliding.cos(angle), Gliding.cos(-angle));
+            assertEquals(Math.sin(angle), Gliding.sin(angle), 5e-5);
+        }
+    }
+
+    @Test
     void theLookVectorFollowsYawAndPitch() {
         double[] south = Gliding.look(0, 0);
         assertEquals(0, south[0], 1e-6);

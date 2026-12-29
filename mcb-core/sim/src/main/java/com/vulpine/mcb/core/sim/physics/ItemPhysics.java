@@ -49,7 +49,7 @@ public final class ItemPhysics extends Mover {
             moveThroughBlocks();
             drag(DRAG);
         } else if (!onGround() || vx * vx + vz * vz > STILL || age % 4 == 0) {
-            moveByVelocity(false, false);
+            moveByVelocity(false);
             drag(onGround() ? GROUND_FRICTION * DRAG : DRAG);
             if (onGround() && vy < 0) vy *= -.5;
         }
