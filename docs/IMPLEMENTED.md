@@ -2049,5 +2049,5 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   `test_companion_host.py`, `test_companion_orders.py`.
 - **Live.** On an own server with two scripted players, one of them on the allowlist: every `/mcb` command from both, chat orders with the usual
   model from both, the control API, a zombie fought off in the middle of a job, a companion host killed while a build ran, and that build going
-  on after the server was stopped and started.
+  on after the server was stopped and started. Then a two against two arena match, with a team call and a tactic given meanwhile.
 - **Found live.** A host that had just been restarted did not know the build under way and ended it when the server stopped. It asks now.
