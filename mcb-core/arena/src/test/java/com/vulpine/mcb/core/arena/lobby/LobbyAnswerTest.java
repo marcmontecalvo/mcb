@@ -15,7 +15,7 @@ import org.junit.jupiter.api.Test;
 class LobbyAnswerTest {
     private double now = 1000;
     private final LobbyHost host = new LobbyHost("L1", List.of(new LobbyMap("crossroads", List.of("red", "blue"), 4, 16)),
-        List.of("zombies"), new FakeShelf(new LinkedHashMap<>()), () -> now);
+        FakeStage.presets(), new FakeShelf(new LinkedHashMap<>()), new FakeStage(), () -> "g1", () -> now);
 
     private LobbyAnswer ask(String player, String payload) {
         JsonObject asked = JsonParser.parseString(payload.replace('\'', '"')).getAsJsonObject();

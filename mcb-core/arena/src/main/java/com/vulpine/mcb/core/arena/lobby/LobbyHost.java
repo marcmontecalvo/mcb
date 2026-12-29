@@ -5,15 +5,17 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.DoubleSupplier;
+import java.util.function.Supplier;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import com.vulpine.mcb.core.arena.WavePresets;
 
 /**
- * The lobby and the companion host that starts its bots and runs its matches. The host reports about once a second:
- * {@code {"lobby": id, "done": 3, "bots": [{"id", "ready", "error"}], "names": {id: name}, "match": id}}, with the lobby it
- * last heard from, the last order it finished there and the match it is running. The answer is the work still to do. Orders
- * go out until the host says they are done, so a lost answer or a restarted host loses nothing.
+ * The lobby, the match it plays and the companion host that starts its bots. The host reports about once a second:
+ * {@code {"lobby": id, "done": 3, "bots": [{"id", "ready", "error"}], "names": {id: name}}}, with the lobby it last heard from
+ * and the last order it finished there. The answer is the work still to do. Orders go out until the host says they are done,
+ * so a lost answer or a restarted host loses nothing. The match needs no host: the server plays it ({@link LobbyMatch}).
  */
 public final class LobbyHost implements Fleet {
     /** Seconds without a report after which the host counts as gone. */
@@ -22,34 +24,48 @@ public final class LobbyHost implements Fleet {
 
     private record Order(long seq, String what, String bot, String name) { }
 
-    private record Game(String id, JsonObject config) { }
-
     private final String id;
     private final DoubleSupplier clock;
     private final Lobby lobby;
+    private final MatchStage stage;
+    private final KitShelf shelf;
+    private final WavePresets presets;
+    private final Supplier<String> matchIds;
     /** The latest order for each bot; an earlier one it replaces no longer matters. */
     private final Map<String, Order> orders = new LinkedHashMap<>();
     private List<Row> reported = List.of();
     private double heardAt = Double.NEGATIVE_INFINITY;
-    private long lastOrder, lastGame;
-    private Game game;
-    private boolean taken;
+    private long lastOrder;
+    /** The match being played; null between matches. */
+    private LobbyMatch match;
 
-    /** {@code id} is this lobby's own: every server start opens another lobby. */
-    public LobbyHost(String id, List<LobbyMap> maps, List<String> wavePresets, KitShelf shelf, DoubleSupplier clock) {
+    /** {@code id} is this lobby's own: every server start opens another lobby. {@code matchIds} names each match, once. */
+    public LobbyHost(String id, List<LobbyMap> maps, WavePresets presets, KitShelf shelf, MatchStage stage,
+                     Supplier<String> matchIds, DoubleSupplier clock) {
         this.id = id;
         this.clock = clock;
-        lobby = new Lobby(maps, wavePresets, shelf, this, this::launch, clock);
+        this.stage = stage;
+        this.shelf = shelf;
+        this.presets = presets;
+        this.matchIds = matchIds;
+        lobby = new Lobby(maps, presets.names(), shelf, this, this::launch, clock);
     }
 
     public Lobby lobby() { return lobby; }
 
-    /** Keeps the lobby going; a match whose host is gone ends here, with the reason. */
+    /** Keeps the lobby and its match going; a match that is over leaves its results, or why there was none. */
     public void tick() {
         lobby.tick();
-        if (game != null && !here())
-            drop(taken ? "the companion host stopped during the match" : "the companion host isn't running");
+        if (match == null) return;
+        match.tick();
+        if (!match.over()) return;
+        var ended = match;
+        match = null;
+        if (ended.recap() != null) lobby.complete(ended.recap());
+        else lobby.fail(ended.failure());
     }
+
+    private void launch(JsonObject config) { match = new LobbyMatch(matchIds.get(), config, stage, shelf, presets::waves); }
 
     // ---- bots
 
@@ -80,7 +96,7 @@ public final class LobbyHost implements Fleet {
 
     // ---- the host's side
 
-    /** Takes the host's report and answers with its work: {@code {"lobby", "orders": [...], "match": {"id", "config"}}}. */
+    /** Takes the host's report and answers with its work: {@code {"lobby", "orders": [...]}}. */
     public JsonObject report(JsonObject report) {
         var ask = new Ask(report);
         var last = ask.whole(0, "done");
@@ -92,19 +108,11 @@ public final class LobbyHost implements Fleet {
         reported = rows;
         orders.values().removeIf(order -> order.seq <= done);
         if (names != null && orders.isEmpty() && !names.equals(lobby.names())) lobby.names(names);
-        if (game != null) {
-            boolean running = game.id.equals(ask.text("match"));
-            if (taken && !running) drop("the companion host lost the match");
-            else taken = running;
-        }
         return work();
     }
 
     /** What the host has not taken up yet, or null: a changed answer is worth telling it, so it reports at once. */
-    public String waiting() {
-        boolean match = game != null && !taken;
-        return orders.isEmpty() && !match ? null : lastOrder + (match ? "+" + game.id : "");
-    }
+    public String waiting() { return orders.isEmpty() ? null : String.valueOf(lastOrder); }
 
     private JsonObject work() {
         var out = new JsonObject();
@@ -119,43 +127,7 @@ public final class LobbyHost implements Fleet {
             list.add(o);
         }
         out.add("orders", list);
-        if (game != null && !taken) {
-            var match = new JsonObject();
-            match.addProperty("id", game.id);
-            match.add("config", game.config);
-            out.add("match", match);
-        }
         return out;
-    }
-
-    /** The match's results; false when the lobby no longer waits for that match. */
-    public boolean complete(String match, JsonObject recap) {
-        if (!ends(match)) return false;
-        lobby.complete(recap);
-        return true;
-    }
-
-    /** The match could not run; false when the lobby no longer waits for it. */
-    public boolean fail(String match, String detail) {
-        if (!ends(match)) return false;
-        lobby.fail(detail);
-        return true;
-    }
-
-    private boolean ends(String match) {
-        if (game == null || !game.id.equals(match)) return false;
-        game = null;
-        return true;
-    }
-
-    private void launch(JsonObject config) {
-        game = new Game(id + "-" + ++lastGame, config);
-        taken = false;
-    }
-
-    private void drop(String why) {
-        game = null;
-        lobby.fail(why);
     }
 
     private static List<Row> rows(JsonObject report) {

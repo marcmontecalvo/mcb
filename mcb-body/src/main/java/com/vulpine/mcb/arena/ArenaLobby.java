@@ -21,10 +21,12 @@ import com.vulpine.mcb.core.arena.lobby.LobbyHost;
 import com.vulpine.mcb.core.arena.lobby.LobbyMap;
 import com.vulpine.mcb.core.arena.lobby.LobbySidebar;
 import com.vulpine.mcb.core.arena.lobby.LobbyState;
+import com.vulpine.mcb.core.arena.lobby.MatchStage;
 import com.vulpine.mcb.core.arena.lobby.Menu;
 import com.vulpine.mcb.core.arena.lobby.StationSigns;
 import com.vulpine.mcb.core.arena.standings.Fit;
 import com.vulpine.mcb.core.world.Cell;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -70,8 +72,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 /**
- * The arena server's lobby (docs/LOBBY_MENU.md): the live {@link LobbyHost} (who sits where, what is played, the bots and
- * the match asked of the companion host), and how it shows in the world: each player's dialogs, the {@code mcb:menu} clicks
+ * The arena server's lobby (docs/LOBBY_MENU.md): the live {@link LobbyHost} (who sits where, what is played, the match
+ * itself and the bots asked of the companion host), and how it shows in the world: each player's dialogs, the {@code mcb:menu} clicks
  * and {@code /mcb lobby} commands coming back, the station signs' text, the text display above the spawn, the sidebar and
  * the Game Menu compass. It lives in the ArenaRuntime (one server run): a server that restarts opens a fresh lobby. Server
  * thread only.
@@ -97,6 +99,7 @@ public final class ArenaLobby {
 
     private final MinecraftServer server;
     private final KitLibrary kits;
+    private final MatchStage stage;
     private final ArenaEmit emit;
     /** The live lobby, opened when it is first needed: a server without a lobby arena never has one. */
     private LobbyHost host;
@@ -122,9 +125,10 @@ public final class ArenaLobby {
     /** How long a strip waits for its player to come back to the lobby (a player who wandered off keeps their things). */
     static final int STRIP_WINDOW = 200;
 
-    ArenaLobby(MinecraftServer server, KitLibrary kits, ArenaEmit emit) {
+    ArenaLobby(MinecraftServer server, KitLibrary kits, MatchStage stage, ArenaEmit emit) {
         this.server = server;
         this.kits = kits;
+        this.stage = stage;
         this.emit = emit;
         this.sidebarBoard = new ArenaBoard(server, ArenaLogic.seriesBoardName(ArenaLobbyStations.LOBBY_ARENA));
     }
@@ -145,8 +149,8 @@ public final class ArenaLobby {
         if (host == null) {
             var maps = Designs.NAMES.stream().sorted().map(name -> LobbyMap.of(Designs.build(name))).toList();
             var waves = FabricLoader.getInstance().getModContainer("mcb-body").orElseThrow().findPath(WAVES).orElseThrow();
-            host = new LobbyHost(UUID.randomUUID().toString(), maps, WavePresets.read(waves).names(), KitShelf.of(kits),
-                    () -> System.nanoTime() / 1e9);
+            host = new LobbyHost(UUID.randomUUID().toString(), maps, WavePresets.read(waves), KitShelf.of(kits), stage,
+                    () -> ArenaStage.matchId(Instant.now()), () -> System.nanoTime() / 1e9);
         }
         return host;
     }

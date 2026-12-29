@@ -13,47 +13,19 @@ import org.junit.jupiter.api.Test;
 
 /** What the companion host and the dashboard ask of the lobby over the arena's op. */
 class LobbyCallsTest {
-    private double now = 1000;
+    private final double now = 1000;
+    private final FakeStage stage = new FakeStage();
     private final LobbyHost host = new LobbyHost("L1", List.of(new LobbyMap("crossroads", List.of("red", "blue"), 4, 16)),
-        List.of("zombies"), new FakeShelf(new LinkedHashMap<>()), () -> now);
+        FakeStage.presets(), new FakeShelf(new LinkedHashMap<>()), stage, () -> "g1", () -> now);
 
     private static JsonObject json(String text) { return JsonParser.parseString(text.replace('\'', '"')).getAsJsonObject(); }
 
     private JsonObject call(String text) { return LobbyCalls.answer(host, json(text)); }
 
-    private void start() {
-        call("{'do':'fleet','bots':[]}");
-        for (var ask : List.of("{'player':'Ann','payload':{'action':'join','team':'red'}}",
-                "{'player':'Ben','payload':{'action':'join','team':'blue'}}", "{'player':'Ann','payload':{'action':'ready'}}",
-                "{'player':'Ben','payload':{'action':'ready'}}")) {
-            var asked = json(ask);
-            asked.addProperty("do", "act");
-            assertTrue(LobbyCalls.answer(host, asked).get("ok").getAsBoolean(), ask);
-        }
-        now += LobbyRounds.COUNTDOWN + 1;
-        host.tick();
-        assertTrue(host.lobby().running());
-    }
-
     @Test void theHostReportsAndGetsItsWork() {
         assertEquals(json("{'lobby':'L1','orders':[]}"), call("{'do':'fleet','bots':[]}"));
-        start();
-        assertEquals("L1-1", call("{'do':'fleet','lobby':'L1','bots':[]}").getAsJsonObject("match").get("id").getAsString());
-    }
-
-    @Test void aMatchEndsOnceWithItsResults() {
-        start();
-        assertFalse(call("{'do':'complete','match':'L1-9','recap':{}}").get("accepted").getAsBoolean());
-        assertTrue(call("{'do':'complete','match':'L1-1','recap':{'winner':'red'}}").get("accepted").getAsBoolean());
-        assertFalse(call("{'do':'complete','match':'L1-1','recap':{'winner':'red'}}").get("accepted").getAsBoolean());
-        assertEquals("recap", host.lobby().snapshot().get("phase").getAsString());
-    }
-
-    @Test void aMatchThatCouldNotRunSaysWhy() {
-        start();
-        assertTrue(call("{'do':'fail','match':'L1-1','detail':'no arena'}").get("accepted").getAsBoolean());
-        var why = host.lobby().snapshot().get("last_change_reason").getAsString();
-        assertTrue(why.contains("no arena"), why);
+        call("{'do':'act','player':'Ann','operator':true,'payload':{'action':'bot_add','team':'red'}}");
+        assertEquals(1, call("{'do':'fleet','lobby':'L1','bots':[]}").getAsJsonArray("orders").size());
     }
 
     @Test void theStateIsTheWholeLobby() {
@@ -89,8 +61,7 @@ class LobbyCallsTest {
     }
 
     @Test void aCallThatMakesNoSenseIsRefused() {
-        for (var bad : List.of("{}", "{'do':'dance'}", "{'do':'fleet'}", "{'do':'complete'}", "{'do':'complete','match':'L1-1'}",
-                "{'do':'complete','match':'L1-1','recap':[]}", "{'do':'fail','match':'L1-1'}", "{'do':'act','player':'Ann'}",
+        for (var bad : List.of("{}", "{'do':'dance'}", "{'do':'fleet'}", "{'do':'complete','match':'g1','recap':{}}", "{'do':'act','player':'Ann'}",
                 "{'do':'act','payload':{'action':'status'}}"))
             assertThrows(LobbyRefusal.class, () -> call(bad), bad);
     }

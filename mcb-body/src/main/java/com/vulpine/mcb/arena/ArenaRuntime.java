@@ -101,14 +101,14 @@ public final class ArenaRuntime {
     /** The series match its followers were last told of, by id; null for none. */
     private String told;
 
-    private ArenaRuntime(MinecraftServer server, ArenaRegistry registry, KitLibrary kits) {
+    private ArenaRuntime(MinecraftServer server, ArenaRegistry registry, KitLibrary kits, Path records) {
         this.server = server;
         this.registry = registry;
         this.kits = kits;
-        this.lobby = new ArenaLobby(server, kits, this::emit);
         this.series = new SeriesDesk(new ArenaField(server, this, () -> bots),
                 request -> require(ArenaRequests.parseStart(request).name()),
                 (id, fault) -> LOG.error("series {} failed", id, fault));
+        this.lobby = new ArenaLobby(server, kits, new ArenaStage(records, this::stateOf, this::build, this::remove, series::answer), this::emit);
     }
 
     public ArenaLobby lobby() { return lobby; }
@@ -139,7 +139,8 @@ public final class ArenaRuntime {
     public static ArenaRuntime start(MinecraftServer server) {
         Path world = server.getWorldPath(LevelResource.ROOT);
         var kits = ArenaKits.open(System.getProperty("mcb.arena.kits"), world);
-        var runtime = new ArenaRuntime(server, ArenaRegistry.load(world.resolve("mcb_arenas.json")), kits);
+        var runtime = new ArenaRuntime(server, ArenaRegistry.load(world.resolve("mcb_arenas.json")), kits,
+                ArenaStage.folder(System.getProperty("mcb.arena.matches"), world));
         runtime.recover();
         active = runtime;
         LOG.info("MCB arena runtime loaded: {} arena(s), kits at {}", runtime.registry.all().size(), kits.path());
@@ -487,6 +488,12 @@ public final class ArenaRuntime {
     }
 
     private static List<Integer> cell(int[] c) { return List.of(c[0], c[1], c[2]); }
+
+    /** How the arena stands; null when there is none of that name. */
+    private String stateOf(String name) {
+        var record = registry.get(name);
+        return record == null ? null : record.state();
+    }
 
     private ArenaRecord require(String name) {
         var record = registry.get(name);

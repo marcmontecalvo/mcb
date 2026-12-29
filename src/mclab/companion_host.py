@@ -1339,15 +1339,11 @@ def _start_match_follower(fleet, stops):
 
 
 def _start_lobby_link(fleet, runtime, stops):
-    """Serve the arena mod's lobby (its bots and matches); returns the call that makes
-    the link report at once."""
-    from mclab import arena_lobby_link, arena_lobby_match
+    """Serve the arena mod's lobby (its bots); returns the call that makes the link
+    report at once."""
+    from mclab import arena_lobby_link
 
-    link = arena_lobby_link.LobbyLink(
-        fleet,
-        runtime,
-        play=lambda config: arena_lobby_match.play(config, runtime=runtime),
-    )
+    link = arena_lobby_link.LobbyLink(fleet, runtime)
     link.start()
     stops.append(link.stop)
     return link.wake

@@ -6,7 +6,6 @@ import com.google.gson.JsonObject;
  * What the companion host and the dashboard ask of the lobby, by its {@code do}:
  * <ul>
  * <li>{@code fleet}: the host's report, answered with its work ({@link LobbyHost#report});</li>
- * <li>{@code complete} and {@code fail}: how {@code match} went, answered with {@code accepted};</li>
  * <li>{@code state}: the whole lobby;</li>
  * <li>{@code act}: what {@code player} does. A refusal is an answer too: {@code {"ok": false, "code", "message", "revision"}}.</li>
  * </ul>
@@ -20,15 +19,13 @@ public final class LobbyCalls {
         var what = ask.text("do");
         return switch (what) {
             case "fleet" -> host.report(request);
-            case "complete" -> accepted(host.complete(needed(ask, "match"), object(request, "recap")));
-            case "fail" -> accepted(host.fail(needed(ask, "match"), needed(ask, "detail")));
             case "state" -> {
                 var out = new JsonObject();
                 out.add("lobby", host.lobby().snapshot());
                 yield out;
             }
             case "act" -> act(host.lobby(), needed(ask, "player"), object(request, "payload"), ask.flag("operator"));
-            default -> throw new LobbyRefusal("do must be fleet, complete, fail, state or act");
+            default -> throw new LobbyRefusal("do must be fleet, state or act");
         };
     }
 
@@ -43,12 +40,6 @@ public final class LobbyCalls {
             out.addProperty("revision", lobby.revision());
             return out;
         }
-    }
-
-    private static JsonObject accepted(boolean accepted) {
-        var out = new JsonObject();
-        out.addProperty("accepted", accepted);
-        return out;
     }
 
     private static String needed(Ask ask, String field) {

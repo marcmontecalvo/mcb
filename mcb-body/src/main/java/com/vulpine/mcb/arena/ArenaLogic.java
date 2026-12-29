@@ -48,8 +48,10 @@ public final class ArenaLogic {
      * in the mod, which answers players itself and says arena_lobby_wanted when there is work; arena_lobby_view is gone.
      * 15: arena_series (a series of matches played by the mod: ready wait, kits, starts and the bots' attack jobs), and
      * arena_series_match, said when the match being played changes (arena_series {do: hunting} reads it).
+     * 16: a lobby match is the mod's from its settings to its results: arena_lobby loses complete, fail and the fleet
+     * report's match.
      */
-    public static final int PROTOCOL = 15;
+    public static final int PROTOCOL = 16;
 
     /** What happens to a player's inventory when they die. */
     public enum DeathInventory { DROP, CLEAR, KEEP }

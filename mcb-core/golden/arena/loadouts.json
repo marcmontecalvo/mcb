@@ -1,0 +1,707 @@
+{
+ "function": "mclab.combat_trial.kit(weapon, *, tier, armor)",
+ "cases": [
+  {
+   "parts": "sword",
+   "tier": "iron",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:iron_sword",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "parts": "axe",
+   "tier": "iron",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:iron_axe",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "parts": "spear",
+   "tier": "iron",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:iron_spear",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "parts": "bow",
+   "tier": "iron",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:bow",
+     "count": 1
+    },
+    {
+     "item": "minecraft:arrow",
+     "count": 64
+    }
+   ]
+  },
+  {
+   "parts": "trident",
+   "tier": "iron",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:trident",
+     "count": 1,
+     "enchantments": {
+      "minecraft:loyalty": 3
+     }
+    }
+   ]
+  },
+  {
+   "parts": "mace",
+   "tier": "iron",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:mace",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "parts": "burst_mace",
+   "tier": "iron",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:mace",
+     "count": 1,
+     "enchantments": {
+      "minecraft:density": 5,
+      "minecraft:wind_burst": 3,
+      "minecraft:unbreaking": 3
+     }
+    }
+   ]
+  },
+  {
+   "parts": "wind_charge",
+   "tier": "iron",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:wind_charge",
+     "count": 8
+    }
+   ]
+  },
+  {
+   "parts": "shield",
+   "tier": "iron",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:shield",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "parts": "armor",
+   "tier": "iron",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:iron_helmet",
+     "count": 1
+    },
+    {
+     "item": "minecraft:iron_chestplate",
+     "count": 1
+    },
+    {
+     "item": "minecraft:iron_leggings",
+     "count": 1
+    },
+    {
+     "item": "minecraft:iron_boots",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "parts": "food",
+   "tier": "iron",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:cooked_beef",
+     "count": 16
+    },
+    {
+     "item": "minecraft:golden_apple",
+     "count": 2
+    }
+   ]
+  },
+  {
+   "parts": "potions",
+   "tier": "iron",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:strength"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:swiftness"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:regeneration"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:fire_resistance"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_harming"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_harming"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:weakness"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:slowness"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:poison"
+    }
+   ]
+  },
+  {
+   "parts": "fist",
+   "tier": "iron",
+   "armor": null,
+   "give": []
+  },
+  {
+   "parts": "sword+axe+spear+bow+trident+shield+armor+food+potions",
+   "tier": "iron",
+   "armor": "iron",
+   "give": [
+    {
+     "item": "minecraft:iron_sword",
+     "count": 1
+    },
+    {
+     "item": "minecraft:iron_axe",
+     "count": 1
+    },
+    {
+     "item": "minecraft:iron_spear",
+     "count": 1
+    },
+    {
+     "item": "minecraft:bow",
+     "count": 1
+    },
+    {
+     "item": "minecraft:arrow",
+     "count": 64
+    },
+    {
+     "item": "minecraft:trident",
+     "count": 1,
+     "enchantments": {
+      "minecraft:loyalty": 3
+     }
+    },
+    {
+     "item": "minecraft:shield",
+     "count": 1
+    },
+    {
+     "item": "minecraft:iron_helmet",
+     "count": 1
+    },
+    {
+     "item": "minecraft:iron_chestplate",
+     "count": 1
+    },
+    {
+     "item": "minecraft:iron_leggings",
+     "count": 1
+    },
+    {
+     "item": "minecraft:iron_boots",
+     "count": 1
+    },
+    {
+     "item": "minecraft:cooked_beef",
+     "count": 16
+    },
+    {
+     "item": "minecraft:golden_apple",
+     "count": 2
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:strength"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:swiftness"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:regeneration"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:fire_resistance"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_harming"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_harming"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:weakness"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:slowness"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:poison"
+    }
+   ]
+  },
+  {
+   "parts": "sword+axe+spear+bow+trident+shield+armor+food+potions",
+   "tier": "diamond",
+   "armor": "netherite",
+   "give": [
+    {
+     "item": "minecraft:diamond_sword",
+     "count": 1
+    },
+    {
+     "item": "minecraft:diamond_axe",
+     "count": 1
+    },
+    {
+     "item": "minecraft:diamond_spear",
+     "count": 1
+    },
+    {
+     "item": "minecraft:bow",
+     "count": 1
+    },
+    {
+     "item": "minecraft:arrow",
+     "count": 64
+    },
+    {
+     "item": "minecraft:trident",
+     "count": 1,
+     "enchantments": {
+      "minecraft:loyalty": 3
+     }
+    },
+    {
+     "item": "minecraft:shield",
+     "count": 1
+    },
+    {
+     "item": "minecraft:netherite_helmet",
+     "count": 1
+    },
+    {
+     "item": "minecraft:netherite_chestplate",
+     "count": 1
+    },
+    {
+     "item": "minecraft:netherite_leggings",
+     "count": 1
+    },
+    {
+     "item": "minecraft:netherite_boots",
+     "count": 1
+    },
+    {
+     "item": "minecraft:cooked_beef",
+     "count": 16
+    },
+    {
+     "item": "minecraft:golden_apple",
+     "count": 2
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:strength"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:swiftness"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:regeneration"
+    },
+    {
+     "item": "minecraft:potion",
+     "count": 1,
+     "potion": "minecraft:fire_resistance"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_healing"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_harming"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:strong_harming"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:weakness"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:slowness"
+    },
+    {
+     "item": "minecraft:splash_potion",
+     "count": 1,
+     "potion": "minecraft:poison"
+    }
+   ]
+  },
+  {
+   "parts": "all",
+   "tier": "stone",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:stone_sword",
+     "count": 1
+    },
+    {
+     "item": "minecraft:stone_axe",
+     "count": 1
+    },
+    {
+     "item": "minecraft:stone_spear",
+     "count": 1
+    },
+    {
+     "item": "minecraft:bow",
+     "count": 1
+    },
+    {
+     "item": "minecraft:arrow",
+     "count": 64
+    }
+   ]
+  },
+  {
+   "parts": "all+armor+shield",
+   "tier": "golden",
+   "armor": "leather",
+   "give": [
+    {
+     "item": "minecraft:golden_sword",
+     "count": 1
+    },
+    {
+     "item": "minecraft:golden_axe",
+     "count": 1
+    },
+    {
+     "item": "minecraft:golden_spear",
+     "count": 1
+    },
+    {
+     "item": "minecraft:bow",
+     "count": 1
+    },
+    {
+     "item": "minecraft:arrow",
+     "count": 64
+    },
+    {
+     "item": "minecraft:leather_helmet",
+     "count": 1
+    },
+    {
+     "item": "minecraft:leather_chestplate",
+     "count": 1
+    },
+    {
+     "item": "minecraft:leather_leggings",
+     "count": 1
+    },
+    {
+     "item": "minecraft:leather_boots",
+     "count": 1
+    },
+    {
+     "item": "minecraft:shield",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "parts": "sword+armor",
+   "tier": "copper",
+   "armor": "chainmail",
+   "give": [
+    {
+     "item": "minecraft:copper_sword",
+     "count": 1
+    },
+    {
+     "item": "minecraft:chainmail_helmet",
+     "count": 1
+    },
+    {
+     "item": "minecraft:chainmail_chestplate",
+     "count": 1
+    },
+    {
+     "item": "minecraft:chainmail_leggings",
+     "count": 1
+    },
+    {
+     "item": "minecraft:chainmail_boots",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "parts": "bow+sword",
+   "tier": "wooden",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:bow",
+     "count": 1
+    },
+    {
+     "item": "minecraft:arrow",
+     "count": 64
+    },
+    {
+     "item": "minecraft:wooden_sword",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "parts": "mace+wind_charge",
+   "tier": "netherite",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:mace",
+     "count": 1
+    },
+    {
+     "item": "minecraft:wind_charge",
+     "count": 8
+    }
+   ]
+  },
+  {
+   "parts": "",
+   "tier": "iron",
+   "armor": null,
+   "refused": "weapon must be one of sword, axe, spear, bow, trident, mace, burst_mace, wind_charge, shield, armor, food, potions, fist or all, or several joined by +"
+  },
+  {
+   "parts": "club",
+   "tier": "iron",
+   "armor": null,
+   "refused": "weapon must be one of sword, axe, spear, bow, trident, mace, burst_mace, wind_charge, shield, armor, food, potions, fist or all, or several joined by +"
+  },
+  {
+   "parts": "sword+sword",
+   "tier": "iron",
+   "armor": null,
+   "refused": "weapon must be one of sword, axe, spear, bow, trident, mace, burst_mace, wind_charge, shield, armor, food, potions, fist or all, or several joined by +"
+  },
+  {
+   "parts": "all+sword",
+   "tier": "iron",
+   "armor": null,
+   "refused": "weapon must be one of sword, axe, spear, bow, trident, mace, burst_mace, wind_charge, shield, armor, food, potions, fist or all, or several joined by +"
+  },
+  {
+   "parts": "fist+shield",
+   "tier": "iron",
+   "armor": null,
+   "refused": "weapon must be one of sword, axe, spear, bow, trident, mace, burst_mace, wind_charge, shield, armor, food, potions, fist or all, or several joined by +"
+  },
+  {
+   "parts": "sword",
+   "tier": "chainmail",
+   "armor": null,
+   "refused": "weapon material must be one of wooden, stone, copper, golden, iron, diamond, netherite"
+  },
+  {
+   "parts": "armor",
+   "tier": "iron",
+   "armor": "wooden",
+   "refused": "armor material must be one of leather, chainmail, copper, golden, iron, diamond, netherite"
+  },
+  {
+   "parts": "Sword",
+   "tier": "iron",
+   "armor": null,
+   "refused": "weapon must be one of sword, axe, spear, bow, trident, mace, burst_mace, wind_charge, shield, armor, food, potions, fist or all, or several joined by +"
+  },
+  {
+   "parts": "sword+",
+   "tier": "iron",
+   "armor": null,
+   "refused": "weapon must be one of sword, axe, spear, bow, trident, mace, burst_mace, wind_charge, shield, armor, food, potions, fist or all, or several joined by +"
+  },
+  {
+   "parts": "shield",
+   "tier": "mud",
+   "armor": null,
+   "give": [
+    {
+     "item": "minecraft:shield",
+     "count": 1
+    }
+   ]
+  },
+  {
+   "parts": "armor",
+   "tier": "wooden",
+   "armor": null,
+   "refused": "armor material must be one of leather, chainmail, copper, golden, iron, diamond, netherite"
+  }
+ ]
+}
