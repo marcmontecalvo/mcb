@@ -44,7 +44,7 @@ class JobNewsTest {
         String wait = "on job gather-7 for 8,65,0";
         assertEquals("Waiting " + wait + ".", waits("j1", "build", "chat", "waiting", wait));
         assertNull(waits("j1", "build", "chat", "waiting", wait));
-        assertNull(waits("j1", "build", "chat", "structure", ""));
+        assertEquals("The ground is ready. I'm putting up the walls.", waits("j1", "build", "chat", "structure", ""));
         assertNotNull(waits("j1", "build", "chat", "waiting", "on job b for 9,65,0"));
         ended("build", "{'template':'x'}", "cancelled", null);
         assertNotNull(waits("j1", "build", "chat", "waiting", wait), "a finished job's waits are let go");
@@ -52,5 +52,59 @@ class JobNewsTest {
         assertNull(waits("j3", "attack", "chat", "waiting", "the next wave"));
         assertNull(waits("j4", "build", "mcp", "waiting", wait));
         assertNull(waits("j5", "build", "chat", "waiting", ""));
+    }
+
+    private String goes(String intent, String stage, String part, int done, int total) {
+        return news.line("job_progress", json("{'id':'b1','intent':'" + intent + "','actor':{'source':'chat'},'progress':{'stage':'" + stage
+                + "','detail':'','part':" + (part == null ? "null" : "'" + part + "'") + ",'done':" + done + ",'total':" + total + "}}"));
+    }
+
+    @Test
+    void aBuildIsToldOfAsItGoes() {
+        assertNull(goes("build", "site", null, 0, 1227));
+        assertEquals("The ground is ready. I'm putting up the walls. I'll take the north side.", goes("build", "structure", "the north side", 3, 1227));
+        assertNull(goes("build", "structure", "the middle", 200, 1227), "the ground is shared out anew: nobody wants to hear of it each time");
+        assertEquals("A quarter done: 307 of 1227 blocks.", goes("build", "structure", "the middle", 307, 1227));
+        assertNull(goes("build", "structure", "the middle", 400, 1227));
+        assertEquals("Three quarters done: 1000 of 1227 blocks.", goes("build", "structure", null, 1000, 1227));
+        assertNull(goes("build", "structure", null, 700, 1227), "a hole in the wall is no news of a half");
+        assertEquals("Walls and roof are up. Doors, lights and furniture are next.", goes("build", "details", null, 1100, 1227));
+        assertNull(goes("build", "structure", null, 1100, 1227));
+        assertEquals("Everything is in place. I'm taking the scaffolding down.", goes("build", "cleanup", null, 1227, 1227));
+    }
+
+    @Test
+    void aHelperSaysOnlyWhatIsItsOwn() {
+        assertEquals("I'll take the roof.", goes("help", "structure", "the roof", 400, 1227));
+        assertNull(goes("help", "structure", "the roof", 700, 1227));
+        assertNull(goes("help", "cleanup", "the south side", 1227, 1227));
+        assertNull(ended("help", "{}", "succeeded", null));
+        assertEquals("The build is finished.", news.line("job_finished", json("{'id':'b2','actor':{'source':'chat'},'intent':'help','state':'succeeded','lead':true}")));
+        assertNull(ended("help", "{}", "failed", "The build stopped: blocked"));
+        assertEquals("I am off the build; the others go on.", ended("help", "{}", "failed", "I am off the build; the others go on"));
+    }
+
+    private String asked(String asked, String stage, String part) {
+        return news.line("job_progress", json("{'id':'h1','intent':'help','actor':{'source':'chat'},'args':{'part':'" + asked + "'},'progress':{'stage':'" + stage
+                + "','detail':'','part':'" + part + "','done':100,'total':360}}"));
+    }
+
+    /** Asked to take the roof while the walls go up, it helps there, and says so again when the roof's turn has come. */
+    @Test
+    void aBotThatIsAskedForAPartSaysWhenItGetsToIt() {
+        assertEquals("I'll take the roof when it can be built. Until then I help with the north-east corner.", asked("roof", "structure", "the north-east corner"));
+        assertNull(asked("roof", "structure", "the south side"));
+        assertEquals("I'll take the roof.", asked("roof", "structure", "the roof"));
+        assertNull(asked("roof", "structure", "the middle"));
+        assertNull(asked("roof", "details", "the roof"));
+        news.line("job_finished", json("{'id':'h1','actor':{'source':'chat'},'intent':'help','state':'succeeded'}"));
+        assertEquals("I'll take the north side.", asked("north", "structure", "the north side"));
+        assertEquals("I'll take upstairs.", asked("upstairs", "structure", "upstairs"), "asked for another part meanwhile");
+    }
+
+    @Test
+    void aSmallBuildIsNotCounted() {
+        assertNotNull(goes("build", "structure", null, 0, 40));
+        assertNull(goes("build", "structure", null, 20, 40));
     }
 }

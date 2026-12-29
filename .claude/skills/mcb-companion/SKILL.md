@@ -62,7 +62,10 @@ and retry; do not retry in a loop.
   - `follow {player, distance?}`
   - `guard {player | place | x,y,z}` (stays beside it and fights mobs that come near it)
   - `gather {item, count}` (also hunts animals via their drops, e.g. `porkchop`)
-  - `build {template, x?,y?,z?, rotation?}`
+  - `build {template, x?,y?,z?, rotation?, part?, helpers?, chests?}` (`helpers`: bot names or
+    `["all"]`; `chests: true` when the player says the materials are in chests beside them)
+  - `help {whose?, part?}`: work on the build another bot is on; `part` is `north`, `south`,
+    `east`, `west`, `upstairs`, `downstairs`, `roof` or `anywhere`
   - `attack {player | mob | nearest_hostile | arena, weapon?}`
   - `wait_job {job_id, timeout_s 1-60, default 30, bot?}`
 

@@ -38,7 +38,8 @@ record Explained(Order running, int queued, World.Guarding guarding, String chor
             return "Stalled on " + running.intent + " (" + stage + counts + "), no progress for " + Math.round(age) + "s;"
                     + (failure.isEmpty() ? " no failure reported." : failure);
         }
-        String detail = Json.text(progress, "detail");
+        String detail = Json.text(progress, "detail"), part = Json.text(progress, "part");
+        if (detail == null || detail.isEmpty()) detail = part;
         return "Running " + running.intent + ": " + stage + counts + (detail == null || detail.isEmpty() ? "" : " (" + detail + ")") + ".";
     }
 

@@ -47,7 +47,7 @@ final class BuildJobs implements JobFactory {
     /** The world is 384 high. */
     private static final int MAX_TEMPLATE_SIDE = 512;
     private static final int MAX_PALETTE = 4_096;
-    private static final int MAX_CHESTS = 64;
+    static final int MAX_CHESTS = 64;
     private static final int MAX_PROTECTED = 1_024;
     private final Supplier<BlockTable> blockTable;
     private final BlockShapes shapes;

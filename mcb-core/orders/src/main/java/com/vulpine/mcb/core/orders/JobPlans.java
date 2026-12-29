@@ -35,6 +35,7 @@ final class JobPlans {
             }
             case "gather" -> gather(args);
             case "build" -> BuildPlans.of(args, feet, drawings);
+            case "help" -> BuildPlans.helping();
             case "device" -> device(args);
             case "attack" -> attack(args);
             default -> throw new Refused(intent + " is not a job");

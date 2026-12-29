@@ -170,7 +170,7 @@ class ArgumentsTest {
     void aStrangersToolsOnlyLook() {
         var names = Intents.tools(false).asList().stream().map(t -> Json.text(t.getAsJsonObject(), "name")).toList();
         assertEquals(java.util.List.of("status", "list_places"), names);
-        assertEquals(18, Intents.tools(true).size());
+        assertEquals(19, Intents.tools(true).size());
         for (var tool : Intents.tools(true)) assertEquals(java.util.Set.of("name", "description", "input_schema"), tool.getAsJsonObject().keySet());
         assertTrue(Intents.job("goto") && !Intents.job("stop") && !Intents.job("dance"));
     }

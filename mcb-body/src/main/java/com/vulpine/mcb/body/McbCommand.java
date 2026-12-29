@@ -81,6 +81,17 @@ public final class McbCommand {
                         .then(Commands.argument("name", StringArgument.word()).executes(context ->
                                 run(context.getSource(), "build", Map.of(
                                         "name", StringArgument.getString(context, "name"))))))
+                // /mcb join <bot|all> [part]: works with the bot that is building, on that part of the house first
+                .then(Commands.literal("join")
+                        .then(Commands.argument("bot", StringArgument.word())
+                                .suggests(offer(server -> java.util.stream.Stream.concat(BodyHub.companionNames().stream(), java.util.stream.Stream.of(ALL)).toList()))
+                                .executes(context -> run(context.getSource(), "join", Map.of(
+                                        "bot", StringArgument.getString(context, "bot"))))
+                                .then(Commands.argument("part", StringArgument.word())
+                                        .suggests(words(com.vulpine.mcb.core.orders.Intents.parts()))
+                                        .executes(context -> run(context.getSource(), "join", Map.of(
+                                                "bot", StringArgument.getString(context, "bot"),
+                                                "part", StringArgument.getString(context, "part")))))))
                 // /mcb device <name> <on|off|open|shut|load|empty>: runs the nearest one that bots built
                 .then(Commands.literal("device")
                         .then(Commands.argument("name", StringArgument.word())

@@ -34,6 +34,13 @@ public interface Job {
     void leave(String bodyId);
 
     /**
+     * A body is asked to work on this part of the job first ("roof"); null: wherever it is needed. For jobs that have parts.
+     *
+     * @throws IllegalArgumentException {@code code: detail} for a part it does not know, or when it has none
+     */
+    default void part(String bodyId, String part) { throw new IllegalArgumentException("no_parts: a " + kind() + " has none"); }
+
+    /**
      * The body died ({@link JobHub#died}); its {@link #leave} follows at once. A job that reports how its bodies did says
      * the death here: the action it cut short has already failed, so its end can be told first. {@code killedBy} is the
      * type of what landed the last blow ({@code minecraft:player}, {@code minecraft:arrow}, {@code fall}...), or null

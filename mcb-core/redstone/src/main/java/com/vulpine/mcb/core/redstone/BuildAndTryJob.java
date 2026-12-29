@@ -95,6 +95,8 @@ public final class BuildAndTryJob implements Job {
         now().leave(bodyId);
     }
 
+    /** Of the build; a trial has no parts to take. */
+    @Override public void part(String bodyId, String part) { if (trial == null) build.part(bodyId, part); }
     @Override public void died(String bodyId, String killedBy) { now().died(bodyId, killedBy); }
     @Override public void cancel(String why) { now().cancel(why); }
     @Override public void suspend(String bodyId, String reason) { now().suspend(bodyId, reason); }

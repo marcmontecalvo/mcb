@@ -70,10 +70,21 @@ Every tick a builder takes the best task it can do from where it stands. If ther
 a stand that covers its part of the build. If there is no such stand, it fetches materials, then fetches
 ahead, then waits.
 
+**Parts.** With several bodies the ground is shared out by the work left on it. A body that was asked for a part (a side,
+upstairs, downstairs, the roof) does what is ready of it before anything else, and nobody else is given it meanwhile. It is a
+wish and no fence: until there is a roof to build it helps with the walls, and a body with nothing else to do helps on the roof.
+
+**Room.** A body with nothing to do leaves a stand that a teammate needs, and the rungs under it. The teammate asks for it
+from wherever it is.
+
 Bridges, towers and temporary blocks are used only when nothing else can be done
 ([SCAFFOLDING.md](SCAFFOLDING.md)). Without scaffolding a builder pillars up on spare dirt or cobble and digs itself down again. A cell that has been closed in is reached by taking out a neighbour
-and putting it back. A body that has shut itself in walks out, or breaks out through at most two of the
+and putting it back, whether a block is missing there or a wrong one stands in it. A body that has shut itself in walks out, or breaks out through at most two of the
 build's own blocks, which are then placed again.
+
+**Wrong blocks**, such as what a person put down beside the drawing, are taken out like any other work: with a tool that is
+fetched or made when nobody carries it, and from a tower when they are high up. One that nobody can take out holds up nothing
+else. The build then ends `stalled`, with the cell and the tool it takes.
 
 A cell that fails is set aside for the whole crew, for longer each time, and comes back at once when a
 block near it changes.

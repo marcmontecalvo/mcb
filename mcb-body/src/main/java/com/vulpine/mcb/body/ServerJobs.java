@@ -187,6 +187,28 @@ final class ServerJobs {
     }
 
     /**
+     * Has a body work on a running build, out of whatever it does and was going to, or only gives it another part of the one it is on
+     * ({@link BuildJob#part}). Refused, nothing has changed.
+     */
+    void help(String jobId, String bodyId, String part) {
+        var body = bodies.body(bodyId);
+        if (!hub.jobOf(bodyId).equals(java.util.Optional.of(jobId))) {
+            if (!hub.running().contains(jobId)) throw new IllegalStateException("not_running: " + jobId);
+            var owner = owners.get(jobId);
+            if (owner != null) {
+                sameCrew(bodyId, owner.crew());
+                String here = bodies.dimension(bodyId);
+                if (!owner.dimension().equals(here)) throw new IllegalStateException("other_dimension: the build is in " + owner.dimension());
+            }
+            stop(bodyId, "replaced");
+            hub.join(jobId, body);
+            lasting.joined(jobId, bodyId);
+        }
+        hub.part(bodyId, part);
+        sync();
+    }
+
+    /**
      * Starts a job: {@code when: "queue"} waits for bodies that are busy, {@code replace: true} takes them out of what they
      * do (their queued jobs too), and without either a busy body refuses it.
      */
