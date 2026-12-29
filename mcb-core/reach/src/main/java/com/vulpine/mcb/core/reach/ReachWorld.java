@@ -35,6 +35,7 @@ public final class ReachWorld {
      */
     private final Map<String, Map<String, Object>> described;
     private final Map<Cell, Boolean> stands = new HashMap<>();
+    private final Map<Cell, Boolean> hangs = new HashMap<>();
     private final Map<Cell, Boolean> swims = new HashMap<>();
     private final Map<Cell, Double> floors = new HashMap<>();
     private RouteGeometry geometry;
@@ -87,7 +88,13 @@ public final class ReachWorld {
 
     /** A known cell with no collision and a known, collision-free cell over it. */
     private boolean hangs(Cell feet) {
-        return open(feet) && open(feet.offset(0, 1, 0));
+        // a flyer's flood asks this of every cell of the air some ten times over
+        if (plain != this && !virtual.containsKey(feet) && !virtual.containsKey(feet.offset(0, 1, 0))) return plain.hangs(feet);
+        Boolean known = hangs.get(feet);
+        if (known != null) return known;
+        boolean hang = open(feet) && open(feet.offset(0, 1, 0));
+        hangs.put(feet, hang);
+        return hang;
     }
 
     private boolean open(Cell c) {

@@ -125,6 +125,11 @@ final class Worker implements Route {
     private boolean idleShareDone;
     /** The last decision found nothing to do and waits: drops anywhere on the site are worth the walk. */
     private boolean outOfWork;
+    private final Pace pace = new Pace();
+    /** What it last decided may no longer hold, and it may not think again yet ({@link Pace}). */
+    private boolean owesThought;
+    /** The last tick on which what it does, or that it does nothing, rested on what there was to know. */
+    private long decidedUntil;
     /** The last decision found the body shut in (the walk out of the site is closed): told with the idle reason. */
     private boolean shutInNow;
     /** Says why the body waits, once per change ({@code job_idle}). */
@@ -245,10 +250,13 @@ final class Worker implements Route {
     /** Advances the worker by one tick; returns what the tick went on. */
     WorkerStats.Use tick(long tick) {
         stats.phase(crew.phase());
+        owesThought = false;
         WorkerStats.Use use = away ? awayTick(tick) : step(tick);
+        if (!owesThought) decidedUntil = tick;
         crew.moving(id, walking());
         crew.active(id, busy() && !away);
         stats.count(use);
+        if (owesThought && !outOfWork) return use;
         if (use == WorkerStats.Use.IDLE) {
             idleTicks++;
         } else {
@@ -566,7 +574,7 @@ final class Worker implements Route {
      * until the walk was over (live 2-bot house-large, tick 12557: 150 ticks).
      */
     private WorkerStats.Use decideOrPickUp(long tick) {
-        WorkerStats.Use use = decide(tick, true);
+        WorkerStats.Use use = decide(tick);
         if (!outOfWork || pickUp != null || stopReason != null) return use;
         if (!away && breakAt(Pause.IDLE, tick)) return WorkerStats.Use.AWAY;
         Drop any = crew.fallen.claim(id, body.pose(), tick);
@@ -706,16 +714,51 @@ final class Worker implements Route {
         idleShareDone = false;
     }
 
+    /** The next decision, once the last one is paid for ({@link Pace}); until then a body that waited goes on waiting. */
+    private WorkerStats.Use decide(long tick) {
+        if (stillIdle(tick)) return WorkerStats.Use.IDLE; // outOfWork stands
+        // one that set cells aside looks again at once at what that opened: only a wait without news is paid for first
+        if (!pace.free(outOfWork && idleWork != null, tick)) {
+            owesThought = true;
+            if (!outOfWork) {
+                idleShareDone = false;
+                stats.state = "idle";
+                stats.task = "thinking";
+            }
+            return WorkerStats.Use.IDLE;
+        }
+        long before = crew.reach().effort().reads();
+        try {
+            return decide(tick, true);
+        } finally {
+            pace.spent(crew.reach().effort().reads() - before, crew.members().size(), tick);
+        }
+    }
+
+    /** Nothing its last decision, to wait, was made on has changed. */
+    private boolean stillIdle(long tick) {
+        return idleWork != null && crew.work(tick) == idleWork && crew.supplies.assignment(idleWork, tick) == idleAssignment
+            && body.pose().cell().equals(idleFeet) && !"waiting_for_body".equals(stats.task)
+            && Crew.bodyCells(body.pose()).equals(idleBodyCells)
+            && crew.deferrals.allAvoided(idleAvoids, tick) && crew.around(id, tick).equals(idleAround);
+    }
+
+    /** It has looked at how things are now; one that has not does so on its next tick. */
+    boolean looked() {
+        if (owesThought) pace.forgive();
+        return !owesThought;
+    }
+
+    /** The tick up to which it is known whether there was work for it. */
+    long decidedUntil() {
+        return decidedUntil;
+    }
+
     /** {@code again}: a scaffold plan made during this decision gets one more look at the pool that now holds it. */
     private WorkerStats.Use decide(long tick, boolean again) {
         Crew.Work work = crew.work(tick);
         Assignment assignment = crew.supplies.assignment(work, tick);
         Cell feet = body.pose().cell();
-        if (work == idleWork && assignment == idleAssignment && feet.equals(idleFeet) && !"waiting_for_body".equals(stats.task)
-            && Crew.bodyCells(body.pose()).equals(idleBodyCells)
-            && crew.deferrals.allAvoided(idleAvoids, tick) && crew.around(id, tick).equals(idleAround)) {
-            return WorkerStats.Use.IDLE; // still waiting: outOfWork stands
-        }
         outOfWork = false;
         Set<Deferrals.Pair> hitAvoids = new HashSet<>();
         // its own way out through the job's blocks comes before anything else: nobody puts them back meanwhile

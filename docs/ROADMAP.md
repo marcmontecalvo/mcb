@@ -21,8 +21,8 @@ Issues live at `https://github.com/marcmontecalvo/mcb/issues/<number>`.
 | Next | Issue |
 |---|---|
 | Large-house speed: on the 26.4 site three bots take 58 to 65% of the one-bot time (554 and 623 s against 958 s), and the goal is a third. Four fifths of a bot's time is walking, much of it between the lawn and the upper floors for one or two blocks. What was tried and gave nothing is in [DECISIONS.md](DECISIONS.md) (December 29). Left to try: who carries which items by floor, and a placing order that finishes one floor before the next | [#58](https://github.com/marcmontecalvo/mcb/issues/58) |
-| The server froze once: a bot's route search (`RoutePlanner.fieldSettle`, called from `priced`) kept one tick for 60 s and the watchdog ended the server. It was the code before December 29's building changes, in the clean-up of a three-bot house-large, on a walk to pick up scaffolding from `-134 76 178` to `-138 81 178`; ticks had taken 280 ms for half a minute before. It did not come back in two more runs, and the cause is not known | |
-| Planning a tower can hold the server for 1 to 3 s: `Scaffolder` asks for a walk to the top of every column it considers, each a search of up to 2,500 cells | |
+| Single decisions of a build crew still take up to half a second in the simulator (a stand search over the whole house: eight floods of 2,500 cells for each of up to eight zones). They no longer follow each other every tick ([IMPLEMENTED.md](IMPLEMENTED.md), December 29), so a tick is late now and then | |
+| The 6x6 piston door hangs on the order one bot builds in: when it waited five ticks at tick 6,523 it later walled in `6 79 4`, and the job ended 6 blocks short. Seen in the simulator with a pause put in; a meal or a fight could do the same | |
 | Several bodies and a person on one build: scripted-human and disturbance runs, claims and progress told in chat, four bodies and a person, build orders called out in chat | [#78](https://github.com/marcmontecalvo/mcb/issues/78) |
 | A base chest cluster with capacity, and a table of resource sightings | [#80](https://github.com/marcmontecalvo/mcb/issues/80) |
 
