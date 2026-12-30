@@ -2383,7 +2383,9 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | its machines, last judging | 86 work, 2 fail, 14 open | `20261230T084917179621Z` |
 
 - **What fails in the base is wrong in its drawing.** A honeycomb block at 159,-46,90 cuts the redstone of the honey sorter, and the fletching tables' lane of one hall
-  has no repeater at 134,-45,69, where all others have one.
+  has no repeater at 134,-45,69, where all others have one. Both are corrected in the build files (December 30,
+  [REDSTONE.md](REDSTONE.md#what-a-machine-is-for)); the two machines, built alone, are judged to work (`20261230T132531718390Z`,
+  `20261230T132040764920Z`). The whole base was not built again.
 - **What stays open there:** eight lamp switches that are closed in on every side; the honey farm, whose hives stand round closed cells and are drawn without bees; a moss
   farm over cobblestone; a sea pickle farm without a pickle; three things that nobody can tell what they are for (one is a pumpkin carver).
 - **Not done.** A chicken cooker of our own was left out. The survival builder still puts a missing block where it is drawn, not onto a moved column.
