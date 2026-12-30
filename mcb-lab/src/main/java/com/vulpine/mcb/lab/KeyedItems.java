@@ -26,7 +26,7 @@ final class KeyedItems {
         if (brace < 0) return stack;
         var nbt = JsonOps.INSTANCE.convertTo(NbtOps.INSTANCE, JsonParser.parseString(key.substring(brace)));
         stack.applyComponents(DataComponentPatch.CODEC.parse(registries.createSerializationContext(NbtOps.INSTANCE), nbt)
-                .getOrThrow(why -> new IllegalArgumentException("unknown_item_data")));
+                .getOrThrow(why -> new IllegalArgumentException("unknown_item_data " + id(key) + ": " + why)));
         return stack;
     }
 }

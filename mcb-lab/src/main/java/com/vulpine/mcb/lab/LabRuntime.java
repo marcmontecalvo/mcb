@@ -29,6 +29,8 @@ import java.util.function.BiConsumer;
  * client the same way. Handlers never touch world objects: requests queue for the server tick.
  */
 public final class LabRuntime implements AutoCloseable {
+    /** A kit may hold some thirty filled shulker boxes, at 3 kB each. */
+    private static final int MAX_REQUEST_BYTES = 262_144;
     private static final Gson GSON = new Gson();
     private static final Set<String> OPS = Set.of("natural_start", "death_proof", "kit", "stop",
             "heartbeat", "natural_markers");
@@ -94,8 +96,8 @@ public final class LabRuntime implements AutoCloseable {
                 }
             }
             if (exchange.getRequestMethod().equals("POST") && path.equals("/admin")) {
-                var bytes = exchange.getRequestBody().readNBytes(16385);
-                if (bytes.length > 16384) {
+                var bytes = exchange.getRequestBody().readNBytes(MAX_REQUEST_BYTES + 1);
+                if (bytes.length > MAX_REQUEST_BYTES) {
                     respond(exchange, 413, Map.of("error", "request_too_large"));
                     return;
                 }
