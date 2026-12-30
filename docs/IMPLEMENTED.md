@@ -2357,4 +2357,21 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   - a stream that somebody dug under stayed dry behind that place (`Streams`). Over other water it needs a block under it for a moment;
   - new grass was put under a sheep as often as it ate it;
   - snow was swept up behind golems that had gone more than 24 blocks from home, for good;
-  - water that 26.4 freezes beside blue ice was dug out again and again (`Frost`, in the survival builder, too).
+  - water that 26.4 freezes beside blue ice was dug out again and again (`Frost`, in the survival builder, too);
+  - a carpet that had not gone along with its pistons was put where it is drawn, not onto the column that was down, and the carpet maker jammed (`Strokes.belongs`).
+- **Faults of the judges**, each with a test: a double chest behind a pillar is opened by its other half; a filter that only collected what it got was called
+  working, and is filled up now; the bees of the hives next door were counted; an ingot from the smelter got into the box that a loader was to fill.
+- **Tests.** `HerdProofTest`, `MobProofTest`, `ProofsTest`, `PurposesTest`, `PurposeTrialsTest`, `AirwaysTest`, `StrokesTest`, `CreativeBuildJobTest`; the GameTests `purpose_tests`.
+- **Live**, 26.4.1, bots that build and then judge what they built:
+
+  | | Result | Run |
+  |---|---|---|
+  | the six farms | all six work | `20261230T071249312768Z`, `20261230T073101746379Z` |
+  | the giant base, ten bots | 206,169 of 206,169 blocks, nothing given up | `20261230T074057895811Z`, `20261230T075525259060Z` |
+  | its machines, last judging | 86 work, 2 fail, 14 open | `20261230T084917179621Z` |
+
+- **What fails in the base is wrong in its drawing.** A honeycomb block at 159,-46,90 cuts the redstone of the honey sorter, and the fletching tables' lane of one hall
+  has no repeater at 134,-45,69, where all others have one.
+- **What stays open there:** eight lamp switches that are closed in on every side; the honey farm, whose hives stand round closed cells and are drawn without bees; a moss
+  farm over cobblestone; a sea pickle farm without a pickle; three things that nobody can tell what they are for (one is a pumpkin carver).
+- **Not done.** Hoglins, cooked chicken and other farms that no drawing here has. The survival builder still puts a missing block where it is drawn, not onto a moved column.

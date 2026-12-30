@@ -334,7 +334,7 @@ lock has power, and the lock of one that is on last. At the end they take out wh
 
 | `is` | What gives it away | How it is tried |
 |---|---|---|
-| `item sorter` | A hopper with one kind of item and place holders, read by a comparator, over another hopper | Five of an item go in; they have to come into its own chest, and the filter must not run empty. Of a hall, three lanes are tried |
+| `item sorter` | A hopper with one kind of item and place holders, read by a comparator, over another hopper | Five of an item go in; they have to come into its own chest, and the filter must not run empty. When nothing gets past the filter it is filled up, and has to open then. Of a hall, three lanes are tried |
 | `smelter` | Hoppers that fill a furnace from above and empty it from below | Three raw iron, and a coal if there is no fuel. They have to come out as ingots, or at least burn and be passed on where the drawing does not show where to |
 | `item maker` | Pistons that push carpets along beside slime. Hoppers full of them beside furnaces: they are fuel | The hopper that tells it to stop is emptied. It has to run until that is full, and then stop |
 | `farm` with somebody in it | Drawn animals or villagers, or what is there for them: a dispenser with shears before grass, one that faces a hive, hens over a hopper, a field over hoppers with a villager or a composter, villagers or three beds near what kills golems | Only with `slow`. One looks who lives there, a creative bot lets in who is missing, and then somebody looks into the chest once a minute: for wool and eggs 10 to 11 minutes, for honey and a harvest a day, for iron a night and a day. Its levers are tried both ways |
@@ -358,6 +358,10 @@ lock has power, and the lock of one that is on last. At the end they take out wh
   sea pickle, moss under the bone meal), and what turned out to be something else.
 - **The way there.** A bot looks at 20,000 cells round it, then goes by the rooms of the whole building, through doors as well (`Airways`). In the giant
   base, with 3.7 million cells of connected air, it gave up on six machines before. `unreachable` now means that there is no way: some lamps there are walled in.
+- **A double chest** is opened by its other half where nobody gets at the one that is meant.
+- **One trial does not spoil the next.** Those at the same place come one after the other, and smelters and movers come last: what they make goes on through the pipes
+  for a while. A shulker box that something else got into is never full, so its loader is `unsure`.
+- **Bees next door** are not the farm's. Where other hives stand near, three bees are let in at one of the farm's own; where nobody can let any in, nobody can tell.
 - **Two switches for one lamp** do not make either of them broken: a switch that changes nothing is tried once more with the others off.
 - **A farm whose switch is drawn on** is tried with it off as well. The base's honey farm has such a switch, and stands still while it is on.
 - **Afterwards** levers stand as they did, and what was put in is taken out of the chests again. What a filter or a hopper keeps stays there.
