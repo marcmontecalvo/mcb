@@ -70,6 +70,14 @@ final class PlacementLogic {
         return true;
     }
 
+    /** The block that came of the click is the right one: the rails beside a rail may have turned it, and its order in the build sees to that. */
+    static boolean stands(ParsedState target, ParsedState placed) {
+        if (!target.block().endsWith("rail")) return matches(target, placed);
+        var props = new TreeMap<>(target.properties());
+        props.remove("shape");
+        return matches(new ParsedState(target.block(), props), placed);
+    }
+
     /** Minecraft yaw that looks along a horizontal direction (south = +z = 0). */
     static float yawFor(String direction) {
         return switch (direction) {

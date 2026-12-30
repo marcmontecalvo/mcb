@@ -25,6 +25,7 @@ import com.vulpine.mcb.core.supply.StationSpots;
 import com.vulpine.mcb.core.supply.SupplyLedger;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.FixedCells;
+import com.vulpine.mcb.core.world.WorldScan;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -138,7 +139,7 @@ public final class GatherJob implements Job {
         supply.walkRules(this::rules);
         supply.protect(this::kept);
         furnaces = new FurnaceBook(supply.furnaces(FurnaceBook.owner(id)), pack);
-        chest = new DeliveryChest(id, context, supply);
+        chest = new DeliveryChest(id, context, supply, this::base);
         if (request.container() != null) chest.set(request.container());
     }
 
@@ -148,6 +149,11 @@ public final class GatherJob implements Job {
     ReachWorld reach() { return reach.apply(context.world()); }
     Cell home() { return home; }
     long now() { return tick; }
+
+    /** The middle of the base, where what is delivered goes: as the order says, else the chest it names, else home. */
+    private Cell base() {
+        return request.base() != null ? request.base() : request.container() != null ? request.container() : home;
+    }
 
     /** The crew's containers this job takes from: those within {@link #CHEST_RANGE} of home (none before it has one). */
     private boolean nearHome(Cell cell) {
@@ -167,6 +173,7 @@ public final class GatherJob implements Job {
     WalkRules rules() {
         var own = new TreeSet<Cell>();
         if (chest.chosen() != null) own.add(chest.chosen());
+        own.addAll(chest.filled());
         supply.station(Station.CRAFTING_TABLE).ifPresent(own::add);
         own.addAll(furnaces.cells());
         if (rules == null || !own.equals(ruled)) {
@@ -190,6 +197,14 @@ public final class GatherJob implements Job {
             data.put("open", d.open());
             context.hub().emit(id, "job_deposit_found", data);
         });
+    }
+
+    /** What a look round showed is the whole crew's to know of. Stone is everywhere: nobody needs to be told where. */
+    void saw(List<WorldScan.Found> found) {
+        supply.stock().sightings().note(found.stream().filter(f -> {
+            var source = pack.sources().get(f.block());
+            return source != null && (source.deposit() != DepositKind.BULK || !"underground".equals(source.where()));
+        }).toList(), tick);
     }
 
     /** The body fells the tree of this log: the tree's one seat is its own, whoever had only set out for it. */
@@ -488,13 +503,20 @@ public final class GatherJob implements Job {
     private void allocate() {
         // A chest is chosen up front for what is delivered and for helpers to fill; a body alone that delivers
         // nothing looks for one only when it needs room, and meanwhile takes from the crew's chest by home.
-        if (request.deliver() || workers.size() > 1) chest.current(home, tick);
+        if (request.deliver() || workers.size() > 1) chest.current(ordered(), tick);
         pool.endHelp();
         furnaces.adopt(workers.keySet().iterator().next());
         var allocation = allocation();
         allocation.forEach((body, want) -> workers.get(body).assign(want));
         offerHelp(workers.values().stream().filter(w -> allocation.get(w.body().id()).isEmpty()).toList(), 2);
         reassess = false;
+    }
+
+    /** Every item that fills a want, with its count: what the chest up front is to have room for. */
+    private Map<String, Integer> ordered() {
+        var items = new LinkedHashMap<String, Integer>();
+        request.wants().forEach((want, n) -> planner.members(want).forEach(item -> items.put(item, n)));
+        return items;
     }
 
     /** Each body's share of what the team still lacks: a raw want is the whole team's, the crafted rest is divided. */

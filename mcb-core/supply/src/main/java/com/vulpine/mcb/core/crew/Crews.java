@@ -110,7 +110,7 @@ public final class Crews {
         }
     }
 
-    /** Per crew and dimension (stocks made so far, and those with members): containers, members, reservations. */
+    /** Per crew and dimension (stocks made so far, and those with members): containers, members, reservations, sightings. */
     public List<Map<String, Object>> snapshot(long tick) {
         var places = new TreeSet<>(stocks.keySet());
         attached.forEach((id, a) -> places.add(new Place(crewOf(id), a.dimension())));
@@ -144,6 +144,16 @@ public final class Crews {
                 held.add(res);
             }
             m.put("reservations", held);
+            List<Object> seen = new ArrayList<>();
+            for (Sightings.Sighting s : stock.sightings().all()) {
+                Map<String, Object> row = new LinkedHashMap<>();
+                row.put("block", s.block());
+                row.put("cell", s.cell().text());
+                row.put("count", s.count());
+                row.put("seen_tick", s.seenTick());
+                seen.add(row);
+            }
+            m.put("sightings", seen);
             out.add(m);
         }
         return out;
@@ -154,11 +164,13 @@ public final class Crews {
     /**
      * {@code {crews: {crew: {dimension: [{cell, contents, seen_by, single?, other?}]}}}}: the containers that
      * were seen; {@code single}: seen as a single chest, {@code other}: the larger half of a double. Unseen
-     * ones, reservations and bodies are not kept.
+     * ones, reservations and bodies are not kept. Beside it {@code sightings: {crew: {dimension: [...]}}}
+     * ({@link Sightings#save}).
      */
     public Map<String, Object> save() {
-        Map<String, Object> byCrew = new TreeMap<>();
+        Map<String, Object> byCrew = new TreeMap<>(), seenBy = new TreeMap<>();
         stocks.forEach((p, stock) -> {
+            put(seenBy, p, stock.sightings().save());
             List<Object> boxes = new ArrayList<>();
             for (CrewStock.Container c : stock.containers()) {
                 if (!c.known()) continue;
@@ -170,18 +182,23 @@ public final class Crews {
                 stock.otherOf(c.cell()).ifPresent(o -> box.put("other", o.text()));
                 boxes.add(box);
             }
-            if (boxes.isEmpty()) return;
-            @SuppressWarnings("unchecked")
-            var dims = (Map<String, Object>) byCrew.computeIfAbsent(p.crew(), k -> new TreeMap<String, Object>());
-            dims.put(p.dimension(), boxes);
+            put(byCrew, p, boxes);
         });
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("crews", byCrew);
+        out.put("sightings", seenBy);
         return out;
     }
 
+    private static void put(Map<String, Object> byCrew, Place p, List<Object> rows) {
+        if (rows.isEmpty()) return;
+        @SuppressWarnings("unchecked")
+        var dims = (Map<String, Object>) byCrew.computeIfAbsent(p.crew(), k -> new TreeMap<String, Object>());
+        dims.put(p.dimension(), rows);
+    }
+
     /**
-     * Replaces every stock's containers by {@code saved} (a {@link #save()} map, as parsed from JSON). A loaded
+     * Replaces every stock's containers and sightings by {@code saved} (a {@link #save()} map, as parsed from JSON). A loaded
      * container is known with {@code seenTick} 0. Anything malformed refuses the whole map and changes nothing.
      */
     public void load(Map<String, ?> saved) {
@@ -194,8 +211,19 @@ public final class Crews {
                 read.put(new Place(crew.getKey(), dim.getKey()), list);
             }
         }
+        Map<Place, List<Sightings.Place>> seen = new TreeMap<>();
+        // A file from before there were any has none.
+        for (var crew : asMap(saved.containsKey("sightings") ? saved.get("sightings") : Map.of(), "sightings").entrySet()) {
+            for (var dim : asMap(crew.getValue(), "crew " + crew.getKey()).entrySet()) {
+                seen.put(new Place(crew.getKey(), dim.getKey()), Sightings.read(dim.getValue()));
+            }
+        }
         // The stocks stay the same objects: a job may already hold one.
-        stocks.values().forEach(CrewStock::clearContainers);
+        stocks.values().forEach(stock -> {
+            stock.clearContainers();
+            stock.sightings().load(List.of());
+        });
+        seen.forEach((p, places) -> stock(p.crew(), p.dimension()).sightings().load(places));
         read.forEach((p, boxes) -> {
             CrewStock stock = stock(p.crew(), p.dimension());
             boxes.forEach(b -> stock.restore(b.cell(), b.contents(), b.seenBy(), b.single(), b.other()));

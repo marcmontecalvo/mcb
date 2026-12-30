@@ -15,6 +15,9 @@ What a crew of bodies knows of its chests outlives any one job (docs/CREW_MEMORY
   (`reservations(tick)` settles the cells it reports first). A reservation made at a half that later breaks is not moved.
   When one half of a double is broken, stale reservations on both halves are dropped and the half still standing becomes an
 unopened single chest of its own (`known() == false` unless known empty), so a body re-peeks on arrival before withdrawing.
+- `CrewStock.sightings()` -> `Sightings`: where the crew saw what can be gathered. `note(found, tick)` (one record a kind and 16-block
+  section, `KEPT` 32 a kind, the oldest goes first), `nearest(blocks, from, wanted)` and `all()` -> `Sighting(block, cell, count, seenTick)`;
+  a place that is loaded and has none left is forgotten on read. Saved and loaded with the containers.
 - `Crews(dimension -> WorldView)`: `DEFAULT` = "all". `assign(body, crew)`, `crewOf`, `attach(body, dimension)`,
   `detach`, `dimensionOf`, `stockOf(body)`, `members(crew, dimension)`, `stock(crew, dimension)` (one object per
   pair, made on first use; one made without a world, for a dimension the server lacks, takes the world once the

@@ -133,6 +133,16 @@ final class Search {
         return Optional.empty();
     }
 
+    /** The body goes to a place it was told of instead: none of the rings' places is under way. */
+    void toldOf(Cell place) {
+        going = null;
+        taken = Set.of();
+        searched.going(body.id(), place);
+    }
+
+    /** Another body of the job is on its way there. */
+    boolean another(Cell place) { return searched.another(body.id(), place); }
+
     /** The nearest of those of the innermost ring there are any of: bodies that search together part that way. */
     private Cell nearest(List<Cell> points) {
         int ring = ring(points.getFirst());

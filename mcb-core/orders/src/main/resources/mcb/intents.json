@@ -412,6 +412,10 @@
      "minimum": 1,
      "maximum": 2304
     },
+    "store": {
+     "type": "boolean",
+     "description": "true when it is to be put away: the bot brings it all to the chests by the base (the place named base, else its home) and makes another chest when they are full. Without it the bot keeps what it gathered."
+    },
     "when": {
      "type": "string",
      "enum": [

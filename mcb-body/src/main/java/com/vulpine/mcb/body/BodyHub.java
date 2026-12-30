@@ -270,13 +270,8 @@ public final class BodyHub implements AutoCloseable {
                     @Override public com.vulpine.mcb.core.combat.Point base(String bodyId) {
                         String dimension = jobBodies.dimension(bodyId);
                         if (dimension == null) return null;
-                        // The Python companion's base: the place named "base", else "home"; a spawn point is not a base.
-                        for (String name : List.of("base", "home")) {
-                            var place = places.find(bodyId, dimension, name);
-                            if (place == null || "spawn".equals(place.provenance())) continue;
-                            return new com.vulpine.mcb.core.combat.Point(place.cell().x() + 0.5, place.cell().y(), place.cell().z() + 0.5);
-                        }
-                        return null;
+                        var base = baseOf(bodyId, dimension);
+                        return base == null ? null : new com.vulpine.mcb.core.combat.Point(base.x() + 0.5, base.y(), base.z() + 0.5);
                     }
 
                     @Override public List<com.vulpine.mcb.core.combat.Guard.Stocked> weapons(String bodyId, com.vulpine.mcb.core.combat.Point base) {
@@ -310,6 +305,15 @@ public final class BodyHub implements AutoCloseable {
         String dimension = jobBodies.dimension(bodyId);
         if (dimension == null) throw new IllegalStateException("body_has_no_player: " + bodyId);
         return dimension;
+    }
+
+    /** A body's base: the place named "base", else its "home" (the Python companion's rule); a spawn point is not a base. Null for none. */
+    com.vulpine.mcb.core.world.Cell baseOf(String bodyId, String dimension) {
+        for (String name : List.of("base", "home")) {
+            var place = places.find(bodyId, dimension, name);
+            if (place != null && !"spawn".equals(place.provenance())) return place.cell();
+        }
+        return null;
     }
 
     com.vulpine.mcb.core.combat.TeamBook teams() { return teams; }

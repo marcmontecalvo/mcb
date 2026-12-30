@@ -133,7 +133,10 @@ def state_matches(target: str, placed: str) -> bool:
     block, props = parse_state(target)
     placed_block, placed_props = parse_state(placed)
     return block == placed_block and all(
-        placed_props.get(k) == v for k, v in props.items() if k not in IGNORED
+        placed_props.get(k) == v
+        for k, v in props.items()
+        # the shape of stairs comes by itself; a rail that lies another way leads elsewhere
+        if k not in IGNORED or k == "shape" and block.endswith("rail")
     )
 
 

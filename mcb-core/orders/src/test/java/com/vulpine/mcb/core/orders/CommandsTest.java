@@ -23,6 +23,7 @@ class CommandsTest {
     void anOrderIsAnsweredWithItsJob() {
         assertEquals("Started job j-1: goto 10 64 -5", run("goto", "{'x':10,'y':64,'z':-5}"));
         assertEquals("Started job j-2: gather 16 oak_log", run("gather", "{'item':'oak_log','count':16}"));
+        assertEquals("Can't do that: I have no base here. Name one: remember_place base", run("gather", "{'item':'dirt','count':16,'store':true}"));
         assertEquals("Started job j-3: build hut", run("build", "{'name':'hut'}"));
         assertEquals("Started job j-4: open iron_door", run("device", "{'name':'iron_door','action':'open'}"));
         assertEquals("command", Json.text(Json.object(world.last("job_queued"), "actor"), "source"));

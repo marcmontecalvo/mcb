@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.item.CellData;
+import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
@@ -14,6 +15,7 @@ import com.vulpine.mcb.core.reach.ShapeTable;
 import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
+import com.vulpine.mcb.core.tend.TurningRails;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldChanges;
@@ -461,6 +463,101 @@ class CreativeBuildJobTest {
         world.set(LATCH, "minecraft:repeater[delay=1,facing=east,locked=true,powered=" + !on + "]");
         world.set(LOCK, "minecraft:repeater[delay=1,facing=south,locked=false,powered=true]");
         latched(on);
+    }
+
+    private void rails(Box box, String kind, String shape) {
+        want(box, "minecraft:" + kind + "[shape=" + shape + ",waterlogged=false]");
+    }
+
+    /** Two tracks side by side, one with a slope against a chest and one with a slope against nothing. */
+    private void tracks() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(3, 1, 8)), STONE);
+        rails(Box.of(new Cell(0, 2, 0), new Cell(0, 2, 6)), "rail", "north_south");
+        rails(Box.of(new Cell(0, 2, 7), new Cell(0, 2, 7)), "detector_rail", "ascending_south");
+        want(0, 2, 8, STONE);
+        want(0, 3, 8, "minecraft:chest[facing=north,type=single,waterlogged=false]");
+        rails(Box.of(new Cell(1, 2, 1), new Cell(1, 2, 5)), "powered_rail", "north_south");
+        rails(Box.of(new Cell(2, 2, 2), new Cell(2, 2, 2)), "powered_rail", "ascending_east");
+        want(3, 2, 2, STONE);
+        world.listen(new TurningRails(world, world::set));
+    }
+
+    private void assertLaid() {
+        targets.forEach((cell, state) -> assertEquals(com.vulpine.mcb.core.world.BlockState.property(state, "shape"),
+                com.vulpine.mcb.core.world.BlockState.property(world.state(cell), "shape"), cell.toString()));
+        assertEquals(AIR, world.state(new Cell(3, 3, 2)), "the rail that helped is gone");
+        assertEquals(List.of(), job.snapshot().get("bent_rails"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void railsLieAsTheyAreDrawn(int bodies) {
+        tracks();
+        for (int i = 1; i < bodies; i++) body("Bob" + i, HOME.offset(0, 0, 3 * i));
+        build(4000);
+        assertLaid();
+    }
+
+    /** It leaves as soon as its rails let it: on half a track, or one without its power, it would stop for good. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void aCartComesWhenAllElseIsDone(boolean tnt) {
+        tracks();
+        Cell slope = new Cell(0, 2, 7);
+        targets.put(new Cell(3, 2, 6), "minecraft:redstone_torch[lit=true]");
+        targets.put(new Cell(3, 2, 5), "minecraft:lever[face=floor,facing=north,powered=true]");
+        if (tnt) {
+            want(Box.of(new Cell(12, 1, 0), new Cell(12, 1, 0)), STONE);
+            targets.put(new Cell(12, 2, 0), "minecraft:tnt[unstable=false]");
+        }
+        data.put(slope, new CellData(List.of(), null, null, List.of(new Fixture("minecraft:minecart", slope, null, null, 0, null, 0, Map.of(), List.of()))));
+        body("Ada", HOME);
+        body("Bob", HOME.offset(0, 0, 3));
+        start();
+        sim.runUntil(s -> job.status().terminal() || !world.hung(slope).isEmpty(), 6000);
+        targets.forEach((cell, state) -> assertTrue(state.contains("tnt") || BlockMatch.matches(state, world.state(cell)), cell + " " + world.state(cell)));
+        run(2000);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(1, world.hung(slope).size());
+        assertBuilt();
+    }
+
+    @Test
+    void railsThatLieWrongAreLaidAgain() {
+        tracks();
+        rails(Box.of(new Cell(0, 2, 0), new Cell(0, 2, 0)), "rail", "north_south");
+        world.set(new Cell(0, 1, 7), STONE);
+        world.set(new Cell(0, 1, 6), STONE);
+        world.set(new Cell(1, 1, 6), STONE);
+        world.set(new Cell(1, 2, 5), "minecraft:powered_rail[shape=east_west,waterlogged=false]");
+        world.set(new Cell(0, 2, 5), "minecraft:rail[shape=east_west,waterlogged=false]");
+        build(4000);
+        assertLaid();
+    }
+
+    @Test
+    void aSlopeUnderARockThatIsNotDrawnFailsTheBuild() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(1, 1, 0)), STONE);
+        rails(Box.of(new Cell(0, 2, 0), new Cell(0, 2, 0)), "powered_rail", "ascending_east");
+        want(1, 2, 0, STONE);
+        world.set(new Cell(1, 3, 0), STONE);
+        world.listen(new TurningRails(world, world::set));
+        body("Ada", HOME);
+        start();
+        run(2000);
+        assertEquals(JobStatus.FAILED, job.status());
+        assertEquals(Map.of("0,2,0", "rail_lies_wrong"), job.snapshot().get("failed"));
+        assertEquals(STONE, world.state(new Cell(1, 3, 0)));
+    }
+
+    @Test
+    void railsThatNobodyCanLayAreNamed() {
+        want(0, 1, 0, STONE);
+        rails(Box.of(new Cell(0, 2, 0), new Cell(0, 2, 0)), "rail", "south_east");
+        world.listen(new TurningRails(world, world::set));
+        build(800);
+        assertEquals(JobStatus.DONE, job.status());
+        assertEquals(List.of("0,2,0"), job.snapshot().get("bent_rails"));
     }
 
     @Test

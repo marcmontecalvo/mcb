@@ -5,7 +5,9 @@ import com.vulpine.mcb.core.build.rules.GivenUp;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.rules.Zones;
 import com.vulpine.mcb.core.build.site.Column;
+import com.vulpine.mcb.core.tend.RailBed;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.BitSet;
@@ -52,6 +54,8 @@ final class PlaceTable {
     /** The panes, and for each of them the rows of the details that may have to go in before it. */
     final int[] panes;
     final int[][] paneDecor;
+    /** By row: a pane that a rail is to lie on, or one of those that hang together with it. */
+    final boolean[] railBed;
 
     /** The rows that hang on a cell or need a neighbour along their axis; {@link #support} is null for the others. */
     final int[] dependents;
@@ -138,7 +142,28 @@ final class PlaceTable {
             if (second[r] >= 0) waiting[second[r]] = append(waiting[second[r]], r);
         }
         dependents = IntStream.range(0, size).filter(r -> support[r] != null).toArray();
+        railBed = railBed(board);
         toolCells = IntStream.range(0, f.size).filter(i -> f.toolKind(i) != null).toArray();
+    }
+
+    private boolean[] railBed(BuildBoard board) {
+        boolean[] out = new boolean[size];
+        ArrayDeque<Integer> todo = new ArrayDeque<>();
+        for (int pane : panes) {
+            if (!RailBed.rail(board.template().cells().get(cell[pane].offset(0, 1, 0)))) continue;
+            out[pane] = true;
+            todo.add(pane);
+        }
+        while (!todo.isEmpty()) {
+            int r = todo.poll();
+            for (int s = 0; s < SIDES; s++) {
+                int next = beside[r * SIDES + s];
+                if (next < 0 || out[next] || !is(next, GLAZING)) continue;
+                out[next] = true;
+                todo.add(next);
+            }
+        }
+        return out;
     }
 
     /** The rows' template indices in the plan's order. */

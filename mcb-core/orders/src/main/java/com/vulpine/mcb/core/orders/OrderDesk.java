@@ -144,6 +144,13 @@ public final class OrderDesk {
         return chests;
     }
 
+    /** Where what is to be put away goes. */
+    private JsonArray base(String bot) {
+        var base = world.base(bot);
+        if (base == null) throw new Refused("I have no base here. Name one: remember_place base");
+        return base;
+    }
+
     /** A new job. One refused leaves the bot at what it was doing. */
     private Order submit(String bot, String intent, JsonObject args, Actor who, String key) {
         String keyed = key == null ? null : same(bot) + " " + key;
@@ -152,6 +159,7 @@ public final class OrderDesk {
         var at = world.position(bot);
         var plan = JobPlans.of(intent, args, who, at == null ? null : JobPlans.cellOf(at), drawings);
         if (Json.yes(args, "chests")) plan.payload().add("supply_chests", shown(bot, who.position() != null ? who.position() : at));
+        if (Json.yes(args, "store")) plan.payload().add("deliver", Json.of("base", base(bot)));
         var order = new Order(ids.get(), bot, intent, args, who, key, plan, clock.getAsDouble());
         if (world.ready(bot) && (order.now() || waiting(bot).isEmpty())) send(order);
         if (order.now()) open(bot).forEach(before -> finish(before, "cancelled", null, "replaced by " + order.id));
