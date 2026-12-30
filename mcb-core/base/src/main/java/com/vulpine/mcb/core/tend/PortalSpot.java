@@ -30,6 +30,8 @@ public record PortalSpot(Cell sill, String axis) {
         "minecraft:snow_block", "minecraft:sand", "minecraft:red_sand", "minecraft:gravel", "minecraft:netherrack", "minecraft:soul_sand",
         "minecraft:soul_soil", "minecraft:basalt", "minecraft:blackstone", "minecraft:crimson_nylium", "minecraft:warped_nylium",
         "minecraft:nether_wart_block", "minecraft:warped_wart_block", "minecraft:end_stone");
+    /** Of that, what comes down when the frame's side is dug out under it. */
+    private static final Set<String> FALLS = Set.of("minecraft:sand", "minecraft:red_sand", "minecraft:gravel");
     /** What grows on it, and goes with one stroke. */
     private static final Set<String> GROWTH = Set.of("minecraft:short_grass", "minecraft:tall_grass", "minecraft:fern", "minecraft:large_fern",
         "minecraft:dead_bush", "minecraft:bush", "minecraft:short_dry_grass", "minecraft:tall_dry_grass", "minecraft:dandelion", "minecraft:poppy",
@@ -84,7 +86,13 @@ public record PortalSpot(Cell sill, String axis) {
         return at(-1, -1, -1);
     }
 
-    /** The build file: the frame with {@code corner} (a block) in its one corner, the portal in it and the room beside it. Every other cell stays as it is. */
+    /** There is rock in its corner already, which the row above can be placed against as well. */
+    public boolean cornered(Function<Cell, String> world) {
+        String state = world.apply(corner());
+        return state != null && GROUND.contains(BlockState.name(state)) && !FALLS.contains(BlockState.name(state));
+    }
+
+    /** The build file: the frame with {@code corner} (a block; null where it stays as it is) in its one corner, the portal in it and the room beside it. Every other cell stays as it is. */
     public Map<String, Object> drawing(String corner) {
         int wide = WIDTH + 2, high = HEIGHT + 2, deep = 3;
         boolean x = axis.equals("x");
@@ -92,7 +100,7 @@ public record PortalSpot(Cell sill, String axis) {
         var kinds = new LinkedHashMap<Cell, Integer>();
         beside().forEach(c -> kinds.put(c, 0));
         border().forEach(c -> kinds.put(c, 2));
-        kinds.put(corner(), corner.equals(OBSIDIAN) ? 2 : 4);
+        if (corner != null) kinds.put(corner(), corner.equals(OBSIDIAN) ? 2 : 4);
         inside().forEach(c -> kinds.put(c, 3));
         byte[] raw = new byte[2 * sx * high * sz];
         int i = 0;
@@ -101,7 +109,7 @@ public record PortalSpot(Cell sill, String axis) {
         }
         var palette = List.of("minecraft:air", "minecraft:structure_void", OBSIDIAN, PortalFrame.PORTAL + "[axis=" + axis + "]");
         return Map.of("schema", 1, "size", List.of(sx, high, sz),
-            "palette", corner.equals(OBSIDIAN) ? palette : Stream.concat(palette.stream(), Stream.of(corner)).toList(),
+            "palette", corner == null || corner.equals(OBSIDIAN) ? palette : Stream.concat(palette.stream(), Stream.of(corner)).toList(),
             "blocks", Base64.getEncoder().encodeToString(raw));
     }
 
@@ -154,7 +162,7 @@ public record PortalSpot(Cell sill, String axis) {
         for (Cell c : taken) {
             String state = world.apply(c);
             if (state == null) return -1;
-            if (GROUND.contains(BlockState.name(state))) digs++;
+            if (GROUND.contains(BlockState.name(state))) digs += c.equals(corner()) && cornered(world) ? 0 : 1;
             else if (!BlockState.isAir(state) && !GROWTH.contains(BlockState.name(state))) return -1;
             for (int[] way : AROUND) {
                 Cell next = c.offset(way[0], way[1], way[2]);

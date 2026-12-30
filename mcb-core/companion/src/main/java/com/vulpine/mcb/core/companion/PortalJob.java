@@ -481,7 +481,8 @@ public final class PortalJob implements Job {
         }
         if (walker.walking()) return;
         if (ended != null) stands.poll();
-        if (stands.isEmpty()) raise(spot.drawing(corner(body, 1)), spot.origin(), Stage.BUILD);
+        boolean rock = spot.cornered(gates.sides().apply(here()).world()::state);
+        if (stands.isEmpty()) raise(spot.drawing(rock ? null : corner(body, 1)), spot.origin(), Stage.BUILD);
         else walker.start(new Goal.StandOn(new TreeSet<>(stands.peek())), rules);
     }
 

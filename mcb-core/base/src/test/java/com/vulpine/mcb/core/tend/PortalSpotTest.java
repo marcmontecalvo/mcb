@@ -78,6 +78,23 @@ class PortalSpotTest {
         assertEquals(4, palette.size());
     }
 
+    /** Rock in the corner does as well as a block of the body's own, and is seldom to be reached again once the frame is round it. */
+    @Test
+    void rockInTheCornerStays() {
+        var spot = new PortalSpot(SILL, "x");
+        assertTrue(spot.cornered(c -> "minecraft:netherrack"));
+        assertFalse(spot.cornered(this::state));
+        assertFalse(spot.cornered(c -> null));
+        assertFalse(spot.cornered(c -> "minecraft:gravel"), "it comes down when the side is dug out");
+        world.put(spot.corner(), "minecraft:netherrack");
+        assertEquals(2, spot.digs(this::state), "it is not dug away");
+        var size = (List<?>) spot.drawing(null).get("size");
+        byte[] raw = Base64.getDecoder().decode((String) spot.drawing(null).get("blocks"));
+        Cell at = spot.corner().offset(-spot.origin().x(), -spot.origin().y(), -spot.origin().z());
+        assertEquals(1, raw[2 * ((at.y() * (int) size.get(2) + at.z()) * (int) size.get(0) + at.x())], "it stays as it is");
+        assertEquals("minecraft:structure_void", ((List<?>) spot.drawing(null).get("palette")).get(1));
+    }
+
     @Test
     void onOpenGroundItFitsAndDigsOnlyItsSill() {
         assertEquals(2, new PortalSpot(SILL, "x").digs(this::state));
