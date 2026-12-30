@@ -200,9 +200,10 @@ class GuardTest {
     @Test
     void aMobJustFoughtStaysAThreatALittleFartherOff() {
         Sighting fought = mob("vindicator", 14.7, "fought"), other = mob("vindicator", 14.7, "other");
-        Sighting gone = mob("vindicator", 17.5, "gone");
-        List<Threat> found = Guard.threats(List.of(fought, other, gone), HERE, POLICY, kit("iron_sword"), false, Set.of("fought", "gone"));
-        assertEquals(List.of("fought"), uuids(found));
+        Sighting run = mob("vindicator", 18.5, "run"), gone = mob("vindicator", 25.5, "gone");  // 18: a spear's run, logged live
+        List<Threat> found = Guard.threats(List.of(fought, other, run, gone), HERE, POLICY, kit("iron_sword"), false,
+                Set.of("fought", "run", "gone"));
+        assertEquals(List.of("fought", "run"), uuids(found));
     }
 
     @Test

@@ -456,7 +456,7 @@ public final class GuardLayer {
 
     /** How far to look: what bears on the body itself, and all that is near its ward. */
     private double sense(Body body, DefensePolicy policy) {
-        double own = Math.max(Math.max(policy.threatRadius(), policy.allyRadius()), Guard.ARCHER_RANGE);
+        double own = Math.max(Math.max(policy.threatRadius(), policy.allyRadius()), Math.max(Guard.ARCHER_RANGE, Guard.FOUGHT_RANGE));
         Pose pose = body.pose();
         return hub.ward(body.id()).map(w -> new Point(w.x(), w.y(), w.z()).dist(new Point(pose.x(), pose.y(), pose.z())) + policy.threatRadius())
             .filter(d -> d > own && d <= Target.SIGHT).orElse(own);

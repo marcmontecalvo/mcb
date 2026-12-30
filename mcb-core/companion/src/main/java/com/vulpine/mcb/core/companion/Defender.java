@@ -6,6 +6,7 @@ import com.vulpine.mcb.core.body.EscapeOrder;
 import com.vulpine.mcb.core.body.FightOrder;
 import com.vulpine.mcb.core.body.FightReport;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Hostiles;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkPurpose;
@@ -52,7 +53,7 @@ public final class Defender {
     public static final int FIGHT_TICKS = 200;
     /** A foe the body found no walk to is fought from range only for this long (30 s). */
     public static final long OUT_OF_REACH_TICKS = 600;
-    /** A foe is remembered as fought for this long after a fight it was part of began (30 s). */
+    /** A foe is remembered as fought for this long after it was last near in a fight (30 s). */
     public static final long FOUGHT_TICKS = 600;
     /** A threat the body could not get away from is not run from again here for this long (30 s). */
     public static final long CORNERED_TICKS = 600;
@@ -378,6 +379,7 @@ public final class Defender {
                     act(now);
                 }
                 case FIGHT -> {
+                    joined(now);
                     if (!pending.status().terminal()) return null;
                     Map<String, Object> out = fought(now);
                     if (out != null) return out;
@@ -549,6 +551,16 @@ public final class Defender {
         for (Guard.Threat t : action.threats()) {
             fought.put(t.uuid(), now + FOUGHT_TICKS);
             if (t.uuid().equals(action.target())) outcome.put("target_type", t.type());
+        }
+    }
+
+    /** Whoever is within the threat radius while the fight goes on is part of it, also one that was not there as it began. */
+    private void joined(long now) {
+        Point at = here();
+        for (Entity e : around.seen()) {
+            boolean hostile = Hostiles.isHostile(e.type()) || e.has(Entity.ANGRY) && Hostiles.WHEN_ANGRY.contains(e.type());
+            if (!hostile || Math.abs(e.y() - at.y()) > Guard.THREAT_DY) continue;
+            if (new Point(e.x(), e.y(), e.z()).dist(at) <= around.policy().threatRadius()) fought.put(e.uuid(), now + FOUGHT_TICKS);
         }
     }
 

@@ -186,6 +186,23 @@ class DefenderTest {
         assertEquals(java.util.Set.of(), defender.foughtFoes(now + Defender.FOUGHT_TICKS + 5));
     }
 
+    /** Live: the second vindicator came up while the first was fought, and the fight was called over with it 15 blocks off. */
+    @Test
+    void oneThatComesUpDuringAFightIsFoughtToo() {
+        defender.start(fight(), now++);
+        seen = List.of(mob("v2", "vindicator", 9.5, 64), mob("far", "vindicator", 14.5, 64), mob("cow", "cow", 3.5, 64),
+                mob("below", "zombie", 3.5, 50));
+        defender.tick(now++);
+        assertEquals(java.util.Set.of("z1", "v2"), defender.foughtFoes(now));
+        now += Defender.FOUGHT_TICKS - 5;
+        defender.tick(now++);
+        assertEquals(java.util.Set.of("v2"), defender.foughtFoes(now + 10), "for as long as it is near, and a while after");
+    }
+
+    private static Entity mob(String uuid, String type, double x, double y) {
+        return new Entity(uuid, M + type, x, y, 0.5, 0.6, 1.95, null, false, false);
+    }
+
     @Test
     void aFightEndedByLowHealthEndsTheStepAtOnce() {
         body.onCall(settle("fight", h -> h.fail("low_health", "", new FightReport(0, false, null, 1, 0, 2, 0, 3, 1, "low_health"))));

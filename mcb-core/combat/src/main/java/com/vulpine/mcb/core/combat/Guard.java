@@ -47,8 +47,11 @@ public final class Guard {
     /** Bow-wielding mobs shoot from 15 blocks: a threat that far, whatever the threat radius. */
     public static final Set<String> ARCHERS = Set.of(M + "skeleton", M + "stray", M + "bogged");
     public static final double ARCHER_RANGE = 16.0;
-    /** A mob that fights hand to hand and was just fought counts this far: a hit and a run away from it is not the end. */
-    public static final double FOUGHT_RANGE = 16.0;
+    /**
+     * A mob that fights hand to hand and was just fought counts this far: a hit and a run away from it is not the end. The
+     * run for a spear's charge, with the mob knocked back the other way, was seen to end 18 blocks from it.
+     */
+    public static final double FOUGHT_RANGE = 22.0;
     /** Mobs with a bow or a crossbow: a body that stands digging in their sight is shot. */
     private static final Set<String> SHOOTERS = Set.of(M + "skeleton", M + "stray", M + "bogged", M + "pillager", M + "illusioner");
     /** The fight op's radius bound. */
