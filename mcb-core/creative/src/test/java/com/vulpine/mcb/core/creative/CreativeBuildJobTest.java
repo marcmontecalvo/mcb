@@ -747,6 +747,47 @@ class CreativeBuildJobTest {
         trough(false);
     }
 
+    private void troughOverWater(boolean runsOn) {
+        Cell source = new Cell(3, 3, 4), one = new Cell(4, 3, 4), two = new Cell(5, 3, 4), pool = new Cell(4, 2, 4);
+        String water = "minecraft:water[level=%d]";
+        for (Cell cell : Box.of(new Cell(2, 1, 3), new Cell(6, 3, 5))) targets.put(cell, STONE);
+        targets.put(source, water.formatted(0));
+        targets.put(one, water.formatted(1));
+        targets.put(two, water.formatted(2));
+        targets.put(pool, water.formatted(0));
+        body("Ada", HOME);
+        start();
+        int[] plugged = {-1, 0, 0};
+        world.listen((cell, before, after) -> {
+            if (cell.equals(source) && after.equals(water.formatted(0))) world.set(one, water.formatted(1));
+            if (cell.equals(two) && Streams.PLUG.equals(after)) plugged[2]++;
+            if (!cell.equals(pool) || !Streams.PLUG.equals(after)) return;
+            plugged[0] = 0;
+            plugged[1]++;
+        });
+        sim.runUntil(s -> {
+            // water takes 5 ticks to see where it can go, and goes only while the floor is there
+            if (plugged[0] >= 0 && Streams.PLUG.equals(world.state(pool)) && ++plugged[0] == 5 && runsOn) world.set(two, water.formatted(2));
+            return job.status().terminal();
+        }, 1_500);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(List.of(1, 0), List.of(plugged[1], plugged[2]), "once under it, and never where it would do nothing");
+        assertEquals(water.formatted(0), world.state(pool));
+        assertEquals(runsOn ? water.formatted(2) : AIR, world.state(two));
+        assertEquals(runsOn ? List.of() : List.of("5,3,4"), job.snapshot().get("dry_streams"));
+    }
+
+    /** Both carpet machines of the giant base (December 30): over other water it does not run on by itself, and a block beside it changes nothing. */
+    @Test
+    void aStreamOverWaterGetsAFloorForAMoment() {
+        troughOverWater(true);
+    }
+
+    @Test
+    void theFloorComesOutAgainWhereItIsOfNoUse() {
+        troughOverWater(false);
+    }
+
     /** The carpet machine of the base: drawn with its pistons out, built with them in, it stood still until one had been out (December 25). */
     @Test
     void aPistonThatIsDrawnOutGetsHoldOfItsBlocks() {

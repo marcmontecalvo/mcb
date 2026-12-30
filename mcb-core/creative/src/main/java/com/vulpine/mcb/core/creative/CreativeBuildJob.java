@@ -582,9 +582,7 @@ public final class CreativeBuildJob implements Job {
             spaces.changed(cell);
             lights.saw(cell, after);
             pulses.saw(cell, after).forEach(this::clearPulse);
-            if (streams.saw(cell, after)) {
-                clearPulse(cell);
-            }
+            streams.saw(cell, after).forEach(this::clearPulse);
             if (latches.part(cell)) {
                 version++; // the other one may have waited for it
                 for (Face face : Face.values()) {
@@ -2595,6 +2593,9 @@ public final class CreativeBuildJob implements Job {
 
     /** Water that stopped short of where it is drawn gets a block in its way, which comes out again; true while that goes on. */
     private boolean streams() {
+        if (streams.waits(ticks)) {
+            return true;
+        }
         List<Cell> spots = new ArrayList<>(streams.end());
         spots.addAll(streams.begin());
         if (spots.isEmpty()) {

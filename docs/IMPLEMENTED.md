@@ -2354,7 +2354,7 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   - the full hopper that holds a machine still was filled after the power, so the machine ran while it was built;
   - where the power had to go in early, all of it went in at once, before what the pistons take along (the survival builder did that, too);
   - a block that a machine had moved was never taken out for the way to another one, which was then given up as `unreachable`;
-  - a stream that somebody dug under stayed dry behind that place (`Streams`);
+  - a stream that somebody dug under stayed dry behind that place (`Streams`). Over other water it needs a block under it for a moment;
   - new grass was put under a sheep as often as it ate it;
   - snow was swept up behind golems that had gone more than 24 blocks from home, for good;
   - water that 26.4 freezes beside blue ice was dug out again and again (`Frost`, in the survival builder, too).
