@@ -159,6 +159,15 @@ public final class RoutePlanner {
         this.waterBucket = waterBucket;
         return this;
     }
+    private double swimTicks = SWIM;
+    /**
+     * The body rides a Riptide trident on open water. A ride is faster than any land, but not every water is long and
+     * straight enough for one, so the surface costs what a sprint does: a river is as good as a road beside it.
+     */
+    public RoutePlanner withTide(boolean rides) {
+        swimTicks = rides ? SPRINT : SWIM;
+        return this;
+    }
     private Set<Node> favored = Set.of();
     private Set<List<Node>> excluded = Set.of();
     /** Previous-route favouring (Settings.backtrackCostFavoringCoefficient 0.5) and failed edges. */
@@ -882,6 +891,48 @@ public final class RoutePlanner {
         }
         return n * (EDIT_STEP + cheapest) + EDIT_CHAIN * (n * d + n * (n - 1) / 2.0);
     }
+    private static final int CHUNK = 16, MOST_CHUNKS = 2048;
+    /** What {@link #beyondEdge()} came to; NaN until it is asked. */
+    private double beyond = Double.NaN;
+    /**
+     * For a goal past the loaded ground: the least that the unloaded rest costs more, as {@link #exitRemainder} prices it,
+     * than the straight line the estimate goes by. Every loaded cell has it before it, so it leaves their order alone; but
+     * without it the cells all over the loaded ground looked cheaper than the edge, and the search went through them all
+     * before it took the edge (6,841 nodes for 144 blocks of open sea). 0 for a goal on loaded ground.
+     */
+    private double beyondEdge() {
+        if (Double.isNaN(beyond)) beyond = ticks && unknownPenalty > 0 ? leastBeyond() : 0;
+        return beyond;
+    }
+    private double leastBeyond() {
+        List<Node> ends = new ArrayList<>();
+        if (goals == null) ends.add(goal);
+        else for (var g : goals.all()) ends.add(new Node(g.x(), g.y(), g.z()));
+        for (var end : ends) if (baseCell(end.x, (int) Math.floor(end.y), end.z) != null) return 0;
+        double rate = baritoneSearch ? COST_HEURISTIC : SPRINT, least = Double.POSITIVE_INFINITY;
+        int y = (int) Math.floor(start.y);
+        var seen = new HashSet<Long>();
+        var open = new ArrayDeque<int[]>();
+        int[] first = {Math.floorDiv(start.x, CHUNK), Math.floorDiv(start.z, CHUNK)};
+        open.add(first);
+        seen.add(key(first[0], 0, first[1]));
+        while (!open.isEmpty()) {
+            int[] chunk = open.poll();
+            int west = chunk[0] * CHUNK, north = chunk[1] * CHUNK;
+            for (var end : ends) {
+                var nearest = new Node(Math.clamp(end.x, west, west + CHUNK - 1), end.y, Math.clamp(end.z, north, north + CHUNK - 1));
+                least = Math.min(least, unknownPenalty * direct(nearest, WALK, false, false, 0) - direct(nearest, rate, false, false, 0));
+            }
+            for (var d : DIRECTIONS) {
+                int x = chunk[0] + d[0], z = chunk[1] + d[1];
+                if (seen.contains(key(x, 0, z)) || baseCell(x * CHUNK + CHUNK / 2, y, z * CHUNK + CHUNK / 2) == null) continue;
+                if (seen.size() >= MOST_CHUNKS) return 0; // where the loaded ground ends is not known
+                seen.add(key(x, 0, z));
+                open.add(new int[]{x, z});
+            }
+        }
+        return Math.max(0, least);
+    }
     /** The unknown remainder from a frontier node, at the unknown penalty (D3). */
     private double exitRemainder(State s) {
         Node node = s.node;
@@ -1061,6 +1112,7 @@ public final class RoutePlanner {
         if (unknownPenalty > 0 && heuristicWeight == 0)
             return ticks ? unknownPenalty * direct(node, WALK, false, false, edited) : unknownPenalty * distance(node);
         double h = ticks ? direct(node, baritoneSearch ? COST_HEURISTIC : SPRINT, false, false, edited) : distance(node);
+        if (beyondEdge() > 0 && cell(node.x, (int) Math.floor(node.y), node.z) != null) h += beyondEdge();
         if (digAware()) h = Math.max(h, field(node, edited));
         if (riseFieldAware()) h = Math.max(h, riseFieldFor(s));
         return atGoal(node, h);
@@ -2057,7 +2109,7 @@ public final class RoutePlanner {
                 if (wet == null) wet = surfaceWater(node);
                 if (wet != null) {
                     if (a == 1 && b == 1 && ((!surfaceNode(node) && !surfaceNode(target)) || swimSwept(node, target)))
-                        out.add(new Move(target, (ticks ? SWIM : 1.8) * multiplier(wet) * SQRT2));
+                        out.add(new Move(target, (ticks ? swimTicks : 1.8) * multiplier(wet) * SQRT2));
                     continue;
                 }
             }
@@ -2193,7 +2245,7 @@ public final class RoutePlanner {
         var wetSource = surfaceWater(source); var wetTarget = surfaceWater(target);
         if (wetSource == null && wetTarget == null) return 0;
         for (var n : List.of(source, target)) if (!supported(n) && !flowingSurface(n)) return 0;
-        return (ticks ? SWIM : 1.8) * multiplier(wetTarget != null ? wetTarget : wetSource);
+        return (ticks ? swimTicks : 1.8) * multiplier(wetTarget != null ? wetTarget : wetSource);
     }
 
     /** Up onto every ledge beside the body that a wind charge at its feet lifts it to. */
