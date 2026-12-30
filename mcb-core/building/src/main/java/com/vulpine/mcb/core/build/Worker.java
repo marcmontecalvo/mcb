@@ -88,6 +88,7 @@ final class Worker implements Route {
     private long walkTick;
     private Pose startPose;
     private final WayWatch way = new WayWatch();
+    private final WayLegs legs = new WayLegs();
     /** The stand of the walk in flight could be stood on when the walk began. */
     private boolean standWasFree;
     private Map<String, Integer> setOutWith = Map.of();
@@ -1153,11 +1154,29 @@ final class Worker implements Route {
         op = StallWatch.WALK;
         begin(tick, "walk " + w.spot().stand().text() + " for " + w.covers().size());
         stats.state = "walking";
-        WalkRules rules = crew.walkRules(tick);
-        if (Pillars.climbed(crew, id, w.spot().stand()) != null) rules = Pillars.rules(crew, body.inventory(), rules);
-        action = body.goTo(Goal.standOn(w.spot().stand()), rules.withPurpose(WalkPurpose.BUILD));
-        if (action.status().terminal()) settle(tick);
+        legs.none();
+        setOut(w.spot().stand(), tick);
         return WorkerStats.Use.WALK;
+    }
+
+    /** Sends the body to the stand of its walk, or to the end of the next leg of the way there. */
+    private void setOut(Cell to, long tick) {
+        WalkRules rules = crew.walkRules(tick);
+        if (Pillars.climbed(crew, id, walk.spot().stand()) != null) rules = Pillars.rules(crew, body.inventory(), rules);
+        action = body.goTo(Goal.standOn(to), rules.withPurpose(WalkPurpose.BUILD));
+        if (action.status().terminal()) settle(tick);
+    }
+
+    /** Whether the walk goes on: another leg of it, or the crew's way after the body's own search was out of nodes. */
+    private boolean nextLeg(Action a, boolean ok, long tick) {
+        if (abandoned) return false;
+        if (ok) stall.progress(tick, body.pose());
+        else if (!a.reason().equals("unreachable") || !a.detail().contains("last_plan=incomplete")
+            || Pillars.climbed(crew, id, walk.spot().stand()) != null || !legs.lead(crew.reach(), body.pose().cell(), walk.spot().stand())) return false;
+        Cell to = legs.next();
+        if (to == null) return false;
+        setOut(to, tick);
+        return true;
     }
 
     private WorkerStats.Use load(Scout.Load l, long tick) {
@@ -1309,6 +1328,7 @@ final class Worker implements Route {
         boolean calledOff = abandoned && !ok;
         Cell target;
         if (op.equals(StallWatch.WALK)) {
+            if (nextLeg(a, ok, tick)) return;
             target = walk.spot().stand();
             if (ok) {
                 arrived = body.pose();

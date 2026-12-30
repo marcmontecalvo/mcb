@@ -28,6 +28,8 @@ final class PlanRequests {
     private static final int MAX_STACK = 3, BREAK_BUDGET = 64, PLACE_BUDGET = 64;
     /** Walking sprints only while food allows it (vanilla stops sprinting at 6 or less). */
     private static final int SPRINT_FOOD_ABOVE = 6;
+    /** The most places looked at for a plain way before the search that may dig and build is begun. */
+    static final int NODES_AT_FIRST = 300;
     private static final String COBBLESTONE = "minecraft:cobblestone";
 
     private PlanRequests() { }
@@ -121,6 +123,23 @@ final class PlanRequests {
             planner.withGoals(ends);
         }
         return new Built(planner, new Terms(nodeLimit(edits), edits, supply, () -> touchedOthers[0]));
+    }
+
+    /**
+     * The search for a walk. Most walks are a few steps over open floor, and one that may dig and build first prices what
+     * that would cost all round the goal (up to 150,000 cells, half of a server's tick with ten builders on a tower), so a
+     * plain way is looked for first: found by the deadline within {@link #NODES_AT_FIRST} places, and nearly straight, so that no edit
+     * could shorten it, it is the answer, and the search comes back finished. Otherwise nothing is decided by it.
+     */
+    static Built search(PlanInput in, long deadlineNanos) {
+        Abilities a = in.abilities();
+        int supply = placeSupply(in);
+        if (!a.mayBreak() && supply == 0) return build(in);
+        Built plain = build(new PlanInput(in.reader(), in.start(), in.target(), in.rules(), a.onFoot(), in.body(), in.excluded(),
+            in.favored(), in.stanceCosts(), in.kept(), in.ends(), in.edgeCosts()));
+        // the terms stay what the body could do: that is what the walk was asked under
+        return plain.planner().plainWay(NODES_AT_FIRST, deadlineNanos, a.breakCosts())
+            ? new Built(plain.planner(), new Terms(nodeLimit(true), true, supply, () -> false)) : build(in);
     }
 
     /** What the walk's own steps may dig, as the planner decides it: the reach unit asks it for stands to dig out. */

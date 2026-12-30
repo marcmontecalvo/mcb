@@ -34,4 +34,20 @@ class ThinTopTest {
     void aBodyBesideARodInItsCellHopsOntoIt() {
         assertEquals("reached", plan(lane(2, 3), new RoutePlanner.Node(2, 1, 0), new RoutePlanner.Node(0, 1, 0)));
     }
+
+    /** All four corners of a body on a pane hang over nothing; it was held to be nowhere, and no step off it was allowed. */
+    @Test
+    void aBodyOffTheMiddleOfAPaneMayStepBackAndAway() {
+        var world = new TestWorld(0, 5, 0, 12, 0, 2).fill("minecraft:stone", 0, 5, 0, 0, 0, 2).fill("minecraft:stone", 3, 3, 1, 5, 1, 1);
+        for (int y = 1; y <= 5; y++) world.pane(2, y, 1);
+        var geometry = new RouteGeometry(world);
+        var pose = new RouteMotor.Pose(2.18, 6, 1.4, 0, 0, 0, true, 20, false);
+        assertEquals(true, geometry.safe(turned(pose, 2.5, 1.5), new RouteMotor.Point(2, 6, 1), 6, .33, false, 3), "back to the middle");
+        assertEquals(true, geometry.safe(turned(pose, 3.5, 1.5), new RouteMotor.Point(3, 6, 1), 6, .3, false, 3), "on to the ledge");
+        assertEquals(false, geometry.safe(turned(pose, 1.5, 1.5), new RouteMotor.Point(1, 6, 1), 6, .6, false, 3), "not off the other side");
+    }
+
+    private static RouteMotor.Pose turned(RouteMotor.Pose p, double x, double z) {
+        return new RouteMotor.Pose(p.x(), p.y(), p.z(), 0, 0, Math.toDegrees(Math.atan2(-(x - p.x()), z - p.z())), true, 20, false);
+    }
 }

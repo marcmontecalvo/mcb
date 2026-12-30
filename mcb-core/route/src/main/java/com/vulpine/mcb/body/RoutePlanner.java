@@ -807,6 +807,18 @@ public final class RoutePlanner {
         return result("reached", state, here == null ? cost : cost + here.end(), false);
     }
 
+    /**
+     * A quick look, over by the deadline, for a way that needs no edit, within {@code nodes} places, for the body that could also dig and build:
+     * the finished search when it got there for no more than the straight way costs and the cheapest edit, so that no way
+     * with an edit in it is cheaper. Otherwise false, and nothing is known.
+     */
+    public boolean plainWay(int nodes, long deadlineNanos, Map<String, Double> breakCosts) {
+        floodVerdict = Flood.OPEN;  // whether the goal can be reached at all is for the full search to say
+        var found = advance(nodes, deadlineNanos);
+        double edit = EDIT_STEP + breakCosts.values().stream().mapToDouble(Double::doubleValue).reduce(PLACE, Math::min);
+        return found.status().equals("reached") && found.cost() <= direct(start, COST_HEURISTIC, false, false, 0) + edit;
+    }
+
     /** The least a partial route must bring, in ticks of the estimate, to be worth walking (Baritone's MIN_DIST_PATH). */
     public static final double PARTIAL_GAIN = MIN_DIST_PATH * COST_HEURISTIC;
 

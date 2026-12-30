@@ -706,6 +706,15 @@ public final class RouteGeometry implements RouteMotor.Geometry {
                 supported++;
                 topSupport = Math.max(topSupport, h);
             }
+            if (supported == 0) {
+                // On a post thinner than the body (a window pane, a rod) all four corners hang over nothing and it still
+                // stands: no way off it was safe, and a bot stood on a pane for good (live run 20261230T144216356966Z).
+                double low = originY - maxDrop, middle = highest(x, z, low, Math.max(target.y(), originY + .6));
+                if (middle > low) {
+                    supported = 1;
+                    topSupport = middle;
+                }
+            }
             if (sample == 0) required = cut ? Math.min(2, Math.max(1, supported)) : Math.max(1, supported);
             if (supported == 0 || supported < required) return false;
             // a jump lifts the feet over what stands between the corners too: a railing of bars is thinner than the body

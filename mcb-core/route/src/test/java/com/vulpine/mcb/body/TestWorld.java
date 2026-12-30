@@ -75,6 +75,12 @@ final class TestWorld implements RouteGeometry.Reader {
                 "collision_boxes", List.of(List.of(0.375, 0.375, 0.0, 0.625, 0.625, 1.0))), x, x, y, y, z, z);
     }
 
+    /** The post of a glass pane with no neighbours: an eighth of a block thick. */
+    TestWorld pane(int x, int y, int z) {
+        return put(Map.of("block", "minecraft:black_stained_glass_pane", "fluid", "minecraft:empty",
+                "collision_boxes", List.of(List.of(0.4375, 0.0, 0.4375, 0.5625, 1.0, 0.5625))), x, x, y, y, z, z);
+    }
+
     private TestWorld put(Map<String, Object> facts, int x0, int x1, int y0, int y1, int z0, int z1) {
         for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++)
             cells.put(List.of(x, y, z), facts);
