@@ -74,6 +74,18 @@ class JobPlansTest {
     }
 
     @Test
+    void aWalkToTheNetherSaysWhichPortalItTakes() {
+        var walk = plan("goto", "{'dimension':'nether'}");
+        assertEquals(json("{'dimension':'minecraft:the_nether'}"), walk.payload().get("target"));
+        assertEquals(json("{'stage':'walking','detail':'to the nether, through the portal at 5 64 0 to the nether'}"),
+                told(walk, "{'detail':'to the nether, through the portal at 5 64 0 to the nether'}"));
+        assertEquals("the nether", Json.text(done(walk, "{}"), "arrived"));
+        assertEquals("I could not get to the nether: I know no nether portal and see none near 0 64 0", fails(walk, "{'reason':'no_portal'}"));
+        var there = plan("goto", "{'dimension':'nether','x':1,'y':70,'z':2}");
+        assertEquals("1 70 2 in the nether", Json.text(done(there, "{}"), "arrived"));
+    }
+
+    @Test
     void whoeverAsksToBeWalkedToIsLookedForWhereTheyAsked() {
         assertEquals(cell(20, 70, 3), plan("goto", "{'player':'STEVE'}", STEVE, FEET).payload().get("hint"));
         assertEquals(cell(20, 70, 3), plan("guard", "{'player':'Steve'}", STEVE, FEET).payload().get("hint"));

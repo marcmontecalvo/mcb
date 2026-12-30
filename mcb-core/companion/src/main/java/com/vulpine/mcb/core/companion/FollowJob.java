@@ -205,8 +205,8 @@ public final class FollowJob implements Job {
     private boolean abroad(Follower f, long tick) {
         boolean failed = !f.journey.reason().isEmpty();
         if (failed && tick >= f.retryAt && target.elsewhere() == null) f.journey.reset();
-        boolean post = kind.equals(GUARD) && players.find(target.name()).isEmpty();
-        if (!f.journey.tick(tick, target.whereabouts(), post ? target.cell() : null, post ? null : target.cell())) return false;
+        String there = target.whereabouts();
+        if (!f.journey.tick(tick, there, target.in(there), target.in(f.journey.here(context.dimension())))) return false;
         f.gap = null;
         f.reason = f.journey.reason();
         f.rests = !f.reason.isEmpty();

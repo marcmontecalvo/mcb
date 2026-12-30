@@ -186,7 +186,7 @@ public final class GotoJob implements Job {
     private boolean abroad(Traveller t, long tick) {
         if (t.status.equals("failed")) return false;
         String there = target != null ? target.whereabouts() : dimension;
-        boolean abroad = t.journey.tick(tick, there, target == null ? place : null, target == null ? null : target.cell());
+        boolean abroad = t.journey.tick(tick, there, target == null ? place : target.in(there), target == null ? null : target.in(t.journey.here(context.dimension())));
         if (abroad) {
             t.status = "walking";
             t.reachedAt = -1;

@@ -41,7 +41,7 @@ final class Target {
     /** Nobody has seen them there: a body came into their dimension and this is where it did. */
     private boolean guessed;
 
-    /** {@code hint} is where in {@code dimension} the player says they are; null when nobody said. {@code worlds}: a dimension's blocks. */
+    /** {@code hint} is where the player says they are; null when nobody said (in {@code dimension} while they are offline). {@code worlds}: a dimension's blocks. */
     Target(String name, Cell hint, Players players, String dimension, Function<String, WorldView> worlds) {
         this.players = players;
         this.worlds = worlds;
@@ -53,6 +53,13 @@ final class Target {
         x = hint.x() + 0.5;
         y = hint.y();
         z = hint.z() + 0.5;
+        // Who asks from another dimension says where they are in that one.
+        if (players != null) players.find(name).ifPresent(there -> this.dimension = there.dimension());
+    }
+
+    /** Where they are, or were seen last, if that is in this dimension; else null. */
+    Cell in(String dimension) {
+        return this.dimension.equals(dimension) ? cell : null;
     }
 
     /** A place to stay at: known, always in sight and never elsewhere. */

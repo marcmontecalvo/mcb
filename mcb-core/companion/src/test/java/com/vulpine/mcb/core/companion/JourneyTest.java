@@ -192,6 +192,17 @@ class JourneyTest {
     }
 
     @Test
+    void whoCallsFromTheNetherIsGoneToWhereTheyStoodThere() {
+        Rig.portal(rig.world, 20);
+        Rig.portal(rig.nether, 2);
+        rig.steve(30.5, 64, true, Rig.NETHER);
+        rig.start("goto", Map.of("target", Map.of("player", "steve"), "radius", 2, "hint", List.of(30, 64, 0))).tick();
+        assertTrue(into(NEAR_SILL), () -> String.valueOf(goal()));
+        through(Rig.NETHER, 2.5);
+        assertEquals(new Cell(30, 64, 0), ((Goal.Near) goal()).centre());
+    }
+
+    @Test
     void somebodyOutOfSightOnTheOtherSideIsNotFound() {
         Rig.portal(rig.world, 20);
         Rig.portal(rig.nether, 2);
