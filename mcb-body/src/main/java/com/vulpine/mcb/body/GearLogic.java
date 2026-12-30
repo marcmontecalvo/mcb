@@ -97,6 +97,38 @@ final class GearLogic {
 
     /** As above, weighing each piece's enchantments against `threat`. */
     static List<Move> plan(List<Piece> carried, Map<Slot, Piece> worn, Set<Slot> otherHeld, Threat threat) {
+        return plan(carried, worn, otherHeld, threat, false);
+    }
+
+    /**
+     * As above; {@code piglins}: among them, so one piece worn is gold when any is carried (they leave a player in gold
+     * be). It is the one that costs the least armor.
+     */
+    static List<Move> plan(List<Piece> carried, Map<Slot, Piece> worn, Set<Slot> otherHeld, Threat threat, boolean piglins) {
+        var moves = best(carried, worn, otherHeld, threat);
+        if (!piglins) return moves;
+        var on = new java.util.EnumMap<Slot, Piece>(Slot.class);
+        on.putAll(worn);
+        for (var m : moves) for (var p : carried) if (p.index() == m.from()) on.put(m.to(), p);
+        if (on.values().stream().anyMatch(GearLogic::gold)) return moves;
+        Piece pick = null;
+        double least = 0;
+        for (var p : java.util.stream.Stream.concat(worn.values().stream(), carried.stream()).filter(GearLogic::gold).toList()) {
+            if (otherHeld.contains(p.slot())) continue;
+            var instead = on.get(p.slot());
+            double cost = instead == null ? -p.armor() : instead.armor() + instead.toughness() + epf(instead, threat) - p.armor() - epf(p, threat);
+            if (pick == null || cost < least) { pick = p; least = cost; }
+        }
+        if (pick == null) return moves;
+        var gold = pick;
+        var out = new ArrayList<>(moves.stream().filter(m -> m.to() != gold.slot()).toList());
+        if (worn.get(gold.slot()) != gold) out.add(new Move(gold.index(), gold.slot()));
+        return out;
+    }
+
+    private static boolean gold(Piece p) { return p.slot() != Slot.OFFHAND && p.item().startsWith("minecraft:golden_"); }
+
+    private static List<Move> best(List<Piece> carried, Map<Slot, Piece> worn, Set<Slot> otherHeld, Threat threat) {
         var moves = new ArrayList<Move>();
         for (var slot : Slot.values()) {
             if (otherHeld.contains(slot)) continue;

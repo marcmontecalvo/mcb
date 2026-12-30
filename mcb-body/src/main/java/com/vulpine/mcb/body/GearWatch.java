@@ -15,6 +15,9 @@ final class GearWatch {
 
     private static final List<String> ARMOR = List.of("_helmet", "_chestplate", "_leggings", "_boots");
 
+    /** The slot of the row that says which dimension the body is in: it dresses for the Nether, and again when it is out. */
+    static final String DIMENSION = "dimension";
+
     private String dressedFor;
 
     static boolean gear(String item) {
@@ -22,7 +25,7 @@ final class GearWatch {
     }
 
     private static String signature(List<Row> carried, List<Row> worn) {
-        return Stream.concat(carried.stream(), worn.stream()).filter(r -> gear(r.item()))
+        return Stream.concat(carried.stream(), worn.stream()).filter(r -> gear(r.item()) || r.slot().equals(DIMENSION))
                 .map(r -> r.slot() + "=" + r.item()).sorted().reduce("", (a, b) -> a + b + ";");
     }
 

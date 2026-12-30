@@ -22,7 +22,7 @@ public final class Profiles {
 
     /** One way of fighting a profile may name; {@link Tactics} turns the first one the kit allows into a tactic. */
     public enum Step {
-        MELEE, SNIPE, THROW, CHARGE, HIT_AND_BACK, SHIELDED, HUNT, SMASH
+        MELEE, SNIPE, THROW, CHARGE, HIT_AND_BACK, SHIELDED, HUNT, SMASH, DEFLECT
     }
 
     /**
@@ -39,6 +39,9 @@ public final class Profiles {
             this(List.of(steps), false, false);
         }
     }
+
+    /** Hangs in the open sky and shoots from there: how far above the body it is says nothing of whether it is a threat. */
+    static final String GHAST = M + "ghast";
 
     /** Anything without a profile: an animal. */
     public static final Profile HUNT = new Profile(Step.HUNT);
@@ -125,7 +128,8 @@ public final class Profiles {
     private static final Map<String, Double> MOB_HEALTH = pairs("""
             zombie 20 husk 20 drowned 20 zombie_villager 20 frostbite 24 spider 16 cave_spider 12
             silverfish 8 endermite 8 slime 16 magma_cube 16 witch 26 vindicator 24 hoglin 40 zoglin 40 piglin_brute 50 wither_skeleton 20 breeze 30 vex 14
-            evoker 24 skeleton 20 stray 20 bogged 16 pillager 24 enderman 40 creeper 20 illusioner 32 ravager 100 player 20""");
+            evoker 24 skeleton 20 stray 20 bogged 16 pillager 24 enderman 40 creeper 20 illusioner 32 ravager 100 player 20
+            piglin 16 zombified_piglin 20 blaze 20 ghast 10""");
 
     private Profiles() {
     }
@@ -145,7 +149,7 @@ public final class Profiles {
         Map<String, Profile> out = new HashMap<>();
         // A bow alone beats running from a mob best met in melee: shoot it as it comes. "player" is a commanded
         // attack's target (the owner's order): a 20-health melee target, never an animal to hunt.
-        put(out, new Profile(Step.MELEE, Step.SNIPE), "silverfish endermite slime magma_cube witch");
+        put(out, new Profile(Step.MELEE, Step.SNIPE), "silverfish endermite slime magma_cube witch piglin zombified_piglin");
         // a mace smash from a ledge: first against the brutes and the zombie groups (they walk to the foot of any drop and
         // a smash one-shots them), after plain melee for the rest (they are small, quick, or armored enough to be a trade)
         put(out, new Profile(Step.SMASH, Step.MELEE, Step.SNIPE), "zombie husk drowned zombie_villager frostbite vindicator");
@@ -155,14 +159,16 @@ public final class Profiles {
         // it flees a player inside 8 blocks: melee landed 0-1 hits in 10 trials while its vexes wore the bot down
         // (20261124T014222Z), so the bow first (a Loyalty trident's throw stands in for the bow wherever there is none)
         put(out, new Profile(List.of(Step.SNIPE, Step.THROW, Step.MELEE), false, true), "evoker");
-        put(out, new Profile(Step.SNIPE, Step.THROW, Step.MELEE), "skeleton stray bogged pillager illusioner");
+        put(out, new Profile(Step.SNIPE, Step.THROW, Step.MELEE), "skeleton stray bogged pillager illusioner blaze");
         // the owner's order: the bow, the spear's charge past its fuse or the trident's throw, then close in
         put(out, new Profile(Step.SNIPE, Step.CHARGE, Step.THROW, Step.HIT_AND_BACK), "creeper");
         // a ravager (100 health, a 12-point bite) is met only behind a shield (a blocked bite can stun it); else it
         // is shot as it comes, never met. That holds after a smash too: with no shield only one that kills from the air
         // opens (live, December 29: a plain mace and a sword lost 4 of 40 such fights, the sword alone none of 30)
         put(out, new Profile(Step.SMASH, Step.SHIELDED, Step.SNIPE, Step.THROW), "ravager");
-        put(out, new Profile(Step.SNIPE, Step.THROW), "phantom blaze ghast");
+        put(out, new Profile(Step.SNIPE, Step.THROW), "phantom");
+        // its own fireball hit back kills it, so nothing is needed but to stand where it shoots
+        put(out, new Profile(Step.SNIPE, Step.THROW, Step.DEFLECT), GHAST.substring(M.length()));
         put(out, new Profile(List.of(Step.MELEE), true, false), "enderman");
         put(out, new Profile(), "warden guardian elder_guardian ender_dragon wither");
         return Collections.unmodifiableMap(out);

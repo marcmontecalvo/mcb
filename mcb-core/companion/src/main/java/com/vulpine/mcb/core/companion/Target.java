@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.world.WorldView;
 import java.util.Collection;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * The player a job walks to and what its bodies know of them: somebody is seen within {@link #SIGHT} blocks of one of
@@ -27,7 +28,7 @@ final class Target {
     private static final int MAX_FALL = 384;
 
     private final Players players;
-    private final WorldView world;
+    private final Function<String, WorldView> worlds;
     private final String asked;
     private String name;
     private Cell cell;
@@ -35,13 +36,16 @@ final class Target {
     private boolean seen, online;
     private String elsewhere;
     private long seenTick, supportedTick = Long.MIN_VALUE / 2;
-    /** The dimension {@code world} is: that of the first body the job had. */
-    private String worldDimension;
+    /** The dimension {@link #cell} is in. */
+    private String dimension;
+    /** Nobody has seen them there: a body came into their dimension and this is where it did. */
+    private boolean guessed;
 
-    /** {@code hint} is where the player says they are; null when nobody said. */
-    Target(String name, Cell hint, Players players, WorldView world) {
+    /** {@code hint} is where the player says they are; null when nobody said (in {@code dimension} while they are offline). {@code worlds}: a dimension's blocks. */
+    Target(String name, Cell hint, Players players, String dimension, Function<String, WorldView> worlds) {
         this.players = players;
-        this.world = world;
+        this.worlds = worlds;
+        this.dimension = dimension;
         this.asked = name;
         this.name = name;
         if (hint == null) return;
@@ -49,19 +53,26 @@ final class Target {
         x = hint.x() + 0.5;
         y = hint.y();
         z = hint.z() + 0.5;
+        // Who asks from another dimension says where they are in that one.
+        if (players != null) players.find(name).ifPresent(there -> this.dimension = there.dimension());
+    }
+
+    /** Where they are, or were seen last, if that is in this dimension; else null. */
+    Cell in(String dimension) {
+        return this.dimension.equals(dimension) ? cell : null;
     }
 
     /** A place to stay at: known, always in sight and never elsewhere. */
-    static Target post(Cell cell, String name) {
-        Target post = new Target(name, cell, null, null);
+    static Target post(Cell cell, String dimension, String name) {
+        Target post = new Target(name, cell, null, dimension, null);
         post.seen = true;
         post.online = true;
         return post;
     }
 
-    static Target read(Map<String, Object> payload, String name, Players players, WorldView world) {
+    static Target read(Map<String, Object> payload, String name, Players players, String dimension, Gates gates) {
         Object hint = payload.get("hint");
-        return new Target(name, hint == null ? null : JobPayload.cell(hint, "hint"), players, world);
+        return new Target(name, hint == null ? null : JobPayload.cell(hint, "hint"), players, dimension, id -> gates.sides().apply(id).world());
     }
 
     /** Looks for the player with the eyes of these bodies. */
@@ -70,43 +81,56 @@ final class Target {
         Optional<Player> found = players.find(asked);
         online = found.isPresent();
         seen = false;
-        boolean shared = false;
+        Player there = null;
         for (Body body : bodies) {
             Player self = players.body(body.id()).orElse(null);
             if (self == null) continue;
-            if (worldDimension == null) worldDimension = self.dimension();
             if (!online || !found.get().dimension().equals(self.dimension())) continue;
-            shared = true;
+            if (there == null) there = self;
             seen |= found.get().distanceTo(self.x(), self.y(), self.z()) <= SIGHT;
         }
-        elsewhere = online && !shared ? found.get().dimension() : null;
+        elsewhere = online && there == null ? found.get().dimension() : null;
         if (seen) see(found.get(), tick);
+        else if (there != null && cell != null && !there.dimension().equals(dimension)) guess(there);
+    }
+
+    /** They are somewhere in this dimension, where a body has just come in. */
+    private void guess(Player there) {
+        dimension = there.dimension();
+        cell = there.cell();
+        x = there.x();
+        y = there.y();
+        z = there.z();
+        guessed = true;
     }
 
     private void see(Player player, long tick) {
+        guessed = false;
         name = player.name();
         x = player.x();
         y = player.y();
         z = player.z();
         seenTick = tick;
-        boolean known = player.dimension().equals(worldDimension);
-        if (supported(player, known)) {
+        if (!player.dimension().equals(dimension)) cell = null;
+        dimension = player.dimension();
+        if (supported(player)) {
             supportedTick = tick;
             cell = player.cell();
         } else if (cell == null || tick - supportedTick >= JUMP_TICKS) {
-            cell = known ? ground(player.cell()) : player.cell();
+            cell = ground(player.cell());
         }
     }
 
     /** Standing, swimming or climbing: the place is one to go to. In the air it is only passed through. */
-    private boolean supported(Player player, boolean known) {
+    private boolean supported(Player player) {
         if (player.onGround()) return true;
-        String state = known ? world.state(player.cell()) : null;
+        String state = worlds.apply(dimension).state(player.cell());
         return state != null && !BlockState.isAir(state);
     }
 
     /** The first cell down from here with something under it; the cell itself when there is nothing. */
     private Cell ground(Cell from) {
+        WorldView world = worlds.apply(dimension);
         for (int down = 1; down <= MAX_FALL; down++) {
             String state = world.state(from.offset(0, -down, 0));
             if (state == null) return from;
@@ -123,6 +147,17 @@ final class Target {
 
     /** Where to go. */
     Cell cell() { return cell; }
+
+    /** The dimension that is in. */
+    String dimension() { return dimension; }
+
+    /** The dimension to go to: the one they are in while online, else where they were last seen. */
+    String whereabouts() {
+        return online && players != null ? players.find(asked).map(Player::dimension).orElse(dimension) : dimension;
+    }
+
+    /** They were never seen where {@link #cell} is: it is only where a body came into their dimension. */
+    boolean guessed() { return guessed; }
 
     boolean seen() { return seen; }
 

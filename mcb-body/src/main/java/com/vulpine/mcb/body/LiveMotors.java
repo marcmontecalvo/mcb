@@ -1,5 +1,6 @@
 package com.vulpine.mcb.body;
 
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.nav.FlightOrder;
 import com.vulpine.mcb.core.nav.LeapOrder;
 import com.vulpine.mcb.core.nav.MotorPort;
@@ -25,15 +26,15 @@ import java.util.function.Supplier;
 final class LiveMotors implements MotorPort {
     private final BodyRuntime runtime;
     private final NavTerrain terrain;
-    /** The walk's keep-shut cells, read at each order (the policy may change between walks). */
-    private final Supplier<Set<Cell>> keepShut;
+    /** The running walk's rules, read at each order (they change between walks). */
+    private final Supplier<WalkRules> walking;
     private final LiveDoors iron;
     private MotorStatus.Kind kind = MotorStatus.Kind.NONE;
 
-    LiveMotors(BodyRuntime runtime, NavTerrain terrain, Supplier<Set<Cell>> keepShut) {
+    LiveMotors(BodyRuntime runtime, NavTerrain terrain, Supplier<WalkRules> walking) {
         this.runtime = runtime;
         this.terrain = terrain;
-        this.keepShut = keepShut;
+        this.walking = walking;
         this.iron = new LiveDoors(terrain);
     }
 
@@ -41,9 +42,9 @@ final class LiveMotors implements MotorPort {
     public String startRoute(RouteOrder order) {
         try {
             var motor = MotorOrders.route(order);
-            var shut = keepShut.get();
-            iron.begin(order.points().stream().map(s -> new Cell(s.x(), (int) Math.floor(s.y()), s.z())).toList(), shut);
-            runtime.walkRoute(motor, () -> NavFacts.reader(terrain, shut), positions(shut), iron);
+            var rules = walking.get();
+            iron.begin(order.points().stream().map(s -> new Cell(s.x(), (int) Math.floor(s.y()), s.z())).toList(), rules.keepShut());
+            runtime.walkRoute(motor, () -> NavFacts.reader(terrain, rules), positions(rules.keepShut()), iron);
         } catch (IllegalArgumentException refused) {
             return refused.getMessage();
         }
@@ -55,8 +56,8 @@ final class LiveMotors implements MotorPort {
     public String startStep(StepOrder order) {
         try {
             var motor = new StepMotor(MotorOrders.step(order));
-            var shut = keepShut.get();
-            runtime.walkStep(motor, () -> NavFacts.reader(terrain, shut), positions(shut));
+            var rules = walking.get();
+            runtime.walkStep(motor, () -> NavFacts.reader(terrain, rules), positions(rules.keepShut()));
         } catch (IllegalArgumentException refused) {
             return refused.getMessage();
         }
@@ -68,8 +69,8 @@ final class LiveMotors implements MotorPort {
     public String startLeap(LeapOrder order) {
         try {
             var motor = MotorOrders.leap(order);
-            var shut = keepShut.get();
-            runtime.walkLeap(motor, () -> NavFacts.reader(terrain, shut), positions(shut));
+            var rules = walking.get();
+            runtime.walkLeap(motor, () -> NavFacts.reader(terrain, rules), positions(rules.keepShut()));
         } catch (IllegalArgumentException refused) {
             return refused.getMessage();
         }
@@ -79,8 +80,8 @@ final class LiveMotors implements MotorPort {
 
     @Override
     public String startFlight(FlightOrder order) {
-        var shut = keepShut.get();
-        runtime.walkFlight(MotorOrders.flight(order), () -> NavFacts.reader(terrain, shut), positions(shut));
+        var rules = walking.get();
+        runtime.walkFlight(MotorOrders.flight(order), () -> NavFacts.reader(terrain, rules), positions(rules.keepShut()));
         kind = MotorStatus.Kind.FLIGHT;
         return "";
     }
@@ -89,8 +90,8 @@ final class LiveMotors implements MotorPort {
     public String startTide(TideOrder order) {
         try {
             var motor = MotorOrders.tide(order);
-            var shut = keepShut.get();
-            runtime.walkTide(motor, () -> NavFacts.reader(terrain, shut), positions(shut));
+            var rules = walking.get();
+            runtime.walkTide(motor, () -> NavFacts.reader(terrain, rules), positions(rules.keepShut()));
         } catch (IllegalArgumentException refused) {
             return refused.getMessage();
         }

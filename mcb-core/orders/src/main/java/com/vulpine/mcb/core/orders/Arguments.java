@@ -29,6 +29,7 @@ final class Arguments {
     /** Words a player says for a group of items. "wood" is any log, whichever is closest. */
     private static final Map<String, String> GROUPS = Map.of("wood", "#minecraft:logs", "log", "#minecraft:logs",
             "logs", "#minecraft:logs", "plank", "#minecraft:planks", "planks", "#minecraft:planks");
+    private static final Map<String, String> DIMENSIONS = Map.of("overworld", "minecraft:overworld", "nether", "minecraft:the_nether");
     private static final Pattern PLAYER = Pattern.compile("[A-Za-z0-9_]{1,16}");
     private static final Pattern FOE = Pattern.compile("[A-Za-z0-9_:-]{1,64}");
     private static final Pattern ITEM = Pattern.compile("(?:minecraft:)?([a-z0-9_]{1,64})");
@@ -65,7 +66,7 @@ final class Arguments {
             case "job_status" -> put("job_id", text("job_id", JOB_ID, "a job id"));
             case "defense" -> defense();
             case "log_level" -> level("level");
-            case "goto" -> { target(); put("radius", whole("radius", 1, 8, 2)); }
+            case "goto" -> { target(); dimension(); put("radius", whole("radius", 1, 8, 2)); }
             case "guard" -> { target(); put("distance", whole("distance", 2, 8, 3)); }
             case "follow" -> { put("player", player("player")); put("distance", whole("distance", 2, 8, 3)); }
             case "gather" -> { put("item", item()); put("count", whole("count", 1, MAX_COUNT, 0)); flag("store"); }
@@ -162,11 +163,24 @@ final class Arguments {
         put("text", text);
     }
 
-    /** Exactly one of a position, a named place and a player. */
+    /** Which dimension the position is in, or the whole goal. */
+    private void dimension() {
+        if (!has("dimension")) return;
+        String id = DIMENSIONS.get(said("dimension").replaceFirst("^minecraft:", "").replaceFirst("^the[ _]", ""));
+        if (id == null) throw new Refused("dimension must be one of overworld, nether");
+        out.getAsJsonObject("target").addProperty("dimension", id);
+    }
+
+    /** Exactly one of a position, a named place and a player; a walk may name only a dimension ({@link #dimension}). */
     private void target() {
         var at = cell();
+        if (intent.equals("goto") && has("dimension")) {
+            if (has("place") || has("player")) throw new Refused("dimension goes with x/y/z or alone");
+            put("target", at == null ? new JsonObject() : Json.of("pos", at));
+            return;
+        }
         int forms = (at != null ? 1 : 0) + (has("place") ? 1 : 0) + (has("player") ? 1 : 0);
-        if (forms != 1) throw new Refused(intent + " needs exactly one target: x/y/z, place or player");
+        if (forms != 1) throw new Refused(intent + " needs exactly one target: x/y/z, place or player" + (intent.equals("goto") ? ", or a dimension" : ""));
         put("target", at != null ? Json.of("pos", at) : has("place") ? Json.of("place", place("place")) : Json.of("player", player("player")));
     }
 

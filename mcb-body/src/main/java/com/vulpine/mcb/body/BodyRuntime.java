@@ -395,6 +395,13 @@ public final class BodyRuntime implements AutoCloseable {
         tickBreak();
         tickLeak();
         tickAction();
+        if (body != null && body.player() != null && body.player().isAlive()) {
+            var sent = Fireballs.sendBack(body.player());
+            if (sent != null) {
+                body.still();
+                emit("fireball_sent_back", "fabric_start", sent);
+            }
+        }
         tickRecorder();
         tellOrder();
     }
