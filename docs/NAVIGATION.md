@@ -58,6 +58,21 @@ A body never stands in or on lava, fire, soul fire, cactus, berry bushes, magma,
 - Flowing water costs more, but the direction of the push is not modelled.
 - Keeping the head above water is a reflex and is always allowed.
 
+## Lava
+
+- **A walk bridges lava.** With blocks to spend, it lays its floor in the lava itself, level with the shore, and never steps in: a cell of lava can be
+  filled as an empty one can (`RoutePlanner.fillable`, `StepPlaces`). In simulation, up to 100 blocks from shore to shore.
+- The bridge starts from a face it can see, so the first block goes against the shore, and the body sneaks at the edge as over any drop.
+
+## Nether portals
+
+- **A walk never steps into a portal**, unless it is told to (`WalkRules.portals`): it would end up in another world. Nor does it break one's frame or fill it.
+- One that starts inside a portal steps out first.
+- **Between dimensions the companion layer plans** (`Journey`): to a portal, in, wait for it to take the body (80 ticks), out on the other side, and on.
+  `PortalBook` remembers where each portal leads, from both ends, in `mcb-portals.json`. With several it takes the one that makes for the shorter way,
+  counting a block in the Nether as eight. With none known or in sight the order fails with `no_portal`: the bot does not build one yet.
+- `goto`, `follow` and `guard` all go through (docs/COMPANION.md, "Between dimensions").
+
 ## Iron doors
 
 - An iron door is a way through from a side where the body gets at what opens it: a button or lever in reach from the cell before the door, or a
@@ -140,6 +155,7 @@ A walk goes round the mobs its reflex would back away from (creepers, wardens, r
 
 ## Not built yet
 
+- Building and lighting a Nether portal, and the End.
 - One leap flowing into the next: [marcmontecalvo/mcb#118](https://github.com/marcmontecalvo/mcb/issues/118).
 - Teleport edges such as Waystones, and a chunk-level check that a far goal is reachable.
 - Open movement faults: [#90](https://github.com/marcmontecalvo/mcb/issues/90). The follow course on a real server: [#81](https://github.com/marcmontecalvo/mcb/issues/81).

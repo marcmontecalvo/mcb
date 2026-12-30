@@ -56,6 +56,8 @@ final class JobPlans {
         return new JobPlan("goto", hinted(Json.pick(args, "target", "radius"), player, who),
                 state -> {
                     var gap = Json.number(state, "gap");
+                    String way = Json.text(state, "detail");
+                    if (gap == null && way != null && !way.isEmpty()) return Json.of("stage", "walking", "detail", way); // to a portal
                     return Json.of("stage", "walking", "detail",
                             "to " + label + (gap == null ? "" : ", " + Math.round(gap.doubleValue()) + " blocks to go"));
                 },
@@ -76,7 +78,15 @@ final class JobPlans {
     /** What to call a walk's target. */
     private static String called(JsonObject target) {
         if (target.has("player")) return Json.text(target, "player");
-        return target.has("place") ? Json.text(target, "place") : where(target.getAsJsonArray("pos"));
+        if (target.has("place")) return Json.text(target, "place");
+        String dimension = target.has("dimension") ? dimension(Json.text(target, "dimension")) : null;
+        if (!target.has("pos")) return dimension;
+        return where(target.getAsJsonArray("pos")) + (dimension == null ? "" : " in " + dimension);
+    }
+
+    private static String dimension(String id) {
+        String said = words(id);
+        return said.startsWith("the ") ? said : "the " + said;
     }
 
     static String where(JsonArray cell) {
@@ -104,8 +114,9 @@ final class JobPlans {
         String here = end.feet() == null ? "an unknown place" : where(end.feet());
         if (end.why().equals("target_left_dimension")) {
             String there = Json.text(end.state(), "target_dimension");
-            return new Refused(player + " went to " + (there == null ? "another dimension" : words(there)) + "; I am at " + here);
+            return new Refused(player + " went to " + (there == null ? "another dimension" : dimension(there)) + "; I am at " + here);
         }
+        if (end.why().equals("no_portal")) return new Refused("I could not " + aim + ": I know no nether portal and see none near " + here);
         return new Refused("I could not " + aim + "; I stopped at " + here + " (" + end.why() + ")");
     }
 

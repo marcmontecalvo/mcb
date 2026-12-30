@@ -141,11 +141,11 @@ final class FightLogic {
     static final String CREEPER = "minecraft:creeper";
 
     /**
-     * Types the fight engages on its own: the hostile set minus the creeper and what the order carries as never
+     * Types the fight engages on its own (of the neutral ones only those after the body are ever listed): the hostile set minus the creeper and what the order carries as never
      * engaged (Profiles' one set). A guardian is not picked as the next target once the current one dies.
      */
     static boolean fightable(String type, Set<String> neverEngage) {
-        return Hostiles.isHostile(type) && !avoidType(type, neverEngage);
+        return (Hostiles.isHostile(type) || Hostiles.WHEN_ANGRY.contains(type)) && !avoidType(type, neverEngage);
     }
 
     /** Creeper or a never-engaged type: what the fight keeps off. */

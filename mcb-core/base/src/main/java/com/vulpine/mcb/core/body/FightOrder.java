@@ -33,9 +33,9 @@ public record FightOrder(String entity, String weapon, Tactic tactic, int radius
      */
     public static final double LAUNCH_GAP = 4.5;
 
-    /** How the body moves and strikes; the mod's fight styles. A {@code KITE} runs from everyone hunting it and shoots whenever it has the room. */
+    /** How the body moves and strikes; the mod's fight styles. A {@code KITE} runs from everyone hunting it and shoots whenever it has the room. A {@code DEFLECT} stands and lets a ghast shoot: the fireball is hit back at it. */
     public enum Style {
-        MELEE, POKE, LANCE, HIT_AND_BACK, SNIPE, THROW, HUNT, SMASH, KITE
+        MELEE, POKE, LANCE, HIT_AND_BACK, SNIPE, THROW, HUNT, SMASH, KITE, DEFLECT
     }
 
     /**

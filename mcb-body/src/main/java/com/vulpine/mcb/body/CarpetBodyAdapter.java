@@ -356,6 +356,11 @@ public final class CarpetBodyAdapter {
                 eye.distanceToSqr(point)) != null;
     }
 
+    /** Lets go of the way keys until the next controls: the body looks elsewhere this tick. */
+    void still() {
+        if (player() != null) pack().setForward(0).setStrafing(0);
+    }
+
     public void release() {
         heldNow = null;
         if (player() != null) pack().stopAll();

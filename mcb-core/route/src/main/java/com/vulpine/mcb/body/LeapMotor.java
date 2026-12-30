@@ -155,7 +155,7 @@ public final class LeapMotor {
             int x = sx + dx * at, z = sz + dz * at;
             if (!geometry.clear(x + .5, z + .5, sy, sy + 3.2)) return false;
             if (at > 0 && at < span) {
-                for (int deep = 1; deep <= 2; deep++) if (!RoutePlanner.empty(world.cell(x, sy - deep, z))) return false;
+                for (int deep = 1; deep <= 2; deep++) if (!RoutePlanner.fillable(world.cell(x, sy - deep, z))) return false;
             } else if (!RoutePlanner.fullCube(world.cell(x, sy - 1, z)) || !geometry.standable(new RouteMotor.Point(x, sy, z))) {
                 return false;
             }

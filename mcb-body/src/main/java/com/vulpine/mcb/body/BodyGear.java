@@ -69,7 +69,8 @@ final class BodyGear {
             if (slotOf(stack) == slot) worn.put(slot, piece(player, -1, stack, slot));
             else other.add(slot);
         }
-        var moves = GearLogic.plan(carried, worn, other);
+        var moves = GearLogic.plan(carried, worn, other, GearLogic.Threat.GENERAL,
+                player.level().dimension() == net.minecraft.world.level.Level.NETHER);
         var put = new ArrayList<String>();
         for (var move : moves) {
             var at = equipment(move.to());

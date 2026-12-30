@@ -113,6 +113,19 @@ class GuardLayerTest {
     }
 
     @Test
+    void aPiglinIsAThreatOnceItIsAfterSomebody() {
+        walk();
+        rig.ticks(2);
+        rig.seen.add(new Entity("p1", M + "piglin", 5.5, 64, 0.5, 0.6, 1.95, null, false, false));
+        tick(2);
+        assertTrue(events.isEmpty(), "it is left be");
+        rig.seen.clear();
+        rig.seen.add(new Entity("p1", M + "piglin", 5.5, 64, 0.5, 0.6, 1.95, null, false, false, java.util.Set.of(Entity.ANGRY)));
+        tick(1);
+        assertEquals("fight", last("defense").data().get("action"));
+    }
+
+    @Test
     void aThreatTakesTheBodyFromItsJobAndGivesItBack() {
         walk();
         rig.ticks(2);

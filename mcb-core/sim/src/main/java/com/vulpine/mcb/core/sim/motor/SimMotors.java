@@ -5,6 +5,7 @@ import com.vulpine.mcb.body.LeapMotor;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.body.TideMotor;
+import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.nav.FlightOrder;
 import com.vulpine.mcb.core.nav.LeapOrder;
 import com.vulpine.mcb.core.nav.MotorPort;
@@ -31,7 +32,7 @@ import java.util.function.Supplier;
 public final class SimMotors implements MotorPort {
     private final MotorBody body;
     private final NavTerrain terrain;
-    private final Supplier<Set<Cell>> keepShut;
+    private final Supplier<WalkRules> walking;
     private final Doors doors;
     private MotorStatus.Kind kind = MotorStatus.Kind.NONE;
     private String id = "";
@@ -44,13 +45,13 @@ public final class SimMotors implements MotorPort {
     private TideMotor tide;
     /** What a leap or a flight tilts the view by this tick. */
     private double airTilt;
-    private Set<Cell> shut = Set.of();
+    private WalkRules rules = WalkRules.OPEN;
 
-    /** keepShut: the running walk's doors to leave shut, read when an order starts. */
-    public SimMotors(MotorBody body, NavTerrain terrain, Supplier<Set<Cell>> keepShut) {
+    /** walking: the running walk's rules, read when an order starts. */
+    public SimMotors(MotorBody body, NavTerrain terrain, Supplier<WalkRules> walking) {
         this.body = body;
         this.terrain = terrain;
-        this.keepShut = keepShut;
+        this.walking = walking;
         this.doors = new Doors(body, terrain);
     }
 
@@ -124,7 +125,7 @@ public final class SimMotors implements MotorPort {
         if (flight != null && flight.active()) flight.stop("replaced");
         kind = started;
         id = orderId;
-        shut = keepShut.get();
+        rules = walking.get();
     }
 
     @Override
@@ -192,10 +193,10 @@ public final class SimMotors implements MotorPort {
     public Controls tick(boolean handsBusy) {
         doors.closeBehind();
         if (!active()) return treadWater(handsBusy);
-        doors.openNear(shut);
-        if (route != null) doors.switchNear(cells.subList(Math.min((Integer) route.status().get("next_index"), cells.size()), cells.size()), shut);
+        doors.openNear(rules.keepShut());
+        if (route != null) doors.switchNear(cells.subList(Math.min((Integer) route.status().get("next_index"), cells.size()), cells.size()), rules.keepShut());
         // Powder snow is a floor under leather boots, as the plan saw it.
-        RouteGeometry.Reader facts = com.vulpine.mcb.body.PowderSnowFloor.of(NavFacts.reader(terrain, shut), body.condition().frost().leatherBoots(), body.condition().frost().inPowderSnow());
+        RouteGeometry.Reader facts = com.vulpine.mcb.body.PowderSnowFloor.of(NavFacts.reader(terrain, rules), body.condition().frost().leatherBoots(), body.condition().frost().inPowderSnow());
         if (flying()) return fly(facts);
         if (leap != null && leap.driving()) return leap(facts);
         if (riding()) return ride(facts);

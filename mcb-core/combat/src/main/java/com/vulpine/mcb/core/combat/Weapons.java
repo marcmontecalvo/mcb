@@ -30,6 +30,8 @@ public final class Weapons {
     public static final int CHARGE_CYCLE = 20;
     /** Outside a skeleton's comfort, inside its 15-block range: {near, far}. */
     public static final double[] SNIPE_KEEP = {8.0, 15.0};
+    /** A ghast is shot from where the body stands, as far as a fight reaches: {near, far}. */
+    public static final double[] SKY_KEEP = {8.0, 30.0};
     /** An animal never fights back: shoot it from wherever, closing in past 8 blocks: {near, far}. */
     public static final double[] HUNT_KEEP = {0.0, 8.0};
     public static final Set<String> ARROWS = Set.of(M + "arrow", M + "spectral_arrow", M + "tipped_arrow");

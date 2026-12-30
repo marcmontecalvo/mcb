@@ -23,9 +23,12 @@ import java.util.function.Predicate;
  * @param purpose what the walk is for (pickup, chest, build...), carried on its events; empty when untagged
  * @param onFootFirst a way that needs no edit is looked for before one that may have some: for one of many bodies on a wide
  *     site, where the search that prices every edit took half of the server's time
+ * @param portals nether portal cells the walk may step into; every other one is a wall to it, but the one the body
+ *     stands in as the walk starts. Fixed as {@code protectedCells} are
  */
 public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells, Set<Cell> keepShut,
-        Map<String, Integer> reserved, boolean noFallDamage, Predicate<Cell> others, String purpose, boolean onFootFirst) {
+        Map<String, Integer> reserved, boolean noFallDamage, Predicate<Cell> others, String purpose, boolean onFootFirst,
+        Set<Cell> portals) {
     private static final Predicate<Cell> NOBODY = cell -> false;
 
     /** Nothing added: the whole world is free to walk and work through. */
@@ -38,6 +41,7 @@ public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells,
         reserved = Collections.unmodifiableSortedMap(new TreeMap<>(reserved));
         Objects.requireNonNull(others, "others");
         Objects.requireNonNull(purpose, "purpose");
+        portals = FixedCells.copyOf(portals);
         costlyCells.forEach((cell, cost) -> {
             if (!(cost > 0) || cost.isInfinite()) throw new IllegalArgumentException("cost of " + cell + " must be positive: " + cost);
         });
@@ -49,7 +53,7 @@ public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells,
     /** With nobody else's cells to leave alone. */
     public WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells, Set<Cell> keepShut,
             Map<String, Integer> reserved, boolean noFallDamage) {
-        this(protectedCells, costlyCells, keepShut, reserved, noFallDamage, NOBODY, "", false);
+        this(protectedCells, costlyCells, keepShut, reserved, noFallDamage, NOBODY, "", false, Set.of());
     }
 
     /** The {@link #protectedCells}, to ask without making a cell. */
@@ -58,23 +62,23 @@ public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells,
     }
 
     public WalkRules withProtected(Set<Cell> cells) {
-        return new WalkRules(cells, costlyCells, keepShut, reserved, noFallDamage, others, purpose, onFootFirst);
+        return new WalkRules(cells, costlyCells, keepShut, reserved, noFallDamage, others, purpose, onFootFirst, portals);
     }
 
     public WalkRules withCostly(Map<Cell, Double> cells) {
-        return new WalkRules(protectedCells, cells, keepShut, reserved, noFallDamage, others, purpose, onFootFirst);
+        return new WalkRules(protectedCells, cells, keepShut, reserved, noFallDamage, others, purpose, onFootFirst, portals);
     }
 
     public WalkRules withKeepShut(Set<Cell> doors) {
-        return new WalkRules(protectedCells, costlyCells, doors, reserved, noFallDamage, others, purpose, onFootFirst);
+        return new WalkRules(protectedCells, costlyCells, doors, reserved, noFallDamage, others, purpose, onFootFirst, portals);
     }
 
     public WalkRules withReserved(Map<String, Integer> items) {
-        return new WalkRules(protectedCells, costlyCells, keepShut, items, noFallDamage, others, purpose, onFootFirst);
+        return new WalkRules(protectedCells, costlyCells, keepShut, items, noFallDamage, others, purpose, onFootFirst, portals);
     }
 
     public WalkRules withNoFallDamage() {
-        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, true, others, purpose, onFootFirst);
+        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, true, others, purpose, onFootFirst, portals);
     }
 
     /** Somebody else's cells are named at all: false for the default, so a walk with none has nothing to attribute to. */
@@ -88,15 +92,27 @@ public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells,
     }
 
     public WalkRules withOthers(Predicate<Cell> owned) {
-        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, noFallDamage, owned, purpose, onFootFirst);
+        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, noFallDamage, owned, purpose, onFootFirst, portals);
     }
 
     /** The same rules for another purpose: what the walk is for, carried on every event it emits. */
     public WalkRules withPurpose(String what) {
-        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, noFallDamage, others, what, onFootFirst);
+        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, noFallDamage, others, what, onFootFirst, portals);
     }
 
     public WalkRules withOnFootFirst() {
-        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, noFallDamage, others, purpose, true);
+        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, noFallDamage, others, purpose, true, portals);
+    }
+
+    public WalkRules withPortals(Set<Cell> cells) {
+        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, noFallDamage, others, purpose, onFootFirst, cells);
+    }
+
+    /** The {@link #protectedCells} and these. */
+    public WalkRules alsoProtecting(Set<Cell> cells) {
+        if (protectedCells.containsAll(cells)) return this;
+        Set<Cell> both = new TreeSet<>(protectedCells);
+        both.addAll(cells);
+        return withProtected(both);
     }
 }

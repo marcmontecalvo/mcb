@@ -172,6 +172,18 @@ final class Yard implements WorldView, DropView {
         if (hatched instanceof net.minecraft.world.entity.Mob mob) mob.setPersistenceRequired();
     }
 
+    /** Fills the pockets of everybody of that type who lives here, as they are once a player has thrown them enough of it. */
+    void pockets(String type, String item) {
+        int filled = 0;
+        for (var e : game.getLevel().getEntitiesOfClass(net.minecraft.world.entity.npc.villager.Villager.class, game.getBounds())) {
+            if (!type(e).equals(type)) continue;
+            var pockets = e.getInventory();
+            for (int i = 0; i < pockets.getContainerSize(); i++) pockets.setItem(i, new net.minecraft.world.item.ItemStack(BuiltInRegistries.ITEM.getValue(Identifier.parse(item)), 64));
+            filled++;
+        }
+        if (filled == 0) throw new IllegalStateException("no " + type + " lives here");
+    }
+
     /** Whoever stood near a spawner goes home. */
     void leave() {
         if (near != null) game.getLevel().getServer().getPlayerList().remove(near);

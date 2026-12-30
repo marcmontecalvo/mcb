@@ -45,7 +45,7 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
         fuses = new java.util.Random(body.id().hashCode());
         trident = new HeldUse.Trident(physics);
         digger = new Digger(physics, sim.world(), sim.terrain().blocks());
-        motors = new SimMotors(this, sim.terrain(), () -> navigator().rules().keepShut());
+        motors = new SimMotors(this, sim.terrain(), () -> navigator().rules());
         navigator = new Navigator(body.id(), new NavPorts(motors, this, sim.terrain(),
             (x, y, z, radius) -> sim.entitiesNear(body.id(), x, y, z, radius),
             PlanBudget.LIVE_NODES, sim.hub().claims(), sim.navEvents(body.id()), this, this));

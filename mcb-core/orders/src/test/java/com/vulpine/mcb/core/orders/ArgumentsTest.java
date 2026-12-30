@@ -38,6 +38,15 @@ class ArgumentsTest {
     }
 
     @Test
+    void aWalkMayGoToAnotherDimension() {
+        gives("goto", "{'dimension':'nether'}", "{'target':{'dimension':'minecraft:the_nether'},'radius':2,'when':'now'}");
+        gives("goto", "{'dimension':' Overworld ','x':1,'y':64,'z':-3}",
+                "{'target':{'pos':[1,64,-3],'dimension':'minecraft:overworld'},'radius':2,'when':'now'}");
+        refuses("goto", "{'dimension':'end'}", "dimension must be one of overworld, nether");
+        refuses("goto", "{'dimension':'nether','place':'home'}", "dimension goes with x/y/z or alone");
+    }
+
+    @Test
     void numbersAreWholeAndInRange() {
         for (String x : new String[] {"1.5", "true", "'1'", "99999999", "1e400"}) refuses("goto", "{'x':" + x + ",'y':64,'z':0}", "x must be an integer");
         refuses("goto", "{'x':0,'y':400,'z':0}", "y must be an integer from -64 to 320");

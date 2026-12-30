@@ -6,8 +6,9 @@ Three job kinds for bodies (`goto`, `follow`, and `attack`) plus `GuardLayer` (i
 
 ## Creating (host side)
 ```java
-hub.register(GotoJob.KIND, GotoJob.factory(players, places));
-hub.register(FollowJob.KIND, FollowJob.factory(players));
+hub.register(GotoJob.KIND, GotoJob.factory(players, places, gates));
+hub.register(FollowJob.KIND, FollowJob.factory(players, gates));
+// gates = Gates.of(portalBook, dimension -> worlds.feed(dimension)): the portals known and what is loaded of each dimension; Gates.none(feed) for one dimension only
 ```
 `Players` (base, `world/Players`) is the host's port: `find(name)` is anyone online by name (case does not matter), and
 `body(id)` a body of the host, both with name, dimension, position and `onGround`. The mod implements it over the server's
