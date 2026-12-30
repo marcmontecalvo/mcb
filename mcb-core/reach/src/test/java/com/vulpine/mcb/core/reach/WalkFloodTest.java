@@ -366,4 +366,36 @@ class WalkFloodTest {
         assertFalse(costs.containsKey(new Cell(2, 63, 0)));
         assertFalse(costs.containsKey(new Cell(2, 64, 0)));
     }
+
+    /** Live tower, December 30: along the walks from the edge of the site a bot went out of it and in again, 454 cells for 6 up. */
+    @Test
+    void betweenTwoCellsOfAFloodTheShortWalkIsFound() {
+        var w = flat();
+        w.fill(new Box(new Cell(-12, 69, -12), new Cell(4, 69, 12)), "minecraft:stone"); // a floor over the ground
+        for (int y = 64; y <= 69; y++) {
+            w.set(new Cell(5, y, 11), SCAFFOLD); // up to it near where the flood starts,
+            w.set(new Cell(-10, y, -10), SCAFFOLD); // and at the other end
+        }
+        var walk = walk(w, new Cell(12, 64, 12), 3, 5_000);
+        Cell under = new Cell(-9, 64, -9), over = new Cell(-9, 70, -9);
+        List<Cell> way = walk.between(under, over);
+        assertEquals(under, way.getFirst());
+        assertEquals(over, way.getLast());
+        assertTrue(way.size() <= 12, "up beside it: " + way);
+        assertTrue(way.contains(new Cell(-10, 67, -10)));
+        assertEquals(List.of(under), walk.between(under, under));
+        assertNull(walk.between(under, new Cell(0, 67, 0)), "in the air");
+    }
+
+    /** What lies under the edge of a floor is not walked to through the wall that stands on that edge. */
+    @Test
+    void theShortWalkGoesThroughNoWall() {
+        var w = flat();
+        w.fill(new Box(new Cell(0, 64, -12), new Cell(0, 69, 12)), "minecraft:stone").fill(new Box(new Cell(-3, 64, -12), new Cell(-1, 65, 12)), "minecraft:stone");
+        w.set(new Cell(0, 66, 12), "minecraft:air").set(new Cell(0, 67, 12), "minecraft:air").set(new Cell(1, 64, 12), "minecraft:stone").set(new Cell(1, 65, 12), "minecraft:stone")
+            .set(new Cell(2, 64, 12), "minecraft:stone");
+        var walk = walk(w, new Cell(8, 64, 0), 3, 5_000);
+        List<Cell> way = walk.between(new Cell(-1, 66, -5), new Cell(1, 64, -5));
+        assertTrue(way.stream().anyMatch(c -> c.z() == 12), "round by its gap: " + way);
+    }
 }

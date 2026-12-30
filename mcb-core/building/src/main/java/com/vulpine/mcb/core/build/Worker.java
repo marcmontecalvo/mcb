@@ -1160,7 +1160,7 @@ final class Worker implements Route {
         stats.state = "walking";
         legs.none();
         Cell feet = body.pose().cell(), stand = w.spot().stand();
-        boolean ahead = crew.wide() && Pillars.climbed(crew, id, stand) == null && legs.ahead(crew.reach(), feet, stand, crew.siteWalks.way(feet, stand));
+        boolean ahead = crew.wide() && Pillars.climbed(crew, id, stand) == null && legs.ahead(crew.reach(), feet, stand, crew.siteWalks.across(feet, stand));
         setOut(ahead ? legs.next() : stand, tick);
         return WorkerStats.Use.WALK;
     }

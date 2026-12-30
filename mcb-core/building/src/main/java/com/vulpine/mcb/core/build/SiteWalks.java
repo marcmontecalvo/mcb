@@ -80,13 +80,21 @@ final class SiteWalks {
         return steps != null;
     }
 
+    /** The cells of a short walk from {@code from} to {@code to} on the map, or null when they are not both on it. */
+    List<Cell> across(Cell from, Cell to) {
+        List<Cell> out = crew.waysOut.from(from, Map.of());
+        return out != null && mapped(out.getLast()) ? steps.between(from, to) : null;
+    }
+
     /**
-     * The cells of a walk from {@code from} to {@code to}: out of the site as far as need be and in again, or null when the
+     * The cells of a walk from {@code from} to {@code to}: the short one, else out of the site as far as need be and in again, or null when the
      * crew knows none. Not the shortest one, but there without a search: one over all the floors of a tower takes a second.
      */
     List<Cell> way(Cell from, Cell to) {
         List<Cell> out = crew.waysOut.from(from, Map.of());
         if (out == null || !mapped(out.getLast())) return null;
+        List<Cell> across = steps.between(from, to);
+        if (across != null) return across;
         List<Cell> in = steps.route(to);
         if (in == null) return null;
         List<Cell> back = steps.route(out.getLast());

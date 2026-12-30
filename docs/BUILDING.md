@@ -97,6 +97,8 @@ A site can be far wider than one walk search looks at (2,500 cells; the mansion 
 - **What the crew knows together.** The ways out of the site (`WaysOut`), the places that have none, and one map of the
   walks on the site (`SiteWalks`), made again after 100 ticks at most when blocks have changed. A body that can walk out
   and in again gets to all that is on the map and to nothing else, so it does not look for its own walk to a far cell.
+- **To another floor a body is led.** Its own search runs for the goal as the crow flies and looks at everything under it first.
+  The crew's map has the short way (`WalkFlood.between`), and the body walks it in legs of 12 cells (`WayLegs`).
 - **All zones are looked at.** A body goes through the parts of the site a few each decision, from where it stands, until
   it finds something to do or has been through them all, before it goes back to the chests.
 - **A walk is weighed by what it gains.** For the structure of a wide site each walk is worth the blocks it leads to against the ticks

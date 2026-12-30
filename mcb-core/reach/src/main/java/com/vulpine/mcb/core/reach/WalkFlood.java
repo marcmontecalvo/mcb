@@ -208,6 +208,57 @@ public final class WalkFlood {
     }
 
     /**
+     * A short walk from one cell of the flood to another, both included, over cells of the flood only; null when one of them is
+     * none of its cells or no walk leads there. The world is read only where a step goes up or down, so that on a flood of a
+     * whole site this takes a few milliseconds where a search through the world takes a second.
+     */
+    public List<Cell> between(Cell a, Cell b) {
+        walk(null);
+        if (!cost.containsKey(a) || !cost.containsKey(b)) return null;
+        Map<Cell, Integer> sofar = new HashMap<>(Map.of(a, 0));
+        Map<Cell, Cell> back = new HashMap<>();
+        Set<Cell> done = new HashSet<>();
+        var open = new PriorityQueue<Node>(Comparator.comparingInt(Node::rank).thenComparing(Node::cell));
+        open.add(new Node(0, apart(a, b), a));
+        while (!open.isEmpty()) {
+            Node top = open.poll();
+            Cell at = top.cell();
+            if (at.equals(b)) {
+                var route = new LinkedList<Cell>();
+                for (Cell c = b; c != null; c = back.get(c)) route.addFirst(c);
+                return List.copyOf(route);
+            }
+            if (!done.add(at)) continue;
+            for (int[] step : STEPS) {
+                for (int dy = 1; dy >= -maxDrop; dy--) {
+                    Cell node = at.offset(step[0], dy, step[1]);
+                    if (!cost.containsKey(node) || dy > 0 && !stepsUp(world, at, node)) continue;
+                    if (dy < 0 && !falls(world, node, at.y())) break;
+                    reach(at, node, top.cost() + (dy > 0 ? STEP_UP : STEP_LEVEL), b, sofar, back, open);
+                    break;
+                }
+            }
+            // two stands one over the other: in scaffolding, or in water
+            Cell up = at.offset(0, 1, 0), down = at.offset(0, -1, 0);
+            if (cost.containsKey(up)) reach(at, up, top.cost() + CLIMB, b, sofar, back, open);
+            if (cost.containsKey(down)) reach(at, down, top.cost() + DESCEND, b, sofar, back, open);
+        }
+        return null;
+    }
+
+    private static void reach(Cell from, Cell to, int cost, Cell goal, Map<Cell, Integer> sofar, Map<Cell, Cell> back, PriorityQueue<Node> open) {
+        Integer before = sofar.get(to);
+        if (before != null && before <= cost) return;
+        sofar.put(to, cost);
+        back.put(to, from);
+        open.add(new Node(cost, cost + apart(to, goal), to));
+    }
+
+    private static int apart(Cell a, Cell b) {
+        return Math.abs(a.x() - b.x()) + Math.abs(a.y() - b.y()) + Math.abs(a.z() - b.z());
+    }
+
+    /**
      * Goes on from where its limit stopped it, up to {@code cells} known in all, and again only as far as it is asked
      * about. On a large site one flood that goes on is cheaper than a search back from each far stand: a decision asks
      * for a dozen of them, and each of those searches crossed the same ground.
