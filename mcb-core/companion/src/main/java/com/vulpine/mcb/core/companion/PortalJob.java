@@ -20,7 +20,10 @@ import com.vulpine.mcb.core.tend.PortalSpot;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Players;
 import com.vulpine.mcb.core.world.WorldView;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -57,6 +60,8 @@ public final class PortalJob implements Job {
     private static final int FAR_REACH = 32, FAR_HEIGHT = 16;
     /** From this near a body looks for the spot, and builds. */
     private static final double NEAR = 5;
+    /** Blocks to have over when it bridges to a place: the way there is seldom straight. */
+    private static final int SPARE = 8;
     /** From this near it sees the frame it is to break. */
     private static final double BESIDE = 3;
     /** How far the game reaches for a portal in the nether, less the width of two portals. */
@@ -76,7 +81,7 @@ public final class PortalJob implements Job {
 
     private enum End { NEAR, FAR, SECOND }
 
-    private enum Stage { PLAN, GO, BUILD, BACK, TAKE_DOWN, CROSS }
+    private enum Stage { PLAN, GO, LAY, BUILD, BACK, TAKE_DOWN, CROSS }
 
     private final String id;
     private final JobContext context;
@@ -87,12 +92,15 @@ public final class PortalJob implements Job {
     private Wish to;
     private Body body;
     private Walker walker;
+    private WalkRules rules;
     private Journey journey;
     private DelegatingRoute route;
 
     private Stage stage = Stage.PLAN;
     private End building;
     private PortalSpot spot;
+    /** The cells to stand in, one after the other, for the walk to lay the floor under each. */
+    private final Deque<Cell> laying = new ArrayDeque<>();
     private Job build;
     private Abroad site;
     private final Map<End, Portal> portals = new LinkedHashMap<>();
@@ -155,7 +163,7 @@ public final class PortalJob implements Job {
     public void join(Body joining) {
         if (body != null) return;
         body = joining;
-        var rules = Walker.rules(id, context, () -> here()).withPurpose(WalkPurpose.GOTO);
+        rules = Walker.rules(id, context, () -> here()).withPurpose(WalkPurpose.GOTO);
         walker = new Walker(body, rules);
         journey = new Journey(walker, rules, gates, players);
     }
@@ -218,6 +226,7 @@ public final class PortalJob implements Job {
         switch (stage) {
             case GO -> go(tick);
             case BUILD, TAKE_DOWN -> built(tick);
+            case LAY -> lay(tick);
             case BACK -> back(tick);
             case CROSS -> cross(tick);
             case PLAN -> { }
@@ -415,10 +424,18 @@ public final class PortalJob implements Job {
             fail("short_of_materials", "a portal takes " + PortalSpot.OBSIDIAN_NEEDED + " obsidian, a block for a corner and a flint and steel");
             return;
         }
-        spot = best(side.world(), place, reach, height, links);
+        spot = best(side.world(), place, reach, height, links, false);
+        if (spot == null && second) {
+            // between a first portal and where the other end is there may be no more than a few blocks that will do, and a cave there
+            spot = best(side.world(), place, reach, height, links, true);
+            if (spot != null) {
+                over(side.world());
+                return;
+            }
+        }
         if (spot == null && building == End.SECOND && !here(at, to)) {
             // the game's own end is the nearer one
-            spot = best(side.world(), place, reach, height, links(first));
+            spot = best(side.world(), place, reach, height, links(first), false);
             if (spot != null) {
                 String why = !ours ? "stood there before" : PICKAXES.stream().noneMatch(p -> body.inventory().count(p) > 0) ? "takes a diamond pickaxe to break" : null;
                 if (why != null) {
@@ -431,6 +448,38 @@ public final class PortalJob implements Job {
         if (spot == null) fail("no_spot", "there is no place for a portal within " + reach + " blocks of " + where(place.cell()) + (building == End.NEAR ? "" : " that leads where it should"));
     }
 
+    /** Its floor comes first, which the body's walk lays as it lays a bridge to it. */
+    private void over(WorldView world) {
+        Cell feet = body.pose().cell();
+        int takes = spot.lays(world::state) + (int) Math.ceil(PortalBook.apart(feet, spot.sill())) + SPARE;
+        int has = PLAIN.stream().mapToInt(body.inventory()::count).sum();
+        if (!body.creative() && has < takes) {
+            fail("short_of_materials", "the second portal has to stand at " + where(spot.sill()) + ", over nothing: the bridge there and its floor take "
+                + takes + " cobblestone or the like, and I carry " + has);
+            return;
+        }
+        laying.clear();
+        spot.floor().stream().map(c -> c.offset(0, 1, 0)).sorted(Comparator.comparingLong(feet::distanceSquared)).forEach(laying::add);
+        walker.stop();
+        stage = Stage.LAY;
+    }
+
+    private void lay(long tick) {
+        if (journey.tick(tick, first.dimension(), spot.sill(), null)) {
+            if (!journey.reason().isEmpty()) fail(journey.reason(), journey.detail());
+            return;
+        }
+        Action ended = walker.ended();
+        if (ended != null && ended.status() == Action.Status.FAILED) {
+            fail(ended.reason(), "laying a floor for the portal: " + ended.detail());
+            return;
+        }
+        if (walker.walking()) return;
+        if (ended != null) laying.poll();
+        if (laying.isEmpty()) raise(spot.drawing(corner(body, 1)), spot.origin(), Stage.BUILD);
+        else walker.start(new Goal.StandOn(new TreeSet<>(Set.of(laying.peek()))), rules);
+    }
+
     private Portal standing(Gates.Side side, Wish place, int reach, Predicate<Set<Cell>> links) {
         for (Cell sill : Journey.lit(side, place.cell(), reach)) {
             var found = new Portal(new Gate(place.dimension(), sill), PortalFrame.joined(sill, side.world()::state));
@@ -440,8 +489,8 @@ public final class PortalJob implements Job {
         return null;
     }
 
-    /** The nearest place with the least to dig. */
-    private PortalSpot best(WorldView world, Wish place, int reach, int height, Predicate<Set<Cell>> links) {
+    /** The nearest place with the least to dig, or {@code over} nothing the one with the least to lay. */
+    private PortalSpot best(WorldView world, Wish place, int reach, int height, Predicate<Set<Cell>> links, boolean over) {
         PortalSpot best = null;
         double least = Double.MAX_VALUE;
         for (int x = -reach; x <= reach; x++) for (int z = -reach; z <= reach; z++) for (int y = -height; y <= height; y++) {
@@ -449,7 +498,7 @@ public final class PortalJob implements Job {
             if (far >= least) continue;
             for (String axis : List.of("x", "z")) {
                 var one = new PortalSpot(place.cell().offset(x, y, z), axis);
-                int digs = one.digs(world::state);
+                int digs = over ? one.lays(world::state) : one.digs(world::state);
                 double cost = far + digs / 2.0;
                 if (digs < 0 || cost >= least || !links.test(one.inside()) || others(one, place.dimension())) continue;
                 best = one;
@@ -510,7 +559,7 @@ public final class PortalJob implements Job {
         var world = gates.sides().apply(first.dimension()).world();
         Cell sill = first.gate().cell();
         Cell frame = PortalFrame.kept(first.cells(), world::state).stream().filter(c -> !first.cells().contains(c) && c.y() >= sill.y())
-            .min(java.util.Comparator.<Cell>comparingInt(Cell::y).thenComparing(c -> c)).orElse(null);
+            .min(Comparator.<Cell>comparingInt(Cell::y).thenComparing(c -> c)).orElse(null);
         if (frame == null) {
             down = false;  // it has gone out by itself
             stage = Stage.PLAN;
@@ -610,7 +659,7 @@ public final class PortalJob implements Job {
         if (status.terminal()) return status == JobStatus.DONE ? "done" : "ended";
         return switch (stage) {
             case PLAN, GO -> "walking";
-            case BUILD -> "building";
+            case LAY, BUILD -> "building";
             case BACK, TAKE_DOWN -> "breaking";
             case CROSS -> "crossing";
         };

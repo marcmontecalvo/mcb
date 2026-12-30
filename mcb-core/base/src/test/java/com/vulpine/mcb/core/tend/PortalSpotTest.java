@@ -104,6 +104,30 @@ class PortalSpotTest {
         assertEquals(-1, new PortalSpot(SILL, "x").digs(this::state), "it runs in when the frame's place is dug");
     }
 
+    /** The sides of the frame begin on the ground: over a hole they have nothing to be placed on. */
+    @Test
+    void theSidesStandOnSomethingToo() {
+        world.put(SILL.offset(2, -1, 0), "minecraft:air");
+        assertEquals(-1, new PortalSpot(SILL, "x").digs(this::state));
+    }
+
+    /** Over nothing a floor is laid first: under the frame's sides and to step out on both ways. */
+    @Test
+    void overNothingItTakesAFloor() {
+        var spot = new PortalSpot(SILL.offset(0, 20, 0), "x");
+        assertEquals(-1, spot.digs(this::state));
+        assertEquals(8, spot.lays(this::state));
+        assertEquals(8, spot.floor().size());
+        spot.floor().forEach(c -> world.put(c, "minecraft:cobblestone"));
+        assertEquals(0, spot.lays(this::state));
+        world.put(spot.sill().offset(0, 1, 0), "minecraft:netherrack");
+        assertEquals(-1, spot.lays(this::state), "only where it is clear");
+        world.clear();
+        world.put(spot.sill().offset(1, -2, 0), "minecraft:lava");
+        assertEquals(-1, spot.lays(this::state), "not on the lava itself");
+        assertEquals(-1, spot.lays(c -> null));
+    }
+
     @Test
     void whatIsNotLoadedIsNoPlace() {
         assertEquals(-1, new PortalSpot(SILL, "x").digs(c -> null));

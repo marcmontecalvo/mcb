@@ -65,4 +65,20 @@ class SetInTest {
         assertTrue(b.job.board().scaffolds().isEmpty());
         assertEquals(31, body.inventory().count(COBBLE), "the pillars came back");
     }
+
+    /** Out over nothing, on the eight blocks a body has laid at the end of its bridge: the frame's foot goes in between them. */
+    @Test
+    void aFrameIsBuiltOnAFloorOverNothing() {
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-20, 64, -1), new Cell(0, 64, -1)), COBBLE);
+        w.fill(Box.of(new Cell(0, 64, -1), new Cell(1, 64, 1)), COBBLE);
+        w.fill(Box.of(new Cell(-1, 64, 0), new Cell(2, 64, 0)), COBBLE);
+        SimBuild b = new SimBuild(w, BuildRig.template(frame()), new BuildOptions(0, null, Set.of(), Set.of()).settingIn(), List.of());
+        SimBody body = b.add("b0", new Cell(1, 65, 1), Map.of(OBSIDIAN, 20, COBBLE, 32, "minecraft:diamond_pickaxe", 1));
+        b.start().run(6000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        frame().forEach((c, s) -> assertEquals(s, w.state(c), c.text()));
+        assertTrue(b.job.board().scaffolds().isEmpty());
+        assertTrue(body.feet().y() >= 65, "it fell");
+    }
 }

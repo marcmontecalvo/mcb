@@ -110,11 +110,42 @@ public record PortalSpot(Cell sill, String axis) {
         return Map.of("schema", 1, "size", List.of(1, 1, 1), "palette", List.of("minecraft:air"), "blocks", Base64.getEncoder().encodeToString(new byte[2]));
     }
 
+    /** What it stands on: the ground under the frame's sides, under its foot (which takes the place of two of them) and before it on both sides. */
+    public Set<Cell> floor() {
+        var cells = new LinkedHashSet<Cell>();
+        for (int along = -1; along <= WIDTH; along++) cells.add(at(along, -1, 0));
+        for (int along = 0; along < WIDTH; along++) for (int out = -1; out <= 1; out += 2) cells.add(at(along, -1, out));
+        return cells;
+    }
+
+    /** How many blocks of its {@link #floor} are missing where all of the rest is clear, over a cave say; -1 when it cannot stand there. */
+    public int lays(Function<Cell, String> world) {
+        int lays = 0;
+        for (Cell c : floor()) {
+            String state = world.apply(c);
+            if (state == null || fluid(world.apply(c.offset(0, -1, 0)))) return -1;
+            if (BlockState.isAir(state)) lays++;
+            else if (!ground(state)) return -1;
+        }
+        var clear = new LinkedHashSet<>(border());
+        clear.removeAll(floor());
+        clear.addAll(inside());
+        clear.addAll(beside());
+        clear.add(corner());
+        for (Cell c : clear) {
+            String state = world.apply(c);
+            if (state == null || !BlockState.isAir(state)) return -1;
+            for (int[] way : AROUND) if (fluid(world.apply(c.offset(way[0], way[1], way[2])))) return -1;
+        }
+        return lays;
+    }
+
     /** How many blocks have to be dug away for it; -1 when it cannot stand here: no ground, something of somebody's, lava or water. */
     public int digs(Function<Cell, String> world) {
         for (int along = 0; along < WIDTH; along++) {
             if (!ground(world.apply(at(along, -1, -1))) || !ground(world.apply(at(along, -1, 1)))) return -1;
         }
+        if (!ground(world.apply(at(-1, -1, 0))) || !ground(world.apply(at(WIDTH, -1, 0)))) return -1;
         var taken = new LinkedHashSet<>(border());
         taken.addAll(inside());
         taken.addAll(beside());

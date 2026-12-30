@@ -6,7 +6,7 @@ portal pad at x 1000, z 1000 of the overworld and bedrock pens on the Nether's r
 so never run it on a world anyone keeps.
 
     MCLAB_INSTANCE=nether-walk uv run --locked python scripts/check-nether.py \\
-        --only raise,both_ends,up_tower,portal,follow,lava,ghast --trials 5
+        --only raise,both_ends,up_tower,over_nothing,portal,follow,lava,ghast --trials 5
 
 What happened is read off the server beside the bot (rcon). Writes
 results/companion/nether/<UTC stamp>.json and prints a line per trial.
@@ -438,7 +438,22 @@ def both_ends(lab: Lab, n: int) -> dict:
 
 def up_tower(lab: Lab, n: int) -> dict:
     """From a floor to one 140 blocks over it by way of the nether, after one climb."""
-    x, y, z = ground(lab, 4, n)
+    return climbed(lab, *ground(lab, 4, n))
+
+
+def over_nothing(lab: Lab, n: int) -> dict:
+    """The same where the nether is one great cave, and no portal finds ground there."""
+    x, y, z = ground(lab, 5, n)
+    nx, nz = x // 8, z // 8
+    for low in range(60, 116, 8):
+        for west in range(nx - 34, nx + 47, 27):
+            for north in (nz - 48, nz):
+                high = (west + 26, low + 7, north + 47)
+                lab.fill(NETHER, (west, low, north), high, "air")
+    return climbed(lab, x, y, z)
+
+
+def climbed(lab: Lab, x: int, y: int, z: int) -> dict:
     top = y + 140
     lab.fill(OVERWORLD, (x + 8, top, z - 8), (x + 40, top + 8, z + 8), "air")
     lab.fill(OVERWORLD, (x + 8, top - 1, z - 8), (x + 40, top - 1, z + 8), "stone")
@@ -471,6 +486,7 @@ CASES = {
     "own_way": own_way,
     "both_ends": both_ends,
     "up_tower": up_tower,
+    "over_nothing": over_nothing,
     "portal": portal,
     "follow": follow,
     "lava": lava,

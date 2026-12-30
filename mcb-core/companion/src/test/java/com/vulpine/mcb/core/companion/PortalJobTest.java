@@ -65,6 +65,7 @@ class PortalJobTest {
             Cell to = goal instanceof Goal.StandOn on ? on.cells().iterator().next() : ((Goal.Near) goal).centre();
             bot.pose(new Pose(to.x() + 0.5, to.y(), to.z() + 0.5, 0, 0, true));
             bot.last().done("");
+            if (goal instanceof Goal.StandOn && in().state(to.offset(0, -1, 0)).equals("minecraft:air")) in().set(to.offset(0, -1, 0), "minecraft:cobblestone"); // the walk lays its floor
             if (PortalFrame.joined(to, in()::state).isEmpty()) continue;
             rig.ticks(5);
             cross();
@@ -202,6 +203,28 @@ class PortalJobTest {
         assertTrue(up.stream().anyMatch(p -> p.iterator().next().y() > 200), () -> "one leads to the top: " + up);
         assertTrue(up.stream().anyMatch(p -> p.iterator().next().y() < 100), () -> "one leads to the bottom: " + up);
         for (var portal : portals(rig.world)) assertNotNull(leadsTo(rig.world, portal), "the game makes no more");
+    }
+
+    /** Where the second one of the nether has to stand there is only air: the bot bridges to it and lays the floor. */
+    @Test
+    void theSecondStandsOnAFloorOfItsOwnWhereThereIsNone() {
+        for (Cell c : List.copyOf(rig.nether.cells())) if (c.x() > 12) rig.nether.set(c, "minecraft:air");
+        for (int x = 20; x <= 40; x++) for (int z = -10; z <= 10; z++) rig.world.set(new Cell(x, 250, z), "minecraft:stone");
+        Map<String, Object> asked = Map.of("at", pos(0, 64, 0), "to", pos(30, 251, 0));
+        rig.start("portal", asked);
+        play();
+        assertEquals("short_of_materials", rig.state().get("reason"), "five blocks of dirt are no bridge");
+        assertTrue(((String) rig.state().get("detail")).contains("cobblestone"), () -> rig.state().toString());
+
+        rig.job = "p2";
+        rig.dimensions.put("bot", Rig.OVERWORLD);
+        bot.pose(new Pose(0.5, 64, 0.5, 0, 0, true));
+        bot.inventory(new Inventory(Map.of("minecraft:obsidian", 40, "minecraft:flint_and_steel", 1, "minecraft:diamond_pickaxe", 1, "minecraft:cobblestone", 64), 30));
+        rig.start("portal", asked);
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        assertEquals(2, portals(rig.nether).size());
+        assertTrue(rig.nether.cells().stream().anyMatch(c -> c.x() > 12 && "minecraft:cobblestone".equals(rig.nether.state(c))), "it stands on something");
     }
 
     @Test
