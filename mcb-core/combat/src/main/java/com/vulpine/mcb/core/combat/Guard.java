@@ -47,6 +47,7 @@ public final class Guard {
     /** Bow-wielding mobs shoot from 15 blocks: a threat that far, whatever the threat radius. */
     public static final Set<String> ARCHERS = Set.of(M + "skeleton", M + "stray", M + "bogged");
     public static final double ARCHER_RANGE = 16.0;
+    private static final String BLAZE = M + "blaze";
     /** Mobs with a bow or a crossbow: a body that stands digging in their sight is shot. */
     private static final Set<String> SHOOTERS = Set.of(M + "skeleton", M + "stray", M + "bogged", M + "pillager", M + "illusioner");
     /** The fight op's radius bound. */
@@ -144,7 +145,7 @@ public final class Guard {
 
     /**
      * Hostiles within the threat radius and roughly level with us, nearest first. An archer is one within its bow's
-     * range; a mob the held weapons would shoot or throw at is one within the bow's stand-off band, which a sniper
+     * range, and a blaze that is after a player as far off as a fight reaches, for it shoots from 48 blocks; a mob the held weapons would shoot or throw at is one within the bow's stand-off band, which a sniper
      * backs off to while the mob still comes.
      */
     public static List<Threat> threats(List<Sighting> seen, Point position, DefensePolicy policy, Inventory inventory, boolean loyal) {
@@ -166,6 +167,7 @@ public final class Guard {
             double d = e.at().dist(position);
             double limit = policy.threatRadius();
             if (ARCHERS.contains(e.type())) limit = Math.max(limit, ARCHER_RANGE);
+            if (BLAZE.equals(e.type()) && e.angry()) limit = Math.max(limit, FIGHT_RADIUS_MAX);
             if (Profiles.first(e.type()) && fought.contains(String.valueOf(e.uuid()))) limit = Math.max(limit, FIGHT_RADIUS_MAX);
             if (d > limit && !inventory.counts().isEmpty()) {
                 boolean ranged = shoots.computeIfAbsent(e.foe(), f -> {
