@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.body.FurnaceOrder;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.combat.Profiles;
 import com.vulpine.mcb.core.item.ItemIds;
+import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
@@ -77,6 +78,12 @@ final class OpRequest {
         var request = at(want.cell());
         request.add("fixture", new Gson().toJsonTree(BodyFixture.row(want)));
         return request;
+    }
+
+    static JsonObject hatch(Animal want, Cell spot) {
+        var request = at(spot);
+        request.addProperty("type", want.type());
+        return with(request, "item", want.item());
     }
 
     /** A null text only reads the sign. */
@@ -255,7 +262,7 @@ final class OpRequest {
      */
     static java.util.Optional<Cell> workBlock(String op, JsonObject request) {
         String key = switch (op) {
-            case "break_block", "place_block", "use_block", "container", "fill", "write", "furnish", "furnace", "sleep" -> "pos";
+            case "break_block", "place_block", "use_block", "container", "fill", "write", "furnish", "hatch", "furnace", "sleep" -> "pos";
             case "craft" -> "table";
             default -> null;
         };

@@ -115,6 +115,7 @@ bodies {id: {state, zone, task, placed, broken, used, already, failed {reason: n
 shortfall {item: n}, unreachable_chests ["x,y,z"], waits [{for, on (job id), cells ["x,y,z"]}], held, foreign [{cell "x,y,z", state}], scaffolds [{cell, owner, state}],
 deferred [{cell, reason, until, refusals?}], no_stance_refusals {reason: n}, stall_reason, long_stops [{body, kind, op, target, ticks, ok}], plans,
 not_tended [{cell, reason no_frame | no_support | barren}],
+animals (how many of the drawn animals are there), animals_left [{cell, type, reason}] (whom nobody can bring; never holds up the build),
 bent_rails [cell] (rails that lie another way than drawn; the job ends `rails_lie_wrong` when one of them could lie right),
 furnaces [[x, y, z]]
 (structure_done: every structure cell is in; shortfall: materials, and the scaffolding or temporary block set-aside cells lack;
@@ -134,6 +135,8 @@ Events (`job_` prefix, in the hub list): `job_phase {phase}`, `job_milestone {na
 `job_worker_stalled {body, reason}`, `job_shortfall {items}`, `job_special_items {items}` (once, at the start: the items with data of their own the template needs), `job_site_blocked {cells, count}` (before any work: what must not be touched in the site), `job_foreign {cell, state}`,
 `job_chest_unreachable {chests}` (a blocked build could not reach these chests and has not read them since; reported alongside `job_shortfall` for missing materials),
 `job_waiting {on, stamp, cells}` (once per new wait or changed stamp: the build waits on job `on` for those cells),
+`job_animal {animal, cell, by, result, seen?}` (one errand of a body for an animal or golem ended, `result` = done or why not; `by: "search"` = nobody of the crew sees one),
+`job_animals_left {animals}` (once, right before the end: the rows of `animals_left`),
 `job_tower {body, for, kind, item, foot, blocks, scaffolding, chests_unread}` (a tower, bridge, pillar or temporary block is planned for a cell; `scaffolding` is the most any one body could get hold of),
 `job_no_stance {cell, refusals}` (a cell is first set aside because no stand reaches it; `refusals` as above),
 `job_wait {body, reason: "furnace_cooking", end, cell}` (an idle body waits on a crew furnace cooking what the job

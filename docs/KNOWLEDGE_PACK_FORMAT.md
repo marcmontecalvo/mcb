@@ -220,8 +220,8 @@ Both keys are optional; a build without such blocks has neither.
 - `materials` counts all of it: the items that go in under their keys, the exact item instead of
   the plain one, and a sign's dye, glow ink and honeycomb.
 - Left out, with a flag: a furnace's output (`output_slot`), food on a campfire (`cooks_away`), and
-  items saved before 1.20.5 (`old_item_data`). Bees belong to
-  [#110](https://github.com/marcmontecalvo/mcb/issues/110).
+  items saved before 1.20.5 (`old_item_data`). Bees in a hive
+  are not carried over; those that flew are (`entities`).
 
 ### What hangs and stands in it (`entities`)
 
@@ -232,12 +232,17 @@ Optional. Item frames, paintings, armor stands and minecarts; items index the sa
   {"type": "minecraft:item_frame", "cell": 12, "facing": "west", "item": 4, "turns": 2},
   {"type": "minecraft:painting", "cell": 40, "facing": "south", "variant": "minecraft:orb"},
   {"type": "minecraft:armor_stand", "cell": 41, "yaw": 90, "worn": {"head": 5, "chest": 6}},
-  {"type": "minecraft:hopper_minecart", "cell": 60, "slots": [[0, 1, 64]]}]}
+  {"type": "minecraft:hopper_minecart", "cell": 60, "slots": [[0, 1, 64]]},
+  {"type": "minecraft:sheep", "cell": 70, "alive": true, "item": 7}]}
 ```
 - `cell` is the cell the entity is in (a painting's is the one a player clicks into; a larger picture reaches
   past it), and `facing` the side it looks to: the block it hangs on is behind it.
 - `turns` (1 to 7) is how often the framed item was turned. `yaw` is one of eight ways, 0 south and 90 west.
 - `materials` counts the entity's own item and everything in or on it.
 - Flagged: `invisible` frames and `posed` stands (size, arms, pose, a turn between the eight), which are put up
-  plain; `no_arms` (a stand's hand items), `no_rail` (a cart off the rails), `living` (animals, #110) and
+  plain; `no_arms` (a stand's hand items), `no_rail` (a cart off the rails), `not_kept` (monsters, bats) and
   `not_built` (boats and the like), which are left out. Dropped items and arrows are ignored.
+- `alive` marks an animal or a golem: `cell` is where it stood when the schematic was saved, and it belongs in the pen round it. Its `item`
+  is what is used on it there: a sheep's dye, the bone or fish of a tamed wolf or cat. `materials` counts that, a golem's blocks, and one lead
+  for all the others. Flagged: `plain_animal` (a name, saddle, armor or chest, which is left out), `outside` (the box), and `on_the_ground`: with
+  the ground left out, the animals that stood on it stay out too.

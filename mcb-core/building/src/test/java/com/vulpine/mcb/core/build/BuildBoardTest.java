@@ -68,6 +68,26 @@ class BuildBoardTest {
         assertEquals(Verdict.OK, grown.verdict(new Cell(0, 3, 0)));
     }
 
+    /** A sheep eats it, or it dies under a block. Dirt that was there before the build is another matter. */
+    @Test
+    void grassThatTurnsToDirtStaysRight() {
+        String grass = "minecraft:grass_block[snowy=false]", dirt = "minecraft:dirt";
+        LinkedHashMap<Cell, String> cells = new LinkedHashMap<>();
+        Cell far = new Cell(5, 1, 0);
+        cells.put(P, grass);
+        cells.put(B, grass);
+        cells.put(far, grass);
+        MemoryWorld lawn = new MemoryWorld().set(P, grass).set(B, dirt).set(far, dirt);
+        BuildBoard kept = new BuildBoard(Template.of("t", P, new Cell(6, 1, 1), cells), BlockFacts.empty(), lawn, new Box(new Cell(-1, 0, -1), new Cell(7, 6, 2)));
+        lawn.listen(kept);
+        assertEquals(Verdict.OK, kept.verdict(B), "the grass beside it grows over it");
+        assertEquals(Verdict.BREAK, kept.verdict(far));
+        lawn.set(P, dirt);
+        assertEquals(Verdict.OK, kept.verdict(P));
+        lawn.set(P, STONE);
+        assertEquals(Verdict.BREAK, kept.verdict(P));
+    }
+
     /** A piston pulls its column in: put right, the machine would have a block too many. */
     @Test
     void whatAPistonHasMovedIsLeftAlone() {

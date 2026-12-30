@@ -51,6 +51,7 @@ class RunSettings:
     preview_offset: list[int] | None = None
     empty: bool = False
     creative: bool = False  # every body builds in creative mode (flies, free, instant)
+    animals: bool = False  # animals graze by the start, for a build that has some
     supply: bool = False
     coal: str = "item"
     stage: bool = False
@@ -316,6 +317,7 @@ def resolve_config(
         "preview_offset",
         "empty",
         "creative",
+        "animals",
         "supply",
         "coal",
         "stage",
@@ -533,6 +535,7 @@ def config_schema() -> dict:
         "preview_offset",
         "empty",
         "creative",
+        "animals",
         "supply",
         "coal",
         "stage",

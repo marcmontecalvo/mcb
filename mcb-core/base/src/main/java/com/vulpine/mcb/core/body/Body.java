@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.body;
 
+import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
@@ -152,6 +153,14 @@ public interface Body {
      */
     default Action furnish(Fixture want) {
         return ActionHandle.failed("not_supported", "this body puts up no frames or stands");
+    }
+
+    /**
+     * Hatches an animal from its spawn egg on the floor of {@code spot}, as a creative player does, and uses
+     * {@link Animal#item} on it: a sheep's dye, the bone it is tamed with. Fails {@code no_effect} when none came.
+     */
+    default Action hatch(Animal want, Cell spot) {
+        return ActionHandle.failed("not_supported", "this body hatches no animals");
     }
 
     /** One visit to a furnace-like block; the settled action's furnace() is what it holds after. */

@@ -17,11 +17,18 @@ import java.util.function.UnaryOperator;
  * @param item  the exact item the block is placed from (a patterned banner, a pot with sherds), or null for a plain one
  * @param sign  what is written on it, or null
  * @param fixtures what hangs, stands or rides in the cell beside its block
+ * @param animals who stood in the cell: they walk about
  */
-public record CellData(List<SlotItem> slots, String item, SignText sign, List<Fixture> fixtures) {
+public record CellData(List<SlotItem> slots, String item, SignText sign, List<Fixture> fixtures, List<Animal> animals) {
     public CellData {
         slots = List.copyOf(slots);
         fixtures = List.copyOf(fixtures);
+        animals = List.copyOf(animals);
+    }
+
+    /** With no animals. */
+    public CellData(List<SlotItem> slots, String item, SignText sign, List<Fixture> fixtures) {
+        this(slots, item, sign, fixtures, List.of());
     }
 
     /** With nothing hung or stood there. */
@@ -34,12 +41,21 @@ public record CellData(List<SlotItem> slots, String item, SignText sign, List<Fi
         if (data == null) return new CellData(List.of(), null, null, List.of(more));
         List<Fixture> all = new ArrayList<>(data.fixtures);
         all.add(more);
-        return new CellData(data.slots, data.item, data.sign, all);
+        return new CellData(data.slots, data.item, data.sign, all, data.animals);
+    }
+
+    /** The same with one more animal in the cell; {@code data} may be null. */
+    public static CellData with(CellData data, Animal more) {
+        if (data == null) return new CellData(List.of(), null, null, List.of(), List.of(more));
+        List<Animal> all = new ArrayList<>(data.animals);
+        all.add(more);
+        return new CellData(data.slots, data.item, data.sign, data.fixtures, all);
     }
 
     /** The same with every item key passed through {@code name}. */
     public CellData named(UnaryOperator<String> name) {
-        return new CellData(named(slots, name), item == null ? null : name.apply(item), sign, fixtures.stream().map(f -> named(f, name)).toList());
+        return new CellData(named(slots, name), item == null ? null : name.apply(item), sign, fixtures.stream().map(f -> named(f, name)).toList(),
+            animals);
     }
 
     private static List<SlotItem> named(List<SlotItem> slots, UnaryOperator<String> name) {
@@ -53,7 +69,17 @@ public record CellData(List<SlotItem> slots, String item, SignText sign, List<Fi
             worn, named(f.slots(), name));
     }
 
-    /** One row of the build file's {@code entities}, in the cell and turned as the file has it. */
+    /** A row of the build file's {@code entities} is an animal or a golem, not a thing. */
+    public static boolean alive(JsonObject row) {
+        return row.has("alive") && row.get("alive").getAsBoolean();
+    }
+
+    /** One such row, in the cell as the file has it. */
+    public static Animal animal(JsonObject row, Cell cell, List<String> items) {
+        return new Animal(row.get("type").getAsString(), cell, row.has("item") ? items.get(row.get("item").getAsInt()) : null);
+    }
+
+    /** One of the other rows of the build file's {@code entities}, in the cell and turned as the file has it. */
     public static Fixture fixture(JsonObject row, Cell cell, List<String> items) {
         Map<String, String> worn = new TreeMap<>();
         if (row.has("worn")) row.getAsJsonObject("worn").entrySet().forEach(e -> worn.put(e.getKey(), items.get(e.getValue().getAsInt())));

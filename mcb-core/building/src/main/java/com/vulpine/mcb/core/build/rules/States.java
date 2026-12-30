@@ -55,6 +55,7 @@ public final class States {
     /** Properties that do not decide whether a cell is right; a rule applies to ids ending in {@code suffix}. */
     public record IgnoreRule(String suffix, Set<String> properties) {}
 
+    private static final Map<String, String> OPPOSITE = Map.of("north", "south", "south", "north", "east", "west", "west", "east");
     private static final Set<String> SIDES = Set.of("north", "east", "south", "west");
     /** Server-driven or cosmetic properties: a cell with another value of these still counts as correct. */
     public static final List<IgnoreRule> DEFAULT_IGNORE = List.of(
@@ -259,9 +260,19 @@ public final class States {
         for (Map.Entry<String, String> e : t.properties().entrySet()) {
             if (skip.contains(e.getKey()) ? !Dials.byHand(t.name(), e.getKey()) : nobodySets(t.name(), e.getKey())) continue;
             if (e.getKey().equals("type") && awaitsOtherHalf(t, c)) continue;
+            if (e.getKey().equals("facing") && turnedGate(t, c)) continue;
             if (!e.getValue().equals(c.property(e.getKey()))) return false;
         }
         return true;
+    }
+
+    /**
+     * A gate that is drawn shut and looks the other way: whoever opens it from behind turns it round, a walking body too, and
+     * shut it is the same gate either way.
+     */
+    private static boolean turnedGate(BlockState t, BlockState c) {
+        if (!t.name().endsWith("_fence_gate") || !"false".equals(t.property("open")) || c.property("facing") == null) return false;
+        return OPPOSITE.get(t.property("facing")).equals(c.property("facing"));
     }
 
     /** What redstone decides about the block, or how much of a cake is left. The shape of a rail comes with the rails beside it: {@code Rails} sees to that. */

@@ -13,6 +13,7 @@ import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
@@ -254,6 +255,11 @@ final class LiveBody implements Body {
     @Override
     public Action furnish(Fixture want) {
         return op("furnish", OpRequest.furnish(want));
+    }
+
+    @Override
+    public Action hatch(Animal want, Cell spot) {
+        return op("hatch", OpRequest.hatch(want, spot));
     }
 
     @Override

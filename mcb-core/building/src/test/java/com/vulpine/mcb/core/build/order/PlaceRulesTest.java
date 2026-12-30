@@ -14,6 +14,8 @@ import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.MemoryWorld;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,6 +72,29 @@ class PlaceRulesTest {
         assertTrue(p.shortfall().isEmpty());
         assertEquals(Map.of(PLANKS, 1), p.remaining());
         assertFalse(p.finished());
+    }
+
+    /**
+     * A glass house without a door: the column for a block of its west wall went up inside, came out at once as a foothold about
+     * to be sealed in, and went up again, for ever (live, December 29).
+     */
+    @Test
+    void theColumnBesideAFloatingWallGoesUpOutsideARoomTheShellCloses() {
+        String glass = "minecraft:glass";
+        stock.put(glass, 64);
+        for (Cell c : Box.of(new Cell(2, 1, 2), new Cell(6, 4, 6))) {
+            cells.put(c, c.x() == 2 || c.x() == 6 || c.z() == 2 || c.z() == 6 || c.y() == 4 ? glass : "minecraft:air");
+        }
+        for (Cell c : Box.of(new Cell(2, 0, 2), new Cell(6, 0, 6))) cells.put(c, STONE); // the floor closes it below
+        // all but a gap in the west wall, whose edges are set aside: its middle has nothing beside it
+        Set<Cell> aside = new HashSet<>();
+        for (int y = 1; y <= 3; y++) for (int z = 3; z <= 5; z++) aside.add(new Cell(2, y, z));
+        cells.forEach((c, state) -> { if (!aside.contains(c)) world.set(c, state); });
+        aside.remove(new Cell(2, 2, 4));
+        Plan p = plan(aside, Set.of());
+        List<Fallback> all = new ArrayList<>(p.zoneFallbacks().values());
+        assertFalse(all.isEmpty(), "a column is wanted");
+        for (Fallback f : all) assertFalse(cells.containsKey(f.cell()), "a column inside, at " + f.cell());
     }
 
     /** The layers keep walls and floors in order; a lantern two floors up is hung by whoever is next to it. */

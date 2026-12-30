@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.body.FurnaceState;
 import com.vulpine.mcb.core.body.ThrowAt;
 import com.vulpine.mcb.core.body.Vitals;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.BlockFacts;
 import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.item.ItemIds;
@@ -17,7 +18,9 @@ import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.reach.DoorHinge;
 import com.vulpine.mcb.core.reach.DoorSwitches;
 import com.vulpine.mcb.core.reach.Face;
+import com.vulpine.mcb.core.reach.Pen;
 import com.vulpine.mcb.core.reach.ReachCheck;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.sim.physics.Aabb;
 import com.vulpine.mcb.core.tend.Dials;
@@ -94,6 +97,7 @@ final class BodyOps {
         }
         Tending.joined(sim.world(), c, state);
         if (!b.creative()) b.items().remove(item, count); // creative blocks are free
+        Leads.golem(sim, c);
         return b.completed("placed " + state + " at " + c.text());
     }
 
@@ -510,14 +514,35 @@ final class BodyOps {
         return player ? SimReasons.NOT_ALLOWED : SimReasons.NOT_FOUND;
     }
 
+    /** An egg on the floor of the spot, and then what is used on the animal. */
+    static ActionHandle hatch(SimBody b, Animal want, Cell spot) {
+        ReachWorld world = b.sim().reachWorld();
+        String why = b.reach(Pen.mount(world, spot), Goal.Purpose.PLACE, "minecraft:stone");
+        if (why != null) return b.refuse(why, "cannot reach the floor at " + spot.text());
+        if (!b.creative() && !b.items().remove(want.egg(), 1)) return b.refuse(SimReasons.MISSING_ITEM, want.egg());
+        SimAnimal animal = b.sim().hatched(want.type(), spot);
+        if (want.item() != null) animal.treated(want.item());
+        return b.completed("hatched " + want.type() + " at " + spot.text());
+    }
+
     static ActionHandle useEntity(SimBody b, String id, String requested) {
         SimAnimal animal = b.sim().animal(id);
         if (animal == null) return b.refuse(SimReasons.NOT_FOUND, id);
         String no = touches(b, animal);
         if (no != null) return b.refuse(no, id);
+        if (animal.holder() == b) {
+            animal.lead(null);
+            b.sim().world().drop(animal.feet(), Map.of(Animal.LEAD, 1), b.items());
+            return b.completed("took the lead off " + id);
+        }
+        if (requested == null) return b.refuse(SimReasons.NO_EFFECT, "a bare hand on " + id);
         String item = ItemIds.namespaced(requested);
         if (b.items().count(item) == 0) return b.refuse(SimReasons.MISSING_ITEM, item);
         b.hold(item);
+        if (Leads.used(b, animal, item)) {
+            b.items().remove(item, 1);
+            return b.completed("used " + item + " on " + id);
+        }
         Map<String, Integer> given = animal.use(item);
         if (given.isEmpty()) return b.refuse(SimReasons.NO_EFFECT, item + " on " + id);
         if (item.equals(SHEARS)) {

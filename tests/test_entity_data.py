@@ -7,7 +7,7 @@ from collections import Counter
 import pytest
 
 from mclab import schematic
-from mclab.entity_data import entity_materials, read_entities
+from mclab.entity_data import entity_materials, lead_for, read_entities
 from mclab.schematic import AIR, Schematic, from_build_json, to_build_json
 
 SIZE = (4, 3, 5)
@@ -176,19 +176,89 @@ def test_a_cart_off_the_rails_cannot_be_placed():
     ]
 
 
-def test_animals_are_flagged_and_dropped_items_are_nothing():
+def test_an_animal_has_its_cell_and_a_sheep_its_color():
     placed, flags = read(
-        at("cow", 1, 1, 1, Health=10.0),
-        at("cow", 2, 1, 1, Health=10.0),
+        at("cow", 1.4, 1, 1.9, Health=10.0),
+        at("sheep", 2.2, 1, 1.1, Health=8.0, Color=7),
+        at("sheep", 3.2, 1, 1.1, Health=8.0),
+    )
+    cell = (1 * 5 + 1) * 4
+    assert placed == [
+        {"type": "minecraft:cow", "cell": cell + 1, "alive": True},
+        {"type": "minecraft:sheep", "cell": cell + 2, "alive": True, "item": "minecraft:gray_dye"},
+        {"type": "minecraft:sheep", "cell": cell + 3, "alive": True, "item": "minecraft:white_dye"},
+    ]  # fmt: skip
+    assert flags == []
+
+
+def test_only_somebodys_wolf_or_cat_is_tamed():
+    owner = {"Owner": [1, 2, 3, 4], "Health": 8.0}
+    placed, _ = read(
+        at("wolf", 0, 1, 1, **owner),
+        at("cat", 1, 1, 1, **owner),
+        at("wolf", 2, 1, 1, Health=8.0),
+        at("parrot", 3, 1, 1, **owner),
+    )
+    assert [e.get("item") for e in placed] == [
+        "minecraft:bone",
+        "minecraft:cod",
+        None,
+        None,
+    ]
+
+
+def test_what_an_animal_carries_is_the_owners_to_add():
+    placed, flags = read(
+        at("horse", 1, 1, 1, equipment={"saddle": {"id": "minecraft:saddle"}}),
+        at("donkey", 1, 1, 1, ChestedHorse=1),
+        at("pig", 1, 1, 1, CustomName="Bacon"),
+        at("horse", 1, 1, 1, drop_chances={"chest": 0.0}),
+    )
+    assert len(placed) == 4
+    assert {(f["state"], f["reason"], f["count"]) for f in flags} == {
+        ("minecraft:horse", "plain_animal", 1),
+        ("minecraft:donkey", "plain_animal", 1),
+        ("minecraft:pig", "plain_animal", 1),
+    }
+
+
+def test_monsters_boats_and_dropped_items_are_left_out():
+    placed, flags = read(
+        at("zombie", 1, 1, 1, Health=10.0),
+        at("bat", 1, 1, 1, Health=6.0),
         at("oak_boat", 1, 1, 1),
         at("item", 1, 1, 1),
         at("arrow", 1, 1, 1),
+        at("cow", 9, 1, 1, Health=10.0),
     )
     assert placed == []
-    assert [(f["state"], f["reason"], f["count"]) for f in flags] == [
-        ("minecraft:cow", "living", 2),
-        ("minecraft:oak_boat", "not_built", 1),
+    assert [(f["state"], f["reason"]) for f in flags] == [
+        ("minecraft:bat", "not_kept"),
+        ("minecraft:cow", "outside"),
+        ("minecraft:oak_boat", "not_built"),
+        ("minecraft:zombie", "not_kept"),
     ]
+
+
+def test_animals_take_a_golems_blocks_a_dye_and_one_lead_for_all():
+    def alive(kind, **more):
+        return {"type": f"minecraft:{kind}", "cell": 1, "alive": True, **more}
+
+    assert entity_materials(alive("cow")) == {}
+    assert entity_materials(alive("snow_golem")) == {
+        "minecraft:snow_block": 2,
+        "minecraft:carved_pumpkin": 1,
+    }
+    assert entity_materials(alive("sheep", item="minecraft:white_dye")) == {}
+    assert entity_materials(alive("sheep", item="minecraft:red_dye")) == {
+        "minecraft:red_dye": 1
+    }
+    assert entity_materials(alive("wolf", item="minecraft:bone")) == {
+        "minecraft:bone": 8
+    }
+    assert lead_for([alive("cow"), alive("pig")]) == {"minecraft:lead": 1}
+    assert lead_for([alive("squid"), alive("snow_golem")]) == {}
+    assert lead_for(THINGS[:4]) == {}
 
 
 def test_an_item_saved_before_components_is_flagged_not_guessed():
@@ -209,6 +279,7 @@ THINGS = (
     {"type": "minecraft:armor_stand", "cell": 6, "yaw": 45, "worn": {"head": "minecraft:chain"}},
     {"type": "minecraft:hopper_minecart", "cell": 7, "slots": [[0, "minecraft:chain", 9]]},
     {"type": "minecraft:painting", "cell": 8, "facing": "east", "variant": "minecraft:orb"},
+    {"type": "minecraft:sheep", "cell": 9, "alive": True, "item": "minecraft:red_dye"},
 )  # fmt: skip
 
 
@@ -228,8 +299,12 @@ def made(entities=THINGS, data=None):
 def test_the_build_file_shares_one_item_list_and_round_trips():
     schem = made(data={3: {"slots": [[0, "minecraft:chain", 2]]}})
     build = json.loads(json.dumps(to_build_json(schem)))
-    assert build["items"] == ["minecraft:chain", 'minecraft:stone{"a":1}']
-    assert [e.get("item") for e in build["entities"]] == [1, None, None, None]
+    assert build["items"] == [
+        "minecraft:chain",
+        'minecraft:stone{"a":1}',
+        "minecraft:red_dye",
+    ]
+    assert [e.get("item") for e in build["entities"]] == [1, None, None, None, 2]
     assert build["entities"][1]["worn"] == {"head": 0}
     assert build["entities"][2]["slots"] == [[0, 0, 9]]
     back = from_build_json(build)
@@ -250,9 +325,11 @@ def test_the_materials_count_the_entity_and_what_is_on_it():
             "minecraft:chain": 10,
             "minecraft:hopper_minecart": 1,
             "minecraft:painting": 1,
+            "minecraft:red_dye": 1,
         }
     )
     assert sum((entity_materials(e) for e in THINGS), Counter()) == want
+    want["minecraft:lead"] = 1
     assert Counter(to_build_json(made())["materials"]) == want
 
 
@@ -273,14 +350,33 @@ def test_an_entity_outside_the_box_of_a_build_file_is_refused():
 @pytest.mark.parametrize(
     ("build_file", "want"),
     [
-        ("dome-base", {"item_frame": 417, "armor_stand": 20, "hopper_minecart": 4}),
+        (
+            "dome-base",
+            {
+                "item_frame": 417,
+                "armor_stand": 20,
+                "hopper_minecart": 4,
+                "chicken": 15,
+                "bee": 10,
+                "horse": 3,
+                "skeleton_horse": 1,
+                "sheep": 3,
+                "wolf": 3,
+                "cow": 2,
+                "pig": 1,
+                "squid": 3,
+                "snow_golem": 2,
+            },
+        ),
         (
             "tower-large",
             {"item_frame": 22, "glow_item_frame": 1, "armor_stand": 15, "painting": 10},
         ),
     ],
 )
-def test_the_big_builds_keep_their_frames_stands_paintings_and_carts(build_file, want):
+def test_the_big_builds_keep_their_frames_stands_paintings_carts_and_animals(
+    build_file, want
+):
     path = f"tests/fixtures/schematics/{build_file}.build.json"
     with open(path, encoding="utf-8") as f:
         build = json.load(f)

@@ -180,6 +180,10 @@ public final class Template {
                     throw new IllegalArgumentException("build file entity in a cell it leaves as it is");
                 }
                 Cell at = place.world(cell % sx, cell / (sx * sz), cell / sx % sz);
+                if (CellData.alive(row)) {
+                    data.put(at, CellData.with(data.get(at), CellData.animal(row, at, items)));
+                    continue;
+                }
                 Fixture f = Transform.fixture(CellData.fixture(row, at, items), turns, mirror);
                 data.put(f.cell(), CellData.with(data.get(f.cell()), f));
             }

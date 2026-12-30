@@ -94,6 +94,9 @@ final class Snapshot {
         // which picture a painting shows is chance: told, never hung again and again
         m.put("other_pictures", board.contents().otherPictures().entrySet().stream().limit(CELL_SAMPLE).map(e ->
             Map.of("cell", e.getKey().cell().text(), "wanted", e.getKey().variant(), "hangs", String.valueOf(e.getValue().variant()))).toList());
+        // how many animals and golems came, and those nobody could bring, which the owner may
+        m.put("animals", crew.herd.stock().there());
+        m.put("animals_left", crew.herd.stock().left().stream().limit(CELL_SAMPLE).toList());
         m.put("unrestored", List.copyOf(job.unrestored()));
         var deferred = crew.deferrals.snapshot(job.now());
         m.put("deferred", deferred.stream().limit(CELL_SAMPLE).toList());

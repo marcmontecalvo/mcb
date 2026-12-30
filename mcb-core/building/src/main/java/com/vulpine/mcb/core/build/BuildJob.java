@@ -17,6 +17,7 @@ import com.vulpine.mcb.core.job.DelegatingRoute;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.job.Route;
+import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -690,6 +691,11 @@ public final class BuildJob implements Job {
             siteEnds(tick);
             return;
         }
+        if (crew.herd.busy()) { // the golem's blocks and the open gate are no work for the others
+            enter(Phase.ANIMALS);
+            idleTicks = 0;
+            return;
+        }
         crew.orderLatches(idleTicks, tick);
         Plan plan = crew.work(tick).plan();
         boolean open = plan.places().stream().anyMatch(c -> c.structure() && !crew.held(c.cell()));
@@ -712,7 +718,7 @@ public final class BuildJob implements Job {
             : structureLeft || held ? Phase.STRUCTURE
             : unfinished && !keepCleaning ? Phase.DETAILS
             : keepCleaning || cleanupLeft(tick) ? Phase.CLEANUP : Phase.DONE;
-        enter(now);
+        enter(now == Phase.DONE && crew.herd.open() ? Phase.ANIMALS : now);
         if (!open && !milestones.containsKey("structure_done")) {
             milestones.put("structure_done", tick);
             ctx.hub().emit(id, "job_milestone", Map.of("name", "structure_done", "tick", tick));
@@ -725,9 +731,14 @@ public final class BuildJob implements Job {
         if (now != Phase.DONE && !(untilStructure && !open && !held)) reportShareDone(tick);
         if (untilStructure && !open && !held) end(JobStatus.DONE, "until_structure");
         else if (now == Phase.DONE) {
-            if (crew.latchesLeft(tick)) idleTicks = 0;
+            if (crew.latchesLeft(tick) || animalsLeft(tick)) idleTicks = 0;
             else if (!crew.rails.amiss().isEmpty()) end(JobStatus.FAILED, "rails_lie_wrong");
-            else end(JobStatus.DONE, "done");
+            else {
+                List<Map<String, Object>> left = crew.herd.stock().left();
+                if (!left.isEmpty()) ctx.hub().emit(id, "job_animals_left", Map.of("animals", left));
+                enter(Phase.DONE);
+                end(JobStatus.DONE, "done");
+            }
         }
         else if (stalledOut && workers.isEmpty()) end(JobStatus.FAILED, stalledEnd());
         else if (abandoned && !towersUp && !holdsTheEnd()) endBlocked(plan, tick); // the towers are down: now it ends
@@ -901,6 +912,25 @@ public final class BuildJob implements Job {
             if (index < 0 || !Crew.handDoor(crew.board.target(index))) return false;
         }
         return true;
+    }
+
+    /**
+     * Everything stands, and animals are still to come: a body with nothing in flight goes for the next one. False when all
+     * are there or are left to the owner.
+     */
+    private boolean animalsLeft(long tick) {
+        if (!crew.herd.open()) return false;
+        for (Worker w : workers.values()) {
+            if (w.busy() || w.stopReason() != null) continue;
+            Task errand = crew.herd.next(w.body(), tick);
+            if (errand != null) {
+                w.chore(errand);
+                enter(Phase.ANIMALS);
+                return true;
+            }
+            return false;
+        }
+        return !workers.isEmpty();
     }
 
     /** The job does not end well yet: blocks are out to let a body out, or a body is still shut in. */

@@ -67,6 +67,8 @@ public final class OpRequestTest {
         }
         var picture = new com.vulpine.mcb.core.item.Fixture("minecraft:painting", AT, "north", null, 0, "minecraft:orb", 0, java.util.Map.of(), java.util.List.of());
         if (!BodyFixture.read(OpRequest.furnish(picture).getAsJsonObject("fixture")).equals(picture)) throw new AssertionError("the furnish op reads " + OpRequest.furnish(picture));
+        is(OpRequest.hatch(new com.vulpine.mcb.core.item.Animal("minecraft:sheep", AT.offset(0, 3, 0), "minecraft:red_dye"), AT),
+                "{\"pos\":[1,64,-2],\"type\":\"minecraft:sheep\",\"item\":\"minecraft:red_dye\"}");
         is(OpRequest.write(AT, true, null), "{\"pos\":[1,64,-2],\"front\":true}"); // only a look
         refused("{\"slots\":[{\"slot\":-1,\"item\":\"minecraft:dirt\",\"count\":1}]}", "bad_slot");
         refused("{\"slots\":[{\"slot\":0,\"item\":\"minecraft:dirt\",\"count\":0}]}", "invalid_count");

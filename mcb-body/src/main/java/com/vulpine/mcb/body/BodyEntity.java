@@ -2193,6 +2193,15 @@ final class BodyEntity {
     }
 
     private static String state(Entity entity) {
+        return leash(entity) + own(entity);
+    }
+
+    /** Taking a lead off changes nothing in the hand and nothing else on the animal. */
+    private static String leash(Entity entity) {
+        return entity instanceof net.minecraft.world.entity.Leashable led && led.isLeashed() ? "leashed " : "";
+    }
+
+    private static String own(Entity entity) {
         return entity instanceof Sheep sheep ? "sheared=" + sheep.isSheared() : entity instanceof LivingEntity living ? "health=" + living.getHealth() : "";
     }
 

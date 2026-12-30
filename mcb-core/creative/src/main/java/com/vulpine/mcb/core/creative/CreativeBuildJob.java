@@ -454,6 +454,8 @@ public final class CreativeBuildJob implements Job {
         out.put("elapsed_ticks", ticks);
         out.put("bent_rails", rails.bent().stream().map(CreativeBuildJob::key).toList());
         out.put("other_pictures", fittings.otherPictures());
+        out.put("animals", fittings.animalsThere());
+        out.put("animals_left", fittings.animalsLeft());
         out.putAll(progress.report());
         Map<String, Object> bodies = new LinkedHashMap<>();
         workers.forEach((bodyId, w) -> bodies.put(bodyId, Map.of("state", doing(w), "placed", w.placed,
@@ -714,9 +716,18 @@ public final class CreativeBuildJob implements Job {
             dirty.addAll(Fittings.over(cell));
             version++;
         }
+        boolean read = dirty.isEmpty() && unloaded.isEmpty();
         for (Worker w : crew) {
             if (w.act != null && w.act.action.status() != Action.Status.RUNNING) {
                 settle(w);
+            }
+        }
+        // One that is hatched just now may be there before its body says so: it would count for another.
+        // And a wall that is opened to get at one is no work left over.
+        if (crew.stream().allMatch(w -> w.act == null && (w.focus == null || !fittings.animalAt(w.focus.cell, pending.get(w.focus.cell))))) {
+            for (Cell cell : fittings.herd(world, pending, read, ticks)) {
+                dirty.add(cell);
+                version++;
             }
         }
         if (!unloaded.isEmpty() && ticks % LOOK_AGAIN == 0) {
@@ -905,6 +916,11 @@ public final class CreativeBuildJob implements Job {
     }
 
     private void giveUp(Cell cell, String why) {
+        if (fittings.leave(cell, pending.get(cell), why)) {
+            dirty.add(cell);
+            closing = false;
+            return;
+        }
         failed.put(cell, why);
         pending.remove(cell);
         basins.changed(cell, ticks);
@@ -983,7 +999,7 @@ public final class CreativeBuildJob implements Job {
                 reset.remove(cell);
             }
             Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes)
-                    || Patina.aged(want, have) || itsOwn(cell, have) || strokes.moved(cell, view)
+                    || Patina.aged(want, have) || fittings.trail(cell, want, have) || itsOwn(cell, have) || strokes.moved(cell, view)
                     ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
             if (step.kind() == Step.Kind.DONE) {
                 step = fittings.next(cell, have);

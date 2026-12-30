@@ -10,7 +10,7 @@ import java.util.TreeSet;
  * our bodies (else null); player is true for people; named for a name-tagged mob.
  *
  * @param traits what else the game says of it that decides whether it may be hunted or sheared:
- *     {@link #BABY}, {@link #TAMED}, {@link #SHEARABLE}
+ *     {@link #BABY}, {@link #TAMED}, {@link #SHEARABLE}, {@link #LEASHED}, and a sheep's color as its dye
  * @param velocity how it moves, or null when the body does not know
  * @param armor what it wears; {@link Armor#NONE} when the body does not know
  * @param health health as a fraction of its maximum (0 to 1), or {@link #HEALTH_UNKNOWN} when the body does not read it
@@ -31,6 +31,8 @@ public record Entity(String uuid, String type, double x, double y, double z, dou
     public static final String TAMED = "tamed";
     /** Ready to be sheared now (a sheep with its wool on). */
     public static final String SHEARABLE = "shearable";
+    /** On somebody's lead, or tied to a fence. */
+    public static final String LEASHED = "leashed";
     /** An ender dragon sitting on its portal: arrows do nothing to it. */
     public static final String PERCHED = "perched";
 

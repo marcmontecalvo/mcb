@@ -72,6 +72,7 @@ BODY_OPS = frozenset(
         "fill",
         "write",
         "furnish",
+        "hatch",
         # the team book (mcb-core/combat): teams, notes
         "team_set",
         "team_clear",
