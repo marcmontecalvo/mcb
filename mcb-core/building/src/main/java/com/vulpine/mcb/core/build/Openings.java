@@ -243,7 +243,8 @@ final class Openings {
 
     /** The broken block's item is the one that puts it back, or there is one more of it than the build needs. */
     private boolean returned(String block, String item) {
-        return dropsItself(block, item) || crew.spare(item) > 0;
+        return dropsItself(block, item) || crew.spare(item) > 0
+            || block.endsWith("_leaves") && crew.stock().getOrDefault(Tools.SHEARS, 0) > 0; // sheared, they come off whole
     }
 
     /** Broken by hand, the block drops the one item that puts it back. */

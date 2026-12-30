@@ -65,7 +65,7 @@ final class Deferrals {
     private final Set<Pair> misses = new HashSet<>();
     /** How often each cell was found without a stance, until it is in. */
     private final Map<Cell, Integer> lost = new HashMap<>();
-    private long generation;
+    private long generation, stuckVersion;
 
     /** Counts a failure on the cell; at {@link #TRIES} the cell is deferred (returns true). */
     boolean failed(Cell cell, String reason, long tick) {
@@ -85,7 +85,7 @@ final class Deferrals {
     }
 
     void noStance(Cell cell, long tick, Map<String, Integer> refusals) {
-        if (!stanceless(cell, tick)) lost.merge(cell, 1, Integer::sum);
+        if (!stanceless(cell, tick) && lost.merge(cell, 1, Integer::sum) == STUCK) stuckVersion++;
         put(new Deferral(cell, NO_STANCE, tick, tick + again(cell), Map.copyOf(refusals)));
     }
 
@@ -106,6 +106,7 @@ final class Deferrals {
     void done(Cell cell) {
         failures.remove(cell);
         repeats.remove(cell);
+        if (lost.getOrDefault(cell, 0) >= STUCK) stuckVersion++;
         lost.remove(cell);
         avoidRepeats.keySet().removeIf(p -> p.cell().equals(cell));
         misses.removeIf(p -> p.cell().equals(cell));
@@ -128,8 +129,16 @@ final class Deferrals {
             lost.put(c, STUCK);
             any = true;
         }
-        if (any) generation++;
+        if (any) {
+            generation++;
+            stuckVersion++;
+        }
         return any;
+    }
+
+    /** Bumps whenever a cell becomes {@link #stuck} or one that was is in. */
+    long stuckVersion() {
+        return stuckVersion;
     }
 
     /** The cell's stance now exists (a tower or bridge for it stands): look at it again at once. */

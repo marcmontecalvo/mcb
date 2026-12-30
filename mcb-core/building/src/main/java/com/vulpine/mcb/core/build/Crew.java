@@ -257,6 +257,7 @@ final class Crew {
     private long wholeVersion;
     private long wholeOpenings;
     private long wholeBreakOuts;
+    private long wholeStuck;
     private Map<String, Integer> wholeStock = Map.of();
 
     Crew(String jobId, BuildBoard board, BuildContext ctx, BuildOptions options, Map<Phase, TaskSource> sources) {
@@ -272,6 +273,7 @@ final class Crew {
         this.rules = new PlaceRules(board);
         this.wholeRules = rules.sibling();
         rules.unwaited(this::stuck);
+        wholeRules.unwaited(this::stuck); // or no tower would go up for the details, which are held back in there
         this.pulses = new PulseWork(this);
         this.rails = new RailWork(this);
         this.latches = new Latches(board.template().cells(), board.world());
@@ -1251,13 +1253,14 @@ final class Crew {
     Plan whole() {
         Map<String, Integer> stock = stock();
         if (whole == null || wholeVersion != board.version() || wholeOpenings != openings.version()
-            || wholeBreakOuts != breakOuts.version() || !wholeStock.equals(stock)) {
+            || wholeBreakOuts != breakOuts.version() || wholeStuck != deferrals.stuckVersion() || !wholeStock.equals(stock)) {
             Set<Cell> out = new HashSet<>(openings.held());
             out.addAll(breakOuts.held());
             whole = wholeRules.plan(obtainable(stock), out, board.scaffolds().keySet());
             wholeVersion = board.version();
             wholeOpenings = openings.version();
             wholeBreakOuts = breakOuts.version();
+            wholeStuck = deferrals.stuckVersion();
             wholeStock = stock;
         }
         return whole;

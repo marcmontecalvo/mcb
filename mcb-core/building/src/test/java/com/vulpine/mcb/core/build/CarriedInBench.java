@@ -134,6 +134,19 @@ final class CarriedInBench {
                 + " stands " + crew.reach().world().standable(feet) + " walk " + crew.siteWalks.walk(new Cell(40, FLOOR, -14), feet));
         }
         System.out.println("LOOK    " + why);
+        List<Cell> up = Scaffolder.cells(crew, t, crew.reach(), crew.board.world(), new Cell(40, FLOOR, -14), any -> true, b.job.now());
+        System.out.println("LOOK    tower " + up.stream().map(Cell::text).toList());
+        for (int y = target.y() + 2; y >= FLOOR - 1; y--) {
+            StringBuilder row = new StringBuilder("LOOK    y" + y + " ");
+            for (int z = target.z() - 2; z <= target.z() + 2; z++) {
+                for (int x = target.x() - 4; x <= target.x() + 4; x++) {
+                    String now = crew.board.world().state(new Cell(x, y, z));
+                    row.append(now == null || now.contains("air") ? "." : now.contains("leaves") ? "l" : now.contains("log") ? "L" : now.contains("scaff") ? "s" : "#");
+                }
+                row.append("  ");
+            }
+            System.out.println(row);
+        }
     }
 
     /** What a body has to do at this tick: {@code -Dbench.ask=<tick>,<body>}. */
