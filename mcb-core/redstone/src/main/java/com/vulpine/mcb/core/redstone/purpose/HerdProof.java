@@ -117,7 +117,9 @@ final class HerdProof extends Proof {
         Cell floor = floors.poll();
         ask(Act.HATCH, floor, Map.of(herd.type() + "_spawn_egg", 1), inside -> {
             hatched++;
-            floors.addLast(floor);
+            // who shares a house comes to the same one: it is full much sooner
+            if (herd.hides() > 0) floors.addFirst(floor);
+            else floors.addLast(floor);
             watch(APART, () -> false, this::let);
         });
     }

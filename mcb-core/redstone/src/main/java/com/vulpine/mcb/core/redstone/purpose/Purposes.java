@@ -750,7 +750,11 @@ public final class Purposes {
             List<Cell> bees = drawing.living("minecraft:bee").stream().filter(round::contains).toList();
             List<String> flowers = GamePack.vanilla().tag("#minecraft:bee_food");
             String lacks = !comb && !bottled ? "the drawing shows no shears and no bottles for it" : among(round, name -> flowers.contains("minecraft:" + name)).isEmpty() ? "there is no flower for the bees" : "";
-            var herd = new HerdProof.Herd("minecraft:bee", Math.min(BEES, Math.max(1, bees.isEmpty() ? BEES : bees.size())), floors(bees.isEmpty() ? hives.stream().map(drawing::front).toList() : bees), round, IN_HIVE);
+            // those of a meadow beside it have hives of their own, and bring nothing to these
+            boolean strangers = among(round, name -> name.equals("beehive") || name.equals("bee_nest")).stream().anyMatch(c -> !hives.contains(c));
+            int near = (int) drawing.living("minecraft:bee").stream().filter(round.grow(FLY)::contains).count(); // they come over
+            int enough = strangers ? near + BEES : bees.isEmpty() ? BEES : Math.min(BEES, bees.size());
+            var herd = new HerdProof.Herd("minecraft:bee", enough, floors(bees.isEmpty() || strangers ? hives.stream().map(drawing::front).toList() : bees), round, IN_HIVE);
             var harvest = new HerdProof.Harvest(comb ? "honeycomb" : "honey", comb ? "minecraft:honeycomb"::equals : "minecraft:honey_bottle"::equals, stores, DAY, lacks);
             add(Purpose.Kind.FARM, what + " and stores it", because, true, scene -> new HerdProof(scene, herd, harvest, allLevers()));
         }

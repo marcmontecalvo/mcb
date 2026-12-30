@@ -10,7 +10,9 @@ import com.vulpine.mcb.core.redstone.Devices;
 import com.vulpine.mcb.core.Golden;
 import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Entity;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -128,6 +130,23 @@ class PurposesTest {
         return state.startsWith("minecraft:chest") || state.startsWith("minecraft:barrel");
     }
 
+    /** How many animals are let in where as many as were drawn are to be seen. */
+    private static int letIn(Purpose honey) {
+        List<Entity> bees = new ArrayList<>();
+        for (int i = 0; i < 9; i++) bees.add(new Entity("bee" + i, "minecraft:bee", 161.5 + i, 15.5, 70.5, .7, .6, null, false, false));
+        Proof proof = honey.trial().begin(new Scene(c -> null, (x, y, z, r) -> List.of(), (x, y, z, r) -> bees));
+        int hatched = 0;
+        for (int t = 0; t < 5_000 && !proof.over(); t++) {
+            Proof.Turn turn = proof.turn();
+            if (turn != null) {
+                if (turn.act() == Proof.Act.HATCH) hatched++;
+                proof.done(List.of());
+            }
+            proof.tick();
+        }
+        return hatched;
+    }
+
     /** The giant base: what its builder wrote on the signs is what is read from the blocks. */
     @Test
     void theGiantBase() {
@@ -139,6 +158,7 @@ class PurposesTest {
         Purpose honey = at(all, Purpose.Kind.FARM, 149, 10, 75);
         assertEquals("takes honey from 22 hives and stores it", honey.what());
         assertTrue(honey.slow() && honey.trial() != null, honey.toString());
+        assertEquals(3, letIn(honey), "the nine bees of the drawing live in the hives of the meadow beside it");
         assertEquals("takes what floats by into 25 chests", at(all, Purpose.Kind.MOVER, 166, 5, 115).what());
         assertTrue(at(all, Purpose.Kind.UNKNOWN, 77, 15, 149).what().contains("PUMPKIN CARVER"));
         assertEquals(8, count(all, Purpose.Kind.SORTER) + 1); // six halls and the one of the honey farm

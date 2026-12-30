@@ -118,6 +118,18 @@ class HerdProofTest {
         assertTrue(tick < 200, "it waits for nobody: " + tick);
     }
 
+    /** One bee takes days to fill a hive, three of them do it in one. */
+    @Test
+    void whoSharesAHouseIsLetInAtTheSameOne() {
+        Cell far = GRASS.offset(1, 0, 0);
+        run(wool(new HerdProof.Herd("minecraft:bee", 3, List.of(GRASS, far), Box.of(PEN, PEN).grow(2), 100), ""));
+        assertEquals(List.of(GRASS, GRASS, GRASS), asked.stream().filter(t -> t.act() == Proof.Act.HATCH).map(Proof.Turn::cell).toList());
+        asked.clear();
+        living.clear();
+        run(wool(new HerdProof.Herd("minecraft:sheep", 3, List.of(GRASS, far), Box.of(PEN, PEN).grow(2), 0), ""));
+        assertEquals(List.of(GRASS, far, GRASS), asked.stream().filter(t -> t.act() == Proof.Act.HATCH).map(Proof.Turn::cell).toList());
+    }
+
     /** Bees are in their hive, where nobody sees them: they may be there after all. */
     @Test
     void whoHidesMayBeThere() {
