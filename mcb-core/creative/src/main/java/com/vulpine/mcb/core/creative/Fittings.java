@@ -16,6 +16,7 @@ import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.reach.Verdict;
 import com.vulpine.mcb.core.job.CellLists;
+import com.vulpine.mcb.core.tend.Machines;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -53,6 +54,8 @@ final class Fittings {
     private final BlockTable table;
     private final EntityView entities;
     private final Contents contents;
+    /** Hoppers that keep what is put in, and with that hold a machine still: they are filled as soon as they stand. */
+    private final Set<Cell> gauges;
     private final Livestock livestock;
     /** Where each animal that is not there is hatched, once all else is done; null before that. */
     private Map<Animal, Cell> spots;
@@ -70,6 +73,7 @@ final class Fittings {
         this.table = table;
         this.entities = entities;
         this.contents = new Contents(data);
+        this.gauges = Machines.gauges(targets);
         this.livestock = new Livestock(data);
         data.values().forEach(d -> d.fixtures().forEach(f -> held.merge(f.support(), 1, Integer::sum)));
     }
@@ -248,9 +252,14 @@ final class Fittings {
         return held.getOrDefault(cell, 0) + (all == null || all.slots().isEmpty() ? 0 : 1);
     }
 
+    /** The step fills a container. */
+    boolean stocks(Step step) {
+        return step != null && step.kind() == Step.Kind.FILL && INSIDE.equals(step.what());
+    }
+
     /** What goes into a hopper, or into what stands over one, runs through until its redstone holds it: that comes last. */
     boolean last(Cell cell, Step step) {
-        return step != null && step.kind() == Step.Kind.FILL && INSIDE.equals(step.what()) && runsOut(cell);
+        return stocks(step) && runsOut(cell);
     }
 
     /** A cart leaves as soon as its rails let it, so the whole track and all that drives it come first. */
@@ -263,7 +272,7 @@ final class Fittings {
     }
 
     private boolean runsOut(Cell cell) {
-        return hopper(cell) || hopper(cell.offset(0, -1, 0));
+        return hopper(cell) && !gauges.contains(cell) || hopper(cell.offset(0, -1, 0));
     }
 
     private boolean hopper(Cell cell) {

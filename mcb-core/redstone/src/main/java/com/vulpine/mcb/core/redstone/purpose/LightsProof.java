@@ -53,7 +53,8 @@ final class LightsProof extends SwitchProof {
         if (at == switches.size()) {
             // lamps beside each other may each be lit by the switches of the others, too
             List<Cell> levers = switches.stream().filter(this::lever).toList();
-            if (turned.size() < lamps.size() && !turned.isEmpty() && levers.size() > 1) together(new ArrayList<>(levers), () -> together(new ArrayList<>(levers), this::sum));
+            if (!dead.isEmpty() && levers.size() > 1) alone(levers);
+            else if (turned.size() < lamps.size() && !turned.isEmpty() && levers.size() > 1) together(new ArrayList<>(levers), () -> together(new ArrayList<>(levers), this::sum));
             else sum();
             return;
         }
@@ -65,6 +66,29 @@ final class LightsProof extends SwitchProof {
             blinks |= turns.values().stream().anyMatch(n -> n >= BLINKS);
             if (lever(hand)) use(hand, this::next);
             else next();
+        });
+    }
+
+    /** Where two switches light the same lamp, neither changes anything while the other is on: those are tried once more with all of them off. */
+    private void alone(List<Cell> levers) {
+        List<Cell> on = levers.stream().filter(lever -> "true".equals(BlockState.property(String.valueOf(world.state(lever)), "powered"))).toList();
+        List<Cell> again = List.copyOf(dead);
+        dead.clear();
+        together(new ArrayList<>(on), () -> each(new ArrayList<>(again), () -> together(new ArrayList<>(on), this::sum)));
+    }
+
+    private void each(List<Cell> left, Runnable then) {
+        if (left.isEmpty()) {
+            then.run();
+            return;
+        }
+        Cell hand = left.removeFirst();
+        turns.clear();
+        use(hand, () -> {
+            if (turns.isEmpty()) dead.add(hand);
+            turned.addAll(turns.keySet());
+            if (lever(hand)) use(hand, () -> each(left, then));
+            else each(left, then);
         });
     }
 

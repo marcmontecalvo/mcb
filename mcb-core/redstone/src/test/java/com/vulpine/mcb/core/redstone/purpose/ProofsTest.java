@@ -208,6 +208,20 @@ class ProofsTest {
         assertTrue(on(A) && on(B));
     }
 
+    /** The rows of lamps in the giant base's roof: one lever is enough for a lamp, so that none changes anything while the next one is on. */
+    @Test
+    void aSwitchThatDoesTheSameAsAnotherIsTriedWithTheOtherOff() {
+        world.set(A, LEVER.formatted(true));
+        world.set(B, LEVER.formatted(true));
+        world.set(TOP, "minecraft:redstone_lamp[lit=true]");
+        used = c -> world.set(TOP, "minecraft:redstone_lamp[lit=" + (on(A) || on(B)) + "]");
+        is(Proof.Verdict.WORKS, "its lamp goes on and off", run(new LightsProof(world, List.of(A, B), List.of(TOP))));
+        assertTrue(on(A) && on(B));
+        used = c -> world.set(TOP, "minecraft:redstone_lamp[lit=" + on(A) + "]");
+        is(Proof.Verdict.FAILS, "nothing changes with the switch at " + B.text(), run(new LightsProof(world, List.of(A, B), List.of(TOP))));
+        assertTrue(on(A) && on(B));
+    }
+
     @Test
     void aBulbIsTurnedBack() {
         world.set(A, LEVER.formatted(false));

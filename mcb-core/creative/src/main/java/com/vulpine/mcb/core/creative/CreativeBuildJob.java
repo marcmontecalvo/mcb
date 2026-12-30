@@ -758,7 +758,7 @@ public final class CreativeBuildJob implements Job {
             machines.look(cell -> {
                 Step step = pending.get(cell);
                 return step != null && (step.kind() == Step.Kind.PLACE || step.kind() == Step.Kind.BREAK);
-            }, cell -> pending.get(cell) != null, ticks);
+            }, cell -> pending.get(cell) != null, cell -> fittings.stocks(pending.get(cell)), ticks);
         }
         if (ticks % LOOK_AGAIN == 0) {
             waiting = pending.size() <= TOLD ? waits() : Map.of();

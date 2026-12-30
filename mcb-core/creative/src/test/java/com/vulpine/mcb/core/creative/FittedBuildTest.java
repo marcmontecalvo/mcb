@@ -116,6 +116,30 @@ class FittedBuildTest {
         build(bodies, 4000);
     }
 
+    /** The carpet maker of the giant base: it runs until its hopper is full, and so it ran while it was built. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void aMachineGetsItsPowerWhenTheHopperThatStopsItIsFull(int bodies) {
+        Cell hopper = new Cell(4, 1, 4), torch = new Cell(4, 1, 1), sorter = new Cell(9, 2, 4);
+        holds(hopper, "minecraft:hopper[enabled=true,facing=east]", coal(2));
+        targets.put(new Cell(5, 1, 4), "minecraft:furnace[facing=east,lit=false]");
+        targets.put(new Cell(4, 1, 3), STONE);
+        targets.put(new Cell(4, 1, 2), "minecraft:comparator[facing=south,mode=compare,powered=true]");
+        targets.put(torch, "minecraft:redstone_torch[lit=true]");
+        // what a hopper takes out from below runs through as before, and is filled last
+        holds(sorter, "minecraft:hopper[enabled=true,facing=east]", coal(1));
+        targets.put(new Cell(9, 1, 4), "minecraft:hopper[enabled=true,facing=down]");
+        start(bodies);
+        List<String> order = new ArrayList<>();
+        world.listen((cell, before, after) -> {
+            if (cell.equals(torch)) order.add(world.inside(hopper).isEmpty() ? "empty" : "full");
+            if (cell.equals(torch)) order.add(world.inside(sorter).isEmpty() ? "last" : "early");
+        });
+        sim.runUntil(s -> job.status().terminal(), 4000);
+        built();
+        assertEquals(List.of("full", "last"), order);
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {1, 3})
     void aChestIsFilledBeforeItsLidIsBuiltOver(int bodies) {

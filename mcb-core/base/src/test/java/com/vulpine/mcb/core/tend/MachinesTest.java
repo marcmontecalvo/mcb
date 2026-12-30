@@ -227,4 +227,42 @@ class MachinesTest {
         assertTrue(Machines.wired(wired, plan));
         assertTrue(Machines.wired(piston, plan));
     }
+
+    /** The carpet maker of the giant base stands still while its hopper is full. Filled last of all, it ran while it was built, and the bots mended what it had moved. */
+    @Test
+    void thePowerWaitsForWhatHoldsTheMachineStill() {
+        Cell comparator = new Cell(1, 64, 1), block = new Cell(1, 64, 2), hopper = new Cell(1, 64, 3), front = new Cell(2, 64, 3);
+        plan.put(comparator, "minecraft:comparator[facing=south,mode=compare,powered=true]");
+        plan.put(block, STONE);
+        plan.put(hopper, "minecraft:hopper[enabled=true,facing=east]");
+        plan.put(front, "minecraft:furnace[facing=east,lit=false]");
+        toPlace.clear();
+        assertEquals(Set.of(hopper), Machines.gauges(plan));
+        Machines machines = new Machines(plan, new Latches(plan, new MemoryWorld()));
+        machines.look(c -> false, c -> false, hopper::equals, 1_000);
+        assertTrue(machines.early(TORCH));
+        assertTrue(machines.early(OBSERVER));
+        assertFalse(machines.early(FAR));
+        assertTrue(machines.awaits(TORCH, hopper::equals).contains(hopper));
+        machines.look(c -> false, c -> false, c -> false, 1_001);
+        assertFalse(machines.early(TORCH));
+
+        plan.put(front, STONE);
+        assertEquals(Set.of(hopper), Machines.gauges(plan), "nothing takes from it");
+        for (String taker : List.of("chest[facing=east,type=single,waterlogged=false]", "hopper[enabled=true,facing=down]", "brewing_stand[has_bottle_0=false]")) {
+            plan.put(front, "minecraft:" + taker);
+            assertEquals(Set.of(), Machines.gauges(plan), "it would run out into the " + taker);
+        }
+        plan.put(front, STONE);
+        plan.put(new Cell(1, 63, 3), "minecraft:hopper[enabled=true,facing=down]");
+        assertEquals(Set.of(), Machines.gauges(plan), "the hopper under it empties it, as in a sorter");
+        plan.remove(new Cell(1, 63, 3));
+        plan.put(comparator, "minecraft:comparator[facing=south,mode=compare,powered=false]");
+        assertEquals(Set.of(), Machines.gauges(plan), "it does not hold anything");
+        plan.put(comparator, "minecraft:comparator[facing=south,mode=compare,powered=true]");
+        plan.put(block, DUST);
+        assertEquals(Set.of(), Machines.gauges(plan), "nothing is read through dust");
+        plan.put(block, "minecraft:hopper[enabled=true,facing=down]");
+        assertEquals(Set.of(block), Machines.gauges(plan), "read directly");
+    }
 }
