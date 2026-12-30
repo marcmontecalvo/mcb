@@ -14,7 +14,7 @@ public final class Hostiles {
             + "wither_skeleton guardian elder_guardian breeze warden").split(" "))
             .map(name -> "minecraft:" + name).collect(Collectors.toUnmodifiableSet());
 
-    /** Mobs that leave a player be until they are wronged: fought only while they are after the body, or by order. */
+    /** Mobs that leave a player be until they are wronged: fought only while they are after a player, or by order. */
     public static final Set<String> WHEN_ANGRY = Set.of("minecraft:enderman", "minecraft:piglin", "minecraft:zombified_piglin");
 
     private Hostiles() {

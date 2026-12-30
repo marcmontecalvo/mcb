@@ -69,13 +69,13 @@ final class BodyEntity {
         return FightLogic.hurtKey(id, source.getEntity() == player);
     }
 
-    /** Whether a mob of a kind that is left be until it is wronged is after this body. */
-    static boolean angryAt(LivingEntity body, Entity e) {
-        return body != null && e instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() == body
+    /** Whether a mob of a kind that is left be until it is wronged is after a player, a body or a person. */
+    static boolean angry(Entity e) {
+        return e instanceof net.minecraft.world.entity.Mob mob && mob.getTarget() instanceof net.minecraft.world.entity.player.Player
                 && Hostiles.WHEN_ANGRY.contains(typeId(e));
     }
 
-    static boolean hostile(ServerPlayer body, Entity e) { return Hostiles.isHostile(typeId(e)) || angryAt(body, e); }
+    static boolean hostile(Entity e) { return Hostiles.isHostile(typeId(e)) || angry(e); }
 
     static Entity find(ServerPlayer player, JsonObject request) {
         try { return find(player, request.get("entity").getAsString()); }
@@ -566,7 +566,7 @@ final class BodyEntity {
             for (Entity e : player.level().getEntities(player, box)) {
                 if (!(e instanceof LivingEntity living) || !living.isAlive()) continue;
                 String type = typeId(e);
-                if (!hostile(player, e) && !e.getUUID().equals(requested)) continue;
+                if (!hostile(e) && !e.getUUID().equals(requested)) continue;
                 addMob(player, living, type, candidates, entities);
             }
             if (requested != null && !entities.containsKey(requested.toString())

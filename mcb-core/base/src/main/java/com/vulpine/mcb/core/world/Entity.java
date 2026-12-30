@@ -33,7 +33,7 @@ public record Entity(String uuid, String type, double x, double y, double z, dou
     public static final String SHEARABLE = "shearable";
     /** On somebody's lead, or tied to a fence. */
     public static final String LEASHED = "leashed";
-    /** After the body that looks: a player sees it come with its weapon raised. */
+    /** After a player, one of the bodies or a person: anyone sees it come with its weapon raised. */
     public static final String ANGRY = "angry";
     /** An ender dragon sitting on its portal: arrows do nothing to it. */
     public static final String PERCHED = "perched";

@@ -50,7 +50,7 @@ final class LiveEntities {
             String bodyId = e instanceof ServerPlayer sp ? bodyIdOf.apply(sp) : null;
             out.add(new Entity(e.getUUID().toString(), BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).toString(),
                     e.getX(), e.getY(), e.getZ(), e.getBbWidth(), e.getBbHeight(), bodyId,
-                    e instanceof Player && bodyId == null, e.hasCustomName(), traits(e, self), velocity(e), armor(e, self),
+                    e instanceof Player && bodyId == null, e.hasCustomName(), traits(e), velocity(e), armor(e, self),
                     e.getMaxHealth() > 0 ? e.getHealth() / e.getMaxHealth() : Entity.HEALTH_UNKNOWN));
         }
         for (var e : level.getEntitiesOfClass(EndCrystal.class, box(x, y, z, radius),
@@ -91,9 +91,9 @@ final class LiveEntities {
         return new Entity.Velocity(perTick.x * 20, perTick.y * 20, perTick.z * 20);
     }
 
-    private static TreeSet<String> traits(LivingEntity e, LivingEntity self) {
+    private static TreeSet<String> traits(LivingEntity e) {
         var traits = new TreeSet<String>();
-        if (BodyEntity.angryAt(self, e)) traits.add(Entity.ANGRY);
+        if (BodyEntity.angry(e)) traits.add(Entity.ANGRY);
         if (e.isBaby()) traits.add(Entity.BABY);
         if (e instanceof TamableAnimal animal && animal.isTame()) traits.add(Entity.TAMED);
         if (e instanceof Shearable animal && animal.readyForShearing()) traits.add(Entity.SHEARABLE);

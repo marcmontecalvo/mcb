@@ -42,8 +42,11 @@ class JourneyTest {
         rig.at(bot, 20.5);
         bot.last().done("");
         rig.ticks(40);
+        int asked = bot.calls().size();
         rig.taken(bot, dimension, x);
-        rig.tick();
+        rig.ticks((int) Journey.LAND_TICKS - 1);
+        assertEquals(asked, bot.calls().size(), "set down a moment ago, it takes no order yet");
+        rig.ticks(2);
         assertTrue(goal() instanceof Goal.StandOn, "out of the portal first: " + goal());
         assertFalse(rules().portals().contains(((Goal.StandOn) goal()).cells().first()));
         bot.last().done("");
@@ -140,7 +143,7 @@ class JourneyTest {
         rig.taken(bot, Rig.NETHER, 0.5);
         rig.start("goto", to(Map.of("dimension", Rig.OVERWORLD))).tick();
         rig.taken(bot, Rig.OVERWORLD, 5.5);
-        rig.ticks(2);
+        rig.ticks(Journey.LAND_TICKS + 2);
         assertTrue(rig.portals.from(Rig.NETHER, Rig.OVERWORLD).isEmpty());
         assertEquals("DONE", rig.status());
     }

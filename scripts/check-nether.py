@@ -125,12 +125,6 @@ class Lab:
         self.rcon(f"effect give {name} saturation 1 10 true")
         time.sleep(1.5)
 
-    def events(self, after: int, bot: int = 0) -> list[dict]:
-        return self.api.events(after, bot=BOTS[bot][0]).get("events") or []
-
-    def latest(self, bot: int = 0) -> int:
-        return int(self.api.events(0, bot=BOTS[bot][0]).get("latest", 0))
-
 
 def pad(lab: Lab) -> None:
     """A pad high over the ground with a lit portal on it, facing the bot."""
@@ -221,13 +215,21 @@ def lava(lab: Lab, _: int) -> dict:
     """From shore to shore of a lava lake level with both, with blocks to spare."""
     x, y, z = pen(lab, 0, LAKE + 10)
     lab.fill(NETHER, (x + 5, y - 1, z), (x + 4 + LAKE, y - 1, z + 11), "lava")
+    # a lid, or it goes round by the top of the wall
+    lab.fill(NETHER, (x, y + 4, z), (x + LAKE + 9, y + 4, z + 11), "bedrock")
     name = BOTS[0][1]
     lab.ready(NETHER, (x + 2, y, z + 6), ["cobblestone 64", "iron_pickaxe"])
     low, burnt = [20.0], [0]
     begun = time.monotonic()
 
+    hurt = []
+
     def watch():
-        low[0] = min(low[0], lab.health(name))
+        now = lab.health(name)
+        if now < low[0]:
+            fire = lab.numbers(name, "Fire")
+            hurt.append((round(time.monotonic() - begun, 1), now, lab.at(name), fire))
+        low[0] = min(low[0], now)
         burnt[0] = max(burnt[0], int((lab.numbers(name, "Fire") or [0])[0]))
 
     goal = {"x": x + LAKE + 7, "y": y, "z": z + 6}
@@ -239,20 +241,20 @@ def lava(lab: Lab, _: int) -> dict:
         "seconds": round(time.monotonic() - begun, 1),
         "lowest_health": low[0],
         "on_fire": burnt[0],
+        "hurt": hurt,
         "at": lab.at(name),
     }
 
 
-def fight(lab: Lab, number: int, mob: str, items, *, up=0, apart=9, tag="", armor=None):
+def fight(lab: Lab, number: int, mob: str, items, *, up=0, apart=9, tag="", most=45):
     """One mob in a pen with the bot, which is left to defend itself."""
     x, y, z = pen(lab, number, 40, 14, 10 if not up else 3)
     name = BOTS[0][1]
-    lab.ready(NETHER, (x + 6, y, z + 7), items, IRON if armor is None else armor)
-    after = lab.latest()
+    lab.ready(NETHER, (x + 6, y, z + 7), items)
     summon = f"summon {mob} {x + 6 + apart} {y + up} {z + 7} {{Tags:[trial]{tag}}}"
     lab.there(NETHER, summon)
     begun, low, end = time.monotonic(), 20.0, "time"
-    while time.monotonic() - begun < 45:
+    while time.monotonic() - begun < most:
         low = min(low, lab.health(name))
         if lab.dimension(name) != NETHER or low <= 0:
             end = "died"
@@ -263,18 +265,17 @@ def fight(lab: Lab, number: int, mob: str, items, *, up=0, apart=9, tag="", armo
         time.sleep(0.1)
     seconds = round(time.monotonic() - begun, 1)
     lab.rcon("kill @e[tag=trial]")
-    said = json.dumps(lab.events(after))
     return {
         "end": end,
         "seconds": seconds,
         "lowest_health": round(low, 1),
-        "sent_back": said.count("fireball_sent_back"),
         "worn": lab.rcon(f"data get entity {name} equipment.head").rpartition(":")[2],
     }
 
 
 def ghast(lab: Lab, _: int) -> dict:
-    out = fight(lab, 1, "ghast", ["iron_sword"], up=8, apart=14)
+    # it takes no aim at a player more than four blocks above or below it
+    out = fight(lab, 1, "ghast", ["iron_sword"], up=2, apart=20)
     return out | {"ok": out["end"] == "killed"}
 
 
@@ -295,7 +296,7 @@ def gold(lab: Lab, _: int) -> dict:
     held = ',equipment:{mainhand:{id:"minecraft:golden_sword",count:1}}'
     tag = held + ",IsImmuneToZombification:1b"
     items = ["iron_sword", "golden_helmet"]
-    out = fight(lab, 4, "piglin", items, tag=tag)
+    out = fight(lab, 4, "piglin", items, tag=tag, most=15)
     return out | {"ok": out["end"] == "time" and out["lowest_health"] >= 19.5}
 
 

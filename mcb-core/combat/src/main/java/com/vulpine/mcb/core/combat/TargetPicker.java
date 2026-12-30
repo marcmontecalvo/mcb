@@ -1,6 +1,5 @@
 package com.vulpine.mcb.core.combat;
 
-import com.vulpine.mcb.core.body.Hostiles;
 import com.vulpine.mcb.core.combat.Directive.Mode;
 import com.vulpine.mcb.core.body.Hostiles;
 import com.vulpine.mcb.core.world.Armor;
@@ -142,18 +141,18 @@ public final class TargetPicker {
         }
     }
 
-    /** An entity the body sees now; name is set for players and named mobs; armor is what it wears ({@link Armor#NONE} when not read); angry: it is after the body. */
+    /** An entity the body sees now; name is set for players and named mobs; armor is what it wears ({@link Armor#NONE} when not read); angry: it is after a player. */
     public record Sighting(String uuid, String type, String name, Point at, Armor armor, double health, boolean angry) {
         public Sighting {
             armor = armor == null ? Armor.NONE : armor;
         }
 
-        /** One that is not after the body, or attacks on sight anyway. */
+        /** One that is after nobody, or attacks on sight anyway. */
         public Sighting(String uuid, String type, String name, Point at, Armor armor, double health) {
             this(uuid, type, name, at, armor, health, false);
         }
 
-        /** Whether it is a danger to the body: its kind attacks on sight, or this one is after it. */
+        /** Whether it is a danger to the body: its kind attacks on sight, or this one is after a player. */
         public boolean hostile() {
             return Hostiles.isHostile(type) || angry && Hostiles.WHEN_ANGRY.contains(type);
         }
@@ -201,7 +200,7 @@ public final class TargetPicker {
         java.util.function.Predicate<Sighting> wanted;
         if (chosen != null) wanted = s -> chosen.equals(s.uuid());
         else if (target instanceof Target.Mob mob) wanted = s -> mob.type().equals(s.type());
-        else wanted = s -> Hostiles.HOSTILE.contains(s.type()) && !Profiles.neverEngaged(s.type());
+        else wanted = s -> s.hostile() && !Profiles.neverEngaged(s.type());
         Sighting found = nearest(look, wanted);
         return found == null ? new End(LOST) : new Found(victim(found));
     }

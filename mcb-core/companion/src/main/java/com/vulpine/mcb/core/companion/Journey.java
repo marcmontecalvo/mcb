@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.companion;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.companion.PortalBook.Gate;
 import com.vulpine.mcb.core.tend.PortalFrame;
@@ -25,6 +26,8 @@ final class Journey {
     static final String OVERWORLD = "minecraft:overworld", NETHER = "minecraft:the_nether";
     /** A portal takes a body after 80 ticks in it; the rest is for a world that is slow to load. */
     static final long WAIT_TICKS = 200;
+    /** How long it has to have stood still after a crossing before it goes on. */
+    static final int LAND_TICKS = 6;
     /** Out of a portal this long, a body can be taken by it again (the game asks 10). */
     static final long COOL_TICKS = 20;
     /** How far a body is aware of a portal, as of people. */
@@ -37,7 +40,7 @@ final class Journey {
     /** How far from the portal a body steps out of its way. */
     private static final int ASIDE = 3;
 
-    private enum Stage { IDLE, SEEK, APPROACH, ENTER, WAIT, OUT, COOL }
+    private enum Stage { IDLE, SEEK, APPROACH, ENTER, WAIT, LAND, OUT, COOL }
 
     private final Walker walker;
     private final WalkRules rules;
@@ -50,6 +53,7 @@ final class Journey {
     private Gate gate;
     private Set<Cell> portal = Set.of();
     private long since;
+    private Pose still;
     private boolean again;
     private String reason = "", detail = "";
 
@@ -73,7 +77,7 @@ final class Journey {
 
     /** What to add to where the body is going; empty when that is in this dimension. */
     String leg() {
-        if (stage == Stage.IDLE || stage == Stage.OUT && !again) return "";
+        if (stage == Stage.IDLE || stage == Stage.LAND || stage == Stage.OUT && !again) return "";
         if (gate == null) return ", looking for a portal to " + named(to);
         return ", through the portal at " + gate.cell().x() + " " + gate.cell().y() + " " + gate.cell().z() + " to " + named(to);
     }
@@ -110,6 +114,7 @@ final class Journey {
         String here = here(null);
         if (here == null) return stage != Stage.IDLE;  // dead, or on its way between the worlds
         if (from != null && !here.equals(from)) arrive(here, tick);
+        if (stage == Stage.LAND && !landed(here, tick)) return true;
         if (stage == Stage.OUT || stage == Stage.COOL) {
             if (aside(tick)) return true;
         }
@@ -295,8 +300,23 @@ final class Journey {
         walker.stop();
         reset();
         portal = out;
-        if (!portal.isEmpty()) stepAside(world);
+        stage = Stage.LAND;
+        still = walker.body().pose();
         since = tick;
+    }
+
+    /** Set down in another world a body takes no order until it has stood still. */
+    private boolean landed(String here, long tick) {
+        Pose now = walker.body().pose();
+        if (now.x() != still.x() || now.y() != still.y() || now.z() != still.z()) {
+            still = now;
+            since = tick;
+        }
+        if (tick - since < LAND_TICKS) return false;
+        stage = Stage.IDLE;
+        if (!portal.isEmpty()) stepAside(gates.sides().apply(here).world());
+        since = tick;
+        return true;
     }
 
     /** Out of the portal: it takes nobody back who stays in it, but the next one through needs the room. */
