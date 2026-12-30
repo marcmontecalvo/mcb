@@ -793,7 +793,8 @@ final class Worker implements Route {
         }
         long before = crew.reach().effort().reads();
         try {
-            return crew.reach().inOneWorld(() -> decide(tick, true));
+            crew.siteWalks.at(tick);
+            return crew.reach().inOneWorld(crew.siteWalks::walk, () -> decide(tick, true));
         } finally {
             pace.spent(crew.reach().effort().reads() - before, crew.members().size(), tick);
         }

@@ -40,8 +40,13 @@ public final class MeteredReach implements WorkReach {
     }
 
     @Override
-    public <T> T inOneWorld(java.util.function.Supplier<T> decision) {
-        return real.inOneWorld(decision);
+    public <T> T inOneWorld(java.util.function.ToIntBiFunction<Cell, Cell> shared, java.util.function.Supplier<T> decision) {
+        return real.inOneWorld(shared, decision);
+    }
+
+    @Override
+    public Map<Cell, Integer> inside(Cell from, com.vulpine.mcb.core.world.Box within, int limit) {
+        return real.inside(from, within, limit);
     }
 
     @Override

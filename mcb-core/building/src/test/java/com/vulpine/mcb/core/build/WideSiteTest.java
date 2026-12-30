@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.reach.Batch;
 import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
@@ -97,13 +98,40 @@ class WideSiteTest {
         WorkReach.Spots alone = reach.spots(feet, tasks, Set.of());
         reach.spots(feet, tasks, Set.of());
         long two = reach.effort().reads() - start;
-        List<WorkReach.Spots> both = reach.inOneWorld(() -> List.of(reach.spots(feet, tasks, Set.of()), reach.spots(feet, tasks, Set.of())));
+        List<WorkReach.Spots> both = reach.inOneWorld((from, to) -> -1, () -> List.of(reach.spots(feet, tasks, Set.of()), reach.spots(feet, tasks, Set.of())));
         long shared = reach.effort().reads() - start - two;
         assertEquals(alone, both.get(0));
         assertEquals(alone, both.get(1));
         assertTrue(shared < two * 0.8, shared + " reads, " + two + " apart");
         w.set(new Cell(0, 65, 0), STONE);
         assertTrue(reach.spots(feet, tasks, Set.of()).spots().stream().noneMatch(s -> s.covers().contains(tasks.getFirst())), "nothing is kept past it");
+    }
+
+    /** One map of the site serves every body that can walk out and in again, for a while also after a change. */
+    @Test
+    void theCrewSharesWhatItKnowsOfTheWalks() {
+        SimWorld w = field(90);
+        Map<Cell, String> cells = roof();
+        cells.forEach(w::set);
+        Crew crew = job(w, cells).crew();
+        Cell under = new Cell(5, 65, 5), over = new Cell(30, ROOF + 1, 30), end = new Cell(55, 65, 50);
+        crew.siteWalks.at(0);
+        assertEquals(95, crew.siteWalks.walk(under, end));
+        assertEquals(Batch.NEVER, crew.siteWalks.walk(under, over));
+        assertEquals(-1, crew.siteWalks.walk(over, end), "it does not say where one on the roof gets to");
+        long reads = crew.reach().effort().reads();
+        assertEquals(95, crew.siteWalks.walk(end, under));
+        assertTrue(crew.reach().effort().reads() - reads < 20_000, "the map is there");
+        for (int y = 65; y <= ROOF; y++) {
+            Cell c = new Cell(-1, y, 7);
+            w.set(c, ReachWork.SCAFFOLD);
+            crew.waysOut.changed(c);
+        }
+        crew.siteWalks.changed();
+        crew.siteWalks.at(SiteWalks.EVERY - 1);
+        assertEquals(Batch.NEVER, crew.siteWalks.walk(under, over));
+        crew.siteWalks.at(SiteWalks.EVERY);
+        assertTrue(crew.siteWalks.walk(under, over) > 0, "the scaffolding is on the new map");
     }
 
     @Test

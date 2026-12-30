@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.reach.Effort;
 import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collection;
 import java.util.HashMap;
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToIntBiFunction;
 import java.util.function.ToIntFunction;
 
 /**
@@ -128,9 +130,13 @@ public interface WorkReach {
 
     /**
      * Asks everything {@code decision} asks on one reading of the world: a body's decision looks at the same floors and
-     * walks for a dozen zones. Nothing may change in the world meanwhile.
+     * walks for a dozen zones. Nothing may change in the world meanwhile. {@code shared}: the steps from a cell to
+     * another at least, where the crew knows of a walk, -1 where it does not.
      */
-    default <T> T inOneWorld(Supplier<T> decision) { return decision.get(); }
+    default <T> T inOneWorld(ToIntBiFunction<Cell, Cell> shared, Supplier<T> decision) { return decision.get(); }
+
+    /** {@link com.vulpine.mcb.core.reach.WalkFlood#inside}: the steps to each cell a walk inside {@code within} comes to; null when they are more than {@code limit}. */
+    default Map<Cell, Integer> inside(Cell from, Box within, int limit) { return null; }
 
     /** How much every question asked of this port so far took. A port that searches nothing answers none. */
     default Effort effort() {

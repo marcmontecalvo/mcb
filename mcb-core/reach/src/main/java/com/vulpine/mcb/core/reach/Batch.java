@@ -3,21 +3,35 @@ package com.vulpine.mcb.core.reach;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.AbstractSet;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.IdentityHashMap;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.function.Predicate;
+import java.util.function.ToIntBiFunction;
 
 /** Everything one standing spot reaches: the main walking saving (one spot, many edits). */
 public final class Batch {
+    /** Cells looked at from a stand's side before the body's own flood goes on instead. */
+    private static final int SMALL = 400;
+    /** Cells the flood goes on to: all the ground and floors of a site of 170 by 140 with room to spare. */
+    public static final int FAR = 16 * WalkFlood.LIMIT;
+
     private final ReachWorld world;
     private final double reach;
     private final Spots spots;
+    /** What {@link #shared} says of a cell no walk leads to. */
+    public static final int NEVER = -2;
+
+    /** Steps from a cell to another, at least, where somebody else has found a walk; {@link #NEVER}, or -1 where nobody knows. */
+    private final ToIntBiFunction<Cell, Cell> shared;
 
     public Batch(ReachWorld world) {
         this(world, ReachCheck.REACH);
@@ -25,9 +39,19 @@ public final class Batch {
 
     /** A different reach (creative 5.0, a test's short arm); the body's own is {@link ReachCheck#REACH}. */
     public Batch(ReachWorld world, double reach) {
+        this(world, reach, (from, to) -> -1);
+    }
+
+    private Batch(ReachWorld world, double reach, ToIntBiFunction<Cell, Cell> shared) {
         this.world = world;
         this.reach = reach;
         this.spots = new Spots(world, reach);
+        this.shared = shared;
+    }
+
+    /** One that asks {@code shared} for the steps to a stand far off (-1: not known, {@link #NEVER}: there is none) before it looks for a walk itself. */
+    public static Batch sharing(ReachWorld world, ToIntBiFunction<Cell, Cell> shared) {
+        return new Batch(world, ReachCheck.REACH, shared);
     }
 
     /**
@@ -104,10 +128,10 @@ public final class Batch {
             if (best == null) break;
             if (best.walk() >= 0 && places(best.works())) best = soundFirst(done, options, best);
             if (best.walk() < 0 && flood.limited()) {
-                WalkBack back = WalkBack.meet(done, flood, options.stream().map(Option::stand).toList(), maxDrop, WalkBack.LIMIT);
-                unseen |= back.limited();
-                apart = back.apart();
-                for (Option o : options) if (o.stand().equals(back.stand())) best = o.walked(back.cost());
+                Far far = far(done, flood, options, from, maxDrop);
+                unseen |= far.unseen();
+                apart = far.apart();
+                if (far.best() != null) best = far.best();
             }
             out.add(new SpotWork(spot(done, best), best.works()));
             if (toFirstLost && best.walk() < 0) break;
@@ -125,7 +149,98 @@ public final class Batch {
     public int walk(Cell from, Cell stand, int maxDrop) {
         WalkFlood flood = spots.flood(from, maxDrop);
         int cost = flood.cost(stand);
-        return cost >= 0 || !flood.limited() ? cost : WalkBack.meet(world, flood, List.of(stand), maxDrop, WalkBack.LIMIT).cost();
+        if (cost >= 0 || !flood.limited()) return cost;
+        if (world.isFlying()) return WalkBack.meet(world, flood, List.of(stand), maxDrop, WalkBack.LIMIT).cost();
+        WalkBack near = WalkBack.meet(world, flood, List.of(stand), maxDrop, SMALL);
+        if (!near.limited()) return near.cost();
+        int known = shared.applyAsInt(from, stand);
+        if (known != -1) return Math.max(known, -1);
+        flood.further(FAR);
+        return flood.cost(stand);
+    }
+
+    /** What is known of stands past the flood's limit: the best one a walk leads to, or null. */
+    private record Far(Option best, boolean unseen, Set<Cell> apart) {}
+
+    /**
+     * A roof or a floor that no walk leads to is soon known from its own side. What is not that small is asked of the
+     * body's one flood, which goes on for it: on the world as it is, where that will do, so that all a decision asks
+     * about is walked to once.
+     */
+    private Far far(ReachWorld done, WalkFlood flood, List<Option> options, Cell from, int maxDrop) {
+        List<Cell> stands = options.stream().map(Option::stand).toList();
+        WalkBack back = WalkBack.meet(done, flood, stands, maxDrop, done.isFlying() ? WalkBack.LIMIT : SMALL);
+        if (!back.limited() || done.isFlying()) return met(back, options);
+        Option best = null;
+        int never = 0;
+        for (Option o : options) {
+            int cost = shared.applyAsInt(from, o.stand());
+            if (cost == NEVER) never++;
+            if (cost >= 0 && (best == null || ORDER.compare(o.walked(cost), best) < 0)) best = o.walked(cost);
+        }
+        if (best != null) return new Far(best, false, null);
+        if (never == options.size()) {
+            if (done == world) return new Far(null, false, new Elsewhere(c -> shared.applyAsInt(c, from) < 0));
+            // some of the work done may be a step up to it
+            return met(WalkBack.meet(done, flood, stands, maxDrop, WalkBack.LIMIT,
+                c -> shared.applyAsInt(from, c) >= 0 ? WalkBack.Known.WALKED_TO : WalkBack.Known.NOTHING), options);
+        }
+        WalkFlood asItIs = spots.flood(from, maxDrop);
+        asItIs.further(FAR);
+        for (Option o : options) {
+            int cost = asItIs.cost(o.stand());
+            if (cost < 0 || done != world && !stillWalked(done, asItIs.route(o.stand()))) continue;
+            Option walked = o.walked(cost);
+            if (best == null || ORDER.compare(walked, best) < 0) best = walked;
+        }
+        if (best != null) return new Far(best, false, null);
+        if (done == world && !asItIs.limited()) return new Far(null, false, new Elsewhere(c -> asItIs.cost(c) < 0));
+        return met(WalkBack.meet(done, flood, stands, maxDrop, WalkBack.LIMIT), options);
+    }
+
+    private static Far met(WalkBack back, List<Option> options) {
+        for (Option o : options) if (o.stand().equals(back.stand())) return new Far(o.walked(Math.max(0, back.cost())), false, null);
+        return new Far(null, back.limited(), back.apart());
+    }
+
+    /** With the work done nothing stands in the way of the feet or the head: it is a walk still. */
+    private static boolean stillWalked(ReachWorld done, List<Cell> route) {
+        for (Cell c : route) if (!WalkFlood.passable(done, c)) return false;
+        return true;
+    }
+
+    /** Every cell but those a walk from the body leads to: who stands in one of them may get where it does not. Only to be asked. */
+    private static final class Elsewhere extends AbstractSet<Cell> {
+        private final Predicate<Cell> apart;
+
+        Elsewhere(Predicate<Cell> apart) {
+            this.apart = apart;
+        }
+
+        @Override
+        public boolean contains(Object cell) {
+            return cell instanceof Cell c && apart.test(c);
+        }
+
+        @Override
+        public Iterator<Cell> iterator() {
+            throw new UnsupportedOperationException("all the cells but those walked to");
+        }
+
+        @Override
+        public int size() {
+            return Integer.MAX_VALUE;
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            return this == other;
+        }
+
+        @Override
+        public int hashCode() {
+            return System.identityHashCode(this);
+        }
     }
 
     /** The greedy fixed point behind {@link #from}, for any eye (a sound spot repeats it from the off-centre ones). */

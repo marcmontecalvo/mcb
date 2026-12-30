@@ -14,6 +14,7 @@ import com.vulpine.mcb.core.reach.Walks;
 import com.vulpine.mcb.core.reach.Work;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.Collection;
@@ -23,6 +24,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.function.ToIntBiFunction;
 import java.util.function.ToIntFunction;
 
 /**
@@ -87,10 +89,15 @@ public final class ReachWork implements WorkReach {
     }
 
     @Override
-    public <T> T inOneWorld(Supplier<T> decision) {
+    public Map<Cell, Integer> inside(Cell from, Box within, int limit) {
+        return WalkFlood.inside(reachWorld(), from, within, MAX_DROP, limit);
+    }
+
+    @Override
+    public <T> T inOneWorld(ToIntBiFunction<Cell, Cell> shared, Supplier<T> decision) {
         if (held != null) return decision.get();
         held = reachWorld();
-        heldBatch = new Batch(held);
+        heldBatch = Batch.sharing(held, shared);
         try {
             return decision.get();
         } finally {

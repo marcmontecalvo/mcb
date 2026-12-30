@@ -112,6 +112,7 @@ final class Crew {
     private final Map<String, Map<Cell, Long>> deadEnds = new HashMap<>();
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
     final WaysOut waysOut;
+    final SiteWalks siteWalks;
     final Openings openings = new Openings(this);
     final BreakOuts breakOuts = new BreakOuts(this);
     final Supplies supplies = new Supplies(this);
@@ -260,6 +261,7 @@ final class Crew {
         this.jobId = jobId;
         this.board = board;
         this.waysOut = new WaysOut(this);
+        this.siteWalks = new SiteWalks(this);
         this.parts = new Parts(board.template());
         this.ctx = ctx;
         this.options = options;
