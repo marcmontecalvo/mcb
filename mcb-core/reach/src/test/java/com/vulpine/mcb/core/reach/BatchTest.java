@@ -88,10 +88,20 @@ class BatchTest {
         assertTrue(plan.spots().getFirst().spot().walk() >= 48, () -> String.valueOf(plan));
     }
 
+    /** The far end of a large site: the search from the stand goes toward the body. */
     @Test
-    void aStandNeitherSideGetsToIsUnseen() {
+    void aStandAcrossALargeSiteIsWalkedTo() {
         var w = new MemoryWorld().fill(new Box(new Cell(-60, 63, -60), new Cell(160, 63, 60)), STONE);
         var plan = batch(w).plan(STAND, List.of(Work.place(new Cell(120, 64, 0), STONE)), List.of(), Set.of(), Set.of(), 3, 8);
+        assertTrue(plan.spots().getFirst().spot().walk() >= 110, () -> String.valueOf(plan));
+        assertFalse(plan.unseen());
+    }
+
+    /** A roof with more cells than the search takes in: whether a walk leads up at its far end is not known. */
+    @Test
+    void aStandNeitherSideGetsToIsUnseen() {
+        var w = field().fill(new Box(new Cell(-55, 75, -55), new Cell(55, 75, 55)), STONE);
+        var plan = batch(w).plan(STAND, List.of(Work.place(new Cell(0, 76, 0), STONE)), List.of(), Set.of(), Set.of(), 3, 8);
         assertTrue(plan.unseen());
     }
 

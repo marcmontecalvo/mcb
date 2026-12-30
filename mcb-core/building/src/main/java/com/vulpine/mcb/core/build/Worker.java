@@ -30,6 +30,7 @@ import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -111,6 +112,8 @@ final class Worker implements Route {
     private Cell surveyedChest;
     private Map<String, Integer> errand = Map.of();
     private Zone zone;
+    /** The zones it found no stand in a moment ago ({@link Scout#next}). */
+    private final Map<Zone, Long> missedZones = new HashMap<>();
     private Cell last;
     private String lastItem;
     private String stopReason;
@@ -879,7 +882,7 @@ final class Worker implements Route {
         missed(open, tick, hitAvoids);
         open.removeIf(t -> crew.deferrals.deferred(t.cell(), tick));
         Scout.Move move = Scout.next(crew, work, open, body, zone, assignment,
-            tasks -> local(work, tasks, feet, hitAvoids, tick), offCentre(), hitAvoids, tick);
+            tasks -> local(work, tasks, feet, hitAvoids, tick), offCentre(), hitAvoids, missedZones, tick);
         if (!(move instanceof Scout.Walk || move instanceof Scout.Edit || move instanceof Scout.Planned)) {
             // nothing to walk to or to do from here: a body that is shut in gets out before it waits, whether or not
             // there is work left for it (a job does not end with a body in a pocket it can leave)

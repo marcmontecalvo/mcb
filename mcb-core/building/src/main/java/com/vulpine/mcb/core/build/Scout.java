@@ -44,6 +44,8 @@ final class Scout {
     static final int SEARCHES = 3;
     /** The same in the details, where every zone with ready work is looked at (house-large has six). */
     static final int SEARCHES_ACROSS = 8;
+    /** Ticks for which a zone no stand was found in is passed over. */
+    static final long MISSED = 100;
     /** A body this near the middle of its cell (blocks) is centred: its box is inside the cell it stands in. */
     static final double CENTRED = 0.15;
     static final String COVER = "cover";
@@ -99,10 +101,11 @@ final class Scout {
      * @param assignment the cells and material loads reserved for each body
      * @param local     the best of some tasks doable from where the body stands, or null
      * @param offCentre the body stands off the middle of its cell, so its own cell is a stand to walk to
+     * @param missed    the zones this body has just found no stand in, with the tick it did: kept from one decision to the next
      */
     static Move next(Crew crew, Crew.Work work, List<BuildTask> open, Body body, Zone own,
                      Assignment assignment, Function<List<BuildTask>, BuildTask> local, boolean offCentre,
-                     Set<Deferrals.Pair> hitAvoids, long tick) {
+                     Set<Deferrals.Pair> hitAvoids, Map<Zone, Long> missed, long tick) {
         String self = body.id();
         Cell feet = body.pose().cell();
         Inventory inv = body.inventory();
@@ -140,24 +143,35 @@ final class Scout {
         // order: the best stand of the whole house, so that one shelf is not walked to from the other end of it.
         boolean across = crew.phase() == Phase.DETAILS || crew.phase() == Phase.CLEANUP;
         Ranked best = null;
+        boolean more = false; // zones with work this decision has not come to
+        missed.values().removeIf(at -> tick - at >= MISSED);
         Walk pillar = Pillars.climb(crew, self, feet);
         if (pillar != null) return pillar;
         for (Zone z : ranked) {
             List<BuildTask> mine = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
-            if (searches < (across ? SEARCHES_ACROSS : SEARCHES) && mine.stream().anyMatch(t -> !t.reachOnly())) {
+            if (missed.containsKey(z) || mine.stream().allMatch(BuildTask::reachOnly)) continue;
+            if (searches >= (across ? SEARCHES_ACROSS : SEARCHES)) {
+                more = true;
+            } else {
                 if (best == null) {
                     Walk nearer = approach(crew, z, mine, look);
                     if (nearer != null) return nearer;
                 }
                 searches++;
                 Ranked w = spotRanked(work, mine, z, look);
-                if (w == null) continue;
+                if (w == null) {
+                    missed.put(z, tick);
+                    continue;
+                }
                 if (!across) return w.walk();
                 if (best == null || w.score() > best.score()) best = w;
             }
         }
         if (best != null) return best.walk();
+        // A large site has dozens of zones: with three of them looked at a body went back to the chests, its bag full of
+        // what the others were waiting for, and again when it came back.
+        if (more) return new Planned();
         // when nothing else is ready, the cells no stance reaches are all there is: their tower comes before this body's
         // own trip for stock (while other work is ready, the trip is for it, and a floor may make those cells reachable)
         if (ready.isEmpty()) {

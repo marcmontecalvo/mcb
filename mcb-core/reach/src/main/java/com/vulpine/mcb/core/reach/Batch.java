@@ -95,7 +95,7 @@ public final class Batch {
             if (best == null) break;
             if (best.walk() >= 0 && places(best.works())) best = soundFirst(done, options, best);
             if (best.walk() < 0 && flood.limited()) {
-                WalkBack back = WalkBack.meet(done, flood, options.stream().map(Option::stand).toList(), maxDrop, WalkFlood.LIMIT);
+                WalkBack back = WalkBack.meet(done, flood, options.stream().map(Option::stand).toList(), maxDrop, WalkBack.LIMIT);
                 unseen |= back.limited();
                 for (Option o : options) if (o.stand().equals(back.stand())) best = o.walked(back.cost());
             }
@@ -114,7 +114,7 @@ public final class Batch {
     public int walk(Cell from, Cell stand, int maxDrop) {
         WalkFlood flood = spots.flood(from, maxDrop);
         int cost = flood.cost(stand);
-        return cost >= 0 || !flood.limited() ? cost : WalkBack.meet(world, flood, List.of(stand), maxDrop, WalkFlood.LIMIT).cost();
+        return cost >= 0 || !flood.limited() ? cost : WalkBack.meet(world, flood, List.of(stand), maxDrop, WalkBack.LIMIT).cost();
     }
 
     /** The greedy fixed point behind {@link #from}, for any eye (a sound spot repeats it from the off-centre ones). */
