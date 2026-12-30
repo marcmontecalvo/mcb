@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.body.FallDamage;
+import com.vulpine.mcb.body.HotFloor;
 import com.vulpine.mcb.body.Leap;
 import com.vulpine.mcb.body.RouteGeometry;
 import com.vulpine.mcb.body.RoutePlanner;
@@ -91,6 +92,12 @@ final class PlanRequests {
         return FallDamage.deepestDrop(body.fall(), rules.noFallDamage(), RoutePlanner.LANDING_MAX);
     }
 
+    /** The world as the body sees it: what is a floor to it alone, under its boots or since it already stands there. */
+    private static RouteGeometry.Reader seen(PlanInput in) {
+        var frost = in.body().frost();
+        return HotFloor.of(PowderSnowFloor.of(in.reader(), frost.leatherBoots(), frost.inPowderSnow()), in.start().x() + .5, in.start().y(), in.start().z() + .5);
+    }
+
     static Built build(PlanInput in) {
         int supply = placeSupply(in);
         boolean edits = in.abilities().mayBreak() || supply > 0;
@@ -101,7 +108,7 @@ final class PlanRequests {
         // edge: the walk extends it as the body moves, so no goal is "too far" to try.
         // The planner scans every landing down to LANDING_MAX and lets withFalls refuse the ones health forbids:
         // a drop it never saw could not be reported as "refused for health", and the walk could not wait to heal.
-        RoutePlanner planner = new RoutePlanner(PowderSnowFloor.of(in.reader(), in.body().frost().leatherBoots(), in.body().frost().inPowderSnow()), in.start(), goal, in.target().radius(), RoutePlanner.LANDING_MAX, sprint, 2.0)
+        RoutePlanner planner = new RoutePlanner(seen(in), in.start(), goal, in.target().radius(), RoutePlanner.LANDING_MAX, sprint, 2.0)
             .withMoves(true, true)
             .withClimb(true)
             .withGaps(sprint ? Leap.GAP_MAX : 1)
