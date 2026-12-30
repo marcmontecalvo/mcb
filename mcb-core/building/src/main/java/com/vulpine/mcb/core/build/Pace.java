@@ -9,8 +9,11 @@ package com.vulpine.mcb.core.build;
  * <p>Counted in cells read, not in time, so that a run is the same on every machine.
  */
 final class Pace {
-    /** Cells the decisions of one crew read in a tick, over time: some 20 ms on the machine this was measured on. */
-    static final long READS_PER_TICK = 130_000;
+    /**
+     * Cells the decisions of one crew read in a tick, over time: some 20 ms on the machine this was measured on. With 130,000 the
+     * ten of the live tower stood waiting for their next thought up to half of the time, and the server's tick had room (December 30).
+     */
+    static final long READS_PER_TICK = 220_000;
     /**
      * Ticks of thinking a body that comes from its work may owe and still think, so that it need not stand about after
      * one hard decision. One that waits anyway has paid for its last look before it takes another.

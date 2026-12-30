@@ -56,7 +56,8 @@ blocks that failed is left for `Deferrals.AVOID_TICKS`; when the job would other
 is tried again at once, once on the ground as it is and once more each time the ground has changed since; so is a fall
 or a planner walk out that failed. When the breaker leaves the job with a block still in, one who is shut in behind it
 and can take the rest out goes on with the same break-out; when none can, each looks for a way of its own. Events:
-`job_break_out` {body, cells}, `job_shut_in` {body, cell, why} when nothing may be broken. A walk to a stand the body
+`job_break_out` {body, cells}, `job_shut_in` {body, cell, why} when nothing may be broken. `job_thought` {body, reads, after, then, shut_in, feet}
+tells of a decision that read so many cells that the body stands still for a while to pay for it. A walk to a stand the body
 is walled off from blames nothing.
 With no scaffolding to be had, a body that can do the task goes up on a pillar of spare foothold blocks (`Pillars`; a plan whose
 item is not scaffolding, `Plan.solid`): one walk of its owner puts it up, and shut in on top of it with nothing left to do the

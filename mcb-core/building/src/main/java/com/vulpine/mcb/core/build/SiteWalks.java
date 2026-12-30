@@ -22,7 +22,7 @@ import java.util.function.Predicate;
  * itself; a walk that has been closed since ends as any walk does that somebody builds over.
  */
 final class SiteWalks {
-    static final long EVERY = 100;
+    static final long EVERY = 300;
     /** Blocks round the site that a walk from one part of it to another may take. */
     private static final int ROUND = 32;
     /** Cells of the map: more than all the ground and floors of a site of 170 by 140. On a site that has more, each body looks for itself. */

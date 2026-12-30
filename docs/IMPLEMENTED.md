@@ -2162,7 +2162,7 @@ water round the outline kept the walls whole. In an ordinary world, 98 by 98 blo
   its clock, which at that rate takes 73 s. The search in the crash report was the one that happened to run then.
 - **The cause.** A body with nothing to do decides again when something around it changes, and a teammate's step was such a change. With 16 cells
   nobody could reach, each of those decisions searched the whole house.
-- **The limit.** `Pace`: a decision is paid for before the next one, at 130,000 cells read a tick for the whole crew (some 12 ms). A body that comes
+- **The limit.** `Pace`: a decision is paid for before the next one, at 220,000 cells read a tick for the whole crew (130,000 until December 30). A body that comes
   from its work may owe 40 ticks of it; one that only waits may owe nothing. It counts cells and not time, so a run is the same on every machine.
   The job counts a body as idle only once it has looked, and has each look once more before it gives up.
 - **Tower plans.** `Walks` finds out once what a walk leads to, for all the columns a plan asks of. One plan asked of 249 columns with a full

@@ -10,6 +10,7 @@ import com.vulpine.mcb.core.build.testing.SimBuild;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.Batch;
 import com.vulpine.mcb.core.reach.WalkFlood;
+import com.vulpine.mcb.core.sim.SimBody;
 import com.vulpine.mcb.core.sim.SimWorld;
 import com.vulpine.mcb.core.sim.Simulation;
 import com.vulpine.mcb.core.world.Cell;
@@ -76,6 +77,39 @@ class WideSiteTest {
             List<Cell> way = crew.waysOut.from(from, Map.of());
             assertNotNull(way, from.text());
         }
+    }
+
+    /**
+     * Shut in on a top floor, a body asks of each block round it whether a way out opens there. Each answer looked at the whole tower again, and
+     * a decision is paid for before the next one: a bot that had walled itself in stood thinking for good (live tower, December 30).
+     */
+    @Test
+    void whichBlockToBreakHighUpInATowerIsKnownForLittle() {
+        SimWorld w = field(110);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        int floors = 10, top = 64 + 5 * floors;
+        for (int y = 69; y <= top; y += 5) for (int x = 0; x < 70; x++) for (int z = 0; z < 70; z++) if (x != 35 || z != 35) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        for (int y = 65; y <= top + 2; y++) w.set(new Cell(35, y, 35), ReachWork.SCAFFOLD);
+        Cell feet = new Cell(10, top + 1, 10);
+        Map<Cell, String> walls = new LinkedHashMap<>();
+        for (int y = 1; y <= 4; y++) for (int[] d : new int[][] {{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) walls.put(new Cell(10 + d[0], top + y, 10 + d[1]), STONE);
+        cells.putAll(walls);
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        Crew crew = b.job.crew();
+        walls.forEach((c, state) -> {
+            crew.board.expect(c, state, "b0", 0);
+            w.set(c, state);
+        });
+        SimBody body = b.add("b0", feet, Map.of(STONE, 64, "minecraft:iron_pickaxe", 1));
+        b.start();
+        Egress egress = new Egress(crew);
+        long before = crew.reach().effort().reads();
+        BreakOut.Found found = BreakOut.find(crew, egress, body, egress.trap(feet), false, 0);
+        long reads = crew.reach().effort().reads() - before;
+        assertNotNull(found, "cells read: " + reads);
+        assertTrue(found.exit().distanceSquared(feet) <= 9, found.exit().text());
+        assertTrue(reads < 1_500_000, "cells read: " + reads);
     }
 
     @Test

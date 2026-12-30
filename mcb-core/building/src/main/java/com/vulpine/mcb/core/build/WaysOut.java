@@ -146,8 +146,10 @@ final class WaysOut {
         Set<Cell> dead = pockets();
         Set<Cell> beside = placed.isEmpty() ? Set.of() : beside(placed.keySet());
         if (dead.contains(feet)) {
-            // only over the new blocks: up a column of scaffolding, say
-            Cell out = beside.isEmpty() ? null : crew.reach().beyond(beside, placed, dead, limit, this::leads);
+            // only over the new blocks: up a column of scaffolding, say. From the first cell past them it is a question of its own, whose
+            // answer is kept: each block a body might break asked it anew of a whole tower, and it stood thinking for good
+            Cell out = beside.isEmpty() ? null : crew.reach().beyond(beside, placed, dead, limit,
+                c -> leads(c) || !dead.contains(c) && !placed.containsKey(c) && from(c, Map.of()) != null);
             return out == null ? null : List.of(feet, out);
         }
         List<Way> hold = ways.stream().filter(w -> w.holdsWith(placed.keySet())).toList();

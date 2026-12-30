@@ -582,7 +582,7 @@ final class Worker implements Route {
         }
         if (fetch != null) {
             if (plainWalk() && breakAt(Pause.BREAK, tick)) return WorkerStats.Use.AWAY;
-            crew.work(tick);
+            crew.lately(tick);
             Task.Status s = fetch.tick(tick);
             if (s == Task.Status.RUNNING) {
                 renew(tick);
@@ -773,7 +773,7 @@ final class Worker implements Route {
      */
     private boolean walkPointless(long tick) {
         if (walk == null || abandoned || walk.covers().isEmpty()) return false;
-        Crew.Work work = crew.work(tick);
+        Crew.Work work = crew.lately(tick);
         for (BuildTask t : walk.covers()) {
             if (work.poolCells().contains(t.cell()) && !crew.claims().heldByOther(ClaimKey.cell(t.cell()), id, tick)
                 && !crew.deferrals.deferred(t.cell(), tick)) {
@@ -854,6 +854,9 @@ final class Worker implements Route {
         idleShareDone = false;
     }
 
+    /** Cells read for one decision that the log tells of: one of a crew of ten stands still for a second and a half to pay for it. */
+    private static final long MUCH = 3 * Pace.READS_PER_TICK;
+
     /** The next decision, once the last one is paid for ({@link Pace}); until then a body that waited goes on waiting. */
     private WorkerStats.Use decide(long tick) {
         if (stillIdle(tick)) return WorkerStats.Use.IDLE; // outOfWork stands
@@ -868,11 +871,17 @@ final class Worker implements Route {
             return WorkerStats.Use.IDLE;
         }
         long before = crew.reach().effort().reads();
+        String from = String.valueOf(stats.task);
         try {
             crew.siteWalks.at(tick);
             return crew.reach().inOneWorld(crew.siteWalks::walk, () -> decide(tick, true));
         } finally {
-            pace.spent(crew.reach().effort().reads() - before, crew.members().size(), tick);
+            long reads = crew.reach().effort().reads() - before;
+            pace.spent(reads, crew.members().size(), tick);
+            if (reads >= MUCH) {
+                crew.ctx.hub().emit(crew.jobId, "job_thought", Map.of("body", id, "reads", reads, "after", from, "then", stats.state + " " + stats.task,
+                    "shut_in", shutInNow, "feet", body.pose().cell().text()));
+            }
         }
     }
 
