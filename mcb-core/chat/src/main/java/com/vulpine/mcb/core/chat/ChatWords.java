@@ -30,6 +30,9 @@ public final class ChatWords {
     /** Whether the line speaks to the whole group rather than one bot. */
     public static boolean isGroup(String line) { return GROUP.matcher(line).find(); }
 
+    /** The line without the bot's name, or the words that stand for all of them. */
+    static String unaddressed(String line, String bot) { return GROUP.matcher(name(bot).matcher(line).replaceAll(" ")).replaceAll(" "); }
+
     /** Whether the line, without this bot's name, is nothing but stop words. */
     public static boolean isStop(String line, String bot) {
         boolean stop = false;

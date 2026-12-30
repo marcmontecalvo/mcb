@@ -39,6 +39,7 @@ final class JobNews {
     /** Another intent's "waiting" is a stage (an arena's next wave), not a wait. */
     private String underWay(String id, JsonObject job) {
         String intent = text(job, "intent");
+        if (intent.equals("follow")) return lost(id, job);
         if (!intent.equals("build") && !intent.equals("help")) return null;
         var progress = object(job, "progress");
         String stage = text(progress, "stage"), part = text(progress, "part"), detail = text(progress, "detail");
@@ -65,6 +66,25 @@ final class JobNews {
             }
         }
         return lines.isEmpty() ? null : String.join(" ", lines);
+    }
+
+    /** Whom it follows got away: said once, until it has them in sight again. */
+    private String lost(String id, JsonObject job) {
+        var progress = object(job, "progress");
+        if (!text(progress, "stage").equals("lost sight")) {
+            said.getOrDefault(id, new HashSet<>()).remove("lost");
+            return null;
+        }
+        if (text(progress, "detail").endsWith("(offline)") || !first(id, "lost")) return null; // nobody there to hear it
+        return "I lost sight of " + text(object(job, "args"), "player") + ". I'll wait here; say \"follow me\" and I'll find you.";
+    }
+
+    /** What was handed over: "10 oak planks". */
+    private static String given(JsonObject job) {
+        var out = new ArrayList<String>();
+        object(object(job, "result"), "given").entrySet().forEach(row -> out.add(row.getValue().getAsInt() + " "
+                + row.getKey().replaceFirst("^minecraft:", "").replace('_', ' ')));
+        return String.join(" and ", out);
     }
 
     /** The part a player named, as the build calls it; null for none. */
@@ -100,6 +120,7 @@ final class JobNews {
         if (!text(job, "state").equals("succeeded")) return null; // whoever cancelled it knows
         return switch (intent) {
             case "gather" -> {
+                if (text(args, "bring").equals("true")) yield null; // handing it over says it
                 String count = text(args, "count");
                 String note = text(object(job, "result"), "note");
                 yield "Done: gathered " + (count.isEmpty() ? "" : count + " ") + text(args, "item").replaceFirst("^minecraft:", "")
@@ -108,6 +129,8 @@ final class JobNews {
             }
             case "build" -> "Finished building " + text(args, "template") + ".";
             case "help" -> "The build is finished.";
+            case "give" -> "Here you go: " + given(job) + ".";
+            case "store" -> "I put my things in the chests at the base.";
             case "goto" -> "I'm there!";
             case "attack" -> "Done with the fight.";
             default -> "Finished " + intent + ".";

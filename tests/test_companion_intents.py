@@ -28,6 +28,8 @@ def test_job_intents_and_instant_intents():
         "follow",
         "guard",
         "gather",
+        "give",
+        "store",
         "build",
         "device",
         "attack",

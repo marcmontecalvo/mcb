@@ -159,7 +159,7 @@ class ChatDeskTest {
         desk.setup(setup("talker", "talker"));
         f.text("sure");
         assertEquals("ask", desk.route(ASK, "x").channel());
-        hear(ASK, "what are you doing");
+        hear(ASK, "what is your favourite block");
         ticks(3);
         assertEquals(List.of("MCBot: sure"), f.said);
     }
@@ -666,5 +666,47 @@ class ChatDeskTest {
         assertThrows(IllegalArgumentException.class, () -> desk.setup(json("{'bots':7}")));
         assertThrows(IllegalArgumentException.class, () -> desk.setup(setup("loud")));
         assertEquals(List.of("default"), desk.route(OWNER, "mcbot hi").addressed());
+    }
+
+    // ---- the orders said all day
+
+    @Test
+    void anEverydayOrderNeedsNoModel() {
+        var broken = setup("talker");
+        broken.getAsJsonArray("bots").get(0).getAsJsonObject().add("model", null);
+        desk.setup(broken);
+        hear(OWNER, "MCBot come here please");
+        assertEquals(List.of("MCBot goto {\"player\":\"" + OWNER.name() + "\"} for " + OWNER.source() + " " + OWNER.name()), f.tools);
+        assertEquals(List.of("MCBot: On my way."), f.said);
+        assertEquals("plain", f.turns.getLast().get("fast_path"));
+        assertTrue(f.asked.isEmpty());
+    }
+
+    @Test
+    void anEverydayOrderReplacesTheOneItWasStillThinkingAbout() {
+        hear(OWNER, "MCBot get me some wood");
+        ticks(1);
+        assertEquals(1, f.asked.size());
+        hear(OWNER, "MCBot what are you doing?");
+        ticks(1);
+        assertTrue(f.turns.stream().noneMatch(turn -> turn.containsKey("dropped")), "a question leaves it be");
+        hear(OWNER, "MCBot follow me");
+        assertEquals(Boolean.TRUE, f.turns.get(f.turns.size() - 2).get("dropped"));
+        assertEquals("MCBot: Right behind you.", f.said.getLast());
+    }
+
+    @Test
+    void aRefusedEverydayOrderSaysWhy() {
+        f.answers.add("{'ok':false,'error':'Nothing was stopped'}");
+        hear(OWNER, "MCBot carry on");
+        assertEquals("MCBot: I can't: Nothing was stopped.", f.said.getLast());
+    }
+
+    @Test
+    void aStrangersOrderIsTheModelsToAnswer() {
+        hear(KID, "MCBot follow me");
+        ticks(1);
+        assertTrue(f.tools.isEmpty());
+        assertEquals(1, f.asked.size());
     }
 }

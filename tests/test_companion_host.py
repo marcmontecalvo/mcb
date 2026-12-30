@@ -332,8 +332,17 @@ def test_a_host_that_was_restarted_knows_the_build_under_way(make, mod):
     assert "stop" not in [asked[0] for asked in mod.asked]
 
 
+def test_an_escort_goes_on_later_when_everything_stops(make, mod):
+    assert _shut_down(make, mod, "follow", True, player="Steve") == "running"
+    assert "stop" not in [asked[0] for asked in mod.asked]
+
+
+def test_an_escort_of_a_bot_that_leaves_ends(make, mod):
+    assert _shut_down(make, mod, "follow", False, player="Steve") == "cancelled"
+
+
 def test_any_other_job_ends_when_everything_stops(make, mod):
-    assert _shut_down(make, mod, "follow", True, player="Steve") == "cancelled"
+    assert _shut_down(make, mod, "gather", True, item="dirt", count=1) == "cancelled"
 
 
 def test_a_failing_close_does_not_stop_the_worker(make, mod):
