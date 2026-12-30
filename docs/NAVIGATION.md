@@ -49,7 +49,7 @@ A placed block counts once the world shows it, not once the item has left the ba
 
 The planner reads the live world through `NavTerrain` and `WorldView`. An unloaded cell reads as unknown, also one the body has seen before: a walk back plans to the loaded edge and on from there as more loads, so nothing is remembered. No terrain snapshot is uploaded for planning.
 
-A body never stands in or on lava, fire, soul fire, cactus, berry bushes, magma, campfires, bubble columns or wither roses. Powder snow is walkable only in leather boots.
+A body never stands in or on lava, fire, soul fire, cactus, berry bushes, magma, campfires, bubble columns or wither roses. Powder snow is walkable only in leather boots. To a body that has drifted onto magma all magma is a floor, at five times the price, until it is off (`HotFloor`): it takes the shortest way, or puts a block under itself.
 
 ## Water
 
