@@ -2409,3 +2409,7 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | spear and bow | two skeletons from three blocks | 4 of 6, one death | 5 of 6, no death | `20261230T120437Z`, `20261230T120843Z` |
 
 - **Not solved:** two skeletons at once against a spear alone. A sword won 3 of 3 there.
+- **Nothing else got worse by the corrected speed.** Mace off a wind charge 20 of 20 (`20261230T124050Z`), sword or axe against four zombies or two
+  skeletons 12 of 12 (`20261230T122616Z`).
+- **Open: two awake vindicators against a sword or an axe in iron.** Two axe blows (7.7 each) bring the bot to its health floor and it backs off
+  alive: the sword won 0 of 2 with this change and 0 of 2 without, the axe 5 of 10 and 12 of 16 (nothing in the change reaches an axe blow).
