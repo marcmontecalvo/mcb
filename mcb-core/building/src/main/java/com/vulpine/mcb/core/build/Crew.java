@@ -316,9 +316,11 @@ final class Crew {
             .forEach(state -> uses.addAll(Materials.uses(state, board.facts())));
         board.template().data().forEach((c, d) -> uses.addAll(Materials.cost(board.template().cells().get(c), d, board.facts()).keySet()));
         ctx.ledger().exact(board.template().exactItems());
+        if (wide()) ctx.ledger().ways(new BoxWays(this));
         this.templateItems = Set.copyOf(uses);
         this.fallen = new Fallen(ctx.drops(), ctx.reach()::world, gone -> Materials.cost(gone, board.facts()).keySet()
             .stream().filter(i -> uses.contains(i) || PulseWork.gives(i)).toList());
+        fallen.onItsFloor(() -> wide() && phase == Phase.STRUCTURE);
         DropTable drops = GamePack.vanilla().drops();
         String top = drops.tier(drops.harvestTiers().size() - 1);
         Set<String> fillers = Set.copyOf(SiteRules.FILLERS);
@@ -1626,6 +1628,7 @@ final class Crew {
             .filter(c -> house.near(c, Supplies.HERE) && board.index(c) < 0 && !unreachable.contains(c))
             .min(Comparator.comparingLong((Cell c) -> outside(house, c)).thenComparing(Comparator.naturalOrder())).orElse(null);
         if (chest == null || flat(chest, feet) > MEETING_FAR) return null;
+        if (wide() && Trips.far(feet, chest)) return null; // from the floors of a tower nobody goes down to wait
         if (flat(chest, feet) <= MEETING + 1 && Math.abs(chest.y() - feet.y()) <= 1) return null;
         Set<Cell> taken = taken(self, tick), wanted = wantedByOthers(self);
         List<Cell> stands = new ArrayList<>();

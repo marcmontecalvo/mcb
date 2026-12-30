@@ -226,6 +226,9 @@ public final class DropWatch {
     /** Something it was told of may yet give items: its {@link #APPEAR_TICKS} are not over at the last look. */
     public boolean expecting() { return !origins.isEmpty(); }
 
+    /** Something may yet appear where a block gave in one of these cells. */
+    public boolean expecting(java.util.function.Predicate<Cell> where) { return origins.keySet().stream().anyMatch(where); }
+
     /** Nothing appeared, sunk or not. */
     public boolean isEmpty() { return lying.isEmpty(); }
 

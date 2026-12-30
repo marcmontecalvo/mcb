@@ -67,14 +67,15 @@ final class Reclaim {
             if (roots.isEmpty() || roots.stream().anyMatch(r -> crew.deferrals.deferred(r, tick) || crew.scaffoldBusy(r, null))) continue;
             idle.add(new Structure(part, cost(crew, base, roots, part.size(), open)));
         }
-        idle.sort(CHEAPEST);
+        idle.sort(crew.wide() ? Comparator.comparing((Structure s) -> s.cells().stream().allMatch(c -> Trips.far(base, c))).thenComparing(CHEAPEST) : CHEAPEST);
         // On a wide site hundreds of towers stand idle by the time there is none left to build with, and each tower that
         // goes up lacks a few again: a good part of a bag comes down at once.
         int standing = idle.stream().mapToInt(s -> s.cells().size()).sum();
         int enough = standing >= MANY ? Math.max(n, AT_ONCE) : n;
         Set<Cell> picked = new HashSet<>();
         for (Structure s : idle) {
-            if (picked.size() >= enough) break;
+            // more than is lacking only from the floor the tower goes up on
+            if (picked.size() >= enough || picked.size() >= n && crew.wide() && s.cells().stream().allMatch(c -> Trips.far(base, c))) break;
             picked.addAll(s.cells());
         }
         if (picked.size() < n) return false;
@@ -111,12 +112,22 @@ final class Reclaim {
         while (!left.isEmpty()) {
             Cell at = from;
             Cell next = left.stream().min(Comparator.comparingDouble((Cell c) -> Scout.flat(at, c)).thenComparing(Comparator.naturalOrder())).orElseThrow();
-            walk += Scout.flat(at, next) + CLIMB_COST * Math.max(0, next.y() - base.y() - REACH_UP);
+            walk += Scout.flat(at, next) + climb(base, next, crew.wide());
             left.remove(next);
             from = next;
         }
         boolean again = roots.stream().anyMatch(r -> open.contains(Zones.zoneOf(crew.board.template(), r)));
         return walk / got + (again ? REBUILD_COST : 0);
+    }
+
+    /**
+     * What the height of a foot at {@code c} adds to the walk from a tower that starts at {@code base}. On a site of several
+     * {@code floors} it is as far down as up: for the tower on an upper floor the stacks of the first came down, since the ground
+     * under it was the nearest, and ten bodies had 26 scaffolds between them with 2,057 standing (live, December 30).
+     */
+    static double climb(Cell base, Cell c, boolean floors) {
+        int off = c.y() - base.y();
+        return CLIMB_COST * Math.max(0, (floors ? Math.abs(off) : off) - REACH_UP);
     }
 
     /** The tops of the columns that are going up beside cells with nothing to go against, block by block. */

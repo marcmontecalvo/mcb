@@ -99,7 +99,7 @@ public final class Stow implements Task {
         Container into = box(junk);
         if (into == null && give != null) {
             Container unopened = ledger.containers().stream().filter(c -> !c.known() && !excluded.contains(c.cell()))
-                .min(Comparator.comparingDouble((Container c) -> body.pose().distanceTo(c.cell()))
+                .min(Comparator.comparingDouble((Container c) -> ledger.ways().far(body.pose(), c.cell()))
                     .thenComparing(Container::cell)).orElse(null);
             if (unopened != null) {
                 cell = unopened.cell();
@@ -128,7 +128,7 @@ public final class Stow implements Task {
         Container roomiest = null;
         int most = 0;
         for (Container c : ledger.containers().stream().filter(c -> c.known() && !excluded.contains(c.cell()))
-            .sorted(Comparator.comparingDouble((Container c) -> body.pose().distanceTo(c.cell()))
+            .sorted(Comparator.comparingDouble((Container c) -> ledger.ways().far(body.pose(), c.cell()))
                 .thenComparing(Container::cell)).toList()) {
             int room = ledger.room(c);
             if (room >= needed) return c;

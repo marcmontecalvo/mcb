@@ -625,7 +625,7 @@ final class Worker implements Route {
         if (!midCell) {
             // what fell is the crew's to pick up as a player would: before it despawns, in passing (decide), and
             // across the site once out of work (decideOrPickUp)
-            Drop due = crew.fallen.claimDue(id, body.pose(), tick);
+            Drop due = crew.fallen.claimDue(id, body.pose(), tick, carries());
             if (due != null) return startPickUp(crew.fallen, due, tick);
             if (crew.collectSiteDrops(tick)) {
                 Predicate<String> fits = item -> crew.hasRoom(body.inventory(), item);
@@ -656,7 +656,7 @@ final class Worker implements Route {
         WorkerStats.Use use = decide(tick);
         if (!outOfWork || pickUp != null || stopReason != null) return use;
         if (!away && breakAt(Pause.IDLE, tick)) return WorkerStats.Use.AWAY;
-        Drop any = crew.fallen.claim(id, body.pose(), tick);
+        Drop any = crew.fallen.claim(id, body.pose(), tick, carries());
         if (any != null) return startPickUp(crew.fallen, any, tick);
         boolean waits = use == WorkerStats.Use.IDLE && idleTicks >= GATHER_AFTER && !String.valueOf(stats.task).startsWith("waiting_for");
         return waits && !gathered && !shutInNow ? gather(use, tick) : use;
@@ -695,6 +695,11 @@ final class Worker implements Route {
         if (work == meetingWork) return false;
         meetingWork = work;
         return !meetingLeft.containsAll(forIt(work, tick));
+    }
+
+    /** What there is room for in its bag; in a house whose crew has always gone for all of it, anything. */
+    private Predicate<String> carries() {
+        return item -> !crew.wide() || crew.hasRoom(body.inventory(), item);
     }
 
     /** Leaves any arrived spot and starts walking to pick up a watched drop. */
@@ -916,7 +921,7 @@ final class Worker implements Route {
         }
         if (here != null) return edit(here, tick);
         // nothing in reach: what lies a few steps off is picked up in passing, before the walk to the next cell
-        Drop onTheWay = crew.fallen.claimBetweenCells(id, body.pose(), tick);
+        Drop onTheWay = crew.fallen.claimBetweenCells(id, body.pose(), tick, carries());
         if (onTheWay != null) return startPickUp(crew.fallen, onTheWay, tick);
         return away(work, open, assignment, feet, marooned, hitAvoids, tick, again);
     }
@@ -1414,7 +1419,7 @@ final class Worker implements Route {
             }
             ScaffoldPlans.Plan pillar = Pillars.climbed(crew, id, target);
             if (pillar != null && (ok || !abandoned)) Pillars.settle(crew, pillar, ok, tick);
-            if (!ok && abandoned) {
+            if (calledOff) { // or no work was behind the walk: nobody waits for whoever owns the cells in its way
                 crew.claims().release(ClaimKey.stand(target), id);
             } else if (!ok) {
                 if (a.reason().equals(Action.OTHERS_CELLS) && waitOnOthersForStand(a, target)) {
@@ -1440,6 +1445,7 @@ final class Worker implements Route {
             if (out.landed()) {
                 last = task.cell();
                 if (task.kind() != BuildTask.Kind.BREAK) lastItem = task.item();
+                if (task.kind() == BuildTask.Kind.PLACE) crew.supplies.placed(last);
             }
             ok = out.ok();
             task = null;

@@ -11,6 +11,8 @@ import com.vulpine.mcb.core.item.Recipe;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Optional;
@@ -63,6 +65,8 @@ final class ContainerRun {
     private Map<String, Integer> items = Map.of();
     private Action action;
     private Map<String, Integer> before = Map.of();
+    /** Stands on the way to the chest that are still to be walked to. */
+    private final Deque<Cell> legs = new ArrayDeque<>();
     private Cell claimed;
     private boolean deferred;
     private Set<Cell> othersCells = Set.of();
@@ -107,6 +111,8 @@ final class ContainerRun {
         refusal = null;
         lidDrownRetries = 0;
         stopping = false;
+        legs.clear();
+        legs.addAll(ledger.ways().legs(body.pose().cell(), at));
         phase = Phase.WALK;
     }
 
@@ -190,7 +196,7 @@ final class ContainerRun {
     /** The action the current step is: a walk or the work done where it ends. */
     private Action begin() {
         return switch (phase) {
-            case WALK -> body.goTo(Goal.reachToUse(cell, avoid), walkRules());
+            case WALK -> body.goTo(legs.isEmpty() ? Goal.reachToUse(cell, avoid) : Goal.standOn(legs.getFirst()), walkRules());
             case CLEAR_WALK -> body.goTo(Goal.reachToBreak(lid), walkRules());
             case CLEAR_BREAK -> {
                 lidBefore = body.inventory().count(lidItem);
@@ -323,7 +329,11 @@ final class ContainerRun {
         boolean again = reason.equals("busy") || Action.hindered(reason); // asked again, not written off
         switch (phase) {
             case WALK -> {
-                if (ok) {
+                if (!legs.isEmpty()) {
+                    if (ok) legs.removeFirst();
+                    else if (again) deferred = true;
+                    else legs.clear(); // from here on it looks for the way by itself
+                } else if (ok) {
                     // A walk that stood where the last try failed has no other stance to give.
                     if (refusal != null && avoid.contains(body.pose().cell())) return end(Kind.BLOCKED, refusal, false);
                     phase = Phase.ACT;

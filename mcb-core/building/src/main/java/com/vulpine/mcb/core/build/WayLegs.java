@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build;
 
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
 import java.util.Map;
@@ -17,7 +18,7 @@ final class WayLegs {
     /** Cells of the way in one leg: few enough that the search for each is a short one. */
     static final int LEG = 12;
     /** A stand this much higher or lower is on another floor. */
-    private static final int FLOOR = 3;
+    static final int FLOOR = 3;
     /** Cells the search for the way takes in where the crew has no map: a large floor. */
     private static final int LIMIT = 20_000;
 
@@ -46,15 +47,21 @@ final class WayLegs {
         return Math.abs(feet.y() - stand.y()) > FLOOR && known != null && along(reach, stand, known);
     }
 
-    private boolean along(WorkReach reach, Cell stand, List<Cell> way) {
-        Deque<Cell> legs = new ArrayDeque<>();
+    /** The ends of the legs of {@code way}, but for the last one: where the way itself ends. */
+    static List<Cell> cut(WorkReach reach, List<Cell> way) {
+        List<Cell> legs = new ArrayList<>();
         int since = 0;
         for (Cell c : way) {
-            if (++since > LEG && !c.equals(stand) && reach.world().standable(c)) {
+            if (++since > LEG && !c.equals(way.getLast()) && reach.world().standable(c)) {
                 legs.add(c);
                 since = 0;
             }
         }
+        return legs;
+    }
+
+    private boolean along(WorkReach reach, Cell stand, List<Cell> way) {
+        Deque<Cell> legs = new ArrayDeque<>(cut(reach, way));
         if (legs.isEmpty()) return false; // nothing on the way to go by: the same search again
         legs.add(stand);
         left = legs;

@@ -31,7 +31,15 @@ final class Trips {
     /** Blocks a stand is looked for at once: about what two stands reach. The search takes the square of it. */
     private static final int AT_ONCE = 24;
 
+    /** A body does the blocks this far over and under its feet from the floor it is at: a storey and a bit. */
+    static final int FLOOR = 8;
+
     private Trips() {}
+
+    /** To {@code to} it goes from one floor to another. */
+    static boolean far(Cell feet, Cell to) {
+        return Math.abs(feet.y() - to.y()) > FLOOR;
+    }
 
     /**
      * The blocks of one zone in the parts a stand is looked for: the one of its layer that is nearest to {@code feet} with
@@ -54,11 +62,26 @@ final class Trips {
         }
     }
 
+    /**
+     * Whether a cell at {@code y} is left over far below the {@code front}, the highest the crew has built: nothing waits for it, and in
+     * the end one round with a full bag does all of those. While each was worth as much as the last block of a layer, ten bodies
+     * went about the lower floors for one block each, and nobody laid the 2,600 of the next floor (live tower, December 30).
+     */
+    static boolean leftOver(int y, int front) {
+        return y < front - 2 * FLOOR;
+    }
+
     /** The most that going to the zone for {@code tasks} may be worth, with {@code waiting} blocks over them; 0 when there is nothing to do there. */
-    static double zone(List<BuildTask> tasks, Cell feet, boolean held, int waiting) {
+    static double zone(List<BuildTask> tasks, Cell feet, boolean held, int waiting, int front) {
         double way = Double.MAX_VALUE;
-        for (BuildTask t : tasks) if (!t.reachOnly()) way = Math.min(way, way(feet, t.cell()));
-        return way == Double.MAX_VALUE ? 0 : walk(tasks.size(), tasks.size(), way, held, waiting);
+        Cell next = null;
+        for (BuildTask t : tasks) {
+            double w = t.reachOnly() ? Double.MAX_VALUE : way(feet, t.cell());
+            if (w >= way) continue;
+            way = w;
+            next = t.cell();
+        }
+        return next == null ? 0 : walk(tasks.size(), tasks.size(), way, held, waiting, leftOver(next.y(), front));
     }
 
     /**
@@ -66,13 +89,14 @@ final class Trips {
      * layer. {@code waiting}: blocks of the zone that nobody may place before those are in, and which this walk gets that much
      * nearer. Left out, the last block of a layer was the least of all walks, and ten bots never came for it.
      */
-    static double walk(int blocks, int all, double way, boolean held, int waiting) {
+    static double walk(int blocks, int all, double way, boolean held, int waiting, boolean leftOver) {
         int n = Math.min(blocks, MOST);
-        double opens = Math.min(waiting, MOST) * Math.min(1, blocks / (double) Math.max(1, all));
-        return (held ? 0.5 : 1) * (BLOCK * (n + opens) + LAYER) / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * n + SET_OFF);
+        double opens = leftOver ? 0 : Math.min(waiting, MOST) * Math.min(1, blocks / (double) Math.max(1, all));
+        return (held ? 0.5 : 1) * (BLOCK * (n + opens) + (leftOver ? 0 : LAYER)) / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * n + SET_OFF);
     }
 
-    private static double way(Cell feet, Cell to) {
+    /** Blocks to walk to {@code to}, the stairs with it. */
+    static double way(Cell feet, Cell to) {
         int off = Math.max(to.y() - feet.y() - OVER, feet.y() - UNDER - to.y());
         return Scout.flat(feet, to) + (off > 0 ? STAIRS + STEP * off : 0);
     }

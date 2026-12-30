@@ -135,6 +135,7 @@ public final class SimMotors implements MotorPort {
 
     @Override
     public void cancel(String reason) {
+        if (active()) edge.begin();
         if (route != null) {
             if (route.active()) route.stop(reason);
             route.release();
@@ -183,6 +184,9 @@ public final class SimMotors implements MotorPort {
         };
     }
 
+    /** After a walk that was called off. */
+    private final com.vulpine.mcb.body.EdgeCatch edge = new com.vulpine.mcb.body.EdgeCatch();
+
     /** An order is under way, or a leap too far gone to break off is coming down. */
     public boolean active() {
         return (route != null && route.active()) || (step != null && step.active()) || (leap != null && leap.driving())
@@ -192,7 +196,11 @@ public final class SimMotors implements MotorPort {
     /** What the body holds this tick; handsBusy: it is mining or using something and must not be pulled off it. */
     public Controls tick(boolean handsBusy) {
         doors.closeBehind();
-        if (!active()) return treadWater(handsBusy);
+        if (!active()) {
+            RouteMotor.Input in = handsBusy || !edge.live() ? null : edge.next(pose(), new RouteGeometry(NavFacts.reader(terrain, Set.of())));
+            return in == null ? treadWater(handsBusy) : new Controls(in.forward(), in.yaw(), in.jump(), in.sprint(), in.sneak());
+        }
+        edge.end();
         doors.openNear(rules.keepShut());
         if (route != null) doors.switchNear(cells.subList(Math.min((Integer) route.status().get("next_index"), cells.size()), cells.size()), rules.keepShut());
         // Powder snow is a floor under leather boots, as the plan saw it.

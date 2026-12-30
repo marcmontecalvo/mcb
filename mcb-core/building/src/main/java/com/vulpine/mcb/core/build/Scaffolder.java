@@ -89,8 +89,8 @@ final class Scaffolder {
                 return register(crew, new ScaffoldPlans.Plan(self, target.cell(), cells, ScaffoldPlans.Kind.standFor(crew, target),
                     ScaffoldPlans.ITEM, target.kind() == BuildTask.Kind.FILL), tick);
             }
-            if (crew.fallen.open(tick) || crew.scaffolding.reclaiming()) return false; // some of it lies about or is on its way down: that first
-            if (!marooned && crew.scaffolding.reclaim(crew, cells.getFirst(), target.cell(), cells.size() - most(crew), tick)) return true;
+            if (lyingAbout(crew, feet, tick) || crew.scaffolding.reclaiming()) return false; // some of it lies about or is on its way down: that first
+            if (!marooned && crew.scaffolding.reclaim(crew, cells.getFirst(), target.cell(), cells.size() - inHand(crew, feet), tick)) return true;
             if (Pillars.plan(crew, self, feet, target, inv, tick)) return true;
             lacks(crew, cells.size());
             if (crew.phase() != Phase.SITE) crew.openings.inReach(target.cell());
@@ -365,6 +365,25 @@ final class Scaffolder {
         if (have >= n) return true;
         boolean allSeen = ledger.containers().stream().allMatch(CrewStock.Container::known);
         return !allSeen || have + ledger.stored().getOrDefault(item, 0) >= n;
+    }
+
+    /** Blocks across the ground from which a teammate comes to put a tower up. */
+    private static final int AT_HAND = 24;
+
+    /**
+     * The scaffolding there is for a tower at {@code feet}: a teammate that holds enough puts it up. On a wide site only one that is close by:
+     * with 28 on one of ten bodies, floors away with work of its own, nothing was lacking for any of the others.
+     */
+    static int inHand(Crew crew, Cell feet) {
+        if (!crew.wide()) return most(crew);
+        int held = crew.members().values().stream().filter(b -> !Trips.far(feet, b.pose().cell()) && Scout.flat(feet, b.pose().cell()) <= AT_HAND)
+            .mapToInt(b -> b.inventory().count(ScaffoldPlans.ITEM)).max().orElse(0);
+        return held + crew.ledger().stored().getOrDefault(ScaffoldPlans.ITEM, 0);
+    }
+
+    /** Some that a body at {@code feet} will have lies about or is still falling. */
+    static boolean lyingAbout(Crew crew, Cell feet, long tick) {
+        return crew.wide() ? crew.fallen.scaffoldsRound(feet, tick) : crew.fallen.open(tick);
     }
 
     /** The most scaffolding any one of the bodies could have in hand. */
