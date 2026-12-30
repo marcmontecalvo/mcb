@@ -23,6 +23,8 @@ from pathlib import Path
 from rcon import Rcon
 
 from mclab.companion_api import ApiClient
+from mclab.paths import SERVER
+from mclab.recorder import exclusive_run
 
 ROOT = Path(__file__).resolve().parents[1]
 BOTS = (("default", "MCBot"), ("mcbot2", "MCBot2"))
@@ -39,9 +41,26 @@ IRON = {
 LAKE = 30  # blocks of lava from shore to shore
 
 
+def first() -> bool:
+    """This is not the run beside another one, which has the second bot."""
+    return BOTS[0][0] == "default"
+
+
+class OneAtATime(Rcon):
+    """The server mixes up its answers when two runs beside each other ask at once."""
+
+    def __call__(self, command: str) -> str:
+        while True:
+            try:
+                with exclusive_run(SERVER.parent / "check-nether.lock"):
+                    return super().__call__(command)
+            except RuntimeError:  # the other one is asking
+                time.sleep(0.002)
+
+
 class Lab:
     def __init__(self):
-        self.api, self.rcon = ApiClient.from_runtime(), Rcon(30)
+        self.api, self.rcon = ApiClient.from_runtime(), OneAtATime(30)
         self.bots = 1  # how many of BOTS this run has to itself
         self.kept = set()  # the areas this run keeps loaded
 
@@ -155,7 +174,7 @@ def pad(lab: Lab) -> None:
 
 def pen(lab: Lab, number: int, length: int, width: int = 12, high: int = 10) -> tuple:
     """A roofless bedrock pen on the roof of the Nether; its low inner corner."""
-    x, y, z = PEN[0] + number * 100, PEN[1], PEN[2]
+    x, y, z = PEN[0] + number * 100, PEN[1], PEN[2] + (0 if first() else 300)
     out = (x + length, y + high, z + width)
     lab.there(NETHER, f"kill @e[type=!player,x={x},y={y},z={z},distance=..90]")
     lab.fill(NETHER, (x - 1, y - 2, z - 1), out, "bedrock")
@@ -261,30 +280,30 @@ def lava(lab: Lab, _: int) -> dict:
 def fight(lab: Lab, number: int, mobs, items, *, up=0, apart=9, most=45, hit=False):
     """The bot in a pen with these mobs, (type, data) each, left to defend itself.
 
-    ``hit``: it has struck each of them once, for those that only fight back."""
+    ``hit``: it is told to attack them, for those that only fight back."""
     x, y, z = pen(lab, number, 40, 14, 10 if not up else 3)
     name = BOTS[0][1]
+    tag = f"trial_{name}"
     lab.ready(NETHER, (x + 6, y, z + 7), items)
     for i, (mob, data) in enumerate(mobs):
         side = (i + 1) // 2 * (-2 if i % 2 else 2)
         at = f"{x + 6 + apart} {y + up} {z + 7 + side}"
-        lab.there(NETHER, f"summon {mob} {at} {{Tags:[trial]{data}}}")
+        lab.there(NETHER, f"summon {mob} {at} {{Tags:[{tag}]{data}}}")
     if hit:
-        blow = f"damage @s 1 minecraft:player_attack by {name}"
-        lab.rcon(f"execute as @e[tag=trial] run {blow}")
+        lab.order("attack", {"mob": mobs[0][0]})
     begun, low, end = time.monotonic(), 20.0, "time"
     while time.monotonic() - begun < most:
         low = min(low, lab.health(name))
         if lab.dimension(name) != NETHER or low <= 0:
             end = "died"
             break
-        if "passed" not in lab.rcon("execute if entity @e[tag=trial]"):
+        if "passed" not in lab.rcon(f"execute if entity @e[tag={tag}]"):
             end = "killed"
             break
         time.sleep(0.1)
     seconds = round(time.monotonic() - begun, 1)
-    left = len(re.findall(r"\bhas the following", lab.rcon(LEFT)))
-    lab.rcon("kill @e[tag=trial]")
+    left = len(re.findall(r"\bhas the following", lab.rcon(LEFT.format(tag))))
+    lab.rcon(f"kill @e[tag={tag}]")
     return {
         "end": end,
         "ok": end == "killed",
@@ -295,7 +314,7 @@ def fight(lab: Lab, number: int, mobs, items, *, up=0, apart=9, most=45, hit=Fal
     }
 
 
-LEFT = "execute as @e[tag=trial] run data get entity @s Health"
+LEFT = "execute as @e[tag={}] run data get entity @s Health"
 SWORD = ["iron_sword", "shield"]
 STAYS = ",IsImmuneToZombification:1b"  # out of the Nether's own air it would turn
 
@@ -330,7 +349,7 @@ def hoglin(lab: Lab, _: int) -> dict:
 
 
 def zombified(lab: Lab, _: int) -> dict:
-    """Three zombified piglins the bot has struck."""
+    """Three zombified piglins, one of which the bot is told to attack."""
     mob = ("zombified_piglin", held("golden_sword"))
     return fight(lab, 6, [mob] * 3, SWORD, hit=True)
 
@@ -379,7 +398,7 @@ def ground(lab: Lab, case: int, number: int) -> tuple:
     """A stone floor in the air of the overworld, out of reach of every other portal."""
     # two runs beside each other keep out of reach of each other's portals
     x = 20000 + case * 40000 + (int(time.time()) % 1000) * 32
-    y, z = 150, number * 4000 + (0 if BOTS[0][0] == "default" else 2000)
+    y, z = 150, number * 4000 + (0 if first() else 2000)
     lab.fill(OVERWORLD, (x - 12, y, z - 12), (x + 12, y + 8, z + 12), "air")
     lab.fill(OVERWORLD, (x - 12, y - 1, z - 12), (x + 12, y - 1, z + 12), "stone")
     lab.ready(OVERWORLD, (x, y, z), KIT)
