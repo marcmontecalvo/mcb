@@ -31,6 +31,7 @@ public final class ActionHandle implements Action {
     private final Map<Cell, String> broken = new TreeMap<>();
     private final Set<Cell> placed = new LinkedHashSet<>();
     private Set<Cell> othersCells = Set.of();
+    private List<Cell> heldUp = List.of();
 
     /** An action refused before it started (busy, bad request). */
     public static ActionHandle failed(String reason, String detail) {
@@ -43,6 +44,13 @@ public final class ActionHandle implements Action {
 
     public void advance() {
         advances++;
+    }
+
+    @Override public List<Cell> heldUp() { return heldUp; }
+
+    /** Somebody stands in the way of the walk, which would go on by these cells; none once it is past. */
+    public void holdUp(List<Cell> way) {
+        heldUp = List.copyOf(way);
     }
 
     public void done(String detail) {

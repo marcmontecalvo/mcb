@@ -276,6 +276,7 @@ final class Worker implements Route {
         if (!owesThought) decidedUntil = tick;
         crew.moving(id, walking());
         crew.active(id, busy() && !away);
+        crew.askThrough(id);
         stats.count(use);
         if (use == WorkerStats.Use.IDLE) stall.waited();
         if (owesThought && !outOfWork) return use;

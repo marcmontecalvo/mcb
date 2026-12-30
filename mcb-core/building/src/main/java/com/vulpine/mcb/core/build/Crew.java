@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.Pose;
@@ -106,6 +107,11 @@ final class Crew {
     final Deferrals deferrals = new Deferrals();
     /** The way each body that found its stand held by another means to walk: what stands on it makes room. */
     private final Map<String, Set<Cell>> wants = new HashMap<>();
+    /** The last walk of each body, and the way it was last held up on that the others were asked to leave. */
+    private final Map<String, Action> walks = new HashMap<>();
+    private final Map<String, List<Cell>> askedThrough = new HashMap<>();
+    /** So many steps ahead a body looks for somebody it would shove off a narrow way. */
+    private static final int NEXT_STEPS = 4;
     /**
      * For each body, the stands its walks for no cell (stepping off a cell, surveying) failed to reach, with the
      * board version they failed at: no such walk asks for the stand again until a block changes.
@@ -1572,6 +1578,30 @@ final class Crew {
     /** {@code self} cannot walk to its work while another body stands on {@code way}: the cells are asked to be left. */
     void want(String self, Set<Cell> way) {
         wants.put(self, Set.copyOf(way));
+    }
+
+    /** The walk the job last sent the body on, whatever for. */
+    void sent(String self, Action walk) {
+        walks.put(self, walk);
+    }
+
+    /**
+     * Somebody stands in the way of the body's walk: the crew is asked to leave the way, as a player says "let me
+     * through". A builder with nothing to do stood on a ledge for two minutes in front of the one who had the last block
+     * and waited for it there. Beside the next steps nobody stays either: from there one is still shoved off a ledge.
+     */
+    void askThrough(String self) {
+        Action walk = walks.get(self);
+        List<Cell> way = walk == null || walk.status().terminal() ? List.of() : walk.heldUp();
+        if (way.equals(askedThrough.getOrDefault(self, List.of()))) return;
+        askedThrough.put(self, way);
+        if (way.isEmpty()) return;
+        Set<Cell> free = new HashSet<>(way);
+        for (Cell c : way.subList(0, Math.min(NEXT_STEPS, way.size()))) {
+            for (int[] d : SIX) if (d[1] == 0) free.add(c.offset(d[0], 0, d[2]));
+        }
+        free.addAll(bodiesOn(self, List.copyOf(free))); // who has only the head in the way is asked by the feet
+        want(self, free);
     }
 
     /** The cells other bodies ask to have left free. */

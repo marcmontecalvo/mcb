@@ -371,8 +371,15 @@ final class Walk {
         hindrance = cause;
     }
 
+    /** A body stands in the way at route node {@code from}: whoever sent the walk sees which cells it means to go by. */
+    void heldUp(int from) {
+        hindered(GoToAction.BODY_IN_WAY);
+        action.holdUp(feed.nodes().stream().skip(from).map(n -> new Cell(n.x(), (int) Math.floor(n.y()), n.z())).distinct().toList());
+    }
+
     /** An order finished: the walk is past what hindered it. */
     void passed() {
+        action.holdUp(List.of());
         hindrance = "";
         trouble = "";
     }
