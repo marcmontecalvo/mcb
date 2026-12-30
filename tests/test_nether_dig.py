@@ -248,7 +248,7 @@ def test_a_site_needs_room_under_the_ceiling(digger, sites):
 def test_no_lane_flies_where_the_debris_lies(digger):
     """TNT gets down to the floor from higher up as well, and room for a machine is
     dug by hand, debris and all."""
-    d = nether(digger, deck=90, ground=12)
+    d = nether(digger, deck=80, ground=12)
     digger.eater.play = d.real_play
     assert set(d.levels(0)) == {digger.NETHER.lowest}
     assert digger.NETHER.lowest - 2 > 24
