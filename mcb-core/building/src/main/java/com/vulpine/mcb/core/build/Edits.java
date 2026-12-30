@@ -39,7 +39,7 @@ final class Edits {
     }
 
     /** Counts the edit; a failed one first asks the board whether the cell is done anyway. */
-    static Outcome settle(Crew crew, WorkerStats stats, WayOut wayOut, Body body, String id, BuildTask task, Action a,
+    static Outcome settle(Crew crew, WorkerStats stats, Body body, String id, BuildTask task, Action a,
                           boolean ok, long tick) {
         Cell c = task.cell();
         crew.claims().release(ClaimKey.cell(c), id);
@@ -65,7 +65,6 @@ final class Edits {
                 case USE -> stats.used++;
                 case FILL -> stats.filled++;
             }
-            if (task.kind() != BuildTask.Kind.BREAK && !fill) wayOut.placed(c);
             if (crew.board.verdict(c) == Verdict.OK) crew.deferrals.done(c);
             return new Outcome(true, true, false);
         }

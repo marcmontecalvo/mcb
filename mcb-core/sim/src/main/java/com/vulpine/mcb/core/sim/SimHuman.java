@@ -167,7 +167,8 @@ public final class SimHuman {
         SimWorld world = sim.world();
         switch (step) {
             case Place p -> {
-                boolean free = isFree(world.state(p.cell()));
+                // the game puts no block into somebody's body: one that got in there held a body on a wall fast for good
+                boolean free = isFree(world.state(p.cell())) && (BlockState.isAir(p.state()) || sim.occupant(p.cell()).isEmpty());
                 if (free) world.set(p.cell(), p.state());
                 log(tick, "place", p.cell(), free ? "done" : "skipped occupied");
             }

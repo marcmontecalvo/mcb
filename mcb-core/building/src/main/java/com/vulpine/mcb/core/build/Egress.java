@@ -34,10 +34,6 @@ final class Egress {
 
     private final Crew crew;
     private final Box room;
-    /** Cells found to have no way out: all that a walk from one of them reaches. */
-    private final Set<Cell> shut = new HashSet<>();
-    /** Cells on a way out that was found. */
-    private final Set<Cell> open = new HashSet<>();
     /** The cell outside the room last asked about, and whether no walk leads from it to the site. */
     private Cell askedOf;
     private boolean cutOff;
@@ -57,22 +53,12 @@ final class Egress {
 
     /** A body with its feet in {@code from} can walk out of the site. */
     boolean out(Cell from) {
-        if (!room.contains(from) || open.contains(from)) return true;
-        if (shut.contains(from)) return false;
-        Set<Cell> seen = new HashSet<>();
-        seen.add(from);
-        List<Cell> way = crew.reach().wayOut(from, Set.of(), c -> {
-            seen.add(c);
-            return !room.contains(c);
-        });
-        if (way == null) shut.addAll(seen);
-        else open.addAll(way);
-        return way != null;
+        return !room.contains(from) || crew.waysOut.from(from, Map.of()) != null;
     }
 
     /** Every cell found so far that no walk leads out from. */
     Set<Cell> pockets() {
-        return Set.copyOf(shut);
+        return Set.copyOf(crew.waysOut.pockets());
     }
 
     /**
@@ -239,7 +225,7 @@ final class Egress {
     private boolean frees(Cell from, List<Cell> column) {
         Map<Cell, String> placed = new HashMap<>();
         for (Cell c : column) placed.put(c, ReachWork.SCAFFOLD);
-        return crew.reach().wayOut(from, placed, past(from)) != null;
+        return room.contains(from) ? crew.waysOut.from(from, placed) != null : crew.reach().wayOut(from, placed, past(from)) != null;
     }
 
     /** A cheap first look: from the top of a column a body can step up, across or down to some cell it can walk out from. */

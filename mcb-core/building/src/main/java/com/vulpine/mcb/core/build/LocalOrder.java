@@ -91,9 +91,7 @@ final class LocalOrder {
     static boolean fromHere(Crew crew, Crew.Work work, BuildTask t, Cell feet, Inventory inv, long tick,
                             Set<Deferrals.Pair> hitAvoids) {
         Cell c = t.cell();
-        double dx = c.x() - feet.x(), dy = c.y() + 0.5 - (feet.y() + 1.62), dz = c.z() - feet.z();
-        // scaffolding is put on a column by a click anywhere on it: its cell may be far above the eye
-        if (t.kind() != BuildTask.Kind.SCAFFOLD && dx * dx + dy * dy + dz * dz > NEAR2) return false;
+        if (!near(t, feet)) return false;
         if (!affordable(t, inv)) return false;
         if (crew.deferrals.avoided(c, feet, tick)) {
             if (hitAvoids != null) hitAvoids.add(new Deferrals.Pair(c, feet));
@@ -101,6 +99,14 @@ final class LocalOrder {
         }
         // standing still here: its own box over the cell's edge is in the way as much as another's
         return standOk(crew, work, t, feet, null);
+    }
+
+    /** The cell is no further than an arm reaches from there, whatever is between. */
+    static boolean near(BuildTask t, Cell feet) {
+        Cell c = t.cell();
+        double dx = c.x() - feet.x(), dy = c.y() + 0.5 - (feet.y() + 1.62), dz = c.z() - feet.z();
+        // scaffolding is put on a column by a click anywhere on it: its cell may be far above the eye
+        return t.kind() == BuildTask.Kind.SCAFFOLD || dx * dx + dy * dy + dz * dz <= NEAR2;
     }
 
     /**

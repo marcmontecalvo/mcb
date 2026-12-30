@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /**
  * A reach port that does every task from the stands named and no other, from each only so far off the stand's centre
@@ -41,6 +42,16 @@ public record FussyReach(WorkReach walks, Map<Cell, Double> stands) implements W
 
     @Override
     public List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out, int limit, ToIntFunction<Cell> left, Set<Cell> dead) {
+        throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public Cell beyond(Collection<Cell> starts, Map<Cell, String> placed, Set<Cell> known, int limit, Predicate<Cell> out) {
         throw new UnsupportedOperationException();
     }
 

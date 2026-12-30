@@ -11,6 +11,16 @@ public final class Columns {
     /** How far down a column search looks for ground. */
     public static final int MAX_SCAFFOLD_DEPTH = 64;
 
+    /** {@link #scaffoldPos} over one world, facts and reserved cells. */
+    public interface Search {
+        Cell scaffoldPos(Cell pos, boolean sideways, boolean level, boolean scaffolding);
+    }
+
+    /** {@link #columnScaffold}, of one kind. */
+    interface Foot {
+        Cell of(int x, int z, int top);
+    }
+
     private Columns() {}
 
     /**
@@ -43,12 +53,15 @@ public final class Columns {
      */
     public static Cell scaffoldPos(Cell pos, WorldView world, BlockFacts facts, Set<Cell> reserved,
                                    boolean sideways, boolean level, boolean scaffolding) {
-        Cell found = level ? null
-            : columnScaffold(pos.x(), pos.z(), pos.y() - 1, world, facts, reserved, scaffolding);
+        return scaffoldPos(pos, sideways, level, (x, z, top) -> columnScaffold(x, z, top, world, facts, reserved, scaffolding));
+    }
+
+    static Cell scaffoldPos(Cell pos, boolean sideways, boolean level, Foot foot) {
+        Cell found = level ? null : foot.of(pos.x(), pos.z(), pos.y() - 1);
         if (found != null || !sideways) return found;
         for (String d : Dirs.CW) {
             int[] v = Dirs.VEC.get(d);
-            found = columnScaffold(pos.x() + v[0], pos.z() + v[2], pos.y(), world, facts, reserved, scaffolding);
+            found = foot.of(pos.x() + v[0], pos.z() + v[2], pos.y());
             if (found != null) return found;
         }
         return null;

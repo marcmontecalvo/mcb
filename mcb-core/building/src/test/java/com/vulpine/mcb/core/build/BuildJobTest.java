@@ -736,6 +736,14 @@ class BuildJobTest {
             @Override public List<Cell> wayOut(Cell from, Map<Cell, String> placed, java.util.function.Predicate<Cell> out) {
                 return rig.reach.wayOut(from, placed, out);
             }
+            @Override public List<Cell> wayOut(Cell from, Map<Cell, String> placed, java.util.function.Predicate<Cell> out, int limit,
+                    java.util.function.ToIntFunction<Cell> left, java.util.Set<Cell> dead) {
+                return rig.reach.wayOut(from, placed, out, limit, left, dead);
+            }
+            @Override public Cell beyond(java.util.Collection<Cell> starts, Map<Cell, String> placed, java.util.Set<Cell> known, int limit,
+                    java.util.function.Predicate<Cell> out) {
+                return rig.reach.beyond(starts, placed, known, limit, out);
+            }
             @Override public List<Cell> dropOut(Cell from, Map<Cell, String> placed, java.util.function.Predicate<Cell> out, double h) {
                 return rig.reach.dropOut(from, placed, out, h);
             }
@@ -780,6 +788,14 @@ class BuildJobTest {
             @Override public Ways ways(Cell from) { return rig.reach.ways(from); }
             @Override public List<Cell> wayOut(Cell from, Map<Cell, String> placed, java.util.function.Predicate<Cell> out) {
                 return rig.reach.wayOut(from, placed, out);
+            }
+            @Override public List<Cell> wayOut(Cell from, Map<Cell, String> placed, java.util.function.Predicate<Cell> out, int limit,
+                    java.util.function.ToIntFunction<Cell> left, java.util.Set<Cell> dead) {
+                return rig.reach.wayOut(from, placed, out, limit, left, dead);
+            }
+            @Override public Cell beyond(java.util.Collection<Cell> starts, Map<Cell, String> placed, java.util.Set<Cell> known, int limit,
+                    java.util.function.Predicate<Cell> out) {
+                return rig.reach.beyond(starts, placed, known, limit, out);
             }
             @Override public List<Cell> dropOut(Cell from, Map<Cell, String> placed, java.util.function.Predicate<Cell> out, double h) {
                 return rig.reach.dropOut(from, placed, out, h);

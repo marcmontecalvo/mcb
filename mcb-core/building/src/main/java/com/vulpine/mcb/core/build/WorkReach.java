@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.build;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.reach.Effort;
 import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Collection;
 import java.util.HashMap;
@@ -10,6 +11,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
+import java.util.function.ToIntBiFunction;
+import java.util.function.ToIntFunction;
 
 /**
  * The build's port to standing spots and reach: can a body do a task from where it stands, and where
@@ -28,11 +32,17 @@ public interface WorkReach {
     /**
      * Spots that reach at least one of the tasks. {@code complete} is false when the search stopped at
      * its limit before every walkable cell was seen: a task no spot reaches may then still be reachable
-     * from further away, so it must not be set aside as unreachable.
+     * from further away, so it must not be set aside as unreachable. {@code only}: of a crew
+     * only a body in one of these cells can walk to a stand for the tasks no spot reaches (empty: nobody can);
+     * null when that is not known.
      */
-    record Spots(List<Spot> spots, boolean complete) {
+    record Spots(List<Spot> spots, boolean complete, Set<Cell> only) {
         public Spots {
             spots = List.copyOf(spots);
+        }
+
+        public Spots(List<Spot> spots, boolean complete) {
+            this(spots, complete, null);
         }
     }
 
@@ -87,6 +97,15 @@ public interface WorkReach {
     List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out);
 
     /**
+     * As {@link #wayOut(Cell, Map, Predicate)}, across a large site: looks first where {@code left}, the steps a walk from
+     * a cell still takes at least, is least, up to {@code limit} cells, and not into the {@code dead} ones, which lead nowhere.
+     */
+    List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out, int limit, ToIntFunction<Cell> left, Set<Cell> dead);
+
+    /** {@link com.vulpine.mcb.core.reach.WalkFlood#beyond} with these blocks in the world. */
+    Cell beyond(Collection<Cell> starts, Map<Cell, String> placed, Set<Cell> known, int limit, Predicate<Cell> out);
+
+    /**
      * As {@link #wayOut(Cell, Map, Predicate)}, for a body with this health that may take every fall it survives
      * ({@link com.vulpine.mcb.core.reach.WalkFlood#survivableDrop}), not only the drops ordinary work walks.
      */
@@ -108,6 +127,16 @@ public interface WorkReach {
 
     /** Where a body with its feet in {@code from} could walk with scaffolding put up: for {@link Scaffolder}. */
     Ways ways(Cell from);
+
+    /**
+     * Asks everything {@code decision} asks on one reading of the world: a body's decision looks at the same floors and
+     * walks for a dozen zones. Nothing may change in the world meanwhile. {@code shared}: the steps from a cell to
+     * another at least, where the crew knows of a walk, -1 where it does not.
+     */
+    default <T> T inOneWorld(ToIntBiFunction<Cell, Cell> shared, Supplier<T> decision) { return decision.get(); }
+
+    /** {@link com.vulpine.mcb.core.reach.WalkFlood#inside}: the steps to each cell a walk inside {@code within} comes to; null when they are more than {@code limit}. */
+    default Map<Cell, Integer> inside(Cell from, Box within, int limit) { return null; }
 
     /** How much every question asked of this port so far took. A port that searches nothing answers none. */
     default Effort effort() {

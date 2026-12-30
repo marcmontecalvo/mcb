@@ -103,6 +103,7 @@ final class Worker implements Route {
     /** A trip to the furnaces ({@link Smelting}): loading what the house will need, or collecting what cooked. */
     private Task smelt;
     private Stow stow;
+    private Unpack unpack;
     /** A walk to pick up fallen scaffolding. */
     private PickUp pickUp;
     private Peek survey;
@@ -110,6 +111,8 @@ final class Worker implements Route {
     private Cell surveyedChest;
     private Map<String, Integer> errand = Map.of();
     private Zone zone;
+    /** The zones it found no stand in a moment ago ({@link Scout#next}). */
+    private final Scout.Round missedZones = new Scout.Round();
     private Cell last;
     private String lastItem;
     private String stopReason;
@@ -242,7 +245,7 @@ final class Worker implements Route {
 
     /** Something is in flight (an action or a fetch). */
     boolean busy() {
-        return away || restock != null || chore != null || meals.active() || action != null || fetch != null || stow != null || survey != null
+        return away || restock != null || chore != null || meals.active() || action != null || fetch != null || stow != null || unpack != null || survey != null
             || fell != null || pickUp != null || smelt != null;
     }
 
@@ -350,7 +353,7 @@ final class Worker implements Route {
      * or on the foothold it puts up on the way is no place to leave a body.
      */
     private boolean plainWalk() {
-        if (away || restock != null || chore != null || smelt != null || survey != null || stow != null || pickUp != null || meals.active()) return false;
+        if (away || restock != null || chore != null || smelt != null || survey != null || stow != null || unpack != null || pickUp != null || meals.active()) return false;
         if (fell != null) return fell.walking();
         if (action != null) {
             if (action.status() != Action.Status.RUNNING || leg != null || walk == null || !StallWatch.WALK.equals(op)) return false;
@@ -392,6 +395,8 @@ final class Worker implements Route {
         fetch = null;
         if (stow != null) stow.cancel();
         stow = null;
+        if (unpack != null) unpack.cancel();
+        unpack = null;
         crew.supplies.dropped(id);
         if (survey != null) {
             survey.cancel();
@@ -503,6 +508,19 @@ final class Worker implements Route {
             stow = null;
             if (moved) stall.progress(tick, body.pose());
         }
+        if (unpack != null) {
+            Task.Status s = unpack.tick(tick);
+            if (s == Task.Status.RUNNING) {
+                renew(tick);
+                return WorkerStats.Use.FETCH;
+            }
+            if (s == Task.Status.DONE) stall.progress(tick, body.pose());
+            else {
+                stats.failure("unpack_" + unpack.reason());
+                crew.noRoomForBoxes(body);
+            }
+            unpack = null;
+        }
         if (stopReason != null) return retire(tick);
         if (pickUp != null) {
             if (pickUp.source() == crew.siteDrops && !crew.collectSiteDrops(tick)) {
@@ -570,6 +588,16 @@ final class Worker implements Route {
                 return retire(tick);
             }
             case FREE -> { }
+        }
+        // what it was handed in boxes is set down first: until then nobody has any of it
+        if (!midCell && crew.hasBoxes(body)) {
+            releaseSpot(tick);
+            reached = null;
+            idleWork = null;
+            unpack = new Unpack(crew, body);
+            begin(tick, "set down boxes");
+            stats.state = "unpacking";
+            return WorkerStats.Use.FETCH;
         }
         // somebody brings an animal in: whoever shut the gates meanwhile would shut it out
         if (!midCell && crew.herd.busy()) {
@@ -725,6 +753,8 @@ final class Worker implements Route {
         crew.smelting.gone(id);
         if (fetch != null) fetch.cancel();
         if (stow != null) stow.cancel();
+        if (unpack != null) unpack.cancel();
+        unpack = null;
         if (pickUp != null) pickUp.cancel();
         pickUp = null;
         crew.fallen.release(id);
@@ -763,7 +793,8 @@ final class Worker implements Route {
         }
         long before = crew.reach().effort().reads();
         try {
-            return decide(tick, true);
+            crew.siteWalks.at(tick);
+            return crew.reach().inOneWorld(crew.siteWalks::walk, () -> decide(tick, true));
         } finally {
             pace.spent(crew.reach().effort().reads() - before, crew.members().size(), tick);
         }
@@ -851,7 +882,8 @@ final class Worker implements Route {
         missed(open, tick, hitAvoids);
         open.removeIf(t -> crew.deferrals.deferred(t.cell(), tick));
         Scout.Move move = Scout.next(crew, work, open, body, zone, assignment,
-            tasks -> local(work, tasks, feet, hitAvoids, tick), offCentre(), hitAvoids, tick);
+            tasks -> local(work, tasks, feet, hitAvoids, tick), offCentre(), hitAvoids, missedZones, tick);
+        if (!(move instanceof Scout.Planned)) missedZones.over();
         if (!(move instanceof Scout.Walk || move instanceof Scout.Edit || move instanceof Scout.Planned)) {
             // nothing to walk to or to do from here: a body that is shut in gets out before it waits, whether or not
             // there is work left for it (a job does not end with a body in a pocket it can leave)
@@ -1046,6 +1078,7 @@ final class Worker implements Route {
             return WorkerStats.Use.IDLE;
         }
         task = t;
+        missedZones.over();
         begin(tick, t.kind().name().toLowerCase(java.util.Locale.ROOT) + " " + t.cell().text());
         switch (t.kind()) {
             case PLACE -> {
@@ -1299,7 +1332,7 @@ final class Worker implements Route {
             abandoned = false;
         } else {
             target = task.cell();
-            Edits.Outcome out = Edits.settle(crew, stats, wayOut, body, id, task, a, ok, tick);
+            Edits.Outcome out = Edits.settle(crew, stats, body, id, task, a, ok, tick);
             if (out.landed()) {
                 last = task.cell();
                 if (task.kind() != BuildTask.Kind.BREAK) lastItem = task.item();

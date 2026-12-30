@@ -2321,3 +2321,19 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
 
   Never brought in survival: the squid (they come by themselves) and the bees, which had flown off.
 - **Not done yet.** Bees moved in their hive with silk touch, a pen without a gate, and the dome's own animals live.
+
+## Big builds in survival, the materials carried in (December 29, #105)
+
+- **Handed-out boxes** (`Unpack`, `BoxedItems`): a bot carries filled shulker boxes to the site, sets them down beside it and builds from them.
+  What the drawing itself asks for with contents is left alone; what finds no place is reported (`job_boxes_kept`); a build that goes on after a
+  restart knows its boxes. `mclab.boxed` works out how many boxes a plan takes and who carries which.
+- **Wide sites** (the mansion is 169 by 142): the crew knows its ways out (`WaysOut`), the places without one, and one map of the walks
+  (`SiteWalks`); a body goes through all zones before it fetches (`Scout.Round`); a tower close by comes before a walk of 48 steps or more.
+  [BUILDING.md](BUILDING.md#large-sites) has the rules.
+- **A railing is hopped over** by a body that slipped outside it (parity row 269).
+- **`scripts/live-build.py --survival`** hands out tools, food, scaffolding and the boxes, and gives nothing after that. `--go-on` also brings back
+  the bots the build had let go.
+- **Tests.** `UnpackSimTest`, `BoxedItemsTest`, `WideSiteTest`, `RailingTest`, `HardCellsTest`, `BatchTest`, `test_boxed.py`; `CarriedInBench` (gradle
+  task `carriedIn`) runs a whole plan in the simulator, saves it on the way and goes on from there.
+- **Live**, 26.4.1, peaceful, a world of its own: `house-large`, three bots, five boxes, 7.5 minutes, 1,227 of 1,227, every block right
+  (`20261230T025909667953Z`).

@@ -623,6 +623,24 @@ public final class RouteGeometry implements RouteMotor.Geometry {
         return sweep(pose, target, originY, distance, jumping, maxDrop, true);
     }
 
+    /** The highest top in the body's footprint from {@code low} up to {@code high}; {@code low} with none. */
+    private double highest(double x, double z, double low, double high) {
+        double radius = .3 - 1e-6, top = low;
+        for (int cx = (int) Math.floor(x - radius); cx <= Math.floor(x + radius); cx++)
+            for (int cz = (int) Math.floor(z - radius); cz <= Math.floor(z + radius); cz++)
+                for (int cy = (int) Math.floor(low); cy < high; cy++) {
+                    var cell = cell(cx, cy, cz);
+                    if (!admitted(cell) || scaffolding(cell)) continue;
+                    for (var entry : boxes(cell)) {
+                        var box = (List<?>) entry;
+                        double height = cy + coordinate(box, 4);
+                        if (height > top && height <= high + 1e-6 && cx + coordinate(box, 0) < x + radius && cx + coordinate(box, 3) > x - radius
+                                && cz + coordinate(box, 2) < z + radius && cz + coordinate(box, 5) > z - radius) top = height;
+                    }
+                }
+        return top;
+    }
+
     /** True when both side columns of a level diagonal have known support within maxDrop (walk-only otherwise). */
     @Override public boolean cornerSprintOk(RouteMotor.Point source, RouteMotor.Point target, int maxDrop) {
         return supportedWithin((int) target.x(), (int) source.y(), (int) source.z(), maxDrop)
@@ -690,6 +708,8 @@ public final class RouteGeometry implements RouteMotor.Geometry {
             }
             if (sample == 0) required = cut ? Math.min(2, Math.max(1, supported)) : Math.max(1, supported);
             if (supported == 0 || supported < required) return false;
+            // a jump lifts the feet over what stands between the corners too: a railing of bars is thinner than the body
+            if (jumping) topSupport = Math.max(topSupport, highest(x, z, topSupport, target.y()));
             double bottom = Math.max(pose.y(), topSupport);
             // Jump room is measured from the take-off (RoutePlanner.stepClear).
             if (!clear(x, z, bottom, jumping ? Math.max(bottom + 1.8, originY + 1.8 + jumpRoom(target.y() - originY)) : bottom + 1.8, leaving)) return false;

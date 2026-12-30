@@ -321,6 +321,23 @@ public final class RoutePlanner {
     /** Cells the estimate's fields have settled so far (tests). */
     int pricedCells() { return fieldDistance.size() + airDistance.size() + riseDistance.size(); }
 
+    /**
+     * The body stands on the edge of a floor outside its railing (iron bars or panes, a block high): the rail is in the
+     * column that holds it up, so that it has no stance there, but it hops onto the rail as a player does.
+     */
+    private boolean railedStart() {
+        return integral(start.y) && !stance(start) && stance(new Node(start.x, start.y + 1, start.z))
+                && heldUp(start);
+    }
+
+    /** The block under the start comes up to its height somewhere. */
+    private boolean heldUp(Node n) {
+        var under = cell(n.x, (int) n.y - 1, n.z);
+        if (under == null) return false;
+        for (Object box : boxes(under)) if (at((List<?>) box, 4) >= 1 - EPS) return true;
+        return false;
+    }
+
     private boolean canRecoverStart() {
         return edits != null && edits.stepEdits && !edits.breakCosts.isEmpty()
                 && integral(start.y) && fullDry(at(start.x, start.y - 1, start.z));
@@ -539,7 +556,7 @@ public final class RoutePlanner {
                     if (!ticks || !baritoneSearch || reach != null || region()) throw new IllegalStateException("a goal set needs tick costs and the Baritone search, and no other goal");
                     goals = new GoalSet(ends, k -> stanceCosts.getOrDefault(k, 0.0), n -> mayStand(n.x, (int) n.y, n.z));
                 }
-                if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start)) {
+                if (!stance(start) && !(climb && climbOnly(start)) && !canRecoverStart() && !submerged(start) && !railedStart()) {
                     stranded = true;
                     return terminal = new Result("unreachable", List.of(), 0, 0, List.of());
                 }
@@ -2039,6 +2056,7 @@ public final class RoutePlanner {
             if (!stand) return out;
         }
         if (node.equals(start) && !stance(start) && !(climb && climbOnly(node))) {
+            if (railedStart()) out.add(new Move(new Node(x, y + 1, z), heightCost(1)));
             if (canRecoverStart()) for (var d : DIRECTIONS) for (int dy = 0; dy <= 1; dy++)
                 addEdit(planEdit(node, new Node(x + d[0], y + dy, z + d[1])), heightCost(dy), state, out);
             return out;

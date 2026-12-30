@@ -18,9 +18,20 @@ import java.util.function.Function;
  * @param stand   the stand whose walk met the flood first; null when none did
  * @param cost    what the whole walk to it costs; -1 when none met
  * @param limited the limit stopped the search before every walk was followed to its beginning: nothing is known
+ * @param apart   when no walk met the flood: every cell from which one leads to a stand; null otherwise
  */
-record WalkBack(Cell stand, int cost, boolean limited) {
-    private record Node(int cost, Cell cell, Cell stand) {}
+record WalkBack(Cell stand, int cost, boolean limited, Set<Cell> apart) {
+    WalkBack(Cell stand, int cost, boolean limited) {
+        this(stand, cost, limited, null);
+    }
+
+    /**
+     * Cells looked at before nothing is known. It goes toward where the flood began, so a walk is met after a few hundred;
+     * the rest is for the floors and roofs of a large building that no walk leads to, which are only known by all of them.
+     */
+    static final int LIMIT = 4 * WalkFlood.LIMIT;
+
+    private record Node(int cost, int rank, Cell cell, Cell stand) {}
 
     /** What is already known of a cell a search comes to. */
     enum Known {
@@ -53,7 +64,7 @@ record WalkBack(Cell stand, int cost, boolean limited) {
         private final int maxDrop;
         private final int limit;
         private final Map<Cell, Integer> cost = new HashMap<>();
-        private final PriorityQueue<Node> heap = new PriorityQueue<>(Comparator.comparingInt(Node::cost)
+        private final PriorityQueue<Node> heap = new PriorityQueue<>(Comparator.comparingInt(Node::rank)
             .thenComparing(Node::cell).thenComparing(Node::stand));
 
         Search(ReachWorld world, WalkFlood flood, int maxDrop, int limit) {
@@ -82,7 +93,7 @@ record WalkBack(Cell stand, int cost, boolean limited) {
                     }
                 }
             }
-            return new WalkBack(null, -1, false);
+            return new WalkBack(null, -1, false, cost.keySet());
         }
 
         Set<Cell> all(Collection<Cell> stands) {
@@ -118,11 +129,16 @@ record WalkBack(Cell stand, int cost, boolean limited) {
             if (flood != null && at.equals(flood.from()) || WalkFlood.passable(world, at)) relax(at, node.cost() + step, node.stand());
         }
 
+        /** Steps from where the flood began, at least. */
+        private int left(Cell c) {
+            return flood == null ? 0 : Math.abs(c.x() - flood.from().x()) + Math.abs(c.z() - flood.from().z());
+        }
+
         private void relax(Cell c, int sofar, Cell stand) {
             Integer known = cost.get(c);
             if (known != null && known <= sofar) return;
             cost.put(c, sofar);
-            heap.add(new Node(sofar, c, stand));
+            heap.add(new Node(sofar, sofar + left(c), c, stand));
         }
     }
 }

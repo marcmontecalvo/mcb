@@ -88,11 +88,49 @@ class BatchTest {
         assertTrue(plan.spots().getFirst().spot().walk() >= 48, () -> String.valueOf(plan));
     }
 
+    /** The far end of a large site: the search from the stand goes toward the body. */
     @Test
-    void aStandNeitherSideGetsToIsUnseen() {
+    void aStandAcrossALargeSiteIsWalkedTo() {
         var w = new MemoryWorld().fill(new Box(new Cell(-60, 63, -60), new Cell(160, 63, 60)), STONE);
         var plan = batch(w).plan(STAND, List.of(Work.place(new Cell(120, 64, 0), STONE)), List.of(), Set.of(), Set.of(), 3, 8);
+        assertTrue(plan.spots().getFirst().spot().walk() >= 110, () -> String.valueOf(plan));
+        assertFalse(plan.unseen());
+    }
+
+    private static final Box LARGE_ROOF = new Box(new Cell(-55, 75, -55), new Cell(55, 75, 55));
+    private static final Work ON_THE_ROOF = Work.place(new Cell(0, 76, 0), STONE);
+
+    /** A roof with more cells than a search from its side takes in: the body's own walk goes on until it has been everywhere. */
+    @Test
+    void aLargeRoofIsKnownToBeOutOfReachOnceTheGroundIsWalked() {
+        var w = field().fill(LARGE_ROOF, STONE);
+        var plan = batch(w).plan(STAND, List.of(ON_THE_ROOF), List.of(), Set.of(), Set.of(), 3, 8);
+        assertFalse(plan.unseen());
+        assertTrue(plan.spots().getFirst().spot().walk() < 0);
+        assertFalse(plan.apart().contains(new Cell(30, 64, 30)), "from the ground nobody gets there");
+        assertTrue(plan.apart().contains(new Cell(20, 76, 20)), "one who is on the roof may");
+    }
+
+    /** With country round it that neither search comes to the end of, it is not known. */
+    @Test
+    void aStandNeitherSideGetsToIsUnseen() {
+        var w = new MemoryWorld().fill(new Box(new Cell(-105, 63, -105), new Cell(105, 63, 105)), STONE).fill(LARGE_ROOF, STONE);
+        var plan = batch(w).plan(STAND, List.of(ON_THE_ROOF), List.of(), Set.of(), Set.of(), 3, 8);
         assertTrue(plan.unseen());
+    }
+
+    @Test
+    void whatIsKnownOfAFarStandIsNotLookedForAgain() {
+        var w = new MemoryWorld().fill(new Box(new Cell(-60, 63, -60), new Cell(160, 63, 60)), STONE).fill(LARGE_ROOF, STONE)
+            .fill(new Box(new Cell(90, 64, -50), new Cell(90, 67, 60)), STONE); // the straight way is barred
+        var far = Work.place(new Cell(120, 64, 0), STONE);
+        var told = Batch.sharing(new ReachWorld(w, ShapeTable.vanilla(), BlockTable.vanilla()), (from, to) -> to.y() > 70 ? Batch.NEVER : 500);
+        assertEquals(500, told.plan(STAND, List.of(far), List.of(), Set.of(), Set.of(), 3, 8).spots().getFirst().spot().walk());
+        assertEquals(500, told.walk(STAND, new Cell(119, 64, 0), 3));
+        var roof = told.plan(STAND, List.of(ON_THE_ROOF), List.of(), Set.of(), Set.of(), 3, 8);
+        assertTrue(roof.spots().getFirst().spot().walk() < 0);
+        assertFalse(roof.unseen());
+        assertEquals(-1, told.walk(STAND, new Cell(0, 76, 0), 3));
     }
 
     @Test

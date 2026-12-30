@@ -44,6 +44,29 @@ final class Scout {
     static final int SEARCHES = 3;
     /** The same in the details, where every zone with ready work is looked at (house-large has six). */
     static final int SEARCHES_ACROSS = 8;
+
+    /**
+     * A body going through the zones of a large site, a few each decision, from where it stands, until it finds something
+     * to do or has been through them all. However long that takes: with a round ended after 100 ticks, a body whose
+     * decisions cost more than that began again and again and never came to the last zones.
+     */
+    static final class Round {
+        private final Set<Zone> zones = new HashSet<>(), helped = new HashSet<>(), traded = new HashSet<>();
+        private Cell from;
+
+        private void at(Cell feet) {
+            if (!feet.equals(from)) over();
+            from = feet;
+        }
+
+        /** The body does something, or has looked at every zone: the next time it begins with the best zone again. */
+        void over() {
+            zones.clear();
+            helped.clear();
+            traded.clear();
+        }
+    }
+
     /** A body this near the middle of its cell (blocks) is centred: its box is inside the cell it stands in. */
     static final double CENTRED = 0.15;
     static final String COVER = "cover";
@@ -94,10 +117,11 @@ final class Scout {
      * @param assignment the cells and material loads reserved for each body
      * @param local     the best of some tasks doable from where the body stands, or null
      * @param offCentre the body stands off the middle of its cell, so its own cell is a stand to walk to
+     * @param missed    the zones this body has just found no stand in: kept from one decision to the next while it goes through them
      */
     static Move next(Crew crew, Crew.Work work, List<BuildTask> open, Body body, Zone own,
                      Assignment assignment, Function<List<BuildTask>, BuildTask> local, boolean offCentre,
-                     Set<Deferrals.Pair> hitAvoids, long tick) {
+                     Set<Deferrals.Pair> hitAvoids, Round missed, long tick) {
         String self = body.id();
         Cell feet = body.pose().cell();
         Inventory inv = body.inventory();
@@ -135,25 +159,39 @@ final class Scout {
         // order: the best stand of the whole house, so that one shelf is not walked to from the other end of it.
         boolean across = crew.phase() == Phase.DETAILS || crew.phase() == Phase.CLEANUP;
         Ranked best = null;
+        boolean more = false; // zones with work this decision has not come to
+        missed.at(feet);
         Walk pillar = Pillars.climb(crew, self, feet);
         if (pillar != null) return pillar;
         for (Zone z : ranked) {
             List<BuildTask> mine = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
-            if (searches < (across ? SEARCHES_ACROSS : SEARCHES) && mine.stream().anyMatch(t -> !t.reachOnly())) {
+            if (missed.zones.contains(z) || mine.stream().allMatch(BuildTask::reachOnly)) continue;
+            if (searches >= (across ? SEARCHES_ACROSS : SEARCHES)) {
+                more = true;
+            } else {
                 searches++;
                 Ranked w = spotRanked(work, mine, z, look);
-                if (w == null) continue;
-                if (!across) return w.walk();
+                if (w == null) {
+                    missed.zones.add(z);
+                    continue;
+                }
+                if (!across) return towerFirst(look, inv, w.walk(), missed);
                 if (best == null || w.score() > best.score()) best = w;
             }
         }
-        if (best != null) return best.walk();
+        if (best != null) return towerFirst(look, inv, best.walk(), missed);
+        // A large site has dozens of zones: with three of them looked at a body went back to the chests, its bag full of
+        // what the others were waiting for, and again when it came back.
+        if (more) return new Planned();
         // when nothing else is ready, the cells no stance reaches are all there is: their tower comes before this body's
         // own trip for stock (while other work is ready, the trip is for it, and a floor may make those cells reachable)
         if (ready.isEmpty()) {
             Move early = ScaffoldMoves.plan(look, inv, true);
-            if (early != null) return early;
+            if (early != null) {
+                missed.over();
+                return early;
+            }
         }
         Zone loadZone = loadZone(crew, ranked, feet);
         Map<String, Integer> want = crew.supplies.load(body, assignment, false, tick);
@@ -169,19 +207,24 @@ final class Scout {
         for (Zone z : ranked) {
             List<BuildTask> spare = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.canHelp(assignment, t, self)).toList();
-            if (spare.stream().noneMatch(t -> !t.reachOnly())) continue;
+            if (missed.helped.contains(z) || spare.stream().noneMatch(t -> !t.reachOnly())) continue;
+            if (searches++ >= SEARCHES) return new Planned();
             Walk w = spot(work, spare, z, look);
             if (w != null) return w;
+            missed.helped.add(z);
         }
         for (Zone z : ranked) {
             List<BuildTask> trade = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.canTrade(assignment, t, body)).toList();
             BuildTask here = local.apply(trade);
             if (here != null) return new Edit(here);
-            if (trade.stream().noneMatch(t -> !t.reachOnly())) continue;
+            if (missed.traded.contains(z) || trade.stream().noneMatch(t -> !t.reachOnly())) continue;
+            if (searches++ >= SEARCHES) return new Planned();
             Walk w = spot(work, trade, z, look);
             if (w != null) return w;
+            missed.traded.add(z);
         }
+        missed.over(); // all were looked at: with a plan made now, or on its next decision, it looks again
         Move entry = enter(work, look, inv);
         if (entry != null) return entry;
         Move tower = ScaffoldMoves.plan(look, inv);
@@ -206,6 +249,13 @@ final class Scout {
                         && !crew.claims().heldByOther(Scout.cover(t.cell()), self, tick)
                         && !look.peerReached.contains(t.cell()))));
         return new Idle(why, shareDone);
+    }
+
+    private static Move towerFirst(Search look, Inventory inv, Walk far, Round missed) {
+        Move tower = ScaffoldMoves.beforeWalk(look, inv, far.spot().walk());
+        if (tower == null) return far;
+        missed.over(); // its first cell is work in a zone that had none
+        return tower;
     }
 
     /** The zone a trip to the chests is held for: the best ranked, else the one the body stands in. */
@@ -393,20 +443,23 @@ final class Scout {
             return !found.complete() || found.spots().stream().anyMatch(s -> !s.covers().isEmpty());
         }
 
-        /** Per standing teammate, what it can do from where it stands ({@link #inPlace}); found once per decision. */
-        Map<String, PeerWork> peerWork(Crew.Work work) {
-            if (peerWork != null) return peerWork;
-            peerWork = new HashMap<>();
+        /**
+         * What each standing teammate that is near one of the tasks can do from where it stands ({@link #inPlace}), found
+         * once per decision. One at the other end of a large site takes none of them.
+         */
+        Map<String, PeerWork> peerWork(Crew.Work work, List<BuildTask> tasks) {
+            Map<String, PeerWork> out = new HashMap<>();
             for (Body other : crew.members().values()) {
                 if (other.id().equals(self) || !crew.supplies.onSite(other.id()) || crew.walking(other.id()) != null) continue;
-                if (other.pose().cell().equals(feet)) continue;
-                PeerWork can = inPlace(work, this, other);
-                if (!can.own().isEmpty() || !can.trade().isEmpty()) peerWork.put(other.id(), can);
+                Cell stands = other.pose().cell();
+                if (stands.equals(feet) || tasks.stream().noneMatch(t -> LocalOrder.near(t, stands))) continue;
+                PeerWork can = peerWork.computeIfAbsent(other.id(), id -> inPlace(work, this, other));
+                if (!can.own().isEmpty() || !can.trade().isEmpty()) out.put(other.id(), can);
             }
-            return peerWork;
+            return out;
         }
 
-        private Map<String, PeerWork> peerWork;
+        private final Map<String, PeerWork> peerWork = new HashMap<>();
 
         /** The body can leave the stand again (or is already somewhere it cannot leave, and may as well work there). */
         boolean leaves(Cell stand) {
@@ -450,10 +503,12 @@ final class Scout {
         }
         if (found.complete() && !look.marooned) {
             List<BuildTask> missing = tasks.stream().filter(t -> !t.reachOnly() && !reached.contains(t.cell())).toList();
+            Set<Cell> only = failed.isEmpty() ? found.only() : null;
             if (!missing.isEmpty() && !crew.taken(self, tick).isEmpty()) {
                 // A stand occupied by a worker is a scheduling conflict, not a reason to defer the cell for everyone.
                 WorkReach.Spots clear = crew.reach().spots(feet, missing, failed);
                 if (!clear.complete()) return best;
+                only = failed.isEmpty() ? clear.only() : null;
                 for (WorkReach.Spot stand : clear.spots()) {
                     for (BuildTask t : stand.covers()) {
                         if (LocalOrder.standFits(crew, t, stand.stand()) && crew.deferrals.stanceAt(t.cell(), stand.stand(), false, tick)) reached.add(t.cell());
@@ -468,7 +523,7 @@ final class Scout {
                     crew.want(self, free);
                 });
             }
-            unreached(work, look, tasks, reached);
+            unreached(work, look, tasks, reached, only);
         }
         return best;
     }
@@ -524,7 +579,7 @@ final class Scout {
             usable.sort(Comparator.comparing(BuildTask::reachOnly)
                 .thenComparingDouble(t -> t.cell().distanceSquared(at)).thenComparing(BuildTask::cell));
             List<BuildTask> covers = part(usable, look.part);
-            Set<Cell> peers = peersTake(work, look, s, covers);
+            Set<Cell> peers = peersTake(work, look, s, covers, usable);
             if (!peers.isEmpty()) {
                 usable.removeIf(t -> peers.contains(t.cell()));
                 covers = part(usable, look.part);
@@ -558,13 +613,13 @@ final class Scout {
      * the walker takes its part and the one standing keeps the rest. (Leaving a teammate every cell it could reach,
      * however much that was and whether or not it would trade for them, left a dense wall to one body.)
      */
-    static Set<Cell> peersTake(Crew.Work work, Search look, WorkReach.Spot s, List<BuildTask> covers) {
+    static Set<Cell> peersTake(Crew.Work work, Search look, WorkReach.Spot s, List<BuildTask> covers, List<BuildTask> usable) {
         Set<Cell> taken = new HashSet<>();
         if (covers.isEmpty() || look.crew.members().size() < 2) return taken;
         Set<Cell> mine = new HashSet<>();
         for (BuildTask t : covers) mine.add(t.cell());
         double arrival = s.walk() / WALK_BLOCKS_PER_TICK;
-        for (Map.Entry<String, PeerWork> e : look.peerWork(work).entrySet()) {
+        for (Map.Entry<String, PeerWork> e : look.peerWork(work, usable).entrySet()) {
             Body other = look.crew.members().get(e.getKey());
             PeerWork p = e.getValue();
             double busy = 0; // ticks its work besides the covers keeps it there
@@ -610,13 +665,17 @@ final class Scout {
         List<BuildTask> own = new ArrayList<>();
         List<BuildTask> trade = new ArrayList<>();
         boolean elsewhere = false;
+        Inventory inv = other.inventory();
         for (BuildTask t : work.pool().tasks()) {
+            // what lies out of its reach only says whether it has work elsewhere: once is enough (a large site has
+            // thousands of cells ready, and a crew of eight asked this of seven teammates)
+            if (elsewhere && !LocalOrder.near(t, other.pose().cell())) continue;
             if (crew.guarded().contains(t.cell()) || crew.deferrals.deferred(t.cell(), look.tick)) continue;
             if (crew.claims().heldByOther(ClaimKey.cell(t.cell()), other.id(), look.tick)) continue;
-            if (!peerFit(look, other, t)) continue;
+            if (!peerFit(look, other, inv, t)) continue;
             boolean ours = look.assignment == null || crew.supplies.mine(look.assignment, t, other.id())
                 || crew.supplies.canHelp(look.assignment, t, other.id());
-            boolean here = LocalOrder.fromHere(crew, work, t, other.pose().cell(), other.inventory(), look.tick)
+            boolean here = LocalOrder.fromHere(crew, work, t, other.pose().cell(), inv, look.tick)
                 && peerOpens(work, look, other, t) && peerInPlace(work, look, other, t);
             if (here) (ours ? own : trade).add(t);
             else if (ours && LocalOrder.layerOk(work, t)) elsewhere = true;
@@ -653,6 +712,11 @@ final class Scout {
      * ({@link ScaffoldMoves#plan}).
      */
     static void unreached(Crew.Work work, Search look, List<BuildTask> tasks, Set<Cell> reached) {
+        unreached(work, look, tasks, reached, null);
+    }
+
+    /** {@code only}: where a teammate has to be to get to them ({@link WorkReach.Spots#only}). */
+    private static void unreached(Crew.Work work, Search look, List<BuildTask> tasks, Set<Cell> reached, Set<Cell> only) {
         Crew crew = look.crew;
         List<BuildTask> missing = new ArrayList<>();
         List<BuildTask> check = new ArrayList<>();
@@ -665,7 +729,7 @@ final class Scout {
                 check.add(t);
             }
         }
-        if (crew.members().size() > 1 && !check.isEmpty()) markPeerReached(work, look, check);
+        if (crew.members().size() > 1 && !check.isEmpty()) markPeerReached(work, look, check, only);
         for (BuildTask t : missing) {
             if (look.peerReached.contains(t.cell())) continue;
             // a temporary block may stand where a block of the house comes later: that nobody reaches that one yet is no
@@ -682,24 +746,25 @@ final class Scout {
      * Marks any unreached task that an on-site teammate can stand and do cleanly, so a worker on another level
      * never poisons the shared board with a global {@code no_stance} deferral or evicts that peer's standing tower.
      */
-    private static void markPeerReached(Crew.Work work, Search look, List<BuildTask> tasks) {
+    private static void markPeerReached(Crew.Work work, Search look, List<BuildTask> tasks, Set<Cell> only) {
         Crew crew = look.crew;
         for (Body other : crew.members().values()) {
             if (other.id().equals(look.self) || !crew.supplies.onSite(other.id())) continue;
             Cell otherFeet = other.pose().cell();
             if (otherFeet.equals(look.feet)) continue;
             List<BuildTask> ask = new ArrayList<>();
+            Inventory inv = other.inventory();
             for (BuildTask t : tasks) {
                 if (look.peerReached.contains(t.cell())) continue;
-                if (!peerFit(look, other, t)) continue;
+                if (!peerFit(look, other, inv, t)) continue;
                 if (peerInPlace(work, look, other, t)) {
                     look.peerReached.add(t.cell());
                     continue;
                 }
                 ask.add(t);
             }
+            if (ask.isEmpty() || only != null && !only.contains(otherFeet) && crew.reach().world().standable(otherFeet)) continue;
             boolean otherMarooned = look.egress.shut(otherFeet);
-            if (ask.isEmpty()) continue;
             WorkReach.Spots peerSpots = crew.reach().spots(otherFeet, ask, crew.taken(other.id(), look.tick));
             for (WorkReach.Spot s : peerSpots.spots()) {
                 if (s.stand().equals(otherFeet)) continue;
@@ -718,16 +783,16 @@ final class Scout {
      * The teammate is the kind of body that could do the task at all, wherever it stood: it carries what it takes (or its
      * share), is not shut in a pocket whose way out the task is not part of, and nothing of the task is in its way.
      */
-    private static boolean peerFit(Search look, Body other, BuildTask t) {
+    private static boolean peerFit(Search look, Body other, Inventory inv, BuildTask t) {
         Crew crew = look.crew;
-        if (!LocalOrder.affordable(t, other.inventory())) return false;
+        if (!LocalOrder.affordable(t, inv)) return false;
         if (look.assignment != null
             && !crew.supplies.mine(look.assignment, t, other.id())
             && !crew.supplies.canHelp(look.assignment, t, other.id())
             && !crew.supplies.canTrade(look.assignment, t, other)) return false;
         ScaffoldPlans.Plan climb = crew.scaffolding.of(other.id());
         if (climb != null && look.egress.shut(other.pose().cell()) && !climb.cells().contains(t.cell())) return false;
-        if (t.kind() == BuildTask.Kind.BREAK && !crew.canBreak(other.inventory(), t.cell())) return false;
+        if (t.kind() == BuildTask.Kind.BREAK && !crew.canBreak(inv, t.cell())) return false;
         if (t.kind() == BuildTask.Kind.USE && crew.doorwayBusy(t.cell(), other.id())) return false;
         if (t.kind() == BuildTask.Kind.BREAK && crew.scaffoldBusy(t.cell(), other.id())) return false;
         return t.kind() != BuildTask.Kind.SCAFFOLD || crew.scaffolding.ownerOf(t.cell()) == null
