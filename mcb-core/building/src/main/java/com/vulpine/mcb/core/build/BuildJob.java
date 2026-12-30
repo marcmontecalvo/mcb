@@ -667,7 +667,7 @@ public final class BuildJob implements Job {
         }
         crew.orderLatches(idleTicks, tick);
         Plan plan = crew.work(tick).plan();
-        boolean open = plan.places().stream().anyMatch(c -> c.structure() && !crew.held(c.cell()));
+        boolean open = plan.placeList().farStructure() > 0 || plan.places().stream().anyMatch(c -> c.structure() && !crew.held(c.cell()));
         boolean untilStructure = BuildOptions.UNTIL_STRUCTURE.equals(crew.options.until());
         // A structure cell nobody can place holds up no detail, nor does what waits only on it; a tower still to
         // go up for one does. A job that ends with the structure has no details to go on with.
@@ -732,7 +732,7 @@ public final class BuildJob implements Job {
                 end(JobStatus.DONE, "done");
                 return;
             }
-            if (!abandoned && crew.goOnWithoutStuck(plan)) {
+            if (!abandoned && (crew.lookFurther() || crew.goOnWithoutStuck(plan))) {
                 idleTicks = 0;
                 return;
             }
@@ -878,7 +878,7 @@ public final class BuildJob implements Job {
 
     /** All that is left of the plan is to shut doors or gates by hand (a body that walked through opened them). */
     boolean onlyHandDoors(Plan plan) {
-        if (!plan.places().isEmpty() || !plan.pours().isEmpty() || !plan.tends().isEmpty() || !plan.fills().isEmpty() || !plan.breaks().isEmpty()
+        if (!plan.places().isEmpty() || plan.placeList().far() > 0 || !plan.pours().isEmpty() || !plan.tends().isEmpty() || !plan.fills().isEmpty() || !plan.breaks().isEmpty()
             || plan.uses().isEmpty()) return false;
         for (UseCell u : plan.uses()) {
             int index = crew.board.index(u.cell());

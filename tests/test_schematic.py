@@ -357,9 +357,11 @@ def unpacked(build):
     return {**build, "blocks": cells}
 
 
-# Two rails of the base are drawn so that no cart leaves its stop (docs/REDSTONE.md).
-# They are corrected in the build files, not in the litematic: the cell, what the
-# litematic has there and what the files have.
+# The base is drawn with four faults: two rails that no cart leaves its stop on, a honey
+# sorter whose redstone a honeycomb block cuts, and a fletching table lane without its
+# repeater (docs/REDSTONE.md). They are corrected in the build files, not in the
+# litematic: the cell, what the litematic has there and what the files have.
+DUST = "minecraft:redstone_wire[east={},north={},power=0,south=side,west={}]"
 CORRECTED = {
     (97, 4, 94): (
         "minecraft:powered_rail[powered=true,shape=east_west,waterlogged=false]",
@@ -369,21 +371,41 @@ CORRECTED = {
         "minecraft:detector_rail[powered=true,shape=north_south,waterlogged=false]",
         "minecraft:detector_rail[powered=true,shape=ascending_north,waterlogged=false]",
     ),
+    (159, 14, 90): ("minecraft:honeycomb_block", "minecraft:yellow_stained_glass"),
+    (159, 13, 90): (
+        DUST.format("side", "side", "side"),
+        DUST.format("none", "up", "none"),
+    ),
+    # the honeycomb block, powered by the dust, held this hopper still; its row runs
+    (159, 15, 90): (
+        "minecraft:hopper[enabled=false,facing=south]",
+        "minecraft:hopper[enabled=true,facing=south]",
+    ),
+    (134, 15, 69): (
+        "minecraft:air",
+        "minecraft:repeater[delay=1,facing=east,locked=false,powered=false]",
+    ),
+    # what the repeater lies on
+    (134, 14, 69): ("minecraft:air", "minecraft:grass_block[snowy=false]"),
 }
 
 
 def corrected(build):
-    """A fresh conversion of the base, unpacked, with its two rails put right."""
+    """A fresh conversion of the base, unpacked, with its faults put right."""
     build = unpacked(build)
     sx, _, sz = build["size"]
     cells, palette = bytearray(build["blocks"]), list(build["palette"])
+    materials = Counter(build["materials"])
     for (x, y, z), (was, now) in CORRECTED.items():
         at = 2 * ((y * sz + z) * sx + x)
         assert palette[int.from_bytes(cells[at : at + 2], "little")] == was
         if now not in palette:
             palette.append(now)
         cells[at : at + 2] = palette.index(now).to_bytes(2, "little")
-    return {**build, "blocks": bytes(cells), "palette": palette}
+        materials.subtract(schematic.state_materials(was)[0])
+        materials.update(schematic.state_materials(now)[0])
+    out = {**build, "blocks": bytes(cells), "palette": palette}
+    return {**out, "materials": dict(+materials)}
 
 
 WILD = "on_the_ground"
@@ -404,7 +426,7 @@ def test_the_dome_without_its_hill_is_a_quarter_of_the_blocks():
         whole = schematic.from_build_json(json.load(f))
     used = Counter(schem.palette[i] for i in schem.cells)
     # some of them are soil that a tree is to grow on
-    assert sum(n for s, n in used.items() if s not in (AIR, terrain.VOID)) == 206310
+    assert sum(n for s, n in used.items() if s not in (AIR, terrain.VOID)) == 206312
     assert schem.data == whole.data
     # the hill's own animals stay with the hill: the greenhouse's bees and the like come
     alive = Counter(e["type"] for e in schem.entities if e.get("alive"))
@@ -563,7 +585,7 @@ def test_real_big_builds_are_their_litematics_with_ids_upgraded(
 ):
     """Saved in 1.21.5 (DataVersion 4325): converted as they are, but for the one id
     the game renamed since (chain, now iron_chain). Only the name was set by hand,
-    and two rails of the base."""
+    and the faults of the base."""
     litematic = f"tests/fixtures/schematics/{source}.litematic"
     with open(
         f"tests/fixtures/schematics/{build_file}.build.json", encoding="utf-8"
@@ -578,7 +600,10 @@ def test_real_big_builds_are_their_litematics_with_ids_upgraded(
     assert list(schem.size) == size
     used = Counter(schem.palette[i] for i in schem.cells)
     total = nbt.load(litematic)["Metadata"]["TotalBlocks"]
-    assert sum(n for state, n in used.items() if state != AIR) == total == blocks
+    assert total == blocks
+    # the base has a repeater and its support that the litematic lacks
+    added = 2 if build_file == "dome-base" else 0
+    assert sum(n for s, n in used.items() if s != AIR) == blocks + added
     assert build["data_version"] == 4325
     assert build["renamed"] == {"minecraft:chain": "minecraft:iron_chain"}
     stored = Counter()
