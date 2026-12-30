@@ -62,8 +62,17 @@ final class Trips {
         }
     }
 
+    /**
+     * Whether a cell at {@code y} is left over far below the {@code front}, the highest the crew has built: nothing waits for it, and in
+     * the end one round with a full bag does all of those. While each was worth as much as the last block of a layer, ten bodies
+     * went about the lower floors for one block each, and nobody laid the 2,600 of the next floor (live tower, December 30).
+     */
+    static boolean leftOver(int y, int front) {
+        return y < front - 2 * FLOOR;
+    }
+
     /** The most that going to the zone for {@code tasks} may be worth, with {@code waiting} blocks over them; 0 when there is nothing to do there. */
-    static double zone(List<BuildTask> tasks, Cell feet, boolean held, int waiting) {
+    static double zone(List<BuildTask> tasks, Cell feet, boolean held, int waiting, int front) {
         double way = Double.MAX_VALUE;
         Cell next = null;
         for (BuildTask t : tasks) {
@@ -72,7 +81,7 @@ final class Trips {
             way = w;
             next = t.cell();
         }
-        return next == null ? 0 : walk(tasks.size(), tasks.size(), way, held, opens(waiting, feet, next));
+        return next == null ? 0 : walk(tasks.size(), tasks.size(), way, held, waiting, leftOver(next.y(), front));
     }
 
     /**
@@ -80,18 +89,10 @@ final class Trips {
      * layer. {@code waiting}: blocks of the zone that nobody may place before those are in, and which this walk gets that much
      * nearer. Left out, the last block of a layer was the least of all walks, and ten bots never came for it.
      */
-    static double walk(int blocks, int all, double way, boolean held, int waiting) {
+    static double walk(int blocks, int all, double way, boolean held, int waiting, boolean leftOver) {
         int n = Math.min(blocks, MOST);
-        double opens = Math.min(waiting, MOST) * Math.min(1, blocks / (double) Math.max(1, all));
-        return (held ? 0.5 : 1) * (BLOCK * (n + opens) + LAYER) / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * n + SET_OFF);
-    }
-
-    /**
-     * How many of the {@code waiting} blocks of a zone, which is a column of the whole height, a block at {@code to} opens. What is
-     * floors off holds only the few layers over it up ({@code PlaceRules.layersHeld}).
-     */
-    static int opens(int waiting, Cell feet, Cell to) {
-        return far(feet, to) ? 0 : waiting;
+        double opens = leftOver ? 0 : Math.min(waiting, MOST) * Math.min(1, blocks / (double) Math.max(1, all));
+        return (held ? 0.5 : 1) * (BLOCK * (n + opens) + (leftOver ? 0 : LAYER)) / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * n + SET_OFF);
     }
 
     /** Blocks to walk to {@code to}, the stairs with it. */

@@ -4,6 +4,8 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.build.Assignment.Want;
 import com.vulpine.mcb.core.build.rules.Zone;
 import com.vulpine.mcb.core.build.site.Column;
+import com.vulpine.mcb.core.build.rules.States;
+import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.supply.Items;
@@ -96,10 +98,8 @@ final class Supplies {
     void begins(long tick) {
         began = tick;
     }
-    /** The height each body last placed something at: the floor it is at, wherever it is on its way to. */
-    private final Map<String, Integer> floors = new HashMap<>();
-    /** Of {@link #floors}, those something was placed at. */
-    private final Map<String, Integer> building = new HashMap<>();
+    /** The highest the crew has placed something at; null: nothing yet. */
+    private Integer front;
     /** What the chests held when the interval was last set (with every chest read), or null. */
     private Map<String, Integer> lookStored;
 
@@ -109,22 +109,31 @@ final class Supplies {
 
     // ---- who does what ----
 
-    /** {@code id} placed something at {@code c}. */
-    void placed(String id, Cell c) {
-        floors.put(id, c.y());
-        building.put(id, c.y());
+    /** So many blocks of a height stand before it counts as built when the job is taken up. */
+    private static final int A_LAYER = 8;
+
+    /** Something was placed at {@code c}. */
+    void placed(Cell c) {
+        if (c.y() > front()) front = c.y();
     }
 
-    /** The middle one of the heights the bodies at work last placed something at; null: none has yet. */
-    Integer height() {
-        int[] ys = building.entrySet().stream().filter(e -> crew.members().containsKey(e.getKey())).mapToInt(Map.Entry::getValue).sorted().toArray();
-        return ys.length == 0 ? null : ys[ys.length / 2];
+    /** The highest the crew has built, what stood already with it; far below everything while that is nothing. */
+    int front() {
+        if (front == null) front = standing();
+        return front;
     }
 
-    /** The cell is on the floor the body works at. */
+    private int standing() {
+        Map<Integer, Integer> built = new TreeMap<>(Comparator.reverseOrder());
+        for (int i = 0; i < crew.board.size(); i++) {
+            if (crew.board.verdictAt(i) == Verdict.OK && States.isStructure(crew.board.target(i))) built.merge(crew.board.cell(i).y(), 1, Integer::sum);
+        }
+        return built.entrySet().stream().filter(e -> e.getValue() >= A_LAYER).findFirst().map(Map.Entry::getKey).orElse(Integer.MIN_VALUE / 2);
+    }
+
+    /** The cell is on the floors that are going up, which all the bodies work at. */
     private boolean beside(String id, Cell c) {
-        Integer floor = floors.get(id);
-        return floor != null && Math.abs(c.y() - floor) <= Trips.FLOOR;
+        return !Trips.leftOver(c.y(), front());
     }
 
     /** Whose part the cell is in, or null. */
@@ -157,7 +166,6 @@ final class Supplies {
         crew.members().forEach((id, b) -> {
             if (!onSite(id) || crew.keptIn(id)) return;
             at.put(id, b.pose().cell());
-            if (b.pose().onGround()) floors.putIfAbsent(id, b.pose().cell().y());
             purses.put(id, b.inventory().counts());
         });
         boolean cut = regions.update(at, work.left(), crew.phase(), tick);
@@ -166,7 +174,7 @@ final class Supplies {
             wishes = crew.parts.wishes();
             live = crew.parts.live(work.pool().tasks().stream().filter(t -> !t.reachOnly()).map(BuildTask::cell).toList(), at.keySet());
         }
-        List<Object> now = List.of(purses, Map.copyOf(underway), Map.copyOf(stored), unopened(), live, crew.wide() ? Map.copyOf(floors) : Map.of());
+        List<Object> now = List.of(purses, Map.copyOf(underway), Map.copyOf(stored), unopened(), live, crew.wide() ? front() : 0);
         if (assignment != null && !cut && work == assigned && now.equals(key)) return assignment;
         Map<String, Map<String, Integer>> spoken = new LinkedHashMap<>();
         purses.forEach((id, held) -> {
@@ -197,7 +205,8 @@ final class Supplies {
         Assignment.Due d = a.due(t.cell());
         if (d != null && !t.cost().isEmpty()) return d.body().equals(id);
         String o = owner(t.cell());
-        return o == null || o.equals(id) || crew.wide() && beside(id, t.cell()) && !beside(o, t.cell());
+        // on a wide site it is done by whoever is on that floor
+        return o == null || o.equals(id) || crew.wide() && !Trips.far(crew.members().get(id).pose().cell(), t.cell());
     }
 
     /** Unassigned work can be taken even when its column belongs to someone else. */
@@ -288,7 +297,7 @@ final class Supplies {
      * 40% of the crew's walking was that (live tower, December 30).
      */
     private Map<String, Integer> atHand(Body body, Map<String, Integer> want) {
-        int floor = floors.getOrDefault(body.id(), body.pose().cell().y());
+        int floor = front();
         Map<String, Integer> near = new HashMap<>();
         for (CrewStock.Container c : crew.ledger().containers()) {
             if (Math.abs(c.cell().y() - floor) < Haul.UP) c.contents().forEach((item, n) -> near.merge(item, n, Integer::sum));
@@ -625,6 +634,34 @@ final class Supplies {
         Map<String, Integer> all = new HashMap<>(body.inventory().counts());
         items.forEach((item, n) -> all.merge(item, n, Integer::sum));
         return crew.ledger().facts().slots(all) + fragmentation(body) <= SupplyRules.INVENTORY_SLOTS - SPARE_SLOTS;
+    }
+
+    /**
+     * What a body on a wide site with its bag full to the last slot puts back into a box to have room for scaffolds: a stack or two of
+     * what the cells it does next need least of, the glass of the whole height first. With 36 stacks of blocks on each of ten bodies
+     * they took their old towers down, could not pick the pieces up, and 180 were gone in five minutes (live tower, December 30).
+     */
+    Map<String, Integer> room(Body body, Assignment a) {
+        if (!crew.wide() || crew.phase() != Phase.STRUCTURE || crew.hasRoom(body.inventory(), ScaffoldPlans.ITEM) || !roomInABox()) return Map.of();
+        Map<String, Integer> next = a.refill(body.id(), load -> true);
+        List<String> boxes = Unpack.boxes(crew, body);
+        String least = null;
+        int most = 0;
+        for (Map.Entry<String, Integer> e : new TreeMap<>(body.inventory().counts()).entrySet()) {
+            if (Items.essential(e.getKey(), crew.ledger().facts()) || boxes.contains(e.getKey())) continue;
+            int over = e.getValue() - next.getOrDefault(e.getKey(), 0);
+            if (over <= most) continue;
+            most = over;
+            least = e.getKey();
+        }
+        if (least == null) return Map.of();
+        int size = crew.ledger().facts().stackSize(least), held = body.inventory().count(least);
+        int broken = held % size == 0 ? size : held % size; // the stack that is not full, and a whole one
+        return storable(body.id(), Map.of(least, Math.min(held, broken + size)));
+    }
+
+    private boolean roomInABox() {
+        return crew.ledger().containers().stream().anyMatch(c -> c.known() && crew.ledger().room(c) > 0);
     }
 
     /** What the body carries that the job has no use for; empty when there is nowhere to put it. */

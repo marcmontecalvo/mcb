@@ -67,14 +67,15 @@ final class Reclaim {
             if (roots.isEmpty() || roots.stream().anyMatch(r -> crew.deferrals.deferred(r, tick) || crew.scaffoldBusy(r, null))) continue;
             idle.add(new Structure(part, cost(crew, base, roots, part.size(), open)));
         }
-        idle.sort(CHEAPEST);
+        idle.sort(crew.wide() ? Comparator.comparing((Structure s) -> s.cells().stream().allMatch(c -> Trips.far(base, c))).thenComparing(CHEAPEST) : CHEAPEST);
         // On a wide site hundreds of towers stand idle by the time there is none left to build with, and each tower that
         // goes up lacks a few again: a good part of a bag comes down at once.
         int standing = idle.stream().mapToInt(s -> s.cells().size()).sum();
         int enough = standing >= MANY ? Math.max(n, AT_ONCE) : n;
         Set<Cell> picked = new HashSet<>();
         for (Structure s : idle) {
-            if (picked.size() >= enough) break;
+            // more than is lacking only from the floor the tower goes up on
+            if (picked.size() >= enough || picked.size() >= n && crew.wide() && s.cells().stream().allMatch(c -> Trips.far(base, c))) break;
             picked.addAll(s.cells());
         }
         if (picked.size() < n) return false;

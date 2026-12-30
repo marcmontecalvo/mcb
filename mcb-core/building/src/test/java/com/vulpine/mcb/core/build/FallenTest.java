@@ -79,6 +79,14 @@ class FallenTest {
         assertNull(fallen.claimBetweenCells("c", AT, 1));
     }
 
+    @Test
+    void whatFellToAnotherFloorStaysThere() {
+        fell(new Cell(3, 65, 0), scaffolding("below", 3.5, 65, 0.5, Drop.UNKNOWN_LIFETIME), 0);
+        fallen.onItsFloor(() -> true);
+        assertNull(fallen.claim("a", Puppet.at(new Cell(0, 80, 0)), 1));
+        assertEquals("below", fallen.claim("a", Puppet.at(new Cell(0, 70, 0)), 1).uuid());
+    }
+
     /** With ten bodies at work something lies somewhere at any time, and no idle tower came down for another one (live tower, December 30). */
     @Test
     void onlyScaffoldingCloseByIsWaitedFor() {

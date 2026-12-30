@@ -18,6 +18,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -195,12 +196,22 @@ final class Fallen {
      * across the site for every drop, between any two cells, cost the three bodies about 147 s of their details phase).
      */
     Drop claimBetweenCells(String worker, Pose from, long tick) {
-        return claimWhere(worker, from, tick, d -> onTheWay(d, from) || due(d, tick));
+        return claimBetweenCells(worker, from, tick, item -> true);
+    }
+
+    /** As {@link #claimBetweenCells(String, Pose, long)}, restricted to items accepted by {@code canCarry}. */
+    Drop claimBetweenCells(String worker, Pose from, long tick, Predicate<String> canCarry) {
+        return claimWhere(worker, from, tick, d -> canCarry.test(d.item()) && (onTheWay(d, from) || due(d, tick)));
     }
 
     /** As {@link #claim(String, Pose, long)}, only what is {@link #due}: worth leaving even work in reach for. */
     Drop claimDue(String worker, Pose from, long tick) {
-        return claimWhere(worker, from, tick, d -> due(d, tick));
+        return claimDue(worker, from, tick, item -> true);
+    }
+
+    /** As {@link #claimDue(String, Pose, long)}, restricted to items accepted by {@code canCarry}. */
+    Drop claimDue(String worker, Pose from, long tick, Predicate<String> canCarry) {
+        return claimWhere(worker, from, tick, d -> canCarry.test(d.item()) && due(d, tick));
     }
 
     /** It despawns within {@link #DESPAWN_MARGIN}: time enough to walk across the site, not to finish the work first. */
@@ -215,8 +226,19 @@ final class Fallen {
             && Math.abs(c.y() - Math.floor(from.y())) <= 1;
     }
 
+    /**
+     * While {@code floors} what fell to another floor stays there: bodies climbed 40 blocks down for a scaffold, and one fell to its
+     * death on the way (live tower, December 30).
+     */
+    void onItsFloor(BooleanSupplier floors) {
+        this.floors = floors;
+    }
+
+    private BooleanSupplier floors = () -> false;
+
     private Drop claimWhere(String worker, Pose from, long tick, Predicate<Drop> worth) {
         Drop drop = watch.lying().stream()
+            .filter(d -> !floors.getAsBoolean() || !Trips.far(from.cell(), d.cell()))
             .filter(d -> !going.containsKey(d.uuid()) || going.get(d.uuid()).equals(worker))
             .filter(d -> !beyond.contains(d.uuid()) && worth.test(d) && watch.settled(d, tick) && watch.standable(d))
             .min(Comparator.comparingDouble((Drop d) -> from.distanceTo(d.cell())).thenComparing(Drop::uuid))

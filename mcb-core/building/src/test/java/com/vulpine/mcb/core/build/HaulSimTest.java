@@ -73,7 +73,7 @@ class HaulSimTest {
         b.add("a", new Cell(LONG + 26, GROUND + 1, 4), Map.of("minecraft:iron_pickaxe", 1));
         b.start();
         Crew crew = b.job.crew();
-        crew.supplies.placed("a", new Cell(5, FLOOR + 1, 0));
+        crew.supplies.placed(new Cell(5, FLOOR + 1, 0));
         b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
         assertEquals(List.of(box), crew.haul.choose(b.sim.body("a"), b.sim.tick()), String.valueOf(b.job.snapshot()));
     }

@@ -201,7 +201,7 @@ public final class SupplyLedger {
     }
 
     /** Slots of it that held nothing when it was last seen. */
-    int room(Container c) {
+    public int room(Container c) {
         return slots(c.cell()) - facts.slots(c.contents());
     }
 

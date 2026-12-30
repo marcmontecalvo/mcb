@@ -158,7 +158,7 @@ final class Scout {
                 List<BuildTask> can = ready.getOrDefault(z, List.of()).stream()
                     .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
                 worth.put(z, can);
-                score.put(z, -Trips.zone(can, feet, heldByOther(crew, z, self, tick), waiting(work, z, can)));
+                score.put(z, -Trips.zone(can, feet, heldByOther(crew, z, self, tick), waiting(work, z, can), crew.supplies.front()));
             } else score.put(z, zoneScore(crew, work, ready.get(z), z, self, feet, own, tick));
         }
         ranked.sort(Comparator.<Zone>comparingDouble(score::get).thenComparingInt(Zone::x).thenComparingInt(Zone::z));
@@ -185,12 +185,14 @@ final class Scout {
         missed.at(feet);
         Walk pillar = Pillars.climb(crew, self, feet);
         if (pillar != null) return pillar;
+        Map<String, Integer> later = look.marooned ? Map.of() : crew.supplies.room(body, assignment);
+        if (!later.isEmpty()) return new Store(later);
         if (trips) {
             Trip trip = trip(work, ranked, worth, score, look, missed);
             if (trip.more()) return new Planned();
             if (trip.best() != null) {
-                // the boxes have work for the floor it is at: that comes before the stairs to a few blocks on another
-                if (!look.marooned && Trips.far(feet, trip.best().spot().stand()) && assignment.fetchesBeside(self)) {
+                // the boxes have work for the floors that are going up: that comes before a few blocks left over far below
+                if (!look.marooned && Trips.leftOver(trip.best().spot().stand().y(), crew.supplies.front()) && assignment.fetchesBeside(self)) {
                     Map<String, Integer> stock = crew.supplies.load(body, assignment, false, tick);
                     if (!stock.isEmpty()) return new Load(loadZone(crew, ranked, feet), stock);
                 }
@@ -308,7 +310,7 @@ final class Scout {
             }
             WorkReach.Spot spot = found.walk().spot();
             double is = Trips.walk(Math.min(mine.size(), 2 * found.walk().covers().size()), mine.size(), spot.walk(), heldByOther(look.crew, z, look.self, look.tick),
-                Trips.opens(waiting(work, z, mine), look.feet, spot.stand()));
+                waiting(work, z, mine), found.walk().covers().stream().allMatch(t -> Trips.leftOver(t.cell().y(), look.crew.supplies.front())));
             if (best != null && is <= most) continue;
             best = found.walk();
             most = is;

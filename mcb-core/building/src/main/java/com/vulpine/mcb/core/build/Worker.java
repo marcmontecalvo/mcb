@@ -617,7 +617,7 @@ final class Worker implements Route {
         if (!midCell) {
             // what fell is the crew's to pick up as a player would: before it despawns, in passing (decide), and
             // across the site once out of work (decideOrPickUp)
-            Drop due = crew.fallen.claimDue(id, body.pose(), tick);
+            Drop due = crew.fallen.claimDue(id, body.pose(), tick, carries());
             if (due != null) return startPickUp(crew.fallen, due, tick);
             if (crew.collectSiteDrops(tick)) {
                 Predicate<String> fits = item -> crew.hasRoom(body.inventory(), item);
@@ -648,8 +648,13 @@ final class Worker implements Route {
         WorkerStats.Use use = decide(tick);
         if (!outOfWork || pickUp != null || stopReason != null) return use;
         if (!away && breakAt(Pause.IDLE, tick)) return WorkerStats.Use.AWAY;
-        Drop any = crew.fallen.claim(id, body.pose(), tick);
+        Drop any = crew.fallen.claim(id, body.pose(), tick, carries());
         return any == null ? use : startPickUp(crew.fallen, any, tick);
+    }
+
+    /** What there is room for in its bag; in a house whose crew has always gone for all of it, anything. */
+    private Predicate<String> carries() {
+        return item -> !crew.wide() || crew.hasRoom(body.inventory(), item);
     }
 
     /** Leaves any arrived spot and starts walking to pick up a watched drop. */
@@ -870,7 +875,7 @@ final class Worker implements Route {
         }
         if (here != null) return edit(here, tick);
         // nothing in reach: what lies a few steps off is picked up in passing, before the walk to the next cell
-        Drop onTheWay = crew.fallen.claimBetweenCells(id, body.pose(), tick);
+        Drop onTheWay = crew.fallen.claimBetweenCells(id, body.pose(), tick, carries());
         if (onTheWay != null) return startPickUp(crew.fallen, onTheWay, tick);
         return away(work, open, assignment, feet, marooned, hitAvoids, tick, again);
     }
@@ -1391,7 +1396,7 @@ final class Worker implements Route {
             if (out.landed()) {
                 last = task.cell();
                 if (task.kind() != BuildTask.Kind.BREAK) lastItem = task.item();
-                if (task.kind() == BuildTask.Kind.PLACE) crew.supplies.placed(id, last);
+                if (task.kind() == BuildTask.Kind.PLACE) crew.supplies.placed(last);
             }
             ok = out.ok();
             task = null;
