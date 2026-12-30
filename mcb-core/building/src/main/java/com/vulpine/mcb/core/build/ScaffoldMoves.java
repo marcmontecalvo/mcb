@@ -118,6 +118,7 @@ final class ScaffoldMoves {
             if (made) return new Scout.Planned();
         }
         if (!early) for (BuildTask t : waiting) if (prop.plan(self, t, inv, begins(look, t), tick)) return new Scout.Planned(); // none of those came
+        if (!early && !look.marooned && forTheProp(look, inv)) return new Scout.Planned();
         if (!early && !look.marooned && !crew.scaffolding.reclaiming() && (takeBack(crew, tick) || fetch(look, inv))) return new Scout.Planned();
         if (early || look.marooned || crew.abandoned() || crew.phase() == Phase.SITE) return null; // an opening is a block put back: not for a house given up
         // what nothing can be put up for may be shut in by what is already built
@@ -133,6 +134,39 @@ final class ScaffoldMoves {
             if (in != null) return in;
         }
         return null;
+    }
+
+    /** Blocks round a cell in which a stand to place in it is looked for. */
+    private static final int ROUND = 4;
+
+    /**
+     * What is left hangs in the air, and the block it is to be put against goes where nobody stands: a tower goes up to a place
+     * to put that one from. Of twelve amounts of scaffolding a big door stayed without its last wire with seven, unless the
+     * body happened to be up there still.
+     */
+    private static boolean forTheProp(Scout.Search look, Inventory inv) {
+        Crew crew = look.crew;
+        Fallback f = crew.work(look.tick).plan().fallback();
+        if (f == null || f.kind() != Fallback.Kind.SCAFFOLD || f.cell() == null || f.forCell() == null || crew.abandoned()
+            || !crew.deferrals.stanceless(f.cell(), look.tick) || crew.scaffolding.settled(f.cell(), look.self)) return false;
+        BuildTask prop = ScaffoldPlans.task(crew, ScaffoldPlans.Plan.reach(look.self, f.forCell(), List.of(f.cell())), f.cell());
+        java.util.Set<Cell> stands = new java.util.TreeSet<>();
+        for (int dx = -ROUND; dx <= ROUND; dx++) for (int dy = -ROUND; dy <= ROUND; dy++) for (int dz = -ROUND; dz <= ROUND; dz++) {
+            Cell c = f.cell().offset(dx, dy, dz);
+            if (crew.reach().check(c, prop) == null) stands.add(c);
+        }
+        List<Cell> cells = stands.isEmpty() ? List.of() : Scaffolder.beside(crew, look.feet, f.cell(), stands, look.tick);
+        boolean made = false;
+        if (!cells.isEmpty() && !cells.contains(f.cell())) {
+            int need = cells.size() + 1;
+            if (Scaffolder.obtainable(crew, inv, need)) {
+                made = Scaffolder.register(crew, new ScaffoldPlans.Plan(look.self, f.forCell(), cells, ScaffoldPlans.Kind.REACH, ScaffoldPlans.ITEM), look.tick);
+            } else if (crew.fallen.open(look.tick) || crew.scaffolding.reclaiming()) {
+                return false; // some of it lies about or is on its way down: that first
+            } else made = crew.scaffolding.reclaim(crew, cells.getFirst(), f.forCell(), need - Scaffolder.most(crew), look.tick);
+        }
+        if (!made) crew.scaffolding.settle(f.cell(), look.self);
+        return made;
     }
 
     /** The cells a plan for {@code t} may begin with: any, or for a body that is shut in those it reaches from in there. */
