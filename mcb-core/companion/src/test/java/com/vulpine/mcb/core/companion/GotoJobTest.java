@@ -70,6 +70,17 @@ class GotoJobTest {
         assertThrows(IllegalArgumentException.class, () -> rig.start("goto", Map.of("target", Map.of("place", " "))));
     }
 
+    /** Zero would read as being there: a caller that stops it on that number stops it at the start. */
+    @Test
+    void howFarItIsIsLeftOutUntilItHasLooked() {
+        rig.start("goto", to(30));
+        assertFalse(rig.state().containsKey("gap"));
+        assertFalse(rig.state("bot").containsKey("gap"));
+        rig.tick();
+        assertEquals(30.0, rig.state().get("gap"));
+        assertEquals(30.0, rig.state("bot").get("gap"));
+    }
+
     @Test
     void walksToThePlaceAndIsDone() {
         rig.start("goto", to(30)).tick();

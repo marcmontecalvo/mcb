@@ -38,6 +38,16 @@ class FollowJobTest {
     }
 
     @Test
+    void howFarTheyAreIsLeftOutUntilItHasLooked() {
+        rig.steve(20.5).start("follow", follow(3));
+        assertFalse(rig.state().containsKey("gap"));
+        assertFalse(rig.state("bot").containsKey("gap"));
+        rig.tick();
+        assertEquals(20.0, rig.state().get("gap"));
+        assertEquals(20.0, rig.state("bot").get("gap"));
+    }
+
+    @Test
     void walksToWithinTheDistance() {
         rig.steve(20.5).start("follow", follow(3)).tick();
         assertEquals("goTo", bot.calls().getFirst().op());
