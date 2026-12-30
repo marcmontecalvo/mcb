@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Columns of scaffolding from one floor up to another, where the way there is a long one. The drawing of a tower has no
@@ -50,11 +51,13 @@ final class Lifts {
         again = tick + EVERY;
         List<Cell> column = null;
         Cell exit = null;
-        int best = way.size() - GAIN, measured = 0;
-        for (Place p : places(feet, stand, best)) {
+        int best = way.size() - GAIN, measured = 0, free = 0;
+        List<Place> places = places(feet, stand, best);
+        for (Place p : places) {
             if (p.least() >= best || measured >= MEASURED) break;
             List<Cell> cells = column(p, feet);
             if (cells == null) continue;
+            free++;
             int missing = (int) cells.stream().filter(c -> !States.isScaffolding(crew.board.world().state(c))).count();
             if (missing == 0 || missing > held) continue;
             measured++;
@@ -65,6 +68,10 @@ final class Lifts {
             best = all;
             column = cells;
             exit = p.exit();
+        }
+        if (column == null) {
+            crew.ctx.hub().emit(crew.jobId, "job_no_lift", Map.of("body", body.id(), "from", feet.text(), "to", stand.text(), "way", way.size(),
+                "scaffolding", held, "places", places.size(), "free", free, "measured", measured));
         }
         return column != null && Scaffolder.register(crew, ScaffoldPlans.Plan.lift(body.id(), exit, column), tick);
     }

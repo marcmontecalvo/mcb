@@ -257,4 +257,22 @@ class WideSiteTest {
         board.onChange(open.offset(0, 1, 0), "minecraft:air", STONE);
         assertEquals(com.vulpine.mcb.core.build.rules.Verdict.OK, board.verdict(open), "as soon as it is covered");
     }
+
+    /** Live tower, December 30: ten bags full of concrete and not one scaffold in them, with 1,551 in the boxes. */
+    @Test
+    void aLoadLeavesRoomForWhatABodyClimbsBy() {
+        SimWorld w = field(60);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x = -40; x < 40; x++) for (int z = -20; z < 20; z++) cells.put(new Cell(x, 65, z), STONE);
+        Cell stones = new Cell(-44, 65, 0), ropes = new Cell(-44, 65, 4);
+        w.putContainer(stones, "minecraft:chest", Map.of(STONE, 27 * 64));
+        w.putContainer(ropes, "minecraft:chest", Map.of(STONE, 20 * 64, ScaffoldPlans.ITEM, 7 * 64));
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of(stones, ropes));
+        b.add("a", new Cell(-46, 65, 2), Map.of("minecraft:iron_pickaxe", 1));
+        for (Cell c : List.of(stones, ropes)) b.rig.ledger.observe(c, w.container(c).orElseThrow().contents(), 0, "a"); // boxes it set down itself
+        b.start().run(j -> b.sim.body("a").inventory().count(STONE) > 20 * 64, 2_000);
+        assertTrue(b.sim.body("a").inventory().count(STONE) > 20 * 64, "a full bag " + b.sim.body("a").inventory().counts());
+        b.run(j -> j.board().verdict(new Cell(-40, 65, 0)) == com.vulpine.mcb.core.build.rules.Verdict.OK, 2_000);
+        assertEquals(128, b.sim.body("a").inventory().count(ScaffoldPlans.ITEM), "and its share of the scaffolding");
+    }
 }

@@ -206,6 +206,9 @@ final class Supplies {
         if (waitsForChest(id, tick)) return Map.of();
         Map<String, Integer> carried = keptCarried(body);
         int frag = fragmentation(body);
+        // On a wide site it climbs all day, and a bag filled up with blocks had no slot left for what it climbs by: ten
+        // bodies built a tower without a single scaffold on them, 1,551 in the boxes (live, December 30).
+        if (crew.wide() && scaffoldIsTheStock(body)) scaffolding(body, Map.of()).forEach((item, n) -> carried.merge(item, n, Math::max));
         Predicate<Map<String, Integer>> fits = items -> fits(carried, frag, items);
         // One visit takes it all: what the chests hold and, on top of it, what the crafting table can make of what
         // they hold of the cells nobody can pay (Python's refill took the whole phase's bill, not the next cell's).
