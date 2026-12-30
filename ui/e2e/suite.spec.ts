@@ -344,6 +344,25 @@ test("every tab renders after switching back and forth", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
+test("saved runs are found, named and held side by side", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /History & builds/ }).click();
+  await page.getByRole("button", { name: "Saved runs" }).click();
+  await page.getByLabel("Find runs").fill("cabin 3 bots");
+  await expect(page.locator("tbody tr")).toHaveCount(1);
+  await page.getByRole("button", { name: /^Name 1205/ }).click();
+  await page.getByLabel("Name", { exact: true }).fill("bigger crew");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText("bigger crew")).toBeVisible();
+  await page.getByLabel("Compare 1205-120000").check();
+  await page.getByRole("button", { name: "Compare (1)" }).click();
+  const table = page.locator("table.compare");
+  await expect(table.locator("thead")).toContainText("bigger crew");
+  await expect(table.getByRole("row", { name: /^bots/ })).toHaveText(/1.*3/);
+  await expect(table.getByRole("row", { name: /^whole run/ })).toHaveText(/15:00.*10:00/);
+  expect(await noSideScroll(page)).toBe(true);
+});
+
 test("invalid seeds block the list; keyboard navigation still works", async ({ page }) => {
   await page.goto("/");
   await pick(page, "Big jobs", "Gather");

@@ -13,7 +13,7 @@ import {
 } from "./compare";
 import { buildRow } from "./forms";
 
-type Head = { title: string; note?: string };
+export type Head = { title: string; note?: string };
 
 function Rows({ rows }: { rows: Row[] }) {
   return rows.map((row) => (
@@ -29,7 +29,7 @@ function Rows({ rows }: { rows: Row[] }) {
   ));
 }
 
-function Table({ heads, sections }: { heads: Head[]; sections: Section[] }) {
+export function Table({ heads, sections }: { heads: Head[]; sections: Section[] }) {
   return (
     <div className="table-wrap">
       <table className="compare">
@@ -62,7 +62,7 @@ function Table({ heads, sections }: { heads: Head[]; sections: Section[] }) {
 }
 
 /** Brings what was just opened into view. */
-function useShown(key: string) {
+export function useShown(key: string) {
   const top = useRef<HTMLDivElement>(null);
   useEffect(() => {
     top.current?.scrollIntoView({ block: "nearest" });

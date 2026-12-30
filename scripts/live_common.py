@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from mclab import run_digest
+from mclab import run_digest, run_records
 from mclab.bridge import Bridge
 from mclab.paths import ROOT
 from mclab.run_launch import STAMP
@@ -24,11 +24,14 @@ _FOLDERS: list[Path] = []  # this process's run folders, for digest_on_exit
 
 
 def results_folder() -> Path:
-    # Callers create the folder themselves; step past one a same-tick launch already made.
+    """A new run folder that says what this process was started with (origin.json)."""
+    # Step past a folder a same-tick launch already made.
     moment = datetime.now(UTC)
     while (ROOT / "results/companion" / moment.strftime(STAMP)).exists():
         moment += timedelta(microseconds=1)
     folder = ROOT / "results/companion" / moment.strftime(STAMP)
+    folder.mkdir(parents=True)
+    run_records.write_origin(folder)
     _FOLDERS.append(folder)
     return folder
 
@@ -62,6 +65,7 @@ def digest_on_exit():
                     file=sys.stderr,
                     flush=True,
                 )
+            run_records.keep(folder)
 
 
 def open_bridge(folder: Path) -> Bridge:
@@ -161,4 +165,7 @@ def finish(folder: Path, rows: list[dict], name: str) -> int:
         print(f"{'PASS' if r['pass'] else 'FAIL'}  {r['case']:<{width}}  {r['detail']}")
     failed = [r for r in rows if not r["pass"]]
     print(f"\n{name}: {len(rows) - len(failed)}/{len(rows)} passed -> {folder}")
+    if run_records.keep(folder):
+        run = run_records.short(folder.name)
+        print(f"kept as {run}: mclab runs compare {run}")
     return 1 if failed else 0
