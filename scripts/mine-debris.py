@@ -16,6 +16,7 @@ from pathlib import Path
 from live_common import finish, kit, record_crash, results_folder
 from rcon import Rcon
 from region_blocks import AIR, FLOWING, LAVA, Box
+from region_blocks import DEBRIS as ORE
 
 from mclab import job_driver
 from mclab.bridge import Bridge
@@ -31,7 +32,8 @@ KIT = [
     {"item": "minecraft:cobblestone", "count": 64},
     {"item": "minecraft:cobblestone", "count": 64},
 ]
-LOW, HIGH = 1, 40
+LOW, HIGH = 1, 40  # where the floor is looked for
+SKY = 120
 
 
 def floors(box: Box, x: int, z: int, count: int) -> list[tuple[int, int, int]]:
@@ -81,21 +83,25 @@ def enter(folder: Path, name: str) -> Bridge:
     return bridge
 
 
+def rounds(left, held, go) -> tuple[list, list[str]]:
+    """Sends the bots until nothing is left in the hole or a round brings in nothing: they are told a number, and the
+    pieces they find in the walls count for it like those in the hole. Gives what is left and how each round ended."""
+    ended = []
+    while there := left():
+        before = held()
+        ended.append(go(before + len(there)))
+        if held() <= before:
+            return left(), ended
+    return [], ended
+
+
 def mine(a, folder: Path) -> list[dict]:
     seen = json.loads((a.dug / "debris.json").read_text())
     xs, _, zs = zip(*seen, strict=True)
     rcon = Rcon(within=NETHER)
     rcon("save-all flush")
-    box = Box(
-        SERVER / "world",
-        min(xs) - 8,
-        min(zs) - 8,
-        max(xs) + 9,
-        max(zs) + 9,
-        LOW,
-        HIGH,
-        "the_nether",
-    )
+    hole = min(xs) - 8, min(zs) - 8, max(xs) + 9, max(zs) + 9
+    box = Box(SERVER / "world", *hole, LOW, HIGH, "the_nether")
     middle = (min(xs) + max(xs)) // 2, (min(zs) + max(zs)) // 2
     spots = floors(box, *middle, a.bots)
     lab = Bridge(folder / "events-lab.sqlite3")
@@ -118,36 +124,49 @@ def mine(a, folder: Path) -> list[dict]:
                 said[0] = line
                 print(time.strftime("%H:%M:%S"), line, flush=True)
 
-        want = {DEBRIS: len(seen)}
-        payload = {
-            "want": want,
-            "dimension": NETHER,
-            "home": list(spots[0]),
-            "explore_cap": 48,
-            "starter_tools": False,
-            "spare_pickaxes": 0,
-            "carry_logs": 0,
-            "grab_ores": False,
-            "seen_only": True,
-        }
-        last, events, ticks = job_driver.run_job(
-            bots,
-            f"debris-{folder.name[-8:]}",
-            "gather",
-            [b.body_id for b in bots],
-            payload,
-            timeout=60 * a.minutes,
-            tell=tell,
-        )
-        (folder / "job.json").write_text(
-            json.dumps({"last": last, "events": events}, indent=1)
-        )
-        held = sum(held_by(b) for b in bots)
+        until, ticks, jobs = time.monotonic() + 60 * a.minutes, [], []
+
+        def left() -> list:
+            rcon("save-all flush")
+            now = Box(SERVER / "world", *hole, LOW, SKY, "the_nether")
+            return [(x, y, z) for x, y, z in seen if now.rows[y, z][x - now.x0] == ORE]
+
+        def go(want: int) -> str:
+            payload = {
+                "want": {DEBRIS: want},
+                "dimension": NETHER,
+                "home": list(spots[0]),
+                "explore_cap": 48,
+                "starter_tools": False,
+                "spare_pickaxes": 0,
+                "carry_logs": 0,
+                "grab_ores": False,
+                "seen_only": True,
+            }
+            last, events, took = job_driver.run_job(
+                bots,
+                f"debris-{folder.name[-8:]}-{len(jobs)}",
+                "gather",
+                [b.body_id for b in bots],
+                payload,
+                timeout=max(until - time.monotonic(), 1),
+                tell=tell,
+            )
+            ticks.append(took or 0)
+            jobs.append({"last": last, "events": events})
+            (folder / "job.json").write_text(json.dumps(jobs, indent=1))
+            return f"{last['status']} {last.get('reason') or ''}".strip()
+
+        def held() -> int:
+            return sum(held_by(b) for b in bots)
+
+        missed, ended = rounds(left, held, go)
         return [
             {
                 "case": "ancient debris",
-                "pass": held >= len(seen),
-                "detail": f"{held} of {len(seen)} in {ticks} ticks, job {last['status']} {last.get('reason') or ''}",
+                "pass": not missed,
+                "detail": f"{len(seen) - len(missed)} of {len(seen)} from the hole in {sum(ticks)} ticks, "
+                f"{held()} held, jobs {ended}" + (f", left {missed}" if missed else ""),
             }
         ]
     finally:

@@ -1335,7 +1335,7 @@ Owner decisions on all open questions from `migration/HANDOFF_2026-12-01.md` (gi
   giving up:
   1. `BodyOps.container`, `ChestLids`, `ContainerRun`, and `Delivery` detect and clear lid blockers on *both* halves of a
      double chest (preferring full cubes, waiting via `OTHERS_CELLS` on another job's blocker, never breaking protected cells).
-  2. `StandSearch` offers ungrounded pillar stands (`PILLAR_MAX_DROP = 32`, independent of `cuts == null`) when a floating
+  2. `StandSearch` offers ungrounded pillar stands (`PILLAR_MAX_DROP = 32`, 64 since December 30, independent of `cuts == null`) when a floating
      target has no off-target stand and the column is placeable (`Spots.stands` 4-arg, `Ends.reach`).
   3. On `unreachable` or `no_spot`, `ContainerRun` invokes `FootholdGrab` (`GRAB_WALK`/`GRAB_BREAK`/`GRAB_PICKUP`/`GRAB_WAIT`
      for entity pickup delay) to harvest safe nearby natural dirt/cobble/stone before pillaring or bridging.
