@@ -2477,9 +2477,9 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
 
   | Case | Result |
   |---|---|
-  | One beside the bot, there and back | 5 of 5, 16 s (`20261230T164023Z`) |
-  | Sent to the Nether with no portal near | 2 of 2 (`20261230T164023Z`) |
-  | Both ends where asked, the far one 11 blocks from where the game puts it | 12 of 12, 22 to 220 s; the long ones climb back to break the game's portal (`20261230T155550Z`, `20261230T161224Z`) |
+  | One beside the bot, there and back | 7 of 7, 16 to 18 s (`20261230T164023Z`, `20261230T172058Z`) |
+  | Sent to the Nether with no portal near | 4 of 4 (`20261230T164023Z`, `20261230T172058Z`) |
+  | Both ends where asked, the far one 11 blocks from where the game puts it | 13 of 14, 22 to 220 s; the long ones climb back to break the game's portal (`20261230T155550Z`, `20261230T161224Z`, `20261230T172058Z`). The miss: a floor hung 37 blocks under the roof of a cave, with no way down to it that the planner finds |
   | Bottom to top of a tower, 140 blocks | 8 of 8 on the final build, 131 to 216 s (`20261230T170807Z`, `20261230T171119Z`) |
   | The same with the Nether one cave over lava | 5 passed; 3 failed, each of which led to a fix above, and none since |
   | Restart with the bot in the Nether | back where it stood, unhurt |

@@ -290,6 +290,7 @@ def fight(lab: Lab, number: int, mobs, items, *, up=0, apart=9, most=45, hit=Fal
         at = f"{x + 6 + apart} {y + up} {z + 7 + side}"
         lab.there(NETHER, f"summon {mob} {at} {{Tags:[{tag}]{data}}}")
     if hit:
+        time.sleep(0.5)  # they have to be seen first
         lab.order("attack", {"mob": mobs[0][0]})
     begun, low, end = time.monotonic(), 20.0, "time"
     while time.monotonic() - begun < most:
