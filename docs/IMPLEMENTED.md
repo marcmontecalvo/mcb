@@ -2422,6 +2422,9 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   [REDSTONE.md](REDSTONE.md#in-the-nether-for-ancient-debris).
 - **Result.** Three holes laid 32 of 37 debris bare; five hung in the way of the machines. Two bots brought in 21 of 21 from one hole and 3 of 3 from another (`20261230T134130678998Z`, `20261230T133915196272Z`). The first try, 4 of 8 (`20261230T132553606911Z`),
   led to `seen_only` and to the draining.
+- **Nothing lost any more.** Lanes fly over debris in their way, and lava that no wiper gets at is bailed out. Four holes on the MacBook, the same day: 34 of 34 laid bare, one of them flown over (`20261230T160549790855Z`), and two bots brought in all 11 of
+  that hole (`20261230T161852559997Z`).
+- **Open.** In the next hole both bots mined all five pieces and then fell to their deaths: the last one hung 38 blocks up, they stood on it, and dug it away under their own feet.
 - **Gathering.** Ancient debris is a source of its own, and `seen_only` keeps a gather job to blocks with an open side.
 - **Limits.** Commands put the eater up and dig the line, and the bots start on the floor. One world, up to 48 by 50 blocks.
 - **Tests.** `test_nether_dig.py`, `OreDepthTest`, `GatherRequestTest`, `GatherFactsTest`.

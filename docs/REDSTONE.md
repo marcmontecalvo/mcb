@@ -246,8 +246,10 @@ No TNT breaks ancient debris, so a hole down to the bedrock leaves all of it han
   flies, little lava, and rock where debris lies (y 8 to 24). It does not look for the debris itself. What still stands in the deck's way, or so close under it that TNT would go off beside the machines, is dug by command and counted (`headroom`).
 - **Lava in place of water.** Water dries up there, so lava falls down the line round the hole. It stops a blast just as well: 56 of 11,818 blocks of the wall went in the first hole and 98 of 10,049 in the second. The line ends eight blocks under the
   deck, because lava sets TNT blocks near it on fire. At the end its springs are stopped, what lava stands behind the line is walled off and the hole is drained (`dry_up`): what a bot mines burns in no stream then.
-- **No lane flies lower than y 45.** TNT gets down to the floor from there, and the machines need no room among the layers where most debris lies. What hangs higher can still be in their way: every fourth deck needs 17 blocks under its lanes free. Such a piece goes with
-  the room that is dug by command, and `debris-in-the-way.json` says where it was. Across the three holes five of 37 were lost.
+- **No lane flies lower than y 45.** TNT gets down to the floor from there, and the machines need no room among the layers where most debris lies. What hangs higher can still be in their way: every fourth deck needs 17 blocks
+  under its lanes free. A lane then flies over such a piece, as long as its TNT still gets down to the ground from there. What cannot be flown over goes with the room that is dug by command, and `debris-in-the-way.json` says where it was;
+  `debris_flown_over` in the end line counts what was saved.
+- **Lava that no wiper gets at,** in the corners mostly, is bailed out at the end (`bailed`), as a player does with a bucket. TNT does nothing to the rock under it as long as it is there, so the dig goes on after that if nothing else was left to do.
 - **Netherrack is soft.** One pass of 2,000 ticks took 36 layers off dry ground, where stone gives some four in 4,000.
 
 | December 30, instance `nether-eater`, 26.4.1 | 48 by 50 at 8 8 (`20261230T131216116986Z`) | 48 by 50 at 16 64, 3,299 lava springs (`20261230T131826962808Z`) | 32 by 32 at 40 144 (`20261230T133523670010Z`) |
@@ -258,6 +260,12 @@ No TNT breaks ancient debris, so a hole down to the bedrock leaves all of it han
 | Debris in the box, and laid bare | 9, 8 | 23, 21 | 5, 3 |
 | Wall blocks broken | 56 of 11,818 | 98 of 10,049 | 95 of 5,609 |
 | Brought in by two bots | 4 of 8, before the two changes below | 21 of 21 in 4,501 ticks (`20261230T134130678998Z`) | 3 of 3 in 1,292 ticks (`20261230T133915196272Z`) |
+
+In those three holes, five of the 37 pieces hung in the way of the machines and were lost. With lanes that fly over them none was, in four holes on the MacBook the same day (same seed):
+
+| 32 by 32 at 40 144, again (`20261230T160418694494Z`) | 32 by 32 at 328 184 (`20261230T160549790855Z`) | 32 by 32 at 112 352 (`20261230T160648503452Z`) | 48 by 50 at 320 136 (`20261230T162811301042Z`) |
+|---|---|---|---|
+| 5 of 5 laid bare | 11 of 11, one of them flown over | 8 of 8 | 10 of 10, and 1,371 lava springs bailed out |
 
 The first two bots went for debris in the rock outside the hole, which they knew through the wall, and lava still ran over the floor. Since then they go only for what has an open side (`seen_only`) and the hole is drained first. The second hole was drained
 afterwards with `--resume` (`20261230T134046569457Z`). The bots are given diamond pickaxes, food and cobblestone and are put on the floor; they do not walk to the Nether, dig the line or build the machines.
