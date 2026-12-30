@@ -19,7 +19,19 @@ from mclab import event_log
 from mclab.paths import ROOT
 
 BOT, LEADER = "MCBot", "Steve"
-CASES = ("come", "follow", "stay", "places", "give", "fetch", "store", "resume", "words", "death", "course")
+CASES = (
+    "come",
+    "follow",
+    "stay",
+    "places",
+    "give",
+    "fetch",
+    "store",
+    "resume",
+    "words",
+    "death",
+    "course",
+)
 TOLD = ["player_command", "bot_said", "chat_turn"]
 WALK, SWIM = 4.3, 2.2  # blocks a second
 JUMP_S = 0.3  # what a block up costs besides
@@ -51,7 +63,12 @@ class Check:
 
     def heard(self, words: str, seen: int, within: float) -> str | None:
         """What the bot says of its own accord, once it has these words."""
-        return self.until(lambda: next((s for s in self.lines("bot_said", seen, "text") if words in s), None), within)
+        return self.until(
+            lambda: next(
+                (s for s in self.lines("bot_said", seen, "text") if words in s), None
+            ),
+            within,
+        )
 
     def where(self, name: str) -> tuple[float, ...]:
         found = re.findall(r"(-?[\d.]+)d", self.run(f"data get entity {name} Pos"))
@@ -70,17 +87,23 @@ class Check:
         return self.count(LEADER, item) >= count or "passed" in self.run(lying)
 
     def surface(self, x: float, z: float) -> None:
-        self.run(f"execute positioned {x} 0 {z} positioned over motion_blocking_no_leaves run tp {LEADER} ~ ~ ~")
+        self.run(
+            f"execute positioned {x} 0 {z} positioned over motion_blocking_no_leaves run tp {LEADER} ~ ~ ~"
+        )
 
     # ---- the log
 
     @staticmethod
     def log() -> Path:
-        return sorted((ROOT / "results/companion-host").glob("2*/events.sqlite3"))[-1].parent
+        return sorted((ROOT / "results/companion-host").glob("2*/events.sqlite3"))[
+            -1
+        ].parent
 
     def latest(self) -> int:
         time.sleep(0.6)  # the log is written twice a second
-        last = event_log.tail(self.log(), 1, kinds=TOLD)  # a row of anything else may stand for many
+        last = event_log.tail(
+            self.log(), 1, kinds=TOLD
+        )  # a row of anything else may stand for many
         return last[0]["sequence"] if last else 0
 
     def lines(self, kind: str, after: int, key: str) -> list[str]:
@@ -134,7 +157,9 @@ class Check:
         self.apart_leader()
         time.sleep(3)
         still = math.dist(post, self.where(BOT))
-        self.record("stay", still < 2 and "stay here" in answer, f"{answer}; moved {still:.1f}")
+        self.record(
+            "stay", still < 2 and "stay here" in answer, f"{answer}; moved {still:.1f}"
+        )
 
     def apart_leader(self):
         x, _, z = self.where(LEADER)
@@ -148,7 +173,11 @@ class Check:
         self.order("goto test spot")
         there = self.until(lambda: math.dist(self.where(BOT), (x, y, z)) < 4, 25)
         gone = self.order("forget test spot")
-        self.record("places", there and "test spot" in listed and "forgot" in gone, f"{named} | {listed} | {gone}")
+        self.record(
+            "places",
+            there and "test spot" in listed and "forgot" in gone,
+            f"{named} | {listed} | {gone}",
+        )
 
     def give(self):
         self.apart(10)
@@ -182,7 +211,11 @@ class Check:
         gone = self.until(lambda: self.count(BOT, "cobblestone") == 0, 40)
         kept = self.count(BOT, "iron_pickaxe") == 1 and self.count(BOT, "bread") == 3
         stored = "cobblestone" in self.run(f"data get block {x + 2} {y} {z} Items")
-        self.record("store", gone and kept and stored, f"{carried} | {answer} | {self.order('status')}")
+        self.record(
+            "store",
+            gone and kept and stored,
+            f"{carried} | {answer} | {self.order('status')}",
+        )
 
     def resume(self):
         self.apart(24)
@@ -192,7 +225,11 @@ class Check:
         time.sleep(1)
         away = self.gap()
         answer = self.order("resume")
-        self.record("resume", away > 6 and self.near(25), f"{stopped} at {away:.0f} blocks | {answer}")
+        self.record(
+            "resume",
+            away > 6 and self.near(25),
+            f"{stopped} at {away:.0f} blocks | {answer}",
+        )
 
     def words(self):
         self.apart()
@@ -201,7 +238,11 @@ class Check:
         doing, why = self.ask("what are you doing?"), self.ask("why are you stuck?")
         bag, stay = self.ask("what do you have?"), self.ask("stay here")
         follow = self.ask("follow me")
-        self.record("words", near and come == "On my way." and follow == "Right behind you.", " | ".join((come, doing, why, bag, stay, follow)))
+        self.record(
+            "words",
+            near and come == "On my way." and follow == "Right behind you.",
+            " | ".join((come, doing, why, bag, stay, follow)),
+        )
 
     def death(self):
         self.apart(20)
@@ -211,7 +252,11 @@ class Check:
         self.run(f"kill {BOT}")
         time.sleep(2)
         back = self.near(60)
-        self.record("death", back and "follow" in self.order("status"), f"{self.heard('died', seen, 3)} | {self.order('status')}")
+        self.record(
+            "death",
+            back and "follow" in self.order("status"),
+            f"{self.heard('died', seen, 3)} | {self.order('status')}",
+        )
 
     def course(self, blocks: int = 160):
         """A square of natural ground, with a stop of three seconds at every corner."""
@@ -226,7 +271,9 @@ class Check:
                 x, z = x + dx, z + dz
                 self.surface(x + 0.5, z + 0.5)
                 low, y = y, self.where(LEADER)[1]
-                wet = "passed" in self.run(f"execute at {LEADER} if block ~ ~-1 ~ water")
+                wet = "passed" in self.run(
+                    f"execute at {LEADER} if block ~ ~-1 ~ water"
+                )
                 # as long as it takes a person: swimming, or a jump for each block up
                 due += 1 / (SWIM if wet else WALK) + JUMP_S * max(0.0, y - low)
                 while True:
