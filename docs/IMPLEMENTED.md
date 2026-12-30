@@ -2419,10 +2419,20 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   (docs/COMBAT.md, "A crowd"). It used to duel one while the other walked up and hit it.
 - **The spear's point stays up until a touch would hurt** (`LancePass.low`). The game's contacts, logged live: 24 of 56 came too slow and spent
   the charge, now 3 of 96. A moving body also reaches on by its last move (`LancePass.touches`).
-- **A mob just fought counts as a threat to 16 blocks** (`Guard.FOUGHT_RANGE`). A defence had ended with a vindicator 14.2 blocks off.
-- **Tests.** `PushPassTest`, `LancePassTest`, `GuardTest`.
-- **Live**, 26.4.1, hard, iron weapon and armor, `scripts/combat-trial.py`. The skeleton rows were measured before the threat range changed, the
-  others on the finished build:
+- **A mob just fought counts as a threat to 22 blocks** (`Guard.FOUGHT_RANGE`), and one that comes up mid-fight counts too (`Defender.joined`). A
+  defence had ended with a vindicator 14.2 blocks off, and at a limit of 16 with one 18 off.
+- **Nobody is left behind.** A spear's run of 45 ticks left the other vindicators 20 to 31 blocks off, where they gave up. It bends round them now
+  (`PushPass.keeps`): against three side by side it left one alive in 4 of 10 fights before, in none of 14 after.
+- **Two blows of 7.7 in one fight, the way a sword bot had lost to two** (`20261230T151659Z` on Caine), came with raiders side by side. Traced: the body
+  slid on toward them from its own blow, steered at them after a blow in the air, and began its run with a slow jump. All three are mended
+  (`PushPass.LET_COME`, `BodyEntity.FightTask.runOff`, `PushPass.hops`).
+- **`defense_end` names who is still around** (`left`), and so does a combat trial's record.
+- **Tests.** `PushPassTest`, `LancePassTest`, `GuardTest`, `DefenderTest`, `GuardLayerTest`.
+- **The finished build**, 72 fights in a row at normal speed, hard, iron weapon and armor (`20261230T173143Z`, MacBook): spear, sword and axe against two
+  and against three vindicators 48 of 48, at 20 health every time. Sword and axe against two skeletons 16 of 16. A spear against two skeletons is not
+  safe yet: 7 of 8, and 9 of 10 earlier that day (`20261230T161859Z`).
+- **Live before that**, on Caine, 26.4.1, hard, iron weapon and armor, `scripts/combat-trial.py`. The skeleton rows were measured before the threat range
+  first changed:
 
   | Weapons | Against | Before | Now | Run |
   |---|---|---|---|---|
