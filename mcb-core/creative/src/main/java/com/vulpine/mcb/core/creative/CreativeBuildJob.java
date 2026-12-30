@@ -923,7 +923,7 @@ public final class CreativeBuildJob implements Job {
         }
         failed.put(cell, why);
         pending.remove(cell);
-        basins.changed(cell, ticks);
+        basins.changed(cell);
         progress.mark(cell, Progress.Mark.MISSING);
         closing = false;
     }
@@ -978,7 +978,7 @@ public final class CreativeBuildJob implements Job {
         for (Iterator<Cell> cells = dirty.iterator(); cells.hasNext() && left > 0; left--) {
             Cell cell = cells.next();
             cells.remove();
-            basins.changed(cell, ticks);
+            basins.changed(cell);
             String want = wanted(cell);
             String have = view.state(cell);
             unloaded.remove(cell);
