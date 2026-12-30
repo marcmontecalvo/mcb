@@ -2125,6 +2125,8 @@ levelled site to the last scaffold three bots take 53% of one bot's ticks in the
 
 - **It charges, runs off and charges again.** Jabbing in the crowd took three zombies 17 seconds; the passes take six, unhurt.
 - **It does not run from archers.** They shoot it in the back. It stays on them and jumps at the touch.
+- **It steps back from an archer that is too near, and does not jab it.** Jabs held it for 35 ticks at a time, 1.7 damage each, with two archers shooting.
+- **At its health floor it finishes the last archer** when one charge does it. Running, it was shot in the back at that archer's last 2 health.
 - **It hands no fight to the bow that it wins itself.** With both, mobs that press in get the spear, archers the bow.
 - **It holds the point up until a touch would hurt.** The game's own contacts were logged: 24 of 56 at two skeletons came too slow and spent the charge.
 - **No sidestep before an arrow.** Tried as a skeleton's bow came to full draw: 23 of 25 won with it and 21 of 25 without, arrow damage 11.7 and
