@@ -38,7 +38,7 @@ final class StepPlaces {
     Act place(StepScene s, Cell cell, String item, int tick) {
         var facts = s.facts(cell);
         boolean replace = CellFacts.cover(facts);
-        if (!CellFacts.empty(facts) && !replace) return Act.fail("native_placement_not_empty");
+        if (!CellFacts.empty(facts) && !CellFacts.lava(facts) && !replace) return Act.fail("native_placement_not_empty");
         int dx = cell.x() - source.x(), dz = cell.z() - source.z();
         int beside = Math.abs(dx) + Math.abs(dz);
         Cell under = cell.offset(0, -1, 0);
@@ -104,7 +104,7 @@ final class StepPlaces {
 
     private boolean open(StepScene s, Cell cell) {
         var facts = s.facts(cell);
-        return CellFacts.empty(facts) || CellFacts.cover(facts) || CellFacts.flower(facts);
+        return CellFacts.empty(facts) || CellFacts.lava(facts) || CellFacts.cover(facts) || CellFacts.flower(facts);
     }
 
     /** The face of a full cube beside the cell that looks into it. */
