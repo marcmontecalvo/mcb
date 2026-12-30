@@ -7,6 +7,8 @@ import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.FixedCells;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -49,6 +51,7 @@ final class DigIns {
         byBody.keySet().retainAll(crew.members().keySet());
         if (byBody.entrySet().stream().anyMatch(e -> !e.getKey().equals(self) && near(e.getValue().target(), target, APART))) return null;
         Set<Cell> stands = stands(t);
+        stands.retainAll(open(target, stands));
         tried.merge(target, 1, Integer::sum);
         if (stands.isEmpty()) return null;
         byBody.put(self, new Dig(target, stands));
@@ -82,6 +85,39 @@ final class DigIns {
                 && crew.reach().check(feet, t) == null) out.add(feet);
         }
         return out;
+    }
+
+    /**
+     * The stands that a way leads to from outside the blocks it may take out. The trunk of a tree whose leaves nobody
+     * can put back has none, and the walk looked for one for a minute and a half, 300 blocks away.
+     */
+    private Set<Cell> open(Cell target, Set<Cell> stands) {
+        Set<Cell> out = new HashSet<>(), seen = new HashSet<>();
+        for (Cell stand : stands) {
+            if (!seen.add(stand)) continue;
+            Set<Cell> part = new HashSet<>(Set.of(stand));
+            Deque<Cell> next = new ArrayDeque<>(part);
+            boolean outside = false;
+            while (!next.isEmpty()) {
+                Cell c = next.poll();
+                for (int[] d : Openings.FACES) {
+                    Cell n = c.offset(d[0], d[1], d[2]);
+                    if (!near(n, target, ROUND)) outside = true;
+                    else if (!part.contains(n) && passable(n)) {
+                        part.add(n);
+                        next.add(n);
+                    }
+                }
+            }
+            seen.addAll(part);
+            if (outside) out.addAll(part);
+        }
+        return out;
+    }
+
+    /** Nothing in the way, or something that may come out. */
+    private boolean passable(Cell c) {
+        return open(c) || crew.board.template().cells().get(c) != null && (crew.board.verdict(c) != Verdict.OK || crew.openings.removable(c));
     }
 
     private boolean open(Cell c) {

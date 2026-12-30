@@ -86,7 +86,15 @@ final class Deferrals {
 
     void noStance(Cell cell, long tick, Map<String, Integer> refusals) {
         if (!stanceless(cell, tick)) lost.merge(cell, 1, Integer::sum);
-        put(new Deferral(cell, NO_STANCE, tick, tick + NO_STANCE_TICKS, Map.copyOf(refusals)));
+        put(new Deferral(cell, NO_STANCE, tick, tick + again(cell), Map.copyOf(refusals)));
+    }
+
+    /**
+     * What was looked at again and again with nothing new near it is looked at less and less: a hundred such cells, each
+     * looked for from the whole of a wide site every 400 ticks, kept ten bodies thinking and the job from ever coming to rest.
+     */
+    private long again(Cell cell) {
+        return Math.min(MAX_BACKOFF, NO_STANCE_TICKS << Math.min(Math.max(0, lost.getOrDefault(cell, 0) - STUCK), 4));
     }
 
     private void put(Deferral d) {

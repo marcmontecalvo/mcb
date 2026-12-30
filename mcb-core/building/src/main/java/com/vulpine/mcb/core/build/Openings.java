@@ -44,7 +44,7 @@ final class Openings {
     private static final int NEAR = 4;
     /** On a wide site what goes on further than this many blocks off is another part's. */
     private static final int PART = 12;
-    private static final int[][] FACES = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
+    static final int[][] FACES = {{0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}, {0, 1, 0}, {0, -1, 0}};
 
     private final Crew crew;
     /** One at a time, but on a wide site one in each part of it. */

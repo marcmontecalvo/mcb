@@ -792,6 +792,7 @@ final class Crew {
         Set<Cell> held = new HashSet<>(heldScaffolds(tick));
         if (pulse != null) held.add(pulse);
         held.addAll(rails.holds());
+        if (scaffoldsWait()) for (Cell c : board.scaffolds().keySet()) if (deferrals.stuck(c)) held.add(c);
         workPulse = pulse;
         if (!held.isEmpty()) {
             List<BuildTask> left = new ArrayList<>(pool.tasks());
@@ -883,6 +884,15 @@ final class Crew {
     /** Site temporary blocks still stand, or fallen drops from site scaffolding still wait to be picked up. */
     boolean siteCleanupLeft(long tick) {
         return !siteScaffolds().isEmpty() || siteScaffolded && fallen.open(tick);
+    }
+
+    /**
+     * Until the clean-up of a wide site a scaffold that nobody gets to stays where it is: nothing is put up to take it
+     * down. Two hundred of them under the floors of the mansion kept ten bodies looking for a way there, and the
+     * job from coming to rest and shutting its doors.
+     */
+    private boolean scaffoldsWait() {
+        return wide() && (phase == Phase.STRUCTURE || phase == Phase.DETAILS);
     }
 
     /** Held build scaffolds plus any temporary scaffold structures placed by currently walking workers. */
@@ -1165,10 +1175,13 @@ final class Crew {
 
     /**
      * Everybody stands idle, and what is left of the structure of a wide site holds up its details: they go in without
-     * it. False when they do already.
+     * it, and once they are in as far as they go the doors do without the rest. False when nothing is held up any more.
      */
     boolean goOnWithoutStuck(Plan plan) {
-        return wide() && deferrals.stick(plan.places().stream().filter(PlaceCell::structure).map(PlaceCell::cell).toList());
+        if (!wide()) return false;
+        List<Cell> structure = plan.places().stream().filter(PlaceCell::structure).map(PlaceCell::cell).toList();
+        List<Cell> others = plan.places().stream().filter(p -> !States.isDoor(p.state())).map(PlaceCell::cell).toList();
+        return deferrals.stick(structure) || deferrals.stick(others);
     }
 
     private boolean awaited(Cell c) {
@@ -1196,8 +1209,10 @@ final class Crew {
         TaskSource source = sources.get(phase);
         if (source == null) return new ArrayList<>();
         List<BuildTask> out = new ArrayList<>();
+        boolean wait = scaffoldsWait();
         for (BuildTask t : source.tasks(whole(), board, c -> false, false, this::towered).tasks()) {
             // a scaffold to put up is no reason for one; somebody else's block in the drawing's way is, up a wall or walled in
+            if (wait && t.kind() == BuildTask.Kind.BREAK && board.scaffolds().containsKey(t.cell())) continue;
             if (t.kind() != BuildTask.Kind.SCAFFOLD && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)
                 && (t.kind() != BuildTask.Kind.BREAK || board.scaffolds().containsKey(t.cell()) || harvestable(t.cell()))) out.add(t);
         }

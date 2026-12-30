@@ -165,7 +165,7 @@ public final class PlaceRules {
         boolean othersLeft = false;
         for (int k = 0; k < rows.count && !othersLeft; k++) {
             int r = rows.order[k];
-            othersLeft = !table.is(r, PlaceTable.DOOR) && !hold.givenUp[r];
+            othersLeft = !table.is(r, PlaceTable.DOOR) && !hold.givenUp[r] && !unwaited.test(table.cell[r]);
         }
         Map<Zone, Integer> zoneLowest = zoneLowest(structureLeft);
         columnLows(structureLeft);
