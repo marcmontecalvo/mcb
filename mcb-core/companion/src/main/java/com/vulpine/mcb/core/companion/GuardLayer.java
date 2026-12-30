@@ -112,6 +112,7 @@ public final class GuardLayer {
     private final Map<String, State> states = new HashMap<>();
     /** The bodies of this tick. */
     private final Map<String, Body> present = new HashMap<>();
+    private Set<String> settling = Set.of();
     /** Null: the bodies stay up at night. */
     private Sleeper sleeper;
     /** Null: a body with nothing to do stands about. */
@@ -196,9 +197,18 @@ public final class GuardLayer {
 
     // --- the loop ------------------------------------------------------------------------
 
-    /** One tick over the bodies. */
+    /** One tick over the bodies, all of them ready to act. */
     public void tick(long tick, Collection<? extends Body> bodies) {
+        tick(tick, bodies, Set.of());
+    }
+
+    /**
+     * One tick over the bodies. A body that is in neither the world nor this list has died or was retired; one a
+     * teleport has just set down is in both, and in {@code settling} until it takes orders again.
+     */
+    public void tick(long tick, Collection<? extends Body> bodies, Set<String> settling) {
         now = tick;
+        this.settling = Set.copyOf(settling);
         present.clear();
         for (Body body : bodies) present.put(body.id(), body);
         Set<String> here = new HashSet<>();
@@ -206,6 +216,7 @@ public final class GuardLayer {
             here.add(body.id());
             State s = stateFor(body);
             if (s.stop != null && s.stop.state() == StopTicket.State.PENDING) s.stop.cancel(); // it left the ground meanwhile: look afresh
+            if (settling.contains(body.id())) continue; // it would refuse whatever is asked of it
             if (s.stop == null || s.stop.state().terminal()) begin(body, s, tick); // else the stop goes on by itself
         }
         for (Map.Entry<String, State> e : states.entrySet()) {
@@ -230,6 +241,8 @@ public final class GuardLayer {
         private final Defender defender;
         /** The body died in it. It keeps the stop until it leaves the hub: a dead body is not given back to its job. */
         private boolean dead;
+        /** Its last step has ended and been told; the next is decided once the body is ready for one. */
+        private boolean between;
 
         Defence(Body body, State s, GuardAction first, long tick) {
             super(tick);
@@ -251,14 +264,19 @@ public final class GuardLayer {
 
         @Override
         boolean goesOn(long tick) {
-            if (dead) return !(present.get(body.id()) == body && body.vitals().health() > 0);
+            if (dead) return !(present.get(body.id()) == body && body.vitals().health() > 0 && !settling.contains(body.id()));
             if (body.vitals().health() <= 0) {
                 died();
                 return true;
             }
-            Map<String, Object> outcome = defender.tick(tick);
-            if (outcome == null) return true;
-            emitStep(body.id(), s, outcome);
+            if (!between) {
+                Map<String, Object> outcome = defender.tick(tick);
+                if (outcome == null) return true;
+                emitStep(body.id(), s, outcome);
+                between = true;
+            }
+            if (settling.contains(body.id())) return true;
+            between = false;
             GuardAction next = decide(body, s, tick);
             if (next.kind() == Kind.NONE) {
                 defender.forgetDefence();

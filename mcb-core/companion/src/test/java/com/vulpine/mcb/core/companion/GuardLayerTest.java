@@ -31,6 +31,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -534,6 +535,45 @@ class GuardLayerTest {
         int before = events.size();
         tick(5);
         assertEquals(before, events.size());
+    }
+
+    /** A pearl has just put it down somewhere else: it stands still for a moment before it takes orders again. */
+    @Test
+    void aBodySettlingAfterItsPearlIsNoDeathAndActsAgainOnceItHasSettled() {
+        walk();
+        rig.ticks(2);
+        List<ScriptedBody.Call> fights = new ArrayList<>();
+        bot.onCall(call -> { if (call.op().equals("fight")) fights.add(call); });
+        zombie(5.5);
+        tick(1);
+        assertEquals(1, fights.size());
+        settling(3);
+        assertEquals(List.of("defense"), types(), "still the same defence");
+        fights.get(0).handle().done("", new FightReport(1, true, null, 3, 1, 12.0, 0, 80, 2.5, ""));
+        settling(3);
+        assertEquals(List.of("defense", "defense_step"), types());
+        assertEquals(1, fights.size(), "nothing new is asked of a body that would refuse it");
+        assertEquals(Optional.of("defend"), rig.hub.away("bot"), "nor does its job get it back yet");
+        rig.seen.clear();
+        tick(2);
+        assertEquals("clear", last("defense_end").data().get("end"));
+        assertFalse(rig.hub.away("bot").isPresent());
+    }
+
+    @Test
+    void aBodyThatIsStillSettlingBeginsNoDefence() {
+        zombie(5.5);
+        settling(3);
+        assertEquals(List.of(), types());
+        tick(1);
+        assertEquals(List.of("defense"), types());
+    }
+
+    private void settling(int n) {
+        for (int i = 0; i < n; i++) {
+            layer.tick(rig.now + 1, rig.bodies.values(), Set.of("bot"));
+            rig.tick();
+        }
     }
 
     @Test

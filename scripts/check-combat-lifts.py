@@ -673,6 +673,58 @@ def pearl_edge_rows(bridge):
     return rows
 
 
+CROWD_TRIALS = 10
+CROWD = [(3, 0), (1, 3), (-2, 2), (-2, -2), (1, -3)]
+
+
+def pearl_crowd_rows(bridge):
+    """Five awake zombies round a body with pearls and bare hands, its own guard left to deal with them.
+
+    A trial passes when a defence was fought and ended clear, a pearl was thrown, and the body's health stayed over the guard's floor.
+    """
+    rows = []
+    for n in range(CROWD_TRIALS):
+        name = f"pearl out of five zombies {n + 1}"
+        try:
+            if not bridge.http("/state").get("body"):
+                enter(bridge)
+            kit(bridge, at=list(HOME), home=True, clear=[24, 16, 24], bare=True)
+            stands(bridge)
+            jobs_client.defense_set(bridge, floor_health=6, enabled=True)
+            give(bridge, [{"item": "minecraft:ender_pearl", "count": 4}])
+            bridge.ticks(210)  # a guard that was stopped rests this long
+            mark = len(bridge.events)
+            kit(
+                bridge,
+                summon=[
+                    {"entity": "minecraft:zombie", "offset": [x, 0, z], "awake": True}
+                    for x, z in CROWD
+                ],
+            )
+            least = 20.0
+            for _ in range(60):
+                bridge.ticks(10)
+                body = bridge.http("/state").get("body") or {}
+                least = min(least, body.get("health", 0))
+                if any(e["type"] == "defense_end" for e in bridge.events[mark:]):
+                    break
+            seen = [e for e in bridge.events[mark:] if e["type"].startswith("defense")]
+        except Exception as error:  # noqa: BLE001 - a failed row must not end the check
+            rows.append({"case": name, "pass": False, "detail": f"bot lost: {error}"})
+            continue
+        finally:
+            _rest(bridge)
+        steps = [e["data"] for e in seen if e["type"] == "defense_step"]
+        ends = [e["data"].get("end") for e in seen if e["type"] == "defense_end"]
+        pearled = sum((s.get("moves") or {}).get("pearl_escape", 0) for s in steps)
+        ok = least > 6 and pearled >= 1 and ends == ["clear"]
+        told = [(s.get("action"), s.get("end") or s.get("reason")) for s in steps]
+        detail = f"least health {least:.1f}, pearls {pearled}, ended {ends}, {told}"
+        print(f"RESULT {name} {'PASS' if ok else 'FAIL'} {detail}", flush=True)
+        rows.append({"case": name, "pass": ok, "detail": detail})
+    return rows
+
+
 def _escape_ended(bridge, mark):
     return any(
         e["type"] in ("escape_done", "escape_failed") for e in bridge.events[mark:]
@@ -1057,6 +1109,8 @@ def main():
                 rows += strike_rows(bridge, only.split("-")[0])
             if only == "dive-series":
                 rows += dive_series_rows(bridge)
+            if only == "pearl-crowd":
+                rows += pearl_crowd_rows(bridge)
             if only in CHAIN_FIGHTS:
                 rows += chain_rows(bridge, *CHAIN_FIGHTS[only])
             if only == "surge":

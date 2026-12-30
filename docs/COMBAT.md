@@ -62,7 +62,7 @@ The table is `Profiles`.
 | Evoker (taken before the others) | shoot, throw, melee |
 | Skeleton, stray, bogged, pillager, illusioner | shoot, throw, melee |
 | Creeper | shoot, spear charge, throw, hit and back off |
-| Ravager | smash, behind the shield, shoot, throw |
+| Ravager | smash (with no shield, only when the smashes alone kill it), behind the shield, shoot, throw |
 | Phantom, blaze, ghast | shoot, throw |
 | Enderman | melee, and it is never looked at |
 | Warden, guardian, elder guardian, ender dragon, wither | never engaged in self-defence |
@@ -194,6 +194,27 @@ the usual rules still apply, so an enemy in the bot's face always comes first. A
   [TEAM_COORDINATION.md](TEAM_COORDINATION.md#hunting-a-player-as-a-pack).
 - `stack` and `kite` (strategies set through `team_note`) make foes far from the leader count as twice as far. They do not hold
   the bots near the leader: that leash cost the old Python squad its tempo and was not ported.
+
+## Chains against single moves
+
+`COMBAT_LIFT=chains-*` of `scripts/check-combat-lifts.py` fights the same foe from 18 blocks with the same kit, ten times with each plan,
+turn about. `scripts/check-wind-mace.py --weapon mace,iron_sword` does the same bot against bot, every round from another distance
+and with the other bot ordered first in half of them. December 29, 2026, iron armor (runs `20261230T010549450077Z`,
+`20261230T010914616144Z`, `20261230T011943655615Z`, `20261230T012554804474Z`, `wind-mace/20261230T014230Z`):
+
+| Foe | Sword | Wind jump, smash, sword | Rocket climb, dive, smash |
+|---|---|---|---|
+| Vindicator, plain mace | **10 of 10, 82 ticks**, 0 health lost | 10 of 10, 91 ticks, 0 | 10 of 10, 118 ticks, 0 |
+| Ravager, plain mace (two runs) | **20 of 20, 211 ticks, 1.5** | 18 of 20, 185 ticks, 8.1 | 18 of 20, 202 ticks, 7.7 |
+| Ravager, Density IV and Wind Burst II | 10 of 10, 201 ticks, 1.5 | **10 of 10, 121 ticks, 0** | 10 of 10, 117 ticks, 4.6 |
+| Bot with sword and shield, Density IV and Wind Burst II | 5 of 10, 4.8 s | **9 of 10, 2.7 s** | |
+
+- A blow the foe survives sets the body down beside it, inside its reach. A Wind Burst mace throws it up again, which is why it takes no hit.
+- After its own blow the target takes no lesser one for ten ticks. A body that is down before then takes the melee weapon in the
+  air and backs off (`SmashLogic.decide`).
+- Left to choose against a bot, the attacker opened with the mace every time and won 9 of 10 (Wind Burst) and 10 of 10 (plain).
+- A pearl or a lunge into the elytra is not built. A pearl covers at most 1.4 blocks a tick, costs 5 health and sets the body down standing,
+  so there is no speed left for the wings to use, and the flight's own rocket takeoff costs no health.
 
 ## Measuring a fight
 `scripts/combat-trial.py` runs one weapon against one target over and over on a test server and writes the

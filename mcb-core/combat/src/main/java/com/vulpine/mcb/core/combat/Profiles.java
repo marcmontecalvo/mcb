@@ -159,7 +159,8 @@ public final class Profiles {
         // the owner's order: the bow, the spear's charge past its fuse or the trident's throw, then close in
         put(out, new Profile(Step.SNIPE, Step.CHARGE, Step.THROW, Step.HIT_AND_BACK), "creeper");
         // a ravager (100 health, a 12-point bite) is met only behind a shield (a blocked bite can stun it); else it
-        // is shot as it comes, never met
+        // is shot as it comes, never met. That holds after a smash too: with no shield only one that kills from the air
+        // opens (live, December 29: a plain mace and a sword lost 4 of 40 such fights, the sword alone none of 30)
         put(out, new Profile(Step.SMASH, Step.SHIELDED, Step.SNIPE, Step.THROW), "ravager");
         put(out, new Profile(Step.SNIPE, Step.THROW), "phantom blaze ghast");
         put(out, new Profile(List.of(Step.MELEE), true, false), "enderman");
@@ -172,6 +173,11 @@ public final class Profiles {
     }
 
     /** The profile of an entity type; an animal's {@link #HUNT} when it has none. */
+    /** Whether a body stands before it and trades blows with no shield: a ravager's bite is too hard for that. */
+    static boolean metInTheOpen(String type) {
+        return of(type).steps().contains(Step.MELEE);
+    }
+
     public static Profile of(String type) {
         return PROFILES.getOrDefault(type, HUNT);
     }
