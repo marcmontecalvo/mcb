@@ -63,17 +63,21 @@ final class SiteWalks {
             return shut.contains(from) && !shut.contains(to) ? Batch.NEVER : -1;
         }
         boolean abroad = !within.contains(way.getLast()); // out on an errand: it comes back over the ground round the site
-        if (steps == null && !tooMany) {
-            if (abroad) return -1;
-            steps = crew.reach().inside(way.getLast(), within, MOST);
-            tooMany = steps == null;
-            stale = false;
-        }
-        if (tooMany || !abroad && steps.cost(way.getLast()) < 0) return -1;
+        if (!mapped(way.getLast()) || !abroad && steps.cost(way.getLast()) < 0) return -1;
         int there = steps.cost(to), here = steps.cost(from);
         int flat = Math.abs(from.x() - to.x()) + Math.abs(from.z() - to.z());
         if (there < 0) return within.contains(to) && (abroad || here >= 0 || flat > LEDGE) ? Batch.NEVER : -1;
         return Math.max(flat, Math.abs(there - (here < 0 ? there : here)));
+    }
+
+    /** There is a map of the site, made from {@code edge} on when there was none; none is made from outside of it. */
+    private boolean mapped(Cell edge) {
+        if (steps == null && !tooMany && within.contains(edge)) {
+            steps = crew.reach().inside(edge, within, MOST);
+            tooMany = steps == null;
+            stale = false;
+        }
+        return steps != null;
     }
 
     /**
@@ -81,8 +85,10 @@ final class SiteWalks {
      * crew knows none. Not the shortest one, but there without a search: one over all the floors of a tower takes a second.
      */
     List<Cell> way(Cell from, Cell to) {
-        List<Cell> in = steps == null ? null : steps.route(to), out = crew.waysOut.from(from, Map.of());
-        if (in == null || out == null) return null;
+        List<Cell> out = crew.waysOut.from(from, Map.of());
+        if (out == null || !mapped(out.getLast())) return null;
+        List<Cell> in = steps.route(to);
+        if (in == null) return null;
         List<Cell> back = steps.route(out.getLast());
         if (back == null) return null;
         List<Cell> all = new ArrayList<>(out);

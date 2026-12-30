@@ -559,6 +559,10 @@ final class Worker implements Route {
             }
             settle(tick);
             if (stopReason != null) return retire(tick);
+            if (action != null) { // led on: it walks the next leg
+                renew(tick);
+                return WorkerStats.Use.WALK;
+            }
         }
         if (fetch != null) {
             if (plainWalk() && breakAt(Pause.BREAK, tick)) return WorkerStats.Use.AWAY;
@@ -1155,7 +1159,9 @@ final class Worker implements Route {
         begin(tick, "walk " + w.spot().stand().text() + " for " + w.covers().size());
         stats.state = "walking";
         legs.none();
-        setOut(w.spot().stand(), tick);
+        Cell feet = body.pose().cell(), stand = w.spot().stand();
+        boolean ahead = crew.wide() && Pillars.climbed(crew, id, stand) == null && legs.ahead(crew.reach(), feet, stand, crew.siteWalks.way(feet, stand));
+        setOut(ahead ? legs.next() : stand, tick);
         return WorkerStats.Use.WALK;
     }
 

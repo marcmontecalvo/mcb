@@ -116,6 +116,7 @@ class WideSiteTest {
         Crew crew = job(w, cells).crew();
         Cell under = new Cell(5, 65, 5), over = new Cell(30, ROOF + 1, 30), end = new Cell(55, 65, 50);
         crew.siteWalks.at(0);
+        assertNotNull(crew.siteWalks.way(under, end), "the map is made for whoever asks first");
         assertEquals(95, crew.siteWalks.walk(under, end));
         assertEquals(Batch.NEVER, crew.siteWalks.walk(under, over));
         assertNull(crew.siteWalks.way(under, over));
