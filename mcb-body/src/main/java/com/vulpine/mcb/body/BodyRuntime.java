@@ -227,6 +227,7 @@ public final class BodyRuntime implements AutoCloseable {
 
     /** The navigator stops its order: the motor reads NEEDS_REPLAN with this reason. */
     void walkStop(String reason) {
+        edge.begin();
         cancelRoute(reason);
         if (body != null) body.release();
         expiryTick = -1;
@@ -665,6 +666,35 @@ public final class BodyRuntime implements AutoCloseable {
         if (!hold && ours) { body.release(); expiryTick = -1; }
     }
 
+    private final EdgeCatch edge = new EdgeCatch();
+    private int edgeExpiry = -1;
+
+    /** After a walk that was called off, with nothing else at the keys: the body stays on the block it is on or comes down on. */
+    private void comeToRest() {
+        boolean ours = expiryTick >= 0 && expiryTick == edgeExpiry;
+        boolean hold = false;
+        if (edge.live() && body != null && body.player() != null && body.player().isAlive() && readyState.equals("ready")
+                && scheduled.isEmpty() && (ours || expiryTick < 0)
+                && breakTask == null && actionTask == null
+                && (recorder == null || !recorder.playing())
+                && (stepMotor == null || !stepMotor.active()) && (leapMotor == null || !leapMotor.driving())
+                && !body.player().isFallFlying() && !carried()) {
+            var p = body.player();
+            var v = p.getDeltaMovement();
+            var in = edge.next(new RouteMotor.Pose(p.getX(), p.getY(), p.getZ(), v.x, v.z, p.getYRot(), p.onGround(),
+                    p.getFoodData().getFoodLevel(), p.isInWater()), new RouteGeometry(localReader(p)));
+            hold = in != null;
+            if (hold) {
+                int tick = server.getTickCount();
+                body.controls(new Controls("native-route", tick, tick, tick + 2, 2, in.forward(), 0, in.yaw(),
+                        RouteMotor.levelPitch(p.getXRot()), in.jump(), in.sneak(), false, false, false, false, false,
+                        p.getInventory().getSelectedSlot()));
+                expiryTick = edgeExpiry = tick + 2;
+            }
+        } else edge.end();
+        if (!hold && ours) { body.release(); expiryTick = -1; }
+    }
+
     private static final long ESCAPE_SEQUENCE = -1;
     private int escapeExpiry = -1;
 
@@ -756,7 +786,8 @@ public final class BodyRuntime implements AutoCloseable {
     }
 
     private void tickRoute() {
-        if (routeMotor == null || !routeMotor.active()) { treadWater(); escapeSolid(); leaveCloud(); return; }
+        if (routeMotor == null || !routeMotor.active()) { treadWater(); escapeSolid(); leaveCloud(); comeToRest(); return; }
+        edge.end();
         if (body == null || !readyState.equals("ready") || body.player() == null || !body.player().isAlive()) {
             cancelRoute("body_not_ready");
             if (body != null) body.release();
