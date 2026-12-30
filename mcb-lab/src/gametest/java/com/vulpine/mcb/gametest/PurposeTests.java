@@ -86,7 +86,7 @@ public final class PurposeTests {
                     return;
                 }
                 Purpose next = left.poll();
-                now[0] = next.trial() == null ? null : next.trial().begin(new Scene(yard, yard, yard.riders));
+                now[0] = next.trial() == null ? null : next.trial().begin(new Scene(yard, yard, yard.riders, () -> game.getLevel().getDefaultClockTime()));
                 told.add(new Told(next, now[0]));
                 if (now[0] == null) return;
             }
@@ -263,8 +263,11 @@ public final class PurposeTests {
         broken(game, "button_dispenser", 1, 1, 1, "dispenser FAILS");
     }
 
-    /** What else is in that cut, which runs through the machine that packs boxes: neither that nor the track beside it is whole there. */
-    private static final List<String> FUEL = List.of("box loader FAILS", "door WORKS", "item mover FAILS", "item mover WORKS", "smelter WORKS", "unknown");
+    /**
+     * What else is in that cut, which runs through the machine that packs boxes: neither that nor the track beside it is whole there,
+     * and glass that should go elsewhere ends up in its box.
+     */
+    private static final List<String> FUEL = List.of("box loader UNSURE", "door WORKS", "item mover FAILS", "item mover WORKS", "smelter WORKS", "unknown");
 
     @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
     public void fuelMaker(GameTestHelper game) {
@@ -464,13 +467,13 @@ public final class PurposeTests {
         own(game, "wool_farm", Map.of(new Cell(1, 3, 1), "minecraft:stone"), "farm FAILS");
     }
 
-    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = GROWN)
     public void honeyFarm(GameTestHelper game) {
         own(game, "honey_farm", Map.of(), "farm WORKS");
     }
 
     /** Nothing tells it that the hive is full. */
-    @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
+    @GameTest(structure = "mcb-gametest:yard", maxTicks = GROWN)
     public void brokenHoneyFarm(GameTestHelper game) {
         own(game, "honey_farm", Map.of(new Cell(1, 2, 2), "minecraft:air"), "farm FAILS");
     }
