@@ -37,6 +37,7 @@ final class AttachedShapes {
         if (id.equals("lever")) return Shape.ghost(lever(s, turns));
         if (Lanterns.small(id)) return Shape.solid(lantern("true".equals(s.property("hanging"))));
         if (id.equals("end_rod")) return Shape.solid(endRod(s.property("facing")));
+        if (id.endsWith("lightning_rod")) return Shape.solid(lightningRod(s.property("facing")));
         if (id.endsWith("chain")) return Shape.solid(chain(s.property("axis")));
         if (id.endsWith("_wall_head") || id.endsWith("_wall_skull")) return Shape.solid(Boxes.rotate(px(4, 4, 8, 12, 12, 16), turns));
         if (id.endsWith("_head") || id.endsWith("_skull")) return Shape.solid(px(4, 0, 4, 12, 8, 12));
@@ -88,6 +89,13 @@ final class AttachedShapes {
         // horizontal: written for north (rod toward -z), turned to the facing
         int turns = Boxes.turns(facing);
         return List.of(Boxes.rotate(px(6, 6, 15, 10, 10, 16), turns), Boxes.rotate(px(7, 7, 0, 9, 9, 15), turns));
+    }
+
+    /** Every copper kind of it: 4/16 thick from side to side of its cell (RodBlock). */
+    private static List<Box3> lightningRod(String facing) {
+        if ("east".equals(facing) || "west".equals(facing)) return List.of(px(0, 6, 6, 16, 10, 10));
+        if ("north".equals(facing) || "south".equals(facing)) return List.of(px(6, 6, 0, 10, 10, 16));
+        return List.of(px(6, 0, 6, 10, 16, 10));
     }
 
     private static List<Box3> chain(String axis) {

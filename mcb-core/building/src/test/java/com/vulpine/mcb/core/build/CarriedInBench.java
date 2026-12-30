@@ -104,6 +104,8 @@ final class CarriedInBench {
         b.start();
         Set<String> traced = Set.of(System.getProperty("bench.trace", "").split(","));
         Map<String, String> was = new HashMap<>();
+        Set<String> paths = Set.of(System.getProperty("bench.path", "").split(","));
+        if (!paths.contains("")) b.sim.onNavigation((id, e) -> { if (paths.contains(id)) System.out.println("NAV " + id + " " + e); });
         System.out.println("START total " + b.job.snapshot().get("total") + " boxes " + boxes.size() + " bodies " + bodies);
         watch(Thread.currentThread());
         long began = System.nanoTime(), slowest = 0, spent = 0;
@@ -124,6 +126,11 @@ final class CarriedInBench {
                     String now = st.state + " " + st.task;
                     if (!now.equals(was.put(id, now))) System.out.println("TR " + b.sim.tick() + " " + id + " at " + at(b, id) + " " + now + " " + st.failed);
                 });
+            }
+            for (String id : System.getProperty("bench.path", "").split(",")) {
+                if (!id.isEmpty() && b.sim.body(id) != null && !String.valueOf(at(b, id)).equals(was.put("path " + id, String.valueOf(at(b, id))))) {
+                    System.out.println("AT " + b.sim.tick() + " " + id + " " + at(b, id).text());
+                }
             }
             String[] ask = System.getProperty("bench.ask", "").split(",");
             if (ask.length == 2 && Long.parseLong(ask[0]) == t) asked(b, b.sim.body(ask[1]));

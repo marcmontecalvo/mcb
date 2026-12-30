@@ -624,7 +624,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
     }
 
     /** The highest top in the body's footprint from {@code low} up to {@code high}; {@code low} with none. */
-    private double highest(double x, double z, double low, double high) {
+    double highest(double x, double z, double low, double high) {
         double radius = .3 - 1e-6, top = low;
         for (int cx = (int) Math.floor(x - radius); cx <= Math.floor(x + radius); cx++)
             for (int cz = (int) Math.floor(z - radius); cz <= Math.floor(z + radius); cz++)
