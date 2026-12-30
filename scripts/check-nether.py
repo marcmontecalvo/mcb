@@ -42,6 +42,8 @@ LAKE = 30  # blocks of lava from shore to shore
 class Lab:
     def __init__(self):
         self.api, self.rcon = ApiClient.from_runtime(), Rcon(30)
+        self.bots = 1  # how many of BOTS this run has to itself
+        self.kept = set()  # the areas this run keeps loaded
 
     # -- the server's side
 
@@ -67,6 +69,7 @@ class Lab:
         x1, y1, z1 = high
         area = f"{x0} {z0} {x1} {z1}"
         self.there(dimension, f"forceload add {area}")
+        self.kept.add((dimension, area))
         for _ in range(150):
             self.there(dimension, f"fill {x0} {y0} {z0} {x1} {y1} {z1} {block}")
             kind = block.partition("[")[0]
@@ -77,7 +80,17 @@ class Lab:
             time.sleep(0.2)
         raise RuntimeError(f"{block} at {low} was never there")
 
+    def let_go(self) -> None:
+        for dimension, area in self.kept:
+            self.there(dimension, f"forceload remove {area}")
+        self.kept.clear()
+
     # -- the bot's side
+
+    def join(self, bot: str) -> None:
+        if bot not in str(self.api.bots()):
+            self.api.add_bot(bot)
+            time.sleep(3)
 
     def order(self, intent: str, args: dict, bot: int = 0) -> str:
         reply = self.api.call(intent, args, source="api", bot=BOTS[bot][0])
@@ -102,8 +115,8 @@ class Lab:
             time.sleep(0.25)
 
     def stop(self) -> None:
-        for i in range(len(self.api.bots())):
-            self.api.call("stop", {}, source="api", bot=BOTS[i][0])
+        for one, _ in BOTS[: min(len(self.api.bots()), self.bots)]:
+            self.api.call("stop", {}, source="api", bot=one)
 
     def ready(self, dimension: str, at, items=(), armor=IRON, bot: int = 0) -> None:
         name = BOTS[bot][1]
@@ -181,9 +194,8 @@ def follow(lab: Lab, _: int) -> dict:
     """The second bot follows the first through the portal and back."""
     pad(lab)
     x, y, z = PAD
-    if len(lab.api.bots()) < 2:
-        lab.api.add_bot(BOTS[1][0])
-        time.sleep(3)
+    lab.bots = 2
+    lab.join(BOTS[1][0])
     lab.ready(OVERWORLD, (x - 8, y, z + 4), ["iron_sword"], bot=1)
     lab.ready(OVERWORLD, (x - 5, y, z), ["iron_sword"])
     job = lab.order("follow", {"player": BOTS[0][1]}, bot=1)
@@ -509,15 +521,23 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--only", default=",".join(CASES))
     parser.add_argument("--trials", type=int, default=5, help="of each fight")
+    parser.add_argument(
+        "--second", action="store_true", help="with the second bot, beside another run"
+    )
     args = parser.parse_args()
     names = args.only.split(",")
     if set(names) - set(CASES):
         parser.error(f"unknown case in {args.only}")
+    if args.second:
+        global BOTS
+        BOTS = BOTS[::-1]
     lab, rows = Lab(), []
+    lab.join(BOTS[0][0])
     for rule in ("spawn_mobs", "advance_time"):
         lab.rcon(f"gamerule {rule} false")
     for name in names:
         for n in range(1 if name in ONCE else args.trials):
+            lab.let_go()
             row = {"case": name} | CASES[name](lab, n)
             rows.append(row)
             print(json.dumps(row), flush=True)
