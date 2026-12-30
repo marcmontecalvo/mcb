@@ -2,15 +2,19 @@ package com.vulpine.mcb.core.build.herd;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.Livestock;
 import com.vulpine.mcb.core.reach.Pen;
+import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 
 /** Feeds two animals that stand in a pen, and waits for their young: it counts like one that was brought. */
 final class BreedPair extends PenWork {
@@ -43,9 +47,35 @@ final class BreedPair extends PenWork {
             Boolean got = fetched(take, tick);
             if (got == null) return false;
             if (!got) return leave("missing_item");
-            then(upTo(this::next, () -> this::feed));
+            then(later -> {
+                if (!foodAway()) return false;
+                then(this::goIn);
+                return true;
+            });
             return true;
         };
+    }
+
+    /** Well inside first, and the gate shut: one that stands in the gateway is not fed there, or its young one is born outside. */
+    private boolean goIn(long tick) {
+        List<Cell> stands = pen.cells().stream().filter(yard.reach().get()::standable).toList();
+        List<Cell> deep = stands.stream().filter(c -> pen.gates().stream().noneMatch(g -> g.distanceSquared(c) < 4)).toList();
+        if (stands.isEmpty()) return leave("no_room");
+        Action walk = once(() -> body.goTo(Goal.standOn(new TreeSet<>(deep.isEmpty() ? stands : deep)), yard.rules().apply(tick)));
+        if (walk == null) return false;
+        if (walk.status() == Action.Status.FAILED) return leave(walk.reason());
+        then(this::shutBehind);
+        return true;
+    }
+
+    private boolean shutBehind(long tick) {
+        Set<Cell> open = open();
+        if (!open.isEmpty() && waited(tick) < 40) {
+            if (once(() -> body.useBlock(open.iterator().next(), null)) != null) again();
+            return false;
+        }
+        then(upTo(this::next, () -> this::feed));
+        return true;
     }
 
     private Entity next() {

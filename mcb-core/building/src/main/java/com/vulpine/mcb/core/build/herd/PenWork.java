@@ -114,6 +114,11 @@ abstract class PenWork implements Task {
         return act.status() == Action.Status.RUNNING ? null : act;
     }
 
+    /** The step has not started an action yet. */
+    final boolean fresh() {
+        return act == null;
+    }
+
     final boolean acting() {
         return act != null && act.status() == Action.Status.RUNNING;
     }
@@ -207,6 +212,13 @@ abstract class PenWork implements Task {
         return stands.isEmpty() ? Goal.near(e.cell(), 2, 2) : Goal.standOn(stands);
     }
 
+    /** Something else than food goes into the hand: they all come to the gate for it, and out as the body goes in. True once it is so. */
+    final boolean foodAway() {
+        Map<String, Integer> has = body.inventory().counts();
+        Optional<String> other = has.keySet().stream().filter(i -> !want.feed().contains(i)).findFirst();
+        return other.isEmpty() || has.keySet().stream().noneMatch(want.feed()::contains) || once(() -> body.equip(other.get())) != null;
+    }
+
     // ---- the way out
 
     /** The errand is done, or failed for {@code why}: out of the pen, and its gates shut. */
@@ -223,9 +235,7 @@ abstract class PenWork implements Task {
 
     /** With food in the hand they would all follow the body out. */
     private boolean putFoodAway(long tick) {
-        Optional<String> other = body.inventory().counts().keySet().stream().filter(i -> !want.feed().contains(i)).findFirst();
-        if (other.isPresent() && body.inventory().counts().keySet().stream().anyMatch(want.feed()::contains)
-            && once(() -> body.equip(other.get())) == null) return false;
+        if (!foodAway()) return false;
         then(this::out);
         return true;
     }

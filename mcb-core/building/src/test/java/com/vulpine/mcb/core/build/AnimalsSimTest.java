@@ -100,6 +100,20 @@ class AnimalsSimTest {
         assertEquals(List.of(COW), penned(), String.valueOf(built.job.snapshot().get("animals_left")));
     }
 
+    /** The short way home is a gap one block wide: the body fits through, and the horse does not. */
+    @Test
+    void aHorseIsLedRoundAGapItDoesNotFitThrough() {
+        cells.put(new Cell(2, 65, 0), GATE);
+        cells.put(new Cell(2, 66, 0), AIR);
+        store.put("minecraft:oak_fence_gate", 2);
+        store.put(Animal.LEAD, 1);
+        wants("minecraft:horse", 3, 3, null);
+        for (int x = -12; x < 19; x++) for (int y = 65; y < 67; y++) if (x != 3) world.set(new Cell(x, y, -8), STONE);
+        build(1).sim.addAnimal("horse", "minecraft:horse", new Cell(3, 65, -16), 3);
+        run();
+        assertEquals(List.of("minecraft:horse"), penned(), String.valueOf(built.job.snapshot().get("animals_left")));
+    }
+
     @Test
     void withoutALeadItFollowsWheatAndTheThirdIsBred() {
         for (int x = 2; x < 5; x++) wants(COW, x, 3, null);

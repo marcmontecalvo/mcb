@@ -3,6 +3,7 @@ package com.vulpine.mcb.core.sim;
 import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.ItemIds;
 import com.vulpine.mcb.core.reach.Face;
+import com.vulpine.mcb.core.reach.WideWay;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayDeque;
@@ -58,7 +59,7 @@ final class Leads {
                 for (int dy : LEVELS) {
                     Cell n = f.step(c).offset(0, dy, 0);
                     if (first.containsKey(n) || Math.abs(n.x() - from.x()) > SEARCH || Math.abs(n.z() - from.z()) > SEARCH) continue;
-                    if (!sim.rules().standable(sim.world(), n)) continue;
+                    if (!sim.rules().standable(sim.world(), n) || animal.wide() && !WideWay.roomy(sim.reachWorld(), n)) continue;
                     first.put(n, c.equals(from) ? n : first.get(c));
                     open.add(n);
                 }

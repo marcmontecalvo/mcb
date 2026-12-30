@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.Livestock;
 import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.Pen;
+import com.vulpine.mcb.core.reach.WideWay;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
@@ -37,12 +38,15 @@ final class BringAnimal extends PenWork {
     private static final int DEEPEST = 8, FAR_END = 100;
     /** How long it may take to catch up, and how often it may fall behind. */
     private static final int WAIT = 160, STOPS = 40, BACK = 4;
+    /** How far ahead of a wide one the body goes at a time, so that it comes the same way, and how often. */
+    private static final int LEG = 5, LEGS = 60;
 
     private final Livestock stock;
     private final String tool;
     private final Map<String, Integer> take = new LinkedHashMap<>();
     private Entity animal;
-    private int stops, back, caught, entries;
+    private int stops, back, caught, entries, legs;
+    private Cell leg;
     private boolean gateOpened;
 
     /** @param tool {@link Animal#LEAD}, or the food it follows; the crew has it, and what is used on the animal when {@code treat} */
@@ -112,6 +116,15 @@ final class BringAnimal extends PenWork {
         }
         Set<Cell> front = gateOpened || pen.holds(body.pose().cell()) ? Set.of() : front(e);
         if (!front.isEmpty()) {
+            if (fresh()) leg = e.width() <= 1 ? null : leg(e, front);
+            if (leg != null) {
+                Action walk = once(() -> body.goTo(Goal.standOn(Set.of(leg)), yard.rules().apply(tick)));
+                if (walk == null) return false;
+                if (walk.status() == Action.Status.FAILED) return leave(walk.reason());
+                if (++legs > LEGS) return leave("does_not_follow");
+                then(this::waitForIt);
+                return true;
+            }
             Action walk = once(() -> body.goTo(Goal.standOn(front), yard.rules().apply(tick)));
             if (walk == null) return false;
             if (walk.status() == Action.Status.FAILED) return leave(walk.reason());
@@ -125,6 +138,12 @@ final class BringAnimal extends PenWork {
         if (walk.status() == Action.Status.FAILED) return leave(walk.reason());
         then(this::comesIn);
         return true;
+    }
+
+    /** One that does not fit through every gap a body takes is led round, a few blocks at a time; null for the last bit, or without a way. */
+    private Cell leg(Entity e, Set<Cell> front) {
+        List<Cell> way = WideWay.path(yard.reach().get(), e.cell(), front);
+        return way.size() <= LEG ? null : way.get(LEG - 1);
     }
 
     /** Far enough past the gate that the animal has room, and near enough to work the gate from there. */

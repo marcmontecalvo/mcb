@@ -211,8 +211,8 @@ def grazing(build: dict) -> list[dict]:
         for _ in range(min(count, 2) if kind in LED else 0):
             n = len(out)
             offset = [-6 - 3 * (n % 4), 0, 6 + 3 * (n // 4)]
-            if kind == "wolf":  # out of sight of the sheep, or there are none left
-                offset = [-6, 0, -20]
+            if kind == "wolf":  # at the other side of the farm, or it hunts the sheep
+                offset = [17, 0, -12]
             out.append({"entity": f"minecraft:{kind}", "offset": offset, "awake": True})
     return out
 

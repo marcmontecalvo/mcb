@@ -33,7 +33,7 @@ public final class SimAnimal extends SimCreature {
     private static final double FALL = .35, TOUCH = 1e-6;
     /** Width and height of the kinds with their own size. */
     private static final Map<String, double[]> SIZES = Map.of("minecraft:sheep", new double[] {.9, 1.3}, "minecraft:pig", new double[] {.9, .9},
-        "minecraft:chicken", new double[] {.4, .7}, "minecraft:rabbit", new double[] {.49, .6});
+        "minecraft:chicken", new double[] {.4, .7}, "minecraft:rabbit", new double[] {.49, .6}, "minecraft:horse", new double[] {1.4, 1.6});
     private static final double[] SIZE = {.9, 1.4};
     private static final double EYES = .9;
 
@@ -185,6 +185,8 @@ public final class SimAnimal extends SimCreature {
     private double[] size() { return SIZES.getOrDefault(type, SIZE); }
 
     Aabb box() { return Aabb.at(x, y, z, size()[0], size()[1]); }
+
+    boolean wide() { return size()[0] > 1; }
 
     /** Where a line of sight to it ends. */
     Vec eye() { return new Vec(x, y + size()[1] * EYES, z); }
