@@ -8,6 +8,7 @@ import com.google.gson.Gson;
 import com.vulpine.mcb.core.build.rules.Template;
 import com.vulpine.mcb.core.redstone.Devices;
 import com.vulpine.mcb.core.Golden;
+import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.world.Cell;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
@@ -70,6 +71,45 @@ class PurposesTest {
         }
     }
 
+    /** Machines that somebody has to live in, or whose mobs a spawner makes; an iron farm does two things. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {"wool_farm | shears sheep and stores their wool", "honey_farm | takes honeycomb from 1 hive and stores it", "egg_farm | stores the eggs of its chickens",
+        "crop_field | lets a villager harvest wheat and stores it",
+        "iron_farm | lets villagers call iron golems; kills iron golems and stores what they drop", "spawner_farm | kills zombies and stores what they drop"})
+    void whatNeedsSomebodyInIt(String name, String what) {
+        for (int rotation = 0; rotation < 360; rotation += 90) {
+            for (boolean mirror : new boolean[] {false, true}) {
+                List<Purpose> told = read(machine(name, rotation, mirror));
+                assertEquals(what, String.join("; ", told.stream().map(Purpose::what).toList()), rotation + " " + mirror + told);
+                assertTrue(told.stream().allMatch(p -> p.trial() != null && p.slow() == (p.kind() == Purpose.Kind.FARM)), told.toString());
+            }
+        }
+    }
+
+    /** The same drawings with the animals left out, as most are. */
+    @ParameterizedTest
+    @CsvSource({"wool_farm, shears sheep and stores their wool", "honey_farm, takes honeycomb from 1 hive and stores it", "crop_field, lets a villager harvest wheat and stores it"})
+    void aDrawingWithoutItsAnimalsTellsItToo(String name, String what) {
+        Template t = machine(name, 0, false);
+        Map<Cell, CellData> data = new java.util.HashMap<>(t.data());
+        data.replaceAll((c, d) -> new CellData(d.slots(), d.item(), d.sign(), d.fixtures()));
+        List<Purpose> told = Purposes.of(t.cells(), data);
+        assertEquals(List.of(what), told.stream().map(Purpose::what).toList());
+        assertTrue(told.getFirst().trial() != null);
+    }
+
+    @Test
+    void aSpawnerByItself() {
+        Cell c = new Cell(0, 64, 0);
+        Map<Cell, String> plan = Map.of(c, "minecraft:spawner", c.offset(1, -1, 0), "minecraft:stone");
+        Purpose told = Purposes.of(plan, Map.of(c, new CellData(List.of(), null, null, List.of(), List.of(), "minecraft:skeleton"))).getFirst();
+        assertEquals("makes skeletons", told.what());
+        assertTrue(told.trial() != null);
+        Purpose blank = Purposes.of(plan, Map.of()).getFirst();
+        assertNull(blank.trial());
+        assertEquals("the drawing does not say which mob its spawner makes", blank.why());
+    }
+
     /** Without the chests that what comes out goes to there is nothing to look into. */
     @Test
     void withoutItsChestsAMachineIsToldAndNotTried() {
@@ -96,7 +136,9 @@ class PurposesTest {
         assertEquals("smelts what is put in, in 88 furnaces", at(all, Purpose.Kind.SMELTER, 93, 0, 85).what());
         assertEquals("sorts 118 items, each into its own chests", at(all, Purpose.Kind.SORTER, 130, 15, 126).what());
         assertEquals("grows sea pickle with bone meal and stores it", at(all, Purpose.Kind.FARM, 87, 14, 149).what());
-        assertEquals("it needs bees, and no drawing has any", at(all, Purpose.Kind.FARM, 149, 10, 75).why());
+        Purpose honey = at(all, Purpose.Kind.FARM, 149, 10, 75);
+        assertEquals("takes honey from 22 hives and stores it", honey.what());
+        assertTrue(honey.slow() && honey.trial() != null, honey.toString());
         assertEquals("takes what floats by into 25 chests", at(all, Purpose.Kind.MOVER, 166, 5, 115).what());
         assertTrue(at(all, Purpose.Kind.UNKNOWN, 77, 15, 149).what().contains("PUMPKIN CARVER"));
         assertEquals(8, count(all, Purpose.Kind.SORTER) + 1); // six halls and the one of the honey farm

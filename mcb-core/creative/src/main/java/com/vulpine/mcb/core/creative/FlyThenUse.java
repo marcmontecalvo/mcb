@@ -39,6 +39,8 @@ public final class FlyThenUse implements Task {
     private boolean over;
     /** It has to get at what is on top of the target, too. */
     private boolean near;
+    /** It only has to come so close; 0 when it has to get at the target. */
+    private int within;
     private Stage stage = Stage.SEARCHING;
     private FlyPath.Searching search;
     /** The search takes doors for open. */
@@ -79,6 +81,12 @@ public final class FlyThenUse implements Task {
         return this;
     }
 
+    /** It goes no nearer than it has to: anywhere within {@code blocks} of the target will do, seen or not. */
+    public FlyThenUse within(int blocks) {
+        within = blocks;
+        return this;
+    }
+
     @Override
     public Status tick(long tick) {
         if (status != Status.RUNNING) return status;
@@ -114,6 +122,12 @@ public final class FlyThenUse implements Task {
 
     /** Where a body can use the target from, other than in a doorway that has to be shut again. */
     private List<Cell> stands(ReachWorld world, Air air) {
+        if (within > 0) {
+            Goal.Near close = Goal.near(target, within, within);
+            List<Cell> out = new ArrayList<>();
+            for (Cell cell : Box.of(target, target).grow(within)) if (close.contains(cell) && air.fits(cell)) out.add(cell);
+            return out;
+        }
         if (over) {
             List<Cell> out = new ArrayList<>();
             for (Cell cell : Box.of(target.offset(-1, 1, -1), target.offset(1, 2, 1))) {

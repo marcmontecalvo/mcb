@@ -91,6 +91,19 @@ class FlyThenUseTest {
         assertTrue(Math.hypot(Math.hypot(eye.x() - rail.x() - .5, eye.z() - rail.z() - .5), eye.y() - rail.y()) <= 3.6, body.pose().toString());
     }
 
+    /** A spawner in a closed room works for whoever is near, on whichever side of the wall. */
+    @Test
+    void itOnlyComesNearWhatItNeedNotReach() {
+        world.fill(Box.of(new Cell(4, 11, -2), new Cell(8, 13, 2)), AIR);
+        Cell far = new Cell(24, 11, 0);
+        world.fill(Box.of(far.offset(-2, -2, -2), far.offset(2, 2, 2)), STONE);
+        world.set(far, "minecraft:spawner");
+        FlyThenUse task = new FlyThenUse(body, far, () -> new ReachWorld(world, ShapeTable.vanilla(), BlockTable.vanilla()), b -> b.useBlock(LEVER, null)).within(12);
+        for (int t = 0; t < 600 && task.act() == null && task.tick(t) == Task.Status.RUNNING; t++) sim.step();
+        assertTrue(Math.abs(body.pose().cell().x() - far.x()) <= 13, body.pose().toString());
+        assertTrue(task.act() != null, task.reason());
+    }
+
     @Test
     void itFliesInThroughAnOpenDoorway() {
         world.fill(Box.of(DOOR, DOOR.offset(0, 1, 0)), AIR);

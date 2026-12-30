@@ -40,6 +40,21 @@ public final class Purposes {
     /** Ticks for one item to be smelted, and for one hopper to pass one on. */
     private static final int SMELTING = 200, HOP = 8;
     private static final int GROWS = 72_000, MADE = 1_200;
+    /** Ticks in which a sheep eats and is shorn, hens have laid, bees have filled a hive and villagers have had a whole day. */
+    private static final int SHORN = 12_000, LAID = 13_200, DAY = 24_000;
+    /** Villagers call golems once they have slept and then met: a night, and the day after it. */
+    private static final int CALLED = 40_000;
+    /** Ticks a bee stays in its hive at most, and how many there are to a farm. */
+    private static final int IN_HIVE = 2_700, BEES = 3;
+    /** How far bees fly from their hive, villagers live from what kills their golem, and a spawner is from where its mobs die. */
+    private static final int FLY = 12, VILLAGE = 12, NEAR = 10;
+    /** So many villagers that know each other call a golem, and so many beds tell that some are meant to live there. */
+    private static final int VILLAGERS = 5, BEDS = 3;
+    /** Mobs that are let into a farm, and golems: each of those drops some iron. */
+    private static final int MOBS = 6, GOLEMS = 2;
+    /** The health of a zombie, for which {@link #BURNS} is. */
+    private static final int HEALTH = 20;
+    private static final String GOLEM = "minecraft:iron_golem", VILLAGER = "minecraft:villager", CHICKEN = "minecraft:chicken", SHEEP = "minecraft:sheep", SHEARS = "minecraft:shears";
     /** Ticks a stand brews, and the bottles it has room for. */
     private static final int BREWING = 400, BOTTLES = 3;
     /** Something that takes a whole slot, so that a box is soon full of it. */
@@ -65,6 +80,9 @@ public final class Purposes {
         "sunflower", "lilac", "rose_bush", "peony", "melon_stem", "pumpkin_stem");
     private static final Set<String> LAMPS = Set.of("redstone_lamp", "copper_bulb", "exposed_copper_bulb", "weathered_copper_bulb", "oxidized_copper_bulb");
     private static final Set<String> CARRIES = Set.of("hopper", "dropper", "redstone_wire", "repeater", "comparator", "redstone_torch", "redstone_wall_torch", "lever", "redstone_block", "trapped_chest", "redstone_lamp");
+    private static final String NO_MOB = "the drawing does not say which mob its spawner makes";
+    /** What stands on a field, and what one gets of it. */
+    private static final Map<String, String> CROPS = Map.of("wheat", "minecraft:wheat", "carrots", "minecraft:carrot", "potatoes", "minecraft:potato", "beetroots", "minecraft:beetroot");
     /** Beside nothing else these are doors, looks or a chest that fills another. */
     private static final Set<String> PLAINLY = Set.of("lever", "iron_door", "iron_trapdoor", "tripwire_hook", "tripwire", "lectern", "hopper", "trapped_chest", "target");
 
@@ -98,7 +116,35 @@ public final class Purposes {
         List<Reading> readings = machines.stream().map(parts -> all.new Reading(parts)).toList();
         readings.forEach(Reading::plain);
         readings.forEach(Reading::rest);
-        return readings.stream().flatMap(one -> one.found.stream()).toList();
+        List<Purpose> out = new ArrayList<>(readings.stream().flatMap(one -> one.found.stream()).toList());
+        plan.keySet().stream().filter(c -> all.drawing.name(c).equals("spawner") && !all.taken.contains(c)).sorted().forEach(c -> out.add(all.spawner(c)));
+        return List.copyOf(out);
+    }
+
+    /** A spawner by itself, as in a dungeon. */
+    private Purpose spawner(Cell c) {
+        String mob = drawing.spawns(c);
+        List<String> why = List.of("a spawner stands there");
+        Box box = Box.of(c, c).grow(SIGN);
+        if (mob == null) return new Purpose(Purpose.Kind.MOB_FARM, "makes mobs", why, box, false, null, NO_MOB);
+        Cell floor = floors(List.of(c.offset(1, 0, 0), c.offset(-1, 0, 0), c.offset(0, 0, 1), c.offset(0, 0, -1))).stream().findFirst().orElse(null);
+        return new Purpose(Purpose.Kind.MOB_FARM, "makes " + Proof.said(mob) + "s", why, box, false, scene -> new MobProof(scene, floor, mob, 1, box.grow(SIGN), List.of(), 0).from(c), "");
+    }
+
+    /** What somebody who stands in each of those cells, or falls from there, comes to stand on; those without a floor left out. */
+    private List<Cell> floors(Collection<Cell> cells) {
+        Set<Cell> out = new LinkedHashSet<>();
+        for (Cell c : cells) {
+            Cell at = c;
+            int down = 0;
+            while (down++ < NEAR && passes(at)) at = at.offset(0, -1, 0);
+            if (!passes(at) && !at.equals(c)) out.add(at);
+        }
+        return List.copyOf(out);
+    }
+
+    private boolean passes(Cell c) {
+        return Drawing.open(drawing.state(c)) || drawing.name(c).equals("water");
     }
 
     /** One machine: parts that hang together. */
@@ -438,6 +484,8 @@ public final class Purposes {
             Cell loads = flow.in(track).stream().filter(c -> !drawing.store(c)).findFirst().orElse(null);
             // rails that no cart is on and nothing loads are there for something else
             if (drawn == null && loads == null) return;
+            // one that stands on a single rail right under a block takes in what falls on that: it belongs to the farm over it
+            if (rails.size() == 1 && flow.in(track).isEmpty() && !Drawing.open(drawing.state(track.offset(0, 1, 0)))) return;
             String type = drawn != null ? drawing.cart(drawn) : loads == null ? "minecraft:hopper_minecart" : "minecraft:chest_minecart";
             // where a cart is put on when none is there: at the hopper that loads it
             Cell start = drawn != null ? drawn : rails.stream().filter(c -> loads != null && drawing.front(loads).equals(c)).findFirst().orElse(track);
@@ -478,14 +526,75 @@ public final class Purposes {
                 if (chests.isEmpty()) continue;
                 List<Cell> way = way(end);
                 Cell first = way.getLast();
-                Cell floor = "0".equals(drawing.property(first, "level")) ? first.offset(0, -1, 0) : null;
-                String mob = mob(chests);
-                int patience = BURNS + DRIFTS * way.size() + HOP * past.size();
-                add(Purpose.Kind.MOB_FARM, "kills mobs and stores what they drop", kills + " over a hopper", false,
-                    scene -> new MobProof(scene, floor, mob, Box.around(way).grow(1), chests, patience));
+                Cell start = "0".equals(drawing.property(first, "level")) ? first.offset(0, -1, 0) : null;
                 taken.addAll(past);
+                Box round = Box.around(way);
+                Cell spawner = among(round.grow(NEAR), "spawner"::equals).stream().findFirst().orElse(null);
+                List<Cell> villagers = drawing.living(VILLAGER).stream().filter(round.grow(VILLAGE)::contains).toList(), beds = beds(round.grow(VILLAGE));
+                boolean golems = spawner == null && (!villagers.isEmpty() || beds.size() >= BEDS);
+                String mob = spawner != null ? drawing.spawns(spawner) : golems ? GOLEM : mob(chests);
+                Cell floor = golems && start != null ? roomy(start) : start;
+                String because = kills + " over a hopper" + (spawner != null ? ", and a spawner near it" : golems ? ", and villagers live near it" : "");
+                String what = "kills " + (spawner != null && mob != null || golems ? Proof.said(mob) + "s" : "mobs") + " and stores what they drop";
+                if (spawner != null) taken.add(spawner);
+                if (mob == null) {
+                    untried(Purpose.Kind.MOB_FARM, what, because, NO_MOB);
+                    return;
+                }
+                double health = Math.max(HEALTH, GamePack.vanilla().mobs().containsKey(mob) ? GamePack.vanilla().mobs().get(mob).health() : HEALTH);
+                int patience = (int) (BURNS * health / HEALTH) + DRIFTS * way.size() + HOP * past.size();
+                if (spawner == null) {
+                    // first the villagers: what a golem from an egg leaves would count as theirs
+                    if (golems) village(villagers, beds, chests);
+                    add(Purpose.Kind.MOB_FARM, what, because, false, scene -> new MobProof(scene, floor, mob, golems ? GOLEMS : MOBS, round.grow(1), chests, patience));
+                    return;
+                }
+                Box all = Box.around(List.of(round.min(), round.max(), spawner)).grow(SIGN);
+                add(Purpose.Kind.MOB_FARM, what, because, false, scene -> new MobProof(scene, floor, mob, MOBS, all, chests, patience).from(spawner));
                 return;
             }
+        }
+
+        /** The floor nearest to that one where somebody wider than a block is in no wall. */
+        private Cell roomy(Cell floor) {
+            Cell best = floor;
+            int least = Integer.MAX_VALUE;
+            for (Cell c : Box.of(floor.offset(-2, 0, -2), floor.offset(2, 0, 2))) {
+                int far = Math.abs(c.x() - floor.x()) + Math.abs(c.z() - floor.z());
+                if (far >= least || passes(c)) continue;
+                boolean fits = true;
+                for (Cell beside : Box.of(c.offset(-1, 1, -1), c.offset(1, 2, 1))) fits &= passes(beside);
+                if (!fits) continue;
+                best = c;
+                least = far;
+            }
+            return best;
+        }
+
+        /** Whether the villagers there call golems by themselves: that takes them a night's sleep and some time. */
+        private void village(List<Cell> villagers, List<Cell> beds, List<Cell> chests) {
+            Set<Cell> homes = new LinkedHashSet<>(villagers);
+            homes.addAll(beds);
+            // on a bed nobody is let in: beside it
+            List<Cell> places = !villagers.isEmpty() ? villagers : beds.stream().flatMap(b -> Drawing.WAYS.stream().map(way -> Drawing.beside(b, way))).filter(c -> Drawing.open(drawing.state(c)) && !beds.contains(c.offset(0, -1, 0))).toList();
+            var herd = new HerdProof.Herd(VILLAGER, Math.max(VILLAGERS, villagers.size()), floors(places), Box.around(homes).grow(SIGN), 0);
+            var harvest = new HerdProof.Harvest("iron", "minecraft:iron_ingot"::equals, chests, CALLED, beds.isEmpty() ? "there is no bed for them, and only those that slept call golems" : "");
+            add(Purpose.Kind.FARM, "lets villagers call iron golems", (villagers.isEmpty() ? "" : villagers.size() + " villagers and ") + beds.size() + " beds near what kills golems", true, scene -> new HerdProof(scene, herd, harvest, List.of()));
+        }
+
+        private List<Cell> beds(Box box) {
+            return among(box, name -> name.endsWith("_bed")).stream().filter(c -> "head".equals(drawing.property(c, "part"))).toList();
+        }
+
+        /** The cells of the box with such a block, those nearest to its middle first. */
+        private List<Cell> among(Box box, Predicate<String> name) {
+            Cell low = box.min(), high = box.max();
+            Collection<Cell> all = box.volume() > plan.size() ? plan.keySet() : null;
+            List<Cell> out = new ArrayList<>();
+            if (all != null) all.stream().filter(box::contains).filter(c -> name.test(drawing.name(c))).forEach(out::add);
+            else for (Cell c : box) if (name.test(drawing.name(c))) out.add(c);
+            out.sort(Comparator.comparingInt((Cell c) -> Math.abs(2 * c.x() - low.x() - high.x()) + Math.abs(2 * c.y() - low.y() - high.y()) + Math.abs(2 * c.z() - low.z() - high.z())).thenComparing(Comparator.naturalOrder()));
+            return out;
         }
 
         /** What kills whoever comes to that cell, in words; empty for nothing. */
@@ -587,7 +696,9 @@ public final class Purposes {
                 add(Purpose.Kind.FARM, "grows " + list(crops) + " and cuts it" + (stores.isEmpty() ? "" : " and stores it"), grows.size() + " pistons cut " + list(crops), true,
                     scene -> new HarvestProof(scene.world(), scene.drops(), box.grow(2), levers(), grows, stores, Set.of(), GROWS, ""));
             } else if (!hives.isEmpty()) {
-                untried(Purpose.Kind.FARM, "takes honey from " + hives.size() + " hives", hives.size() + " dispensers face a hive", "it needs bees, and no drawing has any");
+                honey(hives);
+            } else if (wool()) {
+                return;
             } else if (!feeders.isEmpty()) {
                 Set<Cell> supply = flow.before(feeders), takers = new LinkedHashSet<>();
                 for (Cell c : box.grow(2)) if (drawing.name(c).equals("hopper") && !supply.contains(c)) takers.add(c);
@@ -604,7 +715,100 @@ public final class Purposes {
                 List<Cell> starts = switches.isEmpty() ? near() : switches;
                 taken.addAll(starts);
                 add(Purpose.Kind.FARM, what, because, false, scene -> new HarvestProof(scene.world(), scene.drops(), box.grow(2), starts, List.of(), stores, Set.of("minecraft:bone_meal"), MADE, lacks));
+            } else if (!eggs()) crops();
+        }
+
+        /** What comes out of it: the chests behind the hoppers in it that do not feed it. */
+        private List<Cell> yields(Collection<Cell> supply) {
+            Set<Cell> takers = new LinkedHashSet<>();
+            for (Cell c : box.grow(2)) if (drawing.name(c).equals("hopper") && !supply.contains(c)) takers.add(c);
+            Set<Cell> past = flow.after(takers);
+            taken.addAll(past);
+            return stores(past, supply);
+        }
+
+        private boolean anywhere(Collection<Cell> among, String item) {
+            return among.stream().flatMap(c -> drawing.halves(c).stream()).anyMatch(c -> holds(c, item));
+        }
+
+        private void honey(Set<Cell> hives) {
+            List<Cell> hands = named("dispenser"::equals).stream().filter(c -> hives.contains(drawing.front(c))).toList();
+            Set<Cell> supply = flow.before(hands);
+            boolean comb = anywhere(supply, SHEARS), bottled = anywhere(supply, "minecraft:glass_bottle");
+            String many = hives.size() + (hives.size() == 1 ? " hive" : " hives"), what = "takes " + (comb ? "honeycomb" : "honey") + " from " + many, because = hands.size() + (hands.size() == 1 ? " dispenser faces" : " dispensers face") + " a hive";
+            List<Cell> stores = yields(supply);
+            if (stores.isEmpty()) {
+                untried(Purpose.Kind.FARM, what, because, "nothing shows where the honey goes");
+                return;
             }
+            Box round = Box.around(hives).grow(FLY);
+            List<Cell> bees = drawing.living("minecraft:bee").stream().filter(round::contains).toList();
+            List<String> flowers = GamePack.vanilla().tag("#minecraft:bee_food");
+            String lacks = !comb && !bottled ? "the drawing shows no shears and no bottles for it" : among(round, name -> flowers.contains("minecraft:" + name)).isEmpty() ? "there is no flower for the bees" : "";
+            var herd = new HerdProof.Herd("minecraft:bee", Math.min(BEES, Math.max(1, bees.isEmpty() ? BEES : bees.size())), floors(bees.isEmpty() ? hives.stream().map(drawing::front).toList() : bees), round, IN_HIVE);
+            var harvest = new HerdProof.Harvest(comb ? "honeycomb" : "honey", comb ? "minecraft:honeycomb"::equals : "minecraft:honey_bottle"::equals, stores, DAY, lacks);
+            add(Purpose.Kind.FARM, what + " and stores it", because, true, scene -> new HerdProof(scene, herd, harvest, levers()));
+        }
+
+        /** A dispenser with shears before a place for a sheep. */
+        private boolean wool() {
+            List<Cell> hands = named("dispenser"::equals).stream().filter(c -> anywhere(flow.before(List.of(c)), SHEARS) && Drawing.open(drawing.state(drawing.front(c)))).toList();
+            if (hands.isEmpty()) return false;
+            List<Cell> pens = hands.stream().map(drawing::front).toList();
+            Box round = Box.around(pens).grow(2);
+            List<Cell> drawn = drawing.living(SHEEP).stream().filter(round::contains).toList();
+            boolean grass = pens.stream().anyMatch(c -> !among(Box.of(c.offset(-1, -1, -1), c.offset(1, 0, 1)), name -> name.equals("grass_block") || name.equals("short_grass")).isEmpty());
+            if (drawn.isEmpty() && !grass) return false;
+            List<Cell> stores = yields(flow.before(hands));
+            if (stores.isEmpty()) {
+                untried(Purpose.Kind.FARM, "shears sheep", "a dispenser has shears", "nothing shows where the wool goes");
+                return true;
+            }
+            var herd = new HerdProof.Herd(SHEEP, Math.max(1, drawn.size()), floors(drawn.isEmpty() ? pens : drawn), round, 0);
+            var harvest = new HerdProof.Harvest("wool", item -> item.endsWith("_wool"), stores, SHORN, grass ? "" : "there is no grass for them to eat");
+            add(Purpose.Kind.FARM, "shears sheep and stores their wool", hands.size() + (hands.size() == 1 ? " dispenser has shears" : " dispensers have shears"), true, scene -> new HerdProof(scene, herd, harvest, levers()));
+            return true;
+        }
+
+        /** The drawn chickens whose eggs come into one of these hoppers. */
+        private List<Cell> hens(Collection<Cell> hoppers) {
+            return drawing.living(CHICKEN).stream().filter(c -> flow.takers(List.of(c)).stream().anyMatch(hoppers::contains)).toList();
+        }
+
+        private boolean eggs() {
+            List<Cell> hoppers = named("hopper"::equals), hens = hens(hoppers);
+            if (hens.isEmpty()) return false;
+            Set<Cell> past = flow.after(flow.takers(hens));
+            List<Cell> stores = stores(past, List.of());
+            if (stores.isEmpty()) return false;
+            taken.addAll(past);
+            var herd = new HerdProof.Herd(CHICKEN, hens.size(), floors(hens), Box.around(hens).grow(1), 0);
+            var harvest = new HerdProof.Harvest("egg", item -> item.endsWith("egg") && !item.endsWith("spawn_egg"), stores, LAID, "");
+            add(Purpose.Kind.FARM, "stores the eggs of its chickens", hens.size() + (hens.size() == 1 ? " chicken lives" : " chickens live") + " over a hopper", true, scene -> new HerdProof(scene, herd, harvest, List.of()));
+            return true;
+        }
+
+        /** Hoppers under a field that a villager works on. */
+        private void crops() {
+            List<Cell> under = named("hopper"::equals).stream().filter(c -> drawing.name(c.offset(0, 1, 0)).equals("farmland")).toList();
+            if (under.isEmpty()) return;
+            Box round = Box.around(under).grow(SIGNS + 2);
+            List<Cell> farmers = drawing.living(VILLAGER).stream().filter(round::contains).toList(), jobs = among(round, "composter"::equals);
+            if (farmers.isEmpty() && jobs.isEmpty()) return;
+            Set<Cell> past = flow.after(under);
+            List<Cell> stores = stores(past, List.of());
+            Set<String> crops = new TreeSet<>();
+            among(round, CROPS::containsKey).forEach(c -> crops.add(CROPS.get(drawing.name(c))));
+            String what = "lets a villager harvest " + (crops.isEmpty() ? "a field" : list(crops)), because = under.size() + " hoppers under a field";
+            if (stores.isEmpty()) {
+                untried(Purpose.Kind.FARM, what, because, "nothing shows where the harvest goes");
+                return;
+            }
+            taken.addAll(past);
+            String lacks = crops.isEmpty() ? "nothing is sown on it" : jobs.isEmpty() ? "there is no composter, and without one a villager is no farmer" : "";
+            var herd = new HerdProof.Herd(VILLAGER, Math.max(1, farmers.size()), floors(farmers.isEmpty() ? under.stream().map(c -> c.offset(0, 2, 0)).toList() : farmers), round, 0);
+            var harvest = new HerdProof.Harvest("harvest", CROPS.values()::contains, stores, DAY, lacks);
+            add(Purpose.Kind.FARM, what + " and stores it", because, true, scene -> new HerdProof(scene, herd, harvest, List.of()));
         }
 
         /** Bone meal makes more of what grows there already. A drawing of a farm that was just harvested may have nothing of it. */

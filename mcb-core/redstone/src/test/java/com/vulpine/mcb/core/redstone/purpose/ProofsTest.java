@@ -477,7 +477,7 @@ class ProofsTest {
     private Proof mobs(Cell floor) {
         mobs.clear();
         chests.put(LOW, new HashMap<>(Map.of("minecraft:rotten_flesh", 2)));
-        return run(new MobProof(scene(), floor, "minecraft:zombie", Box.around(List.of(LOW, TOP)), List.of(LOW), 100));
+        return run(new MobProof(scene(), floor, "minecraft:zombie", 6, Box.around(List.of(LOW, TOP)), List.of(LOW), 100));
     }
 
     private void comes(int each) {

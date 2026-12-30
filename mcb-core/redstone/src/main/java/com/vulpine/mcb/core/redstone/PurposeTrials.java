@@ -7,6 +7,7 @@ import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.creative.FlyThenUse;
+import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.GamePack;
@@ -39,6 +40,8 @@ final class PurposeTrials {
     private static final int TRIES = 2;
     /** Slots of a hopper cart. */
     private static final int HOPPER = 5;
+    /** So close to a spawner a body stands: that makes mobs while a player is within 16 blocks, and a body in the air drifts a little. */
+    private static final int BESIDE = 12;
 
     /** One body at one machine. */
     private final class Trial {
@@ -107,7 +110,7 @@ final class PurposeTrials {
         }
 
         private List<SlotItem> held(Proof.Turn turn, Action done) {
-            if (turn.act() == Proof.Act.USE || turn.act() == Proof.Act.THROW || turn.act() == Proof.Act.HATCH) return List.of();
+            if (turn.act() == Proof.Act.USE || turn.act() == Proof.Act.THROW || turn.act() == Proof.Act.HATCH || turn.act() == Proof.Act.STAND) return List.of();
             if (rail(turn)) return done.fixture().map(Fixture::slots).orElse(List.of());
             if (done.inside().isPresent()) return done.inside().get();
             List<SlotItem> out = new ArrayList<>();
@@ -129,11 +132,13 @@ final class PurposeTrials {
             boolean thrown = turn.act() == Proof.Act.THROW, flies = body.creative() && blocks != null;
             Function<Body, Action> act = b -> hand = deed(b, turn);
             if (flies) {
+                if (turn.act() == Proof.Act.STAND) return new FlyThenUse(body, turn.cell(), blocks, act).within(BESIDE);
                 // an egg is used on top of the block, so the body looks into the cell over it
                 if (turn.act() == Proof.Act.HATCH) return new FlyThenUse(body, turn.cell().offset(0, 1, 0), blocks, act).over();
                 FlyThenUse way = new FlyThenUse(body, turn.cell(), blocks, act);
                 return thrown ? way.over() : rail(turn) ? way.near() : way;
             }
+            if (turn.act() == Proof.Act.STAND) return new WalkThenAct(body, Goal.near(turn.cell(), BESIDE), rules, act);
             if (rail(turn)) return new WalkThenAct(body, new Goal.Reach(turn.cell().offset(0, 1, 0), Goal.Purpose.HANG, "up", Set.of()), rules, act);
             // what is thrown into water over a hopper is thrown from where one gets at that hopper
             Cell at = thrown ? turn.cell().offset(0, -1, 0) : turn.cell();
@@ -148,9 +153,22 @@ final class PurposeTrials {
                 case LOOK -> look(b, c);
                 case TAKE -> b.container(c, Body.ContainerOp.WITHDRAW, turn.items());
                 case THROW -> b.drop(turn.items(), c);
-                case HATCH -> b.useBlock(c, turn.items().keySet().iterator().next());
+                case HATCH -> hatch(b, c.offset(0, 1, 0), turn.items().keySet().iterator().next());
+                case STAND -> there();
                 case PUT -> !b.creative() ? b.container(c, Body.ContainerOp.DEPOSIT, turn.items()) : inside == null ? b.fill(c, List.of()) : b.fill(c, free(c, turn.items()));
             };
+        }
+
+        /** With the body's own op for it: a click with an egg on a hopper or a chest would open that. */
+        private Action hatch(Body b, Cell spot, String egg) {
+            return b.hatch(new Animal(egg.substring(0, egg.length() - "_spawn_egg".length()), spot, null), spot);
+        }
+
+        /** It only had to come. */
+        private Action there() {
+            ActionHandle done = new ActionHandle();
+            done.done("");
+            return done;
         }
 
         private boolean rail(Proof.Turn turn) {
