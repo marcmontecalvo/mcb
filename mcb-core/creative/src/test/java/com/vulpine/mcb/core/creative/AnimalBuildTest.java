@@ -159,6 +159,31 @@ class AnimalBuildTest {
         assertEquals(3, sim.animals().size());
     }
 
+    /** The wool farm of the test yard: the sheep eats its one block of grass, which comes back from beside it (December 30). */
+    @Test
+    void theGrassASheepHasEatenIsLeftAlone() {
+        String grass = "minecraft:grass_block[snowy=false]", dirt = "minecraft:dirt";
+        Cell eaten = new Cell(4, 0, 4);
+        for (Cell cell : Box.of(new Cell(0, 0, 0), new Cell(8, 0, 8))) {
+            targets.put(cell, grass);
+            world.set(cell, dirt); // bare ground is not grazed: that is put right
+        }
+        animal("minecraft:sheep", new Cell(4, 1, 4), null);
+        for (int x = 1; x < 8; x++) animal(COW, new Cell(x, 1, 2), null);
+        start(1);
+        int[] bites = {0};
+        sim.runUntil(s -> {
+            if (sim.animals().stream().anyMatch(e -> e.type().equals("minecraft:sheep")) && grass.equals(world.state(eaten))) {
+                world.set(eaten, dirt);
+                bites[0]++;
+            }
+            return job.status().terminal();
+        }, 4000);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(1, bites[0], "eaten once, and nobody put new grass there");
+        assertEquals(grass, world.state(new Cell(6, 0, 6)));
+    }
+
     @Test
     void theSnowAGolemWalksOverIsLeftAlone() {
         String grass = "minecraft:grass_block[snowy=false]";

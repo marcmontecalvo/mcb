@@ -164,9 +164,9 @@ final class Fittings {
         return all != null && all.spawns() != null && !spawning.contains(cell);
     }
 
-    /** Air with a golem's snow in it is right. */
+    /** Air with a golem's snow in it is right, and so is the dirt that a sheep leaves of grass. */
     boolean trail(Cell cell, String want, String have) {
-        return BlockState.isAir(want) && livestock.trail(cell, have);
+        return BlockState.isAir(want) && livestock.trail(cell, have) || Turf.eaten(want, have) && livestock.grazed(cell);
     }
 
     /** What is next where the block is right. */

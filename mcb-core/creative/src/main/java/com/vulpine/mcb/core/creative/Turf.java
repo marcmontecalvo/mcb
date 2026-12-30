@@ -31,6 +31,10 @@ final class Turf {
         return SPREADS.contains(wanted) && there.equals(DIRT) && above != null && dark(above, shapes);
     }
 
+    static boolean eaten(String want, String have) {
+        return BlockState.name(want).equals(GRASS) && have != null && BlockState.name(have).equals(DIRT);
+    }
+
     private static boolean dark(String above, BlockShapes shapes) {
         BlockState block = BlockState.parse(above);
         String name = block.name();
