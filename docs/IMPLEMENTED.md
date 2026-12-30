@@ -2413,3 +2413,13 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   skeletons 12 of 12 (`20261230T122616Z`).
 - **Open: two awake vindicators against a sword or an axe in iron.** Two axe blows (7.7 each) bring the bot to its health floor and it backs off
   alive: the sword won 0 of 2 with this change and 0 of 2 without, the axe 5 of 10 and 12 of 16 (nothing in the change reaches an axe blow).
+
+## A world eater in the Nether, and bots that fetch the ancient debris (December 30)
+
+- **What.** `scripts/nether-site.py` finds a place, `scripts/dig-perimeter.py --nether` digs there down to bedrock with lava round the outline, `scripts/mine-debris.py` sends bots for what was laid bare. How, and the numbers:
+  [REDSTONE.md](REDSTONE.md#in-the-nether-for-ancient-debris).
+- **Result.** Three holes laid 32 of 37 debris bare; five hung in the way of the machines. Two bots brought in 21 of 21 from one hole and 3 of 3 from another (`20261230T134130678998Z`, `20261230T133915196272Z`). The first try, 4 of 8 (`20261230T132553606911Z`),
+  led to `seen_only` and to the draining.
+- **Gathering.** Ancient debris is a source of its own, and `seen_only` keeps a gather job to blocks with an open side.
+- **Limits.** Commands put the eater up and dig the line, and the bots start on the floor. One world, up to 48 by 50 blocks.
+- **Tests.** `test_nether_dig.py`, `OreDepthTest`, `GatherRequestTest`, `GatherFactsTest`.
