@@ -36,7 +36,9 @@ final class Frame {
         this.pose = env.ports.body().pose();
         this.body = env.ports.body().condition();
         // Powder snow is a floor under leather boots: the walk, the check of each step and the plan all see it so.
-        this.facts = com.vulpine.mcb.body.PowderSnowFloor.of(env.sight.facts(rules), body.frost().leatherBoots(), body.frost().inPowderSnow());
+        // So is magma for a body that already stands on it, until it is off.
+        this.facts = com.vulpine.mcb.body.HotFloor.of(com.vulpine.mcb.body.PowderSnowFloor.of(env.sight.facts(rules), body.frost().leatherBoots(), body.frost().inPowderSnow()),
+            pose.x(), pose.y(), pose.z());
         env.facts = facts;
         this.geometry = new RouteGeometry(facts);
         this.entities = env.ports.entities().near(pose.x(), pose.y(), pose.z(), SENSE_RADIUS);
