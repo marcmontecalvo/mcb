@@ -58,6 +58,26 @@ class WideSiteTest {
         assertTrue(crew.waysOut.from(new Cell(0, 65, 0), Map.of()).stream().noneMatch(way.get(20)::equals));
     }
 
+    /**
+     * From the top of a tower the only way out is at the foot of its stairs. A search that only knew the way to the side of the site looked
+     * at every floor on the way down. With the eighteenth floor in it came to its limit, no bot had a way out any more, and the server
+     * stood still for a minute over it and shut down (live tower, December 30).
+     */
+    @Test
+    void theWayOutOfATowerIsFoundFromItsTopFloor() {
+        SimWorld w = field(60);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        int floors = 14, top = 64 + 5 * floors;
+        for (int y = 69; y <= top; y += 5) for (int x = 0; x < 70; x++) for (int z = 0; z < 70; z++) if (x != 35 || z != 35) cells.put(new Cell(x, y, z), STONE);
+        cells.forEach(w::set);
+        for (int y = 65; y <= top; y++) w.set(new Cell(35, y, 35), ReachWork.SCAFFOLD);
+        Crew crew = job(w, cells).crew();
+        for (Cell from : List.of(new Cell(5, top + 1, 5), new Cell(60, top + 1, 40), new Cell(36, 70, 36))) {
+            List<Cell> way = crew.waysOut.from(from, Map.of());
+            assertNotNull(way, from.text());
+        }
+    }
+
     @Test
     void aRoofLargerThanOneSearchIsKnownToHaveNoWayDownUntilScaffoldingLeadsUpToIt() {
         SimWorld w = field(90);

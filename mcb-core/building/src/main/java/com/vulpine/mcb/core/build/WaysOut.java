@@ -1,5 +1,6 @@
 package com.vulpine.mcb.core.build;
 
+import com.vulpine.mcb.core.build.site.Site;
 import com.vulpine.mcb.core.reach.WalkFlood;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
@@ -25,8 +26,11 @@ import java.util.function.Predicate;
 final class WaysOut {
     /** Ways kept: about two for each body of a large crew. */
     private static final int KEPT = 24;
-    /** Cells one search looks at: the site is searched toward its nearest edge, so only a place with no way out takes this many (the upper floors of a mansion before its stairs are in), and that is remembered. */
+    /** Of the cells of a tall site one in so many is a place to stand, at most: a place without a way out is all looked at once, and remembered. */
+    private static final int ROOM_FOR_ONE = 16;
+    /** Cells one search looks at at least: the site is searched toward its nearest edge, so only a place with no way out takes this many (the upper floors of a mansion before its stairs are in), and that is remembered. */
     static final int LIMIT = 16 * WalkFlood.LIMIT;
+    private static final int MOST = 400_000;
     /** Ticks until a crew looks again for a column out of a place that had none. */
     private static final long COLUMN_AGAIN = 200;
 
@@ -55,6 +59,9 @@ final class WaysOut {
 
     private final Crew crew;
     private final Box room;
+    /** Where a body stands on the ground round the site. */
+    private final int ground;
+    private final int limit;
     private final Deque<Way> ways = new ArrayDeque<>();
     /** Every cell found to have no way out: a walk from any of them stays among them. */
     private final Set<Cell> shut = new HashSet<>();
@@ -69,6 +76,8 @@ final class WaysOut {
     WaysOut(Crew crew) {
         this.crew = crew;
         this.room = Egress.room(crew);
+        this.ground = Site.of(crew.board.template(), crew.options.margin()).groundY() + 1;
+        this.limit = (int) Math.max(LIMIT, Math.min(MOST, room.volume() / ROOM_FOR_ONE));
     }
 
     /** A block changed: the ways it was part of are looked for again when somebody asks. */
@@ -99,11 +108,11 @@ final class WaysOut {
         Set<Cell> from = beside(changed);
         changed.clear();
         Set<Cell> seen = new HashSet<>();
-        Cell out = crew.reach().beyond(from, Map.of(), shut, LIMIT, c -> {
+        Cell out = crew.reach().beyond(from, Map.of(), shut, limit, c -> {
             seen.add(c);
             return leads(c);
         });
-        if (out == null && seen.size() < LIMIT) {
+        if (out == null && seen.size() < limit) {
             shut.addAll(seen);
         } else { // some of them have a way now: which ones is looked for when somebody asks
             shut.clear();
@@ -136,7 +145,7 @@ final class WaysOut {
         Set<Cell> beside = placed.isEmpty() ? Set.of() : beside(placed.keySet());
         if (dead.contains(feet)) {
             // only over the new blocks: up a column of scaffolding, say
-            Cell out = beside.isEmpty() ? null : crew.reach().beyond(beside, placed, dead, LIMIT, this::leads);
+            Cell out = beside.isEmpty() ? null : crew.reach().beyond(beside, placed, dead, limit, this::leads);
             return out == null ? null : List.of(feet, out);
         }
         List<Way> hold = ways.stream().filter(w -> w.holdsWith(placed.keySet())).toList();
@@ -147,10 +156,10 @@ final class WaysOut {
             looked.add(c);
             return !room.contains(c) || hold.stream().anyMatch(w -> w.at().containsKey(c));
         };
-        List<Cell> found = crew.reach().wayOut(feet, placed, out, LIMIT, this::toEdge, beside.isEmpty() ? dead : Set.of());
+        List<Cell> found = crew.reach().wayOut(feet, placed, out, limit, this::toGo, beside.isEmpty() ? dead : Set.of());
         if (found == null) {
             // with a block that is not there yet it says nothing of the place as it is
-            if (placed.isEmpty() && looked.size() < LIMIT) {
+            if (placed.isEmpty() && looked.size() < limit) {
                 shut.addAll(looked);
                 shut.add(feet);
             }
@@ -181,7 +190,11 @@ final class WaysOut {
         return state != null && BlockState.name(state).equals("minecraft:iron_door");
     }
 
-    /** Steps to the nearest side of the site, at least. */
+    /** Steps to the nearest side of the site, and down to the ground: from a floor with stairs it goes down those before it looks at the floors on the way. */
+    private int toGo(Cell c) {
+        return toEdge(c) + Math.max(0, c.y() - ground);
+    }
+
     private int toEdge(Cell c) {
         int x = Math.min(c.x() - room.min().x(), room.max().x() - c.x()), z = Math.min(c.z() - room.min().z(), room.max().z() - c.z());
         return Math.max(0, Math.min(x, z) + 1);

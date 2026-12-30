@@ -279,7 +279,6 @@ final class Crew {
     Crew(String jobId, BuildBoard board, BuildContext ctx, BuildOptions options, Map<Phase, TaskSource> sources) {
         this.jobId = jobId;
         this.board = board;
-        this.waysOut = new WaysOut(this);
         this.siteWalks = new SiteWalks(this);
         this.lifts = new Lifts(this);
         this.haul = new Haul(this);
@@ -287,6 +286,7 @@ final class Crew {
         this.parts = new Parts(board.template());
         this.ctx = ctx;
         this.options = options;
+        this.waysOut = new WaysOut(this);
         this.sources = sources;
         this.rules = new PlaceRules(board);
         this.wholeRules = rules.sibling();
