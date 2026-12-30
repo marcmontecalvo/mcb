@@ -31,8 +31,12 @@ final class Haul {
     static final int MOST = 2;
     /** Blocks away on the level that a box is taken from: the body is at the boxes already. */
     private static final int BESIDE = 24;
-    /** Of what the next layers lack a box has to hold so many. */
-    private static final int WORTH = 256;
+    /** Blocks of one kind a body takes up in its bag at a time, beside all the others it needs. */
+    private static final int BAGFUL = 256;
+    /** To take a box along, set it down and bring it back costs a body as much as the way down and up so many blocks. */
+    private static final double HANDLING = 27;
+    /** With so much to eat up there nobody goes down for it. */
+    private static final int FED = 16;
     private static final long AGAIN = 200;
     /** Ticks the height of the work is kept for. */
     private static final long EVERY = 100;
@@ -111,13 +115,18 @@ final class Haul {
             else if (box(c.cell()) && c.known() && !spoken.contains(c.cell()) && Math.abs(c.cell().y() - feet.y()) <= 3 && Scout.flat(feet, c.cell()) <= BESIDE
                 && !crew.claims().heldByOther(ClaimKey.container(c.cell()), body.id(), tick)) below.add(c);
         }
-        carried(crew.members().values()).forEach((item, n) -> lack.computeIfPresent(item, (k, l) -> l > n ? l - n : null));
+        Map<String, Integer> carried = carried(crew.members().values());
+        carried.forEach((item, n) -> lack.computeIfPresent(item, (k, l) -> l > n ? l - n : null));
+        boolean hungry = food(carried) + crew.ledger().containers().stream().filter(c -> c.cell().y() >= low).mapToInt(c -> food(c.contents())).sum() < FED;
+        double far = height(tick) - feet.y();
         List<Cell> out = new ArrayList<>();
         while (out.size() < slots) {
-            CrewStock.Container best = below.stream().filter(c -> !out.contains(c.cell()) && worth(c, lack) >= WORTH)
-                .max(Comparator.<CrewStock.Container>comparingInt(c -> worth(c, lack)).thenComparing(CrewStock.Container::cell, Comparator.reverseOrder())).orElse(null);
+            boolean eat = hungry;
+            CrewStock.Container best = below.stream().filter(c -> !out.contains(c.cell()) && trips(c, lack, eat) * far >= HANDLING)
+                .max(Comparator.<CrewStock.Container>comparingDouble(c -> trips(c, lack, eat)).thenComparing(CrewStock.Container::cell, Comparator.reverseOrder())).orElse(null);
             if (best == null) break;
             out.add(best.cell());
+            hungry &= food(best.contents()) == 0;
             best.contents().forEach((item, n) -> lack.computeIfPresent(item, (k, l) -> l > n ? l - n : null));
         }
         return out;
@@ -131,10 +140,21 @@ final class Haul {
             .min(Comparator.comparingLong(body.pose().cell()::distanceSquared).thenComparing(c -> c)).stream().toList();
     }
 
-    private static int worth(CrewStock.Container c, Map<String, Integer> lack) {
-        int n = 0;
-        for (Map.Entry<String, Integer> e : c.contents().entrySet()) n += Math.min(e.getValue(), lack.getOrDefault(e.getKey(), 0));
+    /**
+     * The trips down to the box that nobody makes once it is up there: one for each kind that is lacking, however little of it,
+     * and one for something to eat; of what there is much of one for every bagful.
+     */
+    private double trips(CrewStock.Container c, Map<String, Integer> lack, boolean hungry) {
+        double n = hungry && food(c.contents()) > 0 ? 1 : 0;
+        for (Map.Entry<String, Integer> e : c.contents().entrySet()) {
+            int use = Math.min(e.getValue(), lack.getOrDefault(e.getKey(), 0));
+            if (use > 0) n += Math.max(1, use / (double) BAGFUL);
+        }
         return n;
+    }
+
+    private int food(Map<String, Integer> items) {
+        return items.entrySet().stream().filter(e -> crew.ledger().facts().isFood(e.getKey())).mapToInt(Map.Entry::getValue).sum();
     }
 
     private boolean box(Cell c) {

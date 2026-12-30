@@ -41,6 +41,26 @@ class HaulSimTest {
         return b;
     }
 
+    /** A handful of a rare block, or a bite to eat, costs the whole way down as a bag of bricks does (live tower, December 30: 10 of 11 trips). */
+    @Test
+    void whatThereIsLittleOfAndTheFoodGoUpToo() {
+        String gold = "minecraft:gold_block", lapis = "minecraft:lapis_block", diorite = "minecraft:diorite", beef = "minecraft:cooked_beef";
+        build();
+        Map<Cell, String> all = new LinkedHashMap<>(cells);
+        all.replaceAll((c, state) -> !state.equals(BRICKS) ? state : List.of(gold, lapis, diorite).get(c.x() % 3));
+        Cell rare = new Cell(LONG + 24, GROUND + 1, 13), other = rare.offset(0, 0, 3), food = rare.offset(0, 0, 6);
+        SimBuild b = new SimBuild(w, BuildRig.template(all), BuildOptions.defaults(), List.of(rare, other, food));
+        Map<Cell, Map<String, Integer>> in = Map.of(rare, Map.of(gold, 3, lapis, 3), other, Map.of("minecraft:dirt", 1728),
+            food, Map.of(diorite, 3, beef, 64));
+        in.forEach((c, items) -> {
+            w.putContainer(c, BOX, items);
+            b.rig.ledger.observe(c, items, 0, "a");
+        });
+        b.add("a", new Cell(LONG + 26, GROUND + 1, 4), Map.of("minecraft:iron_pickaxe", 1));
+        b.start().run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        assertEquals(java.util.Set.of(rare, food), java.util.Set.copyOf(b.job.crew().haul.choose(b.sim.body("a"), b.sim.tick())));
+    }
+
     private TreeSet<Integer> heights() {
         TreeSet<Integer> out = new TreeSet<>();
         for (int x = -30; x <= LONG + 45; x++) for (int z = -20; z <= DEEP + 20; z++) for (int y = GROUND; y <= FLOOR + 6; y++) {

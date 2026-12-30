@@ -145,7 +145,9 @@ build is short of may be in it, so nobody goes looking for it elsewhere. Boxes t
 knows them.
 
 On a wide site the boxes go up with the work (`Haul`). Once it is 12 blocks over them, a body that has loaded its bag at the boxes takes
-up to two along, those that hold most of what the next layers lack (`TakeBoxes`), and sets them down on the floor it builds on,
+up to two along (`TakeBoxes`) and sets them down on the floor it builds on. Which ones is a matter of the trips down they save: one for
+each kind the next layers lack, however little of it, one for every 256 of what there is much of, and one for food when there is none
+up there. That is weighed against the handling, so the higher the work the less a box has to hold. They are set down there,
 where the drawing has air and all four sides stay open. They are temporary blocks there. In the clean-up they are carried down again.
 
 ## Water and lava
