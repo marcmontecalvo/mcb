@@ -47,6 +47,7 @@ public final class PlaceList extends AbstractList<PlaceCell> implements RandomAc
     private final Map<Zone, Group> groups;
     private final int[] open;
     private final int structure;
+    private final int far, farStructure;
 
     /**
      * The arrays and the map are handed over: nobody else writes to them afterwards.
@@ -54,9 +55,12 @@ public final class PlaceList extends AbstractList<PlaceCell> implements RandomAc
      * @param rowAt the row of the cell at each rank
      * @param byRow the cell still to place in each row, null where nothing is
      * @param row the row of a cell, -1 when it has none
+     * @param far how many cells further up are still to place and not in the list, and how many of them are structure
      */
     PlaceList(PlaceCell[] cells, int[] rowAt, PlaceCell[] byRow, ToIntFunction<Cell> row, Map<Zone, Group> groups,
-        int[] open, int structure) {
+        int[] open, int structure, int far, int farStructure) {
+        this.far = far;
+        this.farStructure = farStructure;
         this.cells = cells;
         this.rowAt = rowAt;
         this.byRow = byRow;
@@ -85,7 +89,7 @@ public final class PlaceList extends AbstractList<PlaceCell> implements RandomAc
         }
         Map<Zone, Group> groups = new HashMap<>();
         byZone.forEach((zone, list) -> groups.put(zone, new Group(zone, list)));
-        return new PlaceList(cells, rowAt, cells, c -> rankOf.getOrDefault(c, -1), groups, Arrays.copyOf(open, n), structure);
+        return new PlaceList(cells, rowAt, cells, c -> rankOf.getOrDefault(c, -1), groups, Arrays.copyOf(open, n), structure, 0, 0);
     }
 
     @Override
@@ -135,6 +139,16 @@ public final class PlaceList extends AbstractList<PlaceCell> implements RandomAc
     /** The rank in this list of the n-th cell that can be placed now, counted from 0. */
     public int openRank(int n) {
         return open[n];
+    }
+
+    /** How many more cells are still to place, too far above the others to be in the list yet. */
+    public int far() {
+        return far;
+    }
+
+    /** How many of {@link #far} are structure. */
+    public int farStructure() {
+        return farStructure;
     }
 
     /** How many of the cells are structure. */

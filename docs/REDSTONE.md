@@ -409,6 +409,17 @@ lock has power, and the lock of one that is on last. At the end they take out wh
   | 97 4 94 | `powered_rail` across the track, `east_west` | `north_south` |
   | 97 4 121 | `detector_rail`, flat, `north_south` | `ascending_north` |
 
+- **Both sorters corrected** (December 30), in the same two files and held by the same `CORRECTED`:
+
+  | Cell | Original | Now |
+  |---|---|---|
+  | 159 14 90 | `honeycomb_block`, which cuts the honey sorter's dust on its step down | `yellow_stained_glass` |
+  | 159 13 90 | the dust under it, unconnected | runs up the step (`north=up`) |
+  | 159 15 90 | a hopper held still by that powered honeycomb block, alone in its row | `enabled=true` |
+  | 134 15 69 | nothing: the fletching tables' lane lacks its repeater | `repeater`, `facing=east` |
+  | 134 14 69 | nothing | `grass_block` under the repeater, as in the other lanes |
+
+  Bots built both machines cut out of the drawing and judged them: both sorters work.
 - **Bots lay these tracks as they are drawn** ([below](#rails)). One rail of the base cannot be: 98 4 94 is drawn as a slope up to the other track, right beside the powered rail that was corrected. It lies flat, and the carts do not need it.
 - **A spawner's mob** comes with the drawing (`spawns` in a build's `data`), and the creative builder gives it to the spawner with an egg when all else is done, so that nothing comes while it builds.
 - **What an iron farm needs**, as the test yard showed: beds with two and a half blocks of air over them, or nobody sleeps, and only villagers that slept call golems; a full floor under them, since they do not walk about on glass;

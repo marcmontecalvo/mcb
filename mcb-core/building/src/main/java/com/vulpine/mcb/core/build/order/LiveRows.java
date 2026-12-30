@@ -17,6 +17,10 @@ import java.util.Set;
  *
  * <p>A chunk that loads changes no block the board hears of. A row with an unloaded neighbour is therefore read again
  * at every refresh until all of them are known; one whose neighbour unloads keeps what was last seen there.
+ *
+ * <p>A large build goes up from the bottom, and what lies far above the work in hand is only counted: every plan looks
+ * at the rows up to {@link #limit}, whole layers, with {@link #ahead} blocks of structure to place among them. On a tower
+ * of 337,000 blocks each plan went through all of them, several times a tick, and a tick took 140 ms.
  */
 final class LiveRows {
     private static final int[][] SIDES = {{1, 0, 0}, {-1, 0, 0}, {0, 1, 0}, {0, -1, 0}, {0, 0, 1}, {0, 0, -1}};
@@ -33,13 +37,25 @@ final class LiveRows {
     /** The rows still to place, in the plan's order: the first {@link #count} are valid. */
     final int[] order;
     int count;
+    /** The first row that is only counted. It moves up as the layers below fill, never down. */
+    int limit;
+    /** What the counted rows still to place cost, by the table's cost; how many they are, how many are structure or no door. */
+    final int[] farCost;
+    int far, farStructure, farOthers;
+    private final boolean[] isFar;
+    private int ahead;
+    /** The blocks of structure still to place below the limit. */
+    private int near;
 
     private final BitSet unsure = new BitSet();
     private Set<Cell> leftOut = Set.of();
     private long seen = -1;
     private boolean reorder;
 
-    LiveRows(BuildBoard board, PlaceTable table) {
+    LiveRows(BuildBoard board, PlaceTable table, int ahead) {
+        this.ahead = ahead;
+        isFar = new boolean[table.size];
+        farCost = new int[table.costs.size()];
         this.board = board;
         this.table = table;
         present = new boolean[table.size];
@@ -68,7 +84,31 @@ final class LiveRows {
             for (int r = unsure.nextSetBit(0); r >= 0; r = unsure.nextSetBit(r + 1)) read(r);
         }
         seen = board.version();
+        while (near < ahead && limit < table.size) oneLayerMore();
         if (reorder) order();
+    }
+
+    /** Nobody finds anything to do below the limit: more of the build is looked at. False when all of it is already. */
+    boolean lookFurther() {
+        if (limit >= table.size) return false;
+        ahead += near + ahead;
+        return true;
+    }
+
+    private void oneLayerMore() {
+        int from = limit;
+        do limit++; while (limit < table.size && table.y[limit] == table.y[from]);
+        for (int r = from; r < limit; r++) read(r);
+    }
+
+    private void count(int r, boolean on) {
+        if (isFar[r] == on) return;
+        isFar[r] = on;
+        int by = on ? 1 : -1;
+        far += by;
+        farCost[table.cost[r]] += by;
+        if (table.is(r, PlaceTable.STRUCTURE)) farStructure += by;
+        if (!table.is(r, PlaceTable.DOOR)) farOthers += by;
     }
 
     private void readRound(Cell c) {
@@ -89,8 +129,13 @@ final class LiveRows {
 
     private void read(int r) {
         boolean was = present[r];
-        present[r] = board.verdictAt(table.index[r]) == Verdict.PLACE && !leftOut.contains(table.cell[r]);
-        if (was != present[r]) reorder = true;
+        boolean todo = board.verdictAt(table.index[r]) == Verdict.PLACE && !leftOut.contains(table.cell[r]);
+        count(r, todo && r >= limit);
+        present[r] = todo && r < limit;
+        if (was != present[r]) {
+            reorder = true;
+            if (table.is(r, PlaceTable.STRUCTURE)) near += was ? -1 : 1;
+        }
         if (!present[r]) {
             unsure.clear(r);
             return;
@@ -118,7 +163,7 @@ final class LiveRows {
     /** Layer by layer: what stands on something solid first, each half in row order. */
     private void order() {
         count = 0;
-        for (int layer = 0; layer + 1 < table.layers.length; layer++) {
+        for (int layer = 0; layer + 1 < table.layers.length && table.layers[layer] < limit; layer++) {
             int from = table.layers[layer], to = table.layers[layer + 1];
             for (int r = from; r < to; r++) if (present[r] && ground[r]) order[count++] = r;
             for (int r = from; r < to; r++) if (present[r] && !ground[r]) order[count++] = r;

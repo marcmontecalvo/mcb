@@ -99,7 +99,14 @@ A site can be far wider than one walk search looks at (2,500 cells; the mansion 
   and in again gets to all that is on the map and to nothing else, so it does not look for its own walk to a far cell.
 - **All zones are looked at.** A body goes through the parts of the site a few each decision, from where it stands, until
   it finds something to do or has been through them all, before it goes back to the chests.
+- **A walk is weighed by what it gains.** For the structure of a wide site each walk is worth the blocks it leads to against the ticks
+  it takes (`Trips`): another floor counts the way to the stairs, and finishing a zone's layer counts extra. (Going to
+  the boxes before the bag is empty was tried with it and gained nothing.)
+- **A zone is searched in parts** of 24 blocks, the nearest first, up to the first part that has a stand (`Trips.parts`).
 - **One reading of the world per decision** (`WorkReach.inOneWorld`).
+- **Plans look only so far up.** Of a build with more than 20,000 blocks of structure left, a plan holds the lowest layers that have as many
+  (`LiveRows.limit`); what lies above is counted in the bill and in what is left, and comes in as the layers below fill, or when nobody
+  finds anything to do.
 
 - **Openings and dig-ins.** What the build itself has shut in is reached by taking a few of its blocks out and putting
   them back: one opening per part of the site at a time (`Openings`), or a body digs its own way in (`DigIns`), for a
