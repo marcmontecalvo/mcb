@@ -35,6 +35,7 @@ Limits that apply to every walk:
 - At most 64 breaks and 64 placements, and a support stack of at most 3 blocks.
 - Gaps of 3 blocks when sprinting, 1 otherwise. Sprinting needs more than 6 food.
 - Cells that belong to another job are never edited.
+- The top of a fence or a wall is footing, a block and a half up: out of reach from the ground, half a step from a block beside it.
 - Other bodies and stands claimed by them are costs, not walls. A claimed stand costs 200 ticks.
 - A cloud that hurts (dragon's breath) costs 40 ticks a step. One the plan did not know of on the next eight steps makes
   the walk plan again. A body already in fire may walk out of it; no walk leads into fire.

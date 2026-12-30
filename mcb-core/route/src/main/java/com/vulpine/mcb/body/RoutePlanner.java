@@ -2590,10 +2590,11 @@ public final class RoutePlanner {
         var found = new ArrayList<Double>();
         if (safe(cell)) {
             // Any block's real shape, modded ones too (a lily pad, carpet, bed, chest): a box topped within
-            // the cell under the centre is a floor. Fences and walls (topped at 1.5) cannot be stepped onto.
+            // the cell under the centre is a floor. So is a fence or a wall, topped at 1.5: too high to get onto
+            // from the ground beside it, half a step from a block (WallTopTest).
             // Run 20261117T221236234752Z ended trapped on a lily pad: no stance, every plan refused at once.
             for (var box : scaffolding(cell) && boxes(cell).isEmpty() ? List.of(List.of(0, 0, 0, 1, 1, 1)) : boxes(cell))
-                if (at(box, 4) <= 1 + EPS && at(box, 0) < .8 - EPS && at(box, 3) > .2 + EPS && at(box, 2) < .8 - EPS && at(box, 5) > .2 + EPS) {
+                if (at(box, 4) <= 1.5 + EPS && at(box, 0) < .8 - EPS && at(box, 3) > .2 + EPS && at(box, 2) < .8 - EPS && at(box, 5) > .2 + EPS) {
                     double h = y + at(box, 4);
                     if (clearColumn(x, z, h, h + 1.8)) found.add(h);
                 }
