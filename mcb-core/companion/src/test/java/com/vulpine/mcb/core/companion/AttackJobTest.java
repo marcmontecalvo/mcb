@@ -368,6 +368,22 @@ class AttackJobTest {
         assertTrue(orders().isEmpty());
     }
 
+    /** Told to attack a mob it sees across a field, a bot goes there. */
+    @Test
+    void aMobAcrossTheFieldIsWalkedToAndFought() {
+        rig.seen.add(foe("z1", ZOMBIE, 30.5));
+        rig.start("attack", target("mob", ZOMBIE)).ticks(3);
+        assertEquals("RUNNING", rig.status(), () -> rig.state().toString());
+        assertEquals("zombie, 30 blocks away", rig.state().get("detail"));
+        assertTrue(bot.calls().stream().anyMatch(c -> c.op().equals("goTo")), () -> bot.calls().toString());
+    }
+
+    @Test
+    void aMobFurtherOffThanOneSeesIsLost() {
+        rig.seen.add(foe("z2", ZOMBIE, 90.5));
+        assertEquals("lost", run(target("mob", ZOMBIE)).get("outcome"));
+    }
+
     // --- how a fight ends -------------------------------------------------------------
 
     @Test
