@@ -23,7 +23,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
-from mclab import build_stats, event_log
+from mclab import build_stats, event_log, run_records
 from mclab import dashboard_runs as runs
 from mclab.paths import ROOT, read_json, replace_file, write_json
 from mclab.recorder import exclusive_run
@@ -368,6 +368,7 @@ def delete_session(session_id):
             if cited(run.name):
                 kept.append(relative)
                 continue
+            run_records.keep(run)
             shutil.rmtree(run)
             deleted.append(relative)
     shutil.rmtree(path.parent)

@@ -204,7 +204,7 @@ def test_runs_table_numbers_attempts_per_key_oldest_first(tmp_path):
         with_events=False,
     )
 
-    values = run_history.digests(tmp_path / run_history.FAMILY)
+    values = run_history.digests(run_history.synced(tmp_path))
     lines = run_history.listing(values, "house-large@-24", last=10, unknown=False)
 
     assert lines[0] == f"{KEY}  (2 runs)"
@@ -241,7 +241,6 @@ def test_the_exit_hook_writes_a_digest_when_the_run_crashes(tmp_path, monkeypatc
 
     with pytest.raises(RuntimeError), live.digest_on_exit():
         folder = live.results_folder()
-        folder.mkdir(parents=True)
         (folder / "launch_status.json").write_text('{"status": "failed"}')
         raise RuntimeError("bridge went away")
 

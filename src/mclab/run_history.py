@@ -1,12 +1,21 @@
-"""``mclab runs``: attempts of the same build side by side, from their digests.
+"""``mclab runs``: the saved runs of every checkout on this computer.
 
-    mclab runs [KEY] [--last N] [--unknown] [--json]   table per build key
-    mclab runs show RUN                                  one run's digest
+    mclab runs list [WORDS] [--last N]         newest first; WORDS as in find
+    mclab runs find WORDS                      name, note, build, result, commit, ...
+    mclab runs save [RUN] [--name N] [--note T] [--deep]   keep a run, and name it
+    mclab runs compare RUN [RUN ...]           side by side, against the first
+    mclab runs show RUN                        one run's record, as JSON
+    mclab runs [KEY] [--last N] [--unknown]    table per build key
     mclab runs backfill [RUN ...] [--shallow] [--force]  write missing digest.json
 
+RUN is a run id or a part of it (``1229-165236``), the name it was given, or
+``last``. ``compare`` with one run takes the run of the same task before it. Runs of
+different tasks are only shown side by side with ``--anyway``. Every command takes
+``--json``. Runs are kept by themselves (``mclab.run_records``); ``save`` is for giving
+one a name, and ``--deep`` reads its event log for the standstills.
+
 KEY is any part of a build key (``build:house-large@-24,64,56#31415926``). A run
-without digest.json is summarized on the fly from its small files (no event-log
-pass: its standstill column shows "?"); ``backfill`` writes the full digest.
+without digest.json shows "?" for its standstills; ``backfill`` writes the digest.
 Attempt 1 is the oldest run of a key. Columns: outcome, wall duration, phases
 (longest first, under 5 s left out), stalls (the build's own stall watchdog:
 count/time), still (idle_gaps standstills: count/time), progress (cells correct
@@ -22,8 +31,9 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from mclab import run_digest
+from mclab import run_compare, run_digest, run_records
 from mclab.paths import ROOT
+from mclab.run_compare import clock
 
 FAMILY = "results/companion"
 PHASE_NAMES = {
@@ -42,15 +52,6 @@ PHASE_NAMES = {
 }
 MIN_PHASE_S = 5.0
 MAX_PHASES = 5
-
-
-def clock(seconds) -> str:
-    if seconds is None:
-        return "-"
-    seconds = int(round(seconds))
-    hours, rest = divmod(seconds, 3600)
-    minutes, secs = divmod(rest, 60)
-    return f"{hours}:{minutes:02}:{secs:02}" if hours else f"{minutes}:{secs:02}"
 
 
 def phases_cell(phases) -> str:
@@ -81,7 +82,7 @@ def progress_cell(progress) -> str:
     if placed is None or not total:
         text = "-"
     else:
-        text = f"{placed}/{total} {round(100 * placed / total)}%"
+        text = f"{placed}/{total} {100 * placed // total}%"  # 100 only when all are
     last = progress.get("stop") or progress.get("stage")
     return f"{text} {last}" if last else text
 
@@ -120,24 +121,18 @@ HEADER = [
 ]
 
 
-def table(rows: list[list[str]]) -> list[str]:
-    widths = [max(len(r[i]) for r in [HEADER, *rows]) for i in range(len(HEADER))]
+def table(rows: list[list[str]], header: list[str] = HEADER) -> list[str]:
+    widths = [max(len(r[i]) for r in [header, *rows]) for i in range(len(header))]
     return [
         "  "
         + "  ".join(cell.ljust(w) for cell, w in zip(r, widths, strict=True)).rstrip()
-        for r in [HEADER, *rows]
+        for r in [header, *rows]
     ]
 
 
-def digests(base: Path) -> list[dict]:
-    """Each run's digest.json, or a shallow one made now (not written)."""
-    out = []
-    for run in run_digest.runs(base):
-        value = run_digest.load(run)
-        if value is None or value.get("outcome") == "running":
-            value = run_digest.build(run, deep=False)
-        out.append(value)
-    return out
+def digests(records: list[dict]) -> list[dict]:
+    """The records' digests as the table wants them, under the record's key."""
+    return [{**r["digest"], "build_key": r["key"]} for r in records]
 
 
 def listing(values: list[dict], key: str | None, last: int, unknown: bool) -> list[str]:
@@ -192,6 +187,144 @@ def backfill(runs: list[Path], *, deep: bool, force: bool) -> int:
     return written
 
 
+# ---- list, find, save, compare, show -----------------------------------------
+
+
+LIST_HEADER = ["run", "what", "outcome", "dur", "progress", "where", "name"]
+
+
+def list_row(r: dict, shown: str) -> list[str]:
+    d = r["digest"]
+    progress = d["progress"]
+    done = progress_cell({k: progress.get(k) for k in ("placed", "total")})
+    name = r["name"] or ""
+    if r["note"]:
+        name = f"{name} ({r['note']})".strip()
+    return [
+        shown,
+        r["label"],
+        d["outcome"],
+        clock(d.get("duration_s")),
+        done,
+        r["checkout"],
+        name,
+    ]
+
+
+def synced(root: Path) -> list[dict]:
+    """Every record, after a look for new and changed runs."""
+    for line in run_records.sync(root)["unreadable"]:
+        print(f"could not read {line}", file=sys.stderr)
+    return run_records.load_all(root)
+
+
+def _list(args) -> int:
+    records = synced(args.root)
+    found = run_records.find(records, args.words)
+    shown = found[: args.last] if args.last else found
+    if args.json:
+        print(json.dumps(shown))
+        return 0
+    if not shown:
+        print("no run has all of these words" if args.words else "no runs yet")
+        return 0
+    names = run_records.shorts(records)
+    rows = [list_row(r, names[r["run"]]) for r in shown]
+    print("\n".join(table(rows, LIST_HEADER)))
+    if len(shown) < len(found):
+        print(f"  ... {len(found) - len(shown)} older ones (--last 0 lists all)")
+    return 0
+
+
+def _save(args) -> int:
+    records = synced(args.root)
+    if args.run is None:
+        if args.name is not None or args.note is not None or args.deep:
+            raise ValueError("Say which run: `mclab runs save last --name ...`")
+        print(f"{len(records)} runs are kept in {run_records.home(args.root)}")
+        return 0
+    record = run_records.resolve(records, args.run)
+    if args.deep:
+        folder = Path(record["folder"])
+        if not run_records.files_here(record):
+            raise ValueError("Its files are gone; only the record is left")
+        if run_digest.may_be_running(folder):
+            raise ValueError("It may still be running")
+        run_digest.write(folder)
+        record = run_records.save(folder)
+    record = run_records.mark(args.root, record["run"], name=args.name, note=args.note)
+    if args.json:
+        print(json.dumps(record))
+    else:
+        row = list_row(record, run_records.shorts(records)[record["run"]])
+        print("\n".join(table([row], LIST_HEADER)))
+    return 0
+
+
+def _compare(args) -> int:
+    records = synced(args.root)
+    chosen = [run_records.resolve(records, ref) for ref in args.runs]
+    if len(chosen) == 1:
+        earlier = run_records.before(records, chosen[0])
+        if earlier is None:
+            raise ValueError(
+                f"No earlier run of the same task ({chosen[0]['label']}); name two runs"
+            )
+        chosen.insert(0, earlier)
+    if len({r["run"] for r in chosen}) < len(chosen):
+        raise ValueError("The same run is named twice")
+    result = run_compare.compare(chosen)
+    if not result["same_task"] and not args.anyway:
+        raise ValueError(f"{result['why_not']} (--anyway shows them side by side)")
+    lines = [json.dumps(result)] if args.json else run_compare.text(result)
+    print("\n".join(lines))
+    return 0
+
+
+def _show(args) -> int:
+    run = Path(args.run)
+    record = (
+        run_records.build(run)
+        if run.is_dir()
+        else run_records.resolve(synced(args.root), args.run)
+    )
+    print(json.dumps(record, indent=1))
+    return 0
+
+
+def _command(name: str, root_parser) -> tuple:
+    parser = argparse.ArgumentParser(prog=f"mclab runs {name}", parents=[root_parser])
+    if name in ("list", "find"):
+        parser.add_argument(
+            "words", nargs="+" if name == "find" else "*", help="all must be there"
+        )
+        parser.add_argument("--last", type=int, default=20, help="how many (0: all)")
+        run = _list
+    elif name == "save":
+        parser.add_argument("run", nargs="?", help="id, part of it, name or last")
+        parser.add_argument("--name", help="a name for it (empty: none)")
+        parser.add_argument("--note", help="a line about it (empty: none)")
+        parser.add_argument(
+            "--deep", action="store_true", help="read its event log as well"
+        )
+        run = _save
+    elif name == "compare":
+        parser.add_argument("runs", nargs="+", help="id, part of it, name or last")
+        parser.add_argument(
+            "--anyway", action="store_true", help="also runs of different tasks"
+        )
+        run = _compare
+    else:
+        parser.add_argument("run", help="id, part of it, name, last or a folder")
+        run = _show
+    if name != "show":
+        parser.add_argument("--json", action="store_true")
+    return parser, run
+
+
+COMMANDS = ("list", "find", "save", "compare", "show")
+
+
 def main(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     root_parser = argparse.ArgumentParser(add_help=False)
@@ -214,18 +347,18 @@ def main(argv: list[str] | None = None) -> int:
         written = backfill(runs, deep=not args.shallow, force=args.force)
         print(f"{written} digests written")
         return 0
-    if argv[:1] == ["show"]:
-        parser = argparse.ArgumentParser(prog="mclab runs show", parents=[root_parser])
-        parser.add_argument("run")
-        args = parser.parse_args(argv[1:])
-        run = Path(args.run)
-        if not run.is_dir():
-            run = args.root / FAMILY / args.run
-        value = run_digest.load(run) or run_digest.build(run, deep=False)
-        print(run_digest.dumps(value), end="")
-        return 0
+    if argv[:1] and argv[0] in COMMANDS:
+        parser, run = _command(argv[0], root_parser)
+        try:
+            return run(parser.parse_args(argv[1:]))
+        except ValueError as error:
+            print(error, file=sys.stderr)
+            return 2
     parser = argparse.ArgumentParser(
-        prog="mclab runs", description=__doc__.split("\n\n")[0], parents=[root_parser]
+        prog="mclab runs",
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        parents=[root_parser],
     )
     parser.add_argument("key", nargs="?", help="part of a build key")
     parser.add_argument(
@@ -238,7 +371,7 @@ def main(argv: list[str] | None = None) -> int:
         "--json", action="store_true", help="the digests as one JSON list"
     )
     args = parser.parse_args(argv)
-    values = digests(args.root / FAMILY)
+    values = digests(synced(args.root))
     if args.json:
         chosen = [
             d
