@@ -102,6 +102,7 @@ class GatherFactsTest {
         }
         assertTrue(veins.contains("minecraft:emerald_ore"));
         assertTrue(veins.contains("minecraft:deepslate_emerald_ore"));
+        assertTrue(veins.contains("minecraft:ancient_debris"));
     }
 
     @Test

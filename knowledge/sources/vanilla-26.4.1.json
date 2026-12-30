@@ -232,6 +232,14 @@
    ],
    "biomes": "mountains"
   },
+  "minecraft:ancient_debris": {
+   "where": "underground",
+   "deposit": "vein",
+   "y": [
+    8,
+    119
+   ]
+  },
   "minecraft:vine": {
    "where": "tree",
    "requires_tool": "shears"
