@@ -111,6 +111,7 @@ final class Crew {
      */
     private final Map<String, Map<Cell, Long>> deadEnds = new HashMap<>();
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
+    final WaysOut waysOut;
     final Openings openings = new Openings(this);
     final BreakOuts breakOuts = new BreakOuts(this);
     final Supplies supplies = new Supplies(this);
@@ -256,6 +257,7 @@ final class Crew {
     Crew(String jobId, BuildBoard board, BuildContext ctx, BuildOptions options, Map<Phase, TaskSource> sources) {
         this.jobId = jobId;
         this.board = board;
+        this.waysOut = new WaysOut(this);
         this.parts = new Parts(board.template());
         this.ctx = ctx;
         this.options = options;

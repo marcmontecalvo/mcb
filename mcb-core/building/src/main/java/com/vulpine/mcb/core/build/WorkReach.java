@@ -10,6 +10,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /**
  * The build's port to standing spots and reach: can a body do a task from where it stands, and where
@@ -85,6 +86,14 @@ public interface WorkReach {
 
     /** As {@link #wayOut(Cell, Set, Predicate)}, with these blocks in the world: a door is walked through, a wall is not. */
     List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out);
+
+    /**
+     * As {@link #wayOut(Cell, Map, Predicate)}, across a large site: looks first where {@code left}, the steps a walk from
+     * a cell still takes at least, is least, and up to {@code limit} cells.
+     */
+    default List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out, int limit, ToIntFunction<Cell> left) {
+        return wayOut(from, placed, out);
+    }
 
     /**
      * As {@link #wayOut(Cell, Map, Predicate)}, for a body with this health that may take every fall it survives

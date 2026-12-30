@@ -36,8 +36,6 @@ final class Egress {
     private final Box room;
     /** Cells found to have no way out: all that a walk from one of them reaches. */
     private final Set<Cell> shut = new HashSet<>();
-    /** Cells on a way out that was found. */
-    private final Set<Cell> open = new HashSet<>();
     /** The cell outside the room last asked about, and whether no walk leads from it to the site. */
     private Cell askedOf;
     private boolean cutOff;
@@ -57,17 +55,13 @@ final class Egress {
 
     /** A body with its feet in {@code from} can walk out of the site. */
     boolean out(Cell from) {
-        if (!room.contains(from) || open.contains(from)) return true;
+        if (!room.contains(from)) return true;
         if (shut.contains(from)) return false;
         Set<Cell> seen = new HashSet<>();
         seen.add(from);
-        List<Cell> way = crew.reach().wayOut(from, Set.of(), c -> {
-            seen.add(c);
-            return !room.contains(c);
-        });
-        if (way == null) shut.addAll(seen);
-        else open.addAll(way);
-        return way != null;
+        if (crew.waysOut.from(from, Map.of(), seen) != null) return true;
+        shut.addAll(seen);
+        return false;
     }
 
     /** Every cell found so far that no walk leads out from. */

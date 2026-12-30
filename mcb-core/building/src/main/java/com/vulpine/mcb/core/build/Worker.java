@@ -1299,7 +1299,7 @@ final class Worker implements Route {
             abandoned = false;
         } else {
             target = task.cell();
-            Edits.Outcome out = Edits.settle(crew, stats, wayOut, body, id, task, a, ok, tick);
+            Edits.Outcome out = Edits.settle(crew, stats, body, id, task, a, ok, tick);
             if (out.landed()) {
                 last = task.cell();
                 if (task.kind() != BuildTask.Kind.BREAK) lastItem = task.item();

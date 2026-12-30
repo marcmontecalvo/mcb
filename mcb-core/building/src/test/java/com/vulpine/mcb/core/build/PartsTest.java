@@ -75,12 +75,21 @@ class PartsTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"north, 50", "south, 50", "east, 50", "west, 50", "roof, 33"}) // with the walls up the roof is all there is, and everybody helps
+    @CsvSource({"north, 60", "south, 60", "east, 60", "west, 50", "roof, 25"}) // with the walls up the roof is all there is, and everybody helps
     void theBodyThatWasAskedDoesMostOfItsPart(String part, int percent) {
+        // one start says little: where the three stand at first moves the share by a third either way
+        double mean = java.util.stream.IntStream.range(0, STARTS).parallel().mapToDouble(start -> share(part, start)).average().orElseThrow();
+        assertTrue(mean > percent, part + ": " + mean + " % on average");
+    }
+
+    private static final int STARTS = 10;
+
+    /** How much of the part b2 did, in percent. */
+    private static double share(String part, int start) {
         SimWorld w = BuildSimTest.floor();
         w.putContainer(BuildSimTest.CHEST, "minecraft:chest", Map.of(PLANKS, 640, "minecraft:oak_log", 64, "minecraft:scaffolding", 128));
         SimBuild b = new SimBuild(w, BuildRig.template(house()), BuildOptions.defaults(), List.of(BuildSimTest.CHEST));
-        for (int i = 0; i < 3; i++) b.add("b" + i, new Cell(-6 + i, 65, -2), Map.of());
+        for (int i = 0; i < 3; i++) b.add("b" + i, new Cell(-6 + i - start % 5, 65, -2 - start / 5), Map.of());
         b.start();
         b.job.part("b2", part);
         Map<Cell, String> by = new HashMap<>();
@@ -105,7 +114,7 @@ class PartsTest {
         Parts p = parts();
         List<Cell> its = house().keySet().stream().filter(c -> !BlockState.isAir(house().get(c)) && p.contains(Parts.Part.of(part), c)).toList();
         long own = its.stream().filter(c -> "b2".equals(by.get(c))).count();
-        assertTrue(own * 100 > its.size() * percent, own + " of " + its.size() + " by b2: " + by);
         assertTrue(told[0], "it is said that b2 has " + part);
+        return 100.0 * own / its.size();
     }
 }

@@ -21,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /**
  * The production {@link WorkReach}: the reach unit's rules (what the executor accepts) over the live
@@ -142,6 +143,11 @@ public final class ReachWork implements WorkReach {
     @Override
     public List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out) {
         return WayFinder.find(reachWorld(), from, placed, out, MAX_DROP);
+    }
+
+    @Override
+    public List<Cell> wayOut(Cell from, Map<Cell, String> placed, Predicate<Cell> out, int limit, ToIntFunction<Cell> left) {
+        return WayFinder.find(reachWorld(), from, placed, out, MAX_DROP, limit, left);
     }
 
     @Override

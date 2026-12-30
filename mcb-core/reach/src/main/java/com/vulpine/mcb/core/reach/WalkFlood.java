@@ -16,6 +16,7 @@ import java.util.PriorityQueue;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Predicate;
+import java.util.function.ToIntFunction;
 
 /**
  * Edit-free walks from a cell (Dijkstra in steps): level moves 1, a step up 2, drops up to
@@ -44,7 +45,9 @@ public final class WalkFlood {
     private final Map<Cell, Integer> cost = new HashMap<>();
     /** The cell each cell was reached from; the start has none. */
     private final Map<Cell, Cell> parents = new HashMap<>();
-    private final PriorityQueue<Node> heap = new PriorityQueue<>(Comparator.comparingInt(Node::cost).thenComparing(Node::cell));
+    private final PriorityQueue<Node> heap = new PriorityQueue<>(Comparator.comparingInt(Node::rank).thenComparing(Node::cell));
+    /** At least this many steps are left from a cell; 0 for a flood that goes nowhere in particular. */
+    private final ToIntFunction<Cell> left;
     private Map<Cell, Integer> costs;
     /** Cells walked on from: their cost is final. */
     private final Set<Cell> settled = new HashSet<>();
@@ -52,14 +55,15 @@ public final class WalkFlood {
     private boolean limited;
     private Cell found;
 
-    private WalkFlood(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until) {
+    private WalkFlood(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until, ToIntFunction<Cell> left) {
+        this.left = left;
         this.world = world;
         this.from = from;
         this.maxDrop = maxDrop;
         this.limit = limit;
         this.until = until;
         cost.put(from, 0);
-        heap.add(new Node(0, from));
+        heap.add(new Node(0, left.applyAsInt(from), from));
     }
 
     /**
@@ -97,7 +101,7 @@ public final class WalkFlood {
      * as its world does.
      */
     public static WalkFlood from(ReachWorld world, Cell from, int maxDrop, int limit) {
-        return new WalkFlood(world, from, maxDrop, limit, c -> false);
+        return new WalkFlood(world, from, maxDrop, limit, c -> false, c -> 0);
     }
 
     /**
@@ -105,7 +109,15 @@ public final class WalkFlood {
      * asked about in order of cost, then in cell order, each once, and nothing beyond the first accepted is walked.
      */
     public static WalkFlood until(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until) {
-        WalkFlood flood = new WalkFlood(world, from, maxDrop, limit, until);
+        return toward(world, from, maxDrop, limit, until, c -> 0);
+    }
+
+    /**
+     * As {@link #until}, for one who knows which way it lies: {@code left} is a number of steps that a walk from the cell
+     * takes at least. From the middle of a large site the limit is reached long before its edge without it.
+     */
+    public static WalkFlood toward(ReachWorld world, Cell from, int maxDrop, int limit, Predicate<Cell> until, ToIntFunction<Cell> left) {
+        WalkFlood flood = new WalkFlood(world, from, maxDrop, limit, until, left);
         flood.walk(null);
         return flood;
     }
@@ -274,7 +286,7 @@ public final class WalkFlood {
         }
         cost.put(node, sofar);
         parents.put(node, parent);
-        heap.add(new Node(sofar, node));
+        heap.add(new Node(sofar, sofar + left.applyAsInt(node), node));
     }
 
     /** A climb, then a descent, then a step from the side. */
@@ -313,5 +325,5 @@ public final class WalkFlood {
         return below != null && !BlockState.name(below).equals(name) && (!world.collision(under).isEmpty() || Stands.isScaffolding(below));
     }
 
-    private record Node(int cost, Cell cell) {}
+    private record Node(int cost, int rank, Cell cell) {}
 }

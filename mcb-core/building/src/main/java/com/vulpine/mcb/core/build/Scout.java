@@ -430,20 +430,23 @@ final class Scout {
             return !found.complete() || found.spots().stream().anyMatch(s -> !s.covers().isEmpty());
         }
 
-        /** Per standing teammate, what it can do from where it stands ({@link #inPlace}); found once per decision. */
-        Map<String, PeerWork> peerWork(Crew.Work work) {
-            if (peerWork != null) return peerWork;
-            peerWork = new HashMap<>();
+        /**
+         * What each standing teammate that is near one of the tasks can do from where it stands ({@link #inPlace}), found
+         * once per decision. One at the other end of a large site takes none of them.
+         */
+        Map<String, PeerWork> peerWork(Crew.Work work, List<BuildTask> tasks) {
+            Map<String, PeerWork> out = new HashMap<>();
             for (Body other : crew.members().values()) {
                 if (other.id().equals(self) || !crew.supplies.onSite(other.id()) || crew.walking(other.id()) != null) continue;
-                if (other.pose().cell().equals(feet)) continue;
-                PeerWork can = inPlace(work, this, other);
-                if (!can.own().isEmpty() || !can.trade().isEmpty()) peerWork.put(other.id(), can);
+                Cell stands = other.pose().cell();
+                if (stands.equals(feet) || tasks.stream().noneMatch(t -> LocalOrder.near(t, stands))) continue;
+                PeerWork can = peerWork.computeIfAbsent(other.id(), id -> inPlace(work, this, other));
+                if (!can.own().isEmpty() || !can.trade().isEmpty()) out.put(other.id(), can);
             }
-            return peerWork;
+            return out;
         }
 
-        private Map<String, PeerWork> peerWork;
+        private final Map<String, PeerWork> peerWork = new HashMap<>();
 
         /** The body can leave the stand again (or is already somewhere it cannot leave, and may as well work there). */
         boolean leaves(Cell stand) {
@@ -561,7 +564,7 @@ final class Scout {
             usable.sort(Comparator.comparing(BuildTask::reachOnly)
                 .thenComparingDouble(t -> t.cell().distanceSquared(at)).thenComparing(BuildTask::cell));
             List<BuildTask> covers = part(usable, look.part);
-            Set<Cell> peers = peersTake(work, look, s, covers);
+            Set<Cell> peers = peersTake(work, look, s, covers, usable);
             if (!peers.isEmpty()) {
                 usable.removeIf(t -> peers.contains(t.cell()));
                 covers = part(usable, look.part);
@@ -595,13 +598,13 @@ final class Scout {
      * the walker takes its part and the one standing keeps the rest. (Leaving a teammate every cell it could reach,
      * however much that was and whether or not it would trade for them, left a dense wall to one body.)
      */
-    static Set<Cell> peersTake(Crew.Work work, Search look, WorkReach.Spot s, List<BuildTask> covers) {
+    static Set<Cell> peersTake(Crew.Work work, Search look, WorkReach.Spot s, List<BuildTask> covers, List<BuildTask> usable) {
         Set<Cell> taken = new HashSet<>();
         if (covers.isEmpty() || look.crew.members().size() < 2) return taken;
         Set<Cell> mine = new HashSet<>();
         for (BuildTask t : covers) mine.add(t.cell());
         double arrival = s.walk() / WALK_BLOCKS_PER_TICK;
-        for (Map.Entry<String, PeerWork> e : look.peerWork(work).entrySet()) {
+        for (Map.Entry<String, PeerWork> e : look.peerWork(work, usable).entrySet()) {
             Body other = look.crew.members().get(e.getKey());
             PeerWork p = e.getValue();
             double busy = 0; // ticks its work besides the covers keeps it there
