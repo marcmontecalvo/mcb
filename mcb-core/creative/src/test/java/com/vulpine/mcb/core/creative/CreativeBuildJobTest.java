@@ -678,6 +678,41 @@ class CreativeBuildJobTest {
         bulbs(new Cell(3, 1, 4), new Cell(5, 1, 4), new Cell(4, 1, 3), new Cell(4, 1, 5), new Cell(4, 2, 4));
     }
 
+    /** A trough with a source at its west end. The water there runs one cell; on it goes only when something changes beside it. */
+    private void trough(boolean runsOn) {
+        Cell source = new Cell(3, 2, 4), one = new Cell(4, 2, 4), two = new Cell(5, 2, 4);
+        String water = "minecraft:water[level=%d]";
+        for (Cell cell : Box.of(new Cell(2, 1, 3), new Cell(6, 2, 5))) targets.put(cell, STONE);
+        targets.put(source, water.formatted(0));
+        targets.put(one, water.formatted(1));
+        targets.put(two, water.formatted(2));
+        body("Ada", HOME);
+        start();
+        int[] plugs = {0};
+        world.listen((cell, before, after) -> {
+            if (cell.equals(source) && after.equals(water.formatted(0))) world.set(one, water.formatted(1));
+            if (!cell.equals(two)) return;
+            if (Streams.PLUG.equals(after)) plugs[0]++;
+            if (Streams.PLUG.equals(before) && runsOn) world.set(two, water.formatted(2));
+        });
+        run(1_200);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(1, plugs[0]);
+        assertEquals(runsOn ? water.formatted(2) : AIR, world.state(two));
+        assertEquals(runsOn ? List.of() : List.of("5,2,4"), job.snapshot().get("dry_streams"));
+    }
+
+    /** Somebody dug under the stream of the carpet machine, and beyond that place it stayed dry (December 30). */
+    @Test
+    void aStreamThatStoppedIsMadeToRunAgain() {
+        trough(true);
+    }
+
+    @Test
+    void oneThatDoesNotIsHelpedOnce() {
+        trough(false);
+    }
+
     /** The carpet machine of the base: drawn with its pistons out, built with them in, it stood still until one had been out (December 25). */
     @Test
     void aPistonThatIsDrawnOutGetsHoldOfItsBlocks() {

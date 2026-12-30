@@ -46,6 +46,7 @@ As much as a player in creative, and no more (Marc, December 23):
 | `Tally` | what each tick of a body went into |
 | `Progress` | the counts a snapshot reports, kept up to date cell by cell |
 | `Basins` | when water and lava are poured |
+| `Streams` | water that no longer runs as far as it is drawn |
 | `Away` | the cells whose chunk is not loaded yet |
 | `Turf` | grass that turned to dirt under a floor, and dirt that grass grew over |
 | `Fittings` | what goes into, onto and beside the blocks: container contents, sign text, frames, paintings, stands and carts |
@@ -126,6 +127,9 @@ The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the surv
 - **Waterlogged blocks** are placed dry and then poured into. Live coral is the other way round: it dies in the dry. A block of it that
   died before its water came is put in anew.
 - **Flowing water** comes from its source. The cell counts as right while it has room.
+- **A stream that stopped is made to run again** (`Streams`). Water looks where to go only when something beside it changes, so once
+  a bot has dug under a stream and put the floor back, the rest of it stays dry. When all else is done, each place where water
+  could run on gets a block of glass that comes out again, once. What is dry after that is named in `dry_streams`.
 - **Cauldrons** are filled with one bucket.
 - Sugar cane waits for the water beside it, and seagrass grows tall once the water over it is in.
 

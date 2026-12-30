@@ -319,6 +319,7 @@ public final class CreativeBuildJob implements Job {
     private final Map<Cell, Integer> pushed = new HashMap<>();
     private final Latches latches;
     private final Pulses pulses;
+    private final Streams streams;
     private final Machines machines;
     private final Rails rails;
     private final Strokes strokes;
@@ -369,6 +370,7 @@ public final class CreativeBuildJob implements Job {
         this.basins = new Basins(this.targets, view, table);
         this.latches = new Latches(this.targets, view);
         this.pulses = new Pulses(this.targets, view);
+        this.streams = new Streams(this.targets, view);
         this.machines = new Machines(this.targets, latches);
         this.rails = new Rails(this.targets, view);
         this.strokes = new Strokes(this.targets);
@@ -455,6 +457,7 @@ public final class CreativeBuildJob implements Job {
         out.put("phase", status.terminal() ? "done" : "building");
         out.put("elapsed_ticks", ticks);
         out.put("bent_rails", rails.bent().stream().map(CreativeBuildJob::key).toList());
+        out.put("dry_streams", status.terminal() ? streams.stopped().stream().map(CreativeBuildJob::key).toList() : List.of());
         out.put("other_pictures", fittings.otherPictures());
         out.put("animals", fittings.animalsThere());
         out.put("animals_left", fittings.animalsLeft());
@@ -578,6 +581,9 @@ public final class CreativeBuildJob implements Job {
             spaces.changed(cell);
             lights.saw(cell, after);
             pulses.saw(cell, after).forEach(this::clearPulse);
+            if (streams.saw(cell, after)) {
+                clearPulse(cell);
+            }
             if (latches.part(cell)) {
                 version++; // the other one may have waited for it
                 for (Face face : Face.values()) {
@@ -935,7 +941,7 @@ public final class CreativeBuildJob implements Job {
         closing = false;
     }
 
-    /** The block of redstone comes out again. */
+    /** What stood there for a moment comes out again. */
     private void clearPulse(Cell spot) {
         dirty.add(spot);
         version++;
@@ -945,6 +951,9 @@ public final class CreativeBuildJob implements Job {
     private String wanted(Cell cell) {
         if (pulses.at(cell)) {
             return Pulses.POWER;
+        }
+        if (streams.at(cell)) {
+            return Streams.PLUG;
         }
         String want = rails.helper(cell);
         for (Worker w : workers.values()) {
@@ -2530,7 +2539,7 @@ public final class CreativeBuildJob implements Job {
                 return;
             }
         }
-        if (pulses()) {
+        if (pulses() || streams()) {
             return;
         }
         if (!failed.isEmpty() && rounds < MAX_ROUNDS && !failed.keySet().equals(lastFailed)) {
@@ -2576,6 +2585,19 @@ public final class CreativeBuildJob implements Job {
             }
             clearPulse(spot);
         }
+        checked = false;
+        closing = false;
+        return true;
+    }
+
+    /** Water that stopped short of where it is drawn gets a block in its way, which comes out again; true while that goes on. */
+    private boolean streams() {
+        List<Cell> spots = new ArrayList<>(streams.end());
+        spots.addAll(streams.begin());
+        if (spots.isEmpty()) {
+            return false;
+        }
+        spots.forEach(this::clearPulse);
         checked = false;
         closing = false;
         return true;
