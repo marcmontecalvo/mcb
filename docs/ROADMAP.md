@@ -121,8 +121,6 @@ edges after wading became a walk.
 | Enchantments not priced yet: Quick Charge and the other crossbow ones, Punch, Knockback, Infinity, Channeling, Thorns, Respiration, Aqua Affinity | |
 | Arena: a 2v2 with a person on each side, a look at the team skins in game | [#86](https://github.com/marcmontecalvo/mcb/issues/86) |
 
-Later: a kite for a lone spear against a group, and the bow after a spear charge.
-
 ## Companion and chat
 
 | Next | Issue |

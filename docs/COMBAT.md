@@ -85,6 +85,23 @@ hits less one, times the weapon's cycle.
 - A smash needs a clear column above, must beat a plain swing, must not splash a teammate, and must not
   risk a fall below the health floor if it misses.
 
+### A lone spear
+
+With a sword or axe beside it, a spear only opens the fight. Alone it is the weapon (`LancePass`, stepped by the fight):
+
+- **Against mobs that press in:** charge, run off from all of them, turn, and charge again. A charge hurts only when the spear
+  comes on fast enough (4.6 blocks a second between the two), and a slow touch uses up the half second in which no other
+  counts. So the bot turns only where its run-up makes the first touch a good one.
+- **Against archers:** no running off, arrows are faster. The bot stays on them. One that backs off is a little too quick for
+  a run, so the bot jumps right at the touch: the first tick of a sprint jump is the fastest there is.
+- **Too near for either:** it jabs.
+- With a creeper near, against a player, in water, or too hungry to sprint, the older charge (`LanceLogic`) does it.
+
+With a bow as well, the bow takes the archers and the spear takes what presses in. An archer that comes within four blocks
+is stabbed, from the spear's own reach.
+
+Two skeletons at once still beat a lone iron spear more often than not on hard. A bow or a sword wins that.
+
 ## Shields and armor
 
 `GearLogic` wears the best piece carried for each slot, judged against the kind of damage coming in,

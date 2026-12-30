@@ -9,14 +9,14 @@ Past the input stage a body moves by the same server code as a player (`LivingEn
 | Rule | Value | Before |
 |---|---|---|
 | Key press scale | x0.98 once. The server scales a body's keys by 0.98 again (`LivingEntity.applyInput`, which a client player never reaches with its own keys), so `InputStage.beforeServerScale` feeds the pack the stage result divided by 0.98 | Carpet sent 1.0; the first fix fed the result straight in and walked 0.98 too slow (found by the script replay) |
-| Using an item (eat, draw bow, block), not riding | keys x0.2 | no slowdown |
+| Using an item (eat, draw bow, block), not riding | keys x0.2, or the item's own `UseEffects` speed: a spear held out keeps the keys whole | no slowdown |
 | Sneaking or crawling | keys x `sneaking_speed` (0.3) | crawling not slowed |
 | Pose fit | after each tick: standing 1.8 / crouching 1.5 / crawling 0.6 box (eye 1.62 / 1.27 / 0.4); a pose whose box does not fit drops to crouching, then to crawling | n/a |
 | Swift Sneak (leggings) | `sneaking_speed` = clamp(0.3 + 0.15 per level, 0, 1); levels 1 to 3 give 0.45, 0.6, 0.75 | no effect |
 | Diagonal | the scaled keys keep their size (a partial press stays partial); the length is capped at the unit square's edge in that direction, sqrt(1 + (min/max)^2) | a sneaking diagonal was cut per axis |
 | Sneaking in water | vy -0.04 per tick extra (`goDownInWater`) | no extra sink |
-| Sprint start | sprint wanted, forward press >= 0.8 after all scaling, food > 6 (riders exempt), not using an item, not blind, not gliding, not sneaking or crawling (a sneak or glide only blocks the start above the water), not wading (read from LocalPlayer 26.3: `isSprintingPossible`, `canStartSprinting`, `shouldStopRunSprinting`) | held regardless |
-| Sprint stop | press < 0.8, food <= 6, head-on wall hit (not a minor collision), in water without the eyes under (both as the last tick saw them), using an item | kept sprinting |
+| Sprint start | sprint wanted, forward press >= 0.8 after all scaling, food > 6 (riders exempt), not using an item that slows (a spear does not, `UseEffects`), not blind, not gliding, not sneaking or crawling (a sneak or glide only blocks the start above the water), not wading (read from LocalPlayer 26.3: `isSprintingPossible`, `canStartSprinting`, `shouldStopRunSprinting`) | held regardless |
+| Sprint stop | press < 0.8, food <= 6, head-on wall hit (not a minor collision), in water without the eyes under (both as the last tick saw them), using an item that slows | kept sprinting |
 | Jump key | a held jump stays down in the air, in water or lava and on a ladder or vine, so a body that reaches a ladder mid-air climbs it on that tick (`InputStage.holdsJump`) | the bot let go in mid air |
 
 Because of the 0.8 rule a sneaking body (0.294) cannot sprint, and Swift Sneak III (0.735) still cannot.
