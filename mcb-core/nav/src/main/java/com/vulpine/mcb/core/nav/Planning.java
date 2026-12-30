@@ -88,7 +88,10 @@ final class Planning {
         w.boxedIn = false; // only the last plan counts: a body that got out of a pocket and then failed was not shut in
         switch (r.status()) {
             case "reached" -> reached(w, f, r);
-            case "segment" -> segment(w, f, r);
+            case "segment" -> {
+                if (strays(w, f, r)) deadEnd(w, f, r, planner);
+                else segment(w, f, r);
+            }
             default -> deadEnd(w, f, r, planner);
         }
     }
@@ -205,6 +208,22 @@ final class Planning {
             }
         }
         follow(w, f, r, stand);
+    }
+
+    /** Blocks further from the goal than it began that a route through unseen country may end, for one of a crew. */
+    private static final double STRAY = 32;
+
+    /**
+     * One of a crew on a wide site, whose goal it can see, is led out of the known world: there is no way in what it knows,
+     * and what the planner hopes for beyond is no way to a floor of the building. It hears that there is none, and its job
+     * puts up a tower.
+     */
+    private static boolean strays(Walk w, Frame f, RoutePlanner.Result r) {
+        if (!w.rules.onFootFirst() || r.route().isEmpty() || w.input == null) return false;
+        Cell goal = w.input.target().centre();
+        if (f.facts.cell(goal.x(), goal.y(), goal.z()) == null) return false;
+        Node from = r.route().get(0), to = r.route().get(r.route().size() - 1);
+        return Math.hypot(to.x() - goal.x(), to.z() - goal.z()) > Math.hypot(from.x() - goal.x(), from.z() - goal.z()) + STRAY;
     }
 
     private void segment(Walk w, Frame f, RoutePlanner.Result r) {
