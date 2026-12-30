@@ -99,6 +99,10 @@ A site can be far wider than one walk search looks at (2,500 cells; the mansion 
   and in again gets to all that is on the map and to nothing else, so it does not look for its own walk to a far cell.
 - **To another floor a body is led.** Its own search runs for the goal as the crow flies and looks at everything under it first.
   The crew's map has the short way (`WalkFlood.between`), and the body walks it in legs of 12 cells (`WayLegs`).
+- **A long way up is made short.** Before a walk of 100 cells or more to a higher floor a body looks for a place beside where it wants to
+  go, puts a column of scaffolding up there and climbs it (`Lifts`). The crew keeps it until the clean-up. Inside the building the
+  finished floors are in the way, so it works from the ground up and in open shafts only. A load leaves room for scaffolding.
+- **Nobody is shoved off.** A body waits while somebody stands on a narrow spot on its next steps (`RouteMotor.shovesSomebody`).
 - **All zones are looked at.** A body goes through the parts of the site a few each decision, from where it stands, until
   it finds something to do or has been through them all, before it goes back to the chests.
 - **A walk is weighed by what it gains.** For the structure of a wide site each walk is worth the blocks it leads to against the ticks
@@ -138,6 +142,10 @@ player would. Boxes the drawing itself asks for with their contents are left alo
 build is short of may be in it, so nobody goes looking for it elsewhere. Boxes that find no place are reported
 (`job_boxes_kept`). They stay where they were set down when the build is over, and a build that goes on after a restart
 knows them.
+
+On a wide site the boxes go up with the work (`Haul`). Once it is 12 blocks over them, a body that has loaded its bag at the boxes takes
+up to two along, those that hold most of what the next layers lack (`TakeBoxes`), and sets them down on the floor it builds on,
+where the drawing has air and all four sides stay open. They are temporary blocks there. In the clean-up they are carried down again.
 
 ## Water and lava
 

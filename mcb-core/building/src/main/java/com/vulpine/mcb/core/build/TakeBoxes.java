@@ -8,9 +8,13 @@ import com.vulpine.mcb.core.job.ClaimKey;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
+import com.vulpine.mcb.core.world.Drop;
 import java.util.ArrayDeque;
+import java.util.Comparator;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * Takes shulker boxes of the crew along with all that is in them: breaks each and picks it up where it falls. One that
@@ -18,8 +22,12 @@ import java.util.List;
  */
 final class TakeBoxes implements Task {
     private static final long CLAIM_TTL = 40;
-    /** Ticks a box that was broken is waited for: it falls, and an item is not picked up at once. */
-    private static final int COMES = 60;
+    /** Ticks a box that was broken is gone after: a bagful of bags lies there. An item is not picked up at once either. */
+    private static final int COMES = 600;
+    /** Ticks until one that is nowhere to be seen is somebody else's by now. */
+    private static final int GONE = 60;
+    /** Ticks it stands where the box fell before it looks where that lies now. */
+    private static final int AFTER = 15;
 
     private enum Step { GO, BREAK, PICK }
 
@@ -59,7 +67,7 @@ final class TakeBoxes implements Task {
                     crew.board.expect(box, BlockState.AIR, body.id(), tick);
                     yield body.breakBlock(box, Tools.breakTool(crew.reach(), crew.board.world().state(box), body.inventory()));
                 }
-                case PICK -> body.goTo(Goal.near(box, 0.8), crew.walkRules(tick).withPurpose(WalkPurpose.PICKUP));
+                case PICK -> body.goTo(Goal.near(lies(box).orElse(box), 0.8), crew.walkRules(tick).withPurpose(WalkPurpose.PICKUP));
             };
             if (step == Step.PICK && boxes() > had) {
                 if (action.status() == Action.Status.RUNNING) body.cancel();
@@ -71,7 +79,9 @@ final class TakeBoxes implements Task {
             Action done = action;
             if (done.status() == Action.Status.DONE || step == Step.BREAK && !stands(box)) {
                 if (step == Step.PICK) {
-                    if (++waited > COMES) next(box, "not_picked_up");
+                    // an item hops aside as it falls: it goes after it, and stays until it has it
+                    if (++waited % AFTER == 0) action = null;
+                    if (waited > (lies(box).isPresent() ? COMES : GONE)) next(box, "not_picked_up");
                     else break;
                 } else {
                     action = null;
@@ -80,14 +90,21 @@ final class TakeBoxes implements Task {
             } else {
                 action = null;
                 if (done.reason().equals("busy") || Action.hindered(done.reason())) break; // it says nothing of the box
+                if (step == Step.PICK && ++waited <= COMES) break; // it lies there: not left behind for one walk that failed
                 next(box, done.reason());
             }
         }
         return status;
     }
 
+    /** Where the box lies that stood in the cell. */
+    private Optional<Cell> lies(Cell box) {
+        return crew.ctx.drops().near(box, 6).stream().filter(d -> d.item().contains("shulker_box"))
+            .min(Comparator.comparingLong((Drop d) -> box.distanceSquared(d.cell())).thenComparing(Drop::uuid)).map(Drop::cell);
+    }
+
     private long boxes() {
-        return body.inventory().stacks().stream().filter(s -> s.item().endsWith("shulker_box")).count();
+        return body.inventory().counts().entrySet().stream().filter(e -> e.getKey().endsWith("shulker_box")).mapToInt(Map.Entry::getValue).sum();
     }
 
     private boolean stands(Cell box) {
