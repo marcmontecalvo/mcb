@@ -246,13 +246,20 @@ def lava(lab: Lab, _: int) -> dict:
     }
 
 
-def fight(lab: Lab, number: int, mob: str, items, *, up=0, apart=9, tag="", most=45):
-    """One mob in a pen with the bot, which is left to defend itself."""
+def fight(lab: Lab, number: int, mobs, items, *, up=0, apart=9, most=45, hit=False):
+    """The bot in a pen with these mobs, (type, data) each, left to defend itself.
+
+    ``hit``: it has struck each of them once, for those that only fight back."""
     x, y, z = pen(lab, number, 40, 14, 10 if not up else 3)
     name = BOTS[0][1]
     lab.ready(NETHER, (x + 6, y, z + 7), items)
-    summon = f"summon {mob} {x + 6 + apart} {y + up} {z + 7} {{Tags:[trial]{tag}}}"
-    lab.there(NETHER, summon)
+    for i, (mob, data) in enumerate(mobs):
+        side = (i + 1) // 2 * (-2 if i % 2 else 2)
+        at = f"{x + 6 + apart} {y + up} {z + 7 + side}"
+        lab.there(NETHER, f"summon {mob} {at} {{Tags:[trial]{data}}}")
+    if hit:
+        blow = f"damage @s 1 minecraft:player_attack by {name}"
+        lab.rcon(f"execute as @e[tag=trial] run {blow}")
     begun, low, end = time.monotonic(), 20.0, "time"
     while time.monotonic() - begun < most:
         low = min(low, lab.health(name))
@@ -264,40 +271,86 @@ def fight(lab: Lab, number: int, mob: str, items, *, up=0, apart=9, tag="", most
             break
         time.sleep(0.1)
     seconds = round(time.monotonic() - begun, 1)
+    left = len(re.findall(r"\bhas the following", lab.rcon(LEFT)))
     lab.rcon("kill @e[tag=trial]")
     return {
         "end": end,
+        "ok": end == "killed",
+        "left": left,
         "seconds": seconds,
         "lowest_health": round(low, 1),
         "worn": lab.rcon(f"data get entity {name} equipment.head").rpartition(":")[2],
     }
 
 
+LEFT = "execute as @e[tag=trial] run data get entity @s Health"
+SWORD = ["iron_sword", "shield"]
+STAYS = ",IsImmuneToZombification:1b"  # out of the Nether's own air it would turn
+
+
+def held(item: str) -> str:
+    return f',equipment:{{mainhand:{{id:"minecraft:{item}",count:1}}}}'
+
+
 def ghast(lab: Lab, _: int) -> dict:
     # it takes no aim at a player more than four blocks above or below it
-    out = fight(lab, 1, "ghast", ["iron_sword"], up=2, apart=20)
-    return out | {"ok": out["end"] == "killed"}
+    return fight(lab, 1, [("ghast", "")], ["iron_sword"], up=2, apart=20)
 
 
 def blaze(lab: Lab, _: int) -> dict:
-    out = fight(lab, 2, "blaze", ["iron_sword", "shield"])
-    return out | {"ok": out["end"] == "killed"}
+    return fight(lab, 2, [("blaze", "")], SWORD)
 
 
 def piglin(lab: Lab, _: int) -> dict:
-    held = ',equipment:{mainhand:{id:"minecraft:golden_sword",count:1}}'
-    tag = held + ",IsImmuneToZombification:1b"
-    out = fight(lab, 3, "piglin", ["iron_sword", "shield"], tag=tag)
-    return out | {"ok": out["end"] == "killed"}
+    return fight(lab, 3, [("piglin", held("golden_sword") + STAYS)], SWORD)
 
 
 def gold(lab: Lab, _: int) -> dict:
     """A gold helmet in the pack goes on, and the piglin lets the bot be."""
-    held = ',equipment:{mainhand:{id:"minecraft:golden_sword",count:1}}'
-    tag = held + ",IsImmuneToZombification:1b"
     items = ["iron_sword", "golden_helmet"]
-    out = fight(lab, 4, "piglin", items, tag=tag, most=15)
+    mob = ("piglin", held("golden_sword") + STAYS)
+    out = fight(lab, 4, [mob], items, most=15)
     return out | {"ok": out["end"] == "time" and out["lowest_health"] >= 19.5}
+
+
+def hoglin(lab: Lab, _: int) -> dict:
+    return fight(lab, 5, [("hoglin", STAYS)], SWORD)
+
+
+def zombified(lab: Lab, _: int) -> dict:
+    """Three zombified piglins the bot has struck."""
+    mob = ("zombified_piglin", held("golden_sword"))
+    return fight(lab, 6, [mob] * 3, SWORD, hit=True)
+
+
+def peace(lab: Lab, _: int) -> dict:
+    """Zombified piglins nobody has struck are let be."""
+    mob = ("zombified_piglin", held("golden_sword"))
+    out = fight(lab, 7, [mob] * 3, SWORD, most=15)
+    calm = out["end"] == "time" and out["left"] == 3
+    return out | {"ok": calm and out["lowest_health"] >= 19.5}
+
+
+def piglins(lab: Lab, _: int) -> dict:
+    """Two with swords and one with a crossbow."""
+    arms = ("golden_sword", "golden_sword", "crossbow")
+    return fight(lab, 8, [("piglin", held(a) + STAYS) for a in arms], SWORD)
+
+
+def blazes(lab: Lab, _: int) -> dict:
+    return fight(lab, 9, [("blaze", "")] * 2, SWORD)
+
+
+def fortress(lab: Lab, _: int) -> dict:
+    """Two wither skeletons and a blaze, as at a fortress."""
+    bones = ("wither_skeleton", held("stone_sword"))
+    return fight(lab, 10, [bones, ("blaze", ""), bones], SWORD)
+
+
+def hunt(lab: Lab, _: int) -> dict:
+    """A hoglin and a piglin, as in a crimson forest."""
+    mobs = [("hoglin", STAYS), ("piglin", held("golden_sword") + STAYS)]
+    return fight(lab, 11, mobs, SWORD)
 
 
 KIT = (
@@ -425,8 +478,15 @@ CASES = {
     "blaze": blaze,
     "piglin": piglin,
     "gold": gold,
+    "hoglin": hoglin,
+    "zombified": zombified,
+    "peace": peace,
+    "piglins": piglins,
+    "blazes": blazes,
+    "fortress": fortress,
+    "hunt": hunt,
 }
-ONCE = ("portal", "follow", "lava", "gold")
+ONCE = ("portal", "follow", "lava", "gold", "peace")
 
 
 def main() -> int:
