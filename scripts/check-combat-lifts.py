@@ -751,6 +751,95 @@ def glide_escape_rows(bridge):
     return rows
 
 
+SURGE_TRIALS = 10
+SURGE_MOB_X = 14
+
+
+def surge_scene(bridge, rain):
+    """A pond ten blocks across between the body and its foe; the body starts on the near shore, or afloat in the dry."""
+    kit(bridge, at=list(HOME), home=True, clear=[24, 16, 24], bare=True, rain=rain)
+    bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+    west, east = (2, 11) if rain else (-1, 11)
+    cells = [(x, z) for x in range(west - 1, east + 2) for z in range(-5, 6)]
+    wet = {(x, z) for x, z in cells if west <= x <= east and abs(z) <= 4}
+    lay(bridge, [(x, 0, z) for x, z in cells if (x, z) not in wet], STONE)
+    lay(bridge, [(x, 0, z) for x, z in sorted(wet)], WATER)
+
+
+def surge_rows(bridge):
+    """A foe across a pond, met with a sword and a Riptide trident: a skeleton in the rain ten times, a husk in the dry three.
+
+    The foes are awake (the kit otherwise summons statues). A trial passes when the foe is dead, the body lives and it closed in on the trident at least once.
+    """
+    rows = []
+    trials = [("skeleton", True)] * SURGE_TRIALS + [("husk", False)] * 3
+    for n, (mob, rain) in enumerate(trials):
+        name = f"surge {'rain' if rain else 'dry'} {mob} {n + 1}"
+        try:
+            if not bridge.http("/state").get("body"):
+                spawn_ready(bridge)
+            surge_scene(bridge, rain)
+            give(
+                bridge,
+                [
+                    {
+                        "item": TRIDENT,
+                        "count": 1,
+                        "enchantments": {"minecraft:riptide": 2},
+                    },
+                    {"item": "minecraft:iron_sword", "count": 1},
+                ],
+            )
+            bridge.wait(lambda s: s["state"] == "ready", timeout=40)
+            kit(
+                bridge,
+                summon=[
+                    {
+                        "entity": f"minecraft:{mob}",
+                        "offset": [SURGE_MOB_X, 0, 0],
+                        "awake": True,
+                    }
+                ],
+            )
+            got = call(
+                bridge,
+                "fight",
+                timeout=60,
+                radius=24,
+                max_ticks=800,
+                never_engage=[],
+                weapon="minecraft:iron_sword",
+                tactic={"style": "melee", "crit": True, "sweep": True},
+            )
+        except Exception as error:  # noqa: BLE001 - a failed row must not end the check
+            rows.append({"case": name, "pass": False, "detail": f"bot lost: {error}"})
+            continue
+        ok = (
+            got["type"] == "fight_done"
+            and got.get("kills", 0) >= 1
+            and got.get("health", 0) > 0
+            and got.get("surges", 0) >= 1
+        )
+        keys = (
+            "kills",
+            "surges",
+            "hits",
+            "damage",
+            "ticks",
+            "health",
+            "reason",
+            "hurt_by",
+        )
+        detail = {k: got[k] for k in keys if k in got}
+        print(
+            f"RESULT {name} {'PASS' if ok else 'FAIL'} {got['type']} {detail}",
+            flush=True,
+        )
+        rows.append({"case": name, "pass": ok, "detail": f"{got['type']}: {detail}"})
+    kit(bridge, clear=[24, 16, 24], rain=False)
+    return rows
+
+
 @script_run("check-combat-lifts")
 def main():
     only = (
@@ -769,6 +858,8 @@ def main():
                 rows += dive_rows(bridge)
             if only in ("riptide-strike", "dive-strike"):
                 rows += strike_rows(bridge, only.split("-")[0])
+            if only == "surge":
+                rows += surge_rows(bridge)
             if only == "lunge":
                 rows += lunge_rows(bridge)
             if only == "glide":

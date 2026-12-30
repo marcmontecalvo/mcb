@@ -25,13 +25,13 @@ final class LiveTide {
 
     void stop(String reason, ServerPlayer p) {
         motor.stop(reason);
-        if (p != null) new Hands(p).lower();
+        if (p != null) new Hands(p, null).lower();
     }
 
     /** One tick of it: the keys for the body's next move; what the hands do is done now. */
     BodyRuntime.Controls tick(ServerPlayer p, int tick) {
         var v = p.getDeltaMovement();
-        var hands = new Hands(p);
+        var hands = new Hands(p, null);
         var in = motor.tick(new TideMotor.Body(p.getX(), p.getY(), p.getZ(), v.x, v.y, v.z, p.getYRot(), p.getXRot(), p.onGround(),
                 p.isInWater()), new RouteGeometry(facts.get()), hands);
         if (!motor.active()) hands.lower();
@@ -39,11 +39,21 @@ final class LiveTide {
                 in.forward() > 0, false, false, false, false, p.getInventory().getSelectedSlot());
     }
 
-    private record Hands(ServerPlayer p) implements TideMotor.Hands {
+    /** The player's hands on its best Riptide trident; {@code foe} is whom it is thrown at, or null for a ride. */
+    record Hands(ServerPlayer p, LivingEntity foe) implements Surger.Hands {
+        @Override public void look(double yaw, double pitch) { BodyBuild.aim(p, (float) yaw, (float) pitch); }
+
+        /** The Riptide level of that trident, 0 for none. */
+        int level() {
+            int slot = best();
+            return slot < 0 ? 0 : RiptideTask.level(p, p.getInventory().getItem(slot));
+        }
+
         @Override
         public boolean draw() {
             int slot = best();
             if (slot < 0) return false;
+            if (p.isUsingItem()) p.stopUsingItem(); // a shield
             BodyBuild.selectSlot(p, slot);
             p.gameMode.useItem(p, p.level(), p.getMainHandItem(), InteractionHand.MAIN_HAND);
             return using();
@@ -65,7 +75,7 @@ final class LiveTide {
         public boolean clear(double yaw, double reach) {
             double rad = Math.toRadians(yaw), dx = -Math.sin(rad), dz = Math.cos(rad);
             var box = p.getBoundingBox().expandTowards(dx * reach, 0, dz * reach).inflate(BERTH);
-            return p.level().getEntitiesOfClass(LivingEntity.class, box, e -> e != p && e.isAlive() && !e.isSpectator()).stream().noneMatch(e -> {
+            return p.level().getEntitiesOfClass(LivingEntity.class, box, e -> e != p && e != foe && e.isAlive() && !e.isSpectator()).stream().noneMatch(e -> {
                 double x = e.getX() - p.getX(), z = e.getZ() - p.getZ();
                 return x * dx + z * dz > 0 && Math.abs(x * dz - z * dx) < BERTH;
             });

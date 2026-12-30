@@ -85,6 +85,11 @@ final class LabKit {
         return n;
     }
 
+    /** {@code rain}: whether it rains from now on, at full strength at once; absent leaves the weather as it is. */
+    static Boolean rain(JsonObject request) {
+        return request.has("rain") ? (Boolean) request.get("rain").getAsBoolean() : null;
+    }
+
     /** {@code bare: true}: the subject starts from a bare body (see {@link #strip}) before the rest of the kit is laid. */
     static boolean bare(JsonObject request) {
         return request.has("bare") && request.get("bare").getAsBoolean();
@@ -258,6 +263,11 @@ final class LabKit {
         var level = server.overworld();
         var pace = randomTicks(request);
         if (pace != null) server.getGameRules().set(net.minecraft.world.level.gamerules.GameRules.RANDOM_TICK_SPEED, pace, server);
+        var rain = rain(request);
+        if (rain != null) {
+            level.getWeatherData().setRaining(rain);
+            level.setRainLevel(rain ? 1 : 0);
+        }
         BlockPos here = player.blockPosition();
         int[] o = origin(request, here.getX(), here.getY(), here.getZ());
         BlockPos feet = new BlockPos(o[0], o[1], o[2]);
