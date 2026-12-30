@@ -513,9 +513,13 @@ public final class PurposeTests {
         own(game, "iron_farm", gone, "farm FAILS", "mob farm FAILS");
     }
 
+    /**
+     * The farmer's pockets are full, as a player fills them. What drops comes into a hopper's reach only once it lies on the field,
+     * after 10 to 12 ticks, and the farmer may take it after 10: with empty pockets it now and then took all ten plants.
+     */
     @GameTest(structure = "mcb-gametest:yard", maxTicks = LONG)
     public void cropField(GameTestHelper game) {
-        own(game, "crop_field", Map.of(), "farm WORKS");
+        tells(game, "crop_field", machine("crop_field"), false, yard -> yard.pockets("minecraft:villager", "minecraft:carrot"), "farm WORKS");
     }
 
     /** Nothing leads to the chest: the first row of hoppers is gone, through which the second goes. */
