@@ -63,6 +63,9 @@ public final class PurposeTests {
         if (pasted) yard.paste(drawn);
         else yard.build(drawn);
         then.accept(yard);
+        // rain on the way would keep the bees at home for a day
+        var server = game.getLevel().getServer();
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack().withSuppressedOutput(), "weather clear 200000t");
         Deque<Purpose> left = new ArrayDeque<>(Purposes.of(drawn.cells(), drawn.data()));
         List<Told> told = new ArrayList<>();
         Proof[] now = {null};
@@ -86,7 +89,7 @@ public final class PurposeTests {
                     return;
                 }
                 Purpose next = left.poll();
-                now[0] = next.trial() == null ? null : next.trial().begin(new Scene(yard, yard, yard.riders, () -> game.getLevel().getDefaultClockTime()));
+                now[0] = next.trial() == null ? null : next.trial().begin(new Scene(yard, yard, yard.riders, () -> game.getLevel().getDefaultClockTime(), () -> game.getLevel().isRaining()));
                 told.add(new Told(next, now[0]));
                 if (now[0] == null) return;
             }

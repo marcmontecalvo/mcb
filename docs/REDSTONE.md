@@ -361,6 +361,8 @@ lock has power, and the lock of one that is on last. At the end they take out wh
 - **A double chest** is opened by its other half where nobody gets at the one that is meant.
 - **One trial does not spoil the next.** Those at the same place come one after the other, and smelters and movers come last: what they make goes on through the pipes
   for a while. A shulker box that something else got into is never full, so its loader is `unsure`.
+- **Bees** stay in their hive at night and in the rain, so they are counted on a dry day. A machine that takes honey is `unsure` as long as no hive was full: nobody
+  asked it for anything. A farm of one's own stands under glass, with a door: bees that find no flower at once fly off for good.
 - **Bees next door** are not the farm's. Where other hives stand near, three bees are let in at one of the farm's own; where nobody can let any in, nobody can tell.
 - **Two switches for one lamp** do not make either of them broken: a switch that changes nothing is tried once more with the others off.
 - **A farm whose switch is drawn on** is tried with it off as well. The base's honey farm has such a switch, and stands still while it is on.

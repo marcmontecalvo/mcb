@@ -161,8 +161,7 @@ final class Yard implements WorldView, DropView {
         template.data().forEach((c, data) -> {
             fill(c, data.slots());
             ride(c, data.fixtures());
-            // bees that are let out in the dark are lost: who tries the farm lets them in by day
-            data.animals().stream().filter(animal -> !animal.type().equals("minecraft:bee")).forEach(animal -> hatch(animal.type(), c));
+            data.animals().forEach(animal -> hatch(animal.type(), c));
             if (data.spawns() != null) ((SpawnerBlockEntity) game.getLevel().getBlockEntity(game.absolutePos(pos(c)))).setEntityId(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(data.spawns())), game.getLevel().getRandom());
         });
     }

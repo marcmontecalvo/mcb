@@ -2360,7 +2360,7 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   - water that 26.4 freezes beside blue ice was dug out again and again (`Frost`, in the survival builder, too);
   - a carpet that had not gone along with its pistons was put where it is drawn, not onto the column that was down, and the carpet maker jammed (`Strokes.belongs`).
 - **Faults of the judges**, each with a test: a double chest behind a pillar is opened by its other half; a filter that only collected what it got was called
-  working, and is filled up now; the bees of the hives next door were counted; an ingot from the smelter got into the box that a loader was to fill.
+  working, and is filled up now; the bees of the hives next door were counted, and those asleep at night were not; a honey farm was called broken before a hive was full; an ingot from the smelter got into the box that a loader was to fill.
 - **Tests.** `HerdProofTest` (spawners, too), `ProofsTest`, `PurposesTest`, `PurposeTrialsTest`, `FlyThenUseTest`, `StrokesTest`, `FrostTest`, `CreativeBuildJobTest`; the GameTests
   `PurposeTests`.
 - **Live**, 26.4.1, bots that build and then judge what they built:

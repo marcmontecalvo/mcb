@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 
 /** Machines that do nothing unless somebody lives in them. They are played here; the real ones are in the GameTests. */
 class HerdProofTest {
-    private static final String WOOL = "minecraft:white_wool", LEVER = "minecraft:lever[face=wall,facing=north,powered=%s]";
+    private static final String WOOL = "minecraft:white_wool", LEVER = "minecraft:lever[face=wall,facing=north,powered=%s]", HIVE = "minecraft:beehive[facing=south,honey_level=%s]";
     private static final Cell GRASS = new Cell(5, 63, 5), PEN = new Cell(5, 64, 5), CHEST = new Cell(5, 60, 5), SPAWNER = new Cell(5, 66, 5), SWITCH = new Cell(9, 64, 5);
 
     private final MemoryWorld world = new MemoryWorld();
@@ -31,6 +31,8 @@ class HerdProofTest {
     private int tick;
     /** The time of day when it begins. */
     private long dawn;
+    /** Until when it rains. */
+    private int rain;
 
     private void lives(String type) {
         living.add(new Entity(type + living.size(), type, 5.5, 64, 5.5, .9, 1.3, null, false, false));
@@ -70,7 +72,7 @@ class HerdProofTest {
     }
 
     private Scene scene() {
-        return new Scene(world, (x, y, z, r) -> List.of(), (x, y, z, r) -> List.copyOf(living), () -> dawn + tick);
+        return new Scene(world, (x, y, z, r) -> List.of(), (x, y, z, r) -> List.copyOf(living), () -> dawn + tick, () -> tick < rain);
     }
 
     private HerdProof.Herd sheep(int hides) {
@@ -142,56 +144,58 @@ class HerdProofTest {
         assertEquals(List.of(GRASS, far, GRASS), asked.stream().filter(t -> t.act() == Proof.Act.HATCH).map(Proof.Turn::cell).toList());
     }
 
-    /** Let out in the dark they find no hive, drift away and bring nothing the next day either (the game test, December 30). */
+    /** At night all of them sleep in their hive: whoever let in more then had three without a home (the game test, December 30). */
     @Test
-    void beesAreLetOutInTheMorning() {
+    void beesAreCountedByDay() {
         dawn = 3 * 24_000 + 13_000;
-        int[] first = {-1};
         each = () -> {
-            if (first[0] < 0 && !living.isEmpty()) first[0] = tick;
-            if (first[0] > 0 && tick == first[0] + 6_000) stores(WOOL, 3);
+            if (tick == 11_050) for (int i = 0; i < 3; i++) lives("minecraft:bee");
+            if (tick == 15_000) stores(WOOL, 3);
         };
-        is(Proof.Verdict.WORKS, "3 bees were let in, and it stored 3 white wool", run(wool(bees(), "")));
-        assertTrue(first[0] >= 11_000 && first[0] < 11_500, "let in at " + first[0]);
-        // whoever has no house comes at any time
+        is(Proof.Verdict.WORKS, "3 bees live there, and it stored 3 white wool", run(wool(bees(), "")));
+        assertEquals(0, asked(Proof.Act.HATCH));
+        // whoever has no house is seen at any time
         living.clear();
-        first[0] = -1;
         run(wool(sheep(0), ""));
-        assertTrue(first[0] < 200, "let in at " + first[0]);
+        assertEquals(1, asked(Proof.Act.HATCH));
+        assertTrue(tick < 12_000, "it took " + tick);
+    }
+
+    /** In the rain they stay at home, too. A bee that comes out again is a new one to the game: only those of one round are counted. */
+    @Test
+    void beesAreCountedInDryWeatherAndOnce() {
+        rain = 7_000;
+        each = () -> {
+            if (tick == 2_000 || tick == 5_000 || tick == 7_050) {
+                lives("minecraft:bee");
+                lives("minecraft:bee");
+            }
+            if (tick == 2_100 || tick == 5_100) living.clear();
+            if (tick == 12_000) stores(WOOL, 3);
+        };
+        is(Proof.Verdict.WORKS, "2 bees live there and 1 was let in, and it stored 3 white wool", run(wool(bees(), "")));
     }
 
     /** Where the sun never rises nobody waits for it for good. */
     @Test
     void aNightWithoutAnEndIsNotWaitedFor() {
-        Scene dark = new Scene(world, (x, y, z, r) -> List.of(), (x, y, z, r) -> List.copyOf(living), () -> 18_000);
+        Scene dark = new Scene(world, (x, y, z, r) -> List.of(), (x, y, z, r) -> List.copyOf(living), () -> 18_000, () -> false);
         run(new HerdProof(dark, bees(), new HerdProof.Harvest("wool", item -> item.endsWith("_wool"), List.of(CHEST), 10_000, ""), List.of()));
         assertEquals(3, asked(Proof.Act.HATCH));
-        assertTrue(tick < 40_000, "it took " + tick);
+        assertTrue(tick < 60_000, "it took " + tick);
     }
 
-    /** Those that fly about there may have lost their hive: before it is called broken, others get a day. */
+    /** Bees get lost, and one that is left takes days: as long as no hive was full nobody asked the machine for anything. */
     @Test
-    void beesThatBringNothingAreNotTheLastWord() {
-        for (int i = 0; i < 3; i++) lives("minecraft:bee");
-        world.set(SWITCH, LEVER.formatted(true));
-        int[] first = {-1};
+    void aHiveThatNeverFilledUpTellsNothingOfItsMachine() {
+        world.set(PEN, HIVE.formatted(3));
+        is(Proof.Verdict.UNSURE, "no wool came into its chest in 8 minutes: no hive was full in that time", run(wool(bees(), "").filling(List.of(PEN))));
         each = () -> {
-            if (first[0] < 0 && living.size() > 3) first[0] = tick;
-            if (first[0] > 0 && tick == first[0] + 6_000) stores(WOOL, 3);
+            if (tick == 5_000) world.set(PEN, HIVE.formatted(5));
+            if (tick == 5_010) world.set(PEN, HIVE.formatted(0));
         };
-        var harvest = new HerdProof.Harvest("wool", item -> item.endsWith("_wool"), List.of(CHEST), 10_000, "");
-        is(Proof.Verdict.WORKS, "3 bees live there and 3 were let in, and it stored 3 white wool", run(new HerdProof(scene(), bees(), harvest, List.of(SWITCH))));
-        assertEquals(LEVER.formatted(true), world.state(SWITCH));
-        each = () -> { };
         living.clear();
-        for (int i = 0; i < 3; i++) lives("minecraft:bee");
-        asked.clear();
-        is(Proof.Verdict.FAILS, "3 bees live there and 3 were let in, and no wool came into its chest in 8 minutes", run(wool(bees(), "")));
-        assertEquals(3, asked(Proof.Act.HATCH));
-        cannot = Set.of(Proof.Act.HATCH);
-        living.clear();
-        for (int i = 0; i < 3; i++) lives("minecraft:bee");
-        is(Proof.Verdict.FAILS, "3 bees live there, and no wool came", run(wool(bees(), "")));
+        is(Proof.Verdict.FAILS, "3 bees were let in, and no wool came into its chest in 8 minutes", run(wool(bees(), "").filling(List.of(PEN))));
     }
 
     private static HerdProof.Herd bees() {

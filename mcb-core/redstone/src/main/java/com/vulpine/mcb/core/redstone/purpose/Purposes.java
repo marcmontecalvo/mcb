@@ -758,7 +758,7 @@ public final class Purposes {
             int enough = strangers || bees.isEmpty() ? BEES : Math.min(BEES, bees.size());
             var herd = new HerdProof.Herd("minecraft:bee", enough, floors(bees.isEmpty() || strangers ? hives.stream().map(drawing::front).toList() : bees), round, IN_HIVE, strangers);
             var harvest = new HerdProof.Harvest(comb ? "honeycomb" : "honey", comb ? "minecraft:honeycomb"::equals : "minecraft:honey_bottle"::equals, stores, DAY, lacks);
-            add(Purpose.Kind.FARM, what + " and stores it", because, true, scene -> new HerdProof(scene, herd, harvest, allLevers()));
+            add(Purpose.Kind.FARM, what + " and stores it", because, true, scene -> new HerdProof(scene, herd, harvest, allLevers()).filling(hives));
         }
 
         /** A dispenser with shears before a place for a sheep. */

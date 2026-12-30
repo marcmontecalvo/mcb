@@ -306,7 +306,7 @@ def wool_farm() -> Drawing:
 
 
 def honey_farm() -> Drawing:
-    """A comparator reads the hive: full, its signal gets as far as the dispenser, which takes the comb with shears."""
+    """A comparator reads the hive: full, its signal gets as far as the dispenser, which takes the comb with shears. The bees live under glass, or one after the other gets lost."""
     d = Drawing()
     d.put(4, 1, 2, "beehive[facing=south,honey_level=0]")
     d.comparator(3, 1, 2, "west")
@@ -316,8 +316,24 @@ def honey_farm() -> Drawing:
     d.put(4, 1, 1, "dispenser[facing=south,triggered=false]", (0, "shears", 1))
     d.hopper(4, 0, 2, "east")
     d.chest(5, 0, 2, "east")
+    for y in range(5):
+        for x in range(2, 7):
+            for z in range(3, 9):
+                if y == 4 or x in (2, 6) or z in (3, 8):
+                    d.put(x, y, z, "glass")
+    for cell in ((4, 1, 3), (4, 1, 8), (4, 2, 8)):  # before the hive, and the door
+        del d.cells[cell]
+    for x in range(3, 6):
+        for z in range(4, 8):
+            d.put(x, 0, z, "grass_block[snowy=false]")
+    for y, half in ((1, "lower"), (2, "upper")):
+        d.put(
+            4,
+            y,
+            8,
+            f"oak_door[facing=north,half={half},hinge=left,open=false,powered=false]",
+        )
     for x, z, flower in ((3, 6, "poppy"), (4, 7, "dandelion"), (5, 6, "cornflower"), (4, 5, "poppy")):  # fmt: skip
-        d.put(x, 0, z, "grass_block[snowy=false]")
         d.put(x, 1, z, flower)
     d.lives("bee", (3, 1, 4), (4, 1, 4), (5, 1, 4))
     return d

@@ -134,7 +134,7 @@ public final class BodyHub implements AutoCloseable {
             job.hold(plan.bounds());
             var check = new CheckCircuitsJob(request.id(), plan.cells(), job.world(), CheckCircuitsJob.ticks(request.payload())).telling(plan.data());
             if (CheckCircuitsJob.asks(request.payload(), "use")) check.usingSwitches(blocks(job));
-            if (CheckCircuitsJob.asks(request.payload(), "prove")) check.proving(new Scene(job.world(), job.drops(), job.entities(), () -> server.overworld().getDefaultClockTime()), CheckCircuitsJob.asks(request.payload(), "slow"), blocks(job));
+            if (CheckCircuitsJob.asks(request.payload(), "prove")) check.proving(new Scene(job.world(), job.drops(), job.entities(), () -> server.overworld().getDefaultClockTime(), () -> server.overworld().isRaining()), CheckCircuitsJob.asks(request.payload(), "slow"), blocks(job));
             return check;
         });
         jobHub.register(GatherJob.KIND, gather);

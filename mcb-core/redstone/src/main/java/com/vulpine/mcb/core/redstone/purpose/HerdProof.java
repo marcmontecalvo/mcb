@@ -24,8 +24,8 @@ final class HerdProof extends Proof {
     private static final int APART = 10;
     /** The chests are looked into about once a minute. */
     private static final int LOOK = 1_200;
-    /** From the evening to the morning: longer it does not wait for the day. */
-    private static final int NIGHT = 15_000;
+    /** A night and a day of rain: longer it does not wait for bees to fly. */
+    private static final int HOME = 40_000;
 
     /**
      * Who has to live there.
@@ -66,12 +66,12 @@ final class HerdProof extends Proof {
     private Runnable skip;
     private String shut = "";
     private int alive, before, hatched, waited;
-    private boolean night;
     /** The levers that say off as it finds them. */
     private final Set<Cell> off = new HashSet<>();
     private boolean again;
-    /** Those that lived there brought nothing: others are let in. */
-    private boolean others;
+    private Set<Cell> hives = Set.of();
+    /** One of the hives was full once. */
+    private boolean ripe;
 
     /** @param levers what may start or stop it; none when it runs by itself */
     HerdProof(Scene scene, Herd herd, Harvest harvest, Collection<Cell> levers) {
@@ -83,17 +83,25 @@ final class HerdProof extends Proof {
         floors.addAll(herd.floors());
     }
 
+    /** It is asked for something only once one of these is full. */
+    HerdProof filling(Collection<Cell> hives) {
+        this.hives = Set.copyOf(hives);
+        return this;
+    }
+
     @Override
     protected void begin() {
         look(new ArrayDeque<>(harvest.stores()), true, () -> {
             if (had.isEmpty()) closed();
             else if (herd.mixed()) let();
-            else watch(Math.max(1, herd.hides()), () -> seen.size() >= herd.count(), this::settle);
+            else if (herd.hides() > 0) watch(HOME, scene::fine, this::count); // at night and in the rain they are all in there
+            else count();
         });
     }
 
     @Override
     protected void see() {
+        ripe = ripe || hives.stream().anyMatch(c -> "5".equals(BlockState.property(String.valueOf(scene.world().state(c)), "honey_level")));
         Box box = herd.box();
         Cell size = box.size();
         double far = Math.max(size.x(), Math.max(size.y(), size.z()));
@@ -107,17 +115,19 @@ final class HerdProof extends Proof {
 
     // ---- who lives there
 
+    private void count() {
+        // one that comes out of its house again is another one to the game
+        seen.clear();
+        watch(Math.max(1, herd.hides()), () -> seen.size() >= herd.count(), this::settle);
+    }
+
     private void settle() {
         before = seen.size();
         let();
     }
 
     private void let() {
-        if ((others ? 0 : before) + hatched >= herd.count() || floors.isEmpty()) {
-            if (others && hatched == 0) {
-                tell();
-                return;
-            }
+        if (before + hatched >= herd.count() || floors.isEmpty()) {
             if (before + hatched == 0) {
                 if (shut.isEmpty()) shut = "nobody sees where one could be let in";
                 // those that have a house may sit in it
@@ -127,12 +137,6 @@ final class HerdProof extends Proof {
                 }
             }
             run();
-            return;
-        }
-        if (herd.hides() > 0 && hatched == 0 && !night && !scene.day()) {
-            // in the dark they find no hive and drift away
-            night = true;
-            watch(NIGHT, scene::day, this::let);
             return;
         }
         Cell floor = floors.poll();
@@ -153,7 +157,7 @@ final class HerdProof extends Proof {
 
     /** With all levers on, and then with all off: one of the two runs it. */
     private void run() {
-        if (!again && !others) levers.stream().filter(c -> !said(c)).forEach(off::add);
+        if (!again) levers.stream().filter(c -> !said(c)).forEach(off::add);
         boolean on = !again;
         turn(new ArrayDeque<>(levers.stream().filter(c -> said(c) != on).toList()), () -> {
             waited = 0;
@@ -202,17 +206,12 @@ final class HerdProof extends Proof {
         if (!gains.isEmpty()) {
             end(Verdict.WORKS, who() + "it stored " + String.join(" and ", gains.entrySet().stream().map(e -> e.getValue() + " " + said(e.getKey())).toList()));
         } else if (!hidden.isEmpty()) closed();
-        else if (herd.hides() > 0 && before > 0 && hatched == 0 && !others && harvest.lacks().isEmpty()) {
-            others = true;
-            again = false;
-            night = false;
-            let();
-        }
         else if (gone()) end(Verdict.FAILS, who().replaceFirst(", and $", "") + (before + hatched == 1 ? " and is gone" : " and are gone"));
         else if (before + hatched == 0 && seen.isEmpty()) nobody();
         else {
             String nothing = who() + "no " + harvest.name() + " came into its chest in " + harvest.patience() / LOOK + " minutes";
-            end(harvest.lacks().isEmpty() ? Verdict.FAILS : Verdict.UNSURE, nothing + (harvest.lacks().isEmpty() ? "" : ": " + harvest.lacks()));
+            String lacks = harvest.lacks().isEmpty() && !hives.isEmpty() && !ripe ? "no hive was full in that time" : harvest.lacks();
+            end(lacks.isEmpty() ? Verdict.FAILS : Verdict.UNSURE, nothing + (lacks.isEmpty() ? "" : ": " + lacks));
         }
     }
 
