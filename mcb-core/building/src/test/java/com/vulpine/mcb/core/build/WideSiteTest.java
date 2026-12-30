@@ -65,14 +65,14 @@ class WideSiteTest {
      */
     @Test
     void theWayOutOfATowerIsFoundFromItsTopFloor() {
-        SimWorld w = field(60);
+        SimWorld w = field(110);
         Map<Cell, String> cells = new LinkedHashMap<>();
         int floors = 14, top = 64 + 5 * floors;
         for (int y = 69; y <= top; y += 5) for (int x = 0; x < 70; x++) for (int z = 0; z < 70; z++) if (x != 35 || z != 35) cells.put(new Cell(x, y, z), STONE);
         cells.forEach(w::set);
-        for (int y = 65; y <= top; y++) w.set(new Cell(35, y, 35), ReachWork.SCAFFOLD);
+        for (int y = 65; y <= top + 2; y++) w.set(new Cell(35, y, 35), ReachWork.SCAFFOLD);
         Crew crew = job(w, cells).crew();
-        for (Cell from : List.of(new Cell(5, top + 1, 5), new Cell(60, top + 1, 40), new Cell(36, 70, 36))) {
+        for (Cell from : List.of(new Cell(5, 70, 5), new Cell(36, 75, 36), new Cell(5, top + 1, 5), new Cell(60, top + 1, 40), new Cell(36, 70, 36))) {
             List<Cell> way = crew.waysOut.from(from, Map.of());
             assertNotNull(way, from.text());
         }

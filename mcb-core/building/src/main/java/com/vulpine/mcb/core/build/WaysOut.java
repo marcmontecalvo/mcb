@@ -31,6 +31,8 @@ final class WaysOut {
     /** Cells one search looks at at least: the site is searched toward its nearest edge, so only a place with no way out takes this many (the upper floors of a mansion before its stairs are in), and that is remembered. */
     static final int LIMIT = 16 * WalkFlood.LIMIT;
     private static final int MOST = 400_000;
+    /** A step down counts for so many: from one floor's stairs the search goes on to the next ones at once. */
+    private static final int DOWN = 2;
     /** Ticks until a crew looks again for a column out of a place that had none. */
     private static final long COLUMN_AGAIN = 200;
 
@@ -190,9 +192,13 @@ final class WaysOut {
         return state != null && BlockState.name(state).equals("minecraft:iron_door");
     }
 
-    /** Steps to the nearest side of the site, and down to the ground: from a floor with stairs it goes down those before it looks at the floors on the way. */
+    /**
+     * What is still to go to the nearest side of the site. High up that is no matter: the way out is at the foot of the stairs, and a search
+     * that went by the side of the site too looked at all of each floor on the way down.
+     */
     private int toGo(Cell c) {
-        return toEdge(c) + Math.max(0, c.y() - ground);
+        int high = c.y() - ground - Trips.FLOOR;
+        return high <= 0 ? toEdge(c) : DOWN * high + (room.max().x() - room.min().x() + room.max().z() - room.min().z()) / 4 + 1;
     }
 
     private int toEdge(Cell c) {
