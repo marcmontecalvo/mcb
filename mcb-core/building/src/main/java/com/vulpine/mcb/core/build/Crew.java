@@ -115,6 +115,7 @@ final class Crew {
     final WaysOut waysOut;
     final SiteWalks siteWalks;
     final DigIns digIns;
+    final WaysOutLeft waysOutLeft = new WaysOutLeft();
     final Openings openings = new Openings(this);
     final BreakOuts breakOuts = new BreakOuts(this);
     final Supplies supplies = new Supplies(this);
@@ -806,6 +807,7 @@ final class Crew {
         Set<Cell> held = new HashSet<>(heldScaffolds(tick));
         if (pulse != null) held.add(pulse);
         held.addAll(rails.holds());
+        held.addAll(waysOutLeft.kept());
         if (scaffoldsWait()) for (Cell c : board.scaffolds().keySet()) if (deferrals.stuck(c)) held.add(c);
         workPulse = pulse;
         if (!held.isEmpty()) {
@@ -1227,7 +1229,7 @@ final class Crew {
         for (BuildTask t : source.tasks(whole(), board, c -> false, false, this::towered).tasks()) {
             // a scaffold to put up is no reason for one; somebody else's block in the drawing's way is, up a wall or walled in
             // and in the clean-up a few looks are enough: a tower for one goes up beside the next one nobody gets to
-            if ((wait || stuck(t.cell())) && t.kind() == BuildTask.Kind.BREAK && board.scaffolds().containsKey(t.cell())) continue;
+            if ((wait || stuck(t.cell()) || waysOutLeft.kept().contains(t.cell())) && t.kind() == BuildTask.Kind.BREAK && board.scaffolds().containsKey(t.cell())) continue;
             if (t.kind() != BuildTask.Kind.SCAFFOLD && !t.reachOnly() && deferrals.stanceless(t.cell(), tick)
                 && (t.kind() != BuildTask.Kind.BREAK || board.scaffolds().containsKey(t.cell()) || harvestable(t.cell()))) out.add(t);
         }
