@@ -14,7 +14,9 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableSet;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * The full shulker boxes go up with a high build. A trip from the upper floors of a tower down to the boxes beside it and
@@ -84,8 +86,40 @@ final class Haul {
 
     /** The body is to set its boxes down now: beside the site, or up where the work is once it has got there. */
     boolean here(Body body, long tick) {
-        return !up(tick) || tick >= again.getOrDefault(body.id(), 0L) && body.pose().cell().y() >= height(tick) - CLOSE;
+        return !up(tick) || tick >= again.getOrDefault(body.id(), 0L) && (body.pose().cell().y() >= height(tick) - CLOSE || waitedFor(body, tick));
     }
+
+    /**
+     * It carries what a cell round this floor waits for and nobody has out of a box: the stairs up to the floor that is built were in a box
+     * that was to be set down on that floor, and nobody got there (live tower, December 30).
+     */
+    private boolean waitedFor(Body body, long tick) {
+        int y = body.pose().cell().y();
+        for (String box : Unpack.boxes(crew, body)) {
+            for (String item : read.computeIfAbsent(box, BoxedItems::in).keySet()) {
+                NavigableSet<Integer> at = wantedAt(tick).get(item);
+                if (at != null && !at.subSet(y - UP, true, y + UP, true).isEmpty()) return true;
+            }
+        }
+        return false;
+    }
+
+    /** The heights of the structure's cells that take an item there is none of but in boxes the bodies carry. */
+    private Map<String, NavigableSet<Integer>> wantedAt(long tick) {
+        if (wanted != null && tick - wantedOn < EVERY) return wanted;
+        wantedOn = tick;
+        wanted = new HashMap<>();
+        Set<String> out = new HashSet<>(crew.ledger().stored().keySet());
+        for (Body b : crew.members().values()) out.addAll(b.inventory().counts().keySet());
+        for (PlaceCell p : crew.work(tick).plan().places()) {
+            if (!p.structure()) continue;
+            for (String item : p.cost().keySet()) if (!out.contains(item)) wanted.computeIfAbsent(item, k -> new TreeSet<>()).add(p.cell().y());
+        }
+        return wanted;
+    }
+
+    private Map<String, NavigableSet<Integer>> wanted;
+    private long wantedOn;
 
     /** There was no spot for a box, or no getting at one: the body does something else first. */
     void later(String body, long tick) {

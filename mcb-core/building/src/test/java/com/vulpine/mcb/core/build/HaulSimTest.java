@@ -78,6 +78,26 @@ class HaulSimTest {
         assertEquals(List.of(box), crew.haul.choose(b.sim.body("a"), b.sim.tick()), String.valueOf(b.job.snapshot()));
     }
 
+    /** The stairs up to the floor that is built were in a box that was to be set down on that floor, and nobody got there (live tower, December 30). */
+    @Test
+    void aBoxIsSetDownWhereWhatIsInItIsWaitedFor() {
+        String gold = "minecraft:gold_block";
+        build();
+        Cell step = new Cell(LONG + FLOOR - GROUND - 1 - 9, GROUND + 10, 4);
+        assertTrue(cells.containsKey(step));
+        cells.put(step, gold);
+        w.set(step, "minecraft:air");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        var facts = com.vulpine.mcb.core.item.ItemFacts.vanilla();
+        b.add("a", new Cell(LONG + 26, GROUND + 1, 4), Map.of(com.vulpine.mcb.core.item.BoxedItems.key(BOX, Map.of(gold, 3), facts), 1));
+        b.add("b", new Cell(LONG + 26, GROUND + 1, 8), Map.of(com.vulpine.mcb.core.item.BoxedItems.key(BOX, Map.of(BRICKS, 64), facts), 1, BRICKS, 5));
+        b.start().run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        Crew crew = b.job.crew();
+        assertTrue(crew.haul.up(b.sim.tick()));
+        assertTrue(crew.haul.here(b.sim.body("a"), b.sim.tick()), "nobody has any of it out of a box");
+        assertTrue(!crew.haul.here(b.sim.body("b"), b.sim.tick()), "bricks go in up there");
+    }
+
     private TreeSet<Integer> heights() {
         TreeSet<Integer> out = new TreeSet<>();
         for (int x = -30; x <= LONG + 45; x++) for (int z = -20; z <= DEEP + 20; z++) for (int y = GROUND; y <= FLOOR + 6; y++) {
