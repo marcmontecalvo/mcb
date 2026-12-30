@@ -283,7 +283,7 @@ final class CarriedInBench {
             HashMap<String, List<int[]>> blocks = new HashMap<>();
             for (Cell c : t.bounds().grow(12)) {
                 String s = b.sim.world().state(c);
-                if (c.y() >= FLOOR - 1 && s != null) blocks.computeIfAbsent(s, k -> new ArrayList<>()).add(new int[] {c.x(), c.y(), c.z()});
+                if (c.y() >= Math.min(FLOOR - 1, t.origin().y()) && s != null) blocks.computeIfAbsent(s, k -> new ArrayList<>()).add(new int[] {c.x(), c.y(), c.z()});
             }
             ArrayList<HashMap<String, Integer>> stock = new ArrayList<>();
             for (Cell c : boxes) stock.add(new HashMap<>(b.sim.world().container(c).orElseThrow().snapshot().counts()));
