@@ -51,11 +51,12 @@ final class Planning {
         }
         // Changes before the search began are in the map it reads; later ones may not be.
         if (w.planner != null) w.heard.addAll(env.changes);
-        if (w.planner != null && w.input != null && w.stale < STALE_SEARCHES) {
+        if (w.planner != null && w.input != null && w.stale < STALE_SEARCHES && w.planner.expanded() >= CHEAP) {
             Node start = w.input.start();
             Cell beside = w.heard.stream().filter(c -> touches(start, c)).findFirst().orElse(null);
             if (beside != null) {
                 // The first steps are from ground that has changed: a search of thousands of nodes would find that out at its end.
+                // (A short one is there at once: for bots that mine side by side beginning again gained nothing.)
                 env.emit("plan_stale", "plan_id", w.planId, "cell", beside.text(), "why", "start", "cut", -1);
                 w.planner = null;
                 w.stale++;

@@ -146,8 +146,7 @@ class NavigatorStalePlanTest {
         searchBegun(rig);
         rig.block(1, 64, 0, "minecraft:stone");
         rig.block(1, 65, 0, "minecraft:stone");
-        rig.tick();
-        rig.tick();
+        for (int i = 0; i < 20; i++) rig.tick(); // by then it is known to be a long one
         assertEquals(2, rig.count("plan_accepted"), "begun again");
         assertEquals(0, rig.count("plan_finished"), "the first was not brought to its end");
         searchOn(rig);
