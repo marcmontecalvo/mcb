@@ -32,7 +32,7 @@ final class RiptideTask implements BodyEntity.Task {
     }
 
     static int level(ServerPlayer player, ItemStack trident) {
-        if (trident == null) return 0;
+        if (trident == null || trident.isEmpty()) return 0;
         return player.level().registryAccess().lookupOrThrow(Registries.ENCHANTMENT).get(Enchantments.RIPTIDE)
                 .map(h -> EnchantmentHelper.getItemEnchantmentLevel(h, trident)).orElse(0);
     }

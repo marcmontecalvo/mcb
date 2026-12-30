@@ -28,6 +28,8 @@ import java.util.TreeSet;
 final class Following {
     /** A body at the end of its route has stopped sliding well before this many ticks. */
     private static final int REST_TICKS = 10;
+    /** A floating body is up and down again within this. */
+    private static final int BOB_TICKS = 30;
     /** How many steps ahead a harmful cloud stops the walk for a new plan. */
     private static final int CLOUD_STEPS = 8;
     /** The centring motor lets go inside its radius, still sliding, and can end outside it: a stand is worth another go. */
@@ -45,6 +47,7 @@ final class Following {
     private final Breathing breathing;
     private final Prefetching prefetching;
     private final Flying flying;
+    private final Riding riding;
     /** The step order the motor is working on and how many blocks it had edited when last read. */
     private String stepOrder = "";
     private int stepEdits;
@@ -54,6 +57,7 @@ final class Following {
         this.breathing = breathing;
         this.prefetching = prefetching;
         this.flying = flying;
+        this.riding = new Riding(env);
     }
 
     void tick(Walk w, Frame f) {
@@ -74,6 +78,7 @@ final class Following {
             case CENTRE -> centre(w, f, s);
             case STEP -> step(w, f, s);
             case LEAP -> leap(w, f, s);
+            case TIDE -> { if (riding.tick(w, f, s)) next(w, f); }
             default -> throw new IllegalStateException("following with " + w.kind);
         }
     }
@@ -85,6 +90,7 @@ final class Following {
         // Out from under the trees or the rock by now, perhaps.
         if (w.index > 0 && flying.begin(w, f)) return;
         if (refillBeforeDive(w, f, w.index)) return;
+        if (riding.begin(w, f, w.index)) return;
         switch (w.feed.next(w.index)) {
             case RouteFeed.Walk walk -> {
                 RouteOrder order = Orders.route(env.id("route"), walk.points(), w.rules, f.body);
@@ -299,6 +305,8 @@ final class Following {
         // Where it stands is known when it has stopped; a body that is being pushed never does.
         boolean stand = w.goal instanceof Goal.StandOn;
         if (stand && f.pose.onGround() && Arrival.moving(f.body) && w.resting++ < REST_TICKS) return;
+        // A floating body bobs over and under where it may stop: it is given a bob to be seen there.
+        if (!(w.goal instanceof Goal.Reach) && f.body.inWater() && !f.pose.onGround() && w.resting++ < BOB_TICKS) return;
         // The last vine or ladder can overlap the landing. Airborne detection treats it as a hold,
         // but the centring motor still needs ground contact. The stuck clock runs while we wait.
         Node last = w.feed.last();
@@ -343,6 +351,7 @@ final class Following {
                     walked(w, w.lastNext, s.nextIndex());
                     w.lastNext = s.nextIndex();
                     w.advanced(f.tick);
+                    if (riding.begin(w, f, w.from + s.nextIndex() - 1)) return; // it swam out to where the water opens
                 }
                 if (changedAhead(w, s)) {
                     env.ports.motor().cancel("world_changed");
@@ -607,9 +616,9 @@ final class Following {
 
     private void centre(Walk w, Frame f, MotorStatus s) {
         if (s.state() == MotorStatus.State.FOLLOWING) return;
+        boolean done = s.state() == MotorStatus.State.DONE;
         routeFinished(s);
         w.idle();
-        boolean done = s.state() == MotorStatus.State.DONE;
         if (w.goal instanceof Goal.StandOn && env.arrived(w.goal, f)) {
             if (done) end(w, f);
             else w.arrive();

@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.nav;
 
 import com.vulpine.mcb.body.RouteGeometry;
+import com.vulpine.mcb.body.RouteMotor;
 import com.vulpine.mcb.body.RoutePlanner;
 import com.vulpine.mcb.body.RoutePlanner.Node;
 import com.vulpine.mcb.core.body.Goal;
@@ -217,10 +218,16 @@ final class Planning {
         else w.fail(GoToAction.UNREACHABLE);
     }
 
+    private static boolean water(Frame f, Node n) {
+        var p = new RouteMotor.Point(n.x(), n.y(), n.z());
+        return f.geometry.swimSurface(p) || f.geometry.submergedStance(p);
+    }
+
     /** False when the body left the route's start while the plan searched: it plans again from here. */
     private boolean follow(Walk w, Frame f, RoutePlanner.Result r, Cell stand) {
         RouteFeed feed = new RouteFeed(r);
-        int at = feed.locate(StartNode.of(f.pose, f.body, f.geometry));
+        Node here = StartNode.of(f.pose, f.body, f.geometry);
+        int at = f.pose.onGround() ? feed.locate(here) : feed.locateAfloat(here, n -> water(f, n));
         if (at < 0) {
             w.replan();
             return false;

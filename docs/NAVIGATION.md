@@ -114,12 +114,31 @@ one part of the walk, and `GlideMotor` flies it, in the mod and in the simulator
 - **What does not help.** A wind charge under a low glide carries a body 41 blocks where none does 33 and a rocket 88; behind a rocket it adds 4 to 124. Turning 45
   degrees and strafing gains 2% at a sprint on foot and nothing in a glide ([MOVEMENT_MEASUREMENTS.md](MOVEMENT_MEASUREMENTS.md)). So flights use rockets alone.
 
+## Riding
+
+A body with a Riptide trident is thrown along the water its route goes over. `Riding` (nav) picks the stretch, `TideMotor` (route unit) throws,
+in the mod and in the simulator alike.
+
+- **When.** Wherever a walk comes to open water in a straight line that is longer than a throw (10, 15 and 21 blocks from rest for level I, II and III):
+  at the start of a route, on it, and after the last ride. A trident with 20 uses or fewer left, or one the owner keeps back, is not used.
+  The planner prices the surface like a sprint on land then, so a river is as good as the road beside it.
+- **The way.** It draws as it glides and lets go when it points down the stretch, over and over. Bends and the last blocks are swum. Nobody is
+  run through: with a player, a pet or a mob in the way it waits, and after two seconds swims.
+- **How fast.** 165 blocks of sea: 3.2, 3.7 and 3.8 times as fast as the swim with level I, II and III (`scripts/check-ride.py`).
+
+**A long swim** is a sprint-swim with the head out: the body dives to begin it and comes up again, for under water it is out of breath after 45 blocks.
+
+## Goals past the loaded ground
+
+Such a walk is planned to the loaded edge and on from there. The estimate has the price of the unloaded rest in it, so the search heads for the edge:
+without it, it went through nearly all the loaded ground first (6,841 nodes for 144 blocks of open sea, 162 now).
+
 ## Danger from mobs
 
 A walk goes round the mobs its reflex would back away from (creepers, wardens, ravagers, guardians): each step within that distance of one costs 20 ticks, as seen when the walk is planned. The others cost nothing, for the body fights them where it meets them. What comes nearer on the way is met by the retreat reflex and by combat, when the body can see it: a mob behind a wall is walked past. A mob the walk's own fight finds no way to hit (behind bars, say) is left be for 5 seconds, or until the body is hurt, and the walk goes on. Darkness is not priced either.
 
 ## Not built yet
 
-- Riptide travel, and one leap flowing into the next: [marcmontecalvo/mcb#118](https://github.com/marcmontecalvo/mcb/issues/118).
+- One leap flowing into the next: [marcmontecalvo/mcb#118](https://github.com/marcmontecalvo/mcb/issues/118).
 - Teleport edges such as Waystones, and a chunk-level check that a far goal is reachable.
 - Open movement faults: [#90](https://github.com/marcmontecalvo/mcb/issues/90). The follow course on a real server: [#81](https://github.com/marcmontecalvo/mcb/issues/81).

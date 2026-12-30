@@ -17,6 +17,37 @@ public final class HeldUse {
     /** What a new elytra lasts, a second of gliding each. */
     public static final int ELYTRA_USES = 432;
 
+    /** A Riptide trident in a simulated hand: it is drawn in the water only, slows the keys, and throws the body when let go. */
+    public static final class Trident {
+        private final PlayerPhysics player;
+        private int since = -1, ticks;
+
+        public Trident(PlayerPhysics player) { this.player = player; }
+
+        public boolean draw(int level) {
+            if (level <= 0 || !player.inWater()) return false;
+            since = ticks;
+            player.using(true);
+            return true;
+        }
+
+        public int drawn() { return since < 0 ? 0 : ticks - since; }
+
+        public boolean loose(int level) {
+            boolean thrown = drawn() >= com.vulpine.mcb.body.TideMotor.DRAW && player.gliding().riptide(level);
+            lower();
+            return thrown;
+        }
+
+        public void lower() {
+            since = -1;
+            player.using(false);
+        }
+
+        /** A tick of the game goes by. */
+        public void tick() { ticks++; }
+    }
+
     private HeldUse() { }
 
     /** How long a plain rocket burns. */

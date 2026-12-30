@@ -17,6 +17,8 @@ public final class ItemIds {
         return id.indexOf(':') < 0 ? "minecraft:" + id : id;
     }
     public static final String ELYTRA = "minecraft:elytra";
+    /** A trident, and the enchantment that throws who holds it. */
+    public static final String TRIDENT = "minecraft:trident", RIPTIDE = "minecraft:riptide";
     /** A firework rocket. */
     public static final String ROCKET = "minecraft:firework_rocket";
 }

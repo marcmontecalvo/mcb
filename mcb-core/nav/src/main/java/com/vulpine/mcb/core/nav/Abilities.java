@@ -20,11 +20,12 @@ import java.util.Set;
  * items the walk may place as footholds, most spendable first; solids / scaffolding: how many of
  * each it may spend; reserve: how many of each item it may spend are kept back for the owner
  * (an item wholly kept back is in neither materials nor reserve: no step places it); windCharges: how many it may throw
- * at its feet to get up a wall; waterBucket: it may land on water it pours.
+ * at its feet to get up a wall; waterBucket: it may land on water it pours; riptide: the level of the trident it
+ * may be thrown through water by, 0 for none.
  */
 record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, Map<String, String> tools,
                  List<String> materials, int solids, int scaffolding, Map<String, Integer> reserve,
-                 int windCharges, boolean waterBucket) {
+                 int windCharges, boolean waterBucket, int riptide) {
     /**
      * The blocks a walk may cut through: {@link TerrainBlocks#BREAKABLE}, the one list the step motor's tool table is
      * built from too (see there for why it reaches past natural terrain).
@@ -37,6 +38,9 @@ record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, 
     static final double BREAK_AIM_TICKS = 6.0;
     /** Time for the gravity blocks above a cut to settle (Python planner_values.FALL_SETTLE_TICKS). */
     static final double FALL_SETTLE_TICKS = 17;
+
+    /** Throws a trident must have left to be ridden: a stretch of river's worth. */
+    static final int RIDE_USES = 20;
 
     Abilities {
         breakCosts = Map.copyOf(breakCosts);
@@ -82,7 +86,14 @@ record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, 
         materials.sort(Comparator.comparingInt((String m) -> -spendable.get(m)).thenComparing(Comparator.naturalOrder()));
         int solids = spendable.values().stream().mapToInt(Integer::intValue).sum();
         return new Abilities(breaks, falls, tools, materials, solids, scaffolding, keep, spare(inventory, reserved, ItemIds.WIND_CHARGE),
-            !waterBoils && spare(inventory, reserved, ItemIds.WATER_BUCKET) > 0);
+            !waterBoils && spare(inventory, reserved, ItemIds.WATER_BUCKET) > 0, riptide(inventory, reserved));
+    }
+
+    /** The best Riptide on a trident the body may wear down; one about to break is left whole. */
+    private static int riptide(Inventory inventory, Map<String, Integer> reserved) {
+        if (spare(inventory, reserved, ItemIds.TRIDENT) == 0) return 0;
+        return inventory.stacks().stream().filter(s -> s.item().equals(ItemIds.TRIDENT) && (s.left() == 0 || s.left() > RIDE_USES))
+            .mapToInt(s -> s.level(ItemIds.RIPTIDE)).max().orElse(0);
     }
 
     /** How many of the item the body holds beyond what is kept back for its owner. */
@@ -106,7 +117,7 @@ record Abilities(Map<String, Double> breakCosts, Map<String, Double> fallCosts, 
 
     /** The same body where nothing is to be dug or placed; a leap leaves the ground as it was. */
     Abilities onFoot() {
-        return new Abilities(Map.of(), Map.of(), tools, List.of(), 0, 0, Map.of(), windCharges, waterBucket);
+        return new Abilities(Map.of(), Map.of(), tools, List.of(), 0, 0, Map.of(), windCharges, waterBucket, riptide);
     }
 
     boolean mayBreak() {

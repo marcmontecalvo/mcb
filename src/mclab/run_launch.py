@@ -27,6 +27,7 @@ CHECKS = {
     "natural-ops",
     "natural-reporting",
     "placement",
+    "ride",
     "scaffold-challenges",
 }
 CHECKS_WITH_FLAGS = {

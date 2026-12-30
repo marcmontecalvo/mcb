@@ -43,6 +43,7 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
         Simulation sim = body.sim();
         physics = new PlayerPhysics(sim.physics(), feet.x() + .5, feet.y(), feet.z() + .5);
         fuses = new java.util.Random(body.id().hashCode());
+        trident = new HeldUse.Trident(physics);
         digger = new Digger(physics, sim.world(), sim.terrain().blocks());
         motors = new SimMotors(this, sim.terrain(), () -> navigator().rules().keepShut());
         navigator = new Navigator(body.id(), new NavPorts(motors, this, sim.terrain(),
@@ -89,6 +90,7 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
     }
 
     void move(boolean handsBusy) {
+        trident.tick();
         var controls = motors.tick(handsBusy);
         pitch = Math.clamp(pitch + motors.tilt(), -90, 90);
         dress();
@@ -119,6 +121,7 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
     }
 
     private long chargeReady;
+    private final HeldUse.Trident trident;
 
     @Override public boolean carries(String item) { return body.items().count(item) > 0; }
     @Override public boolean cooling(String item) { return item.equals(ItemIds.WIND_CHARGE) && body.sim().tick() < chargeReady; }
@@ -135,6 +138,16 @@ final class BodyTravel implements MotorBody, BodySense, Meals, Defense {
         }
         Cell at = HeldUse.under(body.sim().world(), physics, pitch, item);
         return at != null && BodyOps.bucket(body, at, item);
+    }
+
+    @Override public boolean draw() { return trident.draw(riptide()); }
+    @Override public int drawn() { return trident.drawn(); }
+    @Override public boolean loose() { return trident.loose(riptide()); }
+    @Override public void lower() { trident.lower(); }
+    @Override public boolean clear(double yaw, double reach) { return true; }
+
+    private int riptide() {
+        return inventory().stacks().stream().mapToInt(s -> s.level(ItemIds.RIPTIDE)).max().orElse(0);
     }
 
     /** The wings stay in the bag here; the physics is told that they are on. */

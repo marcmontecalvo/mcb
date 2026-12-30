@@ -8,6 +8,7 @@ import com.vulpine.mcb.core.nav.MotorStatus;
 import com.vulpine.mcb.core.nav.RouteOrder;
 import com.vulpine.mcb.core.nav.Spot;
 import com.vulpine.mcb.core.nav.StepOrder;
+import com.vulpine.mcb.core.nav.TideOrder;
 import com.vulpine.mcb.core.world.Cell;
 
 import java.util.ArrayList;
@@ -87,6 +88,11 @@ final class MotorOrders {
         return new GlideMotor(order.id(), point(order.target()), order.rockets());
     }
 
+    /** Throws the constructor's IllegalArgumentException, as {@link #route}. */
+    static TideMotor tide(TideOrder order) {
+        return new TideMotor(order.id(), order.points().stream().map(MotorOrders::point).toList(), order.level());
+    }
+
     private static RouteMotor.Point point(Spot s) { return new RouteMotor.Point(s.x(), s.y(), s.z()); }
 
     /** A motor slot's status map; {@code kind} NONE (nothing in the slot nav ordered) is IDLE. */
@@ -97,6 +103,7 @@ final class MotorOrders {
             case STEP -> "step_id";
             case LEAP -> "leap_id";
             case FLIGHT -> "flight_id";
+            case TIDE -> "tide_id";
             case NONE -> throw new IllegalStateException();
         }));
         var state = switch (String.valueOf(status.get("state"))) {

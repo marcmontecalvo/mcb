@@ -104,6 +104,7 @@ final class PlanRequests {
             .withClimb(true)
             .withGaps(sprint ? Leap.GAP_MAX : 1)
             .withLeaps(in.abilities().windCharges(), in.abilities().waterBucket())
+            .withTide(in.abilities().riptide() > 0)
             .withPolicy(true, true, true, true, true, edits ? 4 : 1)
             .withSurvival(0, 1, 8, List.of())
             .withFalls(in.body().fall(), in.rules().noFallDamage())

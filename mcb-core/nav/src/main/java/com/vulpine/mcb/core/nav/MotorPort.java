@@ -1,7 +1,7 @@
 package com.vulpine.mcb.core.nav;
 
 /**
- * The body's motors (mcb-body: RouteMotor, StepMotor, LeapMotor, GlideMotor over the live player; tests: a
+ * The body's motors (mcb-body: RouteMotor, StepMotor, LeapMotor, GlideMotor, TideMotor over the live player; tests: a
  * scripted or walking motor). One order runs at a time: starting one replaces the running one.
  * The motors tick after the navigator in the same server tick. A start returns "" when the
  * motor took the order, else the refusal code its constructor gave (route_edge_permission,
@@ -16,6 +16,9 @@ public interface MotorPort {
 
     /** A flight in the air lands before a later order begins, and its status says so ({@code GlideMotor.COMMITTED}). */
     String startFlight(FlightOrder order);
+
+    /** A ride on a Riptide trident; it may be broken off at any time. */
+    String startTide(TideOrder order);
 
     /**
      * One plain hit at an entity in the way, now, beside whatever order runs (it takes no motor slot). It never sweeps:

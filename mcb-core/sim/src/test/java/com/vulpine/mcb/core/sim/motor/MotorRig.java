@@ -50,6 +50,7 @@ final class MotorRig implements MotorBody, NavTerrain {
     MotorRig() {
         player = new PlayerPhysics(new PhysicsWorld(world, shapes(), blocks()), .5, 64, .5);
         player.yaw(-90); // along +x
+        trident = new HeldUse.Trident(player);
         digger = new Digger(player, world, blocks());
         motors = new SimMotors(this, this, () -> keepShut);
     }
@@ -82,6 +83,7 @@ final class MotorRig implements MotorBody, NavTerrain {
     }
 
     void tick() {
+        trident.tick();
         held = motors.tick(false);
         pitch = Math.clamp(pitch + motors.tilt(), -90, 90);
         player.pitch(pitch);
@@ -167,6 +169,16 @@ final class MotorRig implements MotorBody, NavTerrain {
         uses++;
         return true;
     }
+
+    int riptide;
+    boolean crowded;
+    private final HeldUse.Trident trident;
+
+    @Override public boolean draw() { return trident.draw(riptide); }
+    @Override public int drawn() { return trident.drawn(); }
+    @Override public boolean loose() { return trident.loose(riptide); }
+    @Override public void lower() { trident.lower(); }
+    @Override public boolean clear(double yaw, double reach) { return !crowded; }
 
     @Override
     public boolean wear() {

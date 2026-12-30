@@ -46,6 +46,7 @@ final class NavRig {
         final List<StepOrder> steps = new ArrayList<>();
         final List<LeapOrder> gaps = new ArrayList<>();
         final List<FlightOrder> flights = new ArrayList<>();
+        final List<TideOrder> rides = new ArrayList<>();
         final List<String> cancels = new ArrayList<>();
         final List<String> strikes = new ArrayList<>();
 
@@ -60,6 +61,8 @@ final class NavRig {
         @Override public String startLeap(LeapOrder o) { gaps.add(o); return inner.startLeap(o); }
 
         @Override public String startFlight(FlightOrder o) { flights.add(o); return inner.startFlight(o); }
+
+        @Override public String startTide(TideOrder o) { rides.add(o); return inner.startTide(o); }
 
         @Override public String strike(String uuid) { strikes.add(uuid); return inner.strike(uuid); }
 
@@ -361,6 +364,7 @@ final class NavRig {
             case StepOrder s -> s.id();
             case LeapOrder g -> g.id();
             case FlightOrder o -> o.id();
+            case TideOrder o -> o.id();
             default -> throw new IllegalStateException();
         };
         scripted.status = new MotorStatus(kind, id, state, reason, nextIndex, placed, broken, detail);
