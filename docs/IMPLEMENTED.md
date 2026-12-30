@@ -2523,11 +2523,11 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
 
   | Case | Won |
   |---|---|
-  | Hoglin | 8 of 8 |
-  | Hoglin and piglin | 6 of 6 |
-  | Three piglins, one with a crossbow | 8 of 8 |
-  | Three zombified piglins, attacked by order | 22 of 23 |
+  | Hoglin | 14 of 14 |
+  | Hoglin and piglin | 12 of 12 |
+  | Three piglins, one with a crossbow | 14 of 14 |
+  | Three zombified piglins, attacked by order | 29 of 30 |
   | Zombified piglins nobody has struck | let be, unhurt |
-  | Two blazes | 8 of 8 |
-  | Two wither skeletons and a blaze | 21 of 22 |
-  | A blaze 28 blocks off | 10 of 10; 0 of 8 before |
+  | Two blazes | 18 of 19; once a blaze hung three blocks up, out of the sword's reach, and the bot backed off from it, burning, until time was up |
+  | Two wither skeletons and a blaze | 32 of 33 |
+  | A blaze 28 blocks off | 16 of 16; 0 of 8 before |
