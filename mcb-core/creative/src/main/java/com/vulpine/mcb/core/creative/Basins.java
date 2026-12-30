@@ -28,7 +28,7 @@ final class Basins {
     private static final List<Face> ACROSS = List.of(Face.NORTH, Face.EAST, Face.SOUTH, Face.WEST);
     /** This many sources beside a cell make it one. */
     private static final int PAIR = 2;
-    /** Water moves every 5 ticks: with nothing changed for this long it has come to rest. */
+    /** Water moves every 5 ticks: when no more of it has filled for this long, no more will. */
     private static final int RESTS = 40;
     /** They stand on the water or beside it, so it cannot wait for them. */
     private static final Set<String> AFTER_WATER = Set.of("minecraft:lily_pad", "minecraft:sugar_cane");
@@ -53,7 +53,9 @@ final class Basins {
     private final List<Basin> all = new ArrayList<>();
     /** Should have filled by themselves and did not. */
     private final Set<Cell> dry = new HashSet<>();
-    private long moved;
+    /** What was still filling when last asked and when that was, and since when it has been the same. */
+    private Set<Cell> filling = Set.of();
+    private long asked, since;
 
     Basins(Map<Cell, String> targets, WorldView view, BlockTable table) {
         this.targets = targets;
@@ -115,12 +117,8 @@ final class Basins {
     }
 
     /** What is to be done with the cell may have changed. */
-    void changed(Cell cell, long now) {
-        Set<Basin> touched = beside.get(cell);
-        if (touched != null) {
-            moved = now; // a change anywhere else, a clock that ticks, is not the water
-            touched.forEach(basin -> basin.stale.add(cell));
-        }
+    void changed(Cell cell) {
+        beside.getOrDefault(cell, Set.of()).forEach(basin -> basin.stale.add(cell));
     }
 
     /** Why this step has to wait for water, or the water for something else; null when it need not. */
@@ -216,11 +214,19 @@ final class Basins {
         return state != null && table.fluid(state) == BlockTable.Fluid.WATER;
     }
 
-    /** Nothing else can be done, but these cells are still filling. Once the water is at rest, those it missed are poured. */
-    boolean rising(List<Cell> filling, long now) {
-        if (now - moved >= RESTS) {
-            dry.addAll(filling);
+    /**
+     * Nothing else can be done, but these cells are still filling. Those the water misses are poured. That others fill meanwhile
+     * tells that it still rises; that it moves does not, as a machine in it may stir it for good.
+     */
+    boolean rising(List<Cell> left, long now) {
+        if (now - asked > RESTS || !filling.equals(Set.copyOf(left))) {
+            filling = Set.copyOf(left);
+            since = now;
         }
-        return !filling.isEmpty();
+        asked = now;
+        if (now - since >= RESTS) {
+            dry.addAll(left);
+        }
+        return !left.isEmpty();
     }
 }

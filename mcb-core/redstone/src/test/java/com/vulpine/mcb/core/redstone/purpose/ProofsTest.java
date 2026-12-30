@@ -208,6 +208,20 @@ class ProofsTest {
         assertTrue(on(A) && on(B));
     }
 
+    /** The rows of lamps in the giant base's roof: one lever is enough for a lamp, so that none changes anything while the next one is on. */
+    @Test
+    void aSwitchThatDoesTheSameAsAnotherIsTriedWithTheOtherOff() {
+        world.set(A, LEVER.formatted(true));
+        world.set(B, LEVER.formatted(true));
+        world.set(TOP, "minecraft:redstone_lamp[lit=true]");
+        used = c -> world.set(TOP, "minecraft:redstone_lamp[lit=" + (on(A) || on(B)) + "]");
+        is(Proof.Verdict.WORKS, "its lamp goes on and off", run(new LightsProof(world, List.of(A, B), List.of(TOP))));
+        assertTrue(on(A) && on(B));
+        used = c -> world.set(TOP, "minecraft:redstone_lamp[lit=" + on(A) + "]");
+        is(Proof.Verdict.FAILS, "nothing changes with the switch at " + B.text(), run(new LightsProof(world, List.of(A, B), List.of(TOP))));
+        assertTrue(on(A) && on(B));
+    }
+
     @Test
     void aBulbIsTurnedBack() {
         world.set(A, LEVER.formatted(false));
@@ -299,6 +313,65 @@ class ProofsTest {
         is(Proof.Verdict.FAILS, "does not hold on to its iron ingot: 3 of 41 are left", items(List.of(new ItemsProof.Kept(FILTER, IRON)), false));
     }
 
+    /** The honey farm of the base (December 30): a block over its redstone keeps the lock shut, and the filter took five bottles each time it was tried. */
+    @Test
+    void aFilterThatKeepsWhatItGetsIsFilledToSeeWhetherItOpens() {
+        String honey = "minecraft:honey_bottle";
+        ItemsProof.Kept filter = new ItemsProof.Kept(FILTER, honey, 16, List.of(LOW), new ItemsProof.Feed(TOP, false, Map.of(honey, 5), false));
+        int[] opens = {99};
+        each = () -> {
+            Map<String, Integer> top = chests.getOrDefault(TOP, new HashMap<>()), in = chests.computeIfAbsent(FILTER, k -> new HashMap<>());
+            while (top.getOrDefault(honey, 0) > 0 && in.getOrDefault(honey, 0) < 16) {
+                top.merge(honey, -1, Integer::sum);
+                in.merge(honey, 1, Integer::sum);
+                if (in.get(honey) < opens[0]) continue;
+                in.merge(honey, -1, Integer::sum);
+                chests.computeIfAbsent(LOW, k -> new HashMap<>()).merge(honey, 1, Integer::sum);
+            }
+        };
+        chests.put(FILTER, new HashMap<>(Map.of(honey, 1)));
+        is(Proof.Verdict.FAILS, "16 honey bottle are in its filter at " + FILTER.text() + ", and it lets nothing through", sorts(filter, honey));
+        chests.clear();
+        chests.put(FILTER, new HashMap<>(Map.of(honey, 16)));
+        is(Proof.Verdict.FAILS, "0 of 5 honey bottle came into its own chest", sorts(filter, honey));
+        for (int at : new int[] {3, 11}) {
+            opens[0] = at;
+            chests.clear();
+            chests.put(FILTER, new HashMap<>(Map.of(honey, 1)));
+            is(Proof.Verdict.WORKS, "it came", sorts(filter, honey));
+            assertEquals(0, chests.get(LOW).getOrDefault(honey, 0), "it is taken out again");
+        }
+    }
+
+    /** The water over a filter of the base is closed in, so everything is put straight into it: there is no room for more than it holds. */
+    @Test
+    void aFilterThatIsFilledByHandGetsNoMoreThanFits() {
+        world.set(LOW, CHEST);
+        world.set(FILTER, HOPPER);
+        Cell water = FILTER.offset(0, 1, 0);
+        closed = Set.of(water);
+        chests.put(FILTER, new HashMap<>(Map.of(PEBBLE, 34)));
+        ItemsProof.Kept filter = new ItemsProof.Kept(FILTER, PEBBLE, 64, List.of(LOW), new ItemsProof.Feed(water, true, Map.of(PEBBLE, 5), false));
+        int[] most = {0};
+        each = () -> {
+            int in = chests.get(FILTER).getOrDefault(PEBBLE, 0);
+            most[0] = Math.max(most[0], in);
+            if (in < 45) return;
+            chests.get(FILTER).put(PEBBLE, 44);
+            chests.computeIfAbsent(LOW, k -> new HashMap<>()).merge(PEBBLE, in - 44, Integer::sum);
+        };
+        is(Proof.Verdict.WORKS, "it came", run(new ItemsProof(world, List.of(), List.of(filter.feed()),
+            List.of(new ItemsProof.Wanted(PEBBLE, 5, List.of(FILTER, LOW), "its own chest")), List.of(filter), 50, "it came")));
+        assertEquals(64, most[0]);
+    }
+
+    private Proof sorts(ItemsProof.Kept filter, String item) {
+        world.set(TOP, CHEST);
+        world.set(LOW, CHEST);
+        world.set(FILTER, HOPPER);
+        return run(new ItemsProof(world, List.of(), List.of(filter.feed()), List.of(new ItemsProof.Wanted(item, 5, List.of(FILTER, LOW), "its own chest")), List.of(filter), 50, "it came"));
+    }
+
     private static final String FULL_BOX = "minecraft:shulker_box{\"minecraft:container\":[" + String.join(",", java.util.Collections.nCopies(27, "{}")) + "]}";
 
     private void turns(Cell from, String item, Cell to, String into) {
@@ -326,6 +399,19 @@ class ProofsTest {
         is(Proof.Verdict.FAILS, "0 of 1 full shulker box came into its chest; a shulker box lies at " + LOW.offset(1, 0, 0).text(), run(packs().losing(scene(), LOW)));
         each = () -> turns(TOP, PEBBLE, LOW, FULL_BOX);
         is(Proof.Verdict.FAILS, "the box is still there", run(packs().unless(() -> "the box is still there")));
+    }
+
+    /** An ingot of the smelter beside it had come into the box of the base (December 30), and 27 shovels did not fill that any more. */
+    @Test
+    void aBoxWithSomethingElseInItTellsNothing() {
+        each = () -> { };
+        world.set(FILTER, "minecraft:shulker_box[facing=up]");
+        chests.put(FILTER, new HashMap<>(Map.of(IRON, 1, PEBBLE, 26)));
+        is(Proof.Verdict.UNSURE, "the box in it holds 1 iron ingot besides, and is not full", run(packs().filling(FILTER, PEBBLE)));
+        chests.put(FILTER, new HashMap<>(Map.of(PEBBLE, 26)));
+        is(Proof.Verdict.FAILS, "0 of 1 full shulker box came into its chest", run(packs().filling(FILTER, PEBBLE)));
+        world.set(FILTER, AIR);
+        is(Proof.Verdict.FAILS, "0 of 1 full shulker box came into its chest", run(packs().filling(FILTER, PEBBLE)));
     }
 
     /** Nothing takes away what is put in bit by bit. */
@@ -477,7 +563,7 @@ class ProofsTest {
     private Proof mobs(Cell floor) {
         mobs.clear();
         chests.put(LOW, new HashMap<>(Map.of("minecraft:rotten_flesh", 2)));
-        return run(new MobProof(scene(), floor, "minecraft:zombie", Box.around(List.of(LOW, TOP)), List.of(LOW), 100));
+        return run(new MobProof(scene(), floor, "minecraft:zombie", 6, Box.around(List.of(LOW, TOP)), List.of(LOW), 100));
     }
 
     private void comes(int each) {

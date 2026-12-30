@@ -23,6 +23,8 @@ import java.util.function.Supplier;
 public final class FlyThenUse implements Task {
     /** Cells a search looks at in a tick, and in all: the way into a tall building is long. */
     private static final int SLICE = 1_500, MOST = 150_000;
+    /** Cells it looks at itself before it asks for the ways through the building. */
+    private static final int NEAR = 20_000;
     /** Ways that turned out closed, and doors on one trip, before it gives up. */
     private static final int BLOCKED = 3, DOORS = 16;
 
@@ -39,6 +41,16 @@ public final class FlyThenUse implements Task {
     private boolean over;
     /** It has to get at what is on top of the target, too. */
     private boolean near;
+    /** It only has to come so close; 0 when it has to get at the target. */
+    private int within;
+    /** The ways through a big building; null where nobody keeps them. */
+    private Airways airways;
+    /** It asks for those now. */
+    private boolean asking;
+    /** Some search ended before it had seen everything. */
+    private boolean capped;
+    /** What was read of the building before that is not good enough. */
+    private long since = Long.MIN_VALUE;
     private Stage stage = Stage.SEARCHING;
     private FlyPath.Searching search;
     /** The search takes doors for open. */
@@ -79,18 +91,33 @@ public final class FlyThenUse implements Task {
         return this;
     }
 
+    /** It goes no nearer than it has to: anywhere within {@code blocks} of the target will do, seen or not. */
+    public FlyThenUse within(int blocks) {
+        within = blocks;
+        return this;
+    }
+
+    /** Where the way is longer than it can look for by itself, it is found by these. */
+    public FlyThenUse by(Airways airways) {
+        this.airways = airways;
+        return this;
+    }
+
     @Override
     public Status tick(long tick) {
         if (status != Status.RUNNING) return status;
         switch (stage) {
-            case SEARCHING -> search();
+            case SEARCHING -> {
+                if (asking) ask(tick);
+                else search(tick);
+            }
             case FLYING, PASSING -> fly();
             case OPENING, SHUTTING, ACTING -> hand();
         }
         return status;
     }
 
-    private void search() {
+    private void search(long tick) {
         ReachWorld world = worlds.get();
         if (search == null) {
             // from the target to the body: a room that is closed is soon looked through, and the open air round it is not
@@ -98,22 +125,55 @@ public final class FlyThenUse implements Task {
             Set<Cell> here = Set.copyOf(FlyPath.starts(new Air(world), Flyer.feet(body)));
             Cell feet = Flyer.feet(body).cell();
             search = new FlyPath.Searching(air, stands(world, air), cell -> 0, here::contains,
-                cell -> Math.max(0, Math.abs(cell.x() - feet.x()) + Math.abs(cell.y() - feet.y()) + Math.abs(cell.z() - feet.z()) - 3), MOST);
+                cell -> Math.max(0, Math.abs(cell.x() - feet.x()) + Math.abs(cell.y() - feet.y()) + Math.abs(cell.z() - feet.z()) - 3), airways == null ? MOST : NEAR);
         }
         FlyPath.Search found = search.on(SLICE);
         if (found == null) return;
         search = null;
+        capped |= found.capped();
         if (found.path().isPresent()) {
             follow(found.path().get().reversed(), new Air(world));
-        } else if (!doors) {
-            doors = true;
+        } else if (found.capped() && airways != null) {
+            asking = true;
         } else {
-            end(found.capped() ? "too_far" : "unreachable");
+            none(tick);
+        }
+    }
+
+    private void ask(long tick) {
+        if (!airways.known(doors, since, tick)) return;
+        asking = false;
+        ReachWorld world = worlds.get();
+        Air air = new Air(doors ? opened(world) : world);
+        var way = airways.way(doors, air, Flyer.feet(body), stands(world, air));
+        if (way.isPresent()) follow(way.get(), new Air(world));
+        else none(tick);
+    }
+
+    /** No way like that: then through doors, and then by the building as it is by now. */
+    private void none(long tick) {
+        if (!doors) {
+            doors = true;
+        } else if (!capped) {
+            end("unreachable");
+        } else if (airways == null) {
+            end("too_far");
+        } else if (since == Long.MIN_VALUE) {
+            since = tick;
+            again();
+        } else {
+            end("unreachable");
         }
     }
 
     /** Where a body can use the target from, other than in a doorway that has to be shut again. */
     private List<Cell> stands(ReachWorld world, Air air) {
+        if (within > 0) {
+            Goal.Near close = Goal.near(target, within, within);
+            List<Cell> out = new ArrayList<>();
+            for (Cell cell : Box.of(target, target).grow(within)) if (close.contains(cell) && air.fits(cell)) out.add(cell);
+            return out;
+        }
         if (over) {
             List<Cell> out = new ArrayList<>();
             for (Cell cell : Box.of(target.offset(-1, 1, -1), target.offset(1, 2, 1))) {
@@ -225,7 +285,9 @@ public final class FlyThenUse implements Task {
     private void again() {
         stage = Stage.SEARCHING;
         search = null;
+        asking = false;
         doors = false;
+        capped = false;
     }
 
     private static boolean shut(String state) {
@@ -235,7 +297,7 @@ public final class FlyThenUse implements Task {
     }
 
     /** The same blocks with every door open that a hand opens. */
-    private static ReachWorld opened(ReachWorld world) {
+    static ReachWorld opened(ReachWorld world) {
         return new ReachWorld(cell -> {
             String state = world.state(cell);
             return shut(state) ? BlockState.parse(state).with("open", "true").toString() : state;

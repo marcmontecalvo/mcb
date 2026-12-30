@@ -46,6 +46,7 @@ As much as a player in creative, and no more (Marc, December 23):
 | `Tally` | what each tick of a body went into |
 | `Progress` | the counts a snapshot reports, kept up to date cell by cell |
 | `Basins` | when water and lava are poured |
+| `Streams` | water that no longer runs as far as it is drawn |
 | `Away` | the cells whose chunk is not loaded yet |
 | `Turf` | grass that turned to dirt under a floor, and dirt that grass grew over |
 | `Fittings` | what goes into, onto and beside the blocks: container contents, sign text, frames, paintings, stands and carts |
@@ -97,8 +98,10 @@ The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the surv
 
 - **Stacked:** candles, sea pickles, turtle eggs, snow layers and petals go in one, then more is used on them.
 - **Set by hand:** repeaters, comparators, note blocks, levers, daylight detectors, cakes and composters go in as the game places
-  them and are clicked until they match (`Dials`). What power sets (a lamp, a piston's arm, a powered rail) is not waited for. Levers are
-  thrown when all else is done, and TNT goes in after them; what gives a machine power waits for the rest of it
+  them and are clicked until they match (`Dials`). What power sets (a lamp, a piston's arm, a powered rail) is not waited for.
+  A full block that is missing from the end of a column goes onto the column where that is now, not where it is drawn (`Strokes.belongs`, creative builder only). Levers are
+  thrown when all else is done, and TNT goes in after them; what gives a machine power waits for the rest of it and for
+  the full hopper that holds it still
   ([REDSTONE.md](REDSTONE.md#how-the-builders-treat-a-circuit)).
 - **Fence gates** are opened from behind, so that they swing the drawn way.
 - **Lit:** candles with flint and steel. A campfire that should be out gets a shovel.
@@ -126,6 +129,10 @@ The rules are `com.vulpine.mcb.core.tend` (unit `mcb-core/base`), which the surv
 - **Waterlogged blocks** are placed dry and then poured into. Live coral is the other way round: it dies in the dry. A block of it that
   died before its water came is put in anew.
 - **Flowing water** comes from its source. The cell counts as right while it has room.
+- **A stream that stopped is made to run again** (`Streams`). Water looks where to go only when something beside it changes, so once
+  a bot has dug under a stream and put the floor back, the rest of it stays dry. When all else is done, each place where water
+  could run on gets a block of glass that comes out again, once. Water that runs over other water spreads to no side: there the glass goes
+  under it until the stream has run on, and the water below comes back. What is dry after that is named in `dry_streams`.
 - **Cauldrons** are filled with one bucket.
 - Sugar cane waits for the water beside it, and seagrass grows tall once the water over it is in.
 
@@ -149,7 +156,9 @@ A build file carries these ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)
   one has no room it hangs a plain one, and the game picks. Another picture than drawn is named in the snapshot (`other_pictures`).
 - **Animals and golems** are hatched from their spawn eggs when nothing else is left (`Livestock`, `Pen`): a sheep is dyed and a pet tamed in the
   same step. Who is in the pen already counts. A bee or a squid is hatched on the floor under its cell. One that finds no room is named in
-  `animals_left` and fails nothing. The snow a golem leaves behind it is let be.
+  `animals_left` and fails nothing. The snow a golem leaves behind it is let be, and so is
+  the dirt where a sheep has eaten the grass.
+- **Water beside blue ice** is brittle ice in 26.4 the moment it is there (`Frost`). An older drawing's water counts as right when it has frozen.
 - A dig goes round filled containers and walls with something on them where it can. What it does take out is filled again.
 
 ## After a restart

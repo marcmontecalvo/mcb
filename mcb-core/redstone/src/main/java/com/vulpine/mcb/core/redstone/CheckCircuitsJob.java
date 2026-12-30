@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.redstone;
 
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.creative.Airways;
 import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.job.Job;
 import com.vulpine.mcb.core.job.JobPayload;
@@ -10,6 +11,7 @@ import com.vulpine.mcb.core.redstone.purpose.Purpose;
 import com.vulpine.mcb.core.redstone.purpose.Purposes;
 import com.vulpine.mcb.core.redstone.purpose.Scene;
 import com.vulpine.mcb.core.world.BlockState;
+import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
@@ -39,6 +41,7 @@ public final class CheckCircuitsJob implements Job {
     private final Set<String> suspended = new HashSet<>();
     private boolean using;
     private Supplier<ReachWorld> blocks;
+    private Airways airways;
     private SwitchTrials trials;
     private List<Purpose> purposes = List.of();
     private PurposeTrials proofs;
@@ -125,14 +128,24 @@ public final class CheckCircuitsJob implements Job {
             if (!circuits.over()) return;
             seen = circuits.report();
             asDrawn = circuits.asDrawn();
-            if (using) trials = new SwitchTrials(circuits.operated(), cells(), world, blocks);
+            if (using) trials = new SwitchTrials(circuits.operated(), cells(), world, blocks, airways());
         }
         if (trials != null && !used) {
             if (trials.tick(bodies, suspended, tick)) return;
             used = true;
         }
-        if (proving && proofs == null) proofs = new PurposeTrials(purposes, cells(), scene, slow, blocks);
+        if (proving && proofs == null) proofs = new PurposeTrials(purposes, cells(), scene, slow, blocks, airways());
         if (proofs == null || !proofs.tick(bodies, suspended, tick)) end(JobStatus.DONE, "");
+    }
+
+    /** The ways through the build, and round it as far as the bodies are away. */
+    private Airways airways() {
+        if (airways == null && blocks != null) {
+            Set<Cell> all = cells();
+            bodies.forEach(b -> all.add(b.pose().cell()));
+            airways = new Airways(Box.around(all).grow(2), blocks);
+        }
+        return airways;
     }
 
     private Set<Cell> cells() {

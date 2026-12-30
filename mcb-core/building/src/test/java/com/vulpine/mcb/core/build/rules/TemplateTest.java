@@ -122,6 +122,17 @@ class TemplateTest {
         assertEquals(sign, Template.parse(withData(DATA), o, 90, false).data().get(o.offset(0, 0, 1)));
     }
 
+    @Test
+    void aSpawnerKnowsItsMobWhateverElseIsThere() {
+        Cell o = new Cell(5, 64, 5);
+        CellData spawner = Template.parse(withData("""
+            ,"items": [], "data": [{"cell": 0, "spawns": "minecraft:zombie"}], "entities": [{"type": "minecraft:cow", "cell": 0, "alive": true}]}"""), o, 0, false).data().get(o);
+        assertEquals("minecraft:zombie", spawner.spawns());
+        assertEquals("minecraft:zombie", spawner.named(key -> key).spawns());
+        assertEquals("minecraft:zombie", CellData.with(spawner, new Fixture("minecraft:chest_minecart", o, null, null, 0, null, 0, Map.of(), List.of())).spawns());
+        assertEquals(1, spawner.animals().size());
+    }
+
     private static final String HUNG = """
         ,"items": ["minecraft:clock", "minecraft:stone{\\"minecraft:custom_name\\":\\"Item filter\\"}"],
         "entities": [

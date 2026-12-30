@@ -6,8 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.ScriptedBody;
+import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.CellData;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SlotItem;
@@ -99,6 +101,54 @@ class PurposeTrialsTest {
         assertEquals("nobody knows what it should do", row(job, "unknown", 60).get("saw"));
         assertEquals(LEVER.formatted(false), world.state(A));
         assertEquals(LEVER.formatted(true), world.state(B));
+    }
+
+    /** The sorters of the giant base (December 30): basalt stands before the left half of some chests, and the right half is free. */
+    @Test
+    void aDoubleChestIsOpenedByTheHalfOneGetsAt() {
+        Cell free = LOW.offset(1, 0, 0);
+        drawn(LOW, CHEST.replace("single", "left"));
+        drawn(free, CHEST.replace("single", "right"));
+        ScriptedBody body = new ScriptedBody("b1");
+        body.inventory(new Inventory(Map.of("minecraft:cobblestone", 64), 30));
+        body.onCall(call -> {
+            Cell c = call.args().getFirst() instanceof Cell at ? at : null;
+            if (!call.op().equals("container")) {
+                call.handle().done("");
+                return;
+            }
+            if (LOW.equals(c)) {
+                call.handle().fail("unreachable", "basalt stands before it");
+                return;
+            }
+            @SuppressWarnings("unchecked")
+            Map<String, Integer> items = (Map<String, Integer>) call.args().get(2);
+            if (call.args().get(1) == Body.ContainerOp.DEPOSIT) items.forEach((item, n) -> chests.get(LOW).merge(item, n, Integer::sum));
+            if (call.args().get(1) == Body.ContainerOp.WITHDRAW) items.forEach((item, n) -> chests.get(LOW).merge(item, -n, Integer::sum));
+            call.handle().transfer(null, "", chests.get(free.equals(c) ? LOW : TOP), items);
+        });
+        CheckCircuitsJob job = job(false);
+        job.join(body);
+        for (int t = 0; t < 6_000 && !job.status().terminal(); t++) job.tick(t);
+        assertEquals(true, row(job, "item mover", 40).get("works"), row(job, "item mover", 40).toString());
+        assertEquals(Map.of("minecraft:cobblestone", 9), chests.get(LOW));
+    }
+
+    /** What is carried goes on through the pipes for a while: that comes last. */
+    @Test
+    void whatLeavesSomethingBehindComesLast() {
+        plan.clear();
+        drawn(TOP, CHEST);
+        drawn(TOP.offset(0, -1, 0), HOPPER);
+        drawn(LOW, CHEST);
+        drawn(B.offset(80, 0, 0), LEVER.formatted(false));
+        drawn(DARK.offset(80, 0, 0), LAMP.formatted(false));
+        ScriptedBody body = body("b1");
+        CheckCircuitsJob job = job(false);
+        job.join(body);
+        for (int t = 0; t < 6_000 && !job.status().terminal(); t++) job.tick(t);
+        List<String> ops = body.calls().stream().map(c -> c.op()).filter(op -> op.equals("useBlock") || op.equals("container")).toList();
+        assertEquals("useBlock", ops.getFirst(), ops.toString());
     }
 
     @Test
@@ -287,13 +337,26 @@ class PurposeTrialsTest {
         assertTrue(filled.contains(List.of(new SlotItem(0, water, 1), new SlotItem(1, water, 1), new SlotItem(2, water, 1))), filled.toString());
     }
 
+    /** A spawner makes nothing for a body that is far away, so one goes there and stays, and only then lets one in to tell why nothing came. */
+    @Test
+    void somebodyStaysNearASpawner() {
+        Cell spawner = new Cell(0, 65, 90);
+        ScriptedBody body = new ScriptedBody("b1").creative(true);
+        body.onCall(call -> call.handle().done(""));
+        Map<?, ?> told = tried(body, Map.of(spawner, "minecraft:spawner", spawner.offset(1, -1, 0), "minecraft:stone"), Map.of(spawner, new CellData(List.of(), null, null, List.of(), List.of(), "minecraft:husk")));
+        assertEquals("makes husks", told.get("what"), told.toString());
+        assertEquals("no husk stays there: the world may be peaceful", told.get("saw"));
+        assertTrue(body.calls().getFirst().args().contains(Goal.near(spawner, 12)), body.calls().toString());
+        assertEquals("hatch", body.calls().getLast().op());
+    }
+
     @Test
     void mobsAreLetInWithTheirEggs() {
         Cell source = new Cell(0, 65, 70), fire = new Cell(1, 64, 70);
         ScriptedBody body = new ScriptedBody("b1").creative(true);
         Map<String, Integer> chest = new LinkedHashMap<>();
         body.onCall(call -> {
-            if (call.op().equals("useBlock")) chest.merge("minecraft:bone", 1, Integer::sum);
+            if (call.op().equals("hatch")) chest.merge("minecraft:bone", 1, Integer::sum);
             if (call.op().equals("container")) call.handle().transfer(null, "", chest, Map.of());
             else call.handle().done("");
         });
@@ -301,6 +364,6 @@ class PurposeTrialsTest {
             fire.offset(0, 1, 0), "minecraft:water[level=1]", fire.offset(0, -1, 0), HOPPER, fire.offset(0, -2, 0), CHEST), Map.of(fire.offset(0, -2, 0), new CellData(List.of(new SlotItem(0, "minecraft:bone", 5)), null, null)));
         assertEquals("mob farm", told.get("is"), told.toString());
         assertEquals(true, told.get("works"), told.toString());
-        assertEquals(6, body.calls().stream().filter(c -> c.op().equals("useBlock") && c.args().equals(List.of(source.offset(0, -1, 0), "minecraft:skeleton_spawn_egg"))).count(), body.calls().toString());
+        assertEquals(6, body.calls().stream().filter(c -> c.op().equals("hatch") && c.args().equals(List.of(new Animal("minecraft:skeleton", source, null), source))).count(), body.calls().toString());
     }
 }

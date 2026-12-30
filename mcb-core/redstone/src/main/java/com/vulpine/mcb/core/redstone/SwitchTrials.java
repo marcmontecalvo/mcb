@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.creative.Airways;
 import com.vulpine.mcb.core.creative.FlyThenUse;
 import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.job.WalkThenAct;
@@ -75,7 +76,7 @@ final class SwitchTrials {
                     for (Cell part : parts) if (!part.equals(cell)) before.put(part, String.valueOf(world.state(part)));
                     return b.useBlock(cell, null);
                 };
-                task = body.creative() ? new FlyThenUse(body, cell, blocks, use) : new WalkThenAct(body, Goal.reachToUse(cell, Set.of()), rules, use);
+                task = body.creative() ? new FlyThenUse(body, cell, blocks, use).by(airways) : new WalkThenAct(body, Goal.reachToUse(cell, Set.of()), rules, use);
             }
             Task.Status now = task.tick(tick);
             if (now == Task.Status.RUNNING) return true;
@@ -112,6 +113,7 @@ final class SwitchTrials {
     private final WorldView world;
     private final WalkRules rules;
     private final Supplier<ReachWorld> blocks;
+    private final Airways airways;
     private final Deque<Circuits.Operated> machines;
     private final Map<String, Trial> trials = new LinkedHashMap<>();
     private int tried, react;
@@ -121,12 +123,14 @@ final class SwitchTrials {
     /**
      * @param plan the cells of the build: nobody digs or builds in them on the way
      * @param blocks the world as a flying body reads it
+     * @param airways the ways through the build for one
      */
-    SwitchTrials(List<Circuits.Operated> machines, Set<Cell> plan, WorldView world, Supplier<ReachWorld> blocks) {
+    SwitchTrials(List<Circuits.Operated> machines, Set<Cell> plan, WorldView world, Supplier<ReachWorld> blocks, Airways airways) {
         this.machines = new ArrayDeque<>(machines);
         this.rules = WalkRules.OPEN.withProtected(plan);
         this.world = world;
         this.blocks = blocks;
+        this.airways = airways;
     }
 
     /** One tick of all of them; false when every switch had its turn. */

@@ -6,7 +6,9 @@ import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Inventory;
 import com.vulpine.mcb.core.body.WalkRules;
+import com.vulpine.mcb.core.creative.Airways;
 import com.vulpine.mcb.core.creative.FlyThenUse;
+import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.BoxSlots;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.GamePack;
@@ -23,6 +25,7 @@ import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.WorldView;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -39,6 +42,11 @@ final class PurposeTrials {
     private static final int TRIES = 2;
     /** Slots of a hopper cart. */
     private static final int HOPPER = 5;
+    /** So close to a spawner a body stands: that makes mobs while a player is within 16 blocks, and a body in the air drifts a little. */
+    private static final int BESIDE = 12;
+
+    /** These leave something in the pipes when their trial is over. */
+    private static final Set<Purpose.Kind> TRAILS = Set.of(Purpose.Kind.SMELTER, Purpose.Kind.MOVER);
 
     /** One body at one machine. */
     private final class Trial {
@@ -51,6 +59,8 @@ final class PurposeTrials {
         List<SlotItem> inside;
         boolean suspended;
         int failures;
+        /** The other half of the double chest it is about, once nobody got at the one that was meant. */
+        Cell half;
 
         Trial(Body body, int which) {
             this.body = body;
@@ -85,7 +95,8 @@ final class PurposeTrials {
                 inside = null;
                 if (++failures >= TRIES) {
                     failures = 0;
-                    proof.failed(why);
+                    half = half == null ? otherHalf(turn) : null;
+                    if (half == null) proof.failed(why);
                 }
                 return;
             }
@@ -103,11 +114,25 @@ final class PurposeTrials {
             }
             failures = 0;
             inside = null;
+            half = null;
             proof.done(held(turn, done));
         }
 
+        /** Its lid shows both halves, whichever is clicked; null for one that has none, or when single slots of the one are to be filled. */
+        private Cell otherHalf(Proof.Turn turn) {
+            return switch (turn.act()) {
+                case LOOK, TAKE -> BoxSlots.otherHalf(turn.cell(), world::state).orElse(null);
+                case PUT -> body.creative() ? null : BoxSlots.otherHalf(turn.cell(), world::state).orElse(null);
+                default -> null;
+            };
+        }
+
+        private Cell place(Proof.Turn turn) {
+            return half != null ? half : turn.cell();
+        }
+
         private List<SlotItem> held(Proof.Turn turn, Action done) {
-            if (turn.act() == Proof.Act.USE || turn.act() == Proof.Act.THROW || turn.act() == Proof.Act.HATCH) return List.of();
+            if (turn.act() == Proof.Act.USE || turn.act() == Proof.Act.THROW || turn.act() == Proof.Act.HATCH || turn.act() == Proof.Act.STAND) return List.of();
             if (rail(turn)) return done.fixture().map(Fixture::slots).orElse(List.of());
             if (done.inside().isPresent()) return done.inside().get();
             List<SlotItem> out = new ArrayList<>();
@@ -129,28 +154,43 @@ final class PurposeTrials {
             boolean thrown = turn.act() == Proof.Act.THROW, flies = body.creative() && blocks != null;
             Function<Body, Action> act = b -> hand = deed(b, turn);
             if (flies) {
+                if (turn.act() == Proof.Act.STAND) return new FlyThenUse(body, turn.cell(), blocks, act).by(airways).within(BESIDE);
                 // an egg is used on top of the block, so the body looks into the cell over it
-                if (turn.act() == Proof.Act.HATCH) return new FlyThenUse(body, turn.cell().offset(0, 1, 0), blocks, act).over();
-                FlyThenUse way = new FlyThenUse(body, turn.cell(), blocks, act);
+                if (turn.act() == Proof.Act.HATCH) return new FlyThenUse(body, turn.cell().offset(0, 1, 0), blocks, act).by(airways).over();
+                FlyThenUse way = new FlyThenUse(body, place(turn), blocks, act).by(airways);
                 return thrown ? way.over() : rail(turn) ? way.near() : way;
             }
+            if (turn.act() == Proof.Act.STAND) return new WalkThenAct(body, Goal.near(turn.cell(), BESIDE), rules, act);
             if (rail(turn)) return new WalkThenAct(body, new Goal.Reach(turn.cell().offset(0, 1, 0), Goal.Purpose.HANG, "up", Set.of()), rules, act);
             // what is thrown into water over a hopper is thrown from where one gets at that hopper
-            Cell at = thrown ? turn.cell().offset(0, -1, 0) : turn.cell();
+            Cell at = thrown ? turn.cell().offset(0, -1, 0) : place(turn);
             return new WalkThenAct(body, Goal.reachToUse(at, Set.of()), rules, act);
         }
 
         private Action deed(Body b, Proof.Turn turn) {
-            Cell c = turn.cell();
+            Cell c = place(turn);
             if (rail(turn)) return ride(b, turn);
             return switch (turn.act()) {
                 case USE -> b.useBlock(c, null);
                 case LOOK -> look(b, c);
                 case TAKE -> b.container(c, Body.ContainerOp.WITHDRAW, turn.items());
                 case THROW -> b.drop(turn.items(), c);
-                case HATCH -> b.useBlock(c, turn.items().keySet().iterator().next());
+                case HATCH -> hatch(b, c.offset(0, 1, 0), turn.items().keySet().iterator().next());
+                case STAND -> there();
                 case PUT -> !b.creative() ? b.container(c, Body.ContainerOp.DEPOSIT, turn.items()) : inside == null ? b.fill(c, List.of()) : b.fill(c, free(c, turn.items()));
             };
+        }
+
+        /** With the body's own op for it: a click with an egg on a hopper or a chest would open that. */
+        private Action hatch(Body b, Cell spot, String egg) {
+            return b.hatch(new Animal(egg.substring(0, egg.length() - "_spawn_egg".length()), spot, null), spot);
+        }
+
+        /** It only had to come. */
+        private Action there() {
+            ActionHandle done = new ActionHandle();
+            done.done("");
+            return done;
         }
 
         private boolean rail(Proof.Turn turn) {
@@ -218,6 +258,7 @@ final class PurposeTrials {
     private final Scene scene;
     private final WorldView world;
     private final Supplier<ReachWorld> blocks;
+    private final Airways airways;
     private final List<Integer> waiting = new ArrayList<>();
     private final Map<Integer, Proof> proofs = new LinkedHashMap<>();
     private final Map<String, Trial> trials = new LinkedHashMap<>();
@@ -226,14 +267,18 @@ final class PurposeTrials {
      * @param plan   the cells of the build: nobody digs or builds in them on the way
      * @param slow   it waits for what has to grow, too
      * @param blocks the world as a flying body reads it
+     * @param airways the ways through the build for one
      */
-    PurposeTrials(List<Purpose> purposes, Set<Cell> plan, Scene scene, boolean slow, Supplier<ReachWorld> blocks) {
+    PurposeTrials(List<Purpose> purposes, Set<Cell> plan, Scene scene, boolean slow, Supplier<ReachWorld> blocks, Airways airways) {
         this.purposes = purposes;
         this.rules = WalkRules.OPEN.withProtected(plan);
         this.scene = scene;
         this.world = scene.world();
         this.blocks = blocks;
+        this.airways = airways;
         for (int i = 0; i < purposes.size(); i++) if (purposes.get(i).trial() != null && (slow || !purposes.get(i).slow())) waiting.add(i);
+        // what is smelted or carried goes on through the machines beside it, into the box that another one is to fill
+        waiting.sort(Comparator.comparing(i -> TRAILS.contains(purposes.get(i).kind())));
     }
 
     /** One tick of all of them; false when every machine had its turn. */

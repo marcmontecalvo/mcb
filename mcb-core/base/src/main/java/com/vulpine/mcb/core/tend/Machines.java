@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -55,12 +56,18 @@ public final class Machines {
         final Set<Cell> carried = new LinkedHashSet<>();
         /** All power: the rest of it waits for both, and the other observers for all three. */
         final Set<Cell> power = new LinkedHashSet<>();
+        /** Its hoppers that stop it when they are full ({@link #gauges}): empty, they would let it run while it is built. */
+        final Set<Cell> gauges = new LinkedHashSet<>();
         /** One of them is still to be placed. */
         boolean restLeft, carriedLeft, powerLeft;
     }
 
     private final List<Machine> machines = new ArrayList<>();
     private final Map<Cell, Machine> sources = new HashMap<>(), observers = new HashMap<>();
+    /** What takes things out of a hopper that points at it; a furnace takes no more than one slot of fuel from the side. */
+    private static final Set<String> TAKES = Set.of("hopper", "chest", "trapped_chest", "barrel", "dropper", "dispenser", "crafter", "brewing_stand", "composter");
+    private static final Set<String> BURNS = Set.of("furnace", "blast_furnace", "smoker");
+
     /** What hears an observer that looks into water, with that water. */
     private final Map<Cell, List<Pool>> hearers = new HashMap<>();
     private final Latches latches;
@@ -68,9 +75,11 @@ public final class Machines {
     public Machines(Map<Cell, String> plan, Latches latches) {
         this.latches = latches;
         Strokes strokes = new Strokes(plan);
+        Set<Cell> gauges = gauges(plan);
         for (List<Cell> group : of(plan)) {
             Machine machine = new Machine();
             for (Cell cell : group) {
+                if (gauges.contains(cell)) machine.gauges.add(cell);
                 String state = plan.get(cell), name = bare(state);
                 if (POWER.contains(name)) machine.power.add(cell);
                 else if (!name.equals("observer")) machine.rest.add(cell);
@@ -172,6 +181,36 @@ public final class Machines {
         return out;
     }
 
+    /**
+     * The hoppers that hold a machine as it is drawn by what is in them: a comparator that is on reads them, and what is put
+     * in stays there, whatever else is built. One of a sorter is emptied from below until its redstone holds it.
+     */
+    public static Set<Cell> gauges(Map<Cell, String> plan) {
+        Set<Cell> out = new LinkedHashSet<>();
+        plan.forEach((cell, state) -> {
+            if (!state.startsWith("minecraft:comparator[") || !"true".equals(BlockState.property(state, "powered"))) return;
+            int[] way = way(BlockState.property(state, "facing"));
+            if (way == null) return;
+            Cell read = cell.offset(way[0], way[1], way[2]);
+            String there = plan.get(read);
+            if (there != null && !BlockState.isAir(there) && !part(there)) read = read.offset(way[0], way[1], way[2]); // through a block
+            if (keeps(read, plan)) out.add(read);
+        });
+        return out;
+    }
+
+    private static boolean keeps(Cell hopper, Map<Cell, String> plan) {
+        String state = plan.get(hopper);
+        int[] way = state == null || !bare(state).equals("hopper") ? null : way(BlockState.property(state, "facing"));
+        if (way == null || named(plan.get(hopper.offset(0, -1, 0)), Set.of("hopper"))) return false;
+        String front = plan.get(hopper.offset(way[0], way[1], way[2]));
+        return !named(front, TAKES) && (way[1] == 0 || !named(front, BURNS));
+    }
+
+    private static boolean named(String state, Set<String> names) {
+        return state != null && names.contains(bare(state));
+    }
+
     private static boolean part(String state) {
         String name = bare(state);
         return PARTS.contains(name) || name.endsWith("_button") || name.endsWith("_pressure_plate") || name.endsWith("copper_bulb");
@@ -228,6 +267,15 @@ public final class Machines {
      * @param toFill  that, or it is to be poured, planted or made otherwise
      */
     public void look(Predicate<Cell> toPlace, Predicate<Cell> toFill, long tick) {
+        look(toPlace, toFill, c -> false, tick);
+    }
+
+    /**
+     * The same for somebody who also puts into the hoppers what is drawn in them.
+     *
+     * @param toStock something still has to be put in there
+     */
+    public void look(Predicate<Cell> toPlace, Predicate<Cell> toFill, Predicate<Cell> toStock, long tick) {
         hearers.values().forEach(pools -> pools.forEach(pool -> {
             pool.left = pool.feeds.stream().anyMatch(toFill);
             if (pool.left) pool.since = tick;
@@ -235,7 +283,7 @@ public final class Machines {
         }));
         for (Machine machine : machines) {
             // a latch may be waiting for the power itself
-            machine.restLeft = machine.rest.stream().anyMatch(c -> toPlace.test(c) && !latches.early(c));
+            machine.restLeft = machine.rest.stream().anyMatch(c -> toPlace.test(c) && !latches.early(c)) || machine.gauges.stream().anyMatch(toStock);
             machine.carriedLeft = machine.carried.stream().anyMatch(toPlace);
             machine.powerLeft = machine.power.stream().anyMatch(toPlace);
         }
@@ -250,6 +298,26 @@ public final class Machines {
             && (machine.carriedLeft || powered == null && machine.powerLeft));
     }
 
+    /**
+     * Nothing else can be done, so of what waits some has to go in all the same: what is first in turn in each machine, as they would
+     * else, and all that is no machine's power or observer. With all of it at once a machine would run before its parts are there.
+     */
+    public Set<Cell> next(Collection<Cell> waiting) {
+        Map<Machine, Integer> first = new HashMap<>();
+        for (Cell cell : waiting) if (machine(cell) != null) first.merge(machine(cell), turn(cell), Math::min);
+        Set<Cell> out = new LinkedHashSet<>();
+        for (Cell cell : waiting) if (machine(cell) == null || turn(cell) == first.get(machine(cell))) out.add(cell);
+        return out;
+    }
+
+    private Machine machine(Cell cell) {
+        return sources.getOrDefault(cell, observers.get(cell));
+    }
+
+    private int turn(Cell cell) {
+        return machine(cell).carried.contains(cell) ? 0 : sources.containsKey(cell) ? 1 : 2;
+    }
+
     /** Its water is in and only has to come to rest: that takes no more than {@link #SETTLE} ticks. */
     public boolean settling(Cell cell) {
         return hearers.getOrDefault(cell, List.of()).stream().anyMatch(pool -> pool.open && !pool.left);
@@ -262,6 +330,7 @@ public final class Machines {
         Machine powered = sources.get(cell), machine = powered != null ? powered : observers.get(cell);
         if (machine != null) {
             out.addAll(machine.rest);
+            out.addAll(machine.gauges);
             if (!machine.carried.contains(cell)) out.addAll(machine.carried);
             if (powered == null) out.addAll(machine.power);
         }

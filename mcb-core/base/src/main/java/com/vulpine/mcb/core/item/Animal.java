@@ -17,7 +17,7 @@ public record Animal(String type, Cell cell, String item) {
     /** How it gets about. */
     public enum Moves { WALKS, FLIES, SWIMS }
 
-    public static final String SNOW_GOLEM = "minecraft:snow_golem", IRON_GOLEM = "minecraft:iron_golem", LEAD = "minecraft:lead";
+    public static final String SNOW_GOLEM = "minecraft:snow_golem", IRON_GOLEM = "minecraft:iron_golem", SHEEP = "minecraft:sheep", LEAD = "minecraft:lead";
     private static final String CARVED = "minecraft:carved_pumpkin", SNOW = "minecraft:snow_block", IRON = "minecraft:iron_block";
     private static final Set<String> FLIERS = Set.of("minecraft:allay", "minecraft:bee", "minecraft:happy_ghast", "minecraft:parrot");
     private static final Set<String> SWIMMERS = Set.of("minecraft:axolotl", "minecraft:cod", "minecraft:dolphin", "minecraft:glow_squid",

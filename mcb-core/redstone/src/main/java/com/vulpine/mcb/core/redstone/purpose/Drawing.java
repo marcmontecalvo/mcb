@@ -162,6 +162,19 @@ final class Drawing {
         return in == null ? List.of() : in.slots();
     }
 
+    /** Where such animals are drawn, one entry for each. */
+    List<Cell> living(String type) {
+        List<Cell> out = new ArrayList<>();
+        data.forEach((c, in) -> in.animals().stream().filter(a -> a.type().equals(type)).forEach(a -> out.add(c)));
+        return out;
+    }
+
+    /** The mob that the spawner there makes; null when the drawing does not say. */
+    String spawns(Cell c) {
+        CellData in = data.get(c);
+        return in == null ? null : in.spawns();
+    }
+
     /** The cells of the whole block with slots: two for a double chest. */
     List<Cell> halves(Cell c) {
         for (String way : List.of("north", "south", "west", "east")) {
