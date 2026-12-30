@@ -64,7 +64,7 @@ class JobHubAgendaTest {
     }
 
     @Test
-    void theGuardTakingABodyEndsTheStopThatHasItAsPreemptedAndNoStopStartsUntilItIsHandedBack() {
+    void dangerEndsTheStopThatHasTheBodyAsPreemptedAndNoStopStartsUntilItIsOver() {
         hub.start(new JobHubTest.TestJob("j1"), OVERWORLD, List.of(a));
         List<Action> walks = new ArrayList<>();
         Script work = walking(walks);
@@ -72,20 +72,21 @@ class JobHubAgendaTest {
         tick(1);
         assertEquals(Optional.of(running), agenda().current());
 
-        assertTrue(hub.suspend("a", "zombie"));
+        StopTicket defend = agenda().post(StopRequest.of("defend", "z", "guard", Urgency.DANGER, new Script(50)));
+        tick(1);
 
         assertEquals(StopTicket.State.FAILED, running.state());
-        assertEquals("preempted:guard", running.reason());
-        assertTrue(work.log.contains("cancel preempted:guard"), "the partner is told why");
-        assertEquals(Action.Status.FAILED, walks.getFirst().status(), "the stop's walk is stopped for the guard");
-        assertTrue(agenda().current().isEmpty());
+        assertEquals("preempted:defend", running.reason());
+        assertTrue(work.log.contains("cancel preempted:defend"), "the partner is told why");
+        assertEquals(Action.Status.FAILED, walks.getFirst().status(), "the stop's walk is stopped for it");
+        assertEquals(Optional.of(defend), agenda().current());
 
         StopTicket waiting = agenda().post(StopRequest.of("take", "k2", "needs", Urgency.NOW, new Script(5)));
         tick(5);
-        assertTrue(agenda().current().isEmpty(), "the guard has the body: not even a NOW stop takes it");
+        assertEquals(Optional.of(defend), agenda().current(), "not even a NOW stop takes it from there");
         assertEquals(StopTicket.State.PENDING, waiting.state());
 
-        assertTrue(hub.resume("a"));
+        defend.cancel();
         tick(1);
         assertEquals(Optional.of(waiting), agenda().current());
     }

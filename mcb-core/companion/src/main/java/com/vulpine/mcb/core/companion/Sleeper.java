@@ -2,13 +2,16 @@ package com.vulpine.mcb.core.companion;
 
 import com.vulpine.mcb.core.body.Action;
 import com.vulpine.mcb.core.body.Body;
+import com.vulpine.mcb.core.body.Goal;
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkPurpose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.combat.Burrow;
 import com.vulpine.mcb.core.combat.Profiles;
 import com.vulpine.mcb.core.job.JobHub;
-import com.vulpine.mcb.core.body.Goal;
+import com.vulpine.mcb.core.job.StopRequest;
+import com.vulpine.mcb.core.job.StopTicket;
+import com.vulpine.mcb.core.job.Urgency;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
@@ -94,11 +97,16 @@ public final class Sleeper {
         long idleSince = -1;
         long lookAt;
         long collectBy;
+        /** The stop it sleeps in. */
+        StopTicket stop;
         /** Beds like it already in the bag as it is broken. */
         int had;
         /** Told to stop: up until the next night. */
         boolean up;
     }
+
+    /** A night is long: its job gives back what only this body held. */
+    private static final long NIGHT_TICKS = 12_000;
 
     private final JobHub hub;
     private final Function<Body, WorldFeed> feeds;
@@ -119,21 +127,25 @@ public final class Sleeper {
     void tick(Body body, long tick) {
         State s = states.computeIfAbsent(body.id(), id -> new State());
         if (s.body != body) {
-            if (s.stage != null) release(body.id(), s, "died");
+            gone(body.id());
             State fresh = new State();
             fresh.body = body;
             states.put(body.id(), fresh);
             s = fresh;
         }
-        if (s.stage == null) consider(body, s, tick);
-        else go(body, s, tick);
+        if (!busy(s)) consider(body, s, tick); // else the stop it sleeps in goes on by itself
     }
 
-    /** The guard needs the body, or its job fights for itself: up at once, its job its own again. */
+    /** Its job fights for it, or the operator says so: up at once, its job its own again. */
     void wake(String bodyId, String why) {
         State s = states.get(bodyId);
         if (s == null) return;
         s.idleSince = -1;
+        rouse(bodyId, s, why);
+        if (busy(s)) s.stop.cancel();
+    }
+
+    private void rouse(String bodyId, State s, String why) {
         if (s.stage == null) return;
         if (!s.pending.status().terminal()) s.body.cancel();
         if (s.bed.packed() && s.stage != Stage.PLACE) s.left = s.bed;
@@ -143,7 +155,7 @@ public final class Sleeper {
     /** The operator's stop: up, and up for the rest of the night. */
     void stop(String bodyId) {
         State s = states.get(bodyId);
-        if (s == null || s.stage == null) return;
+        if (s == null || !busy(s)) return;
         wake(bodyId, "stopped");
         s.up = true;
     }
@@ -151,13 +163,38 @@ public final class Sleeper {
     /** The body is no longer there. */
     void gone(String bodyId) {
         State s = states.remove(bodyId);
-        if (s != null && s.stage != null) release(bodyId, s, "died");
+        if (s == null) return;
+        if (s.stage != null) release(bodyId, s, "died");
+        if (busy(s)) s.stop.cancel();
     }
 
     /** It sleeps, or is on its way to bed or packing one up. */
     boolean holds(String bodyId) {
         State s = states.get(bodyId);
-        return s != null && s.stage != null;
+        return s != null && busy(s);
+    }
+
+    private static boolean busy(State s) {
+        return s.stop != null && !s.stop.state().terminal();
+    }
+
+    /** What it does from the tick the stop has the body until it is up again. */
+    private Turn night(Body body, State s, long now) {
+        return new Turn(now) {
+            @Override
+            boolean goesOn(long tick) {
+                go(body, s, tick);
+                return s.stage != null;
+            }
+
+            @Override
+            void dropped(String why) {
+                if (s.stage == null) return;
+                s.idleSince = -1;
+                if (gone(why)) release(body.id(), s, "died");
+                else rouse(body.id(), s, "threat");
+            }
+        };
     }
 
     // --- whether and where -----------------------------------------------------------------
@@ -169,15 +206,16 @@ public final class Sleeper {
         if (s.left != null) {
             Bed bed = s.left;
             s.left = null;
-            if (!take(body, s, bed, job.orElse(null))) return;
-            s.end = "bed_fetched";
-            Goal.Near beside = Goal.near(bed.foot(), 2);
-            if (beside.contains(feet(body))) {
-                pickUp(body, s);
-            } else { // a fight ends anywhere
-                s.pending = body.goTo(beside, rules(feeds.apply(body)));
-                s.stage = Stage.FETCH;
-            }
+            take(body, s, bed, job.orElse(null), () -> {
+                s.end = "bed_fetched";
+                Goal.Near beside = Goal.near(bed.foot(), 2);
+                if (beside.contains(feet(body))) {
+                    pickUp(body, s);
+                } else { // a fight ends anywhere
+                    s.pending = body.goTo(beside, rules(feeds.apply(body)));
+                    s.stage = Stage.FETCH;
+                }
+            });
             return;
         }
         if (!nights.bedtime(body)) {
@@ -190,31 +228,35 @@ public final class Sleeper {
         s.lookAt = tick + LOOK_TICKS;
         WorldFeed feed = feeds.apply(body);
         if (!feed.dimension().equals(M + "overworld")) return; // a bed blows up anywhere else
-        Bed bed = standing(body, feed);
-        if (bed == null) bed = carried(body, feed);
+        Bed there = standing(body, feed);
+        Bed bed = there != null ? there : carried(body, feed);
         if (bed == null || monstersNear(feed, bed.head())) {
             s.lookAt = tick + RETRY_TICKS;
             return;
         }
-        if (!take(body, s, bed, job.orElse(null))) return;
         s.lookAt = tick + RETRY_TICKS;
-        s.end = null;
-        events.emit(body.id(), "sleep", data(s, "at", List.of(bed.head().x(), bed.head().y(), bed.head().z())));
-        if (bed.item() == null) {
-            s.pending = body.goTo(Goal.near(bed.head(), 2), rules(feed));
-            s.stage = Stage.GO;
-        } else {
-            s.pending = body.placeBlock(bed.foot(), bed.item() + "[facing=" + bed.facing() + ",part=foot]");
-            s.stage = Stage.PLACE;
-        }
+        take(body, s, bed, job.orElse(null), () -> {
+            s.end = null;
+            events.emit(body.id(), "sleep", data(s, "at", List.of(bed.head().x(), bed.head().y(), bed.head().z())));
+            if (bed.item() == null) {
+                s.pending = body.goTo(Goal.near(bed.head(), 2), rules(feed));
+                s.stage = Stage.GO;
+            } else {
+                s.pending = body.placeBlock(bed.foot(), bed.item() + "[facing=" + bed.facing() + ",part=foot]");
+                s.stage = Stage.PLACE;
+            }
+        });
     }
 
-    private boolean take(Body body, State s, Bed bed, String job) {
-        if (job != null && !hub.suspend(body.id(), "sleeping")) return false;
-        if (job == null) hub.guardHolds(body.id());
+    /** Asks for the body; {@code first} is the first thing it does once the stop has it. */
+    private void take(Body body, State s, Bed bed, String job, Runnable first) {
         s.bed = bed;
         s.job = job;
-        return true;
+        s.stop = hub.agendas().attach(body).post(new StopRequest("sleep", "guard", "guard", Urgency.NOW, StopRequest.NO_DEADLINE,
+            NIGHT_TICKS, (sleeper, now) -> {
+                first.run();
+                return night(body, s, now);
+            }));
     }
 
     /** The nearest bed nobody is in or on the way to. */
@@ -227,7 +269,7 @@ public final class Sleeper {
             boolean head = "head".equals(state.get("part"));
             Cell foot = head ? f.cell().offset(-d[0], 0, -d[1]) : f.cell();
             Bed bed = new Bed(foot, foot.offset(d[0], 0, d[1]), state.get("facing"), null);
-            if (states.values().stream().noneMatch(o -> o.stage != null && o.bed.head().equals(bed.head()))) return bed;
+            if (states.values().stream().noneMatch(o -> busy(o) && o.bed.head().equals(bed.head()))) return bed;
         }
         return null;
     }
@@ -275,7 +317,7 @@ public final class Sleeper {
 
     private void go(Body body, State s, long tick) {
         if (!Objects.equals(hub.jobOf(body.id()).orElse(null), s.job)) {
-            wake(body.id(), "new_order");
+            rouse(body.id(), s, "new_order");
             return;
         }
         boolean settled = s.pending.status().terminal();
@@ -358,8 +400,6 @@ public final class Sleeper {
         s.stage = null;
         s.pending = null;
         s.idleSince = -1;
-        if (s.job != null && s.job.equals(hub.jobOf(id).orElse(null))) hub.resume(id);
-        else hub.guardReleases(id);
     }
 
     private static Map<String, Object> data(State s, String key, Object value) {

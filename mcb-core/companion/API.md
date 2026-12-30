@@ -51,11 +51,11 @@ the goal: in the air the last supported place counts, and after a second there, 
 
 ## Snapshots
 - `goto`: `stage` walking / arrived / ended, `detail` (a sentence part for chat), `reason`, `done`, `total`, `radius`,
-  `goal`, `target?`, `seen?`, `online?`, `target_dimension?`, `gap` (first body), `idle_ticks`, `stalled`,
-  `bodies {id: {status: walking / arrived / failed, reason, gap, end_pose}}`.
+  `goal`, `target?`, `seen?`, `online?`, `target_dimension?`, `gap?` (first body; left out until its first tick), `idle_ticks`, `stalled`,
+  `bodies {id: {status: walking / arrived / failed, reason, gap?, end_pose}}`.
 - `follow`: `stage` following / waiting / lost sight / ended, `detail`, `reason`, `target`, `distance`, `seen`, `online`,
-  `last_seen?`, `last_seen_tick?`, `target_dimension?`, `gap`, `last_walk_reason`, `idle_ticks`, `stalled`,
-  `bodies {id: {status, gap, reason}}`.
+  `last_seen?`, `last_seen_tick?`, `target_dimension?`, `gap?`, `last_walk_reason`, `idle_ticks`, `stalled`,
+  `bodies {id: {status, gap?, reason}}`.
 
 `stalled` is the stall rule as a report: a body on its way has not moved 0.75 blocks in 5 seconds. It ends nothing; a body
 that waits near its player is not on its way.

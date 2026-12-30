@@ -165,6 +165,30 @@ class BodyAgendaTest {
     }
 
     @Test
+    void dangerTakesTheBodyFromARunningNowStopButNotFromAnotherDanger() {
+        StopTicket sleep = post("sleep", "a", Urgency.NOW, new Script(50));
+        tick(1);
+        StopTicket defend = post("defend", "z", Urgency.DANGER, new Script(3));
+        tick(1);
+        assertEquals("preempted:defend", sleep.reason());
+        assertEquals(StopTicket.State.RUNNING, defend.state());
+        StopTicket other = post("defend", "y", Urgency.DANGER, new Script(1));
+        tick(1);
+        assertEquals(StopTicket.State.PENDING, other.state());
+        tick(3);
+        assertEquals(StopTicket.State.DONE, other.state());
+        assertEquals(1, route.count("rejoin"));
+    }
+
+    @Test
+    void dangerWaitsForNoBreakAndIsDeclinedByARouteThatFightsForItself() {
+        assertTrue(Pause.BUSY.admits(Urgency.DANGER));
+        assertTrue(Urgency.DANGER.urgent() && Urgency.NOW.urgent());
+        assertFalse(Urgency.AT_BREAK.urgent() || Urgency.WHEN_IDLE.urgent());
+        assertEquals(Urgency.DANGER, Urgency.NOW.max(Urgency.DANGER));
+    }
+
+    @Test
     void aNowStopDoesNotPreemptARunningNowStop() {
         StopTicket first = post("defend", "a", Urgency.NOW, new Script(3));
         tick(1);

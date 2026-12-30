@@ -16,9 +16,11 @@ import com.vulpine.mcb.core.build.rules.Verdict;
 import com.vulpine.mcb.core.build.testing.BuildRig;
 import com.vulpine.mcb.core.build.testing.Puppet;
 import com.vulpine.mcb.core.job.ClaimKey;
+import com.vulpine.mcb.core.job.Held;
 import com.vulpine.mcb.core.job.JobEvent;
 import com.vulpine.mcb.core.job.JobHub;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.job.StopTicket;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -603,13 +605,17 @@ class BuildJobTest {
         int aCalls = a.calls().size();
         long aPlaced = placesAt(a, held);
 
-        assertTrue(hub.suspend("a", "defending"));
+        StopTicket ofA = Held.by(hub, "defend", "a");
+        step();
         assertFalse(rig.claims.owner(ClaimKey.cell(held), tick).map("a"::equals).orElse(false), "its cell is free");
         run(job, 60, b);
         assertEquals(aCalls, a.calls().size(), "nothing is asked of a suspended body");
         assertEquals(aPlaced, placesAt(a, held));
-        assertEquals(JobStatus.DONE, job.status(), "the other body built the whole row");
-        assertEquals(PLANKS, world.state(held));
+        for (int x = 0; x < 6; x++) assertEquals(PLANKS, world.state(new Cell(x, 65, 0)), "the other body built the whole row");
+        assertEquals(JobStatus.RUNNING, job.status(), "the one that is away still has planks to put back");
+        ofA.cancel();
+        run(job, 200, a, b);
+        assertEquals(JobStatus.DONE, job.status());
     }
 
     @Test
@@ -618,16 +624,18 @@ class BuildJobTest {
         ScriptedBody b = body("b", new Cell(5, 65, 2), PLANKS, 8);
         BuildJob job = start(row(6), a, b);
         step();
-        assertTrue(hub.suspend("a", "defending"));
+        StopTicket ofA = Held.by(hub, "defend", "a");
+        step();
         int aCalls = a.calls().size();
         step();
-        assertTrue(hub.suspend("b", "defending"));
+        StopTicket ofB = Held.by(hub, "defend", "b");
+        step();
         for (int i = 0; i < 5; i++) step();
         assertEquals(JobStatus.RUNNING, job.status(), "the job waits while every body is with the guard");
-        hub.resume("a");
+        ofA.cancel();
         run(job, 60, a);
         assertTrue(a.calls().size() > aCalls, "the resumed body works again");
-        hub.resume("b");
+        ofB.cancel();
         run(job, 60, a, b);
         assertEquals(JobStatus.DONE, job.status());
     }
@@ -638,7 +646,8 @@ class BuildJobTest {
         ScriptedBody a = body("a", new Cell(0, 65, 2), PLANKS, 16);
         BuildJob job = start(row(10), a);
         run(job, 3, a);
-        assertTrue(hub.suspend("a", "defending"));
+        StopTicket ofA = Held.by(hub, "defend", "a");
+        step();
         a.vitals(new Vitals(0, 20, 20, 0));
         assertTrue(hub.leave(BuildRig.JOB, "a"));
         run(job, 3);

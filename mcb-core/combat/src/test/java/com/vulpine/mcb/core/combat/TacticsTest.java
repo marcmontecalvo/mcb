@@ -710,7 +710,7 @@ class TacticsTest {
     @Test
     void aDiveOrARiptideNeedsNoChargeJustTheMace() {
         for (Lift lift : List.of(Lift.DIVE, Lift.RIPTIDE)) {
-            Plan t = smashOf("ravager", inv("mace"), cushioned(lift, 30, FallDamage.Body.HEALTHY));
+            Plan t = smashOf("ravager", inv("mace", "shield"), cushioned(lift, 30, FallDamage.Body.HEALTHY));
             assertEquals(Style.SMASH, style(t), lift.name());
             assertEquals(lift, t.tactic().lift());
             assertEquals(M + "mace", t.weapon());
@@ -723,17 +723,17 @@ class TacticsTest {
                 new Point(AT.x() + Weapons.RIPTIDE_GAP - 0.5, AT.y(), AT.z()), List.of());
         var far = new Scene(List.of(new Scene.Launch(Lift.RIPTIDE, 30)), FallDamage.Body.HEALTHY, FallDamage.HEALTH_FLOOR, AT,
                 new Point(AT.x() + Weapons.RIPTIDE_GAP + 8, AT.y(), AT.z()), List.of());
-        assertEquals(Style.SMASH, style(smashOf("ravager", inv("mace"), near)));
-        assertNotSmash(smashOf("ravager", inv("mace"), far));
+        assertEquals(Style.SMASH, style(smashOf("ravager", inv("mace", "shield"), near)));
+        assertNotSmash(smashOf("ravager", inv("mace", "shield"), far));
         // a dive steers to the target, whatever the gap
         var dive = new Scene(List.of(new Scene.Launch(Lift.DIVE, 30)), FallDamage.Body.HEALTHY, FallDamage.HEALTH_FLOOR, AT,
                 new Point(AT.x() + 40, AT.y(), AT.z()), List.of());
-        assertEquals(Style.SMASH, style(smashOf("ravager", inv("mace"), dive)));
+        assertEquals(Style.SMASH, style(smashOf("ravager", inv("mace", "shield"), dive)));
     }
 
     @Test
     void aWindLaunchStillNeedsItsCharge() {
-        assertNotSmash(smashOf("ravager", inv("mace"), over(List.of(new Scene.Launch(Lift.WIND, 7)), FallDamage.Body.HEALTHY, 64)));
+        assertNotSmash(smashOf("ravager", inv("mace", "shield"), over(List.of(new Scene.Launch(Lift.WIND, 7)), FallDamage.Body.HEALTHY, 64)));
     }
 
     /** A ravager is not met with a mace alone, so a plan that is no smash may be no tactic at all. */
@@ -745,8 +745,8 @@ class TacticsTest {
     void theBucketCushionsAMissSoAFrailBodyMayStillDiveButNotWindLift() {
         FallDamage.Body frail = FallDamage.Body.HEALTHY.withHealth(7);
         // the target 24 blocks below: a miss would fall that far
-        assertEquals(Style.SMASH, style(smashOf("ravager", inv("mace"), over(List.of(new Scene.Launch(Lift.DIVE, 30)), frail, 40))));
-        assertNotSmash(smashOf("ravager", inv("mace", "wind_charge"), over(List.of(new Scene.Launch(Lift.WIND, 30)), frail, 40)));
+        assertEquals(Style.SMASH, style(smashOf("ravager", inv("mace", "shield"), over(List.of(new Scene.Launch(Lift.DIVE, 30)), frail, 40))));
+        assertNotSmash(smashOf("ravager", inv("mace", "shield", "wind_charge"), over(List.of(new Scene.Launch(Lift.WIND, 30)), frail, 40)));
     }
 
     @Test
@@ -759,10 +759,18 @@ class TacticsTest {
     @Test
     void theQuickestSwordOrAxeFinishesWhatTheBlowLeaves() {
         // a ravager (100 health) outlives the one blow; a stone sword's hits then finish it sooner than the mace's
-        Plan t = smashOf("ravager", inv("mace", "stone_sword", "wind_charge"), lifted(WIND_PEAK));
+        Plan t = smashOf("ravager", inv("mace", "shield", "stone_sword", "wind_charge"), lifted(WIND_PEAK));
         assertEquals(Style.SMASH, style(t));
         assertEquals(M + "mace", t.weapon());
         assertEquals(M + "stone_sword", t.tactic().melee());
+    }
+
+    /** The blow leaves a ravager more than half its health, and the body beside it. */
+    @Test
+    void aRavagerThatOutlivesTheSmashIsNotSmashedWithoutAShield() {
+        assertNotSmash(smashOf("ravager", inv("mace", "stone_sword", "wind_charge"), lifted(WIND_PEAK)));
+        assertEquals(Style.SNIPE, style(smashOf("ravager", inv(64, "mace", "bow", "stone_sword", "wind_charge"), lifted(WIND_PEAK))));
+        assertEquals(Style.SMASH, style(smashOf("vindicator", inv("mace", "stone_sword", "wind_charge"), lifted(WIND_PEAK))), "one it meets in the open");
     }
 
     @Test

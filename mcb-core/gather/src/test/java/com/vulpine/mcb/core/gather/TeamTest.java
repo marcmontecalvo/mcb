@@ -1,5 +1,9 @@
 package com.vulpine.mcb.core.gather;
 
+import static com.vulpine.mcb.core.gather.GatherRig.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.vulpine.mcb.core.job.Held;
 import com.vulpine.mcb.core.job.JobRequest;
 import com.vulpine.mcb.core.reach.ReachFixtures;
 import com.vulpine.mcb.core.world.Cell;
@@ -7,9 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-
-import static com.vulpine.mcb.core.gather.GatherRig.*;
-import static org.junit.jupiter.api.Assertions.*;
 
 class TeamTest {
     private final GatherRig rig = new GatherRig();
@@ -39,7 +40,8 @@ class TeamTest {
         var second = rig.body("second", 0, 2);
         rig.start(Map.of("want", Map.of(SAND, 150), "starter_tools", false));
         rig.until(() -> bot.count(SAND) > 0 && second.count(SAND) > 0);
-        assertTrue(rig.hub.suspend("bot", "defending"));
+        var stop = Held.by(rig.hub, "defend", "bot");
+        rig.run(1);
         assertTrue(rig.hub.claims().keysOf("bot", rig.now).isEmpty(), "its claims are free for the other");
         int held = bot.count(SAND), asked = bot.log.size(), secondHeld = second.count(SAND);
         rig.run(300);
@@ -49,7 +51,7 @@ class TeamTest {
         assertTrue(rig.running(), "the suspended body is still of the job");
         assertTrue(rig.state().get("bodies").toString().contains("bot"), "and still named in it");
 
-        rig.hub.resume("bot");
+        stop.cancel();
         rig.run(4000);
         assertEquals("done", rig.stop());
         assertTrue(bot.count(SAND) + second.count(SAND) >= 150);
@@ -61,10 +63,10 @@ class TeamTest {
         field(10);
         rig.start(Map.of("want", Map.of(SAND, 150), "starter_tools", false));
         rig.until(() -> bot.count(SAND) > 0);
-        assertTrue(rig.hub.suspend("bot", "defending"));
+        var stop = Held.by(rig.hub, "defend", "bot");
         rig.run(500);
         assertTrue(rig.running(), "the job waits for its only body");
-        rig.hub.resume("bot");
+        stop.cancel();
         assertEquals("done", rig.run(4000).stop());
     }
 

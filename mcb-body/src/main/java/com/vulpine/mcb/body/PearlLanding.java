@@ -20,7 +20,11 @@ final class PearlLanding {
     /** Yaw offsets from straight away from the foe, tried nearest to straight first. */
     private static final float[] TURNS = {0, 20, -20, 40, -40, 65, -65, 90, -90, 120, -120};
     private static final float[] PITCHES = {-45, -35, -25, -15, -5, 5, 15, 25, 35, 45};
-    private static final int MAX_TICKS = 160;
+    /**
+     * How long a throw may fly: the farthest one over level ground takes 60 ticks. One off a cliff comes down long after
+     * the foes have struck, and pulls the body away from what it does by then.
+     */
+    private static final int MAX_TICKS = 70;
     /** How far under the landing a floor must be for the fall to be harmless. */
     private static final double FLOOR_REACH = 3;
 

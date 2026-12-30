@@ -47,7 +47,8 @@ public final class FollowJob implements Job {
         long retryAt;
         String reason = "";
         String status = "waiting";
-        double gap;
+        /** Blocks to go as of its last tick; null before the first, since zero would read as being there. */
+        Double gap;
         /** Nowhere to go any more on this body's account: at the last place seen, or unable to get there. */
         boolean rests;
         /** The guard has the body: no walk is driven for it. */
@@ -241,7 +242,7 @@ public final class FollowJob implements Job {
         }
         if (target.elsewhere() != null) out.put("target_dimension", target.elsewhere());
         if (first != null) {
-            out.put("gap", Walker.tenths(first.gap));
+            if (first.gap != null) out.put("gap", Walker.tenths(first.gap));
             out.put("last_walk_reason", first.reason);
         }
         long idle = followers.stream().mapToLong(f -> f.walker.idle()).max().orElse(0);
@@ -249,7 +250,9 @@ public final class FollowJob implements Job {
         out.put("stalled", idle >= Walker.STALL_TICKS);
         var bodies = new LinkedHashMap<String, Object>();
         for (Follower f : followers) {
-            bodies.put(f.walker.body().id(), Map.of("status", f.status, "gap", Walker.tenths(f.gap), "reason", f.reason));
+            var body = new LinkedHashMap<String, Object>(Map.of("status", f.status, "reason", f.reason));
+            if (f.gap != null) body.put("gap", Walker.tenths(f.gap));
+            bodies.put(f.walker.body().id(), body);
         }
         out.put("bodies", bodies);
         return out;

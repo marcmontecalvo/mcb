@@ -673,6 +673,58 @@ def pearl_edge_rows(bridge):
     return rows
 
 
+CROWD_TRIALS = 10
+CROWD = [(3, 0), (1, 3), (-2, 2), (-2, -2), (1, -3)]
+
+
+def pearl_crowd_rows(bridge):
+    """Five awake zombies round a body with pearls and bare hands, its own guard left to deal with them.
+
+    A trial passes when a defence was fought and ended clear, a pearl was thrown, and the body's health stayed over the guard's floor.
+    """
+    rows = []
+    for n in range(CROWD_TRIALS):
+        name = f"pearl out of five zombies {n + 1}"
+        try:
+            if not bridge.http("/state").get("body"):
+                enter(bridge)
+            kit(bridge, at=list(HOME), home=True, clear=[24, 16, 24], bare=True)
+            stands(bridge)
+            jobs_client.defense_set(bridge, floor_health=6, enabled=True)
+            give(bridge, [{"item": "minecraft:ender_pearl", "count": 4}])
+            bridge.ticks(210)  # a guard that was stopped rests this long
+            mark = len(bridge.events)
+            kit(
+                bridge,
+                summon=[
+                    {"entity": "minecraft:zombie", "offset": [x, 0, z], "awake": True}
+                    for x, z in CROWD
+                ],
+            )
+            least = 20.0
+            for _ in range(60):
+                bridge.ticks(10)
+                body = bridge.http("/state").get("body") or {}
+                least = min(least, body.get("health", 0))
+                if any(e["type"] == "defense_end" for e in bridge.events[mark:]):
+                    break
+            seen = [e for e in bridge.events[mark:] if e["type"].startswith("defense")]
+        except Exception as error:  # noqa: BLE001 - a failed row must not end the check
+            rows.append({"case": name, "pass": False, "detail": f"bot lost: {error}"})
+            continue
+        finally:
+            _rest(bridge)
+        steps = [e["data"] for e in seen if e["type"] == "defense_step"]
+        ends = [e["data"].get("end") for e in seen if e["type"] == "defense_end"]
+        pearled = sum((s.get("moves") or {}).get("pearl_escape", 0) for s in steps)
+        ok = least > 6 and pearled >= 1 and ends == ["clear"]
+        told = [(s.get("action"), s.get("end") or s.get("reason")) for s in steps]
+        detail = f"least health {least:.1f}, pearls {pearled}, ended {ends}, {told}"
+        print(f"RESULT {name} {'PASS' if ok else 'FAIL'} {detail}", flush=True)
+        rows.append({"case": name, "pass": ok, "detail": detail})
+    return rows
+
+
 def _escape_ended(bridge, mark):
     return any(
         e["type"] in ("escape_done", "escape_failed") for e in bridge.events[mark:]
@@ -778,6 +830,63 @@ IRON = [
 ]
 
 
+DIVE_SMASH = {
+    "style": "smash",
+    "lift": "dive",
+    "melee": "minecraft:iron_sword",
+    "crit": True,
+    "sweep": True,
+}
+
+
+def duel(bridge, foe, weapon, tactic, enchantments=None):
+    """One foe, awake, 18 blocks off, met with one plan; the body's kit is the same for every plan."""
+    if not bridge.http("/state").get("body"):
+        enter(bridge)
+    kit(
+        bridge,
+        at=list(HOME),
+        home=True,
+        clear=[24, 16, 24],
+        bare=True,
+    )
+    stands(bridge)
+    give(
+        bridge,
+        [
+            {"item": "minecraft:elytra", "count": 1},
+            {"item": "minecraft:firework_rocket", "count": 8},
+            {"item": MACE, "count": 1, "enchantments": enchantments or {}},
+            {"item": "minecraft:wind_charge", "count": 8},
+            {"item": "minecraft:iron_sword", "count": 1},
+            {"item": WATER_BUCKET, "count": 1},
+        ],
+    )
+    stands(bridge)
+    kit(
+        bridge,
+        equip=IRON,  # after the give, which clears what is worn
+        summon=[
+            {
+                "entity": f"minecraft:{foe}",
+                "offset": [18, 0, 0],
+                "awake": True,
+                **({"held": "minecraft:iron_axe"} if foe == "vindicator" else {}),
+            }
+        ],
+    )
+    return call(
+        bridge,
+        "fight",
+        timeout=60,
+        radius=24,
+        max_ticks=900,
+        never_engage=[],
+        weapon=weapon,
+        tactic=tactic,
+    )
+
+
 def dive_series_rows(bridge):
     """A vindicator with its axe, awake, 18 blocks off, met by a body with an elytra, rockets, a mace and a water bucket.
 
@@ -787,55 +896,7 @@ def dive_series_rows(bridge):
     for n in range(DIVE_TRIALS):
         name = f"dive vindicator {n + 1}"
         try:
-            if not bridge.http("/state").get("body"):
-                enter(bridge)
-            kit(
-                bridge,
-                at=list(HOME),
-                home=True,
-                clear=[24, 16, 24],
-                bare=True,
-            )
-            stands(bridge)
-            give(
-                bridge,
-                [
-                    {"item": "minecraft:elytra", "count": 1},
-                    {"item": "minecraft:firework_rocket", "count": 8},
-                    {"item": MACE, "count": 1},
-                    {"item": "minecraft:iron_sword", "count": 1},
-                    {"item": WATER_BUCKET, "count": 1},
-                ],
-            )
-            stands(bridge)
-            kit(
-                bridge,
-                equip=IRON,  # after the give, which clears what is worn
-                summon=[
-                    {
-                        "entity": "minecraft:vindicator",
-                        "offset": [18, 0, 0],
-                        "awake": True,
-                        "held": "minecraft:iron_axe",
-                    }
-                ],
-            )
-            got = call(
-                bridge,
-                "fight",
-                timeout=60,
-                radius=24,
-                max_ticks=900,
-                never_engage=[],
-                weapon=MACE,
-                tactic={
-                    "style": "smash",
-                    "lift": "dive",
-                    "melee": "minecraft:iron_sword",
-                    "crit": True,
-                    "sweep": True,
-                },
-            )
+            got = duel(bridge, "vindicator", MACE, DIVE_SMASH)
         except Exception as error:  # noqa: BLE001 - a failed row must not end the check
             rows.append({"case": name, "pass": False, "detail": f"bot lost: {error}"})
             print(f"RESULT {name} FAIL bot lost: {error}", flush=True)
@@ -867,6 +928,73 @@ def dive_series_rows(bridge):
             flush=True,
         )
         rows.append({"case": name, "pass": ok, "detail": f"{got['type']}: {detail}"})
+    sweep(bridge)
+    return rows
+
+
+CHAIN_TRIALS = 10
+BURST = {"minecraft:density": 4, "minecraft:wind_burst": 2}
+CHAIN_FIGHTS = {  # the foe, and what is on the mace
+    "chains-vindicator": ("vindicator", {}),
+    "chains-ravager": ("ravager", {}),
+    "chains-ravager-burst": ("ravager", BURST),
+}
+SINGLE_MOVES = {
+    "sword": (
+        "minecraft:iron_sword",
+        {"style": "melee", "crit": True, "sweep": True},
+    ),
+}
+CHAINS = {
+    "wind jump, smash, sword": (MACE, {**DIVE_SMASH, "lift": "wind"}),
+    "rocket climb, dive, smash": (MACE, DIVE_SMASH),
+}
+
+
+def chain_rows(bridge, foe, enchantments):
+    """Each chain against the single moves: the same foe, distance and kit, turn about, ten fights a plan.
+
+    A chain passes when it kills sooner than the best single move and costs no more health; every body has to live.
+    """
+    plans = {**SINGLE_MOVES, **CHAINS}
+    fights = {name: [] for name in plans}
+    rows = []
+    for n in range(CHAIN_TRIALS):
+        for name, (weapon, tactic) in plans.items():
+            try:
+                got = duel(bridge, foe, weapon, tactic, enchantments)
+            except Exception as error:  # noqa: BLE001 - a lost body is a lost fight
+                got = {"type": f"bot lost: {error}"}
+            won = got.get("kills", 0) >= 1 and got.get("health", 0) > 0
+            taken = sum(got.get("hurt_by", {}).values())
+            fights[name].append((won, got.get("ticks", 0), taken))
+            print(
+                f"RESULT {name} {n + 1} {'WON' if won else 'LOST'} {got['type']} ticks={got.get('ticks')} "
+                f"taken={taken:.1f} smashes={got.get('smashes')} hits={got.get('hits')} {got.get('smash_given_up', '')}",
+                flush=True,
+            )
+
+    def told(name):
+        runs = fights[name]
+        return (
+            sum(won for won, _, _ in runs),
+            sum(ticks for _, ticks, _ in runs) / len(runs),
+            sum(taken for _, _, taken in runs) / len(runs),
+        )
+
+    best = min((told(name) for name in SINGLE_MOVES), key=lambda t: (-t[0], t[1]))
+    for name in plans:
+        won, ticks, taken = told(name)
+        ok = won == CHAIN_TRIALS and (
+            name in SINGLE_MOVES or (ticks < best[1] and taken <= best[2])
+        )
+        rows.append(
+            {
+                "case": name,
+                "pass": ok,
+                "detail": f"won {won}/{CHAIN_TRIALS}, {ticks:.0f} ticks, {taken:.1f} health taken",
+            }
+        )
     sweep(bridge)
     return rows
 
@@ -981,6 +1109,10 @@ def main():
                 rows += strike_rows(bridge, only.split("-")[0])
             if only == "dive-series":
                 rows += dive_series_rows(bridge)
+            if only == "pearl-crowd":
+                rows += pearl_crowd_rows(bridge)
+            if only in CHAIN_FIGHTS:
+                rows += chain_rows(bridge, *CHAIN_FIGHTS[only])
             if only == "surge":
                 rows += surge_rows(bridge)
             if only == "lunge":

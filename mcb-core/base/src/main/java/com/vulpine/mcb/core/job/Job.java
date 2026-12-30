@@ -52,18 +52,21 @@ public interface Job {
     void cancel(String why);
 
     /**
-     * The guard takes this body for a while ({@link JobHub#suspend}). Forget the action it runs for the job (the hub
-     * cancels it on the body afterwards), drive it no more and give back any work only it held (a claim, a deposit, an
-     * assignment) as a worker that stalls does; keep its membership and every count the job keeps.
+     * A stop has this body for a while ({@link BodyAgenda}); told only to a job that gives no {@link #route} for it. Forget
+     * the action it runs for the job (the agenda cancels it on the body afterwards), drive it no more and give back any
+     * work only it held, as a worker that stalls does; keep its membership and every count the job keeps.
+     *
+     * @param stop the kind of the stop ({@code defend}, {@code eat}...)
      */
-    void suspend(String bodyId, String reason);
+    default void suspend(String bodyId, String stop) { }
 
     /** The body is back: the job's next tick looks afresh for it, from the world as it is (its old step is not resumed half-way). */
-    void resume(String bodyId);
+    default void resume(String bodyId) { }
 
     /**
      * What the body's agenda deals with for this job's part of the body ({@link Route}): the worker of a job that has
-     * one. Empty: the hub makes a plain route that is always BUSY (only a NOW stop takes the body) and keeps nothing.
+     * one. Empty: the hub makes a plain route that is always BUSY (only an urgent stop takes the body) and tells the job
+     * itself ({@link #suspend}, {@link #resume}).
      */
     default Optional<Route> route(String bodyId) { return Optional.empty(); }
 
