@@ -98,8 +98,11 @@ With a sword or axe beside it, a spear only opens the fight. Alone it is the wea
   of its last move, and what the spear touches before it is ready does not count at all.
 - **Against archers:** no running off, arrows are faster. The bot stays on them. One that backs off is a little too quick for
   a run, so the bot jumps right at the touch: the first tick of a sprint jump is the fastest there is. Until it is fast
-  enough to hurt, it holds the point up over their heads (`LancePass.low`), so no slow touch spends the charge.
-- **Too near for either:** it jabs.
+  enough to hurt, it holds the point up over their heads (`LancePass.low`), so no slow touch spends the charge. The gap is
+  measured along the spear (`alongTo`): a mob met at an angle is farther off that way than its nearest corner.
+- **An archer too near for that:** a few steps back with the spear held out, to 3.4 blocks, then the jump. It jabs only with
+  a wall behind it: a jab does a fifth of a charge's damage.
+- **Hurt down to its floor,** it still makes the charge that kills the last archer (`LancePass.finishes`).
 - With a creeper near, against a player, in water, or too hungry to sprint, the older charge (`LanceLogic`) does it.
 
 With a bow as well, the bow takes the archers and the spear takes what presses in. An archer that comes within four blocks
@@ -154,7 +157,7 @@ heels, or with a spear two, the run bends round whoever is 8 blocks off or more,
 (`PushPass.keeps`).
 
 These runs can take the bot more than the usual 12 blocks (the threat radius) from a mob it is fighting. A mob that fights
-hand to hand and was near in a fight in the last 30 seconds therefore counts as a threat out to 22 blocks
+hand to hand or with a bow and was near in a fight in the last 30 seconds therefore counts as a threat out to 22 blocks
 (`Guard.FOUGHT_RANGE`), so the fight is not called over with one still coming. One that came up while the fight went on
 counts too (`Defender.joined`). The `defense_end` event names up to three hostile mobs still around (`left`: type, distance,
 in sight or not, fought or not), and so does the record of a combat trial.

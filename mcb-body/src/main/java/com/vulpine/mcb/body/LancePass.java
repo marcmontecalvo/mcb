@@ -26,13 +26,17 @@ final class LancePass {
     static final double FAST = .17;
     /** One that moves off faster than this (blocks a tick) goes off: the knock of a hit, or an archer that backs away. */
     static final double GOING = .05;
+    /** One that moves off faster than this was knocked; an archer backs off at half of it. */
+    static final double SENT = .15;
+    /** From this gap a jump at an archer touches it well outside the spear's near end. */
+    static final double ROOM = 3.4;
     /** A whole sprint jump and a bit: nearer than this to the reach the body stays on the ground, to jump at the touch. */
     static final double HOP = 4;
     /** A sprint on the ground: what the drag leaves of the last tick's move, and what a tick adds (5.6 blocks a second). */
     static final double KEPT = .546, PUSH = .1274;
 
-    /** RUN: away from them all; WAIT: stand with the spear out; CHARGE: at the nearest; JAB: no way to run, so stand off. */
-    enum Move { RUN, WAIT, CHARGE, JAB }
+    /** RUN: away from them all; WAIT: stand with the spear out; CHARGE: at the nearest; BACK: a few steps off an archer; JAB: no way to go, so stand off. */
+    enum Move { RUN, WAIT, CHARGE, BACK, JAB }
 
     /**
      * @param was the move of the last tick, null when the fight begins
@@ -76,14 +80,17 @@ final class LancePass {
 
     /**
      * One that shoots is not run from, its arrows are faster: the body stays on it, stands off while a touch does not
-     * count, and jabs only when it is too near to be charged. One that backs off is met in a jump ({@link #leap}).
+     * count, and steps back when it is too near to be charged. It jabs only with a wall behind it: a jab does a fifth of a
+     * charge's damage and takes longer. One that backs off is met in a jump ({@link #leap}).
      */
     static Move decideShooter(View v) {
         boolean soon = v.readyIn() > 1;
         if (v.was() == Move.CHARGE && !v.hit() && v.eye() >= (soon ? OFF : LanceLogic.CLOSE)) return Move.CHARGE;
         if (v.eye() <= REACH) {
-            if (v.was() != Move.JAB && (v.hit() || soon)) return Move.WAIT;
-            return v.onGround() && leap(v) ? Move.CHARGE : Move.JAB;
+            if (v.hit() || !v.onGround()) return Move.WAIT;
+            boolean near = v.eye() < ROOM && (soon || v.was() == Move.BACK || tooNear(v));
+            if (near && v.coming() > -SENT) return v.open() ? Move.BACK : soon ? Move.WAIT : Move.JAB;
+            return soon ? Move.WAIT : Move.CHARGE;
         }
         if (!v.hit() && lands(v.eye(), v.speed(), v.coming(), v.readyIn(), v.fast())) return Move.CHARGE;
         // one that goes off is run after at once: it is met again as the spear counts again
@@ -99,6 +106,21 @@ final class LancePass {
         if (touches(at, hop)) return v.readyIn() <= 1 && run + v.coming() < v.fast() && hop + v.coming() >= v.fast() && at >= LanceLogic.NEAR;
         return PUSH / (1 - KEPT) + v.coming() < v.fast() && v.eye() > REACH + HOP;
     }
+
+    /** The least a charge that counts was seen to do, iron, and how far off the next one is a matter of a second. */
+    static final double WORTH = 5, SOON = 7;
+
+    /**
+     * Whether a body at its health floor makes the charge under way before it leaves: the last archer's arrows are faster
+     * than any run, so with one touch left to go the way out is through it.
+     */
+    static boolean finishes(int foes, double health, double eye) { return foes == 1 && health <= WORTH && eye <= SOON; }
+
+    /** Whether the first tick of a jump would carry the body past where the spear hurts. */
+    private static boolean tooNear(View v) {
+        return v.eye() - v.speed() * KEPT - PUSH - CritForecast.SPRINT_JUMP - v.coming() < LanceLogic.NEAR + .3;
+    }
+
     static Move decide(View v) {
         if (v.was() == Move.CHARGE && !v.hit() && v.eye() >= OFF) return Move.CHARGE;
         if (v.onGround() && !v.hit() && lands(v.eye(), v.speed(), v.coming(), v.readyIn(), v.fast())) return Move.CHARGE;
