@@ -2427,10 +2427,11 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
 - **Nobody falls.** In one hole both bots stood on a piece 38 blocks up, dug it away under their own feet and died. A block that a body stands on over a drop of more than three blocks, or over lava, is now broken from beside it, and one that holds up a
   teammate is left to them (`Footing`). After that two bots emptied all four holes: 5, 10, 8 and 11 pieces, the last two in two goes (`20261230T164023322453Z`, `20261230T164514405143Z`, `20261230T165134326904Z`, `20261230T165543952976Z`).
 - **What counts.** `mine-debris.py` looks at the pieces of the hole itself and sends the bots again for what is left. Before, it counted what they held, and pieces from the walls made up for some that still hung there. The numbers from Caine were counted that way.
-- **Open.** In the last of those runs a bot stood on a magma block outside the hole until it died, with one piece on it: its way on was planned again and again and never begun (`native_edit_stance_changed`).
+- **Off the magma.** In the last of those runs a jump took a bot onto a magma block outside the hole, and it stood there until it died, with one piece on it. No way leads over magma, so one that started on it had no first step, not even on open
+  ground. Now it gets off first (`HotFloor`, [NAVIGATION.md](NAVIGATION.md)): two bots set down in the middle of a patch of 7 by 7 were off it at once and had at least 18.7 of 20 health (`20261230T170658593750Z`).
 - **Gathering.** Ancient debris is a source of its own, and `seen_only` keeps a gather job to blocks with an open side.
 - **Limits.** Commands put the eater up and dig the line, and the bots start on the floor. One world, up to 48 by 50 blocks.
-- **Tests.** `test_nether_dig.py`, `test_mine_debris.py`, `OreDepthTest`, `FootingTest`, `GatherRequestTest`, `GatherFactsTest`.
+- **Tests.** `test_nether_dig.py`, `test_mine_debris.py`, `OreDepthTest`, `FootingTest`, `MagmaFloorTest`, `GatherRequestTest`, `GatherFactsTest`.
 
 ## The Nether: portals, bridges over lava, and its mobs (December 30)
 
