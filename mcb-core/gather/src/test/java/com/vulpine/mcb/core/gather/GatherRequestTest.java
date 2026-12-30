@@ -39,6 +39,14 @@ class GatherRequestTest {
     }
 
     @Test
+    void buriedOreIsKnownUnlessOnlyWhatShowsIsWanted() {
+        assertFalse(read(Map.of()).seenOnly());
+        assertTrue(read(Map.of("seen_only", true)).seenOnly());
+        var error = assertThrows(IllegalArgumentException.class, () -> read(Map.of("seen_only", "yes")));
+        assertTrue(error.getMessage().contains("seen_only"), error.getMessage());
+    }
+
+    @Test
     void whatABuildKeepsMayBeSpecialItemsAndHundredsOfKinds() {
         var keep = new java.util.ArrayList<Object>(java.util.List.of("oak_planks", "minecraft:blue_banner{\"minecraft:banner_patterns\":[]}"));
         for (int i = 0; i < 900; i++) keep.add("minecraft:kind_" + i);

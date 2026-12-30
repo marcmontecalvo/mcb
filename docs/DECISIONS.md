@@ -2028,6 +2028,9 @@ gained on the mob. The health floor gives way only to a last stand in a corner t
 
 It is no device of the bots: it needs minecarts, blocks in mid-air and some 3,000 blocks at once, and what it does cannot be undone. Its drawing lives in a script, which also writes the file for its GameTest. The rule "no flying machines" was for the piston doors only.
 
+In the Nether (December 30) it digs for ancient debris, which no TNT breaks. It starts in the open space of a cavern and not on the roof, since bedrock is in the way there, and lava falls down the line because water dries up. Bots sent after the debris go only for
+what has an open side (`seen_only`): the search of a gather job knows ore through rock, and in a hole that sent them into the walls for veins outside it while what they stood under was left hanging.
+
 ### Bots on a team are peers; there is no captain (December 28, #126)
 
 Eight bots chased one player in a line, and they did worse with the Python captain than without. The captain, a language

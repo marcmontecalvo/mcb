@@ -188,6 +188,8 @@ def put_up(
         for x, y, z in carts:
             at = f"{ox + x + 0.5} {oy + y + 0.0625} {oz + z + 0.5}"
             build.append(f"summon minecraft:minecart {at}")
+    if rcon.within:  # what is scheduled runs in the overworld
+        close[1:] = [f"execute in {rcon.within} run {one}" for one in close[1:]]
     start.append("schedule function eater:close 20t")
     play(rcon, build=build, start=start, close=close)
 
