@@ -132,6 +132,23 @@ class PlaceRulesTest {
             p.places().stream().map(PlaceCell::cell).toList());
     }
 
+    /** Nobody finds a way to the one below: the others go up all the same (live tower, December 30). */
+    @Test
+    void aCellNothingWaitsForHoldsNeitherItsLayerNorItsColumn() {
+        Cell low = new Cell(0, 1, 0), above = new Cell(1, 2, 0), beside = new Cell(1, 1, 0);
+        world.set(beside, PLANKS);
+        cells.put(beside, PLANKS);
+        cells.put(low, PLANKS);
+        cells.put(above, PLANKS);
+        assertEquals(PlaceStatus.ABOVE_LAYER, at(plan(), above).status());
+        Template t = Template.of("t", new Cell(0, 1, 0), new Cell(16, 4, 16), cells);
+        PlaceRules rules = new PlaceRules(new BuildBoard(t, Facts.vanilla(), world, BuildBoard.watchBox(t, 1)));
+        rules.unwaited(low::equals);
+        Plan p = rules.plan(Stock.of(stock), Set.of(), Set.of());
+        assertEquals(PlaceStatus.READY, at(p, above).status());
+        assertEquals(PlaceStatus.READY, at(p, low).status(), "whoever gets there still places it");
+    }
+
     @Test
     void aCellTheStockCannotCoverIsShortAndCountsInTheShortfall() {
         cells.put(new Cell(0, 1, 0), PLANKS);

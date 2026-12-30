@@ -158,7 +158,7 @@ final class Scout {
                 List<BuildTask> can = ready.getOrDefault(z, List.of()).stream()
                     .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
                 worth.put(z, can);
-                score.put(z, -Trips.zone(can, feet, heldByOther(crew, z, self, tick)));
+                score.put(z, -Trips.zone(can, feet, heldByOther(crew, z, self, tick), waiting(work, z, can)));
             } else score.put(z, zoneScore(crew, work, ready.get(z), z, self, feet, own, tick));
         }
         ranked.sort(Comparator.<Zone>comparingDouble(score::get).thenComparingInt(Zone::x).thenComparingInt(Zone::z));
@@ -302,12 +302,19 @@ final class Scout {
                 continue;
             }
             WorkReach.Spot spot = found.walk().spot();
-            double is = Trips.walk(Math.min(mine.size(), 2 * found.walk().covers().size()), spot.walk(), heldByOther(look.crew, z, look.self, look.tick));
+            double is = Trips.walk(Math.min(mine.size(), 2 * found.walk().covers().size()), mine.size(), spot.walk(), heldByOther(look.crew, z, look.self, look.tick),
+                waiting(work, z, mine));
             if (best != null && is <= most) continue;
             best = found.walk();
             most = is;
         }
         return new Trip(best, false);
+    }
+
+    /** Blocks of the zone's structure that are not in reach of the order yet: they wait for {@code ready}. */
+    private static int waiting(Crew.Work work, Zone z, List<BuildTask> ready) {
+        Crew.ZoneLeft left = work.zones().get(z);
+        return left == null || !left.structureLeft() ? 0 : Math.max(0, left.cells().size() - ready.size());
     }
 
     private static Move towerFirst(Search look, Inventory inv, Walk far, Round missed) {

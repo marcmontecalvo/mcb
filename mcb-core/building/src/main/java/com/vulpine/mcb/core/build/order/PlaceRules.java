@@ -125,7 +125,7 @@ public final class PlaceRules {
         heldBack = Set.copyOf(cells);
     }
 
-    /** Cells of the structure that the details do not wait for, since nobody finds a way to them. */
+    /** Cells of the structure that nothing waits for, neither the details nor what is above them, since nobody finds a way to them. */
     public void unwaited(Predicate<Cell> cells) {
         unwaited = cells;
     }
@@ -369,7 +369,8 @@ public final class PlaceRules {
 
     /**
      * Bottom up: a missed floor corner got its wall on top (run 20261102T212736219778Z). Cells waiting on another
-     * cell or short of items don't hold their layer; a window gap does not hold up the wall above it.
+     * cell or short of items don't hold their layer; a window gap does not hold up the wall above it. Nor does one that
+     * nobody finds a way to: an end rod held the stairwell of the live tower for four floors, and then nobody got up.
      */
     private Map<Zone, Integer> zoneLowest(boolean structureLeft) {
         Arrays.fill(zoneLow, Integer.MAX_VALUE);
@@ -377,7 +378,7 @@ public final class PlaceRules {
         for (int k = 0; k < rows.count; k++) {
             int r = rows.order[k];
             if (table.is(r, never) || glazingHeld[r] || hold.deferred[r] || rows.gate[r] != null
-                || shortCost[table.cost[r]]) continue;
+                || shortCost[table.cost[r]] || unwaited.test(table.cell[r])) continue;
             zoneLow[table.zone[r]] = Math.min(zoneLow[table.zone[r]], table.y[r]);
         }
         Map<Zone, Integer> out = new HashMap<>();
@@ -399,7 +400,7 @@ public final class PlaceRules {
             if (glazingHeld[r]) continue;
             int column = table.column[r];
             boolean detail = table.is(r, PlaceTable.DETAIL);
-            if (!hold.deferred[r] && !(structureLeft && detail)) belowTodo[column] = Math.min(belowTodo[column], table.y[r]);
+            if (!hold.deferred[r] && !(structureLeft && detail) && !unwaited.test(table.cell[r])) belowTodo[column] = Math.min(belowTodo[column], table.y[r]);
             if (!detail && !table.is(r, PlaceTable.DOOR) && !hold.givenUp[r] && shortCost[table.cost[r]]
                 && rows.gate[r] == null) shortBelow[column] = Math.min(shortBelow[column], table.y[r]);
         }
