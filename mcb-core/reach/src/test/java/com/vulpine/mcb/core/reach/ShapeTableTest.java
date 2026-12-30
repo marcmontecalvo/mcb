@@ -311,6 +311,9 @@ class ShapeTableTest {
         assertEquals(4, V.collision("minecraft:anvil[facing=north]").size());
         assertEquals(px(3, 10, 0, 13, 16, 16), V.collision("minecraft:anvil[facing=east]").get(3));
         assertEquals(px(0, 10, 3, 16, 16, 13), V.collision("minecraft:chipped_anvil[facing=north]").get(3));
+        both("minecraft:lightning_rod[facing=up]", px(6, 0, 6, 10, 16, 10));
+        both("minecraft:waxed_lightning_rod[facing=south]", px(6, 6, 0, 10, 10, 16));
+        both("minecraft:oxidized_lightning_rod[facing=west]", px(0, 6, 6, 16, 10, 10));
         both("minecraft:end_rod[facing=up]", px(6, 0, 6, 10, 1, 10), px(7, 1, 7, 9, 16, 9));
         both("minecraft:end_rod[facing=down]", px(6, 15, 6, 10, 16, 10), px(7, 0, 7, 9, 15, 9));
         both("minecraft:end_rod[facing=north]", px(6, 6, 15, 10, 10, 16), px(7, 7, 0, 9, 9, 15));

@@ -624,7 +624,7 @@ public final class RouteGeometry implements RouteMotor.Geometry {
     }
 
     /** The highest top in the body's footprint from {@code low} up to {@code high}; {@code low} with none. */
-    private double highest(double x, double z, double low, double high) {
+    double highest(double x, double z, double low, double high) {
         double radius = .3 - 1e-6, top = low;
         for (int cx = (int) Math.floor(x - radius); cx <= Math.floor(x + radius); cx++)
             for (int cz = (int) Math.floor(z - radius); cz <= Math.floor(z + radius); cz++)
@@ -705,6 +705,15 @@ public final class RouteGeometry implements RouteMotor.Geometry {
                 }
                 supported++;
                 topSupport = Math.max(topSupport, h);
+            }
+            if (supported == 0) {
+                // On a post thinner than the body (a window pane, a rod) all four corners hang over nothing and it still
+                // stands: no way off it was safe, and a bot stood on a pane for good (live run 20261230T144216356966Z).
+                double low = originY - maxDrop, middle = highest(x, z, low, Math.max(target.y(), originY + .6));
+                if (middle > low) {
+                    supported = 1;
+                    topSupport = middle;
+                }
             }
             if (sample == 0) required = cut ? Math.min(2, Math.max(1, supported)) : Math.max(1, supported);
             if (supported == 0 || supported < required) return false;

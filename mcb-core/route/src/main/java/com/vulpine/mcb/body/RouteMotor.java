@@ -158,7 +158,8 @@ public final class RouteMotor {
             // planner's only way down and fail unreachable (route_edge_unfollowable); tick checks that the
             // source really is climbable and that the landing is within maxDrop or water.
             boolean letGo = dx + dz == 0 && policy.climb && dy < -1;
-            boolean vertical = letGo || (dx + dz == 0 && ((policy.climb && Math.abs(dy) == 1) || (policy.swim && Math.abs(dy) == 1)));
+            // Up in the same column by less than a block is RoutePlanner.rail: from between two rods onto one of them.
+            boolean vertical = letGo || (dx + dz == 0 && ((policy.climb && (Math.abs(dy) == 1 || (policy.shapes && dy > 0 && dy < 1))) || (policy.swim && Math.abs(dy) == 1)));
             if (centerOnly && dx == 0 && dz == 0 && dy == 0) continue;
             if (dx > 1 || dz > 1 || (dx + dz == 0 && !vertical) || (dx + dz > 1 && !policy.diagonals)
                     || dy > 1 || ((!vertical || letGo) && -dy > (policy.swim ? MAX_WATER_DROP : policy.maxDrop))) throw new IllegalArgumentException("route_edge_permission");
