@@ -2418,7 +2418,7 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
 - **`PushPass`**: a sword or axe bot hits the nearest of several fast mobs at a sprint, runs from them all while the weapon charges, and turns
   (docs/COMBAT.md, "A crowd"). It used to duel one while the other walked up and hit it.
 - **The spear's point stays up until a touch would hurt** (`LancePass.low`). The game's contacts, logged live: 24 of 56 came too slow and spent
-  the charge, now 27 of 152. A moving body also reaches on by its last move (`LancePass.touches`).
+  the charge, now 3 of 96. A moving body also reaches on by its last move (`LancePass.touches`).
 - **A mob just fought counts as a threat to 16 blocks** (`Guard.FOUGHT_RANGE`). A defence had ended with a vindicator 14.2 blocks off.
 - **Tests.** `PushPassTest`, `LancePassTest`, `GuardTest`.
 - **Live**, 26.4.1, hard, iron weapon and armor, `scripts/combat-trial.py`. The skeleton rows were measured before the threat range changed, the
