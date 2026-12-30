@@ -196,13 +196,14 @@ public final class Navigator implements WorldChanges {
     /**
      * Heads for the next place. A way there found within this tick is walked at once. A longer search does not stop a
      * walking body: it walks on to where its route comes nearest the new place, the way on searched meanwhile
-     * ({@link Prefetching}). It stops to plan only when its route leads away from that place, or it does not walk.
+     * ({@link Prefetching}). It stops to plan only when that place is another one altogether or its route ends further from it than the body is, or when it does not walk.
      */
     private void turn(Walk w, Frame f) {
         boolean walking = w.kind == Walk.Kind.ROUTE;
+        Cell was = w.destination().centre();
         w.head(f.tick);
         if (walking && !env.settled(w.goal, f) && w.ends.read(env, w, f)) {
-            if (planning.atOnce(w, f) || following.turnAhead(w, f)) return;
+            if (planning.atOnce(w, f) || following.turnAhead(w, f) || following.goesOn(w, f, was)) return;
         }
         if (walking || w.kind == Walk.Kind.TIDE) env.ports.motor().cancel("redirected");
         w.replan();
