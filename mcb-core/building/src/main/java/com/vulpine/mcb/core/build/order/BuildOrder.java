@@ -44,11 +44,13 @@ public final class BuildOrder {
             }
             return new Pool(plan.version(), tasks, needs, false);
         }
-        if (plan.breaks().isEmpty()) {
+        // a foothold the build has closed in keeps no door from being set: nobody may ever get it out
+        if (plan.breaks().stream().allMatch(BreakCell::sealedFoothold)) {
             // a door to shut sits beside the places: the crew's own walks open and shut doors on the way, and hiding
             // the places behind it cancelled the walk that had opened it (run 20261207T074435634117Z)
             int r = plan.places().size();
             for (UseCell u : plan.uses()) {
+                if (!u.toggle()) continue;
                 tasks.add(new BuildTask(Kind.USE, u.cell(), null, null, Map.of(), null, false, r++, false, false, false, false));
             }
         }

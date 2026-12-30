@@ -282,6 +282,18 @@ class PlaceRulesTest {
         assertEquals(Fallback.Kind.NEED_SCAFFOLD_ITEM, plan().fallback().kind());
     }
 
+    /** The side of a column beside it lays a log down: one that stands is put on top of a column. */
+    @Test
+    void aFloatingLogThatStandsGetsItsColumnUnderIt() {
+        String log = "minecraft:oak_log[axis=y]";
+        cells.put(new Cell(0, 2, 0), "minecraft:air"); // as a schematic draws it
+        cells.put(new Cell(0, 3, 0), log);
+        stock.put("minecraft:oak_log", 1);
+        Plan p = plan();
+        assertEquals(GateReason.FLOATING, at(p, new Cell(0, 3, 0)).gate());
+        assertEquals(new Fallback(Fallback.Kind.SCAFFOLD, new Cell(0, 1, 0), "minecraft:scaffolding", new Cell(0, 3, 0)), p.fallback());
+    }
+
     @Test
     void waterUnderACellIsFilledWithDirtThatStays() {
         world.set(new Cell(0, 1, 0), "minecraft:water[level=0]");

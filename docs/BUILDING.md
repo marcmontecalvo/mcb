@@ -101,6 +101,15 @@ A site can be far wider than one walk search looks at (2,500 cells; the mansion 
   it finds something to do or has been through them all, before it goes back to the chests.
 - **One reading of the world per decision** (`WorkReach.inOneWorld`).
 
+- **Openings and dig-ins.** What the build itself has shut in is reached by taking a few of its blocks out and putting
+  them back: one opening per part of the site at a time (`Openings`), or a body digs its own way in (`DigIns`), for a
+  tank in a closed attic as much as for a post in a sealed room. Only blocks that come out whole count, leaves among
+  them when somebody has shears, and only where a way can lead.
+- **What nobody can reach holds up nothing.** A cell found without a stand three times is stuck (`Deferrals.stuck`): it is
+  still looked at, less and less often, but details no longer wait for it. When everybody idles, what is left of the
+  structure is stuck at once, then what is left of the details, so that the doors go in last and the build ends.
+- **Scaffolding that is out of reach waits for the clean-up.** Until then no tower goes up to take another one down.
+
 The slowest stretch is the last of the walls: thousands of roof blocks wait for a few dozen cells that lie far apart.
 
 ## Materials

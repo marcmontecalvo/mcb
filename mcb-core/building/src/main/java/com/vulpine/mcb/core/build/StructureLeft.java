@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * Whether structure work is still left that the job can do, which is what holds the structure phase
@@ -25,10 +26,10 @@ final class StructureLeft {
 
     private StructureLeft() {}
 
-    static boolean any(Plan plan, Deferrals deferrals, long tick, Set<Cell> held) {
+    static boolean any(Plan plan, Deferrals deferrals, long tick, Set<Cell> held, Predicate<Cell> stuck) {
         Map<Cell, PlaceCell> gated = new HashMap<>();
         for (PlaceCell c : plan.places()) {
-            if (!c.structure() || held.contains(c.cell()) || plan.givenUp().contains(c.cell()) || deferrals.stanceless(c.cell(), tick)) continue;
+            if (!c.structure() || held.contains(c.cell()) || plan.givenUp().contains(c.cell()) || deferrals.stanceless(c.cell(), tick) || stuck.test(c.cell())) continue;
             if (c.status() != PlaceStatus.GATED) return true;
             gated.put(c.cell(), c);
         }
@@ -37,7 +38,7 @@ final class StructureLeft {
         // (a detail below, a break): a gated cell holds only when a doable cell touches it
         Set<Cell> doable = new HashSet<>();
         for (PlaceCell c : plan.places()) {
-            if (gated.containsKey(c.cell()) || plan.givenUp().contains(c.cell()) || deferrals.stanceless(c.cell(), tick)) continue;
+            if (gated.containsKey(c.cell()) || plan.givenUp().contains(c.cell()) || deferrals.stanceless(c.cell(), tick) || stuck.test(c.cell())) continue;
             if (c.status() == PlaceStatus.READY || c.status() == PlaceStatus.SHORT) doable.add(c.cell());
         }
         for (Cell g : gated.keySet()) {

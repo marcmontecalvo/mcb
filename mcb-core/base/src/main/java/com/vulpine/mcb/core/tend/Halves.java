@@ -34,9 +34,10 @@ public final class Halves {
         return AmendedCells.of(cells, changed);
     }
 
-    /** A cell with this state may be half a plant. */
+    /** A cell with this state may be half a plant, or half a door. */
     public static boolean mayBe(String state) {
         BlockState plant = BlockState.parse(state);
+        if (plant.name().endsWith("_door")) return true;
         return plant.property("half") != null && (SHORT.containsKey(plant.name()) || OTHERS.contains(plant.name()));
     }
 

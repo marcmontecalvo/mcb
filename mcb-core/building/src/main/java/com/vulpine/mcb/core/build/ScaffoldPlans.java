@@ -182,6 +182,11 @@ final class ScaffoldPlans {
         return !byOwner.isEmpty() || reclaim.live();
     }
 
+    /** Some plan is live that has to do with one of these cells. */
+    boolean any(Predicate<Cell> cells) {
+        return byOwner.values().stream().anyMatch(p -> cells.test(p.target()) || p.cells().stream().anyMatch(cells));
+    }
+
     /** Some plan is live that the build itself waits for. */
     boolean building() {
         return building(c -> true);

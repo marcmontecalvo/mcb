@@ -5,6 +5,7 @@ import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * What of the site a body that comes from outside walks to, found once for the crew. Late in a wide build the few cells
@@ -18,9 +19,12 @@ import java.util.Map;
 final class SiteWalks {
     static final long EVERY = 100;
     /** Blocks round the site that a walk from one part of it to another may take. */
-    private static final int ROUND = 16;
+    private static final int ROUND = 32;
     /** Cells of the map: more than all the ground and floors of a site of 170 by 140. On a site that has more, each body looks for itself. */
-    private static final int MOST = 2 * Batch.FAR;
+    private static final int MOST = 3 * Batch.FAR;
+
+    /** A place one only gets down from (a roof, a ledge) is no wider than this: what lies further off is not on it. */
+    private static final int LEDGE = 48;
 
     private final Crew crew;
     private final Box within;
@@ -49,16 +53,21 @@ final class SiteWalks {
      */
     int walk(Cell from, Cell to) {
         List<Cell> way = crew.waysOut.from(from, Map.of());
-        if (way == null) return -1;
+        if (way == null) { // it stays where there is no way out from, and gets to nothing that has one
+            Set<Cell> shut = crew.waysOut.pockets();
+            return shut.contains(from) && !shut.contains(to) ? Batch.NEVER : -1;
+        }
+        boolean abroad = !within.contains(way.getLast()); // out on an errand: it comes back over the ground round the site
         if (steps == null) {
+            if (abroad) return -1;
             steps = crew.reach().inside(way.getLast(), within, MOST);
             if (steps == null) steps = Map.of();
             stale = false;
         }
-        if (!steps.containsKey(way.getLast())) return -1;
+        if (steps.isEmpty() || !abroad && !steps.containsKey(way.getLast())) return -1;
         Integer there = steps.get(to);
-        if (there == null) return steps.containsKey(from) && within.contains(to) ? Batch.NEVER : -1;
         int flat = Math.abs(from.x() - to.x()) + Math.abs(from.z() - to.z());
+        if (there == null) return within.contains(to) && (abroad || steps.containsKey(from) || flat > LEDGE) ? Batch.NEVER : -1;
         return Math.max(flat, Math.abs(there - steps.getOrDefault(from, there)));
     }
 }

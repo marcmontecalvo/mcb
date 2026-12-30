@@ -92,10 +92,13 @@ final class Egress {
         return cutOff(feet) ? room::contains : c -> WalkFlood.pastEnclosure(feet, c);
     }
 
-    /** Every cell the body walks to from {@code from}, itself among them; null when that is more than a walk looks at. */
+    /**
+     * Every cell the body walks to from {@code from}, itself among them; null when that is more than a walk looks at. Of
+     * a larger place that is known to have no way out (the space under the floors of a mansion) the part round the body.
+     */
     Set<Cell> pocket(Cell from) {
         Set<Cell> seen = walked(from);
-        return seen.size() >= WalkFlood.LIMIT ? null : seen;
+        return seen.size() >= WalkFlood.LIMIT && !(room.contains(from) && crew.waysOut.pockets().contains(from)) ? null : seen;
     }
 
     /**
@@ -162,11 +165,16 @@ final class Egress {
         }
         stands.sort(Comparator.comparingLong(feet::distanceSquared).thenComparing(Comparator.naturalOrder()));
         Predicate<Cell> past = past(feet);
+        boolean inside = room.contains(feet);
         Set<Cell> out = new LinkedHashSet<>();
         Set<Cell> dead = new HashSet<>();
         for (Cell c : stands) {
             if (out.size() == EXITS) break;
             if (dead.contains(c)) continue;
+            if (inside) { // the crew knows its ways out; a search from each would not get to the edge of a wide site
+                if (out(c)) out.add(c);
+                continue;
+            }
             Set<Cell> seen = new HashSet<>();
             seen.add(c);
             boolean leads = past.test(c) || crew.reach().wayOut(c, Set.of(), n -> {

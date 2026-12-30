@@ -84,7 +84,7 @@ final class ScaffoldMoves {
         Crew crew = look.crew;
         String self = look.self;
         long tick = look.tick;
-        if (crew.scaffolding.of(self) != null || crew.scaffolding.reclaiming()) return null;
+        if (crew.scaffolding.of(self) != null) return null;
         List<BuildTask> lost = crew.stanceless(tick);
         if (early) lost.removeIf(t -> crew.members().values().stream().noneMatch(b -> LocalOrder.affordable(t, b.inventory())));
         if (within < Double.MAX_VALUE) lost.removeIf(t -> Scout.flat(look.feet, t.cell()) > within || !LocalOrder.affordable(t, inv));
@@ -108,13 +108,19 @@ final class ScaffoldMoves {
             if (made) return new Scout.Planned();
         }
         if (!early) for (BuildTask t : waiting) if (prop.plan(self, t, inv, tick)) return new Scout.Planned(); // none of those came
-        if (!early && !look.marooned && (takeBack(crew, tick) || fetch(look, inv))) return new Scout.Planned();
+        if (!early && !look.marooned && !crew.scaffolding.reclaiming() && (takeBack(crew, tick) || fetch(look, inv))) return new Scout.Planned();
         if (early || look.marooned || crew.abandoned() || crew.phase() == Phase.SITE) return null; // an opening is a block put back: not for a house given up
         // what nothing can be put up for may be shut in by what is already built
         for (BuildTask t : lost) {
             if (!crew.scaffolding.served(t.cell()) && !prop.needed(t) && crew.openings.make(self, look.feet, t, inv, tick)) {
                 return new Scout.Planned();
             }
+        }
+        // the last way: in through a few of its own blocks
+        for (BuildTask t : lost) {
+            if (crew.scaffolding.served(t.cell()) || prop.lacksFace(t) || !LocalOrder.affordable(t, inv) || !crew.openings.quiet(t, tick)) continue;
+            Scout.Dig in = crew.digIns.make(self, look.feet, t, tick);
+            if (in != null) return in;
         }
         return null;
     }

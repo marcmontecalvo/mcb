@@ -16,6 +16,8 @@ import com.vulpine.mcb.core.tend.Strokes;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
+import com.vulpine.mcb.core.reach.ShapeTable;
+import com.vulpine.mcb.core.reach.Turf;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.EntityView;
 import com.vulpine.mcb.core.world.FixedCells;
@@ -223,12 +225,26 @@ public final class BuildBoard implements WorldChanges {
         if (v == Verdict.BREAK && grewUp(i, state)) return Verdict.OK;
         if (v == Verdict.OK && GRASS.equals(States.parse(cells.state(i)).name())) turf.set(i);
         else if (v == Verdict.BREAK && DIRT.equals(States.parse(state).name()) && GRASS.equals(States.parse(cells.state(i)).name())
-            && (turf.get(i) || grassBeside(cells.cell(i)))) return Verdict.OK;
+            && (turf.get(i) || grassBeside(cells.cell(i)) || covered(i, state))) return Verdict.OK;
         if (v == Verdict.BREAK && airKind[cells.kind(i)] && livestock.trail(cells.cell(i), state)) return Verdict.OK;
         if ((v == Verdict.BREAK || v == Verdict.PLACE) && strokes.moved(cells.cell(i), world)) return Verdict.OK;
         if (!fireKind[cells.kind(i)]) return v;
         if (v == Verdict.OK) lit.set(i);
         return v == Verdict.TEND && lit.get(i) ? Verdict.OK : v;
+    }
+
+    /** Dirt that waited for its grass is right as soon as something covers it. */
+    private void turfUnder(Cell covering) {
+        Cell c = covering.offset(0, -1, 0);
+        int i = cells.index(c);
+        if (i < 0 || verdictAt(i) != Verdict.BREAK || !GRASS.equals(States.parse(cells.state(i)).name())) return;
+        set(i, judge(i, world.state(c)));
+        if (verdictAt(i) != Verdict.BREAK) changes.add(++version, c);
+    }
+
+    /** Grass under a block that lets no light through is dirt before long, however often it is put right. */
+    private boolean covered(int i, String state) {
+        return Turf.settled(cells.state(i), state, world.state(cells.cell(i).offset(0, 1, 0)), ShapeTable.vanilla());
     }
 
     /** Grass spreads from there. */
@@ -531,6 +547,7 @@ public final class BuildBoard implements WorldChanges {
         changes.add(++version, c);
         int i = cells.index(c);
         if (i >= 0) set(i, judge(i, newState));
+        turfUnder(c);
         for (Cell o : strokes.with(c)) {
             int other = cells.index(o);
             if (other < 0 || other == i || verdicts[other] == NONE) continue;

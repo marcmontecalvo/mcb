@@ -128,7 +128,7 @@ public final class Batch {
             if (best == null) break;
             if (best.walk() >= 0 && places(best.works())) best = soundFirst(done, options, best);
             if (best.walk() < 0 && flood.limited()) {
-                Far far = far(done, flood, options, from, maxDrop);
+                Far far = far(done, out.stream().flatMap(w -> w.works().stream()).map(Work::cell).toList(), flood, options, from, maxDrop);
                 unseen |= far.unseen();
                 apart = far.apart();
                 if (far.best() != null) best = far.best();
@@ -167,7 +167,7 @@ public final class Batch {
      * body's one flood, which goes on for it: on the world as it is, where that will do, so that all a decision asks
      * about is walked to once.
      */
-    private Far far(ReachWorld done, WalkFlood flood, List<Option> options, Cell from, int maxDrop) {
+    private Far far(ReachWorld done, List<Cell> work, WalkFlood flood, List<Option> options, Cell from, int maxDrop) {
         List<Cell> stands = options.stream().map(Option::stand).toList();
         WalkBack back = WalkBack.meet(done, flood, stands, maxDrop, done.isFlying() ? WalkBack.LIMIT : SMALL);
         if (!back.limited() || done.isFlying()) return met(back, options);
@@ -181,9 +181,7 @@ public final class Batch {
         if (best != null) return new Far(best, false, null);
         if (never == options.size()) {
             if (done == world) return new Far(null, false, new Elsewhere(c -> shared.applyAsInt(c, from) < 0));
-            // some of the work done may be a step up to it
-            return met(WalkBack.meet(done, flood, stands, maxDrop, WalkBack.LIMIT,
-                c -> shared.applyAsInt(from, c) >= 0 ? WalkBack.Known.WALKED_TO : WalkBack.Known.NOTHING), options);
+            return overWork(done, work, flood, options, from, maxDrop);
         }
         WalkFlood asItIs = spots.flood(from, maxDrop);
         asItIs.further(FAR);
@@ -195,7 +193,29 @@ public final class Batch {
         }
         if (best != null) return new Far(best, false, null);
         if (done == world && !asItIs.limited()) return new Far(null, false, new Elsewhere(c -> asItIs.cost(c) < 0));
-        return met(WalkBack.meet(done, flood, stands, maxDrop, WalkBack.LIMIT), options);
+        return overWork(done, work, flood, options, from, maxDrop);
+    }
+
+    /**
+     * The last look: some of the work done may be a step up to a stand. Where nobody got to before, and none of that work
+     * is near, there is nothing to look for.
+     */
+    private Far overWork(ReachWorld done, List<Cell> work, WalkFlood flood, List<Option> options, Cell from, int maxDrop) {
+        boolean[] skipped = {false};
+        WalkBack back = WalkBack.meet(done, flood, options.stream().map(Option::stand).toList(), maxDrop, WalkBack.LIMIT, c -> {
+            int known = shared.applyAsInt(from, c);
+            if (known >= 0) return WalkBack.Known.WALKED_TO;
+            if (known != NEVER || work.stream().anyMatch(w -> near(w, c))) return WalkBack.Known.NOTHING;
+            skipped[0] = true;
+            return WalkBack.Known.NOT_FROM_HERE;
+        });
+        Far far = met(back, options);
+        return far.best() == null && skipped[0] ? new Far(null, back.limited(), new Elsewhere(c -> shared.applyAsInt(c, from) < 0)) : far;
+    }
+
+    /** Near enough that a block in one changes the steps out of the other. */
+    private static boolean near(Cell a, Cell b) {
+        return Math.abs(a.x() - b.x()) <= 2 && Math.abs(a.z() - b.z()) <= 2 && Math.abs(a.y() - b.y()) <= 5;
     }
 
     private static Far met(WalkBack back, List<Option> options) {

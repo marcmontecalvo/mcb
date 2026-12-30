@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.build.order;
 
 import com.vulpine.mcb.core.build.BuildBoard;
 import com.vulpine.mcb.core.build.rules.GivenUp;
+import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.Set;
 import java.util.TreeSet;
@@ -86,7 +87,13 @@ final class GivenUpRows {
         if (s.hangs()) return lives(table.first[r]) || free(table.first[r], s.first());
         return lives(table.first[r]) || lives(table.second[r])
             || (rows.firstSolid[r] && free(table.first[r], s.first()))
-            || (rows.secondSolid[r] && free(table.second[r], s.second()));
+            || (rows.secondSolid[r] && free(table.second[r], s.second()))
+            || hangsFree(r, s);
+    }
+
+    /** A log that stands up over nothing at all gets a column under it, as any other floating block gets one beside it. */
+    private boolean hangsFree(int r, GivenUp.Support s) {
+        return s.first().y() < s.second().y() && free(table.first[r], s.first()) && BlockState.isAir(board.world().state(s.first()));
     }
 
     private boolean lives(int r) {

@@ -101,7 +101,7 @@ final class PourRules {
 
         boolean[] sealed = new boolean[walls.length];
         for (int b = 0; b < walls.length; b++) sealed[b] = sealed(b, givenUp);
-        List<Cell> wells = water == 0 ? List.of() : wells(Math.max(1, stock.count(BUCKET)));
+        List<Cell> wells = water == 0 ? List.of() : wells(Math.max(1, stock.count(BUCKET)), deferred);
         Spot spot = water == 0 || !wells.isEmpty() ? null : spot(sealed, deferred, anyway);
         // out of reach for now is still the source to make: the bill stays, and the buckets are kept for it
         if (spot == null && water > 0 && wells.isEmpty() && !deferred.isEmpty()) spot = spot(sealed, Set.of(), anyway);
@@ -179,17 +179,25 @@ final class PourRules {
         return isOpenWater(i) && liveSourcesBeside(i) >= PAIR && holdsWaterNow(i);
     }
 
-    /** Up to {@code most} sources that fill again at once when scooped. */
-    private List<Cell> wells(int most) {
-        List<Cell> wells = new ArrayList<>();
+    /**
+     * Up to {@code most} sources that fill again at once when scooped, the highest first: the top of the water is what
+     * a body at the rim reaches. One that nobody reaches for now leaves its turn to the others, unless there are none.
+     */
+    private List<Cell> wells(int most, Set<Cell> deferred) {
+        List<Cell> all = new ArrayList<>();
         for (int[] basin : spots) {
             for (int i : basin) {
                 if (!isLiveSource(i) || liveSourcesBeside(i) < PAIR || !holdsWaterNow(i)) continue;
                 Cell c = board.cell(i);
-                if (isWaterSource(board.world().state(c.offset(0, 1, 0)))) continue; // a bucket takes the one on top
-                if (wells.stream().noneMatch(w -> w.distanceSquared(c) <= PAIR)) wells.add(c);
-                if (wells.size() == most) return wells;
+                if (!isWaterSource(board.world().state(c.offset(0, 1, 0)))) all.add(c); // a bucket takes the one on top
             }
+        }
+        all.sort(Comparator.comparing((Cell c) -> deferred.contains(c)).thenComparing(Comparator.comparingInt(Cell::y).reversed()));
+        List<Cell> wells = new ArrayList<>();
+        for (Cell c : all) {
+            if (deferred.contains(c) && !wells.isEmpty()) break;
+            if (wells.stream().noneMatch(w -> w.distanceSquared(c) <= PAIR)) wells.add(c);
+            if (wells.size() == most) break;
         }
         return wells;
     }
