@@ -22,6 +22,8 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** A portal built, lit and placed so that it leads where it was asked to. The bodies are scripted, and the game's own part is played here. */
 class PortalJobTest {
@@ -216,6 +218,22 @@ class PortalJobTest {
         assertTrue(up.stream().anyMatch(p -> p.iterator().next().y() > 200), () -> "one leads to the top: " + up);
         assertTrue(up.stream().anyMatch(p -> p.iterator().next().y() < 100), () -> "one leads to the bottom: " + up);
         for (var portal : portals(rig.world)) assertNotNull(leadsTo(rig.world, portal), "the game makes no more");
+        assertEquals(4, ((List<?>) rig.state().get("portals")).size(), "all of them are told");
+    }
+
+    /** Two back to back are easily taken for one another, by a player and in the {@link PortalBook}. */
+    @ParameterizedTest
+    @ValueSource(ints = {8, 9, 10, 11, 12, 13})
+    void theTwoInTheNetherStandApart(int aside) {
+        for (int x = 0; x <= 48; x++) for (int z = -10; z <= 10; z++) rig.world.set(new Cell(x, 250, z), "minecraft:stone");
+        rig.aside = aside;
+        rig.start("portal", Map.of("at", pos(0, 64, 0), "to", pos(32, 251, 0)));
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        var two = new ArrayList<>(portals(rig.nether));
+        assertEquals(2, two.size());
+        double apart = two.get(0).stream().flatMapToDouble(a -> two.get(1).stream().mapToDouble(b -> Math.sqrt(a.distanceSquared(b)))).min().orElseThrow();
+        assertTrue(apart > PortalBook.SAME, () -> apart + " " + rig.state());
     }
 
     /** The game may put its end so far aside that no second one can stand anywhere: then a better one takes its place. */

@@ -532,6 +532,9 @@ public final class PortalJob implements Job {
     private PortalSpot best(WorldView world, Wish place, int reach, int height, Predicate<Set<Cell>> links, boolean over) {
         PortalSpot best = null;
         double least = Double.MAX_VALUE;
+        var known = new ArrayList<Portal>(portals.values());
+        if (first != null && !down) known.add(first);
+        known.removeIf(p -> !p.dimension().equals(place.dimension()));
         for (int x = -reach; x <= reach; x++) for (int z = -reach; z <= reach; z++) for (int y = -height; y <= height; y++) {
             double far = Math.sqrt(x * x + y * y + z * z);
             if (far >= least) continue;
@@ -540,12 +543,17 @@ public final class PortalJob implements Job {
                 if (place.dimension().equals(Journey.NETHER) && (one.corner().y() >= ROOF || one.sill().y() < Math.min(LOW, place.cell().y()))) continue;
                 int digs = over ? one.lays(world::state) : one.digs(world::state);
                 double cost = far + digs / 2.0;
-                if (digs < 0 || cost >= least || !links.test(one.inside()) || others(one, place.dimension())) continue;
+                if (digs < 0 || cost >= least || known.stream().anyMatch(p -> close(p.cells(), one.inside())) || !links.test(one.inside()) || others(one, place.dimension())) continue;
                 best = one;
                 least = cost;
             }
         }
         return best;
+    }
+
+    /** So near each other that one is taken for the other ({@link PortalBook#SAME}). */
+    private static boolean close(Set<Cell> a, Set<Cell> b) {
+        return a.stream().anyMatch(x -> b.stream().anyMatch(y -> PortalBook.apart(x, y) <= PortalBook.SAME));
     }
 
     private boolean others(PortalSpot one, String dimension) {
