@@ -53,7 +53,7 @@ final class Egress {
 
     /** A body with its feet in {@code from} can walk out of the site. */
     boolean out(Cell from) {
-        return !room.contains(from) || crew.waysOut.from(from, Map.of()) != null;
+        return crew.options.setIn() || !room.contains(from) || crew.waysOut.from(from, Map.of()) != null;
     }
 
     /** Every cell found so far that no walk leads out from. */
@@ -63,9 +63,11 @@ final class Egress {
 
     /**
      * A body with its feet in {@code feet} is shut in: no walk leads it anywhere ({@link #past}). Independent of the
-     * phase: a pit dug while the site is prepared shuts a body in as well as a wall does.
+     * phase: a pit dug while the site is prepared shuts a body in as well as a wall does. Where something is only set
+     * into the ground ({@link BuildOptions#setIn}) nobody is: the body came in there by itself, and its next walk leads it out.
      */
     boolean shut(Cell feet) {
+        if (crew.options.setIn()) return false;
         if (room.contains(feet)) return !out(feet);
         return cutOff(feet) || crew.reach().wayOut(feet, Set.of(), past(feet)) == null;
     }

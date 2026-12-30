@@ -29,7 +29,7 @@ import java.util.function.Predicate;
 final class StandSearch {
     private static final String AIR = "minecraft:air";
     private static final String PILLAR_FLOOR = "minecraft:cobblestone";
-    private static final int PILLAR_MAX_DROP = 32;
+    private static final int PILLAR_MAX_DROP = 64; // as many blocks as one walk may place
     private static final Cell[] SIDES = {new Cell(1, 0, 0), new Cell(-1, 0, 0), new Cell(0, 1, 0), new Cell(0, -1, 0), new Cell(0, 0, 1), new Cell(0, 0, -1)};
 
     private final ReachWorld world;

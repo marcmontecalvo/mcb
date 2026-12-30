@@ -265,7 +265,9 @@ In those three holes, five of the 37 pieces hung in the way of the machines and 
 
 | 32 by 32 at 40 144, again (`20261230T160418694494Z`) | 32 by 32 at 328 184 (`20261230T160549790855Z`) | 32 by 32 at 112 352 (`20261230T160648503452Z`) | 48 by 50 at 320 136 (`20261230T162811301042Z`) |
 |---|---|---|---|
-| 5 of 5 laid bare | 11 of 11, one of them flown over | 8 of 8 | 10 of 10, and 1,371 lava springs bailed out |
+| 5 of 5 laid bare; dug once more, two of them flown over (`20261230T163924058408Z`) | 11 of 11, one of them flown over | 8 of 8 | 10 of 10, and 1,371 lava springs bailed out |
+
+Two bots emptied all four of them. `mine-debris.py` goes by the pieces of the hole that are gone and sends the bots again for what is left; what they brought in on Caine was counted by what they held, pieces from the walls included.
 
 The first two bots went for debris in the rock outside the hole, which they knew through the wall, and lava still ran over the floor. Since then they go only for what has an open side (`seen_only`) and the hole is drained first. The second hole was drained
 afterwards with `--resume` (`20261230T134046569457Z`). The bots are given diamond pickaxes, food and cobblestone and are put on the floor; they do not walk to the Nether, dig the line or build the machines.

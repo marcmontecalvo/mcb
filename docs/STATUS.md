@@ -41,6 +41,7 @@ offline Java simulator, and "tests" means unit tests only. Update the row when t
 |---|---|
 | Planner, navigator and motors, all in Java | Live. Goto battery 23 of 23, job check 22 of 22 |
 | Through Nether portals and back, alone or after a player; bridges over lava | Live, `scripts/check-nether.py` (portal, follow, a 30-block lava lake) |
+| Building Nether portals that lead where they were asked to, up a tower too | Live, `scripts/check-nether.py` (raise, own_way, both_ends, up_tower, over_nothing) |
 | Scaffold challenges | Live |
 | Planning spread over ticks, so a search never freezes the server | Live, 22 of 22 |
 | Swimming and diving with a breath budget | Live |

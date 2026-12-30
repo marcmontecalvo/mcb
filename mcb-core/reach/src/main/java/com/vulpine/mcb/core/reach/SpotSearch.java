@@ -61,6 +61,7 @@ final class SpotSearch {
         if (ReachCheck.fillsCell(goal) && ReachCheck.crowded(new Pose(stand.x() + 0.5, stand.y(), stand.z() + 0.5, 0, 0, true), goal.target())) return "crowded";
         Verdict verdict = check.check(ReachCheck.eyeAt(stand), goal, supports);
         if (!verdict.ok()) return verdict.reason();
+        if (goal.purpose() == Goal.Purpose.BREAK && Footing.needs(world, new Pose(stand.x() + 0.5, stand.y(), stand.z() + 0.5, 0, 0, true), goal.target())) return "long_drop";
         boolean column = place && Stands.isScaffolding(goal.state()) && Stands.isScaffolding(world.state(goal.target().offset(0, -1, 0)));
         return column && !marginOnColumn(stand, goal, supports) ? "column_margin" : null;
     }

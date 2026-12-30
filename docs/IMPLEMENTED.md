@@ -2440,12 +2440,16 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   [REDSTONE.md](REDSTONE.md#in-the-nether-for-ancient-debris).
 - **Result.** Three holes laid 32 of 37 debris bare; five hung in the way of the machines. Two bots brought in 21 of 21 from one hole and 3 of 3 from another (`20261230T134130678998Z`, `20261230T133915196272Z`). The first try, 4 of 8 (`20261230T132553606911Z`),
   led to `seen_only` and to the draining.
-- **Nothing lost any more.** Lanes fly over debris in their way, and lava that no wiper gets at is bailed out. Four holes on the MacBook, the same day: 34 of 34 laid bare, one of them flown over (`20261230T160549790855Z`), and two bots brought in all 11 of
-  that hole (`20261230T161852559997Z`).
-- **Open.** In the next hole both bots mined all five pieces and then fell to their deaths: the last one hung 38 blocks up, they stood on it, and dug it away under their own feet.
+- **Nothing lost any more.** Lanes fly over debris in their way, and lava that no wiper gets at is bailed out. Four holes on the MacBook, the same day: 34 of 34 laid bare, one of them flown over (`20261230T160549790855Z`). Dug once more
+  (`20261230T163924058408Z`), the hole that had lost two on Caine had both flown over.
+- **Nobody falls.** In one hole both bots stood on a piece 38 blocks up, dug it away under their own feet and died. A block that a body stands on over a drop of more than three blocks, or over lava, is now broken from beside it, and one that holds up a
+  teammate is left to them (`Footing`). After that two bots emptied all four holes: 5, 10, 8 and 11 pieces, the last two in two goes (`20261230T164023322453Z`, `20261230T164514405143Z`, `20261230T165134326904Z`, `20261230T165543952976Z`).
+- **What counts.** `mine-debris.py` looks at the pieces of the hole itself and sends the bots again for what is left. Before, it counted what they held, and pieces from the walls made up for some that still hung there. The numbers from Caine were counted that way.
+- **Off the magma.** In the last of those runs a jump took a bot onto a magma block outside the hole, and it stood there until it died, with one piece on it. No way leads over magma, so one that started on it had no first step, not even on open
+  ground. Now it gets off first (`HotFloor`, [NAVIGATION.md](NAVIGATION.md)): two bots set down in the middle of a patch of 7 by 7 were off it at once and had at least 18.7 of 20 health (`20261230T170658593750Z`).
 - **Gathering.** Ancient debris is a source of its own, and `seen_only` keeps a gather job to blocks with an open side.
 - **Limits.** Commands put the eater up and dig the line, and the bots start on the floor. One world, up to 48 by 50 blocks.
-- **Tests.** `test_nether_dig.py`, `OreDepthTest`, `GatherRequestTest`, `GatherFactsTest`.
+- **Tests.** `test_nether_dig.py`, `test_mine_debris.py`, `OreDepthTest`, `FootingTest`, `MagmaFloorTest`, `GatherRequestTest`, `GatherFactsTest`.
 
 ## The Nether: portals, bridges over lava, and its mobs (December 30)
 
@@ -2470,5 +2474,31 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | Piglin with a golden sword | 4 of 4, 2 to 3 s, unhurt; 0 of 5 before the bot saw that it was after it |
   | The same piglin, a golden helmet in the bot's pack | put on, and left alone |
 
-- **Not done.** Building and lighting a portal, End portals, a hoglin kept off with warped fungus, and gold ore or chests opened near piglins. Zombified
+- **Not done.** End portals, a hoglin kept off with warped fungus, and gold ore or chests opened near piglins. Zombified
   piglins and several mobs at once were not fought live.
+
+## Bots build their own Nether portals (December 30)
+
+- **What it does.** `portal` builds and lights one beside the bot, or at a place, and `to` says where it is to lead: the other dimension (a portal at both
+  ends) or another place of the same one, such as the top of a tower (four portals). `goto` builds one when none is near and the bot carries what it
+  takes. `PortalLinks` is the game's rule of which portal leads where, `PortalSpot` a place for one, `PortalJob` the job. How:
+  [NAVIGATION.md](NAVIGATION.md#nether-portals).
+- **What the live trials found,** each now a test: in a closed cave the builder left the site before the frame was done; a portal 13 blocks over the wish
+  counted as the one asked for; the bot did not walk back to the portal it had to break; a frame's side stood over a drop; a frame in solid rock was begun
+  from too far off, and its corner dug out only to be filled again; spots on the Nether's roof and in the rock under the lava sea were chosen; on soul
+  sand the walk was sent to a cell nobody stands in; the two portals of a tower stood so close that one was taken for the other; the game's own portal
+  led to neither end, or left no room for a second (it is replaced now); and where all that would do was over a lava cave, there was no spot at all (the
+  bot now bridges there and lays a floor).
+- **A bot kept in the Nether comes back in the Nether** (`CompanionBook.dimension`). After a restart it came back at the same numbers in the Overworld,
+  fell and died, over and over.
+- **Tests.** `PortalLinksTest`, `PortalSpotTest`, `PortalJobTest`, `SetInTest`, `CompanionBookTest`, `CompanionKeeperTest`.
+- **Live**, 26.4.1, hard, `scripts/check-nether.py` on a server of its own:
+
+  | Case | Result |
+  |---|---|
+  | One beside the bot, there and back | 7 of 7, 16 to 18 s (`20261230T164023Z`, `20261230T172058Z`) |
+  | Sent to the Nether with no portal near | 4 of 4 (`20261230T164023Z`, `20261230T172058Z`) |
+  | Both ends where asked, the far one 11 blocks from where the game puts it | 13 of 14, 22 to 220 s; the long ones climb back to break the game's portal (`20261230T155550Z`, `20261230T161224Z`, `20261230T172058Z`). The miss: a floor hung 37 blocks under the roof of a cave, with no way down to it that the planner finds |
+  | Bottom to top of a tower, 140 blocks | 8 of 8 on the final build, 131 to 216 s (`20261230T170807Z`, `20261230T171119Z`) |
+  | The same with the Nether one cave over lava | 5 passed; 3 failed, each of which led to a fix above, and none since |
+  | Restart with the bot in the Nether | back where it stood, unhurt |

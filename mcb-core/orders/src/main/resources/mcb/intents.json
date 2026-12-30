@@ -628,6 +628,84 @@
   }
  },
  {
+  "name": "portal",
+  "job": true,
+  "anyone": false,
+  "description": "Build a nether portal and light it, near x/y/z or a place (default: beside the bot). With a `to` place or position it is placed so that it leads there: to a spot in the other dimension, or to another one in the same overworld, such as the top of a tower, by way of two portals in the nether. The bot goes through to build the far end and checks where it leads. It has to carry 10 obsidian for each portal (20 with `to` in the other dimension, 30 in the same one) and a flint and steel.",
+  "input_schema": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "integer",
+     "description": "portal X"
+    },
+    "y": {
+     "type": "integer",
+     "minimum": -64,
+     "maximum": 320
+    },
+    "z": {
+     "type": "integer",
+     "description": "portal Z"
+    },
+    "place": {
+     "type": "string",
+     "description": "or a name from list_places"
+    },
+    "dimension": {
+     "type": "string",
+     "enum": [
+      "overworld",
+      "nether"
+     ],
+     "description": "the dimension x/y/z are in (default: the bot's)"
+    },
+    "to_x": {
+     "type": "integer",
+     "description": "where to come out, X"
+    },
+    "to_y": {
+     "type": "integer",
+     "minimum": -64,
+     "maximum": 320
+    },
+    "to_z": {
+     "type": "integer",
+     "description": "where to come out, Z"
+    },
+    "to_place": {
+     "type": "string",
+     "description": "or a name from list_places"
+    },
+    "to_dimension": {
+     "type": "string",
+     "enum": [
+      "overworld",
+      "nether"
+     ],
+     "description": "the dimension to_x/to_y/to_z are in (default: the bot's)"
+    },
+    "when": {
+     "type": "string",
+     "enum": [
+      "now",
+      "next"
+     ],
+     "description": "now (default): stop the current job and the queue first. next: run after the jobs already queued."
+    },
+    "log": {
+     "type": "string",
+     "enum": [
+      "lab",
+      "live"
+     ],
+     "description": "lab: log this job in full detail (to debug it); live: lean. Default: the bot's level. Logging only; the bot behaves the same."
+    }
+   },
+   "additionalProperties": false
+  }
+ },
+ {
   "name": "attack",
   "job": true,
   "anyone": false,
