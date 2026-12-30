@@ -19,7 +19,7 @@ final class AirStrike {
     private double lineX, lineZ;
     private boolean struck, poured;
     private double dealt, fell;
-    private int forward;
+    private int forward, sinceBlow;
     private final StringBuilder trace = new StringBuilder();
 
     private AirStrike(LivingEntity target, double lineX, double lineZ) {
@@ -59,12 +59,12 @@ final class AirStrike {
         out.put("strike_trace", trace.toString());
     }
 
-    /** One tick of the fall; true once the body stands again. */
+    /** One tick of the fall; true once the body stands again, or its blow is struck and no second one can follow. */
     boolean step(ServerPlayer player) {
         if (!DiveTask.MACE.equals(BodyEntity.heldId(player)) && !poured) BodyBuild.selectItem(player, DiveTask.MACE);
         if (poured && player.isInWater()) { forward = 0; return true; }
         var view = view(player);
-        var act = SmashLogic.decide(view);
+        var act = SmashLogic.decide(view, SmashLogic.immune(struck, ++sinceBlow));
         if (trace.length() < 3000) trace.append(String.format("c%.1f g%.1f l%.1f vy%.2f f%.1f y%.1f %s%s; ", view.clear(), view.gap(), view.lateral(), view.vy(), view.fall(), view.feet(),
                 act.move().name().charAt(0), act.strike() ? "!" : ""));
         if (act.wield() == SmashLogic.Wield.MELEE) { forward = 0; return true; }
@@ -79,6 +79,7 @@ final class AirStrike {
             BodyEntity.strike(player, target);
             dealt += FightLogic.dealt(before, target.getHealth());
             struck = true;
+            sinceBlow = 0;
         }
         pour(player, view);
         return false;

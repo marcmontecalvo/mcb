@@ -75,7 +75,23 @@ public final class SmashLogicTest {
         return b;
     }
 
+    /** Its own blow has just made the target immune: a body that is down before that ends has no second blow to strike. */
+    private static void spent() {
+        var low = air(2.4, 2.0, -0.4, 1.2);
+        check(SmashLogic.decide(low, 0).wield() == Wield.MACE, "with no blow struck the mace stays out");
+        var act = SmashLogic.decide(low, 9);
+        check(act.wield() == Wield.MELEE && !act.strike() && act.move() == Move.BRAKE, "down before the target can be hurt again: the sword, and away");
+        var bounced = air(2.4, 0, 1.2, 1.2);
+        check(SmashLogic.decide(bounced, 9).wield() == Wield.MACE, "a Wind Burst bounce outlasts it: the mace stays out");
+        check(SmashLogic.decide(air(6, 0, -0.1, 1.2), 9).wield() == Wield.MACE, "a drop deeper than the look down is not a landing");
+        check(SmashLogic.immune(true, 1) == 9 && SmashLogic.immune(true, 12) == 0 && SmashLogic.immune(false, 1) == 0, "ten ticks from our own blow, and none without one");
+        int swings = 0;
+        for (double feet = 3; feet > 0; feet -= 0.1) if (SmashLogic.decide(air(feet, 2.0, -0.4, 1.2), 9).strike()) swings++;
+        check(swings == 0, "no swing at a target that cannot be hurt");
+    }
+
     public static void main(String[] args) {
+        spent();
         // the misses of 20261230T003800685877Z: 2.2 over the ground at 1.94 a tick, the vindicator 1.3 off, is a tick before the blow
         check(!SmashLogic.decide(air(2.2, 36, -1.94, 1.3)).strike(), "not yet");
         check(SmashLogic.coming(air(2.2, 36, -1.94, 1.3)), "but on the next tick");

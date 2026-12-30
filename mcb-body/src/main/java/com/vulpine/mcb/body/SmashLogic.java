@@ -97,6 +97,37 @@ final class SmashLogic {
         return new Act(drift ? Move.DRIFT : Move.BRAKE, strike, Wield.MACE);
     }
 
+    /**
+     * As above, for a body whose own blow has just made the target immune to a lesser one for so many ticks. Down before
+     * that ends, it has no second blow to strike: a swing would do nothing and cost the melee weapon its charge, and drifting
+     * on would land it in the target's hits. So the melee weapon is taken in the air and the body backs off. A Wind Burst
+     * bounce stays up longer than that and keeps the mace.
+     */
+    static Act decide(View v, int immune) {
+        if (immune > 0 && !v.onGround() && lands(v, immune)) return new Act(Move.BRAKE, false, Wield.MELEE);
+        var act = decide(v);
+        return immune > 0 && act.strike() ? new Act(act.move(), false, act.wield()) : act;
+    }
+
+    /** How long a target takes no lesser blow after one that hurt it (LivingEntity.hurtServer: the first half of its 20 invulnerable ticks). */
+    static final int IMMUNE = 10;
+
+    /** Ticks of that left when our own blow fell {@code since} ticks ago. */
+    static int immune(boolean struck, int since) {
+        return struck ? Math.max(0, IMMUNE - since) : 0;
+    }
+
+    /** Whether the body is down within so many ticks; ground as far off as the look goes is not known to be there. */
+    private static boolean lands(View v, int ticks) {
+        if (v.clear() >= LOOK_DOWN) return false;
+        State s = State.of(v);
+        for (int i = 0; i < ticks; i++) {
+            s.air(false);
+            if (v.clear() + s.feet - v.feet() <= 0) return true;
+        }
+        return false;
+    }
+
     /** Whether the blow can still be struck on the next tick: the body is in the air then, and the target in its reach. */
     static boolean coming(View v) {
         if (v.onGround()) return false;

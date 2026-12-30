@@ -1495,6 +1495,8 @@ final class BodyEntity {
         private final java.util.List<SmashFlight> flights = new java.util.ArrayList<>();
         private SmashFlight flight;
         private boolean launchStruck;
+        /** The tick of the fight the last mace blow of the wind smash fell on. */
+        private int blowTick;
         /** The line from the body to the target at the launch, which the body looks along while it throws. */
         private double lineX = 1, lineZ;
         /** Why the smash was given up and the fight went on in melee (null: not given up), for the result. */
@@ -1652,6 +1654,7 @@ final class BodyEntity {
             flyTarget = null;
             if (!"done".equals(ended) || !struck) giveUpSmash("done".equals(ended) ? "missed" : ended);
             else smashing = Smash.OVER;
+            if (!player.onGround()) air = new Keys(-1, false);
             melee(player, target, tactic.melee());
         }
 
@@ -1708,9 +1711,10 @@ final class BodyEntity {
         private void fall(ServerPlayer player, LivingEntity target) {
             holdWeapon(player, params.weapon());
             var view = smashView(player, target);
-            var act = SmashLogic.decide(view);
-            if (act.wield() == SmashLogic.Wield.MELEE) {  // landed
+            var act = SmashLogic.decide(view, SmashLogic.immune(launchStruck, ticks - blowTick));
+            if (act.wield() == SmashLogic.Wield.MELEE) {  // landed, or no second blow can follow
                 if (!launchStruck) giveUpSmash("missed"); else smashing = Smash.OVER;
+                if (!player.onGround()) air = new Keys(-1, false);
                 melee(player, target, tactic.melee());
                 return;
             }
@@ -1726,6 +1730,7 @@ final class BodyEntity {
                 smashDamage += dealt;
                 flight.struck(fell, dealt);
                 launchStruck = true;
+                blowTick = ticks;
             }
         }
 
