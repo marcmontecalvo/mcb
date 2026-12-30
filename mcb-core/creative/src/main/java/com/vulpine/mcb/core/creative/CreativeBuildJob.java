@@ -1014,8 +1014,10 @@ public final class CreativeBuildJob implements Job {
                 }
                 reset.remove(cell);
             }
+            // what is taken out for the way to another cell comes out, whoever else moves it
+            boolean dug = BlockState.isAir(want) && !BlockState.isAir(targets.getOrDefault(cell, BlockState.AIR));
             Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes)
-                    || Patina.aged(want, have) || fittings.trail(cell, want, have) || itsOwn(cell, have) || strokes.moved(cell, view)
+                    || Patina.aged(want, have) || fittings.trail(cell, want, have) || !dug && (itsOwn(cell, have) || strokes.moved(cell, view))
                     ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
             if (step.kind() == Step.Kind.DONE) {
                 step = fittings.next(cell, have);
@@ -2402,7 +2404,7 @@ public final class CreativeBuildJob implements Job {
         }
         if (!early.isEmpty()) {
             // The rest of the machine may rest on it, or be reached only from it.
-            freed.addAll(early);
+            freed.addAll(machines.next(early));
             hopeless.clear();
             return;
         }

@@ -242,6 +242,8 @@ final class Crew {
     private Set<Cell> heldBack = Set.of();
     /** Held back until nobody had anything else to do. */
     private final Set<Cell> freed = new HashSet<>();
+    /** When some of it was last let in. */
+    private long letIn = Long.MIN_VALUE / 2;
     /** Ticks a latch waits with nothing else to do, and ticks the circuits have to come to rest. */
     private static final int LATCH_WAIT = 40, LATCH_REST = 30, MAX_RESETS = 3, RAIL_WAIT = 55;
     private long restedAt = -1;
@@ -1271,9 +1273,13 @@ final class Crew {
         // for good: a body that sets out for one of them is not idle any more
         if (idleTicks >= LATCH_WAIT) {
             Set<String> lacking = work(tick).plan().shortfall().keySet();
-            for (Cell c : heldBack) {
-                if (idleTicks >= (machines.early(c) ? LATCH_WAIT : LATCH_WAIT + LATCH_REST / 2) && !machines.settling(c) && !toCome(c, lacking)
-                    && !(rails.early(c) && (rails.toCome(lacking) || idleTicks < RAIL_WAIT && rails.goOn(tick)))) freed.add(c);
+            List<Cell> due = heldBack.stream().filter(c -> idleTicks >= (machines.early(c) ? LATCH_WAIT : LATCH_WAIT + LATCH_REST / 2)
+                && !machines.settling(c) && !toCome(c, lacking)
+                && !(rails.early(c) && (rails.toCome(lacking) || idleTicks < RAIL_WAIT && rails.goOn(tick)))).toList();
+            // the next in turn only once nobody could do anything with these
+            if (!due.isEmpty() && tick - letIn >= LATCH_WAIT) {
+                freed.addAll(machines.next(due));
+                letIn = tick;
             }
         }
         relay();

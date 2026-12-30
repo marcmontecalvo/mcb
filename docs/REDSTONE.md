@@ -264,10 +264,12 @@ The rules are `Dials` in `mcb-core/base`, for the creative and the survival buil
 - For the same reason what gives power by itself, a torch or a block of redstone, goes in after all other parts of its machine and after all
   that its pistons take along, and observers, which see every change, after that (`Machines`). Power and observers that a piston takes along come
   before the other power. What rests on power is not waited for, and where nothing else can be done the power goes in all the same.
+  Then, too, it goes in by turns: what the pistons take along, then the power, then the observers. All at once, the machine runs before it is whole.
 - A full hopper that holds a machine still, since a comparator reads it, is filled before the power goes in. Until December 30 it was filled last:
   the giant base's carpet maker ran while bots were still building it, and pushed its blocks apart.
 - A machine may come to rest with a piston in that is drawn out, or keep running. What that piston has moved, slime and all, then stands one cell
   on and is right there (`Strokes`): "mending" it would put a block too many into the machine.
+  A block that is in the way to another comes out all the same, and goes back.
 - TNT goes in last of all, after the levers. Where power would set it off at once (`Power`) it is left out, and the build says so: `would_go_off` for that
   cell in creative, and in survival the build ends with `tnt_would_go_off`.
 - What is walled in when all is built goes in with the walls: a hopper under a floor, with the chest it leads into, and water before the lid

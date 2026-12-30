@@ -4,6 +4,7 @@ import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -295,6 +296,26 @@ public final class Machines {
         Machine machine = powered != null ? powered : observers.get(cell);
         return machine != null && (machine.restLeft || !machine.carried.contains(cell)
             && (machine.carriedLeft || powered == null && machine.powerLeft));
+    }
+
+    /**
+     * Nothing else can be done, so of what waits some has to go in all the same: what is first in turn in each machine, as they would
+     * else, and all that is no machine's power or observer. With all of it at once a machine would run before its parts are there.
+     */
+    public Set<Cell> next(Collection<Cell> waiting) {
+        Map<Machine, Integer> first = new HashMap<>();
+        for (Cell cell : waiting) if (machine(cell) != null) first.merge(machine(cell), turn(cell), Math::min);
+        Set<Cell> out = new LinkedHashSet<>();
+        for (Cell cell : waiting) if (machine(cell) == null || turn(cell) == first.get(machine(cell))) out.add(cell);
+        return out;
+    }
+
+    private Machine machine(Cell cell) {
+        return sources.getOrDefault(cell, observers.get(cell));
+    }
+
+    private int turn(Cell cell) {
+        return machine(cell).carried.contains(cell) ? 0 : sources.containsKey(cell) ? 1 : 2;
     }
 
     /** Its water is in and only has to come to rest: that takes no more than {@link #SETTLE} ticks. */

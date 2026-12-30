@@ -608,6 +608,22 @@ class CreativeBuildJobTest {
         build(800);
     }
 
+    /** The carpet machine of the base got all its power at once, before what its pistons carry, and ran while it was built (December 30). */
+    @Test
+    void whatHasToBeLetInEarlyStillComesInItsTurn() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(3, 1, 0)), STONE);
+        Cell power = new Cell(0, 2, 0), carried = new Cell(2, 3, 0);
+        targets.put(power, "minecraft:redstone_block");
+        targets.put(new Cell(0, 3, 0), "minecraft:sand");
+        targets.put(new Cell(0, 4, 0), "minecraft:redstone_wire[east=side,north=side,power=0,south=side,west=side]");
+        targets.put(new Cell(2, 2, 0), "minecraft:piston[extended=false,facing=up]");
+        targets.put(carried, "minecraft:observer[facing=north,powered=false]");
+        List<Cell> order = new java.util.ArrayList<>();
+        world.listen((cell, before, after) -> { if (targets.containsKey(cell)) order.add(cell); });
+        build(1_200);
+        assertTrue(order.indexOf(carried) < order.indexOf(power), order.toString());
+    }
+
     /** A piston pulls its column in while the crew is still at work: put right, the machine would have a block too many. */
     @Test
     void whatAPistonHasMovedIsLeftAlone() {

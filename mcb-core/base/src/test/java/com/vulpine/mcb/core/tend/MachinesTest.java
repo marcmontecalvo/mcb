@@ -42,6 +42,19 @@ class MachinesTest {
         assertEquals(List.of(4, 1), Machines.of(plan).stream().map(List::size).toList());
     }
 
+    /** Nothing else can be done, so some of what waits has to go in: of each machine what has its turn first, and what is no machine's. */
+    @Test
+    void whatWaitsIsLetInByTurns() {
+        Cell carried = new Cell(2, 66, 0), other = new Cell(9, 9, 9);
+        plan.put(carried, "minecraft:observer[facing=up,powered=false]");
+        Set<Cell> waiting = new HashSet<>(Set.of(carried, TORCH, OBSERVER, FAR, other));
+        assertEquals(Set.of(carried, FAR, other), look().next(waiting));
+        waiting.removeAll(Set.of(carried, FAR, other));
+        assertEquals(Set.of(TORCH), look().next(waiting));
+        waiting.remove(TORCH);
+        assertEquals(Set.of(OBSERVER), look().next(waiting));
+    }
+
     @Test
     void thePowerComesAfterAllThatItMovesAndTheObserverAfterThat() {
         assertTrue(look().early(TORCH));
