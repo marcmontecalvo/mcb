@@ -65,8 +65,10 @@ def farmyard() -> Schematic:
     for x, z in rails:
         grid[x, 1, z] = fence(x, z, rails)
     for (x0, z0), _ in PENS:
-        grid[x0 + 2, 1, z0] = GATE
-    grid[3, 1, 9] = GATE  # a horse does not fit through one
+        if z0 == 1 or x0 == 5:
+            grid[x0 + 2, 1, z0] = GATE
+    # a horse fits neither through one gate nor into the lane between the pens
+    grid[2, 1, 15] = grid[3, 1, 15] = GATE
     # the bees' house: 3 x 5 inside, 3 high
     for x in range(12, 17):
         for z in range(9, 16):
