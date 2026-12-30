@@ -1095,7 +1095,7 @@ def main():
         os.environ.get("COMBAT_LIFT") or None
     )  # riptide, dive, *-strike, *-fight, lunge, glide
     folder = results_folder()
-    folder.mkdir(parents=True)
+    folder.mkdir(parents=True, exist_ok=True)
     rows, bridge = [], None
     with digest_on_exit(), exclusive_arena():
         try:

@@ -116,14 +116,21 @@ def started_at(run: Path) -> float | None:
 
 
 def last_write(run: Path) -> float | None:
-    """When the run last wrote anything (see RUN_WRITES), else None."""
+    """When the run last wrote anything (see RUN_WRITES), else None. A run that said
+    it ended is not asked by its event stores: whoever reads one later touches it."""
+    ended = is_terminal(run)
     times = []
     for name in RUN_WRITES:
+        if ended and name.startswith("events."):
+            continue
         try:
             times.append((run / name).stat().st_mtime)
         except OSError:
             pass
     times += [p.stat().st_mtime for p in run.glob("gather-*.json")]
+    # one store per bot, where a script drives a crew itself (live-build.py)
+    if not ended:
+        times += [p.stat().st_mtime for p in run.glob("events-*.sqlite3")]
     times += [p.stat().st_mtime for p in run.glob("checkpoints/*.json")]
     progress = _dict(_json(run / "progress.json"))
     if isinstance(progress.get("updated_at"), (int, float)):
@@ -382,8 +389,11 @@ def progress_of(job, summary, build, progress) -> dict:
     }
     counts = _dict(build.get("counts"))
     if counts:
+        correct, total = counts.get("correct"), counts.get("total")
+        if isinstance(correct, int) and isinstance(total, int) and correct > total:
+            correct = counts.get("placed")  # a creative job counts the air as well
         value.update(
-            placed=counts.get("correct"),
+            placed=correct,
             total=counts["total"]
             if isinstance(counts.get("total"), int)
             else sum(
@@ -450,11 +460,24 @@ def _stop_seconds(item, key) -> float | None:
     return None
 
 
+def _watchdog(build: dict) -> list | None:
+    """The stalls the build's own watchdog saw; None when it did not say."""
+    if build.get("stalls"):
+        return build["stalls"]
+    if build.get("long_stops") is None:
+        return build.get("stalls")
+    return [
+        s
+        for s in build["long_stops"]
+        if isinstance(s, dict) and s.get("kind") == "stall"
+    ]
+
+
 def _stops(items, key) -> dict | None:
     values = [
         _stop_seconds(i, key) for i in items or [] if _stop_seconds(i, key) is not None
     ]
-    if not items:
+    if items is None:  # not recorded; an empty list is none
         return None
     return {
         "count": len(items),
@@ -597,15 +620,7 @@ def build(run: Path, *, deep: bool = True, ended: bool = False, now=None) -> dic
     last = last_write(run)
     phases, stages, phase_source = phases_of(run, job, build_json, started, deep)
     stalls = {
-        "watchdog": _stops(
-            build_json.get("stalls")
-            or [
-                s
-                for s in build_json.get("long_stops") or []
-                if isinstance(s, dict) and s.get("kind") == "stall"
-            ],
-            "idle_s",
-        ),
+        "watchdog": _stops(_watchdog(build_json), "idle_s"),
         "long_stops": _stops(build_json.get("long_stops"), "duration_s"),
     }
     analysis_error = None

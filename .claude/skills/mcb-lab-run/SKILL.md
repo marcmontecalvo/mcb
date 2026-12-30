@@ -77,7 +77,8 @@ Standing still for 5 s or more while breaking, placing or crafting is normal.
 - Read `results/companion/<run>/digest.json` (outcome, duration, phases, stalls, failure
   reasons) and `summary.json`. Don't read event logs whole: they run to gigabytes. For
   deeper questions use skill `mcb-log-query`.
-- Compare with earlier attempts: `uv run --locked mclab runs <build key> --last 5`.
+- Compare with the attempt before it: `uv run --locked mclab runs compare last`; with all of
+  them: `uv run --locked mclab runs <build key> --last 5`.
 - To keep a run's raw logs past automatic pruning, cite its run id in `docs/`.
 - Raw logs of older runs are pruned automatically when each arena session ends
   (docs/DATA_RETENTION.md). The newest run per build key always stays whole.

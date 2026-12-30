@@ -3,7 +3,9 @@
 import argparse
 import base64
 import copy
+import os
 import threading
+from datetime import UTC, datetime
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -100,6 +102,24 @@ def finished_runs():
     return rows[::-1]
 
 
+def saved_runs(root):
+    """Two finished builds of one house, the later one faster and with more bots."""
+    for stamp, bots, end in (
+        ("20261204T120000000000Z", 1, 900),
+        ("20261205T120000000000Z", 3, 600),
+    ):
+        folder = root / "results/companion" / stamp
+        folder.mkdir(parents=True)
+        run = {"test": "build", "build": "builds/cabin.build.json", "seed": 7}
+        config = {"run": {**run, "start": [0, 64, 0], "bots": bots}}
+        dashboard.save(folder / "run_config.json", config)
+        rows = [{"case": "details job", "pass": True, "detail": "done"}]
+        dashboard.save(folder / "summary.json", rows)
+        began = datetime.strptime(stamp, "%Y%m%dT%H%M%S%fZ").replace(tzinfo=UTC)
+        for path in folder.iterdir():
+            os.utime(path, (began.timestamp() + end,) * 2)
+
+
 def finished_builds():
     """A house built twice, the second time in half as long again."""
     house = {"build": "builds/cabin.build.json", "seed": 7}
@@ -131,6 +151,7 @@ def main():
         root = Path(temporary)
         dashboard.ROOT = dashboard_runs.ROOT = dashboard_suites.ROOT = root
         dashboard.SESSIONS = root / "results/sessions"
+        saved_runs(root)
         preset = root / "config/presets/careful.json"
         preset.parent.mkdir(parents=True)
         dashboard.save(
