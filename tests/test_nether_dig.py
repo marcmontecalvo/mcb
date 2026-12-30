@@ -136,7 +136,8 @@ def test_the_lava_is_turned_off_where_it_was_turned_on(dig):
     dig.moat()
     dig.dry_up()
     on, off = dig.played["springs"], dig.played["dry"]
-    assert off == [one.replace("lava", "netherrack") for one in on]
+    stopped = [one for one in off if one.startswith("setblock")]
+    assert stopped == [one.replace("lava", "netherrack") for one in on]
 
 
 def test_the_springs_of_the_line_get_no_stones(digger, dig):
@@ -253,3 +254,19 @@ def test_no_lane_flies_where_the_debris_lies(digger):
     assert set(d.levels(0)) == {digger.NETHER.lowest}
     assert digger.NETHER.lowest - 2 > 24
     assert digger.NETHER.lowest - digger.NETHER.floor < digger.FALL
+
+
+def test_lava_that_would_run_in_is_walled_off(digger, dig):
+    """What fed the line from outside runs on when its own springs are stopped."""
+    dig.moat()
+    dig.rows[20, -2][6 + 10] = digger.LAVA  # right behind the line
+    dig.rows[21, 7][6 - 2] = digger.FLOWING
+    dig.rows[20, -3][6 + 30] = digger.LAVA  # behind rock
+    dig.rows[8, 12][6 + 12] = digger.FLOWING  # what is left in the hole
+    dig.dry_up()
+    dry = dig.played["dry"]
+    assert "setblock 10 20 -2 minecraft:netherrack" in dry
+    assert "setblock -2 21 7 minecraft:netherrack" in dry
+    assert "setblock 30 20 -3 minecraft:netherrack" not in dry
+    drained = [one for one in dry if one.startswith("fill")]
+    assert drained and all("replace minecraft:lava[level=" in one for one in drained)

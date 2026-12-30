@@ -334,7 +334,22 @@ class Dig:
         if not self.note().exists():
             return
         springs = json.loads(self.note().read_text())
-        stop = [one.replace(self.where.fluid, self.where.scrap) for one in springs]
+        fluid, scrap = self.where.fluid, self.where.scrap
+        stop = [one.replace(fluid, scrap) for one in springs]
+        # what came down the line from outside would run on: it is walled off right behind the line
+        ring = self.world(self.where.floor, self.brim, more=2)
+        rows = (ring.z0, ring.z1 - 1)
+        for (y, z), row in ring.rows.items():
+            for x in range(len(row)) if z in rows else (0, len(row) - 1):
+                if row[x] in (LAVA, FLOWING):
+                    stop.append(f"setblock {ring.x0 + x} {y} {z} {scrap}")
+        for z in range(self.north - 1, self.south + 1, 32):
+            for y in range(self.where.floor - 1, self.sky, 32):
+                box = f"{self.west - 1} {y} {z} {self.east} {y + 31} {min(z + 31, self.south)}"
+                stop += [
+                    f"fill {box} minecraft:air replace {fluid}[level={n}]"
+                    for n in range(1, 16)
+                ]
         eater.play(self.rcon, dry=stop)
         self.fly(1500)
 
