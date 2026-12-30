@@ -25,6 +25,19 @@ class CostModelReasonTest {
         assertTrue(reason.contains("needs station smithing"), reason);
     }
 
+    /** A bot in the overworld says so at once, and does not mine diamonds first for debris that is not there. */
+    @Test
+    void debrisIsLookedForInTheNetherOnly() {
+        String debris = "minecraft:ancient_debris";
+        var bag = new Inventory(Map.of("minecraft:diamond_pickaxe", 1), 30);
+        var here = new GatherPlanner(GamePack.vanilla()).plan(Map.of(debris, 1), bag, GatherPlanner.Options.DEFAULT);
+        assertEquals(List.of(debris), here.missing().stream().map(GatherPlanner.Missing::item).toList());
+        assertEquals(List.of(), here.steps());
+        var there = new GatherPlanner(GamePack.vanilla(), "minecraft:the_nether").plan(Map.of(debris, 1), bag, GatherPlanner.Options.DEFAULT);
+        assertEquals(List.of(), there.missing());
+        assertTrue(there.steps().stream().anyMatch(s -> s instanceof GatherStep.Gather mine && mine.block().equals(debris)), there.steps().toString());
+    }
+
     @Test
     void aGroupIsEveryItemOfItsTag() {
         var members = new GatherPlanner(GamePack.vanilla()).members("#minecraft:planks");

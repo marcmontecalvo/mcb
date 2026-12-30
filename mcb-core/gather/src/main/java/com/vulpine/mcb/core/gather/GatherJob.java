@@ -123,7 +123,7 @@ public final class GatherJob implements Job {
         this.pack = pack;
         this.reach = reach;
         this.request = GatherRequest.read(job.payload());
-        this.planner = new GatherPlanner(pack);
+        this.planner = new GatherPlanner(pack, context.dimension());
         this.home = request.home();
         this.wants = new Wants(planner::members);
         this.deposits = new DepositBook(pack, context::world, wants, this::kept, () -> request.exploreCap() == 0 ? home : null);
@@ -457,6 +457,13 @@ public final class GatherJob implements Job {
         return workers.values().stream()
             .filter(w -> !w.body().id().equals(body) && !w.settled() && !(w.task() instanceof MineBlocks m && m.waitsOn(body)))
             .filter(w -> InTheWay.crosses(eye, block, w.body().pose()))
+            .findFirst();
+    }
+
+    /** A teammate who stands on {@code block} and would fall far without it, at work or not. */
+    Optional<GatherWorker> heldUpBy(String body, Cell block) {
+        return workers.values().stream()
+            .filter(w -> !w.body().id().equals(body) && com.vulpine.mcb.core.reach.Footing.needs(reach(), w.body().pose(), block))
             .findFirst();
     }
 

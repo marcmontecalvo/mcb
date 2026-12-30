@@ -2416,6 +2416,22 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
 - **Open: two awake vindicators against a sword or an axe in iron.** Two axe blows (7.7 each) bring the bot to its health floor and it backs off
   alive: the sword won 0 of 2 with this change and 0 of 2 without, the axe 5 of 10 and 12 of 16 (nothing in the change reaches an axe blow).
 
+## A world eater in the Nether, and bots that fetch the ancient debris (December 30)
+
+- **What.** `scripts/nether-site.py` finds a place, `scripts/dig-perimeter.py --nether` digs there down to bedrock with lava round the outline, `scripts/mine-debris.py` sends bots for what was laid bare. How, and the numbers:
+  [REDSTONE.md](REDSTONE.md#in-the-nether-for-ancient-debris).
+- **Result.** Three holes laid 32 of 37 debris bare; five hung in the way of the machines. Two bots brought in 21 of 21 from one hole and 3 of 3 from another (`20261230T134130678998Z`, `20261230T133915196272Z`). The first try, 4 of 8 (`20261230T132553606911Z`),
+  led to `seen_only` and to the draining.
+- **Nothing lost any more.** Lanes fly over debris in their way, and lava that no wiper gets at is bailed out. Four holes on the MacBook, the same day: 34 of 34 laid bare, one of them flown over (`20261230T160549790855Z`). Dug once more
+  (`20261230T163924058408Z`), the hole that had lost two on Caine had both flown over.
+- **Nobody falls.** In one hole both bots stood on a piece 38 blocks up, dug it away under their own feet and died. A block that a body stands on over a drop of more than three blocks, or over lava, is now broken from beside it, and one that holds up a
+  teammate is left to them (`Footing`). After that two bots emptied all four holes: 5, 10, 8 and 11 pieces, the last two in two goes (`20261230T164023322453Z`, `20261230T164514405143Z`, `20261230T165134326904Z`, `20261230T165543952976Z`).
+- **What counts.** `mine-debris.py` looks at the pieces of the hole itself and sends the bots again for what is left. Before, it counted what they held, and pieces from the walls made up for some that still hung there. The numbers from Caine were counted that way.
+- **Open.** In the last of those runs a bot stood on a magma block outside the hole until it died, with one piece on it: its way on was planned again and again and never begun (`native_edit_stance_changed`).
+- **Gathering.** Ancient debris is a source of its own, and `seen_only` keeps a gather job to blocks with an open side.
+- **Limits.** Commands put the eater up and dig the line, and the bots start on the floor. One world, up to 48 by 50 blocks.
+- **Tests.** `test_nether_dig.py`, `test_mine_debris.py`, `OreDepthTest`, `FootingTest`, `GatherRequestTest`, `GatherFactsTest`.
+
 ## The Nether: portals, bridges over lava, and its mobs (December 30)
 
 - **Bridges over lava.** A walk lays its floor in the lava itself, level with the shore (`RoutePlanner.fillable`, `StepPlaces`, `LavaBridgeWalkTest`).

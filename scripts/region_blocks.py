@@ -8,7 +8,7 @@ from pathlib import Path
 
 from mclab import nbt
 
-AIR, SOLID, SOURCE, FLOWING, LAVA, OBSIDIAN, BEDROCK, ICE, PLANT = range(9)
+AIR, SOLID, SOURCE, FLOWING, LAVA, OBSIDIAN, BEDROCK, ICE, PLANT, DEBRIS = range(10)
 KINDS = (
     "air",
     "solid",
@@ -19,8 +19,10 @@ KINDS = (
     "bedrock",
     "ice",
     "plant",
+    "debris",
 )
 _NAMED = {
+    "ancient_debris": DEBRIS,
     "air": AIR,
     "cave_air": AIR,
     "void_air": AIR,
@@ -89,8 +91,8 @@ def kind(entry: dict | str) -> int:
     return _NAMED.get(name, PLANT if _grows(name) else SOLID)
 
 
-def _root(world: Path, cx: int, cz: int) -> dict:
-    file = f"dimensions/minecraft/overworld/region/r.{cx >> 5}.{cz >> 5}.mca"
+def _root(world: Path, cx: int, cz: int, dimension: str = "overworld") -> dict:
+    file = f"dimensions/minecraft/{dimension}/region/r.{cx >> 5}.{cz >> 5}.mca"
     with (world / file).open("rb") as f:
         f.seek(4 * ((cx & 31) + (cz & 31) * 32))
         where = struct.unpack(">I", f.read(4))[0]
@@ -106,9 +108,9 @@ def _root(world: Path, cx: int, cz: int) -> dict:
 
 def chunk(job: tuple) -> bytes:
     """The kinds in one chunk from section ``low`` up to ``high``, in y, z, x order."""
-    world, cx, cz, low, high = job
+    world, cx, cz, low, high, *dimension = job
     out = {}
-    for section in _root(world, cx, cz)["sections"]:
+    for section in _root(world, cx, cz, *dimension)["sections"]:
         states = section.get("block_states")
         if not states or not low <= section["Y"] < high:
             continue
@@ -129,7 +131,15 @@ class Box:
     """The kinds of the blocks from (x0, low, z0) up to but not in (x1, high, z1): a row of bytes along x for every (y, z)."""
 
     def __init__(
-        self, world: Path, x0: int, z0: int, x1: int, z1: int, low: int, high: int
+        self,
+        world: Path,
+        x0: int,
+        z0: int,
+        x1: int,
+        z1: int,
+        low: int,
+        high: int,
+        dimension: str = "overworld",
     ):
         self.x0, self.z0, self.x1, self.z1, self.low, self.high = (
             x0,
@@ -141,7 +151,7 @@ class Box:
         )
         first, last = low >> 4, (high - 1 >> 4) + 1
         cxs, czs = range(x0 >> 4, (x1 - 1 >> 4) + 1), range(z0 >> 4, (z1 - 1 >> 4) + 1)
-        jobs = [(world, cx, cz, first, last) for cz in czs for cx in cxs]
+        jobs = [(world, cx, cz, first, last, dimension) for cz in czs for cx in cxs]
         with ProcessPoolExecutor(6) as pool:
             chunks = list(pool.map(chunk, jobs, chunksize=8))
         self.rows: dict[tuple[int, int], bytes] = {}

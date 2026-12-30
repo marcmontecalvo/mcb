@@ -91,7 +91,8 @@ in creative and in survival. The GameTest harness [#112](https://github.com/marc
   ([REDSTONE.md](REDSTONE.md#what-a-machine-is-for), [#111](https://github.com/marcmontecalvo/mcb/issues/111)). Shulker boxes, potions, minecarts and mob farms are among them since December 29, and rails are laid as they are drawn. Farms with animals or villagers in them, spawners and all machines of the giant base in one go followed on December 30;
 - the model of what powers what, as the others need it [#114](https://github.com/marcmontecalvo/mcb/issues/114).
 
-A **world eater** digs a 1,000 by 1,000 hole down to bedrock ([REDSTONE.md](REDSTONE.md#the-world-eater)). It gets through an ordinary world with a sea in it as well.
+A **world eater** digs a 1,000 by 1,000 hole down to bedrock ([REDSTONE.md](REDSTONE.md#the-world-eater)). It gets through an ordinary world with a sea in it as well,
+and in the Nether it lays ancient debris bare for the bots to fetch ([how](REDSTONE.md#in-the-nether-for-ancient-debris)).
 What is left: less done by command, above all the springs that are scooped out of lakes; a deck that goes down by itself; bots that put it up.
 
 Bots also run what they built when asked ([#116](https://github.com/marcmontecalvo/mcb/issues/116), done): they switch, load and empty it. An idle bot empties a farm
