@@ -18,6 +18,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** A survival crew brings the animals of a build, breeds them and builds its golems, once their pens stand. */
 class AnimalsSimTest {
@@ -77,6 +79,25 @@ class AnimalsSimTest {
         assertEquals(List.of(COW), penned());
         assertEquals(1, built.job.snapshot().get("animals"));
         assertEquals(List.of(), built.job.snapshot().get("animals_left"));
+    }
+
+    /** Two blocks off is near, but not with a wall between: the lead goes on from the side it can be seen from. */
+    @ParameterizedTest
+    @ValueSource(longs = {1, 2, 3, 4, 5, 6})
+    void aCowBehindAWallIsWalkedRoundTo(long seed) {
+        wants(COW, 3, 3, null);
+        store.put(Animal.LEAD, 1);
+        for (int y = 65; y < 67; y++) {
+            world.set(new Cell(12, y, 12), STONE);
+            for (int z = 13; z < 17; z++) for (int x : new int[] {11, 13}) world.set(new Cell(x, y, z), STONE);
+        }
+        build(1).start();
+        built.sim.runUntil(s -> {
+            if (s.animals().isEmpty() && GATE.equals(world.state(new Cell(3, 65, 0)))) s.addAnimal("cow", COW, new Cell(12, 65, 13), seed);
+            return built.job.status().terminal();
+        }, 16000);
+        assertEquals(JobStatus.DONE, built.job.status());
+        assertEquals(List.of(COW), penned(), String.valueOf(built.job.snapshot().get("animals_left")));
     }
 
     @Test

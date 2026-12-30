@@ -9,6 +9,7 @@ import com.vulpine.mcb.core.job.Task;
 import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.Pen;
 import com.vulpine.mcb.core.reach.ReachCheck;
+import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.supply.Fetch;
 import com.vulpine.mcb.core.world.BlockState;
@@ -184,11 +185,24 @@ abstract class PenWork implements Task {
         return yard.reach().get().sees(ReachCheck.eye(body.pose()), new Vec(e.x(), e.y() + e.height() * EYES, e.z()));
     }
 
-    /** Next to it; inside the pen for one that is in it, not at the other side of the fence. */
+    /**
+     * Next to it, where it is within reach and in sight wherever in the cell the body stops: not behind a wall or a fence it
+     * would have to be worked through, and inside the pen for one that is in it.
+     */
     private Goal beside(Entity e) {
+        ReachWorld world = yard.reach().get();
+        boolean within = pen.holds(e.cell());
+        Vec head = new Vec(e.x(), e.y() + e.height() * EYES, e.z());
         Set<Cell> stands = new TreeSet<>();
-        if (pen.holds(e.cell())) {
-            for (Cell c : pen.cells()) if (c.distanceSquared(e.cell()) <= 4 && yard.reach().get().standable(c)) stands.add(c);
+        for (int dx = -2; dx <= 2; dx++) {
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dz = -2; dz <= 2; dz++) {
+                    Cell c = e.cell().offset(dx, dy, dz);
+                    double x = c.x() + .5, z = c.z() + .5;
+                    if (Math.hypot(Math.hypot(x - e.x(), z - e.z()), c.y() - e.y()) > TOUCH - .5 || within != pen.holds(c) || !world.standable(c)) continue;
+                    if (world.sees(ReachCheck.eyeAt(c), head)) stands.add(c);
+                }
+            }
         }
         return stands.isEmpty() ? Goal.near(e.cell(), 2, 2) : Goal.standOn(stands);
     }
