@@ -1,8 +1,8 @@
 """Writes tests/fixtures/schematics/farmyard.build.json: a build with animals (#110).
 
-A row of fenced pens on grass, a glass house with a door and bees over flowers and a pool of squid:
-what `mclab schematic convert` gives for a schematic with animals in it, small enough to
-build live in a minute or two.
+A row of fenced pens on grass, a glass house with a door and bees over flowers
+and a pool of squid: what `mclab schematic convert` gives for a schematic with
+animals in it, small enough to build live in a minute or two.
 """
 
 import json
