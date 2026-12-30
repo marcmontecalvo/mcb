@@ -183,10 +183,7 @@ final class Scout {
         if (trips) {
             Trip trip = trip(work, ranked, worth, score, look, missed);
             if (trip.more()) return new Planned();
-            if (trip.best() != null) {
-                Load load = refill(look, body, trip.worth(), loadZone(crew, ranked, feet));
-                return load != null ? load : towerFirst(look, inv, trip.best(), missed);
-            }
+            if (trip.best() != null) return towerFirst(look, inv, trip.best(), missed);
         } else for (Zone z : ranked) {
             List<BuildTask> mine = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
@@ -275,8 +272,8 @@ final class Scout {
         return new Idle(why, shareDone);
     }
 
-    /** The best walk found and what it is {@link Trips worth}; {@code more}: none yet, and zones are left to look at. */
-    private record Trip(Walk best, double worth, boolean more) {}
+    /** The best walk found; {@code more}: none yet, and zones are left to look at. */
+    private record Trip(Walk best, boolean more) {}
 
     /** The walk that places most for the time it takes. A zone is looked at only while it may lead to a better one than was found. */
     private static Trip trip(Crew.Work work, List<Zone> ranked, Map<Zone, List<BuildTask>> worth, Map<Zone, Double> score, Search look, Round missed) {
@@ -287,7 +284,7 @@ final class Scout {
             List<BuildTask> mine = worth.get(z);
             if (missed.zones.contains(z) || mine.stream().allMatch(BuildTask::reachOnly)) continue;
             if (best != null && -score.get(z) <= most * Trips.BETTER) break;
-            if (searches++ >= SEARCHES) return new Trip(best, most, best == null);
+            if (searches++ >= SEARCHES) return new Trip(best, best == null);
             Ranked found = spotRanked(work, mine, z, look);
             if (found == null) {
                 missed.zones.add(z);
@@ -299,20 +296,7 @@ final class Scout {
             best = found.walk();
             most = is;
         }
-        return new Trip(best, most, false);
-    }
-
-    /**
-     * Its bag holds little of what is to be done here: the body fills it now, and does the odd cells when it is back. (A
-     * body that went only once nothing at all was left for it crossed the site for each of its last twenty blocks, with
-     * three hundred waiting for what it had run out of.) Null when the walk is worth more than the trip.
-     */
-    private static Load refill(Search look, Body body, double walk, Zone zone) {
-        if (look.marooned || walk >= Trips.BEST_LOAD) return null;
-        Map<String, Integer> want = look.crew.supplies.load(body, look.assignment, false, look.tick);
-        int lacks = 0;
-        for (Map.Entry<String, Integer> e : want.entrySet()) lacks += Math.max(0, e.getValue() - body.inventory().count(e.getKey()));
-        return Trips.load(lacks, look.crew.supplies.nearestChest(look.feet), look.feet) > walk ? new Load(zone, want) : null;
+        return new Trip(best, false);
     }
 
     private static Move towerFirst(Search look, Inventory inv, Walk far, Round missed) {

@@ -20,9 +20,10 @@ The work moved off the MacBook to Caine while the tower was in the simulator.
 
 `tower-large.build.json`, 337,464 cells, 157 x 273 x 87, 206 boxes, ten bots. Stopped at 60,070 blocks after some 57,000 ticks; no fault stopped it.
 
-- The pace fell from about 1,100 blocks per 1,000 ticks to 300 to 500 from 55,000 blocks on. The cause: a bot took the nearest zone as
-  the crow flies, whatever its floor, so the crew climbed the stairs for one to three blocks; and it filled its bag only when nothing at
-  all was left for it to place. `Trips` weighs walks and trips to the boxes now ([BUILDING.md](BUILDING.md#large-sites)).
+- The pace fell from about 1,100 blocks per 1,000 ticks to 300 to 500 from 55,000 blocks on. One cause: a bot took the nearest zone
+  as the crow flies, whatever its floor, so the crew went up and down for one to three blocks. `Trips` weighs the walks now
+  ([BUILDING.md](BUILDING.md#large-sites)): from the save at 51,241 blocks the crew places 15 to 30% more; on the lower floors it makes no difference.
+- The drawing has no stairs between its floors, so every trip to the boxes goes over scaffolding.
 - Nothing above that height has been tried.
 - The tower's origin has to be at y 47 or lower (it is 273 tall). A flat world with ground at -60 is fine.
 

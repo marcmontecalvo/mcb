@@ -49,17 +49,6 @@ class TripsTest {
     }
 
     @Test
-    void aBagIsFilledForManyBlocksOnly() {
-        Cell chest = new Cell(40, 80, 0);
-        assertEquals(0, Trips.load(63, FEET, FEET), "beside the chest too: it would stand there taking one item after another");
-        assertEquals(0, Trips.load(500, null, FEET));
-        assertTrue(Trips.load(1000, chest, FEET) > Trips.load(100, chest, FEET));
-        assertTrue(Trips.load(100_000, chest, FEET) < Trips.BEST_LOAD);
-        assertTrue(Trips.load(800, chest, FEET) > Trips.zone(row(1, 30, 80), FEET, false));
-        assertTrue(Trips.load(800, chest, FEET) < Trips.zone(row(30, 5, 80), FEET, false));
-    }
-
-    @Test
     void aStandIsLookedForForTheNearestBlocksOfTheLayer() {
         List<BuildTask> all = new ArrayList<>(row(60, 0, 80));
         List<List<BuildTask>> parts = Trips.parts(all, new Cell(0, 80, 60));

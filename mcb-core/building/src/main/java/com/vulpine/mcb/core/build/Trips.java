@@ -18,8 +18,6 @@ final class Trips {
     private static final double LAYER = 70;
     /** Ticks a block takes with the body in the right room. */
     private static final double PLACE = 4;
-    /** The same over all of a load, which goes to many rooms. */
-    private static final double SPREAD = 10;
     /** Blocks of a zone that count: a stand or two. */
     private static final int MOST = 40;
     /** Ticks each walk takes besides its length: to decide, to set off, to stop. */
@@ -28,9 +26,6 @@ final class Trips {
     private static final int OVER = 5, UNDER = 3;
     /** Blocks to the stairs and back, and for each block of height, half of them on the way back. */
     private static final double STAIRS = 40, STEP = 4;
-    private static final int STACK = 64;
-    /** No load is worth more than this. */
-    static final double BEST_LOAD = BLOCK / SPREAD;
     /** Another zone is looked at too when it may be this much better than the best walk found: each look costs the body thought. */
     static final double BETTER = 1.5;
     /** Blocks a stand is looked for at once: about what two stands reach. The search takes the square of it. */
@@ -70,12 +65,6 @@ final class Trips {
     static double walk(int blocks, double way, boolean held) {
         int n = Math.min(blocks, MOST);
         return (held ? 0.5 : 1) * (BLOCK * n + LAYER) / (way / Scout.WALK_BLOCKS_PER_TICK + PLACE * n + SET_OFF);
-    }
-
-    /** What a trip to {@code chest} for so many blocks is worth. One for less than a stack is none: the bag is as good as full. */
-    static double load(int blocks, Cell chest, Cell feet) {
-        if (blocks < STACK || chest == null) return 0;
-        return BLOCK * blocks / (2 * way(feet, chest) / Scout.WALK_BLOCKS_PER_TICK + SPREAD * blocks);
     }
 
     private static double way(Cell feet, Cell to) {

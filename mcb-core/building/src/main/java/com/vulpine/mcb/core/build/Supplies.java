@@ -505,11 +505,6 @@ final class Supplies {
         lookInterval = LOOK_AGAIN;
     }
 
-    /** The chest nearest to {@code feet}, or null: there is none. */
-    Cell nearestChest(Cell feet) {
-        return crew.ledger().containers().stream().map(CrewStock.Container::cell).min(Comparator.comparingLong(feet::distanceSquared)).orElse(null);
-    }
-
     Cell surveyChest(String id, Cell feet, long tick) {
         if (waitsForChest(id, tick)) return null;
         List<Cell> unreachable = unreachableChests();

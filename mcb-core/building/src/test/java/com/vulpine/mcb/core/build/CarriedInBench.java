@@ -239,6 +239,13 @@ final class CarriedInBench {
         WorkReach.Spots found = crew.reach().spots(body.feet(), can.stream().filter(t -> !t.reachOnly()).limit(60).toList(), Set.of());
         System.out.println("ASK spots " + found.complete() + " " + found.spots().stream().map(x -> x.stand().text() + " walk " + x.walk() + " covers " + x.covers().size()).toList());
         System.out.println("ASK marooned " + new Egress(crew).shut(body.feet()));
+        Set<Cell> pocket = new Egress(crew).trap(body.feet());
+        System.out.println("ASK pocket " + pocket + (pocket == null ? "" : " break-out " + BreakOut.find(crew, new Egress(crew), body, pocket, false, now)));
+        for (int y = 3; y >= -3; y--) for (int z = -4; z <= 4; z++) {
+            StringBuilder row = new StringBuilder("ASK    y" + (body.feet().y() + y) + " z" + (body.feet().z() + z) + " ");
+            for (int x = -5; x <= 5; x++) row.append(String.format("%-14.14s", com.vulpine.mcb.core.build.rules.States.parse(world(crew, body.feet().offset(x, y, z))).name().replace("minecraft:", "")));
+            System.out.println(row);
+        }
         Map<String, Integer> why = new TreeMap<>();
         work.plan().places().forEach(c -> why.merge(c.status() + "/" + c.gate(), 1, Integer::sum));
         System.out.println("ASK plan " + why);
@@ -252,6 +259,10 @@ final class CarriedInBench {
         work.plan().pours().stream().filter(c -> !c.status().toString().startsWith("WAIT")).limit(12).forEach(c -> System.out.println("ASK pour " + c));
         work.pool().tasks().stream().collect(java.util.stream.Collectors.groupingBy(t -> t.kind() + (crew.deferrals.deferred(t.cell(), now) ? " deferred" : ""), java.util.stream.Collectors.counting()))
             .forEach((k, n) -> System.out.println("ASK pool " + k + " " + n));
+    }
+
+    private static String world(Crew crew, Cell c) {
+        return String.valueOf(crew.board.world().state(c));
     }
 
     private static Cell cell(int[] at) {
