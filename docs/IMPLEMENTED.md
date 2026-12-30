@@ -2547,3 +2547,20 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   a reader that touched an ended run's event store made the run longer.
 - **Tests.** `test_run_records.py`, `test_run_compare.py`, `test_dashboard_records.py`, `saved.test.ts`, one browser test. Tried on the 442 runs
   saved on the MacBook: 174 have a task, 268 older ones did not record one.
+
+## The companion holds up, and the orders said all day (December 30, #81)
+
+- **`follow` and `guard` stand** over a death and a server restart: the order is kept with the world and given again once the bot is back
+  (`OrderDesk.goOn`). Before, a follower that died or logged out stood idle from then on.
+- **New orders**: `give`, `store`, `resume`, `forget_place`, `gather` with `bring`, `guard` with `here`; and `/mcb` has come, follow, guard, stay,
+  home, places, remember, forget, give, fetch, store, inventory, resume, help, and `bot <name|all>` before any of them.
+- **The common phrases need no model** (`PlainOrder`), nor does "why are you stuck?".
+- **Four faults found by playing it.** A follower stood still for as long as its player walked, wherever a search took longer than the player took
+  for two blocks: each route was thrown away for the next (`Planning.overtaken`, `Following.goesOn`). A body set down in water was never `ready`, as it
+  never stands (`CarpetBodyAdapter.still`). A bot's `home` was filed under an id that lasts one session, so it moved to wherever the bot was at each
+  restart (`PlaceBook.owners`). Items thrown from the hole a bot had dug fell back into it (`GiveJob.aim`).
+- **Tests.** `StandingOrdersTest`, `GiveJobTest`, `PlainOrderTest`, `CommandsTest`, `NavigatorRedirectTest`, `PlaceBookTest`, `TeleportTest`.
+- **Live**, 26.4.1, a normal world, a scripted player, `scripts/check-companion-orders.py`. The follow course at a person's pace over hills and water, by day
+  without monsters: 160 blocks, 6.4 behind on average and 17.9 at most. An earlier 240 blocks across a pond with steep banks: 15.8 and 39.4, before the fix
+  about 35 and 82. With the model's address wrong: stop, stay and "why are you stuck?" answered.
+- **Not covered.** Nobody has played it as a person yet. A bot does not fetch its things after a death by itself; `/mcb goto death` takes it there.

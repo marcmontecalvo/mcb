@@ -60,6 +60,16 @@ class GiveJobTest {
     }
 
     @Test
+    void fromAStepBelowItThrowsOverTheEdge() {
+        holds("oak_planks", 1);
+        rig.steve(10.5, 65, true, Rig.OVERWORLD);
+        give("minecraft:oak_planks", 1).tick();
+        there();
+        thrown();
+        assertEquals(new Cell(12, 66, 0), bot.calls().getLast().args().get(1));
+    }
+
+    @Test
     void withoutACountItIsAllItHas() {
         holds("oak_planks", 40, "dirt", 3);
         rig.steve(10.5);

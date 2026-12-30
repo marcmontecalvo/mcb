@@ -64,6 +64,11 @@ class Check:
         found = re.search(r"Found (\d+)", self.run(f"clear {name} {item} 0"))
         return int(found.group(1)) if found else 0
 
+    def has(self, item: str, count: int) -> bool:
+        """The leader has them, or they lie at their feet: a person takes the step, this one does not."""
+        lying = f'execute at {LEADER} if entity @e[type=item,distance=..2,nbt={{Item:{{id:"minecraft:{item}",count:{count}}}}}]'
+        return self.count(LEADER, item) >= count or "passed" in self.run(lying)
+
     def surface(self, x: float, z: float) -> None:
         self.run(f"execute positioned {x} 0 {z} positioned over motion_blocking_no_leaves run tp {LEADER} ~ ~ ~")
 
@@ -151,9 +156,7 @@ class Check:
         self.run(f"give {BOT} oak_planks 20")
         seen = self.latest()
         answer = self.order("give oak_planks 7")
-        # on a slope they may roll a step off, for the player to pick up
-        lying = f'execute at {LEADER} if entity @e[type=item,distance=..3,nbt={{Item:{{id:"minecraft:oak_planks",count:7}}}}]'
-        got = self.until(lambda: self.count(LEADER, "oak_planks") == 7 or "passed" in self.run(lying), 25)
+        got = self.until(lambda: self.has("oak_planks", 7), 25)
         line = self.heard("Here you go", seen, 5)
         none = self.order("give diamond 1")
         why = self.heard("no diamond", seen, 8)
@@ -163,7 +166,7 @@ class Check:
         self.run(f"clear {LEADER}")
         self.run(f"clear {BOT} dirt")
         answer = self.order("fetch dirt 4")
-        got = self.until(lambda: self.count(LEADER, "dirt") >= 4, 60)
+        got = self.until(lambda: self.has("dirt", 4), 60)
         self.record("fetch", got, f"{answer}; has {self.count(LEADER, 'dirt')}")
 
     def store(self):

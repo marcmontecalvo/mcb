@@ -141,7 +141,16 @@ public final class GiveJob implements Job {
             return;
         }
         given = share;
-        toss = body.drop(share, new Cell(to.cell().x(), at.cell().y() + 1, to.cell().z()));
+        toss = body.drop(share, aim(at.cell(), to.cell()));
+    }
+
+    /**
+     * Level at the player. From below, over their head at a spot as far behind them again: thrown level it came down short of the
+     * edge they stood on, in the hole the bot had dug for them (2 of 6, December 30).
+     */
+    private static Cell aim(Cell from, Cell to) {
+        int rise = to.y() - from.y();
+        return rise <= 0 ? new Cell(to.x(), from.y() + 1, to.z()) : new Cell(2 * to.x() - from.x(), to.y() + 1, 2 * to.z() - from.z());
     }
 
     private void thrown() {

@@ -38,6 +38,11 @@ say (exactly one target, a count needs an item) and brings the values into one f
 - **A planned boss fight** (`boss`) is taken from `api` alone.
 - **`/mcb stop` is open to every player**; a stop word in chat, and the `stop` intent, are not.
 - **A refused order changes nothing**: the bot goes on with what it was at.
+- **Standing orders.** `follow` and `guard` are kept with the world (`World.keep`) from the moment they are given. When the body died or the
+  server stopped, the desk gives the same order again once the bot is back and has nothing else to do. A stop, another order or the job's own
+  end drops it.
+- **`resume`** repeats what a stop or another order cut short, work before errands (`goto follow guard give`). In memory only.
+- `gather` with `bring` is two orders: the gather, and a `give` behind it to whoever asks.
 - `when: "now"` replaces the running job and the queue, `"next"` waits behind them. What comes while the body is dead waits for it.
 - **Several bots, one build.** `help`, and `helpers` of a `build`, put a bot on a build that runs (`World.join`): the build stays one job, each
   bot has an order of its own (`Order.job` is the build's id). When the first one leaves, another becomes `lead` and tells the end. A bot that

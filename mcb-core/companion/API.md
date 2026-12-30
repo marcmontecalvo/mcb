@@ -1,6 +1,6 @@
 # companion API (`com.vulpine.mcb.core.companion`, project `:companion`)
 
-Four job kinds for bodies (`goto`, `follow`, `portal` and `attack`) plus `GuardLayer` (idle/between-job auto-defence). Everything listed is implemented and tested
+Five job kinds for bodies (`goto`, `follow`, `give`, `portal` and `attack`) plus `GuardLayer` (idle/between-job auto-defence). Everything listed is implemented and tested
 (unit tests with scripted bodies and players, and simulator scenarios in `sim`). No live check has run yet:
 `scripts/check-companion-jobs.py`.
 
@@ -8,6 +8,7 @@ Four job kinds for bodies (`goto`, `follow`, `portal` and `attack`) plus `GuardL
 ```java
 hub.register(GotoJob.KIND, GotoJob.factory(players, places, gates));
 hub.register(FollowJob.KIND, FollowJob.factory(players, gates));
+hub.register(GiveJob.KIND, GiveJob.factory(players, places, gates, GamePack.vanilla()::tag));
 hub.register(PortalJob.KIND, PortalJob.factory(players, places, gates)); // with gates.with(new Gates.Yard(worlds, buildJobs, standing)), else nobody builds one
 // gates = Gates.of(portalBook, dimension -> worlds.feed(dimension)): the portals known and what is loaded of each dimension; Gates.none(feed) for one dimension only
 ```
@@ -20,6 +21,7 @@ player list, the simulator over its scripted people.
 |---|---|
 | `goto` | `{target: {pos:[x,y,z]} or {player:name} or {place:name}, radius?: 0..32 (2), hint?: [x,y,z]}` |
 | `follow` | `{player, distance?: 2..8 (4), hint?: [x,y,z]}` |
+| `give` | `{player, item, count?, hint?}`; one body, `item` may be a `#tag`; all it has without a count |
 | `portal` | `{at?: {pos:[x,y,z], dimension?} or {place:name}, to?: the same}`; one body |
 
 `hint` (whole numbers) is where a player nobody has seen yet says they are. Bad payloads are refused as `bad_request`.
@@ -33,12 +35,14 @@ the goal: in the air the last supported place counts, and after a second there, 
 - **goto** walks every body to within `radius`, and after a player who moves. DONE when all arrived. A body that has no
   way there makes the job FAILED with the navigator's reason once the others are done walking.
 - A `{place: name}` target is looked up in the `PlaceBook` (see `PlaceBook.find`) for the job's first body, in the job's
-  dimension, when the job first ticks: the body's own `home` or `death`, else the place every body shares. A name that is
+  dimension, when the job first ticks: the body's own `home` or `death` (filed under what `PlaceBook.owners` makes of its id: its name in the game), else the place every body shares. A name that is
   not there makes the job FAILED with reason `unknown_place` and the detail
   `I don't know a place called 'x'; known: a, b`.
 - **follow** keeps each body within `distance` of the player, every further body one block more, so two do not stand in
   each other's way. A body starts walking more than one block past its distance; the walk ends at the distance. A failed
   walk is tried again a second later, for as long as the job runs. Follow ends on cancel, or with a reason below.
+- **give** walks to the player as `goto` does and throws them the items (`Body.drop`). FAILED with `nothing_to_give`, the walk's reason or the
+  throw's; `given` in the snapshot is what was thrown.
 - **portal** builds and lights a nether portal at `at` (beside the body without it) and sees to it that it leads to `to` and back: see the class. It runs
   the build job on its own body, in whichever dimension that is in (`Abroad`). FAILED with `too_far_to_link`, `short_of_materials`, `no_spot`,
   `portal_in_the_way`, `build_failed` (with the cell and what kept the body from it), `not_lit` or `leads_elsewhere`.

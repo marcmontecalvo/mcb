@@ -128,7 +128,6 @@ edges after wading became a walk.
 
 | Next | Issue |
 |---|---|
-| Live checks with a player in the world (follow, "come here", recovery after `/kill`, stop with the model unreachable), and the longer follow course on a real server | [#81](https://github.com/marcmontecalvo/mcb/issues/81) |
 | Voice from the web page | [#85](https://github.com/marcmontecalvo/mcb/issues/85), later |
 
 Later: long projects over several sessions, picking up dropped items after a death, and a table of
