@@ -27,7 +27,9 @@ public abstract class Proof {
         /** Throw the items into that cell. */
         THROW,
         /** Use the egg on top of that block: what hatches stands on it. */
-        HATCH
+        HATCH,
+        /** Go near what is there and stay: a spawner makes mobs only while a player is within 16 blocks. */
+        STAND
     }
 
     public enum Verdict {
@@ -121,6 +123,7 @@ public abstract class Proof {
             case TAKE -> "take anything out of what is";
             case THROW -> "throw anything in";
             case HATCH -> "let anything out on what is";
+            case STAND -> "stand near what is";
         };
         end(Verdict.UNSURE, "could not " + deed + " at " + was.cell().text() + ": " + why);
     }

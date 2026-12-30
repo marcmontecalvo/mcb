@@ -12,6 +12,7 @@ import com.vulpine.mcb.core.item.Livestock;
 import com.vulpine.mcb.core.item.Fixture;
 import com.vulpine.mcb.core.item.SignText;
 import com.vulpine.mcb.core.item.SlotItem;
+import com.vulpine.mcb.core.tend.Frost;
 import com.vulpine.mcb.core.tend.Strokes;
 import com.vulpine.mcb.core.tend.Tend;
 import com.vulpine.mcb.core.world.BlockState;
@@ -226,7 +227,8 @@ public final class BuildBoard implements WorldChanges {
         if (v == Verdict.OK && GRASS.equals(States.parse(cells.state(i)).name())) turf.set(i);
         else if (v == Verdict.BREAK && DIRT.equals(States.parse(state).name()) && GRASS.equals(States.parse(cells.state(i)).name())
             && (turf.get(i) || grassBeside(cells.cell(i)) || covered(i, state))) return Verdict.OK;
-        if (v == Verdict.BREAK && airKind[cells.kind(i)] && livestock.trail(cells.cell(i), state)) return Verdict.OK;
+        if (v == Verdict.BREAK && airKind[cells.kind(i)] && livestock.trail(state)) return Verdict.OK;
+        if (v != Verdict.OK && Frost.settled(cells.state(i), state, cells.cell(i), world::state)) return Verdict.OK;
         if ((v == Verdict.BREAK || v == Verdict.PLACE) && strokes.moved(cells.cell(i), world)) return Verdict.OK;
         if (!fireKind[cells.kind(i)]) return v;
         if (v == Verdict.OK) lit.set(i);

@@ -17,6 +17,7 @@ import com.vulpine.mcb.core.reach.ReachWorld;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.reach.Turf;
 import com.vulpine.mcb.core.tend.Dials;
+import com.vulpine.mcb.core.tend.Frost;
 import com.vulpine.mcb.core.tend.Halves;
 import com.vulpine.mcb.core.tend.HangingVines;
 import com.vulpine.mcb.core.tend.Latches;
@@ -50,6 +51,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.function.LongSupplier;
 
 /**
  * Builds a set of blocks with a creative body: what is in the way goes first, from the top down, then the blocks go in
@@ -261,6 +263,7 @@ public final class CreativeBuildJob implements Job {
     private final Map<Part, Split> splits = new HashMap<>();
     private int budget;
     private long slice = Long.MAX_VALUE;
+    private LongSupplier clock = System::nanoTime;
     private long began;
     /** Not every cell has been compared with the plan yet. */
     private boolean reading;
@@ -318,6 +321,7 @@ public final class CreativeBuildJob implements Job {
     private final Map<Cell, Integer> pushed = new HashMap<>();
     private final Latches latches;
     private final Pulses pulses;
+    private final Streams streams;
     private final Machines machines;
     private final Rails rails;
     private final Strokes strokes;
@@ -368,6 +372,7 @@ public final class CreativeBuildJob implements Job {
         this.basins = new Basins(this.targets, view, table);
         this.latches = new Latches(this.targets, view);
         this.pulses = new Pulses(this.targets, view);
+        this.streams = new Streams(this.targets, view);
         this.machines = new Machines(this.targets, latches);
         this.rails = new Rails(this.targets, view);
         this.strokes = new Strokes(this.targets);
@@ -454,6 +459,7 @@ public final class CreativeBuildJob implements Job {
         out.put("phase", status.terminal() ? "done" : "building");
         out.put("elapsed_ticks", ticks);
         out.put("bent_rails", rails.bent().stream().map(CreativeBuildJob::key).toList());
+        out.put("dry_streams", status.terminal() ? streams.stopped().stream().map(CreativeBuildJob::key).toList() : List.of());
         out.put("other_pictures", fittings.otherPictures());
         out.put("animals", fittings.animalsThere());
         out.put("animals_left", fittings.animalsLeft());
@@ -476,7 +482,12 @@ public final class CreativeBuildJob implements Job {
 
     /** No body starts to plan once the bodies before it have taken this long in one tick: a server has to keep its pace. */
     public CreativeBuildJob within(long nanos) {
+        return within(nanos, System::nanoTime);
+    }
+
+    CreativeBuildJob within(long nanos, LongSupplier clock) {
         slice = nanos;
+        this.clock = clock;
         return this;
     }
 
@@ -572,6 +583,7 @@ public final class CreativeBuildJob implements Job {
             spaces.changed(cell);
             lights.saw(cell, after);
             pulses.saw(cell, after).forEach(this::clearPulse);
+            streams.saw(cell, after).forEach(this::clearPulse);
             if (latches.part(cell)) {
                 version++; // the other one may have waited for it
                 for (Face face : Face.values()) {
@@ -752,7 +764,7 @@ public final class CreativeBuildJob implements Job {
             machines.look(cell -> {
                 Step step = pending.get(cell);
                 return step != null && (step.kind() == Step.Kind.PLACE || step.kind() == Step.Kind.BREAK);
-            }, cell -> pending.get(cell) != null, ticks);
+            }, cell -> pending.get(cell) != null, cell -> fittings.stocks(pending.get(cell)), ticks);
         }
         if (ticks % LOOK_AGAIN == 0) {
             waiting = pending.size() <= TOLD ? waits() : Map.of();
@@ -761,7 +773,7 @@ public final class CreativeBuildJob implements Job {
         budget = PLAN_CELLS;
         int start = Math.max(0, crew.indexOf(first));
         first = null;
-        began = System.nanoTime();
+        began = clock.getAsLong();
         for (int i = 0; i < crew.size() && !status.terminal(); i++) {
             worker = crew.get((start + i) % crew.size());
             turn();
@@ -790,7 +802,7 @@ public final class CreativeBuildJob implements Job {
 
     /** Nothing more is planned in this tick: who flies or works goes on, the others plan in the next. */
     private boolean spent() {
-        if (budget > 0 && System.nanoTime() - began > slice) {
+        if (budget > 0 && clock.getAsLong() - began > slice) {
             budget = 0;
         }
         return budget <= 0;
@@ -924,12 +936,12 @@ public final class CreativeBuildJob implements Job {
         }
         failed.put(cell, why);
         pending.remove(cell);
-        basins.changed(cell, ticks);
+        basins.changed(cell);
         progress.mark(cell, Progress.Mark.MISSING);
         closing = false;
     }
 
-    /** The block of redstone comes out again. */
+    /** What stood there for a moment comes out again. */
     private void clearPulse(Cell spot) {
         dirty.add(spot);
         version++;
@@ -940,6 +952,9 @@ public final class CreativeBuildJob implements Job {
         if (pulses.at(cell)) {
             return Pulses.POWER;
         }
+        if (streams.at(cell)) {
+            return Streams.PLUG;
+        }
         String want = rails.helper(cell);
         for (Worker w : workers.values()) {
             if (want == null && w.focus != null) {
@@ -947,7 +962,8 @@ public final class CreativeBuildJob implements Job {
             }
         }
         if (want == null) {
-            want = fittings.forNow(cell, targets.get(cell));
+            String there = strokes.belongs(cell, view, table::fullCube);
+            want = fittings.forNow(cell, there != null ? there : targets.get(cell));
         }
         return want != null ? want : restore.get(cell);
     }
@@ -979,7 +995,7 @@ public final class CreativeBuildJob implements Job {
         for (Iterator<Cell> cells = dirty.iterator(); cells.hasNext() && left > 0; left--) {
             Cell cell = cells.next();
             cells.remove();
-            basins.changed(cell, ticks);
+            basins.changed(cell);
             String want = wanted(cell);
             String have = view.state(cell);
             unloaded.remove(cell);
@@ -999,8 +1015,11 @@ public final class CreativeBuildJob implements Job {
                 }
                 reset.remove(cell);
             }
+            // what is taken out for the way to another cell comes out, whoever else moves it
+            boolean dug = BlockState.isAir(want) && !BlockState.isAir(targets.getOrDefault(cell, BlockState.AIR));
+            boolean stray = strokes.belongs(cell, view, table::fullCube) != null;
             Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes)
-                    || Patina.aged(want, have) || fittings.trail(cell, want, have) || itsOwn(cell, have) || strokes.moved(cell, view)
+                    || Patina.aged(want, have) || Frost.settled(want, have, cell, view::state) || fittings.trail(cell, want, have) || !dug && (itsOwn(cell, have) || !stray && strokes.moved(cell, view))
                     ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
             if (step.kind() == Step.Kind.DONE) {
                 step = fittings.next(cell, have);
@@ -1184,10 +1203,12 @@ public final class CreativeBuildJob implements Job {
         Map<Layers.Plot, Integer> far = free.isEmpty() ? Map.of() : flights(here, free);
         free.sort(Comparator.<Layers.Plot>comparingInt(plot -> far.getOrDefault(plot, Integer.MAX_VALUE))
                 .thenComparingDouble(plot -> plot.from(here)).thenComparingInt(Layers.Plot::x).thenComparingInt(Layers.Plot::z));
+        boolean tried = false; // to sort them may take all the time there is: without one of them done the next tick would do the same
         for (Layers.Plot plot : free) {
-            if (spent()) {
+            if (tried && spent()) {
                 return true; // the rest of them next tick
             }
+            tried = true;
             if (workPlot(plot)) {
                 w.plot = plot;
                 return true;
@@ -1500,7 +1521,7 @@ public final class CreativeBuildJob implements Job {
             return false;
         }
         for (int next = 0; next < ready.size() || at < open.size(); next++) {
-            if (spent()) {
+            if (next > 0 && spent()) {
                 return true; // the rest of them next tick
             }
             for (; next == ready.size() && at < open.size(); at++) {
@@ -2097,6 +2118,9 @@ public final class CreativeBuildJob implements Job {
     /** What the cell comes after: 0 for nothing, 1 for the hoppers and levers once all is built, 2 for what is lit after those, and carts. */
     private int turnOf(Cell cell) {
         Step step = pending.get(cell);
+        if (fittings.lives(step)) {
+            return 3; // what is filled or lit at the end does not wait for these, but they for it
+        }
         if (lights.last(cell) || fittings.cart(cell, step)) {
             return 2;
         }
@@ -2133,12 +2157,18 @@ public final class CreativeBuildJob implements Job {
         if (version == fruitless && ticks < lookAgain) {
             return false;
         }
-        if (digAhead() || chainAhead(pending.cells()) || spent()) {
+        if (digAhead() || chainAhead(pending.cells()) || spent() && unseen()) {
             return true; // when there was no time to look at all of them, the rest comes next tick
         }
         fruitless = version;
         lookAgain = ticks + ASIDE;
         return false;
+    }
+
+    /** Whether there is a cell that may be dug or built up to and was not looked at. */
+    private boolean unseen() {
+        return hopeless.all().stream().anyMatch(this::mayDig)
+                || pending.cells().stream().anyMatch(cell -> ticks >= chainAgain.getOrDefault(cell, 0L));
     }
 
     /** A cell to dig to, and where from. */
@@ -2150,7 +2180,7 @@ public final class CreativeBuildJob implements Job {
      * when there is none, or when the cell is only left because somebody is in the way or a room would be closed.
      */
     private boolean digAhead() {
-        while (!spent()) {
+        do { // at least one, however long the look at the plots took: the next tick would come no further
             Optional<Buried> nearest = buried();
             if (nearest.isEmpty()) {
                 return false;
@@ -2168,19 +2198,23 @@ public final class CreativeBuildJob implements Job {
                 return true;
             }
             digAgain.put(cell, ticks + DIG_AGAIN);
-        }
+        } while (!spent());
         return false;
     }
 
     /** The buried cell that is the shortest flight away. */
     private Optional<Buried> buried() {
+        List<Cell> cells = hopeless.all().stream().filter(this::mayDig).toList();
+        if (cells.isEmpty()) {
+            return Optional.empty(); // rather than look for one through all of a big site, tick after tick
+        }
         Optional<Buried> near = nearAir();
         if (near.isPresent()) {
             return near;
         }
         // Deep in the ground: no air is beside it anywhere.
         Cell here = worker.body.pose().cell();
-        return hopeless.all().stream().filter(this::mayDig)
+        return cells.stream()
                 .min(Comparator.<Cell>comparingInt(cell -> Spaces.steps(cell, here)).thenComparing(Comparator.naturalOrder()))
                 .map(cell -> new Buried(cell, Optional.ofNullable(spaces.nearestOpen(cell, DEEP)).orElse(here)));
     }
@@ -2239,10 +2273,12 @@ public final class CreativeBuildJob implements Job {
         }
         cells.sort(Comparator.<Cell>comparingInt(c -> Spaces.steps(c, here)).thenComparingInt(Cell::y).thenComparingInt(Cell::x)
                 .thenComparingInt(Cell::z));
+        boolean tried = false;
         for (Cell cell : cells) {
-            if (spent()) {
+            if (tried && spent()) {
                 return false;
             }
+            tried = true;
             if (ticks < chainAgain.getOrDefault(cell, 0L)) {
                 continue; // of a group looked at just now
             }
@@ -2370,7 +2406,7 @@ public final class CreativeBuildJob implements Job {
         }
         if (!early.isEmpty()) {
             // The rest of the machine may rest on it, or be reached only from it.
-            freed.addAll(early);
+            freed.addAll(machines.next(early));
             hopeless.clear();
             return;
         }
@@ -2507,7 +2543,7 @@ public final class CreativeBuildJob implements Job {
                 return;
             }
         }
-        if (pulses()) {
+        if (pulses() || streams()) {
             return;
         }
         if (!failed.isEmpty() && rounds < MAX_ROUNDS && !failed.keySet().equals(lastFailed)) {
@@ -2553,6 +2589,22 @@ public final class CreativeBuildJob implements Job {
             }
             clearPulse(spot);
         }
+        checked = false;
+        closing = false;
+        return true;
+    }
+
+    /** Water that stopped short of where it is drawn gets a block in its way, which comes out again; true while that goes on. */
+    private boolean streams() {
+        if (streams.waits(ticks)) {
+            return true;
+        }
+        List<Cell> spots = new ArrayList<>(streams.end());
+        spots.addAll(streams.begin());
+        if (spots.isEmpty()) {
+            return false;
+        }
+        spots.forEach(this::clearPulse);
         checked = false;
         closing = false;
         return true;

@@ -5,7 +5,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.CellData;
+import com.vulpine.mcb.core.job.CellLists;
 import com.vulpine.mcb.core.job.JobStatus;
+import com.vulpine.mcb.core.item.SlotItem;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.Pen;
 import com.vulpine.mcb.core.reach.ShapeTable;
@@ -83,6 +85,38 @@ class AnimalBuildTest {
         assertTrue(world.entities().near(sheep.feet(), 2).stream().anyMatch(e -> e.has("minecraft:red_dye")));
     }
 
+    /** Its mobs would be in everybody's way, so it gets its egg when all else is done; and a job that goes on after a restart knows that it has it. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void aSpawnerGetsItsMobLastOfAll(int bodies) {
+        Cell spawner = new Cell(4, 1, 4);
+        targets.put(spawner, "minecraft:spawner");
+        data.put(spawner, new CellData(List.of(), null, null, List.of(), List.of(), "minecraft:zombie"));
+        animal(COW, new Cell(2, 1, 2), null);
+        start(bodies);
+        sim.runUntil(s -> !sim.animals().isEmpty(), 4000);
+        assertTrue(job.waits().containsKey("spawners_last") || job.status().terminal(), job.waits().toString());
+        assertEquals(List.of(), CellLists.list(((Map<?, ?>) job.saved().orElseThrow().progress().get("contents")).get("spawners"), "spawners"));
+        sim.runUntil(s -> job.status().terminal(), 4000);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(CellLists.flat(List.of(spawner)), ((Map<?, ?>) job.saved().orElseThrow().progress().get("contents")).get("spawners"));
+    }
+
+    /** Seen live, on the base: hoppers that are filled last waited for the animals, and those for the hoppers, until the animals were given up. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void whatIsFilledLastDoesNotWaitForTheAnimals(int bodies) {
+        Cell hopper = new Cell(12, 1, 2), lever = new Cell(12, 1, 6);
+        targets.put(hopper, "minecraft:hopper[enabled=true,facing=down]");
+        data.put(hopper, new CellData(List.of(new SlotItem(0, "minecraft:coal", 3)), null, null));
+        targets.put(lever, "minecraft:lever[face=floor,facing=north,powered=true]");
+        animal(COW, new Cell(3, 1, 3), null);
+        build(bodies);
+        assertEquals(List.of(), job.snapshot().get("animals_left"));
+        assertEquals(List.of(COW), penned());
+        assertEquals(3, world.inside(hopper).getFirst().count());
+    }
+
     @Test
     void whoIsInThePenAlreadyCountsAndWhoGrazesOutsideDoesNot() {
         targets.forEach(world::set);
@@ -123,6 +157,31 @@ class AnimalBuildTest {
         build(bodies);
         assertEquals(List.of(), job.snapshot().get("animals_left"));
         assertEquals(3, sim.animals().size());
+    }
+
+    /** The wool farm of the test yard: the sheep eats its one block of grass, which comes back from beside it (December 30). */
+    @Test
+    void theGrassASheepHasEatenIsLeftAlone() {
+        String grass = "minecraft:grass_block[snowy=false]", dirt = "minecraft:dirt";
+        Cell eaten = new Cell(4, 0, 4);
+        for (Cell cell : Box.of(new Cell(0, 0, 0), new Cell(8, 0, 8))) {
+            targets.put(cell, grass);
+            world.set(cell, dirt); // bare ground is not grazed: that is put right
+        }
+        animal("minecraft:sheep", new Cell(4, 1, 4), null);
+        for (int x = 1; x < 8; x++) animal(COW, new Cell(x, 1, 2), null);
+        start(1);
+        int[] bites = {0};
+        sim.runUntil(s -> {
+            if (sim.animals().stream().anyMatch(e -> e.type().equals("minecraft:sheep")) && grass.equals(world.state(eaten))) {
+                world.set(eaten, dirt);
+                bites[0]++;
+            }
+            return job.status().terminal();
+        }, 4000);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(1, bites[0], "eaten once, and nobody put new grass there");
+        assertEquals(grass, world.state(new Cell(6, 0, 6)));
     }
 
     @Test

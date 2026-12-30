@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.tend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.world.Cell;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.Test;
 class StrokesTest {
     private static final String SLIME = "minecraft:slime_block", AIR = "minecraft:air", BLOCK = "minecraft:redstone_block";
     private final Map<Cell, String> plan = new HashMap<>(), world = new HashMap<>();
+
+    private final java.util.function.Predicate<String> full = state -> !state.endsWith("carpet");
 
     private static Cell up(int y) {
         return new Cell(0, y, 0);
@@ -96,6 +99,52 @@ class StrokesTest {
         world.remove(up(0));
         assertEquals(List.of(), moved(), "not loaded");
         assertEquals(Set.of(), new Strokes(plan).with(new Cell(9, 9, 9)));
+    }
+
+    /** The carpet machine of the base (December 30): its redstone block was put where it is drawn while the column was down, and it never ran again. */
+    @Test
+    void whatDidNotGoAlongBelongsWhereTheColumnIsNow() {
+        column(plan, piston("sticky_piston", true), HEAD, SLIME, SLIME, BLOCK, AIR);
+        column(world, piston("sticky_piston", false), SLIME, SLIME, AIR, BLOCK, AIR);
+        Strokes strokes = new Strokes(plan);
+        assertEquals(BLOCK, strokes.belongs(up(3), world::get, full));
+        assertEquals(AIR, strokes.belongs(up(4), world::get, full));
+        assertNull(strokes.belongs(up(1), world::get, full), "that is in its place");
+        world.put(up(3), BLOCK);
+        assertEquals(AIR, strokes.belongs(up(4), world::get, full), "one too many");
+        world.put(up(4), AIR);
+        for (int y = 0; y < 6; y++) assertNull(strokes.belongs(up(y), world::get, full), "all of it is down: " + y);
+        column(world, piston("sticky_piston", true), HEAD, SLIME, SLIME, AIR, AIR);
+        for (int y = 0; y < 6; y++) assertNull(strokes.belongs(up(y), world::get, full), "it stands as drawn: " + y);
+        String moving = "minecraft:moving_piston[facing=up,type=sticky]";
+        column(world, moving, moving, moving, AIR, AIR, AIR);
+        for (int y = 0; y < 6; y++) assertNull(strokes.belongs(up(y), world::get, full), "it is on its way: " + y);
+    }
+
+    /** The carpet makers of the base (December 30): their pistons take the top slime along, and the carpets and the slime under it stay. */
+    @Test
+    void whatStaysBesideTheColumnIsNoneOfItsBusiness() {
+        Cell piston = new Cell(0, 5, 0), top = new Cell(0, 5, -2);
+        plan.put(piston, "minecraft:sticky_piston[extended=true,facing=north]");
+        plan.put(new Cell(0, 5, -1), "minecraft:piston_head[facing=north,short=false,type=sticky]");
+        world.put(piston, "minecraft:sticky_piston[extended=false,facing=north]");
+        for (int y = 2; y <= 5; y++) {
+            for (int z = -1; z >= -4; z--) {
+                if (y < 5) plan.putIfAbsent(new Cell(0, y, -1), AIR);
+                world.put(new Cell(0, y, z), AIR);
+            }
+            plan.put(new Cell(0, y, -2), SLIME);
+            plan.put(new Cell(0, y, -3), "minecraft:white_carpet");
+            world.put(new Cell(0, y, -2), SLIME);
+            world.put(new Cell(0, y, -3), "minecraft:white_carpet");
+        }
+        world.put(top, AIR);
+        world.put(new Cell(0, 5, -1), SLIME);
+        Strokes strokes = new Strokes(plan);
+        assertTrue(strokes.moved(top, world::get));
+        for (Cell c : List.copyOf(world.keySet())) assertNull(strokes.belongs(c, world::get, full), c.text());
+        world.put(new Cell(0, 5, -3), AIR);
+        assertNull(strokes.belongs(top, world::get, full), "a carpet does not go along");
     }
 
     /** Slime stands where an observer belongs that should have gone along. */

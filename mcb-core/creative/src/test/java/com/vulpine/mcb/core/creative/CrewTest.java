@@ -413,6 +413,29 @@ class CrewTest {
         assertEquals(1, ticks[1], "put there once, and never mended");
     }
 
+    /** Seen live (December 30): behind a piston that had been at work already a block was missing, and three digs through it came to nothing. */
+    @Test
+    void whatAMachineMovesIsTakenOutForTheWayAllTheSame() {
+        Cell moved = new Cell(2, 3, 2), behind = new Cell(2, 2, 2);
+        want(Box.of(new Cell(1, 1, 1), new Cell(3, 3, 3)), "minecraft:bedrock");
+        targets.put(moved, STONE);
+        targets.put(behind, STONE);
+        want(Box.of(new Cell(8, 1, 0), new Cell(13, 12, 5)), STONE);
+        crew(2);
+        start();
+        int[] ticks = {0};
+        sim.runUntil(s -> {
+            ticks[0] += ticks[0] > 0 || world.state(moved).equals(STONE) ? 1 : 0;
+            if (ticks[0] == 10) world.set(moved, AIR);
+            if (ticks[0] == 12) world.set(moved, STONE);
+            if (ticks[0] == 14) world.set(behind, AIR);
+            return job.status().terminal();
+        }, 2000);
+        assertTrue(ticks[0] > 14, "the machine had its turn");
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(List.of(STONE, STONE), List.of(world.state(moved), world.state(behind)));
+    }
+
     /** Seen live: the crew cut vines that had grown since, while they went on growing elsewhere. */
     @Test
     void vinesThatSpreadAreLeftAlone() {

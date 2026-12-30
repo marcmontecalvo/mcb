@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
@@ -31,6 +32,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.resources.Identifier;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.LivingEntity;
@@ -39,6 +41,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.vehicle.minecart.AbstractMinecart;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.Property;
@@ -47,6 +50,8 @@ import net.minecraft.world.phys.AABB;
 /** The piece of world one GameTest has, seen as mcb-core sees a world. Cells count from the corner of the test's structure. */
 final class Yard implements WorldView, DropView {
     private final GameTestHelper game;
+    /** Who stands near a spawner; null while nobody was asked to. */
+    private ServerPlayer near;
     /** Who walks or rides there. */
     final EntityView riders = new EntityView() {
         @Override
@@ -54,7 +59,7 @@ final class Yard implements WorldView, DropView {
             List<Entity> out = new ArrayList<>();
             for (LivingEntity e : game.getLevel().getEntitiesOfClass(LivingEntity.class, AABB.ofSize(game.absoluteVec(new net.minecraft.world.phys.Vec3(x, y, z)), 2 * radius, 2 * radius, 2 * radius), LivingEntity::isAlive)) {
                 var at = game.relativeVec(e.position());
-                out.add(new Entity(e.getStringUUID(), type(e), at.x, at.y, at.z, e.getBbWidth(), e.getBbHeight(), null, e instanceof Player, false));
+                out.add(new Entity(e.getStringUUID(), type(e), at.x, at.y, at.z, e.getBbWidth(), e.getBbHeight(), null, e instanceof Player, false, e.isBaby() ? Set.of(Entity.BABY) : Set.of()));
             }
             return out;
         }
@@ -104,6 +109,11 @@ final class Yard implements WorldView, DropView {
             var parsed = BlockStateParser.parseForBlock(BuiltInRegistries.BLOCK, state, false).blockState();
             // the halves of a door go down in one click: the first must not look for the second yet
             boolean half = parsed.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF);
+            // and those of a bed too, but a bed that hears of no other half yet would be gone
+            if (parsed.hasProperty(BlockStateProperties.BED_PART)) {
+                game.getLevel().setBlock(game.absolutePos(pos(c)), parsed, Block.UPDATE_CLIENTS | Block.UPDATE_KNOWN_SHAPE);
+                return;
+            }
             game.setBlock(pos(c), half ? parsed : Block.updateFromNeighbourShapes(parsed, game.getLevel(), game.absolutePos(pos(c))));
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) {
             throw new IllegalArgumentException(state, e);
@@ -151,7 +161,21 @@ final class Yard implements WorldView, DropView {
         template.data().forEach((c, data) -> {
             fill(c, data.slots());
             ride(c, data.fixtures());
+            data.animals().forEach(animal -> hatch(animal.type(), c));
+            if (data.spawns() != null) ((SpawnerBlockEntity) game.getLevel().getBlockEntity(game.absolutePos(pos(c)))).setEntityId(BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(data.spawns())), game.getLevel().getRandom());
         });
+    }
+
+    /** As from an egg used on the floor of that cell. It stays: another yard may have a player in it, from whom this one is so far that the game takes a zombie away. */
+    private void hatch(String type, Cell c) {
+        var hatched = BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(type)).spawn(game.getLevel(), game.absolutePos(pos(c)), EntitySpawnReason.SPAWN_ITEM_USE);
+        if (hatched instanceof net.minecraft.world.entity.Mob mob) mob.setPersistenceRequired();
+    }
+
+    /** Whoever stood near a spawner goes home. */
+    void leave() {
+        if (near != null) game.getLevel().getServer().getPlayerList().remove(near);
+        near = null;
     }
 
     private void ride(Cell c, List<Fixture> fixtures) {
@@ -209,8 +233,13 @@ final class Yard implements WorldView, DropView {
                 return List.of();
             }
             case HATCH -> {
-                // as an egg used on top of the block
-                turn.items().forEach((item, n) -> BuiltInRegistries.ENTITY_TYPE.getValue(Identifier.parse(item.replace("_spawn_egg", ""))).spawn(game.getLevel(), game.absolutePos(pos(c.offset(0, 1, 0))), EntitySpawnReason.SPAWN_ITEM_USE));
+                turn.items().keySet().forEach(item -> hatch(item.replace("_spawn_egg", ""), c.offset(0, 1, 0)));
+                return List.of();
+            }
+            case STAND -> {
+                if (near == null) near = game.makeMockServerPlayerInLevel();
+                var at = game.absoluteVec(new net.minecraft.world.phys.Vec3(c.x() + .5, c.y() + 8, c.z() + .5));
+                near.snapTo(at.x, at.y, at.z);
                 return List.of();
             }
             case PUT -> {
@@ -243,6 +272,11 @@ final class Yard implements WorldView, DropView {
             if (!stack.isEmpty()) out.add(new SlotItem(i, key(stack), stack.getCount()));
         }
         return out;
+    }
+
+    /** A chest with a solid block on it, or a cat, opens for nobody. */
+    boolean shut(Cell c) {
+        return state(c).startsWith("minecraft:chest") && ChestBlock.isChestBlockedAt(game.getLevel(), game.absolutePos(pos(c)));
     }
 
     /** What is to be put in finds as many free slots as it takes. */

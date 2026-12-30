@@ -217,6 +217,7 @@ Both keys are optional; a build without such blocks has neither.
 - `item` is what the block is placed from when a plain item would not do: a patterned banner, a
   pot with sherds (`minecraft:pot_decorations`, by side), a named chest.
 - `sign` has the sides that say something (`front`, `back`) and `waxed`. Styled text is kept as its words.
+- `spawns` is the mob that a spawner makes, such as `minecraft:zombie`.
 - `materials` counts all of it: the items that go in under their keys, the exact item instead of
   the plain one, and a sign's dye, glow ink and honeycomb.
 - Left out, with a flag: a furnace's output (`output_slot`), food on a campfire (`cooks_away`), and

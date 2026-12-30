@@ -2320,7 +2320,9 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | survival, after the last fixes | 10: 3 cows, horse, wolf (tamed), 3 chickens, 2 golems; the wolf had eaten the sheep | `20261230T005619663011Z` |
 
   Never brought in survival: the squid (they come by themselves) and the bees, which had flown off.
-- **Not done yet.** Bees moved in their hive with silk touch, a pen without a gate, and the dome's own animals live.
+- **The giant base's own animals**, live with ten creative bots (December 30, `20261230T053830007285Z`): all 12 came in, 9 bees, 2 snow golems and a
+  sheep. At first they were given up: they waited for hoppers that are filled last, which waited for nothing else to be left.
+- **Not done yet.** Bees moved in their hive with silk touch, and a pen without a gate.
 
 ## Big builds in survival, the materials carried in (December 29, #105)
 
@@ -2341,3 +2343,42 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   taken from the top of the water, a column under a log that stands over nothing, columns through running water, sheared leaves. A door's
   upper half is mended by its lower half in every template again: the search for halves had left doors out, and the crew broke each door of the
   mansion it had put in (`TemplateTest.theUpperHalfOfADoorIsMendedForTheCrew`).
+
+## What farms with animals, spawners and a whole base are for (December 30, #111)
+
+- **Farms with somebody in them** (`HerdProof`): wool, honey, eggs, a field that villagers harvest, and iron golems. A bot looks who lives there, a creative
+  one lets in who is missing, and somebody looks into the chest until something came. Switches are tried both ways.
+- **Spawners** (`MobProof`): a bot stays near and counts the mobs that come. A drawing says which mob it is (`spawns`), and the creative builder gives
+  it to the spawner with an egg when all else is done ([REDSTONE.md](REDSTONE.md#what-a-machine-is-for)).
+- **A building of any size** (`Airways`): a way leads from room to room and through doors, where the search cell by cell gave up on six machines of the base.
+- **Our own machines for it**: `wool_farm`, `honey_farm`, `egg_farm`, `crop_field`, `iron_farm`, `spawner_farm`, each tried whole and with a part missing.
+- **Faults of the creative builder found on the way**, each with a test:
+  - the crew stood still for good over water that a machine stirs, and over a look at the site that took longer than its wait;
+  - animals waited for hoppers that are filled last, and the hoppers for them;
+  - the full hopper that holds a machine still was filled after the power, so the machine ran while it was built;
+  - where the power had to go in early, all of it went in at once, before what the pistons take along (the survival builder did that, too);
+  - a block that a machine had moved was never taken out for the way to another one, which was then given up as `unreachable`;
+  - a stream that somebody dug under stayed dry behind that place (`Streams`). Over other water it needs a block under it for a moment;
+  - new grass was put under a sheep as often as it ate it;
+  - snow was swept up behind golems that had gone more than 24 blocks from home, for good;
+  - water that 26.4 freezes beside blue ice was dug out again and again (`Frost`, in the survival builder, too);
+  - a carpet that had not gone along with its pistons was put where it is drawn, not onto the column that was down, and the carpet maker jammed (`Strokes.belongs`).
+- **Faults of the judges**, each with a test: a double chest behind a pillar is opened by its other half; a filter that only collected what it got was called
+  working, and is filled up now; the bees of the hives next door were counted, and those asleep at night were not;
+  a honey farm was called broken before a hive was full; an ingot from the smelter got into the box that a loader was to fill.
+- **Tests.** `HerdProofTest` (spawners, too), `ProofsTest`, `PurposesTest`, `PurposeTrialsTest`, `FlyThenUseTest`, `StrokesTest`, `FrostTest`, `CreativeBuildJobTest`; the GameTests
+  `PurposeTests`.
+- **Live**, 26.4.1, bots that build and then judge what they built:
+
+  | | Result | Run |
+  |---|---|---|
+  | the six farms | all six work | `20261230T071249312768Z`, `20261230T073101746379Z` |
+  | the honey farm under glass, two bots | 179 of 179 blocks, 3 honeycomb stored | `20261230T093718840513Z`, `20261230T093801948684Z` |
+  | the giant base, ten bots | 206,169 of 206,169 blocks, nothing given up | `20261230T074057895811Z`, `20261230T075525259060Z` |
+  | its machines, last judging | 86 work, 2 fail, 14 open | `20261230T084917179621Z` |
+
+- **What fails in the base is wrong in its drawing.** A honeycomb block at 159,-46,90 cuts the redstone of the honey sorter, and the fletching tables' lane of one hall
+  has no repeater at 134,-45,69, where all others have one.
+- **What stays open there:** eight lamp switches that are closed in on every side; the honey farm, whose hives stand round closed cells and are drawn without bees; a moss
+  farm over cobblestone; a sea pickle farm without a pickle; three things that nobody can tell what they are for (one is a pumpkin carver).
+- **Not done.** A chicken cooker of our own was left out. The survival builder still puts a missing block where it is drawn, not onto a moved column.

@@ -13,9 +13,11 @@ import com.vulpine.mcb.core.reach.Face;
 import com.vulpine.mcb.core.reach.Pen;
 import com.vulpine.mcb.core.reach.ReachCheck;
 import com.vulpine.mcb.core.reach.ReachWorld;
+import com.vulpine.mcb.core.reach.Turf;
 import com.vulpine.mcb.core.reach.Vec;
 import com.vulpine.mcb.core.reach.Verdict;
 import com.vulpine.mcb.core.job.CellLists;
+import com.vulpine.mcb.core.tend.Machines;
 import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Box;
 import com.vulpine.mcb.core.world.Cell;
@@ -28,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 import java.util.stream.IntStream;
 
 /**
@@ -35,10 +38,11 @@ import java.util.stream.IntStream;
  * frames, paintings, armor stands and carts, and the exact item a banner or a pot is placed from. A creative body has
  * every item, so a block is filled or written on as soon as it stands, while its room is still open. {@link Contents}
  * keeps what is done. Animals and golems are hatched from their eggs when all else is done: a pen with a gap holds none.
+ * The very last is a spawner, which gets its mob from an egg too: from then on they come.
  */
 final class Fittings {
     /** What a {@code FILL} step does. */
-    static final String INSIDE = "inside", FRONT = "front", BACK = "back", HANG = "hang", ANIMAL = "animal";
+    static final String INSIDE = "inside", FRONT = "front", BACK = "back", HANG = "hang", ANIMAL = "animal", SPAWNS = "spawns";
     /** A stand or a frame somebody knocks down changes no block, so they are looked at this often. */
     private static final int LOOK_TICKS = 20;
     /** The largest painting is four blocks wide and high: how far from its cell it can reach. */
@@ -51,11 +55,15 @@ final class Fittings {
     private final BlockTable table;
     private final EntityView entities;
     private final Contents contents;
+    /** Hoppers that keep what is put in, and with that hold a machine still: they are filled as soon as they stand. */
+    private final Set<Cell> gauges;
     private final Livestock livestock;
     /** Where each animal that is not there is hatched, once all else is done; null before that. */
     private Map<Animal, Cell> spots;
     /** How many things hang or stand on a block. */
     private final Map<Cell, Integer> held = new HashMap<>();
+    /** Spawners that have their mob: nobody sees that from outside. */
+    private final Set<Cell> spawning = new HashSet<>();
     /** Signs waxed with other words: nothing changes those, so they are taken down and put up again. */
     private final Set<Cell> redo = new HashSet<>();
 
@@ -66,6 +74,7 @@ final class Fittings {
         this.table = table;
         this.entities = entities;
         this.contents = new Contents(data);
+        this.gauges = Machines.gauges(targets);
         this.livestock = new Livestock(data);
         data.values().forEach(d -> d.fixtures().forEach(f -> held.merge(f.support(), 1, Integer::sum)));
     }
@@ -74,15 +83,18 @@ final class Fittings {
     Map<String, Object> save() {
         Map<String, Object> out = new LinkedHashMap<>(contents.save());
         out.put("animals", livestock.save());
+        out.put("spawners", CellLists.flat(spawning));
         return out;
     }
 
     void restore(Map<String, Object> saved) {
         if (saved.get("animals") != null) livestock.restore(CellLists.map(saved.get("animals"), "contents.animals"));
-        contents.restore(saved, cell -> {
+        Predicate<Cell> stands = cell -> {
             String have = view.state(cell);
             return have == null || BlockState.name(have).equals(BlockState.name(targets.getOrDefault(cell, have)));
-        });
+        };
+        if (saved.get("spawners") != null) CellLists.cells(saved.get("spawners"), "contents.spawners").stream().filter(stands).forEach(spawning::add);
+        contents.restore(saved, stands);
     }
 
     /** What hangs and stands is looked at again: the cells where that changed. */
@@ -95,7 +107,7 @@ final class Fittings {
      * cells of those that are there. While anything else is {@code pending} nothing is known of them.
      */
     List<Cell> herd(ReachWorld world, Layers pending, boolean read, long ticks) {
-        if (livestock.none() || pending.isEmpty() || !pending.cells().stream().allMatch(c -> animal(pending.get(c)))) {
+        if (livestock.none() || pending.isEmpty() || !pending.cells().stream().allMatch(c -> animal(pending.get(c)) || spawns(pending.get(c)))) {
             spots = null;
             return List.of();
         }
@@ -139,9 +151,23 @@ final class Fittings {
         return step.kind() == Step.Kind.FILL && ANIMAL.equals(step.what());
     }
 
-    /** Air with a golem's snow in it is right. */
+    /** An animal, or the mob of a spawner: what goes in when all else is there. */
+    boolean lives(Step step) {
+        return step != null && (animal(step) || spawns(step));
+    }
+
+    private static boolean spawns(Step step) {
+        return step.kind() == Step.Kind.FILL && SPAWNS.equals(step.what());
+    }
+
+    private boolean spawner(Cell cell) {
+        CellData all = data.get(cell);
+        return all != null && all.spawns() != null && !spawning.contains(cell);
+    }
+
+    /** Air with a golem's snow in it is right, and so is the dirt that a sheep leaves of grass. */
     boolean trail(Cell cell, String want, String have) {
-        return BlockState.isAir(want) && livestock.trail(cell, have);
+        return BlockState.isAir(want) && livestock.trail(have) || Turf.eaten(want, have) && livestock.grazed(cell);
     }
 
     /** What is next where the block is right. */
@@ -153,7 +179,7 @@ final class Fittings {
             contents.emptied(cell);
         }
         if (contents.done(cell)) {
-            return livestock.done(cell) ? new Step(Step.Kind.DONE, null) : new Step(Step.Kind.FILL, ANIMAL);
+            return !livestock.done(cell) ? new Step(Step.Kind.FILL, ANIMAL) : spawner(cell) ? new Step(Step.Kind.FILL, SPAWNS) : new Step(Step.Kind.DONE, null);
         }
         return new Step(Step.Kind.FILL, !contents.open().contains(cell) ? HANG
                 : contents.sign(cell) == null ? INSIDE
@@ -172,6 +198,7 @@ final class Fittings {
         if (!BlockState.name(want).equals(BlockState.name(have))) {
             contents.emptied(cell);
             redo.remove(cell);
+            spawning.remove(cell);
         }
     }
 
@@ -180,6 +207,7 @@ final class Fittings {
             case INSIDE -> body.fill(cell, contents.left(cell));
             case HANG -> body.furnish(contents.lacking(cell));
             case ANIMAL -> body.hatch(livestock.lacking(cell), spot(cell));
+            case SPAWNS -> body.useBlock(cell, data.get(cell).spawns() + "_spawn_egg");
             default -> body.write(cell, step.what().equals(FRONT), contents.sign(cell));
         };
     }
@@ -195,6 +223,10 @@ final class Fittings {
         if (animal(step)) {
             Animal came = livestock.lacking(cell);
             if (came != null && action.status() == Action.Status.DONE) livestock.came(came, entities, spot(cell) == null ? cell : spot(cell));
+            return;
+        }
+        if (spawns(step)) {
+            if (action.status() == Action.Status.DONE) spawning.add(cell);
             return;
         }
         action.inside().ifPresent(inside -> contents.saw(cell, inside));
@@ -221,9 +253,14 @@ final class Fittings {
         return held.getOrDefault(cell, 0) + (all == null || all.slots().isEmpty() ? 0 : 1);
     }
 
+    /** The step fills a container. */
+    boolean stocks(Step step) {
+        return step != null && step.kind() == Step.Kind.FILL && INSIDE.equals(step.what());
+    }
+
     /** What goes into a hopper, or into what stands over one, runs through until its redstone holds it: that comes last. */
     boolean last(Cell cell, Step step) {
-        return step != null && step.kind() == Step.Kind.FILL && INSIDE.equals(step.what()) && runsOut(cell);
+        return stocks(step) && runsOut(cell);
     }
 
     /** A cart leaves as soon as its rails let it, so the whole track and all that drives it come first. */
@@ -236,7 +273,7 @@ final class Fittings {
     }
 
     private boolean runsOut(Cell cell) {
-        return hopper(cell) || hopper(cell.offset(0, -1, 0));
+        return hopper(cell) && !gauges.contains(cell) || hopper(cell.offset(0, -1, 0));
     }
 
     private boolean hopper(Cell cell) {
@@ -256,6 +293,9 @@ final class Fittings {
             boolean snows = livestock.lacking(cell) != null && livestock.lacking(cell).type().equals(Animal.SNOW_GOLEM);
             return spots == null || snows && livestock.lacking().stream().anyMatch(a -> !a.type().equals(Animal.SNOW_GOLEM)) ? "animals_last"
                     : spot(cell) == null ? "no_room" : null;
+        }
+        if (spawns(step)) {
+            return pending.cells().stream().allMatch(c -> spawns(pending.get(c))) ? null : "spawners_last";
         }
         if (last(cell, step)) {
             return quiet.getAsBoolean() ? null : "runs_out";
@@ -372,6 +412,7 @@ final class Fittings {
                 Cell mount = Pen.mount(world, spot);
                 yield places.placeFrom(eye, mount, "minecraft:stone", Set.of(mount.offset(0, -1, 0)));
             }
+            case SPAWNS -> check.useFrom(eye, cell);
             case INSIDE -> check.fillFrom(eye, cell, contents.left(cell).stream().map(s -> s.slot()).toList());
             case HANG -> {
                 Fixture want = contents.lacking(cell);

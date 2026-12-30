@@ -608,6 +608,40 @@ class CreativeBuildJobTest {
         build(800);
     }
 
+    /** The carpet machine of the base got all its power at once, before what its pistons carry, and ran while it was built (December 30). */
+    @Test
+    void whatHasToBeLetInEarlyStillComesInItsTurn() {
+        want(Box.of(new Cell(0, 1, 0), new Cell(3, 1, 0)), STONE);
+        Cell power = new Cell(0, 2, 0), carried = new Cell(2, 3, 0);
+        targets.put(power, "minecraft:redstone_block");
+        targets.put(new Cell(0, 3, 0), "minecraft:sand");
+        targets.put(new Cell(0, 4, 0), "minecraft:redstone_wire[east=side,north=side,power=0,south=side,west=side]");
+        targets.put(new Cell(2, 2, 0), "minecraft:piston[extended=false,facing=up]");
+        targets.put(carried, "minecraft:observer[facing=north,powered=false]");
+        List<Cell> order = new java.util.ArrayList<>();
+        world.listen((cell, before, after) -> { if (targets.containsKey(cell)) order.add(cell); });
+        build(1_200);
+        assertTrue(order.indexOf(carried) < order.indexOf(power), order.toString());
+    }
+
+    /** The sea of the giant base (December 30): the bots took the ice out again and again, through the glass beside it. */
+    @Test
+    void waterThatBlueIceFreezesIsLeftAlone() {
+        String ice = "minecraft:brittle_ice[age=0]", water = "minecraft:water[level=0]";
+        Cell frozen = new Cell(1, 1, 0);
+        want(Box.of(new Cell(0, 0, -1), new Cell(3, 1, 1)), STONE);
+        targets.put(new Cell(2, 1, 0), "minecraft:blue_ice");
+        targets.put(frozen, water);
+        world.listen((cell, before, after) -> {
+            if (cell.equals(frozen) && String.valueOf(after).startsWith("minecraft:water") && "minecraft:blue_ice".equals(world.state(new Cell(2, 1, 0)))) world.set(frozen, ice);
+        });
+        body("Ada", HOME);
+        start();
+        run(600);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(ice, world.state(frozen));
+    }
+
     /** A piston pulls its column in while the crew is still at work: put right, the machine would have a block too many. */
     @Test
     void whatAPistonHasMovedIsLeftAlone() {
@@ -624,6 +658,25 @@ class CreativeBuildJobTest {
         run(800);
         assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
         for (int i = 0; i < after.size(); i++) assertEquals(after.get(i), world.state(new Cell(0, i + 2, 0)));
+    }
+
+    /** Put where it is drawn, over a gap, it would not go up and down with the rest. */
+    @Test
+    void whatIsMissingOfAColumnThatIsDownGoesOntoIt() {
+        String slime = "minecraft:slime_block", gold = "minecraft:gold_block";
+        want(Box.of(new Cell(0, 1, 0), new Cell(3, 1, 0)), STONE);
+        List<String> drawn = List.of("minecraft:sticky_piston[extended=true,facing=up]", "minecraft:piston_head[facing=up,short=false,type=sticky]", slime, slime, gold);
+        List<String> down = List.of("minecraft:sticky_piston[extended=false,facing=up]", slime, slime, gold, AIR);
+        List<String> stands = List.of(down.get(0), slime, slime, AIR, gold);
+        for (int i = 0; i < drawn.size(); i++) {
+            targets.put(new Cell(0, i + 2, 0), drawn.get(i));
+            world.set(new Cell(0, i + 2, 0), stands.get(i));
+        }
+        body("Ada", HOME);
+        start();
+        run(800);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        for (int i = 0; i < down.size(); i++) assertEquals(down.get(i), world.state(new Cell(0, i + 2, 0)));
     }
 
     @Test
@@ -676,6 +729,82 @@ class CreativeBuildJobTest {
     @Test
     void oneThatNothingFitsBesideStaysDark() {
         bulbs(new Cell(3, 1, 4), new Cell(5, 1, 4), new Cell(4, 1, 3), new Cell(4, 1, 5), new Cell(4, 2, 4));
+    }
+
+    /** A trough with a source at its west end. The water there runs one cell; on it goes only when something changes beside it. */
+    private void trough(boolean runsOn) {
+        Cell source = new Cell(3, 2, 4), one = new Cell(4, 2, 4), two = new Cell(5, 2, 4);
+        String water = "minecraft:water[level=%d]";
+        for (Cell cell : Box.of(new Cell(2, 1, 3), new Cell(6, 2, 5))) targets.put(cell, STONE);
+        targets.put(source, water.formatted(0));
+        targets.put(one, water.formatted(1));
+        targets.put(two, water.formatted(2));
+        body("Ada", HOME);
+        start();
+        int[] plugs = {0};
+        world.listen((cell, before, after) -> {
+            if (cell.equals(source) && after.equals(water.formatted(0))) world.set(one, water.formatted(1));
+            if (!cell.equals(two)) return;
+            if (Streams.PLUG.equals(after)) plugs[0]++;
+            if (Streams.PLUG.equals(before) && runsOn) world.set(two, water.formatted(2));
+        });
+        run(1_200);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(1, plugs[0]);
+        assertEquals(runsOn ? water.formatted(2) : AIR, world.state(two));
+        assertEquals(runsOn ? List.of() : List.of("5,2,4"), job.snapshot().get("dry_streams"));
+    }
+
+    /** Somebody dug under the stream of the carpet machine, and beyond that place it stayed dry (December 30). */
+    @Test
+    void aStreamThatStoppedIsMadeToRunAgain() {
+        trough(true);
+    }
+
+    @Test
+    void oneThatDoesNotIsHelpedOnce() {
+        trough(false);
+    }
+
+    private void troughOverWater(boolean runsOn) {
+        Cell source = new Cell(3, 3, 4), one = new Cell(4, 3, 4), two = new Cell(5, 3, 4), pool = new Cell(4, 2, 4);
+        String water = "minecraft:water[level=%d]";
+        for (Cell cell : Box.of(new Cell(2, 1, 3), new Cell(6, 3, 5))) targets.put(cell, STONE);
+        targets.put(source, water.formatted(0));
+        targets.put(one, water.formatted(1));
+        targets.put(two, water.formatted(2));
+        targets.put(pool, water.formatted(0));
+        body("Ada", HOME);
+        start();
+        int[] plugged = {-1, 0, 0};
+        world.listen((cell, before, after) -> {
+            if (cell.equals(source) && after.equals(water.formatted(0))) world.set(one, water.formatted(1));
+            if (cell.equals(two) && Streams.PLUG.equals(after)) plugged[2]++;
+            if (!cell.equals(pool) || !Streams.PLUG.equals(after)) return;
+            plugged[0] = 0;
+            plugged[1]++;
+        });
+        sim.runUntil(s -> {
+            // water takes 5 ticks to see where it can go, and goes only while the floor is there
+            if (plugged[0] >= 0 && Streams.PLUG.equals(world.state(pool)) && ++plugged[0] == 5 && runsOn) world.set(two, water.formatted(2));
+            return job.status().terminal();
+        }, 1_500);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(List.of(1, 0), List.of(plugged[1], plugged[2]), "once under it, and never where it would do nothing");
+        assertEquals(water.formatted(0), world.state(pool));
+        assertEquals(runsOn ? water.formatted(2) : AIR, world.state(two));
+        assertEquals(runsOn ? List.of() : List.of("5,3,4"), job.snapshot().get("dry_streams"));
+    }
+
+    /** Both carpet machines of the giant base (December 30): over other water it does not run on by itself, and a block beside it changes nothing. */
+    @Test
+    void aStreamOverWaterGetsAFloorForAMoment() {
+        troughOverWater(true);
+    }
+
+    @Test
+    void theFloorComesOutAgainWhereItIsOfNoUse() {
+        troughOverWater(false);
     }
 
     /** The carpet machine of the base: drawn with its pistons out, built with them in, it stood still until one had been out (December 25). */

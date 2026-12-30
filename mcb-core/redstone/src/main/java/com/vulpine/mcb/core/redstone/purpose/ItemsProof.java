@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -51,11 +52,25 @@ final class ItemsProof extends SwitchProof {
         }
     }
 
-    /** What has to stay where it is: a filter that lets go of its item sorts nothing any more. */
-    record Kept(Cell place, String item) {}
+    /**
+     * What has to stay where it is: a filter that lets go of its item sorts nothing any more.
+     *
+     * @param stack  how many of the item are a full stack
+     * @param beyond where it comes once the filter opens; empty when that is not looked at
+     * @param feed   how it gets there; null when that is not looked at
+     */
+    record Kept(Cell place, String item, int stack, Collection<Cell> beyond, Feed feed) {
+        Kept(Cell place, String item) {
+            this(place, item, STACK, List.of(), null);
+        }
 
-    /** With so many of its item, and place holders in its other slots, a filter hopper opens its lock. */
-    private static final int FULL = 41;
+        /** With so many of its item, and place holders in its other slots, a filter hopper opens its lock. */
+        int opens() {
+            return (FULL * stack + STACK - 1) / STACK;
+        }
+    }
+
+    private static final int STACK = 64, FULL = 41;
     /** How often it is looked for, each time after as long a wait. */
     private static final int LOOKS = 4;
     /** Blocks within which a box comes to lie. */
@@ -77,8 +92,12 @@ final class ItemsProof extends SwitchProof {
     private Feed latest;
     private int full;
     private Supplier<String> flaw = () -> "";
+    /** Filters that have been filled up. */
+    private final Set<Cell> filled = new LinkedHashSet<>();
     private Scene riders;
     private Supplier<String> lost = () -> "";
+    private Cell box;
+    private String fills = "";
     private List<Cell> track = List.of();
     private String cart = "";
 
@@ -105,6 +124,13 @@ final class ItemsProof extends SwitchProof {
     /** Where a shulker box lies round {@code at} that missed its hopper is told when not everything came. */
     ItemsProof losing(Scene scene, Cell at) {
         lost = () -> scene.drops().near(at, FAR).stream().filter(d -> Boxes.box(d.item())).findFirst().map(d -> "; a shulker box lies at " + d.cell().text()).orElse("");
+        return this;
+    }
+
+    /** It fills the box at {@code at} with that item: with something else in there it is never full, and that is nobody's fault. */
+    ItemsProof filling(Cell at, String item) {
+        box = at;
+        fills = item;
         return this;
     }
 
@@ -172,7 +198,11 @@ final class ItemsProof extends SwitchProof {
             looking.run();
         } else if (was.act() == Act.THROW) {
             // the water is closed in: straight into the hopper under it
-            ask(Act.PUT, was.cell().offset(0, -1, 0), was.items(), inside -> feed());
+            Cell under = was.cell().offset(0, -1, 0);
+            Map<String, Integer> items = new LinkedHashMap<>(was.items());
+            // a filter that is filled up takes no more than it holds
+            kept.stream().filter(k -> k.place.equals(under) && filled.contains(under)).forEach(k -> items.computeIfPresent(k.item, (item, n) -> k.stack - inside(k)));
+            ask(Act.PUT, under, items, inside -> feed());
         } else if (was.act() == Act.TAKE) cleared();
         else if (was.act() == Act.PUT && why.equals(NO_ROOM) && latest.rest > 0) {
             // it goes in bit by bit, and the bit before is still there
@@ -241,7 +271,17 @@ final class ItemsProof extends SwitchProof {
                 clear(gains(), () -> end(Verdict.FAILS, "the hopper at " + k.place.text() + " does not hold on to its " + said(k.item) + ": " + is + " of " + was + " are left"));
                 return;
             }
-            if (missing.isEmpty()) {
+            Kept shut = missing.isEmpty() ? shut() : null;
+            if (shut != null) {
+                if (filled.add(shut.place)) {
+                    // it may only have been too empty to open: now it gets all it can hold, and some more
+                    int more = shut.stack - inside(shut) + shut.feed.items.getOrDefault(shut.item, 1);
+                    feeds.add(new Feed(shut.feed.into, shut.feed.thrown, Map.of(shut.item, more), false));
+                    looks = 0;
+                    feed();
+                } else if (++looks < LOOKS) watch(patience, () -> false, this::check);
+                else clear(gains(), () -> end(Verdict.FAILS, inside(shut) + " " + said(shut.item) + " are in its filter at " + shut.place.text() + ", and it lets nothing through"));
+            } else if (missing.isEmpty()) {
                 String wrong = flaw.get();
                 if (!wrong.isEmpty()) clear(gains(), () -> end(Verdict.FAILS, wrong));
                 else clear(gains(), () -> end(Verdict.WORKS, good));
@@ -250,9 +290,33 @@ final class ItemsProof extends SwitchProof {
             } else {
                 boolean blind = wanted.stream().anyMatch(w -> w.places.stream().anyMatch(hidden::containsKey));
                 String saw = String.join("; ", missing) + lost.get() + (blind ? "; nobody could look into " + String.join(" and ", hidden.keySet().stream().map(Cell::text).toList()) : "");
-                clear(gains(), () -> end(blind ? Verdict.UNSURE : Verdict.FAILS, saw));
+                clear(gains(), () -> besides(besides -> end(blind || !besides.isEmpty() ? Verdict.UNSURE : Verdict.FAILS, saw + besides)));
             }
         });
+    }
+
+    /** What is in the box that does not belong there, as the end of a sentence. */
+    private void besides(Consumer<String> then) {
+        if (box == null || !Drawing.bare(String.valueOf(world.state(box))).endsWith("shulker_box")) {
+            then.accept("");
+            return;
+        }
+        looking = () -> then.accept("");
+        ask(Act.LOOK, box, Map.of(), inside -> {
+            Map<String, Integer> more = new TreeMap<>(count(inside));
+            more.remove(fills);
+            then.accept(more.isEmpty() ? "" : "; the box in it holds " + String.join(" and ", more.entrySet().stream().map(e -> e.getValue() + " " + said(e.getKey())).toList()) + " besides, and is not full");
+        });
+    }
+
+    /** A filter that has got something, and nothing of it has come out below. */
+    private Kept shut() {
+        return kept.stream().filter(k -> !k.beyond.isEmpty() && gain(k.place, k.item) > 0
+            && k.beyond.stream().noneMatch(c -> hidden.containsKey(c) || gain(c, k.item) > 0)).findFirst().orElse(null);
+    }
+
+    private int inside(Kept filter) {
+        return had.getOrDefault(filter.place, Map.of()).getOrDefault(filter.item, 0) + gain(filter.place, filter.item);
     }
 
     private int came(Wanted w) {
@@ -279,7 +343,7 @@ final class ItemsProof extends SwitchProof {
 
     /** A filter that is not full yet keeps what it gets; one that is has to pass it on. */
     private boolean full(Cell c, String item) {
-        return kept.stream().anyMatch(k -> k.place.equals(c) && k.item.equals(item)) && had.getOrDefault(c, Map.of()).getOrDefault(item, 0) >= FULL;
+        return kept.stream().anyMatch(k -> k.place.equals(c) && k.item.equals(item) && had.getOrDefault(c, Map.of()).getOrDefault(item, 0) >= k.opens());
     }
 
     private int gain(Cell c, String item) {

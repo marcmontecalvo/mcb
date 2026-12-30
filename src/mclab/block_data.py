@@ -5,7 +5,8 @@ One cell's data is a dict with at most
 ``slots``  ``[[slot, item key, count], ...]``: what a player puts in, slot by slot;
 ``item``   the item key the block is placed from, when a plain one would not do
            (a patterned banner, a pot with sherds, a named chest);
-``sign``   ``{"front"/"back": {"lines", "color", "glow"}, "waxed"}``.
+``sign``   ``{"front"/"back": {"lines", "color", "glow"}, "waxed"}``;
+``spawns`` the mob a spawner makes (``minecraft:zombie``).
 
 An item key is the item id, followed by its data components as compact JSON when it
 has any: ``minecraft:stone{"minecraft:custom_name":"Item filter"}``.
@@ -100,6 +101,13 @@ def _block_item(short: str, tile: dict) -> str | None:
     return make_key(f"minecraft:{short}", components) if components else None
 
 
+def _spawns(tile: dict) -> str | None:
+    """The mob a spawner makes next; before 1.18 it had no wrapper."""
+    next_one = tile.get("SpawnData") or {}
+    mob = (next_one.get("entity") or next_one).get("id")
+    return mob and (mob if ":" in mob else f"minecraft:{mob}")
+
+
 def _stacks(tile: dict) -> list[dict]:
     for single in ("Book", "RecordItem"):  # a lectern's, a jukebox's
         if tile.get(single):
@@ -128,6 +136,8 @@ def read_tile(state: str, tile: dict) -> tuple[dict | None, list[dict]]:
         data["item"] = item
     if short.endswith("sign") and (sign := _sign(tile)):
         data["sign"] = sign
+    if short == "spawner" and (mob := _spawns(tile)):
+        data["spawns"] = mob
     flags = [
         {"state": f"minecraft:{short}", "count": n, "reason": why, "how": _HOW[why]}
         for why, n in lost.items()

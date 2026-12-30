@@ -44,7 +44,14 @@ final class BodyHatch {
             BodyFill.hand(player, type + "_spawn_egg", 0); // missing_item
         } catch (IllegalArgumentException unknown) { throw new BodyActions.Fail("no_egg"); }
         aim(player, hit.getLocation());
-        player.gameMode.useItemOn(player, player.level(), player.getItemInHand(InteractionHand.MAIN_HAND), InteractionHand.MAIN_HAND, hit);
+        // sneaking, or a hopper or a chest under it would open instead
+        boolean sneaks = player.isShiftKeyDown();
+        player.setShiftKeyDown(true);
+        try {
+            player.gameMode.useItemOn(player, player.level(), player.getItemInHand(InteractionHand.MAIN_HAND), InteractionHand.MAIN_HAND, hit);
+        } finally {
+            player.setShiftKeyDown(sneaks);
+        }
         Entity animal = near(player, spot, type).stream().filter(e -> !before.contains(e.getUUID())).findFirst()
                 .orElseThrow(() -> new BodyActions.Fail("no_effect"));
         boolean given = !request.has("item") || give(player, animal, request.get("item").getAsString());
