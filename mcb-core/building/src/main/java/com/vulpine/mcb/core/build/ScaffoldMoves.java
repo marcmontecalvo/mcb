@@ -165,7 +165,7 @@ final class ScaffoldMoves {
                 made = Scaffolder.register(crew, new ScaffoldPlans.Plan(look.self, f.forCell(), cells, ScaffoldPlans.Kind.REACH, ScaffoldPlans.ITEM), look.tick);
             } else if (Scaffolder.lyingAbout(crew, look.feet, look.tick) || crew.scaffolding.reclaiming()) {
                 return false; // some of it lies about or is on its way down: that first
-            } else made = crew.scaffolding.reclaim(crew, cells.getFirst(), f.forCell(), need - Scaffolder.inHand(crew, inv), look.tick);
+            } else made = crew.scaffolding.reclaim(crew, cells.getFirst(), f.forCell(), need - Scaffolder.inHand(crew, look.feet), look.tick);
         }
         if (!made) crew.scaffolding.settle(f.cell(), look.self);
         return made;
@@ -192,7 +192,7 @@ final class ScaffoldMoves {
             boolean enough = !cells.isEmpty() && Scaffolder.obtainable(crew, inv, cells.size());
             if (enough && Scaffolder.register(crew, new ScaffoldPlans.Plan(look.self, at, cells, ScaffoldPlans.Kind.PICK, ScaffoldPlans.ITEM), look.tick)) return true;
             if (!enough && !cells.isEmpty()
-                && crew.scaffolding.reclaim(crew, cells.getFirst(), at, cells.size() - Scaffolder.inHand(crew, inv), look.tick)) return true;
+                && crew.scaffolding.reclaim(crew, cells.getFirst(), at, cells.size() - Scaffolder.inHand(crew, look.feet), look.tick)) return true;
             crew.scaffolding.settle(at, look.self);
         }
         return false;
