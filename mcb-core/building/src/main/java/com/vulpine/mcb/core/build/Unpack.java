@@ -34,8 +34,8 @@ final class Unpack implements Task {
     /** How far above or below the ground of the site. */
     private static final int LEVELS = 3;
     private static final int TRIES = 8;
-    /** How far from where it stands a body up in the building looks for a spot. */
-    private static final int ROUND = 12;
+    /** How far from where it stands a body up in the building looks for a spot, and how far when there is none: a floor laid with slabs has none for long stretches. */
+    private static final int ROUND = 12, ACROSS = 48;
     private static final long CLAIM_TTL = 20;
 
     private final Crew crew;
@@ -112,7 +112,7 @@ final class Unpack implements Task {
 
     /** The free spot nearest the body, on a grid that leaves a way round each box, beside the site. */
     private Optional<Cell> choose(long tick) {
-        if (crew.haul.up(tick)) return upHere(tick);
+        if (crew.haul.up(tick)) return upHere(tick, ROUND).or(() -> upHere(tick, ACROSS));
         Site site = Site.of(crew.board.template(), crew.options.margin() + BESIDE);
         Cell feet = body.pose().cell();
         int cx = Math.clamp(feet.x(), site.x0() - BESIDE, site.x1() + BESIDE), cz = Math.clamp(feet.z(), site.z0() - BESIDE, site.z1() + BESIDE);
@@ -143,7 +143,7 @@ final class Unpack implements Task {
      * The free spot nearest the body on the floor it is on: where the drawing has air, with a finished block under it, and
      * all four sides of it open to walk, so that it shuts no passage and everybody gets at it.
      */
-    private Optional<Cell> upHere(long tick) {
+    private Optional<Cell> upHere(long tick, int round) {
         Cell feet = body.pose().cell();
         ReachWorld world = crew.reach().world();
         Set<Cell> bodies = new HashSet<>();
@@ -151,8 +151,8 @@ final class Unpack implements Task {
         Set<Cell> boxes = crew.ledger().containerCells();
         Cell best = null;
         for (int y = feet.y() - 1; y <= feet.y() + 1; y++) {
-            for (int x = feet.x() - ROUND; x <= feet.x() + ROUND; x++) {
-                for (int z = feet.z() - ROUND; z <= feet.z() + ROUND; z++) {
+            for (int x = feet.x() - round; x <= feet.x() + round; x++) {
+                for (int z = feet.z() - round; z <= feet.z() + round; z++) {
                     Cell c = new Cell(x, y, z);
                     long far = feet.distanceSquared(c);
                     if (best != null && (far > feet.distanceSquared(best) || far == feet.distanceSquared(best) && best.compareTo(c) < 0)) continue;

@@ -98,6 +98,23 @@ class HaulSimTest {
         assertTrue(!crew.haul.here(b.sim.body("b"), b.sim.tick()), "bricks go in up there");
     }
 
+    /** The floor it was on was laid with slabs, half of them still missing: no spot within twelve blocks, tried again and again (live tower, December 30). */
+    @Test
+    void whereTheFloorHasNoSpotForTwelveBlocksItLooksFurtherOff() {
+        String slab = "minecraft:birch_slab[type=bottom,waterlogged=false]";
+        build();
+        Map<Cell, String> all = new LinkedHashMap<>();
+        cells.forEach((c, s) -> {
+            if (!s.equals(BRICKS)) all.put(c, s);
+        });
+        for (int x = 0; x < 50; x++) for (int z = 0; z < DEEP; z++) all.put(new Cell(x, FLOOR + 1, z), slab);
+        SimBuild b = new SimBuild(w, BuildRig.template(all), BuildOptions.defaults(), List.of());
+        var facts = com.vulpine.mcb.core.item.ItemFacts.vanilla();
+        b.add("a", new Cell(20, FLOOR + 1, 4), Map.of(com.vulpine.mcb.core.item.BoxedItems.key(BOX, Map.of(slab.substring(0, slab.indexOf('[')), 450), facts), 1));
+        b.start().run(j -> heights().contains(FLOOR + 1), 1_500);
+        assertTrue(heights().contains(FLOOR + 1), String.valueOf(b.job.snapshot()));
+    }
+
     private TreeSet<Integer> heights() {
         TreeSet<Integer> out = new TreeSet<>();
         for (int x = -30; x <= LONG + 45; x++) for (int z = -20; z <= DEEP + 20; z++) for (int y = GROUND; y <= FLOOR + 6; y++) {
