@@ -46,11 +46,18 @@ def bill(build: dict, knowledge, extras: Mapping[str, int] = EXTRAS) -> dict[str
     return dict(out)
 
 
+def _stack(key: str, count: int) -> dict:
+    """A stack as the game writes one in a box: its data beside its id."""
+    item, brace, data = key.partition("{")
+    out = {"count": count, "id": item}
+    return out | {"components": json.loads(brace + data)} if data else out
+
+
 def boxes(items: Mapping[str, int], knowledge, box: str = BOX) -> list[dict]:
     """The items in boxes, a stack to a slot: each box is an inventory row, with what
     is in it in the item key."""
     stacks = [
-        {"count": min(size, total - at), "id": item}
+        _stack(item, min(size, total - at))
         for item, total in sorted(items.items())
         for size in [item_stack(knowledge.items, item)]
         for at in range(0, total, size)
