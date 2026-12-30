@@ -167,6 +167,29 @@ class WideSiteTest {
         }
     }
 
+    /**
+     * One of ten bodies had 28 scaffolds and work of its own; for the others that was enough, so that no idle tower came down for
+     * theirs, and 500 cells waited (live tower, December 30).
+     */
+    @Test
+    void whatATeammateAtTheOtherEndHoldsIsNoScaffoldingInHand() {
+        SimWorld w = field(90).drops(SimWorld.DropMode.ENTITIES);
+        Map<Cell, String> cells = new LinkedHashMap<>();
+        for (int x : new int[] {-60, -44}) for (int y = 65; y < 74; y++) cells.put(new Cell(x, y, 0), STONE);
+        cells.forEach(w::set);
+        Cell first = new Cell(-60, 74, 0), second = new Cell(-44, 74, 0);
+        cells.put(first, STONE);
+        cells.put(second, STONE);
+        for (int x = 20; x < 60; x++) for (int z = -10; z <= 10; z++) cells.put(new Cell(x, 65, z), "minecraft:bricks");
+        SimBuild b = new SimBuild(w, BuildRig.template(cells), BuildOptions.defaults(), List.of());
+        b.add("a", new Cell(-56, 65, 3), Map.of(STONE, 2, ScaffoldingTest.SCAFFOLDING, 8));
+        b.add("b", new Cell(18, 65, 3), Map.of("minecraft:bricks", 40 * 21, ScaffoldingTest.SCAFFOLDING, 28));
+        b.start();
+        b.run(j -> STONE.equals(w.state(first)) && STONE.equals(w.state(second)), 1_500);
+        assertEquals(List.of(STONE, STONE), List.of(w.state(first), w.state(second)), String.valueOf(b.job.snapshot()));
+        assertTrue(cells.keySet().stream().anyMatch(c -> c.x() >= 20 && !"minecraft:bricks".equals(w.state(c))), "the other one is not done yet");
+    }
+
     private static final String LOG = "minecraft:oak_log[axis=y]", OBSIDIAN = "minecraft:obsidian";
 
     /** A block at each end, so that the site is wide, and nothing but it between them. */

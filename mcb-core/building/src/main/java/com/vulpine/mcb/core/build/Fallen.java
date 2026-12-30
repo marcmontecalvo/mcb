@@ -140,6 +140,20 @@ final class Fallen {
         return false;
     }
 
+    /** Blocks across the ground from which a body sees that scaffolding comes down. */
+    private static final int ROUND = 24;
+
+    /**
+     * Scaffolding lies about round {@code feet}, or is still coming down: a body in want of some waits for that. On a site of ten bodies
+     * something lies somewhere at any time, and while {@link #open} was asked no tower came down for another one (live, December 30).
+     */
+    boolean scaffoldsRound(Cell feet, long tick) {
+        Predicate<Cell> round = c -> !Trips.far(feet, c) && Scout.flat(feet, c) <= ROUND;
+        if (watch.expecting(round)) return true;
+        return watch.lying().stream().anyMatch(d -> ITEM.equals(d.item()) && !beyond.contains(d.uuid()) && round.test(d.cell())
+            && (!watch.settled(d, tick) || watch.standable(d)));
+    }
+
     /** Count of lying items by item id that are either still falling or standable to pick up. */
     Map<String, Integer> lyingCounts(long tick) {
         Map<String, Integer> counts = new HashMap<>();

@@ -121,6 +121,8 @@ final class ScaffoldMoves {
         if (!early && !look.marooned && forTheProp(look, inv)) return new Scout.Planned();
         if (!early && !look.marooned && !crew.scaffolding.reclaiming() && (takeBack(crew, tick) || fetch(look, inv))) return new Scout.Planned();
         if (early || look.marooned || crew.abandoned() || crew.phase() == Phase.SITE) return null; // an opening is a block put back: not for a house given up
+        // a tower came down for the one it wants: it picks the pieces up, and does not open a wall or go for a teammate's blocks instead
+        if (crew.wide() && !lost.isEmpty() && crew.fallen.scaffoldsRound(look.feet, tick)) return new Scout.Idle("waiting_for_scaffolds");
         // what nothing can be put up for may be shut in by what is already built
         for (BuildTask t : lost) {
             if (!crew.scaffolding.served(t.cell()) && !prop.needed(t) && crew.openings.make(self, look.feet, t, inv, tick)) {
@@ -161,9 +163,9 @@ final class ScaffoldMoves {
             int need = cells.size() + 1;
             if (Scaffolder.obtainable(crew, inv, need)) {
                 made = Scaffolder.register(crew, new ScaffoldPlans.Plan(look.self, f.forCell(), cells, ScaffoldPlans.Kind.REACH, ScaffoldPlans.ITEM), look.tick);
-            } else if (crew.fallen.open(look.tick) || crew.scaffolding.reclaiming()) {
+            } else if (Scaffolder.lyingAbout(crew, look.feet, look.tick) || crew.scaffolding.reclaiming()) {
                 return false; // some of it lies about or is on its way down: that first
-            } else made = crew.scaffolding.reclaim(crew, cells.getFirst(), f.forCell(), need - Scaffolder.most(crew), look.tick);
+            } else made = crew.scaffolding.reclaim(crew, cells.getFirst(), f.forCell(), need - Scaffolder.inHand(crew, inv), look.tick);
         }
         if (!made) crew.scaffolding.settle(f.cell(), look.self);
         return made;
@@ -190,7 +192,7 @@ final class ScaffoldMoves {
             boolean enough = !cells.isEmpty() && Scaffolder.obtainable(crew, inv, cells.size());
             if (enough && Scaffolder.register(crew, new ScaffoldPlans.Plan(look.self, at, cells, ScaffoldPlans.Kind.PICK, ScaffoldPlans.ITEM), look.tick)) return true;
             if (!enough && !cells.isEmpty()
-                && crew.scaffolding.reclaim(crew, cells.getFirst(), at, cells.size() - Scaffolder.most(crew), look.tick)) return true;
+                && crew.scaffolding.reclaim(crew, cells.getFirst(), at, cells.size() - Scaffolder.inHand(crew, inv), look.tick)) return true;
             crew.scaffolding.settle(at, look.self);
         }
         return false;
@@ -199,7 +201,7 @@ final class ScaffoldMoves {
     /** A cell with nothing to go against waits for a column beside it, and what that takes stands about idle: that comes down. */
     private static boolean takeBack(Crew crew, long tick) {
         Fallback f = crew.work(tick).plan().fallback();
-        if (f == null || f.kind() != Fallback.Kind.NEED_SCAFFOLD_ITEM || f.cell() == null || crew.abandoned() || crew.fallen.open(tick)) return false;
+        if (f == null || f.kind() != Fallback.Kind.NEED_SCAFFOLD_ITEM || f.cell() == null || crew.abandoned() || Scaffolder.lyingAbout(crew, f.cell(), tick)) return false;
         int lacking = f.column() - crew.stock().getOrDefault(ScaffoldPlans.ITEM, 0);
         return lacking > 0 && crew.scaffolding.reclaim(crew, f.cell(), f.forCell(), lacking, tick);
     }

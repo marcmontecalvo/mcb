@@ -1,7 +1,9 @@
 package com.vulpine.mcb.core.build;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.build.testing.Puppet;
@@ -75,5 +77,17 @@ class FallenTest {
         assertEquals("nearer", fallen.claim("a", AT, 1).uuid());
         assertEquals("far", fallen.claim("b", AT, 1).uuid(), "one body goes for each");
         assertNull(fallen.claimBetweenCells("c", AT, 1));
+    }
+
+    /** With ten bodies at work something lies somewhere at any time, and no idle tower came down for another one (live tower, December 30). */
+    @Test
+    void onlyScaffoldingCloseByIsWaitedFor() {
+        Cell feet = new Cell(0, 65, 0);
+        assertFalse(fallen.scaffoldsRound(feet, 0));
+        fell(new Cell(50, 65, 0), scaffolding("far", 50.5, 65, 0.5, Drop.UNKNOWN_LIFETIME), 0);
+        assertTrue(fallen.open(1));
+        assertFalse(fallen.scaffoldsRound(feet, 1), "at the other end of the site");
+        assertFalse(fallen.scaffoldsRound(new Cell(50, 80, 0), 1), "two floors down");
+        assertTrue(fallen.scaffoldsRound(new Cell(40, 66, 0), 1));
     }
 }
