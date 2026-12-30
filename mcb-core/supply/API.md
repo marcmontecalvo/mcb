@@ -61,6 +61,8 @@ every job of the crew; the ledger is the job's view of it.
   while its `ClaimKey.station(spot)` claim is live.
 - `walkRules(Supplier<WalkRules>)`: the job's rules, read as each walk of a fetch, stow or crafting run starts
   (default `WalkRules.OPEN`), so supply walks keep what the job's own walks keep.
+- `ways(Ways)`: what the job knows of the ways to its boxes (default `Ways.STRAIGHT`): `far(pose, box)` orders them, `legs(from, box)`
+  are stands to walk to one after the other before the box itself.
 - Tasks: `fetch(body, want)` -> `Fetch`; `stow(body)` -> `Stow`; `peek(body, cell)` -> `Peek`; `topups(body)` = food + scaffolding
   top-up wants (merge into a fetch's want).
 - `snapshot(tick)`: JSON-shaped map `{containers:[{cell:"x,y,z", contents:{}, seen_tick}], stored:{},

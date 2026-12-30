@@ -240,7 +240,7 @@ public final class Fetch implements Task {
             return false;
         }
         if (foodAlong && lacks) ledger.foodTopup(body).forEach((item, n) -> carry.merge(item, n, Math::max));
-        TripPlan.Step step = ops >= MAX_OPS ? TripPlan.Step.END : TripPlan.next(carry, body.inventory(), body.pose(),
+        TripPlan.Step step = ops >= MAX_OPS ? TripPlan.Step.END : TripPlan.next(carry, body.inventory(), c -> ledger.ways().far(body.pose(), c),
             ledger.containers().stream().filter(c -> !skipped.contains(c.cell())).toList(), noDeposit,
             first, keep, freeSlots, ledger.facts(), ledger::room, (cell, item) -> ledger.available(cell, item, body.id(), tick));
         if (step.end()) return endShort(target, tick);

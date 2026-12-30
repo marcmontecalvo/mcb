@@ -94,7 +94,8 @@ final class Trips {
         return far(feet, to) ? 0 : waiting;
     }
 
-    private static double way(Cell feet, Cell to) {
+    /** Blocks to walk to {@code to}, the stairs with it. */
+    static double way(Cell feet, Cell to) {
         int off = Math.max(to.y() - feet.y() - OVER, feet.y() - UNDER - to.y());
         return Scout.flat(feet, to) + (off > 0 ? STAIRS + STEP * off : 0);
     }

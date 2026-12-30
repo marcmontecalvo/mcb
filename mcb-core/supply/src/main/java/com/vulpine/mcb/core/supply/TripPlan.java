@@ -2,7 +2,6 @@ package com.vulpine.mcb.core.supply;
 
 import com.vulpine.mcb.core.body.Body.ContainerOp;
 import com.vulpine.mcb.core.body.Inventory;
-import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.item.ItemFacts;
 import com.vulpine.mcb.core.crew.CrewStock.Container;
 import com.vulpine.mcb.core.world.Cell;
@@ -14,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.ToDoubleFunction;
 import java.util.function.ToIntBiFunction;
 import java.util.function.ToIntFunction;
 
@@ -44,16 +44,17 @@ final class TripPlan {
     }
 
     /**
+     * @param far         how far off a container is
      * @param boxes       containers this fetch may still use (skipped ones already left out)
      * @param noDeposit   containers found full for deposits during this fetch
      * @param room        free slots of a container
      * @param available   stock of an item at a cell as this body may take it (others' reservations out)
      */
-    static Step next(Map<String, Integer> target, Inventory inv, Pose pose, List<Container> boxes, Set<Cell> noDeposit,
+    static Step next(Map<String, Integer> target, Inventory inv, ToDoubleFunction<Cell> far, List<Container> boxes, Set<Cell> noDeposit,
                      Collection<String> first, Set<String> keep, int freeSlots, ItemFacts facts,
                      ToIntFunction<Container> room, ToIntBiFunction<Cell, String> available) {
         Comparator<Container> nearest = Comparator
-            .comparingDouble((Container c) -> pose.distanceTo(c.cell())).thenComparing(Container::cell);
+            .comparingDouble((Container c) -> far.applyAsDouble(c.cell())).thenComparing(Container::cell);
         List<Container> known = new ArrayList<>(), unknown = new ArrayList<>();
         for (Container c : boxes) (c.known() ? known : unknown).add(c);
         known.sort(nearest);
@@ -94,7 +95,7 @@ final class TripPlan {
         if (!unknown.isEmpty()) {
             Cell u = unknown.getFirst().cell();
             if (visit == null ? uncovered
-                : uncovered || pose.distanceTo(u) < pose.distanceTo(visit.cell())) {
+                : uncovered || far.applyAsDouble(u) < far.applyAsDouble(visit.cell())) {
                 return new Step(u, ContainerOp.PEEK, Map.of());
             }
         }

@@ -306,6 +306,7 @@ final class Crew {
             .forEach(state -> uses.addAll(Materials.uses(state, board.facts())));
         board.template().data().forEach((c, d) -> uses.addAll(Materials.cost(board.template().cells().get(c), d, board.facts()).keySet()));
         ctx.ledger().exact(board.template().exactItems());
+        if (wide()) ctx.ledger().ways(new BoxWays(this));
         this.templateItems = Set.copyOf(uses);
         this.fallen = new Fallen(ctx.drops(), ctx.reach()::world, gone -> Materials.cost(gone, board.facts()).keySet()
             .stream().filter(i -> uses.contains(i) || PulseWork.gives(i)).toList());

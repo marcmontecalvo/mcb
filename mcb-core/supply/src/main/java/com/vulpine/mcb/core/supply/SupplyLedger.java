@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.supply;
 
 import com.vulpine.mcb.core.body.Body;
 import com.vulpine.mcb.core.body.Inventory;
+import com.vulpine.mcb.core.body.Pose;
 import com.vulpine.mcb.core.body.WalkRules;
 import com.vulpine.mcb.core.crew.CrewStock;
 import com.vulpine.mcb.core.crew.CrewStock.Container;
@@ -58,6 +59,28 @@ public final class SupplyLedger {
     private Predicate<Cell> scope = c -> true;
     private Predicate<Cell> protectedCells = c -> false;
     private Supplier<WalkRules> walkRules = () -> WalkRules.OPEN;
+    private Ways ways = Ways.STRAIGHT;
+
+    /** What the job knows of the ways to its boxes: on a site of several floors the nearest box may be the furthest off. */
+    public interface Ways {
+        Ways STRAIGHT = new Ways() {
+            @Override
+            public double far(Pose from, Cell box) {
+                return from.distanceTo(box);
+            }
+
+            @Override
+            public List<Cell> legs(Cell from, Cell box) {
+                return List.of();
+            }
+        };
+
+        /** How far off the box is for a body at {@code from}: only compared. */
+        double far(Pose from, Cell box);
+
+        /** Stands on the way to the box, to walk to one after the other before the box itself; empty: the body finds it by itself. */
+        List<Cell> legs(Cell from, Cell box);
+    }
 
     /** A job whose crew is only itself: tests, and jobs that share with no one. */
     public SupplyLedger(String jobId, ClaimTable claims, WorldView world, ItemFacts facts, RecipeBook recipes,
@@ -373,6 +396,15 @@ public final class SupplyLedger {
 
     WalkRules walkRules() {
         return walkRules.get();
+    }
+
+    /** What the job knows of the ways to its boxes, asked for as each visit is chosen and begun. */
+    public void ways(Ways ways) {
+        this.ways = Objects.requireNonNull(ways);
+    }
+
+    Ways ways() {
+        return ways;
     }
 
     // ---- stations ----
