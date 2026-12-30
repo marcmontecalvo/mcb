@@ -1,6 +1,7 @@
 package com.vulpine.mcb.core.gather;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.sim.SimBody;
@@ -83,6 +84,55 @@ class OreDepthTest {
         run(body, 6_000);
         wilds.done();
         assertEquals(4, wilds.held(debris));
+    }
+
+    /** Two bots stood on a piece 38 blocks up in the third hole (December 30), dug it away under their own feet and died of the fall. */
+    @Test
+    void nobodyFallsFromDebrisThatHangsHighUp() {
+        wilds.world.dimension("minecraft:the_nether");
+        wilds.fill(-12, 8, -12, 12, Wilds.GROUND + 4, 12, "minecraft:air")
+            .put(0, 44, 9, DEBRIS).put(0, 45, 10, DEBRIS);
+        var bodies = List.of(digger("a", Wilds.c(0, 8, 0)), digger("b", Wilds.c(2, 8, 0)));
+        wilds.start(Map.of("want", Map.of(DEBRIS, 2), "starter_tools", false, "spare_pickaxes", 0, "carry_logs", 0, "seen_only", true));
+        assertTrue(deepestFall(bodies, 12_000) <= 3.5, "one fell " + fall);
+        // Not done(): whoever has their piece first stands and waits for the other, who is on a long climb.
+        assertFalse(wilds.running(), "both came in");
+        assertEquals(2, wilds.held(DEBRIS));
+    }
+
+    /** One stands on the piece at the edge of a ledge; the other does not dig it away under them. */
+    @Test
+    void nobodyDigsATeammateOffALedge() {
+        wilds.world.dimension("minecraft:the_nether");
+        wilds.fill(-12, 8, -12, 12, Wilds.GROUND + 4, 12, "minecraft:air")
+            .fill(1, 44, 0, 12, 44, 0, "minecraft:netherrack").put(0, 44, 0, DEBRIS);
+        var bodies = List.of(digger("a", Wilds.c(0, 45, 0)), digger("b", Wilds.c(3, 45, 0)));
+        wilds.start(Map.of("want", Map.of(DEBRIS, 1), "starter_tools", false, "spare_pickaxes", 0, "carry_logs", 0, "seen_only", true));
+        assertTrue(deepestFall(bodies, 6_000) <= 3.5, "one fell " + fall);
+        wilds.done();
+        assertEquals(1, wilds.held(DEBRIS));
+    }
+
+    private static final String DEBRIS = "minecraft:ancient_debris";
+    private double fall;
+
+    private SimBody digger(String id, com.vulpine.mcb.core.world.Cell at) {
+        return wilds.sim.addBody(id, at, Map.of("minecraft:diamond_pickaxe", 2, "minecraft:cobblestone", 128, "minecraft:bread", 8));
+    }
+
+    /** The furthest that a body came down between two places where it stood. */
+    private double deepestFall(List<SimBody> bodies, int ticks) {
+        var from = new java.util.HashMap<String, Double>();
+        for (int i = 0; i < ticks && wilds.running(); i++) {
+            wilds.step();
+            for (SimBody body : bodies) {
+                var pose = body.pose();
+                double top = Math.max(from.getOrDefault(body.id(), pose.y()), pose.y());
+                fall = Math.max(fall, top - pose.y());
+                from.put(body.id(), pose.onGround() ? pose.y() : top);
+            }
+        }
+        return fall;
     }
 
     /** Debris in the rock behind the wall is nearer, but nobody in the pit can see it. */
