@@ -65,6 +65,7 @@ class PortalJobTest {
             if (bot.calls().isEmpty() || bot.last().status() != Action.Status.RUNNING) continue;
             var goal = (Goal) bot.calls().getLast().args().getFirst();
             Cell to = goal instanceof Goal.StandOn on ? on.cells().iterator().next() : ((Goal.Near) goal).centre();
+            if (goal instanceof Goal.Near && !PortalFrame.joined(to, in()::state).isEmpty()) to = to.offset(0, 0, 2);  // a walk to one keeps out of it
             bot.pose(new Pose(to.x() + 0.5, to.y(), to.z() + 0.5, 0, 0, true));
             bot.last().done("");
             if (goal instanceof Goal.StandOn && in().state(to.offset(0, -1, 0)).equals("minecraft:air")) in().set(to.offset(0, -1, 0), "minecraft:cobblestone"); // the walk lays its floor
@@ -81,7 +82,7 @@ class PortalJobTest {
         var out = PortalLinks.exit(down, p.x(), p.y(), p.z(), portals(there));
         if (out == null) {
             Cell c = PortalLinks.target(down, p.x(), p.y(), p.z());
-            var made = new PortalSpot(new Cell(c.x() + (down ? rig.aside : 2), down ? rig.floor : 64, c.z() + 1), "x");
+            var made = new PortalSpot(new Cell(c.x() + (down ? rig.aside : 2), down ? rig.floor : 64, c.z() + (down ? rig.south : 1)), "x");
             made.inside().forEach(x -> there.set(x, "minecraft:nether_portal[axis=x]"));
             made.border().forEach(x -> there.set(x, "minecraft:obsidian"));
             out = made.inside();
@@ -234,6 +235,21 @@ class PortalJobTest {
         assertEquals(2, two.size());
         double apart = two.get(0).stream().flatMapToDouble(a -> two.get(1).stream().mapToDouble(b -> Math.sqrt(a.distanceSquared(b)))).min().orElseThrow();
         assertTrue(apart > PortalBook.SAME, () -> apart + " " + rig.state());
+    }
+
+    /** Nor does its end have to lead back to where one came from: the game looks no further in the overworld than 128 blocks. */
+    @Test
+    void anEndThatLeadsToNeitherIsReplaced() {
+        for (int x = 20; x <= 44; x++) for (int z = -10; z <= 10; z++) rig.world.set(new Cell(x, 250, z), "minecraft:stone");
+        rig.south = 16;
+        rig.start("portal", Map.of("at", pos(0, 64, 0), "to", pos(32, 251, 0)));
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        assertEquals(2, portals(rig.world).size(), () -> portals(rig.world).stream().map(p -> new java.util.TreeSet<>(p).first()).toList() + " " + rig.state());
+        var up = portals(rig.nether).stream().map(p -> leadsTo(rig.nether, p)).toList();
+        assertEquals(2, up.size(), () -> portals(rig.nether) + " " + rig.state());
+        for (var end : up) assertNotNull(end, "each leads to one of the two");
+        assertEquals(2, new HashSet<>(up).size(), "and each to its own");
     }
 
     /** The game may put its end so far aside that no second one can stand anywhere: then a better one takes its place. */

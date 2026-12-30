@@ -59,7 +59,7 @@ final class Rig implements WorldFeed, Players {
     /** The height at which the game puts a portal in the nether. */
     int floor = 64;
     /** And how far aside of where one would look for it. */
-    int aside = 2;
+    int aside = 2, south = 1;
     /** Hears of each build job that is made. */
     Runnable building = () -> { };
 

@@ -256,6 +256,10 @@ public final class PortalJob implements Job {
             plan();
         } else if (second == null && !portals.containsKey(End.INSTEAD) && !here(at, to) && beside(first.gate().cell(), to.cell()) && leads(first, near, overOr(near))) {
             done(text(near) + " leads to " + text(first) + " and back");
+        } else if (second == null && !down && here(at, to) && !leads(first, near, overOr(near)) && !leads(first, far, overOr(near))) {
+            if (!ours) fail("portal_in_the_way", text(first) + " stood there before, and leads to neither of the two");
+            else if (!replace()) fail("short_of_materials", text(first) + ", which the game made, leads to neither of the two; another in its place takes "
+                + PortalSpot.OBSIDIAN_NEEDED + " obsidian more and a diamond pickaxe");
         } else if (second == null && !down) head(End.SECOND);
         else if (down) {
             stage = Stage.BACK;
