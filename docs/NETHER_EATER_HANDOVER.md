@@ -7,7 +7,7 @@ Delete this file with the merge that finishes the list below.
 
 - `scripts/nether-site.py`, `scripts/dig-perimeter.py --nether` and `scripts/mine-debris.py`; bots brought in 21 of 21 and 3 of 3 debris.
 - `seen_only` for gather jobs, and a `dimension` for sources: a bot in the overworld says at once that ancient debris is missing.
-- On `67dbf36d2` (main up to PR 214's time, before the Nether travel work): the full `scripts/build-mod.ps1` with GameTests, 2,456 Python tests, and live `gather-job-stone_pickaxe`, `-deliver_chest`, `-ore_on_the_way`, `-full_inventory`, `-drop_op` and `hill-default`, all passed.
+- On `67dbf36d2` (before the Nether travel work was merged in): the full `scripts/build-mod.ps1` with GameTests, 2,456 Python tests, and live `gather-job-stone_pickaxe`, `-deliver_chest`, `-ore_on_the_way`, `-full_inventory`, `-drop_op` and `hill-default`, all passed.
 - On `5bcf84f04` (merged with the Nether travel work): `:base:check`, `:gather:check`, `:orders:check` passed, and both mods compile.
 
 ## Half done: lanes fly over debris
