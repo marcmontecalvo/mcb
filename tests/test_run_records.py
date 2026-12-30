@@ -326,6 +326,20 @@ def test_the_run_before_is_the_last_one_of_the_same_task(three):
     assert run_records.before(three, three[2]) is None
 
 
+def test_last_is_the_newest_run_that_ended(main):
+    make_run(main, A, result="pass")
+    make_run(main, B, result="running", age_s=None)
+    run_records.sync(main)
+    assert run_records.resolve(run_records.load_all(main), "last")["run"] == A
+
+
+def test_one_run_with_nothing_to_compare_it_with_says_why(three):
+    with pytest.raises(ValueError, match="No earlier run"):
+        run_records.earlier(three, three[2])
+    with pytest.raises(ValueError, match="did not record"):
+        run_records.earlier(three, {**three[2], "task": None})
+
+
 def test_find_wants_every_word_somewhere(three):
     def found(*words):
         return [r["run"] for r in run_records.find(three, words)]

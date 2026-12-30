@@ -30,7 +30,9 @@ log was pruned.
 
 1. **Digests across attempts**:
    `uv run --locked mclab runs <key part> --last 5` (add `--json` for fields,
-   `mclab runs show <run>` for one). Use `mclab runs --unknown` for runs without a key.
+   `mclab runs show <run>` for one). `mclab runs find WORDS` looks through the
+   runs of every checkout, also those whose folder is gone; `mclab runs compare A B` holds two
+   side by side, settings that differ first.
 2. **Event counts by type**:
    `uv run --locked python -m mclab.event_log stats <run>/events.sqlite3`
 3. **Filtered events**:

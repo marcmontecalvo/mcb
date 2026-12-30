@@ -42,10 +42,7 @@ def comparison(root: Path, refs: list[str]) -> dict:
         raise ValueError(f"Choose one to {MOST} runs")
     chosen = [run_records.resolve(records, ref) for ref in refs]
     if len(chosen) == 1:
-        earlier = run_records.before(records, chosen[0])
-        if earlier is None:
-            raise ValueError("No earlier run of the same task; tick a second run")
-        chosen.insert(0, earlier)
+        chosen.insert(0, run_records.earlier(records, chosen[0]))
     return run_compare.compare(chosen)
 
 

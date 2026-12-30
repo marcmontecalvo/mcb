@@ -52,7 +52,9 @@ the network joins at. A match that names people says to type `/mcb ready` once
 in the game: it waits for everyone named (see ARENA_RUNTIME.md "Waiting for
 players"). The lab is a flat test world on its own port, so joining it to watch an arena
 shows an empty world. Under it is **the live map** (below). **History & builds** lists results (when, what, who,
-outcome, median time; a row opens its `summary.json`) and house builds.
+outcome, median time; a row opens its `summary.json`) and house builds. **Saved runs** there lists the runs of every checkout on this computer
+(`mclab.run_records`, LAB_OPERATIONS.md "Saved runs"): find by words, give a run a name and a note, tick
+up to four and **Compare** them; one alone is held against the run of the same task before it.
 
 Fields read hints from `/api/schema` (`mclab.play_runs.decorate_schema`), so a
 new choice is a catalog entry, not UI work:

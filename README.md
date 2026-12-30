@@ -63,7 +63,8 @@ uv run --locked python scripts/run-build.py --start X Y Z --empty --seed 3141592
 
 # Qualify a change: the fast battery, then compare runs
 uv run --locked mclab qual --fast
-uv run --locked mclab runs
+uv run --locked mclab runs list            # every saved run; find WORDS, save RUN --name N
+uv run --locked mclab runs compare last    # against the run of the same task before it
 
 # Tests and lint (Python); Java: .\mcb-core\gradlew.bat -p mcb-core :<unit>:check
 uv run --locked pytest -q

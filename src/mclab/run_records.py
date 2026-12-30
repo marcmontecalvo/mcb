@@ -437,10 +437,11 @@ def mark(
 
 
 def resolve(records: list[dict], ref: str) -> dict:
-    """The run a person means: its name, its id or part of it, or ``last``."""
+    """The run a person means: its name, its id or part of it, or ``last``, the newest that ended."""
     ref = str(ref).strip()
     if ref.lower() == "last" and records:
-        return max(records, key=lambda r: r["run"])
+        over = [r for r in records if r["digest"]["outcome"] != "running"]
+        return max(over or records, key=lambda r: r["run"])
     named = [r for r in records if (r["name"] or "").lower() == ref.lower()]
     found = named or [
         r for r in records if ref and (ref in r["run"] or ref in exact(r["run"]))
@@ -451,6 +452,17 @@ def resolve(records: list[dict], ref: str) -> dict:
         some = ", ".join(exact(r["run"]) for r in found[-5:])
         raise ValueError(f"{ref!r} fits {len(found)} runs: {some}")
     return found[0]
+
+
+def earlier(records: list[dict], record: dict) -> dict:
+    """``before``, for a comparison of one run: says why when there is none."""
+    if record["task"] is None:
+        run = short(record["run"])
+        raise ValueError(f"{run} did not record what it was started with; name two")
+    found = before(records, record)
+    if found is None:
+        raise ValueError(f"No earlier run of the same task ({record['label']})")
+    return found
 
 
 def before(records: list[dict], record: dict) -> dict | None:

@@ -9,7 +9,7 @@
     mclab runs backfill [RUN ...] [--shallow] [--force]  write missing digest.json
 
 RUN is a run id or a part of it (``1229-165236``), the name it was given, or
-``last``. ``compare`` with one run takes the run of the same task before it. Runs of
+``last`` (the newest that ended). ``compare`` with one run takes the run of the same task before it. Runs of
 different tasks are only shown side by side with ``--anyway``. Every command takes
 ``--json``. Runs are kept by themselves (``mclab.run_records``); ``save`` is for giving
 one a name, and ``--deep`` reads its event log for the standstills.
@@ -265,12 +265,7 @@ def _compare(args) -> int:
     records = synced(args.root)
     chosen = [run_records.resolve(records, ref) for ref in args.runs]
     if len(chosen) == 1:
-        earlier = run_records.before(records, chosen[0])
-        if earlier is None:
-            raise ValueError(
-                f"No earlier run of the same task ({chosen[0]['label']}); name two runs"
-            )
-        chosen.insert(0, earlier)
+        chosen.insert(0, run_records.earlier(records, chosen[0]))
     if len({r["run"] for r in chosen}) < len(chosen):
         raise ValueError("The same run is named twice")
     result = run_compare.compare(chosen)
