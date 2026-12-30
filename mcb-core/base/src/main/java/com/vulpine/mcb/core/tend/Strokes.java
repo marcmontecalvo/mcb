@@ -12,6 +12,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * The pistons of a drawing and what they move. A machine at rest may have a piston in that is drawn out, or the other way
@@ -83,20 +84,35 @@ public final class Strokes {
     /**
      * What belongs in the cell as long as the piston stands the other way than drawn, where that is not there: a block that should have gone along
      * with the rest and is missing, or air where it stayed behind. Put where it is drawn, over a gap, it would do nothing, and a machine that needs
-     * it to run would never move again. Null for every other cell.
+     * it to run would never move again. That is told only of the end of the column, in line with the piston: what is beside it may have been
+     * left there by another one. Null for every other cell.
+     *
+     * @param full whether a state is a full block; anything less may drop off instead of going along
      */
-    public String belongs(Cell cell, WorldView world) {
+    public String belongs(Cell cell, WorldView world, Predicate<String> full) {
         for (Stroke stroke : at.getOrDefault(cell, List.of())) {
             if (cell.equals(stroke.piston) || onItsWay(stroke, world)) continue;
             Set<Cell> all = together(stroke.first, stroke.way, stroke.cells), gone = gone(stroke, all, world);
             if (gone.isEmpty()) continue;
             Cell from = cell.offset(-stroke.way[0], -stroke.way[1], -stroke.way[2]);
-            if (all.contains(from) && !gone.contains(from) && empty(cell, world)) return plan.get(from);
-            if (!all.contains(cell) || !nameNow(cell, world).equals(name(cell))) continue;
-            boolean taken = gone.contains(from); // the next one of the column stands there now
-            if (!taken && (gone.contains(cell) || empty(go(cell, stroke.way), world))) return BlockState.AIR;
+            if (!gone.contains(from) && empty(cell, world) && ends(stroke, from, all, gone, full)) return plan.get(from);
+            if (gone.contains(from) || !nameNow(cell, world).equals(name(cell))) continue; // the next one of the column stands there now
+            if ((gone.contains(cell) || empty(go(cell, stroke.way), world)) && ends(stroke, cell, all, gone, full)) return BlockState.AIR;
         }
         return null;
+    }
+
+    /** It is the last block in line with the piston, and all between the two have gone. */
+    private boolean ends(Stroke stroke, Cell last, Set<Cell> all, Set<Cell> gone, Predicate<String> full) {
+        if (!all.contains(last) || sticks(name(last)) || !full.test(plan.get(last))) return false;
+        boolean pulled = "true".equals(BlockState.property(stroke.drawn, "extended"));
+        int[] on = pulled ? new int[] {-stroke.way[0], -stroke.way[1], -stroke.way[2]} : stroke.way;
+        Cell at = stroke.first;
+        for (int i = 0; i < MOST && !at.equals(last); i++) {
+            if (!gone.contains(at) || pulled && !sticks(name(at))) return false;
+            at = go(at, on);
+        }
+        return at.equals(last);
     }
 
     private static boolean empty(Cell cell, WorldView world) {

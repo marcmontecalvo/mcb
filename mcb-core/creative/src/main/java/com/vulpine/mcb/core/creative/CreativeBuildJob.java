@@ -961,7 +961,7 @@ public final class CreativeBuildJob implements Job {
             }
         }
         if (want == null) {
-            String there = strokes.belongs(cell, view);
+            String there = strokes.belongs(cell, view, table::fullCube);
             want = fittings.forNow(cell, there != null ? there : targets.get(cell));
         }
         return want != null ? want : restore.get(cell);
@@ -1016,7 +1016,7 @@ public final class CreativeBuildJob implements Job {
             }
             // what is taken out for the way to another cell comes out, whoever else moves it
             boolean dug = BlockState.isAir(want) && !BlockState.isAir(targets.getOrDefault(cell, BlockState.AIR));
-            boolean stray = strokes.belongs(cell, view) != null;
+            boolean stray = strokes.belongs(cell, view, table::fullCube) != null;
             Step step = lights.burnt(cell, want, have) || dried(cell, want, have) || Turf.settled(want, have, over(cell), shapes)
                     || Patina.aged(want, have) || Frost.settled(want, have, cell, view::state) || fittings.trail(cell, want, have) || !dug && (itsOwn(cell, have) || !stray && strokes.moved(cell, view))
                     ? new Step(Step.Kind.DONE, null) : Step.next(want, have, table);
