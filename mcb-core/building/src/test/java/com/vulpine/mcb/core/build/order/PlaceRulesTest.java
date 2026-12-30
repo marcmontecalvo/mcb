@@ -548,4 +548,37 @@ class PlaceRulesTest {
         assertEquals(Set.of(new Zone(1, 0)), p.zoneFallbacks().keySet());
         assertEquals(new Cell(9, 3, 0), p.zoneFallbacks().get(new Zone(1, 0)).forCell());
     }
+
+    /** On a tower of 337,000 blocks every plan went through all of them. */
+    @Test
+    void aLargeBuildIsLookedAtFromTheBottomAndCountedWhole() {
+        for (int y = 1; y <= 4; y++) for (int x = 0; x < 3; x++) cells.put(new Cell(x, y, 0), y == 4 ? COBBLE : PLANKS);
+        Template t = Template.of("t", new Cell(0, 1, 0), new Cell(16, 4, 16), cells);
+        BuildBoard board = new BuildBoard(t, Facts.vanilla(), world, BuildBoard.watchBox(t, 1));
+        world.listen(board::onChange);
+        PlaceRules rules = new PlaceRules(board, 4); // two layers hold them
+        Plan p = rules.plan(Stock.of(stock), Set.of(), Set.of());
+        assertEquals(6, p.places().size());
+        assertEquals(6, p.placeList().far());
+        assertEquals(6, p.placeList().farStructure());
+        assertEquals(Map.of(PLANKS, 9, COBBLE, 3), p.remaining());
+        assertEquals(Map.of(PLANKS, 9, COBBLE, 3), p.unbuilt());
+        assertFalse(p.finished());
+        assertTrue(p.othersLeft());
+        assertEquals(null, p.place(new Cell(0, 3, 0)));
+
+        for (int x = 0; x < 3; x++) world.set(new Cell(x, 1, 0), PLANKS);
+        p = rules.plan(Stock.of(stock), Set.of(), Set.of());
+        assertEquals(6, p.places().size());
+        assertEquals(3, p.placeList().far());
+        assertEquals(PlaceStatus.READY, at(p, new Cell(0, 2, 0)).status());
+
+        assertTrue(rules.lookFurther());
+        p = rules.plan(Stock.of(stock), Set.of(), Set.of());
+        assertEquals(9, p.places().size());
+        assertEquals(0, p.placeList().far());
+        assertFalse(rules.lookFurther());
+        cells.forEach(world::set);
+        assertTrue(rules.plan(Stock.of(stock), Set.of(), Set.of()).finished());
+    }
 }

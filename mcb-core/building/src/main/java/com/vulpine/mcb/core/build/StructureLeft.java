@@ -27,6 +27,7 @@ final class StructureLeft {
     private StructureLeft() {}
 
     static boolean any(Plan plan, Deferrals deferrals, long tick, Set<Cell> held, Predicate<Cell> stuck) {
+        if (plan.placeList().farStructure() > 0) return true;
         Map<Cell, PlaceCell> gated = new HashMap<>();
         for (PlaceCell c : plan.places()) {
             if (!c.structure() || held.contains(c.cell()) || plan.givenUp().contains(c.cell()) || deferrals.stanceless(c.cell(), tick) || stuck.test(c.cell())) continue;

@@ -1044,6 +1044,7 @@ final class Worker implements Route {
         Set<Cell> guarded = crew.guarded();
         List<BuildTask> out = new ArrayList<>();
         boolean siting = crew.phase() == Phase.SITE;
+        BreakCheck mine = new BreakCheck(crew.reach(), () -> List.of(body.inventory()));
         for (BuildTask t : work.pool().tasks()) {
             if (guarded.contains(t.cell()) || crew.deferrals.deferred(t.cell(), tick)) continue;
             if (claims.heldByOther(ClaimKey.cell(t.cell()), id, tick)) continue;
@@ -1052,7 +1053,7 @@ final class Worker implements Route {
             // a scaffold a busy peer is on or climbing is not pulled down from under it
             if (t.kind() == BuildTask.Kind.BREAK && crew.scaffoldBusy(t.cell(), id)) continue;
             // a block the hand does not break is for a body that carries the tool (or gets it); the rest never try it
-            if (t.kind() == BuildTask.Kind.BREAK && !crew.canBreak(body.inventory(), t.cell())) continue;
+            if (t.kind() == BuildTask.Kind.BREAK && !mine.can(t.cell())) continue;
             out.add(t);
         }
         if (siting && crew.siteBorrowing()) {
