@@ -333,7 +333,8 @@ lock has power, and the lock of one that is on last. At the end they take out wh
 | `item sorter` | A hopper with one kind of item and place holders, read by a comparator, over another hopper | Five of an item go in; they have to come into its own chest, and the filter must not run empty. Of a hall, three lanes are tried |
 | `smelter` | Hoppers that fill a furnace from above and empty it from below | Three raw iron, and a coal if there is no fuel. They have to come out as ingots, or at least burn and be passed on where the drawing does not show where to |
 | `item maker` | Pistons that push carpets along beside slime. Hoppers full of them beside furnaces: they are fuel | The hopper that tells it to stop is emptied. It has to run until that is full, and then stop |
-| `farm` | A piston that cuts something that grows; a dispenser with bone meal, or one before a hive | It has to store something, or leave it lying. What grows by itself is only waited for with `slow` |
+| `farm` with somebody in it | Drawn animals or villagers, or what is there for them: a dispenser with shears before grass, one that faces a hive, hens over a hopper, a field over hoppers with a villager or a composter, villagers or three beds near what kills golems | Only with `slow`. One looks who lives there, a creative bot lets in who is missing, and then somebody looks into the chest once a minute: for wool and eggs 10 to 11 minutes, for honey and a harvest a day, for iron a night and a day. Its levers are tried both ways |
+| `farm` | A piston that cuts something that grows; a dispenser with bone meal | It has to store something, or leave it lying. What grows by itself is only waited for with `slow` |
 | `door` | A switch, and an iron door or trapdoor, or pistons that move ordinary blocks | Each switch is used twice. A way has to open and shut, all of it, and go back |
 | `lights` | Switches and lamps, and nothing else | Every lamp has to go on and off |
 | `dispenser` | A switch and a full dispenser or dropper. A cannon is one, too: all its dispensers hold TNT | There has to be less in it afterwards |
@@ -342,20 +343,21 @@ lock has power, and the lock of one that is on last. At the end they take out wh
 | `box unloader` | A dispenser puts a shulker box down where a piston breaks it, over a hopper | A box with five stones goes in. The stones have to come into its chest, and the empty box into the chest for boxes |
 | `box loader` | The same with hoppers that fill the box | 27 wooden shovels go in, one for each slot of a box. A full box has to come out: one that is broken too early is told with how many slots it had filled |
 | `brewer` | Hoppers that fill a brewing stand from above and empty it from below | Three bottles of water, a nether wart if no other ingredient is in it, and a blaze powder. Three potions have to come out, and no water. Its levers are thrown first and put back before anybody looks, and its buttons are pressed once all is in |
-| `mob farm` | A campfire over a hopper, lava in the way, or a shaft of 21 blocks, and a chest behind | A creative bot lets six mobs in from their eggs where the water begins, of the kind whose drops are in the chest, else zombies. Some of what they drop has to come into the chest. Without eggs, or where nobody gets in, it waits five minutes for those that come by themselves |
+| `mob farm` | A campfire over a hopper, lava in the way, or a shaft of 21 blocks, and a chest behind | A creative bot lets six mobs in from their eggs where the water begins, of the kind whose drops are in the chest, else zombies. Some of what they drop has to come into the chest. Without eggs, or where nobody gets in, it waits five minutes for those that come by themselves. With villagers near it the mobs are iron golems |
+| `mob farm` with a spawner | The same with a spawner within ten blocks, or a spawner alone | Somebody stays within 12 blocks of it, since it makes nothing for those who are far away. Six of its mobs have to come within two minutes, one of a spawner alone, and some of what they drop has to come into the chest. If none comes, one is let in from an egg: if that one stays, it is too light there; if it vanishes, the world is peaceful |
 | `unknown` | None of that. The words of a sign beside it are told, nothing is guessed | Not at all |
 
 - **A doorway** is found by what opens, not in the drawing: where one gets from the cell before the wall to the cell behind it at one moment and not at the other (`Doorway`). A hole
   in the shut door, a row that does not come, and a door that does not go back all count as broken. What moves without opening a way leaves it `unsure`. When no lever does anything
   alone and there are up to five, all their settings are tried: that is how a combination lock gives its code away.
-- **Three answers.** `works` is true, false, or null where nobody can tell, and `saw` says what was seen. Null is for what nobody gets to, what lacks something the drawing does not have (bees, the first
+- **Three answers.** `works` is true, false, or null where nobody can tell, and `saw` says what was seen. Null is for what nobody gets to, what lacks something the drawing does not have (shears, a flower for the bees, the first
   sea pickle, moss under the bone meal), and what turned out to be something else.
 - **Afterwards** levers stand as they did, and what was put in is taken out of the chests again. What a filter or a hopper keeps stays there.
 - `check_circuits` always has `purposes` with one entry for each thing a machine does, and so has a build of a template with `try: true`. With `prove: true` the bodies try them, one to a
   machine, and with `slow: true` they wait for plants: `scripts/check-circuits.py --prove [--slow] --bots 4`. Like `use` it is only done when asked. A companion that has built something says in `machines` what is in it.
 - `PurposeTests` try all our devices without telling their names, twelve machines with a part missing, and pieces of the giant base and the tower (`scripts/cut-build.py` cuts them out). To teach a new kind: a rule in
   `Purposes`, a `Proof`, and a test with one that works and one that does not.
-- **Our own machines for this** (`scripts/draw-machines.py` draws them): `box_emptier`, `box_filler`, `brewer`, `cart_line` and `mob_grinder`, each tried whole and with a part missing.
+- **Our own machines for this** (`scripts/draw-machines.py` draws them): `box_emptier`, `box_filler`, `brewer`, `cart_line`, `mob_grinder`, `wool_farm`, `honey_farm`, `egg_farm`, `crop_field`, `iron_farm` and `spawner_farm`, each tried whole and with a part missing.
 - **In survival** a bot tries a machine with what it carries, and says what it lacks: `scripts/check-circuits.py --prove --carry minecraft:cobblestone=16`. It has no eggs, so of a mob farm it waits for mobs that come.
 - **The giant base's packing room** (`base_carts`) has two box loaders that work, and two tracks that feed 44 furnaces each. In the original drawing no cart leaves on either. Pasted into a GameTest with two rails put right, both run.
 - **Two rails corrected in the base's drawing** (December 29), in `dome-base.build.json` and `dome-base-only.build.json`. The litematic is as it came, and a new conversion of it lacks the correction (`CORRECTED` in `tests/test_schematic.py` holds it):
@@ -366,7 +368,10 @@ lock has power, and the lock of one that is on last. At the end they take out wh
   | 97 4 121 | `detector_rail`, flat, `north_south` | `ascending_north` |
 
 - **Bots lay these tracks as they are drawn** ([below](#rails)). One rail of the base cannot be: 98 4 94 is drawn as a slope up to the other track, right beside the powered rail that was corrected. It lies flat, and the carts do not need it.
-- **Not known yet:** farms that need animals or villagers in them (bees, wool, iron), what a mob spawner is for, and how many mobs come to a farm by themselves.
+- **A spawner's mob** comes with the drawing (`spawns` in a build's `data`), and the creative builder gives it to the spawner with an egg when all else is done, so that nothing comes while it builds.
+- **What an iron farm needs**, as the test yard showed: beds with two and a half blocks of air over them, or nobody sleeps, and only villagers that slept call golems; a full floor under them, since they do not walk about on glass;
+  water of four blocks at most, or it is too shallow to push a golem; and a place for golems that is not right beside a wall, where they get stuck.
+- **Not known yet:** farms that breed or cook animals, and how many mobs come to a farm by themselves. A cooker that throws eggs under lava did not work in the test yard: each egg knocks the chicks there up into the lava.
 
 ## Asking for one
 
