@@ -34,11 +34,13 @@ final class StandPlan {
         List<WorkReach.Spot> spots = new ArrayList<>();
         Set<Work> named = new HashSet<>();
         boolean dropped = false, planEnded = plan.size() < limit;
+        Set<Cell> only = planEnded ? Set.of() : null;
         for (SpotWork sw : plan) {
             // Only reachable with edits: no stand to walk to. Walkable stands come first in a plan, so what follows
             // builds on work nobody can walk to do: nothing more is reachable now, however long one waits.
             if (sw.spot().walk() < 0) {
                 planEnded = true;
+                only = found.apart(); // somebody who is up there already could
                 break;
             }
             // The batch plans later stands on the world with earlier work done. One a body can only walk to then is
@@ -59,6 +61,7 @@ final class StandPlan {
         // Complete: nothing reachable was left out. Out when the plan ran into its limit with work left, when a
         // stand's work had to wait on another's, or when a stand for what is left may be walkable further than was looked.
         planEnded |= named.containsAll(layer);
-        return new WorkReach.Spots(spots, planEnded && !dropped && !found.unseen());
+        boolean complete = planEnded && !dropped && !found.unseen();
+        return new WorkReach.Spots(spots, complete, complete ? only : null);
     }
 }

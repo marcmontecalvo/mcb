@@ -486,10 +486,12 @@ final class Scout {
         }
         if (found.complete() && !look.marooned) {
             List<BuildTask> missing = tasks.stream().filter(t -> !t.reachOnly() && !reached.contains(t.cell())).toList();
+            Set<Cell> only = failed.isEmpty() ? found.only() : null;
             if (!missing.isEmpty() && !crew.taken(self, tick).isEmpty()) {
                 // A stand occupied by a worker is a scheduling conflict, not a reason to defer the cell for everyone.
                 WorkReach.Spots clear = crew.reach().spots(feet, missing, failed);
                 if (!clear.complete()) return best;
+                only = failed.isEmpty() ? clear.only() : null;
                 for (WorkReach.Spot stand : clear.spots()) {
                     for (BuildTask t : stand.covers()) {
                         if (LocalOrder.standFits(crew, t, stand.stand()) && crew.deferrals.stanceAt(t.cell(), stand.stand(), false, tick)) reached.add(t.cell());
@@ -504,7 +506,7 @@ final class Scout {
                     crew.want(self, free);
                 });
             }
-            unreached(work, look, tasks, reached);
+            unreached(work, look, tasks, reached, only);
         }
         return best;
     }
@@ -693,6 +695,11 @@ final class Scout {
      * ({@link ScaffoldMoves#plan}).
      */
     static void unreached(Crew.Work work, Search look, List<BuildTask> tasks, Set<Cell> reached) {
+        unreached(work, look, tasks, reached, null);
+    }
+
+    /** {@code only}: where a teammate has to be to get to them ({@link WorkReach.Spots#only}). */
+    private static void unreached(Crew.Work work, Search look, List<BuildTask> tasks, Set<Cell> reached, Set<Cell> only) {
         Crew crew = look.crew;
         List<BuildTask> missing = new ArrayList<>();
         List<BuildTask> check = new ArrayList<>();
@@ -705,7 +712,7 @@ final class Scout {
                 check.add(t);
             }
         }
-        if (crew.members().size() > 1 && !check.isEmpty()) markPeerReached(work, look, check);
+        if (crew.members().size() > 1 && !check.isEmpty()) markPeerReached(work, look, check, only);
         for (BuildTask t : missing) {
             if (look.peerReached.contains(t.cell())) continue;
             // a temporary block may stand where a block of the house comes later: that nobody reaches that one yet is no
@@ -722,7 +729,7 @@ final class Scout {
      * Marks any unreached task that an on-site teammate can stand and do cleanly, so a worker on another level
      * never poisons the shared board with a global {@code no_stance} deferral or evicts that peer's standing tower.
      */
-    private static void markPeerReached(Crew.Work work, Search look, List<BuildTask> tasks) {
+    private static void markPeerReached(Crew.Work work, Search look, List<BuildTask> tasks, Set<Cell> only) {
         Crew crew = look.crew;
         for (Body other : crew.members().values()) {
             if (other.id().equals(look.self) || !crew.supplies.onSite(other.id())) continue;
@@ -739,8 +746,8 @@ final class Scout {
                 }
                 ask.add(t);
             }
+            if (ask.isEmpty() || only != null && !only.contains(otherFeet) && crew.reach().world().standable(otherFeet)) continue;
             boolean otherMarooned = look.egress.shut(otherFeet);
-            if (ask.isEmpty()) continue;
             WorkReach.Spots peerSpots = crew.reach().spots(otherFeet, ask, crew.taken(other.id(), look.tick));
             for (WorkReach.Spot s : peerSpots.spots()) {
                 if (s.stand().equals(otherFeet)) continue;

@@ -18,8 +18,13 @@ import java.util.function.Function;
  * @param stand   the stand whose walk met the flood first; null when none did
  * @param cost    what the whole walk to it costs; -1 when none met
  * @param limited the limit stopped the search before every walk was followed to its beginning: nothing is known
+ * @param apart   when no walk met the flood: every cell from which one leads to a stand; null otherwise
  */
-record WalkBack(Cell stand, int cost, boolean limited) {
+record WalkBack(Cell stand, int cost, boolean limited, Set<Cell> apart) {
+    WalkBack(Cell stand, int cost, boolean limited) {
+        this(stand, cost, limited, null);
+    }
+
     /**
      * Cells looked at before nothing is known. It goes toward where the flood began, so a walk is met after a few hundred;
      * the rest is for the floors and roofs of a large building that no walk leads to, which are only known by all of them.
@@ -88,7 +93,7 @@ record WalkBack(Cell stand, int cost, boolean limited) {
                     }
                 }
             }
-            return new WalkBack(null, -1, false);
+            return new WalkBack(null, -1, false, cost.keySet());
         }
 
         Set<Cell> all(Collection<Cell> stands) {

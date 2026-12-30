@@ -45,14 +45,16 @@ public final class Batch {
      */
     public List<SpotWork> plan(Cell from, Collection<Work> pending, Set<Cell> occupied, Set<Cell> claimed,
                                int maxDrop, int limit) {
-        return plan(from, pending, List.of(), occupied, claimed, maxDrop, limit).spots();
+        return plan(from, pending, List.of(), occupied, claimed, maxDrop, limit, false).spots();
     }
 
     /**
      * @param spots  best first
      * @param unseen some stand for the work left may be walkable, but the search for the walk ended before it was known
+     * @param apart  when the last spot is one no walk leads to: the cells from which one leads to it or to any other stand
+     *               for the work left, whoever walks; null when that is not known
      */
-    public record Plan(List<SpotWork> spots, boolean unseen) {
+    public record Plan(List<SpotWork> spots, boolean unseen, Set<Cell> apart) {
         public Plan {
             spots = List.copyOf(spots);
         }
@@ -60,14 +62,21 @@ public final class Batch {
 
     /**
      * The same for work some of which only comes along: every spot does some of {@code pending}, and the
-     * {@code riders} it reaches too count half. No spot is planned for riders alone.
+     * {@code riders} it reaches too count half. No spot is planned for riders alone. The plan ends with the first spot
+     * no walk leads to: what follows would build on work nobody can walk to do.
      */
     public Plan plan(Cell from, Collection<Work> pending, Collection<Work> riders, Set<Cell> occupied,
                                Set<Cell> claimed, int maxDrop, int limit) {
+        return plan(from, pending, riders, occupied, claimed, maxDrop, limit, true);
+    }
+
+    private Plan plan(Cell from, Collection<Work> pending, Collection<Work> riders, Set<Cell> occupied,
+                      Set<Cell> claimed, int maxDrop, int limit, boolean toFirstLost) {
         var along = new ArrayList<>(riders);
         var remaining = new ArrayList<>(pending);
         var out = new ArrayList<SpotWork>();
         boolean unseen = false;
+        Set<Cell> apart = null;
         // Later spots are planned on the world with the earlier spots' work done: a bridge cell is held
         // only by the one before it, and a placed block can take a stand or a walk away.
         ReachWorld done = world;
@@ -97,14 +106,16 @@ public final class Batch {
             if (best.walk() < 0 && flood.limited()) {
                 WalkBack back = WalkBack.meet(done, flood, options.stream().map(Option::stand).toList(), maxDrop, WalkBack.LIMIT);
                 unseen |= back.limited();
+                apart = back.apart();
                 for (Option o : options) if (o.stand().equals(back.stand())) best = o.walked(back.cost());
             }
             out.add(new SpotWork(spot(done, best), best.works()));
+            if (toFirstLost && best.walk() < 0) break;
             remaining.removeAll(best.works());
             along.removeAll(best.works());
             for (Work w : best.works()) done = apply(done, w);
         }
-        return new Plan(out, unseen);
+        return new Plan(out, unseen, apart);
     }
 
     /**

@@ -29,11 +29,17 @@ public interface WorkReach {
     /**
      * Spots that reach at least one of the tasks. {@code complete} is false when the search stopped at
      * its limit before every walkable cell was seen: a task no spot reaches may then still be reachable
-     * from further away, so it must not be set aside as unreachable.
+     * from further away, so it must not be set aside as unreachable. {@code only}: of a crew
+     * only a body in one of these cells can walk to a stand for the tasks no spot reaches (empty: nobody can);
+     * null when that is not known.
      */
-    record Spots(List<Spot> spots, boolean complete) {
+    record Spots(List<Spot> spots, boolean complete, Set<Cell> only) {
         public Spots {
             spots = List.copyOf(spots);
+        }
+
+        public Spots(List<Spot> spots, boolean complete) {
+            this(spots, complete, null);
         }
     }
 
