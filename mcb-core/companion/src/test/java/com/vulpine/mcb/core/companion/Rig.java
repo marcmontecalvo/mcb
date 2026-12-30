@@ -50,9 +50,14 @@ final class Rig implements WorldFeed, Players {
 
     /** Both worlds, read as they are now. */
     final Gates gates = new Gates(portals, id -> new Gates.Side(id.equals(NETHER) ? nether : world, WorldScan.over(id.equals(NETHER) ? nether : world)))
-        .with(new Gates.Yard(id -> id.equals(NETHER) ? new Under() : this, (request, context) -> new FakeBuild(request, context, this.buildFails), this::standing));
+        .with(new Gates.Yard(id -> id.equals(NETHER) ? new Under() : this, (request, context) -> {
+            this.building.run();
+            return new FakeBuild(request, context, this.buildFails);
+        }, this::standing));
     /** How the next build ends when it does not stand; null when it does. */
     String buildFails;
+    /** Hears of each build job that is made. */
+    Runnable building = () -> { };
 
     private List<Cell> standing(String dimension, Cell centre, int reach) {
         return (dimension.equals(NETHER) ? nether : world).cells().stream().filter(c -> Math.abs(c.x() - centre.x()) <= reach && Math.abs(c.z() - centre.z()) <= reach)

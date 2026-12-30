@@ -66,6 +66,22 @@ class SetInTest {
         assertEquals(31, body.inventory().count(COBBLE), "the pillars came back");
     }
 
+    /** In solid rock, at the end of the tunnel a body has dug to it: all of it is dug out from there. */
+    @Test
+    void aFrameIsDugIntoTheRock() {
+        SimWorld w = new SimWorld();
+        w.fill(Box.of(new Cell(-16, 45, -16), new Cell(16, 90, 16)), ROCK);
+        w.fill(Box.of(new Cell(0, 65, 1), new Cell(0, 66, 12)), "minecraft:air");
+        Map<Cell, String> template = frame();
+        for (int y = 65; y <= 66; y++) for (int x = 0; x < 2; x++) for (int z : new int[] {-1, 1}) template.put(new Cell(x, y, z), "minecraft:air");
+        for (int y = 65; y <= 67; y++) for (int x = 0; x < 2; x++) template.put(new Cell(x, y, 0), "minecraft:air");
+        SimBuild b = new SimBuild(w, BuildRig.template(template), new BuildOptions(0, null, Set.of(), Set.of()).settingIn(), List.of());
+        b.add("b0", new Cell(0, 65, 1), Map.of(OBSIDIAN, 20, COBBLE, 32, "minecraft:diamond_pickaxe", 1));
+        b.start().run(6000);
+        assertEquals(JobStatus.DONE, b.job.status(), String.valueOf(b.job.snapshot()));
+        template.forEach((c, s) -> assertEquals(s, w.state(c), c.text()));
+    }
+
     /** Out over nothing, on the eight blocks a body has laid at the end of its bridge: the frame's foot goes in between them. */
     @Test
     void aFrameIsBuiltOnAFloorOverNothing() {

@@ -454,14 +454,18 @@ def up_tower(lab: Lab, n: int) -> dict:
 
 
 def over_nothing(lab: Lab, n: int) -> dict:
-    """The same where the nether is one great cave, and no portal finds ground there."""
+    """The same where the nether is one great cave over lava: no portal finds ground."""
     x, y, z = ground(lab, 5, n)
     nx, nz = x // 8, z // 8
-    for low in range(60, 116, 8):
+    for low in range(31, 127, 8):
         for west in range(nx - 34, nx + 47, 27):
             for north in (nz - 48, nz):
                 high = (west + 26, low + 7, north + 47)
                 lab.fill(NETHER, (west, low, north), high, "air")
+                if low == 31:
+                    lab.fill(
+                        NETHER, (west, low, north), (high[0], low, high[2]), "lava"
+                    )
     return climbed(lab, x, y, z)
 
 

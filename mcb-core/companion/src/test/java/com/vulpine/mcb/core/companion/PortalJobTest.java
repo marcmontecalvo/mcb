@@ -132,6 +132,19 @@ class PortalJobTest {
         assertEquals(1, portals(rig.world).size(), "no second one");
     }
 
+    /** In the rock it is begun from the side one steps in from: from further off there is nothing to be seen of it. */
+    @Test
+    void itIsBuiltFromRightInFrontOfIt() {
+        for (int x = 27; x <= 40; x++) for (int z = -9; z <= 15; z++) for (int y = 64; y <= 80; y++) rig.world.set(new Cell(x, y, z), "minecraft:stone");
+        rig.start("portal", Map.of("at", pos(33, 64, 3)));
+        var before = new ArrayList<Cell>();
+        rig.building = () -> before.add(bot.pose().cell());
+        play();
+        assertEquals("DONE", rig.status(), () -> rig.state().toString());
+        var portal = portals(rig.world).iterator().next();
+        assertEquals(1.0, portal.stream().mapToDouble(c -> Math.sqrt(c.distanceSquared(before.getFirst()))).min().orElseThrow());
+    }
+
     /** The game puts the other end beside the wish; its own is built, and the game's, which is nearer, taken away. */
     @Test
     void theOtherEndIsWhereItWasAsked() {

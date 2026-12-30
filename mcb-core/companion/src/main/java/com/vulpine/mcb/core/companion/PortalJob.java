@@ -81,7 +81,7 @@ public final class PortalJob implements Job {
 
     private enum End { NEAR, FAR, SECOND }
 
-    private enum Stage { PLAN, GO, LAY, BUILD, BACK, TAKE_DOWN, CROSS }
+    private enum Stage { PLAN, GO, STAND, BUILD, BACK, TAKE_DOWN, CROSS }
 
     private final String id;
     private final JobContext context;
@@ -99,8 +99,8 @@ public final class PortalJob implements Job {
     private Stage stage = Stage.PLAN;
     private End building;
     private PortalSpot spot;
-    /** The cells to stand in, one after the other, for the walk to lay the floor under each. */
-    private final Deque<Cell> laying = new ArrayDeque<>();
+    /** Where to stand before it is built, one after the other, in any cell of each. */
+    private final Deque<Set<Cell>> stands = new ArrayDeque<>();
     private Job build;
     private Abroad site;
     private final Map<End, Portal> portals = new LinkedHashMap<>();
@@ -226,7 +226,7 @@ public final class PortalJob implements Job {
         switch (stage) {
             case GO -> go(tick);
             case BUILD, TAKE_DOWN -> built(tick);
-            case LAY -> lay(tick);
+            case STAND -> stand(tick);
             case BACK -> back(tick);
             case CROSS -> cross(tick);
             case PLAN -> { }
@@ -385,12 +385,9 @@ public final class PortalJob implements Job {
         walker.stop();
     }
 
-    /** To the place, and once the spot is chosen beside that. */
     private void go(long tick) {
         Wish place = place(building);
-        if (!there(tick, place.dimension(), spot == null ? place.cell() : spot.sill(), NEAR)) return;
-        if (spot == null) choose();
-        else raise(spot.drawing(corner(body, 1)), spot.origin(), Stage.BUILD);
+        if (there(tick, place.dimension(), place.cell(), NEAR)) choose();
     }
 
     /** The body is that near the cell; until then it is on its way, or this job has failed over it. */
@@ -424,6 +421,7 @@ public final class PortalJob implements Job {
             fail("short_of_materials", "a portal takes " + PortalSpot.OBSIDIAN_NEEDED + " obsidian, a block for a corner and a flint and steel");
             return;
         }
+        stands.clear();
         spot = best(side.world(), place, reach, height, links, false);
         if (spot == null && second) {
             // between a first portal and where the other end is there may be no more than a few blocks that will do, and a cave there
@@ -445,7 +443,12 @@ public final class PortalJob implements Job {
                 down = true;
             }
         }
-        if (spot == null) fail("no_spot", "there is no place for a portal within " + reach + " blocks of " + where(place.cell()) + (building == End.NEAR ? "" : " that leads where it should"));
+        if (spot != null) {
+            // from there it is dug out of the rock too, where from a few steps off nothing is to be seen of it
+            stands.add(new TreeSet<>(spot.beside().stream().filter(c -> c.y() == spot.sill().y()).toList()));
+            walker.stop();
+            stage = Stage.STAND;
+        } else fail("no_spot", "there is no place for a portal within " + reach + " blocks of " + where(place.cell()) + (building == End.NEAR ? "" : " that leads where it should"));
     }
 
     /** Its floor comes first, which the body's walk lays as it lays a bridge to it. */
@@ -458,26 +461,26 @@ public final class PortalJob implements Job {
                 + takes + " cobblestone or the like, and I carry " + has);
             return;
         }
-        laying.clear();
-        spot.floor().stream().map(c -> c.offset(0, 1, 0)).sorted(Comparator.comparingLong(feet::distanceSquared)).forEach(laying::add);
+        spot.floor().stream().map(c -> c.offset(0, 1, 0)).sorted(Comparator.comparingLong(feet::distanceSquared)).forEach(c -> stands.add(Set.of(c)));
         walker.stop();
-        stage = Stage.LAY;
+        stage = Stage.STAND;
     }
 
-    private void lay(long tick) {
-        if (journey.tick(tick, first.dimension(), spot.sill(), null)) {
+    /** To each of the {@link #stands}, and then the frame goes up. */
+    private void stand(long tick) {
+        if (journey.tick(tick, place(building).dimension(), spot.sill(), null)) {
             if (!journey.reason().isEmpty()) fail(journey.reason(), journey.detail());
             return;
         }
         Action ended = walker.ended();
         if (ended != null && ended.status() == Action.Status.FAILED) {
-            fail(ended.reason(), "laying a floor for the portal: " + ended.detail());
+            fail(ended.reason(), "to where the portal goes: " + ended.detail());
             return;
         }
         if (walker.walking()) return;
-        if (ended != null) laying.poll();
-        if (laying.isEmpty()) raise(spot.drawing(corner(body, 1)), spot.origin(), Stage.BUILD);
-        else walker.start(new Goal.StandOn(new TreeSet<>(Set.of(laying.peek()))), rules);
+        if (ended != null) stands.poll();
+        if (stands.isEmpty()) raise(spot.drawing(corner(body, 1)), spot.origin(), Stage.BUILD);
+        else walker.start(new Goal.StandOn(new TreeSet<>(stands.peek())), rules);
     }
 
     private Portal standing(Gates.Side side, Wish place, int reach, Predicate<Set<Cell>> links) {
@@ -659,7 +662,7 @@ public final class PortalJob implements Job {
         if (status.terminal()) return status == JobStatus.DONE ? "done" : "ended";
         return switch (stage) {
             case PLAN, GO -> "walking";
-            case LAY, BUILD -> "building";
+            case STAND, BUILD -> "building";
             case BACK, TAKE_DOWN -> "breaking";
             case CROSS -> "crossing";
         };
