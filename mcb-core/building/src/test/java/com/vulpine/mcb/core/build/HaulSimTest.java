@@ -61,6 +61,23 @@ class HaulSimTest {
         assertEquals(java.util.Set.of(rare, food), java.util.Set.copyOf(b.job.crew().haul.choose(b.sim.body("a"), b.sim.tick())));
     }
 
+    /** What was missed on the floors below, many blocks here and there, is not where the work is (live tower, December 30: no box went up any more). */
+    @Test
+    void whatIsLeftBelowDoesNotKeepTheBoxesDown() {
+        build();
+        Map<Cell, String> all = new LinkedHashMap<>(cells);
+        for (int x = 2; x < LONG - 2; x++) for (int z : new int[] {0, 2, 6, 8}) for (int y = 1; y <= 4; y++) all.put(new Cell(x, GROUND + y, z), "minecraft:gold_block");
+        Cell box = new Cell(LONG + 24, GROUND + 1, 4);
+        SimBuild b = new SimBuild(w, BuildRig.template(all), BuildOptions.defaults(), List.of(box));
+        b.rig.ledger.observe(box, Map.of(BRICKS, 27 * 64), 0, "a");
+        b.add("a", new Cell(LONG + 26, GROUND + 1, 4), Map.of("minecraft:iron_pickaxe", 1));
+        b.start();
+        Crew crew = b.job.crew();
+        crew.supplies.placed("a", new Cell(5, FLOOR + 1, 0));
+        b.run(j -> "structure".equals(j.snapshot().get("phase")), 200);
+        assertEquals(List.of(box), crew.haul.choose(b.sim.body("a"), b.sim.tick()), String.valueOf(b.job.snapshot()));
+    }
+
     private TreeSet<Integer> heights() {
         TreeSet<Integer> out = new TreeSet<>();
         for (int x = -30; x <= LONG + 45; x++) for (int z = -20; z <= DEEP + 20; z++) for (int y = GROUND; y <= FLOOR + 6; y++) {

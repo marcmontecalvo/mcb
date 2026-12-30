@@ -67,11 +67,16 @@ final class Haul {
         return Site.of(crew.board.template(), crew.options.margin()).groundY() + 1;
     }
 
-    /** The middle one of the heights there is something to do at. */
+    /**
+     * The middle one of the heights the bodies build at; before they do, of those there is something to do at. What was missed below, a
+     * few blocks on each of ten floors, is no place the work is at, and no box went up any more for it (live tower, December 30).
+     */
     private int height(long tick) {
         if (height != null && tick - looked < EVERY) return height;
         if (height == null) height = ground();
         looked = tick;
+        Integer built = crew.supplies.height();
+        if (built != null) return height = built;
         int[] ys = crew.work(tick).pool().tasks().stream().filter(t -> t.kind() == BuildTask.Kind.PLACE).mapToInt(t -> t.cell().y()).sorted().toArray();
         if (ys.length > 0) height = ys[ys.length / 2];
         return height;

@@ -98,6 +98,8 @@ final class Supplies {
     }
     /** The height each body last placed something at: the floor it is at, wherever it is on its way to. */
     private final Map<String, Integer> floors = new HashMap<>();
+    /** Of {@link #floors}, those something was placed at. */
+    private final Map<String, Integer> building = new HashMap<>();
     /** What the chests held when the interval was last set (with every chest read), or null. */
     private Map<String, Integer> lookStored;
 
@@ -110,6 +112,13 @@ final class Supplies {
     /** {@code id} placed something at {@code c}. */
     void placed(String id, Cell c) {
         floors.put(id, c.y());
+        building.put(id, c.y());
+    }
+
+    /** The middle one of the heights the bodies at work last placed something at; null: none has yet. */
+    Integer height() {
+        int[] ys = building.entrySet().stream().filter(e -> crew.members().containsKey(e.getKey())).mapToInt(Map.Entry::getValue).sorted().toArray();
+        return ys.length == 0 ? null : ys[ys.length / 2];
     }
 
     /** The cell is on the floor the body works at. */
@@ -238,6 +247,7 @@ final class Supplies {
             want.merge(helper, 1, Math::max);
         }
         want = new LinkedHashMap<>(crew.ledger().share(id, want, tick));
+        if (!ahead && crew.haul.up(tick)) want = atHand(body, want);
         // Scaffolding rides a visit the job calls for, never one of its own (Python's _scaffold_topup rode the restock):
         // on its own it took all three bodies off a site's open fills together, their dirt still in hand.
         if (!want.isEmpty() || !scaffoldIsTheStock(body)) want.putAll(footholds(body, want, tick));
@@ -267,6 +277,28 @@ final class Supplies {
         Map<String, Integer> anew = a.refill(body.id(), items -> fits(kept, frag, items));
         if (gain(body, anew) >= Math.max(WORTH, 2 * brings)) return anew;
         return brings >= WORTH ? want : Map.of();
+    }
+
+    /** Blocks the boxes round its floor have to give, or the body goes on to those far below. */
+    private static final int AT_HAND = 16;
+
+    /**
+     * Of what a body high up is to fetch, what the boxes round the floor it is at hold, while that is worth a visit. The tour went on
+     * to every box that had a few of something: 30 blocks down for eleven of a kind, with a bagful for the floor in hand, and
+     * 40% of the crew's walking was that (live tower, December 30).
+     */
+    private Map<String, Integer> atHand(Body body, Map<String, Integer> want) {
+        int floor = floors.getOrDefault(body.id(), body.pose().cell().y());
+        Map<String, Integer> near = new HashMap<>();
+        for (CrewStock.Container c : crew.ledger().containers()) {
+            if (Math.abs(c.cell().y() - floor) < Haul.UP) c.contents().forEach((item, n) -> near.merge(item, n, Integer::sum));
+        }
+        Map<String, Integer> out = new LinkedHashMap<>();
+        want.forEach((item, n) -> {
+            int there = Math.min(n, body.inventory().count(item) + near.getOrDefault(item, 0));
+            if (there > 0) out.put(item, there);
+        });
+        return gain(body, out) >= AT_HAND ? out : want;
     }
 
     /** How many things the load brings that the body has not got. */
