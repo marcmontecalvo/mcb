@@ -245,6 +245,14 @@ public final class CarpetBodyAdapter {
         return heldNow == null ? com.vulpine.mcb.core.body.MoveScript.Held.NONE : heldNow;
     }
 
+    /** What the item in use does to the walk, read off the item as the client does (LocalPlayer.itemUseSpeedMultiplier). */
+    private static InputStage.Use use(ServerPlayer player) {
+        if (!player.isUsingItem()) return InputStage.Use.NONE;
+        var effects = player.getUseItem().getOrDefault(net.minecraft.core.component.DataComponents.USE_EFFECTS,
+                net.minecraft.world.item.component.UseEffects.DEFAULT);
+        return new InputStage.Use(effects.speedMultiplier(), effects.canSprint());
+    }
+
     public void controls(BodyRuntime.Controls control) {
         heldNow = new com.vulpine.mcb.core.body.MoveScript.Held(control.forward(), control.strafe(), control.yaw_delta(),
                 control.jump(), control.sprint(), control.sneak(), control.use_hold(), control.pitch_delta(), null);
@@ -256,7 +264,7 @@ public final class CarpetBodyAdapter {
         var self = player();
         if (self != null) {
             var keys = InputStage.apply(new InputStage.State(control.forward(), control.strafe(), control.sneak(),
-                    control.sprint(), self.isVisuallyCrawling(), self.isUsingItem(), self.isPassenger(),
+                    control.sprint(), self.isVisuallyCrawling(), use(self), self.isPassenger(),
                     self.getAttributeValue(Attributes.SNEAKING_SPEED), self.getFoodData().getFoodLevel(),
                     self.hasEffect(MobEffects.BLINDNESS), self.isFallFlying(), self.isInWater(), self.isUnderWater(),
                     self.isSprinting(), self.horizontalCollision && !self.minorHorizontalCollision, self.isSwimming()));

@@ -130,4 +130,21 @@ class InputStageTest {
         assertEquals(InputStage.apply(walk(1, 1)).strafe(), diagonal.strafe() * InputStage.KEY, 1e-9);
         assertEquals(result.sprint(), fed.sprint());
     }
+
+    /** The game's UseEffects of the held item: a spear held out for its charge neither slows the keys nor stops a sprint. */
+    @Test
+    void aSpearHeldOutRunsAtFullSprint() {
+        var spear = new InputStage.Use(1, true);
+        var from = held(spear, false);
+        assertEquals(InputStage.KEY, InputStage.apply(from).forward(), 1e-6);
+        assertTrue(InputStage.apply(from).sprint(), "it starts a sprint");
+        assertTrue(InputStage.apply(held(spear, true)).sprint(), "it keeps one");
+        assertFalse(InputStage.apply(held(InputStage.Use.SLOW, true)).sprint(), "a drawn bow ends one");
+        assertEquals(InputStage.KEY * InputStage.USING, InputStage.apply(held(InputStage.Use.SLOW, false)).forward(), 1e-6);
+        assertFalse(InputStage.apply(held(new InputStage.Use(1, false), true)).sprint(), "an item may stop the sprint alone");
+    }
+
+    private static InputStage.State held(InputStage.Use use, boolean sprinting) {
+        return new InputStage.State(1, 0, false, true, false, use, false, .3, 20, false, false, false, false, sprinting, false, false);
+    }
 }

@@ -15,8 +15,19 @@ public final class InputStage {
     public static final float SWIFT_SNEAK_PER_LEVEL = .15f;
     /** Every key press is scaled by this (the client's 0.98). */
     public static final double KEY = .98f;
-    /** Using an item (eating, drawing a bow, blocking) scales the keys by this unless the body rides. */
+    /** Using most items (eating, drawing a bow, blocking) scales the keys by this unless the body rides ({@link Use}). */
     public static final double USING = .2f;
+
+    /**
+     * What the item in use does to the walk, the game's {@code UseEffects} component: the keys' scale, and whether the
+     * body may sprint. A spear held out for its charge does neither; everything without the component is {@link #SLOW}.
+     */
+    public record Use(double speed, boolean sprints) {
+        /** No item in use. */
+        public static final Use NONE = new Use(1, true);
+        /** The game's default. */
+        public static final Use SLOW = new Use(USING, false);
+    }
     /** Sprinting needs more food than this (hunger 6, three drumsticks). */
     public static final int SPRINT_FOOD = 6;
     /** A forward key must reach this to start or keep a sprint (the 0.98 press passes, a sneaking one does not). */
@@ -26,8 +37,15 @@ public final class InputStage {
 
     /** What the body holds and what it stands in. forward and strafe are keys, -1 to 1; sneakSpeed is the sneaking-speed attribute. */
     public record State(double forward, double strafe, boolean sneak, boolean sprintHeld, boolean crawling,
-                        boolean using, boolean riding, double sneakSpeed, int food, boolean blind, boolean gliding,
+                        Use use, boolean riding, double sneakSpeed, int food, boolean blind, boolean gliding,
                         boolean inWater, boolean underWater, boolean sprinting, boolean wallHit, boolean swimming) {
+        /** A state with an ordinary item in use, or none. */
+        public State(double forward, double strafe, boolean sneak, boolean sprintHeld, boolean crawling, boolean using,
+                     boolean riding, double sneakSpeed, int food, boolean blind, boolean gliding, boolean inWater,
+                     boolean underWater, boolean sprinting, boolean wallHit, boolean swimming) {
+            this(forward, strafe, sneak, sprintHeld, crawling, using ? Use.SLOW : Use.NONE, riding, sneakSpeed, food, blind,
+                    gliding, inWater, underWater, sprinting, wallHit, swimming);
+        }
         /** A state of a body that is not swimming. */
         public State(double forward, double strafe, boolean sneak, boolean sprintHeld, boolean crawling, boolean using,
                      boolean riding, double sneakSpeed, int food, boolean blind, boolean gliding, boolean inWater,
@@ -77,7 +95,7 @@ public final class InputStage {
         boolean slow = slow(s.sneak(), s.crawling());
         // the client's Vec2: every step is rounded to a float
         float scale = (float) KEY;
-        if (s.using() && !s.riding()) scale *= (float) USING;
+        if (!s.riding()) scale *= (float) s.use().speed();
         if (slow) scale *= (float) s.sneakSpeed();
         float vf = (float) f * scale, vl = (float) l * scale;
         float vlen = (float) Math.sqrt(vf * vf + vl * vl);
@@ -96,12 +114,12 @@ public final class InputStage {
 
     /**
      * Whether the body sprints this tick. It may start with the sprint key, a forward press of at least {@link #SPRINT_IMPULSE},
-     * enough food, no item in use, no blindness, no glide and no slowing; it stops when the press fades, the food runs
+     * enough food, no item in use that stops it, no blindness, no glide and no slowing; it stops when the press fades, the food runs
      * low, it hits a wall head-on, or it wades (in water without being under it).
      */
     public static boolean sprint(State s, double forwardKey) {
         // the press the client tests is the keyed one, scaled and slowed like the move vector
-        double press = Math.abs(forwardKey) > 1e-7 ? Math.max(0, forwardKey) * KEY * (slow(s.sneak(), s.crawling()) ? s.sneakSpeed() : 1) * (s.using() && !s.riding() ? USING : 1) : 0;
+        double press = Math.abs(forwardKey) > 1e-7 ? Math.max(0, forwardKey) * KEY * (slow(s.sneak(), s.crawling()) ? s.sneakSpeed() : 1) * (s.riding() ? 1 : s.use().speed()) : 0;
         boolean pressing = press >= SPRINT_IMPULSE;
         boolean fed = s.riding() || s.food() > SPRINT_FOOD;
         boolean slow = slow(s.sneak(), s.crawling());
@@ -112,10 +130,10 @@ public final class InputStage {
             if (s.swimming()) return s.inWater();
             if (s.wallHit()) return false;
             if (s.inWater() && !s.underWater()) return false;
-            return !s.using();
+            return s.use().sprints();
         }
         // LocalPlayer.canStartSprinting: gliding and a sneak or crawl only stop a start above the water
-        return s.sprintHeld() && pressing && fed && !s.using() && !s.blind() && (!s.gliding() || s.underWater())
+        return s.sprintHeld() && pressing && fed && s.use().sprints() && !s.blind() && (!s.gliding() || s.underWater())
                 && (!slow || s.underWater()) && !(s.inWater() && !s.underWater());
     }
 }
