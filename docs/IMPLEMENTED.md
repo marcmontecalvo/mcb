@@ -2339,3 +2339,20 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   task `carriedIn`) runs a whole plan in the simulator, saves it on the way and goes on from there.
 - **Live**, 26.4.1, peaceful, a world of its own: `house-large`, three bots, five boxes, 7.5 minutes, 1,227 of 1,227, every block right
   (`20261230T025909667953Z`).
+
+## What farms with animals, spawners and a whole base are for (December 30, #111)
+
+- **Farms with somebody in them** (`HerdProof`): wool, honey, eggs, a field that villagers harvest, and iron golems. A bot looks who lives there, a creative
+  one lets in who is missing, and somebody looks into the chest until something came. Switches are tried both ways.
+- **Spawners** (`MobProof`): a bot stays near and counts the mobs that come. A drawing says which mob it is (`spawns`), and the creative builder gives
+  it to the spawner with an egg when all else is done ([REDSTONE.md](REDSTONE.md#what-a-machine-is-for)).
+- **A building of any size** (`Airways`): a way leads from room to room and through doors, where the search cell by cell gave up on six machines of the base.
+- **Our own machines for it**: `wool_farm`, `honey_farm`, `egg_farm`, `crop_field`, `iron_farm`, `spawner_farm`, each tried whole and with a part missing.
+- **Faults of the creative builder found on the way**, each with a test:
+  - the crew stood still for good over water that a machine stirs, and over a look at the site that took longer than its wait;
+  - animals waited for hoppers that are filled last, and the hoppers for them;
+  - the full hopper that holds a machine still was filled after the power, so the machine ran while it was built;
+  - where the power had to go in early, all of it went in at once, before what the pistons take along (the survival builder did that, too);
+  - a block that a machine had moved was never taken out for the way to another one, which was then given up as `unreachable`;
+  - a stream that somebody dug under stayed dry behind that place (`Streams`);
+  - new grass was put under a sheep as often as it ate it.

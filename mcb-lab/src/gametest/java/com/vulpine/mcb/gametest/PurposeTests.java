@@ -93,6 +93,7 @@ public final class PurposeTests {
             if (told.getLast().purpose.slow()) yard.grow(drawn.blocks());
             for (Proof.Turn turn = now[0].turn(); turn != null; turn = now[0].turn()) {
                 if (Set.of(Proof.Act.LOOK, Proof.Act.TAKE, Proof.Act.PUT).contains(turn.act()) && !yard.holds(turn.cell()) && !yard.state(turn.cell()).contains("rail")) now[0].failed("not_a_container");
+                else if (yard.holds(turn.cell()) && yard.shut(turn.cell())) now[0].failed("cannot_open");
                 else if (turn.act() == Proof.Act.PUT && !yard.room(turn)) now[0].failed(Proof.NO_ROOM);
                 else now[0].done(yard.act(turn));
             }

@@ -274,6 +274,11 @@ final class Yard implements WorldView, DropView {
         return out;
     }
 
+    /** A chest with a solid block on it, or a cat, opens for nobody. */
+    boolean shut(Cell c) {
+        return state(c).startsWith("minecraft:chest") && ChestBlock.isChestBlockedAt(game.getLevel(), game.absolutePos(pos(c)));
+    }
+
     /** What is to be put in finds as many free slots as it takes. */
     boolean room(Proof.Turn turn) {
         if (state(turn.cell()).contains("rail")) return true;

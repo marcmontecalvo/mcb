@@ -154,7 +154,8 @@ A build file carries these ([KNOWLEDGE_PACK_FORMAT.md](KNOWLEDGE_PACK_FORMAT.md)
   one has no room it hangs a plain one, and the game picks. Another picture than drawn is named in the snapshot (`other_pictures`).
 - **Animals and golems** are hatched from their spawn eggs when nothing else is left (`Livestock`, `Pen`): a sheep is dyed and a pet tamed in the
   same step. Who is in the pen already counts. A bee or a squid is hatched on the floor under its cell. One that finds no room is named in
-  `animals_left` and fails nothing. The snow a golem leaves behind it is let be.
+  `animals_left` and fails nothing. The snow a golem leaves behind it is let be, and so is
+  the dirt where a sheep has eaten the grass.
 - A dig goes round filled containers and walls with something on them where it can. What it does take out is filled again.
 
 ## After a restart
