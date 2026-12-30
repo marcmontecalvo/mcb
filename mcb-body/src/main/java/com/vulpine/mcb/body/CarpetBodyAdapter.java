@@ -7,6 +7,7 @@ import carpet.patches.EntityPlayerMPFake;
 import carpet.script.utils.Tracer;
 import com.vulpine.mcb.body.mixin.PlayerStateAccessor;
 import com.vulpine.mcb.core.body.InputStage;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.DisconnectionDetails;
 import net.minecraft.network.chat.Component;
@@ -118,6 +119,7 @@ public final class CarpetBodyAdapter {
      * (live run 20261230T144216356966Z).
      */
     static Vec3 clear(ServerLevel level, Vec3 at) {
+        level.getChunk(BlockPos.containing(at)); // blocks of a chunk that is not loaded collide with nothing
         for (int up = 0; up <= 32; up++) {
             var spot = at.add(0, up / 16.0, 0);
             if (level.noCollision(EntityTypes.PLAYER.getDimensions().makeBoundingBox(spot).deflate(1e-4))) return spot;

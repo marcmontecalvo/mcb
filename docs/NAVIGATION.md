@@ -25,7 +25,7 @@ Baritone would be reconsidered as the motor only if MCB clearly lost a natural-t
 
 1. A job asks its `Navigator` for a goal. It may restrict the walk with `WalkRules`; it cannot steer it.
 2. `Navigator.tick` runs before the motors. Planning is sliced at 10 ms per body per tick, so a long search never freezes the server.
-3. The search stops at 10,000 nodes when edits are allowed and 4,000 when only walking. The heuristic weight is 4 with edits and 1 without.
+3. The search stops at 10,000 nodes when edits are allowed and 4,000 when only walking. The heuristic weight is 4 with edits and 1 without. A way that needs no edit is looked for first, up to 300 nodes, and is taken when no edit could shorten it (`PlanRequests.search`).
 4. The route is followed in segments, and the next segment is searched while the current one is walked.
 5. A partial route must bring the body at least 17.8 ticks closer, otherwise it is not taken.
 6. `redirect` gives a moving body a new goal without stopping it. Following a player uses this.
