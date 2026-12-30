@@ -2554,3 +2554,15 @@ put a rail over a slope for a moment where a chest stands in the end, and take o
   | Two blazes | 18 of 19; once a blaze hung three blocks up, out of the sword's reach, and the bot backed off from it, burning, until time was up |
   | Two wither skeletons and a blaze | 32 of 33 |
   | A blaze 28 blocks off | 16 of 16; 0 of 8 before |
+
+## Saved runs, compared (December 30, #84)
+
+- **Every run keeps a record** (`mclab.run_records`) outside its folder and its worktree, one place per computer, written when the run ends,
+  before a prune or a session delete, and whenever `mclab runs` looks. Partial, crashed and killed runs are kept as such.
+- **Compared by task** (`mclab.run_compare`): settings that differ first, then results, times and cases. Another task is refused without
+  `--anyway`; what was not recorded says so and is never 0. The lab page draws the same (History & builds, Saved runs).
+- **What a script was started with** is written at the start (`origin.json`, `live_common.results_folder`), so live builds and checks have a task too.
+- **Mended on the way.** No stalls and stalls not recorded were one thing in a digest; a creative build counted the air as progress (359%);
+  a reader that touched an ended run's event store made the run longer.
+- **Tests.** `test_run_records.py`, `test_run_compare.py`, `test_dashboard_records.py`, `saved.test.ts`, one browser test. Tried on the 442 runs
+  saved on the MacBook: 174 have a task, 268 older ones did not record one.

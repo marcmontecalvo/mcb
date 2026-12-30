@@ -109,6 +109,31 @@ instance room for the crew (`max-players`) and heap for a wide site (5 GB for th
 `--go-on <job>`. A build that ended with cells left is taken up by the same bots, with what they still carry and the boxes on the
 site, by `--again <job>`. The finished world stays up until you stop its server.
 
+## Saved runs
+
+Every run on this computer keeps a small record in `results/run-records/<run>.json` of the main
+checkout, whichever worktree it ran in, so it can be compared after its folder or its worktree is
+gone (`src/mclab/run_records.py`). Nothing has to be done for it: a run is recorded when it ends,
+before a prune or a session delete, and each `mclab runs` command looks for new and changed runs of
+all checkouts first. A killed or crashed run is recorded as what it is.
+
+```powershell
+uv run --locked mclab runs list                      # newest first (--last 0: all)
+uv run --locked mclab runs find house-large 3 bots   # every word must be there
+uv run --locked mclab runs save last --name "before the fix" --note "stalls at the roof"
+uv run --locked mclab runs compare last              # against the run of the same task before it
+uv run --locked mclab runs compare "before the fix" 1229-165236
+```
+
+A run is named by its id or part of it (`1229-165236`, UTC), its name, or `last`. `compare` shows
+what was set differently first, then results, times and cases, against the first run. It refuses runs
+of different tasks unless given `--anyway`; the crew's size is a setting, not a task. Better and worse
+are marked from 10% on, and only when every run passed. "not recorded" is never 0. `save RUN --deep`
+reads the event log for the standstills. Runs from before December 30 made by `live-build.py` and the
+check scripts did not record what they were started with: their task is guessed from their cases, or
+unknown. `results_folder()` in `scripts/live_common.py` now writes it to `<run>/origin.json`.
+The lab page has the same under **History & builds**, **Saved runs**.
+
 ## Action catalog
 
 | Action | Command | Typical duration |
@@ -122,7 +147,8 @@ site, by `--again <job>`. The finished world stays up until you stop its server.
 | Qualify (one command) | `uv run --locked mclab qual [--fast] [--only …] [--keep-all]` or `scripts/qualify.ps1` | 1–2 h full |
 | Battery | `scripts/run-battery.py [--out results/battery/<stamp>] [--only …] [--keep-all] [--list]` | 1–15 min per check, 1–2 h full |
 | Build / gather run | `scripts/run-build.py`, `scripts/run-gather.py` | median 8 min, p90 64 min, max ~90 min |
-| Compare attempts | `uv run --locked mclab runs [KEY] [--last N] [--json]` | seconds |
+| Attempts per build key | `uv run --locked mclab runs [KEY] [--last N] [--json]` | seconds |
+| Saved runs of every checkout | `uv run --locked mclab runs list`, `find WORDS`, `save RUN --name N --note T`, `compare RUN [RUN ...]`, `show RUN` (see "Saved runs") | under a second |
 | Full data prune | `uv run --locked python -m mclab.prune [--apply]` | minutes (ledger VACUUM) |
 
 Battery checks (`--list` prints each command): wading, wading-trapped, vine-escape, scaffold,

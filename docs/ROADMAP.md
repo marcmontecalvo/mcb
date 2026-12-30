@@ -137,7 +137,6 @@ facts about the world that every bot can read.
 
 | Next | Issue |
 |---|---|
-| Durable run comparison | [#84](https://github.com/marcmontecalvo/mcb/issues/84), deferred |
 | The rest of the docs clean-up | [#97](https://github.com/marcmontecalvo/mcb/issues/97) |
 
 ## Delivery rules

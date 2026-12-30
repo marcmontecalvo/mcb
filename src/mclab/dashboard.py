@@ -23,7 +23,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 from uuid import uuid4
 
-from mclab import build_stats, event_log
+from mclab import build_stats, event_log, run_records
 from mclab import dashboard_runs as runs
 from mclab.paths import ROOT, read_json, replace_file, write_json
 from mclab.recorder import exclusive_run
@@ -368,6 +368,7 @@ def delete_session(session_id):
             if cited(run.name):
                 kept.append(relative)
                 continue
+            run_records.keep(run)
             shutil.rmtree(run)
             deleted.append(relative)
     shutil.rmtree(path.parent)
@@ -771,6 +772,16 @@ def handler(dashboard):
                     return self.reply(200, dashboard.builds())
                 if parsed.path == "/api/results":
                     return self.reply(200, dashboard.history())
+                if parsed.path in ("/api/runs", "/api/runs/compare"):
+                    from mclab import dashboard_records
+
+                    asked = parse_qs(parsed.query)
+                    if parsed.path == "/api/runs/compare":
+                        refs = asked.get("run", [])
+                        return self.reply(200, dashboard_records.comparison(ROOT, refs))
+                    words = asked.get("find", [""])[0]
+                    last = int(asked.get("last", ["40"])[0])
+                    return self.reply(200, dashboard_records.listing(ROOT, words, last))
                 if parsed.path == "/api/suites":
                     from mclab import dashboard_suites
 
@@ -928,6 +939,10 @@ def handler(dashboard):
                     from mclab import dashboard_suites
 
                     return self.reply(200, dashboard_suites.save_suite(request))
+                if self.path == "/api/runs/mark":
+                    from mclab import dashboard_records
+
+                    return self.reply(200, dashboard_records.mark(ROOT, request))
                 if self.path == "/api/resolve":
                     from mclab import dashboard_suites
 
