@@ -246,6 +246,11 @@ and with the other bot ordered first in half of them. December 29, 2026, iron ar
 - Each one is a `fireball_sent_back` event: from whom, from how far, and whether it turned.
 - A ghast counts as a threat however high it hangs, out to 30 blocks with a bow and the usual radius without.
 
+## Blazes
+
+- A blaze shoots from as far as 48 blocks. One that is after a player (trait `angry`) is a threat out to 32, as far as a fight reaches, and a bot without a
+  bow goes for it with the sword. Before, a bot 28 blocks off stood still and burned. One that is after nobody counts from 12 blocks, like the rest.
+
 ## Piglins
 
 - Piglins, zombified piglins and endermen are left be. One that is after a player, the bot itself or somebody near it (`Hostiles.WHEN_ANGRY`, trait `angry`) is a threat like any other.
