@@ -103,7 +103,7 @@ near it by itself when the chest fills up, and finishes the delivery when someth
 | Next | Issue |
 |---|---|
 | Chains of moves in a fight; needs the movement measurements in [MOVEMENT_MEASUREMENTS.md](MOVEMENT_MEASUREMENTS.md) | [#118](https://github.com/marcmontecalvo/mcb/issues/118) |
-| Nether: build and light a portal when none is known, End portals, and gathering in another dimension by itself | |
+| Nether: End portals, and gathering in another dimension by itself | |
 
 One copy of the step motor: the mod's `StepMotor` uses Minecraft types, and `sim.motor` repeats its
 rules in plain Java. Move it into `route` on pure types behind a port (`MotorScene`: block facts, line

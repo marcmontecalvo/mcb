@@ -90,7 +90,7 @@ final class CompanionTender {
         int tick = server.getTickCount();
         var player = engine.player();
         var stance = engine.ready() && player != null
-                ? new CompanionKeeper.Stance(cellOf(player), player.getHealth(), player.onGround(), player.isInWater()) : null;
+                ? new CompanionKeeper.Stance(cellOf(player), player.getHealth(), player.onGround(), player.isInWater(), LiveWorlds.name(player.level())) : null;
         var step = keeper.observe(name, tick, engine.readyState(), worldSpawn(), stance);
         if (step.respawn() != null) respawn(engine, step.respawn());
         if (step.event() != null) {

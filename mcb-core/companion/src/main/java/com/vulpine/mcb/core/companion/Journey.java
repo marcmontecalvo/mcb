@@ -51,6 +51,9 @@ final class Journey {
     private String from;
     private String to;
     private Gate gate;
+    /** The portal the next way through is to be by, whatever others there are; null for the one that costs least. */
+    private Gate asked;
+    private double within = Double.MAX_VALUE;
     private Set<Cell> portal = Set.of();
     private long since;
     private Pose still;
@@ -68,6 +71,17 @@ final class Journey {
     /** The dimension the body is in; {@code otherwise} while it has no player. */
     String here(String otherwise) {
         return players.body(walker.body().id()).map(Players.Player::dimension).orElse(otherwise);
+    }
+
+    /** No portal further away than this is worth the walk. */
+    void within(double blocks) {
+        within = blocks;
+    }
+
+    /** The next crossing is by this portal. */
+    void through(Gate by) {
+        reset();
+        asked = by;
     }
 
     /** Why it cannot get there; empty while it can. */
@@ -147,7 +161,8 @@ final class Journey {
             fail("no_way_to_dimension", "no nether portal leads from " + named(here) + " to " + named(to));
             return;
         }
-        Gate found = pick(here, goal, lead);
+        Gate found = asked != null ? asked : pick(here, goal, lead);
+        asked = null;
         if (found != null) head(found);
         else if (lead != null && !Walker.inside(Goal.near(lead, 2), walker.body().pose())) {
             stage = Stage.SEEK;
@@ -186,19 +201,20 @@ final class Journey {
         var ways = new ArrayList<Way>();
         for (var link : gates.book().from(here, to)) ways.add(new Way(link.from(), link.to().cell()));
         Gates.Side side = gates.sides().apply(here);
-        for (Cell sill : inSight(side, feet)) {
+        for (Cell sill : lit(side, feet, SIGHT)) {
             Gate seen = new Gate(here, sill);
             if (ways.stream().noneMatch(w -> w.gate.same(seen))) ways.add(new Way(seen, across(here, sill)));
         }
+        ways.removeIf(w -> PortalBook.apart(feet, w.gate.cell()) > within);
         if (lead != null) ways.removeIf(w -> PortalBook.apart(w.gate.cell(), lead) > SIGHT / 2.0);
         return ways.stream().min(Comparator.<Way>comparingDouble(w -> PortalBook.apart(feet, w.gate.cell())
                 + (goal != null ? level(w.exit, goal) : 0) + (lead != null ? PortalBook.apart(lead, w.gate.cell()) : 0))
             .thenComparing(w -> w.gate.cell())).map(Way::gate).orElse(null);
     }
 
-    /** The lowest cell of every portal near, one each. */
-    private static List<Cell> inSight(Gates.Side side, Cell feet) {
-        var found = side.scan().find(new WorldScan.Query(Set.of(PortalFrame.PORTAL), feet, SIGHT, SIGHT, SIGHT, MAX_PORTAL_CELLS));
+    /** The lowest cell of every portal that near, one each, the nearest first. */
+    static List<Cell> lit(Gates.Side side, Cell feet, int reach) {
+        var found = side.scan().find(new WorldScan.Query(Set.of(PortalFrame.PORTAL), feet, reach, reach, reach, MAX_PORTAL_CELLS));
         var out = new ArrayList<Cell>();
         Set<Cell> known = new TreeSet<>();
         for (var one : found) {

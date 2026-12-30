@@ -47,6 +47,11 @@ public final class MemoryWorld implements WorldView {
         return this;
     }
 
+    /** Every cell that was set and is loaded. */
+    public Set<Cell> cells() {
+        return Set.copyOf(cells.keySet());
+    }
+
     public MemoryWorld listen(WorldChanges listener) {
         listeners.add(listener);
         return this;

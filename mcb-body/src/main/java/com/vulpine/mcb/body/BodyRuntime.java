@@ -1276,7 +1276,7 @@ public final class BodyRuntime implements AutoCloseable {
                 : "Lab" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         if (!name.matches("[A-Za-z0-9_]{3,16}")) throw new IllegalArgumentException("invalid_name");
         boolean keepState = BodyReset.parseKeepState(request);
-        var candidate = new CarpetBodyAdapter(server, at, name, yaw, pitch);
+        var candidate = new CarpetBodyAdapter(server, LiveWorlds.level(server, request.has("dimension") ? text(request, "dimension") : null), at, name, yaw, pitch);
         candidate.keepState(keepState);
         retireBody();
         // A retired body of this name that never saw its entity cannot tell it from the new

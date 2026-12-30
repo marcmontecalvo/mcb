@@ -44,6 +44,17 @@ final class LiveWorlds implements ServerJobs.Worlds {
         throw new IllegalArgumentException("unknown_dimension: " + dimension);
     }
 
+    /** The portals the game has on record near {@code centre}, as it looks for one to link to: chunks that are not loaded are asked, too. */
+    java.util.List<com.vulpine.mcb.core.world.Cell> portals(String dimension, com.vulpine.mcb.core.world.Cell centre, int reach) {
+        var level = level(server, dimension);
+        var at = new net.minecraft.core.BlockPos(centre.x(), centre.y(), centre.z());
+        var known = level.getPoiManager();
+        known.ensureLoadedAndValid(level, at, reach);
+        return known.getInSquare(type -> type.is(net.minecraft.world.entity.ai.village.poi.PoiTypeIds.NETHER_PORTAL), at, reach,
+                        net.minecraft.world.entity.ai.village.poi.PoiManager.Occupancy.ANY)
+                .map(one -> new com.vulpine.mcb.core.world.Cell(one.getPos().getX(), one.getPos().getY(), one.getPos().getZ())).toList();
+    }
+
     @Override
     public WorldFeed feed(String dimension) {
         var level = level(server, dimension);

@@ -89,7 +89,8 @@ final class BuildJobs implements JobFactory {
         String phase = payload.containsKey("phase") ? JobPayload.text(payload, "phase") : "all";
         Phase first = switch (phase) {
             case "all", "site" -> Phase.SITE;
-            case "structure" -> Phase.STRUCTURE;
+            // "set_in": the ground is as it is wanted, and what is drawn is set into it
+            case "structure", "set_in" -> Phase.STRUCTURE;
             case "details" -> Phase.DETAILS;
             default -> throw JobPayload.bad("phase");
         };
@@ -112,7 +113,7 @@ final class BuildJobs implements JobFactory {
         protectedCells.addAll(chests);
         protectedCells.addAll(furnaces);
         if (table != null) protectedCells.add(table);
-        BuildOptions options = new BuildOptions(margin, until, protectedCells, scaffolds);
+        BuildOptions options = new BuildOptions(margin, until, protectedCells, scaffolds, phase.equals("set_in"));
 
         if (blocks == null) blocks = blockTable.get();
         var world = job.world();

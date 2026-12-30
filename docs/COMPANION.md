@@ -53,7 +53,14 @@ A build goes on after a restart ([BUILDING.md](BUILDING.md#after-a-restart)). Wh
 
 **Between dimensions.** `goto` takes a `dimension` (`overworld` or `nether`), alone or with a position in it, and a place remembered in the other
 dimension is found from either. `follow` and `guard` go through a portal after their player. The bot uses portals it sees or has used, and remembers
-where each leads; with none it says so.
+where each leads; with none in reach it builds one, if it carries what that takes.
+
+**Building portals.** `portal` builds and lights one: 10 obsidian, a plain block for a corner and a flint and steel each. Without a place it goes up
+beside the bot. `to_x`, `to_y`, `to_z` say where it is to lead, and the bot sees to it that it does and that the way back leads here: a place in the
+other dimension takes a portal at both ends, the top of a tower in the same one takes four (one at each end, two in the Nether, a few steps apart).
+Two places of the Overworld have to be 23 blocks apart on the level, or as far apart in height, to be told apart. What cannot be linked is refused
+before anything is built, with where the portal would have to be. A portal the game made on the way is broken when it is in the way; one that
+stood there before is not touched. How: [NAVIGATION.md](NAVIGATION.md#nether-portals).
 
 A job takes `when`. `now` replaces the running and queued jobs, and `next` queues behind them. `stop` ends the job, drops the queue and releases the body, but keeps the session.
 

@@ -30,7 +30,11 @@ final class CompanionKeeper {
     private static final Set<String> DEFENSE_KEYS = CompanionBook.DEFENSE_KEYS;
 
     /** The body's stance this tick. {@code onGround} is null when the body does not say. */
-    record Stance(Cell feet, double health, Boolean onGround, boolean inWater) {}
+    record Stance(Cell feet, double health, Boolean onGround, boolean inWater, String dimension) {
+        Stance(Cell feet, double health, Boolean onGround, boolean inWater) {
+            this(feet, health, onGround, inWater, CompanionBook.OVERWORLD);
+        }
+    }
 
     /** The spawn to send again. */
     record Respawn(JsonObject request, Cell at, boolean afterDeath) {}
@@ -44,6 +48,7 @@ final class CompanionKeeper {
         JsonObject template;
         Map<String, Double> defenseBase = Map.of();
         final SafeSpot spot = new SafeSpot();
+        String dimension = CompanionBook.OVERWORLD; // of the spot's last good cell
         final GearWatch gear = new GearWatch();
         boolean usedSaved;
         boolean everReady;     // reached ready since prepare: only then does the keeper bring it back itself
@@ -87,6 +92,7 @@ final class CompanionKeeper {
                 throw new IllegalArgumentException("No saved position and no world spawn in level.dat; is the play server's world created?");
             }
             copy.add("position", middle(at));
+            copy.addProperty("dimension", at.equals(saved) ? book.dimension(name) : CompanionBook.OVERWORLD);
         }
         copy.remove("spawn_point");
         var t = new Tracked();
@@ -175,6 +181,7 @@ final class CompanionKeeper {
         if (at == null) return new Step(null, null, event("companion_respawn_failed", "reason", "no_spawn_position"));
         var request = t.template.deepCopy();
         request.add("position", middle(at));
+        request.addProperty("dimension", at == worldSpawn ? CompanionBook.OVERWORLD : t.spot.lastGood() != null ? t.dimension : book.dimension(name));
         request.addProperty("replace", true);
         t.diedPending = false;
         t.readyThisSpawn = false;
@@ -190,7 +197,8 @@ final class CompanionKeeper {
             boolean first = !t.everReady;
             t.readyThisSpawn = t.everReady = true;
             t.gear.reset();
-            book.position(name, t.spot.keep(tick, stance.feet()));
+            t.dimension = stance.dimension();
+            book.position(name, t.spot.keep(tick, stance.feet()), t.dimension);
             String line = t.line;
             t.line = null;
             if (first || line == null) return NONE;
@@ -200,8 +208,9 @@ final class CompanionKeeper {
             return new Step(null, line, event);
         }
         boolean good = SafeSpot.good(true, stance.health(), stance.onGround(), stance.inWater());
+        if (good) t.dimension = stance.dimension();
         Cell write = t.spot.offer(tick, stance.feet(), good);
-        if (write != null) book.position(name, write);
+        if (write != null) book.position(name, write, t.dimension);
         return NONE;
     }
 
@@ -224,7 +233,7 @@ final class CompanionKeeper {
     void despawning(String name, long tick) {
         var t = tracked.get(name);
         if (t == null || t.spot.lastGood() == null) return;
-        book.position(name, t.spot.keep(tick, t.spot.lastGood()));
+        book.position(name, t.spot.keep(tick, t.spot.lastGood()), t.dimension);
     }
 
     // ---- gear
