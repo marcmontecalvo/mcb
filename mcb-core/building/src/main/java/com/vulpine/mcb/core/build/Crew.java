@@ -114,6 +114,7 @@ final class Crew {
     final ScaffoldPlans scaffolding = new ScaffoldPlans();
     final WaysOut waysOut;
     final SiteWalks siteWalks;
+    final Lifts lifts;
     final DigIns digIns;
     final WaysOutLeft waysOutLeft = new WaysOutLeft();
     final Openings openings = new Openings(this);
@@ -268,6 +269,7 @@ final class Crew {
         this.board = board;
         this.waysOut = new WaysOut(this);
         this.siteWalks = new SiteWalks(this);
+        this.lifts = new Lifts(this);
         this.digIns = new DigIns(this);
         this.parts = new Parts(board.template());
         this.ctx = ctx;

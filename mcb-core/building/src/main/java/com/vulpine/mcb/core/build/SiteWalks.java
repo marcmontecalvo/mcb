@@ -32,6 +32,7 @@ final class SiteWalks {
     private final Crew crew;
     private final Box within;
     private WalkFlood steps;
+    private Map<Integer, List<Cell>> levels;
     /** The site has more cells than {@link #MOST}. */
     private boolean tooMany;
     private boolean stale;
@@ -44,6 +45,11 @@ final class SiteWalks {
 
     void changed() {
         stale = true;
+    }
+
+    /** What has changed counts at once: there is a new way. */
+    void renew() {
+        forget();
     }
 
     /** From now on it may be asked at {@code tick}. */
@@ -68,6 +74,20 @@ final class SiteWalks {
         int flat = Math.abs(from.x() - to.x()) + Math.abs(from.z() - to.z());
         if (there < 0) return within.contains(to) && (abroad || here >= 0 || flat > LEDGE) ? Batch.NEVER : -1;
         return Math.max(flat, Math.abs(there - (here < 0 ? there : here)));
+    }
+
+    /** The cells of the map at this height, in cell order. */
+    List<Cell> level(int y) {
+        if (steps == null) return List.of();
+        if (levels == null) {
+            levels = new HashMap<>();
+            for (Cell c : steps.costs().keySet()) levels.computeIfAbsent(c.y(), k -> new ArrayList<>()).add(c);
+        }
+        return levels.getOrDefault(y, List.of());
+    }
+
+    boolean known(Cell c) {
+        return steps != null && steps.cost(c) >= 0;
     }
 
     /** There is a map of the site, made from {@code edge} on when there was none; none is made from outside of it. */
@@ -116,6 +136,7 @@ final class SiteWalks {
 
     private void forget() {
         steps = null;
+        levels = null;
         tooMany = false;
     }
 }

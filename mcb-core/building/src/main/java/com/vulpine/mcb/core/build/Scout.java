@@ -134,6 +134,11 @@ final class Scout {
         crew.clearWants(self);
         Walk clear = vacate(crew, work, egress, body, tick);
         if (clear != null) return clear;
+        ScaffoldPlans.Plan lift = crew.scaffolding.of(self);
+        if (lift != null && lift.kind() == ScaffoldPlans.Kind.LIFT) { // it puts up nothing else until it can go up
+            List<BuildTask> next = open.stream().filter(t -> lift.cells().contains(t.cell())).toList();
+            if (!next.isEmpty()) open = next;
+        }
         Map<Zone, List<BuildTask>> ready = new HashMap<>();
         boolean kept = crew.wide() && egress.shut(feet); // shut in: the other end of the site is no concern of its
         for (BuildTask t : open) {
@@ -183,7 +188,13 @@ final class Scout {
         if (trips) {
             Trip trip = trip(work, ranked, worth, score, look, missed);
             if (trip.more()) return new Planned();
-            if (trip.best() != null) return towerFirst(look, inv, trip.best(), missed);
+            if (trip.best() != null) {
+                if (!look.marooned && crew.lifts.plan(body, trip.best().spot().stand(), tick)) {
+                    missed.over();
+                    return new Planned();
+                }
+                return towerFirst(look, inv, trip.best(), missed);
+            }
         } else for (Zone z : ranked) {
             List<BuildTask> mine = ready.getOrDefault(z, List.of()).stream()
                 .filter(t -> LocalOrder.affordable(t, inv) && crew.supplies.mine(assignment, t, self)).toList();
