@@ -30,7 +30,6 @@ import com.vulpine.mcb.core.world.BlockState;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Drop;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -113,7 +112,7 @@ final class Worker implements Route {
     private Map<String, Integer> errand = Map.of();
     private Zone zone;
     /** The zones it found no stand in a moment ago ({@link Scout#next}). */
-    private final Map<Zone, Long> missedZones = new HashMap<>();
+    private final Scout.Round missedZones = new Scout.Round();
     private Cell last;
     private String lastItem;
     private String stopReason;

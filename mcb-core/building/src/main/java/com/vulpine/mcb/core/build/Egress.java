@@ -233,7 +233,7 @@ final class Egress {
     private boolean frees(Cell from, List<Cell> column) {
         Map<Cell, String> placed = new HashMap<>();
         for (Cell c : column) placed.put(c, ReachWork.SCAFFOLD);
-        return crew.reach().wayOut(from, placed, past(from)) != null;
+        return room.contains(from) ? crew.waysOut.from(from, placed, null) != null : crew.reach().wayOut(from, placed, past(from)) != null;
     }
 
     /** A cheap first look: from the top of a column a body can step up, across or down to some cell it can walk out from. */
