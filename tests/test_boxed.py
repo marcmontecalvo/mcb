@@ -29,11 +29,18 @@ def test_every_item_is_in_some_box_in_stacks_of_its_own_size():
     assert max(got["minecraft:oak_sign"]) == 16
 
 
-def test_the_bill_has_the_plan_a_few_buckets_and_what_a_crew_works_with():
-    build = {"materials": {"minecraft:stone": 10, "minecraft:water_bucket": 499}}
+def test_the_bill_has_the_plan_with_some_over_a_few_buckets_and_the_extras():
+    build = {
+        "materials": {
+            "minecraft:stone": 10,
+            "minecraft:oak_leaves": 200,
+            "minecraft:water_bucket": 499,
+        }
+    }
     got = boxed.bill(build, KNOWLEDGE, {"minecraft:dirt": 64})
     assert got == {
-        "minecraft:stone": 10,
+        "minecraft:stone": 12,
+        "minecraft:oak_leaves": 210,
         "minecraft:water_bucket": boxed.BUCKETS,
         "minecraft:dirt": 64,
     }

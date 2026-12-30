@@ -130,8 +130,10 @@ class Build:
         self.job = args.go_on or f"live-{uuid.uuid4().hex[:6]}"
         x, y, z = args.feet or [args.origin[0] - 4, args.origin[1], args.origin[2]]
         tag = self.job[-6:]
+        dx, dz = (2, 0) if args.along == "x" else (0, 2)
         self.bots = [
-            Bot(folder, f"B{i}_{tag}", [x, y, z + 2 * i]) for i in range(args.bots)
+            Bot(folder, f"B{i}_{tag}", [x + dx * i, y, z + dz * i])
+            for i in range(args.bots)
         ]
 
     def snapshot(self) -> dict:
@@ -274,7 +276,10 @@ def parse(argv=None):
         "--feet",
         type=int,
         nargs=3,
-        help="where the first bot stands, the others south of it",
+        help="where the first bot stands, the others in a row from it",
+    )
+    parser.add_argument(
+        "--along", choices=("x", "z"), default="z", help="which way that row goes"
     )
     parser.add_argument("--bots", type=int, default=10)
     parser.add_argument("--survival", action="store_true")

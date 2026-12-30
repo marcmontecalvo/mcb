@@ -27,9 +27,19 @@ EXTRAS = {
 }
 
 
+# leaves and glass are lost when one has to come out again, and what falls may lie where
+# nobody gets to it: whoever gathers for a build takes a few more of everything
+SPARE, SPARE_SHARE = 2, 20
+
+
 def bill(build: dict, knowledge, extras: Mapping[str, int] = EXTRAS) -> dict[str, int]:
-    """All the crew needs for ``build``."""
-    out = Counter(materials_of(build, knowledge))
+    """All the crew needs for ``build``, and a little over."""
+    out = Counter(
+        {
+            item: n + max(SPARE, n // SPARE_SHARE)
+            for item, n in materials_of(build, knowledge).items()
+        }
+    )
     if "minecraft:water_bucket" in out:
         out["minecraft:water_bucket"] = min(out["minecraft:water_bucket"], BUCKETS)
     out.update(extras)
