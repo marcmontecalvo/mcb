@@ -681,10 +681,10 @@ final class Worker implements Route {
         return use;
     }
 
-    /** The cells of the work this body could do now. */
+    /** The cells of the work this body could do now. A door it opens on its way out is no such work: turning back to shut it, it never gets outside. */
     private Set<Cell> forIt(Crew.Work work, long tick) {
         Assignment a = crew.supplies.assignment(work, tick);
-        return open(work, tick).stream().filter(t -> crew.supplies.mine(a, t, id) || crew.supplies.canHelp(a, t, id))
+        return open(work, tick).stream().filter(t -> t.kind() != BuildTask.Kind.USE).filter(t -> crew.supplies.mine(a, t, id) || crew.supplies.canHelp(a, t, id))
             .map(BuildTask::cell).collect(java.util.stream.Collectors.toSet());
     }
 
