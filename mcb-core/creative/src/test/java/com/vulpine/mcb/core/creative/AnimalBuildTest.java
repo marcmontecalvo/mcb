@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.vulpine.mcb.core.item.Animal;
 import com.vulpine.mcb.core.item.CellData;
+import com.vulpine.mcb.core.job.CellLists;
 import com.vulpine.mcb.core.job.JobStatus;
 import com.vulpine.mcb.core.reach.BlockTable;
 import com.vulpine.mcb.core.reach.Pen;
@@ -81,6 +82,23 @@ class AnimalBuildTest {
         assertEquals(List.of(COW, COW, SHEEP), penned());
         SimAnimal sheep = sim.animals().stream().filter(a -> a.type().equals(SHEEP)).findFirst().orElseThrow();
         assertTrue(world.entities().near(sheep.feet(), 2).stream().anyMatch(e -> e.has("minecraft:red_dye")));
+    }
+
+    /** Its mobs would be in everybody's way, so it gets its egg when all else is done; and a job that goes on after a restart knows that it has it. */
+    @ParameterizedTest
+    @ValueSource(ints = {1, 3})
+    void aSpawnerGetsItsMobLastOfAll(int bodies) {
+        Cell spawner = new Cell(4, 1, 4);
+        targets.put(spawner, "minecraft:spawner");
+        data.put(spawner, new CellData(List.of(), null, null, List.of(), List.of(), "minecraft:zombie"));
+        animal(COW, new Cell(2, 1, 2), null);
+        start(bodies);
+        sim.runUntil(s -> !sim.animals().isEmpty(), 4000);
+        assertTrue(job.waits().containsKey("spawners_last") || job.status().terminal(), job.waits().toString());
+        assertEquals(List.of(), CellLists.list(((Map<?, ?>) job.saved().orElseThrow().progress().get("contents")).get("spawners"), "spawners"));
+        sim.runUntil(s -> job.status().terminal(), 4000);
+        assertEquals(JobStatus.DONE, job.status(), () -> job.snapshot().toString());
+        assertEquals(CellLists.flat(List.of(spawner)), ((Map<?, ?>) job.saved().orElseThrow().progress().get("contents")).get("spawners"));
     }
 
     @Test

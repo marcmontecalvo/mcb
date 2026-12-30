@@ -18,12 +18,18 @@ import java.util.function.UnaryOperator;
  * @param sign  what is written on it, or null
  * @param fixtures what hangs, stands or rides in the cell beside its block
  * @param animals who stood in the cell: they walk about
+ * @param spawns which mobs the spawner there makes, such as {@code minecraft:zombie}; null for any other block, and where nobody knows
  */
-public record CellData(List<SlotItem> slots, String item, SignText sign, List<Fixture> fixtures, List<Animal> animals) {
+public record CellData(List<SlotItem> slots, String item, SignText sign, List<Fixture> fixtures, List<Animal> animals, String spawns) {
     public CellData {
         slots = List.copyOf(slots);
         fixtures = List.copyOf(fixtures);
         animals = List.copyOf(animals);
+    }
+
+    /** Of no spawner. */
+    public CellData(List<SlotItem> slots, String item, SignText sign, List<Fixture> fixtures, List<Animal> animals) {
+        this(slots, item, sign, fixtures, animals, null);
     }
 
     /** With no animals. */
@@ -41,7 +47,7 @@ public record CellData(List<SlotItem> slots, String item, SignText sign, List<Fi
         if (data == null) return new CellData(List.of(), null, null, List.of(more));
         List<Fixture> all = new ArrayList<>(data.fixtures);
         all.add(more);
-        return new CellData(data.slots, data.item, data.sign, all, data.animals);
+        return new CellData(data.slots, data.item, data.sign, all, data.animals, data.spawns);
     }
 
     /** The same with one more animal in the cell; {@code data} may be null. */
@@ -49,13 +55,13 @@ public record CellData(List<SlotItem> slots, String item, SignText sign, List<Fi
         if (data == null) return new CellData(List.of(), null, null, List.of(), List.of(more));
         List<Animal> all = new ArrayList<>(data.animals);
         all.add(more);
-        return new CellData(data.slots, data.item, data.sign, data.fixtures, all);
+        return new CellData(data.slots, data.item, data.sign, data.fixtures, all, data.spawns);
     }
 
     /** The same with every item key passed through {@code name}. */
     public CellData named(UnaryOperator<String> name) {
         return new CellData(named(slots, name), item == null ? null : name.apply(item), sign, fixtures.stream().map(f -> named(f, name)).toList(),
-            animals);
+            animals, spawns);
     }
 
     private static List<SlotItem> named(List<SlotItem> slots, UnaryOperator<String> name) {
@@ -91,7 +97,8 @@ public record CellData(List<SlotItem> slots, String item, SignText sign, List<Fi
     /** One row of the build file's {@code data}; {@code items} is its list of item keys. */
     public static CellData parse(JsonObject row, List<String> items) {
         String item = row.has("item") ? items.get(row.get("item").getAsInt()) : null;
-        return new CellData(slots(row, items), item, row.has("sign") ? sign(row.getAsJsonObject("sign")) : null);
+        return new CellData(slots(row, items), item, row.has("sign") ? sign(row.getAsJsonObject("sign")) : null, List.of(), List.of(),
+            row.has("spawns") ? row.get("spawns").getAsString() : null);
     }
 
     private static List<SlotItem> slots(JsonObject row, List<String> items) {

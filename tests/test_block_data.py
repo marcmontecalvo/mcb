@@ -228,6 +228,26 @@ def test_the_build_file_lists_each_item_once_and_round_trips():
     assert from_build_json(json.loads(json.dumps(build))).data == data
 
 
+@pytest.mark.parametrize(
+    "next_one, mob",
+    [
+        ({"entity": {"id": "minecraft:zombie"}}, "minecraft:zombie"),
+        ({"id": "minecraft:cave_spider"}, "minecraft:cave_spider"),
+        ({"id": "Skeleton".lower()}, "minecraft:skeleton"),
+    ],
+)
+def test_a_spawner_keeps_its_mob(next_one, mob):
+    data, flags = read_tile("minecraft:spawner", {"SpawnData": next_one})
+    assert (data, flags) == ({"spawns": mob}, [])
+    build = to_build_json(made({0: data}))
+    assert from_build_json(json.loads(json.dumps(build))).data == {0: data}
+
+
+def test_a_spawner_without_a_mob_says_nothing():
+    assert read_tile("minecraft:spawner", {"SpawnData": {"entity": {}}}) == (None, [])
+    assert read_tile("minecraft:spawner", {}) == (None, [])
+
+
 def test_a_build_without_data_has_no_data_section():
     build = to_build_json(made({}))
     assert "items" not in build and "data" not in build
