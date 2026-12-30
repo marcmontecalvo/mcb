@@ -2,6 +2,7 @@ package com.vulpine.mcb.core.combat;
 
 import com.vulpine.mcb.core.body.Hostiles;
 import com.vulpine.mcb.core.combat.Directive.Mode;
+import com.vulpine.mcb.core.body.Hostiles;
 import com.vulpine.mcb.core.world.Armor;
 import com.vulpine.mcb.core.world.Cell;
 import com.vulpine.mcb.core.world.Entity;
@@ -141,10 +142,20 @@ public final class TargetPicker {
         }
     }
 
-    /** An entity the body sees now; name is set for players and named mobs; armor is what it wears ({@link Armor#NONE} when not read). */
-    public record Sighting(String uuid, String type, String name, Point at, Armor armor, double health) {
+    /** An entity the body sees now; name is set for players and named mobs; armor is what it wears ({@link Armor#NONE} when not read); angry: it is after the body. */
+    public record Sighting(String uuid, String type, String name, Point at, Armor armor, double health, boolean angry) {
         public Sighting {
             armor = armor == null ? Armor.NONE : armor;
+        }
+
+        /** One that is not after the body, or attacks on sight anyway. */
+        public Sighting(String uuid, String type, String name, Point at, Armor armor, double health) {
+            this(uuid, type, name, at, armor, health, false);
+        }
+
+        /** Whether it is a danger to the body: its kind attacks on sight, or this one is after it. */
+        public boolean hostile() {
+            return Hostiles.isHostile(type) || angry && Hostiles.WHEN_ANGRY.contains(type);
         }
 
         /** A sighting whose health is not known. */

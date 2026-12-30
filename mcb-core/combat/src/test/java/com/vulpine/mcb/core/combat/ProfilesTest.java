@@ -120,7 +120,9 @@ class ProfilesTest {
         assertEquals(List.of(Step.SNIPE, Step.THROW, Step.MELEE), Profiles.of(M + "skeleton").steps());
         assertEquals(List.of(Step.SNIPE, Step.CHARGE, Step.THROW, Step.HIT_AND_BACK), Profiles.of(M + "creeper").steps());
         assertEquals(List.of(Step.SMASH, Step.SHIELDED, Step.SNIPE, Step.THROW), Profiles.of(M + "ravager").steps());
-        assertEquals(List.of(Step.SNIPE, Step.THROW), Profiles.of(M + "ghast").steps());
+        assertEquals(List.of(Step.SNIPE, Step.THROW, Step.DEFLECT), Profiles.of(M + "ghast").steps());
+        assertEquals(List.of(Step.SNIPE, Step.THROW, Step.MELEE), Profiles.of(M + "blaze").steps());
+        for (String neutral : List.of("piglin", "zombified_piglin")) assertEquals(Step.MELEE, Profiles.of(M + neutral).steps().getFirst(), neutral);
         assertEquals(List.of(Step.MELEE), Profiles.of(M + "breeze").steps());  // it deflects arrows
         assertEquals(List.of(Step.MELEE), Profiles.of(M + "vex").steps());
         assertTrue(Profiles.of(M + "enderman").noGaze());

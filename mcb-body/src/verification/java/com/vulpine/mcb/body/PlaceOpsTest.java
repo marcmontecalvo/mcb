@@ -22,7 +22,7 @@ public final class PlaceOpsTest {
         PlaceOps.recordDeath(fresh, "alex", OW, new Cell(5, 5, 5));
         PlaceOps.recordDeath(fresh, "alex", OW, new Cell(6, 6, 6));
         check(fresh.find("alex", OW, "death").cell().equals(new Cell(6, 6, 6)) && fresh.find("alex", OW, "death").provenance().equals("died"), "a death replaces the last");
-        check(PlaceOps.describe(fresh.find("alex", OW, "home")).equals(Map.of("name", "home", "kind", "home", "position", List.of(10, 64, -3),
+        check(PlaceOps.describe(fresh.find("alex", OW, "home")).equals(Map.of("name", "home", "kind", "home", "dimension", OW, "position", List.of(10, 64, -3),
                 "provenance", "spawn")), "told");
         System.out.println("PlaceOpsTest ok");
     }

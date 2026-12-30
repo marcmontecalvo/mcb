@@ -489,7 +489,12 @@ public final class Tactics {
     private static Plan snipePlan(Weapon bow, Kit kit) {
         Weapon backup = quickest(kit, SWING_KINDS, Profiles.health(kit.foe().type()));
         if (backup == null) backup = best(kit, Kind.SPEAR);
+        if (Profiles.GHAST.equals(kit.foe().type())) return new Plan(bow.item(), sky(Style.SNIPE, backup));
         return new Plan(bow.item(), snipe(bow, backup));
+    }
+
+    private static Tactic sky(Style style, Weapon backup) {
+        return new Tactic(style, false, true, Weapons.SKY_KEEP[0], Weapons.SKY_KEEP[1], backup == null ? null : backup.item(), false);
     }
 
     /** A Loyalty trident thrown from the bow's band; while it is out, the quickest other swing weapon meets one that closes in. */
@@ -537,6 +542,10 @@ public final class Tactics {
             case HIT_AND_BACK -> {
                 Weapon w = fewestHits(kit, SWING_KINDS, Profiles.health(target));
                 return w == null ? null : new Plan(w.item(), tac(Style.HIT_AND_BACK, false, true));
+            }
+            case DEFLECT -> {
+                Weapon w = quickest(kit, SWING_KINDS, Profiles.health(target));  // a bare hand turns a fireball as well
+                return new Plan(w == null ? null : w.item(), sky(Style.DEFLECT, null));
             }
             case HUNT -> {
                 Weapon w = huntWeapon(target, kit);

@@ -52,6 +52,11 @@ public final class GearWatchTest {
         check(!other.waiting(carried, List.of()), "no longer waiting once dressed for");
         check(!other.waiting(List.of(), List.of()), "nothing waiting");
 
+        var moved = new GearWatch();
+        var pack = List.of(row("3", "golden_helmet"));
+        check(moved.due(pack, List.of(row("head", "iron_helmet"), row(GearWatch.DIMENSION, "overworld"))), "new gear");
+        check(!moved.due(pack, List.of(row("head", "iron_helmet"), row(GearWatch.DIMENSION, "overworld"))), "dressed for it");
+        check(moved.due(pack, List.of(row("head", "iron_helmet"), row(GearWatch.DIMENSION, "the_nether"))), "another dimension, dressed anew");
         System.out.println("GearWatchTest ok");
     }
 }
