@@ -21,9 +21,11 @@ import java.util.function.Predicate;
  * @param noFallDamage the walk takes no drop that hurts
  * @param others cells somebody else owns at the moment it is asked: the walk asks for every plan and every edit
  * @param purpose what the walk is for (pickup, chest, build...), carried on its events; empty when untagged
+ * @param onFootFirst a way that needs no edit is looked for before one that may have some: for one of many bodies on a wide
+ *     site, where the search that prices every edit took half of the server's time
  */
 public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells, Set<Cell> keepShut,
-        Map<String, Integer> reserved, boolean noFallDamage, Predicate<Cell> others, String purpose) {
+        Map<String, Integer> reserved, boolean noFallDamage, Predicate<Cell> others, String purpose, boolean onFootFirst) {
     private static final Predicate<Cell> NOBODY = cell -> false;
 
     /** Nothing added: the whole world is free to walk and work through. */
@@ -47,7 +49,7 @@ public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells,
     /** With nobody else's cells to leave alone. */
     public WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells, Set<Cell> keepShut,
             Map<String, Integer> reserved, boolean noFallDamage) {
-        this(protectedCells, costlyCells, keepShut, reserved, noFallDamage, NOBODY, "");
+        this(protectedCells, costlyCells, keepShut, reserved, noFallDamage, NOBODY, "", false);
     }
 
     /** The {@link #protectedCells}, to ask without making a cell. */
@@ -56,23 +58,23 @@ public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells,
     }
 
     public WalkRules withProtected(Set<Cell> cells) {
-        return new WalkRules(cells, costlyCells, keepShut, reserved, noFallDamage, others, purpose);
+        return new WalkRules(cells, costlyCells, keepShut, reserved, noFallDamage, others, purpose, onFootFirst);
     }
 
     public WalkRules withCostly(Map<Cell, Double> cells) {
-        return new WalkRules(protectedCells, cells, keepShut, reserved, noFallDamage, others, purpose);
+        return new WalkRules(protectedCells, cells, keepShut, reserved, noFallDamage, others, purpose, onFootFirst);
     }
 
     public WalkRules withKeepShut(Set<Cell> doors) {
-        return new WalkRules(protectedCells, costlyCells, doors, reserved, noFallDamage, others, purpose);
+        return new WalkRules(protectedCells, costlyCells, doors, reserved, noFallDamage, others, purpose, onFootFirst);
     }
 
     public WalkRules withReserved(Map<String, Integer> items) {
-        return new WalkRules(protectedCells, costlyCells, keepShut, items, noFallDamage, others, purpose);
+        return new WalkRules(protectedCells, costlyCells, keepShut, items, noFallDamage, others, purpose, onFootFirst);
     }
 
     public WalkRules withNoFallDamage() {
-        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, true, others, purpose);
+        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, true, others, purpose, onFootFirst);
     }
 
     /** Somebody else's cells are named at all: false for the default, so a walk with none has nothing to attribute to. */
@@ -86,11 +88,15 @@ public record WalkRules(Set<Cell> protectedCells, Map<Cell, Double> costlyCells,
     }
 
     public WalkRules withOthers(Predicate<Cell> owned) {
-        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, noFallDamage, owned, purpose);
+        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, noFallDamage, owned, purpose, onFootFirst);
     }
 
     /** The same rules for another purpose: what the walk is for, carried on every event it emits. */
     public WalkRules withPurpose(String what) {
-        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, noFallDamage, others, what);
+        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, noFallDamage, others, what, onFootFirst);
+    }
+
+    public WalkRules withOnFootFirst() {
+        return new WalkRules(protectedCells, costlyCells, keepShut, reserved, noFallDamage, others, purpose, true);
     }
 }

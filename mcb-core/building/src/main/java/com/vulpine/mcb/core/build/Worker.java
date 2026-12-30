@@ -1167,12 +1167,19 @@ final class Worker implements Route {
         if (action.status().terminal()) settle(tick);
     }
 
+    private boolean led(Cell feet, Cell stand) {
+        List<Cell> known = crew.wide() ? crew.siteWalks.way(feet, stand) : null;
+        boolean led = legs.lead(crew.reach(), feet, stand, known);
+        crew.ctx.hub().emit(crew.jobId, "job_led", Map.of("body", id, "to", stand.text(), "cells", known == null ? 0 : known.size(), "led", led));
+        return led;
+    }
+
     /** Whether the walk goes on: another leg of it, or the crew's way after the body's own search was out of nodes. */
     private boolean nextLeg(Action a, boolean ok, long tick) {
         if (abandoned) return false;
         if (ok) stall.progress(tick, body.pose());
         else if (!a.reason().equals("unreachable") || !a.detail().contains("last_plan=incomplete")
-            || Pillars.climbed(crew, id, walk.spot().stand()) != null || !legs.lead(crew.reach(), body.pose().cell(), walk.spot().stand())) return false;
+            || Pillars.climbed(crew, id, walk.spot().stand()) != null || !led(body.pose().cell(), walk.spot().stand())) return false;
         Cell to = legs.next();
         if (to == null) return false;
         setOut(to, tick);

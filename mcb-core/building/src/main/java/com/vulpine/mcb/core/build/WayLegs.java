@@ -16,7 +16,7 @@ import java.util.Set;
 final class WayLegs {
     /** Cells of the way in one leg: few enough that the search for each is a short one. */
     static final int LEG = 12;
-    /** Cells the search for the way takes in: all of a large floor. */
+    /** Cells the search for the way takes in where the crew has no map: a large floor. */
     private static final int LIMIT = 20_000;
 
     private Deque<Cell> left = new ArrayDeque<>();
@@ -28,11 +28,14 @@ final class WayLegs {
         led = false;
     }
 
-    /** The search from {@code feet} to {@code stand} gave up: whether there are legs to walk instead. Once for each walk. */
-    boolean lead(WorkReach reach, Cell feet, Cell stand) {
+    /**
+     * The search from {@code feet} to {@code stand} gave up: whether there are legs to walk instead. {@code known} is the way
+     * the crew's map has, or null: then it is looked for here. Once for each walk.
+     */
+    boolean lead(WorkReach reach, Cell feet, Cell stand, List<Cell> known) {
         if (led) return false;
         led = true;
-        List<Cell> way = reach.wayOut(feet, Map.of(), stand::equals, LIMIT, c -> steps(c, stand), Set.of());
+        List<Cell> way = known != null ? known : reach.wayOut(feet, Map.of(), stand::equals, LIMIT, c -> steps(c, stand), Set.of());
         if (way == null) return false;
         Deque<Cell> legs = new ArrayDeque<>();
         int since = 0;

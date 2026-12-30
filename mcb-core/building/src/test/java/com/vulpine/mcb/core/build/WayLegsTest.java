@@ -39,7 +39,7 @@ class WayLegsTest {
     @Test
     void theWayRoundToTheFloorAboveIsWalkedInLegs() {
         floors(true);
-        assertTrue(legs.lead(reach, FEET, ABOVE));
+        assertTrue(legs.lead(reach, FEET, ABOVE, null));
         List<Cell> ends = all();
         assertEquals(ABOVE, ends.getLast());
         assertTrue(ends.size() >= 5, "legs " + ends);
@@ -55,23 +55,23 @@ class WayLegsTest {
     @Test
     void aWalkIsLedOnlyOnce() {
         floors(true);
-        assertTrue(legs.lead(reach, FEET, ABOVE));
-        assertFalse(legs.lead(reach, FEET, ABOVE));
+        assertTrue(legs.lead(reach, FEET, ABOVE, null));
+        assertFalse(legs.lead(reach, FEET, ABOVE, null));
         legs.none();
         assertNull(legs.next());
-        assertTrue(legs.lead(reach, FEET, ABOVE));
+        assertTrue(legs.lead(reach, FEET, ABOVE, null));
     }
 
     @Test
     void thereAreNoLegsWhereNoWayIs() {
         floors(false);
-        assertFalse(legs.lead(reach, FEET, ABOVE));
+        assertFalse(legs.lead(reach, FEET, ABOVE, null));
         assertNull(legs.next());
     }
 
     @Test
     void aShortWalkHasNone() {
         floors(true);
-        assertFalse(legs.lead(reach, FEET, new Cell(5, 65, 0)));
+        assertFalse(legs.lead(reach, FEET, new Cell(5, 65, 0), null));
     }
 }

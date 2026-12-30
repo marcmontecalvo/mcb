@@ -126,7 +126,7 @@ final class PlanRequests {
     }
 
     /**
-     * The search for a walk. Most walks are a few steps over open floor, and one that may dig and build first prices what
+     * The search for a walk, for a job that asks for it ({@link WalkRules#onFootFirst}): most walks are a few steps over open floor, and one that may dig and build first prices what
      * that would cost all round the goal (up to 150,000 cells, half of a server's tick with ten builders on a tower), so a
      * plain way is looked for first: found by the deadline within {@link #NODES_AT_FIRST} places, and nearly straight, so that no edit
      * could shorten it, it is the answer, and the search comes back finished. Otherwise nothing is decided by it.
@@ -134,7 +134,7 @@ final class PlanRequests {
     static Built search(PlanInput in, long deadlineNanos) {
         Abilities a = in.abilities();
         int supply = placeSupply(in);
-        if (!a.mayBreak() && supply == 0) return build(in);
+        if (!in.rules().onFootFirst() || !a.mayBreak() && supply == 0) return build(in);
         Built plain = build(new PlanInput(in.reader(), in.start(), in.target(), in.rules(), a.onFoot(), in.body(), in.excluded(),
             in.favored(), in.stanceCosts(), in.kept(), in.ends(), in.edgeCosts()));
         // the terms stay what the body could do: that is what the walk was asked under

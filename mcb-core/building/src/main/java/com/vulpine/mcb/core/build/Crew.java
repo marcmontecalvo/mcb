@@ -682,6 +682,7 @@ final class Crew {
         // a change elsewhere in the watch box (a walk's own dig, a block of the house going in) keeps the object
         if (walkRules == null || ruledVersion != reservedVersion || !items.equals(ruledItems) || !leaves.equals(ruledGrown)) {
             walkRules = WalkRules.OPEN.withProtected(built.but(leaves, guarded)).withReserved(items).withOthers(others);
+            if (wide()) walkRules = walkRules.withOnFootFirst();
         }
         ruledVersion = reservedVersion;
         ruledGrown = leaves;
