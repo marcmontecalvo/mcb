@@ -1205,7 +1205,7 @@ final class Worker implements Route {
         fetch = (l.spareOnly()
             ? crew.ledger().fetch(body, Map.of()).spare(now -> l.want())
             : crew.ledger().fetch(body, l.want()).spare(now -> crew.supplies.footholds(body, l.want(), now))
-        ).foodAlong().freeSlots(Supplies.SPARE_SLOTS);
+        ).foodAlong().keep(Unpack.boxes(crew, body)).freeSlots(Supplies.SPARE_SLOTS);
         stats.fetching();
         begin(tick, "fetch for zone " + l.zone().text());
         stats.state = "fetching";

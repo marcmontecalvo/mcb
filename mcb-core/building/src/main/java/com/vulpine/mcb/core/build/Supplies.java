@@ -213,6 +213,7 @@ final class Supplies {
         // One visit takes it all: what the chests hold and, on top of it, what the crafting table can make of what
         // they hold of the cells nobody can pay (Python's refill took the whole phase's bill, not the next cell's).
         Map<String, Integer> want = crafted(id, a, ahead && !a.carriesLater(id), a.load(id, ahead, fits), fits, tick);
+        if (!ahead && crew.wide() && !want.isEmpty()) want = worthTheWay(body, a, want, frag, fits);
         if (want.isEmpty()) want = tool(body);
         String helper = crew.rails.lacks(body);
         if (helper != null) {
@@ -225,6 +226,37 @@ final class Supplies {
         if (!want.isEmpty() || !scaffoldIsTheStock(body)) want.putAll(footholds(body, want, tick));
         boolean lacks = want.entrySet().stream().anyMatch(e -> !body.inventory().has(e.getKey(), e.getValue()));
         return lacks && canAsk(id, want) ? want : Map.of();
+    }
+
+    /** Blocks a load on a wide site has to bring, or it is no trip of its own while the bag is full of other things. */
+    private static final int WORTH = 64;
+
+    /**
+     * On a wide site the way to the boxes is a minute long. A bag full of what goes in floors higher up had room for one
+     * block at a time, and bots came for each (live tower, December 30: 251 of 378 visits moved two things or fewer). Such a
+     * bag is packed anew where that brings twice as much: what goes in next, and what goes in later back into the box. Where
+     * neither brings enough the body does with what it has; empty then.
+     */
+    private Map<String, Integer> worthTheWay(Body body, Assignment a, Map<String, Integer> want, int frag, Predicate<Map<String, Integer>> fits) {
+        int brings = gain(body, want);
+        Map<String, Integer> all = a.refill(body.id(), items -> true);
+        if (fits.test(all)) return want; // it is all there is to bring: the room is not what keeps it small
+        Map<String, Integer> kept = new TreeMap<>();
+        List<String> boxes = Unpack.boxes(crew, body);
+        body.inventory().counts().forEach((item, n) -> {
+            if (Items.essential(item, crew.ledger().facts()) || boxes.contains(item)) kept.put(item, n);
+        });
+        if (scaffoldIsTheStock(body)) scaffolding(body, Map.of()).forEach((item, n) -> kept.merge(item, n, Math::max));
+        Map<String, Integer> anew = a.refill(body.id(), items -> fits(kept, frag, items));
+        if (gain(body, anew) >= Math.max(WORTH, 2 * brings)) return anew;
+        return brings >= WORTH ? want : Map.of();
+    }
+
+    /** How many things the load brings that the body has not got. */
+    private static int gain(Body body, Map<String, Integer> want) {
+        int n = 0;
+        for (Map.Entry<String, Integer> e : want.entrySet()) n += Math.max(0, e.getValue() - body.inventory().count(e.getKey()));
+        return n;
     }
 
     private Map<String, Integer> keptCarried(Body body) {

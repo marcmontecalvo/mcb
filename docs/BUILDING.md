@@ -150,6 +150,13 @@ each kind the next layers lack, however little of it, one for every 256 of what 
 up there. That is weighed against the handling, so the higher the work the less a box has to hold. They are set down there,
 where the drawing has air and all four sides stay open. They are temporary blocks there. In the clean-up they are carried down again.
 
+### A bag full of what goes in later
+
+On a wide site a load has to be worth the way (`Supplies.worthTheWay`). What a body carries for floors higher up fills its bag, and
+then there is room for a block or two of what goes in next. Such a bag is packed anew, in the order of the build
+(`Assignment.refill`): what is not in it goes back into a box. Under 64 things nobody sets out, unless that is all there is to bring.
+On the live tower 251 of 378 visits had moved two things or fewer before (December 30).
+
 ## Water and lava
 
 Cells that hold a fluid and touch each other are one basin. It is poured once its floor and walls stand,
