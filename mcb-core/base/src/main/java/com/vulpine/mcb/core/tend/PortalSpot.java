@@ -32,6 +32,8 @@ public record PortalSpot(Cell sill, String axis) {
         "minecraft:nether_wart_block", "minecraft:warped_wart_block", "minecraft:end_stone");
     /** Of that, what comes down when the frame's side is dug out under it. */
     private static final Set<String> FALLS = Set.of("minecraft:sand", "minecraft:red_sand", "minecraft:gravel");
+    /** And what is not quite a block high. */
+    private static final Set<String> LOWER = Set.of("minecraft:soul_sand", "minecraft:mud");
     /** What grows on it, and goes with one stroke. */
     private static final Set<String> GROWTH = Set.of("minecraft:short_grass", "minecraft:tall_grass", "minecraft:fern", "minecraft:large_fern",
         "minecraft:dead_bush", "minecraft:bush", "minecraft:short_dry_grass", "minecraft:tall_dry_grass", "minecraft:dandelion", "minecraft:poppy",
@@ -79,6 +81,19 @@ public record PortalSpot(Cell sill, String axis) {
             cells.add(at(along, up, 1));
         }
         return cells;
+    }
+
+    /** The cells right in front of it, on both sides, as a walk to them is told ({@link #feet}). */
+    public Set<Cell> fronts(Function<Cell, String> world) {
+        var cells = new LinkedHashSet<Cell>();
+        for (Cell c : beside()) if (c.y() == sill.y()) cells.addAll(feet(c, world));
+        return cells;
+    }
+
+    /** Where the feet of a body are that stands in this cell: on ground that is not a full block high they are in the cell under it. */
+    public static Set<Cell> feet(Cell c, Function<Cell, String> world) {
+        String under = world.apply(c.offset(0, -1, 0));
+        return under != null && LOWER.contains(BlockState.name(under)) ? Set.of(c, c.offset(0, -1, 0)) : Set.of(c);
     }
 
     /** The lowest corner of the {@link #drawing}. */

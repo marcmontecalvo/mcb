@@ -95,6 +95,18 @@ class PortalSpotTest {
         assertEquals("minecraft:structure_void", ((List<?>) spot.drawing(null).get("palette")).get(1));
     }
 
+    /** On soul sand a body stands a little lower: its feet are in the sand's own cell, and that is where a walk is sent. */
+    @Test
+    void whereABodyStandsBeforeIt() {
+        var spot = new PortalSpot(SILL, "x");
+        Cell front = SILL.offset(0, 0, 1);
+        assertEquals(4, spot.fronts(this::state).size());
+        assertTrue(spot.fronts(this::state).contains(front));
+        assertEquals(Set.of(front, front.offset(0, -1, 0)), PortalSpot.feet(front, c -> "minecraft:soul_sand"));
+        assertEquals(Set.of(front), PortalSpot.feet(front, this::state));
+        assertEquals(8, spot.fronts(c -> "minecraft:soul_sand").size());
+    }
+
     @Test
     void onOpenGroundItFitsAndDigsOnlyItsSill() {
         assertEquals(2, new PortalSpot(SILL, "x").digs(this::state));

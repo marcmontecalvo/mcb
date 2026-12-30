@@ -464,7 +464,7 @@ public final class PortalJob implements Job {
         }
         if (spot != null) {
             // from there it is dug out of the rock too, where from a few steps off nothing is to be seen of it
-            stands.add(new TreeSet<>(spot.beside().stream().filter(c -> c.y() == spot.sill().y()).toList()));
+            stands.add(spot.fronts(side.world()::state));
             walker.stop();
             stage = Stage.STAND;
         } else fail("no_spot", "there is no place for a portal within " + reach + " blocks of " + where(place.cell()) + (building == End.NEAR ? "" : " that leads where it should"));
@@ -496,7 +496,7 @@ public final class PortalJob implements Job {
                 + takes + " cobblestone or the like, and I carry " + has);
             return;
         }
-        spot.floor().stream().map(c -> c.offset(0, 1, 0)).sorted(Comparator.comparingLong(feet::distanceSquared)).forEach(c -> stands.add(Set.of(c)));
+        spot.floor().stream().map(c -> c.offset(0, 1, 0)).sorted(Comparator.comparingLong(feet::distanceSquared)).forEach(c -> stands.add(PortalSpot.feet(c, world::state)));
         walker.stop();
         stage = Stage.STAND;
     }
